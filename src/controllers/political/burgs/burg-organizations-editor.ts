@@ -113,12 +113,13 @@ function close(): void {
 function markup(burg: Burg): string {
   return /* html */ `<div id="${DIALOG_ID}" class="dialog" data-burg-id="${burg.i}">
     <style>
-      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; }
+      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--light-solid, #fafafa); }
+      #${DIALOG_ID} > div { width: auto; }
       #${DIALOG_ID} .dialogTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
       #${DIALOG_ID} .tabBtn { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 2px 7px; cursor: pointer; }
       #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
-      #${DIALOG_ID} .boPanels { overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); padding-right: 0.25em; scrollbar-gutter: stable; }
-      #${DIALOG_ID} .tabPanel { width: 0; min-width: 100%; }
+      #${DIALOG_ID} .boPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); padding-right: 0.25em; scrollbar-gutter: stable; }
+      #${DIALOG_ID} .tabPanel { width: auto; }
       #${DIALOG_ID} .boSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
       #${DIALOG_ID} .boCounts { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: space-evenly; gap: 0.35em 1em; }
       #${DIALOG_ID} .boCounts > span { white-space: nowrap; }
