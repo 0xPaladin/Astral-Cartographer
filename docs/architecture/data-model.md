@@ -193,6 +193,45 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `removed`: `boolean` - `true` if burg is removed
 - `note`: `string` - optional. The user's note (legend) about the burg, as html. Removed with it
 
+### Burg downtime
+
+`burg.downtime` is optional and follows [pathfinder-downtime.md](pathfinder-downtime.md). It is absent until the user creates an organization or building, and dropped again when the last one and the capital pool are gone.
+
+- `organizations`: `BurgOrganization[]` - local Pathfinder organizations
+- `organizations.id`: `string` - organization instance id, unique within the burg
+- `organizations.name`: `string` - display name
+- `organizations.templateId`: `string` - optional key in `PF_ORGANIZATIONS_CATALOG`
+- `organizations.teams`: `BurgTeamInstance[]` - its constituent teams
+- `organizations.teams.id`: `string` - team instance id, unique within the organization
+- `organizations.teams.teamId`: `string` - key in `PF_TEAMS_CATALOG`
+- `organizations.teams.targetCapital`: `DowntimeCapitalType` - capital it earns
+- `organizations.teams.customName`: `string` - optional squad name
+- `organizations.buildingIds`: `string[]` - linked `BurgBuilding` ids; a link keeps team earnings at 100%
+- `organizations.private`: `boolean` - stops the organization's own contributions
+- `organizations.syncToEconomy`: `boolean` - writes a `Downtime: <name>` line into `burg.simAdjustments`
+- `organizations.note`: `string` - optional user note
+- `buildings`: `BurgBuilding[]` - local Pathfinder buildings
+- `buildings.id`: `string` - building instance id, unique within the burg
+- `buildings.name`: `string` - display name
+- `buildings.templateId`: `string` - optional key in `PF_BUILDINGS_CATALOG`
+- `buildings.rooms`: `BurgRoomInstance[]` - its constituent rooms
+- `buildings.rooms.id`: `string` - room instance id, unique within the building
+- `buildings.rooms.roomId`: `string` - key in `PF_ROOMS_CATALOG`
+- `buildings.rooms.targetCapital`: `DowntimeCapitalType` - capital the room earns
+- `buildings.rooms.customName`: `string` - optional room name
+- `buildings.rooms.furnished`: `boolean` - Furnishings augmentation, `+5` earnings
+- `buildings.rooms.fortified`: `boolean` - Fortification augmentation
+- `buildings.rooms.broken`: `boolean` - halves the room's earnings
+- `buildings.private`: `boolean` - zeroes the building's room earnings
+- `buildings.broken`: `boolean` - halves every room's earnings
+- `buildings.note`: `string` - optional user note
+- `capital`: `DowntimeCapitalPool` - optional saved settlement capital
+- `capital.gp`: `number` - gold pieces in the pool
+- `capital.goods`: `number` - Goods in the pool
+- `capital.influence`: `number` - Influence in the pool
+- `capital.labor`: `number` - Labor in the pool
+- `capital.magic`: `number` - Magic in the pool
+
 ## States
 
 States (countries) data is stored as an array of objects with strict element order. Element 0 is reserved for `neutrals`. If state is removed, the element is not getting removed, but instead a `removed` attribute is added. Object structure:

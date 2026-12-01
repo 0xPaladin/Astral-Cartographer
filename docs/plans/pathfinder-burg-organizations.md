@@ -1,7 +1,7 @@
 # Plan — Pathfinder 1e Burg Organizations, Teams, and Buildings
 
 **Created:** 2026-12-01
-**Status:** Phase 4 complete — organizations editor and Burg Editor integration landed
+**Status:** Phase 5 complete — documentation and assistant context landed
 **Branch:** `pathfinder`
 **Source Reference:** *Pathfinder Roleplaying Game: Ultimate Campaign* (Downtime: Buildings, Organizations, & Teams)
 
@@ -472,4 +472,4 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 | **Phase 2: Burg Downtime Model & Synergy Engine** ✅ | Add `downtime?: BurgDowntimeState` to `Burg`. Implement `src/model/political/burg-downtime.ts` (`BurgDowntime`) and `src/model/political/burg-downtime.test.ts`. | Unit tests verify Worked Examples 1 & 2 (Thieves' Guild w/ vs. w/o Guildhall, Tavern + Scofflaws stacking), broken halving, private zeroing, and upgrade capital deltas. |
 | **Phase 3: Burg Economy Sync & Serialization** ✅ | Wire `syncEconomyAdjustments` into `burg.simAdjustments` / `BurgEconomyOverview` and verify `.map` save/load round-trip + locked-burg preservation on regeneration. | Save/load & regeneration unit tests verify zero lost fields and clean adjustment syncing. |
 | **Phase 4: Burg Organizations & Buildings UI** ✅ | Register `BurgOrganizationsEditor` in `src/controllers/index.ts`, integrate summary + trigger into `burg-editor.ts`, build `burg-organizations-editor.ts`, expose `BurgDowntime` in `src/app/fmg.ts`, and add `burg-organizations-editor.test.ts`. | jsdom tests verify creating orgs/buildings from templates, linking HQ removes half-earnings penalty, upgrading rooms/teams, and memory cleanup on dialog close; `npm run build`, `npm run lint`, and full Vitest suite green. |
-| **Phase 5: Docs & Context** | Update `docs/architecture/data-model.md` (`Burg.downtime`), add wiki documentation, and run `npm run generate:assistant-context`. | Docs match implementation; `npm run lint` and build green. |
+| **Phase 5: Docs & Context** ✅ | Update `docs/architecture/data-model.md` (`Burg.downtime`), add wiki documentation, and run `npm run generate:assistant-context`. | Docs match implementation; `npm run lint` and build green. |

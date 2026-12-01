@@ -1,6 +1,6 @@
 # Pathfinder downtime
 
-Settlement-level Pathfinder 1e downtime data for a burg: local organizations built from teams, and buildings built from rooms. The full design is in [pathfinder-burg-organizations.md](../plans/pathfinder-burg-organizations.md).
+Settlement-level Pathfinder 1e downtime data for a burg: local organizations built from teams, and buildings built from rooms. The full design is in [pathfinder-burg-organizations.md](../plans/pathfinder-burg-organizations.md); the user guide is [Burg organizations and buildings](../wiki/Burg-organizations.md).
 
 ## Catalogs
 
