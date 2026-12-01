@@ -2522,6 +2522,90 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
       { roomId: "workstation", count: 1 }
     ],
     referenceCost: cost(63, 10, 56, 0, 2680)
+  },
+  river_barge: {
+    id: "river_barge",
+    name: "River Barge",
+    description: "A shallow-draft cargo boat used on rivers and sheltered coastal waters.",
+    vehicleKind: "ship",
+    rooms: [
+      { roomId: "common_room", count: 1 },
+      { roomId: "bunks", count: 1 },
+      { roomId: "storage", count: 2 },
+      { roomId: "office", count: 1 },
+      { roomId: "kitchen", count: 1 }
+    ],
+    referenceCost: cost(27, 4, 28, 0, 1220)
+  },
+  sailing_ship: {
+    id: "sailing_ship",
+    name: "Sailing Ship",
+    description: "A sturdy merchant vessel with cabins, a hold and a small guard complement.",
+    vehicleKind: "ship",
+    rooms: [
+      { roomId: "common_room", count: 1 },
+      { roomId: "bunks", count: 2 },
+      { roomId: "storage", count: 3 },
+      { roomId: "office", count: 1 },
+      { roomId: "kitchen", count: 1 },
+      { roomId: "armory", count: 1 }
+    ],
+    referenceCost: cost(46, 11, 44, 0, 2130)
+  },
+  warship: {
+    id: "warship",
+    name: "Warship",
+    description: "A purpose-built fighting ship with armories, an infirmary and crowded crew quarters.",
+    vehicleKind: "ship",
+    rooms: [
+      { roomId: "common_room", count: 1 },
+      { roomId: "bunks", count: 2 },
+      { roomId: "storage", count: 2 },
+      { roomId: "office", count: 1 },
+      { roomId: "kitchen", count: 1 },
+      { roomId: "armory", count: 2 },
+      { roomId: "infirmary", count: 1 }
+    ],
+    referenceCost: cost(58, 15, 53, 1, 2770)
+  },
+  wagon: {
+    id: "wagon",
+    name: "Wagon",
+    description: "A simple covered wagon for carrying goods and a small crew.",
+    vehicleKind: "caravan",
+    rooms: [
+      { roomId: "bunks", count: 1 },
+      { roomId: "storage", count: 2 },
+      { roomId: "office", count: 1 }
+    ],
+    referenceCost: cost(16, 4, 16, 0, 760)
+  },
+  caravan: {
+    id: "caravan",
+    name: "Caravan",
+    description: "A train of pack animals, carts and crew for long overland trade routes.",
+    vehicleKind: "caravan",
+    rooms: [
+      { roomId: "animal_pen", count: 1 },
+      { roomId: "bunks", count: 1 },
+      { roomId: "storage", count: 3 },
+      { roomId: "office", count: 1 }
+    ],
+    referenceCost: cost(25, 5, 24, 0, 1130)
+  },
+  coach: {
+    id: "coach",
+    name: "Coach",
+    description: "A fine passenger coach with a private compartment, a common room and a mounted escort.",
+    vehicleKind: "caravan",
+    rooms: [
+      { roomId: "bedroom", count: 1 },
+      { roomId: "common_room", count: 1 },
+      { roomId: "storage", count: 1 },
+      { roomId: "office", count: 1 },
+      { roomId: "stall", count: 1 }
+    ],
+    referenceCost: cost(27, 1, 26, 0, 1090)
   }
 };
 
@@ -2541,7 +2625,7 @@ export const PF_MANAGERS_CATALOG: Record<string, PfManagerDef> = {
     name: "Captain",
     wageGp: 5,
     skills: ["Acrobatics", "Diplomacy", "Knowledge (geography)", "Profession (sailor)"],
-    recommendedBuildingIds: ["pier", "waterfront"],
+    recommendedBuildingIds: ["pier", "waterfront", "river_barge", "sailing_ship", "warship"],
     recommendedOrgIds: ["ship_crew"],
     description: "A master sailor who runs a pier, waterfront or shipping operation."
   },
@@ -2604,7 +2688,7 @@ export const PF_MANAGERS_CATALOG: Record<string, PfManagerDef> = {
     name: "Smuggler",
     wageGp: 3,
     skills: ["Appraise", "Bluff", "Knowledge (local)", "Sleight of Hand"],
-    recommendedBuildingIds: ["black_market"],
+    recommendedBuildingIds: ["black_market", "wagon", "caravan"],
     recommendedOrgIds: ["caravan_crew"],
     description: "An illicit merchant who runs a black market or smuggling ring."
   },
@@ -2613,7 +2697,7 @@ export const PF_MANAGERS_CATALOG: Record<string, PfManagerDef> = {
     name: "Steward",
     wageGp: 2,
     skills: ["Diplomacy", "Knowledge (local)", "Knowledge (nobility)", "Sense Motive"],
-    recommendedBuildingIds: ["castle", "mansion", "noble_villa", "palace"],
+    recommendedBuildingIds: ["castle", "mansion", "noble_villa", "palace", "coach"],
     recommendedOrgIds: ["entourage"],
     description: "An estate manager who oversees a noble household or entourage."
   },

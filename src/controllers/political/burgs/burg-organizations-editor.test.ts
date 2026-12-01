@@ -129,6 +129,25 @@ describe("BurgOrganizationsEditor", () => {
     expect(dialog().querySelectorAll(`.boCard[data-building="${building.id}"] tbody tr`)).toHaveLength(5);
   });
 
+  it("constructs a mobile building and changes its status", () => {
+    open();
+    const groups = Array.from(
+      dialog().querySelectorAll<HTMLOptGroupElement>("#boNewBuildingTemplate optgroup"),
+      group => group.label
+    );
+    expect(groups).toEqual(expect.arrayContaining(["Structures", "Ships", "Caravans"]));
+
+    setValue("#boNewBuildingTemplate", "sailing_ship");
+    click('[data-action="create-building"]');
+    const ship = burg.downtime!.buildings[0];
+    expect(ship.vehicle).toEqual({ kind: "ship", status: "docked" });
+    expect(dialog().textContent).toContain("Ship");
+
+    click('.tabBtn[data-tab="buildings"]');
+    setValue(`.boVehicleStatus[data-building="${ship.id}"]`, "traveling");
+    expect(ship.vehicle?.status).toBe("traveling");
+  });
+
   it("upgrades a team and a room from their selects", () => {
     const organization = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
     const building = BurgDowntime.addBuilding(1, {});

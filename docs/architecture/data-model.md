@@ -230,6 +230,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `buildings.private`: `boolean` - zeroes the building's room earnings
 - `buildings.broken`: `boolean` - halves every room's earnings
 - `buildings.managers`: `BurgManagerAssignment[]` - optional managers: id, managerId, customName, wageGp and active
+- `buildings.vehicle`: `BurgVehicle` - optional mobile building: kind, status and currentBurgId
 - `buildings.note`: `string` - optional user note
 - `capital`: `DowntimeCapitalPool` - optional saved settlement capital
 - `capital.gp`: `number` - gold pieces in the pool

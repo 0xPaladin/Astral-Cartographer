@@ -14,6 +14,7 @@ import type {
   BurgOrganization,
   BurgRoomInstance,
   BurgTeamInstance,
+  BurgVehicleStatus,
   DowntimeBuildingBreakdown,
   DowntimeBurgBreakdown,
   DowntimeCapitalCost,
@@ -435,6 +436,7 @@ class BurgDowntimeModule {
     };
     if (options.templateId) building.templateId = options.templateId;
     if (options.private) building.private = true;
+    if (template?.vehicleKind) building.vehicle = { kind: template.vehicleKind, status: "docked" };
     if (template) {
       for (const recipe of template.rooms) {
         for (let k = 0; k < recipe.count; k++) {
@@ -473,6 +475,16 @@ class BurgDowntimeModule {
       if (note) building.note = note;
       else delete building.note;
     }
+    this.commit(burg);
+    return building;
+  }
+
+  setVehicleStatus(burgId: number, buildingId: string, status: BurgVehicleStatus): BurgBuilding {
+    const burg = this.livingBurg(burgId);
+    const building = this.findBuilding(burg, buildingId);
+    if (!building.vehicle) throw new Error("This building is not a vehicle");
+    if (!["docked", "traveling", "away"].includes(status)) throw new Error(`Unknown vehicle status ${status}`);
+    building.vehicle.status = status;
     this.commit(burg);
     return building;
   }

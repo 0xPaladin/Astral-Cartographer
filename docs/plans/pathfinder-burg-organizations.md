@@ -280,6 +280,19 @@ Unlike Teams (whose upkeep is factored into their upfront Create cost), **Manage
 | `steward` | Steward | `2` | `Diplomacy, Knowledge (local), Knowledge (nobility), Sense Motive` | Estate manager overseeing a **Castle**, **Mansion**, **Noble Villa**, **Palace**, or **Entourage**. |
 | `underboss` | Underboss | `2` | `Appraise, Bluff, Intimidate, Knowledge (local)` | Enforcer/sub-commander managing subordinates for a violent criminal organization (**Brute Squad**, **Fight Club**, **Thieves' Guild**). |
 
+### 2.7. Mobile Building Templates (`PF_BUILDINGS_CATALOG`)
+
+Ships and caravans are ordinary buildings with `vehicleKind` and a `vehicle` instance descriptor. They live in their home burg, keep rooms, managers, organization links and income, and start as `docked`.
+
+| ID | Name | Kind | Rooms | Reference cost |
+| :--- | :--- | :--- | :--- | :--- |
+| `river_barge` | River Barge | `ship` | 1 common_room, 1 bunks, 2 storage, 1 office, 1 kitchen | `27 G, 4 I, 28 L (1,220 gp)` |
+| `sailing_ship` | Sailing Ship | `ship` | 1 common_room, 2 bunks, 3 storage, 1 office, 1 kitchen, 1 armory | `46 G, 11 I, 44 L (2,130 gp)` |
+| `warship` | Warship | `ship` | 1 common_room, 2 bunks, 2 storage, 1 office, 1 kitchen, 2 armory, 1 infirmary | `58 G, 15 I, 53 L, 1 M (2,770 gp)` |
+| `wagon` | Wagon | `caravan` | 1 bunks, 2 storage, 1 office | `16 G, 4 I, 16 L (760 gp)` |
+| `caravan` | Caravan | `caravan` | 1 animal_pen, 1 bunks, 3 storage, 1 office | `25 G, 5 I, 24 L (1,130 gp)` |
+| `coach` | Coach | `caravan` | 1 bedroom, 1 common_room, 1 storage, 1 office, 1 stall | `27 G, 1 I, 26 L (1,090 gp)` |
+
 ---
 
 ## 3. Data Model & Serialization (`src/types/pathfinder-downtime.ts` & `Burg`)
@@ -476,7 +489,7 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 | Layer | File Path | Responsibility |
 | :--- | :--- | :--- |
 | **Types** | `src/types/pathfinder-downtime.ts` | Interfaces for `DowntimeCapitalType`, `BurgOrganization`, `BurgTeamInstance`, `BurgBuilding`, `BurgRoomInstance`, `BurgDowntimeState`, and breakdown/roll result types. |
-| **Data** | `src/data/pathfinder-downtime.ts` | Pure static catalogs (`PF_CAPITAL_COSTS`, `PF_TEAMS_CATALOG` [22], `PF_ORGANIZATIONS_CATALOG` [14], `PF_ROOMS_CATALOG`, `PF_BUILDINGS_CATALOG` [59], `PF_MANAGERS_CATALOG` [11]). |
+| **Data** | `src/data/pathfinder-downtime.ts` | Pure static catalogs (`PF_CAPITAL_COSTS`, `PF_TEAMS_CATALOG` [22], `PF_ORGANIZATIONS_CATALOG` [14], `PF_ROOMS_CATALOG`, `PF_BUILDINGS_CATALOG` [65: 59 structures + 6 vehicles], `PF_MANAGERS_CATALOG` [11]). |
 | **Model** | `src/model/political/burgs-generator.ts` | Add `downtime?: BurgDowntimeState` to `Burg`. |
 | **Model** | `src/model/political/burg-downtime.ts` | `BurgDowntime` singleton: CRUD, template instantiation, upgrade diff math, Building+Team synergy calculation, Take-10 / 1d20 check resolution, and Burg Economy adjustment sync. |
 | **Controllers** | `src/controllers/index.ts` | Register lazy `BurgOrganizationsEditor` controller. |

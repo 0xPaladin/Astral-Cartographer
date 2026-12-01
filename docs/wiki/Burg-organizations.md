@@ -78,7 +78,7 @@ An inactive manager costs nothing and protects nothing. The Income table adds a 
 
 ## Buildings and rooms
 
-Create a building from one of the 59 standard templates, or a custom building. A template fills in its rooms, including Furnishings and Fortification where the standard building has them. You can also link the new building to an organization right away.
+Create a building from one of the 59 standard structures, one of the 6 vehicle templates, or a custom building. A template fills in its rooms, including Furnishings and Fortification where the standard building has them. You can also link the new building to an organization right away.
 
 Each building card lets you:
 
@@ -86,6 +86,15 @@ Each building card lets you:
 - toggle **Broken** to halve every room's earnings, or **Private** to zero them;
 - remove it, or sell it for half its create cost when a capital pool is tracked;
 - add rooms, choose each room's capital output or **Private**, toggle **Furnishings**, **Fortification** or **Broken** pills, upgrade it along its Pathfinder upgrade path, or remove it.
+
+### Ships and caravans
+
+Six templates are mobile buildings:
+
+- **Ships**: River Barge, Sailing Ship, Warship.
+- **Caravans**: Wagon, Caravan, Coach.
+
+A vehicle uses the same room, manager and income rules as a building. Its card shows a Ship/Caravan badge and a status select: **Docked**, **Traveling** or **Away**. The vehicle stays in its home burg's buildings list, and for now the status is descriptive: it does not change earnings, wages or economy sync.
 
 ### Room rules
 

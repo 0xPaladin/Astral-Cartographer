@@ -19,6 +19,7 @@ import type {
   BurgOrganization,
   BurgRoomInstance,
   BurgTeamInstance,
+  BurgVehicleStatus,
   DowntimeCapitalCost,
   DowntimeCapitalPool,
   DowntimeCapitalType,
@@ -559,10 +560,21 @@ function renderTeamRow(
 }
 
 function renderBuildingQuick(): string {
-  const buildingOptions = BUILDINGS.map(
-    building =>
-      `<option value="${building.id}">${escapeHtml(building.name)} · ${building.referenceCost.gp} gp · ${building.rooms.reduce((sum, room) => sum + room.count, 0)} ${t("rooms")}</option>`
-  ).join("");
+  const buildingOptions = (buildings: typeof BUILDINGS) =>
+    buildings
+      .map(
+        building =>
+          `<option value="${building.id}">${escapeHtml(building.name)} · ${building.referenceCost.gp} gp · ${building.rooms.reduce((sum, room) => sum + room.count, 0)} ${t("rooms")}</option>`
+      )
+      .join("");
+  const structures = BUILDINGS.filter(building => !building.vehicleKind);
+  const ships = BUILDINGS.filter(building => building.vehicleKind === "ship");
+  const caravans = BUILDINGS.filter(building => building.vehicleKind === "caravan");
+  const groups = [
+    `<optgroup label="${t("Structures")}">${buildingOptions(structures)}</optgroup>`,
+    ships.length ? `<optgroup label="${t("Ships")}">${buildingOptions(ships)}</optgroup>` : "",
+    caravans.length ? `<optgroup label="${t("Caravans")}">${buildingOptions(caravans)}</optgroup>` : ""
+  ].join("");
   const organizationOptions = (state()?.organizations ?? [])
     .map(organization => `<option value="${organization.id}">${escapeHtml(organization.name)}</option>`)
     .join("");
@@ -571,7 +583,7 @@ function renderBuildingQuick(): string {
     <input id="boNewBuildingName" placeholder="${t("Building name")}" />
     <select id="boNewBuildingTemplate">
       <option value="">${t("Custom building")}</option>
-      ${buildingOptions}
+      ${groups}
     </select>
     <select id="boNewBuildingOrg">
       <option value="">${t("No linked organization")}</option>
@@ -604,6 +616,20 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
   const area = buildingArea(building);
   const collapsed = collapsedBuildings.has(building.id);
   const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
+  const vehicle = building.vehicle;
+  const vehicleBadge = vehicle
+    ? `<span class="boBadge">${vehicle.kind === "ship" ? "🚢" : "🛞"} ${t(vehicle.kind === "ship" ? "Ship" : "Caravan")}</span>`
+    : "";
+  const vehicleStatus = vehicle
+    ? `<select class="boVehicleStatus" data-building="${building.id}" data-tip="${t("Vehicle status")}">${(
+        ["docked", "traveling", "away"] as const
+      )
+        .map(
+          status =>
+            `<option value="${status}" ${vehicle.status === status ? "selected" : ""}>${t(status === "docked" ? "Docked" : status === "traveling" ? "Traveling" : "Away")}</option>`
+        )
+        .join("")}</select>`
+    : "";
 
   return `<div class="boCard" data-building="${building.id}" data-collapsed="${collapsed}">
     <div class="boBuildingHead">
@@ -619,6 +645,8 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
         <input class="boBuildingName" data-building="${building.id}" value="${escapeHtml(building.name)}" data-tip="${t("Rename building")}" />
       </div>
       <div class="boBuildingMeta">
+        ${vehicleBadge}
+        ${vehicleStatus}
         <span class="boMuted">${escapeHtml(template?.name ?? t("Custom building"))}</span>
         ${linked}
       </div>
@@ -979,6 +1007,11 @@ function onChangeEvent(event: Event): void {
   }
   if (target.classList.contains("boBuildingName") && buildingId) {
     if (run(() => BurgDowntime.updateBuilding(burg.i!, buildingId, { name: target.value }))) update();
+    return;
+  }
+  if (target.classList.contains("boVehicleStatus") && buildingId) {
+    const status = target.value as BurgVehicleStatus;
+    if (run(() => BurgDowntime.setVehicleStatus(burg.i!, buildingId, status))) update();
     return;
   }
   if (target.classList.contains("boRoomCapital") && buildingId && roomId) {

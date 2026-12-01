@@ -53,6 +53,10 @@ Every create cost follows `gp = 20 * goods + 30 * influence + 20 * labor + 100 *
 
 A breakdown adds `dailyManagerWageGp`, `netTake10GpPerDay` and `attritionStatus`. An organization pays its own active managers plus active managers on its linked buildings, each building counted once. An active manager marks the target protected: capital decay is 14 days instead of 7, and the 30-day Leadership check is avoided. Economy sync writes the **net** gp a day, which can be negative.
 
+## Mobile buildings
+
+Ships and caravans are ordinary `BurgBuilding` entries with an optional `vehicle` descriptor: `kind`, `status` (`docked`, `traveling`, `away`) and an optional `currentBurgId`. Catalog templates carry `vehicleKind`, so `addBuilding` starts a ship or caravan as docked. The building stays in its home burg's downtime list, keeping its rooms, managers, organization links, income and economy sync. Status is metadata for now; it does not change earnings or wages.
+
 ## Earnings
 
 For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, points are `floor((10 + modifier) / 10)` when the check reaches 20, and their earned cost is paid per point. `resolveCheck(capitalType, modifier, roll)` resolves a given d20; `rollCapitalChecks(breakdown)` rolls one for each capital type.
@@ -62,7 +66,7 @@ For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, po
 `BurgOrganizationsEditor` is a lazy controller opened from the Burg Editor's Organizations row. The row shows a live summary of organizations, teams, buildings and gp a day. The dialog has three tabs:
 
 - **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one HQ building from the top bar, toggle Private; edit each team's output (including Private), upgrade it, and remove or sell the organization. Cards are collapsible. The top bar shows the name and Parent select inline on the left, the type and people pill in the center, and actions on the right. A notes textarea sits below it. The next line is Private | HQ (with an output-halved pill) | Cost. The body has a **Managers** table below the teams with one row per assignment and an Add Manager footer, a **Treasury** row with number inputs for all five resources, then an **Income** table: a Teams row and one row per linked building, with earnings by capital type, Take-10 income including non-gp capital points, manager wages and the net total. Building cards carry their own compact manager row.
-- **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle Private/Broken pills; edit each room's output (including Private), its capacity, Furnishings/Fortification/Broken pills, upgrade it, and remove or sell the building. Building cards are collapsible too.
+- **Buildings & Rooms**: construct from the 59 structures or 6 vehicle templates or from scratch, optionally linked to an organization; rename, toggle Private/Broken pills; edit each room's output (including Private), its capacity, Furnishings/Fortification/Broken pills, upgrade it, and remove or sell the building. Vehicle cards add a Ship/Caravan badge and a Docked/Traveling/Away status select. Building cards are collapsible too.
 
 The dialog scopes its styles under `#burgOrganizationsDialog`, uses delegated listeners and refreshes the Burg Editor summary after each mutation. Its panel scrolls vertically when the content is taller than the viewport. Closing destroys its markup and clears the burg reference. The model is exposed as `FMG.BurgDowntime` for console and assistant scripts.
 

@@ -126,6 +126,18 @@ describe("BurgDowntime buildings and rooms", () => {
     expect(BurgDowntime.calculateBuildingBreakdown(burg, building.id).contributions).toHaveLength(0);
   });
 
+  it("tracks mobile building templates and their status", () => {
+    const ship = BurgDowntime.addBuilding(1, { templateId: "sailing_ship" });
+    expect(ship.vehicle).toEqual({ kind: "ship", status: "docked" });
+
+    BurgDowntime.setVehicleStatus(1, ship.id, "traveling");
+    expect(ship.vehicle?.status).toBe("traveling");
+
+    const tavern = BurgDowntime.addBuilding(1, { templateId: "tavern" });
+    expect(tavern.vehicle).toBeUndefined();
+    expect(() => BurgDowntime.setVehicleStatus(1, tavern.id, "away")).toThrow("not a vehicle");
+  });
+
   it("adds +5 earnings for Furnishings", () => {
     const building = BurgDowntime.addBuilding(1, {});
     const garden = BurgDowntime.addRoom(1, building.id, "garden")[0];

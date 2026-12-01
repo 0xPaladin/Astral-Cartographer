@@ -39,6 +39,15 @@ export interface BurgManagerAssignment {
   active: boolean;
 }
 
+export type PfVehicleKind = "ship" | "caravan";
+export type BurgVehicleStatus = "docked" | "traveling" | "away";
+
+export interface BurgVehicle {
+  kind: PfVehicleKind;
+  status: BurgVehicleStatus;
+  currentBurgId?: number;
+}
+
 export interface BurgBuilding {
   id: string;
   name: string;
@@ -47,6 +56,7 @@ export interface BurgBuilding {
   private?: boolean;
   broken?: boolean;
   managers?: BurgManagerAssignment[];
+  vehicle?: BurgVehicle;
   note?: string;
 }
 
@@ -158,6 +168,8 @@ export interface PfBuildingDef {
   description: string;
   rooms: readonly PfBuildingRoom[];
   referenceCost: DowntimeCapitalCost;
+  /** Absent for fixed structures; ships and caravans carry a vehicle kind. */
+  vehicleKind?: PfVehicleKind;
 }
 
 /** One modifier a team or room adds to a capital check. */

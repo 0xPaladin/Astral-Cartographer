@@ -50,7 +50,10 @@ describe("Pathfinder downtime catalogs", () => {
     expect(ORGANIZATIONS).toHaveLength(14);
     expect(ROOMS).toHaveLength(79);
     expect(ROOMS.filter(room => room.augmentation)).toHaveLength(2);
-    expect(BUILDINGS).toHaveLength(59);
+    expect(BUILDINGS).toHaveLength(65);
+    expect(BUILDINGS.filter(building => !building.vehicleKind)).toHaveLength(59);
+    expect(BUILDINGS.filter(building => building.vehicleKind === "ship")).toHaveLength(3);
+    expect(BUILDINGS.filter(building => building.vehicleKind === "caravan")).toHaveLength(3);
     expect(MANAGERS).toHaveLength(11);
     expectUniqueIds(TEAMS, "team");
     expectUniqueIds(ORGANIZATIONS, "organization");
@@ -176,6 +179,16 @@ describe("Pathfinder downtime catalogs", () => {
       }
       expect(total, building.id).toEqual(building.referenceCost);
     }
+  });
+
+  it("marks ship and caravan templates as vehicles", () => {
+    expect(PF_BUILDINGS_CATALOG.river_barge.vehicleKind).toBe("ship");
+    expect(PF_BUILDINGS_CATALOG.sailing_ship.vehicleKind).toBe("ship");
+    expect(PF_BUILDINGS_CATALOG.warship.vehicleKind).toBe("ship");
+    expect(PF_BUILDINGS_CATALOG.wagon.vehicleKind).toBe("caravan");
+    expect(PF_BUILDINGS_CATALOG.caravan.vehicleKind).toBe("caravan");
+    expect(PF_BUILDINGS_CATALOG.coach.vehicleKind).toBe("caravan");
+    expect(PF_BUILDINGS_CATALOG.tavern.vehicleKind).toBeUndefined();
   });
 
   it("keeps manager wages, skills and recommendations coherent", () => {
