@@ -161,6 +161,60 @@ describe("BurgDowntime upgrades", () => {
   });
 });
 
+describe("BurgDowntime economy sync", () => {
+  it("writes one sim adjustment per synced organization and keeps other lines", () => {
+    burg.simAdjustments = [{ name: "Temple works", value: 4 }];
+    const building = BurgDowntime.addBuilding(1, { templateId: "tavern" });
+    const organization = BurgDowntime.addOrganization(1, {
+      name: "Dockside",
+      buildingIds: [building.id],
+      syncToEconomy: true
+    });
+    BurgDowntime.addTeam(1, organization.id, "scofflaws");
+
+    expect(burg.simAdjustments).toEqual([
+      { name: "Temple works", value: 4 },
+      { name: "Downtime: Dockside", value: 3.1 }
+    ]);
+    expect(burg.adjustments).toBeUndefined();
+  });
+
+  it("replaces stale downtime lines without duplicating them", () => {
+    const organization = BurgDowntime.addOrganization(1, { name: "Guild", syncToEconomy: true });
+    BurgDowntime.addTeam(1, organization.id, "soldiers");
+    BurgDowntime.syncEconomyAdjustments(1);
+    BurgDowntime.syncEconomyAdjustments(1);
+
+    expect(burg.simAdjustments).toEqual([{ name: "Downtime: Guild", value: 1.2 }]);
+  });
+
+  it("removes the line when syncing is disabled or the organization is removed", () => {
+    const first = BurgDowntime.addOrganization(1, { name: "First", syncToEconomy: true });
+    BurgDowntime.addTeam(1, first.id, "soldiers");
+    BurgDowntime.updateOrganization(1, first.id, { syncToEconomy: false });
+    expect(burg.simAdjustments).toBeUndefined();
+
+    const second = BurgDowntime.addOrganization(1, { name: "Second", syncToEconomy: true });
+    BurgDowntime.addTeam(1, second.id, "soldiers");
+    BurgDowntime.removeOrganization(1, second.id);
+    expect(burg.simAdjustments).toBeUndefined();
+  });
+
+  it("does not write for private organizations", () => {
+    const organization = BurgDowntime.addOrganization(1, { name: "Private", syncToEconomy: true, private: true });
+    BurgDowntime.addTeam(1, organization.id, "soldiers");
+    expect(burg.simAdjustments).toBeUndefined();
+  });
+
+  it("marks the living economy dirty when a line changes", () => {
+    (pack as unknown as { history: unknown }).history = { living: { economyDirty: false } };
+    const organization = BurgDowntime.addOrganization(1, { name: "Guild", syncToEconomy: true });
+    BurgDowntime.addTeam(1, organization.id, "soldiers");
+
+    expect(pack.history.living?.economyDirty).toBe(true);
+  });
+});
+
 describe("BurgDowntime lifecycle", () => {
   it("sells an organization for half its create cost", () => {
     burg.downtime = {

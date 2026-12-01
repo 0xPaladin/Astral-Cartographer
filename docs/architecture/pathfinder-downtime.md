@@ -51,4 +51,12 @@ Every create cost follows `gp = 20 * goods + 30 * influence + 20 * labor + 100 *
 
 For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, points are `floor((10 + modifier) / 10)` when the check reaches 20, and their earned cost is paid per point. `resolveCheck(capitalType, modifier, roll)` resolves a given d20; `rollCapitalChecks(breakdown)` rolls one for each capital type.
 
-Economy sync with `burg.adjustments` and the editor arrive in later phases.
+## Economy sync
+
+`syncEconomyAdjustments(burgId)` writes one `Downtime: <Organization>` line per synced, non-private organization into `burg.simAdjustments`. The value is the organization's Take-10 gp a day, rounded to cents. It preserves the user's `burg.adjustments` and every other sim line.
+
+Each downtime mutation refreshes those lines: renaming an organization renames its line, changing teams or rooms updates its value, and turning syncing off or removing the organization drops it. If a line changes, `pack.history.living.economyDirty` is set so the next economy run picks it up. The Burg Economy overview already lists `simAdjustments`, so downtime income appears there beside public works and troubles.
+
+## Persistence
+
+`Burg.downtime` lives in `pack.burgs`, so map record 17 saves it with the rest of the burgs and `load.ts` restores it unchanged. Locked burgs keep their whole object through `Burgs.regenerate()`, downtime included. Unit tests cover the JSON round-trip and the regeneration case.

@@ -1,7 +1,7 @@
 # Plan — Pathfinder 1e Burg Organizations, Teams, and Buildings
 
 **Created:** 2026-12-01
-**Status:** Phase 2 complete — Burg downtime model and synergy engine landed
+**Status:** Phase 3 complete — economy sync and persistence landed
 **Branch:** `pathfinder`
 **Source Reference:** *Pathfinder Roleplaying Game: Ultimate Campaign* (Downtime: Buildings, Organizations, & Teams)
 
@@ -405,9 +405,10 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 ### 4.3. Optional FMG Burg Economy Sync
 
 `BurgDowntime.syncEconomyAdjustments(burgId)`:
-- Manages lines on `burg.adjustments` (or a dedicated prefix `"Downtime: <Org Name>"` / `"Downtime: <Building Name>"`, cleanly replaced when synced without disturbing user-entered lines).
-- Writes `+take10GpPerDay` gp/day for every organization where `syncToEconomy === true` and `!org.private`.
+- Manages `"Downtime: <Org Name>"` lines on `burg.simAdjustments`, replacing only that prefix and leaving the user's `burg.adjustments` and other sim lines untouched.
+- Writes `+take10GpPerDay` gp/day for every organization where `syncToEconomy === true` and `!org.private`, rounded to cents.
 - Removes stale `"Downtime: ..."` lines when `syncToEconomy` is turned off or an organization is removed.
+- Runs after every downtime mutation and marks `pack.history.living.economyDirty` when a line changes.
 
 ---
 
@@ -469,6 +470,6 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 | :--- | :--- | :--- |
 | **Phase 1: Complete PF1e Catalogs & Types** ✅ | Create `src/types/pathfinder-downtime.ts`, `src/data/pathfinder-downtime.ts`, and `src/data/pathfinder-downtime.test.ts`. Encode all 22 Teams, 14 Organizations, all Rooms + Augmentations (`Alchemy Lab`–`Workstation`), and all 59 Standard Buildings. | Unit tests confirm all 59 buildings' rooms sum to their exact Create Costs, all `upgradesFrom`/`upgradesTo` links are valid, and `npm run lint` + `tsc` pass. |
 | **Phase 2: Burg Downtime Model & Synergy Engine** ✅ | Add `downtime?: BurgDowntimeState` to `Burg`. Implement `src/model/political/burg-downtime.ts` (`BurgDowntime`) and `src/model/political/burg-downtime.test.ts`. | Unit tests verify Worked Examples 1 & 2 (Thieves' Guild w/ vs. w/o Guildhall, Tavern + Scofflaws stacking), broken halving, private zeroing, and upgrade capital deltas. |
-| **Phase 3: Burg Economy Sync & Serialization** | Wire `syncEconomyAdjustments` cleanly into `burg.adjustments` / `BurgEconomyOverview` and verify `.map` save/load round-trip + locked-burg preservation on regeneration. | Save/load & regeneration unit tests verify zero lost fields and clean adjustment syncing. |
+| **Phase 3: Burg Economy Sync & Serialization** ✅ | Wire `syncEconomyAdjustments` into `burg.simAdjustments` / `BurgEconomyOverview` and verify `.map` save/load round-trip + locked-burg preservation on regeneration. | Save/load & regeneration unit tests verify zero lost fields and clean adjustment syncing. |
 | **Phase 4: Burg Organizations & Buildings UI** | Register `BurgOrganizationsEditor` in `src/controllers/index.ts`, integrate summary + trigger into `burg-editor.ts`, build `burg-organizations-editor.ts`, expose `BurgDowntime` in `src/app/fmg.ts`, and add `burg-organizations-editor.test.ts`. | jsdom tests verify creating orgs/buildings from templates, linking HQ removes half-earnings penalty, upgrading rooms/teams, and memory cleanup on dialog close; `npm run build`, `npm run lint`, and full Vitest suite green. |
 | **Phase 5: Docs & Context** | Update `docs/architecture/data-model.md` (`Burg.downtime`), add wiki documentation, and run `npm run generate:assistant-context`. | Docs match implementation; `npm run lint` and build green. |

@@ -182,6 +182,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `product`: `number` - net product (gross sell revenue minus ingredient costs) from the last production run
 - `treasury`: `number` - cash balance after the last economy run, below zero when the burg is in debt: reset to its adjustments minus its poll tax when production starts, then changed by ingredient purchases, post-tax sale revenue and demand-fill purchases. A market's center also takes the margin on each trade there, less the license fee, which the margin pays as it comes in and the treasury pays for what is left at the day's end.
 - `adjustments`: `{ name: string, value: number }[]` - optional, the burg's income or costs a day besides trade, as named lines set by the user (`Burgs.setAdjustments`): rents, gifts; negative for debts or upkeep. Their sum comes at dawn; kept on regeneration
+- `simAdjustments`: `{ name: string, value: number }[]` - optional sim-owned lines merged with the user's `adjustments`; downtime sync writes its `Downtime: <Organization>` lines here
 - `pollTaxPaid`: `number` - poll tax paid to its state in the last economy run: its state's `pollTax` × its population, 0 for a burg with no market or of the neutrals
 - `citadel`: `number` - `1` if burg has a castle, `0` if not. Used for MFCG
 - `plaza`: `number` - `1` if burg has a marketplace, `0` if not. Used for MFCG

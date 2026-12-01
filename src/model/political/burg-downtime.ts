@@ -21,6 +21,7 @@ import type {
 import { rand } from "@/utils/probability-utils";
 
 const CAPITAL_TYPES = ["gp", "goods", "influence", "labor", "magic"] as const;
+const DOWNTIME_PREFIX = "Downtime: ";
 
 export interface DowntimeAddOrganizationOptions {
   name?: string;
@@ -131,6 +132,7 @@ class BurgDowntimeModule {
         linkOrgId: organization.id
       });
     }
+    this.commit(burg);
     return organization;
   }
 
@@ -161,6 +163,7 @@ class BurgDowntimeModule {
       if (note) organization.note = note;
       else delete organization.note;
     }
+    this.commit(burg);
     return organization;
   }
 
@@ -171,11 +174,12 @@ class BurgDowntimeModule {
     const cost = this.organizationCost(organization);
     state.organizations = state.organizations.filter(item => item.id !== organizationId);
     if (options.sell && state.capital) creditCapital(state.capital, cost, 0.5);
-    this.prune(burg);
+    this.commit(burg);
   }
 
   addTeam(burgId: number, organizationId: string, teamId: string, count = 1): BurgTeamInstance[] {
-    const organization = this.findOrganization(this.livingBurg(burgId), organizationId);
+    const burg = this.livingBurg(burgId);
+    const organization = this.findOrganization(burg, organizationId);
     const quantity = this.quantity(count);
     const created: BurgTeamInstance[] = [];
     for (let k = 0; k < quantity; k++) {
@@ -183,6 +187,7 @@ class BurgDowntimeModule {
       organization.teams.push(team);
       created.push(team);
     }
+    this.commit(burg);
     return created;
   }
 
@@ -193,7 +198,8 @@ class BurgDowntimeModule {
     targetTeamId: string,
     options: DowntimeUpgradeOptions = {}
   ): DowntimeUpgradeDelta {
-    const organization = this.findOrganization(this.livingBurg(burgId), organizationId);
+    const burg = this.livingBurg(burgId);
+    const organization = this.findOrganization(burg, organizationId);
     const team = this.findTeam(organization, teamInstanceId);
     const from = getPfTeam(team.teamId);
     const to = getPfTeam(targetTeamId);
@@ -206,6 +212,7 @@ class BurgDowntimeModule {
     const delta = upgradeDelta(from.createCost, to.createCost, from.timeDays, to.timeDays);
     team.teamId = targetTeamId;
     this.repairTeamCapital(team, to);
+    this.commit(burg);
     return delta;
   }
 
@@ -215,7 +222,8 @@ class BurgDowntimeModule {
     teamInstanceId: string,
     capitalType: string
   ): BurgTeamInstance {
-    const organization = this.findOrganization(this.livingBurg(burgId), organizationId);
+    const burg = this.livingBurg(burgId);
+    const organization = this.findOrganization(burg, organizationId);
     const team = this.findTeam(organization, teamInstanceId);
     const definition = getPfTeam(team.teamId);
     if (!definition) throw new Error(`Unknown team ${team.teamId}`);
@@ -223,6 +231,7 @@ class BurgDowntimeModule {
       throw new Error(`${team.teamId} cannot earn ${capitalType}`);
     }
     team.targetCapital = capitalType as DowntimeCapitalType;
+    this.commit(burg);
     return team;
   }
 
@@ -234,7 +243,7 @@ class BurgDowntimeModule {
     const definition = getPfTeam(team.teamId);
     organization.teams = organization.teams.filter(item => item.id !== teamInstanceId);
     if (options.sell && state.capital && definition) creditCapital(state.capital, definition.createCost, 0.5);
-    this.prune(burg);
+    this.commit(burg);
   }
 
   addBuilding(burgId: number, options: DowntimeAddBuildingOptions): BurgBuilding {
@@ -263,6 +272,7 @@ class BurgDowntimeModule {
     if (linkedOrganization && !linkedOrganization.buildingIds.includes(building.id)) {
       linkedOrganization.buildingIds.push(building.id);
     }
+    this.commit(burg);
     return building;
   }
 
@@ -288,6 +298,7 @@ class BurgDowntimeModule {
       if (note) building.note = note;
       else delete building.note;
     }
+    this.commit(burg);
     return building;
   }
 
@@ -301,11 +312,12 @@ class BurgDowntimeModule {
       organization.buildingIds = organization.buildingIds.filter(id => id !== buildingId);
     }
     if (options.sell && state.capital) creditCapital(state.capital, cost, 0.5);
-    this.prune(burg);
+    this.commit(burg);
   }
 
   addRoom(burgId: number, buildingId: string, roomId: string, count = 1): BurgRoomInstance[] {
-    const building = this.findBuilding(this.livingBurg(burgId), buildingId);
+    const burg = this.livingBurg(burgId);
+    const building = this.findBuilding(burg, buildingId);
     const quantity = this.quantity(count);
     const created: BurgRoomInstance[] = [];
     for (let k = 0; k < quantity; k++) {
@@ -313,6 +325,7 @@ class BurgDowntimeModule {
       building.rooms.push(room);
       created.push(room);
     }
+    this.commit(burg);
     return created;
   }
 
@@ -323,7 +336,8 @@ class BurgDowntimeModule {
     targetRoomId: string,
     options: DowntimeUpgradeOptions = {}
   ): DowntimeUpgradeDelta {
-    const building = this.findBuilding(this.livingBurg(burgId), buildingId);
+    const burg = this.livingBurg(burgId);
+    const building = this.findBuilding(burg, buildingId);
     const room = this.findRoom(building, roomInstanceId);
     const from = getPfRoom(room.roomId);
     const to = getPfRoom(targetRoomId);
@@ -336,11 +350,13 @@ class BurgDowntimeModule {
     const delta = upgradeDelta(from.createCost, to.createCost, from.timeDays, to.timeDays);
     room.roomId = targetRoomId;
     this.repairRoomCapital(room, to);
+    this.commit(burg);
     return delta;
   }
 
   setRoomCapital(burgId: number, buildingId: string, roomInstanceId: string, capitalType: string): BurgRoomInstance {
-    const building = this.findBuilding(this.livingBurg(burgId), buildingId);
+    const burg = this.livingBurg(burgId);
+    const building = this.findBuilding(burg, buildingId);
     const room = this.findRoom(building, roomInstanceId);
     const definition = getPfRoom(room.roomId);
     if (!definition) throw new Error(`Unknown room ${room.roomId}`);
@@ -348,6 +364,7 @@ class BurgDowntimeModule {
       throw new Error(`${room.roomId} cannot earn ${capitalType}`);
     }
     room.targetCapital = capitalType as DowntimeCapitalType;
+    this.commit(burg);
     return room;
   }
 
@@ -357,11 +374,13 @@ class BurgDowntimeModule {
     roomInstanceId: string,
     kind: "furnished" | "fortified" | "broken"
   ): boolean {
-    const building = this.findBuilding(this.livingBurg(burgId), buildingId);
+    const burg = this.livingBurg(burgId);
+    const building = this.findBuilding(burg, buildingId);
     const room = this.findRoom(building, roomInstanceId);
     const next = !room[kind];
     if (next) room[kind] = true;
     else delete room[kind];
+    this.commit(burg);
     return next;
   }
 
@@ -373,7 +392,7 @@ class BurgDowntimeModule {
     const cost = this.roomInstanceCost(room);
     building.rooms = building.rooms.filter(item => item.id !== roomInstanceId);
     if (options.sell && state.capital) creditCapital(state.capital, cost, 0.5);
-    this.prune(burg);
+    this.commit(burg);
   }
 
   calculateOrganizationBreakdown(burg: Burg, organizationId: string): DowntimeOrganizationBreakdown {
@@ -470,6 +489,26 @@ class BurgDowntimeModule {
 
   rollCapitalChecks(breakdown: { earnings: readonly DowntimeCapitalEarnings[] }): DowntimeCheckResult[] {
     return breakdown.earnings.map(earning => this.resolveCheck(earning.capitalType, earning.modifier, rand(1, 20)));
+  }
+
+  /** Replace only the "Downtime: " lines in the burg's sim adjustments. */
+  syncEconomyAdjustments(burgId: number): void {
+    const burg = this.livingBurg(burgId);
+    const lines: { name: string; value: number }[] = [];
+    for (const organization of burg.downtime?.organizations ?? []) {
+      if (!organization.syncToEconomy || organization.private) continue;
+      const breakdown = this.calculateOrganizationBreakdown(burg, organization.id);
+      const value = Math.round(breakdown.take10GpPerDay * 100) / 100;
+      if (Math.abs(value) < 0.01) continue;
+      lines.push({ name: `${DOWNTIME_PREFIX}${organization.name}`, value });
+    }
+
+    const current = burg.simAdjustments ?? [];
+    const next = [...current.filter(line => !line.name.startsWith(DOWNTIME_PREFIX)), ...lines];
+    if (JSON.stringify(next) === JSON.stringify(current)) return;
+    if (next.length) burg.simAdjustments = next;
+    else delete burg.simAdjustments;
+    if (pack.history?.living) pack.history.living.economyDirty = true;
   }
 
   private teamContributions(
@@ -681,6 +720,11 @@ class BurgDowntimeModule {
   private requireState(burg: Burg): BurgDowntimeState {
     if (!burg.downtime) throw new Error(`Burg ${burg.i} has no downtime state`);
     return burg.downtime;
+  }
+
+  private commit(burg: Burg): void {
+    this.prune(burg);
+    this.syncEconomyAdjustments(burg.i);
   }
 
   private prune(burg: Burg): void {
