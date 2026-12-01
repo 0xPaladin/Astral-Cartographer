@@ -51,6 +51,16 @@ Every create cost follows `gp = 20 * goods + 30 * influence + 20 * labor + 100 *
 
 For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, points are `floor((10 + modifier) / 10)` when the check reaches 20, and their earned cost is paid per point. `resolveCheck(capitalType, modifier, roll)` resolves a given d20; `rollCapitalChecks(breakdown)` rolls one for each capital type.
 
+## Editor
+
+`BurgOrganizationsEditor` is a lazy controller opened from the Burg Editor's Organizations row. The row shows a live summary of organizations, teams, buildings and gp a day. The dialog has three tabs:
+
+- **Organizations & Teams**: create from the 14 templates or from scratch, optionally with a recommended HQ; rename, link one or more buildings, toggle private and economy sync; edit each team's capital output, upgrade it, and remove or sell the organization.
+- **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle broken and private; edit each room's output, Furnishings/Fortification/Broken state, upgrade it, and remove or sell the building.
+- **Capital & Income**: see combined modifiers, Take 10 over 1, 7, 14 or 30 days, roll d20 checks, and bank the result into the settlement capital pool.
+
+The dialog scopes its styles under `#burgOrganizationsDialog`, uses delegated listeners and refreshes the Burg Editor summary after each mutation. Closing destroys its markup and clears the burg reference. The model is exposed as `FMG.BurgDowntime` for console and assistant scripts.
+
 ## Economy sync
 
 `syncEconomyAdjustments(burgId)` writes one `Downtime: <Organization>` line per synced, non-private organization into `burg.simAdjustments`. The value is the organization's Take-10 gp a day, rounded to cents. It preserves the user's `burg.adjustments` and every other sim line.

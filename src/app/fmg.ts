@@ -51,6 +51,7 @@ import { Precipitation } from "@/model/physical/precipitation-generator";
 import { Relief } from "@/model/physical/relief-generator";
 import { Rivers } from "@/model/physical/river-generator";
 import { Temperature } from "@/model/physical/temperature-generator";
+import { BurgDowntime } from "@/model/political/burg-downtime";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { Factions } from "@/model/political/factions-generator";
@@ -148,6 +149,7 @@ const FMG = {
   Accounts,
   AddedLabels,
   Biomes,
+  BurgDowntime,
   Burgs,
   Characters,
   Coastline,

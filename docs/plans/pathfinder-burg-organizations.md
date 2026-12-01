@@ -1,7 +1,7 @@
 # Plan — Pathfinder 1e Burg Organizations, Teams, and Buildings
 
 **Created:** 2026-12-01
-**Status:** Phase 3 complete — economy sync and persistence landed
+**Status:** Phase 4 complete — organizations editor and Burg Editor integration landed
 **Branch:** `pathfinder`
 **Source Reference:** *Pathfinder Roleplaying Game: Ultimate Campaign* (Downtime: Buildings, Organizations, & Teams)
 
@@ -471,5 +471,5 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 | **Phase 1: Complete PF1e Catalogs & Types** ✅ | Create `src/types/pathfinder-downtime.ts`, `src/data/pathfinder-downtime.ts`, and `src/data/pathfinder-downtime.test.ts`. Encode all 22 Teams, 14 Organizations, all Rooms + Augmentations (`Alchemy Lab`–`Workstation`), and all 59 Standard Buildings. | Unit tests confirm all 59 buildings' rooms sum to their exact Create Costs, all `upgradesFrom`/`upgradesTo` links are valid, and `npm run lint` + `tsc` pass. |
 | **Phase 2: Burg Downtime Model & Synergy Engine** ✅ | Add `downtime?: BurgDowntimeState` to `Burg`. Implement `src/model/political/burg-downtime.ts` (`BurgDowntime`) and `src/model/political/burg-downtime.test.ts`. | Unit tests verify Worked Examples 1 & 2 (Thieves' Guild w/ vs. w/o Guildhall, Tavern + Scofflaws stacking), broken halving, private zeroing, and upgrade capital deltas. |
 | **Phase 3: Burg Economy Sync & Serialization** ✅ | Wire `syncEconomyAdjustments` into `burg.simAdjustments` / `BurgEconomyOverview` and verify `.map` save/load round-trip + locked-burg preservation on regeneration. | Save/load & regeneration unit tests verify zero lost fields and clean adjustment syncing. |
-| **Phase 4: Burg Organizations & Buildings UI** | Register `BurgOrganizationsEditor` in `src/controllers/index.ts`, integrate summary + trigger into `burg-editor.ts`, build `burg-organizations-editor.ts`, expose `BurgDowntime` in `src/app/fmg.ts`, and add `burg-organizations-editor.test.ts`. | jsdom tests verify creating orgs/buildings from templates, linking HQ removes half-earnings penalty, upgrading rooms/teams, and memory cleanup on dialog close; `npm run build`, `npm run lint`, and full Vitest suite green. |
+| **Phase 4: Burg Organizations & Buildings UI** ✅ | Register `BurgOrganizationsEditor` in `src/controllers/index.ts`, integrate summary + trigger into `burg-editor.ts`, build `burg-organizations-editor.ts`, expose `BurgDowntime` in `src/app/fmg.ts`, and add `burg-organizations-editor.test.ts`. | jsdom tests verify creating orgs/buildings from templates, linking HQ removes half-earnings penalty, upgrading rooms/teams, and memory cleanup on dialog close; `npm run build`, `npm run lint`, and full Vitest suite green. |
 | **Phase 5: Docs & Context** | Update `docs/architecture/data-model.md` (`Burg.downtime`), add wiki documentation, and run `npm run generate:assistant-context`. | Docs match implementation; `npm run lint` and build green. |

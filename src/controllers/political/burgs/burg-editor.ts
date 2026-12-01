@@ -3,6 +3,7 @@ import { Controllers } from "@/controllers";
 import { currentContent } from "@/data/roster-store";
 import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
+import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
@@ -24,7 +25,7 @@ import { clearMainTip, tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
 import { openURL } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
-import { ensureEl, getPointer } from "@/utils/node-utils";
+import { ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
 import { MAX_ZOOM, PAN_ZOOM_IDENTITY, type PanZoom, panBy, zoomAt } from "@/utils/pan-zoom-utils";
 import { rand } from "@/utils/probability-utils";
@@ -286,6 +287,11 @@ function renderDialog(): void {
               <span id="burgWealth"></span>
               <span id="burgWealthEconomy" data-tip="${EconomyTerms.open()}" class="icon-chart-bar pointer" style="margin-left: 0.3em"></span>
             </div>
+            <div id="burgDowntimeLine" data-tip="${t("Pathfinder 1e organizations, teams, buildings and rooms")}" style="display: flex; align-items: center; gap: 0.3em; flex-wrap: wrap">
+              <div class="label">${t("Organizations")}:</div>
+              <span id="burgDowntimeSummary">—</span>
+              <button id="burgDowntimeManage" type="button" data-tip="${t("Manage organizations, teams, buildings and rooms")}">${t("Manage")}</button>
+            </div>
             <div data-tip="${t("Burg tags (comma-separated)")}">
               <div class="label"><label for="burgTags">${t("Tags")}:</label></div>
               <input
@@ -384,6 +390,7 @@ function renderDialog(): void {
   ensureEl("burgNameReCulture").addEventListener("click", generateNameCulture);
   ensureEl("burgPopulation").addEventListener("change", changePopulation);
   ensureEl("burgWealthEconomy").addEventListener("click", showBurgEconomy);
+  ensureEl("burgDowntimeManage").addEventListener("click", openBurgDowntime);
   ensureEl("burgTags").addEventListener("change", changeTags);
   ensureEl("burgBody")
     .querySelectorAll<HTMLElement>(".burgFeature")
@@ -474,6 +481,7 @@ function updateBurgValues(): void {
   );
   ensureEl("burgWealth").innerHTML =
     `${getMoneySymbol()} ${rn(b.population! > 0 ? (b.product || 0) / b.population! : 0, 2)}`;
+  updateBurgDowntimeSummary(b);
   ensureEl<HTMLInputElement>("burgTags").value = Tags.format(b.tags);
 
   // update list and select culture
@@ -1063,6 +1071,33 @@ function showBurgEconomy(): void {
   Controllers.BurgEconomyOverview.open(id);
 }
 
+function openBurgDowntime(): void {
+  const id = getSelectedId();
+  Controllers.BurgOrganizationsEditor.open(id, () => {
+    const burg = pack.burgs[id];
+    if (burg) updateBurgDowntimeSummary(burg);
+  });
+}
+
+function updateBurgDowntimeSummary(burg: Burg): void {
+  const summary = findEl("burgDowntimeSummary");
+  if (!summary) return;
+  const downtime = burg.downtime;
+  if (!downtime || (!downtime.organizations.length && !downtime.buildings.length)) {
+    summary.textContent = t("None");
+    return;
+  }
+  const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
+  const rooms = downtime.buildings.reduce((sum, building) => sum + building.rooms.length, 0);
+  summary.textContent = [
+    t("{{count}} orgs", { count: downtime.organizations.length }),
+    t("{{count}} teams ({{people}} people)", { count: breakdown.teamCount, people: breakdown.headcount }),
+    t("{{count}} buildings", { count: downtime.buildings.length }),
+    t("{{count}} rooms", { count: rooms }),
+    `${rn(breakdown.take10GpPerDay, 2)} ${getMoneySymbol()}/${t("day")}`
+  ].join(" · ");
+}
+
 function removeSelectedBurg(): void {
   const burgId = getSelectedId();
   const burg = pack.burgs[burgId];
@@ -1099,6 +1134,7 @@ function editBurgGroups(): void {
 
 function closeBurgEditor(): void {
   clearTimeout(previewSettleTimer);
+  if (Dialog.isOpen("burgOrganizationsDialog")) Dialog.close("burgOrganizationsDialog");
   if (ensureEl("burgRelocate").classList.contains("pressed")) toggleRelocateBurg();
   selected = null;
   ensureEl("burgPreviewObject").replaceChildren();

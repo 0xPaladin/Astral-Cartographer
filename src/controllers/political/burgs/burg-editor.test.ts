@@ -113,3 +113,50 @@ it("shows the OpenCiv city state and opens the Living inspector", () => {
   document.getElementById("burgLivingOpen")!.click();
   expect(inspect).toHaveBeenCalledWith("burg", 1);
 });
+
+it("summarises downtime and opens the organizations editor", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg id="labels"></svg><svg id="burgIcons"></svg>';
+  options.app.mode = null;
+  vi.stubGlobal("grid", { cells: { temp: [20] } });
+  const manage = vi.fn();
+  Object.assign(Controllers, { BurgOrganizationsEditor: { open: manage } });
+  vi.stubGlobal("pack", {
+    burgs: [
+      null,
+      {
+        i: 1,
+        cell: 0,
+        state: 0,
+        name: "Polmabas",
+        group: "city",
+        population: 10,
+        downtime: {
+          organizations: [
+            {
+              id: "org1",
+              name: "Dockside Guild",
+              teams: [{ id: "t1", teamId: "soldiers", targetCapital: "gp" }],
+              buildingIds: []
+            }
+          ],
+          buildings: []
+        }
+      }
+    ],
+    cells: { province: [0], g: [0], h: [30] },
+    states: [{ name: "Neutrals" }],
+    cultures: []
+  });
+  Object.assign(Burgs, { getPreview: () => ({ link: preview, preview }) });
+  Object.assign(Production, { getBurgProduction: () => ({}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+  BurgEditor.open(1);
+
+  const summary = document.getElementById("burgDowntimeSummary")!;
+  expect(summary.textContent).toContain("1 orgs");
+  expect(summary.textContent).toContain("1 teams (5 people)");
+  expect(summary.textContent).toContain("1.2");
+  document.getElementById("burgDowntimeManage")!.click();
+  expect(manage).toHaveBeenCalledWith(1, expect.any(Function));
+});
