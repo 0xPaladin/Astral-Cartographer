@@ -171,7 +171,7 @@ export interface SizeTier {
   storage: number;
 }
 
-/** Size tiers by computed Size (hexes, derived from the state's area) */
+/** Size tiers by Size (the number of claimed provinces) */
 export const SIZE_TIERS: readonly SizeTier[] = [
   { min: 1, max: 9, nation: "Territory", die: "1d4", dcMod: 0, storage: 4 },
   { min: 10, max: 24, nation: "Province", die: "1d6", dcMod: 1, storage: 8 },

@@ -9,6 +9,13 @@ vi.mock("@/model/society/development-generator", () => ({ Development: { getAver
 vi.mock("@/model/economy/corruption", () => ({
   Corruption: { ofState: vi.fn(() => 20), getStateTendency: vi.fn(() => 20) }
 }));
+vi.mock("@/model/economy/goods-generator", () => ({
+  Goods: {
+    get: vi.fn((id: number) =>
+      id === 1 ? { name: "Wood", tags: [] } : id === 2 ? { name: "Iron", tags: ["ore"] } : undefined
+    )
+  }
+}));
 
 import { KINGDOM_FEATS } from "@/data/kingmaker";
 import { abilityMod, featEligible, Kingdom } from "./kingdom";
@@ -25,7 +32,7 @@ function makePack(): Pack {
       f: [0, 0, 0, 0],
       province: [1, 1, 2, 0],
       state: [1, 1, 1, 1],
-      good: [0, 0, 0, 0],
+      good: [0, 1, 2, 0],
       burg: [0, 1, 0, 0]
     },
     features: [],
@@ -91,19 +98,19 @@ describe("kingdom model", () => {
   });
 
   it("suggests a seeded sheet from FMG data", () => {
-    const { sheet, hints, hexes, settlements } = Kingdom.suggest(1);
+    const { sheet, hints, provinces, settlements } = Kingdom.suggest(1);
     expect(sheet.government).toBe("feudalism"); // Monarchy → Feudalism
     expect(sheet.charter).toBe("open"); // no Vassal/Suzerain/Ally neighbors
     expect(sheet.heartland).toBe("mountain"); // the capital sits in the mountains province
-    expect(hexes).toHaveLength(2);
-    expect(hexes[0]).toMatchObject({
+    expect(provinces).toHaveLength(2);
+    expect(provinces[0]).toMatchObject({
       id: "province:1",
       terrain: "plains",
       hasRiver: true,
       claimed: true,
       cleared: true
     });
-    expect(hexes[1]).toMatchObject({ id: "province:2", terrain: "mountains" });
+    expect(provinces[1]).toMatchObject({ id: "province:2", terrain: "mountains" });
     expect(settlements).toHaveLength(1);
     expect(settlements[0]).toMatchObject({
       name: "Capital",
@@ -217,7 +224,42 @@ describe("kingdom model", () => {
     Kingdom.syncFromMap(1);
     expect(sheet.rp).toBe(12);
     expect(sheet.unrest).toBe(4);
-    expect(Object.keys(sheet.hexes)).toHaveLength(2);
+    expect(Object.keys(sheet.provinces)).toHaveLength(2);
+    Kingdom.remove(1);
+  });
+
+  it("projects per-turn income from provinces and Farmland", () => {
+    const sheet = Kingdom.create(1, {});
+    const income = Kingdom.income(1);
+    // resource dice: 5×d4 expected 12.5; storage 4 (Territory tier)
+    expect(income.rp).toEqual({ count: 5, die: "1d4", expected: 12.5 });
+    // province 1 has Wood/Iron deposits and a Resource feature → Lumber potential 2
+    expect(income.commodities.lumber).toEqual({ perTurn: 0, potential: 2, storage: 4 });
+    expect(income.consumption).toBe(1);
+    // Work Sites produce once improvements are recorded; Farmland offsets Consumption
+    sheet.provinces["province:1"].improvements.push("workSite", "farmland");
+    const worked = Kingdom.income(1);
+    expect(worked.commodities.lumber.perTurn).toBe(2); // a Resource hex doubles the Work Site
+    expect(worked.foodOffset).toBe(1);
+    Kingdom.remove(1);
+  });
+
+  it("edits the treasury, unrest, ruins and fame with clamping", () => {
+    const sheet = Kingdom.create(1, {});
+    Kingdom.setRp(1, 17);
+    expect(sheet.rp).toBe(17);
+    Kingdom.setRp(1, -5);
+    expect(sheet.rp).toBe(0);
+    Kingdom.setCommodity(1, "food", 99);
+    expect(sheet.commodities.food).toBe(4); // storage cap at Size 2
+    Kingdom.setCommodity(1, "ore", 3);
+    expect(sheet.commodities.ore).toBe(3);
+    Kingdom.setUnrest(1, 7);
+    expect(sheet.unrest).toBe(7);
+    Kingdom.setRuin(1, "crime", { points: 3, penalty: 1 });
+    expect(sheet.ruins.crime).toMatchObject({ points: 3, penalty: 1 });
+    Kingdom.setFame(1, 9);
+    expect(sheet.famePoints).toBe(3);
     Kingdom.remove(1);
   });
 });

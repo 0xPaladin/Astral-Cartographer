@@ -102,19 +102,59 @@ describe("KingdomSheet dialog", () => {
     // identity selects preselect the suggestions
     const charter = document.querySelector<HTMLSelectElement>('.ksIdentitySelect[data-kind="charter"]');
     expect(charter?.value).toBe("open");
-    // status strip merged into the Overview
+    // overview cards: abilities, personnel, treasury, income, condition
     const body = document.getElementById("ksBody")?.textContent ?? "";
-    expect(body).toContain("Resource Dice");
-    expect(body).toContain("Consumption");
-    // abilities and personnel cards
     expect(body).toContain("Ability scores");
     expect(body).toContain("Personnel");
+    expect(body).toContain("Treasury");
+    expect(body).toContain("Income per turn");
+    expect(body).toContain("Condition");
+    // treasury inputs reflect the sheet
+    expect(document.querySelector<HTMLInputElement>('.ksNumberInput[data-field="rp"]')?.value).toBe("0");
+    expect(
+      document.querySelector<HTMLInputElement>('.ksNumberInput[data-field="commodity"][data-commodity="food"]')?.value
+    ).toBe("0");
     // skills table with rank selects, seeded ranks applied
     const tradeRank = document.querySelector<HTMLSelectElement>('.ksRankSelect[data-skill="trade"]');
     expect(tradeRank?.value).toBe("trained");
     // feats table lists the government's bonus feat
     expect(document.querySelector('[data-feat-remove="fortifiedFiefs"]')).not.toBeNull();
     expect(document.getElementById("kingdomSheetFeatSelect")).not.toBeNull();
+  });
+
+  it("edits the treasury, unrest, ruins and fame through the inputs", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+    const kingdom = () =>
+      (
+        pack.states[1] as {
+          kingdom: {
+            rp: number;
+            commodities: Record<string, number>;
+            unrest: number;
+            famePoints: number;
+            ruins: Record<string, { points: number; penalty: number }>;
+          };
+        }
+      ).kingdom;
+
+    const setInput = (selector: string, value: string): void => {
+      const input = document.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      change(selector);
+    };
+
+    setInput('.ksNumberInput[data-field="rp"]', "17");
+    expect(kingdom().rp).toBe(17);
+    setInput('.ksNumberInput[data-field="commodity"][data-commodity="food"]', "99");
+    expect(kingdom().commodities.food).toBe(4); // storage cap at Size 2
+    setInput('.ksNumberInput[data-field="unrest"]', "7");
+    expect(kingdom().unrest).toBe(7);
+    setInput('.ksNumberInput[data-field="fame"]', "2");
+    expect(kingdom().famePoints).toBe(2);
+    setInput('.ksNumberInput[data-field="ruinPoints"][data-ruin="crime"]', "3");
+    setInput('.ksNumberInput[data-field="ruinPenalty"][data-ruin="crime"]', "1");
+    expect(kingdom().ruins.crime).toMatchObject({ points: 3, penalty: 1 });
   });
 
   it("trains and untrains skills through the rank selects", () => {
@@ -181,6 +221,8 @@ describe("KingdomSheet dialog", () => {
 
     click('.tabBtn[data-tab="territory"]');
     const territory = document.getElementById("ksBody")?.textContent ?? "";
+    expect(territory).toContain("provinces");
+    expect(territory).toContain("Commodities");
     expect(territory).toContain("Alsdorf");
     expect(territory).toContain("Highlands");
 

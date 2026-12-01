@@ -15,7 +15,7 @@ FMG models sovereign polities (`pack.states`), provinces (`pack.provinces`), set
 ### Locked-In Design Decisions
 
 1. **Opt-in per state, stored on the state.** `State.kingdom?: KingdomSheet` (record 14, auto-serialized). Settlement-level data (Urban Grid, structures) lives on the burg as `Burg.kingdom?: KingdomSettlement` (record 15), mirroring `burg.downtime`, so it survives state merge/annex and can later be edited from the Burg editor. `delete state.kingdom` when the sheet is removed keeps `.map` files clean.
-2. **Size tracks provinces — no stored hex mode, no area math.** *(Decided 2026-12-01, revised the same day: the area approach was dropped as too coarse.)* `Size = max(1, state.provinces.length)` — one claimed province is one kingdom hex. The sheet stores no Size; `Kingdom.size()` derives it live. The area-based alternative (state area ÷ 124.71 mi² per 12-mile hex) is recorded below for posterity; provinces remain the display and interaction unit for territory.
+2. **Size counts provinces — no stored hex mode, no area math.** *(Decided 2026-12-01, revised the same day: the area approach was dropped as too coarse.)* `Size = max(1, state.provinces.length)`: each claimed FMG province counts once. The sheet stores no Size; `Kingdom.size()` derives it live. The area-based alternative (state area ÷ 124.71 mi² per 12-mile hex) is recorded below for posterity; provinces are the display and interaction unit for territory.
 3. **Derive, don't duplicate.** FMG data is read once to **seed** the sheet (ability scores, terrain features, commodities, settlements, relations) and can be re-read via an explicit **"Sync from map"** action. Ongoing kingdom state (RP, Ruin, Unrest, XP, claimed hexes, structures) is owned by the sheet.
 4. **Non-destructive by default.** Creating or advancing a sheet never mutates FMG data except through explicit actions: *Claim Hex* / *Abandon Hex* may reassign a province's cells via `States.setCells` when `reflectClaims: true`; structures never change burg population.
 5. **Rules as data.** Every table (Size tiers, Control DC, charters/governments/heartlands, skills, roles, feats, activities, 42 outcomes, 45 events, 76 structures) is encoded in `src/data/kingmaker.ts` so the turn engine is a generic interpreter and tests can assert against the reference docs.
@@ -107,7 +107,7 @@ export type HexTerrain = "mountains" | "swamps" | "forests" | "hills" | "plains"
 export type TerrainFeature = "bridge" | "farmland" | "freehold" | "landmark" | "refuge" | "resource" | "ruins" | "settlement" | "structure" | "workSite";
 export interface KingdomRuin { points: number; threshold: number; penalty: number }
 
-export interface KingdomHex {
+export interface KingdomProvince {
   id: string;              // "province:<id>"
   name?: string;           // province name
   claimed: boolean;        // in the kingdom
@@ -117,7 +117,8 @@ export interface KingdomHex {
   feature?: TerrainFeature;
   featureLabel?: string;   // display label from the source marker/deposit
   resourceCommodity?: "lumber" | "ore" | "stone";
-  improvements: string[];  // "farmlandCandidate" seeds; real improvements arrive in phase 4+
+  deposits?: { commodity: Commodity; goods: string[]; cells: number }[]; // raw goods found here
+  improvements: string[];  // "farmlandCandidate", "farmland", "workSite"…
   note?: string;
 }
 
@@ -147,7 +148,7 @@ export interface KingdomSheet {
   commodities: Record<Commodity, number>;
   unrest: number;
   ruins: Record<RuinKind, KingdomRuin>;
-  hexes: Record<string, KingdomHex>;        // keyed by hex id
+  provinces: Record<string, KingdomProvince>; // keyed by province id
   relations: { name: string; dc: number }[];
   tradeAgreements: string[];
   turn: number; phase: "upkeep" | "commerce" | "activity" | "event";
@@ -225,7 +226,7 @@ Pure data, no logic. Every entry carries its AoN/page reference for traceability
 
 ### 5.1 Lifecycle & seeding
 - `create(stateId, init?: Partial<KingdomSheet>) → KingdomSheet`: builds the sheet from `suggest(stateId)` then applies overrides; sets `state.kingdom`.
-- `suggest(stateId) → Partial<KingdomSheet>`: implements §2.2 (abilities, ruins, unrest, hexes, settlements, relations, trade agreements, charter/government/heartland hints, level hint). Pure over `pack`.
+- `suggest(stateId) → Partial<KingdomSheet>`: implements §2.2 (abilities, ruins, unrest, provinces, settlements, relations, trade agreements, charter/government/heartland hints, level hint). Pure over `pack`.
 - `sync(stateId)`: re-reads FMG data for the parts marked derivable (features from markers/deposits, settlements list, relations) without touching RP/Ruin/XP.
 - `remove(stateId)`: deletes `state.kingdom` and orphan `burg.kingdom` references; `Pack.markChanged()`.
 
@@ -295,10 +296,11 @@ Mobile: add `mobileHidden: true` to the column if the row gets too wide on phone
 - **Overview** — the whole sheet in one place:
   1. Justified inline-flex identity row (100% width): select boxes for **Charter**, **Government**, **Heartland** and **Reputation** (Fame/Infamy); changing charter/heartland recomputes ability scores, changing government also swaps its bonus feat (proficiencies are user-managed and survive).
   2. 50/50 card row: **Ability scores** (score, mod, ruin penalty) and **Personnel** (role, key ability, invested ✓, leader).
-  3. Status strip: Resource Dice, RP, Unrest (+tier), the four Ruins (points/threshold, penalty), Fame/Infamy points, Consumption, Commodities.
-  4. **Kingdom skills** table (states-editor table formation: fixed column tracks, compact rows): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
-  5. **Kingdom feats** table: Feat | Info | ✕ remove; an Add select lists feats the kingdom qualifies for (level gate, parsed prerequisites, duplicates only for repeatable feats).
-- **Territory** — province table (name, terrain + RP cost, water, feature, cleared, improvements) with the Size note.
+  3. 50/50 card row: **Treasury** (editable RP and per-Commodity stock inputs, clamped to the storage cap) and **Income per turn** (Resource Dice with the expected roll, Work Site commodity yields, potential from province resources, storage caps, and Consumption after Farmland).
+  4. **Condition** card (editable): Unrest, the four Ruins (points vs threshold and penalty per Ruin) and Fame/Infamy points.
+  5. **Kingdom skills** table (states-editor table formation: fixed column tracks, compact rows): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
+  6. **Kingdom feats** table: Feat | Info | ✕ remove; an Add select lists feats the kingdom qualifies for (level gate, parsed prerequisites, duplicates only for repeatable feats).
+- **Territory** — province table (name, terrain + RP cost, water, feature, cleared, commodity deposits with their yield, improvements) with the Size note.
 - **Settlements** — burg table (name ★ capital, type, population, Consumption, growth gate).
 **Footer:** "Sync from map" and "Remove sheet".
 
