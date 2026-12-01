@@ -86,8 +86,8 @@ function open(burgId: number, onClose?: () => void): void {
   Dialog.open(DIALOG_ID, {
     title: t("Organizations & Buildings — {{burg}}", { burg: burg.name ?? "" }),
     width: "auto",
-    minWidth: Math.min(560, Math.round((window.innerWidth || 1200) - 20)),
-    maxWidth: Math.min(1100, Math.round((window.innerWidth || 1200) - 20)),
+    minWidth: Math.min(560, Math.round((window.innerWidth || 1200) - 32)),
+    maxWidth: Math.min(900, Math.round((window.innerWidth || 1200) - 32)),
     maxHeight: Math.round((window.innerHeight || 800) * 0.9),
     resizable: true,
     position: { my: "center", at: "center", of: "svg" },
@@ -113,12 +113,12 @@ function close(): void {
 function markup(burg: Burg): string {
   return /* html */ `<div id="${DIALOG_ID}" class="dialog" data-burg-id="${burg.i}">
     <style>
-      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--light-solid, #fafafa); }
+      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--bg-dialogs, #fafafa); box-sizing: border-box; }
       #${DIALOG_ID} > div { width: auto; }
       #${DIALOG_ID} .dialogTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
       #${DIALOG_ID} .tabBtn { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 2px 7px; cursor: pointer; }
       #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
-      #${DIALOG_ID} .boPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); padding-right: 0.25em; scrollbar-gutter: stable; }
+      #${DIALOG_ID} .boPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); min-height: 0; padding-right: 0.25em; scrollbar-gutter: stable; box-sizing: border-box; }
       #${DIALOG_ID} .tabPanel { width: auto; }
       #${DIALOG_ID} .boSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
       #${DIALOG_ID} .boCounts { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: space-evenly; gap: 0.35em 1em; }
