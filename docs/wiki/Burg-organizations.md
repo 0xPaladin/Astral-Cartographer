@@ -52,7 +52,7 @@ Rooms keep their own earnings and stack with the teams. A Tavern's bar and commo
 
 ### Managers
 
-Below the teams table is a **Managers** table. Its first row manages the organization itself; each linked building gets a row too. A building card also has its own compact manager row.
+Below the teams table is a **Managers** table. Its first row manages the organization itself; each linked building gets a row too. All manager assignment, wages and active toggles live here, on the organization tab.
 
 | Manager | Wage | Typical role |
 | :--- | :---: | :--- |

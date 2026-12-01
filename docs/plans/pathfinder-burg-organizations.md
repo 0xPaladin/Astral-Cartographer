@@ -110,7 +110,7 @@ Each entry defines `id`, `name`, `earningsTypes` (`DowntimeCapitalType[]`), `ear
 
 ### 2.4. All Rooms & Augmentations (`PF_ROOMS_CATALOG`)
 
-Complete table of all 77 Pathfinder 1e Downtime rooms (`Alchemy Lab` – `Workstation`) plus the 2 room augmentations (`Furnishings`, `Fortification`), 79 catalog entries in total:
+Complete table of all 78 Pathfinder 1e Downtime rooms (`Alchemy Lab` – `Workstation`, plus `Cargo`) plus the 2 room augmentations (`Furnishings`, `Fortification`), 80 catalog entries in total:
 
 | ID | Name | Earnings | Create Cost (G / I / L / M / gp) | Time | Size | Upgrades From → To | Benefit |
 | :--- | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
@@ -130,6 +130,7 @@ Complete table of all 77 Pathfinder 1e Downtime rooms (`Alchemy Lab` – `Workst
 | `brewery` | Brewery | `gp, Inf +10` | `9 / 2 / 7 / 0 (380 gp)` | `24d` | `12–24 sq.` | — → — | Beer/ale brewing, winemaking, or distilling |
 | `bunks` | Bunks | `gp, Labor +8` | `7 / 4 / 7 / 0 (400 gp)` | `24d` | `15–35 sq.` | — → `lodging` | Sleeps up to 10 people |
 | `burial_ground` | Burial Ground | `gp, Inf +4` | `4 / 3 / 4 / 1 (350 gp)` | `8d` | `20–30 sq.` | — → `crypt` | Prevents or creates undead (*consecrate* for +200 gp) |
+| `cargo` | Cargo | `gp, Goods, Inf +10` | `8 / 2 / 8 / 0 (380 gp)` | `16d` | `10–30 sq.` | — → — | Holds trade goods and cargo on a ship or caravan |
 | `cell` | Cell | `None` | `5 / 0 / 4 / 0 (180 gp)` | `16d` | `1–9 sq.` | — → — | Holds 1–4 captives |
 | `ceremonial_room` | Ceremonial Room | `any +10` | `16 / 2 / 15 / 5 (1,180 gp)` | `40d` | `40–100 sq.` | `common_room` → `throne_room` | `+1` Bluff, Diplomacy, Intimidate during event |
 | `classroom` | Classroom | `any +8` | `6 / 1 / 5 / 0 (250 gp)` | `14d` | `5–20 sq.` | — → — | Teaching & lecture hall |
@@ -286,12 +287,12 @@ Ships and caravans are ordinary buildings with `vehicleKind` and a `vehicle` ins
 
 | ID | Name | Kind | Rooms | Reference cost |
 | :--- | :--- | :--- | :--- | :--- |
-| `river_barge` | River Barge | `ship` | 1 common_room, 1 bunks, 2 storage, 1 office, 1 kitchen | `27 G, 4 I, 28 L (1,220 gp)` |
-| `sailing_ship` | Sailing Ship | `ship` | 1 common_room, 2 bunks, 3 storage, 1 office, 1 kitchen, 1 armory | `46 G, 11 I, 44 L (2,130 gp)` |
-| `warship` | Warship | `ship` | 1 common_room, 2 bunks, 2 storage, 1 office, 1 kitchen, 2 armory, 1 infirmary | `58 G, 15 I, 53 L, 1 M (2,770 gp)` |
-| `wagon` | Wagon | `caravan` | 1 bunks, 2 storage, 1 office | `16 G, 4 I, 16 L (760 gp)` |
-| `caravan` | Caravan | `caravan` | 1 animal_pen, 1 bunks, 3 storage, 1 office | `25 G, 5 I, 24 L (1,130 gp)` |
-| `coach` | Coach | `caravan` | 1 bedroom, 1 common_room, 1 storage, 1 office, 1 stall | `27 G, 1 I, 26 L (1,090 gp)` |
+| `river_barge` | River Barge | `ship` | 1 common_room, 1 bunks, 2 cargo, 1 office, 1 kitchen | `37 G, 8 I, 38 L (1,740 gp)` |
+| `sailing_ship` | Sailing Ship | `ship` | 1 common_room, 2 bunks, 3 cargo, 1 office, 1 kitchen, 1 armory | `61 G, 17 I, 59 L (2,910 gp)` |
+| `warship` | Warship | `ship` | 1 common_room, 2 bunks, 2 cargo, 1 office, 1 kitchen, 2 armory, 1 infirmary | `68 G, 19 I, 63 L, 1 M (3,290 gp)` |
+| `wagon` | Wagon | `caravan` | 1 bunks, 2 cargo, 1 office | `26 G, 8 I, 26 L (1,280 gp)` |
+| `caravan` | Caravan | `caravan` | 1 animal_pen, 1 bunks, 3 cargo, 1 office | `40 G, 11 I, 39 L (1,910 gp)` |
+| `coach` | Coach | `caravan` | 1 bedroom, 1 common_room, 1 cargo, 1 office, 1 stall | `32 G, 3 I, 31 L (1,350 gp)` |
 
 ---
 
@@ -468,12 +469,12 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
     - Collapsible body: the teams table and an **Income** subsection.
     - **Constituent Teams Table**: Lists each team (`team.customName || def.name`), People & Min Level, Capital Output `<select>` (valid `earningsTypes` plus **Private**), Effective Earnings (`+4` or `+2 (halved)`), `Upgrade` dropdown (valid `upgradesTo` targets with capital cost diff tooltip), and remove button.
     - **Add Team Footer**: Dropdown of all **22 Standard Teams** + quantity input + `+ Add Team`.
-    - **Managers Table**: Organization and linked-building rows with manager, custom name, wage, active and status.
+    - **Managers Table**: all managers are assigned here, with organization and linked-building target rows plus manager, custom name, wage, active and status.
     - **Treasury Row**: Number inputs for gp, Goods, Influence, Labor and Magic, saved per organization.
     - **Income Subsection**: A table with a **Teams** row and one row per linked building, showing **Source**, **Earnings** by capital type, and **Take 10 (day)** for gp and non-gp capital points.
 - **Tab 2: Buildings & Rooms**:
   - **Quick-Construct Bar**:
-    - Name input, Template selector (`"Custom Building"` + all **59 Standard Buildings** with gp cost & room count), optional `"Link to Organization"` dropdown, and `+ Construct Building`.
+    - Name input, Template selector (`"Custom Building"` + all **59 Standard Buildings** and **6 Vehicle Templates**, grouped under Structures / Ships / Caravans, with gp cost & room count), optional `"Link to Organization"` dropdown, and `+ Construct Building`.
   - **Building Cards** (collapsible accordions, top bar split 25% / 50% / 25%):
     - Top bar: name in the left quarter; template label and linked organization badges in the center; `Remove` / `Sell (50%)` on the right.
     - Next line, justified: `Private` and `Broken` pill toggles; Rooms and area; **Cost**.
@@ -527,7 +528,7 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
    - Update `syncEconomyAdjustments(burgId)` so organizations with `syncToEconomy: true` write their **net** daily gp (`netTake10GpPerDay`, which may be negative if a manager's wage exceeds earnings).
 4. **UI (`src/controllers/political/burgs/burg-organizations-editor.ts` & `burg-organizations-editor.test.ts`)**:
    - Add a **Managers** table below the teams table in each Organization card: one row per manager assignment for the organization or a linked building, with manager select, custom name, wage override, active pill, `🛡️ Protected (14d)` status and remove button. An Add Manager footer picks the target and manager.
-   - Add compact manager rows and an Add Manager footer to each Building card.
+   - Managers are assigned only from the organization tab; building cards have no manager controls.
    - Show a `Manager wages` row and `Net Take 10` total in the Organization's **Income** subsection when a manager is assigned.
 5. **Docs & Context**:
    - Document `manager` on `BurgOrganization` / `BurgBuilding` in `docs/architecture/data-model.md` and wiki, and regenerate assistant context (`npm run generate:assistant-context`).

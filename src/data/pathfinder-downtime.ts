@@ -706,6 +706,19 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     upgradesTo: ["crypt"],
     benefit: "Prevents or creates undead (consecrate for +200 gp)"
   },
+  cargo: {
+    id: "cargo",
+    name: "Cargo",
+    earningsTypes: ["gp", "goods", "influence"],
+    earningsBonus: 10,
+    createCost: cost(8, 2, 8, 0, 380),
+    timeDays: 16,
+    sizeMin: 10,
+    sizeMax: 30,
+    upgradesFrom: [],
+    upgradesTo: [],
+    benefit: "Holds trade goods and cargo on a ship or caravan"
+  },
   cell: {
     id: "cell",
     name: "Cell",
@@ -2531,11 +2544,11 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
     rooms: [
       { roomId: "common_room", count: 1 },
       { roomId: "bunks", count: 1 },
-      { roomId: "storage", count: 2 },
+      { roomId: "cargo", count: 2 },
       { roomId: "office", count: 1 },
       { roomId: "kitchen", count: 1 }
     ],
-    referenceCost: cost(27, 4, 28, 0, 1220)
+    referenceCost: cost(37, 8, 38, 0, 1740)
   },
   sailing_ship: {
     id: "sailing_ship",
@@ -2545,12 +2558,12 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
     rooms: [
       { roomId: "common_room", count: 1 },
       { roomId: "bunks", count: 2 },
-      { roomId: "storage", count: 3 },
+      { roomId: "cargo", count: 3 },
       { roomId: "office", count: 1 },
       { roomId: "kitchen", count: 1 },
       { roomId: "armory", count: 1 }
     ],
-    referenceCost: cost(46, 11, 44, 0, 2130)
+    referenceCost: cost(61, 17, 59, 0, 2910)
   },
   warship: {
     id: "warship",
@@ -2560,13 +2573,13 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
     rooms: [
       { roomId: "common_room", count: 1 },
       { roomId: "bunks", count: 2 },
-      { roomId: "storage", count: 2 },
+      { roomId: "cargo", count: 2 },
       { roomId: "office", count: 1 },
       { roomId: "kitchen", count: 1 },
       { roomId: "armory", count: 2 },
       { roomId: "infirmary", count: 1 }
     ],
-    referenceCost: cost(58, 15, 53, 1, 2770)
+    referenceCost: cost(68, 19, 63, 1, 3290)
   },
   wagon: {
     id: "wagon",
@@ -2575,10 +2588,10 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
     vehicleKind: "caravan",
     rooms: [
       { roomId: "bunks", count: 1 },
-      { roomId: "storage", count: 2 },
+      { roomId: "cargo", count: 2 },
       { roomId: "office", count: 1 }
     ],
-    referenceCost: cost(16, 4, 16, 0, 760)
+    referenceCost: cost(26, 8, 26, 0, 1280)
   },
   caravan: {
     id: "caravan",
@@ -2588,10 +2601,10 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
     rooms: [
       { roomId: "animal_pen", count: 1 },
       { roomId: "bunks", count: 1 },
-      { roomId: "storage", count: 3 },
+      { roomId: "cargo", count: 3 },
       { roomId: "office", count: 1 }
     ],
-    referenceCost: cost(25, 5, 24, 0, 1130)
+    referenceCost: cost(40, 11, 39, 0, 1910)
   },
   coach: {
     id: "coach",
@@ -2601,11 +2614,11 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
     rooms: [
       { roomId: "bedroom", count: 1 },
       { roomId: "common_room", count: 1 },
-      { roomId: "storage", count: 1 },
+      { roomId: "cargo", count: 1 },
       { roomId: "office", count: 1 },
       { roomId: "stall", count: 1 }
     ],
-    referenceCost: cost(27, 1, 26, 0, 1090)
+    referenceCost: cost(32, 3, 31, 0, 1350)
   }
 };
 

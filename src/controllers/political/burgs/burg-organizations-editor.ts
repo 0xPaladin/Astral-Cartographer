@@ -150,10 +150,8 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boTreasuryRow input { width: 5em; }
       #${DIALOG_ID} .boIncomeCard, #${DIALOG_ID} .boManagersCard { border: 1px solid #e0e0e0; border-radius: 4px; padding: 5px; margin-top: 6px; background: #fafafa; }
       #${DIALOG_ID} .boIncomeTitle { font-weight: bold; margin-bottom: 2px; }
-      #${DIALOG_ID} .boManagerLine, #${DIALOG_ID} .boManagerAdd { display: flex; flex-wrap: wrap; gap: 0.35em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boManagerAdd { display: flex; flex-wrap: wrap; gap: 0.35em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
       #${DIALOG_ID} .boManagerAdd input, #${DIALOG_ID} .boManagerAdd select { min-width: 0; }
-      #${DIALOG_ID} .boManagerLine input { width: 8em; }
-      #${DIALOG_ID} .boManagerLine select { max-width: 14em; }
       #${DIALOG_ID} .boManagersTable input { width: 100%; min-width: 0; }
       #${DIALOG_ID} .boIncomeNetRow td { border-top: 1px solid #d4d4d4; }
       #${DIALOG_ID} .boTogglePill { border: 1px solid #d4d4d4; border-radius: 1em; background: #f7f7f7; padding: 0 0.55em; cursor: pointer; font-size: 0.85em; line-height: 1.6; }
@@ -477,26 +475,6 @@ function managerAddOptions(): string {
   ].join("");
 }
 
-function renderBuildingManagers(building: BurgBuilding): string {
-  const lines = (building.managers ?? []).map(assignment => {
-    const definition = getPfManager(assignment.managerId);
-    return `<div class="boManagerLine">
-      <select class="boManagerSelect" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}">${managerOptions(assignment.managerId)}</select>
-      <input class="boManagerName" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}" value="${escapeHtml(assignment.customName ?? "")}" placeholder="${t("Custom name")}" />
-      <input class="boManagerWage" type="number" min="0" step="1" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}" value="${assignment.wageGp ?? ""}" placeholder="${definition?.wageGp ?? ""}" />
-      <button type="button" class="boTogglePill ${assignment.active ? "active" : ""}" data-action="toggle-manager-active" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}">${assignment.active ? t("Active") : t("Inactive")}</button>
-      ${managerStatus(assignment)}
-      <button type="button" data-action="remove-manager" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}" class="icon-trash" data-tip="${t("Remove")}"></button>
-    </div>`;
-  });
-
-  return `${lines.join("")}<div class="boManagerAdd">
-    <select class="boManagerAddSelect">${managerAddOptions()}</select>
-    <input class="boManagerAddName" placeholder="${t("Custom name")}" />
-    <button type="button" data-action="add-manager" data-manager-kind="building" data-manager-id="${building.id}">${t("+ Add Manager")}</button>
-  </div>`;
-}
-
 function managerStatus(assignment: BurgManagerAssignment | undefined): string {
   if (!assignment) return `<span class="boMuted">${t("Unmanaged")}</span>`;
   if (!assignment.active) return `<span class="boMuted">${t("Inactive")}</span>`;
@@ -664,7 +642,6 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
       <div>${t("Cost")}: ${formatCost(cost)}</div>
     </div>
     <div class="boBuildingBody" style="${collapsed ? "display: none" : ""}">
-      ${renderBuildingManagers(building)}
       <table class="boTable">
         <colgroup>
           <col style="width: 18%" /><col style="width: 8%" /><col style="width: 12%" /><col style="width: 16%" /><col style="width: 10%" /><col style="width: 24%" /><col style="width: 2.4em" />
@@ -846,18 +823,12 @@ function onClick(event: Event): void {
       break;
     }
     case "add-manager": {
-      const card = actionElement.closest<HTMLElement>(".boManagersCard, .boBuildingBody");
-      let kind = actionElement.dataset.managerKind as "org" | "building" | undefined;
-      let id = actionElement.dataset.managerId;
+      const card = actionElement.closest<HTMLElement>(".boManagersCard");
       const targetSelect = card?.querySelector<HTMLSelectElement>(".boManagerAddTarget");
-      if (!kind && targetSelect?.value) {
-        const [targetKind, targetId] = targetSelect.value.split("|");
-        kind = targetKind as "org" | "building";
-        id = targetId;
-      }
       const managerSelect = card?.querySelector<HTMLSelectElement>(".boManagerAddSelect");
       const nameInput = card?.querySelector<HTMLInputElement>(".boManagerAddName");
-      if (kind && id && managerSelect?.value) {
+      if (targetSelect?.value && managerSelect?.value) {
+        const [kind, id] = targetSelect.value.split("|") as ["org" | "building", string];
         if (run(() => BurgDowntime.addManager(burg.i!, { kind, id }, managerSelect.value, nameInput?.value))) update();
       }
       break;

@@ -48,7 +48,7 @@ describe("Pathfinder downtime catalogs", () => {
   it("ports the full reference catalog", () => {
     expect(TEAMS).toHaveLength(22);
     expect(ORGANIZATIONS).toHaveLength(14);
-    expect(ROOMS).toHaveLength(79);
+    expect(ROOMS).toHaveLength(80);
     expect(ROOMS.filter(room => room.augmentation)).toHaveLength(2);
     expect(BUILDINGS).toHaveLength(65);
     expect(BUILDINGS.filter(building => !building.vehicleKind)).toHaveLength(59);
@@ -208,7 +208,28 @@ describe("Pathfinder downtime catalogs", () => {
     expect(PF_ROOMS_CATALOG.alchemy_lab.capacity).toBe("3 users");
     expect(PF_ROOMS_CATALOG.bunks.capacity).toBe("10 people");
     expect(PF_ROOMS_CATALOG.cell.capacity).toBe("1–4 captives");
+    expect(PF_ROOMS_CATALOG.cargo.capacity).toBeUndefined();
     expect(PF_ROOMS_CATALOG.bar.capacity).toBeUndefined();
+  });
+
+  it("adds a Cargo room for vehicles", () => {
+    expect(PF_ROOMS_CATALOG.cargo).toMatchObject({
+      name: "Cargo",
+      earningsTypes: ["gp", "goods", "influence"],
+      earningsBonus: 10,
+      createCost: { goods: 8, influence: 2, labor: 8, magic: 0, gp: 380 }
+    });
+    for (const id of ["river_barge", "sailing_ship", "warship", "wagon", "caravan", "coach"]) {
+      const rooms = PF_BUILDINGS_CATALOG[id].rooms;
+      expect(
+        rooms.some(room => room.roomId === "cargo"),
+        `${id} has cargo`
+      ).toBe(true);
+      expect(
+        rooms.some(room => room.roomId === "storage"),
+        `${id} has no storage`
+      ).toBe(false);
+    }
   });
 
   it("keeps the source quirks documented rather than silent", () => {
