@@ -449,8 +449,8 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
     - One line: name input (auto-fills from selected template if left blank), template selector (`"Custom Organization"` + all **14 Standard Organizations** showing gp cost & team summary), and `+ Create Organization`.
     - Headquarters buildings are linked from the organization card after creation.
   - **Organization Cards** (collapsible accordions, top bar split 25% / 50% / 25%):
-    - Top bar: name in the left quarter; template type and headcount pill in the center; `Remove` / `Sell (50%)` on the right.
-    - Below the top bar: a **Notes** textarea, then a **Parent** select listing `{organization} - {burg}` with `None` as the base.
+    - Top bar: name and **Parent** select inline in the left quarter, listing `{organization} - {burg}` with `None` as the base; template type and headcount pill in the center; `Remove` / `Sell (50%)` on the right.
+    - Below the top bar: a **Notes** textarea.
     - Next line, split left | center | right: `Private` pill toggle; HQ dropdown with an amber **Output halved** pill when unlinked; **Cost** (`G/I/L/M` + `gp`).
     - Collapsible body: the teams table and an **Income** subsection.
     - **Constituent Teams Table**: Lists each team (`team.customName || def.name`), People & Min Level, Capital Output `<select>` (valid `earningsTypes` plus **Private**), Effective Earnings (`+4` or `+2 (halved)`), `Upgrade` dropdown (valid `upgradesTo` targets with capital cost diff tooltip), and remove button.

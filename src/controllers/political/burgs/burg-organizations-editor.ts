@@ -127,11 +127,8 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boCardHead input { font-weight: bold; width: 14em; max-width: 100%; }
       #${DIALOG_ID} .boOrgHead, #${DIALOG_ID} .boBuildingHead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: 0.5em; }
       #${DIALOG_ID} .boOrgIdentity, #${DIALOG_ID} .boBuildingIdentity { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
-      #${DIALOG_ID} .boOrgIdentity { flex-direction: column; align-items: stretch; }
-      #${DIALOG_ID} .boOrgNameLine { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
-      #${DIALOG_ID} .boOrgNameLine input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
-      #${DIALOG_ID} .boOrgNameLine select { min-width: 0; width: 100%; }
-      #${DIALOG_ID} .boBuildingIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
+      #${DIALOG_ID} .boOrgIdentity input, #${DIALOG_ID} .boBuildingIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
+      #${DIALOG_ID} .boOrgIdentity select { flex: 0 1 8em; min-width: 0; }
       #${DIALOG_ID} .boOrgToggle, #${DIALOG_ID} .boBuildingToggle { flex: 0 0 auto; border: 0; background: none; padding: 0 0.1em; cursor: pointer; }
       #${DIALOG_ID} .boOrgMeta, #${DIALOG_ID} .boBuildingMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
       #${DIALOG_ID} .boOrgMeta select, #${DIALOG_ID} .boBuildingMeta select { max-width: 10em; min-width: 0; }
@@ -294,17 +291,15 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
   return `<div class="boCard" data-org="${organization.id}" data-collapsed="${collapsed}">
     <div class="boOrgHead">
       <div class="boOrgIdentity">
-        <div class="boOrgNameLine">
-          <button
-            type="button"
-            class="boOrgToggle ${toggleIcon}"
-            data-action="toggle-org"
-            data-org="${organization.id}"
-            data-tip="${collapsed ? t("Expand organization") : t("Collapse organization")}"
-            aria-expanded="${!collapsed}"
-          ></button>
-          <input class="boOrgName" data-org="${organization.id}" value="${escapeHtml(organization.name)}" data-tip="${t("Rename organization")}" />
-        </div>
+        <button
+          type="button"
+          class="boOrgToggle ${toggleIcon}"
+          data-action="toggle-org"
+          data-org="${organization.id}"
+          data-tip="${collapsed ? t("Expand organization") : t("Collapse organization")}"
+          aria-expanded="${!collapsed}"
+        ></button>
+        <input class="boOrgName" data-org="${organization.id}" value="${escapeHtml(organization.name)}" data-tip="${t("Rename organization")}" />
         <select class="boOrgParent" data-org="${organization.id}" data-tip="${t("Parent organization")}">${parentOptions}</select>
       </div>
       <div class="boOrgMeta">
