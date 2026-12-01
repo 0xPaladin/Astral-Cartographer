@@ -27,7 +27,7 @@ Create an organization from one of the 14 standard templates, or a custom organi
 | Thieves' Guild | 2 cutpurses, 1 robbers, 1 scofflaws, 1 soldiers | Guildhall, Black Market, Tavern |
 | Vagabonds | 1 acolyte, 1 apprentice, 1 cutpurses, 2 drivers, 1 guards, 1 laborers, 1 scofflaws | Tavern, Inn, Tenement |
 
-The quick-create bar can also construct a recommended headquarters in the same step.
+The quick-create bar adds the organization and its template teams. Link a headquarters building from the organization card after it is created.
 
 Each organization card lets you:
 

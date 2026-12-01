@@ -51,24 +51,47 @@ describe("BurgOrganizationsEditor", () => {
     expect(dialog().querySelector<HTMLElement>(".tabBtn.active")?.dataset.tab).toBe("organizations");
     expect(dialog().textContent).toContain("No organizations in this burg");
     expect(dialog().textContent).toContain("No buildings in this burg");
+    expect(dialog().querySelector(".boPanels")).not.toBeNull();
   });
 
-  it("creates an organization from a template with a recommended HQ", () => {
+  it("creates an organization from a template without an HQ selector", () => {
     open();
+    expect(dialog().querySelector("#boNewOrgHq")).toBeNull();
     setValue("#boNewOrgName", "Dockside Cutpurses", "input");
     setValue("#boNewOrgTemplate", "thieves_guild");
-    setValue("#boNewOrgHq", "create:guildhall");
     click('[data-action="create-org"]');
 
     const organization = burg.downtime!.organizations[0];
     expect(organization.name).toBe("Dockside Cutpurses");
     expect(organization.teams).toHaveLength(5);
-    expect(organization.buildingIds).toHaveLength(1);
-    expect(burg.downtime!.buildings[0].templateId).toBe("guildhall");
-    expect(dialog().textContent).toContain("Full synergy");
+    expect(organization.buildingIds).toEqual([]);
+    expect(burg.downtime!.buildings).toEqual([]);
+    expect(dialog().textContent).toContain("No building — teams halved");
     expect(dialog().querySelectorAll(`.boCard[data-org="${organization.id}"] tbody tr`)).toHaveLength(5);
-    expect(dialog().querySelector("#boSummary")!.textContent).toContain("1 orgs");
+    const summary = dialog().querySelector("#boSummary")!.textContent!;
+    expect(summary).toContain("1 orgs");
+    expect(summary).not.toContain("gp/day");
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it("collapses and expands an organization card", () => {
+    const organization = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
+    open();
+    const card = () => dialog().querySelector<HTMLElement>(`.boCard[data-org="${organization.id}"]`)!;
+    expect(card().dataset.collapsed).toBe("false");
+    expect(card().querySelector(".boOrgMeta .icon-user")).not.toBeNull();
+    expect(card().querySelector(".boOrgMeta")!.textContent).toContain("25");
+    expect(card().querySelector(".boOrgFacts")!.textContent).toContain("Create cost");
+    expect(card().querySelector(".boOrgFacts")!.textContent).not.toContain("Headcount");
+    expect(card().querySelector<HTMLElement>(".boOrgBody")!.getAttribute("style")).not.toContain("display: none");
+
+    click(`button[data-action="toggle-org"][data-org="${organization.id}"]`);
+    expect(card().dataset.collapsed).toBe("true");
+    expect(card().querySelector<HTMLElement>(".boOrgBody")!.getAttribute("style")).toContain("display: none");
+
+    click(`button[data-action="toggle-org"][data-org="${organization.id}"]`);
+    expect(card().dataset.collapsed).toBe("false");
+    expect(card().querySelector<HTMLElement>(".boOrgBody")!.getAttribute("style")).not.toContain("display: none");
   });
 
   it("links an existing building and removes the halved-team penalty", () => {
@@ -95,7 +118,9 @@ describe("BurgOrganizationsEditor", () => {
     const building = burg.downtime!.buildings[0];
     expect(building.name).toBe("The Rusty Anchor");
     expect(building.rooms).toHaveLength(5);
-    expect(dialog().textContent).toContain("The Rusty Anchor");
+    expect(
+      dialog().querySelector<HTMLInputElement>(`.boCard[data-building="${building.id}"] .boBuildingName`)!.value
+    ).toBe("The Rusty Anchor");
     expect(dialog().querySelectorAll(`.boCard[data-building="${building.id}"] tbody tr`)).toHaveLength(5);
   });
 
@@ -113,6 +138,22 @@ describe("BurgOrganizationsEditor", () => {
     setValue(`.boRoomUpgrade[data-room="${garden.id}"]`, "greenhouse");
     expect(garden.roomId).toBe("greenhouse");
     expect(dialog().textContent).toContain("Greenhouse");
+  });
+
+  it("adds teams and rooms from the card footers", () => {
+    const organization = BurgDowntime.addOrganization(1, {});
+    const building = BurgDowntime.addBuilding(1, {});
+    open();
+
+    setValue(`.boCard[data-org="${organization.id}"] .boAddTeamSelect`, "soldiers");
+    click(`[data-action="add-team"][data-org="${organization.id}"]`);
+    expect(organization.teams).toHaveLength(1);
+    expect(organization.teams[0].teamId).toBe("soldiers");
+
+    setValue(`.boCard[data-building="${building.id}"] .boAddRoomSelect`, "garden");
+    click(`[data-action="add-room"][data-building="${building.id}"]`);
+    expect(building.rooms).toHaveLength(1);
+    expect(building.rooms[0].roomId).toBe("garden");
   });
 
   it("toggles room Furnishings and changes a team capital output", () => {

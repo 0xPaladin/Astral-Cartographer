@@ -55,11 +55,11 @@ For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, po
 
 `BurgOrganizationsEditor` is a lazy controller opened from the Burg Editor's Organizations row. The row shows a live summary of organizations, teams, buildings and gp a day. The dialog has three tabs:
 
-- **Organizations & Teams**: create from the 14 templates or from scratch, optionally with a recommended HQ; rename, link one or more buildings, toggle private and economy sync; edit each team's capital output, upgrade it, and remove or sell the organization.
+- **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one or more buildings, toggle private and economy sync; edit each team's capital output, upgrade it, and remove or sell the organization. Cards are collapsible and show the type, headcount and synergy alongside the create cost and Take-10 income.
 - **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle broken and private; edit each room's output, Furnishings/Fortification/Broken state, upgrade it, and remove or sell the building.
 - **Capital & Income**: see combined modifiers, Take 10 over 1, 7, 14 or 30 days, roll d20 checks, and bank the result into the settlement capital pool.
 
-The dialog scopes its styles under `#burgOrganizationsDialog`, uses delegated listeners and refreshes the Burg Editor summary after each mutation. Closing destroys its markup and clears the burg reference. The model is exposed as `FMG.BurgDowntime` for console and assistant scripts.
+The dialog scopes its styles under `#burgOrganizationsDialog`, uses delegated listeners and refreshes the Burg Editor summary after each mutation. Its panel scrolls vertically when the content is taller than the viewport. Closing destroys its markup and clears the burg reference. The model is exposed as `FMG.BurgDowntime` for console and assistant scripts.
 
 ## Economy sync
 

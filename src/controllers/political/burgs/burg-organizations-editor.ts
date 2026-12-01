@@ -55,7 +55,7 @@ interface Take10Line {
 let currentBurgId: number | null = null;
 let onChange: (() => void) | undefined;
 let activeTab: Tab = "organizations";
-let selectedOrgTemplate = "";
+const collapsedOrganizations = new Set<string>();
 let lastTake10: Take10Line[] | null = null;
 let lastTake10Days = 1;
 
@@ -77,7 +77,7 @@ function open(burgId: number, onClose?: () => void): void {
   currentBurgId = burgId;
   onChange = onClose;
   activeTab = "organizations";
-  selectedOrgTemplate = "";
+  collapsedOrganizations.clear();
   lastTake10 = null;
   lastTake10Days = 1;
 
@@ -86,8 +86,8 @@ function open(burgId: number, onClose?: () => void): void {
   Dialog.open(DIALOG_ID, {
     title: t("Organizations & Buildings — {{burg}}", { burg: burg.name ?? "" }),
     width: "auto",
-    minWidth: 900,
-    maxWidth: Math.round((window.innerWidth || 1200) * 0.94),
+    minWidth: Math.min(560, Math.round((window.innerWidth || 1200) - 20)),
+    maxWidth: Math.min(1100, Math.round((window.innerWidth || 1200) - 20)),
     maxHeight: Math.round((window.innerHeight || 800) * 0.9),
     resizable: true,
     position: { my: "center", at: "center", of: "svg" },
@@ -104,6 +104,7 @@ function close(): void {
   const callback = onChange;
   currentBurgId = null;
   onChange = undefined;
+  collapsedOrganizations.clear();
   lastTake10 = null;
   Dialog.destroy(DIALOG_ID);
   callback?.();
@@ -112,27 +113,41 @@ function close(): void {
 function markup(burg: Burg): string {
   return /* html */ `<div id="${DIALOG_ID}" class="dialog" data-burg-id="${burg.i}">
     <style>
-      #${DIALOG_ID} { width: 0; min-width: 100%; }
+      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; }
       #${DIALOG_ID} .dialogTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
       #${DIALOG_ID} .tabBtn { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 2px 7px; cursor: pointer; }
       #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
+      #${DIALOG_ID} .boPanels { overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); padding-right: 0.25em; scrollbar-gutter: stable; }
       #${DIALOG_ID} .tabPanel { width: 0; min-width: 100%; }
-      #${DIALOG_ID} .boSummary { display: flex; flex-wrap: wrap; gap: 0.35em 1em; align-items: center; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
-      #${DIALOG_ID} .boBadges { display: flex; flex-wrap: wrap; gap: 0.3em; }
+      #${DIALOG_ID} .boSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
+      #${DIALOG_ID} .boCounts { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: space-evenly; gap: 0.35em 1em; }
+      #${DIALOG_ID} .boCounts > span { white-space: nowrap; }
       #${DIALOG_ID} .boBadge { border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.5em; background: #f7f7f7; font-size: 0.9em; white-space: nowrap; }
       #${DIALOG_ID} .boBadge.good { color: #1b5e20; border-color: #a5d6a7; background: #e8f5e9; }
       #${DIALOG_ID} .boBadge.warn { color: #8a5a00; border-color: #ffcc80; background: #fff3e0; }
-      #${DIALOG_ID} .boCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px; margin: 8px 0; background: #fff; }
-      #${DIALOG_ID} .boCardHead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-      #${DIALOG_ID} .boCardHead input { font-weight: bold; width: 14em; }
+      #${DIALOG_ID} .boCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px; margin: 8px 0; background: #fff; overflow: hidden; }
+      #${DIALOG_ID} .boCardHead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+      #${DIALOG_ID} .boCardHead input { font-weight: bold; width: 14em; max-width: 100%; }
+      #${DIALOG_ID} .boOrgHead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; align-items: center; gap: 0.5em; }
+      #${DIALOG_ID} .boOrgIdentity { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
+      #${DIALOG_ID} .boOrgIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
+      #${DIALOG_ID} .boOrgToggle { flex: 0 0 auto; border: 0; background: none; padding: 0 0.1em; cursor: pointer; }
+      #${DIALOG_ID} .boOrgMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
+      #${DIALOG_ID} .boOrgActions { display: flex; flex-wrap: wrap; gap: 0.3em; justify-content: flex-end; }
+      #${DIALOG_ID} .boOrgFacts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.3em 0.8em; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boOrgToggles { display: flex; flex-wrap: wrap; gap: 0.6em; }
+      #${DIALOG_ID} .boOrgCost { text-align: center; }
+      #${DIALOG_ID} .boOrgIncome { text-align: right; white-space: nowrap; }
+      #${DIALOG_ID} .boOrgBody { margin-top: 0.35em; }
       #${DIALOG_ID} .boMuted { opacity: 0.7; font-size: 0.9em; }
       #${DIALOG_ID} .boRow { display: flex; flex-wrap: wrap; gap: 0.5em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
-      #${DIALOG_ID} .boTable { width: 100%; border-collapse: collapse; margin: 0.35em 0; }
+      #${DIALOG_ID} .boTable { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0.35em 0; }
       #${DIALOG_ID} .boTable th, #${DIALOG_ID} .boTable td { border-bottom: 1px solid #eee; padding: 2px 4px; text-align: left; vertical-align: middle; }
       #${DIALOG_ID} .boTable th { font-weight: 600; font-size: 0.85em; opacity: 0.8; }
-      #${DIALOG_ID} .boTable select { max-width: 14em; }
+      #${DIALOG_ID} .boTable th:first-child, #${DIALOG_ID} .boTable td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #${DIALOG_ID} .boTable select { width: 100%; max-width: none; min-width: 0; }
       #${DIALOG_ID} .boQuick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; }
-      #${DIALOG_ID} .boQuick input, #${DIALOG_ID} .boQuick select { max-width: 24em; }
+      #${DIALOG_ID} .boQuick input, #${DIALOG_ID} .boQuick select { max-width: 34em; min-width: 0; }
       #${DIALOG_ID} .boQuickInline { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; }
       #${DIALOG_ID} .boQuickInline input { width: 5em; }
       #${DIALOG_ID} .boSmall { font-size: 0.85em; opacity: 0.8; }
@@ -144,16 +159,18 @@ function markup(burg: Burg): string {
       <button type="button" class="tabBtn" data-tab="buildings">${t("Buildings & Rooms")}</button>
       <button type="button" class="tabBtn" data-tab="income">${t("Capital & Income")}</button>
     </div>
-    <div class="tabPanel" data-panel="organizations">
-      <div id="boOrgQuick"></div>
-      <div id="boOrgCards"></div>
-    </div>
-    <div class="tabPanel" data-panel="buildings" style="display: none">
-      <div id="boBuildingQuick"></div>
-      <div id="boBuildingCards"></div>
-    </div>
-    <div class="tabPanel" data-panel="income" style="display: none">
-      <div id="boIncome"></div>
+    <div class="boPanels">
+      <div class="tabPanel" data-panel="organizations">
+        <div id="boOrgQuick"></div>
+        <div id="boOrgCards"></div>
+      </div>
+      <div class="tabPanel" data-panel="buildings" style="display: none">
+        <div id="boBuildingQuick"></div>
+        <div id="boBuildingCards"></div>
+      </div>
+      <div class="tabPanel" data-panel="income" style="display: none">
+        <div id="boIncome"></div>
+      </div>
     </div>
   </div>`;
 }
@@ -190,25 +207,13 @@ function renderSummary(burg: Burg): string {
           t("{{count}} teams ({{people}} people)", { count: breakdown.teamCount, people: breakdown.headcount }),
           t("{{count}} buildings", { count: buildings }),
           t("{{count}} rooms", { count: rooms })
-        ].join(" · ")
-      : t("No downtime content yet");
-
-  const badges = breakdown.earnings
-    .map(earning => {
-      const value =
-        earning.capitalType === "gp"
-          ? `${rn(earning.take10, 2)} ${t("gp/day")}`
-          : `${earning.take10} ${CAPITAL_SHORT[earning.capitalType]}/${t("day")}`;
-      const cost = earning.earnedCost ? ` <span class="boSmall">(${formatGp(earning.earnedCost)})</span>` : "";
-      return `<span class="boBadge">${value}${cost}</span>`;
-    })
-    .join("");
+        ]
+      : [t("No downtime content yet")];
 
   const pool = downtime?.capital ? renderPool(downtime.capital) : "";
   return `<div class="boSummary">
     <strong>${escapeHtml(burg.name ?? "")}</strong>
-    <span>${counts}</span>
-    <span class="boBadges">${badges}</span>
+    <div class="boCounts">${counts.map(text => `<span>${text}</span>`).join("")}</div>
     ${pool ? `<span>${t("Capital pool")}: ${pool}</span>` : ""}
   </div>`;
 }
@@ -220,40 +225,21 @@ function renderPool(pool: DowntimeCapitalPool): string {
 }
 
 function renderOrgQuick(): string {
-  const template = selectedOrgTemplate ? getPfOrganization(selectedOrgTemplate) : undefined;
   const templateOptions = ORGANIZATIONS.map(
     organization =>
-      `<option value="${organization.id}" ${selectedOrgTemplate === organization.id ? "selected" : ""}>${escapeHtml(organization.name)} · ${organization.createCost.gp} gp · ${organization.teams
+      `<option value="${organization.id}">${escapeHtml(organization.name)} · ${organization.createCost.gp} gp · ${organization.teams
         .map(recipe => `${recipe.count}× ${getPfTeam(recipe.teamId)?.name ?? recipe.teamId}`)
         .join(", ")}</option>`
   ).join("");
 
   return `<div class="boQuick">
-    <input id="boNewOrgName" placeholder="${t("Organization name")}" />
-    <select id="boNewOrgTemplate">
+    <input id="boNewOrgName" placeholder="${t("Organization name")}" style="flex: 1 1 10em; max-width: 16em" />
+    <select id="boNewOrgTemplate" style="flex: 2 1 18em">
       <option value="">${t("Custom organization")}</option>
       ${templateOptions}
     </select>
-    <select id="boNewOrgHq">${renderOrgHqOptions(template?.id)}</select>
     <button type="button" data-action="create-org">${t("+ Create Organization")}</button>
   </div>`;
-}
-
-function renderOrgHqOptions(templateId?: string): string {
-  const buildings = state()?.buildings ?? [];
-  const options = [`<option value="">${t("None (No Building — Team Earnings Halved)")}</option>`];
-  for (const building of buildings) {
-    options.push(`<option value="building:${building.id}">${escapeHtml(building.name)}</option>`);
-  }
-  const template = templateId ? getPfOrganization(templateId) : undefined;
-  for (const buildingId of template?.recommendedBuildingIds ?? []) {
-    const building = getPfBuilding(buildingId);
-    if (building)
-      options.push(
-        `<option value="create:${building.id}">${t("Create {{building}}", { building: building.name })}</option>`
-      );
-  }
-  return options.join("");
 }
 
 function renderOrgCards(burg: Burg): string {
@@ -279,40 +265,63 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
   const synergy = breakdown.hasBuilding
     ? `<span class="boBadge good">${t("Full synergy")}</span>`
     : `<span class="boBadge warn">${t("No building — teams halved")}</span>`;
+  const collapsed = collapsedOrganizations.has(organization.id);
+  const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
 
-  return `<div class="boCard" data-org="${organization.id}">
-    <div class="boCardHead">
-      <input class="boOrgName" data-org="${organization.id}" value="${escapeHtml(organization.name)}" data-tip="${t("Rename organization")}" />
-      <span class="boMuted">${escapeHtml(template?.name ?? t("Custom organization"))}</span>
-      ${synergy}
-      <button type="button" data-action="remove-org" data-org="${organization.id}" data-tip="${t("Remove")}" class="icon-trash"></button>
-      <button type="button" data-action="sell-org" data-org="${organization.id}" data-tip="${t("Sell for half the create cost")}">${t("Sell (50%)")}</button>
+  return `<div class="boCard" data-org="${organization.id}" data-collapsed="${collapsed}">
+    <div class="boOrgHead">
+      <div class="boOrgIdentity">
+        <button
+          type="button"
+          class="boOrgToggle ${toggleIcon}"
+          data-action="toggle-org"
+          data-org="${organization.id}"
+          data-tip="${collapsed ? t("Expand organization") : t("Collapse organization")}"
+          aria-expanded="${!collapsed}"
+        ></button>
+        <input class="boOrgName" data-org="${organization.id}" value="${escapeHtml(organization.name)}" data-tip="${t("Rename organization")}" />
+      </div>
+      <div class="boOrgMeta">
+        <span class="boMuted">${escapeHtml(template?.name ?? t("Custom organization"))}</span>
+        <span class="boBadge" data-tip="${t("Headcount")}">${breakdown.headcount} <i class="icon-user"></i></span>
+        ${synergy}
+      </div>
+      <div class="boOrgActions">
+        <button type="button" data-action="remove-org" data-org="${organization.id}" data-tip="${t("Remove")}" class="icon-trash"></button>
+        <button type="button" data-action="sell-org" data-org="${organization.id}" data-tip="${t("Sell for half the create cost")}">${t("Sell (50%)")}</button>
+      </div>
     </div>
-    <div class="boRow">
-      <label><input type="checkbox" class="boOrgPrivate" data-org="${organization.id}" ${organization.private ? "checked" : ""} /> ${t("Private")}</label>
-      <label><input type="checkbox" class="boOrgSync" data-org="${organization.id}" ${organization.syncToEconomy ? "checked" : ""} /> ${t("Sync to economy")}</label>
-      <span>${t("Headcount")}: ${breakdown.headcount}</span>
-      <span>${t("Create cost")}: ${formatCost(cost)}</span>
-      <span>${t("Take 10")}: ${rn(breakdown.take10GpPerDay, 2)} ${getMoneySymbol()}/${t("day")}</span>
+    <div class="boOrgFacts">
+      <div class="boOrgToggles">
+        <label><input type="checkbox" class="boOrgPrivate" data-org="${organization.id}" ${organization.private ? "checked" : ""} /> ${t("Private")}</label>
+        <label><input type="checkbox" class="boOrgSync" data-org="${organization.id}" ${organization.syncToEconomy ? "checked" : ""} /> ${t("Sync to economy")}</label>
+      </div>
+      <div class="boOrgCost">${t("Create cost")}: ${formatCost(cost)}</div>
+      <div class="boOrgIncome">${t("Take 10")}: ${rn(breakdown.take10GpPerDay, 2)} ${getMoneySymbol()}/${t("day")}</div>
     </div>
-    <div class="boRow">
-      <label>${t("HQ buildings")}:
-        <select class="boOrgBuildings" data-org="${organization.id}" multiple size="${Math.max(2, Math.min(4, buildingOptions ? 3 : 2))}">
-          ${buildingOptions}
-        </select>
-      </label>
-      <span class="boSmall">${t("Select none to halve team earnings")}</span>
-    </div>
-    <table class="boTable">
-      <thead><tr>
-        <th>${t("Team")}</th><th>${t("People / level")}</th><th>${t("Output")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th>
-      </tr></thead>
-      <tbody>${teamRows}</tbody>
-    </table>
-    <div class="boQuickInline" data-org="${organization.id}">
-      <select class="boAddTeamSelect">${teamOptions}</select>
-      <input type="number" class="boAddTeamCount" min="1" step="1" value="1" />
-      <button type="button" data-action="add-team" data-org="${organization.id}">${t("+ Add Team")}</button>
+    <div class="boOrgBody" style="${collapsed ? "display: none" : ""}">
+      <div class="boRow">
+        <label>${t("HQ buildings")}:
+          <select class="boOrgBuildings" data-org="${organization.id}" multiple size="${Math.max(2, Math.min(4, buildingOptions ? 3 : 2))}">
+            ${buildingOptions}
+          </select>
+        </label>
+        <span class="boSmall">${t("Select none to halve team earnings")}</span>
+      </div>
+      <table class="boTable">
+        <colgroup>
+          <col style="width: 26%" /><col style="width: 13%" /><col style="width: 13%" /><col style="width: 11%" /><col style="width: 27%" /><col style="width: 2.4em" />
+        </colgroup>
+        <thead><tr>
+          <th>${t("Team")}</th><th>${t("People / level")}</th><th>${t("Output")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th>
+        </tr></thead>
+        <tbody>${teamRows}</tbody>
+      </table>
+      <div class="boQuickInline" data-org="${organization.id}">
+        <select class="boAddTeamSelect">${teamOptions}</select>
+        <input type="number" class="boAddTeamCount" min="1" step="1" value="1" />
+        <button type="button" data-action="add-team" data-org="${organization.id}">${t("+ Add Team")}</button>
+      </div>
     </div>
   </div>`;
 }
@@ -415,6 +424,9 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
       <span>${t("Bonuses")}: ${formatModifiers(breakdown.modifiers)}</span>
     </div>
     <table class="boTable">
+      <colgroup>
+        <col style="width: 22%" /><col style="width: 14%" /><col style="width: 18%" /><col style="width: 11%" /><col style="width: 27%" /><col style="width: 2.4em" />
+      </colgroup>
       <thead><tr>
         <th>${t("Room")}</th><th>${t("Output")}</th><th>${t("Augment")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th>
       </tr></thead>
@@ -537,14 +549,8 @@ function onClick(event: Event): void {
     case "create-org": {
       const name = ensureEl<HTMLInputElement>("boNewOrgName").value;
       const templateId = ensureEl<HTMLSelectElement>("boNewOrgTemplate").value || undefined;
-      const hq = ensureEl<HTMLSelectElement>("boNewOrgHq").value;
       const options: Parameters<typeof BurgDowntime.addOrganization>[1] = { name, templateId };
-      if (hq.startsWith("building:")) options.buildingIds = [hq.slice("building:".length)];
-      else if (hq.startsWith("create:")) options.createBuildingTemplateId = hq.slice("create:".length);
-      if (run(() => BurgDowntime.addOrganization(burg.i!, options))) {
-        selectedOrgTemplate = "";
-        update();
-      }
+      if (run(() => BurgDowntime.addOrganization(burg.i!, options))) update();
       break;
     }
     case "create-building": {
@@ -556,7 +562,7 @@ function onClick(event: Event): void {
     }
     case "add-team": {
       if (!organizationId) break;
-      const card = actionElement.closest<HTMLElement>("[data-org]");
+      const card = actionElement.closest<HTMLElement>(".boCard");
       const teamSelect = card?.querySelector<HTMLSelectElement>(".boAddTeamSelect");
       const countInput = card?.querySelector<HTMLInputElement>(".boAddTeamCount");
       if (teamSelect?.value) {
@@ -567,7 +573,7 @@ function onClick(event: Event): void {
     }
     case "add-room": {
       if (!buildingId) break;
-      const card = actionElement.closest<HTMLElement>("[data-building]");
+      const card = actionElement.closest<HTMLElement>(".boCard");
       const roomSelect = card?.querySelector<HTMLSelectElement>(".boAddRoomSelect");
       const countInput = card?.querySelector<HTMLInputElement>(".boAddRoomCount");
       if (roomSelect?.value) {
@@ -576,12 +582,37 @@ function onClick(event: Event): void {
       }
       break;
     }
+    case "toggle-org":
+      if (organizationId) {
+        const card = actionElement.closest<HTMLElement>(".boCard");
+        const body = card?.querySelector<HTMLElement>(".boOrgBody");
+        const toggle = card?.querySelector<HTMLElement>(".boOrgToggle");
+        const collapsed = !collapsedOrganizations.has(organizationId);
+        if (collapsed) collapsedOrganizations.add(organizationId);
+        else collapsedOrganizations.delete(organizationId);
+        if (card) card.dataset.collapsed = String(collapsed);
+        if (body) body.style.display = collapsed ? "none" : "";
+        if (toggle) {
+          toggle.classList.toggle("icon-down-open", !collapsed);
+          toggle.classList.toggle("icon-right-open", collapsed);
+          toggle.dataset.tip = collapsed ? t("Expand organization") : t("Collapse organization");
+          toggle.setAttribute("aria-expanded", String(!collapsed));
+        }
+      }
+      break;
     case "remove-org":
-      if (organizationId) confirmRemove(() => BurgDowntime.removeOrganization(burg.i!, organizationId), event);
+      if (organizationId)
+        confirmRemove(() => {
+          collapsedOrganizations.delete(organizationId);
+          BurgDowntime.removeOrganization(burg.i!, organizationId);
+        }, event);
       break;
     case "sell-org":
       if (organizationId)
-        confirmRemove(() => BurgDowntime.removeOrganization(burg.i!, organizationId, { sell: true }), event);
+        confirmRemove(() => {
+          collapsedOrganizations.delete(organizationId);
+          BurgDowntime.removeOrganization(burg.i!, organizationId, { sell: true });
+        }, event);
       break;
     case "remove-building":
       if (buildingId) confirmRemove(() => BurgDowntime.removeBuilding(burg.i!, buildingId), event);
@@ -616,12 +647,6 @@ function onChangeEvent(event: Event): void {
   const buildingId = target.dataset.building;
   const teamId = target.dataset.team;
   const roomId = target.dataset.room;
-
-  if (target.id === "boNewOrgTemplate") {
-    selectedOrgTemplate = target.value;
-    ensureEl("boNewOrgHq").innerHTML = renderOrgHqOptions(selectedOrgTemplate || undefined);
-    return;
-  }
 
   if (target.classList.contains("boOrgName") && organizationId) {
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { name: target.value }))) update();

@@ -424,15 +424,16 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 - Registered lazily in `src/controllers/index.ts` as `BurgOrganizationsEditor` and opened via `Controllers.BurgOrganizationsEditor.open(burgId)`.
 - Follows FMG dialog standards (`Dialog.open`, `Dialog.destroy`, cleanup on `onClose`, CSS scoped under `#burgOrganizationsDialog`, delegated listeners).
 - **Top Summary Strip**:
-  - Burg name, Organization count, Total Teams & People, Building count & Total Rooms, combined Capital Earnings badges (`gp/day`, `Goods`, `Influence`, `Labor`, `Magic`), and optional Settlement Capital Pool display.
+  - Burg name, Organization count, Total Teams & People, Building count & Total Rooms, and optional Settlement Capital Pool display. Income badges belong to each organization, not the top summary.
+  - The tab panel scrolls vertically when the content is taller than the viewport.
 - **Tab 1: Organizations & Teams**:
   - **Quick-Create Bar**:
-    - Name input (auto-fills from selected template if left blank).
-    - Template selector: `"Custom Organization"` + all **14 Standard Organizations** (showing gp cost & team summary).
-    - Headquarters Building selector: `"None (No Building — Team Earnings Halved)"`, existing unlinked buildings in this burg, or `"Create Recommended Building: <Template>"` (e.g., *Guildhall*, *Tavern*, *Temple*) to spin up an organization + HQ in one click!
-    - `+ Create Organization` button.
-  - **Organization Cards**:
-    - Displays Name (inline editable), Template label, Synergy Status badge (**Green: Full Synergy via `<Building>`** vs. **Amber: No Building — Team Earnings Halved**), HQ Building multi-link/dropdown, `Private` checkbox, `Sync to Economy` checkbox, total Create Cost (`G/I/L/M` + `gp`), headcount, Take-10 `gp/day`, and `Remove` / `Sell (50%)` action.
+    - One line: name input (auto-fills from selected template if left blank), template selector (`"Custom Organization"` + all **14 Standard Organizations** showing gp cost & team summary), and `+ Create Organization`.
+    - Headquarters buildings are linked from the organization card after creation.
+  - **Organization Cards** (collapsible accordions):
+    - Top bar: name on the left; template type, headcount badge and Synergy Status badge (**Green: Full Synergy** vs. **Amber: No Building — Team Earnings Halved**) in the middle; `Remove` / `Sell (50%)` on the right.
+    - Next line: `Private` and `Sync to Economy` checkboxes on the left, total Create Cost (`G/I/L/M` + `gp`) centered, Take-10 `gp/day` on the right.
+    - Collapsible body: HQ Building multi-link/dropdown and the teams table.
     - **Constituent Teams Table**: Lists each team (`team.customName || def.name`), People & Min Level, Capital Output `<select>` (filtered to valid `earningsTypes`), Effective Earnings (`+4` or `+2 (halved)`), `Upgrade` dropdown (valid `upgradesTo` targets with capital cost diff tooltip), and remove button.
     - **Add Team Footer**: Dropdown of all **22 Standard Teams** + quantity input + `+ Add Team`.
 - **Tab 2: Buildings & Rooms**:
