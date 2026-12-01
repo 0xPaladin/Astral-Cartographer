@@ -127,14 +127,17 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boCardHead input { font-weight: bold; width: 14em; max-width: 100%; }
       #${DIALOG_ID} .boOrgHead, #${DIALOG_ID} .boBuildingHead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: 0.5em; }
       #${DIALOG_ID} .boOrgIdentity, #${DIALOG_ID} .boBuildingIdentity { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
-      #${DIALOG_ID} .boOrgIdentity input, #${DIALOG_ID} .boBuildingIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
+      #${DIALOG_ID} .boOrgIdentity { flex-direction: column; align-items: stretch; }
+      #${DIALOG_ID} .boOrgNameLine { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
+      #${DIALOG_ID} .boOrgNameLine input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
+      #${DIALOG_ID} .boOrgNameLine select { min-width: 0; width: 100%; }
+      #${DIALOG_ID} .boBuildingIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
       #${DIALOG_ID} .boOrgToggle, #${DIALOG_ID} .boBuildingToggle { flex: 0 0 auto; border: 0; background: none; padding: 0 0.1em; cursor: pointer; }
       #${DIALOG_ID} .boOrgMeta, #${DIALOG_ID} .boBuildingMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
       #${DIALOG_ID} .boOrgMeta select, #${DIALOG_ID} .boBuildingMeta select { max-width: 10em; min-width: 0; }
       #${DIALOG_ID} .boOrgActions, #${DIALOG_ID} .boBuildingActions { display: flex; flex-wrap: wrap; gap: 0.3em; justify-content: flex-end; }
       #${DIALOG_ID} .boOrgNote { width: 100%; min-height: 3em; resize: vertical; margin-top: 4px; box-sizing: border-box; }
-      #${DIALOG_ID} .boOrgParentRow { display: flex; align-items: center; gap: 0.4em; margin: 0.35em 0; font-size: 0.92em; }
-      #${DIALOG_ID} .boOrgParentRow select { max-width: 30em; min-width: 0; }
+      
       #${DIALOG_ID} .boOrgFacts { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 0.5em; margin: 0.35em 0; font-size: 0.92em; }
       #${DIALOG_ID} .boOrgHqLine { display: flex; align-items: center; justify-content: center; gap: 0.3em; flex-wrap: wrap; min-width: 0; }
       #${DIALOG_ID} .boOrgFacts > .boOrgCost { justify-self: end; text-align: right; }
@@ -149,7 +152,8 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boTreasuryRow input { width: 5em; }
       #${DIALOG_ID} .boIncomeCard, #${DIALOG_ID} .boManagersCard { border: 1px solid #e0e0e0; border-radius: 4px; padding: 5px; margin-top: 6px; background: #fafafa; }
       #${DIALOG_ID} .boIncomeTitle { font-weight: bold; margin-bottom: 2px; }
-      #${DIALOG_ID} .boManagerLine { display: flex; flex-wrap: wrap; gap: 0.35em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boManagerLine, #${DIALOG_ID} .boManagerAdd { display: flex; flex-wrap: wrap; gap: 0.35em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boManagerAdd input, #${DIALOG_ID} .boManagerAdd select { min-width: 0; }
       #${DIALOG_ID} .boManagerLine input { width: 8em; }
       #${DIALOG_ID} .boManagerLine select { max-width: 14em; }
       #${DIALOG_ID} .boManagersTable input { width: 100%; min-width: 0; }
@@ -290,15 +294,18 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
   return `<div class="boCard" data-org="${organization.id}" data-collapsed="${collapsed}">
     <div class="boOrgHead">
       <div class="boOrgIdentity">
-        <button
-          type="button"
-          class="boOrgToggle ${toggleIcon}"
-          data-action="toggle-org"
-          data-org="${organization.id}"
-          data-tip="${collapsed ? t("Expand organization") : t("Collapse organization")}"
-          aria-expanded="${!collapsed}"
-        ></button>
-        <input class="boOrgName" data-org="${organization.id}" value="${escapeHtml(organization.name)}" data-tip="${t("Rename organization")}" />
+        <div class="boOrgNameLine">
+          <button
+            type="button"
+            class="boOrgToggle ${toggleIcon}"
+            data-action="toggle-org"
+            data-org="${organization.id}"
+            data-tip="${collapsed ? t("Expand organization") : t("Collapse organization")}"
+            aria-expanded="${!collapsed}"
+          ></button>
+          <input class="boOrgName" data-org="${organization.id}" value="${escapeHtml(organization.name)}" data-tip="${t("Rename organization")}" />
+        </div>
+        <select class="boOrgParent" data-org="${organization.id}" data-tip="${t("Parent organization")}">${parentOptions}</select>
       </div>
       <div class="boOrgMeta">
         <span class="boMuted">${escapeHtml(template?.name ?? t("Custom organization"))}</span>
@@ -310,10 +317,6 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
       </div>
     </div>
     <textarea class="boOrgNote" data-org="${organization.id}" placeholder="${t("Notes")}">${escapeHtml(organization.note ?? "")}</textarea>
-    <div class="boOrgParentRow">
-      <span>${t("Parent")}:</span>
-      <select class="boOrgParent" data-org="${organization.id}">${parentOptions}</select>
-    </div>
     <div class="boOrgFacts">
       <button type="button" class="boTogglePill private ${organization.private ? "active" : ""}" data-action="toggle-org-private" data-org="${organization.id}">${t("Private")}</button>
       <div class="boOrgHqLine">
@@ -384,7 +387,8 @@ function renderOrganizationIncome(burg: Burg, organization: BurgOrganization): s
       return renderIncomeRow(escapeHtml(building.name), organization.private ? [] : breakdown.contributions);
     })
   ];
-  const hasManager = Boolean(organization.manager) || buildings.some(building => building.manager);
+  const hasManager =
+    Boolean(organization.managers?.length) || buildings.some(building => Boolean(building.managers?.length));
   if (hasManager) {
     rows.push(
       `<tr class="boIncomeManagerRow"><td>${t("Manager wages")}</td><td>−${rn(organizationBreakdown.dailyManagerWageGp, 2)} ${getMoneySymbol()}/${t("day")}</td><td>—</td></tr>`,
@@ -408,20 +412,35 @@ function renderOrganizationManagers(burg: Burg, organization: BurgOrganization):
   const buildings = organization.buildingIds
     .map(id => burg.downtime?.buildings.find(building => building.id === id))
     .filter((building): building is BurgBuilding => Boolean(building));
-  const rows = [
-    renderManagerRow(t("Organization"), "org", organization.id, organization.manager),
-    ...buildings.map(building => renderManagerRow(escapeHtml(building.name), "building", building.id, building.manager))
-  ];
+  const rows: string[] = [];
+  for (const manager of organization.managers ?? []) {
+    rows.push(renderManagerRow(t("Organization"), "org", organization.id, manager));
+  }
+  for (const building of buildings) {
+    for (const manager of building.managers ?? []) {
+      rows.push(renderManagerRow(escapeHtml(building.name), "building", building.id, manager));
+    }
+  }
+  const targetOptions = [
+    `<option value="org|${organization.id}">${t("Organization")}</option>`,
+    ...buildings.map(building => `<option value="building|${building.id}">${escapeHtml(building.name)}</option>`)
+  ].join("");
 
   return `<div class="boManagersCard">
     <div class="boIncomeTitle">${t("Managers")}</div>
     <table class="boTable boManagersTable">
       <colgroup>
-        <col style="width: 18%" /><col style="width: 24%" /><col style="width: 20%" /><col style="width: 9%" /><col style="width: 10%" /><col style="width: 19%" />
+        <col style="width: 15%" /><col style="width: 22%" /><col style="width: 18%" /><col style="width: 8%" /><col style="width: 9%" /><col style="width: 18%" /><col style="width: 2.4em" />
       </colgroup>
-      <thead><tr><th>${t("Target")}</th><th>${t("Manager")}</th><th>${t("Custom name")}</th><th>${t("Wage")}</th><th>${t("Active")}</th><th>${t("Status")}</th></tr></thead>
-      <tbody>${rows.join("")}</tbody>
+      <thead><tr><th>${t("Target")}</th><th>${t("Manager")}</th><th>${t("Custom name")}</th><th>${t("Wage")}</th><th>${t("Active")}</th><th>${t("Status")}</th><th></th></tr></thead>
+      <tbody>${rows.length ? rows.join("") : `<tr><td colspan="7" class="boMuted">${t("No managers")}</td></tr>`}</tbody>
     </table>
+    <div class="boManagerAdd">
+      <select class="boManagerAddTarget">${targetOptions}</select>
+      <select class="boManagerAddSelect">${managerAddOptions()}</select>
+      <input class="boManagerAddName" placeholder="${t("Custom name")}" />
+      <button type="button" data-action="add-manager" data-org="${organization.id}">${t("+ Add Manager")}</button>
+    </div>
   </div>`;
 }
 
@@ -429,16 +448,17 @@ function renderManagerRow(
   targetName: string,
   kind: "org" | "building",
   id: string,
-  assignment: BurgManagerAssignment | undefined
+  assignment: BurgManagerAssignment
 ): string {
-  const definition = assignment ? getPfManager(assignment.managerId) : undefined;
+  const definition = getPfManager(assignment.managerId);
   return `<tr>
     <td>${targetName}</td>
-    <td><select class="boManagerSelect" data-manager-kind="${kind}" data-manager-id="${id}">${managerOptions(assignment?.managerId)}</select></td>
-    <td><input class="boManagerName" data-manager-kind="${kind}" data-manager-id="${id}" value="${escapeHtml(assignment?.customName ?? "")}" placeholder="${t("Custom name")}" ${assignment ? "" : "disabled"} /></td>
-    <td><input class="boManagerWage" type="number" min="0" step="1" data-manager-kind="${kind}" data-manager-id="${id}" value="${assignment?.wageGp ?? ""}" placeholder="${definition?.wageGp ?? ""}" ${assignment ? "" : "disabled"} /></td>
-    <td><button type="button" class="boTogglePill ${assignment?.active ? "active" : ""}" data-action="toggle-manager-active" data-manager-kind="${kind}" data-manager-id="${id}" ${assignment ? "" : "disabled"}>${assignment?.active ? t("Active") : t("Inactive")}</button></td>
+    <td><select class="boManagerSelect" data-manager-kind="${kind}" data-manager-id="${id}" data-manager-instance="${assignment.id}">${managerOptions(assignment.managerId)}</select></td>
+    <td><input class="boManagerName" data-manager-kind="${kind}" data-manager-id="${id}" data-manager-instance="${assignment.id}" value="${escapeHtml(assignment.customName ?? "")}" placeholder="${t("Custom name")}" /></td>
+    <td><input class="boManagerWage" type="number" min="0" step="1" data-manager-kind="${kind}" data-manager-id="${id}" data-manager-instance="${assignment.id}" value="${assignment.wageGp ?? ""}" placeholder="${definition?.wageGp ?? ""}" /></td>
+    <td><button type="button" class="boTogglePill ${assignment.active ? "active" : ""}" data-action="toggle-manager-active" data-manager-kind="${kind}" data-manager-id="${id}" data-manager-instance="${assignment.id}">${assignment.active ? t("Active") : t("Inactive")}</button></td>
     <td>${managerStatus(assignment)}</td>
+    <td><button type="button" data-action="remove-manager" data-manager-kind="${kind}" data-manager-id="${id}" data-manager-instance="${assignment.id}" class="icon-trash" data-tip="${t("Remove")}"></button></td>
   </tr>`;
 }
 
@@ -452,16 +472,32 @@ function managerOptions(selectedId?: string): string {
   ].join("");
 }
 
-function renderBuildingManager(building: BurgBuilding): string {
-  const assignment = building.manager;
-  const definition = assignment ? getPfManager(assignment.managerId) : undefined;
-  return `<div class="boManagerLine">
-    <strong>${t("Manager")}:</strong>
-    <select class="boManagerSelect" data-manager-kind="building" data-manager-id="${building.id}">${managerOptions(assignment?.managerId)}</select>
-    <input class="boManagerName" data-manager-kind="building" data-manager-id="${building.id}" value="${escapeHtml(assignment?.customName ?? "")}" placeholder="${t("Custom name")}" ${assignment ? "" : "disabled"} />
-    <input class="boManagerWage" type="number" min="0" step="1" data-manager-kind="building" data-manager-id="${building.id}" value="${assignment?.wageGp ?? ""}" placeholder="${definition?.wageGp ?? ""}" ${assignment ? "" : "disabled"} />
-    <button type="button" class="boTogglePill ${assignment?.active ? "active" : ""}" data-action="toggle-manager-active" data-manager-kind="building" data-manager-id="${building.id}" ${assignment ? "" : "disabled"}>${assignment?.active ? t("Active") : t("Inactive")}</button>
-    ${managerStatus(assignment)}
+function managerAddOptions(): string {
+  return [
+    `<option value="">${t("Select manager")}</option>`,
+    ...MANAGERS.map(
+      manager => `<option value="${manager.id}">${escapeHtml(manager.name)} (${manager.wageGp} gp/day)</option>`
+    )
+  ].join("");
+}
+
+function renderBuildingManagers(building: BurgBuilding): string {
+  const lines = (building.managers ?? []).map(assignment => {
+    const definition = getPfManager(assignment.managerId);
+    return `<div class="boManagerLine">
+      <select class="boManagerSelect" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}">${managerOptions(assignment.managerId)}</select>
+      <input class="boManagerName" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}" value="${escapeHtml(assignment.customName ?? "")}" placeholder="${t("Custom name")}" />
+      <input class="boManagerWage" type="number" min="0" step="1" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}" value="${assignment.wageGp ?? ""}" placeholder="${definition?.wageGp ?? ""}" />
+      <button type="button" class="boTogglePill ${assignment.active ? "active" : ""}" data-action="toggle-manager-active" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}">${assignment.active ? t("Active") : t("Inactive")}</button>
+      ${managerStatus(assignment)}
+      <button type="button" data-action="remove-manager" data-manager-kind="building" data-manager-id="${building.id}" data-manager-instance="${assignment.id}" class="icon-trash" data-tip="${t("Remove")}"></button>
+    </div>`;
+  });
+
+  return `${lines.join("")}<div class="boManagerAdd">
+    <select class="boManagerAddSelect">${managerAddOptions()}</select>
+    <input class="boManagerAddName" placeholder="${t("Custom name")}" />
+    <button type="button" data-action="add-manager" data-manager-kind="building" data-manager-id="${building.id}">${t("+ Add Manager")}</button>
   </div>`;
 }
 
@@ -605,7 +641,7 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
       <div>${t("Cost")}: ${formatCost(cost)}</div>
     </div>
     <div class="boBuildingBody" style="${collapsed ? "display: none" : ""}">
-      ${renderBuildingManager(building)}
+      ${renderBuildingManagers(building)}
       <table class="boTable">
         <colgroup>
           <col style="width: 18%" /><col style="width: 8%" /><col style="width: 12%" /><col style="width: 16%" /><col style="width: 10%" /><col style="width: 24%" /><col style="width: 2.4em" />
@@ -774,7 +810,33 @@ function onClick(event: Event): void {
     case "toggle-manager-active": {
       const kind = actionElement.dataset.managerKind as "org" | "building" | undefined;
       const id = actionElement.dataset.managerId;
-      if (kind && id && run(() => BurgDowntime.toggleManagerActive(burg.i!, { kind, id }))) update();
+      const instance = actionElement.dataset.managerInstance;
+      if (kind && id && instance && run(() => BurgDowntime.toggleManagerActive(burg.i!, { kind, id }, instance)))
+        update();
+      break;
+    }
+    case "remove-manager": {
+      const kind = actionElement.dataset.managerKind as "org" | "building" | undefined;
+      const id = actionElement.dataset.managerId;
+      const instance = actionElement.dataset.managerInstance;
+      if (kind && id && instance && run(() => BurgDowntime.removeManager(burg.i!, { kind, id }, instance))) update();
+      break;
+    }
+    case "add-manager": {
+      const card = actionElement.closest<HTMLElement>(".boManagersCard, .boBuildingBody");
+      let kind = actionElement.dataset.managerKind as "org" | "building" | undefined;
+      let id = actionElement.dataset.managerId;
+      const targetSelect = card?.querySelector<HTMLSelectElement>(".boManagerAddTarget");
+      if (!kind && targetSelect?.value) {
+        const [targetKind, targetId] = targetSelect.value.split("|");
+        kind = targetKind as "org" | "building";
+        id = targetId;
+      }
+      const managerSelect = card?.querySelector<HTMLSelectElement>(".boManagerAddSelect");
+      const nameInput = card?.querySelector<HTMLInputElement>(".boManagerAddName");
+      if (kind && id && managerSelect?.value) {
+        if (run(() => BurgDowntime.addManager(burg.i!, { kind, id }, managerSelect.value, nameInput?.value))) update();
+      }
       break;
     }
     case "toggle-org-private":
@@ -863,29 +925,34 @@ function onChangeEvent(event: Event): void {
   if (target.classList.contains("boManagerSelect")) {
     const kind = target.dataset.managerKind as "org" | "building" | undefined;
     const id = target.dataset.managerId;
-    if (kind && id && run(() => BurgDowntime.setManager(burg.i!, { kind, id }, target.value || null))) update();
+    const instance = target.dataset.managerInstance;
+    if (kind && id && instance) {
+      if (target.value) {
+        run(() => BurgDowntime.updateManager(burg.i!, { kind, id }, instance, { managerId: target.value }));
+      } else {
+        run(() => BurgDowntime.removeManager(burg.i!, { kind, id }, instance));
+      }
+      update();
+    }
     return;
   }
   if (target.classList.contains("boManagerName")) {
     const kind = target.dataset.managerKind as "org" | "building" | undefined;
     const id = target.dataset.managerId;
-    const entity =
-      kind === "org"
-        ? burg.downtime?.organizations.find(item => item.id === id)
-        : burg.downtime?.buildings.find(item => item.id === id);
-    if (kind && id && entity?.manager) {
-      const assignment = entity.manager;
-      if (run(() => BurgDowntime.setManager(burg.i!, { kind, id }, assignment.managerId, target.value))) update();
+    const instance = target.dataset.managerInstance;
+    if (kind && id && instance) {
+      run(() => BurgDowntime.updateManager(burg.i!, { kind, id }, instance, { customName: target.value }));
     }
     return;
   }
   if (target.classList.contains("boManagerWage")) {
     const kind = target.dataset.managerKind as "org" | "building" | undefined;
     const id = target.dataset.managerId;
+    const instance = target.dataset.managerInstance;
     const value = (target as HTMLInputElement).valueAsNumber;
-    if (kind && id) {
+    if (kind && id && instance) {
       const wageGp = Number.isFinite(value) ? value : null;
-      if (run(() => BurgDowntime.setManagerWage(burg.i!, { kind, id }, wageGp))) update();
+      if (run(() => BurgDowntime.setManagerWage(burg.i!, { kind, id }, instance, wageGp))) update();
     }
     return;
   }

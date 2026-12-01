@@ -68,9 +68,9 @@ Below the teams table is a **Managers** table. Its first row manages the organiz
 | Steward | 2 gp/day | Castle, mansion, noble villa, palace or entourage |
 | Underboss | 2 gp/day | Brute squad, fight club or thieves' guild |
 
-Choose a manager, optionally set a custom name and a wage different from the standard one, and use the **Active** pill to hire or suspend them. An active manager:
+Use the **Add Manager** footer to add as many managers as you need to the organization or any linked building. Each row lets you change the manager, set a custom name and a wage different from the standard one, use the **Active** pill to hire or suspend them, or remove them. An active manager:
 
-- costs their daily wage, deducted from the organization's net Take 10 income;
+- costs their daily wage, deducted from the organization's net Take 10 income, and every active manager's wage is added;
 - protects the organization or building from Business Attrition;
 - delays Capital Attrition from 7 days to 14 days and avoids the 30-day Leadership check.
 

@@ -502,7 +502,7 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 
 1. **Types (`src/types/pathfinder-downtime.ts`)**:
    - Add `PfManagerDef`: `{ id: string; name: string; wageGp: number; skills: readonly string[]; recommendedBuildingIds: readonly string[]; recommendedOrgIds: readonly string[]; description: string }`.
-   - Add `BurgManagerAssignment`: `{ managerId: string; customName?: string; wageGp?: number; active: boolean }` as an optional `manager?: BurgManagerAssignment` field on both `BurgOrganization` and `BurgBuilding` (allowing custom NPC names or wage overrides for cohorts/followers).
+   - Add `BurgManagerAssignment`: `{ id: string; managerId: string; customName?: string; wageGp?: number; active: boolean }` as an optional `managers?: BurgManagerAssignment[]` field on both `BurgOrganization` and `BurgBuilding`, allowing multiple managers, custom NPC names and wage overrides.
 2. **Catalog (`src/data/pathfinder-downtime.ts` & `pathfinder-downtime.test.ts`)**:
    - Add `PF_MANAGERS_CATALOG` containing all 11 standard managers (`abbot` through `underboss`).
    - Add catalog tests verifying positive wages, non-empty skills, and valid `recommendedBuildingIds` / `recommendedOrgIds` references.
@@ -513,8 +513,8 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
      - Compute `netTake10GpPerDay = grossTake10GpPerDay - dailyManagerWageGp` alongside `attritionStatus` (`"protected"` with 14-day capital decay when active, `"unmanaged"` with 30-day Leadership check & 7-day capital decay otherwise).
    - Update `syncEconomyAdjustments(burgId)` so organizations with `syncToEconomy: true` write their **net** daily gp (`netTake10GpPerDay`, which may be negative if a manager's wage exceeds earnings).
 4. **UI (`src/controllers/political/burgs/burg-organizations-editor.ts` & `burg-organizations-editor.test.ts`)**:
-   - Add a **Managers** table below the teams table in each Organization card: one row for the organization and one for every linked building, with manager select, custom name, wage override, active pill and `🛡️ Protected (14d)` status.
-   - Add a compact manager row to each Building card.
+   - Add a **Managers** table below the teams table in each Organization card: one row per manager assignment for the organization or a linked building, with manager select, custom name, wage override, active pill, `🛡️ Protected (14d)` status and remove button. An Add Manager footer picks the target and manager.
+   - Add compact manager rows and an Add Manager footer to each Building card.
    - Show a `Manager wages` row and `Net Take 10` total in the Organization's **Income** subsection when a manager is assigned.
 5. **Docs & Context**:
    - Document `manager` on `BurgOrganization` / `BurgBuilding` in `docs/architecture/data-model.md` and wiki, and regenerate assistant context (`npm run generate:assistant-context`).

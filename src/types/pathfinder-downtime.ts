@@ -32,6 +32,7 @@ export interface BurgRoomInstance {
 }
 
 export interface BurgManagerAssignment {
+  id: string;
   managerId: string;
   customName?: string;
   wageGp?: number;
@@ -45,7 +46,7 @@ export interface BurgBuilding {
   rooms: BurgRoomInstance[];
   private?: boolean;
   broken?: boolean;
-  manager?: BurgManagerAssignment;
+  managers?: BurgManagerAssignment[];
   note?: string;
 }
 
@@ -72,7 +73,7 @@ export interface BurgOrganization {
   private?: boolean;
   syncToEconomy?: boolean;
   treasury?: DowntimeCapitalPool;
-  manager?: BurgManagerAssignment;
+  managers?: BurgManagerAssignment[];
   note?: string;
 }
 

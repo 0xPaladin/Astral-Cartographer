@@ -238,36 +238,50 @@ describe("BurgOrganizationsEditor", () => {
     expect(organization.parent).toEqual({ burgId: 2, organizationId: parent.id });
   });
 
-  it("hires, pays, toggles and fires an organization manager", () => {
+  it("adds, pays, toggles and removes multiple organization managers", () => {
     const organization = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
     open();
 
-    setValue(`.boManagerSelect[data-manager-kind="org"][data-manager-id="${organization.id}"]`, "innkeeper");
-    expect(organization.manager).toEqual({ managerId: "innkeeper", active: true });
+    setValue(".boManagerAddTarget", `org|${organization.id}`);
+    setValue(".boManagerAddSelect", "innkeeper");
+    setValue(".boManagerAddName", "Marta", "input");
+    click(`[data-action="add-manager"][data-org="${organization.id}"]`);
+    setValue(".boManagerAddSelect", "steward");
+    click(`[data-action="add-manager"][data-org="${organization.id}"]`);
+
+    expect(organization.managers).toHaveLength(2);
+    expect(organization.managers?.[0]).toMatchObject({ managerId: "innkeeper", customName: "Marta", active: true });
+    expect(dialog().querySelectorAll(".boManagersTable tbody tr")).toHaveLength(2);
     expect(dialog().querySelector(".boManagersTable")!.textContent).toContain("Protected (14d)");
 
-    setValue(`.boManagerWage[data-manager-kind="org"][data-manager-id="${organization.id}"]`, "1");
-    expect(organization.manager?.wageGp).toBe(1);
+    const first = organization.managers![0];
+    setValue(`.boManagerWage[data-manager-instance="${first.id}"]`, "1");
+    expect(organization.managers?.[0].wageGp).toBe(1);
 
-    click(`button[data-action="toggle-manager-active"][data-manager-kind="org"][data-manager-id="${organization.id}"]`);
-    expect(organization.manager?.active).toBe(false);
+    click(`button[data-action="toggle-manager-active"][data-manager-instance="${first.id}"]`);
+    expect(organization.managers?.[0].active).toBe(false);
     expect(dialog().querySelector(".boManagersTable")!.textContent).toContain("Inactive");
 
-    setValue(`.boManagerSelect[data-manager-kind="org"][data-manager-id="${organization.id}"]`, "");
-    expect(organization.manager).toBeUndefined();
+    click(`button[data-action="remove-manager"][data-manager-instance="${first.id}"]`);
+    expect(organization.managers).toHaveLength(1);
+    const remaining = organization.managers![0];
+    click(`button[data-action="remove-manager"][data-manager-instance="${remaining.id}"]`);
+    expect(organization.managers).toBeUndefined();
   });
 
-  it("assigns a manager from the building card", () => {
+  it("adds and removes a manager from the building card", () => {
     const building = BurgDowntime.addBuilding(1, { templateId: "tavern" });
     open();
     click('.tabBtn[data-tab="buildings"]');
 
-    setValue(
-      `.boManagerLine .boManagerSelect[data-manager-kind="building"][data-manager-id="${building.id}"]`,
-      "innkeeper"
-    );
-    expect(building.manager).toEqual({ managerId: "innkeeper", active: true });
+    setValue(".boBuildingBody .boManagerAddSelect", "innkeeper");
+    click(`[data-action="add-manager"][data-manager-kind="building"][data-manager-id="${building.id}"]`);
+    expect(building.managers).toHaveLength(1);
     expect(BurgDowntime.calculateBuildingBreakdown(burg, building.id).attritionStatus).toBe("protected");
+
+    const manager = building.managers![0];
+    click(`button[data-action="remove-manager"][data-manager-kind="building"][data-manager-instance="${manager.id}"]`);
+    expect(building.managers).toBeUndefined();
   });
 
   it("has only the organizations and buildings tabs", () => {

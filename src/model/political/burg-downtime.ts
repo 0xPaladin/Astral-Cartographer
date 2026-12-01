@@ -78,6 +78,13 @@ export interface DowntimeManagerTarget {
   id: string;
 }
 
+export interface DowntimeManagerPatch {
+  managerId?: string;
+  customName?: string;
+  wageGp?: number | null;
+  active?: boolean;
+}
+
 function zeroPool(): DowntimeCapitalPool {
   return { gp: 0, goods: 0, influence: 0, labor: 0, magic: 0 };
 }
@@ -101,13 +108,15 @@ function upgradeDelta(
   return { createCost, timeDays: Math.max(0, toTime - fromTime) };
 }
 
-function managerWageGp(manager: BurgManagerAssignment | undefined): number {
-  if (!manager?.active) return 0;
-  return manager.wageGp ?? getPfManager(manager.managerId)?.wageGp ?? 0;
+function managerWageGp(managers: readonly BurgManagerAssignment[] | undefined): number {
+  return (managers ?? []).reduce(
+    (sum, manager) => sum + (manager.active ? (manager.wageGp ?? getPfManager(manager.managerId)?.wageGp ?? 0) : 0),
+    0
+  );
 }
 
-function hasActiveManager(manager: BurgManagerAssignment | undefined): boolean {
-  return Boolean(manager?.active);
+function hasActiveManager(managers: readonly BurgManagerAssignment[] | undefined): boolean {
+  return Boolean(managers?.some(manager => manager.active));
 }
 
 function nextId(prefix: string, items: readonly { id: string }[]): string {
@@ -223,64 +232,85 @@ class BurgDowntimeModule {
     return organization;
   }
 
-  setManager(
+  addManager(
     burgId: number,
     target: DowntimeManagerTarget,
-    managerId: string | null,
+    managerId: string,
     customName?: string
-  ): BurgOrganization | BurgBuilding {
+  ): BurgManagerAssignment {
     const burg = this.livingBurg(burgId);
     const entity = this.resolveManagerTarget(burg, target);
-    if (!managerId) {
-      delete entity.manager;
-      this.commit(burg);
-      return entity;
-    }
     if (!getPfManager(managerId)) throw new Error(`Unknown manager ${managerId}`);
-
-    const existing = entity.manager;
-    const assignment: BurgManagerAssignment = {
-      managerId,
-      active: existing?.managerId === managerId ? existing.active : true
-    };
+    entity.managers ??= [];
+    const managers = entity.managers;
+    const assignment: BurgManagerAssignment = { id: nextId("m", managers), managerId, active: true };
     if (customName !== undefined) {
       const name = customName.trim();
       if (name) assignment.customName = name;
-    } else if (existing?.managerId === managerId && existing.customName) {
-      assignment.customName = existing.customName;
     }
-    if (existing?.managerId === managerId && existing.wageGp !== undefined) {
-      assignment.wageGp = existing.wageGp;
-    }
-    entity.manager = assignment;
+    managers.push(assignment);
     this.commit(burg);
-    return entity;
+    return assignment;
+  }
+
+  updateManager(
+    burgId: number,
+    target: DowntimeManagerTarget,
+    managerInstanceId: string,
+    patch: DowntimeManagerPatch
+  ): BurgManagerAssignment {
+    const burg = this.livingBurg(burgId);
+    const entity = this.resolveManagerTarget(burg, target);
+    const assignment = entity.managers?.find(manager => manager.id === managerInstanceId);
+    if (!assignment) throw new Error(`Manager ${managerInstanceId} is not assigned`);
+    if (patch.managerId !== undefined) {
+      if (!getPfManager(patch.managerId)) throw new Error(`Unknown manager ${patch.managerId}`);
+      assignment.managerId = patch.managerId;
+    }
+    if (patch.customName !== undefined) {
+      const name = patch.customName.trim();
+      if (name) assignment.customName = name;
+      else delete assignment.customName;
+    }
+    if (patch.wageGp !== undefined) {
+      if (patch.wageGp === null) delete assignment.wageGp;
+      else {
+        if (!Number.isFinite(patch.wageGp) || patch.wageGp < 0)
+          throw new Error("The manager wage must be zero or more");
+        assignment.wageGp = patch.wageGp;
+      }
+    }
+    if (patch.active !== undefined) assignment.active = patch.active;
+    this.commit(burg);
+    return assignment;
   }
 
   setManagerWage(
     burgId: number,
     target: DowntimeManagerTarget,
+    managerInstanceId: string,
     wageGp: number | null
-  ): BurgOrganization | BurgBuilding {
-    const burg = this.livingBurg(burgId);
-    const entity = this.resolveManagerTarget(burg, target);
-    if (!entity.manager) throw new Error("No manager is assigned");
-    if (wageGp === null) delete entity.manager.wageGp;
-    else {
-      if (!Number.isFinite(wageGp) || wageGp < 0) throw new Error("The manager wage must be zero or more");
-      entity.manager.wageGp = wageGp;
-    }
-    this.commit(burg);
-    return entity;
+  ): BurgManagerAssignment {
+    return this.updateManager(burgId, target, managerInstanceId, { wageGp });
   }
 
-  toggleManagerActive(burgId: number, target: DowntimeManagerTarget): BurgOrganization | BurgBuilding {
+  toggleManagerActive(burgId: number, target: DowntimeManagerTarget, managerInstanceId: string): BurgManagerAssignment {
     const burg = this.livingBurg(burgId);
     const entity = this.resolveManagerTarget(burg, target);
-    if (!entity.manager) throw new Error("No manager is assigned");
-    entity.manager.active = !entity.manager.active;
+    const assignment = entity.managers?.find(manager => manager.id === managerInstanceId);
+    if (!assignment) throw new Error(`Manager ${managerInstanceId} is not assigned`);
+    return this.updateManager(burgId, target, managerInstanceId, { active: !assignment.active });
+  }
+
+  removeManager(burgId: number, target: DowntimeManagerTarget, managerInstanceId: string): void {
+    const burg = this.livingBurg(burgId);
+    const entity = this.resolveManagerTarget(burg, target);
+    if (!entity.managers?.some(manager => manager.id === managerInstanceId)) {
+      throw new Error(`Manager ${managerInstanceId} is not assigned`);
+    }
+    entity.managers = entity.managers.filter(manager => manager.id !== managerInstanceId);
+    if (!entity.managers.length) delete entity.managers;
     this.commit(burg);
-    return entity;
   }
 
   removeOrganization(burgId: number, organizationId: string, options: DowntimeSellOptions = {}): void {
@@ -588,10 +618,10 @@ class BurgDowntimeModule {
     }
     const summary = this.summarize(contributions);
     const dailyManagerWageGp =
-      managerWageGp(organization.manager) +
-      buildings.reduce((sum, building) => sum + managerWageGp(building.manager), 0);
+      managerWageGp(organization.managers) +
+      buildings.reduce((sum, building) => sum + managerWageGp(building.managers), 0);
     const protectedByManager =
-      hasActiveManager(organization.manager) || buildings.some(building => hasActiveManager(building.manager));
+      hasActiveManager(organization.managers) || buildings.some(building => hasActiveManager(building.managers));
 
     return {
       organizationId: organization.id,
@@ -615,7 +645,7 @@ class BurgDowntimeModule {
     const linkedOrganizationIds = (burg.downtime?.organizations ?? [])
       .filter(organization => organization.buildingIds.includes(buildingId))
       .map(organization => organization.id);
-    const dailyManagerWageGp = managerWageGp(building.manager);
+    const dailyManagerWageGp = managerWageGp(building.managers);
 
     return {
       buildingId: building.id,
@@ -626,7 +656,7 @@ class BurgDowntimeModule {
       ...summary,
       dailyManagerWageGp,
       netTake10GpPerDay: summary.take10GpPerDay - dailyManagerWageGp,
-      attritionStatus: hasActiveManager(building.manager) ? "protected" : "unmanaged"
+      attritionStatus: hasActiveManager(building.managers) ? "protected" : "unmanaged"
     };
   }
 
@@ -656,11 +686,11 @@ class BurgDowntimeModule {
     ];
     const summary = this.summarize(contributions);
     const dailyManagerWageGp =
-      state.organizations.reduce((sum, organization) => sum + managerWageGp(organization.manager), 0) +
-      state.buildings.reduce((sum, building) => sum + managerWageGp(building.manager), 0);
+      state.organizations.reduce((sum, organization) => sum + managerWageGp(organization.managers), 0) +
+      state.buildings.reduce((sum, building) => sum + managerWageGp(building.managers), 0);
     const protectedByManager =
-      state.organizations.some(organization => hasActiveManager(organization.manager)) ||
-      state.buildings.some(building => hasActiveManager(building.manager));
+      state.organizations.some(organization => hasActiveManager(organization.managers)) ||
+      state.buildings.some(building => hasActiveManager(building.managers));
 
     return {
       organizations,

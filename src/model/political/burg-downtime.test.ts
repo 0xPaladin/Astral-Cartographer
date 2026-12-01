@@ -248,7 +248,7 @@ describe("BurgDowntime managers", () => {
       buildingIds: [building.id],
       syncToEconomy: true
     });
-    BurgDowntime.setManager(1, { kind: "org", id: organization.id }, "innkeeper");
+    BurgDowntime.addManager(1, { kind: "org", id: organization.id }, "innkeeper");
 
     const breakdown = BurgDowntime.calculateOrganizationBreakdown(burg, organization.id);
     expect(breakdown.take10GpPerDay).toBeCloseTo(2.9);
@@ -261,9 +261,9 @@ describe("BurgDowntime managers", () => {
   it("lets a building manager protect its organization without double counting", () => {
     const building = BurgDowntime.addBuilding(1, { templateId: "tavern" });
     const organization = BurgDowntime.addOrganization(1, { buildingIds: [building.id] });
-    BurgDowntime.setManager(1, { kind: "building", id: building.id }, "innkeeper", "Marta");
+    const manager = BurgDowntime.addManager(1, { kind: "building", id: building.id }, "innkeeper", "Marta");
 
-    expect(building.manager).toEqual({ managerId: "innkeeper", customName: "Marta", active: true });
+    expect(building.managers).toEqual([{ id: manager.id, managerId: "innkeeper", customName: "Marta", active: true }]);
     expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).dailyManagerWageGp).toBe(2);
     expect(BurgDowntime.calculateBurgBreakdown(burg).dailyManagerWageGp).toBe(2);
     expect(BurgDowntime.calculateBuildingBreakdown(burg, building.id).attritionStatus).toBe("protected");
@@ -271,17 +271,28 @@ describe("BurgDowntime managers", () => {
 
   it("stops paying and protecting when the manager is inactive or removed", () => {
     const organization = BurgDowntime.addOrganization(1, {});
-    BurgDowntime.setManager(1, { kind: "org", id: organization.id }, "steward");
-    BurgDowntime.setManagerWage(1, { kind: "org", id: organization.id }, 1);
+    const manager = BurgDowntime.addManager(1, { kind: "org", id: organization.id }, "steward");
+    BurgDowntime.setManagerWage(1, { kind: "org", id: organization.id }, manager.id, 1);
     expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).dailyManagerWageGp).toBe(1);
 
-    BurgDowntime.toggleManagerActive(1, { kind: "org", id: organization.id });
+    BurgDowntime.toggleManagerActive(1, { kind: "org", id: organization.id }, manager.id);
     const inactive = BurgDowntime.calculateOrganizationBreakdown(burg, organization.id);
     expect(inactive.dailyManagerWageGp).toBe(0);
     expect(inactive.attritionStatus).toBe("unmanaged");
 
-    BurgDowntime.setManager(1, { kind: "org", id: organization.id }, null);
-    expect(organization.manager).toBeUndefined();
+    BurgDowntime.removeManager(1, { kind: "org", id: organization.id }, manager.id);
+    expect(organization.managers).toBeUndefined();
+  });
+
+  it("supports multiple managers and removes them individually", () => {
+    const organization = BurgDowntime.addOrganization(1, {});
+    const innkeeper = BurgDowntime.addManager(1, { kind: "org", id: organization.id }, "innkeeper");
+    BurgDowntime.addManager(1, { kind: "org", id: organization.id }, "steward");
+
+    expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).dailyManagerWageGp).toBe(4);
+    BurgDowntime.removeManager(1, { kind: "org", id: organization.id }, innkeeper.id);
+    expect(organization.managers).toHaveLength(1);
+    expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).dailyManagerWageGp).toBe(2);
   });
 });
 

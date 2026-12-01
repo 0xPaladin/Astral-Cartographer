@@ -211,7 +211,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `organizations.private`: `boolean` - stops the organization's own contributions
 - `organizations.syncToEconomy`: `boolean` - writes a `Downtime: <name>` line into `burg.simAdjustments`
 - `organizations.treasury`: `DowntimeCapitalPool` - optional saved capital: gp, goods, influence, labor and magic
-- `organizations.manager`: `BurgManagerAssignment` - optional manager: managerId, customName, wageGp and active
+- `organizations.managers`: `BurgManagerAssignment[]` - optional managers: id, managerId, customName, wageGp and active
 - `organizations.parent`: `DowntimeOrganizationRef` - optional parent organization as `burgId` and `organizationId`
 - `organizations.note`: `string` - optional user note
 - `buildings`: `BurgBuilding[]` - local Pathfinder buildings
@@ -229,7 +229,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `buildings.rooms.broken`: `boolean` - halves the room's earnings
 - `buildings.private`: `boolean` - zeroes the building's room earnings
 - `buildings.broken`: `boolean` - halves every room's earnings
-- `buildings.manager`: `BurgManagerAssignment` - optional manager: managerId, customName, wageGp and active
+- `buildings.managers`: `BurgManagerAssignment[]` - optional managers: id, managerId, customName, wageGp and active
 - `buildings.note`: `string` - optional user note
 - `capital`: `DowntimeCapitalPool` - optional saved settlement capital
 - `capital.gp`: `number` - gold pieces in the pool
