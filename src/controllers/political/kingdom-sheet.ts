@@ -24,7 +24,6 @@ import { tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
 import { t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
-import { rn } from "@/utils/number-utils";
 
 const DIALOG_ID = "kingdomSheetDialog";
 const TABS = [
@@ -140,14 +139,10 @@ function onChange(event: Event): void {
 
 function createSheet(): void {
   const root = ensureEl(DIALOG_ID);
-  const value = (id: string): string => root.querySelector<HTMLInputElement>(`#${id}`)?.value ?? "";
-  Kingdom.create(currentStateId!, {
-    name: value("kingdomSheetName").trim() || undefined,
-    charter: value("kingdomSheetCharter") as CharterId,
-    government: value("kingdomSheetGovernment") as GovernmentId,
-    heartland: value("kingdomSheetHeartland") as HeartlandId,
-    fameInfamy: value("kingdomSheetFame") as "fame" | "infamy"
-  });
+  const name = root.querySelector<HTMLInputElement>("#kingdomSheetName")?.value.trim();
+  const overrides: Partial<Pick<KingdomSheetData, "name">> = {};
+  if (name) overrides.name = name;
+  Kingdom.create(currentStateId!, overrides); // charter, government, heartland and reputation seed from the map
   activeTab = "overview";
   render();
 }
@@ -187,6 +182,9 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksFeatAdd select { flex: 1 1 auto; min-width: 0; }
       #${DIALOG_ID} .ksRemove { border: 0; background: none; cursor: pointer; color: #b71c1c; padding: 0 0.25em; font-weight: bold; }
       #${DIALOG_ID} .ksFooter { display: flex; gap: 0.5em; justify-content: flex-end; margin-top: 8px; }
+      #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 6px 10px; }
+      #${DIALOG_ID} .ksFoundBar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; }
+      #${DIALOG_ID} .ksFoundBar input { min-width: 18em; }
       #${DIALOG_ID} .ksWarn { color: #8a5a00; }
     </style>
     <div id="ksHeader"></div>
@@ -239,52 +237,13 @@ function renderHeader(sheet: KingdomSheetData | undefined, state: State): void {
 // --- creation ---
 
 function renderCreation(state: State): string {
-  const { sheet: suggestion, hints, hexes, settlements } = Kingdom.suggest(state.i);
-  const option = (values: [string, string][], selected: string): string =>
-    values
-      .map(([value, label]) => `<option value="${value}" ${value === selected ? "selected" : ""}>${label}</option>`)
-      .join("");
-  const hintRow = (ability: keyof typeof hints): string =>
-    `<tr><td>${t(ABILITY_LABELS[ability])}</td><td>${hints[ability].label}</td><td>${rn(hints[ability].fraction * 100)}%</td></tr>`;
-
+  const { sheet: suggestion } = Kingdom.suggest(state.i);
   return `<div>
-    <p>${t(
-      "Found a kingdom for this state, seeded from the map: {{hexes}} kingdom hexes (provinces), {{settlements}} settlements.",
-      {
-        hexes: hexes.length,
-        settlements: settlements.length
-      }
-    )}</p>
-    <div class="ksIdentity">
+    <div class="ksFoundBar">
       <label>${t("Kingdom name")}<input id="kingdomSheetName" value="${escapeHtml(suggestion.name ?? state.name)}" /></label>
-      <label>${t("Fame or Infamy")}
-        <select id="kingdomSheetFame">
-          <option value="fame" selected>${t("Fame")}</option>
-          <option value="infamy">${t("Infamy")}</option>
-        </select>
-      </label>
-      <label>${t("Charter")}<select id="kingdomSheetCharter">${option(
-        (Object.keys(CHARTERS) as CharterId[]).map(id => [id, `${CHARTERS[id].name} — ${CHARTERS[id].text}`]),
-        suggestion.charter ?? "open"
-      )}</select></label>
-      <label>${t("Government")}<select id="kingdomSheetGovernment">${option(
-        (Object.keys(GOVERNMENTS) as GovernmentId[]).map(id => [id, GOVERNMENTS[id].name]),
-        suggestion.government ?? "feudalism"
-      )}</select></label>
-      <label>${t("Heartland")}<select id="kingdomSheetHeartland">${option(
-        (Object.keys(HEARTLANDS) as HeartlandId[]).map(id => [
-          id,
-          `${HEARTLANDS[id].name} (+${t(ABILITY_LABELS[HEARTLANDS[id].boost])})`
-        ]),
-        suggestion.heartland ?? "plain"
-      )}</select></label>
+      <button id="kingdomSheetCreate">${t("Found Kingdom")}</button>
     </div>
-    <table class="ksTable">
-      <thead><tr><th>${t("Ability")}</th><th>${t("Suggested free boosts from the map")}</th><th>${t("Measure")}</th></tr></thead>
-      <tbody>${(Object.keys(hints) as (keyof typeof hints)[]).map(hintRow).join("")}</tbody>
-    </table>
-    <p class="ksMuted">${t("Ability scores start at 10; the charter, government and heartland apply their boosts and flaws. Pick the free boosts in the Overview tab later.")}</p>
-    <div class="ksFooter"><button id="kingdomSheetCreate">${t("Found kingdom")}</button></div>
+    <p class="ksMuted">${t("The kingdom is founded from the map's suggestions — charter, government, heartland and abilities can be adjusted in the Overview tab.")}</p>
   </div>`;
 }
 
