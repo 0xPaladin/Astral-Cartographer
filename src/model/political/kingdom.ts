@@ -1,15 +1,18 @@
 // Kingmaker kingdom sheet model: CRUD on state.kingdom plus derived values.
 // Read-only over pack; see docs/plans/kingdom-sheet.md. Warfare (Appendix 3) out of scope.
 
-import type { SizeTier } from "@/data/kingmaker";
+import type { KingdomFeatDef, SizeTier } from "@/data/kingmaker";
 import {
+  ABILITY_LABELS,
   ABILITY_RUINS,
   BASE_CONTROL_DC,
   GOVERNMENTS,
+  KINGDOM_FEATS,
   KINGDOM_SKILLS,
   LEADERSHIP_ROLES,
   PROFICIENCY_LIMITS,
   SETTLEMENT_TYPES,
+  SKILL_LABELS,
   sizeTier,
   unrestPenalty as unrestPenaltyOf
 } from "@/data/kingmaker";
@@ -18,7 +21,6 @@ import type { KingdomAbility, KingdomSheet, KingdomSkill, ProficiencyRank } from
 import {
   scoreFromSelections,
   seededProficiencies,
-  kingdomHexArea as seedHexArea,
   settlementsOf as seedSettlements,
   kingdomSize as seedSize,
   suggestKingdom
@@ -30,6 +32,41 @@ export function abilityMod(score: number): number {
 
 export function proficiencyBonus(rank: ProficiencyRank | undefined, level: number): number {
   return rank ? level + 2 : 0;
+}
+
+/** Trained-skills cap: 6 at level 1, +1 per skill increase gate (levels 3, 5, 7…) */
+export function trainedCap(sheet: KingdomSheet): number {
+  return PROFICIENCY_LIMITS.maxTrainedAtLevel1 + Math.max(0, Math.floor((sheet.level - 1) / 2));
+}
+
+/** Unmet prerequisite text, or null when the feat can be taken */
+export function featEligible(sheet: KingdomSheet, feat: KingdomFeatDef): string | null {
+  if (feat.level > sheet.level) return `Requires kingdom level ${feat.level}`;
+  if (!feat.prerequisites || feat.prerequisites === "—") return null;
+  for (const part of feat.prerequisites.split(",").map(p => p.trim())) {
+    const trainedSkill = part.match(/^trained in (\w+)$/i);
+    if (trainedSkill) {
+      const skill = (Object.keys(SKILL_LABELS) as KingdomSkill[]).find(
+        candidate => SKILL_LABELS[candidate].toLowerCase() === trainedSkill[1].toLowerCase()
+      );
+      if (!skill) return `Requires trained in ${trainedSkill[1]}`;
+      if (!sheet.proficiencies[skill]) return `Requires trained in ${SKILL_LABELS[skill]}`;
+      continue;
+    }
+    const trainedCount = part.match(/^trained in at least (\d+) skills?$/i);
+    if (trainedCount) {
+      const trained = Object.keys(sheet.proficiencies).length;
+      if (trained < Number(trainedCount[1])) return `Requires training in at least ${trainedCount[1]} skills`;
+      continue;
+    }
+    const abilityScore = part.match(/^(Culture|Economy|Loyalty|Stability) (\d+)$/i);
+    if (abilityScore) {
+      const ability = abilityScore[1].toLowerCase() as KingdomAbility;
+      if (sheet.abilities[ability] < Number(abilityScore[2]))
+        return `Requires ${ABILITY_LABELS[ability]} ${abilityScore[2]}`;
+    }
+  }
+  return null;
 }
 
 /** Status bonus from invested leadership roles whose key ability matches (+1, +2 at 8, +3 at 16) */
@@ -98,15 +135,83 @@ class KingdomModule {
     Pack.markChanged();
   }
 
-  // --- derived ---
-
-  /** Kingdom Size: claimed hexes, derived from the state's area (one 12-mile hex ≈ 124.71 mi²) */
-  size(stateId: number): number {
-    return seedSize(pack.states[stateId]);
+  /** Change charter, government, heartland or reputation; abilities recompute, the government feat swaps */
+  setIdentity(
+    stateId: number,
+    identity: Partial<Pick<KingdomSheet, "charter" | "government" | "heartland" | "fameInfamy">>
+  ): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    const oldGovernment = sheet.government;
+    if (identity.charter && identity.charter !== sheet.charter) {
+      sheet.charter = identity.charter;
+      sheet.abilities = scoreFromSelections(sheet.charter, sheet.government!, sheet.heartland!);
+    }
+    if (identity.heartland && identity.heartland !== sheet.heartland) {
+      sheet.heartland = identity.heartland;
+      sheet.abilities = scoreFromSelections(sheet.charter!, sheet.government!, sheet.heartland);
+    }
+    if (identity.government && identity.government !== sheet.government) {
+      sheet.government = identity.government;
+      sheet.abilities = scoreFromSelections(sheet.charter!, sheet.government, sheet.heartland!);
+      // swap the government's bonus feat if the old one is still the granted entry
+      if (oldGovernment) {
+        const oldFeat = GOVERNMENTS[oldGovernment].feat;
+        const index = sheet.feats.indexOf(oldFeat);
+        if (index >= 0) sheet.feats.splice(index, 1);
+        if (!sheet.feats.includes(GOVERNMENTS[sheet.government].feat))
+          sheet.feats.push(GOVERNMENTS[sheet.government].feat);
+      }
+    }
+    if (identity.fameInfamy) sheet.fameInfamy = identity.fameInfamy;
+    Pack.markChanged();
   }
 
-  hexArea(): number {
-    return seedHexArea();
+  /** Set a skill's rank (untrained/trained). Returns an error reason, or null on success */
+  setSkillRank(sheet: KingdomSheet, skill: KingdomSkill, rank: string): string | null {
+    if (rank !== "untrained" && rank !== "trained") return `Unknown rank ${rank}`;
+    if (rank === "untrained") {
+      delete sheet.proficiencies[skill];
+      Pack.markChanged();
+      return null;
+    }
+    const trained = Object.keys(sheet.proficiencies).length;
+    const cap = trainedCap(sheet);
+    if (!sheet.proficiencies[skill] && trained >= cap) {
+      return `At most ${cap} skills can be trained at level ${sheet.level}`;
+    }
+    sheet.proficiencies[skill] = "trained";
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Add a kingdom feat if the kingdom qualifies. Returns an error reason, or null on success */
+  addFeat(sheet: KingdomSheet, featId: string): string | null {
+    const feat = KINGDOM_FEATS.find(candidate => candidate.id === featId);
+    if (!feat) return `Unknown feat ${featId}`;
+    const repeatable = featId === "kingdomAssurance" || featId === "skillTraining";
+    if (!repeatable && sheet.feats.includes(featId)) return `${feat.name} is already taken`;
+    const unmet = featEligible(sheet, feat);
+    if (unmet) return unmet;
+    sheet.feats.push(featId);
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Remove the first entry of a feat */
+  removeFeat(sheet: KingdomSheet, featId: string): void {
+    const index = sheet.feats.indexOf(featId);
+    if (index >= 0) {
+      sheet.feats.splice(index, 1);
+      Pack.markChanged();
+    }
+  }
+
+  // --- derived ---
+
+  /** Kingdom Size: the state's claimed provinces (one province = one kingdom hex) */
+  size(stateId: number): number {
+    return seedSize(pack.states[stateId]);
   }
 
   tier(stateId: number): SizeTier {

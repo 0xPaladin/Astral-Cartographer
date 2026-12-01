@@ -6,6 +6,17 @@ An opt-in per-state "character sheet" that runs the Kingmaker kingdom rules on t
 - Design & roadmap: [kingdom-sheet.md](../plans/kingdom-sheet.md)
 - Warfare (Appendix 3) is intentionally out of scope.
 
+## UI
+
+The dialog mirrors the burg-organizations-editor conventions (`dialogTabs`/`tabBtn`, `.ksTable`, `.ksCard`, scoped styles, scrolling panels):
+
+- **Entry:** pencil icon in the States editor row, immediately left of the notes icon; dimmed when the state has no sheet.
+- **Creation:** suggestions from the map (name, charter, government, heartland, Fame/Infamy, hints for the free boosts).
+- **Overview:** justified identity row (Charter / Government / Heartland / Reputation selects — abilities recompute, the government feat swaps on government change), a status strip (Resource Dice, RP, Unrest, Ruins, Fame, Consumption, Commodities), a 50/50 card row (Ability scores | Leadership roles), the Kingdom skills table (untrained/trained rank selects enforcing the trained cap) and the Kingdom feats table (add/remove with eligibility checks).
+- **Territory:** province table — terrain + Rough Terrain RP cost, water, derived feature, cleared flag, improvements.
+- **Settlements:** burg table — type by population, Consumption, capital ★, growth gate by kingdom level.
+- **Footer:** "Sync from map" re-derives territory/relations; "Remove sheet" (confirm) deletes the sheet.
+
 ## Where things live
 
 | Layer | File |
@@ -20,20 +31,13 @@ An opt-in per-state "character sheet" that runs the Kingmaker kingdom rules on t
 
 ## State
 
-`state.kingdom?: KingdomSheet` — created by the dialog ("Found kingdom"), removed with "Remove sheet". Round-trips through `.map` saves automatically (whole-object stringify of `pack.states`). Size is **never stored**: it is derived from the state's computed area.
+`state.kingdom?: KingdomSheet` — created by the dialog ("Found kingdom"), removed with "Remove sheet". Round-trips through `.map` saves automatically (whole-object stringify of `pack.states`). Size is **never stored**: it is derived from the state's provinces.
 
 `burg.kingdom?: KingdomSettlement` (Urban Grid + structures) is typed but not yet written — settlement building is a later phase.
 
 ## Size
 
-Kingdom Size = number of 12-mile hexes the state covers:
-
-```
-Size = max(1, floor(getArea(state.area) / hexArea))
-hexArea = (√3/2) × (12 mi in the map's distance unit)²   // ≈ 124.71 mi²
-```
-
-Size drives the tier (`SIZE_TIERS`): Resource Die type, Control DC modifier and Commodity storage. Control DC = `BASE_CONTROL_DC[level] + tier.dcMod`.
+Kingdom Size = the number of provinces the state claims (`state.provinces.length`, min 1) — one province is one kingdom "hex". Size drives the tier (`SIZE_TIERS`): Resource Die type, Control DC modifier and Commodity storage. Control DC = `BASE_CONTROL_DC[level] + tier.dcMod`. Size is never stored on the sheet.
 
 ## Seeding (FMG → kingdom)
 

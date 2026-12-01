@@ -25,7 +25,6 @@ import { Stability } from "@/model/political/stability";
 import type { State } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
 import type { Marker } from "@/model/story/markers-generator";
-import { getArea, getDistanceUnitRatio, getKmInDistanceUnit } from "@/model/units";
 import type {
   CharterId,
   Commodity,
@@ -40,8 +39,7 @@ import type {
   SettlementType
 } from "@/types/kingdom";
 
-const KM_PER_MI = 1.609344;
-/** Generator heights at or above these count as hills / mountains (Stone spawns e40, Marble e60) */
+/** Generator heights at or above these count as hills / mountains (Stone spawns at 40+, Marble at 60+) */
 const HILLS_H = 45;
 const MOUNTAINS_H = 70;
 const FOREST_BIOMES = new Set([5, 6, 7, 8, 9]); // tropical seasonal, temperate deciduous, tropical rain, temperate rain, taiga
@@ -49,18 +47,9 @@ const WETLAND_BIOME = 12;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-/** The area of one 12-mile hex in the map's real-world area unit (≈124.71 mi²) */
-export function kingdomHexArea(): number {
-  const kmInUnit = getKmInDistanceUnit();
-  const widthInKm = 12 * KM_PER_MI;
-  const widthInUnits = kmInUnit > 0 ? widthInKm / kmInUnit : widthInKm * getDistanceUnitRatio();
-  return (Math.sqrt(3) / 2) * widthInUnits ** 2;
-}
-
-/** Kingdom Size: the state's computed area divided by the area of one 12-mile hex (min 1) */
+/** Kingdom Size: the number of provinces the state claims (min 1) */
 export function kingdomSize(state: State): number {
-  const area = getArea(state.area ?? 0);
-  return Math.max(1, Math.floor(area / kingdomHexArea()));
+  return Math.max(1, state.provinces?.length ?? 0);
 }
 
 function terrainOf(maxH: number, dominantBiome: number): HexTerrain {

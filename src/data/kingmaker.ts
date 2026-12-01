@@ -15,10 +15,6 @@ import type {
   SettlementType
 } from "@/types/kingdom";
 
-/** A 12-mile hex (across flats): area = (√3/2)·w² ≈ 124.71 mi² */
-export const HEX_WIDTH_MI = 12;
-export const HEX_AREA_SQ_MI = (Math.sqrt(3) / 2) * HEX_WIDTH_MI ** 2; // ≈ 124.71
-
 export const KINGDOM_ABILITIES: readonly KingdomAbility[] = ["culture", "economy", "loyalty", "stability"];
 
 export const ABILITY_LABELS: Record<KingdomAbility, string> = {

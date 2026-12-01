@@ -15,7 +15,7 @@ FMG models sovereign polities (`pack.states`), provinces (`pack.provinces`), set
 ### Locked-In Design Decisions
 
 1. **Opt-in per state, stored on the state.** `State.kingdom?: KingdomSheet` (record 14, auto-serialized). Settlement-level data (Urban Grid, structures) lives on the burg as `Burg.kingdom?: KingdomSettlement` (record 15), mirroring `burg.downtime`, so it survives state merge/annex and can later be edited from the Burg editor. `delete state.kingdom` when the sheet is removed keeps `.map` files clean.
-2. **Size is derived from the state's area — no stored hex mode.** *(Decided 2026-12-01.)* One 12-mile hex (across flats) is **124.71 mi²**; `Size = max(1, floor(getArea(state.area) / hexArea))` with the hex area expressed in the map's distance unit (`hexArea` in `kingdom-seed.ts`). The sheet stores no Size; `Kingdom.size()` derives it live. Territory is still displayed per **province** (the natural FMG unit for features and future claim/clear actions), but province count does not drive Size.
+2. **Size tracks provinces — no stored hex mode, no area math.** *(Decided 2026-12-01, revised the same day: the area approach was dropped as too coarse.)* `Size = max(1, state.provinces.length)` — one claimed province is one kingdom hex. The sheet stores no Size; `Kingdom.size()` derives it live. The area-based alternative (state area ÷ 124.71 mi² per 12-mile hex) is recorded below for posterity; provinces remain the display and interaction unit for territory.
 3. **Derive, don't duplicate.** FMG data is read once to **seed** the sheet (ability scores, terrain features, commodities, settlements, relations) and can be re-read via an explicit **"Sync from map"** action. Ongoing kingdom state (RP, Ruin, Unrest, XP, claimed hexes, structures) is owned by the sheet.
 4. **Non-destructive by default.** Creating or advancing a sheet never mutates FMG data except through explicit actions: *Claim Hex* / *Abandon Hex* may reassign a province's cells via `States.setCells` when `reflectClaims: true`; structures never change burg population.
 5. **Rules as data.** Every table (Size tiers, Control DC, charters/governments/heartlands, skills, roles, feats, activities, 42 outcomes, 45 events, 76 structures) is encoded in `src/data/kingmaker.ts` so the turn engine is a generic interpreter and tests can assert against the reference docs.
@@ -38,7 +38,7 @@ flowchart LR
 
 ### 2.1 The shape mismatch: hexes vs. cells — RESOLVED
 
-**Decision (2026-12-01): Size = computed state area ÷ 124.71 mi².** One 12-mile hex across flats is `(√3/2)·12² ≈ 124.71 mi²`; the hex area is converted into the map's real-world area unit via `getKmInDistanceUnit()` (12 mi = 19.31 km), so km/league maps get the correct Size too. Raw cell counts are never used. The table below records the alternatives considered; provinces remain the *display* unit for territory (features, clearing, future claims) but do not drive Size.
+**Decision (2026-12-01): Size = number of claimed provinces** (`state.provinces.length`, min 1). An earlier area-based rule (state area ÷ 124.71 mi² per 12-mile hex) was replaced the same day as too coarse for typical maps. Provinces are also the display and interaction unit for the Territory tab; raw cell counts are never used. The alternatives considered are recorded below.
 
 | Mode | Unit | Pros | Cons | When |
 | --- | --- | --- | --- | --- |
@@ -283,18 +283,22 @@ Register lazily in `src/controllers/index.ts` next to `StatesEditor`:
 ```
 Mobile: add `mobileHidden: true` to the column if the row gets too wide on phones (column is reachable through the column menu).
 
-### 6.2 Kingdom Sheet dialog (`src/controllers/political/kingdom-sheet.ts`)
+### 6.2 Kingdom Sheet dialog (`src/controllers/political/kingdom-sheet.ts`) — implemented (phase 3)
 
-`DIALOG_ID = "kingdomSheetDialog"`; built on open, destroyed on close (dialog memory rule). Header: state color swatch, name, form, **Size tier badge**, level/XP bar, Control DC. Tabs:
+`DIALOG_ID = "kingdomSheetDialog"`; built on open, destroyed on close (dialog memory rule). Follows the burg-organizations-editor pattern: `dialogTabs`/`tabBtn` buttons, a scrolling `.ksPanels` container, `.ksTable` tables and `.ksCard` cards.
 
-| Tab | Content |
-| --- | --- |
-| **Overview** | Identity (name, charter/government/heartland pickers with the boost/flaw preview), ability scores with boosts remaining, skills grid (rank picker honoring caps: ≤6 trained at lvl 1, expert ≥3, master ≥7, legendary ≥15), feats list (add when eligible), leaders table (8 roles; PC/NPC; invested ×4; missed-downtime toggle), **"Sync from map"** and **"Reset from suggestions"** |
-| **Status** | Resource Dice (count, die, bonus/penalty), RP (with spend/refund controls), Unrest (penalty tier + anarchy warning), Ruin ×4 (points/threshold/penalty + overflow indicator; Ruin Resistance picker when available), Fame/Infamy points, Commodities (5 bars vs storage), Consumption breakdown, active modifiers with expiry |
-| **Territory** | Hex table (mode-aware): claimed/cleared, terrain & RP cost, river/lake, feature + source marker/deposit, improvements, secondary flag; actions per hex: Claim, Clear, Establish Farmland/Work Site, Fortify, Build Roads, Abandon (each opens the activity roller); map highlight on hover via the province layer |
-| **Settlements** | One card per burg: type, population, Consumption, influence, Overcrowding flag, blocks/lots; **Urban Grid** (3×3 blocks × 2×2 lots; borders N/E/S/W with water/wall/bridge toggles; infrastructure checkboxes); click an empty lot → **structure picker** filtered by level, rank, cost, adjacency/co-location rules, with cost & DC preview; click a built structure → repair / demolish / upgrade |
-| **Turn** | Phase stepper (Upkeep → Commerce → Activity → Event) with the step checklist; each step's allowed activities as buttons with skill/DC/cost shown; activity log for the turn; **"End phase"** validates counts and applies consequences (Consumption payment choice, event check, XP/level-up) |
-| **Events** | Active continuous events with resolution hints; "Roll random event" (d% table) or pick; resolution roller with Leader PC bonus; follow-up queue |
+**Header** (justified): kingdom name in **black bold**, full name, and badges (Level, XP, Size + nation tier, Control DC, Unrest — warn-styled at ≥ 10).
+
+**Tabs:**
+- **Overview** — the whole sheet in one place:
+  1. Justified inline-flex identity row: select boxes for **Charter**, **Government**, **Heartland** and **Reputation** (Fame/Infamy); changing charter/heartland recomputes ability scores, changing government also swaps its bonus feat (proficiencies are user-managed and survive).
+  2. Status strip below it: Resource Dice, RP, Unrest (+tier), the four Ruins (points/threshold, penalty), Fame/Infamy points, Consumption, Commodities.
+  3. 50/50 card row: **Ability scores** (score, mod, ruin penalty) and **Leadership roles** (key ability, invested ✓, leader).
+  4. **Kingdom skills** table (standard `.ksTable` formatting): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
+  5. **Kingdom feats** table: Feat | Info | ✕ remove; an Add select lists feats the kingdom qualifies for (level gate, parsed prerequisites, duplicates only for repeatable feats).
+- **Territory** — province table (name, terrain + RP cost, water, feature, cleared, improvements) with the Size note.
+- **Settlements** — burg table (name ★ capital, type, population, Consumption, growth gate).
+**Footer:** "Sync from map" and "Remove sheet".
 
 Design tokens follow existing editors (`.dialog`, `.editorToolbar`, `data-tip` tooltips). All actions go through `Controllers.KingdomSheet` → `Kingdom` model; the controller never mutates `pack` directly.
 

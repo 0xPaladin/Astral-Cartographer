@@ -10,9 +10,8 @@ vi.mock("@/model/economy/corruption", () => ({
   Corruption: { ofState: vi.fn(() => 20), getStateTendency: vi.fn(() => 20) }
 }));
 
-import { HEX_AREA_SQ_MI } from "@/data/kingmaker";
-import { abilityMod, Kingdom } from "./kingdom";
-import { kingdomHexArea } from "./kingdom-seed";
+import { KINGDOM_FEATS } from "@/data/kingmaker";
+import { abilityMod, featEligible, Kingdom } from "./kingdom";
 
 type Pack = Record<string, unknown>;
 
@@ -55,6 +54,7 @@ function makePack(): Pack {
         alert: 1,
         neighbors: [],
         diplomacy: {},
+        provinces: [1, 2],
         economy: { collected: 10 }
       }
     ]
@@ -79,22 +79,15 @@ describe("kingdom model", () => {
     });
   });
 
-  it("derives Size from the state's area: area ÷ hex area (one 12-mile hex ≈ 124.71 mi²)", () => {
-    expect(kingdomHexArea()).toBeCloseTo(HEX_AREA_SQ_MI, 2);
-    // area 500 map-units² × scale 3² = 4500 mi² → floor(4500 / 124.71) = 36 hexes
-    expect(Kingdom.size(1)).toBe(36);
-    expect(Kingdom.size(1)).toBe(Math.floor(4500 / HEX_AREA_SQ_MI));
-  });
-
-  it("maps computed Size onto size tiers, Control DC and Resource Dice", () => {
+  it("Size tracks the state's provinces (one province = one kingdom hex)", () => {
+    expect(Kingdom.size(1)).toBe(2);
     const tier = Kingdom.tier(1);
-    expect(tier.nation).toBe("State");
-    expect(tier.die).toBe("1d8");
-    expect(tier.dcMod).toBe(2);
-    expect(tier.storage).toBe(12);
-    expect(Kingdom.controlDc(1)).toBe(14 + 2); // level 1 base 14 + size modifier
-    const dice = Kingdom.resourceDice(1);
-    expect(dice).toEqual({ count: 5, die: "1d8" });
+    expect(tier.nation).toBe("Territory");
+    expect(tier.die).toBe("1d4");
+    expect(tier.dcMod).toBe(0);
+    expect(tier.storage).toBe(4);
+    expect(Kingdom.controlDc(1)).toBe(14); // level 1 base 14 + no size modifier
+    expect(Kingdom.resourceDice(1)).toEqual({ count: 5, die: "1d4" });
   });
 
   it("suggests a seeded sheet from FMG data", () => {
@@ -149,21 +142,58 @@ describe("kingdom model", () => {
     expect(Kingdom.has(1)).toBe(false);
   });
 
-  it("recomputes abilities, feats and proficiencies when identity selections are overridden", () => {
+  it("recomputes abilities and keeps the government feat when identity selections change", () => {
     const sheet = Kingdom.create(1, { charter: "conquest" });
     // conquest: +Loyalty, −Culture; feudalism: +Stability +Culture; mountain heartland: +Stability
     expect(sheet.abilities).toEqual({ culture: 10, economy: 10, loyalty: 12, stability: 14 });
     expect(sheet.feats).toEqual(["fortifiedFiefs"]); // charter override keeps the government's feat
+    Kingdom.setIdentity(1, { government: "despotism" });
+    // despotism: +Stability +Economy; conquest: +Loyalty −Culture; mountain: +Stability
+    expect(sheet.abilities).toEqual({ culture: 8, economy: 12, loyalty: 12, stability: 14 });
+    expect(sheet.feats).toContain("crushDissent");
+    expect(sheet.feats).not.toContain("fortifiedFiefs");
+    // proficiencies are user-managed and survive the change
+    expect(sheet.proficiencies.trade).toBe("trained");
     Kingdom.remove(1);
   });
 
-  it("computes skill modifiers: ability + proficiency + invested status − ruin − unrest", () => {
+  it("computes skill modifiers: ability + proficiency + invested status − ruin + unrest tier", () => {
     const sheet = Kingdom.create(1, {});
     // trade: Economy mod 0 + trained (level 1 + 2 = 3) + treasurer invested (+1) = 4
     expect(Kingdom.skillModifier(sheet, "trade")).toBe(4);
     sheet.ruins.crime.penalty = 2;
     sheet.unrest = 5;
     expect(Kingdom.skillModifier(sheet, "trade")).toBe(4 - 2 - 2);
+    Kingdom.remove(1);
+  });
+
+  it("sets and unsets skill ranks within the trained cap", () => {
+    const sheet = Kingdom.create(1, {});
+    expect(Object.keys(sheet.proficiencies)).toHaveLength(6);
+    // the cap is 6 at level 1: training a 7th skill is refused
+    expect(Kingdom.setSkillRank(sheet, "boating", "trained")).toContain("At most 6");
+    expect(sheet.proficiencies.boating).toBeUndefined();
+    // untraining frees a slot
+    expect(Kingdom.setSkillRank(sheet, "trade", "untrained")).toBeNull();
+    expect(sheet.proficiencies.trade).toBeUndefined();
+    expect(Kingdom.setSkillRank(sheet, "boating", "trained")).toBeNull();
+    expect(sheet.proficiencies.boating).toBe("trained");
+    Kingdom.remove(1);
+  });
+
+  it("adds and removes feats honouring level, duplicates and prerequisites", () => {
+    const sheet = Kingdom.create(1, {});
+    expect(Kingdom.addFeat(sheet, "fameAndFortune")).toContain("level 11"); // level gate
+    expect(Kingdom.addFeat(sheet, "crushDissent")).toContain("Requires trained in Warfare");
+    sheet.level = 3; // let the level gate pass to expose the ability prerequisite
+    expect(Kingdom.addFeat(sheet, "inspiringEntertainment")).toContain("Requires Culture 14"); // culture is 12
+    expect(Kingdom.addFeat(sheet, "skillTraining")).toBeNull();
+    expect(Kingdom.addFeat(sheet, "skillTraining")).toBeNull(); // repeatable
+    expect(Kingdom.addFeat(sheet, "fortifiedFiefs")).toContain("is already taken"); // granted by government
+    const fortifiedFiefs = KINGDOM_FEATS.find(feat => feat.id === "fortifiedFiefs")!;
+    expect(featEligible(sheet, fortifiedFiefs)).toBeNull();
+    Kingdom.removeFeat(sheet, "skillTraining");
+    expect(sheet.feats.filter(feat => feat === "skillTraining")).toHaveLength(1);
     Kingdom.remove(1);
   });
 

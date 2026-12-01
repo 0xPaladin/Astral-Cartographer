@@ -4,7 +4,6 @@ import {
   CHARTERS,
   GOVERNMENTS,
   HEARTLANDS,
-  HEX_AREA_SQ_MI,
   KINGDOM_ABILITIES,
   KINGDOM_FEATS,
   KINGDOM_SKILLS,
@@ -23,10 +22,6 @@ import { EVENTS, RANDOM_EVENT_TABLE } from "./kingmaker-events";
 import { STRUCTURES, STRUCTURES_BY_ID } from "./kingmaker-structures";
 
 describe("kingmaker core tables", () => {
-  it("a 12-mile hex across flats is ≈124.71 mi²", () => {
-    expect(HEX_AREA_SQ_MI).toBeCloseTo(124.71, 2);
-  });
-
   it("has 4 abilities, 16 skills with valid key abilities", () => {
     expect(KINGDOM_ABILITIES).toHaveLength(4);
     const skills = Object.keys(KINGDOM_SKILLS);

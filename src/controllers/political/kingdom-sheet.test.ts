@@ -14,11 +14,14 @@ vi.mock("@/model/economy/corruption", () => ({
   Corruption: { ofState: vi.fn(() => 0), getStateTendency: vi.fn(() => 0) }
 }));
 vi.mock("@/model/economy/goods-generator", () => ({ Goods: { get: vi.fn(() => undefined) } }));
+vi.mock("@/ui/tooltips", () => ({ tip: vi.fn() }));
 
+import { tip } from "@/ui/tooltips";
 import { KingdomSheet } from "./kingdom-sheet";
 
 describe("KingdomSheet dialog", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     document.body.innerHTML = `<div id="dialogs"></div><svg id="viewbox"></svg>`;
     vi.stubGlobal("options", {
       app: { mode: null },
@@ -69,62 +72,130 @@ describe("KingdomSheet dialog", () => {
           alert: 1,
           neighbors: [],
           diplomacy: {},
+          provinces: [1, 2],
           economy: { collected: 10 }
         }
       ]
     });
   });
 
+  const click = (selector: string): void =>
+    document.querySelector(selector)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  const change = (selector: string): void =>
+    document.querySelector(selector)!.dispatchEvent(new Event("change", { bubbles: true }));
+
   it("renders the creation view for a state without a sheet", () => {
     KingdomSheet.open(1);
 
     expect(document.getElementById("kingdomSheetDialog")).not.toBeNull();
-    expect(document.getElementById("kingdomSheetHeader")?.textContent).toContain("No kingdom sheet");
-    expect(document.getElementById("kingdomSheetName")).not.toBeNull();
+    expect(document.getElementById("ksHeader")?.textContent).toContain("No kingdom sheet");
     expect((document.getElementById("kingdomSheetName") as HTMLInputElement).value).toBe("Valoria");
     expect(document.getElementById("kingdomSheetCreate")).not.toBeNull();
   });
 
-  it("founds a kingdom from the suggestions and shows the overview", () => {
+  it("founds a kingdom and renders the Overview tab", () => {
     KingdomSheet.open(1);
-    document.getElementById("kingdomSheetCreate")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    click("#kingdomSheetCreate");
 
-    const kingdom = (pack.states[1] as { kingdom?: { name: string; version: number } }).kingdom;
-    expect(kingdom).toBeTruthy();
-    expect(kingdom!.name).toBe("Valoria");
-    expect(kingdom!.version).toBe(1);
-    expect(document.getElementById("kingdomSheetBody")?.textContent).toContain("Kingdom skills");
-    expect(document.getElementById("kingdomSheetHeader")?.textContent).not.toContain("No kingdom sheet");
+    const kingdom = (pack.states[1] as { kingdom?: { name: string } }).kingdom;
+    expect(kingdom?.name).toBe("Valoria");
+    // identity selects preselect the suggestions
+    const charter = document.querySelector<HTMLSelectElement>('.ksIdentitySelect[data-kind="charter"]');
+    expect(charter?.value).toBe("open");
+    // status strip merged into the Overview
+    const body = document.getElementById("ksBody")?.textContent ?? "";
+    expect(body).toContain("Resource Dice");
+    expect(body).toContain("Consumption");
+    // abilities and leadership cards
+    expect(body).toContain("Ability scores");
+    expect(body).toContain("Leadership roles");
+    // skills table with rank selects, seeded ranks applied
+    const tradeRank = document.querySelector<HTMLSelectElement>('.ksRankSelect[data-skill="trade"]');
+    expect(tradeRank?.value).toBe("trained");
+    // feats table lists the government's bonus feat
+    expect(document.querySelector('[data-feat-remove="fortifiedFiefs"]')).not.toBeNull();
+    expect(document.getElementById("kingdomSheetFeatSelect")).not.toBeNull();
   });
 
-  it("shows read-only status, territory and settlements tabs", () => {
+  it("trains and untrains skills through the rank selects", () => {
     KingdomSheet.open(1);
-    document.getElementById("kingdomSheetCreate")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    click("#kingdomSheetCreate");
 
-    const click = (selector: string): void =>
-      document.querySelector(selector)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    // free a slot first: the cap is 6 trained skills at level 1
+    const trade = document.querySelector<HTMLSelectElement>('.ksRankSelect[data-skill="trade"]')!;
+    trade.value = "untrained";
+    change('.ksRankSelect[data-skill="trade"]');
+    const kingdom = () => (pack.states[1] as { kingdom?: { proficiencies: Record<string, string> } }).kingdom!;
+    expect(kingdom().proficiencies.trade).toBeUndefined();
 
-    click('#kingdomSheetDialog [data-tab="status"]');
-    expect(document.getElementById("kingdomSheetBody")?.textContent).toContain("Resource Dice");
-    expect(document.getElementById("kingdomSheetBody")?.textContent).toContain("Corruption");
+    const boating = document.querySelector<HTMLSelectElement>('.ksRankSelect[data-skill="boating"]')!;
+    boating.value = "trained";
+    change('.ksRankSelect[data-skill="boating"]');
+    expect(kingdom().proficiencies.boating).toBe("trained");
 
-    click('#kingdomSheetDialog [data-tab="territory"]');
-    const territory = document.getElementById("kingdomSheetBody")?.textContent ?? "";
+    // the cap holds: the kingdom already has 6 trained skills again
+    const engineering = document.querySelector<HTMLSelectElement>('.ksRankSelect[data-skill="engineering"]')!;
+    engineering.value = "trained";
+    change('.ksRankSelect[data-skill="engineering"]');
+    expect(tip).toHaveBeenCalled();
+    expect(kingdom().proficiencies.engineering).toBeUndefined();
+  });
+
+  it("updates identity through the charter, government and heartland selects", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+
+    const charter = document.querySelector<HTMLSelectElement>('.ksIdentitySelect[data-kind="charter"]')!;
+    charter.value = "conquest";
+    change('.ksIdentitySelect[data-kind="charter"]');
+
+    const kingdom = (
+      pack.states[1] as {
+        kingdom?: { charter: string; abilities: Record<string, number>; proficiencies: Record<string, string> };
+      }
+    ).kingdom!;
+    expect(kingdom.charter).toBe("conquest");
+    expect(kingdom.abilities.loyalty).toBe(12); // conquest's Loyalty boost
+    expect(kingdom.proficiencies.trade).toBe("trained"); // user-managed ranks survive
+  });
+
+  it("adds and removes kingdom feats", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+
+    const featsBefore = ((pack.states[1] as { kingdom?: { feats: string[] } }).kingdom?.feats ?? []).length;
+    const select = document.getElementById("kingdomSheetFeatSelect") as HTMLSelectElement;
+    select.value = "skillTraining";
+    click("#kingdomSheetFeatAdd");
+    const kingdom = (pack.states[1] as { kingdom?: { feats: string[] } }).kingdom!;
+    expect(kingdom.feats.filter(feat => feat === "skillTraining")).toHaveLength(1);
+    expect(kingdom.feats.length).toBe(featsBefore + 1);
+
+    click('[data-feat-remove="skillTraining"]');
+    expect(kingdom.feats.filter(feat => feat === "skillTraining")).toHaveLength(0);
+  });
+
+  it("renders the Territory and Settlements tabs", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+
+    click('.tabBtn[data-tab="territory"]');
+    const territory = document.getElementById("ksBody")?.textContent ?? "";
     expect(territory).toContain("Alsdorf");
     expect(territory).toContain("Highlands");
 
-    click('#kingdomSheetDialog [data-tab="settlements"]');
-    expect(document.getElementById("kingdomSheetBody")?.textContent).toContain("Capital");
+    click('.tabBtn[data-tab="settlements"]');
+    expect(document.getElementById("ksBody")?.textContent).toContain("Capital");
   });
 
   it("syncs from the map and removes the sheet via the footer", () => {
     KingdomSheet.open(1);
-    document.getElementById("kingdomSheetCreate")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    click("#kingdomSheetCreate");
 
-    document.getElementById("kingdomSheetSync")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    click("#kingdomSheetSync");
     expect((pack.states[1] as { kingdom?: { rp: number } }).kingdom).toBeTruthy();
 
-    document.getElementById("kingdomSheetRemove")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    click("#kingdomSheetRemove");
     const confirmButton = [...document.querySelectorAll<HTMLButtonElement>(".dialog-window button")].find(
       button => button.textContent === "Remove"
     );
