@@ -32,11 +32,10 @@ The quick-create bar adds the organization and its template teams. Link a headqu
 Each organization card lets you:
 
 - rename it;
-- link one or more **HQ buildings** with the multi-select;
+- link one **HQ building** from the top bar, or leave it as None;
 - mark it **Private**, which stops its teams and linked buildings contributing to its income;
-- enable **Sync to economy**;
 - remove it, or sell it for half its create cost when a capital pool is tracked;
-- add teams, choose each team's capital output, upgrade it along its Pathfinder upgrade path, or remove it.
+- add teams, choose each team's capital output or **Private**, upgrade it along its Pathfinder upgrade path, or remove it.
 
 ### Building synergy
 
@@ -54,9 +53,9 @@ Create a building from one of the 59 standard templates, or a custom building. A
 Each building card lets you:
 
 - rename it;
-- mark it **Broken**, halving every room's earnings, or **Private**, zeroing them;
+- toggle **Broken** to halve every room's earnings, or **Private** to zero them;
 - remove it, or sell it for half its create cost when a capital pool is tracked;
-- add rooms, choose each room's capital output, toggle **Furnishings**, **Fortification** or **Broken**, upgrade it along its Pathfinder upgrade path, or remove it.
+- add rooms, choose each room's capital output or **Private**, toggle **Furnishings**, **Fortification** or **Broken** pills, upgrade it along its Pathfinder upgrade path, or remove it.
 
 ### Room rules
 
@@ -89,12 +88,6 @@ The **Capital & Income** tab shows the combined check modifier for each capital 
 
 The create costs are Pathfinder reference values. The dialog uses them for the 50% sale credit; it does not charge them from a burg treasury.
 
-## Economy sync
-
-Enable **Sync to economy** on an organization to write a line named `Downtime: <Organization>` into the burg's system-owned `simAdjustments`. The value is the organization's Take-10 gp a day.
-
-The line appears in the **Burg Economy** dialog beside public works and troubles, merges with your own adjustments, and takes effect when production is regenerated. Turning sync off, renaming the organization, or removing it updates or removes the line cleanly without touching your own adjustments.
-
 ## Building a settlement
 
 A simple workflow:
@@ -103,4 +96,3 @@ A simple workflow:
 2. Add or upgrade teams to fit the story. The full bonuses apply because the guild has a building.
 3. Create a Tavern as a second building, link a few scofflaws, and watch the room and team earnings stack.
 4. Open **Capital & Income**, take 10 over 7 days, and bank the result into the capital pool.
-5. Turn on **Sync to economy** for the guild, regenerate production, and inspect the Burg Economy to see its daily income.

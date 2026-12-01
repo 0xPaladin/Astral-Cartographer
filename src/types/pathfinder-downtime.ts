@@ -25,6 +25,7 @@ export interface BurgRoomInstance {
   roomId: string;
   customName?: string;
   targetCapital: DowntimeCapitalType;
+  private?: boolean;
   furnished?: boolean;
   fortified?: boolean;
   broken?: boolean;
@@ -45,6 +46,7 @@ export interface BurgTeamInstance {
   teamId: string;
   customName?: string;
   targetCapital: DowntimeCapitalType;
+  private?: boolean;
 }
 
 export interface BurgOrganization {

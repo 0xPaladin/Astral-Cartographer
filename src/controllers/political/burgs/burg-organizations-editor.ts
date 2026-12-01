@@ -56,6 +56,7 @@ let currentBurgId: number | null = null;
 let onChange: (() => void) | undefined;
 let activeTab: Tab = "organizations";
 const collapsedOrganizations = new Set<string>();
+const collapsedBuildings = new Set<string>();
 let lastTake10: Take10Line[] | null = null;
 let lastTake10Days = 1;
 
@@ -78,6 +79,7 @@ function open(burgId: number, onClose?: () => void): void {
   onChange = onClose;
   activeTab = "organizations";
   collapsedOrganizations.clear();
+  collapsedBuildings.clear();
   lastTake10 = null;
   lastTake10Days = 1;
 
@@ -105,6 +107,7 @@ function close(): void {
   currentBurgId = null;
   onChange = undefined;
   collapsedOrganizations.clear();
+  collapsedBuildings.clear();
   lastTake10 = null;
   Dialog.destroy(DIALOG_ID);
   callback?.();
@@ -129,14 +132,24 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px; margin: 8px 0; background: #fff; overflow: hidden; }
       #${DIALOG_ID} .boCardHead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
       #${DIALOG_ID} .boCardHead input { font-weight: bold; width: 14em; max-width: 100%; }
-      #${DIALOG_ID} .boOrgHead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; align-items: center; gap: 0.5em; }
-      #${DIALOG_ID} .boOrgIdentity { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
-      #${DIALOG_ID} .boOrgIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
-      #${DIALOG_ID} .boOrgToggle { flex: 0 0 auto; border: 0; background: none; padding: 0 0.1em; cursor: pointer; }
-      #${DIALOG_ID} .boOrgMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
-      #${DIALOG_ID} .boOrgActions { display: flex; flex-wrap: wrap; gap: 0.3em; justify-content: flex-end; }
+      #${DIALOG_ID} .boOrgHead, #${DIALOG_ID} .boBuildingHead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: 0.5em; }
+      #${DIALOG_ID} .boOrgIdentity, #${DIALOG_ID} .boBuildingIdentity { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
+      #${DIALOG_ID} .boOrgIdentity input, #${DIALOG_ID} .boBuildingIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
+      #${DIALOG_ID} .boOrgToggle, #${DIALOG_ID} .boBuildingToggle { flex: 0 0 auto; border: 0; background: none; padding: 0 0.1em; cursor: pointer; }
+      #${DIALOG_ID} .boOrgMeta, #${DIALOG_ID} .boBuildingMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
+      #${DIALOG_ID} .boOrgMeta select, #${DIALOG_ID} .boBuildingMeta select { max-width: 14em; min-width: 0; }
+      #${DIALOG_ID} .boOrgActions, #${DIALOG_ID} .boBuildingActions { display: flex; flex-wrap: wrap; gap: 0.3em; justify-content: flex-end; }
       #${DIALOG_ID} .boOrgFacts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.3em 0.8em; margin: 0.35em 0; font-size: 0.92em; }
-      #${DIALOG_ID} .boOrgToggles { display: flex; flex-wrap: wrap; gap: 0.6em; }
+      #${DIALOG_ID} .boOrgToggles, #${DIALOG_ID} .boBuildingToggles { display: flex; flex-wrap: wrap; gap: 0.6em; }
+      #${DIALOG_ID} .boBuildingFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 0.3em 0.8em; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boBuildingFacts > div { text-align: center; }
+      #${DIALOG_ID} .boBuildingFacts > div:first-child { text-align: left; }
+      #${DIALOG_ID} .boBuildingFacts > div:last-child { text-align: right; }
+      #${DIALOG_ID} .boBuildingBody { margin-top: 0.35em; }
+      #${DIALOG_ID} .boTogglePill { border: 1px solid #d4d4d4; border-radius: 1em; background: #f7f7f7; padding: 0 0.55em; cursor: pointer; font-size: 0.85em; line-height: 1.6; }
+      #${DIALOG_ID} .boTogglePill.active { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
+      #${DIALOG_ID} .boTogglePill.private.active { background: #fff3e0; border-color: #ffcc80; color: #8a5a00; }
+      #${DIALOG_ID} .boTogglePill.broken.active { background: #ffebee; border-color: #ef9a9a; color: #b71c1c; }
       #${DIALOG_ID} .boOrgCost { text-align: center; }
       #${DIALOG_ID} .boOrgIncome { text-align: right; white-space: nowrap; }
       #${DIALOG_ID} .boOrgBody { margin-top: 0.35em; }
@@ -253,21 +266,21 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
   const breakdown = BurgDowntime.calculateOrganizationBreakdown(burg, organization.id);
   const template = organization.templateId ? getPfOrganization(organization.templateId) : undefined;
   const cost = organizationCost(organization);
-  const buildingOptions = (burg.downtime?.buildings ?? [])
-    .map(
+  const linkedBuildingId = organization.buildingIds[0] ?? "";
+  const buildingOptions = [
+    `<option value="">${t("None")}</option>`,
+    ...(burg.downtime?.buildings ?? []).map(
       building =>
-        `<option value="${building.id}" ${organization.buildingIds.includes(building.id) ? "selected" : ""}>${escapeHtml(building.name)}</option>`
+        `<option value="${building.id}" ${linkedBuildingId === building.id ? "selected" : ""}>${escapeHtml(building.name)}</option>`
     )
-    .join("");
+  ].join("");
   const teamRows = organization.teams.map(team => renderTeamRow(organization, team, breakdown)).join("");
   const teamOptions = TEAMS.map(
     team => `<option value="${team.id}">${escapeHtml(team.name)} (+${team.earningsBonus})</option>`
   ).join("");
-  const synergy = breakdown.hasBuilding
-    ? `<span class="boBadge good">${t("Full synergy")}</span>`
-    : `<span class="boBadge warn">${t("No building — teams halved")}</span>`;
   const collapsed = collapsedOrganizations.has(organization.id);
   const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
+  const outputPill = breakdown.hasBuilding ? "" : `<span class="boBadge warn">${t("Output halved")}</span>`;
 
   return `<div class="boCard" data-org="${organization.id}" data-collapsed="${collapsed}">
     <div class="boOrgHead">
@@ -285,7 +298,9 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
       <div class="boOrgMeta">
         <span class="boMuted">${escapeHtml(template?.name ?? t("Custom organization"))}</span>
         <span class="boBadge" data-tip="${t("Headcount")}">${breakdown.headcount} <i class="icon-user"></i></span>
-        ${synergy}
+        <span class="boMuted">${t("HQ")}</span>
+        <select class="boOrgHqSelect" data-org="${organization.id}">${buildingOptions}</select>
+        ${outputPill}
       </div>
       <div class="boOrgActions">
         <button type="button" data-action="remove-org" data-org="${organization.id}" data-tip="${t("Remove")}" class="icon-trash"></button>
@@ -295,20 +310,11 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
     <div class="boOrgFacts">
       <div class="boOrgToggles">
         <label><input type="checkbox" class="boOrgPrivate" data-org="${organization.id}" ${organization.private ? "checked" : ""} /> ${t("Private")}</label>
-        <label><input type="checkbox" class="boOrgSync" data-org="${organization.id}" ${organization.syncToEconomy ? "checked" : ""} /> ${t("Sync to economy")}</label>
       </div>
       <div class="boOrgCost">${t("Create cost")}: ${formatCost(cost)}</div>
       <div class="boOrgIncome">${t("Take 10")}: ${rn(breakdown.take10GpPerDay, 2)} ${getMoneySymbol()}/${t("day")}</div>
     </div>
     <div class="boOrgBody" style="${collapsed ? "display: none" : ""}">
-      <div class="boRow">
-        <label>${t("HQ buildings")}:
-          <select class="boOrgBuildings" data-org="${organization.id}" multiple size="${Math.max(2, Math.min(4, buildingOptions ? 3 : 2))}">
-            ${buildingOptions}
-          </select>
-        </label>
-        <span class="boSmall">${t("Select none to halve team earnings")}</span>
-      </div>
       <table class="boTable">
         <colgroup>
           <col style="width: 26%" /><col style="width: 13%" /><col style="width: 13%" /><col style="width: 11%" /><col style="width: 27%" /><col style="width: 2.4em" />
@@ -338,11 +344,13 @@ function renderTeamRow(
   const effective = contribution
     ? `+${contribution.modifier}${contribution.modifier < contribution.baseBonus ? ` (${t("halved")})` : ""}`
     : "—";
-  const capitalOptions = definition.earningsTypes
-    .map(
-      type => `<option value="${type}" ${team.targetCapital === type ? "selected" : ""}>${CAPITAL_SHORT[type]}</option>`
-    )
-    .join("");
+  const capitalOptions = [
+    ...definition.earningsTypes.map(
+      type =>
+        `<option value="${type}" ${!team.private && team.targetCapital === type ? "selected" : ""}>${CAPITAL_SHORT[type]}</option>`
+    ),
+    `<option value="private" ${team.private ? "selected" : ""}>${t("Private")}</option>`
+  ].join("");
   const upgrades = definition.upgradesTo
     .map(targetId => {
       const target = getPfTeam(targetId);
@@ -408,35 +416,55 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
       `<option value="${room.id}">${escapeHtml(room.name)}${room.earningsBonus ? ` (+${room.earningsBonus})` : ""}</option>`
   ).join("");
   const area = buildingArea(building);
+  const collapsed = collapsedBuildings.has(building.id);
+  const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
 
-  return `<div class="boCard" data-building="${building.id}">
-    <div class="boCardHead">
-      <input class="boBuildingName" data-building="${building.id}" value="${escapeHtml(building.name)}" data-tip="${t("Rename building")}" />
-      <span class="boMuted">${escapeHtml(template?.name ?? t("Custom building"))}</span>
-      ${linked}
-      <button type="button" data-action="remove-building" data-building="${building.id}" data-tip="${t("Remove")}" class="icon-trash"></button>
-      <button type="button" data-action="sell-building" data-building="${building.id}" data-tip="${t("Sell for half the create cost")}">${t("Sell (50%)")}</button>
+  return `<div class="boCard" data-building="${building.id}" data-collapsed="${collapsed}">
+    <div class="boBuildingHead">
+      <div class="boBuildingIdentity">
+        <button
+          type="button"
+          class="boBuildingToggle ${toggleIcon}"
+          data-action="toggle-building"
+          data-building="${building.id}"
+          data-tip="${collapsed ? t("Expand building") : t("Collapse building")}"
+          aria-expanded="${!collapsed}"
+        ></button>
+        <input class="boBuildingName" data-building="${building.id}" value="${escapeHtml(building.name)}" data-tip="${t("Rename building")}" />
+      </div>
+      <div class="boBuildingMeta">
+        <span class="boMuted">${escapeHtml(template?.name ?? t("Custom building"))}</span>
+        ${linked}
+      </div>
+      <div class="boBuildingActions">
+        <button type="button" data-action="remove-building" data-building="${building.id}" data-tip="${t("Remove")}" class="icon-trash"></button>
+        <button type="button" data-action="sell-building" data-building="${building.id}" data-tip="${t("Sell for half the create cost")}">${t("Sell (50%)")}</button>
+      </div>
     </div>
-    <div class="boRow">
-      <label><input type="checkbox" class="boBuildingPrivate" data-building="${building.id}" ${building.private ? "checked" : ""} /> ${t("Private")}</label>
-      <label><input type="checkbox" class="boBuildingBroken" data-building="${building.id}" ${building.broken ? "checked" : ""} /> ${t("Broken")}</label>
-      <span>${t("Rooms")}: ${building.rooms.length}${area ? ` · ${area}` : ""}</span>
-      <span>${t("Create cost")}: ${formatCost(cost)}</span>
-      <span>${t("Bonuses")}: ${formatModifiers(breakdown.modifiers)}</span>
+    <div class="boBuildingFacts">
+      <div class="boBuildingToggles">
+        <button type="button" class="boTogglePill private ${building.private ? "active" : ""}" data-action="toggle-building-pill" data-kind="private" data-building="${building.id}">${t("Private")}</button>
+        <button type="button" class="boTogglePill broken ${building.broken ? "active" : ""}" data-action="toggle-building-pill" data-kind="broken" data-building="${building.id}">${t("Broken")}</button>
+      </div>
+      <div>${t("Rooms")}: ${building.rooms.length}${area ? ` · ${area}` : ""}</div>
+      <div>${t("Create cost")}: ${formatCost(cost)}</div>
+      <div>${t("Bonuses")}: ${formatModifiers(breakdown.modifiers)}</div>
     </div>
-    <table class="boTable">
-      <colgroup>
-        <col style="width: 22%" /><col style="width: 14%" /><col style="width: 18%" /><col style="width: 11%" /><col style="width: 27%" /><col style="width: 2.4em" />
-      </colgroup>
-      <thead><tr>
-        <th>${t("Room")}</th><th>${t("Output")}</th><th>${t("Augment")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th>
-      </tr></thead>
-      <tbody>${roomRows}</tbody>
-    </table>
-    <div class="boQuickInline" data-building="${building.id}">
-      <select class="boAddRoomSelect">${roomOptions}</select>
-      <input type="number" class="boAddRoomCount" min="1" step="1" value="1" />
-      <button type="button" data-action="add-room" data-building="${building.id}">${t("+ Add Room")}</button>
+    <div class="boBuildingBody" style="${collapsed ? "display: none" : ""}">
+      <table class="boTable">
+        <colgroup>
+          <col style="width: 22%" /><col style="width: 14%" /><col style="width: 18%" /><col style="width: 11%" /><col style="width: 27%" /><col style="width: 2.4em" />
+        </colgroup>
+        <thead><tr>
+          <th>${t("Room")}</th><th>${t("Output")}</th><th>${t("Augment")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th>
+        </tr></thead>
+        <tbody>${roomRows}</tbody>
+      </table>
+      <div class="boQuickInline" data-building="${building.id}">
+        <select class="boAddRoomSelect">${roomOptions}</select>
+        <input type="number" class="boAddRoomCount" min="1" step="1" value="1" />
+        <button type="button" data-action="add-room" data-building="${building.id}">${t("+ Add Room")}</button>
+      </div>
     </div>
   </div>`;
 }
@@ -452,11 +480,15 @@ function renderRoomRow(
   const effective = contribution
     ? `+${contribution.modifier}${contribution.modifier < contribution.baseBonus ? ` (${t("halved")})` : ""}`
     : "—";
-  const capitalOptions = definition.earningsTypes
-    .map(
-      type => `<option value="${type}" ${room.targetCapital === type ? "selected" : ""}>${CAPITAL_SHORT[type]}</option>`
-    )
-    .join("");
+  const capitalOptions = [
+    ...(definition.earningsTypes.length
+      ? definition.earningsTypes.map(
+          type =>
+            `<option value="${type}" ${!room.private && room.targetCapital === type ? "selected" : ""}>${CAPITAL_SHORT[type]}</option>`
+        )
+      : [`<option value="">${t("None")}</option>`]),
+    `<option value="private" ${room.private ? "selected" : ""}>${t("Private")}</option>`
+  ].join("");
   const upgrades = definition.upgradesTo
     .map(targetId => {
       const target = getPfRoom(targetId);
@@ -467,11 +499,11 @@ function renderRoomRow(
 
   return `<tr data-room="${room.id}">
     <td>${escapeHtml(room.customName?.trim() || definition.name)}</td>
-    <td><select class="boRoomCapital" data-building="${building.id}" data-room="${room.id}" ${capitalOptions ? "" : "disabled"}>${capitalOptions || `<option>—</option>`}</select></td>
+    <td><select class="boRoomCapital" data-building="${building.id}" data-room="${room.id}">${capitalOptions}</select></td>
     <td>
-      <label data-tip="${t("Furnishings: +5 earnings")}"><input type="checkbox" class="boRoomFurnished" data-building="${building.id}" data-room="${room.id}" ${room.furnished ? "checked" : ""} /> F</label>
-      <label data-tip="${t("Fortification")}"><input type="checkbox" class="boRoomFortified" data-building="${building.id}" data-room="${room.id}" ${room.fortified ? "checked" : ""} /> D</label>
-      <label data-tip="${t("Broken: halves earnings")}"><input type="checkbox" class="boRoomBroken" data-building="${building.id}" data-room="${room.id}" ${room.broken ? "checked" : ""} /> B</label>
+      <button type="button" class="boTogglePill boRoomFurnished ${room.furnished ? "active" : ""}" data-action="toggle-room-augment" data-kind="furnished" data-building="${building.id}" data-room="${room.id}" data-tip="${t("Furnishings: +5 earnings")}">F</button>
+      <button type="button" class="boTogglePill boRoomFortified ${room.fortified ? "active" : ""}" data-action="toggle-room-augment" data-kind="fortified" data-building="${building.id}" data-room="${room.id}" data-tip="${t("Fortification")}">D</button>
+      <button type="button" class="boTogglePill broken boRoomBroken ${room.broken ? "active" : ""}" data-action="toggle-room-augment" data-kind="broken" data-building="${building.id}" data-room="${room.id}" data-tip="${t("Broken: halves earnings")}">B</button>
     </td>
     <td>${effective}</td>
     <td><select class="boRoomUpgrade" data-building="${building.id}" data-room="${room.id}" ${upgrades ? "" : "disabled"}>
@@ -601,6 +633,41 @@ function onClick(event: Event): void {
         }
       }
       break;
+    case "toggle-building":
+      if (buildingId) {
+        const card = actionElement.closest<HTMLElement>(".boCard");
+        const body = card?.querySelector<HTMLElement>(".boBuildingBody");
+        const toggle = card?.querySelector<HTMLElement>(".boBuildingToggle");
+        const collapsed = !collapsedBuildings.has(buildingId);
+        if (collapsed) collapsedBuildings.add(buildingId);
+        else collapsedBuildings.delete(buildingId);
+        if (card) card.dataset.collapsed = String(collapsed);
+        if (body) body.style.display = collapsed ? "none" : "";
+        if (toggle) {
+          toggle.classList.toggle("icon-down-open", !collapsed);
+          toggle.classList.toggle("icon-right-open", collapsed);
+          toggle.dataset.tip = collapsed ? t("Expand building") : t("Collapse building");
+          toggle.setAttribute("aria-expanded", String(!collapsed));
+        }
+      }
+      break;
+    case "toggle-building-pill":
+      if (buildingId) {
+        const building = burg.downtime?.buildings.find(item => item.id === buildingId);
+        if (building) {
+          if (actionElement.dataset.kind === "private") {
+            if (run(() => BurgDowntime.updateBuilding(burg.i!, buildingId, { private: !building.private }))) update();
+          } else if (run(() => BurgDowntime.updateBuilding(burg.i!, buildingId, { broken: !building.broken })))
+            update();
+        }
+      }
+      break;
+    case "toggle-room-augment":
+      if (buildingId && roomId) {
+        const kind = actionElement.dataset.kind as "furnished" | "fortified" | "broken" | undefined;
+        if (kind && run(() => BurgDowntime.toggleRoomAugmentation(burg.i!, buildingId, roomId, kind))) update();
+      }
+      break;
     case "remove-org":
       if (organizationId)
         confirmRemove(() => {
@@ -616,10 +683,18 @@ function onClick(event: Event): void {
         }, event);
       break;
     case "remove-building":
-      if (buildingId) confirmRemove(() => BurgDowntime.removeBuilding(burg.i!, buildingId), event);
+      if (buildingId)
+        confirmRemove(() => {
+          collapsedBuildings.delete(buildingId);
+          BurgDowntime.removeBuilding(burg.i!, buildingId);
+        }, event);
       break;
     case "sell-building":
-      if (buildingId) confirmRemove(() => BurgDowntime.removeBuilding(burg.i!, buildingId, { sell: true }), event);
+      if (buildingId)
+        confirmRemove(() => {
+          collapsedBuildings.delete(buildingId);
+          BurgDowntime.removeBuilding(burg.i!, buildingId, { sell: true });
+        }, event);
       break;
     case "remove-team":
       if (organizationId && teamId && run(() => BurgDowntime.removeTeam(burg.i!, organizationId, teamId))) update();
@@ -653,8 +728,8 @@ function onChangeEvent(event: Event): void {
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { name: target.value }))) update();
     return;
   }
-  if (target.classList.contains("boOrgBuildings") && organizationId) {
-    const buildingIds = Array.from((target as HTMLSelectElement).selectedOptions, option => option.value);
+  if (target.classList.contains("boOrgHqSelect") && organizationId) {
+    const buildingIds = target.value ? [target.value] : [];
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { buildingIds }))) update();
     return;
   }
@@ -662,12 +737,9 @@ function onChangeEvent(event: Event): void {
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { private: checked }))) update();
     return;
   }
-  if (target.classList.contains("boOrgSync") && organizationId) {
-    if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { syncToEconomy: checked }))) update();
-    return;
-  }
   if (target.classList.contains("boTeamCapital") && organizationId && teamId) {
-    if (run(() => BurgDowntime.setTeamCapital(burg.i!, organizationId, teamId, target.value))) update();
+    const output = target.value as DowntimeCapitalType | "private";
+    if (run(() => BurgDowntime.setTeamOutput(burg.i!, organizationId, teamId, output))) update();
     return;
   }
   if (target.classList.contains("boTeamUpgrade") && organizationId && teamId) {
@@ -678,28 +750,18 @@ function onChangeEvent(event: Event): void {
     if (run(() => BurgDowntime.updateBuilding(burg.i!, buildingId, { name: target.value }))) update();
     return;
   }
-  if (target.classList.contains("boBuildingPrivate") && buildingId) {
-    if (run(() => BurgDowntime.updateBuilding(burg.i!, buildingId, { private: checked }))) update();
-    return;
-  }
-  if (target.classList.contains("boBuildingBroken") && buildingId) {
-    if (run(() => BurgDowntime.updateBuilding(burg.i!, buildingId, { broken: checked }))) update();
-    return;
-  }
   if (target.classList.contains("boRoomCapital") && buildingId && roomId) {
-    if (run(() => BurgDowntime.setRoomCapital(burg.i!, buildingId, roomId, target.value))) update();
+    if (target.value === "") {
+      if (run(() => BurgDowntime.setRoomPrivate(burg.i!, buildingId, roomId, false))) update();
+    } else {
+      const output = target.value as DowntimeCapitalType | "private";
+      if (run(() => BurgDowntime.setRoomOutput(burg.i!, buildingId, roomId, output))) update();
+    }
     return;
   }
   if (target.classList.contains("boRoomUpgrade") && buildingId && roomId) {
     if (target.value && run(() => BurgDowntime.upgradeRoom(burg.i!, buildingId, roomId, target.value))) update();
     return;
-  }
-  for (const kind of ["furnished", "fortified", "broken"] as const) {
-    const className = `boRoom${kind[0].toUpperCase()}${kind.slice(1)}`;
-    if (target.classList.contains(className) && buildingId && roomId) {
-      if (run(() => BurgDowntime.toggleRoomAugmentation(burg.i!, buildingId, roomId, kind))) update();
-      return;
-    }
   }
 }
 

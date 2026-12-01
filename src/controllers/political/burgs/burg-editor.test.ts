@@ -155,8 +155,9 @@ it("summarises downtime and opens the organizations editor", () => {
 
   const summary = document.getElementById("burgDowntimeSummary")!;
   expect(summary.textContent).toContain("1 orgs");
-  expect(summary.textContent).toContain("1 teams (5 people)");
-  expect(summary.textContent).toContain("1.2");
+  expect(summary.textContent).toContain("5");
+  expect(summary.textContent).toContain("0 buildings");
+  expect(summary.querySelector(".icon-user")).not.toBeNull();
   document.getElementById("burgDowntimeManage")!.click();
   expect(manage).toHaveBeenCalledWith(1, expect.any(Function));
 });

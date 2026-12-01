@@ -30,9 +30,9 @@ Every create cost follows `gp = 20 * goods + 30 * influence + 20 * labor + 100 *
 `BurgDowntime` in `src/model/political/burg-downtime.ts` owns the state and the Pathfinder math. It never touches the DOM.
 
 - Organizations: `addOrganization`, `updateOrganization`, `removeOrganization`. Adding from a catalog template expands its team recipe. `createBuildingTemplateId` also constructs and links an HQ.
-- Teams: `addTeam`, `upgradeTeam`, `setTeamCapital`, `removeTeam`.
+- Teams: `addTeam`, `upgradeTeam`, `setTeamCapital`, `setTeamOutput` (a capital or `"private"`), `removeTeam`.
 - Buildings: `addBuilding`, `updateBuilding`, `removeBuilding`. A building template expands its room recipe and keeps Furnishings/Fortification flags.
-- Rooms: `addRoom`, `upgradeRoom`, `setRoomCapital`, `toggleRoomAugmentation`, `removeRoom`.
+- Rooms: `addRoom`, `upgradeRoom`, `setRoomCapital`, `setRoomOutput` (a capital or `"private"`), `setRoomPrivate`, `toggleRoomAugmentation`, `removeRoom`.
 - Upgrades return `DowntimeUpgradeDelta`: the non-negative change in each capital type and in days.
 - Removing with `{ sell: true }` credits half the create cost to `burg.downtime.capital` when a capital pool is tracked.
 
@@ -41,7 +41,7 @@ Every create cost follows `gp = 20 * goods + 30 * influence + 20 * labor + 100 *
 `calculateOrganizationBreakdown(burg, organizationId)` and `calculateBurgBreakdown(burg)` return contributions plus modifiers and Take-10 totals per capital type.
 
 - A team keeps its full earnings bonus when its organization links any building in the burg. Without one, the bonus is halved and rounded down.
-- A private organization contributes nothing from its teams or its share of linked buildings. A private building contributes no room earnings.
+- A private organization contributes nothing from its teams or its share of linked buildings. A private building contributes no room earnings. A private team or room is left out of every income calculation.
 - A room uses the capital selected on its instance, restricted to the room's valid earnings types. Furnishings add 5.
 - A broken building or room halves the affected room bonus, rounded down.
 - Bell Tower, Courtyard and Storefront earn the building's primary capital type. They contribute only when another room already generates capital; a valid `targetCapital` overrides the primary type.
@@ -55,8 +55,8 @@ For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, po
 
 `BurgOrganizationsEditor` is a lazy controller opened from the Burg Editor's Organizations row. The row shows a live summary of organizations, teams, buildings and gp a day. The dialog has three tabs:
 
-- **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one or more buildings, toggle private and economy sync; edit each team's capital output, upgrade it, and remove or sell the organization. Cards are collapsible and show the type, headcount and synergy alongside the create cost and Take-10 income.
-- **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle broken and private; edit each room's output, Furnishings/Fortification/Broken state, upgrade it, and remove or sell the building.
+- **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one HQ building from the top bar, toggle private; edit each team's output (including Private), upgrade it, and remove or sell the organization. Cards are collapsible and show the type, headcount and HQ alongside the create cost and Take-10 income.
+- **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle Private/Broken pills; edit each room's output (including Private), toggle Furnishings/Fortification/Broken pills, upgrade it, and remove or sell the building. Building cards are collapsible too.
 - **Capital & Income**: see combined modifiers, Take 10 over 1, 7, 14 or 30 days, roll d20 checks, and bank the result into the settlement capital pool.
 
 The dialog scopes its styles under `#burgOrganizationsDialog`, uses delegated listeners and refreshes the Burg Editor summary after each mutation. Its panel scrolls vertically when the content is taller than the viewport. Closing destroys its markup and clears the burg reference. The model is exposed as `FMG.BurgDowntime` for console and assistant scripts.

@@ -235,6 +235,30 @@ class BurgDowntimeModule {
     return team;
   }
 
+  /** Set a team's output, or hide it from income with "private". */
+  setTeamOutput(
+    burgId: number,
+    organizationId: string,
+    teamInstanceId: string,
+    output: DowntimeCapitalType | "private"
+  ): BurgTeamInstance {
+    const burg = this.livingBurg(burgId);
+    const organization = this.findOrganization(burg, organizationId);
+    const team = this.findTeam(organization, teamInstanceId);
+    if (output === "private") {
+      team.private = true;
+      this.commit(burg);
+      return team;
+    }
+    const definition = getPfTeam(team.teamId);
+    if (!definition) throw new Error(`Unknown team ${team.teamId}`);
+    if (!definition.earningsTypes.includes(output)) throw new Error(`${team.teamId} cannot earn ${output}`);
+    team.targetCapital = output;
+    delete team.private;
+    this.commit(burg);
+    return team;
+  }
+
   removeTeam(burgId: number, organizationId: string, teamInstanceId: string, options: DowntimeSellOptions = {}): void {
     const burg = this.livingBurg(burgId);
     const state = this.requireState(burg);
@@ -364,6 +388,41 @@ class BurgDowntimeModule {
       throw new Error(`${room.roomId} cannot earn ${capitalType}`);
     }
     room.targetCapital = capitalType as DowntimeCapitalType;
+    this.commit(burg);
+    return room;
+  }
+
+  /** Hide a room from income calculations, or show it again. */
+  setRoomPrivate(burgId: number, buildingId: string, roomInstanceId: string, isPrivate: boolean): BurgRoomInstance {
+    const burg = this.livingBurg(burgId);
+    const building = this.findBuilding(burg, buildingId);
+    const room = this.findRoom(building, roomInstanceId);
+    if (isPrivate) room.private = true;
+    else delete room.private;
+    this.commit(burg);
+    return room;
+  }
+
+  /** Set a room's output, or hide it from income with "private". */
+  setRoomOutput(
+    burgId: number,
+    buildingId: string,
+    roomInstanceId: string,
+    output: DowntimeCapitalType | "private"
+  ): BurgRoomInstance {
+    const burg = this.livingBurg(burgId);
+    const building = this.findBuilding(burg, buildingId);
+    const room = this.findRoom(building, roomInstanceId);
+    if (output === "private") {
+      room.private = true;
+      this.commit(burg);
+      return room;
+    }
+    const definition = getPfRoom(room.roomId);
+    if (!definition) throw new Error(`Unknown room ${room.roomId}`);
+    if (!definition.earningsTypes.includes(output)) throw new Error(`${room.roomId} cannot earn ${output}`);
+    room.targetCapital = output;
+    delete room.private;
     this.commit(burg);
     return room;
   }
@@ -522,7 +581,7 @@ class BurgDowntimeModule {
       const definition = getPfTeam(team.teamId);
       if (!definition) continue;
       headcount += definition.sizePeople;
-      if (organization.private) continue;
+      if (organization.private || team.private) continue;
 
       const baseBonus = definition.earningsBonus;
       const modifier = hasBuilding ? baseBonus : Math.floor(baseBonus / 2);
@@ -548,6 +607,7 @@ class BurgDowntimeModule {
     const buildingCapitalRooms: { room: BurgRoomInstance; definition: PfRoomDef; bonus: number; full: number }[] = [];
 
     for (const room of building.rooms) {
+      if (room.private) continue;
       const definition = getPfRoom(room.roomId);
       if (!definition || definition.augmentation || definition.earningsBonus === 0) continue;
       const { bonus, full } = this.roomBonus(building, room, definition);

@@ -205,6 +205,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `organizations.teams.id`: `string` - team instance id, unique within the organization
 - `organizations.teams.teamId`: `string` - key in `PF_TEAMS_CATALOG`
 - `organizations.teams.targetCapital`: `DowntimeCapitalType` - capital it earns
+- `organizations.teams.private`: `boolean` - hides the team from income calculations
 - `organizations.teams.customName`: `string` - optional squad name
 - `organizations.buildingIds`: `string[]` - linked `BurgBuilding` ids; a link keeps team earnings at 100%
 - `organizations.private`: `boolean` - stops the organization's own contributions
@@ -218,6 +219,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `buildings.rooms.id`: `string` - room instance id, unique within the building
 - `buildings.rooms.roomId`: `string` - key in `PF_ROOMS_CATALOG`
 - `buildings.rooms.targetCapital`: `DowntimeCapitalType` - capital the room earns
+- `buildings.rooms.private`: `boolean` - hides the room from income calculations
 - `buildings.rooms.customName`: `string` - optional room name
 - `buildings.rooms.furnished`: `boolean` - Furnishings augmentation, `+5` earnings
 - `buildings.rooms.fortified`: `boolean` - Fortification augmentation

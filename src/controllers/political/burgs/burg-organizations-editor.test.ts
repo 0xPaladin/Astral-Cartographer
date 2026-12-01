@@ -66,7 +66,7 @@ describe("BurgOrganizationsEditor", () => {
     expect(organization.teams).toHaveLength(5);
     expect(organization.buildingIds).toEqual([]);
     expect(burg.downtime!.buildings).toEqual([]);
-    expect(dialog().textContent).toContain("No building — teams halved");
+    expect(dialog().textContent).toContain("Output halved");
     expect(dialog().querySelectorAll(`.boCard[data-org="${organization.id}"] tbody tr`)).toHaveLength(5);
     const summary = dialog().querySelector("#boSummary")!.textContent!;
     expect(summary).toContain("1 orgs");
@@ -99,14 +99,15 @@ describe("BurgOrganizationsEditor", () => {
     const organization = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
     open();
 
-    expect(dialog().textContent).toContain("No building — teams halved");
+    expect(dialog().textContent).toContain("Output halved");
 
-    const select = dialog().querySelector<HTMLSelectElement>(`.boOrgBuildings[data-org="${organization.id}"]`)!;
-    for (const option of select.options) option.selected = option.value === building.id;
+    const select = dialog().querySelector<HTMLSelectElement>(`.boOrgHqSelect[data-org="${organization.id}"]`)!;
+    select.value = building.id;
     select.dispatchEvent(new Event("change", { bubbles: true }));
 
     expect(organization.buildingIds).toEqual([building.id]);
-    expect(dialog().textContent).toContain("Full synergy");
+    expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).hasBuilding).toBe(true);
+    expect(dialog().textContent).not.toContain("Output halved");
   });
 
   it("constructs a building from a template and expands its rooms", () => {
@@ -163,13 +164,54 @@ describe("BurgOrganizationsEditor", () => {
     const acolyte = BurgDowntime.addTeam(1, organization.id, "acolyte")[0];
     open();
 
-    const furnished = dialog().querySelector<HTMLInputElement>(`.boRoomFurnished[data-room="${garden.id}"]`)!;
-    furnished.checked = true;
-    furnished.dispatchEvent(new Event("change", { bubbles: true }));
+    click(`button.boRoomFurnished[data-room="${garden.id}"]`);
     expect(garden.furnished).toBe(true);
+    expect(dialog().querySelector(`button.boRoomFurnished[data-room="${garden.id}"]`)!.classList).toContain("active");
 
     setValue(`.boTeamCapital[data-team="${acolyte.id}"]`, "influence");
     expect(acolyte.targetCapital).toBe("influence");
+  });
+
+  it("excludes teams and rooms whose output is private", () => {
+    const organization = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
+    const building = BurgDowntime.addBuilding(1, {});
+    const garden = BurgDowntime.addRoom(1, building.id, "garden")[0];
+    const cutpurses = organization.teams.find(team => team.teamId === "cutpurses")!;
+    open();
+
+    setValue(`.boTeamCapital[data-team="${cutpurses.id}"]`, "private");
+    expect(cutpurses.private).toBe(true);
+    expect(
+      BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).contributions.some(
+        item => item.sourceId === cutpurses.id
+      )
+    ).toBe(false);
+
+    setValue(`.boRoomCapital[data-room="${garden.id}"]`, "private");
+    expect(garden.private).toBe(true);
+    expect(
+      BurgDowntime.calculateBuildingBreakdown(burg, building.id).contributions.some(item => item.sourceId === garden.id)
+    ).toBe(false);
+  });
+
+  it("collapses buildings and toggles building pills", () => {
+    const building = BurgDowntime.addBuilding(1, { templateId: "tavern" });
+    open();
+    click('.tabBtn[data-tab="buildings"]');
+    const card = () => dialog().querySelector<HTMLElement>(`.boCard[data-building="${building.id}"]`)!;
+    expect(card().dataset.collapsed).toBe("false");
+
+    click(`button[data-action="toggle-building"][data-building="${building.id}"]`);
+    expect(card().dataset.collapsed).toBe("true");
+    expect(card().querySelector<HTMLElement>(".boBuildingBody")!.getAttribute("style")).toContain("display: none");
+
+    click(`button[data-action="toggle-building"][data-building="${building.id}"]`);
+    expect(card().dataset.collapsed).toBe("false");
+
+    click(`button[data-action="toggle-building-pill"][data-kind="private"][data-building="${building.id}"]`);
+    expect(building.private).toBe(true);
+    click(`button[data-action="toggle-building-pill"][data-kind="broken"][data-building="${building.id}"]`);
+    expect(building.broken).toBe(true);
   });
 
   it("switches tabs, resolves Take 10 and banks the settlement capital", () => {

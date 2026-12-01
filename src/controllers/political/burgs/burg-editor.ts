@@ -1088,14 +1088,11 @@ function updateBurgDowntimeSummary(burg: Burg): void {
     return;
   }
   const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
-  const rooms = downtime.buildings.reduce((sum, building) => sum + building.rooms.length, 0);
-  summary.textContent = [
+  summary.innerHTML = [
     t("{{count}} orgs", { count: downtime.organizations.length }),
-    t("{{count}} teams ({{people}} people)", { count: breakdown.teamCount, people: breakdown.headcount }),
-    t("{{count}} buildings", { count: downtime.buildings.length }),
-    t("{{count}} rooms", { count: rooms }),
-    `${rn(breakdown.take10GpPerDay, 2)} ${getMoneySymbol()}/${t("day")}`
-  ].join(" · ");
+    `<span data-tip="${t("People")}">${breakdown.headcount} <i class="icon-user"></i></span>`,
+    t("{{count}} buildings", { count: downtime.buildings.length })
+  ].join(" • ");
 }
 
 function removeSelectedBurg(): void {

@@ -100,6 +100,25 @@ describe("BurgDowntime buildings and rooms", () => {
     expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).modifiers.gp).toBe(2);
   });
 
+  it("excludes private teams and rooms from earnings", () => {
+    const organization = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
+    const building = BurgDowntime.addBuilding(1, {});
+    const garden = BurgDowntime.addRoom(1, building.id, "garden")[0];
+    const cutpurses = organization.teams.find(team => team.teamId === "cutpurses")!;
+
+    BurgDowntime.setTeamOutput(1, organization.id, cutpurses.id, "private");
+    BurgDowntime.setRoomOutput(1, building.id, garden.id, "private");
+
+    expect(cutpurses.private).toBe(true);
+    expect(garden.private).toBe(true);
+    expect(
+      BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).contributions.some(
+        item => item.sourceId === cutpurses.id
+      )
+    ).toBe(false);
+    expect(BurgDowntime.calculateBuildingBreakdown(burg, building.id).contributions).toHaveLength(0);
+  });
+
   it("adds +5 earnings for Furnishings", () => {
     const building = BurgDowntime.addBuilding(1, {});
     const garden = BurgDowntime.addRoom(1, building.id, "garden")[0];

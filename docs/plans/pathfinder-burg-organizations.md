@@ -430,18 +430,20 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
   - **Quick-Create Bar**:
     - One line: name input (auto-fills from selected template if left blank), template selector (`"Custom Organization"` + all **14 Standard Organizations** showing gp cost & team summary), and `+ Create Organization`.
     - Headquarters buildings are linked from the organization card after creation.
-  - **Organization Cards** (collapsible accordions):
-    - Top bar: name on the left; template type, headcount badge and Synergy Status badge (**Green: Full Synergy** vs. **Amber: No Building — Team Earnings Halved**) in the middle; `Remove` / `Sell (50%)` on the right.
-    - Next line: `Private` and `Sync to Economy` checkboxes on the left, total Create Cost (`G/I/L/M` + `gp`) centered, Take-10 `gp/day` on the right.
-    - Collapsible body: HQ Building multi-link/dropdown and the teams table.
-    - **Constituent Teams Table**: Lists each team (`team.customName || def.name`), People & Min Level, Capital Output `<select>` (filtered to valid `earningsTypes`), Effective Earnings (`+4` or `+2 (halved)`), `Upgrade` dropdown (valid `upgradesTo` targets with capital cost diff tooltip), and remove button.
+  - **Organization Cards** (collapsible accordions, top bar split 25% / 50% / 25%):
+    - Top bar: name in the left quarter; template type, headcount pill and HQ dropdown in the center, with an amber **Output halved** pill when no building is linked; `Remove` / `Sell (50%)` on the right.
+    - Next line: `Private` checkbox on the left, total Create Cost (`G/I/L/M` + `gp`) centered, Take-10 `gp/day` on the right.
+    - Collapsible body: the teams table.
+    - **Constituent Teams Table**: Lists each team (`team.customName || def.name`), People & Min Level, Capital Output `<select>` (valid `earningsTypes` plus **Private**), Effective Earnings (`+4` or `+2 (halved)`), `Upgrade` dropdown (valid `upgradesTo` targets with capital cost diff tooltip), and remove button.
     - **Add Team Footer**: Dropdown of all **22 Standard Teams** + quantity input + `+ Add Team`.
 - **Tab 2: Buildings & Rooms**:
   - **Quick-Construct Bar**:
     - Name input, Template selector (`"Custom Building"` + all **59 Standard Buildings** with gp cost & room count), optional `"Link to Organization"` dropdown, and `+ Construct Building`.
-  - **Building Cards**:
-    - Displays Name (inline editable), Template label, Linked Organization badge, Total Rooms & Area (`min–max sq.`), total Create Cost, `Broken` checkbox, `Private` checkbox, combined room bonuses, and `Remove` / `Sell (50%)` action.
-    - **Constituent Rooms Table**: Lists rooms (showing individual rows or grouped counts with expand toggle), Capital Output `<select>`, `Furnished (+5)` / `Fortified` / `Broken` toggles, Effective Earnings, `Upgrade` dropdown (`upgradesTo`), and remove button.
+  - **Building Cards** (collapsible accordions, top bar split 25% / 50% / 25%):
+    - Top bar: name in the left quarter; template label and linked organization badges in the center; `Remove` / `Sell (50%)` on the right.
+    - Next line, justified: `Private` and `Broken` pill toggles; Rooms and area; total Create Cost; combined room bonuses.
+    - Collapsible body: the rooms table.
+    - **Constituent Rooms Table**: Lists rooms, Capital Output `<select>` (valid types plus **Private**), `Furnished (+5)` / `Fortified` / `Broken` pill toggles, Effective Earnings, `Upgrade` dropdown (`upgradesTo`), and remove button.
     - **Add Room Footer**: Dropdown of all **PF1e Rooms** + quantity input + `+ Add Room`.
 - **Tab 3: Capital & Income Roll**:
   - Lists combined check modifiers by capital type across all organizations and standalone buildings in the burg.
