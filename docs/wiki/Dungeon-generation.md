@@ -72,7 +72,7 @@ Areas are generated as a connected graph, not a grid:
 
 An area can roll a special area such as a burial vault, underground lake, sealed cellblock or summoning circle. It can also redirect into another dungeon type's tables. Redirects stop after two levels, so the draft always terminates.
 
-Contents decide how many discoveries and dangers an area holds. Discoveries are either **features** (a pit, a slope, a ledge, a carved wall) or **finds** (supplies, a key, a body, a treasure cache). Dangers are leaders, creatures or hazards. Safety shifts the creature roll: safer dungeons lean toward ordinary animals and people, while perilous ones leave more room for monsters. Treasure is left as dice notation, such as `treasure cache (1d6+1)`, rather than converted into a made-up value; each cache is also tagged with its mix category.
+Contents decide how many discoveries and dangers an area holds. Discoveries are either **features** (a pit, a slope, a ledge, a carved wall) or **finds** (supplies, a key, a body, a treasure cache). Dangers are leaders, creatures or hazards. Safety shifts the creature roll: safer dungeons lean toward ordinary animals and people, while perilous ones leave more room for monsters. Treasure is left as dice notation, such as `treasure cache (1d8+1)`, scaled to the dungeon's Treasure rating rather than converted into a made-up value; each cache is also tagged with its mix category.
 
 ### Ratings
 
@@ -105,7 +105,7 @@ The shares always add up to 100%. They start from the dungeon type and then shif
 Treasure mix — Bullion 6% · Regalia 24% · Art 35% · Relics 35%
 ```
 
-A generated `treasure cache` is tagged with one of the categories from the mix, so a chest is not just “treasure”; it is bullion, regalia, art or relics. The dice notation remains the total value. Regalia, art and relics may need the right buyer, and they can carry political or religious consequences that coin does not.
+A generated `treasure cache` is tagged with one of the categories from the mix, so a chest is not just "treasure"; it is bullion, regalia, art or relics. The dice notation, scaled to the Treasure rating, remains the total value. Regalia, art and relics may need the right buyer, and they can carry political or religious consequences that coin does not.
 
 ### Inhabitants
 
@@ -162,6 +162,17 @@ Use the **reroll** button in the marker editor to rebuild the profile. Rerolling
 Older maps do not backfill profiles during load. Their dungeons get one when the reroll button is used.
 
 Marker CSV and GeoJSON exports include the full profile, including the Watabou note. They render the profile on demand without caching it, so exporting a map does not make its save larger.
+
+### Delving
+
+A dungeon can be explored. Open the marker and press **Delve**, or press **Delve** on a hero's sheet to choose the dungeon from there.
+
+* **Party** — pick one to six living characters. Background characters get a hero sheet when they first delve. Choose a leader, an order and up to four retainers; retainers extend the supply clock and never make checks.
+* **Orders** — **Swift** speeds progress but the dungeon reacts to critical failures; **Cautious** softens both threat dice and grants one free reroll per objective; **Greedy** takes half again the loot but the party breaks at 40% Resolve.
+* **The run** — the party faces objectives drawn from the area draft. Each situation is one opposed roll: the acting hero's action die plus a support die against one **alert** die and one **rating** die — Danger for fights and traps, Mystery for clues and finds, Weirdness for special set pieces. Alert starts from the inhabitants rating and climbs as the party makes noise; the dungeon also answers failed rolls with Resolve loss and injuries.
+* **The report** — the delve resolves atomically and opens a report. **Step** reveals the chronicle one event at a time, **Show all** shows the outcome and the loot.
+* **Outcomes** — a triumph clears the dungeon: the profile shows a depleted Treasure rating and plundered caches, and the state persists. A retreat keeps what the party carries. A defeat downs the heroes for two seasons and loses the bag. Standing heroes earn XP, loot lands in their inventories as coin and named pieces, the marker note gains a **Delve record** section, and the chronicle records a deed.
+* **Cleared and weakened** — a cleared dungeon can be delved again, but finds only a picked-over shell. Slaying the leader without finishing the place leaves it **weakened**: its alert starts one step lower.
 
 ### Limits
 

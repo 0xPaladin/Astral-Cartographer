@@ -1,9 +1,11 @@
 // Characters editor: the table and the sheet dialog. See docs/plans/characters.md.
 
 import { Controllers } from "@/controllers";
-import { ACTION_DEFS, ACTIONS, DICE, heroStartingPackage } from "@/data/character-actions";
+import { ACTION_DEFS, ACTIONS, DICE, heroStartingPackage, rollHeroAttributes } from "@/data/character-actions";
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { HERO_ARCHETYPE_IDS, HERO_ARCHETYPES } from "@/data/hero-archetypes";
+import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
+import { ensureHeroGuildState } from "@/model/physical/living-heroes";
 import { Characters } from "@/model/society/characters";
 import { Schemes } from "@/model/story/schemes-generator";
 import { Layers } from "@/renderers/layers";
@@ -28,6 +30,7 @@ import {
 import { zoomTo } from "@/ui/map/zoom";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
+import { createRng } from "@/utils/rng";
 import { capitalize, escapeHtml } from "@/utils/string-utils";
 
 const dialogId = "charactersEditor";
@@ -418,7 +421,7 @@ function rerollTraits(character: HistoricalFigure): void {
   refreshCharacters();
 }
 
-/** Reset the hero's attributes, actions and ability to the selected archetype's starting package */
+/** Reset the hero's attributes, actions, ability and vitals to a fresh archetype roll */
 function rerollHero(characterId: number): void {
   const character = Characters.get(characterId);
   const hero = character?.hero;
@@ -426,13 +429,15 @@ function rerollHero(characterId: number): void {
   const select = findEl<HTMLSelectElement>("characterArchetype");
   const archetype = (select?.value ?? hero.archetype ?? "freeblade") as HeroArchetypeId;
   const start = heroStartingPackage(archetype);
+  const level = figureLevel(hero.xp ?? 0);
   Characters.update(characterId, {
     hero: {
       ...hero,
       archetype,
-      attributes: { ...start.attributes },
+      attributes: rollHeroAttributes(createRng(`hero-reroll:${characterId}:${Date.now()}`)),
       actions: { ...start.actions },
-      abilities: [start.ability]
+      abilities: [start.ability],
+      condition: defaultHeroCondition(archetype, level, hero.progression?.picks)
     }
   });
   refreshCharacters();
@@ -464,6 +469,7 @@ function addCharacter(): void {
 export function openCharacterDetails(characterId: number): void {
   const character = Characters.get(characterId);
   if (!character) return;
+  if (character.hero) ensureHeroGuildState(character);
 
   Dialog.destroy(detailsId);
   document.body.insertAdjacentHTML("beforeend", renderDetails(character));
@@ -481,6 +487,18 @@ export function openCharacterDetails(characterId: number): void {
   ensureEl("addRoleButton").addEventListener("click", () => appendRoleRow());
   ensureEl("addRelationButton").addEventListener("click", () => appendRelationRow());
   findEl("rerollHeroButton")?.addEventListener("click", () => rerollHero(characterId));
+  findEl("delveCharacterButton")?.addEventListener("click", () => {
+    void Controllers.DelveScreen.openPartyPickerForCharacter(characterId);
+  });
+
+  const locationKind = findEl<HTMLSelectElement>("characterLocationKind");
+  locationKind?.addEventListener("change", () => {
+    const target = ensureEl<HTMLSelectElement>("characterLocationTarget");
+    target.innerHTML = locationOptions(locationKind.value as CharacterLocationKind)
+      .map(option => `<option value="${option.cell}">${escapeHtml(option.name)}</option>`)
+      .join("");
+    target.disabled = locationKind.value === "none";
+  });
 
   const promote = findEl("promoteCharacterButton");
   promote?.addEventListener("click", () => {
@@ -488,6 +506,54 @@ export function openCharacterDetails(characterId: number): void {
     refreshCharacters();
     openCharacterDetails(characterId);
   });
+}
+
+type CharacterLocationKind = "none" | "burg" | "marker";
+
+interface LocationOption {
+  cell: number;
+  name: string;
+}
+
+function locationOptions(kind: CharacterLocationKind): LocationOption[] {
+  if (kind === "burg") {
+    return (pack.burgs ?? [])
+      .filter(burg => burg?.i && !burg.removed && Number.isFinite(burg.cell))
+      .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""))
+      .map(burg => ({ cell: burg.cell, name: burg.name ?? "" }));
+  }
+  if (kind === "marker") {
+    return (pack.markers ?? [])
+      .filter(marker => marker?.name && Number.isFinite(marker.cell))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(marker => ({ cell: marker.cell, name: marker.name }));
+  }
+  return [];
+}
+
+/** A legacy raw cell that belongs to no burg or marker reads as no location. */
+function locationKindFor(cell?: number): CharacterLocationKind {
+  if (cell === undefined) return "none";
+  if (locationOptions("burg").some(option => option.cell === cell)) return "burg";
+  if (locationOptions("marker").some(option => option.cell === cell)) return "marker";
+  return "none";
+}
+
+function locationFields(cell?: number): string {
+  const kind = locationKindFor(cell);
+  const options = locationOptions(kind)
+    .map(
+      option =>
+        `<option value="${option.cell}" ${option.cell === cell ? "selected" : ""}>${escapeHtml(option.name)}</option>`
+    )
+    .join("");
+
+  return `<label style="flex:1; display:flex; flex-direction:column;">${t("Location")}<select id="characterLocationKind">
+      <option value="none" ${kind === "none" ? "selected" : ""}>${t("None")}</option>
+      <option value="burg" ${kind === "burg" ? "selected" : ""}>${t("Burg")}</option>
+      <option value="marker" ${kind === "marker" ? "selected" : ""}>${t("Marker")}</option>
+    </select></label>
+    <label style="flex:2; display:flex; flex-direction:column;">${t("Place")}<select id="characterLocationTarget" ${kind === "none" ? "disabled" : ""}>${options}</select></label>`;
 }
 
 function renderDetails(character: HistoricalFigure): string {
@@ -518,7 +584,9 @@ function renderDetails(character: HistoricalFigure): string {
           <label style="flex: 1; display: flex; flex-direction: column;">${t("Birth")}<input id="characterBirth" type="number" value="${character.birth}" style="width: 100%;" /></label>
           <label style="flex: 1; display: flex; flex-direction: column;">${t("Death")}<input id="characterDeath" type="number" value="${character.death ?? ""}" style="width: 100%;" /></label>
           <label style="flex: 1; display: flex; flex-direction: column;">${t("Gender")}<input id="characterGender" value="${escapeHtml(character.gender ?? "")}" style="width: 100%;" /></label>
-          <label style="flex: 1; display: flex; flex-direction: column;">${t("Cell")}<input id="characterCell" type="number" value="${character.cell ?? ""}" style="width: 100%;" /></label>
+        </div>
+        <div style="display: flex; gap: 6px; margin-bottom: 4px;">
+          ${locationFields(character.cell)}
         </div>
         <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 4px;">
           <label><input id="characterManual" type="checkbox" ${character.manual ? "checked" : ""}/> ${t("Manual")}</label>
@@ -569,6 +637,7 @@ function renderDetails(character: HistoricalFigure): string {
         <span style="flex: 1;"></span>
         <button id="cancelCharacterButton" class="btn">${t("Cancel")}</button>
         ${character.hero ? "" : `<button id="promoteCharacterButton" class="btn">${t("Promote to hero")}</button>`}
+        ${character.hero ? `<button id="delveCharacterButton" class="btn">${t("Delve")}</button>` : ""}
         <button id="saveCharacterButton" class="btn">${t("Save")}</button>
       </div>
     </div>`;
@@ -676,6 +745,13 @@ function readOptionalNumber(id: string): number | undefined {
   const input = findEl<HTMLInputElement>(id);
   if (!input || input.value.trim() === "") return undefined;
   const value = Number(input.value);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function readLocationCell(): number | undefined {
+  const kind = findEl<HTMLSelectElement>("characterLocationKind")?.value as CharacterLocationKind | undefined;
+  if (!kind || kind === "none") return undefined;
+  const value = Number(findEl<HTMLSelectElement>("characterLocationTarget")?.value);
   return Number.isFinite(value) ? value : undefined;
 }
 
@@ -789,7 +865,7 @@ function saveCharacter(characterId: number): void {
     birth: readNumber("characterBirth", character.birth),
     death: readOptionalNumber("characterDeath"),
     gender: readText("characterGender") || undefined,
-    cell: readOptionalNumber("characterCell"),
+    cell: readLocationCell(),
     manual: Boolean(findEl<HTMLInputElement>("characterManual")?.checked),
     lock: Boolean(findEl<HTMLInputElement>("characterLock")?.checked),
     tags: readList("characterTags"),
