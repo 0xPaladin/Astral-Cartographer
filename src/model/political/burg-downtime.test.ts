@@ -61,6 +61,13 @@ describe("BurgDowntime organizations and teams", () => {
     expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).modifiers.gp).toBe(1);
   });
 
+  it("stores an organization treasury by resource", () => {
+    const organization = BurgDowntime.addOrganization(1, {});
+    BurgDowntime.setOrganizationTreasury(1, organization.id, { gp: 12, goods: 3, influence: 1 });
+
+    expect(organization.treasury).toEqual({ gp: 12, goods: 3, influence: 1, labor: 0, magic: 0 });
+  });
+
   it("zeroes team earnings for a private organization", () => {
     const building = BurgDowntime.addBuilding(1, { templateId: "tavern" });
     const organization = BurgDowntime.addOrganization(1, { buildingIds: [building.id], private: true });

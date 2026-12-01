@@ -57,6 +57,7 @@ export interface BurgOrganization {
   buildingIds: string[];
   private?: boolean;
   syncToEconomy?: boolean;
+  treasury?: DowntimeCapitalPool;
   note?: string;
 }
 

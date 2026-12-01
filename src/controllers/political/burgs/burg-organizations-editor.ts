@@ -135,6 +135,9 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boBuildingFacts > div:first-child { text-align: left; }
       #${DIALOG_ID} .boBuildingFacts > div:last-child { text-align: right; }
       #${DIALOG_ID} .boBuildingBody { margin-top: 0.35em; }
+      #${DIALOG_ID} .boTreasuryRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em 1em; margin-top: 6px; font-size: 0.92em; }
+      #${DIALOG_ID} .boTreasuryRow label { display: flex; align-items: center; gap: 0.3em; }
+      #${DIALOG_ID} .boTreasuryRow input { width: 5em; }
       #${DIALOG_ID} .boIncomeCard { border: 1px solid #e0e0e0; border-radius: 4px; padding: 5px; margin-top: 6px; background: #fafafa; }
       #${DIALOG_ID} .boIncomeTitle { font-weight: bold; margin-bottom: 2px; }
       #${DIALOG_ID} .boTogglePill { border: 1px solid #d4d4d4; border-radius: 1em; background: #f7f7f7; padding: 0 0.55em; cursor: pointer; font-size: 0.85em; line-height: 1.6; }
@@ -312,9 +315,19 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
         <input type="number" class="boAddTeamCount" min="1" step="1" value="1" />
         <button type="button" data-action="add-team" data-org="${organization.id}">${t("+ Add Team")}</button>
       </div>
+      ${renderOrganizationTreasury(organization)}
       ${renderOrganizationIncome(burg, organization)}
     </div>
   </div>`;
+}
+
+function renderOrganizationTreasury(organization: BurgOrganization): string {
+  const treasury = organization.treasury ?? zeroCost();
+  const fields = CAPITAL_TYPES.map(
+    type =>
+      `<label>${CAPITAL_SHORT[type]} <input type="number" class="boOrgTreasury" data-org="${organization.id}" data-resource="${type}" value="${treasury[type]}" step="1" /></label>`
+  ).join("");
+  return `<div class="boTreasuryRow"><strong>${t("Treasury")}:</strong>${fields}</div>`;
 }
 
 function renderOrganizationIncome(burg: Burg, organization: BurgOrganization): string {
@@ -351,8 +364,15 @@ function renderIncomeRow(
 ): string {
   const modifiers = zeroCost();
   for (const contribution of contributions) modifiers[contribution.capitalType] += contribution.modifier;
-  const take10 = modifiers.gp > 0 ? (10 + modifiers.gp) / 10 : 0;
-  return `<tr><td>${source}</td><td>${formatModifiers(modifiers)}</td><td>${take10 ? formatGp(take10) : "—"}</td></tr>`;
+  const take10: string[] = [];
+  if (modifiers.gp > 0) take10.push(formatGp((10 + modifiers.gp) / 10));
+  for (const type of CAPITAL_TYPES) {
+    if (type === "gp") continue;
+    const total = 10 + modifiers[type];
+    const points = total >= 20 ? Math.floor(total / 10) : 0;
+    if (points) take10.push(`${points} ${CAPITAL_SHORT[type]}`);
+  }
+  return `<tr><td>${source}</td><td>${formatModifiers(modifiers)}</td><td>${take10.length ? take10.join(" · ") : "—"}</td></tr>`;
 }
 
 function renderTeamRow(
@@ -717,6 +737,14 @@ function onChangeEvent(event: Event): void {
   if (target.classList.contains("boOrgHqSelect") && organizationId) {
     const buildingIds = target.value ? [target.value] : [];
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { buildingIds }))) update();
+    return;
+  }
+  if (target.classList.contains("boOrgTreasury") && organizationId) {
+    const resource = target.dataset.resource as DowntimeCapitalType | undefined;
+    const value = (target as HTMLInputElement).valueAsNumber;
+    if (resource && Number.isFinite(value)) {
+      run(() => BurgDowntime.setOrganizationTreasury(burg.i!, organizationId, { [resource]: value }));
+    }
     return;
   }
   if (target.classList.contains("boTeamCapital") && organizationId && teamId) {

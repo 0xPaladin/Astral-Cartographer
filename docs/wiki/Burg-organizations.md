@@ -35,6 +35,7 @@ Each organization card lets you:
 - link one **HQ building** from the top bar, or leave it as None;
 - mark it **Private**, which stops its teams and linked buildings contributing to its income;
 - remove it, or sell it for half its create cost when a capital pool is tracked;
+- set its own **Treasury** for gp, Goods, Influence, Labor and Magic;
 - add teams, choose each team's capital output or **Private**, upgrade it along its Pathfinder upgrade path, or remove it.
 
 ### Building synergy
@@ -78,7 +79,7 @@ The system tracks the five Pathfinder capital types: **gp**, **Goods**, **Influe
 | Labor | 20 gp | 10 gp |
 | Magic | 100 gp | 50 gp |
 
-Each organization card ends with an **Income** table. Its first row is **Teams**, followed by one row for every linked building. Columns are **Source**, **Earnings** (each capital type with its effective bonus) and **Take 10 (day)**, the gp earned in a day.
+Each organization card has a **Treasury** row with a number input for each of the five resources. Below it is an **Income** table: its first row is **Teams**, followed by one row for every linked building. Columns are **Source**, **Earnings** (each capital type with its effective bonus) and **Take 10 (day)**, which lists gp plus any Goods, Influence, Labor or Magic points earned.
 
 **Take 10** earns `(10 + modifier) / 10` gp a day. For the other capitals, each point is earned at `floor((10 + modifier) / 10)` when the check reaches 20, and its earned cost is paid per point. A modifier below 10 earns no capital points. Private teams and rooms are left out of these totals.
 

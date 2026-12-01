@@ -436,7 +436,8 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
     - Collapsible body: the teams table and an **Income** subsection.
     - **Constituent Teams Table**: Lists each team (`team.customName || def.name`), People & Min Level, Capital Output `<select>` (valid `earningsTypes` plus **Private**), Effective Earnings (`+4` or `+2 (halved)`), `Upgrade` dropdown (valid `upgradesTo` targets with capital cost diff tooltip), and remove button.
     - **Add Team Footer**: Dropdown of all **22 Standard Teams** + quantity input + `+ Add Team`.
-    - **Income Subsection**: A table with a **Teams** row and one row per linked building, showing **Source**, **Earnings** by capital type, and **Take 10 (day)** gp.
+    - **Treasury Row**: Number inputs for gp, Goods, Influence, Labor and Magic, saved per organization.
+    - **Income Subsection**: A table with a **Teams** row and one row per linked building, showing **Source**, **Earnings** by capital type, and **Take 10 (day)** for gp and non-gp capital points.
 - **Tab 2: Buildings & Rooms**:
   - **Quick-Construct Bar**:
     - Name input, Template selector (`"Custom Building"` + all **59 Standard Buildings** with gp cost & room count), optional `"Link to Organization"` dropdown, and `+ Construct Building`.

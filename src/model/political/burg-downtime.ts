@@ -167,6 +167,26 @@ class BurgDowntimeModule {
     return organization;
   }
 
+  /** Set any of an organization's five treasury resources. */
+  setOrganizationTreasury(
+    burgId: number,
+    organizationId: string,
+    patch: Partial<DowntimeCapitalPool>
+  ): BurgOrganization {
+    const burg = this.livingBurg(burgId);
+    const organization = this.findOrganization(burg, organizationId);
+    const treasury = organization.treasury ?? zeroPool();
+    for (const type of CAPITAL_TYPES) {
+      const value = patch[type];
+      if (value === undefined) continue;
+      if (!Number.isFinite(value)) throw new Error("The treasury must be a finite number");
+      treasury[type] = value;
+    }
+    organization.treasury = treasury;
+    this.commit(burg);
+    return organization;
+  }
+
   removeOrganization(burgId: number, organizationId: string, options: DowntimeSellOptions = {}): void {
     const burg = this.livingBurg(burgId);
     const state = this.requireState(burg);

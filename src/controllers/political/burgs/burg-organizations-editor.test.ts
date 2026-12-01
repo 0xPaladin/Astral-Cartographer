@@ -227,6 +227,32 @@ describe("BurgOrganizationsEditor", () => {
     expect(dialog().querySelector<HTMLElement>('.tabPanel[data-panel="organizations"]')!.style.display).toBe("none");
   });
 
+  it("edits an organization treasury and shows non-gp Take 10 income", () => {
+    const building = BurgDowntime.addBuilding(1, { templateId: "guildhall" });
+    const organization = BurgDowntime.addOrganization(1, {
+      templateId: "thieves_guild",
+      buildingIds: [building.id]
+    });
+    for (const teamId of ["soldiers", "robbers", "scofflaws"]) {
+      const team = organization.teams.find(item => item.teamId === teamId)!;
+      BurgDowntime.setTeamOutput(1, organization.id, team.id, "influence");
+    }
+    open();
+
+    const treasuryInputs = dialog().querySelectorAll<HTMLInputElement>(
+      `.boCard[data-org="${organization.id}"] .boOrgTreasury`
+    );
+    expect(treasuryInputs).toHaveLength(5);
+
+    const teamsRow = dialog().querySelector<HTMLElement>(
+      `.boCard[data-org="${organization.id}"] .boIncomeCard tbody tr`
+    )!;
+    expect(teamsRow.children[2].textContent).toContain("2 Inf");
+
+    setValue(`.boOrgTreasury[data-resource="gp"]`, "12");
+    expect(organization.treasury?.gp).toBe(12);
+  });
+
   it("lists team and building income and room capacity", () => {
     const building = BurgDowntime.addBuilding(1, { templateId: "barracks" });
     const organization = BurgDowntime.addOrganization(1, {
