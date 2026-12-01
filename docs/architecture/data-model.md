@@ -163,6 +163,7 @@ Burgs (settlements) data is stored as an array of objects with strict element or
 - `type`: `string` - the burg's culture type (Generic, River, Lake, Naval, Nomadic, Hunting, Highland), which is about geography, not rank. Capital status is `capital`; size class is `group`. See [culture types](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Culture-types)
 - `group`: `string` - Burg classification and rendering group. It is also the default Label Group for the Burg label
 - `label`: `Label` - optional Burg-label overrides. Burg labels use the Burg name, coordinates, and `burg.group` by default; `label.group` can override only the label group
+- `downtime`: `BurgDowntimeState` - optional Pathfinder 1e organizations, teams, buildings and rooms. Absent until the user creates downtime content. See [pathfinder-downtime.md](pathfinder-downtime.md)
 - `coa`: `object` - heraldic emblem in [Armoria's COA format](https://github.com/Azgaar/armoria-api#readme), or picture emblem `{ icon: string, shield?: string }` referring to an icon in the library. Both forms may have optional `size`, `x` and `y` fields for map placement. A picture emblem can be clipped to a shield, but cannot be edited as heraldry in Armoria
 - `MFCG`: `number` - burg seed in [Medieval Fantasy City Generator](https://watabou.github.io/city-generator) (MFCG). If not provided, seed is combined from map seed and burg id
 - `link`: `string` - custom link to burg in MFCG. `MFCG` seed is not used if link is provided

@@ -129,6 +129,68 @@ export interface PfBuildingDef {
   referenceCost: DowntimeCapitalCost;
 }
 
+/** One modifier a team or room adds to a capital check. */
+export interface DowntimeContribution {
+  source: "team" | "room";
+  sourceId: string;
+  name: string;
+  capitalType: DowntimeCapitalType;
+  modifier: number;
+  /** The bonus before synergy, broken and private adjustments. */
+  baseBonus: number;
+}
+
+/** Take-10 output for one capital type. */
+export interface DowntimeCapitalEarnings {
+  capitalType: DowntimeCapitalType;
+  modifier: number;
+  /** gp per day for gp; capital points per day otherwise. */
+  take10: number;
+  /** gp paid for earned capital points; 0 for gp. */
+  earnedCost: number;
+}
+
+export interface DowntimeOrganizationBreakdown {
+  organizationId: string;
+  name: string;
+  teamCount: number;
+  headcount: number;
+  hasBuilding: boolean;
+  buildingIds: string[];
+  contributions: DowntimeContribution[];
+  modifiers: DowntimeCapitalPool;
+  earnings: DowntimeCapitalEarnings[];
+  take10GpPerDay: number;
+}
+
+export interface DowntimeBuildingBreakdown {
+  buildingId: string;
+  name: string;
+  roomCount: number;
+  linkedOrganizationIds: string[];
+  contributions: DowntimeContribution[];
+  modifiers: DowntimeCapitalPool;
+  earnings: DowntimeCapitalEarnings[];
+  take10GpPerDay: number;
+}
+
+export interface DowntimeBurgBreakdown {
+  organizations: DowntimeOrganizationBreakdown[];
+  buildings: DowntimeBuildingBreakdown[];
+  contributions: DowntimeContribution[];
+  modifiers: DowntimeCapitalPool;
+  earnings: DowntimeCapitalEarnings[];
+  take10GpPerDay: number;
+  teamCount: number;
+  headcount: number;
+}
+
+/** Capital and time owed when upgrading a team or room. */
+export interface DowntimeUpgradeDelta {
+  createCost: DowntimeCapitalCost;
+  timeDays: number;
+}
+
 /** One day's capital check, Take 10 or rolled. */
 export interface DowntimeCheckResult {
   capitalType: DowntimeCapitalType;
@@ -139,12 +201,4 @@ export interface DowntimeCheckResult {
   earned: number;
   /** gp paid for earned capital points; 0 for gp. */
   earnedCost: number;
-}
-
-/** Per-capital earnings for one organization or building. */
-export interface DowntimeEarningsSummary {
-  capitalType: DowntimeCapitalType;
-  modifier: number;
-  perDay: number;
-  earnedCostPerDay: number;
 }

@@ -21,6 +21,7 @@ import type { BurgProduction } from "@/types/economy";
 import type { Emblem } from "@/types/emblems";
 import type { IconSet } from "@/types/icons";
 import type { Journey } from "@/types/journey";
+import type { BurgDowntimeState } from "@/types/pathfinder-downtime";
 import { log } from "@/utils/logger";
 import { minmax, normalize, rn } from "@/utils/number-utils";
 import { each, gauss, P, ra, rand } from "@/utils/probability-utils";
@@ -86,6 +87,8 @@ export interface Burg {
   label?: Label;
   note?: string;
   tags?: string[];
+  /** Pathfinder 1e organizations and buildings; see docs/architecture/pathfinder-downtime.md */
+  downtime?: BurgDowntimeState;
   flying?: 1;
   underdark?: 1;
   underwater?: 1;
