@@ -49,6 +49,11 @@ export interface BurgBuilding {
   note?: string;
 }
 
+export interface DowntimeOrganizationRef {
+  burgId: number;
+  organizationId: string;
+}
+
 export interface BurgTeamInstance {
   id: string;
   teamId: string;
@@ -63,6 +68,7 @@ export interface BurgOrganization {
   templateId?: string;
   teams: BurgTeamInstance[];
   buildingIds: string[];
+  parent?: DowntimeOrganizationRef;
   private?: boolean;
   syncToEconomy?: boolean;
   treasury?: DowntimeCapitalPool;

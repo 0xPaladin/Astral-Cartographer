@@ -299,6 +299,16 @@ describe("BurgDowntime lifecycle", () => {
     expect(downtime().capital).toEqual({ gp: 385, goods: 2, influence: 7, labor: 6, magic: 0 });
   });
 
+  it("clears parent links when the parent organization is removed", () => {
+    const parent = BurgDowntime.addOrganization(1, { name: "Parent" });
+    const child = BurgDowntime.addOrganization(1, { name: "Child" });
+    BurgDowntime.updateOrganization(1, child.id, { parent: { burgId: 1, organizationId: parent.id } });
+    expect(child.parent).toEqual({ burgId: 1, organizationId: parent.id });
+
+    BurgDowntime.removeOrganization(1, parent.id);
+    expect(child.parent).toBeUndefined();
+  });
+
   it("removes a building from every organization that linked it", () => {
     const building = BurgDowntime.addBuilding(1, {});
     const organization = BurgDowntime.addOrganization(1, { buildingIds: [building.id] });

@@ -218,6 +218,26 @@ describe("BurgOrganizationsEditor", () => {
     expect(building.broken).toBe(true);
   });
 
+  it("edits an organization note and parent", () => {
+    const parentBurg = { i: 2, cell: 2, x: 0, y: 0, name: "Oakhaven" } as Burg;
+    (pack.burgs as Burg[]).push(parentBurg);
+    const parent = BurgDowntime.addOrganization(2, { name: "Parent Guild" });
+    const organization = BurgDowntime.addOrganization(1, { name: "Child Guild" });
+    open();
+
+    const note = dialog().querySelector<HTMLTextAreaElement>(`.boOrgNote[data-org="${organization.id}"]`)!;
+    note.value = "A quiet front for the guild";
+    note.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(organization.note).toBe("A quiet front for the guild");
+
+    const select = dialog().querySelector<HTMLSelectElement>(`.boOrgParent[data-org="${organization.id}"]`)!;
+    const option = Array.from(select.options).find(item => item.value === `2|${parent.id}`)!;
+    expect(option.textContent).toContain("Parent Guild - Oakhaven");
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(organization.parent).toEqual({ burgId: 2, organizationId: parent.id });
+  });
+
   it("hires, pays, toggles and fires an organization manager", () => {
     const organization = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
     open();

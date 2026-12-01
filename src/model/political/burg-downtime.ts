@@ -23,6 +23,7 @@ import type {
   DowntimeCheckResult,
   DowntimeContribution,
   DowntimeOrganizationBreakdown,
+  DowntimeOrganizationRef,
   DowntimeUpgradeDelta,
   PfRoomDef
 } from "@/types/pathfinder-downtime";
@@ -58,6 +59,7 @@ export interface DowntimeSellOptions {
 
 export interface DowntimeOrganizationPatch {
   name?: string;
+  parent?: DowntimeOrganizationRef | null;
   private?: boolean;
   syncToEconomy?: boolean;
   buildingIds?: string[];
@@ -167,6 +169,18 @@ class BurgDowntimeModule {
       if (!name) throw new Error("An organization needs a name");
       organization.name = name;
     }
+    if (patch.parent !== undefined) {
+      if (patch.parent === null) delete organization.parent;
+      else {
+        const { burgId, organizationId: parentId } = patch.parent;
+        if (burgId === burg.i && parentId === organization.id) {
+          throw new Error("An organization cannot be its own parent");
+        }
+        const parent = pack.burgs[burgId]?.downtime?.organizations.find(item => item.id === parentId);
+        if (!parent) throw new Error(`Parent organization ${parentId} does not exist`);
+        organization.parent = { burgId, organizationId: parentId };
+      }
+    }
     if (patch.private !== undefined) {
       if (patch.private) organization.private = true;
       else delete organization.private;
@@ -275,6 +289,11 @@ class BurgDowntimeModule {
     const organization = this.findOrganization(burg, organizationId);
     const cost = this.organizationCost(organization);
     state.organizations = state.organizations.filter(item => item.id !== organizationId);
+    for (const otherBurg of pack.burgs) {
+      for (const other of otherBurg?.downtime?.organizations ?? []) {
+        if (other.parent?.burgId === burg.i && other.parent.organizationId === organizationId) delete other.parent;
+      }
+    }
     if (options.sell && state.capital) creditCapital(state.capital, cost, 0.5);
     this.commit(burg);
   }

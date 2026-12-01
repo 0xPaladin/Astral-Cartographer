@@ -212,6 +212,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `organizations.syncToEconomy`: `boolean` - writes a `Downtime: <name>` line into `burg.simAdjustments`
 - `organizations.treasury`: `DowntimeCapitalPool` - optional saved capital: gp, goods, influence, labor and magic
 - `organizations.manager`: `BurgManagerAssignment` - optional manager: managerId, customName, wageGp and active
+- `organizations.parent`: `DowntimeOrganizationRef` - optional parent organization as `burgId` and `organizationId`
 - `organizations.note`: `string` - optional user note
 - `buildings`: `BurgBuilding[]` - local Pathfinder buildings
 - `buildings.id`: `string` - building instance id, unique within the burg

@@ -132,7 +132,12 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boOrgMeta, #${DIALOG_ID} .boBuildingMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
       #${DIALOG_ID} .boOrgMeta select, #${DIALOG_ID} .boBuildingMeta select { max-width: 10em; min-width: 0; }
       #${DIALOG_ID} .boOrgActions, #${DIALOG_ID} .boBuildingActions { display: flex; flex-wrap: wrap; gap: 0.3em; justify-content: flex-end; }
-      #${DIALOG_ID} .boOrgFacts { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boOrgNote { width: 100%; min-height: 3em; resize: vertical; margin-top: 4px; box-sizing: border-box; }
+      #${DIALOG_ID} .boOrgParentRow { display: flex; align-items: center; gap: 0.4em; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boOrgParentRow select { max-width: 30em; min-width: 0; }
+      #${DIALOG_ID} .boOrgFacts { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 0.5em; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boOrgHqLine { display: flex; align-items: center; justify-content: center; gap: 0.3em; flex-wrap: wrap; min-width: 0; }
+      #${DIALOG_ID} .boOrgFacts > .boOrgCost { justify-self: end; text-align: right; }
       #${DIALOG_ID} .boBuildingToggles { display: flex; flex-wrap: wrap; gap: 0.6em; }
       #${DIALOG_ID} .boBuildingFacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 0.3em 0.8em; margin: 0.35em 0; font-size: 0.92em; }
       #${DIALOG_ID} .boBuildingFacts > div { text-align: center; }
@@ -154,6 +159,7 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boTogglePill.private.active { background: #fff3e0; border-color: #ffcc80; color: #8a5a00; }
       #${DIALOG_ID} .boTogglePill.broken.active { background: #ffebee; border-color: #ef9a9a; color: #b71c1c; }
       #${DIALOG_ID} .boOrgCost { text-align: right; }
+      #${DIALOG_ID} .boOrgHqLine select { max-width: 12em; }
       #${DIALOG_ID} .boOrgBody { margin-top: 0.35em; }
       #${DIALOG_ID} .boMuted { opacity: 0.7; font-size: 0.9em; }
       #${DIALOG_ID} .boRow { display: flex; flex-wrap: wrap; gap: 0.5em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
@@ -279,6 +285,7 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
   const collapsed = collapsedOrganizations.has(organization.id);
   const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
   const outputPill = breakdown.hasBuilding ? "" : `<span class="boBadge warn">${t("Output halved")}</span>`;
+  const parentOptions = renderParentOptions(burg, organization);
 
   return `<div class="boCard" data-org="${organization.id}" data-collapsed="${collapsed}">
     <div class="boOrgHead">
@@ -296,17 +303,24 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
       <div class="boOrgMeta">
         <span class="boMuted">${escapeHtml(template?.name ?? t("Custom organization"))}</span>
         <span class="boBadge" data-tip="${t("Headcount")}">${breakdown.headcount} ${t("people")} <i class="icon-user"></i></span>
-        <span class="boMuted">${t("HQ")}</span>
-        <select class="boOrgHqSelect" data-org="${organization.id}">${buildingOptions}</select>
-        ${outputPill}
       </div>
       <div class="boOrgActions">
         <button type="button" data-action="remove-org" data-org="${organization.id}" data-tip="${t("Remove")}" class="icon-trash"></button>
         <button type="button" data-action="sell-org" data-org="${organization.id}" data-tip="${t("Sell for half the create cost")}">${t("Sell (50%)")}</button>
       </div>
     </div>
+    <textarea class="boOrgNote" data-org="${organization.id}" placeholder="${t("Notes")}">${escapeHtml(organization.note ?? "")}</textarea>
+    <div class="boOrgParentRow">
+      <span>${t("Parent")}:</span>
+      <select class="boOrgParent" data-org="${organization.id}">${parentOptions}</select>
+    </div>
     <div class="boOrgFacts">
       <button type="button" class="boTogglePill private ${organization.private ? "active" : ""}" data-action="toggle-org-private" data-org="${organization.id}">${t("Private")}</button>
+      <div class="boOrgHqLine">
+        <span class="boMuted">${t("HQ")}</span>
+        <select class="boOrgHqSelect" data-org="${organization.id}">${buildingOptions}</select>
+        ${outputPill}
+      </div>
       <div class="boOrgCost">${t("Cost")}: ${formatCost(cost)}</div>
     </div>
     <div class="boOrgBody" style="${collapsed ? "display: none" : ""}">
@@ -338,6 +352,21 @@ function renderOrganizationTreasury(organization: BurgOrganization): string {
       `<label>${CAPITAL_SHORT[type]} <input type="number" class="boOrgTreasury" data-org="${organization.id}" data-resource="${type}" value="${treasury[type]}" step="1" /></label>`
   ).join("");
   return `<div class="boTreasuryRow"><strong>${t("Treasury")}:</strong>${fields}</div>`;
+}
+
+function renderParentOptions(burg: Burg, organization: BurgOrganization): string {
+  const options = [`<option value="">${t("None")}</option>`];
+  for (const otherBurg of pack.burgs) {
+    if (!otherBurg?.i || otherBurg.removed) continue;
+    for (const other of otherBurg.downtime?.organizations ?? []) {
+      if (otherBurg.i === burg.i && other.id === organization.id) continue;
+      const selected = organization.parent?.burgId === otherBurg.i && organization.parent.organizationId === other.id;
+      options.push(
+        `<option value="${otherBurg.i}|${other.id}" ${selected ? "selected" : ""}>${escapeHtml(other.name)} - ${escapeHtml(otherBurg.name ?? "")}</option>`
+      );
+    }
+  }
+  return options.join("");
 }
 
 function renderOrganizationIncome(burg: Burg, organization: BurgOrganization): string {
@@ -821,6 +850,16 @@ function onChangeEvent(event: Event): void {
   const teamId = target.dataset.team;
   const roomId = target.dataset.room;
 
+  if (target.classList.contains("boOrgNote") && organizationId) {
+    run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { note: target.value }));
+    return;
+  }
+  if (target.classList.contains("boOrgParent") && organizationId) {
+    const [burgId, parentId] = target.value.split("|");
+    const parent = target.value ? { burgId: +burgId, organizationId: parentId } : null;
+    if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { parent }))) update();
+    return;
+  }
   if (target.classList.contains("boManagerSelect")) {
     const kind = target.dataset.managerKind as "org" | "building" | undefined;
     const id = target.dataset.managerId;

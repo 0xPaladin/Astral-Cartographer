@@ -32,11 +32,14 @@ The quick-create bar adds the organization and its template teams. Link a headqu
 Each organization card lets you:
 
 - rename it;
-- link one **HQ building** from the top bar, or leave it as None;
+- write a free-text **Notes** field;
+- choose a **Parent** organization from any burg, listed as `{organization} - {burg}`, or None;
+- link one **HQ building** from the Private / HQ / Cost line, or leave it as None;
 - mark it **Private**, which stops its teams and linked buildings contributing to its income;
 - remove it, or sell it for half its create cost when a capital pool is tracked;
 - set its own **Treasury** for gp, Goods, Influence, Labor and Magic;
-- add teams, choose each team's capital output or **Private**, upgrade it along its Pathfinder upgrade path, or remove it.
+- add teams, choose each team's capital output or **Private**, upgrade it along its Pathfinder upgrade path, or remove it;
+- hire managers from the Managers table below the teams.
 
 ### Building synergy
 
