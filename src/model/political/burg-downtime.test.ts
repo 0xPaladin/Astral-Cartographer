@@ -241,6 +241,50 @@ describe("BurgDowntime economy sync", () => {
   });
 });
 
+describe("BurgDowntime managers", () => {
+  it("deducts an active manager wage from net income and syncs it", () => {
+    const building = BurgDowntime.addBuilding(1, { templateId: "tavern" });
+    const organization = BurgDowntime.addOrganization(1, {
+      buildingIds: [building.id],
+      syncToEconomy: true
+    });
+    BurgDowntime.setManager(1, { kind: "org", id: organization.id }, "innkeeper");
+
+    const breakdown = BurgDowntime.calculateOrganizationBreakdown(burg, organization.id);
+    expect(breakdown.take10GpPerDay).toBeCloseTo(2.9);
+    expect(breakdown.dailyManagerWageGp).toBe(2);
+    expect(breakdown.netTake10GpPerDay).toBeCloseTo(0.9);
+    expect(breakdown.attritionStatus).toBe("protected");
+    expect(burg.simAdjustments).toEqual([{ name: "Downtime: New Organization", value: 0.9 }]);
+  });
+
+  it("lets a building manager protect its organization without double counting", () => {
+    const building = BurgDowntime.addBuilding(1, { templateId: "tavern" });
+    const organization = BurgDowntime.addOrganization(1, { buildingIds: [building.id] });
+    BurgDowntime.setManager(1, { kind: "building", id: building.id }, "innkeeper", "Marta");
+
+    expect(building.manager).toEqual({ managerId: "innkeeper", customName: "Marta", active: true });
+    expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).dailyManagerWageGp).toBe(2);
+    expect(BurgDowntime.calculateBurgBreakdown(burg).dailyManagerWageGp).toBe(2);
+    expect(BurgDowntime.calculateBuildingBreakdown(burg, building.id).attritionStatus).toBe("protected");
+  });
+
+  it("stops paying and protecting when the manager is inactive or removed", () => {
+    const organization = BurgDowntime.addOrganization(1, {});
+    BurgDowntime.setManager(1, { kind: "org", id: organization.id }, "steward");
+    BurgDowntime.setManagerWage(1, { kind: "org", id: organization.id }, 1);
+    expect(BurgDowntime.calculateOrganizationBreakdown(burg, organization.id).dailyManagerWageGp).toBe(1);
+
+    BurgDowntime.toggleManagerActive(1, { kind: "org", id: organization.id });
+    const inactive = BurgDowntime.calculateOrganizationBreakdown(burg, organization.id);
+    expect(inactive.dailyManagerWageGp).toBe(0);
+    expect(inactive.attritionStatus).toBe("unmanaged");
+
+    BurgDowntime.setManager(1, { kind: "org", id: organization.id }, null);
+    expect(organization.manager).toBeUndefined();
+  });
+});
+
 describe("BurgDowntime lifecycle", () => {
   it("sells an organization for half its create cost", () => {
     burg.downtime = {

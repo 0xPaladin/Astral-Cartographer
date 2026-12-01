@@ -31,6 +31,13 @@ export interface BurgRoomInstance {
   broken?: boolean;
 }
 
+export interface BurgManagerAssignment {
+  managerId: string;
+  customName?: string;
+  wageGp?: number;
+  active: boolean;
+}
+
 export interface BurgBuilding {
   id: string;
   name: string;
@@ -38,6 +45,7 @@ export interface BurgBuilding {
   rooms: BurgRoomInstance[];
   private?: boolean;
   broken?: boolean;
+  manager?: BurgManagerAssignment;
   note?: string;
 }
 
@@ -58,6 +66,7 @@ export interface BurgOrganization {
   private?: boolean;
   syncToEconomy?: boolean;
   treasury?: DowntimeCapitalPool;
+  manager?: BurgManagerAssignment;
   note?: string;
 }
 
@@ -81,6 +90,16 @@ export interface PfTeamDef {
   maxLevel?: number;
   upgradesFrom: readonly string[];
   upgradesTo: readonly string[];
+  description: string;
+}
+
+export interface PfManagerDef {
+  id: string;
+  name: string;
+  wageGp: number;
+  skills: readonly string[];
+  recommendedBuildingIds: readonly string[];
+  recommendedOrgIds: readonly string[];
   description: string;
 }
 
@@ -166,6 +185,9 @@ export interface DowntimeOrganizationBreakdown {
   modifiers: DowntimeCapitalPool;
   earnings: DowntimeCapitalEarnings[];
   take10GpPerDay: number;
+  dailyManagerWageGp: number;
+  netTake10GpPerDay: number;
+  attritionStatus: "protected" | "unmanaged";
 }
 
 export interface DowntimeBuildingBreakdown {
@@ -177,6 +199,9 @@ export interface DowntimeBuildingBreakdown {
   modifiers: DowntimeCapitalPool;
   earnings: DowntimeCapitalEarnings[];
   take10GpPerDay: number;
+  dailyManagerWageGp: number;
+  netTake10GpPerDay: number;
+  attritionStatus: "protected" | "unmanaged";
 }
 
 export interface DowntimeBurgBreakdown {
@@ -186,6 +211,9 @@ export interface DowntimeBurgBreakdown {
   modifiers: DowntimeCapitalPool;
   earnings: DowntimeCapitalEarnings[];
   take10GpPerDay: number;
+  dailyManagerWageGp: number;
+  netTake10GpPerDay: number;
+  attritionStatus: "protected" | "unmanaged";
   teamCount: number;
   headcount: number;
 }

@@ -47,6 +47,12 @@ Every create cost follows `gp = 20 * goods + 30 * influence + 20 * labor + 100 *
 - Bell Tower, Courtyard and Storefront earn the building's primary capital type. They contribute only when another room already generates capital; a valid `targetCapital` overrides the primary type.
 - `calculateBurgBreakdown` counts every building once, so a building shared by several organizations is not double counted. Organization breakdowns still show their own linked buildings.
 
+## Managers
+
+`PF_MANAGERS_CATALOG` holds the 11 standard managers. An organization or building can carry one `BurgManagerAssignment`: manager id, optional custom name, optional wage override, and an active flag. Inactive managers cost nothing and protect nothing.
+
+A breakdown adds `dailyManagerWageGp`, `netTake10GpPerDay` and `attritionStatus`. An organization pays its own active manager plus active managers on its linked buildings, each building counted once. An active manager marks the target protected: capital decay is 14 days instead of 7, and the 30-day Leadership check is avoided. Economy sync writes the **net** gp a day, which can be negative.
+
 ## Earnings
 
 For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, points are `floor((10 + modifier) / 10)` when the check reaches 20, and their earned cost is paid per point. `resolveCheck(capitalType, modifier, roll)` resolves a given d20; `rollCapitalChecks(breakdown)` rolls one for each capital type.
@@ -55,7 +61,7 @@ For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, po
 
 `BurgOrganizationsEditor` is a lazy controller opened from the Burg Editor's Organizations row. The row shows a live summary of organizations, teams, buildings and gp a day. The dialog has three tabs:
 
-- **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one HQ building from the top bar, toggle Private; edit each team's output (including Private), upgrade it, and remove or sell the organization. Cards are collapsible and show the type, people pill and HQ in the top bar. The body has a **Treasury** row with number inputs for all five resources, then an **Income** table: a Teams row and one row per linked building, with earnings by capital type and Take-10 income including non-gp capital points.
+- **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one HQ building from the top bar, toggle Private; edit each team's output (including Private), upgrade it, and remove or sell the organization. Cards are collapsible and show the type, people pill and HQ in the top bar. The body has a **Managers** table below the teams, a **Treasury** row with number inputs for all five resources, then an **Income** table: a Teams row and one row per linked building, with earnings by capital type, Take-10 income including non-gp capital points, manager wages and the net total. Building cards carry their own compact manager row.
 - **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle Private/Broken pills; edit each room's output (including Private), its capacity, Furnishings/Fortification/Broken pills, upgrade it, and remove or sell the building. Building cards are collapsible too.
 
 The dialog scopes its styles under `#burgOrganizationsDialog`, uses delegated listeners and refreshes the Burg Editor summary after each mutation. Its panel scrolls vertically when the content is taller than the viewport. Closing destroys its markup and clears the burg reference. The model is exposed as `FMG.BurgDowntime` for console and assistant scripts.

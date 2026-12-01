@@ -1,9 +1,11 @@
 import {
   getPfBuilding,
+  getPfManager,
   getPfOrganization,
   getPfRoom,
   getPfTeam,
   PF_BUILDINGS_CATALOG,
+  PF_MANAGERS_CATALOG,
   PF_ORGANIZATIONS_CATALOG,
   PF_ROOMS_CATALOG,
   PF_TEAMS_CATALOG
@@ -13,6 +15,7 @@ import type { Burg } from "@/model/political/burgs-generator";
 import { getMoneySymbol } from "@/model/units";
 import type {
   BurgBuilding,
+  BurgManagerAssignment,
   BurgOrganization,
   BurgRoomInstance,
   BurgTeamInstance,
@@ -42,6 +45,7 @@ const TEAMS = Object.values(PF_TEAMS_CATALOG);
 const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
 const ROOMS = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
+const MANAGERS = Object.values(PF_MANAGERS_CATALOG);
 
 type Tab = "organizations" | "buildings";
 
@@ -138,8 +142,13 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boTreasuryRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em 1em; margin-top: 6px; font-size: 0.92em; }
       #${DIALOG_ID} .boTreasuryRow label { display: flex; align-items: center; gap: 0.3em; }
       #${DIALOG_ID} .boTreasuryRow input { width: 5em; }
-      #${DIALOG_ID} .boIncomeCard { border: 1px solid #e0e0e0; border-radius: 4px; padding: 5px; margin-top: 6px; background: #fafafa; }
+      #${DIALOG_ID} .boIncomeCard, #${DIALOG_ID} .boManagersCard { border: 1px solid #e0e0e0; border-radius: 4px; padding: 5px; margin-top: 6px; background: #fafafa; }
       #${DIALOG_ID} .boIncomeTitle { font-weight: bold; margin-bottom: 2px; }
+      #${DIALOG_ID} .boManagerLine { display: flex; flex-wrap: wrap; gap: 0.35em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boManagerLine input { width: 8em; }
+      #${DIALOG_ID} .boManagerLine select { max-width: 14em; }
+      #${DIALOG_ID} .boManagersTable input { width: 100%; min-width: 0; }
+      #${DIALOG_ID} .boIncomeNetRow td { border-top: 1px solid #d4d4d4; }
       #${DIALOG_ID} .boTogglePill { border: 1px solid #d4d4d4; border-radius: 1em; background: #f7f7f7; padding: 0 0.55em; cursor: pointer; font-size: 0.85em; line-height: 1.6; }
       #${DIALOG_ID} .boTogglePill.active { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
       #${DIALOG_ID} .boTogglePill.private.active { background: #fff3e0; border-color: #ffcc80; color: #8a5a00; }
@@ -315,6 +324,7 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
         <input type="number" class="boAddTeamCount" min="1" step="1" value="1" />
         <button type="button" data-action="add-team" data-org="${organization.id}">${t("+ Add Team")}</button>
       </div>
+      ${renderOrganizationManagers(burg, organization)}
       ${renderOrganizationTreasury(organization)}
       ${renderOrganizationIncome(burg, organization)}
     </div>
@@ -345,6 +355,13 @@ function renderOrganizationIncome(burg: Burg, organization: BurgOrganization): s
       return renderIncomeRow(escapeHtml(building.name), organization.private ? [] : breakdown.contributions);
     })
   ];
+  const hasManager = Boolean(organization.manager) || buildings.some(building => building.manager);
+  if (hasManager) {
+    rows.push(
+      `<tr class="boIncomeManagerRow"><td>${t("Manager wages")}</td><td>−${rn(organizationBreakdown.dailyManagerWageGp, 2)} ${getMoneySymbol()}/${t("day")}</td><td>—</td></tr>`,
+      `<tr class="boIncomeNetRow"><td><strong>${t("Net Take 10")}</strong></td><td></td><td><strong>${formatGp(organizationBreakdown.netTake10GpPerDay)}</strong></td></tr>`
+    );
+  }
 
   return `<div class="boIncomeCard">
     <div class="boIncomeTitle">${t("Income")}</div>
@@ -356,6 +373,73 @@ function renderOrganizationIncome(burg: Burg, organization: BurgOrganization): s
       <tbody>${rows.join("")}</tbody>
     </table>
   </div>`;
+}
+
+function renderOrganizationManagers(burg: Burg, organization: BurgOrganization): string {
+  const buildings = organization.buildingIds
+    .map(id => burg.downtime?.buildings.find(building => building.id === id))
+    .filter((building): building is BurgBuilding => Boolean(building));
+  const rows = [
+    renderManagerRow(t("Organization"), "org", organization.id, organization.manager),
+    ...buildings.map(building => renderManagerRow(escapeHtml(building.name), "building", building.id, building.manager))
+  ];
+
+  return `<div class="boManagersCard">
+    <div class="boIncomeTitle">${t("Managers")}</div>
+    <table class="boTable boManagersTable">
+      <colgroup>
+        <col style="width: 18%" /><col style="width: 24%" /><col style="width: 20%" /><col style="width: 9%" /><col style="width: 10%" /><col style="width: 19%" />
+      </colgroup>
+      <thead><tr><th>${t("Target")}</th><th>${t("Manager")}</th><th>${t("Custom name")}</th><th>${t("Wage")}</th><th>${t("Active")}</th><th>${t("Status")}</th></tr></thead>
+      <tbody>${rows.join("")}</tbody>
+    </table>
+  </div>`;
+}
+
+function renderManagerRow(
+  targetName: string,
+  kind: "org" | "building",
+  id: string,
+  assignment: BurgManagerAssignment | undefined
+): string {
+  const definition = assignment ? getPfManager(assignment.managerId) : undefined;
+  return `<tr>
+    <td>${targetName}</td>
+    <td><select class="boManagerSelect" data-manager-kind="${kind}" data-manager-id="${id}">${managerOptions(assignment?.managerId)}</select></td>
+    <td><input class="boManagerName" data-manager-kind="${kind}" data-manager-id="${id}" value="${escapeHtml(assignment?.customName ?? "")}" placeholder="${t("Custom name")}" ${assignment ? "" : "disabled"} /></td>
+    <td><input class="boManagerWage" type="number" min="0" step="1" data-manager-kind="${kind}" data-manager-id="${id}" value="${assignment?.wageGp ?? ""}" placeholder="${definition?.wageGp ?? ""}" ${assignment ? "" : "disabled"} /></td>
+    <td><button type="button" class="boTogglePill ${assignment?.active ? "active" : ""}" data-action="toggle-manager-active" data-manager-kind="${kind}" data-manager-id="${id}" ${assignment ? "" : "disabled"}>${assignment?.active ? t("Active") : t("Inactive")}</button></td>
+    <td>${managerStatus(assignment)}</td>
+  </tr>`;
+}
+
+function managerOptions(selectedId?: string): string {
+  return [
+    `<option value="">${t("None")}</option>`,
+    ...MANAGERS.map(
+      manager =>
+        `<option value="${manager.id}" ${selectedId === manager.id ? "selected" : ""}>${escapeHtml(manager.name)} (${manager.wageGp} gp/day)</option>`
+    )
+  ].join("");
+}
+
+function renderBuildingManager(building: BurgBuilding): string {
+  const assignment = building.manager;
+  const definition = assignment ? getPfManager(assignment.managerId) : undefined;
+  return `<div class="boManagerLine">
+    <strong>${t("Manager")}:</strong>
+    <select class="boManagerSelect" data-manager-kind="building" data-manager-id="${building.id}">${managerOptions(assignment?.managerId)}</select>
+    <input class="boManagerName" data-manager-kind="building" data-manager-id="${building.id}" value="${escapeHtml(assignment?.customName ?? "")}" placeholder="${t("Custom name")}" ${assignment ? "" : "disabled"} />
+    <input class="boManagerWage" type="number" min="0" step="1" data-manager-kind="building" data-manager-id="${building.id}" value="${assignment?.wageGp ?? ""}" placeholder="${definition?.wageGp ?? ""}" ${assignment ? "" : "disabled"} />
+    <button type="button" class="boTogglePill ${assignment?.active ? "active" : ""}" data-action="toggle-manager-active" data-manager-kind="building" data-manager-id="${building.id}" ${assignment ? "" : "disabled"}>${assignment?.active ? t("Active") : t("Inactive")}</button>
+    ${managerStatus(assignment)}
+  </div>`;
+}
+
+function managerStatus(assignment: BurgManagerAssignment | undefined): string {
+  if (!assignment) return `<span class="boMuted">${t("Unmanaged")}</span>`;
+  if (!assignment.active) return `<span class="boMuted">${t("Inactive")}</span>`;
+  return `<span class="boBadge good">🛡️ ${t("Protected (14d)")}</span>`;
 }
 
 function renderIncomeRow(
@@ -492,6 +576,7 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
       <div>${t("Cost")}: ${formatCost(cost)}</div>
     </div>
     <div class="boBuildingBody" style="${collapsed ? "display: none" : ""}">
+      ${renderBuildingManager(building)}
       <table class="boTable">
         <colgroup>
           <col style="width: 18%" /><col style="width: 8%" /><col style="width: 12%" /><col style="width: 16%" /><col style="width: 10%" /><col style="width: 24%" /><col style="width: 2.4em" />
@@ -657,6 +742,12 @@ function onClick(event: Event): void {
         }
       }
       break;
+    case "toggle-manager-active": {
+      const kind = actionElement.dataset.managerKind as "org" | "building" | undefined;
+      const id = actionElement.dataset.managerId;
+      if (kind && id && run(() => BurgDowntime.toggleManagerActive(burg.i!, { kind, id }))) update();
+      break;
+    }
     case "toggle-org-private":
       if (organizationId) {
         const organization = burg.downtime?.organizations.find(item => item.id === organizationId);
@@ -730,6 +821,35 @@ function onChangeEvent(event: Event): void {
   const teamId = target.dataset.team;
   const roomId = target.dataset.room;
 
+  if (target.classList.contains("boManagerSelect")) {
+    const kind = target.dataset.managerKind as "org" | "building" | undefined;
+    const id = target.dataset.managerId;
+    if (kind && id && run(() => BurgDowntime.setManager(burg.i!, { kind, id }, target.value || null))) update();
+    return;
+  }
+  if (target.classList.contains("boManagerName")) {
+    const kind = target.dataset.managerKind as "org" | "building" | undefined;
+    const id = target.dataset.managerId;
+    const entity =
+      kind === "org"
+        ? burg.downtime?.organizations.find(item => item.id === id)
+        : burg.downtime?.buildings.find(item => item.id === id);
+    if (kind && id && entity?.manager) {
+      const assignment = entity.manager;
+      if (run(() => BurgDowntime.setManager(burg.i!, { kind, id }, assignment.managerId, target.value))) update();
+    }
+    return;
+  }
+  if (target.classList.contains("boManagerWage")) {
+    const kind = target.dataset.managerKind as "org" | "building" | undefined;
+    const id = target.dataset.managerId;
+    const value = (target as HTMLInputElement).valueAsNumber;
+    if (kind && id) {
+      const wageGp = Number.isFinite(value) ? value : null;
+      if (run(() => BurgDowntime.setManagerWage(burg.i!, { kind, id }, wageGp))) update();
+    }
+    return;
+  }
   if (target.classList.contains("boOrgName") && organizationId) {
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { name: target.value }))) update();
     return;

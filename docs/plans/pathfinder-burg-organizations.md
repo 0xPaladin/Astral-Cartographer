@@ -1,7 +1,7 @@
 # Plan — Pathfinder 1e Burg Organizations, Teams, and Buildings
 
 **Created:** 2026-12-01
-**Status:** Phase 5 complete — documentation and assistant context landed
+**Status:** Phase 6 complete — managers and upkeep landed
 **Branch:** `pathfinder`
 **Source Reference:** *Pathfinder Roleplaying Game: Ultimate Campaign* (Downtime: Buildings, Organizations, & Teams)
 
@@ -262,6 +262,24 @@ Complete table of all 59 Standard Buildings from *Ultimate Campaign*, encoded wi
 | `watchtower` | Watchtower | `35 / 9 / 25 / 0 (1,470 gp)` | `1 armory, 1 bell_tower, 1 gatehouse` | A tall structure that serves as a guard post. |
 | `waterfront` | Waterfront | `63 / 10 / 56 / 0 (2,680 gp)` | `2 animal_pen, 4 dock, 1 office, 4 storage, 1 workstation` | Port for waterborne arrival and departure, with shipping and shipbuilding facilities. |
 
+### 2.6. All 11 Standard Managers (`PF_MANAGERS_CATALOG`)
+
+Unlike Teams (whose upkeep is factored into their upfront Create cost), **Managers** are competent NPCs (typically 3rd-level) hired for a **daily gp wage** to run a building or organization in your absence. While active and paid, a Manager **prevents Business Attrition**, delays **Capital Attrition** from 1 per 7 days to **1 per 14 days**, prevents construction/recruitment delays in opposing settlements, and rolls their signature skills for downtime events:
+
+| ID | Name | Wage (`gp/day`) | Signature Skills | Typical Role & Recommended Assignments |
+| :--- | :--- | :---: | :--- | :--- |
+| `abbot` | Abbot | `4` | `Diplomacy, Heal, Knowledge (local), Knowledge (religion)` | Divine spellcaster managing a **Temple**, **Cathedral**, **Monastery**, or **Cult**. |
+| `captain` | Captain | `5` | `Acrobatics, Diplomacy, Knowledge (geography), Profession (sailor)` | Master sailor running a **Pier**, **Waterfront**, **Ship Crew**, or mercantile/pirate shipping operation. |
+| `doctor` | Doctor | `5` | `Heal, Perception, Sense Motive, Survival` | Trained healer managing a **Hospital**, **Alchemist**, **Herbalist**, or medical organization. |
+| `guildmaster_artisans` | Guildmaster (Artisans' Guild) | `3` | `Appraise, Craft (any), Diplomacy, Profession (any)` | Skilled artisan running an **Artisans' Guild**, **Guildhall**, **Smithy**, or craft workshop. |
+| `guildmaster_thieves` | Guildmaster (Thieves' Guild) | `5` | `Appraise, Bluff, Disable Device, Knowledge (local)` | Criminal mastermind managing a **Thieves' Guild**, **Guildhall**, or **Black Market**. |
+| `headmaster` | Headmaster | `3` | `Diplomacy, Knowledge (any two), Profession (any)` | Educator/scholar running an **Academy**, **Bardic College**, **Magical Academy**, **School**, **University**, or **Cabal**. |
+| `innkeeper` | Innkeeper | `2` | `Appraise, Diplomacy, Knowledge (local)` | Hospitality manager running an **Inn**, **Tavern**, **Dance Hall**, or social club. |
+| `lieutenant` | Lieutenant | `4` | `Diplomacy, Intimidate, Knowledge (engineering), Perception` | Military commander leading a **Mercenary Company**, **Brute Squad**, **Barracks**, **Fort**, or **Garrison**. |
+| `smuggler` | Smuggler | `3` | `Appraise, Bluff, Knowledge (local), Sleight of Hand` | Illicit merchant running a **Black Market**, **Caravan Crew**, or smuggling ring. |
+| `steward` | Steward | `2` | `Diplomacy, Knowledge (local), Knowledge (nobility), Sense Motive` | Estate manager overseeing a **Castle**, **Mansion**, **Noble Villa**, **Palace**, or **Entourage**. |
+| `underboss` | Underboss | `2` | `Appraise, Bluff, Intimidate, Knowledge (local)` | Enforcer/sub-commander managing subordinates for a violent criminal organization (**Brute Squad**, **Fight Club**, **Thieves' Guild**). |
+
 ---
 
 ## 3. Data Model & Serialization (`src/types/pathfinder-downtime.ts` & `Burg`)
@@ -456,7 +474,7 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 | Layer | File Path | Responsibility |
 | :--- | :--- | :--- |
 | **Types** | `src/types/pathfinder-downtime.ts` | Interfaces for `DowntimeCapitalType`, `BurgOrganization`, `BurgTeamInstance`, `BurgBuilding`, `BurgRoomInstance`, `BurgDowntimeState`, and breakdown/roll result types. |
-| **Data** | `src/data/pathfinder-downtime.ts` | Pure static catalogs (`PF_CAPITAL_COSTS`, `PF_TEAMS_CATALOG` [22], `PF_ORGANIZATIONS_CATALOG` [14], `PF_ROOMS_CATALOG`, `PF_BUILDINGS_CATALOG` [59]). |
+| **Data** | `src/data/pathfinder-downtime.ts` | Pure static catalogs (`PF_CAPITAL_COSTS`, `PF_TEAMS_CATALOG` [22], `PF_ORGANIZATIONS_CATALOG` [14], `PF_ROOMS_CATALOG`, `PF_BUILDINGS_CATALOG` [59], `PF_MANAGERS_CATALOG` [11]). |
 | **Model** | `src/model/political/burgs-generator.ts` | Add `downtime?: BurgDowntimeState` to `Burg`. |
 | **Model** | `src/model/political/burg-downtime.ts` | `BurgDowntime` singleton: CRUD, template instantiation, upgrade diff math, Building+Team synergy calculation, Take-10 / 1d20 check resolution, and Burg Economy adjustment sync. |
 | **Controllers** | `src/controllers/index.ts` | Register lazy `BurgOrganizationsEditor` controller. |
@@ -476,3 +494,25 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 | **Phase 3: Burg Economy Sync & Serialization** ✅ | Wire `syncEconomyAdjustments` into `burg.simAdjustments` / `BurgEconomyOverview` and verify `.map` save/load round-trip + locked-burg preservation on regeneration. | Save/load & regeneration unit tests verify zero lost fields and clean adjustment syncing. |
 | **Phase 4: Burg Organizations & Buildings UI** ✅ | Register `BurgOrganizationsEditor` in `src/controllers/index.ts`, integrate summary + trigger into `burg-editor.ts`, build `burg-organizations-editor.ts`, expose `BurgDowntime` in `src/app/fmg.ts`, and add `burg-organizations-editor.test.ts`. | jsdom tests verify creating orgs/buildings from templates, linking HQ removes half-earnings penalty, upgrading rooms/teams, and memory cleanup on dialog close; `npm run build`, `npm run lint`, and full Vitest suite green. |
 | **Phase 5: Docs & Context** ✅ | Update `docs/architecture/data-model.md` (`Burg.downtime`), add wiki documentation, and run `npm run generate:assistant-context`. | Docs match implementation; `npm run lint` and build green. |
+| **Phase 6: Managers & Upkeep** ✅ | Add `PF_MANAGERS_CATALOG` (all 11 managers), `BurgManagerAssignment` on `BurgOrganization` and `BurgBuilding`, net gp/day deduction & attrition-protection breakdown in `BurgDowntime`, and Manager selector/status UI in `burg-organizations-editor.ts`. | Unit tests verify manager wages deduct from net gp/day & `syncToEconomy`, attrition-protection flags, and UI hiring/firing; `npm run lint`, `tsc`, and Vitest green. |
+
+### 7.1. Phase 6 Implementation Plan — Managers & Upkeep
+
+1. **Types (`src/types/pathfinder-downtime.ts`)**:
+   - Add `PfManagerDef`: `{ id: string; name: string; wageGp: number; skills: readonly string[]; recommendedBuildingIds: readonly string[]; recommendedOrgIds: readonly string[]; description: string }`.
+   - Add `BurgManagerAssignment`: `{ managerId: string; customName?: string; wageGp?: number; active: boolean }` as an optional `manager?: BurgManagerAssignment` field on both `BurgOrganization` and `BurgBuilding` (allowing custom NPC names or wage overrides for cohorts/followers).
+2. **Catalog (`src/data/pathfinder-downtime.ts` & `pathfinder-downtime.test.ts`)**:
+   - Add `PF_MANAGERS_CATALOG` containing all 11 standard managers (`abbot` through `underboss`).
+   - Add catalog tests verifying positive wages, non-empty skills, and valid `recommendedBuildingIds` / `recommendedOrgIds` references.
+3. **Model & Upkeep Math (`src/model/political/burg-downtime.ts` & `burg-downtime.test.ts`)**:
+   - Add `BurgDowntime.setManager(burgId, target: { kind: "org" | "building"; id: string }, managerId: string | null, customName?: string)` and `setManagerWage` / `toggleManagerActive`.
+   - Update breakdown calculations:
+     - Active managers contribute `dailyManagerWageGp` (summed for the organization and any active manager on its linked buildings, without double-counting shared buildings).
+     - Compute `netTake10GpPerDay = grossTake10GpPerDay - dailyManagerWageGp` alongside `attritionStatus` (`"protected"` with 14-day capital decay when active, `"unmanaged"` with 30-day Leadership check & 7-day capital decay otherwise).
+   - Update `syncEconomyAdjustments(burgId)` so organizations with `syncToEconomy: true` write their **net** daily gp (`netTake10GpPerDay`, which may be negative if a manager's wage exceeds earnings).
+4. **UI (`src/controllers/political/burgs/burg-organizations-editor.ts` & `burg-organizations-editor.test.ts`)**:
+   - Add a **Managers** table below the teams table in each Organization card: one row for the organization and one for every linked building, with manager select, custom name, wage override, active pill and `🛡️ Protected (14d)` status.
+   - Add a compact manager row to each Building card.
+   - Show a `Manager wages` row and `Net Take 10` total in the Organization's **Income** subsection when a manager is assigned.
+5. **Docs & Context**:
+   - Document `manager` on `BurgOrganization` / `BurgBuilding` in `docs/architecture/data-model.md` and wiki, and regenerate assistant context (`npm run generate:assistant-context`).

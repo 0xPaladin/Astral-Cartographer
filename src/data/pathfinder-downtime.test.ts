@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { DowntimeCapitalCost, DowntimeCapitalType } from "@/types/pathfinder-downtime";
 import {
   getPfBuilding,
+  getPfManager,
   getPfOrganization,
   getPfRoom,
   getPfTeam,
   PF_BUILDINGS_CATALOG,
   PF_CAPITAL_COSTS,
+  PF_MANAGERS_CATALOG,
   PF_ORGANIZATIONS_CATALOG,
   PF_ROOMS_CATALOG,
   PF_TEAMS_CATALOG
@@ -17,6 +19,7 @@ const TEAMS = Object.values(PF_TEAMS_CATALOG);
 const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
 const ROOMS = Object.values(PF_ROOMS_CATALOG);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
+const MANAGERS = Object.values(PF_MANAGERS_CATALOG);
 
 function zeroCost(): DowntimeCapitalCost {
   return { goods: 0, influence: 0, labor: 0, magic: 0, gp: 0 };
@@ -48,10 +51,12 @@ describe("Pathfinder downtime catalogs", () => {
     expect(ROOMS).toHaveLength(79);
     expect(ROOMS.filter(room => room.augmentation)).toHaveLength(2);
     expect(BUILDINGS).toHaveLength(59);
+    expect(MANAGERS).toHaveLength(11);
     expectUniqueIds(TEAMS, "team");
     expectUniqueIds(ORGANIZATIONS, "organization");
     expectUniqueIds(ROOMS, "room");
     expectUniqueIds(BUILDINGS, "building");
+    expectUniqueIds(MANAGERS, "manager");
   });
 
   it("exposes lookups for every catalog", () => {
@@ -59,6 +64,8 @@ describe("Pathfinder downtime catalogs", () => {
     for (const organization of ORGANIZATIONS) expect(getPfOrganization(organization.id)).toBe(organization);
     for (const room of ROOMS) expect(getPfRoom(room.id)).toBe(room);
     for (const building of BUILDINGS) expect(getPfBuilding(building.id)).toBe(building);
+    for (const manager of MANAGERS) expect(getPfManager(manager.id)).toBe(manager);
+    expect(getPfManager("missing")).toBeUndefined();
     expect(getPfTeam("missing")).toBeUndefined();
     expect(getPfRoom("missing")).toBeUndefined();
     expect(getPfBuilding("missing")).toBeUndefined();
@@ -168,6 +175,19 @@ describe("Pathfinder downtime catalogs", () => {
         if (recipe.fortified) addCost(total, PF_ROOMS_CATALOG.fortification.createCost, recipe.count);
       }
       expect(total, building.id).toEqual(building.referenceCost);
+    }
+  });
+
+  it("keeps manager wages, skills and recommendations coherent", () => {
+    for (const manager of MANAGERS) {
+      expect(manager.wageGp, `${manager.id} wage`).toBeGreaterThan(0);
+      expect(manager.skills.length, `${manager.id} skills`).toBeGreaterThan(0);
+      for (const buildingId of manager.recommendedBuildingIds) {
+        expect(PF_BUILDINGS_CATALOG[buildingId], `${manager.id} building ${buildingId}`).toBeDefined();
+      }
+      for (const organizationId of manager.recommendedOrgIds) {
+        expect(PF_ORGANIZATIONS_CATALOG[organizationId], `${manager.id} org ${organizationId}`).toBeDefined();
+      }
     }
   });
 

@@ -47,6 +47,32 @@ A team's listed earnings assume it works from a building owned by the organizati
 
 Rooms keep their own earnings and stack with the teams. A Tavern's bar and common room add their bonuses alongside a crew of scofflaws, for example.
 
+### Managers
+
+Below the teams table is a **Managers** table. Its first row manages the organization itself; each linked building gets a row too. A building card also has its own compact manager row.
+
+| Manager | Wage | Typical role |
+| :--- | :---: | :--- |
+| Abbot | 4 gp/day | Temple, cathedral, monastery or cult |
+| Captain | 5 gp/day | Pier, waterfront or ship crew |
+| Doctor | 5 gp/day | Hospital, alchemist or herbalist |
+| Guildmaster (Artisans' Guild) | 3 gp/day | Artisans' guild, guildhall, smithy or workshop |
+| Guildmaster (Thieves' Guild) | 5 gp/day | Thieves' guild, guildhall or black market |
+| Headmaster | 3 gp/day | Academy, college, school, university or cabal |
+| Innkeeper | 2 gp/day | Inn, tavern or dance hall |
+| Lieutenant | 4 gp/day | Mercenary company, brute squad, barracks, fort or garrison |
+| Smuggler | 3 gp/day | Black market, caravan crew or smuggling ring |
+| Steward | 2 gp/day | Castle, mansion, noble villa, palace or entourage |
+| Underboss | 2 gp/day | Brute squad, fight club or thieves' guild |
+
+Choose a manager, optionally set a custom name and a wage different from the standard one, and use the **Active** pill to hire or suspend them. An active manager:
+
+- costs their daily wage, deducted from the organization's net Take 10 income;
+- protects the organization or building from Business Attrition;
+- delays Capital Attrition from 7 days to 14 days and avoids the 30-day Leadership check.
+
+An inactive manager costs nothing and protects nothing. The Income table adds a **Manager wages** row and a **Net Take 10** total whenever a manager is assigned.
+
 ## Buildings and rooms
 
 Create a building from one of the 59 standard templates, or a custom building. A template fills in its rooms, including Furnishings and Fortification where the standard building has them. You can also link the new building to an organization right away.

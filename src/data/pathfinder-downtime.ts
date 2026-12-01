@@ -1,6 +1,7 @@
 import type {
   DowntimeCapitalType,
   PfBuildingDef,
+  PfManagerDef,
   PfOrganizationDef,
   PfRoomDef,
   PfTeamDef
@@ -2523,6 +2524,113 @@ export const PF_BUILDINGS_CATALOG: Record<string, PfBuildingDef> = {
     referenceCost: cost(63, 10, 56, 0, 2680)
   }
 };
+
+/** All 11 Pathfinder 1e downtime managers. */
+export const PF_MANAGERS_CATALOG: Record<string, PfManagerDef> = {
+  abbot: {
+    id: "abbot",
+    name: "Abbot",
+    wageGp: 4,
+    skills: ["Diplomacy", "Heal", "Knowledge (local)", "Knowledge (religion)"],
+    recommendedBuildingIds: ["temple", "cathedral", "monastery"],
+    recommendedOrgIds: ["cult"],
+    description: "A divine spellcaster who runs a temple, monastery or cult."
+  },
+  captain: {
+    id: "captain",
+    name: "Captain",
+    wageGp: 5,
+    skills: ["Acrobatics", "Diplomacy", "Knowledge (geography)", "Profession (sailor)"],
+    recommendedBuildingIds: ["pier", "waterfront"],
+    recommendedOrgIds: ["ship_crew"],
+    description: "A master sailor who runs a pier, waterfront or shipping operation."
+  },
+  doctor: {
+    id: "doctor",
+    name: "Doctor",
+    wageGp: 5,
+    skills: ["Heal", "Perception", "Sense Motive", "Survival"],
+    recommendedBuildingIds: ["hospital", "alchemist", "herbalist"],
+    recommendedOrgIds: [],
+    description: "A trained healer who runs a hospital, alchemist or herbalist."
+  },
+  guildmaster_artisans: {
+    id: "guildmaster_artisans",
+    name: "Guildmaster (Artisans' Guild)",
+    wageGp: 3,
+    skills: ["Appraise", "Craft (any)", "Diplomacy", "Profession (any)"],
+    recommendedBuildingIds: ["guildhall", "smithy"],
+    recommendedOrgIds: ["artisans_guild"],
+    description: "A skilled artisan who runs a craft guild or workshop."
+  },
+  guildmaster_thieves: {
+    id: "guildmaster_thieves",
+    name: "Guildmaster (Thieves' Guild)",
+    wageGp: 5,
+    skills: ["Appraise", "Bluff", "Disable Device", "Knowledge (local)"],
+    recommendedBuildingIds: ["guildhall", "black_market"],
+    recommendedOrgIds: ["thieves_guild"],
+    description: "A criminal mastermind who runs a thieves' guild or black market."
+  },
+  headmaster: {
+    id: "headmaster",
+    name: "Headmaster",
+    wageGp: 3,
+    skills: ["Diplomacy", "Knowledge (any two)", "Profession (any)"],
+    recommendedBuildingIds: ["academy", "bardic_college", "magical_academy", "school", "university"],
+    recommendedOrgIds: ["cabal"],
+    description: "An educator or scholar who runs a school, academy or cabal."
+  },
+  innkeeper: {
+    id: "innkeeper",
+    name: "Innkeeper",
+    wageGp: 2,
+    skills: ["Appraise", "Diplomacy", "Knowledge (local)"],
+    recommendedBuildingIds: ["inn", "tavern", "dance_hall"],
+    recommendedOrgIds: [],
+    description: "A hospitality manager who runs an inn, tavern or social club."
+  },
+  lieutenant: {
+    id: "lieutenant",
+    name: "Lieutenant",
+    wageGp: 4,
+    skills: ["Diplomacy", "Intimidate", "Knowledge (engineering)", "Perception"],
+    recommendedBuildingIds: ["barracks", "fort", "garrison"],
+    recommendedOrgIds: ["mercenary_company", "brute_squad"],
+    description: "A military commander who leads a company, barracks or fort."
+  },
+  smuggler: {
+    id: "smuggler",
+    name: "Smuggler",
+    wageGp: 3,
+    skills: ["Appraise", "Bluff", "Knowledge (local)", "Sleight of Hand"],
+    recommendedBuildingIds: ["black_market"],
+    recommendedOrgIds: ["caravan_crew"],
+    description: "An illicit merchant who runs a black market or smuggling ring."
+  },
+  steward: {
+    id: "steward",
+    name: "Steward",
+    wageGp: 2,
+    skills: ["Diplomacy", "Knowledge (local)", "Knowledge (nobility)", "Sense Motive"],
+    recommendedBuildingIds: ["castle", "mansion", "noble_villa", "palace"],
+    recommendedOrgIds: ["entourage"],
+    description: "An estate manager who oversees a noble household or entourage."
+  },
+  underboss: {
+    id: "underboss",
+    name: "Underboss",
+    wageGp: 2,
+    skills: ["Appraise", "Bluff", "Intimidate", "Knowledge (local)"],
+    recommendedBuildingIds: [],
+    recommendedOrgIds: ["brute_squad", "fight_club", "thieves_guild"],
+    description: "An enforcer who manages the muscle of a violent criminal organization."
+  }
+};
+
+export function getPfManager(id: string): PfManagerDef | undefined {
+  return PF_MANAGERS_CATALOG[id];
+}
 
 export function getPfTeam(id: string): PfTeamDef | undefined {
   return PF_TEAMS_CATALOG[id];
