@@ -23,4 +23,4 @@ Every create cost follows `gp = 20 * goods + 30 * influence + 20 * labor + 100 *
 - Catalog shapes: `PfTeamDef`, `PfOrganizationDef`, `PfRoomDef`, `PfBuildingDef`, `DowntimeCapitalCost`
 - Burg state shapes: `BurgOrganization`, `BurgTeamInstance`, `BurgBuilding`, `BurgRoomInstance`, `BurgDowntimeState`, `DowntimeCapitalPool`
 
-The state is stored on `Burg.downtime` in `pack.burgs`, so it serializes with the rest of the map. The model, economy sync and editor arrive in later phases.
+The state shape is designed for `Burg.downtime` in `pack.burgs`, so it will serialize with the rest of the map. Wiring it onto `Burg`, the model, economy sync and editor arrive in later phases.
