@@ -106,9 +106,9 @@ describe("KingdomSheet dialog", () => {
     const body = document.getElementById("ksBody")?.textContent ?? "";
     expect(body).toContain("Resource Dice");
     expect(body).toContain("Consumption");
-    // abilities and leadership cards
+    // abilities and personnel cards
     expect(body).toContain("Ability scores");
-    expect(body).toContain("Leadership roles");
+    expect(body).toContain("Personnel");
     // skills table with rank selects, seeded ranks applied
     const tradeRank = document.querySelector<HTMLSelectElement>('.ksRankSelect[data-skill="trade"]');
     expect(tradeRank?.value).toBe("trained");

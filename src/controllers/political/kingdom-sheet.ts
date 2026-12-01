@@ -1,5 +1,6 @@
 // Kingdom Sheet dialog: a PF2e Kingmaker "character sheet" for a state.
-// Overview (identity, status, abilities, leaders, skills, feats), Territory and Settlements tabs.
+// Overview (identity, abilities/personnel, status, skills, feats), Territory and Settlements tabs.
+// Layout guards mirror burg-organizations-editor.ts; table formation follows the states editor.
 // Docs: docs/plans/kingdom-sheet.md, docs/architecture/kingdom-sheet.md
 
 import {
@@ -18,7 +19,13 @@ import {
 import { Kingdom } from "@/model/political/kingdom";
 import { territoryOf } from "@/model/political/kingdom-seed";
 import type { State } from "@/model/political/states-generator";
-import type { CharterId, GovernmentId, HeartlandId, KingdomSheet as KingdomSheetData } from "@/types/kingdom";
+import type {
+  CharterId,
+  GovernmentId,
+  HeartlandId,
+  KingdomSheet as KingdomSheetData,
+  KingdomSkill
+} from "@/types/kingdom";
 import { Dialog } from "@/ui/dialog/dialog";
 import { tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
@@ -150,8 +157,9 @@ function createSheet(): void {
 function shell(state: State): string {
   return `<div id="${DIALOG_ID}" class="dialog" data-state-id="${state.i}">
     <style>
-      #${DIALOG_ID} { background-color: var(--bg-dialogs, #fafafa); }
-      #${DIALOG_ID} .ksHeader { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3em 0.9em; justify-content: space-between; border-bottom: 1px solid #d4d4d4; padding-bottom: 4px; }
+      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--bg-dialogs, #fafafa); box-sizing: border-box; }
+      #${DIALOG_ID} > div { width: auto; }
+      #${DIALOG_ID} .ksHeader { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3em 0.9em; justify-content: space-between; width: 100%; border-bottom: 1px solid #d4d4d4; padding-bottom: 4px; }
       #${DIALOG_ID} .ksTitle { display: flex; align-items: baseline; gap: 0.5em; min-width: 0; }
       #${DIALOG_ID} .ksName { color: #000; font-weight: 700; font-size: 1.15em; white-space: nowrap; }
       #${DIALOG_ID} .ksFullName { opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -161,20 +169,24 @@ function shell(state: State): string {
       #${DIALOG_ID} .dialogTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
       #${DIALOG_ID} .tabBtn { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 2px 9px; cursor: pointer; }
       #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
-      #${DIALOG_ID} .ksPanels { overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 12em); min-height: 0; padding-right: 0.25em; scrollbar-gutter: stable; box-sizing: border-box; }
-      #${DIALOG_ID} .ksIdentity { display: flex; flex-wrap: wrap; gap: 0.5em 1.4em; justify-content: space-between; margin: 0.45em 0; }
-      #${DIALOG_ID} .ksIdentity label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; min-width: 9em; }
-      #${DIALOG_ID} .ksIdentity select { min-width: 0; }
-      #${DIALOG_ID} .ksStatus { display: flex; flex-wrap: wrap; gap: 0.4em 1.6em; justify-content: space-between; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 4px 10px; margin: 0.45em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .ksPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 12em); min-height: 0; padding-right: 0.25em; scrollbar-gutter: stable; box-sizing: border-box; }
+      #${DIALOG_ID} .ksIdentity { display: flex; flex-wrap: wrap; gap: 0.5em 1.4em; justify-content: space-between; width: 100%; margin: 0.45em 0; }
+      #${DIALOG_ID} .ksIdentity label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; min-width: 0; flex: 1 1 10em; max-width: 16em; }
+      #${DIALOG_ID} .ksIdentity select { width: 100%; max-width: 100%; min-width: 0; }
+      #${DIALOG_ID} .ksStatus { display: flex; flex-wrap: wrap; gap: 0.4em 1.6em; justify-content: space-between; width: 100%; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 4px 10px; margin: 0.6em 0; font-size: 0.92em; box-sizing: border-box; }
       #${DIALOG_ID} .ksStat { display: flex; flex-direction: column; min-width: 0; }
       #${DIALOG_ID} .ksStatLabel { font-size: 0.78em; opacity: 0.7; white-space: nowrap; }
-      #${DIALOG_ID} .ksStatValue { white-space: nowrap; }
-      #${DIALOG_ID} .ksGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
-      #${DIALOG_ID} .ksCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px 8px; background: #fff; overflow: hidden; }
+      #${DIALOG_ID} .ksStatValue { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #${DIALOG_ID} .ksGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; width: 100%; }
+      #${DIALOG_ID} .ksCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px 8px; background: #fff; overflow: hidden; min-width: 0; box-sizing: border-box; }
       #${DIALOG_ID} .ksCardTitle { font-weight: bold; margin-bottom: 3px; }
-      #${DIALOG_ID} .ksTable { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0.3em 0; }
-      #${DIALOG_ID} .ksTable th, #${DIALOG_ID} .ksTable td { border-bottom: 1px solid #eee; padding: 2px 4px; text-align: left; vertical-align: middle; }
-      #${DIALOG_ID} .ksTable th { font-weight: 600; font-size: 0.85em; opacity: 0.8; }
+      #${DIALOG_ID} .ksTable { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin: 0.3em 0; }
+      #${DIALOG_ID} .ksTable th { text-align: left; font-size: 0.82em; font-weight: 600; opacity: 0.8; padding: 0 0.3em; line-height: 1.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #${DIALOG_ID} .ksTable tbody tr { background-image: linear-gradient(to right, #fafafa80 0%, #f0f0f080 50%, #c8c8c880 100%); }
+      #${DIALOG_ID} .ksTable tbody tr:hover { background-image: linear-gradient(to right, #dedede 100%, #f2f2f2 50%, #fcfcfc 0%); }
+      #${DIALOG_ID} .ksTable td { border-top: 1px solid #d4d4d4; padding: 0 0.3em; font-size: 0.9em; line-height: 1.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #${DIALOG_ID} .ksTable tbody tr:last-child td { border-bottom: 1px solid #d4d4d4; }
+      #${DIALOG_ID} .ksTable td.ksWrap, #${DIALOG_ID} .ksTable th.ksWrap { white-space: normal; }
       #${DIALOG_ID} .ksTable select { width: 100%; max-width: none; min-width: 0; }
       #${DIALOG_ID} .ksMuted { opacity: 0.7; font-size: 0.9em; }
       #${DIALOG_ID} .ksEmpty { font-style: italic; opacity: 0.7; margin: 6px 0; }
@@ -182,10 +194,9 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksFeatAdd select { flex: 1 1 auto; min-width: 0; }
       #${DIALOG_ID} .ksRemove { border: 0; background: none; cursor: pointer; color: #b71c1c; padding: 0 0.25em; font-weight: bold; }
       #${DIALOG_ID} .ksFooter { display: flex; gap: 0.5em; justify-content: flex-end; margin-top: 8px; }
-      #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 6px 10px; }
+      #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; width: 100%; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 6px 10px; box-sizing: border-box; }
       #${DIALOG_ID} .ksFoundBar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; }
       #${DIALOG_ID} .ksFoundBar input { min-width: 18em; }
-      #${DIALOG_ID} .ksWarn { color: #8a5a00; }
     </style>
     <div id="ksHeader"></div>
     <div class="dialogTabs">
@@ -301,33 +312,6 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
     )}
   </div>`;
 
-  const dice = Kingdom.resourceDice(state.i);
-  const ruins = (Object.keys(sheet.ruins) as (keyof typeof sheet.ruins)[])
-    .map(kind => {
-      const ruin = sheet.ruins[kind];
-      const label = kind[0].toUpperCase() + kind.slice(1);
-      return `${label} ${ruin.points}/${ruin.threshold}${ruin.penalty ? ` (−${ruin.penalty})` : ""}`;
-    })
-    .join(" · ");
-  const commodities = (Object.keys(COMMODITY_LABELS) as (keyof typeof COMMODITY_LABELS)[])
-    .map(commodity => `${COMMODITY_LABELS[commodity]} ${sheet.commodities[commodity]}`)
-    .join(" · ");
-  const unrestPenalty =
-    sheet.unrest >= 15 ? 4 : sheet.unrest >= 10 ? 3 : sheet.unrest >= 5 ? 2 : sheet.unrest >= 1 ? 1 : 0;
-  const status = `<div class="ksStatus">
-    <div class="ksStat"><span class="ksStatLabel">${t("Resource Dice")}</span><span class="ksStatValue">${dice.count}×${dice.die}</span></div>
-    <div class="ksStat"><span class="ksStatLabel">${t("RP")}</span><span class="ksStatValue">${sheet.rp}</span></div>
-    <div class="ksStat"><span class="ksStatLabel">${t("Unrest")}</span><span class="ksStatValue">${sheet.unrest}${
-      unrestPenalty ? ` (−${unrestPenalty})` : ""
-    }</span></div>
-    <div class="ksStat"><span class="ksStatLabel">${t("Ruins")}</span><span class="ksStatValue">${ruins}</span></div>
-    <div class="ksStat"><span class="ksStatLabel">${sheet.fameInfamy === "fame" ? t("Fame") : t("Infamy")}</span><span class="ksStatValue">${
-      sheet.famePoints
-    }</span></div>
-    <div class="ksStat"><span class="ksStatLabel">${t("Consumption")}</span><span class="ksStatValue">${Kingdom.consumption(state.i)}</span></div>
-    <div class="ksStat"><span class="ksStatLabel">${t("Commodities")}</span><span class="ksStatValue">${commodities}</span></div>
-  </div>`;
-
   const abilities = (Object.keys(ABILITY_LABELS) as (keyof typeof ABILITY_LABELS)[])
     .map(ability => {
       const ruin = sheet.ruins[ABILITY_RUINS[ability]];
@@ -337,7 +321,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
       }</td></tr>`;
     })
     .join("");
-  const leaders = (Object.keys(LEADERSHIP_ROLES) as (keyof typeof LEADERSHIP_ROLES)[])
+  const personnel = (Object.keys(LEADERSHIP_ROLES) as (keyof typeof LEADERSHIP_ROLES)[])
     .map(role => {
       const leader = sheet.leaders[role];
       const roleDef = LEADERSHIP_ROLES[role];
@@ -370,7 +354,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
       const info = feat
         ? `${t("Level {{level}}", { level: feat.level })}${feat.prerequisites !== "—" ? ` · ${feat.prerequisites}` : ""} — ${feat.text}`
         : featId;
-      return `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(info)}</td><td style="width: 1.6em"><button type="button" class="ksRemove" data-feat-remove="${featId}" data-tip="${t(
+      return `<tr><td>${escapeHtml(name)}</td><td class="ksWrap">${escapeHtml(info)}</td><td><button type="button" class="ksRemove" data-feat-remove="${featId}" data-tip="${t(
         "Remove feat"
       )}">✕</button></td></tr>`;
     })
@@ -391,32 +375,71 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
       </div>`
     : "";
 
+  const dice = Kingdom.resourceDice(state.i);
+  const ruins = (Object.keys(sheet.ruins) as (keyof typeof sheet.ruins)[])
+    .map(kind => {
+      const ruin = sheet.ruins[kind];
+      const label = kind[0].toUpperCase() + kind.slice(1);
+      return `${label} ${ruin.points}/${ruin.threshold}${ruin.penalty ? ` (−${ruin.penalty})` : ""}`;
+    })
+    .join(" · ");
+  const commodities = (Object.keys(COMMODITY_LABELS) as (keyof typeof COMMODITY_LABELS)[])
+    .map(commodity => `${COMMODITY_LABELS[commodity]} ${sheet.commodities[commodity]}`)
+    .join(" · ");
+  const unrestPenalty =
+    sheet.unrest >= 15 ? 4 : sheet.unrest >= 10 ? 3 : sheet.unrest >= 5 ? 2 : sheet.unrest >= 1 ? 1 : 0;
+  const status = `<div class="ksStatus">
+    <div class="ksStat"><span class="ksStatLabel">${t("Resource Dice")}</span><span class="ksStatValue">${dice.count}×${dice.die}</span></div>
+    <div class="ksStat"><span class="ksStatLabel">${t("RP")}</span><span class="ksStatValue">${sheet.rp}</span></div>
+    <div class="ksStat"><span class="ksStatLabel">${t("Unrest")}</span><span class="ksStatValue">${sheet.unrest}${
+      unrestPenalty ? ` (−${unrestPenalty})` : ""
+    }</span></div>
+    <div class="ksStat"><span class="ksStatLabel">${t("Ruins")}</span><span class="ksStatValue">${ruins}</span></div>
+    <div class="ksStat"><span class="ksStatLabel">${sheet.fameInfamy === "fame" ? t("Fame") : t("Infamy")}</span><span class="ksStatValue">${
+      sheet.famePoints
+    }</span></div>
+    <div class="ksStat"><span class="ksStatLabel">${t("Consumption")}</span><span class="ksStatValue">${Kingdom.consumption(state.i)}</span></div>
+    <div class="ksStat"><span class="ksStatLabel">${t("Commodities")}</span><span class="ksStatValue">${commodities}</span></div>
+  </div>`;
+
   return `
     ${identity}
-    ${status}
     <div class="ksGrid">
       <div class="ksCard">
         <div class="ksCardTitle">${t("Ability scores")}</div>
-        <table class="ksTable"><thead><tr><th>${t("Ability")}</th><th>${t("Score")}</th><th>${t("Mod")}</th><th>${t("Ruin")}</th></tr></thead><tbody>${abilities}</tbody></table>
+        <table class="ksTable">
+          <colgroup><col style="width: 40%" /><col style="width: 20%" /><col style="width: 20%" /><col style="width: 20%" /></colgroup>
+          <thead><tr><th>${t("Ability")}</th><th>${t("Score")}</th><th>${t("Mod")}</th><th>${t("Ruin")}</th></tr></thead>
+          <tbody>${abilities}</tbody>
+        </table>
       </div>
       <div class="ksCard">
-        <div class="ksCardTitle">${t("Leadership roles")}</div>
-        <table class="ksTable"><thead><tr><th>${t("Role")}</th><th>${t("Key ability")}</th><th>${t("Invested")}</th><th>${t(
-          "Leader"
-        )}</th></tr></thead><tbody>${leaders}</tbody></table>
+        <div class="ksCardTitle">${t("Personnel")}</div>
+        <table class="ksTable">
+          <colgroup><col style="width: 32%" /><col style="width: 24%" /><col style="width: 16%" /><col style="width: 28%" /></colgroup>
+          <thead><tr><th>${t("Role")}</th><th>${t("Key ability")}</th><th>${t("Invested")}</th><th>${t("Leader")}</th></tr></thead>
+          <tbody>${personnel}</tbody>
+        </table>
       </div>
     </div>
+    ${status}
     <div class="ksCard">
       <div class="ksCardTitle">${t("Kingdom skills")}</div>
-      <table class="ksTable"><thead><tr><th>${t("Skill")}</th><th>${t("Ability")}</th><th style="width: 9em">${t("Rank")}</th><th>${t(
-        "Mod"
-      )}</th></tr></thead><tbody>${skills}</tbody></table>
+      <table class="ksTable">
+        <colgroup><col style="width: 32%" /><col style="width: 22%" /><col style="width: 28%" /><col style="width: 18%" /></colgroup>
+        <thead><tr><th>${t("Skill")}</th><th>${t("Ability")}</th><th>${t("Rank")}</th><th>${t("Mod")}</th></tr></thead>
+        <tbody>${skills}</tbody>
+      </table>
     </div>
     <div class="ksCard">
       <div class="ksCardTitle">${t("Kingdom feats")}</div>
       ${
         featRows
-          ? `<table class="ksTable"><thead><tr><th style="width: 16em">${t("Feat")}</th><th>${t("Info")}</th><th style="width: 1.6em"></th></tr></thead><tbody>${featRows}</tbody></table>`
+          ? `<table class="ksTable">
+        <colgroup><col style="width: 22%" /><col style="width: 74%" /><col style="width: 4%" /></colgroup>
+        <thead><tr><th>${t("Feat")}</th><th>${t("Info")}</th><th></th></tr></thead>
+        <tbody>${featRows}</tbody>
+      </table>`
           : `<p class="ksEmpty">${t("No feats taken yet.")}</p>`
       }
       ${featAdd}
@@ -441,9 +464,8 @@ function renderTerritory(sheet: KingdomSheetData, state: State): string {
   return `<div>
     <h3>${t("Territory — {{count}} kingdom hexes (provinces)", { count: Kingdom.size(state.i) })}</h3>
     <table class="ksTable">
-      <thead><tr><th>${t("Hex")}</th><th>${t("Terrain")}</th><th>${t("Water")}</th><th>${t("Feature")}</th><th>${t("Cleared")}</th><th>${t(
-        "Improvements"
-      )}</th></tr></thead>
+      <colgroup><col style="width: 20%" /><col style="width: 22%" /><col style="width: 8%" /><col style="width: 20%" /><col style="width: 10%" /><col style="width: 20%" /></colgroup>
+      <thead><tr><th>${t("Hex")}</th><th>${t("Terrain")}</th><th>${t("Water")}</th><th>${t("Feature")}</th><th>${t("Cleared")}</th><th>${t("Improvements")}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     <p class="ksMuted">${t("Size tracks the kingdom's provinces: {{size}} ({{nation}})", {
@@ -470,9 +492,8 @@ function renderSettlements(sheet: KingdomSheetData, state: State): string {
   return `<div>
     <h3>${t("Settlements")}</h3>
     <table class="ksTable">
-      <thead><tr><th>${t("Name")}</th><th>${t("Type")}</th><th>${t("Population")}</th><th>${t("Consumption")}</th><th>${t(
-        "Growth gate"
-      )}</th></tr></thead>
+      <colgroup><col style="width: 30%" /><col style="width: 16%" /><col style="width: 22%" /><col style="width: 16%" /><col style="width: 16%" /></colgroup>
+      <thead><tr><th>${t("Name")}</th><th>${t("Type")}</th><th>${t("Population")}</th><th>${t("Consumption")}</th><th>${t("Growth gate")}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     <p class="ksMuted">${t("Urban Grids and structures arrive with settlement building (Phase 5).")}</p>

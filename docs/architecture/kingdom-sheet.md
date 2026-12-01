@@ -12,7 +12,7 @@ The dialog mirrors the burg-organizations-editor conventions (`dialogTabs`/`tabB
 
 - **Entry:** pencil icon in the States editor row, immediately left of the notes icon; dimmed when the state has no sheet.
 - **Creation:** a single bar — kingdom name (prefilled) on the left, **Found Kingdom** on the right. Charter, government, heartland and reputation seed from the map and stay editable in the Overview selects; abilities follow the selections.
-- **Overview:** justified identity row (Charter / Government / Heartland / Reputation selects — abilities recompute, the government feat swaps on government change), a status strip (Resource Dice, RP, Unrest, Ruins, Fame, Consumption, Commodities), a 50/50 card row (Ability scores | Leadership roles), the Kingdom skills table (untrained/trained rank selects enforcing the trained cap) and the Kingdom feats table (add/remove with eligibility checks).
+- **Overview:** justified identity row (Charter / Government / Heartland / Reputation selects — abilities recompute, the government feat swaps on government change), a 50/50 card row (Ability scores | Personnel), a status strip (Resource Dice, RP, Unrest, Ruins, Fame, Consumption, Commodities), the Kingdom skills table (untrained/trained rank selects enforcing the trained cap) and the Kingdom feats table (add/remove with eligibility checks). Tables use the states-editor formation with fixed column tracks.
 - **Territory:** province table — terrain + Rough Terrain RP cost, water, derived feature, cleared flag, improvements.
 - **Settlements:** burg table — type by population, Consumption, capital ★, growth gate by kingdom level.
 - **Footer:** "Sync from map" re-derives territory/relations; "Remove sheet" (confirm) deletes the sheet.

@@ -293,10 +293,10 @@ Mobile: add `mobileHidden: true` to the column if the row gets too wide on phone
 
 **Tabs:**
 - **Overview** — the whole sheet in one place:
-  1. Justified inline-flex identity row: select boxes for **Charter**, **Government**, **Heartland** and **Reputation** (Fame/Infamy); changing charter/heartland recomputes ability scores, changing government also swaps its bonus feat (proficiencies are user-managed and survive).
-  2. Status strip below it: Resource Dice, RP, Unrest (+tier), the four Ruins (points/threshold, penalty), Fame/Infamy points, Consumption, Commodities.
-  3. 50/50 card row: **Ability scores** (score, mod, ruin penalty) and **Leadership roles** (key ability, invested ✓, leader).
-  4. **Kingdom skills** table (standard `.ksTable` formatting): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
+  1. Justified inline-flex identity row (100% width): select boxes for **Charter**, **Government**, **Heartland** and **Reputation** (Fame/Infamy); changing charter/heartland recomputes ability scores, changing government also swaps its bonus feat (proficiencies are user-managed and survive).
+  2. 50/50 card row: **Ability scores** (score, mod, ruin penalty) and **Personnel** (role, key ability, invested ✓, leader).
+  3. Status strip: Resource Dice, RP, Unrest (+tier), the four Ruins (points/threshold, penalty), Fame/Infamy points, Consumption, Commodities.
+  4. **Kingdom skills** table (states-editor table formation: fixed column tracks, compact rows): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
   5. **Kingdom feats** table: Feat | Info | ✕ remove; an Add select lists feats the kingdom qualifies for (level gate, parsed prerequisites, duplicates only for repeatable feats).
 - **Territory** — province table (name, terrain + RP cost, water, feature, cleared, improvements) with the Size note.
 - **Settlements** — burg table (name ★ capital, type, population, Consumption, growth gate).
