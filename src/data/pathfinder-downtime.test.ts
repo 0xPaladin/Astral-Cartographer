@@ -171,6 +171,13 @@ describe("Pathfinder downtime catalogs", () => {
     }
   });
 
+  it("records room capacity where the room states one", () => {
+    expect(PF_ROOMS_CATALOG.alchemy_lab.capacity).toBe("3 users");
+    expect(PF_ROOMS_CATALOG.bunks.capacity).toBe("10 people");
+    expect(PF_ROOMS_CATALOG.cell.capacity).toBe("1–4 captives");
+    expect(PF_ROOMS_CATALOG.bar.capacity).toBeUndefined();
+  });
+
   it("keeps the source quirks documented rather than silent", () => {
     // The source table lists Labyrinth at 370 gp, but 15 Goods + 15 Labor is 600 gp.
     expect(PF_ROOMS_CATALOG.labyrinth.createCost).toEqual({ goods: 15, influence: 0, labor: 15, magic: 0, gp: 600 });

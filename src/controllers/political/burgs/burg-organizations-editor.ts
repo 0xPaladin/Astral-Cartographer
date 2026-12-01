@@ -19,7 +19,6 @@ import type {
   DowntimeCapitalCost,
   DowntimeCapitalPool,
   DowntimeCapitalType,
-  DowntimeCheckResult,
   DowntimeOrganizationBreakdown
 } from "@/types/pathfinder-downtime";
 import { Dialog } from "@/ui/dialog/dialog";
@@ -44,21 +43,13 @@ const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
 const ROOMS = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
 
-type Tab = "organizations" | "buildings" | "income";
-
-interface Take10Line {
-  capitalType: DowntimeCapitalType;
-  earned: number;
-  earnedCost: number;
-}
+type Tab = "organizations" | "buildings";
 
 let currentBurgId: number | null = null;
 let onChange: (() => void) | undefined;
 let activeTab: Tab = "organizations";
 const collapsedOrganizations = new Set<string>();
 const collapsedBuildings = new Set<string>();
-let lastTake10: Take10Line[] | null = null;
-let lastTake10Days = 1;
 
 function currentBurg(): Burg | undefined {
   if (currentBurgId === null) return undefined;
@@ -80,8 +71,6 @@ function open(burgId: number, onClose?: () => void): void {
   activeTab = "organizations";
   collapsedOrganizations.clear();
   collapsedBuildings.clear();
-  lastTake10 = null;
-  lastTake10Days = 1;
 
   Dialog.destroy(DIALOG_ID);
   ensureEl("dialogs").insertAdjacentHTML("beforeend", markup(burg));
@@ -108,7 +97,6 @@ function close(): void {
   onChange = undefined;
   collapsedOrganizations.clear();
   collapsedBuildings.clear();
-  lastTake10 = null;
   Dialog.destroy(DIALOG_ID);
   callback?.();
 }
@@ -123,9 +111,10 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
       #${DIALOG_ID} .boPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); min-height: 0; padding-right: 0.25em; scrollbar-gutter: stable; box-sizing: border-box; }
       #${DIALOG_ID} .tabPanel { width: auto; }
-      #${DIALOG_ID} .boSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
-      #${DIALOG_ID} .boCounts { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: space-evenly; gap: 0.35em 1em; }
-      #${DIALOG_ID} .boCounts > span { white-space: nowrap; }
+      #${DIALOG_ID} .boSummary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
+      #${DIALOG_ID} .boSummary > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #${DIALOG_ID} .boSummary > :nth-child(2) { text-align: center; }
+      #${DIALOG_ID} .boSummary > :nth-child(3) { text-align: right; }
       #${DIALOG_ID} .boBadge { border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.5em; background: #f7f7f7; font-size: 0.9em; white-space: nowrap; }
       #${DIALOG_ID} .boBadge.good { color: #1b5e20; border-color: #a5d6a7; background: #e8f5e9; }
       #${DIALOG_ID} .boBadge.warn { color: #8a5a00; border-color: #ffcc80; background: #fff3e0; }
@@ -137,21 +126,22 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boOrgIdentity input, #${DIALOG_ID} .boBuildingIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
       #${DIALOG_ID} .boOrgToggle, #${DIALOG_ID} .boBuildingToggle { flex: 0 0 auto; border: 0; background: none; padding: 0 0.1em; cursor: pointer; }
       #${DIALOG_ID} .boOrgMeta, #${DIALOG_ID} .boBuildingMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
-      #${DIALOG_ID} .boOrgMeta select, #${DIALOG_ID} .boBuildingMeta select { max-width: 14em; min-width: 0; }
+      #${DIALOG_ID} .boOrgMeta select, #${DIALOG_ID} .boBuildingMeta select { max-width: 10em; min-width: 0; }
       #${DIALOG_ID} .boOrgActions, #${DIALOG_ID} .boBuildingActions { display: flex; flex-wrap: wrap; gap: 0.3em; justify-content: flex-end; }
-      #${DIALOG_ID} .boOrgFacts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.3em 0.8em; margin: 0.35em 0; font-size: 0.92em; }
-      #${DIALOG_ID} .boOrgToggles, #${DIALOG_ID} .boBuildingToggles { display: flex; flex-wrap: wrap; gap: 0.6em; }
-      #${DIALOG_ID} .boBuildingFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 0.3em 0.8em; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boOrgFacts { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; margin: 0.35em 0; font-size: 0.92em; }
+      #${DIALOG_ID} .boBuildingToggles { display: flex; flex-wrap: wrap; gap: 0.6em; }
+      #${DIALOG_ID} .boBuildingFacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 0.3em 0.8em; margin: 0.35em 0; font-size: 0.92em; }
       #${DIALOG_ID} .boBuildingFacts > div { text-align: center; }
       #${DIALOG_ID} .boBuildingFacts > div:first-child { text-align: left; }
       #${DIALOG_ID} .boBuildingFacts > div:last-child { text-align: right; }
       #${DIALOG_ID} .boBuildingBody { margin-top: 0.35em; }
+      #${DIALOG_ID} .boIncomeCard { border: 1px solid #e0e0e0; border-radius: 4px; padding: 5px; margin-top: 6px; background: #fafafa; }
+      #${DIALOG_ID} .boIncomeTitle { font-weight: bold; margin-bottom: 2px; }
       #${DIALOG_ID} .boTogglePill { border: 1px solid #d4d4d4; border-radius: 1em; background: #f7f7f7; padding: 0 0.55em; cursor: pointer; font-size: 0.85em; line-height: 1.6; }
       #${DIALOG_ID} .boTogglePill.active { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
       #${DIALOG_ID} .boTogglePill.private.active { background: #fff3e0; border-color: #ffcc80; color: #8a5a00; }
       #${DIALOG_ID} .boTogglePill.broken.active { background: #ffebee; border-color: #ef9a9a; color: #b71c1c; }
-      #${DIALOG_ID} .boOrgCost { text-align: center; }
-      #${DIALOG_ID} .boOrgIncome { text-align: right; white-space: nowrap; }
+      #${DIALOG_ID} .boOrgCost { text-align: right; }
       #${DIALOG_ID} .boOrgBody { margin-top: 0.35em; }
       #${DIALOG_ID} .boMuted { opacity: 0.7; font-size: 0.9em; }
       #${DIALOG_ID} .boRow { display: flex; flex-wrap: wrap; gap: 0.5em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
@@ -171,7 +161,6 @@ function markup(burg: Burg): string {
     <div class="dialogTabs">
       <button type="button" class="tabBtn active" data-tab="organizations">${t("Organizations & Teams")}</button>
       <button type="button" class="tabBtn" data-tab="buildings">${t("Buildings & Rooms")}</button>
-      <button type="button" class="tabBtn" data-tab="income">${t("Capital & Income")}</button>
     </div>
     <div class="boPanels">
       <div class="tabPanel" data-panel="organizations">
@@ -181,9 +170,6 @@ function markup(burg: Burg): string {
       <div class="tabPanel" data-panel="buildings" style="display: none">
         <div id="boBuildingQuick"></div>
         <div id="boBuildingCards"></div>
-      </div>
-      <div class="tabPanel" data-panel="income" style="display: none">
-        <div id="boIncome"></div>
       </div>
     </div>
   </div>`;
@@ -199,7 +185,6 @@ function render(): void {
   ensureEl("boOrgCards").innerHTML = renderOrgCards(burg);
   ensureEl("boBuildingQuick").innerHTML = renderBuildingQuick();
   ensureEl("boBuildingCards").innerHTML = renderBuildingCards(burg);
-  ensureEl("boIncome").innerHTML = renderIncome(burg);
   applyTab();
 }
 
@@ -214,21 +199,22 @@ function renderSummary(burg: Burg): string {
   const organizations = downtime?.organizations.length ?? 0;
   const buildings = downtime?.buildings.length ?? 0;
   const rooms = downtime?.buildings.reduce((sum, building) => sum + building.rooms.length, 0) ?? 0;
-  const counts =
-    organizations + buildings
-      ? [
-          t("{{count}} orgs", { count: organizations }),
-          t("{{count}} teams ({{people}} people)", { count: breakdown.teamCount, people: breakdown.headcount }),
-          t("{{count}} buildings", { count: buildings }),
-          t("{{count}} rooms", { count: rooms })
-        ]
-      : [t("No downtime content yet")];
-
   const pool = downtime?.capital ? renderPool(downtime.capital) : "";
+  const middle = [
+    t("{{count}} Orgs", { count: organizations }),
+    t("{{count}} Teams", { count: breakdown.teamCount }),
+    `<span class="boBadge">${breakdown.headcount} ${t("people")} <i class="icon-user"></i></span>`
+  ].join(" • ");
+  const right = [
+    t("{{count}} Buildings", { count: buildings }),
+    t("{{count}} Rooms", { count: rooms }),
+    ...(pool ? [`${t("Pool")}: ${pool}`] : [])
+  ].join(" • ");
+
   return `<div class="boSummary">
     <strong>${escapeHtml(burg.name ?? "")}</strong>
-    <div class="boCounts">${counts.map(text => `<span>${text}</span>`).join("")}</div>
-    ${pool ? `<span>${t("Capital pool")}: ${pool}</span>` : ""}
+    <div>${middle}</div>
+    <div>${right}</div>
   </div>`;
 }
 
@@ -297,7 +283,7 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
       </div>
       <div class="boOrgMeta">
         <span class="boMuted">${escapeHtml(template?.name ?? t("Custom organization"))}</span>
-        <span class="boBadge" data-tip="${t("Headcount")}">${breakdown.headcount} <i class="icon-user"></i></span>
+        <span class="boBadge" data-tip="${t("Headcount")}">${breakdown.headcount} ${t("people")} <i class="icon-user"></i></span>
         <span class="boMuted">${t("HQ")}</span>
         <select class="boOrgHqSelect" data-org="${organization.id}">${buildingOptions}</select>
         ${outputPill}
@@ -308,14 +294,11 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
       </div>
     </div>
     <div class="boOrgFacts">
-      <div class="boOrgToggles">
-        <label><input type="checkbox" class="boOrgPrivate" data-org="${organization.id}" ${organization.private ? "checked" : ""} /> ${t("Private")}</label>
-      </div>
-      <div class="boOrgCost">${t("Create cost")}: ${formatCost(cost)}</div>
-      <div class="boOrgIncome">${t("Take 10")}: ${rn(breakdown.take10GpPerDay, 2)} ${getMoneySymbol()}/${t("day")}</div>
+      <button type="button" class="boTogglePill private ${organization.private ? "active" : ""}" data-action="toggle-org-private" data-org="${organization.id}">${t("Private")}</button>
+      <div class="boOrgCost">${t("Cost")}: ${formatCost(cost)}</div>
     </div>
     <div class="boOrgBody" style="${collapsed ? "display: none" : ""}">
-      <table class="boTable">
+      <table class="boTable boTeamTable">
         <colgroup>
           <col style="width: 26%" /><col style="width: 13%" /><col style="width: 13%" /><col style="width: 11%" /><col style="width: 27%" /><col style="width: 2.4em" />
         </colgroup>
@@ -329,8 +312,47 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
         <input type="number" class="boAddTeamCount" min="1" step="1" value="1" />
         <button type="button" data-action="add-team" data-org="${organization.id}">${t("+ Add Team")}</button>
       </div>
+      ${renderOrganizationIncome(burg, organization)}
     </div>
   </div>`;
+}
+
+function renderOrganizationIncome(burg: Burg, organization: BurgOrganization): string {
+  const organizationBreakdown = BurgDowntime.calculateOrganizationBreakdown(burg, organization.id);
+  const teamContributions = organization.private
+    ? []
+    : organizationBreakdown.contributions.filter(item => item.source === "team");
+  const buildings = organization.buildingIds
+    .map(id => burg.downtime?.buildings.find(building => building.id === id))
+    .filter((building): building is BurgBuilding => Boolean(building));
+  const rows = [
+    renderIncomeRow(t("Teams"), teamContributions),
+    ...buildings.map(building => {
+      const breakdown = BurgDowntime.calculateBuildingBreakdown(burg, building.id);
+      return renderIncomeRow(escapeHtml(building.name), organization.private ? [] : breakdown.contributions);
+    })
+  ];
+
+  return `<div class="boIncomeCard">
+    <div class="boIncomeTitle">${t("Income")}</div>
+    <table class="boTable">
+      <colgroup>
+        <col style="width: 40%" /><col style="width: 36%" /><col style="width: 24%" />
+      </colgroup>
+      <thead><tr><th>${t("Source")}</th><th>${t("Earnings")}</th><th>${t("Take 10 (day)")}</th></tr></thead>
+      <tbody>${rows.join("")}</tbody>
+    </table>
+  </div>`;
+}
+
+function renderIncomeRow(
+  source: string,
+  contributions: readonly { capitalType: DowntimeCapitalType; modifier: number }[]
+): string {
+  const modifiers = zeroCost();
+  for (const contribution of contributions) modifiers[contribution.capitalType] += contribution.modifier;
+  const take10 = modifiers.gp > 0 ? (10 + modifiers.gp) / 10 : 0;
+  return `<tr><td>${source}</td><td>${formatModifiers(modifiers)}</td><td>${take10 ? formatGp(take10) : "—"}</td></tr>`;
 }
 
 function renderTeamRow(
@@ -447,16 +469,15 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
         <button type="button" class="boTogglePill broken ${building.broken ? "active" : ""}" data-action="toggle-building-pill" data-kind="broken" data-building="${building.id}">${t("Broken")}</button>
       </div>
       <div>${t("Rooms")}: ${building.rooms.length}${area ? ` · ${area}` : ""}</div>
-      <div>${t("Create cost")}: ${formatCost(cost)}</div>
-      <div>${t("Bonuses")}: ${formatModifiers(breakdown.modifiers)}</div>
+      <div>${t("Cost")}: ${formatCost(cost)}</div>
     </div>
     <div class="boBuildingBody" style="${collapsed ? "display: none" : ""}">
       <table class="boTable">
         <colgroup>
-          <col style="width: 22%" /><col style="width: 14%" /><col style="width: 18%" /><col style="width: 11%" /><col style="width: 27%" /><col style="width: 2.4em" />
+          <col style="width: 18%" /><col style="width: 8%" /><col style="width: 12%" /><col style="width: 16%" /><col style="width: 10%" /><col style="width: 24%" /><col style="width: 2.4em" />
         </colgroup>
         <thead><tr>
-          <th>${t("Room")}</th><th>${t("Output")}</th><th>${t("Augment")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th>
+          <th>${t("Room")}</th><th>${t("Capacity")}</th><th>${t("Output")}</th><th>${t("Augment")}</th><th>${t("Earnings")}</th><th>${t("Upgrade")}</th><th></th>
         </tr></thead>
         <tbody>${roomRows}</tbody>
       </table>
@@ -499,6 +520,7 @@ function renderRoomRow(
 
   return `<tr data-room="${room.id}">
     <td>${escapeHtml(room.customName?.trim() || definition.name)}</td>
+    <td>${escapeHtml(definition.capacity ?? "—")}</td>
     <td><select class="boRoomCapital" data-building="${building.id}" data-room="${room.id}">${capitalOptions}</select></td>
     <td>
       <button type="button" class="boTogglePill boRoomFurnished ${room.furnished ? "active" : ""}" data-action="toggle-room-augment" data-kind="furnished" data-building="${building.id}" data-room="${room.id}" data-tip="${t("Furnishings: +5 earnings")}">F</button>
@@ -511,42 +533,6 @@ function renderRoomRow(
     </select></td>
     <td><button type="button" data-action="remove-room" data-building="${building.id}" data-room="${room.id}" class="icon-trash" data-tip="${t("Remove")}"></button></td>
   </tr>`;
-}
-
-function renderIncome(burg: Burg): string {
-  const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
-  const rows = breakdown.earnings
-    .map(earning => {
-      const perDay =
-        earning.capitalType === "gp"
-          ? `${rn(earning.take10, 2)} ${t("gp/day")}`
-          : `${earning.take10} ${CAPITAL_SHORT[earning.capitalType]}`;
-      return `<tr>
-        <td>${CAPITAL_SHORT[earning.capitalType]}</td>
-        <td>+${earning.modifier}</td>
-        <td>${perDay}</td>
-        <td>${earning.earnedCost ? formatGp(earning.earnedCost) : "—"}</td>
-      </tr>`;
-    })
-    .join("");
-
-  return `<table class="boTable">
-    <thead><tr><th>${t("Capital")}</th><th>${t("Modifier")}</th><th>${t("Take 10")}</th><th>${t("Earned cost/day")}</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table>
-  <div class="boRow">
-    <label>${t("Days")}:
-      <select id="boIncomeDays">
-        <option value="1" ${lastTake10Days === 1 ? "selected" : ""}>1</option>
-        <option value="7" ${lastTake10Days === 7 ? "selected" : ""}>7</option>
-        <option value="14" ${lastTake10Days === 14 ? "selected" : ""}>14</option>
-        <option value="30" ${lastTake10Days === 30 ? "selected" : ""}>30</option>
-      </select>
-    </label>
-    <button type="button" data-action="take10">${t("Take 10")}</button>
-    <button type="button" data-action="roll">${t("Roll 1d20")}</button>
-  </div>
-  <div id="boIncomeResults"></div>`;
 }
 
 function applyTab(): void {
@@ -651,6 +637,16 @@ function onClick(event: Event): void {
         }
       }
       break;
+    case "toggle-org-private":
+      if (organizationId) {
+        const organization = burg.downtime?.organizations.find(item => item.id === organizationId);
+        if (
+          organization &&
+          run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { private: !organization.private }))
+        )
+          update();
+      }
+      break;
     case "toggle-building-pill":
       if (buildingId) {
         const building = burg.downtime?.buildings.find(item => item.id === buildingId);
@@ -702,21 +698,11 @@ function onClick(event: Event): void {
     case "remove-room":
       if (buildingId && roomId && run(() => BurgDowntime.removeRoom(burg.i!, buildingId, roomId))) update();
       break;
-    case "take10":
-      showTake10(burg);
-      break;
-    case "roll":
-      showRoll(burg);
-      break;
-    case "bank":
-      bankTake10(burg);
-      break;
   }
 }
 
 function onChangeEvent(event: Event): void {
   const target = event.target as HTMLInputElement | HTMLSelectElement;
-  const checked = (target as HTMLInputElement).checked;
   const burg = currentBurg();
   if (!burg) return;
   const organizationId = target.dataset.org;
@@ -731,10 +717,6 @@ function onChangeEvent(event: Event): void {
   if (target.classList.contains("boOrgHqSelect") && organizationId) {
     const buildingIds = target.value ? [target.value] : [];
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { buildingIds }))) update();
-    return;
-  }
-  if (target.classList.contains("boOrgPrivate") && organizationId) {
-    if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { private: checked }))) update();
     return;
   }
   if (target.classList.contains("boTeamCapital") && organizationId && teamId) {
@@ -775,65 +757,6 @@ function confirmRemove(action: () => void, event: Event): void {
       if (run(action)) update();
     }
   });
-}
-
-function showTake10(burg: Burg): void {
-  const days = Number(ensureEl<HTMLSelectElement>("boIncomeDays").value) || 1;
-  lastTake10Days = days;
-  const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
-  lastTake10 = breakdown.earnings.map(earning => ({
-    capitalType: earning.capitalType,
-    earned: earning.capitalType === "gp" ? earning.take10 * days : earning.take10 * days,
-    earnedCost: earning.earnedCost * days
-  }));
-  renderTake10Results();
-}
-
-function renderTake10Results(): void {
-  const container = findEl("boIncomeResults");
-  if (!container || !lastTake10) return;
-  const rows = lastTake10
-    .filter(line => line.earned > 0 || line.earnedCost > 0)
-    .map(line => {
-      const earned =
-        line.capitalType === "gp" ? formatGp(line.earned) : `${line.earned} ${CAPITAL_SHORT[line.capitalType]}`;
-      return `<tr><td>${CAPITAL_SHORT[line.capitalType]}</td><td>${earned}</td><td>${line.earnedCost ? formatGp(line.earnedCost) : "—"}</td></tr>`;
-    })
-    .join("");
-  container.innerHTML = `<div class="boRow"><strong>${t("Take 10 over {{count}} days", { count: lastTake10Days })}</strong></div>
-    <table class="boTable"><thead><tr><th>${t("Capital")}</th><th>${t("Earned")}</th><th>${t("Earned cost")}</th></tr></thead><tbody>${rows}</tbody></table>
-    <button type="button" data-action="bank">${t("Bank income")}</button>`;
-}
-
-function showRoll(burg: Burg): void {
-  const container = findEl("boIncomeResults");
-  if (!container) return;
-  const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
-  const results = BurgDowntime.rollCapitalChecks(breakdown);
-  container.innerHTML = `<div class="boRow"><strong>${t("Rolled checks")}</strong></div>
-    <table class="boTable"><thead><tr><th>${t("Capital")}</th><th>${t("Roll")}</th><th>${t("Total")}</th><th>${t("Earned")}</th><th>${t("Earned cost")}</th></tr></thead>
-    <tbody>${results.map(renderRollRow).join("")}</tbody></table>`;
-}
-
-function renderRollRow(result: DowntimeCheckResult): string {
-  const earned =
-    result.capitalType === "gp" ? formatGp(result.earned) : `${result.earned} ${CAPITAL_SHORT[result.capitalType]}`;
-  return `<tr><td>${CAPITAL_SHORT[result.capitalType]}</td><td>${result.roll}</td><td>${result.total}</td><td>${earned}</td><td>${result.earnedCost ? formatGp(result.earnedCost) : "—"}</td></tr>`;
-}
-
-function bankTake10(burg: Burg): void {
-  if (!lastTake10 || !burg.downtime) return;
-  burg.downtime.capital ??= { gp: 0, goods: 0, influence: 0, labor: 0, magic: 0 };
-  const pool = burg.downtime.capital;
-  for (const line of lastTake10) {
-    if (line.capitalType === "gp") pool.gp = rn(pool.gp + line.earned, 2);
-    else {
-      pool[line.capitalType] += line.earned;
-      pool.gp = rn(pool.gp - line.earnedCost, 2);
-    }
-  }
-  tip(t("Income banked to the settlement capital pool"), false, "success");
-  update();
 }
 
 function run(edit: () => void): boolean {

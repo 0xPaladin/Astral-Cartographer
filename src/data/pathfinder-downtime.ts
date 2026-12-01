@@ -501,7 +501,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Counts as alchemist's lab (up to 3 users)"
+    benefit: "Counts as alchemist's lab (up to 3 users)",
+    capacity: "3 users"
   },
   altar: {
     id: "altar",
@@ -527,7 +528,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: ["habitat"],
-    benefit: "Houses 1 Large, 2 Medium, 4 Small, or 8 Tiny creatures"
+    benefit: "Houses 1 Large, 2 Medium, 4 Small, or 8 Tiny creatures",
+    capacity: "8 Tiny"
   },
   armory: {
     id: "armory",
@@ -553,7 +555,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Masterwork artisan's tools for one Craft skill (up to 3 users)"
+    benefit: "Masterwork artisan's tools for one Craft skill (up to 3 users)",
+    capacity: "3 users"
   },
   auditorium: {
     id: "auditorium",
@@ -618,7 +621,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 100,
     upgradesFrom: [],
     upgradesTo: ["sports_field"],
-    benefit: "1 contestant/day gets +2 Intimidate & performance combat in settlement"
+    benefit: "1 contestant/day gets +2 Intimidate & performance combat in settlement",
+    capacity: "1/day"
   },
   bedroom: {
     id: "bedroom",
@@ -631,7 +635,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 8,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Sleeps 1–2 people"
+    benefit: "Sleeps 1–2 people",
+    capacity: "1–2 people"
   },
   bell_tower: {
     id: "bell_tower",
@@ -684,7 +689,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 35,
     upgradesFrom: [],
     upgradesTo: ["lodging"],
-    benefit: "Sleeps up to 10 people"
+    benefit: "Sleeps up to 10 people",
+    capacity: "10 people"
   },
   burial_ground: {
     id: "burial_ground",
@@ -710,7 +716,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 9,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Holds 1–4 captives"
+    benefit: "Holds 1–4 captives",
+    capacity: "1–4 captives"
   },
   ceremonial_room: {
     id: "ceremonial_room",
@@ -749,7 +756,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Masterwork tools for Craft (clockwork) (up to 3 users)"
+    benefit: "Masterwork tools for Craft (clockwork) (up to 3 users)",
+    capacity: "3 users"
   },
   common_room: {
     id: "common_room",
@@ -841,7 +849,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 30,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Training facility for training/retraining (up to 10 people)"
+    benefit: "Training facility for training/retraining (up to 10 people)",
+    capacity: "10 people"
   },
   drawbridge: {
     id: "drawbridge",
@@ -906,7 +915,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Masterwork artisan's tools for smithing (up to 3 users)"
+    benefit: "Masterwork artisan's tools for smithing (up to 3 users)",
+    capacity: "3 users"
   },
   game_room: {
     id: "game_room",
@@ -1023,7 +1033,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 12,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Counts as healer's kit for up to 2 healers"
+    benefit: "Counts as healer's kit for up to 2 healers",
+    capacity: "2 healers"
   },
   kitchen: {
     id: "kitchen",
@@ -1088,7 +1099,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 10,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Masterwork tools for leatherworking (up to 3 users)"
+    benefit: "Masterwork tools for leatherworking (up to 3 users)",
+    capacity: "3 users"
   },
   lodging: {
     id: "lodging",
@@ -1101,7 +1113,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 35,
     upgradesFrom: ["bunks"],
     upgradesTo: [],
-    benefit: "Private rooms for up to 10 people"
+    benefit: "Private rooms for up to 10 people",
+    capacity: "10 people"
   },
   magical_repository: {
     id: "magical_repository",
@@ -1192,7 +1205,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: ["scriptorium"],
     upgradesTo: [],
-    benefit: "Masterwork artisan's tools for writing/printing (up to 3 users)"
+    benefit: "Masterwork artisan's tools for writing/printing (up to 3 users)",
+    capacity: "3 users"
   },
   reliquary: {
     id: "reliquary",
@@ -1257,7 +1271,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: ["printer"],
-    benefit: "Masterwork tools for writing (up to 3 users)"
+    benefit: "Masterwork tools for writing (up to 3 users)",
+    capacity: "3 users"
   },
   scrying_room: {
     id: "scrying_room",
@@ -1348,7 +1363,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: ["habitat"],
-    benefit: "Houses 1–2 Large domestic mounts"
+    benefit: "Houses 1–2 Large domestic mounts",
+    capacity: "2 Large"
   },
   statue: {
     id: "statue",
@@ -1492,7 +1508,8 @@ export const PF_ROOMS_CATALOG: Record<string, PfRoomDef> = {
     sizeMax: 16,
     upgradesFrom: [],
     upgradesTo: [],
-    benefit: "Masterwork artisan's tools for one Craft/Profession (up to 3 users)"
+    benefit: "Masterwork artisan's tools for one Craft/Profession (up to 3 users)",
+    capacity: "3 users"
   },
   furnishings: {
     id: "furnishings",

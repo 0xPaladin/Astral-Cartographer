@@ -1090,7 +1090,7 @@ function updateBurgDowntimeSummary(burg: Burg): void {
   const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
   summary.innerHTML = [
     t("{{count}} orgs", { count: downtime.organizations.length }),
-    `<span data-tip="${t("People")}">${breakdown.headcount} <i class="icon-user"></i></span>`,
+    `<span data-tip="${t("People")}" style="border:1px solid #d4d4d4; border-radius:1em; padding:0 0.5em; background:#f7f7f7; white-space:nowrap">${breakdown.headcount} ${t("people")} <i class="icon-user"></i></span>`,
     t("{{count}} buildings", { count: downtime.buildings.length })
   ].join(" • ");
 }

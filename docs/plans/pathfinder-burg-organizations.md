@@ -424,7 +424,7 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
 - Registered lazily in `src/controllers/index.ts` as `BurgOrganizationsEditor` and opened via `Controllers.BurgOrganizationsEditor.open(burgId)`.
 - Follows FMG dialog standards (`Dialog.open`, `Dialog.destroy`, cleanup on `onClose`, CSS scoped under `#burgOrganizationsDialog`, delegated listeners).
 - **Top Summary Strip**:
-  - Burg name, Organization count, Total Teams & People, Building count & Total Rooms, and optional Settlement Capital Pool display. Income badges belong to each organization, not the top summary.
+  - Three columns: burg name; organization count, team count and people pill; building count and room count, with the capital pool appended when present. Income belongs to each organization, not the top summary.
   - The tab panel scrolls vertically when the content is taller than the viewport.
 - **Tab 1: Organizations & Teams**:
   - **Quick-Create Bar**:
@@ -432,22 +432,21 @@ Following FMG 2.0 conventions, `BurgDowntime` is a pure model singleton in `src/
     - Headquarters buildings are linked from the organization card after creation.
   - **Organization Cards** (collapsible accordions, top bar split 25% / 50% / 25%):
     - Top bar: name in the left quarter; template type, headcount pill and HQ dropdown in the center, with an amber **Output halved** pill when no building is linked; `Remove` / `Sell (50%)` on the right.
-    - Next line: `Private` checkbox on the left, total Create Cost (`G/I/L/M` + `gp`) centered, Take-10 `gp/day` on the right.
-    - Collapsible body: the teams table.
+    - Next line: `Private` pill toggle on the left and **Cost** (`G/I/L/M` + `gp`) on the right.
+    - Collapsible body: the teams table and an **Income** subsection.
     - **Constituent Teams Table**: Lists each team (`team.customName || def.name`), People & Min Level, Capital Output `<select>` (valid `earningsTypes` plus **Private**), Effective Earnings (`+4` or `+2 (halved)`), `Upgrade` dropdown (valid `upgradesTo` targets with capital cost diff tooltip), and remove button.
     - **Add Team Footer**: Dropdown of all **22 Standard Teams** + quantity input + `+ Add Team`.
+    - **Income Subsection**: A table with a **Teams** row and one row per linked building, showing **Source**, **Earnings** by capital type, and **Take 10 (day)** gp.
 - **Tab 2: Buildings & Rooms**:
   - **Quick-Construct Bar**:
     - Name input, Template selector (`"Custom Building"` + all **59 Standard Buildings** with gp cost & room count), optional `"Link to Organization"` dropdown, and `+ Construct Building`.
   - **Building Cards** (collapsible accordions, top bar split 25% / 50% / 25%):
     - Top bar: name in the left quarter; template label and linked organization badges in the center; `Remove` / `Sell (50%)` on the right.
-    - Next line, justified: `Private` and `Broken` pill toggles; Rooms and area; total Create Cost; combined room bonuses.
+    - Next line, justified: `Private` and `Broken` pill toggles; Rooms and area; **Cost**.
     - Collapsible body: the rooms table.
-    - **Constituent Rooms Table**: Lists rooms, Capital Output `<select>` (valid types plus **Private**), `Furnished (+5)` / `Fortified` / `Broken` pill toggles, Effective Earnings, `Upgrade` dropdown (`upgradesTo`), and remove button.
+    - **Constituent Rooms Table**: Lists rooms with their **Capacity** when stated, Capital Output `<select>` (valid types plus **Private**), `Furnished (+5)` / `Fortified` / `Broken` pill toggles, Effective Earnings, `Upgrade` dropdown (`upgradesTo`), and remove button.
     - **Add Room Footer**: Dropdown of all **PF1e Rooms** + quantity input + `+ Add Room`.
-- **Tab 3: Capital & Income Roll**:
-  - Lists combined check modifiers by capital type across all organizations and standalone buildings in the burg.
-  - Interactive **Take 10** (`1 day`, `7 days`, `14 days`, `30 days` with absence attrition preview) and **Roll 1d20** buttons showing rolled results, `gp` earned, capital points earned, Earned Cost paid, and an optional button to bank/spend from the burg's `downtime.capital` pool.
+- Income is handled inside each organization card, so there is no separate Capital & Income tab.
 
 ---
 

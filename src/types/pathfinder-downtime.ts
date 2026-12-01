@@ -110,6 +110,8 @@ export interface PfRoomDef {
   upgradesFrom: readonly string[];
   upgradesTo: readonly string[];
   benefit?: string;
+  /** People, users or creatures the room can serve, when the room states one. */
+  capacity?: string;
   /** Earns the linked building's primary capital type (Bell Tower, Courtyard, Storefront). */
   buildingCapital?: boolean;
   /** Furnishings or Fortification: augments another room instead of standing alone. */

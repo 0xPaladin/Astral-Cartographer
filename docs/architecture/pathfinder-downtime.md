@@ -55,9 +55,8 @@ For `gp`, Take 10 is `(10 + modifier) / 10` gp a day. For the other capitals, po
 
 `BurgOrganizationsEditor` is a lazy controller opened from the Burg Editor's Organizations row. The row shows a live summary of organizations, teams, buildings and gp a day. The dialog has three tabs:
 
-- **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one HQ building from the top bar, toggle private; edit each team's output (including Private), upgrade it, and remove or sell the organization. Cards are collapsible and show the type, headcount and HQ alongside the create cost and Take-10 income.
-- **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle Private/Broken pills; edit each room's output (including Private), toggle Furnishings/Fortification/Broken pills, upgrade it, and remove or sell the building. Building cards are collapsible too.
-- **Capital & Income**: see combined modifiers, Take 10 over 1, 7, 14 or 30 days, roll d20 checks, and bank the result into the settlement capital pool.
+- **Organizations & Teams**: create from the 14 templates or from scratch; rename, link one HQ building from the top bar, toggle Private; edit each team's output (including Private), upgrade it, and remove or sell the organization. Cards are collapsible and show the type, people pill and HQ in the top bar. The body ends with an **Income** table: a Teams row and one row per linked building, with earnings by capital type and Take-10 gp/day.
+- **Buildings & Rooms**: construct from the 59 templates or from scratch, optionally linked to an organization; rename, toggle Private/Broken pills; edit each room's output (including Private), its capacity, Furnishings/Fortification/Broken pills, upgrade it, and remove or sell the building. Building cards are collapsible too.
 
 The dialog scopes its styles under `#burgOrganizationsDialog`, uses delegated listeners and refreshes the Burg Editor summary after each mutation. Its panel scrolls vertically when the content is taller than the viewport. Closing destroys its markup and clears the burg reference. The model is exposed as `FMG.BurgDowntime` for console and assistant scripts.
 

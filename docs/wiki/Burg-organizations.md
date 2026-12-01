@@ -78,13 +78,11 @@ The system tracks the five Pathfinder capital types: **gp**, **Goods**, **Influe
 | Labor | 20 gp | 10 gp |
 | Magic | 100 gp | 50 gp |
 
-The **Capital & Income** tab shows the combined check modifier for each capital type.
+Each organization card ends with an **Income** table. Its first row is **Teams**, followed by one row for every linked building. Columns are **Source**, **Earnings** (each capital type with its effective bonus) and **Take 10 (day)**, the gp earned in a day.
 
-- **Take 10** earns `(10 + modifier) / 10` gp a day.
-- For the other capitals, each point is earned at `floor((10 + modifier) / 10)` when the check reaches 20, and its earned cost is paid per point. A modifier below 10 earns no capital points.
-- **Roll 1d20** resolves the same checks with one roll per capital type.
-- Choose 1, 7, 14 or 30 days for a Take 10 projection.
-- **Bank income** adds the projection to the settlement's capital pool. For non-gp capital it also deducts the earned gp cost.
+**Take 10** earns `(10 + modifier) / 10` gp a day. For the other capitals, each point is earned at `floor((10 + modifier) / 10)` when the check reaches 20, and its earned cost is paid per point. A modifier below 10 earns no capital points. Private teams and rooms are left out of these totals.
+
+Each room also shows its **Capacity** when the Pathfinder room states one, such as `3 users`, `10 people` or `1–4 captives`.
 
 The create costs are Pathfinder reference values. The dialog uses them for the 50% sale credit; it does not charge them from a burg treasury.
 
@@ -95,4 +93,4 @@ A simple workflow:
 1. Open the burg's **Organizations** row and create a Thieves' Guild with a Guildhall headquarters.
 2. Add or upgrade teams to fit the story. The full bonuses apply because the guild has a building.
 3. Create a Tavern as a second building, link a few scofflaws, and watch the room and team earnings stack.
-4. Open **Capital & Income**, take 10 over 7 days, and bank the result into the capital pool.
+4. Review the **Income** table on each organization card to see team and building earnings side by side.

@@ -67,9 +67,9 @@ describe("BurgOrganizationsEditor", () => {
     expect(organization.buildingIds).toEqual([]);
     expect(burg.downtime!.buildings).toEqual([]);
     expect(dialog().textContent).toContain("Output halved");
-    expect(dialog().querySelectorAll(`.boCard[data-org="${organization.id}"] tbody tr`)).toHaveLength(5);
+    expect(dialog().querySelectorAll(`.boCard[data-org="${organization.id}"] .boTeamTable tbody tr`)).toHaveLength(5);
     const summary = dialog().querySelector("#boSummary")!.textContent!;
-    expect(summary).toContain("1 orgs");
+    expect(summary).toContain("1 Orgs");
     expect(summary).not.toContain("gp/day");
     expect(onChange).toHaveBeenCalled();
   });
@@ -80,8 +80,9 @@ describe("BurgOrganizationsEditor", () => {
     const card = () => dialog().querySelector<HTMLElement>(`.boCard[data-org="${organization.id}"]`)!;
     expect(card().dataset.collapsed).toBe("false");
     expect(card().querySelector(".boOrgMeta .icon-user")).not.toBeNull();
-    expect(card().querySelector(".boOrgMeta")!.textContent).toContain("25");
-    expect(card().querySelector(".boOrgFacts")!.textContent).toContain("Create cost");
+    expect(card().querySelector(".boOrgMeta")!.textContent).toContain("25 people");
+    expect(card().querySelector(".boOrgFacts")!.textContent).toContain("Cost:");
+    expect(card().querySelector(".boOrgFacts")!.textContent).not.toContain("Take 10");
     expect(card().querySelector(".boOrgFacts")!.textContent).not.toContain("Headcount");
     expect(card().querySelector<HTMLElement>(".boOrgBody")!.getAttribute("style")).not.toContain("display: none");
 
@@ -92,6 +93,9 @@ describe("BurgOrganizationsEditor", () => {
     click(`button[data-action="toggle-org"][data-org="${organization.id}"]`);
     expect(card().dataset.collapsed).toBe("false");
     expect(card().querySelector<HTMLElement>(".boOrgBody")!.getAttribute("style")).not.toContain("display: none");
+
+    click(`button[data-action="toggle-org-private"][data-org="${organization.id}"]`);
+    expect(organization.private).toBe(true);
   });
 
   it("links an existing building and removes the halved-team penalty", () => {
@@ -214,19 +218,33 @@ describe("BurgOrganizationsEditor", () => {
     expect(building.broken).toBe(true);
   });
 
-  it("switches tabs, resolves Take 10 and banks the settlement capital", () => {
-    BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
+  it("has only the organizations and buildings tabs", () => {
+    open();
+    expect(dialog().querySelectorAll(".tabBtn")).toHaveLength(2);
+
+    click('.tabBtn[data-tab="buildings"]');
+    expect(dialog().querySelector<HTMLElement>('.tabPanel[data-panel="buildings"]')!.style.display).toBe("block");
+    expect(dialog().querySelector<HTMLElement>('.tabPanel[data-panel="organizations"]')!.style.display).toBe("none");
+  });
+
+  it("lists team and building income and room capacity", () => {
+    const building = BurgDowntime.addBuilding(1, { templateId: "barracks" });
+    const organization = BurgDowntime.addOrganization(1, {
+      templateId: "thieves_guild",
+      buildingIds: [building.id]
+    });
+    const bunks = building.rooms.find(room => room.roomId === "bunks")!;
     open();
 
-    click('.tabBtn[data-tab="income"]');
-    expect(dialog().querySelector<HTMLElement>('.tabPanel[data-panel="income"]')!.style.display).toBe("block");
-    expect(dialog().querySelector<HTMLElement>('.tabPanel[data-panel="organizations"]')!.style.display).toBe("none");
+    const income = dialog().querySelector(`.boCard[data-org="${organization.id}"] .boIncomeCard`)!;
+    expect(income.textContent).toContain("Teams");
+    expect(income.textContent).toContain(building.name);
+    expect(income.textContent).toContain("Take 10 (day)");
+    expect(income.textContent).toContain("Earnings");
 
-    click('[data-action="take10"]');
-    expect(dialog().querySelector("#boIncomeResults")!.textContent).toContain("Take 10 over 1 days");
-
-    click('[data-action="bank"]');
-    expect(burg.downtime?.capital?.gp).toBeGreaterThan(0);
+    click('.tabBtn[data-tab="buildings"]');
+    const roomRow = dialog().querySelector<HTMLElement>(`tr[data-room="${bunks.id}"]`)!;
+    expect(roomRow.children[1].textContent).toBe("10 people");
   });
 
   it("cleans up the dialog and calls the refresh callback on close", () => {
