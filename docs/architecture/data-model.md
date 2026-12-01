@@ -282,6 +282,7 @@ States (countries) data is stored as an array of objects with strict element ord
 - `lock`: `boolean` - `true` if state is locked (not affected by regeneration)
 - `removed`: `boolean` - `true` if state is removed
 - `note`: `string` - optional. The user's note (legend) about the state, as html. Removed with it
+- `kingdom`: `KingdomSheet` - optional Pathfinder 2e Kingmaker kingdom sheet (abilities, skills, leaders, RP, Ruin, Unrest, fame, commodities, territory). Absent until the user founds a kingdom for the state; Size is never stored, it is derived from `area`. See [kingdom-sheet.md](kingdom-sheet.md)
 
 ### Regiment
 

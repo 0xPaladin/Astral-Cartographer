@@ -1,0 +1,367 @@
+# Plan — Pathfinder 2e Kingmaker "Kingdom Sheet" on FMG States
+
+**Created:** 2026-12-01
+**Status:** Phases 1 & 3 implemented (catalogs, types, seeding, States-editor entry point, read-only Kingdom Sheet dialog); phases 4–7 pending
+**Branch:** `pathfinder`
+**Rules reference:** `docs/plans/kingmaker-kingdom-rules.md` (+ `kingmaker-kingdom-activities.md`, `kingmaker-settlements-structures.md`, `kingmaker-kingdom-events.md`)
+**Pattern to mirror:** `docs/plans/pathfinder-burg-organizations.md` (PF1e burg downtime → `burg.downtime`)
+
+---
+
+## 1. Executive Summary & Locked-In Decisions
+
+FMG models sovereign polities (`pack.states`), provinces (`pack.provinces`), settlements (`pack.burgs`), cells (`pack.cells`), resource deposits (`pack.cells.good` → `Good`), map markers, diplomacy, economy and stability. The Kingmaker kingdom rules model a **nation as a character** (four ability scores, 16 skills, 8 leadership roles, XP/levels, Ruin, Unrest, RP, hexes, settlements with structures, monthly turns). This plan adds an **opt-in per-state "Kingdom Sheet"** (`state.kingdom`) that runs those rules *on top of* FMG's existing data, opened from the **States editor** via a **pencil icon immediately left of the notes icon**.
+
+### Locked-In Design Decisions
+
+1. **Opt-in per state, stored on the state.** `State.kingdom?: KingdomSheet` (record 14, auto-serialized). Settlement-level data (Urban Grid, structures) lives on the burg as `Burg.kingdom?: KingdomSettlement` (record 15), mirroring `burg.downtime`, so it survives state merge/annex and can later be edited from the Burg editor. `delete state.kingdom` when the sheet is removed keeps `.map` files clean.
+2. **Size is derived from the state's area — no stored hex mode.** *(Decided 2026-12-01.)* One 12-mile hex (across flats) is **124.71 mi²**; `Size = max(1, floor(getArea(state.area) / hexArea))` with the hex area expressed in the map's distance unit (`hexArea` in `kingdom-seed.ts`). The sheet stores no Size; `Kingdom.size()` derives it live. Territory is still displayed per **province** (the natural FMG unit for features and future claim/clear actions), but province count does not drive Size.
+3. **Derive, don't duplicate.** FMG data is read once to **seed** the sheet (ability scores, terrain features, commodities, settlements, relations) and can be re-read via an explicit **"Sync from map"** action. Ongoing kingdom state (RP, Ruin, Unrest, XP, claimed hexes, structures) is owned by the sheet.
+4. **Non-destructive by default.** Creating or advancing a sheet never mutates FMG data except through explicit actions: *Claim Hex* / *Abandon Hex* may reassign a province's cells via `States.setCells` when `reflectClaims: true`; structures never change burg population.
+5. **Rules as data.** Every table (Size tiers, Control DC, charters/governments/heartlands, skills, roles, feats, activities, 42 outcomes, 45 events, 76 structures) is encoded in `src/data/kingmaker.ts` so the turn engine is a generic interpreter and tests can assert against the reference docs.
+6. **UI entry point is fixed:** a `kingdom` column in the States editor table placed **immediately before** the existing `note` column, rendered as `<span class="icon-pencil">` (the glyph already has `cursor: pointer` in `div.states`), `inactive` when the state has no sheet. Clicking opens `Controllers.KingdomSheet.open(stateId)`.
+7. **No warfare.** *(Decided 2026-12-01.)* Appendix 3 (armies, Kingdom army activities, army Consumption) is out of scope: no army Consumption in the Upkeep phase, no Recruit Army activity, no regiment integration.
+
+```mermaid
+flowchart LR
+    SE["States editor row<br/>pencil (left of notes)"] -->|"open(stateId)"| KS["KingdomSheet controller<br/>(tabs: Overview · Status · Territory · Settlements · Turn · Events)"]
+    KS -->|"mutates"| KM["Kingdom model<br/>(seed · derived · check · turn · activity · event)"]
+    KM -->|"reads once / Sync"| FMG["pack.states · provinces · burgs<br/>cells (biome,h,r,f,good,pop,province) · markers · deals"]
+    KM -->|"persists on"| ST["state.kingdom"] & BU["burg.kingdom"]
+    KM -->|"optional reflectClaims"| SC["States.setCells"]
+    KM --- CAT["src/data/kingmaker.ts catalogs"]
+```
+
+---
+
+## 2. FMG Data vs. Kingmaker Rules
+
+### 2.1 The shape mismatch: hexes vs. cells — RESOLVED
+
+**Decision (2026-12-01): Size = computed state area ÷ 124.71 mi².** One 12-mile hex across flats is `(√3/2)·12² ≈ 124.71 mi²`; the hex area is converted into the map's real-world area unit via `getKmInDistanceUnit()` (12 mi = 19.31 km), so km/league maps get the correct Size too. Raw cell counts are never used. The table below records the alternatives considered; provinces remain the *display* unit for territory (features, clearing, future claims) but do not drive Size.
+
+| Mode | Unit | Pros | Cons | When |
+| --- | --- | --- | --- | --- |
+| **`province`** (default) | `pack.provinces[i]` (`state.provinces`) | Already persisted, named, colored, editable in the Provinces editor; right granularity (FMG states have ~3–25 provinces ≈ Territory→State tiers); each has a capital burg; `cells.province` gives instant cell aggregation | Not literally hex-shaped; count driven by FMG's growth model, not terrain | Any map |
+| `cell` | each `pack.cells.i` | True hexagons when `options.map.graph.sampling` is `hexPointy`/`hexFlat` with `jitter 0`; exact 1-hex-per-claim feel | Only for hex-lattice maps; otherwise thousands of "hexes" | `organicHexes`, `pointyHexBoard`, `flatHexBoard` presets |
+| `area` | virtual hex overlay of width `hexWidth` (default 12 map-miles) | Consistent Size across maps; hexes computed from `grid.spacing` and `options.map.units.distance.scale` | Needs overlay geometry (axial coords from cell centroids) and a legend toggle; not persisted by FMG | Scale-accurate campaigns |
+
+**Size tier calibration** (Kingmaker 1–9 / 10–24 / 25–49 / 50–99 / 100+) maps as: province mode → raw province count; cell mode → `floor(cells / cellsPerHex)` is 1 (each cell is a hex) so use `state.cells` directly *only* on hex boards; area mode → `floor(area / hexArea)`. A `sizeScale` multiplier (default 1) lets GMs compress large maps.
+
+### 2.2 Mapping table
+
+| Kingmaker concept | FMG source | Derivation (seed) |
+| --- | --- | --- |
+| **Hex terrain** (Rough Terrain RP: Mtn 12 · Swamp 8 · Forest 4 · Hills 2 · Plains 1) | `cells.biome`, `cells.h` within the unit | Dominant land biome/height: Glacier/Taiga-high → Mountains (or `h ≥ mountains`); Wetland → Swamp; forests (biomes 5–9) → Forest; `h ≥ hills` → Hills; else Plains |
+| **River / lake hex** (Fishing, Irrigation, Bridge, Water Borders) | `cells.r[i] > 0`, `cells.f[i]` → `Feature.type === "lake"` | Unit has a river/lake if any cell does |
+| **Landmark** | `pack.markers` types `statues`, `sacred-mountains`, `sacred-forests`, `sacred-pineries`, `sacred-palm-groves`, `volcanoes`, `waterfalls`, `hot-springs`, `mirage` | Marker's `cell` → unit; one feature per hex (first wins) |
+| **Refuge** | markers `caves` | as above |
+| **Ruins** | markers `ruins`, `dungeons`, `necropolises`, `disturbed-burials`; FMG ruin generation | as above |
+| **Structure** | markers `lighthouses`, `guild-halls`, `libraries`, `merchant-houses`, `temples`; `burg.citadel` for the capital hex | as above |
+| **Bridge** | markers `bridges`; burgs on river cells (`cells.r[burg.cell] > 0`) | as above |
+| **Resource** (Lumber/Ore/Stone) | `pack.cells.good` ∈ raw goods with tags `construction`/`ore`/`metal`/`mineral` (Wood, Stone, Marble, Iron, Copper, Tin, Saltpeter, Coal…) | Unit has ≥N deposit cells of one good |
+| **Farmland** | goods `Grain`, `Cattle`, `Dates`, `Olives`, `Wine`, `Honey` deposits; biome Grassland/Savanna | Suggested Farmland hexes (consumption −1 each within settlement influence) |
+| **Hazard/encounter to Clear** | markers `brigands`, `pirates`, `hill-monsters`, `lake-monsters`, `sea-monsters`, `rifts`, `dungeons`, `encounters` | Hex is *uncleared* until those markers are removed/locked-resolved |
+| **Commodities** (Food · Lumber · Luxuries · Ore · Stone) | `Good.tags` per `options.map.goods` | `food` → Food; `Wood` → Lumber; `ore`/`metal` raw → Ore; `construction` raw (Stone, Marble, Clay, White sand) → Stone; `luxury` → Luxuries. Deposits per unit from `cells.good` |
+| **Work Site** (lumber camp / mine / quarry) | same deposits | Suggested when a unit has Wood / metal-ore / stone deposits respectively; `Establish Work Site` creates it |
+| **Settlements** | `pack.burgs.filter(b => b.state === state.i && !b.removed)` | One settlement per burg; `burg.kingdom` holds the grid |
+| **Settlement type** (Village ≤400 · Town ≤2k · City ≤25k · Metropolis) | `burg.population × options.map.units.population.scale` | Thresholds on real population |
+| **Consumption** | derived | Village 1 · Town 2 · City 4 · Metropolis 6, modified by structures |
+| **Blocks filled / lots** | derived from type | Village 1 block; Town 2–4 (by population); City 9; Metropolis 10+ |
+| **Capital** | `state.capital` | Palace/Castle/Town Hall rule; influence kingdom-wide |
+| **Freehold** | neutral burgs (`burg.state === 0`) in/near adjacent units | `Pledge of Fealty` targets |
+| **Charter** (suggestion) | `state.diplomacy` toward neighbors | `Vassal` → Grant; `Suzerain`/strong ally → Expansion; else Open; player picks |
+| **Government** (suggestion) | `state.form` | Monarchy → Feudalism · Republic → Republic · Theocracy → Thaumocracy · Union → Oligarchy · Anarchy → Despotism |
+| **Heartland** | capital unit's terrain | Forest/Swamp → Culture · Hill/Plain → Loyalty · Lake/River → Economy · Mountain/Ruins → Stability |
+| **Ability scores** (start 10) | `Accounts.ofState(id)` (`wealth`, `prosperity`), `Stability.get(id)`, `Development.getAverages(cells.state)`, urban/rural split, `States.getDiversity` | Culture ← urban share + development; Economy ← wealth/prosperity; Loyalty ← stability; Stability ← development/prosperity. Each mapped to 8–18 (`10 + round((m − 0.5) · 16)`), then charter/government/heartland boosts |
+| **Ruin (initial points, 0–9)** | `Corruption.ofState(s, collected)`, shanty share (`Σ burg.shanty / Σ population`), `1 − prosperity`, `1 − stability` | Corruption · Crime · Decay · Strife respectively (scaled ×9) |
+| **Unrest (initial)** | `state.alert`, markers with negative `stability` impact inside the state | `clamp(15 − alert·k + Σ|neg impacts|, 0, 15)` |
+| **Level / XP** | none | Manual; suggested from the largest settlement type (Village 1–2, Town 3–8, City 9–14, Metropolis 15+) |
+| **Leaders** | `state.military` names, `pack.characters`-adjacent data if present, burg names; otherwise free text | Role assignment UI; PCs flagged `isPc` |
+| **Diplomatic relations** | `state.neighbors` + `state.diplomacy[i]` ∈ {Ally, Friendly, Neutral} | Seeded as related groups; Negotiation DC by neighbor size class (`States.getSize`): tiny 12 · small 18 · average 24 · large 28 · huge 32 |
+| **Trade agreements** | `pack.deals` between burgs of this state and another state's burgs | One agreement per partner state with ≥1 deal |
+| **Commodity storage** | Size tier + structures (Granary/Lumberyard/Secure Warehouse/Foundry/Stonemason) | Derived |
+| **Armies / Consumption** | `state.military: Regiment[]` | Appendix 3 (out of scope); each regiment counts 1 Consumption placeholder |
+
+### 2.3 What FMG does not provide (the sheet must own it)
+
+XP/level, Resource Dice & RP, Unrest, Ruin points/thresholds/penalties, Fame/Infamy, skill proficiencies and feats, leadership roles & invested roles & vacancy tracking, claimed/cleared status per hex, terrain improvements (Farmland, Work Site, Fortify, Roads, Bridge), turn counter/phase and per-turn modifiers (bonus/penalty dice, circumstance bonuses with expiry), active Continuous events, settlement Urban Grid + structures + Rubble + Overcrowded, history log.
+
+### 2.4 What FMG has that Kingmaker ignores (keep as flavor or optional hooks)
+
+`state.economy` (taxes, budget, treasury) — replaced by RP; `burg.production` — may *suggest* Commodities; `cells.prosperity/development` — seeding only; `state.expansionism`, `state.type` — flavor; `pack.markers[].economy/stability` impacts — may feed event modifiers later.
+
+---
+
+## 3. Data Model (`src/types/kingdom.ts`)
+
+```ts
+export type KingdomAbility = "culture" | "economy" | "loyalty" | "stability";
+export type KingdomSkill = "agriculture" | "arts" | "boating" | "defense" | "engineering" | "exploration" | "folklore"
+  | "industry" | "intrigue" | "magic" | "politics" | "scholarship" | "statecraft" | "trade" | "warfare" | "wilderness";
+export type ProficiencyRank = "trained" | "expert" | "master" | "legendary";
+export type RuinKind = "corruption" | "crime" | "decay" | "strife";
+export type Commodity = "food" | "lumber" | "luxuries" | "ore" | "stone";
+export type LeadershipRole = "ruler" | "counselor" | "general" | "emissary" | "magister" | "treasurer" | "viceroy" | "warden";
+export type HexTerrain = "mountains" | "swamps" | "forests" | "hills" | "plains";
+export type TerrainFeature = "bridge" | "farmland" | "freehold" | "landmark" | "refuge" | "resource" | "ruins" | "settlement" | "structure" | "workSite";
+export interface KingdomRuin { points: number; threshold: number; penalty: number }
+
+export interface KingdomHex {
+  id: string;              // "province:<id>"
+  name?: string;           // province name
+  claimed: boolean;        // in the kingdom
+  cleared: boolean;        // hazards/encounters removed
+  terrain: HexTerrain;
+  hasRiver: boolean; hasLake: boolean;
+  feature?: TerrainFeature;
+  featureLabel?: string;   // display label from the source marker/deposit
+  resourceCommodity?: "lumber" | "ore" | "stone";
+  improvements: string[];  // "farmlandCandidate" seeds; real improvements arrive in phase 4+
+  note?: string;
+}
+
+export interface KingdomLeader { name: string; isPc: boolean; invested: boolean; missedDowntime?: boolean }
+
+export interface TurnModifier {                 // expires at the stated time
+  source: string; type: "circumstance" | "status" | "item"; value: number;
+  scope: string;                                // ability, skill, activity or "all"
+  until: "endOfTurn" | "endOfNextTurn" | "nextTurnStart";
+}
+
+export interface ActiveEvent { id: string; sinceTurn: number; data?: Record<string, number | boolean | string> }
+
+export interface KingdomSheet {
+  version: 1;
+  name: string;
+  // Size is never stored: Kingdom.size() derives it from the state's area (one 12-mile hex ≈ 124.71 mi²)
+  reflectClaims?: boolean;                  // phase 7: Claim/Abandon mutate cells.state via States.setCells
+  level: number; xp: number;
+  charter?: CharterId; government?: GovernmentId; heartland?: HeartlandId;
+  abilities: Record<KingdomAbility, number>;
+  proficiencies: Partial<Record<KingdomSkill, ProficiencyRank>>;
+  feats: string[];
+  leaders: Partial<Record<LeadershipRole, KingdomLeader>>;
+  fameInfamy: "fame" | "infamy"; famePoints: number;
+  rp: number; bonusDice: number; penaltyDice: number;
+  commodities: Record<Commodity, number>;
+  unrest: number;
+  ruins: Record<RuinKind, KingdomRuin>;
+  hexes: Record<string, KingdomHex>;        // keyed by hex id
+  relations: { name: string; dc: number }[];
+  tradeAgreements: string[];
+  turn: number; phase: "upkeep" | "commerce" | "activity" | "event";
+  turnFlags: Record<string, number | boolean>;  // activity counts used, "claimedThisTurn", DC adjustments (Clandestine DC, Quell skill used…)
+  modifiers: TurnModifier[];
+  activeEvents: ActiveEvent[];
+  milestones: string[];                     // claimed milestone ids
+  log: { turn: number; text: string }[];
+}
+
+// On Burg
+export interface KingdomSettlement {
+  type: "village" | "town" | "city" | "metropolis";
+  grids: SettlementGrid[];                  // metropolis may have several
+  overcrowded: boolean;
+  damagedStructures?: string[];             // repairable at half cost before rubble
+}
+
+export interface SettlementGrid {
+  borders: { n: "land" | "water"; e: "land" | "water"; s: "land" | "water"; w: "land" | "water" };
+  walls: { n?: boolean; e?: boolean; s?: boolean; w?: boolean };
+  bridges: { n?: boolean; e?: boolean; s?: boolean; w?: boolean };
+  infrastructure: { pavedStreets?: boolean; sewerSystem?: boolean; magicalStreetlamps?: boolean };
+  lots: (string | null)[];                  // 36 slots; structure instance id or null (empty) — rubble is a structure with id "rubble"
+}
+
+export interface KingdomStructureInstance {
+  id: string; structureId: string;          // catalog key
+  grid: number; lots: number[];             // occupied lot indexes
+  damaged?: boolean; rubble?: boolean;
+  upgradeFrom?: string;
+  builtTurn: number;
+  focus?: string;                            // guildhall/trade shop trade
+}
+```
+
+Additions to entity interfaces:
+
+```ts
+// src/model/political/states-generator.ts (State)
+/** Pathfinder 2e Kingmaker kingdom sheet; see docs/plans/kingdom-sheet.md */
+kingdom?: KingdomSheet;
+// src/model/political/burgs-generator.ts (Burg)
+/** Pathfinder 2e Kingmaker settlement (Urban Grid + structures) */
+kingdom?: KingdomSettlement;
+```
+
+---
+
+## 4. Catalogs (`src/data/kingmaker.ts`)
+
+Pure data, no logic. Every entry carries its AoN/page reference for traceability.
+
+| Export | Content |
+| --- | --- |
+| `KINGDOM_ABILITIES`, `KINGDOM_SKILLS` | key ability per skill; trained-only activity list |
+| `CHARTERS`, `GOVERNMENTS`, `HEARTLANDS` | boosts/flaws, trained skills, bonus feat (rules §2) |
+| `SIZE_TIERS` | Size range → nation type, die, DC mod, storage |
+| `BASE_CONTROL_DC` | levels 1–20 |
+| `ADVANCEMENT` | per-level features (for UI hints and auto-grant prompts) |
+| `LEADERSHIP_ROLES` | key ability, vacancy penalty, New Leadership affinity |
+| `KINGDOM_FEATS` | 17 feats with prerequisites (machine-readable) |
+| `ACTIVITIES` | 41 activities (army activities are Appendix 3, out of scope): id, name, step, traits, skills (with alternatives and conditions), cost expression (`{ rp?: number \| "terrain" \| "rd"; commodity?: ... }`), DC rule (`"control"` \| number \| `"negotiation"` \| `"control+2"`…), requirements text, outcomes (CS/S/F/CF) as **effect objects** (see §5.3), special notes |
+| `STRUCTURES` | 76 structures: level, traits, lots, cost, construction (skill, rank, DC), upgrades, item bonus targets, ruin, effects (flags for automation: `reducesUnrestOnBuild`, `capacity: { commodity, +1 }`, `consumption: -1`, `requiresWaterBorder`, `blockRequires: ["mansion","nobleVilla"]`, `cannotShareBlockWith: "residential"`, `settlementLevel: +1 (max 3)`) |
+| `EVENTS` | 45 events: modifier, traits, location rule, skill, leader, outcomes, resolution, special flags; `RANDOM_EVENT_TABLE` (d% ranges) |
+| `MILESTONES` | id, XP, condition key |
+| `TERRAIN_RP_COST`, `NEGOTIATION_DCS` | sidebars |
+| `FMG_TERRAIN_FROM_BIOME` | biome/height → Kingmaker terrain |
+
+---
+
+## 5. Model (`src/model/political/kingdom.ts`)
+
+`export const Kingdom = new KingdomModule()` — pure, no DOM. Globals read: `pack`, `options`.
+
+### 5.1 Lifecycle & seeding
+- `create(stateId, init?: Partial<KingdomSheet>) → KingdomSheet`: builds the sheet from `suggest(stateId)` then applies overrides; sets `state.kingdom`.
+- `suggest(stateId) → Partial<KingdomSheet>`: implements §2.2 (abilities, ruins, unrest, hexes, settlements, relations, trade agreements, charter/government/heartland hints, level hint). Pure over `pack`.
+- `sync(stateId)`: re-reads FMG data for the parts marked derivable (features from markers/deposits, settlements list, relations) without touching RP/Ruin/XP.
+- `remove(stateId)`: deletes `state.kingdom` and orphan `burg.kingdom` references; `Pack.markChanged()`.
+
+### 5.2 Derived values (memoized per state, invalidated on mutation)
+`sizeTier(stateId)`, `controlDc(stateId)`, `resourceDice(stateId)` (count + die), `storage(stateId)` (base + structures), `consumption(stateId)` (settlements + armies − farmland + event modifiers), `abilityMod`, `proficiencyBonus(skill)`, `skillModifier(skill)` (ability + proficiency + status from invested roles − ruin − unrest − vacancy), `unrestPenalty`, `anarchyDc`, `settlementInfluence(burgId)`, `isOvercrowded(burgId)`, `maxItemBonus(burgId)`, `itemBonusFor(activity, hexId?)` (influence rules; capital kingdom-wide; stacking of identical structures up to cap; highest-only across overlapping settlements).
+
+### 5.3 Check resolution & effects
+- `roll(sides)` via the app's seeded RNG (`rand` from `src/utils/probability-utils.ts`); `flatCheck(dc)`; `skillCheck(stateId, skill, dc, { bonus, item }) → { roll, total, degree, csFame }` with nat 20/1 degree shifts; auto-grants Fame on CS; consumes a pending *Creative/Supernatural Solution* if the sheet holds one.
+- `spendRp(stateId, amount)`: enforces the debt rule (drain to 0 + Ruin +1 of choice).
+- `applyEffects(stateId, effects: KingdomEffect[])`: a small interpreter for `{ rp?, rpDice?, commodity?, unrest?, ruin?, ruinPenalty?, fame?, rd?: {bonus,penalty}, consumption?, consumptionTurns?, structureRubble?, freeStructure?, claimHex?, featureDestroyed?, followUpEvent?, modifier?, milestone?, xp? }` — this is what activity/event outcomes compile to.
+
+### 5.4 Turn engine (`advanceTurn(stateId)`)
+Implements §16 of the rules doc as four resumable phases stored in `sheet.phase`: Upkeep (roles → unrest adjustments incl. ≥10/≥20 consequences → roll RP & gather Work Site commodities with storage cap → pay Consumption with Food / 5 RP per point / +1d4 Unrest) → Commerce (Collect Taxes or flat Unrest −1; expenses; trade; agreements) → Activity (enforce per-step counts: Leadership 3/2 per PC leader, Region 3 (+expansion/favored), Civic 1/settlement (+civic planning)) → Event (DC 16 flat with −5/reset bookkeeping; resolve; apply XP incl. 30/event, milestones, RP→XP capped 120; level up). Each step appends to `sheet.log`.
+
+### 5.5 Activities, events, settlements
+- `attemptActivity(stateId, activityId, { leader?, skill?, target?, pay? }) → ActivityResult`: validates step/traits/counts/requirements, spends cost, rolls, applies outcome effects, records per-turn flags (e.g., Quell Unrest skill used, Clandestine DC drift, Claim count).
+- `rollEvent(stateId)`, `resolveEvent(stateId, eventId, skill, { item })`, continuous-event bookkeeping (resolution conditions, follow-ups, per-turn ticks).
+- Settlement ops (operate on `burg.kingdom`): `setSettlementType`, `foundSettlement(burgId)` (Establish Settlement), `buildStructure(burgId, structureId, lots)`, `repairStructure`, `demolishLot`, `placeRubble`, `upgradeStructure`, `setBorder`, `toggleInfrastructure`; enforce traits (Edifice once, Residential vs blocks, Water-border adjacency, block co-location rules) and apply on-build effects (Unrest/Ruin/Fame, capacity). Growth transitions (village→town→…) are validated against kingdom level and Overcrowding.
+
+---
+
+## 6. UI & User Experience
+
+### 6.1 States editor entry — pencil icon left of the notes icon
+
+File: `src/controllers/political/states-editor.ts`. Three insertion points plus one handler branch (all verified against the current file):
+
+**(a) Column definition** — insert before `{ key: "note", width: "1.1em" }` (currently L278):
+```ts
+  { key: "kingdom", width: "1.1em", tip: t("Kingdom sheet (Pathfinder 2e Kingmaker)") },
+  { key: "note", width: "1.1em" },
+```
+Label-less columns render an empty header cell (`renderEditorHeader` in `src/ui/dialog/table.ts`), so the header stays aligned. Saved dialog layouts key columns by name; a new key falls back to defaults, so existing user layouts are unaffected.
+
+**(b) State row** — insert before `${noteIcon(t("Edit free text notes (legend)"))}` (currently L726):
+```ts
+      <span data-col="kingdom" data-tip="${s.kingdom ? t("Edit kingdom sheet: {{name}}", { name: s.kingdom.name }) : t("Create kingdom sheet (Pathfinder 2e Kingmaker)")}" class="icon-pencil pointer${s.kingdom ? "" : " inactive"}"></span>
+      ${noteIcon(t("Edit free text notes (legend)"))}
+```
+`div.states .icon-pencil` already has `cursor: pointer` (`src/index.css:1542`); the `inactive` class reuses the row's existing dimming (as the focus pin does) to show "no sheet yet".
+
+**(c) Neutrals row** — insert before `<div data-col="note"></div>` (currently L639):
+```ts
+        <div data-col="kingdom"></div>
+        <div data-col="note"></div>
+```
+
+**(d) Click handler** — in the `statesBodySection` click listener (currently L436–458), before the `icon-book` branch:
+```ts
+    else if (classList.contains("icon-pencil")) void Controllers.KingdomSheet.open(stateId);
+```
+Register lazily in `src/controllers/index.ts` next to `StatesEditor`:
+```ts
+  KingdomSheet: () => import("./political/kingdom-sheet").then(m => m.KingdomSheet),
+```
+Mobile: add `mobileHidden: true` to the column if the row gets too wide on phones (column is reachable through the column menu).
+
+### 6.2 Kingdom Sheet dialog (`src/controllers/political/kingdom-sheet.ts`)
+
+`DIALOG_ID = "kingdomSheetDialog"`; built on open, destroyed on close (dialog memory rule). Header: state color swatch, name, form, **Size tier badge**, level/XP bar, Control DC. Tabs:
+
+| Tab | Content |
+| --- | --- |
+| **Overview** | Identity (name, charter/government/heartland pickers with the boost/flaw preview), ability scores with boosts remaining, skills grid (rank picker honoring caps: ≤6 trained at lvl 1, expert ≥3, master ≥7, legendary ≥15), feats list (add when eligible), leaders table (8 roles; PC/NPC; invested ×4; missed-downtime toggle), **"Sync from map"** and **"Reset from suggestions"** |
+| **Status** | Resource Dice (count, die, bonus/penalty), RP (with spend/refund controls), Unrest (penalty tier + anarchy warning), Ruin ×4 (points/threshold/penalty + overflow indicator; Ruin Resistance picker when available), Fame/Infamy points, Commodities (5 bars vs storage), Consumption breakdown, active modifiers with expiry |
+| **Territory** | Hex table (mode-aware): claimed/cleared, terrain & RP cost, river/lake, feature + source marker/deposit, improvements, secondary flag; actions per hex: Claim, Clear, Establish Farmland/Work Site, Fortify, Build Roads, Abandon (each opens the activity roller); map highlight on hover via the province layer |
+| **Settlements** | One card per burg: type, population, Consumption, influence, Overcrowding flag, blocks/lots; **Urban Grid** (3×3 blocks × 2×2 lots; borders N/E/S/W with water/wall/bridge toggles; infrastructure checkboxes); click an empty lot → **structure picker** filtered by level, rank, cost, adjacency/co-location rules, with cost & DC preview; click a built structure → repair / demolish / upgrade |
+| **Turn** | Phase stepper (Upkeep → Commerce → Activity → Event) with the step checklist; each step's allowed activities as buttons with skill/DC/cost shown; activity log for the turn; **"End phase"** validates counts and applies consequences (Consumption payment choice, event check, XP/level-up) |
+| **Events** | Active continuous events with resolution hints; "Roll random event" (d% table) or pick; resolution roller with Leader PC bonus; follow-up queue |
+
+Design tokens follow existing editors (`.dialog`, `.editorToolbar`, `data-tip` tooltips). All actions go through `Controllers.KingdomSheet` → `Kingdom` model; the controller never mutates `pack` directly.
+
+### 6.3 Burg editor hook (Phase 5, optional)
+In `burg-editor.ts` add a `Kingdom settlement:` summary line with **Manage** (same pattern as the Organizations line at L290–294) that opens `KingdomSheet.open(stateId, { tab: "settlements", burgId })`.
+
+---
+
+## 7. Persistence, Options, Console
+
+- **`.map`**: `state.kingdom` and `burg.kingdom` round-trip automatically (records 14/15, whole-object `JSON.stringify`). No new records. Bump `sheet.version` if the shape changes; add an `isOlderThan` block in `auto-update.ts` only if a format change is needed.
+- **Regeneration**: locked states already preserve their objects; unlocked states regenerated by `States.regenerate()` lose the sheet unless `state.lock` — document this in the UI (lock icon next to pencil is already in the row).
+- **Options** (`options.map.kingdom`? not required): defaults live on the sheet (`hexMode`, `sizeScale`, `reflectClaims`). A global default for `hexMode` can read `options.map.graph.sampling` to pre-select `"cell"` for hex boards.
+- **Console**: expose `Kingdom` on the `FMG` object (`src/app/fmg.ts`) as `BurgDowntime` is.
+- **i18n**: all strings through `t()`; new keys added to locale files per project convention.
+
+---
+
+## 8. Architecture & File Layout
+
+| Layer | File | Notes |
+| --- | --- | --- |
+| Types | `src/types/kingdom.ts` | §3 |
+| Catalogs | `src/data/kingmaker.ts` (+ `kingmaker-activities.ts`, `kingmaker-events.ts`, `kingmaker-structures.ts` if size warrants) | §4; reference-verified tables |
+| Model | `src/model/political/kingdom.ts` (+ `kingdom-turn.ts`, `kingdom-settlements.ts` for size) | §5; pure, testable |
+| FMG adapter | `src/model/political/kingdom-seed.ts` | §2.2 derivations (biome/height, goods, markers, economy/stability reads) |
+| Controller | `src/controllers/political/kingdom-sheet.ts` | §6.2 |
+| Editor hook | `src/controllers/political/states-editor.ts` | §6.1 (4 small edits) |
+| Registry | `src/controllers/index.ts`, `src/app/fmg.ts` | lazy import + console exposure |
+| Docs | `docs/architecture/kingdom-sheet.md`, `docs/architecture/data-model.md` (States/Burg sections) | |
+| Tests | co-located `*.test.ts` per file | §9 |
+
+---
+
+## 9. Testing
+
+- **Catalogs**: every activity/event/structure count matches the reference docs (42 / 45 / 76); every outcome string compiles to ≥1 effect; upgrade graphs are acyclic; costs parse.
+- **Seeding**: snapshot-based tests with a fixture map: biome→terrain, deposits→Resource/Farmland, markers→features, population→settlement type, diplomacy→relations, `state.form`→government hint.
+- **Derived math**: Control DC across tiers (e.g., level 4 + Size 30 ⇒ 18 + 2 = 20); skill modifier stacking (same type = highest/worst only; structure item bonuses stack to cap; capital = kingdom-wide); Ruin overflow; Unrest tiers; consumption.
+- **Turn engine**: a scripted 3-turn run asserting RP roll bounds, Consumption payment alternatives, event DC bookkeeping (16 → 11 → …), XP cap 120, level-up gating.
+- **Activities/events**: representative outcomes (Claim Hex CS grants extra Region activity; Quell Unrest skill rotation; Repair Reputation DC +2; Plague modifiers with/without Dump/Sewer; continuous resolution).
+- **Settlements**: Overcrowding rule (Residential ≥ blocks), Water-border-only structures, Edifice uniqueness, rubble placement/demolition, village→town transition gating.
+- **Persistence**: `state.kingdom`/`burg.kingdom` survive `JSON` round-trip and `States.regenerate()` for locked states (pattern: `burg-downtime-persistence.test.ts`).
+- **Controller (jsdom)**: pencil column renders for states and placeholder for neutrals; click opens `KingdomSheet.open(id)`; tab switching; structure picker filtering.
+- **E2E (manual, not auto-run)**: open States editor → pencil → create sheet → run one turn → reload → sheet intact.
+
+---
+
+## 10. Phased Implementation Roadmap
+
+| Phase | Scope | Exit criteria |
+| --- | --- | --- |
+| **1. Catalogs & types** ✅ | `src/types/kingdom.ts`, `src/data/kingmaker*.ts` with all tables; catalog tests (`src/data/kingmaker.test.ts`: counts 41/45/76/17/16/8, upgrade-graph acyclicity, stat bounds) | tests green |
+| **2. Seed & derived** ✅ *(pulled forward into phase 3)* | `kingdom-seed.ts`, `Kingdom.suggest/create/sync/remove`, derived values (`src/model/political/kingdom.test.ts`) | fixture-map seeding; math tests |
+| **3. Entry point & read-only sheet** ✅ | States editor pencil (§6.1), dialog with Overview/Status/Territory/Settlements **views**, creation flow, sync/remove (`src/controllers/political/kingdom-sheet(.test).ts`) | jsdom tests; suite green |
+| **4. Checks, activities & turn engine** | `skillCheck`, effect interpreter, `attemptActivity`, `advanceTurn`, Turn tab | scripted-turn tests |
+| **5. Settlement building** | Urban Grid editing, structure picker, build/repair/demolish/upgrade, growth transitions (`burg.kingdom`) | settlement tests |
+| **6. Events** | random table, resolution, continuous bookkeeping, Events tab | event tests |
+| **7. Map integration & polish** | `reflectClaims` via `States.setCells`, province highlight, Burg editor hook, i18n keys | persistence tests |
+
+---
+
+## 11. Open Questions
+
+1. ~~Default `hexMode`~~ — **resolved**: Size derives from area (§2.1); provinces are the display unit only.
+2. ~~Size on large maps~~ — **resolved**: area-based Size handles large maps naturally (a big state simply starts as Country/Dominion).
+3. **Reflecting claims on the map** (`reflectClaims`): still open — default off.
+4. ~~Warfare (Appendix 3)~~ — **resolved**: out of scope (decision 7).
+5. **Where structures live**: `burg.kingdom` (survives annexation, burg-editor editable) vs. inside `state.kingdom.settlements` (one object). Plan assumes the former; implemented in phase 5.
+6. **Party level for the kingdom's max level**: no party concept in FMG — expose as a sheet field ("Party level", default 20 = uncapped)?

@@ -1,0 +1,175 @@
+// Pathfinder 2e Kingmaker kingdom sheet; see docs/plans/kingdom-sheet.md and docs/architecture/kingdom-sheet.md
+// Rules reference: docs/plans/kingmaker-kingdom-rules.md (Kingmaker Adventure Path Appendix 2)
+
+export type KingdomAbility = "culture" | "economy" | "loyalty" | "stability";
+export type KingdomSkill =
+  | "agriculture"
+  | "arts"
+  | "boating"
+  | "defense"
+  | "engineering"
+  | "exploration"
+  | "folklore"
+  | "industry"
+  | "intrigue"
+  | "magic"
+  | "politics"
+  | "scholarship"
+  | "statecraft"
+  | "trade"
+  | "warfare"
+  | "wilderness";
+export type ProficiencyRank = "trained" | "expert" | "master" | "legendary";
+export type RuinKind = "corruption" | "crime" | "decay" | "strife";
+export type Commodity = "food" | "lumber" | "luxuries" | "ore" | "stone";
+export type LeadershipRole =
+  | "ruler"
+  | "counselor"
+  | "general"
+  | "emissary"
+  | "magister"
+  | "treasurer"
+  | "viceroy"
+  | "warden";
+export type HexTerrain = "mountains" | "swamps" | "forests" | "hills" | "plains";
+export type TerrainFeature =
+  | "bridge"
+  | "farmland"
+  | "freehold"
+  | "landmark"
+  | "refuge"
+  | "resource"
+  | "ruins"
+  | "settlement"
+  | "structure"
+  | "workSite";
+export type CharterId = "conquest" | "expansion" | "exploration" | "grant" | "open";
+export type GovernmentId = "despotism" | "feudalism" | "oligarchy" | "republic" | "thaumocracy" | "yeomanry";
+export type HeartlandId = "forest" | "swamp" | "hill" | "plain" | "lake" | "river" | "mountain" | "ruins";
+export type ActivityStep =
+  | "upkeep1"
+  | "commerce1"
+  | "commerce2"
+  | "commerce3"
+  | "commerce4"
+  | "activity1"
+  | "activity2"
+  | "activity3";
+export type ActivityTrait = "civic" | "commerce" | "leadership" | "region" | "upkeep" | "downtime" | "fortune";
+export type SettlementType = "village" | "town" | "city" | "metropolis";
+export type HexCommodity = "lumber" | "ore" | "stone";
+
+export interface KingdomRuin {
+  points: number; // Ruin points; overflow against the threshold raises the penalty
+  threshold: number; // starts 10; +2 per Ruin Resistance pick
+  penalty: number; // item penalty on the opposed ability's checks; min 0
+}
+
+export interface KingdomLeader {
+  name: string;
+  isPc: boolean;
+  invested: boolean;
+  missedDowntime?: boolean;
+}
+
+/** A bonus/penalty that expires at the given moment */
+export interface TurnModifier {
+  source: string;
+  type: "circumstance" | "status" | "item";
+  value: number;
+  /** ability id, skill id, activity id or "all" */
+  scope: string;
+  until: "endOfTurn" | "endOfNextTurn" | "nextTurnStart";
+}
+
+export interface ActiveEvent {
+  id: string;
+  sinceTurn: number;
+  data?: Record<string, number | boolean | string>;
+}
+
+/** A kingdom "hex": a province of the state, with its derived terrain and improvements */
+export interface KingdomHex {
+  /** `province:<id>` */
+  id: string;
+  name?: string;
+  claimed: boolean;
+  /** no hostile markers remain */
+  cleared: boolean;
+  terrain: HexTerrain;
+  hasRiver: boolean;
+  hasLake: boolean;
+  feature?: TerrainFeature;
+  featureLabel?: string;
+  resourceCommodity?: HexCommodity;
+  improvements: string[];
+  note?: string;
+}
+
+/** A kingdom's kingdom-level sheet, stored as `state.kingdom` */
+export interface KingdomSheet {
+  version: 1;
+  name: string;
+  /** Size is never stored: it is derived from the state's area (see Kingdom.size) */
+  level: number;
+  xp: number;
+  charter?: CharterId;
+  government?: GovernmentId;
+  heartland?: HeartlandId;
+  abilities: Record<KingdomAbility, number>;
+  proficiencies: Partial<Record<KingdomSkill, ProficiencyRank>>;
+  feats: string[];
+  leaders: Partial<Record<LeadershipRole, KingdomLeader>>;
+  fameInfamy: "fame" | "infamy";
+  famePoints: number;
+  rp: number;
+  bonusDice: number;
+  penaltyDice: number;
+  commodities: Record<Commodity, number>;
+  unrest: number;
+  ruins: Record<RuinKind, KingdomRuin>;
+  hexes: Record<string, KingdomHex>;
+  relations: { name: string; dc: number }[];
+  tradeAgreements: string[];
+  turn: number;
+  phase: "upkeep" | "commerce" | "activity" | "event";
+  turnFlags: Record<string, number | boolean>;
+  modifiers: TurnModifier[];
+  activeEvents: ActiveEvent[];
+  /** claimed milestone ids, see MILESTONES in src/data/kingmaker.ts */
+  milestones: string[];
+  log: { turn: number; text: string }[];
+}
+
+// --- Settlements (persisted on the burg as `burg.kingdom`; implemented in a later phase) ---
+
+export interface KingdomStructureInstance {
+  id: string;
+  /** key in STRUCTURES, src/data/kingmaker-structures.ts */
+  structureId: string;
+  grid: number;
+  /** occupied lot indexes, 0..35 */
+  lots: number[];
+  damaged?: boolean;
+  rubble?: boolean;
+  builtTurn: number;
+  /** guildhall / trade shop trade focus */
+  focus?: string;
+}
+
+export interface SettlementGrid {
+  borders: { n: "land" | "water"; e: "land" | "water"; s: "land" | "water"; w: "land" | "water" };
+  walls: { n?: boolean; e?: boolean; s?: boolean; w?: boolean };
+  bridges: { n?: boolean; e?: boolean; s?: boolean; w?: boolean };
+  infrastructure: { pavedStreets?: boolean; sewerSystem?: boolean; magicalStreetlamps?: boolean };
+  /** 36 slots; structure instance id, "rubble" or null */
+  lots: (string | null)[];
+}
+
+export interface KingdomSettlement {
+  type: SettlementType;
+  grids: SettlementGrid[];
+  overcrowded: boolean;
+  /** event-damaged structures, repairable at half cost before they turn to rubble */
+  damagedStructures?: string[];
+}

@@ -55,6 +55,7 @@ import { BurgDowntime } from "@/model/political/burg-downtime";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { Factions } from "@/model/political/factions-generator";
+import { Kingdom } from "@/model/political/kingdom";
 import { Military } from "@/model/political/military-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
@@ -172,6 +173,7 @@ const FMG = {
   Ice,
   IconSets,
   Icons,
+  Kingdom,
   Journeys,
   Labels,
   Lakes,

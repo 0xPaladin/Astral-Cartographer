@@ -1,0 +1,60 @@
+# Kingdom Sheet (Pathfinder 2e Kingmaker)
+
+An opt-in per-state "character sheet" that runs the Kingmaker kingdom rules on top of FMG's own data. Opened from the **States editor**: a pencil icon (`icon-pencil`) sits immediately to the left of the row's notes icon; states without a sheet show it dimmed (`inactive`).
+
+- Rules reference: [kingmaker-kingdom-rules.md](../plans/kingmaker-kingdom-rules.md) (+ activities, settlements/structures, events docs)
+- Design & roadmap: [kingdom-sheet.md](../plans/kingdom-sheet.md)
+- Warfare (Appendix 3) is intentionally out of scope.
+
+## Where things live
+
+| Layer | File |
+| --- | --- |
+| Types | `src/types/kingdom.ts` |
+| Rule tables | `src/data/kingmaker.ts` (core), `kingmaker-activities.ts` (41), `kingmaker-events.ts` (45 + d% table), `kingmaker-structures.ts` (76) |
+| FMG adapter | `src/model/political/kingdom-seed.ts` — derives suggestions from map data |
+| Model | `src/model/political/kingdom.ts` — `Kingdom` singleton: CRUD + derived values |
+| UI | `src/controllers/political/kingdom-sheet.ts` — `Controllers.KingdomSheet.open(stateId)` |
+| Entry point | `src/controllers/political/states-editor.ts` — the `kingdom` column (pencil) |
+| Console | `FMG.Kingdom` |
+
+## State
+
+`state.kingdom?: KingdomSheet` — created by the dialog ("Found kingdom"), removed with "Remove sheet". Round-trips through `.map` saves automatically (whole-object stringify of `pack.states`). Size is **never stored**: it is derived from the state's computed area.
+
+`burg.kingdom?: KingdomSettlement` (Urban Grid + structures) is typed but not yet written — settlement building is a later phase.
+
+## Size
+
+Kingdom Size = number of 12-mile hexes the state covers:
+
+```
+Size = max(1, floor(getArea(state.area) / hexArea))
+hexArea = (√3/2) × (12 mi in the map's distance unit)²   // ≈ 124.71 mi²
+```
+
+Size drives the tier (`SIZE_TIERS`): Resource Die type, Control DC modifier and Commodity storage. Control DC = `BASE_CONTROL_DC[level] + tier.dcMod`.
+
+## Seeding (FMG → kingdom)
+
+`Kingdom.suggest(stateId)` reads the map once and proposes a full sheet (see [kingdom-sheet.md §2.2](../plans/kingdom-sheet.md)):
+
+- **Territory**: the state's provinces are the kingdom "hexes"; per province the dominant biome/height yields terrain (Rough Terrain RP cost), rivers/lakes, and marker types yield features (bridges → Bridge, ruins/dungeons → Ruins, caves → Refuge, statues/sacred-* → Landmark, civil markers → Structure, raw-good deposits → Resource; danger markers keep a hex uncleared).
+- **Settlements**: burgs of the state, typed by population (`population × scale × urbanization` vs the Village/Town/City/Metropolis thresholds), each with Consumption.
+- **Abilities**: start at 10; the charter, government and heartland selections apply their boosts/flaw (`Kingdom.create` recomputes them when overridden). FMG prosperity/stability/development are shown as *hints* for the free boosts.
+- **Ruins/Unrest**: corruption%, shanty share, prosperity and stability seed the four Ruins (points below the threshold 10) and starting Unrest.
+- **Government**: suggested from `state.form`; **charter** from diplomacy (Vassal → Grant, Suzerain/Ally → Expansion); **heartland** from the capital's terrain.
+- **Relations**: Friendly/Ally/Neutral neighbors, Negotiation DC by neighbor size.
+- **Proficiencies**: the government's 2 skills + the 4 invested leaders' picks (≤ 6 trained at level 1).
+
+"Sync from map" re-derives territory and relations; everything else is user-owned.
+
+## Derived values
+
+`Kingdom.size/tier/controlDc/resourceDice/storage/consumption/settlementType/skillModifier` — all pure over `pack` + the sheet. `skillModifier = ability mod + proficiency + invested-role status (+1/+2/+3) − Ruin penalty + Unrest tier (already signed)`.
+
+## Sharp edges
+
+- The pencil handler lives in the delegated `statesBodySection` click listener; keep it **before** the `icon-book` branch.
+- `KingdomSheet` is both the controller export and a type name — the type is imported as `KingdomSheetData` in the controller to avoid `noRedeclare`.
+- Locked states keep their sheet through regeneration; unlocked states lose it like any other state data.

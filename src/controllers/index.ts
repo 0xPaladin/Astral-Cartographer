@@ -46,6 +46,7 @@ export const Controllers = createRegistry(
     IconPicker: () => import("@/controllers/icon-picker").then(m => m.IconPicker),
     HierarchyTree: () => import("@/controllers/hierarchy-tree").then(m => m.HierarchyTree),
     IceEditor: () => import("@/controllers/physical/ice-editor").then(m => m.IceEditor),
+    KingdomSheet: () => import("@/controllers/political/kingdom-sheet").then(m => m.KingdomSheet),
     JourneyEditor: () => import("@/controllers/story/journeys/journey-editor").then(m => m.JourneyEditor),
     JourneysOverview: () => import("@/controllers/story/journeys/journeys-overview").then(m => m.JourneysOverview),
     LayersOrder: () => import("@/controllers/layers-order").then(m => m.LayersOrder),

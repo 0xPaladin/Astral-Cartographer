@@ -275,6 +275,7 @@ const columns: EditorColumn<State>[] = [
     sortBy: s => Tags.format(s.tags),
     sortType: "alpha"
   },
+  { key: "kingdom", width: "1.1em", tip: t("Kingdom sheet (Pathfinder 2e Kingmaker)") },
   { key: "note", width: "1.1em" },
   { key: "locate", width: "1.1em" },
   { key: "focus", width: "1.1em" },
@@ -448,6 +449,7 @@ function renderDialog(): void {
     else if (classList.contains("statePopulation")) changePopulation(stateId);
     else if ($element.closest(".stateEconomy")) Controllers.EconomyOverview.open("state", stateId);
     else if ($element.closest(".stateStability")) Controllers.StabilityOverview.open(stateId);
+    else if (classList.contains("icon-pencil")) Controllers.KingdomSheet.open(stateId);
     else if (classList.contains("icon-book")) void Controllers.NotesEditor.open({ type: "state", id: stateId });
     else if (classList.contains("icon-pin")) toggleFog(stateId, classList);
     else if (classList.contains("icon-target"))
@@ -636,6 +638,7 @@ function renderStatesPage(view: TableView<State>): void {
           <input class="statePower placeholder" type="number" value="0" />
         </div>
         <div data-col="tags" class="placeholder"></div>
+        <div data-col="kingdom"></div>
         <div data-col="note"></div>
         <div data-col="locate"></div>
         <div data-col="focus"></div>
@@ -723,6 +726,7 @@ function renderStatesPage(view: TableView<State>): void {
       <div data-col="tags">
         <input data-tip="${sentences(t("State tags"), t("Comma-separated list of tags"))}" class="stateTags" placeholder="${t("none")}" value="${Tags.format(s.tags)}" />
       </div>
+      <span data-col="kingdom" data-tip="${s.kingdom ? t("Edit kingdom sheet: {{name}}", { name: s.kingdom.name }) : t("Create kingdom sheet (Pathfinder 2e Kingmaker)")}" class="icon-pencil pointer${s.kingdom ? "" : " inactive"}"></span>
       ${noteIcon(t("Edit free text notes (legend)"))}
       <span data-col="locate" data-tip="${t("Locate on map")}" class="icon-target"></span>
       <span data-col="focus" data-tip="${t("Toggle state focus")}" class="icon-pin ${focused ? "" : " inactive"}"></span>
