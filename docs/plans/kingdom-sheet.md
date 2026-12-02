@@ -1,15 +1,15 @@
 # Plan — Pathfinder 2e Kingmaker "Kingdom Sheet" on FMG States
 
 **Created:** 2026-12-01
-**Status:** Phases 1–4 and 6 implemented (2026-12-02); phases 5 and 7 pending
+**Status:** Phases 1–4 and 6 implemented; Phase 5 foundation (types, `burg.kingdom`, Urban Grid geometry, derived settlement math) done (2026-12-02); settlement editor/build flows and Phase 7 pending
 **Branch:** `pathfinder`
 **Rules reference:** `docs/plans/kingmaker-kingdom-rules.md` (+ `kingmaker-kingdom-activities.md`, `kingmaker-settlements-structures.md`, `kingmaker-kingdom-events.md`)
 **Pattern to mirror:** `docs/plans/pathfinder-burg-organizations.md` (PF1e burg downtime → `burg.downtime`)
 
 ### Implementation status (2026-12-02)
 
-**Done:** catalogs/types; FMG seeding (provinces, features, deposits, settlements, relations; founding Work Sites by stability and Farmland by prosperity+stability); Size = provinces; States-editor pencil; Kingdom Sheet dialog (creation bar, Overview, Territory, Settlements) with editable identity, Unrest/Fame, Ruins, treasury/income and skills/feats; derived values (Control DC, Resource Dice, storage, consumption with per-settlement farmland offset, per-turn income); **Phase 4**: skill/flat checks with degrees and natural 20/1 shifts, RP rolling/spending with the debt rule, the activity effect interpreter, `attemptActivity` with per-step limits and province improvements, the manual turn lifecycle (Upkeep → Commerce → Activity → Event, XP with the 120 cap, milestones, level-up) and the **Turn tab**; **Phase 6**: event outcome effects, `resolveEvent` with the event DC and PC-leader bonus, continuous-event tracking (critical success ends), GM trigger/random roll, and the **Events tab**; tests and docs.
-**Left:** Phase 5 (settlement Urban Grids and structures), Phase 7 (UI polish: burg-editor hook, province highlight, i18n). **No Living World / map-simulation integration is planned** — the sheet only reads map data at founding and on "Sync from map". Auto-apply covers deterministic outcomes; choices and map-level actions (claims, diplomacy, settlement founding) roll and show printed outcomes for manual application.
+**Done:** catalogs/types; FMG seeding (provinces, features, deposits, settlements, relations; founding Work Sites by stability and Farmland by prosperity+stability); Size = provinces; States-editor pencil; Kingdom Sheet dialog (creation bar, Overview, Territory, Settlements) with editable identity, Unrest/Fame, Ruins, treasury/income and skills/feats; derived values (Control DC, Resource Dice, storage, consumption with per-settlement farmland offset, per-turn income); **Phase 4**: skill/flat checks with degrees and natural 20/1 shifts, RP rolling/spending with the debt rule, the activity effect interpreter, `attemptActivity` with per-step limits and province improvements, the manual turn lifecycle (Upkeep → Commerce → Activity → Event, XP with the 120 cap, milestones, level-up) and the **Turn tab**; **Phase 6**: event outcome effects, `resolveEvent` with the event DC and PC-leader bonus, continuous-event tracking (critical success ends), GM trigger/random roll, and the **Events tab**; **Phase 5 foundation**: `burg.kingdom?: KingdomSettlement` with the 3×3-block/2×2-lot Urban Grid (block-major lots), lazy `Kingdom.ensureSettlement` (population type, water edge from the province), derived settlement level/Overcrowding/Consumption/capacity/influence, and wiring into kingdom consumption, per-commodity storage, income and Upkeep Unrest; tests and docs.
+**Left:** Phase 5 remaining — the **Settlement Editor** dialog (Urban Grid, structure picker, build/repair/demolish/upgrade, borders, infrastructure, growth; opened from the Settlements-tab pencil column and the Burg editor) and the structure operations it drives; Phase 7 (province highlight, i18n). **No Living World / map-simulation integration is planned** — the sheet only reads map data at founding and on "Sync from map". Auto-apply covers deterministic outcomes; choices and map-level actions (claims, diplomacy, settlement founding) roll and show printed outcomes for manual application.
 
 ---
 
@@ -165,8 +165,7 @@ export interface KingdomSheet {
 export interface KingdomSettlement {
   type: "village" | "town" | "city" | "metropolis";
   grids: SettlementGrid[];                  // metropolis may have several
-  overcrowded: boolean;
-  damagedStructures?: string[];             // repairable at half cost before rubble
+  structures: KingdomStructureInstance[];   // instance metadata; grid lots are authoritative
 }
 
 export interface SettlementGrid {
@@ -246,7 +245,7 @@ Implements §16 of the rules doc as four resumable phases stored in `sheet.phase
 ### 5.5 Activities, events, settlements
 - `attemptActivity(stateId, activityId, { leader?, skill?, target?, pay? }) → ActivityResult`: validates step/traits/counts/requirements, spends cost, rolls, applies outcome effects, records per-turn flags (e.g., Quell Unrest skill used, Clandestine DC drift, Claim count).
 - `rollEvent(stateId)`, `resolveEvent(stateId, eventId, skill, { item })`, continuous-event bookkeeping (resolution conditions, follow-ups, per-turn ticks).
-- Settlement ops (operate on `burg.kingdom`): `setSettlementType`, `foundSettlement(burgId)` (Establish Settlement), `buildStructure(burgId, structureId, lots)`, `repairStructure`, `demolishLot`, `placeRubble`, `upgradeStructure`, `setBorder`, `toggleInfrastructure`; enforce traits (Edifice once, Residential vs blocks, Water-border adjacency, block co-location rules) and apply on-build effects (Unrest/Ruin/Fame, capacity). Growth transitions (village→town→…) are validated against kingdom level and Overcrowding.
+- Settlement ops (module `kingdom-settlements.ts`, called through `Kingdom`): `ensureSettlement`, `setSettlementType`, `foundSettlement(burgId)` (Establish Settlement), `buildStructure(burgId, structureId, lots)`, `repairStructure`, `demolishLot`, `placeRubble`, `upgradeStructure`, `setBorder`, `toggleInfrastructure`, `growSettlement`; enforce traits (Edifice once, Residential vs blocks, Water-border adjacency, block co-location rules) and apply on-build effects (Unrest/Ruin/Fame, capacity). Growth transitions (village→town→…) are validated against kingdom level and Overcrowding. Derived values (filled blocks, settlement level, Overcrowding, consumption, capacity, influence) are recomputed from the structures, never stored counters.
 
 ---
 
@@ -303,13 +302,21 @@ Mobile: add `mobileHidden: true` to the column if the row gets too wide on phone
   5. **Kingdom skills** table (states-editor table formation: fixed column tracks, compact rows): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
   6. **Kingdom feats** table: Feat | Info | ✕ remove; an Add select lists feats the kingdom qualifies for (level gate, parsed prerequisites, duplicates only for repeatable feats).
 - **Territory** — province table (name, terrain + RP cost, water, feature, cleared, commodity deposits with their yield, improvements) with the Size note.
-- **Settlements** — burg table (name ★ capital, type, population, Consumption, growth gate).
+- **Settlements** — burg table (name ★ capital, type, population, Consumption, growth gate) plus a pencil column that opens the **Settlement Editor** for that burg.
 **Footer:** "Sync from map" and "Remove sheet".
 
 Design tokens follow existing editors (`.dialog`, `.editorToolbar`, `data-tip` tooltips). All actions go through `Controllers.KingdomSheet` → `Kingdom` model; the controller never mutates `pack` directly.
 
-### 6.3 Burg editor hook (Phase 5, optional)
-In `burg-editor.ts` add a `Kingdom settlement:` summary line with **Manage** (same pattern as the Organizations line at L290–294) that opens `KingdomSheet.open(stateId, { tab: "settlements", burgId })`.
+### 6.3 Settlement Editor (`src/controllers/political/settlement-editor.ts`) — Phase 5
+
+A dedicated, feature-rich dialog opened from three places: the **pencil column** in the Kingdom Sheet's Settlements tab, the **Burg editor** ("Kingdom settlement" summary line, mirroring the Organizations line), and `Controllers.SettlementEditor.open(burgId)`.
+
+1. **Grid** — the selected burg's 3×3 blocks as 2×2 lot cells; structure name, Rubble or empty per lot; click to select.
+2. **Borders & infrastructure** — four sides land/water (locked once a structure exists), wall/bridge checkboxes per side, Paved Streets / Sewer / Streetlamps toggles.
+3. **Build panel** — eligible-only structure picker (kingdom level, rank, water border, block rules, affordability) with cost, DC and lot placement; Repair / Demolish / Upgrade on the selected structure.
+4. **Growth checklist** — each gate (kingdom level, filled blocks, Overcrowding) with ✓/✗ and the growth action.
+
+All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
 
 ---
 
@@ -361,7 +368,7 @@ In `burg-editor.ts` add a `Kingdom settlement:` summary line with **Manage** (sa
 | **2. Seed & derived** ✅ *(pulled forward into phase 3)* | `kingdom-seed.ts`, `Kingdom.suggest/create/sync/remove`, derived values (`src/model/political/kingdom.test.ts`) | fixture-map seeding; math tests |
 | **3. Entry point & read-only sheet** ✅ | States editor pencil (§6.1), dialog with Overview/Status/Territory/Settlements **views**, creation flow, sync/remove (`src/controllers/political/kingdom-sheet(.test).ts`) | jsdom tests; suite green |
 | **4. Checks, activities & turn engine** ✅ | `check`/`flatCheck` (degrees, natural 20/1, Fame on CS), `spendRp` debt rule, effect interpreter, `attemptActivity` (per-step counts, region improvements, terrain cost), `rollResourceCollection`, `adjustUnrest`, `payConsumption`, `collectTaxes`, `tradeCommodities`, `rollEventPhase` (DC bookkeeping), `applyTurnXp` (event XP, 120 cap, size milestones, level-up), `advancePhase`/`endTurn`, **Turn tab** | tests green |
-| **5. Settlement building** | Urban Grid editing, structure picker, build/repair/demolish/upgrade, growth transitions (`burg.kingdom`) | settlement tests |
+| **5. Settlement building** | Foundation ✅ *(types, `burg.kingdom`, grid geometry, derived math/wiring)*. Remaining: Settlement Editor dialog, structure picker, build/repair/demolish/upgrade, growth transitions (`burg.kingdom`) | settlement tests |
 | **6. Events** ✅ *(pulled ahead of phase 5)* | event outcome effects (16+ events), `resolveEvent` (event DC = Control DC + modifier, PC-leader bonus), continuous tracking (`activeEvents`, critical success ends), `triggerEvent` (GM/random), **Events tab** (current event, active list, trigger, reference table) | tests green |
 | **7. Polish** | Burg editor hook, province highlight on hover, i18n keys, persistence notes | persistence tests |
 

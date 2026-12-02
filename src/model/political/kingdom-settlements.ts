@@ -1,0 +1,216 @@
+// Kingmaker settlement model: Urban Grid geometry and derived values.
+// Grid state lives on `burg.kingdom`; nothing here mutates FMG data.
+// Reference: docs/plans/kingmaker-settlements-structures.md, docs/plans/kingdom-sheet.md
+
+import { SETTLEMENT_TYPES, settlementTypeByPopulation } from "@/data/kingmaker";
+import { STRUCTURES, type StructureDef } from "@/data/kingmaker-structures";
+import { Pack } from "@/model/graph/pack-generator";
+import type { Burg } from "@/model/political/burgs-generator";
+import { territoryOf } from "@/model/political/kingdom-seed";
+import type {
+  Commodity,
+  KingdomSettlement,
+  KingdomStructureInstance,
+  SettlementGrid,
+  SettlementType
+} from "@/types/kingdom";
+
+/** 3×3 blocks per grid, each block a 2×2 group of lots */
+export const BLOCKS_PER_GRID = 9;
+export const LOTS_PER_BLOCK = 4;
+export const LOTS_PER_GRID = 36;
+
+/** Buildable blocks by settlement type; a metropolis opens a second grid at block 10 */
+const MAX_BLOCKS: Record<SettlementType, number> = { village: 1, town: 4, city: 9, metropolis: 18 };
+
+/** A block is four contiguous lots (block-major numbering) */
+export function blockOfLot(lot: number): number {
+  return Math.floor(lot / LOTS_PER_BLOCK);
+}
+
+export function blockLots(block: number): number[] {
+  return Array.from({ length: LOTS_PER_BLOCK }, (_, offset) => block * LOTS_PER_BLOCK + offset);
+}
+
+export function lotIsValid(lot: number): boolean {
+  return Number.isInteger(lot) && lot >= 0 && lot < LOTS_PER_GRID;
+}
+
+export function maxBlocks(type: SettlementType): number {
+  return MAX_BLOCKS[type];
+}
+
+/** Whether a block exists for the settlement type (grid 0 first, then a second metropolis grid) */
+export function isBlockBuildable(type: SettlementType, block: number, grid = 0): boolean {
+  if (!Number.isInteger(block) || block < 0 || block >= BLOCKS_PER_GRID) return false;
+  return grid * BLOCKS_PER_GRID + block < MAX_BLOCKS[type];
+}
+
+export function buildableBlocks(type: SettlementType, grid = 0): number[] {
+  const blocks: number[] = [];
+  for (let block = 0; block < BLOCKS_PER_GRID; block += 1) {
+    if (isBlockBuildable(type, block, grid)) blocks.push(block);
+  }
+  return blocks;
+}
+
+/** A grid with no structures, land borders by default */
+export function createGrid(borders?: Partial<SettlementGrid["borders"]>): SettlementGrid {
+  return {
+    borders: { n: "land", e: "land", s: "land", w: "land", ...borders },
+    walls: {},
+    bridges: {},
+    infrastructure: {},
+    lots: Array.from({ length: LOTS_PER_GRID }, () => null)
+  };
+}
+
+export function createSettlement(
+  type: SettlementType,
+  borders?: Partial<SettlementGrid["borders"]>
+): KingdomSettlement {
+  return { type, grids: [createGrid(borders)], structures: [] };
+}
+
+/** Real population of a burg, using the map's population scale and urbanization rate */
+export function settlementPeople(burg: Pick<Burg, "population">): number {
+  const { scale, urbanization } = options.map.units.population;
+  return Math.round((burg.population || 0) * scale * urbanization.rate);
+}
+
+/** Stored type wins so growth persists; otherwise derive from population */
+export function settlementType(burg: Burg): SettlementType {
+  return burg.kingdom?.type ?? settlementTypeByPopulation(settlementPeople(burg));
+}
+
+/**
+ * Create the settlement grid on first access. Borders default to land, with one water edge
+ * when the burg's province has a river, lake or swamp (editable before the first structure).
+ */
+export function ensureSettlement(burgId: number): KingdomSettlement | null {
+  const burg = pack.burgs[burgId];
+  if (!burg || burg.removed || !burg.state) return null;
+  if (burg.kingdom) return burg.kingdom;
+
+  const type = settlementType(burg);
+  const provinceId = pack.cells.province[burg.cell];
+  const province = burg.state
+    ? territoryOf(burg.state).find(candidate => candidate.id === `province:${provinceId}`)
+    : undefined;
+  const borders: SettlementGrid["borders"] = { n: "land", e: "land", s: "land", w: "land" };
+  if (province?.hasRiver || province?.hasLake || province?.terrain === "swamps") borders.n = "water";
+
+  burg.kingdom = createSettlement(type, borders);
+  Pack.markChanged();
+  return burg.kingdom;
+}
+
+export function structureDef(instance: Pick<KingdomStructureInstance, "structureId">): StructureDef | undefined {
+  return STRUCTURES.find(candidate => candidate.id === instance.structureId);
+}
+
+export function structureAt(
+  settlement: KingdomSettlement,
+  lot: number,
+  grid = 0
+): KingdomStructureInstance | undefined {
+  const id = settlement.grids[grid]?.lots[lot];
+  if (!id) return undefined;
+  return settlement.structures.find(instance => instance.id === id);
+}
+
+export function gridStructures(settlement: KingdomSettlement, grid = 0): KingdomStructureInstance[] {
+  return settlement.structures.filter(instance => instance.grid === grid);
+}
+
+/** Lots occupied by a real structure (Rubble blocks building but is not a structure) */
+function lotHasStructure(settlement: KingdomSettlement, grid: number, lot: number): boolean {
+  const id = settlement.grids[grid]?.lots[lot];
+  return Boolean(id && id !== "rubble");
+}
+
+export function filledLots(settlement: KingdomSettlement): number {
+  return settlement.grids.reduce((sum, grid) => sum + grid.lots.filter(Boolean).length, 0);
+}
+
+/** Blocks with at least one structure, counted per grid */
+export function blocksUsed(settlement: KingdomSettlement): number {
+  let used = 0;
+  settlement.grids.forEach((_grid, gridIndex) => {
+    for (let block = 0; block < BLOCKS_PER_GRID; block += 1) {
+      if (blockLots(block).some(lot => lotHasStructure(settlement, gridIndex, lot))) used += 1;
+    }
+  });
+  return used;
+}
+
+/** Settlement level = number of completely filled blocks */
+export function settlementLevel(settlement: KingdomSettlement): number {
+  let level = 0;
+  settlement.grids.forEach((_grid, gridIndex) => {
+    for (let block = 0; block < BLOCKS_PER_GRID; block += 1) {
+      const lots = blockLots(block);
+      if (lots.every(lot => lotHasStructure(settlement, gridIndex, lot))) level += 1;
+    }
+  });
+  return level;
+}
+
+/** Residential lots, from the structures' traits */
+export function residentialLots(settlement: KingdomSettlement): number {
+  return settlement.structures.reduce((sum, instance) => {
+    if (instance.rubble) return sum;
+    const def = structureDef(instance);
+    return def?.traits.includes("residential") ? sum + instance.lots.length : sum;
+  }, 0);
+}
+
+/** Overcrowded when Residential lots < blocks holding any structure */
+export function isOvercrowded(settlement: KingdomSettlement): boolean {
+  return residentialLots(settlement) < blocksUsed(settlement);
+}
+
+/** Settlement Consumption: type base plus structure modifiers (min 0) */
+export function settlementConsumption(settlement: KingdomSettlement): number {
+  const base = SETTLEMENT_TYPES[settlement.type].consumption;
+  let delta = 0;
+  for (const instance of settlement.structures) {
+    const def = structureDef(instance);
+    const change = def?.flags?.consumption ?? 0;
+    if (!change) continue;
+    if (def?.flags?.requiresWaterBorder && !settlementHasWaterBorder(settlement)) continue;
+    delta += change;
+  }
+  return Math.max(0, base + delta);
+}
+
+/** Capacity bonus per commodity from Granary, Lumberyard, Secure Warehouse, Foundry, Stonemason */
+export function settlementCapacity(settlement: KingdomSettlement, commodity: Commodity): number {
+  return settlement.structures.reduce((sum, instance) => {
+    const capacity = structureDef(instance)?.flags?.capacity;
+    return capacity?.commodity === commodity ? sum + capacity.amount : sum;
+  }, 0);
+}
+
+export function settlementMaxItemBonus(settlement: KingdomSettlement): number {
+  return SETTLEMENT_TYPES[settlement.type].maxItemBonus;
+}
+
+export function settlementHasWaterBorder(settlement: KingdomSettlement): boolean {
+  return settlement.grids.some(grid => Object.values(grid.borders).includes("water"));
+}
+
+/** Island: every border is water; influence is 0 until a bridge crosses one of them */
+export function settlementIsIsland(settlement: KingdomSettlement): boolean {
+  return settlement.grids.some(grid => {
+    const sides = Object.values(grid.borders);
+    if (!sides.every(side => side === "water")) return false;
+    return !Object.values(grid.bridges).some(Boolean);
+  });
+}
+
+/** Influence radius in hexes (provinces); islands have none until bridged */
+export function settlementInfluence(settlement: KingdomSettlement): number {
+  if (settlementIsIsland(settlement)) return 0;
+  return SETTLEMENT_TYPES[settlement.type].influence;
+}

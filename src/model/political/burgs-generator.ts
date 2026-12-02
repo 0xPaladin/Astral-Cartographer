@@ -22,6 +22,7 @@ import type { Emblem } from "@/types/emblems";
 import type { BurgFateState } from "@/types/fate";
 import type { IconSet } from "@/types/icons";
 import type { Journey } from "@/types/journey";
+import type { KingdomSettlement } from "@/types/kingdom";
 import type { BurgDowntimeState } from "@/types/pathfinder-downtime";
 import { log } from "@/utils/logger";
 import { minmax, normalize, rn } from "@/utils/number-utils";
@@ -92,6 +93,8 @@ export interface Burg {
   downtime?: BurgDowntimeState;
   /** FATE character-sheet organizations; see docs/plans/fate-sheets.md */
   fate?: BurgFateState;
+  /** Pathfinder 2e Kingmaker settlement (Urban Grid + structures); see docs/plans/kingdom-sheet.md */
+  kingdom?: KingdomSettlement;
   flying?: 1;
   underdark?: 1;
   underwater?: 1;

@@ -93,10 +93,12 @@ describe("KingdomSheet dialog", () => {
     });
   });
 
-  const click = (selector: string): void =>
+  const click = (selector: string): void => {
     document.querySelector(selector)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  const change = (selector: string): void =>
+  };
+  const change = (selector: string): void => {
     document.querySelector(selector)!.dispatchEvent(new Event("change", { bubbles: true }));
+  };
 
   it("renders the creation view for a state without a sheet", () => {
     KingdomSheet.open(1);

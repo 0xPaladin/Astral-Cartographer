@@ -135,7 +135,7 @@ export interface KingdomSheet {
   tradeAgreements: string[];
   turn: number;
   phase: "upkeep" | "commerce" | "activity" | "event";
-  turnFlags: Record<string, number | boolean>;
+  turnFlags: Record<string, number | boolean | string>;
   modifiers: TurnModifier[];
   activeEvents: ActiveEvent[];
   /** claimed milestone ids, see MILESTONES in src/data/kingmaker.ts */
@@ -160,7 +160,7 @@ export interface KingdomEffect {
   ruin?: { kind: RuinKind | "choice"; amount?: number; dice?: string };
 }
 
-// --- Settlements (persisted on the burg as `burg.kingdom`; implemented in a later phase) ---
+// --- Settlements (persisted on the burg as `burg.kingdom`) ---
 
 export interface KingdomStructureInstance {
   id: string;
@@ -188,7 +188,5 @@ export interface SettlementGrid {
 export interface KingdomSettlement {
   type: SettlementType;
   grids: SettlementGrid[];
-  overcrowded: boolean;
-  /** event-damaged structures, repairable at half cost before they turn to rubble */
-  damagedStructures?: string[];
+  structures: KingdomStructureInstance[];
 }

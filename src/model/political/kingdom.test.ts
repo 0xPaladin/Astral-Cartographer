@@ -259,6 +259,29 @@ describe("kingdom model", () => {
     expect(Kingdom.settlementType(30000).type).toBe("metropolis");
   });
 
+  it("applies settlement structures to consumption, storage and Upkeep Unrest", () => {
+    const sheet = Kingdom.create(1, {});
+    const settlement = Kingdom.ensureSettlement(1);
+    if (!settlement) throw new Error("expected a settlement");
+    settlement.structures.push(
+      { id: "s1", structureId: "sewerSystem", grid: 0, lots: [], builtTurn: 1 },
+      { id: "s2", structureId: "granary", grid: 0, lots: [0], builtTurn: 1 }
+    );
+    settlement.grids[0].lots[0] = "s2";
+
+    expect(Kingdom.consumption(1)).toBe(0); // village 1 − Sewer System 1
+    expect(Kingdom.storage(1)).toBe(4); // Size tier base
+    expect(Kingdom.storage(1, "food")).toBe(5); // Granary +1 Food
+    expect(Kingdom.income(1).commodities.food.storage).toBe(5);
+    expect(Kingdom.settlementsOf(1)[0].consumption).toBe(0);
+
+    Kingdom.adjustUnrest(1);
+    expect(sheet.unrest).toBe(1); // one block with a structure and no Residential lots
+
+    Kingdom.remove(1);
+    expect((pack as { burgs: { kingdom?: unknown }[] }).burgs[1].kingdom).toBeUndefined();
+  });
+
   it("ability modifiers follow the standard scale", () => {
     expect(abilityMod(8)).toBe(-1);
     expect(abilityMod(10)).toBe(0);

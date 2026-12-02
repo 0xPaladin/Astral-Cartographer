@@ -16,8 +16,18 @@ The dialog mirrors the burg-organizations-editor conventions (`dialogTabs`/`tabB
 - **Territory:** province table — terrain + Rough Terrain RP cost, water, derived feature, cleared flag, commodity deposits with their yield (`Lumber ×2` on a Resource, otherwise ×1; food shows as farmland), improvements.
 - **Turn** — manual bookkeeping for the current Kingdom turn: a phase stepper (Upkeep → Commerce → Activity → Event) with a Next/End turn button; Upkeep (Unrest adjustment + ruin choice for the ≥10 consequences, Resource Dice roll into RP + Work Site commodities, Consumption payment by Food/RP/Unrest); Commerce (Collect Taxes or the DC 11 skip, Trade Commodities); Activity (Leadership/Region/Civic activity buttons with per-step counters and an inline runner showing the skill, province/commodity targets, degree and printed outcome, auto-applying deterministic effects and region improvements); Event (DC 16 flat check with −5 carryover, event card, Apply XP, level-up) and the turn log.
 - **Events** — event resolution: the event rolled this turn (DC = Control DC + modifier, skill and leader shown), its four outcomes and a Resolve button; active continuous events with Resolve/End; a GM trigger (pick any event or roll on the d% table); and the full event reference table. Deterministic outcome effects auto-apply; continuous events persist until a critical success or GM end.
-- **Settlements:** burg table — type by population, Consumption, capital ★, growth gate by kingdom level.
+- **Settlements:** burg table — name ★ capital, type, population, Consumption, growth gate, and a pencil column that opens the **Settlement Editor** for that burg. See below.
 - **Footer:** "Sync from map" re-derives territory/relations; "Remove sheet" (confirm) deletes the sheet.
+
+## Settlement Editor
+
+A separate dialog (`Controllers.SettlementEditor`, `DIALOG_ID = "settlementEditorDialog"`), feature-rich and opened from three places:
+
+1. the pencil column in the Kingdom Sheet's **Settlements** tab;
+2. the burg's **Kingdom settlement** line in the Burg editor;
+3. `Controllers.SettlementEditor.open(burgId)` on the console.
+
+It renders the selected burg's Urban Grid: 3×3 blocks of 2×2 lots with structure names, Rubble and empty slots; borders (land/water, locked once the grid has structures), walls and bridges per side, and infrastructure checkboxes (Paved Streets, Sewer, Streetlamps); a build panel with an eligible-only structure picker (cost, DC, rank, lot placement) plus Repair, Demolish and Upgrade on the selected structure; and the growth checklist (kingdom level, block fill, Overcrowding) with the growth action. All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
 
 ## Where things live
 
@@ -27,7 +37,9 @@ The dialog mirrors the burg-organizations-editor conventions (`dialogTabs`/`tabB
 | Rule tables | `src/data/kingmaker.ts` (core), `kingmaker-activities.ts` (41), `kingmaker-events.ts` (45 + d% table), `kingmaker-structures.ts` (76) |
 | FMG adapter | `src/model/political/kingdom-seed.ts` — derives suggestions from map data |
 | Model | `src/model/political/kingdom.ts` — `Kingdom` singleton: CRUD + derived values |
+| Settlements | `src/model/political/kingdom-settlements.ts` — Urban Grid geometry and derived settlement values |
 | UI | `src/controllers/political/kingdom-sheet.ts` — `Controllers.KingdomSheet.open(stateId)` |
+| Settlement UI | `src/controllers/political/settlement-editor.ts` — `Controllers.SettlementEditor.open(burgId)` |
 | Entry point | `src/controllers/political/states-editor.ts` — the `kingdom` column (pencil) |
 | Console | `FMG.Kingdom` |
 
@@ -35,7 +47,7 @@ The dialog mirrors the burg-organizations-editor conventions (`dialogTabs`/`tabB
 
 `state.kingdom?: KingdomSheet` — created by the dialog ("Found kingdom"), removed with "Remove sheet". Round-trips through `.map` saves automatically (whole-object stringify of `pack.states`). Size is **never stored**: it is derived from the state's provinces.
 
-`burg.kingdom?: KingdomSettlement` (Urban Grid + structures) is typed but not yet written — settlement building is a later phase.
+`burg.kingdom?: KingdomSettlement` holds the settlement's Urban Grid and structures. It is created lazily by `Kingdom.ensureSettlement(burgId)` on first access (village = 1 buildable block, water edge when the province has river/lake/swamp), persists through `.map` saves, and is deleted with the kingdom sheet. Settlement type is stored there so growth survives; otherwise it derives from population.
 
 ## Size
 
@@ -58,7 +70,7 @@ Kingdom Size = the number of provinces the state claims (`state.provinces.length
 
 ## Derived values
 
-`Kingdom.size/tier/controlDc/resourceDice/storage/consumption/income/settlementType/skillModifier` — all pure over `pack` + the sheet. `skillModifier = ability mod + proficiency + invested-role status (+1/+2/+3) − Ruin penalty + Unrest tier (already signed)`. `income`: **Potential** counts every province deposit (×2 only for the province's designated Resource commodity, matching the Territory column); **Per turn** counts only Work Sites (1 per site, 2 when harvesting the Resource commodity; an improvement may be tagged `workSite:<commodity>`); the RP row shows the dice as Potential and the expected roll as Per turn. **Consumption** = the settlement Consumption total; **Farmland offsets 1 per settlement in its province (minimum 1)**, so a dense province is not short-changed by the province-granularity model.
+`Kingdom.size/tier/controlDc/resourceDice/storage/consumption/income/settlementType/skillModifier/settlementsOf` — all pure over `pack` + the sheet. `skillModifier = ability mod + proficiency + invested-role status (+1/+2/+3) − Ruin penalty + Unrest tier (already signed)`. `income`: **Potential** counts every province deposit (×2 only for the province's designated Resource commodity, matching the Territory column); **Per turn** counts only Work Sites (1 per site, 2 when harvesting the Resource commodity; an improvement may be tagged `workSite:<commodity>`); the RP row shows the dice as Potential and the expected roll as Per turn. **Consumption** = the settlement Consumption total, with settlement structures applied (Mill/Sewer/Stockyard); **Farmland offsets 1 per settlement in its province (minimum 1)**, so a dense province is not short-changed by the province-granularity model. **Storage** is per commodity: the Size tier's base plus Granary/Lumberyard/Secure Warehouse/Foundry/Stonemason capacity. Upkeep adds **+1 Unrest per Overcrowded settlement** (Residential lots < blocks with structures).
 
 ## Sharp edges
 

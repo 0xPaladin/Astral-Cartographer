@@ -20,10 +20,17 @@ import {
 import { ACTIVITIES } from "@/data/kingmaker-activities";
 import { EVENTS, type EventDef, RANDOM_EVENT_TABLE } from "@/data/kingmaker-events";
 import { Pack } from "@/model/graph/pack-generator";
+import {
+  ensureSettlement as ensureBurgSettlement,
+  isOvercrowded,
+  settlementCapacity,
+  settlementConsumption
+} from "@/model/political/kingdom-settlements";
 import type {
   Commodity,
   KingdomAbility,
   KingdomEffect,
+  KingdomSettlement,
   KingdomSheet,
   KingdomSkill,
   ProficiencyRank,
@@ -205,6 +212,9 @@ class KingdomModule {
     const state = pack.states[stateId];
     if (state?.kingdom) {
       delete state.kingdom;
+      for (const burg of pack.burgs) {
+        if (burg?.state === stateId && burg.kingdom) delete burg.kingdom;
+      }
       Pack.markChanged();
     }
   }
@@ -214,9 +224,18 @@ class KingdomModule {
     return suggestKingdom(stateId);
   }
 
-  /** The state's burgs as Kingmaker settlements */
+  /** The state's burgs as Kingmaker settlements (stored growth type and structures win) */
   settlementsOf(stateId: number): ReturnType<typeof seedSettlements> {
-    return seedSettlements(stateId);
+    return seedSettlements(stateId).map(settlement => {
+      const stored = pack.burgs[settlement.burgId]?.kingdom;
+      if (!stored) return settlement;
+      return { ...settlement, type: stored.type, consumption: settlementConsumption(stored) };
+    });
+  }
+
+  /** Create the Urban Grid on first access; see kingdom-settlements.ts */
+  ensureSettlement(burgId: number): KingdomSettlement | null {
+    return ensureBurgSettlement(burgId);
   }
 
   /** Re-derive territory and relations from the map; user-owned values (RP, Ruin, XP…) are kept */
@@ -237,11 +256,11 @@ class KingdomModule {
     Pack.markChanged();
   }
 
-  /** Edit a commodity stockpile, clamped to the kingdom's storage cap */
+  /** Edit a commodity stockpile, clamped to that commodity's storage cap */
   setCommodity(stateId: number, commodity: Commodity, value: number): void {
     const sheet = this.get(stateId);
     if (!sheet) return;
-    const cap = this.storage(stateId);
+    const cap = this.storage(stateId, commodity);
     sheet.commodities[commodity] = Math.min(cap, Math.max(0, Math.floor(Number.isFinite(value) ? value : 0)));
     Pack.markChanged();
   }
@@ -389,20 +408,22 @@ class KingdomModule {
     let total = 0;
     for (let index = 0; index < count; index += 1) total += rand(1, sides);
     sheet.rp += total;
-    const cap = this.storage(stateId);
-    const gathered: Partial<Record<Commodity, number>> = {};
+    const gained: Partial<Record<Commodity, number>> = {};
     for (const province of territoryOf(stateId)) {
       const stored = sheet.provinces[province.id];
       const worked = workedCommodity(province, stored?.improvements ?? province.improvements);
       if (!worked) continue;
-      const gain = Math.min(provinceYield(province, worked), cap - (sheet.commodities[worked] ?? 0));
+      const gain = Math.min(
+        provinceYield(province, worked),
+        this.storage(stateId, worked) - (sheet.commodities[worked] ?? 0)
+      );
       if (gain > 0) {
         sheet.commodities[worked] = (sheet.commodities[worked] ?? 0) + gain;
-        gathered[worked] = (gathered[worked] ?? 0) + gain;
+        gained[worked] = (gained[worked] ?? 0) + gain;
       }
     }
     sheet.turnFlags.upkeepResources = true;
-    const commodityText = Object.entries(gathered)
+    const commodityText = Object.entries(gained)
       .map(([commodity, amount]) => `+${amount} ${commodity}`)
       .join(", ");
     this.logEntry(sheet, `Upkeep: rolled ${count}×${die} = ${total} RP${commodityText ? `; ${commodityText}` : ""}`);
@@ -415,8 +436,14 @@ class KingdomModule {
     const sheet = this.get(stateId);
     if (!sheet) return "No kingdom sheet";
     if (sheet.turnFlags.upkeepUnrest) return "Unrest already adjusted this turn";
-    // No Overcrowded settlements (phase 5) and no armies (out of scope) contribute yet.
     let note = "";
+    const overcrowded = pack.burgs.filter(
+      burg => burg && !burg.removed && burg.state === stateId && burg.kingdom && isOvercrowded(burg.kingdom)
+    ).length;
+    if (overcrowded > 0) {
+      sheet.unrest += overcrowded;
+      note += `; +${overcrowded} Unrest (Overcrowded)`;
+    }
     if (sheet.unrest >= 10) {
       const points = rollExpression("1d10");
       const kind = ruinKind ?? lowestRuin(sheet);
@@ -794,7 +821,7 @@ class KingdomModule {
     }
     if (effect.commodity) {
       const amount = effect.commodity.amount ?? (effect.commodity.dice ? rollExpression(effect.commodity.dice) : 0);
-      const cap = this.storage(stateId);
+      const cap = this.storage(stateId, effect.commodity.type);
       const current = sheet.commodities[effect.commodity.type] ?? 0;
       const gain = Math.min(amount, cap - current);
       sheet.commodities[effect.commodity.type] = current + Math.max(0, gain);
@@ -883,19 +910,29 @@ class KingdomModule {
     return { count, die: this.tier(stateId).die };
   }
 
-  storage(stateId: number): number {
-    return this.tier(stateId).storage;
+  /** Storage cap: the Size tier's base plus settlement structures (per commodity) */
+  storage(stateId: number, commodity?: Commodity): number {
+    const base = this.tier(stateId).storage;
+    if (!commodity) return base;
+    let bonus = 0;
+    for (const burg of pack.burgs) {
+      if (burg && !burg.removed && burg.state === stateId && burg.kingdom)
+        bonus += settlementCapacity(burg.kingdom, commodity);
+    }
+    return base + bonus;
   }
 
-  /** Settlement Consumption total (armies are out of scope); Farmland and event modifiers come later */
+  /** Settlement Consumption total (armies are out of scope); structures modify each settlement */
   consumption(stateId: number): number {
-    return seedSettlements(stateId).reduce((sum, settlement) => sum + settlement.consumption, 0);
+    return seedSettlements(stateId).reduce((sum, settlement) => {
+      const stored = pack.burgs[settlement.burgId]?.kingdom;
+      return sum + (stored ? settlementConsumption(stored) : settlement.consumption);
+    }, 0);
   }
 
   /** Per-turn income: Resource Dice, Work Site commodities, Farmland offset and storage caps */
   income(stateId: number): KingdomIncome {
     const sheet = this.get(stateId);
-    const storage = this.storage(stateId);
     const perTurn: Record<Commodity, number> = { food: 0, lumber: 0, luxuries: 0, ore: 0, stone: 0 };
     const potential: Record<Commodity, number> = { food: 0, lumber: 0, luxuries: 0, ore: 0, stone: 0 };
     // settlements per province: farmland feeds each burg living in its province (at least 1)
@@ -927,7 +964,7 @@ class KingdomModule {
     const commodities = Object.fromEntries(
       (Object.keys(perTurn) as Commodity[]).map(commodity => [
         commodity,
-        { perTurn: perTurn[commodity], potential: potential[commodity], storage }
+        { perTurn: perTurn[commodity], potential: potential[commodity], storage: this.storage(stateId, commodity) }
       ])
     ) as Record<Commodity, { perTurn: number; potential: number; storage: number }>;
     return {

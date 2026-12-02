@@ -151,7 +151,7 @@ function scanProvinces(): Map<number, ProvinceScan> {
   }
 
   for (const marker of markers) {
-    if (marker.removed) continue;
+    if (marker.hidden) continue;
     const provinceId = cells.province[marker.cell];
     if (!provinceId) continue;
     const scan = scanOf(provinceId);
@@ -187,7 +187,7 @@ export function territoryOf(stateId: number): KingdomProvince[] {
     const hasLake = scan?.hasLake ?? false;
 
     let feature: KingdomProvince["feature"];
-    let featureLabel: string;
+    let featureLabel: string | undefined;
     let resourceCommodity: HexCommodity | undefined;
     for (const marker of scan?.markers ?? []) {
       const derived = markerFeature(marker.type);
@@ -216,7 +216,7 @@ export function territoryOf(stateId: number): KingdomProvince[] {
       hasRiver,
       hasLake,
       feature,
-      featureLabel: featureLabel ?? undefined,
+      featureLabel,
       resourceCommodity,
       deposits,
       improvements: scan?.deposits.has("food") ? ["farmlandCandidate"] : []
