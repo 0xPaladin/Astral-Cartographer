@@ -1,0 +1,682 @@
+// The Living World action plan editor: next season's intents as an editable table.
+// See docs/plans/living-action-plan.md (phases 3-4)
+import { Living } from "@/model/physical/living-generator";
+import { Factions } from "@/model/political/factions-generator";
+import { drawLivingOverlay } from "@/renderers/draw-living-overlay";
+import { Layers } from "@/renderers/layers";
+import type { PlanActor, PlanEditPatch, PlannedRow, PlanStatus, PlanTargetOption } from "@/types/living";
+import { Dialog } from "@/ui/dialog/dialog";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
+import { dialogState } from "@/ui/dialog/state";
+import {
+  type EditorColumn,
+  initColumnVisibility,
+  initEditorTable,
+  renderEditorHeader,
+  renderEditorPagination,
+  type TableView
+} from "@/ui/dialog/table";
+import { zoomTo } from "@/ui/map/zoom";
+import { t } from "@/utils/i18n";
+import { ensureEl, findEl } from "@/utils/node-utils";
+import { notify } from "@/utils/notices";
+import { capitalize, escapeHtml } from "@/utils/string-utils";
+
+const dialogId = "livingPlanEditor";
+const position = { my: "center center", at: "center center", of: "svg" };
+
+interface PlanFilters {
+  search: string;
+  type: string;
+  standby: boolean;
+  armies: boolean;
+  lastSeason: boolean;
+}
+
+const DEFAULT_FILTERS: PlanFilters = { search: "", type: "all", standby: false, armies: true, lastSeason: false };
+
+const columns: EditorColumn<PlannedRow>[] = [
+  { key: "locate", width: "1.2em", permanent: true },
+  { key: "actor", label: t("Actor"), width: "13em", permanent: true, sortBy: actorName, sortType: "alpha" },
+  { key: "type", label: t("Type"), width: "10em", sortBy: actorType, sortType: "alpha" },
+  { key: "action", label: t("Action"), width: "13em", sortBy: row => row.action, sortType: "alpha" },
+  { key: "target", label: t("Target"), width: "13em", sortBy: row => row.label, sortType: "alpha" },
+  {
+    key: "progress",
+    label: t("Progress"),
+    width: "4.5em",
+    sortBy: row => progressShare(row),
+    sortType: "number",
+    align: "right"
+  },
+  {
+    key: "priority",
+    label: t("Priority"),
+    width: "4em",
+    sortBy: row => row.score,
+    sortType: "number",
+    defaultSort: "desc",
+    align: "right"
+  },
+  { key: "origin", label: t("Origin"), width: "5em", sortBy: row => row.origin, sortType: "alpha" },
+  { key: "status", label: t("Status"), width: "3.5em", sortBy: row => row.status ?? "", sortType: "alpha" },
+  { key: "edit", width: "3em" },
+  { key: "actions", width: "1.4em", permanent: true }
+];
+
+const table = initEditorTable<PlannedRow>({ dialogId, getData: getRows, onUpdate: renderPage });
+
+let filterState: PlanFilters;
+let playing = 0;
+let timer: number | null = null;
+/** rows whose Action select changed but still wait for a target pick */
+const pendingKinds = new Map<string, string>();
+
+function open(): void {
+  if (findEl(dialogId)) {
+    refresh();
+    return;
+  }
+
+  Living.ensurePlan();
+  filterState = dialogState.get(dialogId, "filters", () => ({ ...DEFAULT_FILTERS }));
+  filterState = { ...DEFAULT_FILTERS, ...filterState };
+
+  renderDialog();
+  table.reset();
+  Dialog.open(dialogId, { title: t("Living World — Action Plan"), onClose: close, position });
+  window.addEventListener("living:ticked", onTicked);
+}
+
+function close(): void {
+  pauseClock();
+  if (onTicked) window.removeEventListener("living:ticked", onTicked);
+  pendingKinds.clear();
+  const view = table.view();
+  view.rows = [];
+  view.all = [];
+}
+
+function refresh(): void {
+  if (!findEl(dialogId)) return;
+  table.refresh();
+}
+
+// ---------------------------------------------------------------- view
+
+function renderDialog(): void {
+  Dialog.destroy(dialogId);
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    /* html */ `
+    <div id="${dialogId}" class="dialog stable editorDialog">
+      ${renderEditorHeader({ dialogId, columns })}
+      <div id="livingPlanBody" class="table" data-type="absolute" style="max-height: 52vh; overflow-y: auto;"></div>
+      <div id="livingPlanFilters" class="editorFilters" data-tip="${t("Apply a filter")}">
+        <label for="livingPlanSearch">${t("Search")}: <input id="livingPlanSearch" type="search" /></label>
+        <label for="livingPlanTypeFilter">${t("Type")}:
+          <select id="livingPlanTypeFilter">
+            <option value="all">${t("All")}</option>
+            <option value="state">${t("States")}</option>
+            <option value="faction">${t("Factions")}</option>
+            <option value="army">${t("Armies")}</option>
+            <option value="province">${t("Provinces")}</option>
+            <option value="world">${t("World")}</option>
+          </select>
+        </label>
+        <label><input id="livingPlanStandby" type="checkbox" /> ${t("Standby")}</label>
+        <label><input id="livingPlanLastSeason" type="checkbox" /> ${t("Last season")}</label>
+      </div>
+      <div id="livingPlanFooter" class="totalLine" style="display: flex; justify-content: space-between; align-items: center; padding: 6px; gap: 6px; flex-wrap: wrap;">
+        <div style="display: flex; gap: 4px; align-items: center;">
+          <button id="livingPlanPause" type="button" class="pressed" data-tip="${t("Pause the seasons")}">❚❚</button>
+          <button id="livingPlanStep" type="button" data-tip="${t("Step one season")}">⏵</button>
+          <button id="livingPlanStepYear" type="button" data-tip="${t("Step one year")}">⏩</button>
+          <button id="livingPlanPlay" type="button" data-tip="${t("Play one season per second")}">▶</button>
+          <button id="livingPlanPlay4" type="button" data-tip="${t("Play four seasons per second")}">▶▶</button>
+          <span id="livingPlanDate" style="font-weight: bold;"></span>
+        </div>
+        <div style="display: flex; gap: 4px; align-items: center;">
+          <label for="livingPlanBeats" data-tip="${t("Notable actions the director may plan per season")}">${t("Beats per season")}:
+            <input id="livingPlanBeats" type="number" min="1" max="8" step="1" style="width: 3em" />
+          </label>
+          <button id="livingPlanReplan" type="button" class="btn" data-tip="${t("Ask the director to plan the season again")}">${t("Re-plan")}</button>
+        </div>
+        <div style="display: flex; gap: 4px; align-items: center;">
+          <select id="livingPlanAddActor" data-tip="${t("Who acts")}" style="max-width: 12em;"></select>
+          <select id="livingPlanAddKind" data-tip="${t("What they do")}"></select>
+          <select id="livingPlanAddTarget" data-tip="${t("Aim of the action")}"></select>
+          <button id="livingPlanAdd" type="button" class="btn" data-tip="${t("Queue the action for the coming season")}">${t("+ Order")}</button>
+        </div>
+      </div>
+    </div>`
+  );
+
+  initColumnVisibility({ dialogId, columns, onUpdate: () => table.refresh() });
+  bindColumnSorting(dialogId, () => table.reset());
+
+  ensureEl<HTMLInputElement>("livingPlanSearch").addEventListener("input", function () {
+    filterState.search = this.value;
+    table.refresh();
+  });
+  ensureEl<HTMLSelectElement>("livingPlanTypeFilter").addEventListener("change", function () {
+    filterState.type = this.value;
+    table.reset();
+  });
+  ensureEl<HTMLInputElement>("livingPlanStandby").addEventListener("change", function () {
+    filterState.standby = this.checked;
+    table.reset();
+  });
+  ensureEl<HTMLInputElement>("livingPlanLastSeason").addEventListener("change", function () {
+    filterState.lastSeason = this.checked;
+    table.reset();
+  });
+
+  ensureEl("livingPlanPause").addEventListener("click", pauseClock);
+  ensureEl("livingPlanStep").addEventListener("click", () => step(1));
+  ensureEl("livingPlanStepYear").addEventListener("click", () => step(4));
+  ensureEl("livingPlanPlay").addEventListener("click", () => play(1));
+  ensureEl("livingPlanPlay4").addEventListener("click", () => play(4));
+  ensureEl("livingPlanReplan").addEventListener("click", replan);
+  ensureEl<HTMLInputElement>("livingPlanBeats").addEventListener("change", function () {
+    setBeatBudget(Number(this.value));
+  });
+  ensureEl<HTMLSelectElement>("livingPlanAddActor").addEventListener("change", updateAddKindOptions);
+  ensureEl<HTMLSelectElement>("livingPlanAddKind").addEventListener("change", updateAddTargetOptions);
+  ensureEl("livingPlanAdd").addEventListener("click", addOrder);
+
+  const body = ensureEl("livingPlanBody");
+  body.addEventListener("click", handleTableClick);
+  body.addEventListener("change", handleTableChange);
+  renderEditorPagination(ensureEl("livingPlanFooter"), table.view(), page => table.goto(page));
+
+  updateFilterControls();
+  updateAddActorOptions();
+  renderControls();
+}
+
+function updateFilterControls(): void {
+  ensureEl<HTMLInputElement>("livingPlanSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("livingPlanTypeFilter").value = filterState.type;
+  ensureEl<HTMLInputElement>("livingPlanStandby").checked = filterState.standby;
+  ensureEl<HTMLInputElement>("livingPlanLastSeason").checked = filterState.lastSeason;
+}
+
+function renderPage(view: TableView<PlannedRow>): void {
+  const container = findEl("livingPlanBody");
+  if (!container) return;
+
+  ensureEl("livingPlanDate").textContent = Living.formatSeasonDate();
+  ensureEl<HTMLInputElement>("livingPlanBeats").value = String(Living.beatBudget());
+  renderEditorPagination(ensureEl("livingPlanFooter"), view, page => table.goto(page));
+
+  container.innerHTML = view.rows.map(renderRow).join("");
+}
+
+// ---------------------------------------------------------------- rows
+
+function getRows(): PlannedRow[] {
+  const living = Living.getState();
+  const visible = (row: PlannedRow): boolean =>
+    (row.origin !== "standby" || filterState.standby) && (actorGroup(row) !== "army" || filterState.armies);
+
+  const rows = (living.plan ?? []).filter(visible);
+  if (filterState.lastSeason) {
+    for (const row of living.lastPlan ?? []) {
+      if (visible(row) && !rows.some(entry => entry.id === row.id)) rows.push(row);
+    }
+  }
+
+  let filtered = rows;
+  if (filterState.type !== "all") filtered = filtered.filter(row => actorGroup(row) === filterState.type);
+  const search = filterState.search.toLowerCase().trim();
+  if (search) {
+    filtered = filtered.filter(row => `${actorName(row)} ${row.label}`.toLowerCase().includes(search));
+  }
+
+  return findEl(`${dialogId}Header`) ? sortDataByColumns(dialogId, filtered, columns) : filtered;
+}
+
+function renderRow(row: PlannedRow): string {
+  const options = Living.actionOptions(row.actor);
+  const pendingKind = pendingKinds.get(row.id);
+  const kind = pendingKind ?? row.action;
+  const targets = options.length > 0 ? Living.actionTargets(row.actor, kind) : [];
+  const current = currentTargetOption(row);
+  const paused = Boolean(row.paused);
+  const lastSeason = row.tick < Living.getState().tick;
+
+  return /* html */ `
+    <div class="states${paused || lastSeason ? " planHeld" : ""}" data-id="${escapeHtml(row.id)}">
+      <div data-col="locate" class="pointer ${row.cell === undefined ? "" : "icon-dot-circled"}" data-action="locate" data-tip="${t("Locate on map")}"></div>
+      <span data-col="actor" class="pointer" data-action="locate" style="text-decoration: underline;">${escapeHtml(actorName(row))}</span>
+      <span data-col="type">${escapeHtml(actorType(row))}</span>
+      <span data-col="action">${renderActionCell(row, options)}</span>
+      <span data-col="target" data-tip="${escapeHtml(row.label)}">${renderTargetCell(row, targets, current)}</span>
+      <span data-col="progress" style="text-align: right;">${progressLabel(row)}</span>
+      <span data-col="priority" style="text-align: right;" data-tip="${escapeHtml(row.reason)}">${Math.round(row.score)}</span>
+      <span data-col="origin" data-tip="${originTip(row)}">${originLabel(row)}</span>
+      <span data-col="status" style="text-align: center;" data-tip="${escapeHtml(statusTip(row))}">${statusGlyph(row)}</span>
+      <div data-col="edit">${renderRowButtons(row)}</div>
+    </div>`;
+}
+
+function renderActionCell(row: PlannedRow, options: { kind: string; label: string }[]): string {
+  if (options.length === 0) return escapeHtml(row.label);
+  const kind = pendingKinds.get(row.id) ?? row.action;
+  return `<select data-edit="kind" aria-label="${t("Action")}">
+    ${options
+      .map(
+        option =>
+          `<option value="${option.kind}" ${option.kind === kind ? "selected" : ""}>${escapeHtml(option.label)}</option>`
+      )
+      .join("")}
+  </select>`;
+}
+
+function renderTargetCell(row: PlannedRow, targets: PlanTargetOption[], current: PlanTargetOption | undefined): string {
+  if (targets.length === 0) return escapeHtml(targetLabel(row, current));
+  const waiting = pendingKinds.has(row.id) && pendingKinds.get(row.id) !== row.action;
+  const placeholder = waiting ? t("Pick a target") : (current?.label ?? t("Whole realm"));
+  return `<select data-edit="target" aria-label="${t("Target")}">
+    <option value="" ${current === undefined ? "selected" : ""}>${escapeHtml(placeholder)}</option>
+    ${targets
+      .map(
+        entry =>
+          `<option value="${escapeHtml(optionKey(entry))}" ${sameTarget(entry, current) ? "selected" : ""}>${escapeHtml(entry.label)}</option>`
+      )
+      .join("")}
+  </select>`;
+}
+
+function renderRowButtons(row: PlannedRow): string {
+  const buttons: string[] = [];
+  if (row.paused) {
+    buttons.push(`<span class="pointer icon-ccw" data-action="resume" data-tip="${t("Resume this season")}"></span>`);
+  } else {
+    buttons.push(
+      `<span class="pointer icon-trash-empty" data-action="pause" data-tip="${t("Hold this season; the order stands")}"></span>`
+    );
+  }
+  if (row.origin === "standby") {
+    buttons.push(`<span class="pointer" data-action="promote" data-tip="${t("Act this season")}">＋</span>`);
+  }
+  if (row.origin === "user") {
+    buttons.push(
+      `<span class="pointer icon-cw" data-action="revert" data-tip="${t("Revert to the director's choice")}"></span>`
+    );
+  }
+  return buttons.join("");
+}
+
+// ---------------------------------------------------------------- row data
+
+function actorName(row: PlannedRow): string {
+  const { kind, id } = row.actor;
+  if (kind === "state") return pack.states[id]?.name ?? `State ${id}`;
+  if (kind === "faction") return pack.factions?.find(entry => entry.i === id)?.name ?? `Faction ${id}`;
+  if (kind === "province") {
+    const province = (pack.provinces ?? [])[id];
+    return id && province?.name ? province.name : t("The provinces");
+  }
+  if (kind === "world") return id ? (pack.states[id]?.name ?? `State ${id}`) : t("The world");
+  const owner = kind === "state_army" ? pack.states[id] : pack.factions?.find(entry => entry.i === id);
+  const regiment = (owner?.military ?? []).find(entry => entry.i === (row.regiment ?? 0));
+  return regiment?.name ?? `${owner?.name ?? "—"} · #${row.regiment ?? 0}`;
+}
+
+function actorType(row: PlannedRow): string {
+  const { kind, id } = row.actor;
+  if (kind === "state") {
+    const state = pack.states[id];
+    return `State · ${state?.formName ?? state?.form ?? "State"}`;
+  }
+  if (kind === "faction") {
+    const faction = pack.factions?.find(entry => entry.i === id);
+    return `Faction · ${capitalize(faction?.category ?? "")}`;
+  }
+  if (kind === "province") return t("Province");
+  if (kind === "world") return t("World");
+  if (kind === "state_army" || kind === "faction_army") return t("Army");
+  return t("Villain");
+}
+
+function actorGroup(row: PlannedRow): string {
+  const { kind } = row.actor;
+  if (kind === "state_army" || kind === "faction_army") return "army";
+  return kind;
+}
+
+function findRow(rowId: string): PlannedRow | undefined {
+  const living = Living.getState();
+  return (
+    (living.plan ?? []).find(entry => entry.id === rowId) ?? (living.lastPlan ?? []).find(entry => entry.id === rowId)
+  );
+}
+
+function agendaOf(row: PlannedRow): { progress: number; required: number } | undefined {
+  const living = Living.getState();
+  const { kind, id } = row.actor;
+  if (kind === "state") return living.states[id]?.agenda ?? undefined;
+  if (kind === "faction") return pack.factions?.find(entry => entry.i === id)?.agenda ?? undefined;
+  return undefined;
+}
+
+function progressLabel(row: PlannedRow): string {
+  const agenda = agendaOf(row);
+  return agenda ? `${agenda.progress}/${agenda.required}` : "—";
+}
+
+function progressShare(row: PlannedRow): number {
+  const agenda = agendaOf(row);
+  return agenda ? agenda.progress / Math.max(1, agenda.required) : -1;
+}
+
+function currentTargetOption(row: PlannedRow): PlanTargetOption | undefined {
+  const living = Living.getState();
+  const { kind, id } = row.actor;
+  const fromRefs = (refs: {
+    targetBurgId?: number;
+    targetProvinceId?: number;
+    targetFactionId?: number;
+    targetCell?: number;
+  }): PlanTargetOption | undefined => {
+    if (refs.targetBurgId !== undefined) {
+      const burg = pack.burgs[refs.targetBurgId];
+      return { label: burg?.name ?? `Burg ${refs.targetBurgId}`, burgId: refs.targetBurgId, cell: burg?.cell };
+    }
+    if (refs.targetProvinceId !== undefined) {
+      const province = (pack.provinces ?? [])[refs.targetProvinceId];
+      return {
+        label: province?.name ?? `Province ${refs.targetProvinceId}`,
+        provinceId: refs.targetProvinceId,
+        cell: province?.center
+      };
+    }
+    if (refs.targetFactionId !== undefined) {
+      const faction = pack.factions?.find(entry => entry.i === refs.targetFactionId);
+      return { label: faction?.name ?? `Faction ${refs.targetFactionId}`, factionId: refs.targetFactionId };
+    }
+    if (refs.targetCell !== undefined) return { label: placeLabel(refs.targetCell), cell: refs.targetCell };
+    return undefined;
+  };
+
+  if (kind === "state") return fromRefs(living.states[id]?.agenda ?? {});
+  if (kind === "faction") return fromRefs(pack.factions?.find(entry => entry.i === id)?.agenda ?? {});
+  if (kind === "state_army" || kind === "faction_army") {
+    if (row.origin === "user" && row.targetCell !== undefined) {
+      return { label: placeLabel(row.targetCell), cell: row.targetCell };
+    }
+    if (row.targetCell !== undefined) return { label: placeLabel(row.targetCell), cell: row.targetCell };
+  }
+  return undefined;
+}
+
+function targetLabel(row: PlannedRow, current: PlanTargetOption | undefined): string {
+  if (current?.label) return current.label;
+  const { kind, id } = row.actor;
+  if (kind === "province") return id ? ((pack.provinces ?? [])[id]?.name ?? row.label) : row.label;
+  return row.label;
+}
+
+function placeLabel(cell: number | undefined): string {
+  if (cell === undefined) return t("the field");
+  const burgId = Number(pack.cells.burg?.[cell] ?? 0);
+  const burg = burgId ? pack.burgs[burgId] : undefined;
+  if (burg?.i && !burg.removed) return burg.name ?? "a town";
+  const provinceId = pack.cells.province?.[cell] ?? 0;
+  return (pack.provinces ?? [])[provinceId]?.name ?? t("the field");
+}
+
+function optionKey(entry: PlanTargetOption): string {
+  if (entry.burgId !== undefined) return `b${entry.burgId}`;
+  if (entry.provinceId !== undefined) return `p${entry.provinceId}`;
+  if (entry.factionId !== undefined) return `f${entry.factionId}`;
+  if (entry.nodeKey) return `n${entry.nodeKey}`;
+  if (entry.cell !== undefined) return `c${entry.cell}`;
+  return entry.label;
+}
+
+function sameTarget(entry: PlanTargetOption, current: PlanTargetOption | undefined): boolean {
+  return current !== undefined && optionKey(entry) === optionKey(current);
+}
+
+function patchFields(entry?: PlanTargetOption): Partial<PlanEditPatch> {
+  if (!entry) return {};
+  return {
+    ...(entry.burgId !== undefined ? { targetBurgId: entry.burgId } : {}),
+    ...(entry.provinceId !== undefined ? { targetProvinceId: entry.provinceId } : {}),
+    ...(entry.factionId !== undefined ? { targetFactionId: entry.factionId } : {}),
+    ...(entry.nodeKey ? { nodeKey: entry.nodeKey } : {}),
+    ...(entry.cell !== undefined ? { targetCell: entry.cell } : {})
+  };
+}
+
+const STATUS_GLYPHS: Record<PlanStatus, string> = { done: "✓", failed: "✗", skipped: "⏸" };
+
+function statusGlyph(row: PlannedRow): string {
+  return row.status ? (STATUS_GLYPHS[row.status] ?? "—") : "—";
+}
+
+function statusTip(row: PlannedRow): string {
+  if (row.paused) return t("Paused: the actor sits this season out and its order stands");
+  if (row.status === "done") return t("Executed this season");
+  if (row.status === "failed") return t("Failed this season");
+  if (row.status === "skipped") return t("Sat this season out");
+  if (row.tick < Living.getState().tick) return t("Last season");
+  return t("Planned for the coming season");
+}
+
+function originLabel(row: PlannedRow): string {
+  if (row.origin === "user") return t("Player");
+  if (row.origin === "standby") return t("Standby");
+  return t("Director");
+}
+
+function originTip(row: PlannedRow): string {
+  if (row.origin === "user") return t("A player order");
+  if (row.origin === "standby") return t("On the bench: promote it to act this season");
+  return t("The director's pick");
+}
+
+// ---------------------------------------------------------------- events
+
+function handleTableClick(event: MouseEvent): void {
+  const target = (event.target as HTMLElement)?.closest<HTMLElement>("[data-action]");
+  if (!target) return;
+  const rowId = target.closest<HTMLElement>("[data-id]")?.dataset.id;
+  const row = rowId ? findRow(rowId) : undefined;
+  if (!row) return;
+
+  switch (target.dataset.action) {
+    case "locate":
+      locateRow(row);
+      break;
+    case "pause": {
+      Living.removeAction(row.id);
+      refresh();
+      break;
+    }
+    case "resume": {
+      Living.resumeAction(row.id);
+      refresh();
+      break;
+    }
+    case "promote": {
+      const result = Living.promoteStandby(row.id);
+      if (!result.ok) notify(result.reason ?? "", "warn", 4000);
+      refresh();
+      break;
+    }
+    case "revert": {
+      const result = Living.resetRow(row.id);
+      if (!result.ok) notify(result.reason ?? "", "warn", 4000);
+      refresh();
+      break;
+    }
+  }
+}
+
+function handleTableChange(event: Event): void {
+  const select = (event.target as HTMLElement)?.closest<HTMLSelectElement>("[data-edit]");
+  if (!select) return;
+  const rowId = select.closest<HTMLElement>("[data-id]")?.dataset.id;
+  const row = rowId ? findRow(rowId) : undefined;
+  if (!row || row.paused) return;
+
+  if (select.dataset.edit === "kind") {
+    const kind = select.value;
+    if (kind === row.action) {
+      pendingKinds.delete(row.id); // re-picked the applied action: nothing to change
+    } else if (Living.actionTargets(row.actor, kind).length === 0) {
+      const result = Living.editAction(row.id, { kind });
+      if (!result.ok) notify(result.reason ?? "", "warn", 4000);
+      pendingKinds.delete(row.id);
+    } else {
+      pendingKinds.set(row.id, kind); // wait for the target pick
+    }
+    refresh();
+    return;
+  }
+
+  if (select.dataset.edit === "target") {
+    const kind = pendingKinds.get(row.id) ?? row.action;
+    const entry = Living.actionTargets(row.actor, kind).find(candidate => optionKey(candidate) === select.value);
+    if (!entry) return;
+    const result = Living.editAction(row.id, { kind, ...patchFields(entry) });
+    if (!result.ok) notify(result.reason ?? "", "warn", 4000);
+    pendingKinds.delete(row.id);
+    refresh();
+  }
+}
+
+function locateRow(row: PlannedRow): void {
+  const cell = row.cell ?? row.targetCell;
+  if (cell === undefined) return;
+  const point = pack.cells?.p?.[cell];
+  if (point) zoomTo(point[0], point[1], 8, 1000);
+}
+
+// ---------------------------------------------------------------- add form
+
+function parseActor(value: string): PlanActor {
+  const [kind, rawId] = value.split(":");
+  return { kind: (kind ?? "state") as PlanActor["kind"], id: Number(rawId ?? 0) };
+}
+
+function updateAddActorOptions(): void {
+  const options: string[] = [];
+  for (const state of pack.states) {
+    if (!state?.i || state.removed) continue;
+    options.push(`<option value="state:${state.i}">${escapeHtml(state.name ?? `State ${state.i}`)}</option>`);
+  }
+  for (const faction of Factions.active()) {
+    options.push(`<option value="faction:${faction.i}">${escapeHtml(faction.name)}</option>`);
+  }
+  ensureEl<HTMLSelectElement>("livingPlanAddActor").innerHTML = options.join("");
+  updateAddKindOptions();
+}
+
+function updateAddKindOptions(): void {
+  const actor = parseActor(ensureEl<HTMLSelectElement>("livingPlanAddActor").value);
+  const options = Living.actionOptions(actor);
+  ensureEl<HTMLSelectElement>("livingPlanAddKind").innerHTML = options
+    .map(option => `<option value="${option.kind}">${escapeHtml(option.label)}</option>`)
+    .join("");
+  updateAddTargetOptions();
+}
+
+function updateAddTargetOptions(): void {
+  const actor = parseActor(ensureEl<HTMLSelectElement>("livingPlanAddActor").value);
+  const kind = ensureEl<HTMLSelectElement>("livingPlanAddKind").value;
+  const targets = Living.actionTargets(actor, kind);
+  const select = ensureEl<HTMLSelectElement>("livingPlanAddTarget");
+  select.disabled = targets.length === 0;
+  select.innerHTML = targets
+    .map(entry => `<option value="${escapeHtml(optionKey(entry))}">${escapeHtml(entry.label)}</option>`)
+    .join("");
+}
+
+function addOrder(): void {
+  const actor = parseActor(ensureEl<HTMLSelectElement>("livingPlanAddActor").value);
+  const kind = ensureEl<HTMLSelectElement>("livingPlanAddKind").value;
+  const key = ensureEl<HTMLSelectElement>("livingPlanAddTarget").value;
+  const entry = Living.actionTargets(actor, kind).find(candidate => optionKey(candidate) === key);
+  const result = Living.addAction(actor, { kind, ...patchFields(entry) });
+  if (!result.ok) {
+    notify(result.reason ?? "", "warn", 4000);
+    return;
+  }
+  refresh();
+}
+
+// ---------------------------------------------------------------- clock
+
+function step(seasons: number): void {
+  Living.tick(seasons);
+  afterTick();
+}
+
+function play(speed: number): void {
+  playing = speed;
+  renderControls();
+  stopTimer();
+  timer = window.setInterval(() => {
+    Living.tick(1);
+    afterTick();
+  }, 1000 / speed);
+}
+
+function pauseClock(): void {
+  playing = 0;
+  stopTimer();
+  renderControls();
+}
+
+function stopTimer(): void {
+  if (timer !== null) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+function afterTick(): void {
+  Living.syncWorld();
+  redrawMap();
+  refresh();
+  window.dispatchEvent(new CustomEvent("living:ticked", { detail: "editor" }));
+}
+
+function redrawMap(): void {
+  Layers.draw("states", "borders", "provinces", "labels", "burgIcons", "military", "markers");
+  if (findEl("livingWorldHud")) drawLivingOverlay();
+}
+
+function renderControls(): void {
+  const pause = findEl("livingPlanPause");
+  const play1 = findEl("livingPlanPlay");
+  const play4 = findEl("livingPlanPlay4");
+  pause?.classList.toggle("pressed", playing === 0);
+  play1?.classList.toggle("pressed", playing === 1);
+  play4?.classList.toggle("pressed", playing === 4);
+}
+
+function replan(): void {
+  Living.ensurePlan();
+  refresh();
+}
+
+function setBeatBudget(value: number): void {
+  if (!Number.isFinite(value) || value < 1) return;
+  Living.getState().beatBudget = Math.min(8, Math.round(value));
+  Living.ensurePlan();
+  refresh();
+}
+
+// keep the plan live when the seasons step from the HUD (phase 4 retires the HUD's own transport)
+const onTicked = (event: Event): void => {
+  if ((event as CustomEvent).detail === "editor") return;
+  refresh();
+};
+
+export const LivingPlanEditor = { open, close, refresh };

@@ -248,6 +248,7 @@ const TEMPLATE = /* html */ `
       <button id="livingHudStepYear" type="button" title="Step one year">⏩</button>
       <button id="livingHudPlay" type="button" title="Play one season per second">▶</button>
       <button id="livingHudPlay4" type="button" title="Play four seasons per second">▶▶</button>
+      <button id="livingHudPlan" type="button" title="Open the action plan">📋</button>
       <button id="livingHudSchemes" type="button" title="Villain schemes (god view)">🗡</button>
       <button id="livingHudDate" type="button"></button>
       <span id="livingHudEschaton" class="livingHudEschaton"></span>
@@ -301,6 +302,7 @@ function open(): void {
   refresh();
   bindOverlayClicks();
   drawLivingOverlay();
+  window.addEventListener("living:ticked", onTicked);
 }
 
 function close(): void {
@@ -313,6 +315,7 @@ function close(): void {
   showSchemes = false;
   playing = 0;
   stopTimer();
+  window.removeEventListener("living:ticked", onTicked);
 }
 
 function toggle(): void {
@@ -340,6 +343,9 @@ function bindControls(): void {
   findEl("livingHudStepYear")?.addEventListener("click", () => step(4));
   findEl("livingHudPlay")?.addEventListener("click", () => play(1));
   findEl("livingHudPlay4")?.addEventListener("click", () => play(4));
+  findEl("livingHudPlan")?.addEventListener("click", () => {
+    void Controllers.LivingPlanEditor.open();
+  });
   findEl("livingHudSchemes")?.addEventListener("click", () => {
     showSchemes = !showSchemes;
     if (showSchemes) selected = null;
@@ -411,6 +417,13 @@ function afterTick(): void {
   redrawMap();
   refresh();
   drawLivingOverlay();
+  window.dispatchEvent(new CustomEvent("living:ticked", { detail: "hud" }));
+}
+
+/** Keep the HUD live when the seasons step from the action plan editor. */
+function onTicked(event: Event): void {
+  if ((event as CustomEvent).detail === "hud") return;
+  afterTick();
 }
 
 function redrawMap(): void {

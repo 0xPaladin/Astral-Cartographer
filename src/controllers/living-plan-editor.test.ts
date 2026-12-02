@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { living, layers, zoomTo, notify } = vi.hoisted(() => {
+  const rows = [
+    {
+      id: "2:state:1",
+      tick: 2,
+      actor: { kind: "state", id: 1 },
+      action: "conquer",
+      label: "Attacking Khazad",
+      cell: 1,
+      score: 84.3,
+      reason: "war agenda",
+      origin: "director",
+      notable: true
+    },
+    {
+      id: "2:state_army:1:0",
+      tick: 2,
+      actor: { kind: "state_army", id: 1 },
+      regiment: 0,
+      action: "hold",
+      label: "Holding (fortify)",
+      cell: 1,
+      score: 0,
+      reason: "standing orders",
+      origin: "director"
+    },
+    {
+      id: "2:world:0",
+      tick: 2,
+      actor: { kind: "world", id: 0 },
+      action: "diplomacy",
+      label: "Diplomacy",
+      score: 45,
+      reason: "routine",
+      origin: "standby",
+      notable: true
+    }
+  ];
+  const state = {
+    living: {
+      tick: 1,
+      season: 0,
+      beatBudget: 2,
+      plan: rows,
+      lastPlan: [],
+      states: { 1: { agenda: { kind: "conquer", targetBurgId: 2, progress: 0, required: 1 } } },
+      provinces: {},
+      burgs: {}
+    }
+  };
+  const living = {
+    getState: vi.fn(() => state.living),
+    ensurePlan: vi.fn(),
+    formatSeasonDate: vi.fn(() => "Spring, 1001 AD"),
+    beatBudget: vi.fn(() => state.living.beatBudget),
+    tick: vi.fn(),
+    syncWorld: vi.fn(),
+    actionOptions: vi.fn((actor: { kind: string }) =>
+      actor.kind === "state"
+        ? [
+            { kind: "conquer", label: "Attack or claim" },
+            { kind: "muster", label: "Muster troops" },
+            { kind: "ascend", label: "Claim sovereignty" }
+          ]
+        : []
+    ),
+    actionTargets: vi.fn((actor: { kind: string }, kind: string) =>
+      actor.kind === "state" && kind === "conquer"
+        ? [{ label: "Khazad", burgId: 2, cell: 3 }]
+        : actor.kind === "state" && kind === "muster"
+          ? [{ label: "Aelor", burgId: 1, cell: 1 }]
+          : []
+    ),
+    editAction: vi.fn(() => ({ ok: true })),
+    addAction: vi.fn(() => ({ ok: true, id: "2:state:1:u" })),
+    promoteStandby: vi.fn(() => ({ ok: true })),
+    resetRow: vi.fn(() => ({ ok: true })),
+    removeAction: vi.fn(() => true),
+    resumeAction: vi.fn(() => true)
+  };
+  return { living, layers: { draw: vi.fn() }, zoomTo: vi.fn(), notify: vi.fn(), state };
+});
+
+vi.mock("@/model/physical/living-generator", () => ({ Living: living }));
+vi.mock("@/model/political/factions-generator", () => ({ Factions: { active: vi.fn(() => []) } }));
+vi.mock("@/renderers/draw-living-overlay", () => ({ drawLivingOverlay: vi.fn(), removeLivingOverlay: vi.fn() }));
+vi.mock("@/renderers/layers", () => ({ Layers: { draw: layers.draw, has: vi.fn(() => true) } }));
+vi.mock("@/ui/map/zoom", () => ({ zoomTo }));
+vi.mock("@/utils/notices", () => ({ notify }));
+
+import { Dialog } from "@/ui/dialog/dialog";
+import { LivingPlanEditor } from "./living-plan-editor";
+
+describe("LivingPlanEditor", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.body.innerHTML = `<div id="dialogs"></div>`;
+    globalThis.options = { map: { lore: { calendar: { year: 1001 } } } } as unknown as typeof options;
+    globalThis.pack = {
+      cells: {
+        i: [0, 1, 2, 3],
+        p: [
+          [0, 0],
+          [10, 10],
+          [20, 20],
+          [30, 30]
+        ],
+        burg: [0, 1, 0, 2],
+        province: [0, 1, 0, 2]
+      },
+      states: [{ i: 0 }, { i: 1, name: "Aeloria", form: "Monarchy", military: [{ i: 0, name: "1st Aeloria" }] }],
+      burgs: [{ i: 0 }, { i: 1, name: "Aelor", cell: 1 }, { i: 2, name: "Khazad", cell: 3 }],
+      provinces: [{ i: 0 }, { i: 1, name: "Nordmark" }],
+      factions: []
+    } as unknown as typeof pack;
+  });
+
+  afterEach(() => {
+    if (document.getElementById("livingPlanEditor")) Dialog.close("livingPlanEditor");
+    Dialog.destroy("livingPlanEditor");
+  });
+
+  it("renders the planned rows with their controls", () => {
+    LivingPlanEditor.open();
+
+    const dialog = document.getElementById("livingPlanEditor")!;
+    expect(dialog).toBeDefined();
+    // standby rows are hidden by default: the state row and the army row
+    expect(dialog.querySelectorAll("#livingPlanBody [data-id]")).toHaveLength(2);
+    expect(dialog.textContent).toContain("Aeloria");
+    expect(dialog.textContent).toContain("Attack or claim");
+    expect(dialog.textContent).toContain("Khazad");
+    expect(dialog.textContent).toContain("Holding (fortify)");
+    expect(dialog.querySelector('[data-id="2:state:1"] select[data-edit="kind"]')).toBeDefined();
+
+    const standby = document.getElementById("livingPlanStandby") as HTMLInputElement;
+    standby.checked = true;
+    standby.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(dialog.querySelectorAll("#livingPlanBody [data-id]")).toHaveLength(3);
+    expect(dialog.textContent).toContain("Diplomacy");
+  });
+
+  it("applies an action edit at once when it needs no target", () => {
+    LivingPlanEditor.open();
+    const select = document.querySelector<HTMLSelectElement>('[data-id="2:state:1"] select[data-edit="kind"]')!;
+    select.value = "ascend";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(living.editAction).toHaveBeenCalledWith("2:state:1", { kind: "ascend" });
+  });
+
+  it("waits for a target pick when the action needs one, then applies both", () => {
+    LivingPlanEditor.open();
+    const kindSelect = document.querySelector<HTMLSelectElement>('[data-id="2:state:1"] select[data-edit="kind"]')!;
+    const targetSelect = document.querySelector<HTMLSelectElement>('[data-id="2:state:1"] select[data-edit="target"]')!;
+    expect(targetSelect.textContent).toContain("Khazad"); // the current target is selected
+
+    kindSelect.value = "muster"; // a different action that needs a target: the editor waits
+    kindSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(living.editAction).not.toHaveBeenCalled();
+
+    // the refresh replaced the cells; the waiting target select asks for a pick
+    const freshTarget = document.querySelector<HTMLSelectElement>('[data-id="2:state:1"] select[data-edit="target"]')!;
+    expect(freshTarget.options[0]?.text).toBe("Pick a target");
+    freshTarget.value = "b1";
+    freshTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(living.editAction).toHaveBeenCalledWith("2:state:1", {
+      kind: "muster",
+      targetBurgId: 1,
+      targetCell: 1
+    });
+  });
+
+  it("pauses, promotes and reverts rows through the row buttons", () => {
+    living.getState().plan[0]!.origin = "user";
+    LivingPlanEditor.open();
+
+    const armyPause = document.querySelector<HTMLElement>('[data-id="2:state_army:1:0"] [data-action="pause"]')!;
+    armyPause.click();
+    expect(living.removeAction).toHaveBeenCalledWith("2:state_army:1:0");
+
+    const revert = document.querySelector<HTMLElement>('[data-id="2:state:1"] [data-action="revert"]')!;
+    revert.click();
+    expect(living.resetRow).toHaveBeenCalledWith("2:state:1");
+
+    const standby = document.getElementById("livingPlanStandby") as HTMLInputElement;
+    standby.checked = true;
+    standby.dispatchEvent(new Event("change", { bubbles: true }));
+    const promote = document.querySelector<HTMLElement>('[data-id="2:world:0"] [data-action="promote"]')!;
+    promote.click();
+    expect(living.promoteStandby).toHaveBeenCalledWith("2:world:0");
+  });
+
+  it("locates a row on the map", () => {
+    LivingPlanEditor.open();
+    const locate = document.querySelector<HTMLElement>('[data-id="2:state:1"] [data-action="locate"]')!;
+    locate.click();
+    expect(zoomTo).toHaveBeenCalledWith(10, 10, 8, 1000);
+  });
+
+  it("queues an order through the add form", () => {
+    LivingPlanEditor.open();
+    const actor = document.getElementById("livingPlanAddActor") as HTMLSelectElement;
+    expect(actor.options.length).toBe(1); // Aeloria is the only state in the fixture
+
+    const add = document.getElementById("livingPlanAdd") as HTMLButtonElement;
+    add.click();
+    expect(living.addAction).toHaveBeenCalledWith(
+      { kind: "state", id: 1 },
+      { kind: "conquer", targetBurgId: 2, targetCell: 3 }
+    );
+  });
+
+  it("steps the seasons through the transport", () => {
+    LivingPlanEditor.open();
+    const stepButton = document.getElementById("livingPlanStep") as HTMLButtonElement;
+    stepButton.click();
+    expect(living.tick).toHaveBeenCalledWith(1);
+    expect(living.syncWorld).toHaveBeenCalled();
+    expect(layers.draw).toHaveBeenCalled();
+  });
+
+  it("closes cleanly", () => {
+    LivingPlanEditor.open();
+    expect(document.getElementById("livingPlanEditor")).toBeDefined();
+    Dialog.close("livingPlanEditor");
+    expect(document.getElementById("livingPlanEditor")).toBeNull();
+  });
+});
