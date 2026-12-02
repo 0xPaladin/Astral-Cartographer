@@ -1,0 +1,196 @@
+/* The Studio (index.html), after the style guide's page pattern (docs/style-guide/pages.md, The Studio) and the
+   6 · Hybrid II · Studio board: the hero with the globe in its degree ring, the tools, worlds to explore, the
+   resources behind the project, the footer. A scrolling page under the masthead (styles.css), on the page's ground. */
+
+body.studio {
+    overflow: auto; min-height: 100vh;
+    background: var(--bg);
+    color: var(--body);
+}
+.studio-page { max-width: 1312px; margin: 0 auto; padding: calc(var(--nav-h) + 56px) var(--space-10) var(--space-8); }
+
+/* ── the hero: the words left, the globe right ── */
+.studio-hero {
+    display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, 520px); gap: var(--space-8); align-items: center;
+    margin-bottom: 56px;
+}
+.hero-text { display: flex; flex-direction: column; gap: 22px; }
+/* three lines on every screen but a phone's (Build your / world, from / the ground up.): the hero is measured on them,
+   so its column is never narrower than the widest line (the globe gives way instead) */
+.studio-hero h1 { margin: 0; min-width: max-content; font: 500 92px/0.95 var(--font-display); letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+.studio-hero h1 em { font-style: italic; font-weight: 400; color: var(--accent); }
+.hero-lede { margin: 0; max-width: 34em; font: 400 23px/1.55 var(--font-text); color: var(--body); }
+/* the layer highlights (docs/style-guide/components.md, Tag): a word marked in its layer's tint and ink */
+.hero-lede mark { padding: 0 4px; border-radius: var(--radius-xs); background: var(--l-tint); color: var(--l-ink); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+/* free and open source, raised above the buttons: the promise in a gold tag, the rest beside it */
+.hero-free { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font: italic 400 17px/1.4 var(--font-text); color: var(--body); }
+.hero-free__tag {
+    display: inline-flex; align-items: center; padding: 6px 14px; border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+    color: var(--gold-ink); font: 600 14px/1.2 var(--font-ui); font-style: normal; letter-spacing: 0.02em;
+}
+.hero-globe { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+.hero-globe__frame { position: relative; width: 100%; aspect-ratio: 1; }
+.hero-globe__frame img { position: absolute; inset: 11%; width: 78%; height: 78%; }
+.hero-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hero-ring .ring-line { fill: none; stroke: var(--gold); stroke-width: 1.2; }
+.hero-ring .tick { stroke: var(--gold); stroke-width: 1; }
+.hero-ring .tick-long { stroke: var(--gold); stroke-width: 1.4; }
+.hero-ring .ring-num { fill: var(--muted); font: 500 12.5px var(--font-ui); text-anchor: middle; dominant-baseline: central; }
+.hero-globe figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; font: italic 400 15px/1.45 var(--font-text); color: var(--muted); text-align: center; }
+/* the globe turning (index.html, heroGlobe): drawn over its still, which shows until the first map is in; the view's
+   name in the caption fades as the globe does, and a quiet button pauses it */
+.hero-globe__canvas { position: absolute; inset: 11%; width: 78%; height: 78%; opacity: 0; transition: opacity 0.4s; }
+.hero-globe__canvas.is-on { opacity: 1; }
+#globeView { transition: opacity 0.25s; }
+#globeView.is-fading { opacity: 0; }
+.hero-globe__pause {
+    display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--radius-full);
+    background: transparent; color: var(--muted); cursor: pointer;
+}
+.hero-globe__pause[hidden] { display: none; }
+.hero-globe__pause .is-play, .hero-globe__pause[aria-pressed="true"] .is-pause { display: none; }
+.hero-globe__pause[aria-pressed="true"] .is-play { display: inline; }
+@media (hover: hover) { .hero-globe__pause:hover { background: var(--chip-track); color: var(--ink); } }
+
+/* ── the sections ── */
+.studio-section { margin-bottom: 96px; }
+.studio-section > h2 { margin: 10px 0 var(--space-6); font: 500 42px/1 var(--font-display); color: var(--ink); text-wrap: balance; }
+.studio-intro { margin: -12px 0 var(--space-6); max-width: 40em; font: 400 19px/1.5 var(--font-text); color: var(--muted); }
+
+/* the tools and their worlds, in one (ToolCard, WorldPicker): the line, and on the right the open tool's views (and
+   Import's climate) level with it; below, a card per tool down the left, the open one at the top (its line, note, two
+   worlds, Open …), and the map of the world chosen on the right, its name just below. The open card keeps the height of
+   the tallest (--open-h, set by the page), so the map stays one size whichever tool is open. The two columns end together: the open card stretches to the map's foot, or, where the cards run
+   longer, the map does, trimmed at its sides. Narrower than 1280 px: one column, the map under the open card. */
+.atlas { display: grid; grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; column-gap: var(--space-8); row-gap: 10px; }
+.atlas > .atlas-intro { grid-column: 1; grid-row: 1; align-self: end; margin: 0 0 10px; order: -1; }
+.atlas > .atlas-views { grid-column: 2; grid-row: 1; align-self: end; margin-bottom: 3px; order: 2; }   /* (level with the line's last line of text) */
+.atlas > .tool-card { grid-column: 1; scroll-margin-top: calc(var(--nav-h) + 12px); }
+.atlas > .tool-card.is-open { min-height: var(--open-h, auto); }
+.atlas > [data-tool="import"] { order: 4; }
+.atlas > [data-tool="evolution"] { order: 6; }
+.atlas > .worlds-picture { grid-column: 2; grid-row: 2 / span 3; order: 1; }
+.tool-card {
+    display: flex; flex-direction: column; min-width: 0;
+    border: var(--line-hair) solid var(--rule); border-radius: var(--radius-xl); background: transparent; color: var(--ink);
+    transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.tool-card.is-open { background: var(--surface); box-shadow: var(--shadow-card); }
+.tool-card:not(.is-open):hover { background: var(--surface); }
+.tool-card__head { margin: 0; font: inherit; }
+.tool-card__toggle {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px; border: none; border-radius: inherit;
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.tool-card.is-open .tool-card__toggle { cursor: default; }
+.tool-tile { width: var(--size-tile); height: var(--size-tile); flex: none; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-lg); background: var(--l-tint); color: var(--l-ink); }
+.tool-card .tool-tile { width: 42px; height: 42px; }
+.tool-card__title { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.tool-card__name { font: 600 23px/1.05 var(--font-display); color: var(--ink); }
+.tool-card__chevron { margin-left: auto; flex: none; color: var(--muted); transition: transform 0.2s ease; }
+.tool-card.is-open .tool-card__chevron { transform: rotate(180deg); color: var(--l-ink); }
+.tool-card__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; padding: 0 18px; }
+.tool-card__body[hidden] { display: none; }
+.tool-card__text { margin: 0; font: 400 18px/1.45 var(--font-text); color: var(--body); }
+.tool-card__note { margin: 0; font: 500 12.5px/1.45 var(--font-ui); color: var(--muted); }
+.tool-card__cta {
+    margin-top: auto; padding: 12px 0 13px; border-top: var(--line-hair) solid var(--rule);
+    display: flex; align-items: center; justify-content: space-between;
+    font: 600 15px/1 var(--font-ui); color: var(--l-ink); text-decoration: none;
+}
+@media (hover: hover) { .tool-card__cta:hover { text-decoration: underline; } }
+/* a tool's two worlds, side by side on a tinted panel */
+.tool-worlds { margin: 2px 0 4px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--radius-lg); background: var(--panel); }
+.world {
+    display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px; border-radius: var(--radius-md); cursor: pointer;
+    border: var(--line-hair) solid transparent; background: transparent; color: var(--ink); text-align: left; font: inherit;
+}
+.world img { width: 56px; height: 28px; border-radius: var(--radius-sm); object-fit: cover; flex: none; }
+.world b { font: 600 19px/1.1 var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.world.is-on { background: var(--surface); border-color: var(--rule); box-shadow: var(--shadow-chip); }
+/* the open tool's views, right-aligned above the map */
+.worlds-views { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.worlds-views[hidden] { display: none; }
+/* the map: at least 2 : 1 whole, taller (trimmed at its sides) to reach the cards' foot */
+.worlds-picture { margin: 0; min-width: 0; display: flex; flex-direction: column; }
+.worlds-map { position: relative; flex: 1 0 auto; aspect-ratio: 2; border-radius: var(--radius-lg); overflow: hidden; border: var(--line-hair) solid var(--rule); background: var(--desk); }
+.worlds-map img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.worlds-picture figcaption { margin-top: var(--space-2); font: italic 400 16px/1.4 var(--font-text); color: var(--muted); }
+.worlds-picture figcaption b { font-style: normal; font-weight: 600; color: var(--ink); }
+
+/* ── the resources: a card per link, grouped ── */
+.res-head { margin: var(--space-7) 0 var(--space-3); display: flex; align-items: center; gap: 10px; font: 600 22px/1.1 var(--font-display); color: var(--ink); }
+.res-head::before { content: ''; width: 8px; height: 18px; border-radius: var(--radius-xs); background: var(--gold); }
+.res-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.res-item {
+    display: flex; gap: 14px; align-items: flex-start; padding: var(--space-4);
+    border: var(--line-hair) solid var(--rule); border-radius: var(--radius-lg); background: var(--surface);
+}
+.res-icon { width: 44px; height: 44px; border-radius: 50%; flex: none; object-fit: cover; }
+.res-body { min-width: 0; }
+.res-link { font: 600 16px/1.3 var(--font-ui); color: var(--ink); text-decoration: none; }
+.res-link:hover { color: var(--accent); }
+.res-kind { margin-left: 8px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--chip-track); color: var(--muted); font: 600 10.5px/1.2 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; vertical-align: 2px; }
+.res-note { margin: 6px 0 0; font: 400 16px/1.5 var(--font-text); color: var(--body); }
+.res-note a { color: var(--accent); }
+
+/* ── the footer, on a hairline ── */
+.studio-footer { padding-top: var(--space-6); border-top: var(--line-hair) solid var(--rule); display: flex; flex-direction: column; gap: var(--space-3); }
+.studio-follow-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.studio-follow-links a {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px;
+    border: var(--line-hair) solid var(--rule); border-radius: var(--radius-full);
+    font: 500 13px/1 var(--font-ui); color: var(--body); text-decoration: none;
+}
+.studio-follow-links a:hover { color: var(--ink); background: var(--chip-track); }
+.studio-footer__line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font: 600 13px/1.4 var(--font-ui); color: var(--ink); }
+.studio-footer p { margin: 0; font: 400 15px/1.5 var(--font-text); color: var(--muted); }
+.studio-footer a { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { .tool-card, .tool-card__chevron { transition: none; } }
+@media (max-width: 1279px) {
+    /* one column: the line, the open card, the map, its views, then the other cards (no reserved height) */
+    .atlas { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 720px; }
+    .atlas > .atlas-intro { align-self: stretch; margin: 0 0 var(--space-3); }
+    .atlas > .atlas-views { align-self: stretch; margin-bottom: var(--space-3); }
+    .worlds-views { justify-content: flex-start; }
+    .atlas > .tool-card.is-open { min-height: 0; }
+}
+@media (max-width: 1100px) {
+    .studio-hero h1 { font-size: 72px; }
+}
+@media (max-width: 900px) {
+    .studio-page { padding: calc(var(--nav-h) + 32px) var(--space-6) var(--space-7); }
+    .studio-hero { grid-template-columns: 1fr; gap: var(--space-6); margin-bottom: 48px; }
+    .hero-globe { max-width: 440px; margin: 0 auto; width: 100%; }
+    .res-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+    .studio-page { padding: calc(var(--nav-h) + 28px) var(--space-4) var(--space-7); }
+    .studio-hero h1 { font-size: 52px; }
+    .hero-lede { font-size: 20px; }
+    .hero-actions .og-btn { flex: 1 1 auto; }
+    .studio-section { margin-bottom: 72px; }
+    .studio-section > h2 { font-size: 34px; }
+    .worlds-views .og-seg { flex: 1 1 auto; }
+    .worlds-views .og-seg__opt { flex: 1 1 0; min-height: var(--size-touch); }
+    .world { min-height: var(--size-touch); }
+    .hero-globe__pause { width: var(--size-touch); height: var(--size-touch); }
+    .studio-follow-links a { min-height: var(--size-touch); }
+    .tool-card__cta { min-height: var(--size-touch); }
+    /* (the links in running text — a resource's name, the footer's Ideas and bug reports — a finger's height to tap,
+       their padding reaching over the lines beside them rather than spacing the text out) */
+    .res-link, .res-note a, .studio-footer p a { padding: 13px 0; }
+}
+/* a phone's: two lines, set further apart, as there the y of "your" falls over the h of "the" */
+@media (max-width: 600px) {
+    .studio-hero h1 { min-width: 0; line-height: 1.1; }
+    .hero-break { display: none; }
+    /* (a smaller tile, so the longest tag fits beside it on a 360 px phone; narrower, the tag takes two lines) */
+    .tool-card__toggle { gap: 10px; padding: 12px; }
+    .tool-card .tool-tile { width: 40px; height: 40px; }
+    .tool-card__title .og-tag { white-space: normal; }
+    .tool-card__body { padding: 0 14px; }
+}
