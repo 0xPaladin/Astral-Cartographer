@@ -229,4 +229,15 @@ describe("StatesEditor", () => {
     const neutralsRow = document.querySelector('#statesBodySection .states[data-id="0"]') as HTMLElement;
     expect(neutralsRow.querySelector('div[data-col="kingdom"]')).not.toBeNull();
   });
+
+  it("activates the kingdom pencil from state.fateKingdom when ruleSystem is fate", () => {
+    (options.map as { ruleSystem?: string }).ruleSystem = "fate";
+    (pack.states[1] as { fateKingdom?: { name: string } }).fateKingdom = { name: "FATE Valoria" };
+    StatesEditor.open();
+
+    const valoriaRow = document.querySelector('#statesBodySection .states[data-id="1"]') as HTMLElement;
+    const pencil = valoriaRow.querySelector<HTMLElement>('span[data-col="kingdom"].icon-pencil')!;
+    expect(pencil.classList.contains("inactive")).toBe(false);
+    expect(pencil.dataset.tip).toContain("FATE Valoria");
+  });
 });

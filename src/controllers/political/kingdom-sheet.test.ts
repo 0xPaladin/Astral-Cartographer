@@ -203,4 +203,55 @@ describe("KingdomSheet dialog", () => {
     confirmButton!.click();
     expect((pack.states[1] as { kingdom?: unknown }).kingdom).toBeUndefined();
   });
+
+  it("switches to FATE mode via the rule-system pill, creates a FATE kingdom sheet, and preserves Pathfinder data", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+    expect((pack.states[1] as { kingdom?: { name: string } }).kingdom?.name).toBe("Valoria");
+
+    click('[data-action="toggle-rule-menu"]');
+    click('[data-rule-system="fate"]');
+
+    expect((options.map as { ruleSystem?: string }).ruleSystem).toBe("fate");
+    expect(document.querySelector<HTMLElement>(".dialogTabs")!.style.display).toBe("none");
+    expect(document.querySelector(".ruleSystemPill")!.textContent).toContain("FATE");
+    expect(document.getElementById("fateKingdomCreate")).not.toBeNull();
+    expect((pack.states[1] as { fateKingdom?: unknown }).fateKingdom).toBeUndefined();
+
+    const createName = document.getElementById("fateKingdomCreateName") as HTMLInputElement;
+    createName.value = "Valorian Crown";
+    click("#fateKingdomCreate");
+
+    const fateKingdom = (pack.states[1] as { fateKingdom?: { name: string; aspects: string[] } }).fateKingdom;
+    expect(fateKingdom?.name).toBe("Valorian Crown");
+
+    click('[data-fate-action="add-aspect"][data-fate-scope="kingdom"]');
+    const aspectInput = document.querySelector<HTMLInputElement>('.fateAspectInput[data-fate-scope="kingdom"]')!;
+    aspectInput.value = "Bastion of the High Peaks";
+    change('.fateAspectInput[data-fate-scope="kingdom"]');
+    expect(fateKingdom?.aspects).toEqual(["Bastion of the High Peaks"]);
+
+    // Switch back to Pathfinder and confirm both sheets remain intact
+    click('[data-action="toggle-rule-menu"]');
+    click('[data-rule-system="pathfinder"]');
+    expect((pack.states[1] as { kingdom?: { name: string } }).kingdom?.name).toBe("Valoria");
+    expect((pack.states[1] as { fateKingdom?: { aspects: string[] } }).fateKingdom?.aspects).toEqual([
+      "Bastion of the High Peaks"
+    ]);
+  });
+
+  it("removes a FATE kingdom sheet via the footer", () => {
+    (options.map as { ruleSystem?: string }).ruleSystem = "fate";
+    KingdomSheet.open(1);
+    click("#fateKingdomCreate");
+    expect((pack.states[1] as { fateKingdom?: unknown }).fateKingdom).toBeTruthy();
+
+    click("#fateKingdomRemove");
+    const confirmButton = [...document.querySelectorAll<HTMLButtonElement>(".dialog-window button")].find(
+      button => button.textContent === "Remove"
+    );
+    expect(confirmButton).toBeTruthy();
+    confirmButton!.click();
+    expect((pack.states[1] as { fateKingdom?: unknown }).fateKingdom).toBeUndefined();
+  });
 });
