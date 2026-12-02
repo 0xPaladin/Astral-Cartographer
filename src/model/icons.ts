@@ -21,6 +21,10 @@ type IconOwner = { icon?: string };
 const SLOTS = {
   good: { label: t("goods"), owners: () => options.map.goods },
   marker: { label: t("markers"), owners: () => pack.markers ?? [] },
+  pointmap: {
+    label: t("pointmap nodes"),
+    owners: () => (pack.markers ?? []).flatMap(marker => marker.pointmap?.nodes ?? [])
+  },
   regiment: {
     label: t("regiments"),
     owners: () => (pack.states ?? []).flatMap(state => state?.military ?? [])

@@ -136,6 +136,7 @@ function renderDialog(): void {
     </div>
     <div id="markerBottom">
       ${noteButton("markerNotes", t("Edit free text notes (legend)"))}
+      <button id="markerPointmap" data-tip="${t("Open or create site pointmap (pointcrawl)")}" class="icon-sitemap${selectedMarker.pointmap ? " pressed" : ""}"></button>
       ${canReroll ? `<button id="markerProfileReroll" data-tip="${t("Reroll generated profile")}" class="icon-cw"></button>` : ""}
       ${isDungeon ? `<button id="markerDelve" class="btn" style="padding: 2px 6px;" data-tip="${delveTip}">${t("Delve")}</button>` : ""}
       <button id="markerRadius" data-tip="${t("Show markers within a radius of this one")}" class="icon-dot-circled"></button>
@@ -170,6 +171,7 @@ function renderDialog(): void {
   ensureEl("markerStability").addEventListener("change", changeMarkerStability);
   ensureEl("markerImpactReset").addEventListener("click", resetMarkerImpact);
   ensureEl("markerNotes").addEventListener("click", editMarkerLegend);
+  ensureEl("markerPointmap").addEventListener("click", openPointmap);
   ensureEl("markerRadius").addEventListener("click", openMarkersInRadius);
   ensureEl("markerLock").addEventListener("click", toggleMarkerLock);
   ensureEl("markerAdd").addEventListener("click", toggleAddMarker);
@@ -231,6 +233,7 @@ function updateInputs(): void {
   ensureEl<HTMLInputElement>("markerStroke").value = marker.stroke || "#000000";
 
   ensureEl("markerLock").className = marker.lock ? "icon-lock" : "icon-lock-open";
+  ensureEl("markerPointmap").classList.toggle("pressed", Boolean(marker.pointmap));
 }
 
 /** the icon preview and its colors: the marker's own, else the icon's default paint */
@@ -375,6 +378,10 @@ function setSameTypeAppearance(appearance: MarkerAppearance): void {
 
 function editMarkerLegend(): void {
   void Controllers.NotesEditor.open({ type: "marker", id: selectedMarker.i });
+}
+
+function openPointmap(): void {
+  void Controllers.PointmapEditor.open(selectedMarker.i);
 }
 
 function openMarkersInRadius(): void {

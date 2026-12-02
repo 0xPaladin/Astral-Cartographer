@@ -393,6 +393,7 @@ Markers data is stored as an unordered array of objects (so element id is _not_ 
 - `economy`: `number` - optional. Per-marker daily economy adjustment override for its province (gold/day); absent uses the marker type's default (`MARKER_IMPACTS`)
 - `stability`: `number` - optional. Per-marker provincial stability adjustment override (percentage points); absent uses the marker type's default (`MARKER_IMPACTS`)
 - `delve`: `object` - optional. Dungeon delve outcome state, `{ status: "undisturbed" | "weakened" | "cleared", lastDelve?: number, clearedYear?: number }`. `lastDelve` is an index into `pack.history.delves`. A cleared dungeon renders its Treasure rating as depleted and its caches as plundered; the generated html is rebuilt on the next read because the cached html is dropped after each delve
+- `pointmap`: `object` - optional. Site-level pointcrawl graph `{ title?, timeUnit, nodes, routes }`. `nodes` store `{ i, name, x, y, icon?, color?, tags?, hidden?, visited?, note? }`; `routes` store `{ i, from, to, directed?, status ("open" | "hidden" | "locked"), difficulty?, difficultyNote?, time?, timeUnit?, curve?, name?, note? }`. Creating a pointmap sets `marker.lock = true`
 
 Older maps have no `generated` field; dungeons, ruins, caves, disturbed burials, necropolises, beasts, monsters and bandits gain their first recipe through the marker editor's reroll button.
 

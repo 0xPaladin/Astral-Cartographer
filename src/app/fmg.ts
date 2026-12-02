@@ -71,6 +71,7 @@ import { Transports } from "@/model/story/journeys/transports-generator";
 import { Lore } from "@/model/story/lore";
 import { Markers } from "@/model/story/markers-generator";
 import { Notes } from "@/model/story/notes";
+import { Pointmaps } from "@/model/story/pointmap";
 import { Styles } from "@/model/styles/styles";
 import { SolarSystem } from "@/model/system/solar-system";
 import { Tags } from "@/model/tags";
@@ -189,6 +190,7 @@ const FMG = {
   Output,
   Pack,
   Pins,
+  Pointmaps,
   Population,
   Precipitation,
   Production,

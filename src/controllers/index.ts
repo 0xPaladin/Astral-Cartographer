@@ -73,6 +73,7 @@ export const Controllers = createRegistry(
     NotesEditor: () => import("@/controllers/story/notes-editor").then(m => m.NotesEditor),
     Omnibar: () => import("@/controllers/omnibar").then(m => m.Omnibar),
     PaintEditor: () => import("@/controllers/paint-editor").then(m => m.PaintEditor),
+    PointmapEditor: () => import("@/controllers/story/markers/pointmap-editor").then(m => m.PointmapEditor),
     ProductionChains: () => import("@/controllers/economy/goods/production-chains").then(m => m.ProductionChains),
     BurgEconomyOverview: () =>
       import("@/controllers/economy/entities/burg-economy-overview").then(m => m.BurgEconomyOverview),
