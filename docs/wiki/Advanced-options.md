@@ -6,7 +6,8 @@ Hover a setting to see what it does in the tooltip. The dialog has two sections.
 
 These apply to the **next generated map**: the map on screen keeps what it was made with. The **New Map** button at the bottom of the dialog generates one right away.
 
-- **Map size**: the coordinate extent of the next map, in pixels. It is fixed for the life of the map. The arrow on the left resets it to the browser window size. It is not the Viewport size in Options, which is only how much of the map you see. For full-globe maps use aspect ratio 2:1.
+Map size is set in _Options_ → _Map settings_, next to the Points number.
+
 - **Lattice**, **Sampling** and **Jitter**: the grid the map cells are built on, described below.
 - **Provinces ratio**: the share of eligible burgs in each state that become province centers. Higher values create more provinces.
 - **Size variety**: how much states and cultures can differ in size. Lower values make them more uniform.

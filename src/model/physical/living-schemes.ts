@@ -1,6 +1,6 @@
 // Villain scheme runtime: world-match, seasonal pushes, exposure, retargeting and succession.
-// See docs/plans/villain-schemes.md. Called once a season by the Living World, beside Phase B.
-import { SCHEME_GOAL_BY_ID } from "@/data/scheme-goals";
+// See docs/plans/villain-schemes.md. Each active scheme advances through its plan row (living-action-plan.md phase 6).
+import { SCHEME_GOAL_BY_ID, SCHEME_VERB_LABELS } from "@/data/scheme-goals";
 import { SEASON_DAYS } from "@/model/physical/living-faction-economy";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { State } from "@/model/political/states-generator";
@@ -65,12 +65,48 @@ const CHANNEL_PROGRESS: Partial<Record<SchemeVerb, number>> = {
 
 const puppetTag = (scheme: Scheme): string => `scheme_puppet:${scheme.i}`;
 
+/** Advance every active scheme (bulk path and the runtime unit suite). */
 export function tickSchemes(living: LivingWorldState, runtime: SchemeRuntime): void {
-  for (const scheme of Schemes.ensureSchemes()) {
-    clearSchemeLine(scheme);
-    if (scheme.status !== "active") continue;
-    advance(living, scheme, runtime);
-  }
+  for (const scheme of Schemes.ensureSchemes()) advanceScheme(living, scheme, runtime);
+}
+
+/** Advance one scheme: clear its push line and push the active step; true while the scheme is active. */
+export function advanceScheme(living: LivingWorldState, scheme: Scheme, runtime: SchemeRuntime): boolean {
+  clearSchemeLine(scheme);
+  if (scheme.status !== "active") return false;
+  advance(living, scheme, runtime);
+  return true;
+}
+
+/** What the scheme's active step will push next season, for the plan row (phase 6). */
+export function schemePushForecast(
+  scheme: Scheme
+): { verb: SchemeVerb; label: string; target: string; progress?: number; cell?: number } | undefined {
+  const step = activeStep(scheme);
+  if (!step) return undefined;
+  const names = step.targets.map(ref => {
+    switch (ref.kind) {
+      case "figure":
+        return Characters.get(ref.id)?.name;
+      case "state":
+        return pack.states?.[ref.id]?.name;
+      case "religion":
+        return pack.religions?.[ref.id]?.name;
+      case "faction":
+        return pack.factions?.find(faction => faction.i === ref.id)?.name;
+      case "burg":
+        return pack.burgs?.[ref.id]?.name;
+      default:
+        return undefined;
+    }
+  });
+  return {
+    verb: step.verb,
+    label: SCHEME_VERB_LABELS[step.verb] ?? step.verb,
+    target: names.filter(Boolean).join(", "),
+    progress: step.progress,
+    cell: step.cell
+  };
 }
 
 /** God mode: complete the active step without payment or a roll. */

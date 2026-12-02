@@ -255,17 +255,30 @@ describe("options tab bindings", () => {
     expect(control("freeBurgs").value).toBe("30");
   });
 
-  it("turns the culture traits layer on and off", () => {
-    expect(control("cultureTraits").value).toBe("on");
+  it("writes and pins the pixel distance with the units editor's scale", () => {
+    const slider = control("pixelDistance");
+    const range = slider.querySelector<HTMLInputElement>('input[type="range"]')!;
+    edit(range, "4.5");
+    expect(options.map.units.distance.scale).toBe(3); // applies on release, not while dragging
 
-    edit(control("cultureTraits"), "off", "change");
-    expect(options.generation.cultures.traits).toBe(false);
+    range.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(options.map.units.distance.scale).toBe(4.5);
+    expect(Pins.valueOr("distanceScale", 0)).toBe(4.5);
+    expect(slider.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("4.5");
+  });
 
-    tab.syncOptionInputs();
-    expect(control("cultureTraits").value).toBe("off");
+  it("toggles the realms the next map carries", () => {
+    const need = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+    expect(need("skyBurgs").checked).toBe(true);
 
-    edit(control("cultureTraits"), "on", "change");
-    expect(options.generation.cultures.traits).toBe(true);
+    need("skyBurgs").checked = false;
+    need("skyBurgs").dispatchEvent(new Event("change", { bubbles: true }));
+    need("titanBurgs").checked = false;
+    need("titanBurgs").dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(options.map.population.skyBurgs).toBe(false);
+    expect(options.map.population.titanBurgs).toBe(false);
+    expect(options.map.population.underdarkBurgs).toBe(true);
   });
 
   it("preserves the automatic burg readout alongside the legacy panel listener", () => {

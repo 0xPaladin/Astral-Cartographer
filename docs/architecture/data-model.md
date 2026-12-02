@@ -137,7 +137,7 @@ Cultures (races, language zones) data is stored as an array of objects with stri
 - `expansionism`: `number` - culture growth multiplier. Used mainly during cultures generation to spread cultures not uniformly
 - `development`: `number` - technological development at the culture center, 1–100, before its type's adjustment. Set from the predefined culture; `33` when none
 - `type`: `string` - culture type, see [culture types](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Culture-types)
-- `alignment`: `string` - optional. One of `good`, `lawful`, `neutral`, `chaotic`, `evil` (the canonical order). Shared by the culture's authorities: a state's alignment is its dominant culture's, derived on read, never stored on the state. Absent on maps that predate the traits layer and when `generation.cultures.traits` is off
+- `alignment`: `string` - optional. One of `good`, `lawful`, `neutral`, `chaotic`, `evil` (the canonical order). Shared by the culture's authorities: a state's alignment is its dominant culture's, derived on read, never stored on the state. Absent on maps that predate the traits layer, and on old saves generated while `generation.cultures.traits` was off (the flag is no longer read)
 - `values`: `string[]` - optional. One or two core values (e.g. `["truth", "justice"]`). A single entry is a **dominant** value, held above all others. Same presence rules as `alignment`
 - `area`: `number` - culture area in pixels
 - `cells`: `number` - number of cells assigned to culture

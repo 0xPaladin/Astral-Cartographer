@@ -63,7 +63,6 @@ behaving like itself).
 | -------------------- | ------------------------------------------------------ | ------------ |
 | `states.growthRate`  | only the states generator, whenever it is asked to run | `generation` |
 | heightmap template   | the generators that raise the terrain, while they run  | `generation` |
-| `cultures.traits`    | the cultures and history generators, when they run     | `generation` |
 | `cultures.set`       | marker generation branches on it long after generation | `map`        |
 | `coastline`          | building a feature path at render time                 | `map`        |
 | `relief.rules`       | re-placing a pool's relief long after generation       | `map`        |
@@ -74,7 +73,8 @@ Counts, rates, ratios and varieties are spent when the generator runs, so they a
 values. What survives is what **other** things read: `cultures.set` is in `map` and
 `cultures.growthRate` is not, because marker and name generation still branch on the set long after
 the cultures are drawn. And what produced something is not what describes it — the heightmap
-template raised the terrain and is never consulted again.
+template raised the terrain and is never consulted again. `cultures.traits` is retired: it stays in
+the schema so old saves load, but traits are always generated and nothing reads the flag.
 
 ---
 
@@ -94,8 +94,8 @@ computed on load. A derived value must stay recomputable, so nothing is lost if 
 dropped.
 
 **`options.generation`** is the requests: the graph to build, entity counts, ratios, rates and
-varieties, culture set and template for the next map, and `cultures.traits` — whether cultures and
-historical figures get an alignment and traits at all. Note the deliberate pair —
+varieties, culture set and template for the next map. (`cultures.traits` stays in the schema so old
+saves load, but traits are now always generated: nothing reads the flag.) Note the deliberate pair —
 `generation.graph.{width,height,density}` is the graph asked for and `map.graph.{width,height,points}`
 is the one that was built. Changing the request does not touch the map on screen. World-position
 requests are nullable: `null` means automatic, a number fixes that input, and the resolved numbers

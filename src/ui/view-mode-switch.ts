@@ -36,14 +36,14 @@ async function enterLivingWorld(): Promise<void> {
 
   setLivingWorld(true);
   applyLivingWorldButtonState(true);
-  await Controllers.LivingHud.open();
+  await Controllers.LivingPlanEditor.open();
 }
 
 async function exitLivingWorld(): Promise<void> {
   if (!isLivingWorldEnabled()) return;
   setLivingWorld(false);
   applyLivingWorldButtonState(false);
-  Controllers.LivingHud.close();
+  Controllers.LivingPlanEditor.close();
 }
 
 async function toggleLivingWorld(): Promise<void> {

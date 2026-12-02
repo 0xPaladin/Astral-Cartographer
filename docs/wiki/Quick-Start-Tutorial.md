@@ -57,18 +57,24 @@ The only reliable method is to have a `.map` file saved on your machine, prefera
 There are also a few ways how you can get the map _image_ or map _data_. Click on **Export** and use one of the options there. Please note that image (png, svg, or jpeg) is not a fully-functional `.map` file and cannot be loaded back to the tool. Consider it as a screenshot.
 
 ## Generation and UI settings
-Let’s move to the settings overview. Open the Menu and click on the _Options_ tab. There are multiple options split into 2 categories. Map settings require a new map to be applied. Interface settings are getting applied immediately on change.
+Let’s move to the settings overview. Open the Menu and click on the _Options_ tab. There are multiple options split into _Map settings_, _Realm Settings_ and _Interface_ sections. Map settings require a new map to be applied. Interface settings are getting applied immediately on change.
 
 ![options](https://github.com/user-attachments/assets/65fefee6-cdc7-439f-83e2-374c21f9a455)
 
 * _Map seed_: a number defining random values generation. If options and map size are the same, two maps generated with the same seed will be exactly the same. The seed cannot store user’s changes, so please don’t use it as a save function. The small button on the left allows to browse through generated seeds and restore previous maps if map options where not locked.
 * _Points number_: the number of generated points and cells. The more points are generated, the more detailed the map. Points number highly affects performance, so 10K is the recommended value.
+* _Map size_: the coordinate extent of the map in pixels, as width × height. There is no way to change the map size after the map generation and it's always advised to use the default value. The button on the left resets the size back to the default (the browser window size). It is not the same as the _Viewport size_ in Options, which only sets how much of the map you see at once.
+* _Pixel distance_: how many distance units one map pixel represents, the same value as the _1 map pixel_ slider in the Units editor.
 * _Heightmap_: template to be applied on heightmap generation. Basically a type of the landmass: high island, continents, archipelago etc. You can create your own template or change the existing in the _Template Editor_ (part of the _Heightmap Editor_ tools).
 * _Cultures number_: the number of cultures to be generated. Cultures can be edited via the _Cultures Editor_.
 * _Cultures set_: a set of cultures to be used for map generation. Can be a list of real-world-like or fantasy cultures.
 * _States number_: the number of countries (_states_) to be generated. States can be edited via the _States Editor_.
 * _Burgs number_: the number of burgs (settlements) to be generated. If there is not enough suitable space for the requested number, the Generator will place fewer. Set it to `auto` to let the Generator decide.
 * _Religions number_: the number of religions to be generated. Controls only the number of organized religions and cults. Religions can be edited via the _Religions Editor_.
+
+Realm settings, applied when the next map is generated:
+* _Active realms_: checkboxes for Sky, Underdark, Underwater, Titan and Horde, all on by default. Each active realm gets its own settlements, states, routes and economy.
+* _Mobile wanderers_: how many drifting settlements to place, 0 to 5 (default 2).
 
 Interface settings:
 * _Interface size_: size of the control panes. If the GUI size is too small, please also check out browser's zoom level (<kbd>Ctrl +</kbd>, <kbd>Ctrl -</kbd>).
@@ -85,7 +91,6 @@ Below the tables, the _Configure_ row has four buttons. _Climate_ opens the clim
 
 ## Advanced options
 The Advanced Options dialog holds settings that are easy to misread. Hover a setting to see its explanation:
-* _Map size_: the coordinate extent of the map in pixels. There is no way to change the map size after the map generation and it's always advised to use the default value. The button on the left resets the size back to the default (the browser window size). It is not the same as the _Viewport size_ in Options, which only sets how much of the map you see at once.
 * _Lattice_, _Sampling_ and _Jitter_: the grid the cells are built on. Pick a _Lattice_ preset such as _Hex board (pointy)_ for a game board; see [Advanced options](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Advanced-options).
 * _Provinces ratio_: the percentage of burgs that will have their own province. Provinces are sub-units of states and can be edited via the _Provinces Editor_.
 * _Size variety_: defines how much states area should be different. The lower value, the more uniform state areas are.

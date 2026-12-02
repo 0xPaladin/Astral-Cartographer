@@ -546,34 +546,16 @@ describe("figure traits", () => {
     }
   });
 
-  it("leaves figures untyped when the layer is off", () => {
+  it("assigns figures traits even when the retired option says off", () => {
     options.generation.cultures.traits = false;
     Chronicle.generate();
 
     expect(figures().length).toBeGreaterThan(0);
     for (const figure of figures()) {
-      expect(figure).not.toHaveProperty("alignment");
-      expect(figure).not.toHaveProperty("virtues");
-      expect(figure).not.toHaveProperty("vices");
+      expect(ALIGNMENTS).toContain(figure.alignment!);
+      expect(figure.virtues).toBeDefined();
+      expect(figure.vices).toBeDefined();
     }
-  });
-
-  it("does not move a single name, birth or date of the chronicle", () => {
-    // a position-sensitive stream, so a draw taken anywhere would shift everything after it
-    let draw = 0;
-    const sequence = () => ((draw++ * 0.37 + 0.11) % 1) ** 2;
-    vi.spyOn(Math, "random").mockImplementation(sequence);
-
-    Chronicle.generate();
-    const withTraits = pack.history.figures!.map(figure => [figure.name, figure.birth, figure.death]);
-    const eventsWithTraits = pack.history.events.map(event => `${event.year}: ${event.text}`);
-
-    draw = 0;
-    options.generation.cultures.traits = false;
-    Chronicle.generate();
-
-    expect(pack.history.figures!.map(figure => [figure.name, figure.birth, figure.death])).toEqual(withTraits);
-    expect(pack.history.events.map(event => `${event.year}: ${event.text}`)).toEqual(eventsWithTraits);
   });
 });
 

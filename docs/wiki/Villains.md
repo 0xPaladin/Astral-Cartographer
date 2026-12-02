@@ -55,12 +55,14 @@ Completions and setbacks appear in the seasonal news and the chronicle (`deed`, 
 
 ### The god view
 
-The Living World HUD's 🗡 **Villain Schemes** button opens the world god view. Every scheme shows its villain (linked to the character sheet), goal and template, mastermind seat, `done/total` steps, secrecy meter and the full step list with status icons, targets, seasons left and push counts. The god actions are:
+Each villain's scheme sheet in the [Characters](Characters.md) editor is the world god view: open the Characters table, click **Yes** in its **Villain** column. The sheet shows the villain (linked to their character sheet), goal and template, mastermind seat, `done/total` steps, secrecy meter and the full step list with status icons, targets, seasons left and push counts. The god actions are:
 
 * **Force step** — completes the active step without payment or a roll;
 * **Expose** — sets secrecy to 0 and dispatches the reveal;
 * **Abort** — collapses the design;
 * **Re-roll** — compiles a new goal and step order around the same mastermind, reusing a living villain and dropping the old scheme's relics.
+
+The same actions hang off the scheme's row in the Living World plan table, where the villain's push itself is a row each season.
 
 ### In the Characters editor
 
@@ -71,5 +73,5 @@ The Characters table has a **Villain** column. It reads **Yes** for a character 
 * [Plan](https://github.com/0xPaladin/Fantasy-Map-Generator/blob/master/docs/plans/villain-schemes.md) — election, goal grammar, runtime and delivery notes.
 * [Data model](https://github.com/0xPaladin/Fantasy-Map-Generator/blob/master/docs/architecture/data-model.md#villain-schemes) — `history.schemes`, `history.relics`, steps, keystones.
 * [Characters](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Characters) — the registry, roles and traits villains are drawn from.
-* [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World) — the seasonal simulation that advances schemes.
+* [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World) — the seasonal simulation that advances schemes (each active scheme plans a row; pausing it holds the design).
 * [Factions](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Factions) — the faction pools, treasuries and agendas schemes borrow.

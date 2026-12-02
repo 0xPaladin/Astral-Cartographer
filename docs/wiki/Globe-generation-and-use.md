@@ -17,9 +17,9 @@ The **Globe World** workflow turns Fantasy Map Generator from a flat rectangular
 To create a full globe world from scratch:
 
 ### Step 1: Set a 2:1 Map Canvas
-1. Open **Options** → **Advanced** (_Advanced Options_ dialog).
+1. Open **Options** → **Map settings**.
 2. Set the **Map size** to a 2:1 ratio (for example, `2000` width and `1000` height, or `1600 × 800`).
-3. Click the checkmark to apply.
+3. Generate a new map.
 
 ### Step 2: Configure World Coordinates
 1. Open **Options** → **Climate** (_World Configurator_ dialog).

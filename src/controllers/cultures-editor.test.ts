@@ -159,15 +159,13 @@ describe("the Cultures editor's trait columns", () => {
     expect(tip).toHaveBeenCalledWith(expect.stringContaining("Re-rolled the traits of 2 cultures"), false, "info");
   });
 
-  it("refuses to re-roll while the traits layer is off", () => {
-    options.generation.cultures.traits = false;
+  it("re-rolls the traits of the unlocked cultures", () => {
     CulturesEditor.open();
     const before = { alignment: fixture("Aeloran").alignment, values: fixture("Aeloran").values };
 
     document.getElementById("culturesRerollTraits")!.click();
 
-    expect(tip).toHaveBeenCalledWith(expect.stringContaining("Culture traits are off"), false, "error");
-    expect({ alignment: fixture("Aeloran").alignment, values: fixture("Aeloran").values }).toEqual(before);
+    expect({ alignment: fixture("Aeloran").alignment, values: fixture("Aeloran").values }).not.toEqual(before);
   });
 
   it("regenerates a culture's values from its alignment via the row regenerate button", () => {

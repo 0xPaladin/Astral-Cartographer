@@ -336,11 +336,6 @@ function refreshCulturesEditor(): void {
 
 /** re-roll the social layer for the cultures that are not locked; the figures who already lived keep theirs */
 function rerollTraits(): void {
-  if (!options.generation.cultures.traits) {
-    tip("Culture traits are off: turn them on under Culture traits in the Map settings", false, "error");
-    return;
-  }
-
   const rolled = Cultures.rerollTraits();
   culturesTable.reset();
   tip(`Re-rolled the traits of ${rolled} cultures. Historical figures keep theirs`, false, "info");
