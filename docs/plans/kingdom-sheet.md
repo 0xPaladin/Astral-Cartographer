@@ -26,6 +26,7 @@ FMG models sovereign polities (`pack.states`), provinces (`pack.provinces`), set
 5. **Rules as data.** Every table (Size tiers, Control DC, charters/governments/heartlands, skills, roles, feats, activities, 42 outcomes, 45 events, 76 structures) is encoded in `src/data/kingmaker.ts` so the turn engine is a generic interpreter and tests can assert against the reference docs.
 6. **UI entry point is fixed:** a `kingdom` column in the States editor table placed **immediately before** the existing `note` column, rendered as `<span class="icon-pencil">` (the glyph already has `cursor: pointer` in `div.states`), `inactive` when the state has no sheet. Clicking opens `Controllers.KingdomSheet.open(stateId)`.
 7. **No warfare.** *(Decided 2026-12-01.)* Appendix 3 (armies, Kingdom army activities, army Consumption) is out of scope: no army Consumption in the Upkeep phase, no Recruit Army activity, no regiment integration.
+8. **Kingdom turns are manual bookkeeping, not simulation.** *(Decided 2026-12-02.)* The "turn engine" is the Kingmaker monthly Kingdom turn, advanced only by an explicit user action in the dialog. It is a pure state machine over `state.kingdom` (phase → phase, roll, spend, log); it never schedules itself, never runs on map time, and never calls or is called by the Living World/economy/stability simulation.
 
 ```mermaid
 flowchart LR
@@ -239,8 +240,8 @@ Pure data, no logic. Every entry carries its AoN/page reference for traceability
 - `spendRp(stateId, amount)`: enforces the debt rule (drain to 0 + Ruin +1 of choice).
 - `applyEffects(stateId, effects: KingdomEffect[])`: a small interpreter for `{ rp?, rpDice?, commodity?, unrest?, ruin?, ruinPenalty?, fame?, rd?: {bonus,penalty}, consumption?, consumptionTurns?, structureRubble?, freeStructure?, claimHex?, featureDestroyed?, followUpEvent?, modifier?, milestone?, xp? }` — this is what activity/event outcomes compile to.
 
-### 5.4 Turn engine (`advanceTurn(stateId)`)
-Implements §16 of the rules doc as four resumable phases stored in `sheet.phase`: Upkeep (roles → unrest adjustments incl. ≥10/≥20 consequences → roll RP & gather Work Site commodities with storage cap → pay Consumption with Food / 5 RP per point / +1d4 Unrest) → Commerce (Collect Taxes or flat Unrest −1; expenses; trade; agreements) → Activity (enforce per-step counts: Leadership 3/2 per PC leader, Region 3 (+expansion/favored), Civic 1/settlement (+civic planning)) → Event (DC 16 flat with −5/reset bookkeeping; resolve; apply XP incl. 30/event, milestones, RP→XP capped 120; level up). Each step appends to `sheet.log`.
+### 5.4 Turn engine (`advanceTurn(stateId)`) — manual, user-driven
+Implements §16 of the rules doc as four resumable phases stored in `sheet.phase`, advanced only when the user clicks through the dialog (no timers, no map-time coupling, no simulation hooks): Upkeep (roles → unrest adjustments incl. ≥10/≥20 consequences → roll RP & gather Work Site commodities with storage cap → pay Consumption with Food / 5 RP per point / +1d4 Unrest) → Commerce (Collect Taxes or flat Unrest −1; expenses; trade; agreements) → Activity (enforce per-step counts: Leadership 3/2 per PC leader, Region 3 (+expansion/favored), Civic 1/settlement (+civic planning)) → Event (DC 16 flat with −5/reset bookkeeping; resolve; apply XP incl. 30/event, milestones, RP→XP capped 120; level up). Each step appends to `sheet.log`; everything lives in `state.kingdom`.
 
 ### 5.5 Activities, events, settlements
 - `attemptActivity(stateId, activityId, { leader?, skill?, target?, pay? }) → ActivityResult`: validates step/traits/counts/requirements, spends cost, rolls, applies outcome effects, records per-turn flags (e.g., Quell Unrest skill used, Clandestine DC drift, Claim count).
