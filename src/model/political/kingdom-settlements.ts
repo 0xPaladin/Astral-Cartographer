@@ -11,6 +11,7 @@ import type {
   Commodity,
   KingdomSettlement,
   KingdomStructureInstance,
+  ProficiencyRank,
   SettlementGrid,
   SettlementType
 } from "@/types/kingdom";
@@ -34,6 +35,20 @@ export function blockLots(block: number): number[] {
 
 export function lotIsValid(lot: number): boolean {
   return Number.isInteger(lot) && lot >= 0 && lot < LOTS_PER_GRID;
+}
+
+const RANKS: ProficiencyRank[] = ["trained", "expert", "master", "legendary"];
+
+/** Rank check for a structure's construction requirement */
+export function rankAtLeast(current: ProficiencyRank | undefined, required: ProficiencyRank | "untrained"): boolean {
+  if (required === "untrained") return true;
+  if (!current) return false;
+  return RANKS.indexOf(current) >= RANKS.indexOf(required);
+}
+
+/** Damaged and rubble structures no longer provide their effects */
+export function structureIsActive(instance: KingdomStructureInstance): boolean {
+  return !instance.rubble && !instance.damaged;
 }
 
 export function maxBlocks(type: SettlementType): number {
@@ -119,6 +134,77 @@ export function structureAt(
   return settlement.structures.find(instance => instance.id === id);
 }
 
+/** The single block holding all lots, or null when they span blocks */
+export function blockOfLots(lots: number[]): number | null {
+  if (!lots.length) return null;
+  const block = blockOfLot(lots[0]);
+  return lots.every(lot => blockOfLot(lot) === block) ? block : null;
+}
+
+/** Whether the lots are free, optionally ignoring one instance (the one being upgraded) */
+export function lotsAvailable(settlement: KingdomSettlement, grid: number, lots: number[], ignoreId?: string): boolean {
+  const gridLots = settlement.grids[grid]?.lots;
+  return lots.every(lot => lotIsValid(lot) && (gridLots[lot] === null || gridLots[lot] === ignoreId));
+}
+
+/** First buildable block with enough free lots (or the preferred block only) */
+export function findFreeLots(
+  settlement: KingdomSettlement,
+  type: SettlementType,
+  count: number,
+  grid = 0,
+  preferredBlock?: number
+): number[] | null {
+  const blocks = preferredBlock != null ? [preferredBlock] : buildableBlocks(type, grid);
+  for (const block of blocks) {
+    if (!isBlockBuildable(type, block, grid)) continue;
+    const free = blockLots(block).filter(lot => settlement.grids[grid]?.lots[lot] === null);
+    if (free.length >= count) return free.slice(0, count);
+  }
+  return null;
+}
+
+/** Whether a block contains an active structure with one of the given catalog ids */
+export function blockHasStructure(
+  settlement: KingdomSettlement,
+  grid: number,
+  block: number,
+  structureIds: string[]
+): boolean {
+  return blockLots(block).some(lot => {
+    const instance = structureAt(settlement, lot, grid);
+    return Boolean(instance && structureIsActive(instance) && structureIds.includes(instance.structureId));
+  });
+}
+
+export function blockHasResidential(settlement: KingdomSettlement, grid: number, block: number): boolean {
+  return blockLots(block).some(lot => {
+    const instance = structureAt(settlement, lot, grid);
+    return Boolean(instance && structureIsActive(instance) && structureDef(instance)?.traits.includes("residential"));
+  });
+}
+
+/** Rubble a set of lots, dropping the structures that occupied them */
+export function makeRubble(settlement: KingdomSettlement, grid: number, lots: number[]): void {
+  for (const lot of lots) {
+    const id = settlement.grids[grid]?.lots[lot];
+    if (id === "rubble") continue;
+    if (id) {
+      const instance = settlement.structures.find(candidate => candidate.id === id);
+      if (instance) {
+        instance.lots = instance.lots.filter(candidate => !(instance.grid === grid && candidate === lot));
+        if (!instance.lots.length) {
+          const index = settlement.structures.indexOf(instance);
+          if (index >= 0) settlement.structures.splice(index, 1);
+        } else {
+          instance.damaged = true;
+        }
+      }
+    }
+    settlement.grids[grid].lots[lot] = "rubble";
+  }
+}
+
 export function gridStructures(settlement: KingdomSettlement, grid = 0): KingdomStructureInstance[] {
   return settlement.structures.filter(instance => instance.grid === grid);
 }
@@ -159,7 +245,7 @@ export function settlementLevel(settlement: KingdomSettlement): number {
 /** Residential lots, from the structures' traits */
 export function residentialLots(settlement: KingdomSettlement): number {
   return settlement.structures.reduce((sum, instance) => {
-    if (instance.rubble) return sum;
+    if (!structureIsActive(instance)) return sum;
     const def = structureDef(instance);
     return def?.traits.includes("residential") ? sum + instance.lots.length : sum;
   }, 0);
@@ -175,6 +261,7 @@ export function settlementConsumption(settlement: KingdomSettlement): number {
   const base = SETTLEMENT_TYPES[settlement.type].consumption;
   let delta = 0;
   for (const instance of settlement.structures) {
+    if (!structureIsActive(instance)) continue;
     const def = structureDef(instance);
     const change = def?.flags?.consumption ?? 0;
     if (!change) continue;
@@ -187,6 +274,7 @@ export function settlementConsumption(settlement: KingdomSettlement): number {
 /** Capacity bonus per commodity from Granary, Lumberyard, Secure Warehouse, Foundry, Stonemason */
 export function settlementCapacity(settlement: KingdomSettlement, commodity: Commodity): number {
   return settlement.structures.reduce((sum, instance) => {
+    if (!structureIsActive(instance)) return sum;
     const capacity = structureDef(instance)?.flags?.capacity;
     return capacity?.commodity === commodity ? sum + capacity.amount : sum;
   }, 0);

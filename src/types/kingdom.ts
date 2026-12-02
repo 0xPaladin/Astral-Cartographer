@@ -171,10 +171,14 @@ export interface KingdomStructureInstance {
   lots: number[];
   damaged?: boolean;
   rubble?: boolean;
+  /** wall or bridge side, for border infrastructure */
+  border?: SettlementSide;
   builtTurn: number;
   /** guildhall / trade shop trade focus */
   focus?: string;
 }
+
+export type SettlementSide = "n" | "e" | "s" | "w";
 
 export interface SettlementGrid {
   borders: { n: "land" | "water"; e: "land" | "water"; s: "land" | "water"; w: "land" | "water" };
@@ -189,4 +193,18 @@ export interface KingdomSettlement {
   type: SettlementType;
   grids: SettlementGrid[];
   structures: KingdomStructureInstance[];
+  /** builds paid for on a failure, retryable next turn without repaying */
+  pendingBuilds?: PendingBuild[];
+}
+
+export interface PendingBuild {
+  action: "build" | "repair" | "upgrade";
+  /** structure being built, or the upgrade target */
+  structureId: string;
+  /** instance being repaired or upgraded */
+  instanceId?: string;
+  grid: number;
+  lots: number[];
+  skill?: KingdomSkill;
+  border?: SettlementSide;
 }

@@ -13,15 +13,19 @@ import type { KingdomSettlement } from "@/types/kingdom";
 import {
   blockLots,
   blockOfLot,
+  blockOfLots,
   blocksUsed,
   buildableBlocks,
   createGrid,
   createSettlement,
   ensureSettlement,
   filledLots,
+  findFreeLots,
   isBlockBuildable,
   isOvercrowded,
+  makeRubble,
   maxBlocks,
+  rankAtLeast,
   residentialLots,
   settlementCapacity,
   settlementConsumption,
@@ -186,6 +190,28 @@ describe("kingdom settlements", () => {
     expect(settlementCapacity(stores, "ore")).toBe(1);
     expect(settlementCapacity(stores, "stone")).toBe(0);
     expect(settlementMaxItemBonus(settlement)).toBe(2);
+
+    // damaged structures no longer provide their effects
+    stores.structures[0].damaged = true;
+    expect(settlementCapacity(stores, "food")).toBe(0);
+    const damagedHouses = createSettlement("village");
+    place(damagedHouses, "houses", [0]);
+    damagedHouses.structures[0].damaged = true;
+    expect(residentialLots(damagedHouses)).toBe(0);
+  });
+
+  it("checks construction ranks and fills empty lots with Rubble", () => {
+    expect(rankAtLeast(undefined, "untrained")).toBe(true);
+    expect(rankAtLeast("trained", "expert")).toBe(false);
+    expect(rankAtLeast("expert", "trained")).toBe(true);
+
+    const settlement = createSettlement("village");
+    expect(findFreeLots(settlement, "village", 2)).toEqual([0, 1]);
+    expect(blockOfLots([0, 1])).toBe(0);
+    expect(blockOfLots([0, 4])).toBeNull();
+
+    makeRubble(settlement, 0, [0]);
+    expect(settlement.grids[0].lots[0]).toBe("rubble");
   });
 
   it("gives island settlements no influence until bridged", () => {

@@ -47,7 +47,17 @@ It renders the selected burg's Urban Grid: 3×3 blocks of 2×2 lots with structu
 
 `state.kingdom?: KingdomSheet` — created by the dialog ("Found kingdom"), removed with "Remove sheet". Round-trips through `.map` saves automatically (whole-object stringify of `pack.states`). Size is **never stored**: it is derived from the state's provinces.
 
-`burg.kingdom?: KingdomSettlement` holds the settlement's Urban Grid and structures. It is created lazily by `Kingdom.ensureSettlement(burgId)` on first access (village = 1 buildable block, water edge when the province has river/lake/swamp), persists through `.map` saves, and is deleted with the kingdom sheet. Settlement type is stored there so growth survives; otherwise it derives from population.
+`burg.kingdom?: KingdomSettlement` holds the settlement's Urban Grid and structures. It is created lazily by `Kingdom.ensureSettlement(burgId)` on first access (village = 1 buildable block, water edge when the province has river/lake/swamp), persists through `.map` saves, and is deleted with the kingdom sheet. Settlement type is stored there so growth survives; otherwise it derives from population. `pendingBuilds` keeps a failed build's paid placement for a free retry next turn.
+
+## Settlement operations
+
+All building goes through `Kingdom` and costs a **Civic activity** from the same per-turn budget as the Activity tab:
+
+- `buildStructure(burgId, structureId, { lots, grid, skill, border })` — validates level, Edifice, required rank, water border, capital-only, block rules (Residential/required neighbor), buildable block and free lots; pays RP/commodities up front (hard block when unaffordable); rolls the catalog construction skill at its DC. CS/S build (CS refunds half the commodities), F records a paid `pendingBuild`, CF turns the lots into Rubble.
+- `repairStructure(burgId, instanceId)` — half cost, +2 item bonus from the existing structure, clears `damaged`.
+- `upgradeStructure(burgId, instanceId, structureId)` — checks `upgradeFrom`, pays only the cost difference, expands the footprint inside the block when needed, and replaces the instance in place.
+- `demolishLot(burgId, lot)` / `demolishStructure(burgId, instanceId)` — Engineering vs Control DC; CS clears a whole multi-lot structure or recovers 1d6 (single-lot), S demolishes one lot, F/CF leave Rubble (+1 Unrest on CF); infrastructure structures clear their grid flag.
+- On build: `Famous`/`Infamous` move Fame/Infamy, catalog `ruin` adds Ruin, and `firstBuildUnrest` reduces Unrest once per structure id per turn. Capacity, Consumption, housing and influence are always recomputed from the active structures (damaged ones stop contributing).
 
 ## Size
 

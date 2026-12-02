@@ -43,6 +43,12 @@ export interface StructureDef {
     purchaseLevel?: number;
     /** reduced Unrest from dangerous settlement events, per structure (max 4) */
     eventUnrestReduce?: number;
+    /** infrastructure that sets a grid checkbox instead of occupying lots */
+    infrastructure?: "pavedStreets" | "sewerSystem" | "magicalStreetlamps";
+    /** border infrastructure: a wall on any side, or a bridge on a water side */
+    border?: "wall" | "bridge";
+    /** only buildable in the kingdom capital (Palace) */
+    capitalOnly?: boolean;
   };
   source?: "companion";
   note?: string;
@@ -152,7 +158,8 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 6, lumber: 1 },
     construction: { skills: ["engineering"], rank: "untrained", dc: 16 },
     effects:
-      "Water Borders only (1 Lumber or 1 Stone). Restores island influence, negates the island Trade penalty, eases crossing; check the Bridge box on one Water Border"
+      "Water Borders only (1 Lumber or 1 Stone). Restores island influence, negates the island Trade penalty, eases crossing; check the Bridge box on one Water Border",
+    flags: { requiresWaterBorder: true, border: "bridge" }
   }),
   S({
     id: "castle",
@@ -470,7 +477,8 @@ export const STRUCTURES: readonly StructureDef[] = [
     lots: 0,
     cost: { rp: 20 },
     construction: { skills: ["magic"], rank: "expert", dc: 20 },
-    effects: "Illuminates the whole grid (checkbox); first each turn: Crime −1"
+    effects: "Illuminates the whole grid (checkbox); first each turn: Crime −1",
+    flags: { infrastructure: "magicalStreetlamps" }
   }),
   S({
     id: "mansion",
@@ -647,7 +655,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     },
     effects:
       "Capital only. First ever: Unrest −10. 3 Leadership activities per PC leader; Ruler +3 item on Leadership activities. After a capital move: functions as a 4-lot Noble Villa",
-    flags: { firstBuildUnrest: "10", capitalLeadership: true }
+    flags: { firstBuildUnrest: "10", capitalLeadership: true, capitalOnly: true }
   }),
   S({
     id: "park",
@@ -672,7 +680,8 @@ export const STRUCTURES: readonly StructureDef[] = [
     lots: 0,
     cost: { rp: 12, stone: 6 },
     construction: { skills: ["industry"], rank: "trained", dc: 19 },
-    effects: "5-minute lot movement (checkbox)"
+    effects: "5-minute lot movement (checkbox)",
+    flags: { infrastructure: "pavedStreets" }
   }),
   S({
     id: "pier",
@@ -736,7 +745,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["engineering"], rank: "expert", dc: 23 },
     itemBonus: { bonus: 1, targets: "Clandestine Business" },
     effects: "Settlement Consumption −1 (checkbox; all grids in a metropolis); modifies events",
-    flags: { consumption: -1 }
+    flags: { infrastructure: "sewerSystem", consumption: -1 }
   }),
   S({
     id: "shrine",
@@ -991,7 +1000,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["defense"], rank: "trained", dc: 20 },
     upgradeFrom: ["wallWooden"],
     effects: "First stone wall per settlement: Unrest −1; check one border's wall box",
-    flags: { firstBuildUnrest: "1" }
+    flags: { border: "wall", firstBuildUnrest: "1" }
   }),
   S({
     id: "wallWooden",
@@ -1004,7 +1013,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["defense"], rank: "untrained", dc: 15 },
     upgradeTo: ["wallStone"],
     effects: "First wooden wall per settlement: Unrest −1; check one border's wall box",
-    flags: { firstBuildUnrest: "1" }
+    flags: { border: "wall", firstBuildUnrest: "1" }
   }),
   S({
     id: "watchtower",
