@@ -517,7 +517,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
       </tbody>
     </table>
     <p class="ksMuted">${t(
-      "Potential counts every province deposit (×2 only for the province's Resource commodity); per turn counts Work Sites (1, or 2 on a Resource). Consumption: {{consumption}} → {{after}} after Farmland ({{offset}} offset).",
+      "Potential counts every province deposit (×2 only for the province's Resource commodity); per turn counts Work Sites (1, or 2 on a Resource). Farmland offsets 1 Consumption per settlement in its province (minimum 1). Consumption: {{consumption}} → {{after}} after Farmland ({{offset}} offset).",
       {
         consumption: income.consumption,
         after: consumptionAfterFarmland,

@@ -285,6 +285,23 @@ describe("kingdom model", () => {
     Kingdom.remove(1);
   });
 
+  it("scales the farmland offset with the settlements a province feeds", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.provinces["province:2"].improvements.push("farmland");
+    expect(Kingdom.income(1).foodOffset).toBe(1); // the capital alone
+    // a second village in the same province doubles the farmland's food
+    (pack.burgs as unknown as { i: number; name: string; state: number; cell: number; population: number }[]).push({
+      i: 2,
+      name: "Hamlet",
+      state: 1,
+      cell: 2,
+      population: 1.2
+    });
+    expect(Kingdom.income(1).foodOffset).toBe(2);
+    expect(Kingdom.consumption(1)).toBe(2);
+    Kingdom.remove(1);
+  });
+
   it("edits the treasury, unrest, ruins and fame with clamping", () => {
     const sheet = Kingdom.create(1, {});
     Kingdom.setRp(1, 17);

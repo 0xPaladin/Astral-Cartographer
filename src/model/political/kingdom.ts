@@ -300,6 +300,13 @@ class KingdomModule {
     const storage = this.storage(stateId);
     const perTurn: Record<Commodity, number> = { food: 0, lumber: 0, luxuries: 0, ore: 0, stone: 0 };
     const potential: Record<Commodity, number> = { food: 0, lumber: 0, luxuries: 0, ore: 0, stone: 0 };
+    // settlements per province: farmland feeds each burg living in its province (at least 1)
+    const settlementsByProvince = new Map<number, number>();
+    for (const burg of pack.burgs) {
+      if (!burg || burg.removed || burg.state !== stateId) continue;
+      const provinceId = pack.cells.province[burg.cell];
+      settlementsByProvince.set(provinceId, (settlementsByProvince.get(provinceId) ?? 0) + 1);
+    }
     let foodOffset = 0;
     for (const province of territoryOf(stateId)) {
       const stored = sheet?.provinces[province.id];
@@ -312,7 +319,10 @@ class KingdomModule {
           potential[commodity] += provinceYield(province, commodity);
         }
       }
-      if (improvements.includes("farmland")) foodOffset += 1;
+      if (improvements.includes("farmland")) {
+        const provinceId = Number(province.id.split(":")[1]);
+        foodOffset += Math.max(1, settlementsByProvince.get(provinceId) ?? 0);
+      }
     }
     const dice = this.resourceDice(stateId);
     const sides = Number(dice.die.split("d")[1]) || 4;

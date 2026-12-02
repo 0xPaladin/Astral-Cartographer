@@ -56,7 +56,7 @@ Kingdom Size = the number of provinces the state claims (`state.provinces.length
 
 ## Derived values
 
-`Kingdom.size/tier/controlDc/resourceDice/storage/consumption/income/settlementType/skillModifier` — all pure over `pack` + the sheet. `skillModifier = ability mod + proficiency + invested-role status (+1/+2/+3) − Ruin penalty + Unrest tier (already signed)`. `income`: **Potential** counts every province deposit (×2 only for the province's designated Resource commodity, matching the Territory column); **Per turn** counts only Work Sites (1 per site, 2 when harvesting the Resource commodity; an improvement may be tagged `workSite:<commodity>`); the RP row shows the dice as Potential and the expected roll as Per turn; Farmland offsets Consumption.
+`Kingdom.size/tier/controlDc/resourceDice/storage/consumption/income/settlementType/skillModifier` — all pure over `pack` + the sheet. `skillModifier = ability mod + proficiency + invested-role status (+1/+2/+3) − Ruin penalty + Unrest tier (already signed)`. `income`: **Potential** counts every province deposit (×2 only for the province's designated Resource commodity, matching the Territory column); **Per turn** counts only Work Sites (1 per site, 2 when harvesting the Resource commodity; an improvement may be tagged `workSite:<commodity>`); the RP row shows the dice as Potential and the expected roll as Per turn. **Consumption** = the settlement Consumption total; **Farmland offsets 1 per settlement in its province (minimum 1)**, so a dense province is not short-changed by the province-granularity model.
 
 ## Sharp edges
 
