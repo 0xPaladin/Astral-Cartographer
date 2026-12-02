@@ -337,6 +337,97 @@ describe("Living action plan (living-action-plan.md phase 1)", () => {
     expect(living.plan?.some(entry => entry.actor.kind === "state_army" && entry.actor.id === 1)).toBe(false);
   });
 
+  it("freezes a rebellion ignition into the plan and pausing suppresses it", () => {
+    const living = Living.init();
+    pack.provinces[2].stabilityAdjustments = [{ name: "Famine", value: -40 }]; // 0.65 - 0.40 = 0.25
+    Living.ensurePlan();
+
+    const rebellionRow = living.plan?.find(entry => entry.action === "rebellions");
+    expect(rebellionRow).toBeDefined();
+    expect(rebellionRow?.event?.family).toBe("rebellions");
+    const frozen = rebellionRow?.event?.family === "rebellions" ? rebellionRow.event.events : [];
+    expect(frozen).toEqual([{ kind: "ignite", provinceId: 2, stateId: 2, name: "Sudmark Rising" }]);
+    expect(rebellionRow?.label).toContain("Sudmark Rising erupts");
+
+    // paused: the season passes without the rising
+    expect(Living.pauseAction(rebellionRow!.id)).toBe(true);
+    Living.tick(1);
+    expect(living.provinces[2]?.rebellion ?? null).toBeNull();
+    expect(living.recentNews.some(entry => entry.kind === "revolt")).toBe(false);
+  });
+
+  it("applies the frozen rebellion forecast verbatim when it resolves", () => {
+    const living = Living.init();
+    pack.provinces[2].stabilityAdjustments = [{ name: "Famine", value: -40 }];
+    Living.tick(1);
+
+    expect(living.provinces[2]?.rebellion).toEqual({ name: "Sudmark Rising", seasonsActive: 0 });
+    expect(living.recentNews.some(entry => entry.text.includes("Sudmark Rising erupted"))).toBe(true);
+    expect(living.lastPlan?.find(entry => entry.action === "rebellions")?.status).toBe("done");
+  });
+
+  it("freezes peace suits into the diplomacy row and pausing keeps the war", () => {
+    const living = Living.init();
+    living.states[1].warExhaustion = 60; // >= 50: sues without a roll
+    living.states[1].warTurns = { 2: 12 }; // past MIN_WAR_TURNS
+    pack.states[1].diplomacy = [];
+    pack.states[1].diplomacy[2] = "Enemy";
+    pack.states[2].diplomacy = [];
+    pack.states[2].diplomacy[1] = "Enemy";
+    Living.ensurePlan();
+
+    const diplomacyRow = living.plan?.find(entry => entry.action === "diplomacy");
+    expect(diplomacyRow?.event?.family).toBe("diplomacy");
+    expect(diplomacyRow?.event?.family === "diplomacy" ? diplomacyRow.event.peace : []).toEqual([
+      { stateId: 1, otherId: 2 }
+    ]);
+    expect(diplomacyRow?.label).toContain("sues Khazadia for peace");
+
+    expect(Living.pauseAction(diplomacyRow!.id)).toBe(true);
+    Living.tick(1);
+    expect(Living.isAtWar(1, 2)).toBe(true); // the frozen peace was suppressed
+  });
+
+  it("signs the frozen peace when the diplomacy row resolves", () => {
+    const living = Living.init();
+    living.states[1].warExhaustion = 60;
+    living.states[1].warTurns = { 2: 12 };
+    pack.states[1].diplomacy = [];
+    pack.states[1].diplomacy[2] = "Enemy";
+    pack.states[2].diplomacy = [];
+    pack.states[2].diplomacy[1] = "Enemy";
+    Living.tick(1);
+
+    expect(Living.isAtWar(1, 2)).toBe(false);
+    expect(living.lastPlan?.find(entry => entry.action === "diplomacy")?.status).toBe("done");
+  });
+
+  it("plans the spring conversion checks and fiscal turns as rows", () => {
+    const living = Living.init();
+    Living.tick(3); // winter ends; the coming season is spring
+
+    expect(living.season).toBe(3);
+    expect(living.plan?.some(entry => entry.action === "religion")).toBe(true);
+
+    // a fiscal dispatch row is delete-only: paused, the spring drift still runs but stays silent
+    living.plan?.push({
+      id: "4:world:1:fiscal",
+      tick: 4,
+      actor: { kind: "world", id: 1 },
+      action: "fiscal_dispatch",
+      label: "Fiscal turn in Aeloria",
+      score: 42,
+      reason: "spring drift",
+      origin: "user",
+      notable: true,
+      paused: true,
+      event: { family: "fiscal", stateId: 1 }
+    });
+    Living.tick(1);
+    expect(living.season).toBe(0);
+    expect(living.lastPlan?.find(entry => entry.id === "4:world:1:fiscal")?.status).toBe("skipped");
+  });
+
   it("round-trips the plan through the save format", () => {
     const living = Living.init();
     living.beatBudget = 3;

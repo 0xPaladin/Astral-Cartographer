@@ -305,6 +305,60 @@ export interface PlanActor {
 export type PlanOrigin = "director" | "user" | "standby";
 export type PlanStatus = "done" | "failed" | "skipped";
 
+// ---------------------------------------------------------------------------
+// Frozen forecasts (living-action-plan.md phase 5): what a row will do when it
+// resolves, decided at plan time and applied verbatim at resolve.
+// ---------------------------------------------------------------------------
+
+export type RebellionEventKind = "ignite" | "spread" | "crush" | "defect" | "secede" | "collapse";
+
+export interface RebellionEvent {
+  kind: RebellionEventKind;
+  provinceId: number;
+  stateId: number;
+  /** the rising's name */
+  name?: string;
+  /** the province the rebellion spreads into */
+  neighborId?: number;
+  /** the stable kin state a borderland defects to */
+  targetStateId?: number;
+  /** the burg a secession rises around */
+  burgId?: number;
+  /** why the rebellion was checked */
+  crushed?: "crushed" | "outlasted";
+}
+
+export interface BorderDriftEvent {
+  provinceId: number;
+  fromStateId: number;
+  targetStateId: number;
+  cells: number[];
+}
+
+export interface PeaceEvent {
+  stateId: number;
+  otherId: number;
+}
+
+export interface TreatyEvent {
+  fromId: number;
+  toId: number;
+  kind: TreatyKind;
+}
+
+export interface ConversionEvent {
+  stateId: number;
+  provinceId: number;
+  pressure: number;
+}
+
+export type PlanEvent =
+  | { family: "rebellions"; events: RebellionEvent[]; aged: number[] }
+  | { family: "border_drift"; event: BorderDriftEvent }
+  | { family: "diplomacy"; peace: PeaceEvent[]; treaties: TreatyEvent[] }
+  | { family: "religion"; conversions: ConversionEvent[] }
+  | { family: "fiscal"; stateId: number };
+
 /** A player edit to a pending row: the action kind plus whatever targets it takes. */
 export interface PlanEditPatch {
   kind?: string;
@@ -364,8 +418,8 @@ export interface PlannedRow {
   was?: PlanOrigin;
   /** the director's order before a user edit, for revert */
   original?: StateAgenda | FactionAgenda | null;
-  /** frozen emergent outcome (phase 5); province and world rows only */
-  event?: unknown;
+  /** the frozen forecast this row applies verbatim at resolve (phase 5) */
+  event?: PlanEvent;
 }
 
 export interface LivingWorldState {

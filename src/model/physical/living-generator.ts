@@ -149,9 +149,11 @@ import type {
   ArmyBattleRecord,
   ArmySimState,
   ArmyStance,
+  BorderDriftEvent,
   BurgSimState,
   CellTerrainInfo,
   CivResourceClass,
+  ConversionEvent,
   FiscalLock,
   GrudgeReason,
   HeroDoctrine,
@@ -161,15 +163,19 @@ import type {
   LivingProject,
   LivingWorldState,
   MissionTag,
+  PeaceEvent,
   PlanActionResult,
   PlanActor,
   PlanEditPatch,
+  PlanEvent,
   PlannedRow,
   PlanTargetOption,
   ProvinceTrouble,
+  RebellionEvent,
   SeasonId,
   StateAgenda,
   StatePolitySim,
+  TreatyEvent,
   TreatyKind,
   TroubleSeverity,
   TroubleTheme,
@@ -1261,49 +1267,45 @@ class LivingModel {
       return { id: planRowId(nextTick, entry.actor.kind, entry.actor.id, slot), tick: nextTick, ...rest };
     };
 
-    // 1. Rebellions (ignite, suppress, spread, defect/secede, collapse)
+    // 1. Rebellions: the whole pass is forecast and frozen; apply executes it verbatim (phase 5)
     const provinces = (pack.provinces ?? []).filter(p => Boolean(p?.i && !p.removed && p.state));
-    const hasRebellionWork = provinces.some(p => {
-      const pSim = living.provinces[p.i];
-      if (!pSim) return false;
-      return (
-        Boolean(pSim.rebellion) || pSim.pacifiedUntilTick !== undefined || this.effectiveProvinceStability(p.i) < 0.3
-      );
-    });
-    if (hasRebellionWork) {
+    const forecast = this.forecastRebellions(living, nextTick);
+    const rebellionEvents = forecast.events;
+    const rebellionAged = forecast.aged;
+    if (rebellionEvents.length > 0) {
       const activeReb = provinces.some(p => Boolean(living.provinces[p.i]?.rebellion));
       candidates.push(
         row({
           actor: { kind: "province", id: 0 },
           slot: "rebellions",
           action: "rebellions",
-          label: "Rebellion lifecycle",
+          label: this.rebellionLabel(rebellionEvents),
           score: activeReb ? 95 : 86,
           reason: activeReb ? "active rebellion" : "restive provinces",
           origin: "director",
-          notable: true
+          notable: true,
+          event: { family: "rebellions", events: rebellionEvents, aged: rebellionAged }
         })
       );
     }
 
-    // 2. Border drift from corruption & instability
-    const hasBorderDrift = provinces.some(p => {
-      const state = p.state ? pack.states[p.state] : undefined;
-      const pSim = living.provinces[p.i];
-      if (!state?.i || state.removed || !pSim || pSim.rebellion) return false;
-      return this.effectiveProvinceStability(p.i) < 0.35 && this.effectiveProvinceCorruption(state, p.i) > 35;
-    });
-    if (hasBorderDrift) {
+    // 2. Border drift from corruption & instability: at most one flip per tick, frozen
+    const driftEvent = this.forecastBorderDrift(living);
+    if (driftEvent) {
+      const fromState = pack.states[driftEvent.fromStateId];
+      const targetState = pack.states[driftEvent.targetStateId];
+      const driftProvince = (pack.provinces ?? [])[driftEvent.provinceId];
       candidates.push(
         row({
-          actor: { kind: "province", id: 0 },
-          slot: "border-drift",
+          actor: { kind: "province", id: driftEvent.provinceId },
           action: "border_drift",
-          label: "Border drift",
+          label: `${driftProvince?.name ?? "A frontier march"} drifts from ${fromState?.name ?? "its realm"} to ${targetState?.name ?? "a neighbour"}`,
           score: 80,
           reason: "corrupt frontier",
           origin: "director",
-          notable: true
+          notable: true,
+          cell: driftEvent.cells[0],
+          event: { family: "border_drift", event: driftEvent }
         })
       );
     }
@@ -1336,19 +1338,18 @@ class LivingModel {
       }
     }
 
-    // 4. Diplomacy resolutions (peace treaties & pacts)
-    const eligiblePeace = Object.values(living.states).some(sSim =>
-      Object.values(sSim?.warTurns ?? {}).some(turns => turns >= MIN_WAR_TURNS)
-    );
+    // 4. Diplomacy resolutions: peace suits and treaty feelers, frozen per pair (phase 5)
+    const diplomacy = this.forecastDiplomacy(living);
     candidates.push(
       row({
         actor: { kind: "world", id: 0 },
         action: "diplomacy",
-        label: "Diplomacy",
-        score: eligiblePeace ? 72 : 45,
-        reason: eligiblePeace ? "exhausted wars" : "routine",
+        label: this.diplomacyLabel(diplomacy),
+        score: diplomacy.peace.length > 0 ? 72 : 45,
+        reason: diplomacy.peace.length > 0 ? "exhausted wars" : "routine",
         origin: "director",
-        notable: true
+        notable: true,
+        event: { family: "diplomacy", ...diplomacy }
       })
     );
 
@@ -1402,20 +1403,40 @@ class LivingModel {
       );
     }
 
-    // 7. Spring religious conversion
+    // 7. Spring religious conversion and fiscal turn dispatches, frozen per outcome (phase 5)
     if (isSpring) {
+      const conversions = this.forecastConversions(living);
       candidates.push(
         row({
           actor: { kind: "world", id: 0 },
           slot: "religion",
           action: "religion",
-          label: "Spring conversion checks",
+          label: this.conversionsLabel(conversions),
           score: 48,
           reason: "spring",
           origin: "director",
-          notable: true
+          notable: true,
+          event: { family: "religion", conversions }
         })
       );
+      for (const stateId of this.forecastFiscalDispatches(living)) {
+        const state = pack.states[stateId];
+        if (!state?.i || state.removed) continue;
+        candidates.push(
+          row({
+            actor: { kind: "world", id: stateId },
+            slot: "fiscal",
+            action: "fiscal_dispatch",
+            label: `Fiscal turn in ${state.name}`,
+            score: 42 + rotation(stateId),
+            reason: "spring drift",
+            origin: "director",
+            notable: true,
+            cell: state.center,
+            event: { family: "fiscal", stateId }
+          })
+        );
+      }
     }
 
     // The director picks the top budget; the rest wait as standby rows the editor can promote.
@@ -1557,7 +1578,6 @@ class LivingModel {
     living: LivingWorldState,
     sync: { fiscalChangedStates: number[]; readyProjectStates: Set<number>; readyConstructionStates: Set<number> }
   ): void {
-    const rotation = (id: number) => ((id + living.tick) % 8) * 0.1;
     const factionRng = this.rng("faction:agendas", living.tick);
     const candidates: { key: string; score: number; row?: PlannedRow; run: () => boolean }[] = [];
     for (const row of living.plan ?? []) {
@@ -1572,24 +1592,6 @@ class LivingModel {
     // player orders always execute; the beat budget governs the director's own picks (§2.6)
     const userRows = candidates.filter(entry => entry.row?.origin === "user").length;
     const budget = this.beatBudget(living) + userRows;
-
-    // Spring fiscal dispatches are decided at run time; they join the plan in phase 5.
-    if (living.season === 0) {
-      for (const stateId of sync.fiscalChangedStates) {
-        const state = pack.states[stateId];
-        const sSim = living.states[stateId];
-        if (!state?.i || state.removed || !sSim) continue;
-        candidates.push({
-          key: `fiscal-${stateId}`,
-          score: 42 + rotation(stateId),
-          run: () => {
-            const before = this.tickNewsCount(living);
-            this.pushFiscalNews(state, sSim, new Set(sSim.fiscal?.locks ?? []), living);
-            return this.tickNewsCount(living) > before;
-          }
-        });
-      }
-    }
 
     candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
     let usedBeats = 0;
@@ -1612,11 +1614,59 @@ class LivingModel {
     living.recentNews = this.clampTickNews(living, Math.max(budget, executedRows));
   }
 
+  /** The frozen rebellion events, read as the season's headline. */
+  private rebellionLabel(events: RebellionEvent[]): string {
+    const parts = events.slice(0, 3).map(event => {
+      const province = (pack.provinces ?? [])[event.provinceId];
+      const name = province?.name ?? "the march";
+      switch (event.kind) {
+        case "ignite":
+          return `${event.name ?? `${name} Rising`} erupts in ${name}`;
+        case "spread":
+          return `${event.name ?? "The rebellion"} spreads into ${(pack.provinces ?? [])[event.neighborId ?? -1]?.name ?? "a neighbouring province"}`;
+        case "crush":
+          return `${name}'s rebellion is ${event.crushed ?? "crushed"}`;
+        case "defect":
+          return `${name} defects to ${pack.states[event.targetStateId ?? -1]?.name ?? "a neighbour"}`;
+        case "secede":
+          return `${name} secedes around ${pack.burgs[event.burgId ?? -1]?.name ?? "a burg"}`;
+        default:
+          return `${name}'s rebellion falls apart`;
+      }
+    });
+    const rest = events.length > 3 ? ` +${events.length - 3}` : "";
+    return parts.join("; ") + rest;
+  }
+
+  /** The frozen peace suits and treaty feelers, read as the season's headline. */
+  private diplomacyLabel(diplomacy: { peace: PeaceEvent[]; treaties: TreatyEvent[] }): string {
+    const parts = diplomacy.peace
+      .slice(0, 2)
+      .map(
+        peace =>
+          `${pack.states[peace.stateId]?.name ?? "A realm"} sues ${pack.states[peace.otherId]?.name ?? "its rival"} for peace`
+      );
+    if (diplomacy.treaties.length > 0) parts.push(`${diplomacy.treaties.length} treaty feelers`);
+    return parts.length > 0 ? parts.join("; ") : "Diplomacy";
+  }
+
+  /** The frozen conversions, read as the season's headline. */
+  private conversionsLabel(conversions: ConversionEvent[]): string {
+    const parts = conversions.slice(0, 2).map(event => {
+      const province = (pack.provinces ?? [])[event.provinceId];
+      const faith = this.getStateReligion(pack.states[event.stateId] ?? ({} as State));
+      const religionName = pack.religions?.[faith]?.name ?? "the faith";
+      return `${province?.name ?? "A province"} turns to ${religionName}`;
+    });
+    if (conversions.length > 2) parts.push(`+${conversions.length - 2}`);
+    return parts.length > 0 ? parts.join("; ") : "Spring conversion checks";
+  }
+
   /** Execute one committed notable row; the executors re-derive every detail at run time. */
   private runNotableRow(
     row: PlannedRow,
     living: LivingWorldState,
-    sync: { readyProjectStates: Set<number>; readyConstructionStates: Set<number> },
+    sync: { fiscalChangedStates: number[]; readyProjectStates: Set<number>; readyConstructionStates: Set<number> },
     factionRng: Rng
   ): boolean {
     const { kind, id } = row.actor;
@@ -1649,8 +1699,14 @@ class LivingModel {
     }
     if (kind === "province") {
       const before = this.tickNewsCount(living);
-      if (row.action === "rebellions") this.stepRebellions(living);
-      else this.stepBorderDrift(living);
+      if (row.action === "rebellions" && row.event?.family === "rebellions") {
+        this.applyRebellionEvents(living, row.event);
+      } else if (row.action === "border_drift" && row.event?.family === "border_drift") {
+        this.applyBorderDrift(living, row.event.event);
+      } else {
+        row.status = "skipped";
+        return false;
+      }
       const acted = this.tickNewsCount(living) > before;
       row.status = acted ? "done" : "skipped";
       return acted;
@@ -1669,9 +1725,27 @@ class LivingModel {
       return true;
     }
     const before = this.tickNewsCount(living);
-    if (kind === "world" && row.action === "diplomacy") this.stepDiplomacyResolutions(living);
-    else if (kind === "world" && row.action === "religion") this.stepReligiousDrift(living);
-    else {
+    if (kind === "world" && row.action === "diplomacy") {
+      if (row.event?.family !== "diplomacy") {
+        row.status = "skipped";
+        return false;
+      }
+      this.applyDiplomacy(row.event);
+    } else if (kind === "world" && row.action === "religion") {
+      if (row.event?.family !== "religion") {
+        row.status = "skipped";
+        return false;
+      }
+      this.applyConversions(living, row.event.conversions);
+    } else if (kind === "world" && row.action === "fiscal_dispatch" && row.event?.family === "fiscal") {
+      const state = pack.states[id];
+      const sSim = living.states[id];
+      if (!state?.i || state.removed || !sSim || !sync.fiscalChangedStates.includes(id)) {
+        row.status = "skipped";
+        return false;
+      }
+      this.pushFiscalNews(state, sSim, new Set(sSim.fiscal?.locks ?? []), living);
+    } else {
       row.status = "skipped";
       return false;
     }
@@ -2893,6 +2967,48 @@ class LivingModel {
       if (emitNews) this.pushFiscalNews(state, sSim, locks, living);
     }
     return changedStates;
+  }
+
+  /** Which rulers' spring drift would cross a dispatch threshold; forecast only, nothing written (phase 5). */
+  private forecastFiscalDispatches(living: LivingWorldState): number[] {
+    const states: number[] = [];
+    for (const state of pack.states) {
+      if (!state?.i || state.removed) continue;
+      const sSim = living.states[state.i];
+      if (!sSim) continue;
+      const stride = Math.min(fiscalStride(state), FISCAL_DRIFT);
+      if (!stride) continue;
+      const profile = fiscalProfile(state, this.fiscalEvents(state, living));
+      if (!profile) continue;
+
+      const locks = new Set(sSim.fiscal?.locks ?? []);
+      let changed = false;
+      for (const line of EXPENSES) {
+        if (locks.has(line)) continue;
+        if (
+          this.driftNumber(fiscalValue(state, line), fiscalTarget(profile, line), stride) !== fiscalValue(state, line)
+        ) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed && !locks.has("corruption")) {
+        changed =
+          this.driftNumber(state.economy.budget.corruption, profile.corruption, CORRUPTION_DRIFT) !==
+          state.economy.budget.corruption;
+      }
+      if (!changed && (!locks.has("salesTax") || !locks.has("pollTax"))) {
+        const sales = locks.has("salesTax")
+          ? state.economy.salesTax
+          : this.driftNumber(state.economy.salesTax, profile.salesTax, TAX_DRIFT, 4);
+        const poll = locks.has("pollTax")
+          ? state.economy.pollTax
+          : this.driftNumber(state.economy.pollTax, profile.pollTax, TAX_DRIFT, 4);
+        changed = sales !== state.economy.salesTax || poll !== state.economy.pollTax;
+      }
+      if (changed) states.push(state.i);
+    }
+    return states;
   }
 
   /** The political weather the purse must answer this spring. */
@@ -6338,10 +6454,9 @@ class LivingModel {
     }
   }
 
-  /** Notable beat: exhausted states sue for peace or sign neighbor treaties. */
-  private stepDiplomacyResolutions(living: LivingWorldState): void {
-    if (!this.hasCityTerrain()) return;
-
+  /** Forecast the diplomacy beat: exhausted wars sue for peace, neighbours float treaties; frozen per pair (phase 5). */
+  private forecastDiplomacy(living: LivingWorldState): { peace: PeaceEvent[]; treaties: TreatyEvent[] } {
+    const peace: PeaceEvent[] = [];
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
       const sSim = living.states[state.i];
@@ -6352,12 +6467,38 @@ class LivingModel {
       for (const otherId of rivals) {
         const sue = sSim.warExhaustion >= 50 || this.rng("peace", state.i * 1000 + otherId, living.tick).chance(0.15);
         if (!sue) continue;
-        if (this.signPeace(state.i, otherId)) break;
+        peace.push({ stateId: state.i, otherId });
+        break; // one suer per state, as the old loop broke after signing
       }
     }
 
-    this.stepTreaties(living);
+    const treaties: TreatyEvent[] = [];
+    for (const state of pack.states) {
+      if (!state?.i || state.removed) continue;
+      for (const otherId of this.neighbourStates(state.i)) {
+        if (otherId <= state.i) continue; // one roll per pair
+        const roll = this.rng(`treaty:${state.i}:${otherId}`, living.tick);
+        if (!roll.chance(0.06)) continue;
+        const kind = roll.choice<TreatyKind>(["nonAggression", "trade", "defensiveAlliance", "militaryAccess"]);
+        if (this.hasTreaty(state.i, otherId, kind)) continue;
+        if (this.isAtWar(state.i, otherId)) continue;
+        treaties.push({ fromId: state.i, toId: otherId, kind });
+      }
+    }
+    return { peace, treaties };
   }
+
+  /** Apply the frozen peace suits and treaty offers (phase 5). */
+  private applyDiplomacy(event: Extract<PlanEvent, { family: "diplomacy" }>): void {
+    for (const peace of event.peace) this.signPeace(peace.stateId, peace.otherId);
+    for (const treaty of event.treaties) {
+      if (this.hasTreaty(treaty.fromId, treaty.toId, treaty.kind)) continue;
+      if (this.isAtWar(treaty.fromId, treaty.toId)) continue;
+      this.offerTreaty(treaty.fromId, treaty.toId, treaty.kind);
+    }
+  }
+
+  /** Non-capital burg in the state's least stable province; capitals only when asked. */
 
   /** Sign a peace treaty once the war has lasted the minimum number of seasons. */
   signPeace(stateId: number, otherId: number): boolean {
@@ -7335,17 +7476,34 @@ class LivingModel {
   }
 
   /** Provincial rebellion lifecycle: ignite (<30%), check/crush, spread, defect/secede, or collapse. */
-  private stepRebellions(living: LivingWorldState): void {
+  /** Forecast the whole rebellion pass into frozen events; nothing is written (phase 5). */
+  private forecastRebellions(living: LivingWorldState, nextTick: number): { events: RebellionEvent[]; aged: number[] } {
+    const events: RebellionEvent[] = [];
+    const aged: number[] = [];
     const justSpread = new Set<number>();
+    // the pass's own writes, tracked so later provinces see them without touching the world
+    const overlay = new Map<number, { rebellion: { name: string; seasonsActive: number } | null; pacified: boolean }>();
+    const view = (provinceId: number) => {
+      const tracked = overlay.get(provinceId);
+      if (tracked) return tracked;
+      const sim = living.provinces[provinceId];
+      const entry = {
+        rebellion: sim?.rebellion ? { ...sim.rebellion } : null,
+        pacified: sim?.pacifiedUntilTick !== undefined
+      };
+      overlay.set(provinceId, entry);
+      return entry;
+    };
+
     for (const province of (pack.provinces ?? []).slice()) {
       if (!province?.i || province.removed || !province.state || justSpread.has(province.i)) continue;
       const state = pack.states[province.state];
       const pSim = living.provinces[province.i];
       if (!state?.i || state.removed || !pSim) continue;
 
-      if (pSim.pacifiedUntilTick !== undefined && living.tick > pSim.pacifiedUntilTick) {
-        pSim.pacifiedUntilTick = undefined;
-      }
+      const entry = view(province.i);
+      // a pacification window expires before this province's beat, exactly as the pass did
+      if (entry.pacified && nextTick > (pSim.pacifiedUntilTick ?? 0)) entry.pacified = false;
 
       const stab = this.effectiveProvinceStability(province.i);
       const stateAgenda = living.states[state.i]?.agenda;
@@ -7356,36 +7514,42 @@ class LivingModel {
             pack.cells.province?.[pack.burgs[stateAgenda.targetBurgId]?.cell ?? -1] === province.i));
       const garrisoned = this.hasFullUpkeepGarrison(state.i, province.i);
 
-      if (pSim.rebellion) {
+      if (entry.rebellion) {
         if (targetingPacify || garrisoned || stab >= 0.45) {
-          this.crushRebellion(state, province, pSim, living, targetingPacify || garrisoned ? "crushed" : "outlasted");
+          events.push({
+            kind: "crush",
+            provinceId: province.i,
+            stateId: state.i,
+            crushed: targetingPacify || garrisoned ? "crushed" : "outlasted"
+          });
+          entry.rebellion = null;
           continue;
         }
 
-        pSim.rebellion.seasonsActive += 1;
+        entry.rebellion.seasonsActive += 1;
+        aged.push(province.i);
 
         // Spreads to adjacent restive same-state provinces
         for (const neighbor of this.adjacentSameStateProvinces(state.i, province.i)) {
-          const nSim = living.provinces[neighbor.i];
-          if (!nSim || nSim.rebellion) continue;
-          if (this.effectiveProvinceStability(neighbor.i) < 0.45) {
-            nSim.rebellion = { name: pSim.rebellion.name, seasonsActive: 0 };
-            justSpread.add(neighbor.i);
-            this.pushNews(living, {
-              kind: "revolt",
-              text: `${pSim.rebellion.name} spread into ${neighbor.name ?? "a neighboring province"}!`,
-              cell: neighbor.center ?? state.center,
-              stateId: state.i
-            });
-            break;
-          }
+          const neighborView = view(neighbor.i);
+          if (neighborView.rebellion || this.effectiveProvinceStability(neighbor.i) >= 0.45) continue;
+          events.push({
+            kind: "spread",
+            provinceId: province.i,
+            stateId: state.i,
+            name: entry.rebellion.name,
+            neighborId: neighbor.i
+          });
+          neighborView.rebellion = { name: entry.rebellion.name, seasonsActive: 0 };
+          justSpread.add(neighbor.i);
+          break;
         }
 
-        if (pSim.rebellion.seasonsActive >= 2 && stab < 0.25) {
+        if (entry.rebellion.seasonsActive >= 2 && stab < 0.25) {
           const foreign = this.adjacentStableForeignState(state.i, province, living);
           if (foreign?.sharesAffinity) {
-            pSim.rebellion = null;
-            this.defectProvinceToState(state, foreign.state, province, living);
+            events.push({ kind: "defect", provinceId: province.i, stateId: state.i, targetStateId: foreign.state.i });
+            entry.rebellion = null;
             continue;
           }
           const provCapital = province.burg ? pack.burgs[province.burg] : undefined;
@@ -7401,45 +7565,119 @@ class LivingModel {
                     pack.cells.province?.[b.cell] === province.i
                 );
           if (rebelBurg) {
-            pSim.rebellion = null;
-            this.secedeProvince(state, province, rebelBurg, living);
+            events.push({ kind: "secede", provinceId: province.i, stateId: state.i, burgId: rebelBurg.i });
+            entry.rebellion = null;
             continue;
           }
         }
 
-        if (pSim.rebellion.seasonsActive >= 2) {
+        if (entry.rebellion.seasonsActive >= 2) {
           const neighbors = this.adjacentSameStateProvinces(state.i, province.i);
           const surroundedByCalm =
             neighbors.length > 0 && neighbors.every(n => this.effectiveProvinceStability(n.i) >= 0.5);
           if (stab >= 0.25 || surroundedByCalm) {
-            pSim.rebellion = null;
-            this.pushNews(living, {
-              kind: "pacify",
-              text: `${province.name ?? "Provincial"}'s rebellion fell apart on its own.`,
-              cell: province.center ?? state.center,
-              stateId: state.i
-            });
+            events.push({ kind: "collapse", provinceId: province.i, stateId: state.i });
+            entry.rebellion = null;
           }
         }
         continue;
       }
 
-      // Ignite new rebellion when province stability collapses below 30% without a full-upkeep garrison
-      if (stab < 0.3 && !garrisoned && pSim.pacifiedUntilTick === undefined) {
+      // Ignite a new rebellion when province stability collapses below 30% without a full-upkeep garrison
+      if (stab < 0.3 && !garrisoned && !entry.pacified) {
         const name = `${province.name ?? "Frontier"} Rising`;
-        pSim.rebellion = { name, seasonsActive: 0 };
-        this.pushNews(living, {
-          kind: "revolt",
-          text: `${name} erupted in ${province.name ?? "a restive province"}!`,
-          cell: province.center ?? state.center,
-          stateId: state.i
-        });
+        events.push({ kind: "ignite", provinceId: province.i, stateId: state.i, name });
+        entry.rebellion = { name, seasonsActive: 0 };
+      }
+    }
+    return { events, aged };
+  }
+
+  /** Apply the frozen rebellion events in order, guarding each against a world that moved on (phase 5). */
+  private applyRebellionEvents(living: LivingWorldState, frozen: Extract<PlanEvent, { family: "rebellions" }>): void {
+    for (const pSim of Object.values(living.provinces)) {
+      if (pSim.pacifiedUntilTick !== undefined && living.tick > pSim.pacifiedUntilTick) {
+        pSim.pacifiedUntilTick = undefined;
+      }
+    }
+    // the unchecked rebellions the pass aged before their outcome
+    for (const provinceId of frozen.aged) {
+      const pSim = living.provinces[provinceId];
+      if (pSim?.rebellion) pSim.rebellion.seasonsActive += 1;
+    }
+
+    for (const event of frozen.events) {
+      const province = (pack.provinces ?? [])[event.provinceId];
+      const state = pack.states[event.stateId];
+      const pSim = living.provinces[event.provinceId];
+      if (!province?.i || province.removed || !state?.i || state.removed || !pSim) continue;
+
+      switch (event.kind) {
+        case "ignite": {
+          if (pSim.rebellion) continue;
+          const name = event.name ?? `${province.name ?? "Frontier"} Rising`;
+          pSim.rebellion = { name, seasonsActive: 0 };
+          this.pushNews(living, {
+            kind: "revolt",
+            text: `${name} erupted in ${province.name ?? "a restive province"}!`,
+            cell: province.center ?? state.center,
+            stateId: state.i
+          });
+          break;
+        }
+        case "spread": {
+          if (!pSim.rebellion) continue;
+          const neighbor = (pack.provinces ?? [])[event.neighborId ?? -1];
+          const nSim = neighbor?.i !== undefined ? living.provinces[neighbor.i] : undefined;
+          if (!neighbor?.i || neighbor.removed || !nSim || nSim.rebellion) continue;
+          const name = event.name ?? pSim.rebellion.name;
+          nSim.rebellion = { name, seasonsActive: 0 };
+          this.pushNews(living, {
+            kind: "revolt",
+            text: `${name} spread into ${neighbor.name ?? "a neighboring province"}!`,
+            cell: neighbor.center ?? state.center,
+            stateId: state.i
+          });
+          break;
+        }
+        case "crush": {
+          if (!pSim.rebellion) continue;
+          this.crushRebellion(state, province, pSim, living, event.crushed ?? "crushed");
+          break;
+        }
+        case "defect": {
+          if (!pSim.rebellion) continue;
+          const target = pack.states[event.targetStateId ?? -1];
+          if (!target?.i || target.removed) continue;
+          pSim.rebellion = null;
+          this.defectProvinceToState(state, target, province, living);
+          break;
+        }
+        case "secede": {
+          if (!pSim.rebellion) continue;
+          const burg = event.burgId !== undefined ? pack.burgs[event.burgId] : undefined;
+          if (!burg?.i || burg.removed) continue;
+          pSim.rebellion = null;
+          this.secedeProvince(state, province, burg, living);
+          break;
+        }
+        case "collapse": {
+          if (!pSim.rebellion) continue;
+          pSim.rebellion = null;
+          this.pushNews(living, {
+            kind: "pacify",
+            text: `${province.name ?? "Provincial"}'s rebellion fell apart on its own.`,
+            cell: province.center ?? state.center,
+            stateId: state.i
+          });
+          break;
+        }
       }
     }
   }
 
-  /** §7.2 Corruption/instability border drift: frontier cells or a border burg flip to a high-stability neighbor. */
-  private stepBorderDrift(living: LivingWorldState): void {
+  /** The one border drift this tick would make, frozen; nothing is written (phase 5). */
+  private forecastBorderDrift(living: LivingWorldState): BorderDriftEvent | undefined {
     for (const province of pack.provinces ?? []) {
       if (!province?.i || province.removed || !province.state) continue;
       const state = pack.states[province.state];
@@ -7484,24 +7722,35 @@ class LivingModel {
       }
       if (flipCells.length === 0) continue;
 
-      this.transferCells(bestNeighbor.i, flipCells);
-      this.assignProvince(bestNeighbor.i, flipCells);
-      for (const cell of flipCells) {
-        const burgId = pack.cells.burg?.[cell] ?? 0;
-        const burg = burgId ? pack.burgs?.[burgId] : undefined;
-        if (burg && !burg.removed && !burg.capital) {
-          burg.state = bestNeighbor.i;
-          this.recordClaim(state.i, burg, bestNeighbor.i);
-        }
-      }
-      this.pushNews(living, {
-        kind: "revolt",
-        text: `Frontier borderland in ${province.name ?? "the march"} drifted from ${state.name} to ${bestNeighbor.name}.`,
-        cell: flipCells[0],
-        stateId: bestNeighbor.i
-      });
-      return; // at most one border drift beat per tick
+      return { provinceId: province.i, fromStateId: state.i, targetStateId: bestNeighbor.i, cells: flipCells };
     }
+    return undefined;
+  }
+
+  /** Apply the frozen border drift, guarding against a world that moved on (phase 5). */
+  private applyBorderDrift(living: LivingWorldState, event: BorderDriftEvent): void {
+    const province = (pack.provinces ?? [])[event.provinceId];
+    const state = pack.states[event.fromStateId];
+    const target = pack.states[event.targetStateId];
+    if (!province?.i || province.removed || !state?.i || state.removed || !target?.i || target.removed) return;
+    if (living.provinces[event.provinceId]?.rebellion) return; // the pass skips rebellious provinces
+
+    this.transferCells(target.i, event.cells);
+    this.assignProvince(target.i, event.cells);
+    for (const cell of event.cells) {
+      const burgId = pack.cells.burg?.[cell] ?? 0;
+      const burg = burgId ? pack.burgs?.[burgId] : undefined;
+      if (burg && !burg.removed && !burg.capital) {
+        burg.state = target.i;
+        this.recordClaim(state.i, burg, target.i);
+      }
+    }
+    this.pushNews(living, {
+      kind: "revolt",
+      text: `Frontier borderland in ${province.name ?? "the march"} drifted from ${state.name} to ${target.name}.`,
+      cell: event.cells[0],
+      stateId: target.i
+    });
   }
 
   /** Non-capital burg in the state's least stable province; capitals only when asked. */
@@ -7974,22 +8223,6 @@ class LivingModel {
    * AI states occasionally offer treaties to their neighbours (Phase D).
    * Deterministic per pair per season through the living PRNG.
    */
-  private stepTreaties(living: LivingWorldState): void {
-    for (const state of pack.states) {
-      if (!state?.i || state.removed) continue;
-      const neighbours = this.neighbourStates(state.i);
-      for (const otherId of neighbours) {
-        if (otherId <= state.i) continue; // one roll per pair
-        const roll = this.rng(`treaty:${state.i}:${otherId}`, living.tick);
-        if (!roll.chance(0.06)) continue;
-        const kind = roll.choice<TreatyKind>(["nonAggression", "trade", "defensiveAlliance", "militaryAccess"]);
-        if (this.hasTreaty(state.i, otherId, kind)) continue;
-        if (this.isAtWar(state.i, otherId)) continue;
-        this.offerTreaty(state.i, otherId, kind);
-      }
-    }
-  }
-
   /** Directly adjacent states (shared border), neighbours only. */
   private neighbourStates(stateId: number): number[] {
     const out = new Set<number>();
@@ -9242,19 +9475,31 @@ class LivingModel {
   }
 
   /** Spring: faith drifts province by province on court spending, zeal and holy ground. */
-  private stepReligiousDrift(_living: LivingWorldState): void {
-    if (!pack.cells.religion) return;
+  /** Forecast the spring drift: which provinces' holdouts take the state faith, frozen (phase 5). */
+  private forecastConversions(living: LivingWorldState): ConversionEvent[] {
+    const conversions: ConversionEvent[] = [];
+    if (!pack.cells.religion) return conversions;
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
       if (!this.getStateReligion(state)) continue;
-      for (const province of this.ownedProvinces(state.i)) this.convertProvince(state.i, province.i);
+      for (const province of this.ownedProvinces(state.i)) {
+        const pressure = this.religiousPressure(state.i, province.i);
+        if (pressure <= 0) continue;
+        if (!this.rng("religion:drift", province.i * 1000, living.tick).chance(pressure)) continue;
+        conversions.push({ stateId: state.i, provinceId: province.i, pressure });
+      }
     }
+    return conversions;
   }
 
-  /** One spring's conversion attempt in a province; returns how many cells took the state faith. */
-  convertProvince(stateId: number, provinceId: number, attempt = 0): number {
-    const living = this.getState();
-    if (!pack.cells.religion) return 0;
+  /** Apply the frozen conversions: the forecast already rolled, so the flips run without a roll (phase 5). */
+  private applyConversions(living: LivingWorldState, conversions: ConversionEvent[]): void {
+    for (const event of conversions) this.applyConversion(event.stateId, event.provinceId, event.pressure, living);
+  }
+
+  /** One conversion attempt's flips and chronicle, without the roll; `attempt` rolls first via `convertProvince`. */
+  private applyConversion(stateId: number, provinceId: number, pressure: number, living: LivingWorldState): number {
+    if (!pack.cells.religion || pressure <= 0) return 0;
     const state = pack.states[stateId];
     if (!state?.i || state.removed) return 0;
     const faith = this.getStateReligion(state);
@@ -9263,10 +9508,6 @@ class LivingModel {
     const mix = this.provinceFaithMix(provinceId);
     if (!mix || mix.total === 0) return 0;
     if ((mix.counts.get(faith) ?? 0) > mix.total / 2) return 0; // already the faith's province
-
-    const pressure = this.religiousPressure(stateId, provinceId);
-    if (pressure <= 0) return 0;
-    if (!this.rng("religion:drift", provinceId * 1000 + attempt, living.tick).chance(pressure)) return 0;
 
     const province = pack.provinces?.[provinceId];
     const capitalCell = province?.burg ? pack.burgs[province.burg]?.cell : undefined;
@@ -9302,6 +9543,26 @@ class LivingModel {
       );
     }
     return convert;
+  }
+
+  /** One spring's conversion attempt in a province; returns how many cells took the state faith. */
+  convertProvince(stateId: number, provinceId: number, attempt = 0): number {
+    const living = this.getState();
+    if (!pack.cells.religion) return 0;
+    const state = pack.states[stateId];
+    if (!state?.i || state.removed) return 0;
+    const faith = this.getStateReligion(state);
+    if (!faith) return 0;
+
+    const mix = this.provinceFaithMix(provinceId);
+    if (!mix || mix.total === 0) return 0;
+    if ((mix.counts.get(faith) ?? 0) > mix.total / 2) return 0; // already the faith's province
+
+    const pressure = this.religiousPressure(stateId, provinceId);
+    if (pressure <= 0) return 0;
+    if (!this.rng("religion:drift", provinceId * 1000 + attempt, living.tick).chance(pressure)) return 0;
+
+    return this.applyConversion(stateId, provinceId, pressure, living);
   }
 
   /** Chance a province's holdouts convert this spring, 0..0.85 (court spending × zeal × holy ground). */
