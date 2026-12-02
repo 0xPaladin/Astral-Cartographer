@@ -12,7 +12,9 @@ import {
 } from "@/data/pathfinder-downtime";
 import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
+import { FateSheets } from "@/model/political/fate-sheets";
 import { getMoneySymbol } from "@/model/units";
+import type { FateOrganization } from "@/types/fate";
 import type {
   BurgBuilding,
   BurgManagerAssignment,
@@ -26,6 +28,8 @@ import type {
   DowntimeOrganizationBreakdown
 } from "@/types/pathfinder-downtime";
 import { Dialog } from "@/ui/dialog/dialog";
+import { bindFateSheetEvents, fateSheetStyle, renderFateSheetBody } from "@/ui/fate-sheet-view";
+import { bindRuleSystemPill, renderRuleSystemPill, ruleSystemPillStyle } from "@/ui/rule-system-pill";
 import { tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
 import { t } from "@/utils/i18n";
@@ -53,8 +57,13 @@ type Tab = "organizations" | "buildings";
 let currentBurgId: number | null = null;
 let onChange: (() => void) | undefined;
 let activeTab: Tab = "organizations";
+let cleanupRulePill: (() => void) | undefined;
 const collapsedOrganizations = new Set<string>();
 const collapsedBuildings = new Set<string>();
+
+function isFateMode(): boolean {
+  return FateSheets.getRuleSystem() === "fate";
+}
 
 function currentBurg(): Burg | undefined {
   if (currentBurgId === null) return undefined;
@@ -80,7 +89,7 @@ function open(burgId: number, onClose?: () => void): void {
   Dialog.destroy(DIALOG_ID);
   ensureEl("dialogs").insertAdjacentHTML("beforeend", markup(burg));
   Dialog.open(DIALOG_ID, {
-    title: t("Organizations & Buildings — {{burg}}", { burg: burg.name ?? "" }),
+    title: dialogTitle(burg),
     width: "auto",
     minWidth: Math.min(560, Math.round((window.innerWidth || 1200) - 32)),
     maxWidth: Math.min(900, Math.round((window.innerWidth || 1200) - 32)),
@@ -93,11 +102,29 @@ function open(burgId: number, onClose?: () => void): void {
   const root = ensureEl(DIALOG_ID);
   root.addEventListener("click", onClick);
   root.addEventListener("change", onChangeEvent);
+  cleanupRulePill = bindRuleSystemPill(root, () => {
+    const titleEl = root.closest(".ui-dialog")?.querySelector(".ui-dialog-title");
+    if (titleEl) titleEl.textContent = dialogTitle(burg);
+    update();
+  });
+  bindFateSheetEvents(root, (orgId, apply) => {
+    const activeBurg = currentBurg();
+    if (!activeBurg) return;
+    if (run(() => FateSheets.withOrganization(activeBurg.i!, orgId, apply))) update();
+  });
   render();
+}
+
+function dialogTitle(burg: Burg): string {
+  return isFateMode()
+    ? t("Organizations — {{burg}}", { burg: burg.name ?? "" })
+    : t("Organizations & Buildings — {{burg}}", { burg: burg.name ?? "" });
 }
 
 function close(): void {
   const callback = onChange;
+  cleanupRulePill?.();
+  cleanupRulePill = undefined;
   currentBurgId = null;
   onChange = undefined;
   collapsedOrganizations.clear();
@@ -116,10 +143,10 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
       #${DIALOG_ID} .boPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); min-height: 0; padding-right: 0.25em; scrollbar-gutter: stable; box-sizing: border-box; }
       #${DIALOG_ID} .tabPanel { width: auto; }
-      #${DIALOG_ID} .boSummary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
+      #${DIALOG_ID} .boSummary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: center; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
       #${DIALOG_ID} .boSummary > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #${DIALOG_ID} .boSummary > :nth-child(2) { text-align: center; }
-      #${DIALOG_ID} .boSummary > :nth-child(3) { text-align: right; }
+      #${DIALOG_ID} .boSummaryRight { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; flex-wrap: wrap; }
       #${DIALOG_ID} .boBadge { border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.5em; background: #f7f7f7; font-size: 0.9em; white-space: nowrap; }
       #${DIALOG_ID} .boBadge.good { color: #1b5e20; border-color: #a5d6a7; background: #e8f5e9; }
       #${DIALOG_ID} .boBadge.warn { color: #8a5a00; border-color: #ffcc80; background: #fff3e0; }
@@ -174,6 +201,8 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boQuickInline input { width: 5em; }
       #${DIALOG_ID} .boSmall { font-size: 0.85em; opacity: 0.8; }
       #${DIALOG_ID} .boEmpty { font-style: italic; opacity: 0.7; margin: 6px 0; }
+      ${ruleSystemPillStyle(`#${DIALOG_ID}`)}
+      ${fateSheetStyle(`#${DIALOG_ID}`)}
     </style>
     <div id="boSummary"></div>
     <div class="dialogTabs">
@@ -199,6 +228,21 @@ function render(): void {
   if (!burg || !root) return;
 
   ensureEl("boSummary").innerHTML = renderSummary(burg);
+  const fate = isFateMode();
+  const tabs = root.querySelector<HTMLElement>(".dialogTabs");
+  if (tabs) tabs.style.display = fate ? "none" : "";
+  if (fate) {
+    ensureEl("boOrgQuick").innerHTML = renderFateOrgQuick();
+    ensureEl("boOrgCards").innerHTML = renderFateOrgCards(burg);
+    ensureEl("boBuildingQuick").innerHTML = "";
+    ensureEl("boBuildingCards").innerHTML = "";
+    const orgPanel = root.querySelector<HTMLElement>('.tabPanel[data-panel="organizations"]');
+    const bldPanel = root.querySelector<HTMLElement>('.tabPanel[data-panel="buildings"]');
+    if (orgPanel) orgPanel.style.display = "";
+    if (bldPanel) bldPanel.style.display = "none";
+    return;
+  }
+
   ensureEl("boOrgQuick").innerHTML = renderOrgQuick();
   ensureEl("boOrgCards").innerHTML = renderOrgCards(burg);
   ensureEl("boBuildingQuick").innerHTML = renderBuildingQuick();
@@ -212,6 +256,15 @@ function update(): void {
 }
 
 function renderSummary(burg: Burg): string {
+  if (isFateMode()) {
+    const organizations = burg.fate?.organizations.length ?? 0;
+    return `<div class="boSummary">
+      <strong>${escapeHtml(burg.name ?? "")}</strong>
+      <div>${t("{{count}} Orgs", { count: organizations })}</div>
+      <div class="boSummaryRight">${renderRuleSystemPill("fate")}</div>
+    </div>`;
+  }
+
   const downtime = burg.downtime;
   const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
   const organizations = downtime?.organizations.length ?? 0;
@@ -232,7 +285,7 @@ function renderSummary(burg: Burg): string {
   return `<div class="boSummary">
     <strong>${escapeHtml(burg.name ?? "")}</strong>
     <div>${middle}</div>
-    <div>${right}</div>
+    <div class="boSummaryRight"><span>${right}</span>${renderRuleSystemPill("pathfinder")}</div>
   </div>`;
 }
 
@@ -258,6 +311,66 @@ function renderOrgQuick(): string {
     </select>
     <button type="button" data-action="create-org">${t("+ Create Organization")}</button>
   </div>`;
+}
+
+function renderFateOrgQuick(): string {
+  return `<div class="boQuick">
+    <input id="boNewFateOrgName" placeholder="${t("Organization name")}" style="flex: 1 1 14em; max-width: 20em" />
+    <button type="button" data-action="create-fate-org">${t("+ Create Organization")}</button>
+  </div>`;
+}
+
+function renderFateOrgCards(burg: Burg): string {
+  const organizations = burg.fate?.organizations ?? [];
+  if (!organizations.length) return `<div class="boEmpty">${t("No organizations in this burg")}</div>`;
+  return organizations.map(organization => renderFateOrganizationCard(burg, organization)).join("");
+}
+
+function renderFateOrganizationCard(burg: Burg, organization: FateOrganization): string {
+  const collapsed = collapsedOrganizations.has(organization.id);
+  const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
+  const parentOptions = renderFateParentOptions(burg, organization);
+
+  return `<div class="boCard" data-fate-org="${organization.id}" data-collapsed="${collapsed}">
+    <div class="boOrgHead">
+      <div class="boOrgIdentity">
+        <button
+          type="button"
+          class="boOrgToggle ${toggleIcon}"
+          data-action="toggle-org"
+          data-org="${organization.id}"
+          data-tip="${collapsed ? t("Expand organization") : t("Collapse organization")}"
+          aria-expanded="${!collapsed}"
+        ></button>
+        <input class="boFateOrgName" data-org="${organization.id}" value="${escapeHtml(organization.name)}" data-tip="${t("Rename organization")}" />
+        <select class="boFateOrgParent" data-org="${organization.id}" data-tip="${t("Parent organization")}">${parentOptions}</select>
+      </div>
+      <div class="boOrgMeta">
+        <span class="boBadge ruleSystem--fate">FATE</span>
+      </div>
+      <div class="boOrgActions">
+        <button type="button" data-action="remove-fate-org" data-org="${organization.id}" data-tip="${t("Remove")}" class="icon-trash"></button>
+      </div>
+    </div>
+    <div class="boOrgBody" style="${collapsed ? "display: none" : ""}">
+      ${renderFateSheetBody(organization.id, organization)}
+    </div>
+  </div>`;
+}
+
+function renderFateParentOptions(burg: Burg, organization: FateOrganization): string {
+  const options = [`<option value="">${t("None")}</option>`];
+  for (const otherBurg of pack.burgs) {
+    if (!otherBurg?.i || otherBurg.removed) continue;
+    for (const other of otherBurg.fate?.organizations ?? []) {
+      if (otherBurg.i === burg.i && other.id === organization.id) continue;
+      const selected = organization.parent?.burgId === otherBurg.i && organization.parent.organizationId === other.id;
+      options.push(
+        `<option value="${otherBurg.i}|${other.id}" ${selected ? "selected" : ""}>${escapeHtml(other.name)} - ${escapeHtml(otherBurg.name ?? "")}</option>`
+      );
+    }
+  }
+  return options.join("");
 }
 
 function renderOrgCards(burg: Burg): string {
@@ -742,6 +855,11 @@ function onClick(event: Event): void {
       if (run(() => BurgDowntime.addOrganization(burg.i!, options))) update();
       break;
     }
+    case "create-fate-org": {
+      const name = ensureEl<HTMLInputElement>("boNewFateOrgName").value;
+      if (run(() => FateSheets.addOrganization(burg.i!, name))) update();
+      break;
+    }
     case "create-building": {
       const name = ensureEl<HTMLInputElement>("boNewBuildingName").value;
       const templateId = ensureEl<HTMLSelectElement>("boNewBuildingTemplate").value || undefined;
@@ -867,6 +985,13 @@ function onClick(event: Event): void {
           BurgDowntime.removeOrganization(burg.i!, organizationId);
         }, event);
       break;
+    case "remove-fate-org":
+      if (organizationId)
+        confirmRemove(() => {
+          collapsedOrganizations.delete(organizationId);
+          FateSheets.removeOrganization(burg.i!, organizationId);
+        }, event);
+      break;
     case "sell-org":
       if (organizationId)
         confirmRemove(() => {
@@ -952,6 +1077,17 @@ function onChangeEvent(event: Event): void {
   }
   if (target.classList.contains("boOrgName") && organizationId) {
     if (run(() => BurgDowntime.updateOrganization(burg.i!, organizationId, { name: target.value }))) update();
+    return;
+  }
+  if (target.classList.contains("boFateOrgName") && organizationId) {
+    if (run(() => FateSheets.withOrganization(burg.i!, organizationId, org => FateSheets.setName(org, target.value))))
+      update();
+    return;
+  }
+  if (target.classList.contains("boFateOrgParent") && organizationId) {
+    const [burgId, parentId] = target.value.split("|");
+    const parent = target.value ? { burgId: +burgId, organizationId: parentId } : null;
+    if (run(() => FateSheets.setOrganizationParent(burg.i!, organizationId, parent))) update();
     return;
   }
   if (target.classList.contains("boOrgHqSelect") && organizationId) {

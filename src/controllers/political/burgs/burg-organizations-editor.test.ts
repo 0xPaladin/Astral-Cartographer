@@ -351,4 +351,71 @@ describe("BurgOrganizationsEditor", () => {
     expect(document.querySelector(`#${DIALOG_ID}`)).toBeNull();
     expect(onChange).toHaveBeenCalled();
   });
+
+  it("switches to FATE mode via the rule-system pill and preserves Pathfinder data", () => {
+    const pfOrg = BurgDowntime.addOrganization(1, { templateId: "thieves_guild" });
+    const otherBurg: Burg = { i: 2, cell: 2, x: 10, y: 0, name: "Oakhaven" };
+    pack.burgs.push(otherBurg);
+    open();
+
+    click('[data-action="toggle-rule-menu"]');
+    click('[data-rule-system="fate"]');
+
+    expect(options.map.ruleSystem).toBe("fate");
+    expect(dialog().querySelector<HTMLElement>(".dialogTabs")!.style.display).toBe("none");
+    expect(dialog().querySelector("#boSummary")!.textContent).toContain("0 Orgs");
+    expect(dialog().querySelector(".ruleSystemPill")!.textContent).toContain("FATE");
+
+    setValue("#boNewFateOrgName", "Harbor Syndicate", "input");
+    click('[data-action="create-fate-org"]');
+    expect(burg.fate?.organizations).toHaveLength(1);
+    const fateOrg = burg.fate!.organizations[0];
+    expect(fateOrg.name).toBe("Harbor Syndicate");
+
+    click(`[data-fate-action="add-aspect"][data-fate-scope="${fateOrg.id}"]`);
+    const aspectInput = dialog().querySelector<HTMLInputElement>(`.fateAspectInput[data-fate-scope="${fateOrg.id}"]`)!;
+    aspectInput.value = "Masters of the Tide";
+    aspectInput.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(fateOrg.aspects).toEqual(["Masters of the Tide"]);
+
+    // Switch back to Pathfinder and confirm both datasets remain intact
+    click('[data-action="toggle-rule-menu"]');
+    click('[data-rule-system="pathfinder"]');
+    expect(options.map.ruleSystem).toBe("pathfinder");
+    expect(burg.downtime?.organizations[0]?.id).toBe(pfOrg.id);
+    expect(burg.fate?.organizations[0]?.aspects).toEqual(["Masters of the Tide"]);
+  });
+
+  it("links a parent FATE organization across burgs", () => {
+    options.map.ruleSystem = "fate";
+    const otherBurg: Burg = { i: 2, cell: 2, x: 10, y: 0, name: "Oakhaven" };
+    pack.burgs.push(otherBurg);
+    const parent = BurgDowntime; // keep import used
+    expect(parent).toBeDefined();
+    open();
+
+    setValue("#boNewFateOrgName", "Local Cell", "input");
+    click('[data-action="create-fate-org"]');
+    otherBurg.fate = {
+      organizations: [
+        {
+          id: "forg1",
+          name: "Grand Lodge",
+          aspects: [],
+          skills: [],
+          feats: [],
+          stress: { boxes: [1, 2, 3], filled: [false, false, false] },
+          consequences: [],
+          description: ""
+        }
+      ]
+    };
+    // Re-render to populate parent options
+    click('[data-action="toggle-rule-menu"]');
+    click('[data-rule-system="fate"]');
+
+    const localOrg = burg.fate!.organizations[0];
+    setValue(`.boFateOrgParent[data-org="${localOrg.id}"]`, "2|forg1");
+    expect(localOrg.parent).toEqual({ burgId: 2, organizationId: "forg1" });
+  });
 });
