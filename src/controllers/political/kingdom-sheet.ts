@@ -251,9 +251,10 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksTable td { border-top: 1px solid #d4d4d4; padding: 0 0.3em; font-size: 0.9em; line-height: 1.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #${DIALOG_ID} .ksTable tbody tr:last-child td { border-bottom: 1px solid #d4d4d4; }
       #${DIALOG_ID} .ksTable td.ksWrap, #${DIALOG_ID} .ksTable th.ksWrap { white-space: normal; }
-      #${DIALOG_ID} .ksTable select { width: 100%; max-width: none; min-width: 0; }
+      #${DIALOG_ID} .ksTable select { width: 100%; max-width: none; min-width: 0; appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; line-height: inherit; color: inherit; cursor: pointer; }
       #${DIALOG_ID} .ksNumber { width: 5em; max-width: 100%; text-align: right; }
-      #${DIALOG_ID} .ksTable input.ksNumber { width: 100%; max-width: 100%; text-align: right; }
+      #${DIALOG_ID} .ksTable input.ksNumber { width: 4em; max-width: 100%; text-align: right; }
+      #${DIALOG_ID} .ksTable input.ksNumber[data-field="rp"] { width: 5.5em; }
       #${DIALOG_ID} .ksMuted { opacity: 0.7; font-size: 0.9em; }
       #${DIALOG_ID} .ksEmpty { font-style: italic; opacity: 0.7; margin: 6px 0; }
       #${DIALOG_ID} .ksFeatAdd { display: flex; gap: 0.4em; align-items: center; margin-top: 4px; }
@@ -502,7 +503,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
   const incomeCard = `<div class="ksCard">
     <div class="ksCardTitle">${t("Income per turn")}</div>
     <table class="ksTable">
-      <colgroup><col style="width: 24%" /><col style="width: 18%" /><col style="width: 18%" /><col style="width: 22%" /><col style="width: 18%" /></colgroup>
+      <colgroup><col style="width: 28%" /><col style="width: 20%" /><col style="width: 20%" /><col style="width: 20%" /><col style="width: 12%" /></colgroup>
       <thead><tr><th>${t("Resource")}</th><th>${t("Per turn")}</th><th>${t("Potential")}</th><th>${t("Stock")}</th><th>${t("Storage")}</th></tr></thead>
       <tbody>
         <tr>

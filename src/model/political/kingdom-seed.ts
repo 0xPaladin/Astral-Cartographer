@@ -38,6 +38,7 @@ import type {
   KingdomSkill,
   SettlementType
 } from "@/types/kingdom";
+import { rand } from "@/utils/probability-utils";
 
 /** Generator heights at or above these count as hills / mountains (Stone spawns at 40+, Marble at 60+) */
 const HILLS_H = 45;
@@ -385,6 +386,29 @@ export function suggestKingdom(stateId: number): {
   const rural = state.rural ?? 0;
   const urban = state.urban ?? 0;
   const cultureFraction = clamp((urban / Math.max(1, urban + rural)) * 2.5, 0, 1);
+
+  // Founding development: stability is the chance a province's commodity is already worked;
+  // prosperity + stability decide how much farmland is already established.
+  const farmlandChance = clamp((prosperity + loyaltyFraction) / 2, 0, 1);
+  for (const province of provinces) {
+    const commodity = (["lumber", "ore", "stone"] as const).find(c =>
+      province.deposits?.some(deposit => deposit.commodity === c)
+    );
+    if (commodity && rand() < loyaltyFraction) {
+      province.improvements = [
+        ...province.improvements.filter(improvement => !improvement.startsWith("workSite")),
+        `workSite:${province.resourceCommodity ?? commodity}`
+      ];
+    }
+    if (province.deposits?.some(deposit => deposit.commodity === "food")) {
+      province.improvements = [
+        ...province.improvements.filter(
+          improvement => improvement !== "farmlandCandidate" && improvement !== "farmland"
+        ),
+        rand() < farmlandChance ? "farmland" : "farmlandCandidate"
+      ];
+    }
+  }
 
   const shantyBurgs = pack.burgs.filter(
     burg => burg.state === stateId && !burg.removed && (burg.shanty ?? 0) > 0

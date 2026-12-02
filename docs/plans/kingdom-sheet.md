@@ -60,10 +60,10 @@ flowchart LR
 | **Structure** | markers `lighthouses`, `guild-halls`, `libraries`, `merchant-houses`, `temples`; `burg.citadel` for the capital hex | as above |
 | **Bridge** | markers `bridges`; burgs on river cells (`cells.r[burg.cell] > 0`) | as above |
 | **Resource** (Lumber/Ore/Stone) | `pack.cells.good` ∈ raw goods with tags `construction`/`ore`/`metal`/`mineral` (Wood, Stone, Marble, Iron, Copper, Tin, Saltpeter, Coal…) | Unit has ≥N deposit cells of one good |
-| **Farmland** | goods `Grain`, `Cattle`, `Dates`, `Olives`, `Wine`, `Honey` deposits; biome Grassland/Savanna | Suggested Farmland hexes (consumption −1 each within settlement influence) |
+| **Farmland** | food goods (`Grain`, `Cattle`, `Dates`, `Olives`, `Wine`, `Honey`) deposits; biome Grassland/Savanna | At founding, a food-deposit province becomes **Farmland** with probability `(prosperity + stability) / 2` (else it stays a Farmland candidate). Each Farmland offsets 1 Consumption |
 | **Hazard/encounter to Clear** | markers `brigands`, `pirates`, `hill-monsters`, `lake-monsters`, `sea-monsters`, `rifts`, `dungeons`, `encounters` | Hex is *uncleared* until those markers are removed/locked-resolved |
 | **Commodities** (Food · Lumber · Luxuries · Ore · Stone) | `Good.tags` per `options.map.goods` | `food` → Food; `Wood` → Lumber; `ore`/`metal` raw → Ore; `construction` raw (Stone, Marble, Clay, White sand) → Stone; `luxury` → Luxuries. Deposits per unit from `cells.good` |
-| **Work Site** (lumber camp / mine / quarry) | same deposits | Suggested when a unit has Wood / metal-ore / stone deposits respectively; `Establish Work Site` creates it |
+| **Work Site** (lumber camp / mine / quarry) | same deposits | At founding, a province with a commodity gets a Work Site (`workSite:<commodity>`) with probability = the state's **stability**; `Establish Work Site` creates one later |
 | **Settlements** | `pack.burgs.filter(b => b.state === state.i && !b.removed)` | One settlement per burg; `burg.kingdom` holds the grid |
 | **Settlement type** (Village ≤400 · Town ≤2k · City ≤25k · Metropolis) | `burg.population × options.map.units.population.scale` | Thresholds on real population |
 | **Consumption** | derived | Village 1 · Town 2 · City 4 · Metropolis 6, modified by structures |

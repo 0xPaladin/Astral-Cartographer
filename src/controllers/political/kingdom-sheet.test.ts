@@ -21,6 +21,7 @@ vi.mock("@/model/economy/goods-generator", () => ({
   }
 }));
 vi.mock("@/ui/tooltips", () => ({ tip: vi.fn() }));
+vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn(() => 0.9) }));
 
 import { tip } from "@/ui/tooltips";
 import { KingdomSheet } from "./kingdom-sheet";

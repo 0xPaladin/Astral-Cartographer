@@ -12,12 +12,20 @@ vi.mock("@/model/economy/corruption", () => ({
 vi.mock("@/model/economy/goods-generator", () => ({
   Goods: {
     get: vi.fn((id: number) =>
-      id === 1 ? { name: "Wood", tags: [] } : id === 2 ? { name: "Iron", tags: ["ore"] } : undefined
+      id === 1
+        ? { name: "Wood", tags: [] }
+        : id === 2
+          ? { name: "Iron", tags: ["ore"] }
+          : id === 3
+            ? { name: "Grain", tags: ["food"] }
+            : undefined
     )
   }
 }));
+vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn(() => 0.9) }));
 
 import { KINGDOM_FEATS } from "@/data/kingmaker";
+import { rand } from "@/utils/probability-utils";
 import { abilityMod, featEligible, Kingdom } from "./kingdom";
 
 type Pack = Record<string, unknown>;
@@ -133,6 +141,38 @@ describe("kingdom model", () => {
     expect(sheet.unrest).toBe(0);
     // proficiencies: government's 2 + the four invested leaders' picks, ≤ 6 at level 1
     expect(Object.keys(sheet.proficiencies ?? {})).toHaveLength(6);
+  });
+
+  it("seeds Work Sites and Farmland from stability and prosperity at founding", () => {
+    const cells = pack.cells as unknown as Record<string, number[]>;
+    cells.i.push(4);
+    cells.h[4] = 30;
+    cells.biome[4] = 4;
+    cells.r[4] = 0;
+    cells.f[4] = 0;
+    cells.province[4] = 3;
+    cells.state[4] = 1;
+    cells.good[4] = 3;
+    cells.burg[4] = 0;
+    (pack.provinces as unknown as { i: number; name: string; state: number }[]).push({
+      i: 3,
+      name: "Fields",
+      state: 1
+    });
+    (pack.states[1].provinces as number[]).push(3);
+
+    vi.mocked(rand).mockReturnValue(0.1); // below stability 0.7 and farmland 0.65
+    const developed = Kingdom.suggest(1).sheet;
+    expect(developed.provinces?.["province:1"].improvements).toContain("workSite:lumber");
+    expect(developed.provinces?.["province:2"].improvements).toContain("workSite:ore");
+    expect(developed.provinces?.["province:3"].improvements).toContain("farmland");
+
+    vi.mocked(rand).mockReturnValue(0.9); // above both chances
+    const wild = Kingdom.suggest(1).sheet;
+    expect(wild.provinces?.["province:1"].improvements?.some(improvement => improvement.startsWith("workSite"))).toBe(
+      false
+    );
+    expect(wild.provinces?.["province:3"].improvements).toContain("farmlandCandidate");
   });
 
   it("creates, stores and removes the sheet on the state", () => {
