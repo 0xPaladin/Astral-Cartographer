@@ -1,9 +1,8 @@
 // The Living World action plan editor: next season's intents as an editable table,
-// with the news ticker and the inspector docked below it.
+// with the dispatches ticker docked below it.
 // See docs/plans/living-action-plan.md (phases 3-4)
 import { Controllers } from "@/controllers";
-import { LivingInspector, type Selection } from "@/controllers/living-inspector";
-import { SCHEME_GOAL_BY_ID } from "@/data/scheme-goals";
+import { SCHEME_GOAL_BY_ID, SCHEME_VERB_LABELS } from "@/data/scheme-goals";
 import { Living } from "@/model/physical/living-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { getCellPoint } from "@/model/story/journeys/journey-places";
@@ -99,16 +98,11 @@ function open(): void {
   renderDialog();
   table.reset();
   Dialog.open(dialogId, { title: t("Living World — Action Plan"), onClose: close, position });
-  LivingInspector.mount(ensureEl("livingInspector"), { onChange: refreshWorld, onMessage: setStatus });
-  LivingInspector.attachMapSelection();
-  LivingInspector.bindOverlayClicks();
   drawLivingOverlay();
 }
 
 function close(): void {
   pauseClock();
-  LivingInspector.detachMapSelection();
-  LivingInspector.unmount();
   removeLivingOverlay();
   pendingKinds.clear();
   const view = table.view();
@@ -200,8 +194,12 @@ function renderDialog(): void {
             <option value="world">${t("World")}</option>
           </select>
         </label>
-        <label><input id="livingPlanStandby" type="checkbox" /> ${t("Standby")}</label>
-        <label><input id="livingPlanLastSeason" type="checkbox" /> ${t("Last season")}</label>
+        <input id="livingPlanArmies" class="checkbox" type="checkbox" />
+        <label for="livingPlanArmies" class="checkbox-label" data-tip="${t("Show the army rows marching, sieging and holding")}">${t("Show army rows")}</label>
+        <input id="livingPlanStandby" class="checkbox" type="checkbox" />
+        <label for="livingPlanStandby" class="checkbox-label" data-tip="${t("Rows waiting on the bench: promote one to act this season")}">${t("Show standby rows")}</label>
+        <input id="livingPlanLastSeason" class="checkbox" type="checkbox" />
+        <label for="livingPlanLastSeason" class="checkbox-label" data-tip="${t("Include the season that just resolved, with its outcomes")}">${t("Show last season")}</label>
       </div>
       <div id="livingPlanFooter" class="totalLine" style="display: flex; justify-content: space-between; align-items: center; padding: 6px; gap: 6px; flex-wrap: wrap;">
         <div style="display: flex; gap: 4px; align-items: center;">
@@ -212,7 +210,6 @@ function renderDialog(): void {
           <button id="livingPlanPlay4" type="button" data-tip="${t("Play four seasons per second")}">▶▶</button>
           <button id="livingPlanDate" type="button" data-tip="${t("Open the Legends browser")}"></button>
           <span id="livingPlanEschaton" style="font-weight: bold; color: #6a4c93; cursor: default;"></span>
-          <span id="livingPlanStatus" class="livingStatus"></span>
         </div>
         <div style="display: flex; gap: 4px; align-items: center;">
           <label for="livingPlanBeats" data-tip="${t("Notable actions the director may plan per season")}">${t("Beats per season")}:
@@ -230,8 +227,6 @@ function renderDialog(): void {
       <div id="livingPlanBand">
         <div class="livingBandTitle">${t("Dispatches")}</div>
         <div id="livingPlanNews" class="livingNews"></div>
-        <div class="livingBandTitle">${t("Inspector")}</div>
-        <aside id="livingInspector"></aside>
       </div>
     </div>`
   );
@@ -253,6 +248,10 @@ function renderDialog(): void {
   });
   ensureEl<HTMLInputElement>("livingPlanLastSeason").addEventListener("change", function () {
     filterState.lastSeason = this.checked;
+    table.reset();
+  });
+  ensureEl<HTMLInputElement>("livingPlanArmies").addEventListener("change", function () {
+    filterState.armies = this.checked;
     table.reset();
   });
 
@@ -283,6 +282,7 @@ function renderDialog(): void {
 function updateFilterControls(): void {
   ensureEl<HTMLInputElement>("livingPlanSearch").value = filterState.search;
   ensureEl<HTMLSelectElement>("livingPlanTypeFilter").value = filterState.type;
+  ensureEl<HTMLInputElement>("livingPlanArmies").checked = filterState.armies;
   ensureEl<HTMLInputElement>("livingPlanStandby").checked = filterState.standby;
   ensureEl<HTMLInputElement>("livingPlanLastSeason").checked = filterState.lastSeason;
 }
@@ -296,7 +296,6 @@ function renderPage(view: TableView<PlannedRow>): void {
   renderEditorPagination(ensureEl("livingPlanFooter"), view, page => table.goto(page));
   renderNews(Living.getState().recentNews ?? []);
   renderEschaton();
-  LivingInspector.refresh();
 
   container.innerHTML = view.rows.map(renderRow).join("");
 }
@@ -345,17 +344,53 @@ function renderNews(news: LivingNewsItem[]): void {
 function focusNews(this: HTMLElement): void {
   const burgId = Number(this.dataset.burg ?? 0);
   const stateId = Number(this.dataset.state ?? 0);
-  if (burgId) LivingInspector.zoomToLocation(undefined, burgId);
-  else if (stateId) LivingInspector.zoomToState(stateId);
+  if (burgId) zoomToLocation(undefined, burgId);
+  else if (stateId) zoomToState(stateId);
   const cell = Number(this.dataset.cell ?? Number.NaN);
   if (!Number.isFinite(cell)) return;
   const point = getCellPoint(cell);
   if (point) zoomTo(point[0], point[1], 8, 1000);
 }
 
-function setStatus(message: string): void {
-  const status = findEl("livingPlanStatus");
-  if (status) status.textContent = message;
+function zoomToLocation(cell?: number, burgId?: number): void {
+  if (burgId && pack.burgs[burgId]) {
+    const burg = pack.burgs[burgId];
+    if (Number.isFinite(burg.x) && Number.isFinite(burg.y)) {
+      zoomTo(burg.x, burg.y, 8, 1000);
+      return;
+    }
+    if (burg.cell !== undefined) {
+      const point = getCellPoint(burg.cell);
+      if (point) {
+        zoomTo(point[0], point[1], 8, 1000);
+        return;
+      }
+    }
+  }
+  if (cell !== undefined && Number.isFinite(cell)) {
+    const point = getCellPoint(cell);
+    if (point) zoomTo(point[0], point[1], 8, 1000);
+  }
+}
+
+function zoomToState(stateId: number): void {
+  const state = pack.states[stateId];
+  if (!state || state.removed) return;
+  if (state.pole) {
+    zoomTo(state.pole[0], state.pole[1], 4, 1500);
+    return;
+  }
+  if (state.capital && pack.burgs[state.capital]) {
+    const burg = pack.burgs[state.capital];
+    if (Number.isFinite(burg.x) && Number.isFinite(burg.y)) {
+      zoomTo(burg.x, burg.y, 6, 1500);
+      return;
+    }
+  }
+  if (state.center !== undefined) {
+    const point = getCellPoint(state.center) ?? pack.cells.p?.[state.center];
+    if (point) zoomTo(point[0], point[1], 4, 1500);
+  }
 }
 
 // ---------------------------------------------------------------- rows
@@ -380,6 +415,45 @@ function getRows(): PlannedRow[] {
   }
 
   return findEl(`${dialogId}Header`) ? sortDataByColumns(dialogId, filtered, columns) : filtered;
+}
+
+const STATUS_GLYPHS: Record<PlanStatus, string> = { done: "✓", failed: "✗", skipped: "⏸" };
+
+/** Short verbs for the forecast rows: the Action cell stays scannable. */
+const ACTION_LABELS: Record<string, string> = {
+  ignite: "Uprising",
+  spread: "Spreads",
+  crush: "Crushed",
+  defect: "Defects",
+  secede: "Secession",
+  collapse: "Collapse",
+  border_drift: "Drift",
+  diplomacy: "Diplomacy",
+  religion: "Conversions",
+  fiscal_dispatch: "Fiscal turn",
+  succession: "Succession",
+  march: "March",
+  hold: "Hold",
+  engage: "Engage",
+  siege: "Siege",
+  conquer: "Attack",
+  pacify: "Pacify",
+  build_work: "Build",
+  muster: "Muster",
+  suppress_faction: "Suppress",
+  expand_network: "Outpost",
+  subvert: "Subvert",
+  crusade_or_raid: "Raid",
+  ascend: "Ascend"
+};
+
+function shortAction(row: PlannedRow): string {
+  if (row.actor.kind === "villain") {
+    const scheme = (pack.history?.schemes ?? []).find(entry => entry?.i === row.actor.id);
+    const verb = scheme?.steps.find(step => step.status === "active")?.verb ?? row.action;
+    return (SCHEME_VERB_LABELS as Record<string, string>)[verb] ?? capitalize(verb);
+  }
+  return ACTION_LABELS[row.action] ?? capitalize(row.action);
 }
 
 function renderRow(row: PlannedRow): string {
@@ -407,7 +481,7 @@ function renderRow(row: PlannedRow): string {
 }
 
 function renderActionCell(row: PlannedRow, options: { kind: string; label: string }[]): string {
-  if (options.length === 0) return escapeHtml(row.label);
+  if (options.length === 0) return escapeHtml(shortAction(row));
   const kind = pendingKinds.get(row.id) ?? row.action;
   return `<select data-edit="kind" aria-label="${t("Action")}">
     ${options
@@ -420,7 +494,7 @@ function renderActionCell(row: PlannedRow, options: { kind: string; label: strin
 }
 
 function renderTargetCell(row: PlannedRow, targets: PlanTargetOption[], current: PlanTargetOption | undefined): string {
-  if (targets.length === 0) return escapeHtml(targetLabel(row, current));
+  if (targets.length === 0) return escapeHtml(row.targetLabel ?? current?.label ?? "—");
   const waiting = pendingKinds.has(row.id) && pendingKinds.get(row.id) !== row.action;
   const placeholder = waiting ? t("Pick a target") : (current?.label ?? t("Whole realm"));
   return `<select data-edit="target" aria-label="${t("Target")}">
@@ -536,12 +610,25 @@ function agendaOf(row: PlannedRow): { progress: number; required: number } | und
 
 function progressLabel(row: PlannedRow): string {
   const agenda = agendaOf(row);
-  return agenda ? `${agenda.progress}/${agenda.required}` : "—";
+  if (agenda) return `${agenda.progress}/${agenda.required}`;
+  if (row.actor.kind === "villain") {
+    const scheme = (pack.history?.schemes ?? []).find(entry => entry?.i === row.actor.id);
+    const step = scheme?.steps.find(candidate => candidate.status === "active");
+    if (step?.progress !== undefined) return `${step.progress}`;
+    return step ? `${step.attempts ?? 0}` : "-";
+  }
+  return "-";
 }
 
 function progressShare(row: PlannedRow): number {
   const agenda = agendaOf(row);
-  return agenda ? agenda.progress / Math.max(1, agenda.required) : -1;
+  if (agenda) return agenda.progress / Math.max(1, agenda.required);
+  if (row.actor.kind === "villain") {
+    const scheme = (pack.history?.schemes ?? []).find(entry => entry?.i === row.actor.id);
+    const step = scheme?.steps.find(candidate => candidate.status === "active");
+    if (step?.progress !== undefined) return 1 - step.progress / Math.max(1, step.duration ?? 2);
+  }
+  return -1;
 }
 
 function currentTargetOption(row: PlannedRow): PlanTargetOption | undefined {
@@ -576,19 +663,11 @@ function currentTargetOption(row: PlannedRow): PlanTargetOption | undefined {
   if (kind === "state") return fromRefs(living.states[id]?.agenda ?? {});
   if (kind === "faction") return fromRefs(pack.factions?.find(entry => entry.i === id)?.agenda ?? {});
   if (kind === "state_army" || kind === "faction_army") {
-    if (row.origin === "user" && row.targetCell !== undefined) {
-      return { label: placeLabel(row.targetCell), cell: row.targetCell };
+    if (row.targetCell !== undefined) {
+      return { label: row.targetLabel ?? placeLabel(row.targetCell), cell: row.targetCell };
     }
-    if (row.targetCell !== undefined) return { label: placeLabel(row.targetCell), cell: row.targetCell };
   }
   return undefined;
-}
-
-function targetLabel(row: PlannedRow, current: PlanTargetOption | undefined): string {
-  if (current?.label) return current.label;
-  const { kind, id } = row.actor;
-  if (kind === "province") return id ? ((pack.provinces ?? [])[id]?.name ?? row.label) : row.label;
-  return row.label;
 }
 
 function placeLabel(cell: number | undefined): string {
@@ -623,8 +702,6 @@ function patchFields(entry?: PlanTargetOption): Partial<PlanEditPatch> {
     ...(entry.cell !== undefined ? { targetCell: entry.cell } : {})
   };
 }
-
-const STATUS_GLYPHS: Record<PlanStatus, string> = { done: "✓", failed: "✗", skipped: "⏸" };
 
 function statusGlyph(row: PlannedRow): string {
   return row.status ? (STATUS_GLYPHS[row.status] ?? "—") : "—";
@@ -844,7 +921,7 @@ function afterTick(): void {
 
 function redrawMap(): void {
   Layers.draw("states", "borders", "provinces", "labels", "burgIcons", "military", "markers");
-  if (LivingInspector.isOpen()) drawLivingOverlay();
+  drawLivingOverlay();
 }
 
 function renderControls(): void {
@@ -868,10 +945,20 @@ function setBeatBudget(value: number): void {
   refresh();
 }
 
-/** Open the editor and select an entity (used by the map and the native editors). */
-function inspect(kind: Selection["kind"], id: number): void {
+/** Open the editor and zoom to an entity (used by the map and the native editors). */
+function inspect(kind: "state" | "burg" | "province" | "cell" | "figure" | "marker", id: number): void {
   open();
-  LivingInspector.select(kind, id);
+  let cell: number | undefined;
+  if (kind === "state") {
+    const state = pack.states[id];
+    cell = state?.capital ? pack.burgs[state.capital]?.cell : state?.center;
+  } else if (kind === "burg") cell = pack.burgs[id]?.cell;
+  else if (kind === "province") cell = (pack.provinces ?? [])[id]?.center;
+  else if (kind === "marker") cell = (pack.markers ?? []).find(marker => marker?.i === id)?.cell;
+  else if (kind === "cell") cell = id;
+  if (cell === undefined) return;
+  const point = getCellPoint(cell) ?? pack.cells.p?.[cell];
+  if (point) zoomTo(point[0], point[1], 8, 1000);
 }
 
 export const LivingPlanEditor = { open, close, refresh, inspect };

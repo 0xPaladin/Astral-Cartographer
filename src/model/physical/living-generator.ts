@@ -1038,6 +1038,7 @@ class LivingModel {
       }
 
       const sync = this.stepBackgroundSync(living);
+      this.resolveRebellions(living);
       this.resolveSchemes(living);
       this.resolveNotable(living, sync);
       this.syncTroubleLines(living);
@@ -1046,6 +1047,16 @@ class LivingModel {
     }
 
     return living;
+  }
+
+  /** Rebellions resolve per-province from their frozen rows, outside the beat budget (phase 6 tuning). */
+  private resolveRebellions(living: LivingWorldState): void {
+    for (const row of living.plan ?? []) {
+      if (row.tick !== living.tick || row.paused || row.event?.family !== "rebellions") continue;
+      const before = this.tickNewsCount(living);
+      this.applyRebellionEvents(living, row.event);
+      row.status = this.tickNewsCount(living) > before ? "done" : "skipped";
+    }
   }
 
   /** Schemes advance through their plan rows; a paused row holds the design for a season (phase 6). */
@@ -1279,24 +1290,51 @@ class LivingModel {
       return { id: planRowId(nextTick, entry.actor.kind, entry.actor.id, slot), tick: nextTick, ...rest };
     };
 
-    // 1. Rebellions: the whole pass is forecast and frozen; apply executes it verbatim (phase 5)
+    // 1. Rebellions: the whole pass is forecast and frozen; one row per afflicted province (phase 6 tuning)
     const provinces = (pack.provinces ?? []).filter(p => Boolean(p?.i && !p.removed && p.state));
     const forecast = this.forecastRebellions(living, nextTick);
-    const rebellionEvents = forecast.events;
-    const rebellionAged = forecast.aged;
-    if (rebellionEvents.length > 0) {
-      const activeReb = provinces.some(p => Boolean(living.provinces[p.i]?.rebellion));
-      candidates.push(
+    const activeReb = provinces.some(p => Boolean(living.provinces[p.i]?.rebellion));
+    const score = activeReb ? 95 : 86;
+    const rebellionRows: PlannedRow[] = [];
+    const byProvince = new Map<number, RebellionEvent[]>();
+    for (const event of forecast.events) {
+      const list = byProvince.get(event.provinceId) ?? [];
+      list.push(event);
+      byProvince.set(event.provinceId, list);
+    }
+    const agedByProvince = new Map<number, number[]>();
+    for (const provinceId of forecast.aged) {
+      const list = agedByProvince.get(provinceId) ?? [];
+      list.push(provinceId);
+      agedByProvince.set(provinceId, list);
+    }
+    for (const [provinceId, events] of byProvince) {
+      const province = provinces.find(p => p.i === provinceId);
+      const primary = events[0]!;
+      const targetLabel =
+        primary.kind === "spread"
+          ? ((pack.provinces ?? [])[primary.neighborId ?? -1]?.name ?? "a neighbouring province")
+          : primary.kind === "defect"
+            ? (pack.states[primary.targetStateId ?? -1]?.name ?? "a neighbour")
+            : primary.kind === "secede"
+              ? (pack.burgs[primary.burgId ?? -1]?.name ?? "a burg")
+              : undefined;
+      rebellionRows.push(
         row({
-          actor: { kind: "province", id: 0 },
+          actor: { kind: "province", id: provinceId },
           slot: "rebellions",
-          action: "rebellions",
-          label: this.rebellionLabel(rebellionEvents),
-          score: activeReb ? 95 : 86,
+          action: primary.kind,
+          label: this.rebellionLabel(events),
+          score,
           reason: activeReb ? "active rebellion" : "restive provinces",
           origin: "director",
-          notable: true,
-          event: { family: "rebellions", events: rebellionEvents, aged: rebellionAged }
+          cell: province?.center,
+          targetLabel,
+          event: {
+            family: "rebellions",
+            events,
+            aged: (agedByProvince.get(provinceId) ?? []).map(() => provinceId)
+          }
         })
       );
     }
@@ -1317,6 +1355,7 @@ class LivingModel {
           origin: "director",
           notable: true,
           cell: driftEvent.cells[0],
+          targetLabel: targetState?.name,
           event: { family: "border_drift", event: driftEvent }
         })
       );
@@ -1343,7 +1382,8 @@ class LivingModel {
               reason: "the ruler's years are spent",
               origin: "director",
               notable: true,
-              cell: state.center
+              cell: state.center,
+              targetLabel: state.name
             })
           );
         }
@@ -1352,6 +1392,10 @@ class LivingModel {
 
     // 4. Diplomacy resolutions: peace suits and treaty feelers, frozen per pair (phase 5)
     const diplomacy = this.forecastDiplomacy(living);
+    const peaceLabel = diplomacy.peace
+      .slice(0, 2)
+      .map(peace => `${pack.states[peace.stateId]?.name ?? "?"} - ${pack.states[peace.otherId]?.name ?? "?"}`)
+      .join("; ");
     candidates.push(
       row({
         actor: { kind: "world", id: 0 },
@@ -1361,6 +1405,8 @@ class LivingModel {
         reason: diplomacy.peace.length > 0 ? "exhausted wars" : "routine",
         origin: "director",
         notable: true,
+        targetLabel:
+          peaceLabel || (diplomacy.treaties.length > 0 ? `${diplomacy.treaties.length} treaty feelers` : undefined),
         event: { family: "diplomacy", ...diplomacy }
       })
     );
@@ -1428,6 +1474,11 @@ class LivingModel {
           reason: "spring",
           origin: "director",
           notable: true,
+          targetLabel:
+            conversions
+              .slice(0, 2)
+              .map(event => (pack.provinces ?? [])[event.provinceId]?.name ?? "a province")
+              .join("; ") || undefined,
           event: { family: "religion", conversions }
         })
       );
@@ -1445,6 +1496,7 @@ class LivingModel {
             origin: "director",
             notable: true,
             cell: state.center,
+            targetLabel: state.name,
             event: { family: "fiscal", stateId }
           })
         );
@@ -1461,6 +1513,7 @@ class LivingModel {
     if (living.plan?.some(entry => entry.status)) living.lastPlan = living.plan;
     living.plan = [
       ...candidates.slice(0, budget + STANDBY_ROWS),
+      ...rebellionRows,
       ...this.armyForecastRows(living, nextTick),
       ...this.villainRows(nextTick)
     ];
@@ -1483,6 +1536,7 @@ class LivingModel {
           ? `${name} pushes: ${forecast.label}${forecast.progress !== undefined ? ` (${forecast.progress} seasons left)` : ""}`
           : `${name}'s design advances`,
         cell: forecast?.cell,
+        targetLabel: forecast?.target || undefined,
         score: 0,
         reason: "scheme step",
         origin: "director"
@@ -1522,7 +1576,7 @@ class LivingModel {
         const army = living.armies?.[key];
         if (!army || armyIsEmpty(regiment)) continue;
         const enemy =
-          army.stance === "march" ? null : this.findEnemyArmyInRange(state.i, regiment.cell, regiment, living);
+          army.stance === "march" ? undefined : this.findEnemyArmyInRange(state.i, regiment.cell, regiment, living);
         rows.push(
           this.forecastArmyRow(
             living,
@@ -1530,7 +1584,7 @@ class LivingModel {
             { kind: "state_army", id: state.i },
             regiment,
             key,
-            enemy?.regiment.cell,
+            enemy,
             this.tacticalTarget(state, living, regiment.cell),
             null
           )
@@ -1549,7 +1603,7 @@ class LivingModel {
             { kind: "faction_army", id: faction.i },
             regiment,
             key,
-            enemy?.regiment.cell,
+            enemy,
             this.factionTacticalTarget(faction, regiment.cell, living),
             this.factionSiegeTarget(faction, regiment.cell)
           )
@@ -1566,28 +1620,36 @@ class LivingModel {
     actor: PlannedRow["actor"],
     regiment: Regiment,
     key: string,
-    enemyCell: number | undefined,
+    enemy: { regiment: { cell: number; name?: string } } | null | undefined,
     marchCell: number | null,
     siegeBurg: Burg | null
   ): PlannedRow {
     const stance = living.armies?.[key]?.stance ?? "fortify";
     let action = "hold";
-    let label = "";
+    let targetLabel = "";
     let targetCell: number | undefined;
-    if (enemyCell !== undefined) {
+    if (enemy) {
       action = "engage";
-      targetCell = enemyCell;
-      label = `Engaging near ${this.placeLabel(enemyCell)}`;
+      targetCell = enemy.regiment.cell;
+      targetLabel = enemy.regiment.name ?? "an enemy army";
     } else if (siegeBurg) {
       action = "siege";
       targetCell = siegeBurg.cell;
-      label = `Assaulting ${siegeBurg.name ?? "a burg"}`;
+      targetLabel = `${siegeBurg.name ?? "a burg"} (siege)`;
     } else if (marchCell !== null && marchCell !== undefined) {
       action = "march";
       targetCell = marchCell;
-      label = `Marching to ${this.placeLabel(marchCell)}`;
+      targetLabel = `${this.placeLabel(marchCell)} (${this.marchGoal(living, actor)})`;
     }
-    if (!label) label = `Holding (${stance})`;
+    if (!targetLabel) targetLabel = `${this.placeLabel(regiment.cell)} (${stance})`;
+    const label =
+      action === "engage"
+        ? `Engaging near ${this.placeLabel(targetCell)}`
+        : action === "siege"
+          ? `Assaulting ${targetLabel}`
+          : action === "march"
+            ? `Marching to ${targetLabel}`
+            : `Holding (${stance})`;
 
     return {
       id: planRowId(nextTick, actor.kind, actor.id, String(regiment.i)),
@@ -1598,10 +1660,21 @@ class LivingModel {
       label,
       cell: regiment.cell,
       targetCell,
+      targetLabel,
       score: 0,
       reason: "standing orders",
       origin: "director"
     };
+  }
+
+  /** Why an army marches: the order that sent it, as a short goal word. */
+  private marchGoal(living: LivingWorldState, actor: PlannedRow["actor"]): string {
+    const agenda = actor.kind === "state" ? living.states[actor.id]?.agenda : undefined;
+    if (agenda?.kind === "conquer") return "attack";
+    if (agenda?.kind === "pacify") return "pacify";
+    if (agenda?.kind === "suppress_faction") return "suppress";
+    if (actor.kind === "faction_army") return "raid";
+    return "garrison";
   }
 
   /** A human name for a cell: its burg, else its province. */
@@ -1632,6 +1705,10 @@ class LivingModel {
     }
     // player orders always execute; the beat budget governs the director's own picks (§2.6)
     const userRows = candidates.filter(entry => entry.row?.origin === "user").length;
+    // rebellion rows resolve before this pass and count toward the season's headline room
+    const rebellionRows = (living.plan ?? []).filter(
+      row => row.tick === living.tick && row.event?.family === "rebellions" && row.status !== undefined
+    ).length;
     const budget = this.beatBudget(living) + userRows;
 
     candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
@@ -1652,7 +1729,7 @@ class LivingModel {
       }
     }
 
-    living.recentNews = this.clampTickNews(living, Math.max(budget, executedRows));
+    living.recentNews = this.clampTickNews(living, Math.max(budget, executedRows + rebellionRows));
   }
 
   /** The frozen rebellion events, read as the season's headline. */
@@ -1740,14 +1817,11 @@ class LivingModel {
     }
     if (kind === "province") {
       const before = this.tickNewsCount(living);
-      if (row.action === "rebellions" && row.event?.family === "rebellions") {
-        this.applyRebellionEvents(living, row.event);
-      } else if (row.action === "border_drift" && row.event?.family === "border_drift") {
-        this.applyBorderDrift(living, row.event.event);
-      } else {
+      if (row.action !== "border_drift" || row.event?.family !== "border_drift") {
         row.status = "skipped";
         return false;
       }
+      this.applyBorderDrift(living, row.event.event);
       const acted = this.tickNewsCount(living) > before;
       row.status = acted ? "done" : "skipped";
       return acted;
@@ -2330,13 +2404,14 @@ class LivingModel {
         { kind, id },
         regiment,
         key,
-        enemy?.regiment.cell,
+        enemy,
         this.tacticalTarget(state, living, regiment.cell),
         null
       );
       row.action = forecast.action;
       row.label = forecast.label;
       row.targetCell = forecast.targetCell;
+      row.targetLabel = forecast.targetLabel;
       row.cell = forecast.cell;
       return;
     }
@@ -2356,13 +2431,14 @@ class LivingModel {
       { kind, id },
       regiment,
       key,
-      enemy?.regiment.cell,
+      enemy,
       this.factionTacticalTarget(faction, regiment.cell, living),
       this.factionSiegeTarget(faction, regiment.cell)
     );
     row.action = forecast.action;
     row.label = forecast.label;
     row.targetCell = forecast.targetCell;
+    row.targetLabel = forecast.targetLabel;
     row.cell = forecast.cell;
   }
 

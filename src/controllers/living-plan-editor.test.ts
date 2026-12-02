@@ -23,6 +23,7 @@ const { living, layers, zoomTo, notify, legendsOpen, state } = vi.hoisted(() => 
       action: "hold",
       label: "Holding (fortify)",
       cell: 1,
+      targetLabel: "Aelor (fortify)",
       score: 0,
       reason: "standing orders",
       origin: "director"
@@ -130,7 +131,10 @@ describe("LivingPlanEditor", () => {
         burg: [0, 1, 0, 2],
         province: [0, 1, 0, 2]
       },
-      states: [{ i: 0 }, { i: 1, name: "Aeloria", form: "Monarchy", military: [{ i: 0, name: "1st Aeloria" }] }],
+      states: [
+        { i: 0 },
+        { i: 1, name: "Aeloria", form: "Monarchy", center: 1, military: [{ i: 0, name: "1st Aeloria" }] }
+      ],
       burgs: [{ i: 0 }, { i: 1, name: "Aelor", cell: 1 }, { i: 2, name: "Khazad", cell: 3 }],
       provinces: [{ i: 0 }, { i: 1, name: "Nordmark" }],
       factions: []
@@ -152,7 +156,8 @@ describe("LivingPlanEditor", () => {
     expect(dialog.textContent).toContain("Aeloria");
     expect(dialog.textContent).toContain("Attack or claim");
     expect(dialog.textContent).toContain("Khazad");
-    expect(dialog.textContent).toContain("Holding (fortify)");
+    expect(dialog.textContent).toContain("Hold");
+    expect(dialog.textContent).toContain("Aelor (fortify)");
     expect(dialog.querySelector('[data-id="2:state:1"] select[data-edit="kind"]')).toBeDefined();
 
     const standby = document.getElementById("livingPlanStandby") as HTMLInputElement;
@@ -281,11 +286,8 @@ describe("LivingPlanEditor", () => {
 
   it("inspects an entity into the docked inspector panel", () => {
     LivingPlanEditor.open();
-    expect(document.getElementById("livingInspector")?.textContent).toContain("Click a state, burg, hero or landmark");
-
     LivingPlanEditor.inspect("state", 1);
-    const panel = document.getElementById("livingInspector")!;
-    expect(panel.textContent).toContain("Aeloria");
+    expect(zoomTo).toHaveBeenCalledWith(10, 10, 8, 1000);
   });
 
   it("renders villain rows with the scheme god actions", () => {

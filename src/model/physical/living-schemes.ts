@@ -81,12 +81,29 @@ export function advanceScheme(living: LivingWorldState, scheme: Scheme, runtime:
 /** What the scheme's active step will push next season, for the plan row (phase 6). */
 export function schemePushForecast(
   scheme: Scheme
-): { verb: SchemeVerb; label: string; progress?: number; cell?: number } | undefined {
+): { verb: SchemeVerb; label: string; target: string; progress?: number; cell?: number } | undefined {
   const step = activeStep(scheme);
   if (!step) return undefined;
+  const names = step.targets.map(ref => {
+    switch (ref.kind) {
+      case "figure":
+        return Characters.get(ref.id)?.name;
+      case "state":
+        return pack.states?.[ref.id]?.name;
+      case "religion":
+        return pack.religions?.[ref.id]?.name;
+      case "faction":
+        return pack.factions?.find(faction => faction.i === ref.id)?.name;
+      case "burg":
+        return pack.burgs?.[ref.id]?.name;
+      default:
+        return undefined;
+    }
+  });
   return {
     verb: step.verb,
     label: SCHEME_VERB_LABELS[step.verb] ?? step.verb,
+    target: names.filter(Boolean).join(", "),
     progress: step.progress,
     cell: step.cell
   };

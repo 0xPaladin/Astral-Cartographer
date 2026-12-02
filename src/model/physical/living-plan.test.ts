@@ -342,7 +342,7 @@ describe("Living action plan (living-action-plan.md phase 1)", () => {
     pack.provinces[2].stabilityAdjustments = [{ name: "Famine", value: -40 }]; // 0.65 - 0.40 = 0.25
     Living.ensurePlan();
 
-    const rebellionRow = living.plan?.find(entry => entry.action === "rebellions");
+    const rebellionRow = living.plan?.find(entry => entry.event?.family === "rebellions" && !entry.regiment);
     expect(rebellionRow).toBeDefined();
     expect(rebellionRow?.event?.family).toBe("rebellions");
     const frozen = rebellionRow?.event?.family === "rebellions" ? rebellionRow.event.events : [];
@@ -363,7 +363,7 @@ describe("Living action plan (living-action-plan.md phase 1)", () => {
 
     expect(living.provinces[2]?.rebellion).toEqual({ name: "Sudmark Rising", seasonsActive: 0 });
     expect(living.recentNews.some(entry => entry.text.includes("Sudmark Rising erupted"))).toBe(true);
-    expect(living.lastPlan?.find(entry => entry.action === "rebellions")?.status).toBe("done");
+    expect(living.lastPlan?.find(entry => entry.event?.family === "rebellions")?.status).toBe("done");
   });
 
   it("freezes peace suits into the diplomacy row and pausing keeps the war", () => {

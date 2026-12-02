@@ -403,6 +403,8 @@ export interface PlannedRow {
   /** map anchors: where the actor stands and (armies) where it is heading */
   cell?: number;
   targetCell?: number;
+  /** the concrete target as the table's Target cell shows it: a burg, an enemy army, a province... */
+  targetLabel?: string;
   score: number;
   reason: string;
   origin: PlanOrigin;

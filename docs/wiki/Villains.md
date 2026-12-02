@@ -55,12 +55,14 @@ Completions and setbacks appear in the seasonal news and the chronicle (`deed`, 
 
 ### The god view
 
-The Living World editor's Inspector tab (Villain Schemes) opens the world god view. Every scheme shows its villain (linked to the character sheet), goal and template, mastermind seat, `done/total` steps, secrecy meter and the full step list with status icons, targets, seasons left and push counts. The god actions are:
+Each villain's scheme sheet in the [Characters](Characters.md) editor is the world god view: open the Characters table, click **Yes** in its **Villain** column. The sheet shows the villain (linked to their character sheet), goal and template, mastermind seat, `done/total` steps, secrecy meter and the full step list with status icons, targets, seasons left and push counts. The god actions are:
 
 * **Force step** — completes the active step without payment or a roll;
 * **Expose** — sets secrecy to 0 and dispatches the reveal;
 * **Abort** — collapses the design;
 * **Re-roll** — compiles a new goal and step order around the same mastermind, reusing a living villain and dropping the old scheme's relics.
+
+The same actions hang off the scheme's row in the Living World plan table, where the villain's push itself is a row each season.
 
 ### In the Characters editor
 
