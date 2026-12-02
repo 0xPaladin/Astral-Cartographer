@@ -18,7 +18,7 @@ import {
   unrestPenalty as unrestPenaltyOf
 } from "@/data/kingmaker";
 import { ACTIVITIES } from "@/data/kingmaker-activities";
-import { RANDOM_EVENT_TABLE } from "@/data/kingmaker-events";
+import { EVENTS, type EventDef, RANDOM_EVENT_TABLE } from "@/data/kingmaker-events";
 import { Pack } from "@/model/graph/pack-generator";
 import type {
   Commodity,
@@ -107,6 +107,13 @@ export interface ActivityAttempt {
   check: KingdomCheckResult;
   text: string;
   applied: string[];
+}
+export interface EventResolution {
+  event: EventDef;
+  check: KingdomCheckResult;
+  text: string;
+  applied: string[];
+  continuous: boolean;
 }
 export interface TurnXpResult {
   gained: number;
@@ -579,6 +586,7 @@ class KingdomModule {
       const entry = RANDOM_EVENT_TABLE.find(row => percentile >= row.min && percentile <= row.max);
       sheet.turnFlags.eventOccurred = entry?.id ?? "";
       sheet.turnFlags.eventDc = 16;
+      this.clearEventResolutions(sheet);
       this.logEntry(sheet, `Event: ${entry?.id ?? "none"} (DC ${dc} flat ${roll})`);
     } else {
       sheet.turnFlags.eventDc = Math.max(1, dc - 5);
@@ -587,6 +595,81 @@ class KingdomModule {
     sheet.turnFlags.eventChecked = true;
     Pack.markChanged();
     return null;
+  }
+
+  /** DC of an event: the Control DC modified by the event's level modifier */
+  eventDc(stateId: number, eventId: string): number | null {
+    const event = EVENTS.find(candidate => candidate.id === eventId);
+    if (!event) return null;
+    return this.controlDc(stateId) + event.modifier;
+  }
+
+  /** Trigger a specific event (GM) or roll one on the d% table */
+  triggerEvent(stateId: number, eventId?: string): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    let id = eventId;
+    if (!id) {
+      const percentile = rand(1, 100);
+      id = RANDOM_EVENT_TABLE.find(row => percentile >= row.min && percentile <= row.max)?.id;
+    }
+    if (!id) return "No event matched";
+    sheet.turnFlags.eventOccurred = id;
+    delete sheet.turnFlags.eventResolved;
+    this.clearEventResolutions(sheet);
+    this.logEntry(sheet, `Event triggered: ${id}`);
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Resolve an event with its skill and leader bonus; tracks continuous events until a critical success */
+  resolveEvent(stateId: number, eventId: string): string | EventResolution {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    const event = EVENTS.find(candidate => candidate.id === eventId);
+    if (!event) return `Unknown event ${eventId}`;
+    const flag = `eventResolved:${eventId}`;
+    if (sheet.turnFlags[flag]) return "Event already resolved this turn";
+    const dc = this.controlDc(stateId) + event.modifier;
+    const leader = sheet.leaders[event.leader];
+    const leaderBonus = leader?.isPc && !leader.missedDowntime ? (sheet.level >= 15 ? 3 : sheet.level >= 9 ? 2 : 1) : 0;
+    const result = this.check(stateId, event.skill, dc, leaderBonus);
+    const applied = this.applyEffect(stateId, sheet, event.effects?.[result.degree]);
+    const continuous = event.traits.includes("continuous");
+    if (continuous) {
+      const index = sheet.activeEvents.findIndex(active => active.id === eventId);
+      if (result.degree === "cs") {
+        if (index >= 0) sheet.activeEvents.splice(index, 1);
+      } else if (index < 0) {
+        sheet.activeEvents.push({ id: eventId, sinceTurn: sheet.turn });
+      }
+    }
+    sheet.turnFlags[flag] = true;
+    if (sheet.turnFlags.eventOccurred === eventId) sheet.turnFlags.eventResolved = true;
+    this.logEntry(
+      sheet,
+      `Event ${event.name}: ${result.degree.toUpperCase()} (${result.total} vs ${dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
+    );
+    Pack.markChanged();
+    return { event, check: result, text: event.outcomes[result.degree], applied, continuous };
+  }
+
+  /** End a continuous event by GM fiat */
+  endActiveEvent(stateId: number, eventId: string): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    const index = sheet.activeEvents.findIndex(active => active.id === eventId);
+    if (index >= 0) {
+      sheet.activeEvents.splice(index, 1);
+      this.logEntry(sheet, `Event ended: ${eventId}`);
+      Pack.markChanged();
+    }
+  }
+
+  private clearEventResolutions(sheet: KingdomSheet): void {
+    for (const key of Object.keys(sheet.turnFlags)) {
+      if (key.startsWith("eventResolved")) delete sheet.turnFlags[key];
+    }
   }
 
   /** Event step 3: award event XP, convert surplus RP (max 120), claim size milestones, level up */
@@ -726,8 +809,8 @@ class KingdomModule {
       if (lost > 0) applied.push(`−${lost} ${effect.commodityLoss.type}`);
     }
     if (effect.resourceDice) {
-      sheet.bonusDice += effect.resourceDice;
-      applied.push(`+${effect.resourceDice} bonus Resource Dice`);
+      sheet.bonusDice = Math.max(0, sheet.bonusDice + effect.resourceDice);
+      applied.push(`${effect.resourceDice > 0 ? "+" : ""}${effect.resourceDice} bonus Resource Dice`);
     }
     if (effect.ruin) {
       const kind = effect.ruin.kind === "choice" ? lowestRuin(sheet) : effect.ruin.kind;

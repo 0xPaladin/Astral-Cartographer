@@ -2,7 +2,7 @@
 // Condensed from the Kingmaker Adventure Path (AoN KMEvents IDs 1–45).
 // "Increase X" on a Ruin means Ruin points (overflow rule in the rules doc §9).
 
-import type { KingdomSkill, LeadershipRole } from "@/types/kingdom";
+import type { KingdomEffect, KingdomSkill, LeadershipRole } from "@/types/kingdom";
 
 export type EventTrait = "beneficial" | "dangerous" | "continuous" | "hex" | "settlement" | "fortune";
 
@@ -17,6 +17,8 @@ export interface EventDef {
   leader: LeadershipRole;
   requirements?: string;
   outcomes: { cs: string; s: string; f: string; cf: string };
+  /** deterministic consequences; absent where the outcome needs a choice or map action */
+  effects?: Partial<Record<"cs" | "s" | "f" | "cf", KingdomEffect>>;
   resolution?: string;
   special?: string;
   source?: "companion";
@@ -39,6 +41,11 @@ export const EVENTS: readonly EventDef[] = [
       s: "Unrest −2",
       f: "Nothing of note",
       cf: "Unrest +1d4; Decay +1; may retry as a Region activity (Exploration, DC +2)"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d4" } },
+      s: { unrest: -2 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" }, ruin: { kind: "decay", amount: 1 } }
     }
   },
   {
@@ -88,6 +95,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "+2 Resource Dice next turn; one structure's item bonus doubled",
       f: "+1 Resource Die next turn",
       cf: "Resource Dice −2 next turn"
+    },
+    effects: {
+      cs: { resourceDice: 4 },
+      s: { resourceDice: 2 },
+      f: { resourceDice: 1 },
+      cf: { resourceDice: -2 }
     }
   },
   {
@@ -173,6 +186,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "+3 Resource Dice next turn",
       f: "+1 Resource Die next turn",
       cf: "Resource Dice −2 next turn"
+    },
+    effects: {
+      cs: { fame: 1, resourceDice: 6, unrest: -2 },
+      s: { resourceDice: 3 },
+      f: { resourceDice: 1 },
+      cf: { resourceDice: -2 }
     }
   },
   {
@@ -206,6 +225,10 @@ export const EVENTS: readonly EventDef[] = [
       s: "+1 Resource Die next turn",
       f: "Surge slows (ends after two consecutive failures)",
       cf: "Surge ends"
+    },
+    effects: {
+      cs: { resourceDice: 2 },
+      s: { resourceDice: 1 }
     }
   },
   {
@@ -288,6 +311,11 @@ export const EVENTS: readonly EventDef[] = [
       s: "Consumption −2 next turn; +1d6 Food",
       f: "Consumption −1 next turn",
       cf: "Unrest +1; one Ruin +1"
+    },
+    effects: {
+      cs: { commodity: { type: "food", dice: "1d6" } },
+      s: { commodity: { type: "food", dice: "1d6" } },
+      cf: { unrest: 1, ruin: { kind: "choice", amount: 1 } }
     }
   },
   {
@@ -303,6 +331,11 @@ export const EVENTS: readonly EventDef[] = [
       s: "Unrest −1d4",
       f: "Unrest −1",
       cf: "Nothing"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d6" } },
+      s: { unrestRoll: { sign: -1, dice: "1d4" } },
+      f: { unrest: -1 }
     }
   },
   {
@@ -334,6 +367,11 @@ export const EVENTS: readonly EventDef[] = [
       s: "Unrest −1d4 or two Ruins −1 each",
       f: "If Quell Unrest is not used next turn: Unrest +1d4 at that turn's end",
       cf: "Unrest +1d4; Crime +2; another Ruin +1"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d6" } },
+      s: { unrestRoll: { sign: -1, dice: "1d4" } },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" }, ruin: { kind: "crime", amount: 2 } }
     }
   },
   {
@@ -415,6 +453,10 @@ export const EVENTS: readonly EventDef[] = [
       s: "+1 status to Culture- and Stability-based checks next turn",
       f: "Nothing",
       cf: "Unrest +1"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d6" } },
+      cf: { unrest: 1 }
     }
   },
   {
@@ -430,6 +472,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "+3 Resource Dice next turn",
       f: "Unrest +1; +1 Resource Die next turn",
       cf: "Unrest +1d4; Strife +1"
+    },
+    effects: {
+      cs: { resourceDice: 6 },
+      s: { resourceDice: 3 },
+      f: { unrest: 1, resourceDice: 1 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" }, ruin: { kind: "strife", amount: 1 } }
     }
   },
   {
@@ -461,6 +509,11 @@ export const EVENTS: readonly EventDef[] = [
       s: "+1 Resource Die next turn",
       f: "Nothing",
       cf: "Unrest +1; Corruption +1"
+    },
+    effects: {
+      cs: { resourceDice: 3 },
+      s: { resourceDice: 1 },
+      cf: { unrest: 1, ruin: { kind: "corruption", amount: 1 } }
     }
   },
   {
@@ -511,6 +564,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "Unrest −1d4",
       f: "Unrest −1",
       cf: "One Ruin +1"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d6" } },
+      s: { unrestRoll: { sign: -1, dice: "1d4" } },
+      f: { unrest: -1 },
+      cf: { ruin: { kind: "choice", amount: 1 } }
     }
   },
   {
@@ -542,6 +601,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "+1d4 Luxuries; Unrest −1d4",
       f: "Unrest −1",
       cf: "Unrest +1 (GM may make the adventurers recurring antagonists)"
+    },
+    effects: {
+      cs: { commodity: { type: "luxuries", dice: "1d6" }, unrestRoll: { sign: -1, dice: "1d4" }, fame: 1 },
+      s: { commodity: { type: "luxuries", dice: "1d4" }, unrestRoll: { sign: -1, dice: "1d4" } },
+      f: { unrest: -1 },
+      cf: { unrest: 1 }
     }
   },
   {
@@ -661,6 +726,10 @@ export const EVENTS: readonly EventDef[] = [
       s: "Choose one",
       f: "Unrest −1",
       cf: "Unrest +1d4; next occurrence modifier +2"
+    },
+    effects: {
+      f: { unrest: -1 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" } }
     }
   },
   {
@@ -695,6 +764,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "Large trophy; Unrest −1d4",
       f: "Unrest −1",
       cf: "Unrest +1d4; one Ruin +1; Monster Activity auto-occurs next turn"
+    },
+    effects: {
+      cs: { fame: 1, unrestRoll: { sign: -1, dice: "1d6" } },
+      s: { unrestRoll: { sign: -1, dice: "1d4" } },
+      f: { unrest: -1 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" }, ruin: { kind: "choice", amount: 1 } }
     }
   },
   {
@@ -712,6 +787,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "Unrest −1d4; bonus +1",
       f: "Unrest −1",
       cf: "Unrest +1d4; one Ruin +1"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d6" } },
+      s: { unrestRoll: { sign: -1, dice: "1d4" } },
+      f: { unrest: -1 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" }, ruin: { kind: "choice", amount: 1 } }
     }
   },
   {
@@ -729,6 +810,12 @@ export const EVENTS: readonly EventDef[] = [
       s: "Unlocked; Unrest −1",
       f: "Unlocked; Unrest +1",
       cf: "Not launched; Unrest +1d4; Strife +1"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d4" }, fame: 1 },
+      s: { unrest: -1 },
+      f: { unrest: 1 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" }, ruin: { kind: "strife", amount: 1 } }
     }
   },
   {
@@ -746,6 +833,11 @@ export const EVENTS: readonly EventDef[] = [
       s: "+1 Resource Die next turn",
       f: "Nothing",
       cf: "One Ruin +1"
+    },
+    effects: {
+      cs: { resourceDice: 2, commodity: { type: "luxuries", dice: "1d4" } },
+      s: { resourceDice: 1 },
+      cf: { ruin: { kind: "choice", amount: 1 } }
     }
   },
   {
@@ -764,6 +856,10 @@ export const EVENTS: readonly EventDef[] = [
       s: "Grumbling continues",
       f: "Unrest +1",
       cf: "Unrest +1d4; an Assassination Attempt on Nok-Nok follows immediately"
+    },
+    effects: {
+      f: { unrest: 1 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" } }
     }
   }
 ];

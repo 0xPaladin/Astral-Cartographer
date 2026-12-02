@@ -19,7 +19,7 @@ import {
 import { ACTIVITIES } from "@/data/kingmaker-activities";
 import { EVENTS } from "@/data/kingmaker-events";
 import { FateSheets } from "@/model/political/fate-sheets";
-import { type ActivityAttempt, Kingdom } from "@/model/political/kingdom";
+import { type ActivityAttempt, type EventResolution, Kingdom } from "@/model/political/kingdom";
 import { provinceYield, territoryOf } from "@/model/political/kingdom-seed";
 import type { State } from "@/model/political/states-generator";
 import type { FateSheet } from "@/types/fate";
@@ -46,7 +46,8 @@ const TABS = [
   { id: "overview", label: "Overview" },
   { id: "territory", label: "Territory" },
   { id: "settlements", label: "Settlements" },
-  { id: "turn", label: "Turn" }
+  { id: "turn", label: "Turn" },
+  { id: "events", label: "Events" }
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -62,6 +63,7 @@ interface ActivityRunner {
 let runner: ActivityRunner | null = null;
 let runnerResult: ActivityAttempt | null = null;
 let runnerError: string | null = null;
+let lastResolution: EventResolution | null = null;
 
 const PHASE_LABELS: Record<string, string> = {
   upkeep: "Upkeep",
@@ -94,6 +96,7 @@ function open(stateId: number): void {
   runner = null;
   runnerResult = null;
   runnerError = null;
+  lastResolution = null;
   Dialog.destroy(DIALOG_ID);
   ensureEl("dialogs").insertAdjacentHTML("beforeend", shell(state));
   Dialog.open(DIALOG_ID, {
@@ -193,6 +196,37 @@ function onClick(event: MouseEvent): void {
   const turnAction = target.closest<HTMLElement>("[data-turn]")?.dataset.turn;
   if (turnAction) {
     handleTurnAction(turnAction);
+    return;
+  }
+  const resolveId = target.closest<HTMLElement>("[data-event-resolve]")?.dataset.eventResolve;
+  if (resolveId) {
+    const resolution = Kingdom.resolveEvent(currentStateId!, resolveId);
+    if (typeof resolution === "string") tip(resolution, undefined, undefined, 3000);
+    else lastResolution = resolution;
+    render();
+    return;
+  }
+  const endId = target.closest<HTMLElement>("[data-event-end]")?.dataset.eventEnd;
+  if (endId) {
+    Kingdom.endActiveEvent(currentStateId!, endId);
+    render();
+    return;
+  }
+  if (target.closest("[data-event-roll]")) {
+    const error = Kingdom.triggerEvent(currentStateId!);
+    if (error) tip(error, undefined, undefined, 3000);
+    lastResolution = null;
+    render();
+    return;
+  }
+  if (target.closest("[data-event-trigger]")) {
+    const pick = ensureEl(DIALOG_ID).querySelector<HTMLSelectElement>("#ksEventPick");
+    if (pick?.value) {
+      const error = Kingdom.triggerEvent(currentStateId!, pick.value);
+      if (error) tip(error, undefined, undefined, 3000);
+      lastResolution = null;
+      render();
+    }
     return;
   }
   const activityButton = target.closest<HTMLElement>("[data-activity]");
@@ -534,6 +568,8 @@ function renderTab(sheet: KingdomSheetData, state: State): string {
       return renderSettlements(sheet, state);
     case "turn":
       return renderTurn(sheet, state);
+    case "events":
+      return renderEvents(sheet, state);
   }
 }
 
@@ -991,6 +1027,105 @@ function renderEventPhase(sheet: KingdomSheetData): string {
       )}</button>
       <button data-turn="xp" ${sheet.turnFlags.xpApplied ? "disabled" : ""}>${t("Apply XP")}</button>
     </div>
-    <p class="ksMuted">${t("Surplus RP converts to XP (max 120). Level-ups happen here. Events resolve from their printed outcomes.")}</p>
+    <p class="ksMuted">${t("Surplus RP converts to XP (max 120). Level-ups happen here. Resolve the event from the Events tab.")}</p>
     ${eventCard}`;
+}
+
+// --- Events tab (phase 6) ---
+
+function renderEvents(sheet: KingdomSheetData, state: State): string {
+  const currentId = sheet.turnFlags.eventOccurred as string | undefined;
+  const current = currentId ? EVENTS.find(event => event.id === currentId) : undefined;
+  const resolved = currentId ? Boolean(sheet.turnFlags[`eventResolved:${currentId}`]) : false;
+  const dc = current ? Kingdom.controlDc(state.i) + current.modifier : null;
+  const currentCard = current
+    ? `<div class="ksCard">
+        <div class="ksCardTitle">${escapeHtml(current.name)} <span class="ksMuted">(${t("modifier {{mod}}", {
+          mod: current.modifier
+        })})</span></div>
+        <p class="ksMuted">${t("DC {{dc}} · Skill {{skill}} · Leader {{leader}}", {
+          dc,
+          skill: t(SKILL_LABELS[current.skill]),
+          leader: LEADERSHIP_ROLES[current.leader].name
+        })}</p>
+        <div class="ksButtons"><button data-event-resolve="${current.id}" ${resolved ? "disabled" : ""}>${t(
+          "Resolve event"
+        )}</button></div>
+        <span class="ksMuted">${t("Critical success")}: ${escapeHtml(current.outcomes.cs)}<br/>
+        ${t("Success")}: ${escapeHtml(current.outcomes.s)}<br/>
+        ${t("Failure")}: ${escapeHtml(current.outcomes.f)}<br/>
+        ${t("Critical failure")}: ${escapeHtml(current.outcomes.cf)}</span>
+      </div>`
+    : `<div class="ksCard"><div class="ksCardTitle">${t("This turn")}</div><p class="ksEmpty">${t(
+        "No event this turn. Check for one in the Event phase of the Turn tab."
+      )}</p></div>`;
+
+  const activeRows = sheet.activeEvents
+    .map(entry => {
+      const event = EVENTS.find(candidate => candidate.id === entry.id);
+      if (!event) return "";
+      return `<tr>
+        <td>${escapeHtml(event.name)}</td>
+        <td>${entry.sinceTurn}</td>
+        <td>${t(SKILL_LABELS[event.skill])}</td>
+        <td class="ksMuted">${escapeHtml(event.resolution ?? "—")}</td>
+        <td><button data-event-resolve="${event.id}">${t("Resolve")}</button> <button data-event-end="${event.id}">${t(
+          "End"
+        )}</button></td>
+      </tr>`;
+    })
+    .join("");
+
+  const pickerOptions = EVENTS.map(event => `<option value="${event.id}">${escapeHtml(event.name)}</option>`).join("");
+  const referenceRows = EVENTS.map(
+    event =>
+      `<tr><td>${escapeHtml(event.name)}</td><td>${event.modifier >= 0 ? "+" : ""}${event.modifier}</td><td class="ksMuted">${event.traits.join(
+        ", "
+      )}</td></tr>`
+  ).join("");
+
+  return `<div class="ksCard">
+      <div class="ksCardTitle">${t("This turn")}</div>
+      ${resolutionCard(lastResolution)}
+      ${currentCard}
+    </div>
+    <div class="ksCard">
+      <div class="ksCardTitle">${t("Active continuous events")}</div>
+      ${
+        activeRows
+          ? `<table class="ksTable">
+        <colgroup><col style="width: 24%" /><col style="width: 8%" /><col style="width: 16%" /><col style="width: 32%" /><col style="width: 20%" /></colgroup>
+        <thead><tr><th>${t("Event")}</th><th>${t("Since")}</th><th>${t("Skill")}</th><th>${t("Resolution")}</th><th></th></tr></thead>
+        <tbody>${activeRows}</tbody>
+      </table>`
+          : `<p class="ksEmpty">${t("No continuous events active.")}</p>`
+      }
+    </div>
+    <div class="ksCard">
+      <div class="ksCardTitle">${t("Trigger an event (GM)")}</div>
+      <div class="ksButtons">
+        <select id="ksEventPick">${pickerOptions}</select>
+        <button data-event-trigger>${t("Trigger")}</button>
+        <button data-event-roll>${t("Roll random")}</button>
+      </div>
+    </div>
+    <div class="ksCard">
+      <div class="ksCardTitle">${t("Event reference")}</div>
+      <table class="ksTable">
+        <colgroup><col style="width: 46%" /><col style="width: 12%" /><col style="width: 42%" /></colgroup>
+        <thead><tr><th>${t("Event")}</th><th>${t("Mod")}</th><th>${t("Traits")}</th></tr></thead>
+        <tbody>${referenceRows}</tbody>
+      </table>
+    </div>`;
+}
+
+function resolutionCard(resolution: EventResolution | null): string {
+  if (!resolution) return "";
+  return `<div class="ksOutcome"><div class="ksMuted">${t("Resolution")}</div><b>${escapeHtml(resolution.event.name)}</b> — <b>${resolution.check.degree.toUpperCase()}</b> (${
+    resolution.check.total
+  } vs ${resolution.check.dc})<br/>${escapeHtml(resolution.text)}${
+    resolution.applied.length
+      ? `<br/><span class="ksMuted">${t("Applied: {{list}}", { list: resolution.applied.join(", ") })}</span>`
+      : ""
+  }${resolution.continuous ? `<br/><span class="ksMuted">${t("Continuous event")}</span>` : ""}</div>`;
 }

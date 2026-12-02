@@ -372,6 +372,36 @@ describe("kingdom model", () => {
     expect(sheet.xp).toBe(70); // 950 + 120 − 1000
   });
 
+  it("resolves events with their modifiers and applies effects", () => {
+    const sheet = Kingdom.create(1, {});
+    expect(Kingdom.eventDc(1, "banditActivity")).toBe(Kingdom.controlDc(1) + 1);
+    vi.mocked(rand).mockReturnValue(19);
+    expect(Kingdom.triggerEvent(1, "discovery")).toBeNull();
+    const resolution = Kingdom.resolveEvent(1, "discovery");
+    if (typeof resolution === "string") throw new Error(resolution);
+    expect(resolution.check.degree).toBe("s");
+    expect(sheet.bonusDice).toBe(3); // Discovery success: +3 Resource Dice
+    expect(Kingdom.resolveEvent(1, "discovery")).toContain("already");
+  });
+
+  it("tracks continuous events until a critical success", () => {
+    const sheet = Kingdom.create(1, {});
+    vi.mocked(rand).mockReturnValue(5); // failure → stays active
+    Kingdom.triggerEvent(1, "banditActivity");
+    const first = Kingdom.resolveEvent(1, "banditActivity");
+    if (typeof first === "string") throw new Error(first);
+    expect(first.check.degree).toBe("f");
+    expect(first.continuous).toBe(true);
+    expect(sheet.activeEvents.some(active => active.id === "banditActivity")).toBe(true);
+
+    sheet.turnFlags = {}; // next turn
+    vi.mocked(rand).mockReturnValue(19); // critical success → ends
+    const second = Kingdom.resolveEvent(1, "banditActivity");
+    if (typeof second === "string") throw new Error(second);
+    expect(second.check.degree).toBe("cs");
+    expect(sheet.activeEvents.some(active => active.id === "banditActivity")).toBe(false);
+  });
+
   it("projects per-turn income from provinces and Farmland", () => {
     const sheet = Kingdom.create(1, {});
     const income = Kingdom.income(1);

@@ -294,6 +294,21 @@ describe("KingdomSheet dialog", () => {
     expect(kingdom().phase).toBe("upkeep");
   });
 
+  it("resolves events from the Events tab", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+    click('.tabBtn[data-tab="events"]');
+    const kingdom = () =>
+      (pack.states[1] as { kingdom: { turnFlags: Record<string, unknown>; activeEvents: unknown[] } }).kingdom;
+
+    click("[data-event-trigger]"); // triggers the first event in the picker
+    const eventId = kingdom().turnFlags.eventOccurred as string;
+    expect(eventId).toBeTruthy();
+    click(`[data-event-resolve="${eventId}"]`);
+    expect(kingdom().turnFlags[`eventResolved:${eventId}`]).toBe(true);
+    expect(document.getElementById("ksBody")?.textContent).toContain("Resolution");
+  });
+
   it("syncs from the map and removes the sheet via the footer", () => {
     KingdomSheet.open(1);
     click("#kingdomSheetCreate");
