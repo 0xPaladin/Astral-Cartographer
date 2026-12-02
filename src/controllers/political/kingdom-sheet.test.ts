@@ -13,7 +13,13 @@ vi.mock("@/model/society/development-generator", () => ({ Development: { getAver
 vi.mock("@/model/economy/corruption", () => ({
   Corruption: { ofState: vi.fn(() => 0), getStateTendency: vi.fn(() => 0) }
 }));
-vi.mock("@/model/economy/goods-generator", () => ({ Goods: { get: vi.fn(() => undefined) } }));
+vi.mock("@/model/economy/goods-generator", () => ({
+  Goods: {
+    get: vi.fn((id: number) =>
+      id === 1 ? { name: "Wood", tags: [] } : id === 2 ? { name: "Iron", tags: ["ore"] } : undefined
+    )
+  }
+}));
 vi.mock("@/ui/tooltips", () => ({ tip: vi.fn() }));
 
 import { tip } from "@/ui/tooltips";
@@ -43,7 +49,7 @@ describe("KingdomSheet dialog", () => {
         f: [0, 0, 0],
         province: [1, 1, 2],
         state: [1, 1, 1],
-        good: [0, 0, 0],
+        good: [0, 1, 2, 0],
         burg: [0, 1, 0]
       },
       features: [],
@@ -102,13 +108,21 @@ describe("KingdomSheet dialog", () => {
     // identity selects preselect the suggestions
     const charter = document.querySelector<HTMLSelectElement>('.ksIdentitySelect[data-kind="charter"]');
     expect(charter?.value).toBe("open");
-    // overview cards: abilities, personnel, treasury, income, condition
+    // overview cards: abilities+ruins, personnel, income/treasury
     const body = document.getElementById("ksBody")?.textContent ?? "";
-    expect(body).toContain("Ability scores");
+    expect(body).toContain("Ability scores & Ruins");
     expect(body).toContain("Personnel");
-    expect(body).toContain("Treasury");
     expect(body).toContain("Income per turn");
-    expect(body).toContain("Condition");
+    expect(body).toContain("Stock");
+    // the RP row shows the dice average per turn and the dice as potential
+    expect(body).toContain("12.5");
+    expect(body).toContain("1d4");
+    // editable unrest/fame row and ruin inputs live in the Overview
+    expect(document.querySelector<HTMLInputElement>('.ksNumberInput[data-field="unrest"]')).not.toBeNull();
+    expect(document.querySelector<HTMLInputElement>('.ksNumberInput[data-field="fame"]')).not.toBeNull();
+    expect(
+      document.querySelector<HTMLInputElement>('.ksNumberInput[data-field="ruinPoints"][data-ruin="corruption"]')
+    ).not.toBeNull();
     // treasury inputs reflect the sheet
     expect(document.querySelector<HTMLInputElement>('.ksNumberInput[data-field="rp"]')?.value).toBe("0");
     expect(
@@ -225,6 +239,9 @@ describe("KingdomSheet dialog", () => {
     expect(territory).toContain("Commodities");
     expect(territory).toContain("Alsdorf");
     expect(territory).toContain("Highlands");
+    // the commodity column shows the same yield as the Overview potential
+    expect(territory).toContain("Lumber ×2");
+    expect(territory).toContain("Ore ×2");
 
     click('.tabBtn[data-tab="settlements"]');
     expect(document.getElementById("ksBody")?.textContent).toContain("Capital");

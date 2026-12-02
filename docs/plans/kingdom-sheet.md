@@ -295,9 +295,9 @@ Mobile: add `mobileHidden: true` to the column if the row gets too wide on phone
 **Tabs:**
 - **Overview** — the whole sheet in one place:
   1. Justified inline-flex identity row (100% width): select boxes for **Charter**, **Government**, **Heartland** and **Reputation** (Fame/Infamy); changing charter/heartland recomputes ability scores, changing government also swaps its bonus feat (proficiencies are user-managed and survive).
-  2. 50/50 card row: **Ability scores** (score, mod, ruin penalty) and **Personnel** (role, key ability, invested ✓, leader).
-  3. 50/50 card row: **Treasury** (editable RP and per-Commodity stock inputs, clamped to the storage cap) and **Income per turn** (Resource Dice with the expected roll, Work Site commodity yields, potential from province resources, storage caps, and Consumption after Farmland).
-  4. **Condition** card (editable): Unrest, the four Ruins (points vs threshold and penalty per Ruin) and Fame/Infamy points.
+  2. A row just below with the editable **Unrest** (status penalty shown) and **Fame/Infamy** points.
+  3. Two-card row: **Ability scores & Ruins** (each ability aligned with its opposed Ruin: score, mod, points vs threshold, penalty — all ruin fields editable) and **Personnel** (role, key ability, invested ✓, leader).
+  4. **Income per turn** table: Resource | Per turn | Potential | **Stock** (editable RP / Commodity inputs, clamped to the storage cap) | Storage; the RP row shows the dice as Potential and the expected average as Per turn, with Consumption after Farmland below.
   5. **Kingdom skills** table (states-editor table formation: fixed column tracks, compact rows): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
   6. **Kingdom feats** table: Feat | Info | ✕ remove; an Add select lists feats the kingdom qualifies for (level gate, parsed prerequisites, duplicates only for repeatable feats).
 - **Territory** — province table (name, terrain + RP cost, water, feature, cleared, commodity deposits with their yield, improvements) with the Size note.

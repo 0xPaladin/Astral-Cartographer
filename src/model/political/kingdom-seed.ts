@@ -233,6 +233,25 @@ export interface SettlementSummary {
   capital: boolean;
 }
 
+/** Yield of a deposit when worked: 2 for the province's designated Resource commodity, else 1 */
+export function provinceYield(province: KingdomProvince, commodity: Commodity): number {
+  return province.feature === "resource" && province.resourceCommodity === commodity ? 2 : 1;
+}
+
+/** The commodity a Work Site in this province produces, if one is established */
+export function workedCommodity(province: KingdomProvince, improvements: string[]): HexCommodity | null {
+  const tagged = improvements.find(improvement => improvement.startsWith("workSite:"));
+  if (tagged) {
+    const commodity = tagged.slice("workSite:".length);
+    if (commodity === "lumber" || commodity === "ore" || commodity === "stone") return commodity;
+  }
+  if (improvements.includes("workSite")) {
+    if (province.resourceCommodity) return province.resourceCommodity;
+    return (["lumber", "ore", "stone"] as const).find(c => province.deposits?.some(d => d.commodity === c)) ?? null;
+  }
+  return null;
+}
+
 /** The state's burgs as Kingmaker settlements, typed by population */
 export function settlementsOf(stateId: number): SettlementSummary[] {
   const state = pack.states[stateId];

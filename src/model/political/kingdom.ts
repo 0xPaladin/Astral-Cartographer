@@ -19,12 +19,14 @@ import {
 import { Pack } from "@/model/graph/pack-generator";
 import type { Commodity, KingdomAbility, KingdomSheet, KingdomSkill, ProficiencyRank, RuinKind } from "@/types/kingdom";
 import {
+  provinceYield,
   scoreFromSelections,
   seededProficiencies,
   settlementsOf as seedSettlements,
   kingdomSize as seedSize,
   suggestKingdom,
-  territoryOf
+  territoryOf,
+  workedCommodity
 } from "./kingdom-seed";
 
 export function abilityMod(score: number): number {
@@ -302,11 +304,13 @@ class KingdomModule {
     for (const province of territoryOf(stateId)) {
       const stored = sheet?.provinces[province.id];
       const improvements = stored?.improvements ?? province.improvements;
-      if (improvements.includes("workSite") && province.resourceCommodity) {
-        perTurn[province.resourceCommodity] += province.feature === "resource" ? 2 : 1;
-      }
-      if (province.resourceCommodity) {
-        potential[province.resourceCommodity] += province.feature === "resource" ? 2 : 1;
+      const worked = workedCommodity(province, improvements);
+      if (worked) perTurn[worked] += provinceYield(province, worked);
+      for (const deposit of province.deposits ?? []) {
+        const commodity = deposit.commodity;
+        if (commodity === "lumber" || commodity === "ore" || commodity === "stone") {
+          potential[commodity] += provinceYield(province, commodity);
+        }
       }
       if (improvements.includes("farmland")) foodOffset += 1;
     }

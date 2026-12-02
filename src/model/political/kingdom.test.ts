@@ -233,8 +233,9 @@ describe("kingdom model", () => {
     const income = Kingdom.income(1);
     // resource dice: 5×d4 expected 12.5; storage 4 (Territory tier)
     expect(income.rp).toEqual({ count: 5, die: "1d4", expected: 12.5 });
-    // province 1 has Wood/Iron deposits and a Resource feature → Lumber potential 2
+    // province 1 has Wood (Resource → Lumber 2), province 2 has Iron (Resource → Ore 2)
     expect(income.commodities.lumber).toEqual({ perTurn: 0, potential: 2, storage: 4 });
+    expect(income.commodities.ore).toEqual({ perTurn: 0, potential: 2, storage: 4 });
     expect(income.consumption).toBe(1);
     // Work Sites produce once improvements are recorded; Farmland offsets Consumption
     sheet.provinces["province:1"].improvements.push("workSite", "farmland");

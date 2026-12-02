@@ -18,7 +18,7 @@ import {
 } from "@/data/kingmaker";
 import { FateSheets } from "@/model/political/fate-sheets";
 import { Kingdom } from "@/model/political/kingdom";
-import { territoryOf } from "@/model/political/kingdom-seed";
+import { provinceYield, territoryOf } from "@/model/political/kingdom-seed";
 import type { State } from "@/model/political/states-generator";
 import type { FateSheet } from "@/types/fate";
 import type {
@@ -37,6 +37,7 @@ import { tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
+import { rn } from "@/utils/number-utils";
 
 const DIALOG_ID = "kingdomSheetDialog";
 const TABS = [
@@ -238,7 +239,9 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksIdentity { display: flex; flex-wrap: wrap; gap: 0.5em 1.4em; justify-content: space-between; width: 100%; margin: 0.45em 0; }
       #${DIALOG_ID} .ksIdentity label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; min-width: 0; flex: 1 1 10em; max-width: 16em; }
       #${DIALOG_ID} .ksIdentity select { width: 100%; max-width: 100%; min-width: 0; }
-      #${DIALOG_ID} .ksGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; width: 100%; }
+      #${DIALOG_ID} .ksTopRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5em 1.5em; width: 100%; margin: 0.1em 0 0.5em; }
+      #${DIALOG_ID} .ksTopRow label { display: flex; align-items: center; gap: 0.4em; font-size: 0.9em; }
+      #${DIALOG_ID} .ksGrid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; width: 100%; }
       #${DIALOG_ID} .ksCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px 8px; background: #fff; overflow: hidden; min-width: 0; box-sizing: border-box; }
       #${DIALOG_ID} .ksCardTitle { font-weight: bold; margin-bottom: 3px; }
       #${DIALOG_ID} .ksTable { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin: 0.3em 0; }
@@ -250,6 +253,7 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksTable td.ksWrap, #${DIALOG_ID} .ksTable th.ksWrap { white-space: normal; }
       #${DIALOG_ID} .ksTable select { width: 100%; max-width: none; min-width: 0; }
       #${DIALOG_ID} .ksNumber { width: 5em; max-width: 100%; text-align: right; }
+      #${DIALOG_ID} .ksTable input.ksNumber { width: 100%; max-width: 100%; text-align: right; }
       #${DIALOG_ID} .ksMuted { opacity: 0.7; font-size: 0.9em; }
       #${DIALOG_ID} .ksEmpty { font-style: italic; opacity: 0.7; margin: 6px 0; }
       #${DIALOG_ID} .ksFeatAdd { display: flex; gap: 0.4em; align-items: center; margin-top: 4px; }
@@ -439,15 +443,37 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
     )}
   </div>`;
 
-  const abilities = (Object.keys(ABILITY_LABELS) as (keyof typeof ABILITY_LABELS)[])
+  const unrestPenalty =
+    sheet.unrest >= 15 ? 4 : sheet.unrest >= 10 ? 3 : sheet.unrest >= 5 ? 2 : sheet.unrest >= 1 ? 1 : 0;
+  const topRow = `<div class="ksTopRow">
+    <label>${t("Unrest")}
+      <input class="ksNumber ksNumberInput" data-field="unrest" type="number" min="0" step="1" value="${sheet.unrest}" />
+      <span class="ksMuted">${t("status −{{penalty}} on kingdom checks", { penalty: unrestPenalty })}</span>
+    </label>
+    <label>${sheet.fameInfamy === "fame" ? t("Fame") : t("Infamy")}
+      <input class="ksNumber ksNumberInput" data-field="fame" type="number" min="0" max="3" step="1" value="${sheet.famePoints}" />
+      <span class="ksMuted">/ 3 — ${t("rerolls and staving off anarchy")}</span>
+    </label>
+  </div>`;
+
+  const abilityRows = (Object.keys(ABILITY_LABELS) as (keyof typeof ABILITY_LABELS)[])
     .map(ability => {
-      const ruin = sheet.ruins[ABILITY_RUINS[ability]];
+      const kind = ABILITY_RUINS[ability];
+      const ruin = sheet.ruins[kind];
       const score = sheet.abilities[ability];
-      return `<tr><td>${t(ABILITY_LABELS[ability])}</td><td>${score}</td><td>${score >= 10 ? "+" : ""}${Math.floor((score - 10) / 2)}</td><td>${
-        ruin.penalty ? `−${ruin.penalty}` : "—"
-      }</td></tr>`;
+      const ruinLabel = kind[0].toUpperCase() + kind.slice(1);
+      return `<tr>
+        <td>${t(ABILITY_LABELS[ability])}</td>
+        <td>${score}</td>
+        <td>${score >= 10 ? "+" : ""}${Math.floor((score - 10) / 2)}</td>
+        <td>${ruinLabel}</td>
+        <td><input class="ksNumber ksNumberInput" data-field="ruinPoints" data-ruin="${kind}" type="number" min="0" step="1" value="${ruin.points}" /></td>
+        <td class="ksMuted">/ ${ruin.threshold}</td>
+        <td><input class="ksNumber ksNumberInput" data-field="ruinPenalty" data-ruin="${kind}" type="number" min="0" step="1" value="${ruin.penalty}" /></td>
+      </tr>`;
     })
     .join("");
+
   const personnel = (Object.keys(LEADERSHIP_ROLES) as (keyof typeof LEADERSHIP_ROLES)[])
     .map(role => {
       const leader = sheet.leaders[role];
@@ -459,39 +485,15 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
     .join("");
 
   const storage = Kingdom.storage(stateId);
-  const treasuryRows = (Object.keys(COMMODITY_LABELS) as Commodity[])
-    .map(
-      commodity => `<tr>
-        <td>${t(COMMODITY_LABELS[commodity])}</td>
-        <td><input class="ksNumber ksNumberInput" data-field="commodity" data-commodity="${commodity}" type="number" min="0" max="${storage}" step="1" value="${sheet.commodities[commodity]}" /></td>
-        <td class="ksMuted">/ ${storage}</td>
-      </tr>`
-    )
-    .join("");
-  const treasury = `<div class="ksCard">
-    <div class="ksCardTitle">${t("Treasury")}</div>
-    <table class="ksTable">
-      <colgroup><col style="width: 42%" /><col style="width: 30%" /><col style="width: 28%" /></colgroup>
-      <thead><tr><th>${t("Stock")}</th><th>${t("Amount")}</th><th>${t("Cap")}</th></tr></thead>
-      <tbody>
-        <tr>
-          <td>${t("Resource Points")}</td>
-          <td><input class="ksNumber ksNumberInput" data-field="rp" type="number" min="0" step="1" value="${sheet.rp}" /></td>
-          <td class="ksMuted">—</td>
-        </tr>
-        ${treasuryRows}
-      </tbody>
-    </table>
-  </div>`;
-
   const income = Kingdom.income(stateId);
-  const incomeRows = (Object.keys(COMMODITY_LABELS) as Commodity[])
+  const commodityRows = (Object.keys(COMMODITY_LABELS) as Commodity[])
     .map(commodity => {
       const entry = income.commodities[commodity];
       return `<tr>
         <td>${t(COMMODITY_LABELS[commodity])}</td>
         <td>${entry.perTurn}</td>
         <td class="ksMuted">${entry.potential}</td>
+        <td><input class="ksNumber ksNumberInput" data-field="commodity" data-commodity="${commodity}" type="number" min="0" max="${storage}" step="1" value="${sheet.commodities[commodity]}" /></td>
         <td class="ksMuted">${entry.storage}</td>
       </tr>`;
     })
@@ -500,60 +502,27 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
   const incomeCard = `<div class="ksCard">
     <div class="ksCardTitle">${t("Income per turn")}</div>
     <table class="ksTable">
-      <colgroup><col style="width: 34%" /><col style="width: 26%" /><col style="width: 20%" /><col style="width: 20%" /></colgroup>
-      <thead><tr><th>${t("Resource")}</th><th>${t("Per turn")}</th><th>${t("Potential")}</th><th>${t("Storage")}</th></tr></thead>
+      <colgroup><col style="width: 24%" /><col style="width: 18%" /><col style="width: 18%" /><col style="width: 22%" /><col style="width: 18%" /></colgroup>
+      <thead><tr><th>${t("Resource")}</th><th>${t("Per turn")}</th><th>${t("Potential")}</th><th>${t("Stock")}</th><th>${t("Storage")}</th></tr></thead>
       <tbody>
         <tr>
           <td>${t("Resource Points")}</td>
-          <td>${income.rp.count}×${income.rp.die} <span class="ksMuted">(≈${Math.round(income.rp.expected)})</span></td>
-          <td class="ksMuted">—</td>
+          <td>${rn(income.rp.expected, 1)}</td>
+          <td class="ksMuted">${income.rp.count}×${income.rp.die}</td>
+          <td><input class="ksNumber ksNumberInput" data-field="rp" type="number" min="0" step="1" value="${sheet.rp}" /></td>
           <td class="ksMuted">—</td>
         </tr>
-        ${incomeRows}
+        ${commodityRows}
       </tbody>
     </table>
-    <p class="ksMuted">${t("Consumption: {{consumption}} → {{after}} after Farmland ({{offset}} offset)", {
-      consumption: income.consumption,
-      after: consumptionAfterFarmland,
-      offset: income.foodOffset
-    })}</p>
-  </div>`;
-
-  const ruins = (Object.keys(sheet.ruins) as RuinKind[])
-    .map(kind => {
-      const ruin = sheet.ruins[kind];
-      const label = kind[0].toUpperCase() + kind.slice(1);
-      return `<tr>
-        <td>${label}</td>
-        <td><input class="ksNumber ksNumberInput" data-field="ruinPoints" data-ruin="${kind}" type="number" min="0" step="1" value="${ruin.points}" /></td>
-        <td class="ksMuted">/ ${ruin.threshold}</td>
-        <td><input class="ksNumber ksNumberInput" data-field="ruinPenalty" data-ruin="${kind}" type="number" min="0" step="1" value="${ruin.penalty}" /></td>
-      </tr>`;
-    })
-    .join("");
-  const unrestPenalty =
-    sheet.unrest >= 15 ? 4 : sheet.unrest >= 10 ? 3 : sheet.unrest >= 5 ? 2 : sheet.unrest >= 1 ? 1 : 0;
-  const condition = `<div class="ksCard">
-    <div class="ksCardTitle">${t("Condition")}</div>
-    <table class="ksTable">
-      <colgroup><col style="width: 26%" /><col style="width: 22%" /><col style="width: 22%" /><col style="width: 30%" /></colgroup>
-      <thead><tr><th>${t("Condition")}</th><th>${t("Points")}</th><th>${t("Threshold / penalty")}</th><th>${t("Effect")}</th></tr></thead>
-      <tbody>
-        <tr>
-          <td>${t("Unrest")}</td>
-          <td><input class="ksNumber ksNumberInput" data-field="unrest" type="number" min="0" step="1" value="${sheet.unrest}" /></td>
-          <td>—</td>
-          <td class="ksMuted">${t("Status −{{penalty}} on kingdom checks", { penalty: unrestPenalty })}</td>
-        </tr>
-        ${ruins}
-        <tr>
-          <td>${sheet.fameInfamy === "fame" ? t("Fame") : t("Infamy")}</td>
-          <td><input class="ksNumber ksNumberInput" data-field="fame" type="number" min="0" max="3" step="1" value="${sheet.famePoints}" /></td>
-          <td class="ksMuted">/ 3</td>
-          <td class="ksMuted">${t("Rerolls and staving off anarchy")}</td>
-        </tr>
-      </tbody>
-    </table>
+    <p class="ksMuted">${t(
+      "Potential counts every province deposit (×2 only for the province's Resource commodity); per turn counts Work Sites (1, or 2 on a Resource). Consumption: {{consumption}} → {{after}} after Farmland ({{offset}} offset).",
+      {
+        consumption: income.consumption,
+        after: consumptionAfterFarmland,
+        offset: income.foodOffset
+      }
+    )}</p>
   </div>`;
 
   const skills = (Object.keys(KINGDOM_SKILLS) as KingdomSkill[])
@@ -602,13 +571,16 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
 
   return `
     ${identity}
+    ${topRow}
     <div class="ksGrid">
       <div class="ksCard">
-        <div class="ksCardTitle">${t("Ability scores")}</div>
+        <div class="ksCardTitle">${t("Ability scores & Ruins")}</div>
         <table class="ksTable">
-          <colgroup><col style="width: 40%" /><col style="width: 20%" /><col style="width: 20%" /><col style="width: 20%" /></colgroup>
-          <thead><tr><th>${t("Ability")}</th><th>${t("Score")}</th><th>${t("Mod")}</th><th>${t("Ruin")}</th></tr></thead>
-          <tbody>${abilities}</tbody>
+          <colgroup><col style="width: 20%" /><col style="width: 9%" /><col style="width: 9%" /><col style="width: 17%" /><col style="width: 14%" /><col style="width: 12%" /><col style="width: 19%" /></colgroup>
+          <thead><tr><th>${t("Ability")}</th><th>${t("Score")}</th><th>${t("Mod")}</th><th>${t("Ruin")}</th><th>${t("Points")}</th><th>${t(
+            "Threshold"
+          )}</th><th>${t("Penalty")}</th></tr></thead>
+          <tbody>${abilityRows}</tbody>
         </table>
       </div>
       <div class="ksCard">
@@ -620,11 +592,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
         </table>
       </div>
     </div>
-    <div class="ksGrid">
-      ${treasury}
-      ${incomeCard}
-    </div>
-    ${condition}
+    ${incomeCard}
     <div class="ksCard">
       <div class="ksCardTitle">${t("Kingdom skills")}</div>
       <table class="ksTable">
@@ -657,10 +625,9 @@ function renderTerritory(sheet: KingdomSheetData, state: State): string {
       const terrainRp = TERRAIN_RP_COST[province.terrain];
       const deposits = (province.deposits ?? [])
         .map(deposit => {
-          const yieldAmount = province.feature === "resource" ? 2 : 1;
           if (deposit.commodity === "food") return `${t("Food")} (${t("farmland")})`;
           const label = t(COMMODITY_LABELS[deposit.commodity as Commodity] ?? deposit.commodity);
-          return `${label} ×${yieldAmount}`;
+          return `${label} ×${provinceYield(province, deposit.commodity)}`;
         })
         .join(", ");
       return `<tr>
