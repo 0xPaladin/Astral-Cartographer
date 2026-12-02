@@ -64,10 +64,9 @@ Open a settlement from either place:
 
 The **Settlement Editor** contains:
 
-- a full-width **Growth bar**: title, inline green/red condition pills (kingdom level, block fill, Overcrowding) and a **Grow** button — or **Force Grow** when a condition is unmet;
-- an **Infrastructure table** with add/remove rows for grid-wide structures and border walls/bridges; Structure and Flags are inline selects;
-- a **Buildings table** nested by block: a heading row per block followed by four lot rows with building select, RP, Commodities, Skill and DC; the building select is Empty until something is placed;
-- an ℹ on every infrastructure and building row that opens a hidden info box with the structure's level, traits, lots, cost, construction requirements, item bonus, effects and upgrades.
+- a **Growth card**: title, inline green/red condition pills (kingdom level, block fill, Overcrowding) and a **Grow** button — or **Force Grow** when a condition is unmet;
+- a split area: the left side holds the **Infrastructure card** (add/remove rows for grid-wide structures and border walls/bridges, with a None row when empty) and the **Buildings card** (a compact 3×3-block grid of 2×2 lots);
+- a fixed-width **Info card** on the right. Empty lots are select boxes; an occupied lot shows a ℹ beside its select. The Info card says “Click on a piece of Infrastructure or Building to see its information.” until an ℹ is clicked, then lists the structure's level, traits, lots, cost, construction requirements, item bonus, effects and upgrades.
 
 **Building is free in GM mode.** The costs, construction checks and skill requirements are informational: placing, replacing, repairing and removing a structure never spends RP or commodities, never uses an activity, and never fails a roll. The GM can put any structure in any free lots, including beyond the settlement type's usual block count. The growth checklist is likewise informational; **Grow**/Force Grow always works. The first growth to Town/City/Metropolis awards the usual milestone XP only when the checklist was actually met, so early story-driven growth does not inflate XP.
 

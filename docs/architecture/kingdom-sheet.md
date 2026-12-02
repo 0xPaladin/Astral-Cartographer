@@ -27,7 +27,7 @@ A separate dialog (`Controllers.SettlementEditor`, `DIALOG_ID = "settlementEdito
 2. the burg's **Kingdom settlement** line in the Burg editor;
 3. `Controllers.SettlementEditor.open(burgId)` on the console.
 
-It renders a full-width **Growth bar** (title, green/red condition pills, Grow or Force Grow), an **Infrastructure table** with add/remove rows and border/wall/bridge flags, and a **Buildings table** grouped by block with four lot rows each (building, RP, commodities, skill, DC). Every infrastructure and building row starts with an ℹ that fills a hidden info box below with the structure's requirements and benefits. Borders are a compact line above the infrastructure table. **Building, repair, upgrade, demolition and growth are free in GM mode** — only lot geometry is enforced. All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
+It renders a **Growth card** (title, green/red condition pills, Grow or Force Grow), then a split area: the left side holds the **Infrastructure card** (add/remove rows, border/wall/bridge flags, a compact borders line) and the **Buildings card** (3×3 blocks of 2×2 lot selects), while the fixed-width right side is the **Info card**. Empty slots are select boxes; occupied slots show a ℹ beside the select that fills the Info card with the structure's requirements and benefits. **Building, repair, upgrade, demolition and growth are free in GM mode** — only lot geometry is enforced. All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
 
 ## Where things live
 

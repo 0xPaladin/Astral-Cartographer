@@ -132,12 +132,16 @@ function renderHeader(burg: Burg, settlement: KingdomSettlement): string {
 
 function renderBody(settlement: KingdomSettlement, sheet: KingdomSheetData): string {
   return `<div class="seBody">
-    ${renderGrowthBar(settlement, sheet)}
+    <div class="seCard seGrowthCard">${renderGrowthBar(settlement, sheet)}</div>
     ${renderGridTabs(settlement)}
-    ${renderInfrastructure(settlement)}
-    ${renderBuildings(settlement)}
+    <div class="seSplit">
+      <div class="seLeft">
+        ${renderInfrastructure(settlement)}
+        ${renderBuildings(settlement)}
+      </div>
+      <div class="seRight">${renderInfoCard()}</div>
+    </div>
     ${renderOutcome()}
-    ${renderInfo()}
   </div>`;
 }
 
@@ -203,10 +207,12 @@ function renderInfrastructure(settlement: KingdomSettlement): string {
   const instances = settlement.structures.filter(
     instance => instance.grid === gridIndex && (structureDef(instance)?.lots ?? 0) === 0
   );
-  const rows = instances.map(renderInfrastructureRow).join("");
+  const rows = instances.length
+    ? instances.map(renderInfrastructureRow).join("")
+    : `<tr><td></td><td>${t("None")}</td><td>—</td><td></td></tr>`;
   const draft = infraDraft ? renderInfrastructureDraft() : "";
   const grid = settlement.grids[gridIndex];
-  return `<div class="seSection">
+  return `<div class="seCard">
     <div class="seSectionHead">
       <span class="seSectionTitle">${t("Infrastructure")}</span>
       <button type="button" data-infra-add>+ ${t("Add row")}</button>
@@ -262,51 +268,42 @@ function renderBorders(grid: KingdomSettlement["grids"][number]): string {
 // --- buildings ---
 
 function renderBuildings(settlement: KingdomSettlement): string {
-  return `<div class="seSection">
+  return `<div class="seCard">
     <div class="seSectionHead"><span class="seSectionTitle">${t("Buildings")}</span></div>
-    <table class="seTable seBuildings">
-      <colgroup><col style="width: 5%" /><col style="width: 35%" /><col style="width: 10%" /><col style="width: 22%" /><col style="width: 18%" /><col style="width: 10%" /></colgroup>
-      <thead><tr><th></th><th>${t("Building")}</th><th>${t("RP")}</th><th>${t("Commodities")}</th><th>${t(
-        "Skill"
-      )}</th><th>${t("DC")}</th></tr></thead>
-      ${Array.from({ length: 9 }, (_, block) => renderBlockGroup(settlement, block)).join("")}
-    </table>
+    <div class="seGrid">${Array.from({ length: 9 }, (_, block) => renderBlock(settlement, block)).join("")}</div>
   </div>`;
 }
 
-function renderBlockGroup(settlement: KingdomSettlement, block: number): string {
+function renderBlock(settlement: KingdomSettlement, block: number): string {
   const withinType = buildableBlocks(settlement.type, gridIndex).includes(block);
-  return `<tbody>
-    <tr class="seBlockHeader"><th colspan="6">${t("Block {{n}}", { n: block + 1 })}${
+  return `<div class="seBlock">
+    <div class="seBlockTitle">${t("Block {{n}}", { n: block + 1 })}${
       withinType ? "" : ` <span class="seMuted">${t("beyond the type's blocks")}</span>`
-    }</th></tr>
-    ${blockLots(block)
-      .map(lot => renderBuildingRow(settlement, lot))
-      .join("")}
-  </tbody>`;
+    }</div>
+    <div class="seLots">${blockLots(block)
+      .map(lot => renderLot(settlement, lot))
+      .join("")}</div>
+  </div>`;
 }
 
-function renderBuildingRow(settlement: KingdomSettlement, lot: number): string {
+function renderLot(settlement: KingdomSettlement, lot: number): string {
   const value = settlement.grids[gridIndex]?.lots[lot];
   const instance = value && value !== "rubble" ? structureAt(settlement, lot, gridIndex) : undefined;
   const def = instance ? structureDef(instance) : undefined;
   const rubble = value === "rubble";
+  const classes = ["seLotCell"];
+  if (!value) classes.push("empty");
+  else if (rubble) classes.push("rubble");
+  else classes.push("occupied");
   const options = buildingOptions(def?.id);
   const rubbleOption = rubble ? `<option value="__rubble" selected>${t("Rubble")}</option>` : "";
   const infoId = def?.id ?? (rubble ? "rubble" : "empty");
-  const skill = def
-    ? `${def.construction.skills.map(skill => t(SKILL_LABELS[skill])).join("/")} (${t(def.construction.rank)})`
-    : "—";
-  return `<tr>
-    <td>${infoButton(infoId)}</td>
-    <td><select class="seHiddenSelect" data-building-lot="${lot}"><option value="">${t(
+  return `<div class="${classes.join(" ")}">
+    <select class="seLotSelect" data-building-lot="${lot}"><option value="">${t(
       "Empty"
-    )}</option>${rubbleOption}${options}</select></td>
-    <td>${def?.cost.rp ?? "—"}</td>
-    <td>${def ? commodityCost(def) : "—"}</td>
-    <td>${skill}</td>
-    <td>${def?.construction.dc ?? "—"}</td>
-  </tr>`;
+    )}</option>${rubbleOption}${options}</select>
+    ${def || rubble ? infoButton(infoId) : ""}
+  </div>`;
 }
 
 // --- info box ---
@@ -317,22 +314,27 @@ function infoButton(structureId: string): string {
   )}">ℹ</button>`;
 }
 
-function renderInfo(): string {
-  if (!info) return `<div class="seInfo" hidden></div>`;
-  return `<div class="seInfo">
-    <button type="button" class="seInfoClose" data-info-close data-tip="${t("Close")}">×</button>
-    ${renderStructureInfo(info)}
-  </div>`;
+function renderInfoCard(): string {
+  if (!info) {
+    return `<div class="seCard seInfoCard"><div class="seInfoTitle">${t("Info")}</div><p class="seMuted">${t(
+      "Click on a piece of Infrastructure or Building to see its information."
+    )}</p></div>`;
+  }
+  const def = info === "empty" || info === "rubble" ? undefined : STRUCTURES.find(candidate => candidate.id === info);
+  const title = info === "empty" ? t("Empty lot") : info === "rubble" ? t("Rubble") : (def?.name ?? t("Info"));
+  return `<div class="seCard seInfoCard"><div class="seInfoTitle">${escapeHtml(title)}</div>${renderStructureInfo(
+    info
+  )}</div>`;
 }
 
 function renderStructureInfo(id: string): string {
   if (id === "empty") {
-    return `<div class="seInfoTitle">${t("Empty lot")}</div><p class="seMuted">${t(
+    return `<p class="seMuted">${t(
       "Choose a building from the select to place it. Multi-lot buildings need enough free lots in the same block."
     )}</p>`;
   }
   if (id === "rubble") {
-    return `<div class="seInfoTitle">${t("Rubble")}</div><p class="seMuted">${t(
+    return `<p class="seMuted">${t(
       "Rubble blocks building until cleared. Choose Empty in the building select to clear it."
     )}</p>`;
   }
@@ -371,10 +373,9 @@ function renderStructureInfo(id: string): string {
         .join(" · ") || "—"
     ]
   ];
-  return `<div class="seInfoTitle">${escapeHtml(def.name)}</div>
-    <div class="seInfoGrid">${rows
-      .map(([label, value]) => `<div class="seInfoLabel">${label}</div><div>${escapeHtml(value)}</div>`)
-      .join("")}</div>`;
+  return `<div class="seInfoGrid">${rows
+    .map(([label, value]) => `<div class="seInfoLabel">${label}</div><div>${escapeHtml(value)}</div>`)
+    .join("")}</div>`;
 }
 
 // --- handlers ---
@@ -399,11 +400,6 @@ function onClick(event: MouseEvent): void {
   const infoId = target.closest<HTMLElement>("[data-info-structure]")?.dataset.infoStructure;
   if (infoId) {
     info = infoId;
-    render();
-    return;
-  }
-  if (target.closest("[data-info-close]")) {
-    info = null;
     render();
     return;
   }
@@ -548,15 +544,6 @@ function groupOptions(defs: StructureDef[], selectedId?: string): string {
     .join("");
 }
 
-function commodityCost(def: StructureDef): string {
-  const parts: string[] = [];
-  for (const commodity of ["lumber", "luxuries", "ore", "stone"] as const) {
-    const amount = def.cost[commodity] ?? 0;
-    if (amount) parts.push(`${amount} ${t(COMMODITY_LABELS[commodity])}`);
-  }
-  return parts.length ? parts.join(", ") : "—";
-}
-
 function costLabel(cost: StructureDef["cost"]): string {
   const parts = [`${cost.rp} RP`];
   for (const commodity of ["lumber", "luxuries", "ore", "stone"] as const) {
@@ -586,7 +573,12 @@ function shell(): string {
       #${DIALOG_ID} .sePill.ok { color: #2e7d32; border-color: #a5d6a7; background: #e8f5e9; }
       #${DIALOG_ID} .sePill.bad { color: #b71c1c; border-color: #ef9a9a; background: #ffebee; }
       #${DIALOG_ID} .seGrowthAction { display: flex; align-items: center; gap: 0.5em; justify-content: flex-end; text-align: right; }
-      #${DIALOG_ID} .seSection { width: 100%; min-width: 0; }
+      #${DIALOG_ID} .seCard { border: 1px solid #d4d4d4; border-radius: 4px; background: #fff; padding: 6px 8px; min-width: 0; box-sizing: border-box; }
+      #${DIALOG_ID} .seGrowthCard { width: 100%; }
+      #${DIALOG_ID} .seSplit { display: flex; gap: 8px; align-items: flex-start; width: 100%; min-width: 0; }
+      #${DIALOG_ID} .seLeft { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+      #${DIALOG_ID} .seRight { flex: 0 0 20em; width: 20em; max-width: 20em; min-width: 0; }
+      #${DIALOG_ID} .seInfoCard { position: sticky; top: 0; max-height: calc(85vh - 14em); overflow-y: auto; }
       #${DIALOG_ID} .seSectionHead { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
       #${DIALOG_ID} .seSectionTitle { font-weight: bold; }
       #${DIALOG_ID} .seTable { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin: 0.25em 0; }
@@ -594,25 +586,36 @@ function shell(): string {
       #${DIALOG_ID} .seTable td { border-top: 1px solid #d4d4d4; padding: 0 0.3em; font-size: 0.9em; line-height: 1.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #${DIALOG_ID} .seTable select { width: 100%; max-width: none; min-width: 0; appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; line-height: inherit; color: inherit; cursor: pointer; }
       #${DIALOG_ID} .seHiddenSelect { border: 0; background: none; padding: 0; }
-      #${DIALOG_ID} .seBlockHeader th { background: #f0f0f0; font-weight: 600; padding: 2px 0.4em; border-top: 1px solid #d4d4d4; }
       #${DIALOG_ID} .seBorderLine { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.8em; font-size: 0.85em; margin: 2px 0 4px; }
       #${DIALOG_ID} .seBorderLine label { display: flex; align-items: center; gap: 0.25em; }
       #${DIALOG_ID} .seBorderLine select { max-width: 6em; }
+      #${DIALOG_ID} .seGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+      #${DIALOG_ID} .seBlock { border: 1px solid #d4d4d4; border-radius: 3px; padding: 3px; background: #fcfcfc; min-width: 0; }
+      #${DIALOG_ID} .seBlockTitle { font-size: 0.78em; font-weight: 600; opacity: 0.85; margin-bottom: 2px; }
+      #${DIALOG_ID} .seLots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+      #${DIALOG_ID} .seLotCell { position: relative; display: flex; align-items: center; border: 1px solid #d4d4d4; border-radius: 2px; background: #fff; min-height: 2.1em; min-width: 0; }
+      #${DIALOG_ID} .seLotCell.empty { border-style: dashed; background: #fcfcfc; }
+      #${DIALOG_ID} .seLotCell.occupied { background: #f5f9ff; }
+      #${DIALOG_ID} .seLotCell.rubble { background: #eeeeee; font-style: italic; }
+      #${DIALOG_ID} .seLotSelect { width: 100%; min-width: 0; appearance: none; border: 0; background: transparent; padding: 2px 1.1em 2px 3px; font-size: 0.75em; line-height: 1.2; color: inherit; cursor: pointer; text-overflow: ellipsis; }
+      #${DIALOG_ID} .seLotCell .seInfoBtn { position: absolute; right: 1px; top: 0; font-size: 0.8em; }
       #${DIALOG_ID} .seInfoBtn { border: 0; background: none; padding: 0 0.15em; cursor: pointer; color: #4a90d9; font-weight: bold; }
       #${DIALOG_ID} .seTrash { border: 0; background: none; padding: 0; cursor: pointer; color: #b71c1c; font-size: 1.05em; }
       #${DIALOG_ID} .seDraft td { background: #fffde7; }
       #${DIALOG_ID} .seOutcome { border-left: 3px solid #4a90d9; background: #f7fbff; padding: 4px 8px; font-size: 0.9em; }
       #${DIALOG_ID} .seError { border-left-color: #b71c1c; background: #fff5f5; }
-      #${DIALOG_ID} .seInfo { position: relative; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 6px 8px; }
-      #${DIALOG_ID} .seInfoTitle { font-weight: bold; margin-bottom: 4px; padding-right: 1.5em; }
-      #${DIALOG_ID} .seInfoClose { position: absolute; top: 3px; right: 5px; border: 0; background: none; cursor: pointer; font-weight: bold; font-size: 1.1em; }
-      #${DIALOG_ID} .seInfoGrid { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 1px 8px; font-size: 0.9em; }
+      #${DIALOG_ID} .seInfoTitle { font-weight: bold; margin-bottom: 4px; }
+      #${DIALOG_ID} .seInfoGrid { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 1px 8px; font-size: 0.9em; }
       #${DIALOG_ID} .seInfoLabel { font-weight: 600; opacity: 0.8; }
       #${DIALOG_ID} .seButtons { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; margin: 0.2em 0; }
       #${DIALOG_ID} .seTab { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 1px 8px; cursor: pointer; }
       #${DIALOG_ID} .seTab.active { background: #e3e3e3; font-weight: bold; }
       #${DIALOG_ID} .seFooter { display: flex; justify-content: flex-end; margin-top: 8px; }
-      @media (max-width: 760px) { #${DIALOG_ID} .seGrowthBar { grid-template-columns: minmax(0, 1fr); } }
+      @media (max-width: 760px) {
+        #${DIALOG_ID} .seGrowthBar { grid-template-columns: minmax(0, 1fr); }
+        #${DIALOG_ID} .seSplit { flex-direction: column; }
+        #${DIALOG_ID} .seRight { flex: 1 1 auto; width: 100%; max-width: none; }
+      }
     </style>
     <div id="seHeader"></div>
     <div id="seBody"></div>

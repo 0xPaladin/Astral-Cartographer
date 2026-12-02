@@ -111,23 +111,28 @@ describe("SettlementEditor", () => {
   };
   const settlement = (): KingdomSettlement => (pack as { burgs: { kingdom?: KingdomSettlement }[] }).burgs[1].kingdom!;
 
-  it("renders the growth bar, infrastructure table and building table", () => {
+  it("renders the cards, split layout, infrastructure row and building grid", () => {
     Kingdom.create(1, {});
     SettlementEditor.open(1);
 
     expect(document.getElementById("settlementEditorDialog")).not.toBeNull();
     expect(document.getElementById("seHeader")?.textContent).toContain("Village");
-    expect(document.querySelector(".seGrowthBar")).not.toBeNull();
+    expect(document.querySelector(".seGrowthCard")).not.toBeNull();
     expect(document.querySelectorAll(".sePill")).toHaveLength(3);
     expect(document.querySelector("[data-grow]")?.textContent).toBe("Force Grow");
+    expect(document.querySelector(".seSplit .seLeft .seCard")).not.toBeNull();
+    expect(document.querySelector(".seSplit .seRight .seInfoCard")).not.toBeNull();
+    expect(document.querySelector(".seInfoCard")?.textContent).toContain("Info");
+    expect(document.querySelector(".seInfoCard")?.textContent).toContain(
+      "Click on a piece of Infrastructure or Building to see its information."
+    );
     expect(document.querySelector("[data-border-side='n']")).not.toBeNull();
     expect(document.querySelector("[data-infra-add]")).not.toBeNull();
-    expect(document.querySelectorAll(".seBlockHeader")).toHaveLength(9);
+    expect(document.getElementById("seBody")?.textContent).toContain("None");
     expect(document.querySelectorAll("[data-building-lot]")).toHaveLength(36);
-    expect((document.querySelector(".seInfo") as HTMLElement).hidden).toBe(true);
   });
 
-  it("sets borders and places a building from the building table", () => {
+  it("sets borders and places a building from the building grid", () => {
     const sheet = Kingdom.create(1, {});
     sheet.rp = 100;
     for (const commodity of ["food", "lumber", "luxuries", "ore", "stone"] as const) sheet.commodities[commodity] = 10;
@@ -139,25 +144,19 @@ describe("SettlementEditor", () => {
     change('[data-building-lot="0"]', "houses");
     expect(settlement().structures[0]).toMatchObject({ structureId: "houses", lots: [0] });
     expect((document.querySelector('[data-building-lot="0"]') as HTMLSelectElement).value).toBe("houses");
+    expect(document.querySelector('[data-info-structure="houses"]')).not.toBeNull();
     expect(sheet.rp).toBe(100); // free building: no cost is charged
   });
 
-  it("shows structure details in the info box", () => {
+  it("shows structure details in the info card", () => {
     Kingdom.create(1, {});
     SettlementEditor.open(1);
-
-    click('[data-info-structure="empty"]');
-    const info = document.querySelector<HTMLElement>(".seInfo")!;
-    expect(info.hidden).toBe(false);
-    expect(info.textContent).toContain("Empty lot");
+    expect(document.querySelector(".seInfoCard")?.textContent).toContain("Info");
 
     change('[data-building-lot="0"]', "houses");
     click('[data-info-structure="houses"]');
-    expect(document.querySelector(".seInfo")?.textContent).toContain("Houses");
-    expect(document.querySelector(".seInfo")?.textContent).toContain("DC 15");
-
-    click("[data-info-close]");
-    expect((document.querySelector(".seInfo") as HTMLElement).hidden).toBe(true);
+    expect(document.querySelector(".seInfoCard")?.textContent).toContain("Houses");
+    expect(document.querySelector(".seInfoCard")?.textContent).toContain("DC 15");
   });
 
   it("adds, edits and removes infrastructure rows", () => {

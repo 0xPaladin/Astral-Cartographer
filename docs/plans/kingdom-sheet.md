@@ -322,10 +322,11 @@ Design tokens follow existing editors (`.dialog`, `.editorToolbar`, `data-tip` t
 
 A dedicated, feature-rich dialog opened from three places: the **pencil column** in the Kingdom Sheet's Settlements tab, the **Burg editor** ("Kingdom settlement" summary line, mirroring the Organizations line), and `Controllers.SettlementEditor.open(burgId)`.
 
-1. **Growth bar** — full width, not boxed: title, inline green/red pills for kingdom level, block fill and Overcrowding, and a **Grow** button when all are met (otherwise **Force Grow**).
-2. **Infrastructure table** — one row per grid-wide structure or border wall/bridge, with add/remove rows; Structure and Flags are inline selects like the Kingdom Skills rank select.
-3. **Buildings table** — nested by block: a heading row per block, then four lot rows with Info, Building (Empty until selected), RP, Commodities, Skill and DC. Multi-lot structures fill the next free lots in the block.
-4. **Info box** — hidden until an ℹ in an infrastructure or building row is clicked; shows the structure's level, traits, lots, cost, construction requirements, item bonus, effects and upgrades.
+1. **Growth card** — full width: title, inline green/red pills for kingdom level, block fill and Overcrowding, and **Grow** when all are met (otherwise **Force Grow**).
+2. **Split area** — the left side grows with the dialog and holds the Infrastructure and Buildings cards; the right side is a fixed-width **Info card**.
+3. **Infrastructure card** — one row per grid-wide structure or border wall/bridge, with add/remove rows; Structure and Flags are inline selects like the Kingdom Skills rank select. When empty it shows a **None** row.
+4. **Buildings card** — a compact 3×3-block grid of 2×2 lots. Each lot is a hidden building select (Empty until selected); an occupied lot shows a ℹ beside the select.
+5. **Info card** — shows “Info — Click on a piece of Infrastructure or Building to see its information.” until an ℹ is clicked, then the structure's level, traits, lots, cost, construction requirements, item bonus, effects and upgrades.
 
 Construction is free in GM mode: no cost, activity or roll, and only lot geometry is enforced. The growth checklist is informational; Grow always works and milestone XP applies only when it was met.
 
