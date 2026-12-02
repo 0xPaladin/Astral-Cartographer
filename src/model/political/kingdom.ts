@@ -926,7 +926,81 @@ class KingdomModule {
     return { action: "build", name: def.name, built: true, rubble: false, applied: ["Built"] };
   }
 
-  /** Clear a damaged structure's damage as the GM; no cost or check */
+  /** Place, replace or clear the structure in one lot (the Buildings table) */
+  setStructureAt(
+    burgId: number,
+    grid: number,
+    lot: number,
+    structureId: string | null
+  ): string | SettlementActionResult {
+    const context = this.settlementContext(burgId);
+    if (typeof context === "string") return context;
+    const { sheet, settlement } = context;
+    const data = settlement.grids[grid];
+    if (!data) return "Invalid grid";
+    if (!lotIsValid(lot)) return "Invalid lot";
+    const value = data.lots[lot];
+    const existing = value && value !== "rubble" ? structureAt(settlement, lot, grid) : undefined;
+
+    if (!structureId) {
+      if (!existing && value !== "rubble") return "Lot is empty";
+      if (existing) this.removeStructure(settlement, existing);
+      else data.lots[lot] = null;
+      this.logEntry(sheet, existing ? `Removed ${structureDef(existing)?.name ?? "structure"}` : "Cleared Rubble");
+      Pack.markChanged();
+      return {
+        action: "demolish",
+        name: existing ? (structureDef(existing)?.name ?? "Structure") : "Rubble",
+        built: false,
+        rubble: false,
+        applied: [existing ? "Removed" : "Rubble cleared"]
+      };
+    }
+
+    const def = STRUCTURES.find(candidate => candidate.id === structureId);
+    if (!def) return `Unknown structure ${structureId}`;
+    if (def.id === "rubble") return "Rubble is not built";
+    if (existing?.structureId === def.id) return "The structure is already there";
+    if (def.lots === 0) return `${def.name} is infrastructure; use the Infrastructure table`;
+
+    const block = blockOfLot(lot);
+    const available = blockLots(block).filter(candidate => {
+      const occupant = data.lots[candidate];
+      return occupant === null || occupant === "rubble" || (existing ? occupant === existing.id : false);
+    });
+    if (!available.includes(lot)) return "The lot is occupied";
+    if (available.length < def.lots) return `Needs ${def.lots} free lots in the block`;
+    const lots = [lot, ...available.filter(candidate => candidate !== lot)].slice(0, def.lots);
+    if (existing) this.removeStructure(settlement, existing);
+    this.placeStructure(settlement, def, grid, lots, undefined, sheet.turn);
+    this.logEntry(sheet, `Placed ${def.name}`);
+    Pack.markChanged();
+    return { action: "build", name: def.name, built: true, rubble: false, applied: ["Placed"] };
+  }
+
+  /** Move a wall or bridge to another side (Infrastructure table Flags) */
+  setStructureBorder(burgId: number, instanceId: string, border?: SettlementSide): string | null {
+    const context = this.settlementContext(burgId);
+    if (typeof context === "string") return context;
+    const { settlement } = context;
+    const instance = settlement.structures.find(candidate => candidate.id === instanceId);
+    if (!instance) return "Unknown structure";
+    const def = structureDef(instance);
+    if (!def) return "Unknown structure";
+    if (!def.flags?.border) return `${def.name} has no border`;
+    const data = settlement.grids[instance.grid];
+    if (!data) return "Invalid grid";
+    if (instance.border) {
+      if (def.flags.border === "wall") delete data.walls[instance.border];
+      else delete data.bridges[instance.border];
+    }
+    if (border) {
+      instance.border = border;
+      this.applyBorderInfrastructure(settlement, def, instance.grid, border);
+    } else delete instance.border;
+    Pack.markChanged();
+    return null;
+  }
   repairStructure(
     burgId: number,
     instanceId: string,

@@ -27,7 +27,7 @@ A separate dialog (`Controllers.SettlementEditor`, `DIALOG_ID = "settlementEdito
 2. the burg's **Kingdom settlement** line in the Burg editor;
 3. `Controllers.SettlementEditor.open(burgId)` on the console.
 
-It renders the selected burg's Urban Grid: 3×3 blocks of 2×2 lots with structure names, Rubble and empty slots; borders (land/water, editable at any time), walls and bridges per side, and infrastructure checkboxes (Paved Streets, Sewer, Streetlamps); a build panel with every structure's cost, DC, rank, lot placement and item bonus shown for reference, plus Repair, Demolish and Upgrade; and the growth checklist (kingdom level, block fill, Overcrowding) with the Grow action. **Building, repair, upgrade, demolition and growth are free in GM mode** — only lot geometry is enforced. All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
+It renders a full-width **Growth bar** (title, green/red condition pills, Grow or Force Grow), an **Infrastructure table** with add/remove rows and border/wall/bridge flags, and a **Buildings table** grouped by block with four lot rows each (building, RP, commodities, skill, DC). Every infrastructure and building row starts with an ℹ that fills a hidden info box below with the structure's requirements and benefits. Borders are a compact line above the infrastructure table. **Building, repair, upgrade, demolition and growth are free in GM mode** — only lot geometry is enforced. All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
 
 ## Where things live
 

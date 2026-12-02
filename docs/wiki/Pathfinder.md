@@ -64,12 +64,12 @@ Open a settlement from either place:
 
 The **Settlement Editor** contains:
 
-- a 3×3-block **Urban Grid**, each block holding 2×2 lots, with Rubble and empty lots;
-- **borders** per side (land/water), wall and bridge status, and the Paved Streets / Sewer / Streetlamps flags — all editable whenever the story needs;
-- an **unfiltered Build** panel showing each structure's cost, rank, DC, effects and item bonus, plus **Repair**, **Upgrade** and **Demolish** on the selected structure;
-- a **growth checklist** (kingdom level, block fill, Overcrowding) and the **Grow** action.
+- a full-width **Growth bar**: title, inline green/red condition pills (kingdom level, block fill, Overcrowding) and a **Grow** button — or **Force Grow** when a condition is unmet;
+- an **Infrastructure table** with add/remove rows for grid-wide structures and border walls/bridges; Structure and Flags are inline selects;
+- a **Buildings table** nested by block: a heading row per block followed by four lot rows with building select, RP, Commodities, Skill and DC; the building select is Empty until something is placed;
+- an ℹ on every infrastructure and building row that opens a hidden info box with the structure's level, traits, lots, cost, construction requirements, item bonus, effects and upgrades.
 
-**Building is free in GM mode.** The costs, construction checks and skill requirements are informational: placing, repairing, upgrading and demolishing a structure never spends RP or commodities, never uses an activity, and never fails a roll. The GM can put any structure in any free lots, including beyond the settlement type's usual block count. The checklist is likewise informational; **Grow** always works. The first growth to Town/City/Metropolis awards the usual milestone XP only when the checklist was actually met, so early story-driven growth does not inflate XP.
+**Building is free in GM mode.** The costs, construction checks and skill requirements are informational: placing, replacing, repairing and removing a structure never spends RP or commodities, never uses an activity, and never fails a roll. The GM can put any structure in any free lots, including beyond the settlement type's usual block count. The growth checklist is likewise informational; **Grow**/Force Grow always works. The first growth to Town/City/Metropolis awards the usual milestone XP only when the checklist was actually met, so early story-driven growth does not inflate XP.
 
 Still handled as game state:
 

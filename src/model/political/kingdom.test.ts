@@ -373,6 +373,35 @@ describe("kingdom model", () => {
     expect(sheet.rp).toBe(rpBefore);
   });
 
+  it("places, replaces and clears buildings by lot", () => {
+    const { settlement } = readySettlement();
+
+    expect(Kingdom.setStructureAt(1, 0, 0, "academy")).not.toBeTypeOf("string");
+    expect(settlement.structures).toHaveLength(1);
+    expect(settlement.structures[0].lots).toEqual([0, 1]);
+
+    expect(Kingdom.setStructureAt(1, 0, 0, "houses")).not.toBeTypeOf("string");
+    expect(settlement.structures).toHaveLength(1);
+    expect(settlement.structures[0].structureId).toBe("houses");
+    expect(settlement.grids[0].lots[1]).toBeNull();
+
+    expect(Kingdom.setStructureAt(1, 0, 0, null)).not.toBeTypeOf("string");
+    expect(settlement.structures).toHaveLength(0);
+    expect(settlement.grids[0].lots[0]).toBeNull();
+  });
+
+  it("moves border infrastructure to another side", () => {
+    const { settlement } = readySettlement();
+    expect(Kingdom.buildStructure(1, "bridge", { border: "n" })).not.toBeTypeOf("string");
+    const bridge = settlement.structures[0];
+    expect(settlement.grids[0].bridges.n).toBe(true);
+
+    expect(Kingdom.setStructureBorder(1, bridge.id, "e")).toBeNull();
+    expect(bridge.border).toBe("e");
+    expect(settlement.grids[0].bridges.e).toBe(true);
+    expect(settlement.grids[0].bridges.n).toBeUndefined();
+  });
+
   it("builds and demolishes infrastructure without occupying lots", () => {
     const { settlement } = readySettlement(7);
     const sheet = Kingdom.get(1)!;

@@ -322,10 +322,12 @@ Design tokens follow existing editors (`.dialog`, `.editorToolbar`, `data-tip` t
 
 A dedicated, feature-rich dialog opened from three places: the **pencil column** in the Kingdom Sheet's Settlements tab, the **Burg editor** ("Kingdom settlement" summary line, mirroring the Organizations line), and `Controllers.SettlementEditor.open(burgId)`.
 
-1. **Grid** — the selected burg's 3×3 blocks as 2×2 lot cells; structure name, Rubble or empty per lot; click to select.
-2. **Borders & infrastructure** — four sides land/water, wall/bridge status per side, Paved Streets / Sewer / Streetlamps flags; all editable whenever needed.
-3. **Build panel** — every structure (except Rubble) with cost, DC, rank, effects and item bonus shown for reference; skill and border pickers; Repair / Demolish / Upgrade on the selected structure. **Construction is free** in GM mode: no cost, activity or roll, and only lot geometry is enforced.
-4. **Growth checklist** — each gate (kingdom level, filled blocks, Overcrowding) with ✓/✗ and the Grow action. The checklist is informational; growing always works and milestone XP applies only when it was met.
+1. **Growth bar** — full width, not boxed: title, inline green/red pills for kingdom level, block fill and Overcrowding, and a **Grow** button when all are met (otherwise **Force Grow**).
+2. **Infrastructure table** — one row per grid-wide structure or border wall/bridge, with add/remove rows; Structure and Flags are inline selects like the Kingdom Skills rank select.
+3. **Buildings table** — nested by block: a heading row per block, then four lot rows with Info, Building (Empty until selected), RP, Commodities, Skill and DC. Multi-lot structures fill the next free lots in the block.
+4. **Info box** — hidden until an ℹ in an infrastructure or building row is clicked; shows the structure's level, traits, lots, cost, construction requirements, item bonus, effects and upgrades.
+
+Construction is free in GM mode: no cost, activity or roll, and only lot geometry is enforced. The growth checklist is informational; Grow always works and milestone XP applies only when it was met.
 
 All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
 
