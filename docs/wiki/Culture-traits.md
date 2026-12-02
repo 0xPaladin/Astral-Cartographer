@@ -1,8 +1,8 @@
 ## Culture traits: alignments, values and figure characters
 
-Every culture can carry an **alignment** and one or two **core values**, and every ruler or general in the chronicle carries an alignment with a mix of **virtues and vices**. Nothing on the map is drawn differently: traits are world-building data, read in the Cultures editor and the Legends browser.
+Every culture carries an **alignment** and one or two **core values**, and every ruler or general in the chronicle carries an alignment with a mix of **virtues and vices**. Nothing on the map is drawn differently: traits are world-building data, read in the Cultures editor and the Legends browser.
 
-The layer is a _generation request_ — it is decided when the world is generated and stays with the map after that.
+The layer is generated with every world and stays with the map after that.
 
 ### Alignments
 
@@ -30,16 +30,16 @@ The word lists are 50 each, one list per side. A figure draws as many as its ali
 
 ### Where to see them
 
-* **Cultures editor** (_Tools_ → _Cultures_) — an _Alignment_ column with a colored badge and a _Values_ column, both sortable. A culture that predates the layer, or was generated with the layer off, shows an em dash. The **re-roll traits** button at the bottom of the editor re-rolls the alignment and values of every unlocked culture at once; locked cultures keep theirs, and the people of the chronicle keep theirs too — their character was rolled when they were born, and only regenerating history rolls it again.
+* **Cultures editor** (_Tools_ → _Cultures_) — an _Alignment_ column with a colored badge and a _Values_ column, both sortable. A culture that predates the layer shows an em dash. The **re-roll traits** button at the bottom of the editor re-rolls the alignment and values of every unlocked culture at once; locked cultures keep theirs, and the people of the chronicle keep theirs too — their character was rolled when they were born, and only regenerating history rolls it again.
 * **Legends browser** (_Tools_ → _Legends_) — the _Figures_ tab shows the ethos beside each ruler and general, virtues plain and vices in red. Hovering a culture chip there tells you what that people is like: "A lawful people prizing truth and justice".
 
 ### Settings
 
-_Options_ → _Map settings_ → **Culture traits**: _Alignment and values_, or _None_. The change applies to the next generated world; nothing is stripped from the map you are looking at. With the layer off, cultures and figures are generated without traits, and the editor's re-roll button explains that the layer is off instead of adding them.
+Traits are always generated: every culture gets an alignment and values, and every historical figure its virtues and vices. There is no switch in Options. An old map that predates the layer keeps its cultures traitless until you re-roll them in the Cultures editor or generate a new world; the map itself is untouched.
 
 ### Determinism
 
-Traits are rolled from the map seed on a stream of their own, keyed by culture id or figure order. The same seed gives the same traits, and — just as important — the traits never shift a name, a border or a date: generating a world with the layer on and off produces exactly the same map, only with or without the character data.
+Traits are rolled from the map seed on a stream of their own, keyed by culture id or figure order. The same seed gives the same traits, and — just as important — the traits never shift a name, a border or a date.
 
 An old map that predates the layer keeps loading unchanged: its cultures show an em dash until you re-roll them or generate anew, and its figures simply have no traits. Traits survive saving and loading like any other map data.
 

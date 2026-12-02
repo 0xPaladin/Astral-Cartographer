@@ -480,6 +480,49 @@ button.options:hover {
   color: white;
 }
 
+#subtabs {
+  display: flex;
+  border-bottom: 1px solid var(--dark-solid);
+  background: var(--bg-main);
+}
+
+#subtabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0.55em 0.4em;
+  border: none;
+  border-right: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #000;
+  font-family: var(--sans-serif);
+  font-size: 0.9em;
+  font-weight: bold;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transform: none;
+}
+
+#subtabs button:last-child {
+  border-right: none;
+}
+
+#subtabs button:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #000;
+}
+
+#subtabs button.active,
+#subtabs button.active:hover {
+  background: var(--header);
+  color: #fff;
+}
+
 #options p {
   font-style: italic;
   font-weight: bold;
@@ -784,15 +827,17 @@ input[type="color"]::-webkit-color-swatch-wrapper {
   background-color: var(--header-active);
 }
 
-#toolsContent > .grid {
+#toolsContent .grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  margin: 0.2em 0;
+  gap: 0.4em;
+  margin: 0.4em 0;
 }
 
-#toolsContent button {
-  padding: 0.35em 0;
-  margin: 0.16em 0.12em;
+#toolsContent .grid > button {
+  margin: 0;
+  padding: 0.35em 0.15em;
+  background-color: var(--bg-main);
   white-space: normal;
   hyphens: auto;
 }

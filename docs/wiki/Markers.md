@@ -14,7 +14,7 @@ To edit a marker, click its icon. A small window with the marker properties appe
 * **Icon colors** — fill and stroke for the parts of a built-in icon left uncolored; the arrow restores the icon's defaults. Emoji and custom icons keep their own colors
 * **Impact** — the marker's daily economy (`🟡/day`) and provincial stability (`%`) adjustments for the province it belongs to; defaults come from the marker's type (and generated state, such as active vs. played-out mines or dormant vs. erupting volcanoes), and the reset button restores the default
 
-The buttons at the bottom let you edit the legend, show all markers within a radius of this one, lock the marker so regeneration does not touch it, add another marker of the same type and remove the marker.
+The buttons at the bottom let you edit the legend, open or create a site [Pointmap](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Pointmaps) (pointcrawl), show all markers within a radius of this one, lock the marker so regeneration does not touch it, add another marker of the same type and remove the marker.
 
 ## Provincial economy and stability impact
 Visible markers automatically adjust the economy and stability of the province they sit in:

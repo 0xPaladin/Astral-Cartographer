@@ -65,11 +65,9 @@ interface FallSubject {
 }
 
 /** the character of the figure at `index`: one of the three traits its alignment dictates, rolled on
- *  the prevailing column of the culture it serves. Not assigned when the traits layer is off, and
- *  a culture that predates the layer (or the Wildlands) reads the neutral column */
+ *  the prevailing column of the culture it serves. A culture that predates the layer (or the
+ *  Wildlands) reads the neutral column */
 function figureTraits(seedKey: string, cultureId: number): Pick<HistoricalFigure, "alignment" | "virtues" | "vices"> {
-  if (!options.generation.cultures.traits) return {};
-
   const rng = traitsRng(options.map.seed, "figure", seedKey);
   const alignment = rollAlignment(rng, pack.cultures[cultureId]?.alignment);
   const { virtues, vices } = rollFigureTraits(rng, alignment);

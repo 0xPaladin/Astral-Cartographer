@@ -73,6 +73,7 @@ To report a problem or propose a feature, see [Reporting bugs and suggesting ide
 [Mobile burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Mobile-burgs) ·
 [History](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/History) ·
 [Legends browser](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Legends) ·
+[Pointmaps](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Pointmaps) ·
 [Globe generation and use](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Globe-generation-and-use)
 
 **Running and integrating**

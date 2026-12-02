@@ -1,6 +1,7 @@
 // The map's chronicle: dated events, fallen realms and eras. See docs/plans/history-generation.md
 import type { Alignment } from "@/data/culture-traits";
 import type { CharacterRelations, HeroProgression, HeroSheet } from "@/types/character";
+import type { DelveRecord } from "@/types/delves";
 import type { Emblem } from "@/types/emblems";
 import type { DisciplineId, HeroArchetypeId, LivingWorldState } from "@/types/living";
 import type { Relic, Scheme } from "@/types/schemes";
@@ -126,8 +127,7 @@ export interface Character {
   seedKey?: string;
 
   roles: HistoricalRole[];
-  /** the ethos the figure rolled on its culture's prevailing column; absent on old chronicles and
-   *  when `generation.cultures.traits` is off */
+  /** the ethos the figure rolled on its culture's prevailing column; absent on old chronicles */
   alignment?: Alignment;
   /** 0–3 each, per TRAIT_COUNTS: a good figure is all virtues, an evil one all vices */
   virtues?: string[];
@@ -196,6 +196,8 @@ export interface History {
   schemes?: Scheme[];
   /** relics the schemes are built around */
   relics?: Relic[];
+  /** dungeon delves, newest last */
+  delves?: DelveRecord[];
 }
 
 export const emptyHistory = (): History => ({ events: [], realms: [], eras: [] });

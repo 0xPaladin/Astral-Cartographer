@@ -70,7 +70,7 @@ it("shows the OpenCiv city state and opens the Living inspector", () => {
   vi.stubGlobal("grid", { cells: { temp: [20] } });
 
   const inspect = vi.fn();
-  Object.assign(Controllers, { LivingHud: { inspect } });
+  Object.assign(Controllers, { LivingPlanEditor: { inspect } });
 
   vi.stubGlobal("pack", {
     burgs: [null, { i: 1, cell: 0, state: 0, name: "Polmabas", group: "city", population: 10 }],

@@ -5,7 +5,13 @@ vi.mock("@/model/icons", () => ({
   Icons: { paint: () => ({ fill: "#000000", stroke: "#000000" }), html: () => "" }
 }));
 vi.mock("@/renderers/draw-markers", () => ({ drawMarkers: vi.fn(), setEditedMarker: vi.fn() }));
-vi.mock("@/controllers", () => ({ Controllers: {} }));
+const { delveOpen, pointmapOpen } = vi.hoisted(() => ({ delveOpen: vi.fn(), pointmapOpen: vi.fn() }));
+vi.mock("@/controllers", () => ({
+  Controllers: {
+    DelveScreen: { openPartyPicker: delveOpen },
+    PointmapEditor: { open: pointmapOpen }
+  }
+}));
 vi.mock("@/ui/tooltips", () => ({ tip: vi.fn(), clearMainTip: vi.fn() }));
 vi.mock("@/ui/dialog/dialog-helpers", async importActual => ({
   noteButton: (await importActual<typeof import("@/ui/dialog/dialog-helpers")>()).noteButton,
@@ -93,4 +99,57 @@ it("offers the generated reroll for ruins", () => {
 
   MarkersEditor.open(8);
   expect(document.getElementById("markerProfileReroll")).not.toBeNull();
+});
+
+it("sends a party from a dungeon marker", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg><svg id="marker9"></svg></svg>';
+  options.app.mode = null;
+  vi.stubGlobal("pack", {
+    markers: [
+      {
+        i: 9,
+        type: "dungeons",
+        name: "Deep Hall",
+        cell: 0,
+        x: 0,
+        y: 0,
+        generated: { kind: "dungeon", version: 1, seed: "12345" }
+      }
+    ]
+  });
+  delveOpen.mockClear();
+
+  MarkersEditor.open(9);
+  const button = document.getElementById("markerDelve");
+  expect(button).not.toBeNull();
+
+  button!.click();
+  expect(delveOpen).toHaveBeenCalledWith(9);
+});
+
+it("opens the pointmap editor for a marker", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg><svg id="marker10"></svg></svg>';
+  options.app.mode = null;
+  vi.stubGlobal("pack", {
+    markers: [
+      {
+        i: 10,
+        type: "ruins",
+        name: "Ashen Keep",
+        cell: 0,
+        x: 0,
+        y: 0,
+        pointmap: { timeUnit: "hour", nodes: [], routes: [] }
+      }
+    ]
+  });
+  pointmapOpen.mockClear();
+
+  MarkersEditor.open(10);
+  const button = document.getElementById("markerPointmap");
+  expect(button).not.toBeNull();
+  expect(button!.classList.contains("pressed")).toBe(true);
+
+  button!.click();
+  expect(pointmapOpen).toHaveBeenCalledWith(10);
 });

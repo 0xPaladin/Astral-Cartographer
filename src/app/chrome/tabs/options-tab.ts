@@ -22,6 +22,7 @@ import { isAutoBurgLimit } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { Cultures } from "@/model/society/cultures-generator";
 import { EmblemRenderer } from "@/renderers/emblems/renderer";
+import { Layers } from "@/renderers/layers";
 import {
   applyPerformancePreset,
   applyPerformanceSettings,
@@ -118,13 +119,15 @@ const OPTION_BINDINGS: Record<string, OptionBinding> = {
     pin: "culturesSet",
     effect: syncCultures
   }),
-  // no pin and no roll: a plain on/off the generator reads, not a template-randomized number.
-  // The panel has no boolean control, so the binding answers in the select's own vocabulary
-  cultureTraits: {
-    read: o => (o.generation.cultures.traits ? "on" : "off"),
-    update: value => Options.set(o => (o.generation.cultures.traits = value === "on")),
+  // the Units editor's distance scale: distance units per pixel, same limits and pin
+  pixelDistance: option({
+    read: o => o.map.units.distance.scale,
+    write: (o, value) => (o.map.units.distance.scale = value),
+    parse: Number,
+    pin: "distanceScale",
+    effect: () => Layers.draw("scaleBar"),
     event: "change"
-  },
+  }),
   statesNumber: option({
     read: o => o.generation.states.limit,
     write: (o, value) => (o.generation.states.limit = value),
@@ -247,6 +250,7 @@ const LANGUAGE_OPTIONS = Object.entries(LANGUAGES).sort(([a, x], [b, y]) =>
 );
 
 const TEMPLATE = /* html */ `
+  <section class="tabsection" data-tab-section="map" data-tab-label="${t("Map")}">
   <p data-tip="${t("Settings for the next map. Generate a new map to apply them")}">
     ${t("Map settings (apply to new maps)")}:
   </p>
@@ -295,6 +299,30 @@ const TEMPLATE = /* html */ `
         <output id="pointsOutputFormatted" data-option-output="points" style="color: #053305">10K</output>
       </td>
     </tr>
+    <tr
+      data-tip="${t("Coordinate extent of the next map, fixed for its life. The Viewport size in Options is only how much of it you see. For full-globe maps use aspect ratio 2:1")}"
+    >
+      <td>
+        <i data-tip="${t("Reset to default")}" id="restoreDefaultMapSize" class="icon-ccw"></i>
+      </td>
+      <td>${t("Map size")}</td>
+      <td colspan="2">
+        <div style="display: flex; align-items: center; gap: 0.3em">
+          <input id="mapWidthInput" data-option="mapWidth" type="number" min="240" style="width: 6em" />
+          <span>x</span>
+          <input id="mapHeightInput" data-option="mapHeight" type="number" min="135" style="width: 6em" />
+        </div>
+      </td>
+    </tr>
+    <tr data-tip="${t("Select how many distance units are in one pixel. The same value as the Units editor's distance scale")}">
+      <td>
+        <i data-locked="0" id="lock_distanceScale" class="icon-lock-open"></i>
+      </td>
+      <td>${t("Pixel distance")}</td>
+      <td colspan="2">
+        <slider-input id="pixelDistance" data-option="pixelDistance" min=".01" max="20" step=".1" value="3"></slider-input>
+      </td>
+    </tr>
     <tr data-tip="${t("Select template or precreated heightmap to be used on generation")}">
       <td>
         <i data-locked="0" id="lock_template" class="icon-lock-open"></i>
@@ -330,19 +358,6 @@ ${Object.entries(CULTURE_SETS)
       `<option value="${key}" data-max="${set.max}"${key === "world" ? " selected" : ""}>${t(set.name)}</option>`
   )
   .join("\n          ")}
-        </select>
-      </td>
-      <td></td>
-    </tr>
-    <tr
-      data-tip="${t("Give every culture an alignment and core values, and every historical figure its virtues and vices. Off keeps a map for plain cartography lean")}"
-    >
-      <td></td>
-      <td>${t("Culture traits")}</td>
-      <td>
-        <select id="cultureTraits" data-option="cultureTraits">
-          <option value="on" selected>${t("Alignment and values")}</option>
-          <option value="off">${t("None")}</option>
         </select>
       </td>
       <td></td>
@@ -433,31 +448,28 @@ ${Object.entries(CULTURE_SETS)
         ></slider-input>
       </td>
     </tr>
-    <tr data-tip="${t("Generate floating settlements (skyburgs), subterranean holds, benthic cities, titans and roving hordes on the map. They hold zero surface territory and get their own states, routes and economy")}">
+  </table>
+  </section>
+  <section class="tabsection" data-tab-section="realm" data-tab-label="${t("Realm Settings")}">
+  <p data-tip="${t("The worlds above, below and beyond the surface. Each active realm gets its own settlements, states, routes and economy")}">
+    ${t("Realm settings")}:
+  </p>
+  <table>
+    <tr data-tip="${t("The realms the next map carries")}">
       <td></td>
-      <td>${t("Realm networks")}</td>
+      <td>${t("Active realms")}</td>
       <td colspan="2">
-        <div style="display: flex; flex-direction: column; gap: 0.2em">
-          <label for="skyBurgs" data-tip="${t("Give the map floating settlements above the surface, skyports and air routes")}">
-            <input id="skyBurgs" class="checkbox" type="checkbox" />
-            <span class="checkbox-label">${t("Sky burgs")}</span>
-          </label>
-          <label for="underdarkBurgs" data-tip="${t("Give the map subterranean settlements below the surface, underdark gates and tunnel routes")}">
-            <input id="underdarkBurgs" class="checkbox" type="checkbox" />
-            <span class="checkbox-label">${t("Underdark burgs")}</span>
-          </label>
-          <label for="underwaterBurgs" data-tip="${t("Give the map benthic settlements in the water, aquatic states and undersea routes")}">
-            <input id="underwaterBurgs" class="checkbox" type="checkbox" />
-            <span class="checkbox-label">${t("Underwater burgs")}</span>
-          </label>
-          <label for="titanBurgs" data-tip="${t("Give the map titanic settlements borne on walking titans; the titans roam the land")}">
-            <input id="titanBurgs" class="checkbox" type="checkbox" />
-            <span class="checkbox-label">${t("Titan burgs")}</span>
-          </label>
-          <label for="hordeBurgs" data-tip="${t("Give the map roving nomad hordes that pick up everything and move on")}">
-            <input id="hordeBurgs" class="checkbox" type="checkbox" />
-            <span class="checkbox-label">${t("Horde burgs")}</span>
-          </label>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.35em 0.9em; align-items: center">
+          <input id="skyBurgs" class="checkbox" type="checkbox" />
+          <label for="skyBurgs" class="checkbox-label" data-tip="${t("Give the map floating settlements above the surface, skyports and air routes")}">${t("Sky")}</label>
+          <input id="underdarkBurgs" class="checkbox" type="checkbox" />
+          <label for="underdarkBurgs" class="checkbox-label" data-tip="${t("Give the map subterranean settlements below the surface, underdark gates and tunnel routes")}">${t("Underdark")}</label>
+          <input id="underwaterBurgs" class="checkbox" type="checkbox" />
+          <label for="underwaterBurgs" class="checkbox-label" data-tip="${t("Give the map benthic settlements in the water, aquatic states and undersea routes")}">${t("Underwater")}</label>
+          <input id="titanBurgs" class="checkbox" type="checkbox" />
+          <label for="titanBurgs" class="checkbox-label" data-tip="${t("Give the map titanic settlements borne on walking titans; the titans roam the land")}">${t("Titan")}</label>
+          <input id="hordeBurgs" class="checkbox" type="checkbox" />
+          <label for="hordeBurgs" class="checkbox-label" data-tip="${t("Give the map roving nomad hordes that pick up everything and move on")}">${t("Horde")}</label>
         </div>
       </td>
     </tr>
@@ -471,6 +483,8 @@ ${Object.entries(CULTURE_SETS)
       </td>
     </tr>
   </table>
+  </section>
+  <section class="tabsection" data-tab-section="interface" data-tab-label="${t("Interface")}">
   <p data-tip="${t("Interface preferences saved in this browser. Changes apply immediately")}">
     ${t("Interface settings")}:
   </p>
@@ -600,6 +614,8 @@ ${Object.entries(CULTURE_SETS)
       </td>
     </tr>
   </table>
+  </section>
+  <section class="tabsection" data-tab-section="configure" data-tab-label="${t("Configure")}">
   <p data-tip="${t("Open the map configurators or reset all options")}">${t("Configure")}:</p>
   <div style="display: flex; flex-wrap: wrap; gap: 0.3em; margin: 0.3em 0.3em 0">
     <button
@@ -631,6 +647,7 @@ ${Object.entries(CULTURE_SETS)
       ${t("Reset")}
     </button>
   </div>
+  </section>
 `;
 
 const pendingInputs = new WeakMap<HTMLElement, string>();

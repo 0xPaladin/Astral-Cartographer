@@ -78,6 +78,59 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
+describe("menu sub-tabs", () => {
+  const subtabLabels = () => [...document.querySelectorAll("#subtabs button")].map(button => button.textContent);
+  const section = (id: string) => document.querySelector<HTMLElement>(`[data-tab-section="${id}"]`)!;
+  const sectionMarkup = (id: string, label: string) =>
+    `<section class="tabsection" data-tab-section="${id}" data-tab-label="${label}"><p>${id}</p></section>`;
+
+  // The shell is tested independently of the tab modules, which keep their own markup tests.
+  const seedTabs = () => {
+    document.getElementById("layersContent")!.innerHTML =
+      sectionMarkup("layers", "Layers") + sectionMarkup("views", "Views");
+    document.getElementById("toolsContent")!.innerHTML = [
+      sectionMarkup("edit", "Edit"),
+      sectionMarkup("regenerate", "Regenerate"),
+      sectionMarkup("add", "Add"),
+      sectionMarkup("show", "Show"),
+      sectionMarkup("create", "Create")
+    ].join("");
+    document.getElementById("aboutContent")!.innerHTML =
+      sectionMarkup("about", "About") + sectionMarkup("support", "Support");
+  };
+
+  it("opens the active main tab's sections as sub-tabs", () => {
+    seedTabs();
+    document.getElementById("layersTab")!.click();
+    expect(subtabLabels()).toEqual(["Layers", "Views"]);
+    expect(section("layers").hidden).toBe(false);
+
+    document.querySelector<HTMLButtonElement>('#subtabs button[data-section="views"]')!.click();
+    expect(section("views").hidden).toBe(false);
+    expect(section("layers").hidden).toBe(true);
+
+    document.getElementById("toolsTab")!.click();
+    expect(subtabLabels()).toEqual(["Edit", "Regenerate", "Add", "Show", "Create"]);
+    expect(section("edit").hidden).toBe(false);
+
+    document.querySelector<HTMLButtonElement>('#subtabs button[data-section="regenerate"]')!.click();
+    expect(section("regenerate").hidden).toBe(false);
+    expect(section("edit").hidden).toBe(true);
+  });
+
+  it("shows About's sections and hides the bar for sectionless content", () => {
+    seedTabs();
+    document.getElementById("aboutTab")!.click();
+    expect(subtabLabels()).toEqual(["About", "Support"]);
+
+    document.getElementById("layersTab")!.click();
+    options.app.mode = "heightmap";
+    document.getElementById("toolsTab")!.click();
+    expect(document.getElementById("subtabs")!.style.display).toBe("none");
+    options.app.mode = null;
+  });
+});
+
 describe("options tab bindings", () => {
   it("syncs replacement options and derived readouts after control IDs change", () => {
     options.generation.graph.density = 5;
@@ -202,17 +255,30 @@ describe("options tab bindings", () => {
     expect(control("freeBurgs").value).toBe("30");
   });
 
-  it("turns the culture traits layer on and off", () => {
-    expect(control("cultureTraits").value).toBe("on");
+  it("writes and pins the pixel distance with the units editor's scale", () => {
+    const slider = control("pixelDistance");
+    const range = slider.querySelector<HTMLInputElement>('input[type="range"]')!;
+    edit(range, "4.5");
+    expect(options.map.units.distance.scale).toBe(3); // applies on release, not while dragging
 
-    edit(control("cultureTraits"), "off", "change");
-    expect(options.generation.cultures.traits).toBe(false);
+    range.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(options.map.units.distance.scale).toBe(4.5);
+    expect(Pins.valueOr("distanceScale", 0)).toBe(4.5);
+    expect(slider.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("4.5");
+  });
 
-    tab.syncOptionInputs();
-    expect(control("cultureTraits").value).toBe("off");
+  it("toggles the realms the next map carries", () => {
+    const need = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+    expect(need("skyBurgs").checked).toBe(true);
 
-    edit(control("cultureTraits"), "on", "change");
-    expect(options.generation.cultures.traits).toBe(true);
+    need("skyBurgs").checked = false;
+    need("skyBurgs").dispatchEvent(new Event("change", { bubbles: true }));
+    need("titanBurgs").checked = false;
+    need("titanBurgs").dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(options.map.population.skyBurgs).toBe(false);
+    expect(options.map.population.titanBurgs).toBe(false);
+    expect(options.map.population.underdarkBurgs).toBe(true);
   });
 
   it("preserves the automatic burg readout alongside the legacy panel listener", () => {

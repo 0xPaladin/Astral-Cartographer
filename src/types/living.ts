@@ -1,6 +1,7 @@
 // Living World simulation state types. See docs/plans/living-world.md
 
 import type { Expense } from "@/data/expenses";
+import type { FactionAgenda } from "@/types/factions";
 
 /** A line of a state's fiscal policy the ruler can be pinned away from. */
 export type FiscalLock = Expense | "corruption" | "salesTax" | "pollTax";
@@ -274,7 +275,8 @@ export type LivingNewsKind =
   | "tech"
   | "religion"
   | "faction"
-  | "raid";
+  | "raid"
+  | "delve";
 
 export interface LivingNewsItem {
   tick: number;
@@ -285,6 +287,141 @@ export interface LivingNewsItem {
   cell?: number;
   stateId?: number;
   burgId?: number;
+}
+
+// ---------------------------------------------------------------------------
+// The action plan (living-action-plan.md): next season's intents as rows the
+// player can pause, edit and add before stepping the season.
+// ---------------------------------------------------------------------------
+
+export type PlanActorKind = "state" | "faction" | "state_army" | "faction_army" | "villain" | "province" | "world";
+
+export interface PlanActor {
+  kind: PlanActorKind;
+  /** state.i / faction.i / villain figure id / province.i; 0 for whole-world rows */
+  id: number;
+}
+
+export type PlanOrigin = "director" | "user" | "standby";
+export type PlanStatus = "done" | "failed" | "skipped";
+
+// ---------------------------------------------------------------------------
+// Frozen forecasts (living-action-plan.md phase 5): what a row will do when it
+// resolves, decided at plan time and applied verbatim at resolve.
+// ---------------------------------------------------------------------------
+
+export type RebellionEventKind = "ignite" | "spread" | "crush" | "defect" | "secede" | "collapse";
+
+export interface RebellionEvent {
+  kind: RebellionEventKind;
+  provinceId: number;
+  stateId: number;
+  /** the rising's name */
+  name?: string;
+  /** the province the rebellion spreads into */
+  neighborId?: number;
+  /** the stable kin state a borderland defects to */
+  targetStateId?: number;
+  /** the burg a secession rises around */
+  burgId?: number;
+  /** why the rebellion was checked */
+  crushed?: "crushed" | "outlasted";
+}
+
+export interface BorderDriftEvent {
+  provinceId: number;
+  fromStateId: number;
+  targetStateId: number;
+  cells: number[];
+}
+
+export interface PeaceEvent {
+  stateId: number;
+  otherId: number;
+}
+
+export interface TreatyEvent {
+  fromId: number;
+  toId: number;
+  kind: TreatyKind;
+}
+
+export interface ConversionEvent {
+  stateId: number;
+  provinceId: number;
+  pressure: number;
+}
+
+export type PlanEvent =
+  | { family: "rebellions"; events: RebellionEvent[]; aged: number[] }
+  | { family: "border_drift"; event: BorderDriftEvent }
+  | { family: "diplomacy"; peace: PeaceEvent[]; treaties: TreatyEvent[] }
+  | { family: "religion"; conversions: ConversionEvent[] }
+  | { family: "fiscal"; stateId: number };
+
+/** A player edit to a pending row: the action kind plus whatever targets it takes. */
+export interface PlanEditPatch {
+  kind?: string;
+  targetBurgId?: number;
+  targetProvinceId?: number;
+  targetFactionId?: number;
+  targetStateId?: number;
+  targetCell?: number;
+  buildingId?: string;
+  assetId?: string;
+  nodeKey?: string;
+}
+
+/** One pick in the editor's target select. */
+export interface PlanTargetOption {
+  label: string;
+  burgId?: number;
+  provinceId?: number;
+  factionId?: number;
+  cell?: number;
+  nodeKey?: string;
+}
+
+export interface PlanActionResult {
+  ok: boolean;
+  reason?: string;
+  id?: string;
+}
+
+/** One row of `living.plan`: who acts on `tick`, forecast to do what, and why the director picked it. */
+export interface PlannedRow {
+  /** `${tick}:${kind}:${id}:${slot}` */
+  id: string;
+  /** the tick this row resolves on */
+  tick: number;
+  actor: PlanActor;
+  /** army rows: the regiment within the owner */
+  regiment?: number;
+  /** executor tag: an agenda kind, "beat", "rebellions", "succession", "diplomacy", "march"... */
+  action: string;
+  label: string;
+  /** map anchors: where the actor stands and (armies) where it is heading */
+  cell?: number;
+  targetCell?: number;
+  /** the concrete target as the table's Target cell shows it: a burg, an enemy army, a province... */
+  targetLabel?: string;
+  score: number;
+  reason: string;
+  origin: PlanOrigin;
+  /** counts against `beatBudget`; army rows do not */
+  notable?: boolean;
+  /** paused rows sit the season out; a state/faction row pauses its army rows too */
+  paused?: boolean;
+  /** the row that cascaded this pause, for exact restore */
+  pausedBy?: string;
+  /** set by resolve */
+  status?: PlanStatus;
+  /** the origin this row had before its first player edit, for revert */
+  was?: PlanOrigin;
+  /** the director's order before a user edit, for revert */
+  original?: StateAgenda | FactionAgenda | null;
+  /** the frozen forecast this row applies verbatim at resolve (phase 5) */
+  event?: PlanEvent;
 }
 
 export interface LivingWorldState {
@@ -312,6 +449,12 @@ export interface LivingWorldState {
   /** completed public works (living-fmg-native.md phase 4) */
   projects?: LivingProject[];
   activeTroubles?: Record<string, ProvinceTrouble>;
+  /** next season's intents as editable rows (living-action-plan.md) */
+  plan?: PlannedRow[];
+  /** the season just resolved, with its outcomes (living-action-plan.md) */
+  lastPlan?: PlannedRow[];
+  /** notable rows the director plans per season */
+  beatBudget?: number;
   /** upstream economy is stale after a development, market or border change; re-run `Production.produce()` */
   economyDirty?: boolean;
 }

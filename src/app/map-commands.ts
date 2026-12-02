@@ -368,7 +368,7 @@ export const MAP_COMMANDS: MapCommand[] = [
     id: "openLivingWorld",
     name: "Open Living World",
     aliases: "living world simulation hud seasons news rulers god mode",
-    run: () => Controllers.LivingHud.open()
+    run: () => Controllers.LivingPlanEditor.open()
   },
   {
     id: "applyAstralNaming",

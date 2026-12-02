@@ -78,10 +78,10 @@ const LIMIT = 4;
 const CELLS = 200;
 
 /** a flat world of CELLS populated cells far enough apart for one center each */
-function stubWorld({ limit = LIMIT, traits = true, seed = SEED } = {}) {
+function stubWorld({ limit = LIMIT, seed = SEED } = {}) {
   options = Options.getDefaultOptions();
   options.map.seed = seed;
-  options.generation.cultures = { ...options.generation.cultures, limit, traits };
+  options.generation.cultures = { ...options.generation.cultures, limit };
 
   const cells = {
     i: Array.from({ length: CELLS }, (_, i) => i),
@@ -148,20 +148,21 @@ describe("culture traits", () => {
     expect(pack.cultures.map(culture => [culture.i, culture.alignment, culture.values])).toEqual(first);
   });
 
-  it("leaves the whole social layer off when the option is off", () => {
-    const cells = stubWorld({ traits: false });
+  it("assigns traits even when the retired option says off", () => {
+    const cells = stubWorld();
+    options.generation.cultures.traits = false;
     Cultures.generate();
 
-    for (const culture of pack.cultures) {
-      expect(culture).not.toHaveProperty("alignment");
-      expect(culture).not.toHaveProperty("values");
+    for (const culture of pack.cultures.filter(culture => culture.i)) {
+      expect(culture).toHaveProperty("alignment");
+      expect(culture.values?.length).toBeGreaterThan(0);
     }
 
-    // a culture founded by hand stays untyped as well
+    // a culture founded by hand is typed as well
     cells.culture[150] = 1;
     vi.spyOn(Pack, "requireCell").mockReturnValue(150);
     const founded = Cultures.add(0, 0);
-    expect(pack.cultures[founded]).not.toHaveProperty("alignment");
+    expect(pack.cultures[founded]).toHaveProperty("alignment");
   });
 
   it("keeps a locked culture's traits through regeneration", () => {
@@ -248,12 +249,14 @@ describe("re-rolling culture traits", () => {
     expect(alive().map(culture => [culture.alignment, culture.values])).not.toEqual(before);
   });
 
-  it("does nothing while the traits layer is off", () => {
-    stubWorld({ traits: false });
+  it("re-rolls traits even when the retired option says off", () => {
+    stubWorld();
     Cultures.generate();
+    options.generation.cultures.traits = false;
+    const before = alive().map(culture => [culture.alignment, culture.values]);
 
-    expect(Cultures.rerollTraits()).toBe(0);
-    for (const culture of pack.cultures) expect(culture).not.toHaveProperty("alignment");
+    expect(Cultures.rerollTraits()).toBeGreaterThan(0);
+    expect(alive().map(culture => [culture.alignment, culture.values])).not.toEqual(before);
   });
 
   it("leaves a removed culture alone", () => {

@@ -89,11 +89,12 @@ import {
 import { AUDIT_CORRUPTION_CUT, auditRecovery, rulerBias, stateEconomyModifiers } from "@/model/physical/living-rulers";
 import {
   abortScheme as abortVillainScheme,
+  advanceScheme,
   clearSchemePushLine,
   exposeScheme as exposeVillainScheme,
   forceSchemeStep as forceVillainStep,
   type SchemeRuntime,
-  tickSchemes
+  schemePushForecast
 } from "@/model/physical/living-schemes";
 import {
   advanceStash,
@@ -134,6 +135,8 @@ import type { ArmyBlock, ArmyUnit } from "@/types/battle";
 import type { Good } from "@/types/economy";
 import type {
   Faction,
+  FactionAgenda,
+  FactionAgendaKind,
   FactionAssetDef,
   FactionHq,
   FactionNodeKey,
@@ -143,12 +146,15 @@ import type {
 } from "@/types/factions";
 import type { HistoricalFigure, HistoryEventType, HistRef, Realm } from "@/types/history";
 import type {
+  AgendaKind,
   ArmyBattleRecord,
   ArmySimState,
   ArmyStance,
+  BorderDriftEvent,
   BurgSimState,
   CellTerrainInfo,
   CivResourceClass,
+  ConversionEvent,
   FiscalLock,
   GrudgeReason,
   HeroDoctrine,
@@ -158,10 +164,19 @@ import type {
   LivingProject,
   LivingWorldState,
   MissionTag,
+  PeaceEvent,
+  PlanActionResult,
+  PlanActor,
+  PlanEditPatch,
+  PlanEvent,
+  PlannedRow,
+  PlanTargetOption,
   ProvinceTrouble,
+  RebellionEvent,
   SeasonId,
   StateAgenda,
   StatePolitySim,
+  TreatyEvent,
   TreatyKind,
   TroubleSeverity,
   TroubleTheme,
@@ -175,6 +190,7 @@ import { createRng, type Rng } from "@/utils/rng";
 import { Chronicle } from "./history-generator";
 import type { FigureCheck, HeroMissionFit } from "./living-heroes";
 import { LivingHeroes } from "./living-heroes";
+import { buildPlanIndex, planActionOptions, planArmyKey, planRowId, STANDBY_ROWS } from "./living-plan";
 import { LivingThreats } from "./living-threats";
 
 const MAX_RECENT_NEWS = 50;
@@ -1011,6 +1027,7 @@ class LivingModel {
     const steps = Math.max(1, Math.floor(seasons));
 
     for (let step = 0; step < steps; step++) {
+      this.ensurePlan(living);
       living.tick += 1;
       living.season = ((living.season + 1) % 4) as SeasonId;
 
@@ -1020,19 +1037,42 @@ class LivingModel {
         if (currentEra) currentEra.to = options.map.lore.calendar.year;
       }
 
-      const { fiscalChangedStates, readyProjectStates, readyConstructionStates } = this.stepBackgroundSync(living);
-      this.stepSchemes(living);
-      this.stepNotableEvents(living, 2, fiscalChangedStates, readyProjectStates, readyConstructionStates);
+      const sync = this.stepBackgroundSync(living);
+      this.resolveRebellions(living);
+      this.resolveSchemes(living);
+      this.resolveNotable(living, sync);
       this.syncTroubleLines(living);
       this.stepEschaton(living);
+      this.planNextTick(living);
     }
 
     return living;
   }
 
-  /** Villain schemes: world-match, pushes, exposure and succession, once a season. */
-  private stepSchemes(living: LivingWorldState): void {
-    tickSchemes(living, this.schemeRuntime());
+  /** Rebellions resolve per-province from their frozen rows, outside the beat budget (phase 6 tuning). */
+  private resolveRebellions(living: LivingWorldState): void {
+    for (const row of living.plan ?? []) {
+      if (row.tick !== living.tick || row.paused || row.event?.family !== "rebellions") continue;
+      const before = this.tickNewsCount(living);
+      this.applyRebellionEvents(living, row.event);
+      row.status = this.tickNewsCount(living) > before ? "done" : "skipped";
+    }
+  }
+
+  /** Schemes advance through their plan rows; a paused row holds the design for a season (phase 6). */
+  private resolveSchemes(living: LivingWorldState): void {
+    const runtime = this.schemeRuntime();
+    const rows = (living.plan ?? []).filter(
+      entry => entry.tick === living.tick && entry.actor.kind === "villain" && entry.paused
+    );
+    for (const scheme of Schemes.ensureSchemes()) {
+      if (scheme.status !== "active") continue;
+      if (rows.some(entry => entry.actor.id === scheme.i)) {
+        clearSchemePushLine(scheme); // held: the design sits this season out, its line lifts
+        continue;
+      }
+      advanceScheme(living, scheme, runtime);
+    }
   }
 
   private schemeRuntime(): SchemeRuntime {
@@ -1109,7 +1149,7 @@ class LivingModel {
     this.stepEconomy(living);
     this.stepStateStash(living);
     this.stepDiplomacyTimers(living);
-    this.stepTactical(living);
+    this.resolveArmies(living);
     this.stepMobileBurgs(living);
     const { readyProjectStates, readyConstructionStates } = this.stepPassiveTimers(living);
     return { fiscalChangedStates, readyProjectStates, readyConstructionStates };
@@ -1162,63 +1202,167 @@ class LivingModel {
     return { readyProjectStates, readyConstructionStates };
   }
 
-  /** Phase B: score all ripe world beats and execute at most `maxBeats` notable events this tick. */
-  private stepNotableEvents(
-    living: LivingWorldState,
-    maxBeats = 2,
-    fiscalChangedStates: number[] = [],
-    readyProjectStates: Set<number> = new Set(),
-    readyConstructionStates: Set<number> = new Set()
-  ): void {
-    let usedBeats = 0;
+  /** Notable rows the director plans per season (living-action-plan.md §2.6). */
+  beatBudget(living = this.getState()): number {
+    return living.beatBudget ?? 2;
+  }
 
-    const candidates: { key: string; score: number; run: () => boolean }[] = [];
-    const rotation = (id: number) => ((id + living.tick) % 8) * 0.1;
+  /**
+   * Ensure `living.plan` names intents for the tick about to resolve. Rebuilt from the
+   * live world at step time so interventions (god mode, editors) land on the next season;
+   * player pauses are carried across the rebuild by row id.
+   */
+  ensurePlan(living = this.getState()): PlannedRow[] {
+    const next = living.tick + 1;
+    living.plan ??= [];
+    const carried = new Map(
+      living.plan
+        .filter(entry => entry.tick === next && (entry.paused || entry.origin === "user"))
+        .map(entry => [entry.id, entry])
+    );
+    this.planNextTick(living);
+    for (const row of living.plan!) {
+      const old = carried.get(row.id);
+      if (!old) continue;
+      if (old.paused) {
+        row.paused = true;
+        row.pausedBy = old.pausedBy;
+        row.status = "skipped";
+      }
+      if (old.origin === "user") {
+        row.origin = "user";
+        row.was = old.was;
+        row.original = old.original;
+        row.reason = old.reason;
+        if (row.actor.kind === "state_army" || row.actor.kind === "faction_army") {
+          row.action = old.action;
+          row.label = old.label;
+          row.targetCell = old.targetCell;
+        }
+      }
+    }
+    // player orders the rebuild dropped (beyond the candidate slice) rejoin the plan
+    for (const old of carried.values()) {
+      if (old.origin !== "user" || living.plan!.some(entry => entry.id === old.id)) continue;
+      if (!this.actorAlive(living, old)) continue;
+      living.plan!.push({ ...old, tick: next });
+    }
+    return living.plan!;
+  }
 
-    // 1. Rebellions (ignite, suppress, spread, defect/secede, collapse)
-    const provinces = (pack.provinces ?? []).filter(p => Boolean(p?.i && !p.removed && p.state));
-    const hasRebellionWork = provinces.some(p => {
-      const pSim = living.provinces[p.i];
-      if (!pSim) return false;
-      return (
-        Boolean(pSim.rebellion) || pSim.pacifiedUntilTick !== undefined || this.effectiveProvinceStability(p.i) < 0.3
+  /** Whether a row's actor still exists in the world. */
+  private actorAlive(living: LivingWorldState, row: PlannedRow): boolean {
+    const { kind, id } = row.actor;
+    if (kind === "state") return Boolean(pack.states[id]?.i && !pack.states[id].removed && living.states[id]);
+    if (kind === "faction") return Factions.active().some(entry => entry.i === id);
+    if (kind === "province") {
+      const province = (pack.provinces ?? [])[id];
+      return Boolean(province?.i && !province.removed);
+    }
+    if (kind === "state_army") {
+      const state = pack.states[id];
+      return Boolean(
+        state?.i && !state.removed && (state.military ?? []).some(entry => entry.i === (row.regiment ?? 0))
       );
-    });
-    if (hasRebellionWork) {
-      const activeReb = provinces.some(p => Boolean(living.provinces[p.i]?.rebellion));
-      candidates.push({
-        key: "rebellions",
-        score: activeReb ? 95 : 86,
-        run: () => {
-          const before = this.tickNewsCount(living);
-          this.stepRebellions(living);
-          return this.tickNewsCount(living) > before;
-        }
-      });
+    }
+    if (kind === "faction_army") {
+      const faction = Factions.active().find(entry => entry.i === id);
+      return Boolean(faction && (faction.military ?? []).some(entry => entry.i === (row.regiment ?? 0)));
+    }
+    return true;
+  }
+
+  /**
+   * The director: score every ripe beat and write the rows for `living.tick + 1`.
+   * Nothing is committed here — the executors re-derive every detail at run time,
+   * so a row is a forecast plus a participation, never a copy of the order.
+   */
+  private planNextTick(living: LivingWorldState): void {
+    const nextTick = living.tick + 1;
+    const rotation = (id: number) => ((id + nextTick) % 8) * 0.1;
+    const isSpring = (living.season + 1) % 4 === 0;
+    const year = (options.map?.lore?.calendar?.year ?? 1000) + (isSpring ? 1 : 0);
+    const { readyProjectStates, readyConstructionStates } = this.readinessFor(living);
+
+    const candidates: PlannedRow[] = [];
+    const row = (entry: Omit<PlannedRow, "id" | "tick"> & { slot?: string }): PlannedRow => {
+      const { slot, ...rest } = entry;
+      return { id: planRowId(nextTick, entry.actor.kind, entry.actor.id, slot), tick: nextTick, ...rest };
+    };
+
+    // 1. Rebellions: the whole pass is forecast and frozen; one row per afflicted province (phase 6 tuning)
+    const provinces = (pack.provinces ?? []).filter(p => Boolean(p?.i && !p.removed && p.state));
+    const forecast = this.forecastRebellions(living, nextTick);
+    const activeReb = provinces.some(p => Boolean(living.provinces[p.i]?.rebellion));
+    const score = activeReb ? 95 : 86;
+    const rebellionRows: PlannedRow[] = [];
+    const byProvince = new Map<number, RebellionEvent[]>();
+    for (const event of forecast.events) {
+      const list = byProvince.get(event.provinceId) ?? [];
+      list.push(event);
+      byProvince.set(event.provinceId, list);
+    }
+    const agedByProvince = new Map<number, number[]>();
+    for (const provinceId of forecast.aged) {
+      const list = agedByProvince.get(provinceId) ?? [];
+      list.push(provinceId);
+      agedByProvince.set(provinceId, list);
+    }
+    for (const [provinceId, events] of byProvince) {
+      const province = provinces.find(p => p.i === provinceId);
+      const primary = events[0]!;
+      const targetLabel =
+        primary.kind === "spread"
+          ? ((pack.provinces ?? [])[primary.neighborId ?? -1]?.name ?? "a neighbouring province")
+          : primary.kind === "defect"
+            ? (pack.states[primary.targetStateId ?? -1]?.name ?? "a neighbour")
+            : primary.kind === "secede"
+              ? (pack.burgs[primary.burgId ?? -1]?.name ?? "a burg")
+              : undefined;
+      rebellionRows.push(
+        row({
+          actor: { kind: "province", id: provinceId },
+          slot: "rebellions",
+          action: primary.kind,
+          label: this.rebellionLabel(events),
+          score,
+          reason: activeReb ? "active rebellion" : "restive provinces",
+          origin: "director",
+          cell: province?.center,
+          targetLabel,
+          event: {
+            family: "rebellions",
+            events,
+            aged: (agedByProvince.get(provinceId) ?? []).map(() => provinceId)
+          }
+        })
+      );
     }
 
-    // 2. Border Drift from corruption & instability
-    const hasBorderDrift = provinces.some(p => {
-      const state = p.state ? pack.states[p.state] : undefined;
-      const pSim = living.provinces[p.i];
-      if (!state?.i || state.removed || !pSim || pSim.rebellion) return false;
-      return this.effectiveProvinceStability(p.i) < 0.35 && this.effectiveProvinceCorruption(state, p.i) > 35;
-    });
-    if (hasBorderDrift) {
-      candidates.push({
-        key: "border-drift",
-        score: 80,
-        run: () => {
-          const before = this.tickNewsCount(living);
-          this.stepBorderDrift(living);
-          return this.tickNewsCount(living) > before;
-        }
-      });
+    // 2. Border drift from corruption & instability: at most one flip per tick, frozen
+    const driftEvent = this.forecastBorderDrift(living);
+    if (driftEvent) {
+      const fromState = pack.states[driftEvent.fromStateId];
+      const targetState = pack.states[driftEvent.targetStateId];
+      const driftProvince = (pack.provinces ?? [])[driftEvent.provinceId];
+      candidates.push(
+        row({
+          actor: { kind: "province", id: driftEvent.provinceId },
+          action: "border_drift",
+          label: `${driftProvince?.name ?? "A frontier march"} drifts from ${fromState?.name ?? "its realm"} to ${targetState?.name ?? "a neighbour"}`,
+          score: 80,
+          reason: "corrupt frontier",
+          origin: "director",
+          notable: true,
+          cell: driftEvent.cells[0],
+          targetLabel: targetState?.name,
+          event: { family: "border_drift", event: driftEvent }
+        })
+      );
     }
 
-    // 3. Spring Ruler Succession
-    if (living.season === 0) {
-      const year = options.map?.lore?.calendar?.year ?? 1000;
+    // 3. Spring ruler succession
+    if (isSpring) {
       const history = Chronicle.sync();
       for (const state of pack.states) {
         if (!state?.i || state.removed) continue;
@@ -1229,43 +1373,61 @@ class LivingModel {
         if (ruler.tags?.includes("immortal")) continue;
         const lifespan = createRng(`${living.seed}:living:lifespan:${ruler.i}`).int(55, 95);
         if (year - ruler.birth >= lifespan) {
-          candidates.push({
-            key: `succession-${state.i}`,
-            score: 92 + rotation(state.i),
-            run: () => {
-              this.succeedRuler(state, sSim, ruler, living, year);
-              return true;
-            }
-          });
+          candidates.push(
+            row({
+              actor: { kind: "world", id: state.i },
+              action: "succession",
+              label: `Succession in ${state.name}`,
+              score: 92 + rotation(state.i),
+              reason: "the ruler's years are spent",
+              origin: "director",
+              notable: true,
+              cell: state.center,
+              targetLabel: state.name
+            })
+          );
         }
       }
     }
 
-    // 4. Diplomacy Resolutions (peace treaties & pacts)
-    const eligiblePeace = Object.values(living.states).some(sSim =>
-      Object.values(sSim?.warTurns ?? {}).some(turns => turns >= MIN_WAR_TURNS)
+    // 4. Diplomacy resolutions: peace suits and treaty feelers, frozen per pair (phase 5)
+    const diplomacy = this.forecastDiplomacy(living);
+    const peaceLabel = diplomacy.peace
+      .slice(0, 2)
+      .map(peace => `${pack.states[peace.stateId]?.name ?? "?"} - ${pack.states[peace.otherId]?.name ?? "?"}`)
+      .join("; ");
+    candidates.push(
+      row({
+        actor: { kind: "world", id: 0 },
+        action: "diplomacy",
+        label: this.diplomacyLabel(diplomacy),
+        score: diplomacy.peace.length > 0 ? 72 : 45,
+        reason: diplomacy.peace.length > 0 ? "exhausted wars" : "routine",
+        origin: "director",
+        notable: true,
+        targetLabel:
+          peaceLabel || (diplomacy.treaties.length > 0 ? `${diplomacy.treaties.length} treaty feelers` : undefined),
+        event: { family: "diplomacy", ...diplomacy }
+      })
     );
-    candidates.push({
-      key: "diplomacy",
-      score: eligiblePeace ? 72 : 45,
-      run: () => {
-        const before = this.tickNewsCount(living);
-        this.stepDiplomacyResolutions(living);
-        return this.tickNewsCount(living) > before;
-      }
-    });
 
-    // 5. Epic Factions (1 beat candidate per active faction)
-    const factionRng = this.rng("faction:agendas", living.tick);
+    // 5. Epic factions (1 beat candidate per active faction)
     for (const faction of Factions.active()) {
       const canAscend = Boolean(this.canFactionAscend(faction, living)) || faction.agenda?.kind === "ascend";
       const hasRaid = Boolean(faction.raidPending) || faction.agenda?.kind === "crusade_or_raid";
       const score = (canAscend ? 88 : hasRaid ? 82 : 62) + rotation(faction.i);
-      candidates.push({
-        key: `faction-${faction.i}`,
-        score,
-        run: () => this.stepSingleFactionBeat(faction, living, factionRng)
-      });
+      candidates.push(
+        row({
+          actor: { kind: "faction", id: faction.i },
+          action: faction.agenda?.kind ?? "beat",
+          label: faction.agenda?.label ?? `${faction.name} acts`,
+          score,
+          reason: canAscend ? "ascend ready" : hasRaid ? "raid pending" : "agenda",
+          origin: "director",
+          notable: true,
+          cell: faction.hq.cell
+        })
+      );
     }
 
     // 6. States (1 beat candidate per active state: agendas & public works)
@@ -1280,55 +1442,284 @@ class LivingModel {
       const hasSuppressionTarget = this.eligibleFactionSuppressionTargets(state.i).length > 0;
       const baseScore =
         urgentRebellion || projectReady ? 84 : urgentAgenda || warAgenda || hasSuppressionTarget ? 78 : 60;
-      candidates.push({
-        key: `state-${state.i}`,
-        score: baseScore + rotation(state.i),
-        run: () =>
-          this.stepSingleStateBeat(
-            state,
-            sSim,
-            living,
-            readyProjectStates.has(state.i),
-            readyConstructionStates.has(state.i)
-          )
-      });
+      candidates.push(
+        row({
+          actor: { kind: "state", id: state.i },
+          action: sSim.agenda?.kind ?? "beat",
+          label: sSim.agenda?.label ?? `${state.name} deliberates`,
+          score: baseScore + rotation(state.i),
+          reason:
+            urgentRebellion || projectReady
+              ? "urgent work"
+              : urgentAgenda || warAgenda || hasSuppressionTarget
+                ? "standing agenda"
+                : "rotation",
+          origin: "director",
+          notable: true,
+          cell: state.center
+        })
+      );
     }
 
-    // 7. Spring Religious Conversion & Fiscal Turn Dispatches
-    if (living.season === 0) {
-      candidates.push({
-        key: "religion",
-        score: 48,
-        run: () => {
-          const before = this.tickNewsCount(living);
-          this.stepReligiousDrift(living);
-          return this.tickNewsCount(living) > before;
-        }
-      });
-      if (fiscalChangedStates.length > 0) {
-        for (const stateId of fiscalChangedStates) {
-          const state = pack.states[stateId];
-          const sSim = living.states[stateId];
-          if (!state?.i || state.removed || !sSim) continue;
-          candidates.push({
-            key: `fiscal-${stateId}`,
+    // 7. Spring religious conversion and fiscal turn dispatches, frozen per outcome (phase 5)
+    if (isSpring) {
+      const conversions = this.forecastConversions(living);
+      candidates.push(
+        row({
+          actor: { kind: "world", id: 0 },
+          slot: "religion",
+          action: "religion",
+          label: this.conversionsLabel(conversions),
+          score: 48,
+          reason: "spring",
+          origin: "director",
+          notable: true,
+          targetLabel:
+            conversions
+              .slice(0, 2)
+              .map(event => (pack.provinces ?? [])[event.provinceId]?.name ?? "a province")
+              .join("; ") || undefined,
+          event: { family: "religion", conversions }
+        })
+      );
+      for (const stateId of this.forecastFiscalDispatches(living)) {
+        const state = pack.states[stateId];
+        if (!state?.i || state.removed) continue;
+        candidates.push(
+          row({
+            actor: { kind: "world", id: stateId },
+            slot: "fiscal",
+            action: "fiscal_dispatch",
+            label: `Fiscal turn in ${state.name}`,
             score: 42 + rotation(stateId),
-            run: () => {
-              const before = this.tickNewsCount(living);
-              this.pushFiscalNews(state, sSim, new Set(sSim.fiscal?.locks ?? []), living);
-              return this.tickNewsCount(living) > before;
-            }
-          });
-        }
+            reason: "spring drift",
+            origin: "director",
+            notable: true,
+            cell: state.center,
+            targetLabel: state.name,
+            event: { family: "fiscal", stateId }
+          })
+        );
       }
     }
 
+    // The director picks the top budget; the rest wait as standby rows the editor can promote.
+    candidates.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+    const budget = this.beatBudget(living);
+    for (const [index, entry] of candidates.entries()) {
+      if (index >= budget) entry.origin = "standby";
+    }
+
+    if (living.plan?.some(entry => entry.status)) living.lastPlan = living.plan;
+    living.plan = [
+      ...candidates.slice(0, budget + STANDBY_ROWS),
+      ...rebellionRows,
+      ...this.armyForecastRows(living, nextTick),
+      ...this.villainRows(nextTick)
+    ];
+  }
+
+  /** One row per active villain scheme: its push sits outside the beat budget, like the armies (phase 6). */
+  private villainRows(nextTick: number): PlannedRow[] {
+    const rows: PlannedRow[] = [];
+    for (const scheme of Schemes.ensureSchemes()) {
+      if (scheme.status !== "active") continue;
+      const forecast = schemePushForecast(scheme);
+      const villain = pack.history?.figures?.find(figure => figure.i === scheme.villainFigure);
+      const name = villain?.name ?? "A hidden hand";
+      rows.push({
+        id: planRowId(nextTick, "villain", scheme.i),
+        tick: nextTick,
+        actor: { kind: "villain", id: scheme.i },
+        action: forecast?.verb ?? "push",
+        label: forecast
+          ? `${name} pushes: ${forecast.label}${forecast.progress !== undefined ? ` (${forecast.progress} seasons left)` : ""}`
+          : `${name}'s design advances`,
+        cell: forecast?.cell,
+        targetLabel: forecast?.target || undefined,
+        score: 0,
+        reason: "scheme step",
+        origin: "director"
+      });
+    }
+    return rows;
+  }
+
+  /** Which states' projects and constructions complete next tick (plan-time mirror of stepPassiveTimers). */
+  private readinessFor(living: LivingWorldState): {
+    readyProjectStates: Set<number>;
+    readyConstructionStates: Set<number>;
+  } {
+    const readyProjectStates = new Set<number>();
+    const readyConstructionStates = new Set<number>();
+    for (const state of pack.states) {
+      if (!state?.i || state.removed) continue;
+      const sSim = living.states[state.i];
+      if (!sSim) continue;
+      if (sSim.project && sSim.project.turnsLeft <= 1) readyProjectStates.add(state.i);
+      for (const burg of pack.burgs) {
+        if (!burg?.i || burg.removed || burg.state !== state.i) continue;
+        const construction = living.burgs[burg.i]?.construction;
+        if (construction && construction.turnsLeft <= 1) readyConstructionStates.add(state.i);
+      }
+    }
+    return { readyProjectStates, readyConstructionStates };
+  }
+
+  /** One forecast row per live combat regiment: what its standing orders will have it do next tick. */
+  private armyForecastRows(living: LivingWorldState, nextTick: number): PlannedRow[] {
+    const rows: PlannedRow[] = [];
+    for (const state of pack.states) {
+      if (!state?.i || state.removed) continue;
+      for (const regiment of state.military ?? []) {
+        const key = this.unitKey(state.i, regiment.i);
+        const army = living.armies?.[key];
+        if (!army || armyIsEmpty(regiment)) continue;
+        const enemy =
+          army.stance === "march" ? undefined : this.findEnemyArmyInRange(state.i, regiment.cell, regiment, living);
+        rows.push(
+          this.forecastArmyRow(
+            living,
+            nextTick,
+            { kind: "state_army", id: state.i },
+            regiment,
+            key,
+            enemy,
+            this.tacticalTarget(state, living, regiment.cell),
+            null
+          )
+        );
+      }
+    }
+    for (const faction of Factions.active()) {
+      for (const regiment of faction.military ?? []) {
+        const key = this.factionUnitKey(faction.i, regiment.i);
+        if (!living.armies?.[key] || armyIsEmpty(regiment)) continue;
+        const enemy = this.findFactionEnemyInRange(faction, regiment.cell, regiment, living);
+        rows.push(
+          this.forecastArmyRow(
+            living,
+            nextTick,
+            { kind: "faction_army", id: faction.i },
+            regiment,
+            key,
+            enemy,
+            this.factionTacticalTarget(faction, regiment.cell, living),
+            this.factionSiegeTarget(faction, regiment.cell)
+          )
+        );
+      }
+    }
+    return rows;
+  }
+
+  /** Mirror the orders' precedence — enemy in range, then siege, then the march target — for the label. */
+  private forecastArmyRow(
+    living: LivingWorldState,
+    nextTick: number,
+    actor: PlannedRow["actor"],
+    regiment: Regiment,
+    key: string,
+    enemy: { regiment: { cell: number; name?: string } } | null | undefined,
+    marchCell: number | null,
+    siegeBurg: Burg | null
+  ): PlannedRow {
+    const stance = living.armies?.[key]?.stance ?? "fortify";
+    let action = "hold";
+    let targetLabel = "";
+    let targetCell: number | undefined;
+    if (enemy) {
+      action = "engage";
+      targetCell = enemy.regiment.cell;
+      targetLabel = enemy.regiment.name ?? "an enemy army";
+    } else if (siegeBurg) {
+      action = "siege";
+      targetCell = siegeBurg.cell;
+      targetLabel = `${siegeBurg.name ?? "a burg"} (siege)`;
+    } else if (marchCell !== null && marchCell !== undefined) {
+      action = "march";
+      targetCell = marchCell;
+      targetLabel = `${this.placeLabel(marchCell)} (${this.marchGoal(living, actor)})`;
+    }
+    if (!targetLabel) targetLabel = `${this.placeLabel(regiment.cell)} (${stance})`;
+    const label =
+      action === "engage"
+        ? `Engaging near ${this.placeLabel(targetCell)}`
+        : action === "siege"
+          ? `Assaulting ${targetLabel}`
+          : action === "march"
+            ? `Marching to ${targetLabel}`
+            : `Holding (${stance})`;
+
+    return {
+      id: planRowId(nextTick, actor.kind, actor.id, String(regiment.i)),
+      tick: nextTick,
+      actor,
+      regiment: regiment.i,
+      action,
+      label,
+      cell: regiment.cell,
+      targetCell,
+      targetLabel,
+      score: 0,
+      reason: "standing orders",
+      origin: "director"
+    };
+  }
+
+  /** Why an army marches: the order that sent it, as a short goal word. */
+  private marchGoal(living: LivingWorldState, actor: PlannedRow["actor"]): string {
+    const agenda = actor.kind === "state" ? living.states[actor.id]?.agenda : undefined;
+    if (agenda?.kind === "conquer") return "attack";
+    if (agenda?.kind === "pacify") return "pacify";
+    if (agenda?.kind === "suppress_faction") return "suppress";
+    if (actor.kind === "faction_army") return "raid";
+    return "garrison";
+  }
+
+  /** A human name for a cell: its burg, else its province. */
+  private placeLabel(cell: number | undefined): string {
+    if (cell === undefined) return "the field";
+    const burgId = Number(pack.cells.burg?.[cell] ?? 0);
+    const burg = burgId ? pack.burgs[burgId] : undefined;
+    if (burg?.i && !burg.removed) return burg.name ?? "a town";
+    const provinceId = pack.cells.province?.[cell] ?? 0;
+    return pack.provinces?.[provinceId]?.name ?? "the field";
+  }
+
+  /** Phase B: execute the notable rows the director committed for this tick (living-action-plan.md §4.2). */
+  private resolveNotable(
+    living: LivingWorldState,
+    sync: { fiscalChangedStates: number[]; readyProjectStates: Set<number>; readyConstructionStates: Set<number> }
+  ): void {
+    const factionRng = this.rng("faction:agendas", living.tick);
+    const candidates: { key: string; score: number; row?: PlannedRow; run: () => boolean }[] = [];
+    for (const row of living.plan ?? []) {
+      if (row.tick !== living.tick || !row.notable || row.paused) continue;
+      candidates.push({
+        key: row.id,
+        score: row.score,
+        row,
+        run: () => this.runNotableRow(row, living, sync, factionRng)
+      });
+    }
+    // player orders always execute; the beat budget governs the director's own picks (§2.6)
+    const userRows = candidates.filter(entry => entry.row?.origin === "user").length;
+    // rebellion rows resolve before this pass and count toward the season's headline room
+    const rebellionRows = (living.plan ?? []).filter(
+      row => row.tick === living.tick && row.event?.family === "rebellions" && row.status !== undefined
+    ).length;
+    const budget = this.beatBudget(living) + userRows;
+
     candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+    let usedBeats = 0;
     let actedBeats = 0;
+    let executedRows = 0;
     for (const beat of candidates) {
-      if (usedBeats >= maxBeats || actedBeats >= maxBeats) break;
+      if (usedBeats >= budget || actedBeats >= budget) break;
       const newsBefore = this.tickNewsCount(living);
       const acted = beat.run();
+      if (beat.row) executedRows += 1;
       const newsDelta = Math.max(0, this.tickNewsCount(living) - newsBefore);
       if (newsDelta > 0) {
         usedBeats += newsDelta;
@@ -1338,7 +1729,717 @@ class LivingModel {
       }
     }
 
-    living.recentNews = this.clampTickNews(living, maxBeats);
+    living.recentNews = this.clampTickNews(living, Math.max(budget, executedRows + rebellionRows));
+  }
+
+  /** The frozen rebellion events, read as the season's headline. */
+  private rebellionLabel(events: RebellionEvent[]): string {
+    const parts = events.slice(0, 3).map(event => {
+      const province = (pack.provinces ?? [])[event.provinceId];
+      const name = province?.name ?? "the march";
+      switch (event.kind) {
+        case "ignite":
+          return `${event.name ?? `${name} Rising`} erupts in ${name}`;
+        case "spread":
+          return `${event.name ?? "The rebellion"} spreads into ${(pack.provinces ?? [])[event.neighborId ?? -1]?.name ?? "a neighbouring province"}`;
+        case "crush":
+          return `${name}'s rebellion is ${event.crushed ?? "crushed"}`;
+        case "defect":
+          return `${name} defects to ${pack.states[event.targetStateId ?? -1]?.name ?? "a neighbour"}`;
+        case "secede":
+          return `${name} secedes around ${pack.burgs[event.burgId ?? -1]?.name ?? "a burg"}`;
+        default:
+          return `${name}'s rebellion falls apart`;
+      }
+    });
+    const rest = events.length > 3 ? ` +${events.length - 3}` : "";
+    return parts.join("; ") + rest;
+  }
+
+  /** The frozen peace suits and treaty feelers, read as the season's headline. */
+  private diplomacyLabel(diplomacy: { peace: PeaceEvent[]; treaties: TreatyEvent[] }): string {
+    const parts = diplomacy.peace
+      .slice(0, 2)
+      .map(
+        peace =>
+          `${pack.states[peace.stateId]?.name ?? "A realm"} sues ${pack.states[peace.otherId]?.name ?? "its rival"} for peace`
+      );
+    if (diplomacy.treaties.length > 0) parts.push(`${diplomacy.treaties.length} treaty feelers`);
+    return parts.length > 0 ? parts.join("; ") : "Diplomacy";
+  }
+
+  /** The frozen conversions, read as the season's headline. */
+  private conversionsLabel(conversions: ConversionEvent[]): string {
+    const parts = conversions.slice(0, 2).map(event => {
+      const province = (pack.provinces ?? [])[event.provinceId];
+      const faith = this.getStateReligion(pack.states[event.stateId] ?? ({} as State));
+      const religionName = pack.religions?.[faith]?.name ?? "the faith";
+      return `${province?.name ?? "A province"} turns to ${religionName}`;
+    });
+    if (conversions.length > 2) parts.push(`+${conversions.length - 2}`);
+    return parts.length > 0 ? parts.join("; ") : "Spring conversion checks";
+  }
+
+  /** Execute one committed notable row; the executors re-derive every detail at run time. */
+  private runNotableRow(
+    row: PlannedRow,
+    living: LivingWorldState,
+    sync: { fiscalChangedStates: number[]; readyProjectStates: Set<number>; readyConstructionStates: Set<number> },
+    factionRng: Rng
+  ): boolean {
+    const { kind, id } = row.actor;
+    if (kind === "state") {
+      const state = pack.states[id];
+      const sSim = living.states[id];
+      if (!state?.i || state.removed || !sSim) {
+        row.status = "skipped";
+        return false;
+      }
+      const acted = this.stepSingleStateBeat(
+        state,
+        sSim,
+        living,
+        sync.readyProjectStates.has(id),
+        sync.readyConstructionStates.has(id)
+      );
+      row.status = acted ? "done" : "skipped";
+      return acted;
+    }
+    if (kind === "faction") {
+      const faction = Factions.active().find(entry => entry.i === id);
+      if (!faction) {
+        row.status = "skipped";
+        return false;
+      }
+      const acted = this.stepSingleFactionBeat(faction, living, factionRng);
+      row.status = acted ? "done" : "skipped";
+      return acted;
+    }
+    if (kind === "province") {
+      const before = this.tickNewsCount(living);
+      if (row.action !== "border_drift" || row.event?.family !== "border_drift") {
+        row.status = "skipped";
+        return false;
+      }
+      this.applyBorderDrift(living, row.event.event);
+      const acted = this.tickNewsCount(living) > before;
+      row.status = acted ? "done" : "skipped";
+      return acted;
+    }
+    if (kind === "world" && row.action === "succession") {
+      const state = pack.states[id];
+      const sSim = living.states[id];
+      const ruler =
+        state && !state.removed ? Chronicle.sync().figures?.find(fig => fig.i === sSim?.rulerId) : undefined;
+      if (!state?.i || state.removed || !sSim || !ruler || ruler.death !== undefined) {
+        row.status = "skipped";
+        return false;
+      }
+      this.succeedRuler(state, sSim, ruler, living, options.map?.lore?.calendar?.year ?? 1000);
+      row.status = "done";
+      return true;
+    }
+    const before = this.tickNewsCount(living);
+    if (kind === "world" && row.action === "diplomacy") {
+      if (row.event?.family !== "diplomacy") {
+        row.status = "skipped";
+        return false;
+      }
+      this.applyDiplomacy(row.event);
+    } else if (kind === "world" && row.action === "religion") {
+      if (row.event?.family !== "religion") {
+        row.status = "skipped";
+        return false;
+      }
+      this.applyConversions(living, row.event.conversions);
+    } else if (kind === "world" && row.action === "fiscal_dispatch" && row.event?.family === "fiscal") {
+      const state = pack.states[id];
+      const sSim = living.states[id];
+      if (!state?.i || state.removed || !sSim || !sync.fiscalChangedStates.includes(id)) {
+        row.status = "skipped";
+        return false;
+      }
+      this.pushFiscalNews(state, sSim, new Set(sSim.fiscal?.locks ?? []), living);
+    } else {
+      row.status = "skipped";
+      return false;
+    }
+    const acted = this.tickNewsCount(living) > before;
+    row.status = acted ? "done" : "skipped";
+    return acted;
+  }
+
+  /** Pause a row for the coming season: the actor sits out and its armies hold; the standing order survives (§2.3). */
+  pauseAction(rowId: string): boolean {
+    const living = this.getState();
+    living.plan ??= [];
+    const plan = living.plan;
+    const row = plan.find(entry => entry.id === rowId);
+    if (!row || row.paused) return false;
+    row.paused = true;
+    row.status = "skipped";
+    if (row.actor.kind === "state" || row.actor.kind === "faction") {
+      const armies = row.actor.kind === "faction" ? "faction_army" : "state_army";
+      for (const armyRow of plan) {
+        if (armyRow.tick !== row.tick || armyRow.actor.kind !== armies || armyRow.actor.id !== row.actor.id) continue;
+        if (armyRow.paused) continue;
+        armyRow.paused = true;
+        armyRow.pausedBy = row.id;
+      }
+    }
+    return true;
+  }
+
+  /** Un-pause a row and the army rows paused with it. */
+  resumeAction(rowId: string): boolean {
+    const living = this.getState();
+    const row = living.plan?.find(entry => entry.id === rowId);
+    if (!row?.paused) return false;
+    row.paused = undefined;
+    row.status = undefined;
+    for (const armyRow of living.plan ?? []) {
+      if (armyRow.pausedBy === row.id) {
+        armyRow.paused = undefined;
+        armyRow.pausedBy = undefined;
+      }
+    }
+    return true;
+  }
+
+  /** Delete = pause (§2.3): the actor sits out, its standing order survives. */
+  removeAction(rowId: string): boolean {
+    return this.pauseAction(rowId);
+  }
+
+  /** Valid actions for one actor family; empty for delete-only rows. */
+  actionOptions(actor: { kind: PlanActor["kind"]; id?: number }): { kind: string; label: string }[] {
+    return planActionOptions(actor.kind);
+  }
+
+  /** Valid targets for one actor and action, for the editor's Target select. */
+  actionTargets(actor: PlanActor, kind: string): PlanTargetOption[] {
+    switch (actor.kind) {
+      case "state": {
+        const state = pack.states[actor.id];
+        if (!state?.i || state.removed) return [];
+        if (kind === "conquer") {
+          return pack.burgs
+            .filter(burg => Boolean(burg?.i && !burg.removed && burg.state !== actor.id))
+            .map(burg => ({ label: burg.name ?? `Burg ${burg.i}`, burgId: burg.i, cell: burg.cell }));
+        }
+        if (kind === "pacify") {
+          return this.ownedProvinces(actor.id).map(province => ({
+            label: province.name ?? `Province ${province.i}`,
+            provinceId: province.i,
+            cell: province.center
+          }));
+        }
+        if (kind === "build_work") {
+          return this.stateBurgs(actor.id).map(burg => ({
+            label: burg.name ?? `Burg ${burg.i}`,
+            burgId: burg.i,
+            cell: burg.cell
+          }));
+        }
+        if (kind === "suppress_faction") {
+          return this.eligibleFactionSuppressionTargets(actor.id).map(entry => ({
+            label: `${entry.faction.name} in ${factionSuppressionLocationName(entry)}`,
+            factionId: entry.faction.i,
+            ...(entry.burg?.i ? { burgId: entry.burg.i } : { cell: factionSuppressionTargetCell(entry) })
+          }));
+        }
+        return [];
+      }
+      case "faction": {
+        const faction = Factions.active().find(entry => entry.i === actor.id);
+        if (!faction) return [];
+        if (kind === "expand_network" || kind === "crusade_or_raid") {
+          return pack.burgs
+            .filter(burg => Boolean(burg?.i && !burg.removed))
+            .map(burg => ({ label: burg.name ?? `Burg ${burg.i}`, burgId: burg.i, cell: burg.cell }));
+        }
+        if (kind === "subvert") {
+          return (pack.provinces ?? [])
+            .filter(province => Boolean(province?.i && !province.removed))
+            .map(province => ({
+              label: province.name ?? `Province ${province.i}`,
+              provinceId: province.i,
+              cell: province.center
+            }));
+        }
+        if (kind === "build_work") {
+          return this.factionNodes(faction).map(({ node, isHq }) => {
+            const host = node.burgId !== undefined ? (pack.burgs[node.burgId]?.name ?? "the wild") : "the wild";
+            return {
+              label: `${isHq ? "HQ" : "Outpost"} in ${host}`,
+              nodeKey: factionSuppressionNodeKey(node, isHq),
+              burgId: node.burgId,
+              cell: node.cell
+            };
+          });
+        }
+        return [];
+      }
+      default:
+        return []; // army rows pick their target on the map
+    }
+  }
+
+  /** Gates an edit before it touches the standing order; the reason feeds the editor's tip. */
+  validateAction(actor: PlanActor, patch: PlanEditPatch): { ok: boolean; reason?: string } {
+    if (actor.kind === "state") {
+      const state = pack.states[actor.id];
+      if (!state?.i || state.removed) return { ok: false, reason: "the state is gone" };
+      const kind = patch.kind as AgendaKind | undefined;
+      if (!kind || !["conquer", "pacify", "build_work", "muster", "suppress_faction"].includes(kind)) {
+        return { ok: false, reason: "unknown action" };
+      }
+      if (kind === "conquer") {
+        const burg = patch.targetBurgId !== undefined ? pack.burgs[patch.targetBurgId] : undefined;
+        if (!burg?.i || burg.removed) return { ok: false, reason: "pick a target burg" };
+        if (burg.state === actor.id) return { ok: false, reason: `${burg.name ?? "that burg"} is already yours` };
+        if (!this.fieldArmy(state)) return { ok: false, reason: "no field army to march" };
+        return { ok: true };
+      }
+      if (kind === "pacify") {
+        const province =
+          patch.targetProvinceId !== undefined ? (pack.provinces ?? [])[patch.targetProvinceId] : undefined;
+        if (!province?.i || province.removed) return { ok: false, reason: "pick a province" };
+        if (province.state !== actor.id) {
+          return { ok: false, reason: `${province.name ?? "that province"} is not yours` };
+        }
+        return { ok: true };
+      }
+      if (kind === "build_work") {
+        const burg = patch.targetBurgId !== undefined ? pack.burgs[patch.targetBurgId] : undefined;
+        if (!burg?.i || burg.removed) return { ok: false, reason: "pick a burg" };
+        if (burg.state !== actor.id) return { ok: false, reason: `${burg.name ?? "that burg"} is not yours` };
+        if (patch.buildingId && !currentContent().content.buildings.some(entry => entry.id === patch.buildingId)) {
+          return { ok: false, reason: "unknown work" };
+        }
+        return { ok: true };
+      }
+      if (kind === "muster") {
+        if (!this.pickMusterUnit(state)) return { ok: false, reason: "nothing to muster" };
+        return { ok: true };
+      }
+      const faction =
+        patch.targetFactionId !== undefined ? Factions.active().find(f => f.i === patch.targetFactionId) : undefined;
+      if (!faction) return { ok: false, reason: "pick a faction" };
+      if (faction.allegiance !== "hostile" && faction.allegiance !== "clandestine") {
+        return { ok: false, reason: `${faction.name} is not hostile` };
+      }
+      return { ok: true };
+    }
+    if (actor.kind === "faction") {
+      const faction = Factions.active().find(entry => entry.i === actor.id);
+      if (!faction) return { ok: false, reason: "the faction is gone" };
+      const kind = patch.kind as FactionAgendaKind | undefined;
+      if (!kind || !["expand_network", "build_work", "subvert", "crusade_or_raid", "ascend"].includes(kind)) {
+        return { ok: false, reason: "unknown action" };
+      }
+      if (kind === "expand_network" || kind === "crusade_or_raid") {
+        const burg = patch.targetBurgId !== undefined ? pack.burgs?.[patch.targetBurgId] : undefined;
+        if (!burg?.i || burg.removed) return { ok: false, reason: "pick a target burg" };
+        return { ok: true };
+      }
+      if (kind === "subvert") {
+        const province =
+          patch.targetProvinceId !== undefined ? (pack.provinces ?? [])[patch.targetProvinceId] : undefined;
+        if (!province?.i || province.removed) return { ok: false, reason: "pick a province" };
+        return { ok: true };
+      }
+      if (kind === "build_work") {
+        if (patch.assetId && !getFactionAsset(patch.assetId)) return { ok: false, reason: "unknown asset" };
+        if (!faction.project && !patch.assetId) return { ok: false, reason: "commission an asset first" };
+        return { ok: true };
+      }
+      return { ok: true };
+    }
+    if (actor.kind === "state_army" || actor.kind === "faction_army") {
+      const cell = patch.targetCell;
+      if (cell === undefined || !Number.isFinite(cell) || cell < 0 || cell >= (pack.cells.i?.length ?? 0)) {
+        return { ok: false, reason: "pick a cell on the map" };
+      }
+      const terrain = getCellTerrainInfo(cell);
+      if (terrain.isWater || terrain.isMountain) return { ok: false, reason: "armies cannot stand there" };
+      return { ok: true };
+    }
+    return { ok: false, reason: "this row is delete-only" };
+  }
+
+  /**
+   * Edit a pending row: validates, writes the standing order at once and keeps the
+   * director's order for revert (living-action-plan.md §4.3).
+   */
+  editAction(rowId: string, patch: PlanEditPatch): PlanActionResult {
+    const living = this.getState();
+    const row = living.plan?.find(entry => entry.id === rowId);
+    if (!row || row.tick !== living.tick + 1) return { ok: false, reason: "the season has moved on; re-plan" };
+    if (row.paused) return { ok: false, reason: "the row is paused" };
+    const { kind, id } = row.actor;
+
+    if (kind === "state_army" || kind === "faction_army") {
+      const check = this.validateAction(row.actor, patch);
+      if (!check.ok) return check;
+      row.original ??= null;
+      row.was ??= row.origin;
+      row.action = "march";
+      row.targetCell = patch.targetCell;
+      row.label = `Marching to ${this.placeLabel(patch.targetCell)}`;
+      row.origin = "user";
+      row.reason = "player order";
+      return { ok: true };
+    }
+
+    if (kind === "state") {
+      const state = pack.states[id];
+      const sSim = living.states[id];
+      if (!state?.i || state.removed || !sSim) return { ok: false, reason: "the state is gone" };
+      const check = this.validateAction(row.actor, patch);
+      if (!check.ok) return check;
+      const agenda = this.stateAgendaFromPatch(patch);
+      row.original ??= sSim.agenda ?? null;
+      row.was ??= row.origin;
+      sSim.agenda = agenda;
+      row.action = agenda.kind;
+      row.label = this.stateAgendaLabel(agenda);
+      row.origin = "user";
+      row.reason = "player order";
+      return { ok: true };
+    }
+
+    if (kind === "faction") {
+      const faction = Factions.active().find(entry => entry.i === id);
+      if (!faction) return { ok: false, reason: "the faction is gone" };
+      const check = this.validateAction(row.actor, patch);
+      if (!check.ok) return check;
+      const agenda = this.factionAgendaFromPatch(patch);
+      row.original ??= faction.agenda ?? null;
+      row.was ??= row.origin;
+      faction.agenda = agenda;
+      row.action = agenda.kind;
+      row.label = this.factionAgendaLabel(faction, agenda);
+      row.origin = "user";
+      row.reason = "player order";
+      return { ok: true };
+    }
+
+    return { ok: false, reason: "this row is delete-only" };
+  }
+
+  /** Add a player order for a state or faction sitting out this season (§4.3). */
+  addAction(actor: PlanActor, patch: PlanEditPatch): PlanActionResult {
+    const living = this.getState();
+    if (actor.kind !== "state" && actor.kind !== "faction") {
+      return { ok: false, reason: "only states and factions take orders" };
+    }
+    const tick = living.tick + 1;
+    living.plan ??= [];
+    const plan = living.plan;
+    const existing = plan.find(
+      entry => entry.tick === tick && entry.actor.kind === actor.kind && entry.actor.id === actor.id
+    );
+    if (existing && !existing.paused) {
+      return { ok: false, reason: "already planned this season; edit the row instead" };
+    }
+    const check = this.validateAction(actor, patch);
+    if (!check.ok) return check;
+    if (existing?.paused) plan.splice(plan.indexOf(existing), 1);
+
+    let label = "";
+    let cell: number | undefined;
+    if (actor.kind === "state") {
+      const state = pack.states[actor.id];
+      const sSim = living.states[actor.id];
+      if (!state?.i || state.removed || !sSim) return { ok: false, reason: "the state is gone" };
+      const agenda = this.stateAgendaFromPatch(patch);
+      sSim.agenda = agenda;
+      label = this.stateAgendaLabel(agenda);
+      cell = state.center;
+    } else {
+      const faction = Factions.active().find(entry => entry.i === actor.id);
+      if (!faction) return { ok: false, reason: "the faction is gone" };
+      const agenda = this.factionAgendaFromPatch(patch);
+      faction.agenda = agenda;
+      label = this.factionAgendaLabel(faction, agenda);
+      cell = faction.hq.cell;
+    }
+
+    const row: PlannedRow = {
+      id: planRowId(tick, actor.kind, actor.id, "u"),
+      tick,
+      actor: { kind: actor.kind, id: actor.id },
+      action: patch.kind ?? "beat",
+      label,
+      cell,
+      score: 100,
+      reason: "player order",
+      origin: "user",
+      notable: true,
+      original: null
+    };
+    plan.push(row);
+    return { ok: true, id: row.id };
+  }
+
+  /** Promote a standby row: the actor acts this season as a player order (§4.3). */
+  promoteStandby(rowId: string): PlanActionResult {
+    const living = this.getState();
+    const row = living.plan?.find(entry => entry.id === rowId);
+    if (!row || row.tick !== living.tick + 1) return { ok: false, reason: "the season has moved on; re-plan" };
+    if (row.origin !== "standby") return { ok: false, reason: "only standby rows can be promoted" };
+    if (row.paused) return { ok: false, reason: "the row is paused" };
+    const { kind, id } = row.actor;
+
+    if (kind === "state") {
+      const state = pack.states[id];
+      const sSim = living.states[id];
+      if (!state?.i || state.removed || !sSim) return { ok: false, reason: "the state is gone" };
+      row.original ??= sSim.agenda ?? null;
+      row.was ??= row.origin;
+      if (!sSim.agenda) {
+        const agenda = this.chooseAgenda(state, sSim, living);
+        if (!agenda) return { ok: false, reason: `${state.name} has nothing to do` };
+        sSim.agenda = agenda;
+      }
+      row.action = sSim.agenda.kind;
+      row.label = this.stateAgendaLabel(sSim.agenda);
+      row.origin = "user";
+      row.reason = "player order";
+      row.score = 100;
+      return { ok: true };
+    }
+    if (kind === "faction") {
+      const faction = Factions.active().find(entry => entry.i === id);
+      if (!faction) return { ok: false, reason: "the faction is gone" };
+      row.original ??= faction.agenda ?? null;
+      row.was ??= row.origin;
+      if (!faction.agenda) {
+        const agenda = this.chooseFactionAgenda(faction, living);
+        if (!agenda) return { ok: false, reason: `${faction.name} has nothing to do` };
+        faction.agenda = agenda;
+      }
+      row.action = faction.agenda.kind;
+      row.label = this.factionAgendaLabel(faction, faction.agenda);
+      row.origin = "user";
+      row.reason = "player order";
+      row.score = 100;
+      return { ok: true };
+    }
+    return { ok: false, reason: "this row cannot be promoted" };
+  }
+
+  /** Revert a player edit back to the director's choice (§4.3). */
+  resetRow(rowId: string): PlanActionResult {
+    const living = this.getState();
+    living.plan ??= [];
+    const plan = living.plan;
+    const index = plan.findIndex(entry => entry.id === rowId);
+    if (index < 0) return { ok: false, reason: "no such row" };
+    const row = plan[index]!;
+    if (row.origin !== "user") return { ok: false, reason: "not a player order" };
+    const { kind, id } = row.actor;
+
+    if (kind === "state" || kind === "faction") {
+      if (row.was === undefined) {
+        // a fresh player order: remove the row and the standing order it wrote
+        plan.splice(index, 1);
+        if (kind === "state") {
+          const sSim = living.states[id];
+          if (sSim) sSim.agenda = null;
+        } else {
+          const faction = pack.factions?.find(entry => entry.i === id);
+          if (faction) faction.agenda = null;
+        }
+        return { ok: true };
+      }
+      if (kind === "state") {
+        const state = pack.states[id];
+        const sSim = living.states[id];
+        if (!state?.i || !sSim) return { ok: false, reason: "the state is gone" };
+        sSim.agenda = (row.original as StateAgenda | null) ?? null;
+        row.action = sSim.agenda?.kind ?? "beat";
+        row.label = sSim.agenda ? this.stateAgendaLabel(sSim.agenda) : `${state.name} deliberates`;
+      } else {
+        const faction = Factions.active().find(entry => entry.i === id);
+        if (!faction) return { ok: false, reason: "the faction is gone" };
+        faction.agenda = (row.original as FactionAgenda | null) ?? null;
+        row.action = faction.agenda?.kind ?? "beat";
+        row.label = faction.agenda ? this.factionAgendaLabel(faction, faction.agenda) : `${faction.name} acts`;
+      }
+      row.origin = row.was;
+      row.reason = "director";
+      row.was = undefined;
+      row.original = undefined;
+      return { ok: true };
+    }
+
+    if (kind === "state_army" || kind === "faction_army") {
+      row.origin = row.was ?? "director";
+      row.was = undefined;
+      row.original = undefined;
+      this.reforecastArmyRow(living, row);
+      return { ok: true };
+    }
+    return { ok: false, reason: "not a player order" };
+  }
+
+  /** A standing order built from an editor patch; the label is filled by the caller. */
+  private stateAgendaFromPatch(patch: PlanEditPatch): StateAgenda {
+    const kind = (patch.kind ?? "muster") as AgendaKind;
+    return {
+      kind,
+      label: "",
+      ...(patch.targetStateId !== undefined ? { targetStateId: patch.targetStateId } : {}),
+      ...(patch.targetFactionId !== undefined ? { targetFactionId: patch.targetFactionId } : {}),
+      ...(patch.targetProvinceId !== undefined ? { targetProvinceId: patch.targetProvinceId } : {}),
+      ...(patch.targetBurgId !== undefined ? { targetBurgId: patch.targetBurgId } : {}),
+      ...(patch.targetCell !== undefined ? { targetCell: patch.targetCell } : {}),
+      ...(patch.buildingId ? { buildingId: patch.buildingId } : {}),
+      progress: 0,
+      required: kind === "build_work" ? 3 : 1
+    };
+  }
+
+  /** A faction agenda built from an editor patch; the label is filled by the caller. */
+  private factionAgendaFromPatch(patch: PlanEditPatch): FactionAgenda {
+    const kind = (patch.kind ?? "expand_network") as FactionAgendaKind;
+    return {
+      kind,
+      label: "",
+      ...(patch.targetBurgId !== undefined ? { targetBurgId: patch.targetBurgId } : {}),
+      ...(patch.targetProvinceId !== undefined ? { targetProvinceId: patch.targetProvinceId } : {}),
+      ...(patch.targetCell !== undefined ? { targetCell: patch.targetCell } : {}),
+      ...(patch.targetFactionId !== undefined ? { targetFactionId: patch.targetFactionId } : {}),
+      ...(patch.targetStateId !== undefined ? { targetStateId: patch.targetStateId } : {}),
+      ...(patch.assetId ? { assetId: patch.assetId } : {}),
+      progress: 0,
+      required: 2
+    };
+  }
+
+  /** The human label of a state agenda, mirroring the director's own labels. */
+  private stateAgendaLabel(agenda: StateAgenda): string {
+    const burg = agenda.targetBurgId !== undefined ? pack.burgs[agenda.targetBurgId] : undefined;
+    const province =
+      agenda.targetProvinceId !== undefined ? (pack.provinces ?? [])[agenda.targetProvinceId] : undefined;
+    const faction =
+      agenda.targetFactionId !== undefined
+        ? Factions.active().find(entry => entry.i === agenda.targetFactionId)
+        : undefined;
+    switch (agenda.kind) {
+      case "conquer":
+        return `${burg?.state ? "Attacking" : "Annexing"} ${burg?.name ?? "a burg"}`;
+      case "pacify":
+        return `Pacifying ${province?.name ?? burg?.name ?? "the province"}`;
+      case "build_work": {
+        const building = agenda.buildingId
+          ? currentContent().content.buildings.find(entry => entry.id === agenda.buildingId)
+          : undefined;
+        return `Building ${building?.name ?? agenda.buildingId ?? "a work"}${burg ? ` in ${burg.name}` : ""}`;
+      }
+      case "muster":
+        return "Mustering troops";
+      case "suppress_faction":
+        return `Suppressing ${faction?.name ?? "a faction"}${province ? ` in ${province.name}` : ""}`;
+    }
+  }
+
+  /** The human label of a faction agenda, mirroring the director's own labels. */
+  private factionAgendaLabel(faction: Faction, agenda: FactionAgenda): string {
+    const burg = agenda.targetBurgId !== undefined ? pack.burgs?.[agenda.targetBurgId] : undefined;
+    const province =
+      agenda.targetProvinceId !== undefined ? (pack.provinces ?? [])[agenda.targetProvinceId] : undefined;
+    const rival =
+      agenda.targetFactionId !== undefined
+        ? pack.factions?.find(entry => entry.i === agenda.targetFactionId)
+        : undefined;
+    switch (agenda.kind) {
+      case "expand_network":
+        return burg ? `Establishing outpost in ${burg.name}` : "Expanding the network";
+      case "build_work": {
+        const asset = agenda.assetId ? getFactionAsset(agenda.assetId) : undefined;
+        return `Building ${asset?.name ?? "an asset"}`;
+      }
+      case "subvert":
+        return `Subverting ${province?.name ?? "the province"}`;
+      case "crusade_or_raid":
+        return burg ? `Preparing raid on ${burg.name}` : rival ? `Crusading against ${rival.name}` : "Crusading";
+      case "ascend":
+        return `${faction.name} rallying to claim sovereignty`;
+    }
+  }
+
+  /** A player-set march target overrides the derived one (living-action-plan.md §4.3). */
+  private plannedArmyTarget(living: LivingWorldState, key: string): number | undefined {
+    const row = living.plan?.find(
+      entry =>
+        entry.tick === living.tick &&
+        (entry.actor.kind === "state_army" || entry.actor.kind === "faction_army") &&
+        planArmyKey(entry) === key &&
+        entry.origin === "user" &&
+        entry.action === "march"
+    );
+    return row?.targetCell;
+  }
+
+  /** Re-derive one army row's forecast from the current orders (after a revert). */
+  private reforecastArmyRow(living: LivingWorldState, row: PlannedRow): void {
+    const { kind, id } = row.actor;
+    const regimentId = row.regiment ?? 0;
+    if (kind === "state_army") {
+      const state = pack.states[id];
+      const regiment =
+        state && !state.removed ? (state.military ?? []).find(entry => entry.i === regimentId) : undefined;
+      if (!state?.i || state.removed || !regiment) return;
+      const key = this.unitKey(id, regimentId);
+      const enemy =
+        (living.armies?.[key]?.stance ?? "fortify") === "march"
+          ? null
+          : this.findEnemyArmyInRange(id, regiment.cell, regiment, living);
+      const forecast = this.forecastArmyRow(
+        living,
+        row.tick,
+        { kind, id },
+        regiment,
+        key,
+        enemy,
+        this.tacticalTarget(state, living, regiment.cell),
+        null
+      );
+      row.action = forecast.action;
+      row.label = forecast.label;
+      row.targetCell = forecast.targetCell;
+      row.targetLabel = forecast.targetLabel;
+      row.cell = forecast.cell;
+      return;
+    }
+    const faction = Factions.active().find(entry => entry.i === id);
+    const regiment = faction?.military?.find(entry => entry.i === regimentId);
+    if (!faction || !regiment) {
+      row.action = "hold";
+      row.label = "Disbanded";
+      row.targetCell = undefined;
+      return;
+    }
+    const key = this.factionUnitKey(id, regimentId);
+    const enemy = this.findFactionEnemyInRange(faction, regiment.cell, regiment, living);
+    const forecast = this.forecastArmyRow(
+      living,
+      row.tick,
+      { kind, id },
+      regiment,
+      key,
+      enemy,
+      this.factionTacticalTarget(faction, regiment.cell, living),
+      this.factionSiegeTarget(faction, regiment.cell)
+    );
+    row.action = forecast.action;
+    row.label = forecast.label;
+    row.targetCell = forecast.targetCell;
+    row.targetLabel = forecast.targetLabel;
+    row.cell = forecast.cell;
   }
 
   /** Cap headlines pushed on `living.tick` to at most `maxPerTick`. */
@@ -1983,6 +3084,48 @@ class LivingModel {
       if (emitNews) this.pushFiscalNews(state, sSim, locks, living);
     }
     return changedStates;
+  }
+
+  /** Which rulers' spring drift would cross a dispatch threshold; forecast only, nothing written (phase 5). */
+  private forecastFiscalDispatches(living: LivingWorldState): number[] {
+    const states: number[] = [];
+    for (const state of pack.states) {
+      if (!state?.i || state.removed) continue;
+      const sSim = living.states[state.i];
+      if (!sSim) continue;
+      const stride = Math.min(fiscalStride(state), FISCAL_DRIFT);
+      if (!stride) continue;
+      const profile = fiscalProfile(state, this.fiscalEvents(state, living));
+      if (!profile) continue;
+
+      const locks = new Set(sSim.fiscal?.locks ?? []);
+      let changed = false;
+      for (const line of EXPENSES) {
+        if (locks.has(line)) continue;
+        if (
+          this.driftNumber(fiscalValue(state, line), fiscalTarget(profile, line), stride) !== fiscalValue(state, line)
+        ) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed && !locks.has("corruption")) {
+        changed =
+          this.driftNumber(state.economy.budget.corruption, profile.corruption, CORRUPTION_DRIFT) !==
+          state.economy.budget.corruption;
+      }
+      if (!changed && (!locks.has("salesTax") || !locks.has("pollTax"))) {
+        const sales = locks.has("salesTax")
+          ? state.economy.salesTax
+          : this.driftNumber(state.economy.salesTax, profile.salesTax, TAX_DRIFT, 4);
+        const poll = locks.has("pollTax")
+          ? state.economy.pollTax
+          : this.driftNumber(state.economy.pollTax, profile.pollTax, TAX_DRIFT, 4);
+        changed = sales !== state.economy.salesTax || poll !== state.economy.pollTax;
+      }
+      if (changed) states.push(state.i);
+    }
+    return states;
   }
 
   /** The political weather the purse must answer this spring. */
@@ -3578,10 +4721,12 @@ class LivingModel {
   }
 
   /** One tactical tick: army orders, battles, city strikes and replenishment. */
-  private stepTactical(living: LivingWorldState): void {
+  /** Phase A: armies resolve their plan rows here, in the slot `stepTactical` held; paused armies hold (living-action-plan.md §4.2). */
+  private resolveArmies(living: LivingWorldState): void {
     if (!this.hasCityTerrain()) return;
     this.syncArmies(living);
     const occupancy = this.armyOccupancy(living);
+    const plan = buildPlanIndex(living.plan, living.tick);
 
     // Cities regenerate and reset their strike flag before units act.
     for (const burg of pack.burgs) {
@@ -3620,8 +4765,11 @@ class LivingModel {
         // ground but cannot open a fight; an army lying in wait is concealed.
         army.movement = army.maxMovement * this.stanceMovementMultiplier(army.stance);
         army.hasFought = false;
-        const acted = this.stepArmyOrders(state, regiment, army, living, occupancy);
+        const paused = plan.armyPaused.has(key);
+        const acted = paused ? false : this.stepArmyOrders(state, regiment, army, living, occupancy);
         army.stance = acted ? "march" : this.restStance(state, regiment, army);
+        const row = plan.armyRows.get(key);
+        if (row) row.status = paused ? "skipped" : "done";
         syncRegimentTotals(regiment, Military.getUnitTypes());
       }
 
@@ -3641,8 +4789,11 @@ class LivingModel {
         }
         army.movement = army.maxMovement;
         army.hasFought = false;
-        const acted = this.stepFactionArmyOrders(faction, regiment, army, living, occupancy);
+        const paused = plan.armyPaused.has(key);
+        const acted = paused ? false : this.stepFactionArmyOrders(faction, regiment, army, living, occupancy);
         army.stance = acted ? "march" : this.factionRestStance(faction, regiment, army);
+        const row = plan.armyRows.get(key);
+        if (row) row.status = paused ? "skipped" : "done";
         syncRegimentTotals(regiment, Military.getUnitTypes());
       }
     }
@@ -3711,7 +4862,9 @@ class LivingModel {
       }
     }
 
-    const target = this.tacticalTarget(state, living, regiment.cell);
+    const target =
+      this.plannedArmyTarget(living, this.unitKey(state.i, regiment.i)) ??
+      this.tacticalTarget(state, living, regiment.cell);
     if (target === null) return false;
     return this.moveArmyToward(regiment, army, target, state.i, this.unitKey(state.i, regiment.i), occupancy);
   }
@@ -3735,7 +4888,9 @@ class LivingModel {
       return this.openFactionAssault(faction, regiment, adjacentBurg, living, occupancy);
     }
 
-    const target = this.factionTacticalTarget(faction, regiment.cell, living);
+    const target =
+      this.plannedArmyTarget(living, this.factionUnitKey(faction.i, regiment.i)) ??
+      this.factionTacticalTarget(faction, regiment.cell, living);
     if (target === null) return false;
     return this.moveArmyToward(
       regiment,
@@ -5416,10 +6571,9 @@ class LivingModel {
     }
   }
 
-  /** Notable beat: exhausted states sue for peace or sign neighbor treaties. */
-  private stepDiplomacyResolutions(living: LivingWorldState): void {
-    if (!this.hasCityTerrain()) return;
-
+  /** Forecast the diplomacy beat: exhausted wars sue for peace, neighbours float treaties; frozen per pair (phase 5). */
+  private forecastDiplomacy(living: LivingWorldState): { peace: PeaceEvent[]; treaties: TreatyEvent[] } {
+    const peace: PeaceEvent[] = [];
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
       const sSim = living.states[state.i];
@@ -5430,12 +6584,38 @@ class LivingModel {
       for (const otherId of rivals) {
         const sue = sSim.warExhaustion >= 50 || this.rng("peace", state.i * 1000 + otherId, living.tick).chance(0.15);
         if (!sue) continue;
-        if (this.signPeace(state.i, otherId)) break;
+        peace.push({ stateId: state.i, otherId });
+        break; // one suer per state, as the old loop broke after signing
       }
     }
 
-    this.stepTreaties(living);
+    const treaties: TreatyEvent[] = [];
+    for (const state of pack.states) {
+      if (!state?.i || state.removed) continue;
+      for (const otherId of this.neighbourStates(state.i)) {
+        if (otherId <= state.i) continue; // one roll per pair
+        const roll = this.rng(`treaty:${state.i}:${otherId}`, living.tick);
+        if (!roll.chance(0.06)) continue;
+        const kind = roll.choice<TreatyKind>(["nonAggression", "trade", "defensiveAlliance", "militaryAccess"]);
+        if (this.hasTreaty(state.i, otherId, kind)) continue;
+        if (this.isAtWar(state.i, otherId)) continue;
+        treaties.push({ fromId: state.i, toId: otherId, kind });
+      }
+    }
+    return { peace, treaties };
   }
+
+  /** Apply the frozen peace suits and treaty offers (phase 5). */
+  private applyDiplomacy(event: Extract<PlanEvent, { family: "diplomacy" }>): void {
+    for (const peace of event.peace) this.signPeace(peace.stateId, peace.otherId);
+    for (const treaty of event.treaties) {
+      if (this.hasTreaty(treaty.fromId, treaty.toId, treaty.kind)) continue;
+      if (this.isAtWar(treaty.fromId, treaty.toId)) continue;
+      this.offerTreaty(treaty.fromId, treaty.toId, treaty.kind);
+    }
+  }
+
+  /** Non-capital burg in the state's least stable province; capitals only when asked. */
 
   /** Sign a peace treaty once the war has lasted the minimum number of seasons. */
   signPeace(stateId: number, otherId: number): boolean {
@@ -6413,17 +7593,34 @@ class LivingModel {
   }
 
   /** Provincial rebellion lifecycle: ignite (<30%), check/crush, spread, defect/secede, or collapse. */
-  private stepRebellions(living: LivingWorldState): void {
+  /** Forecast the whole rebellion pass into frozen events; nothing is written (phase 5). */
+  private forecastRebellions(living: LivingWorldState, nextTick: number): { events: RebellionEvent[]; aged: number[] } {
+    const events: RebellionEvent[] = [];
+    const aged: number[] = [];
     const justSpread = new Set<number>();
+    // the pass's own writes, tracked so later provinces see them without touching the world
+    const overlay = new Map<number, { rebellion: { name: string; seasonsActive: number } | null; pacified: boolean }>();
+    const view = (provinceId: number) => {
+      const tracked = overlay.get(provinceId);
+      if (tracked) return tracked;
+      const sim = living.provinces[provinceId];
+      const entry = {
+        rebellion: sim?.rebellion ? { ...sim.rebellion } : null,
+        pacified: sim?.pacifiedUntilTick !== undefined
+      };
+      overlay.set(provinceId, entry);
+      return entry;
+    };
+
     for (const province of (pack.provinces ?? []).slice()) {
       if (!province?.i || province.removed || !province.state || justSpread.has(province.i)) continue;
       const state = pack.states[province.state];
       const pSim = living.provinces[province.i];
       if (!state?.i || state.removed || !pSim) continue;
 
-      if (pSim.pacifiedUntilTick !== undefined && living.tick > pSim.pacifiedUntilTick) {
-        pSim.pacifiedUntilTick = undefined;
-      }
+      const entry = view(province.i);
+      // a pacification window expires before this province's beat, exactly as the pass did
+      if (entry.pacified && nextTick > (pSim.pacifiedUntilTick ?? 0)) entry.pacified = false;
 
       const stab = this.effectiveProvinceStability(province.i);
       const stateAgenda = living.states[state.i]?.agenda;
@@ -6434,36 +7631,42 @@ class LivingModel {
             pack.cells.province?.[pack.burgs[stateAgenda.targetBurgId]?.cell ?? -1] === province.i));
       const garrisoned = this.hasFullUpkeepGarrison(state.i, province.i);
 
-      if (pSim.rebellion) {
+      if (entry.rebellion) {
         if (targetingPacify || garrisoned || stab >= 0.45) {
-          this.crushRebellion(state, province, pSim, living, targetingPacify || garrisoned ? "crushed" : "outlasted");
+          events.push({
+            kind: "crush",
+            provinceId: province.i,
+            stateId: state.i,
+            crushed: targetingPacify || garrisoned ? "crushed" : "outlasted"
+          });
+          entry.rebellion = null;
           continue;
         }
 
-        pSim.rebellion.seasonsActive += 1;
+        entry.rebellion.seasonsActive += 1;
+        aged.push(province.i);
 
         // Spreads to adjacent restive same-state provinces
         for (const neighbor of this.adjacentSameStateProvinces(state.i, province.i)) {
-          const nSim = living.provinces[neighbor.i];
-          if (!nSim || nSim.rebellion) continue;
-          if (this.effectiveProvinceStability(neighbor.i) < 0.45) {
-            nSim.rebellion = { name: pSim.rebellion.name, seasonsActive: 0 };
-            justSpread.add(neighbor.i);
-            this.pushNews(living, {
-              kind: "revolt",
-              text: `${pSim.rebellion.name} spread into ${neighbor.name ?? "a neighboring province"}!`,
-              cell: neighbor.center ?? state.center,
-              stateId: state.i
-            });
-            break;
-          }
+          const neighborView = view(neighbor.i);
+          if (neighborView.rebellion || this.effectiveProvinceStability(neighbor.i) >= 0.45) continue;
+          events.push({
+            kind: "spread",
+            provinceId: province.i,
+            stateId: state.i,
+            name: entry.rebellion.name,
+            neighborId: neighbor.i
+          });
+          neighborView.rebellion = { name: entry.rebellion.name, seasonsActive: 0 };
+          justSpread.add(neighbor.i);
+          break;
         }
 
-        if (pSim.rebellion.seasonsActive >= 2 && stab < 0.25) {
+        if (entry.rebellion.seasonsActive >= 2 && stab < 0.25) {
           const foreign = this.adjacentStableForeignState(state.i, province, living);
           if (foreign?.sharesAffinity) {
-            pSim.rebellion = null;
-            this.defectProvinceToState(state, foreign.state, province, living);
+            events.push({ kind: "defect", provinceId: province.i, stateId: state.i, targetStateId: foreign.state.i });
+            entry.rebellion = null;
             continue;
           }
           const provCapital = province.burg ? pack.burgs[province.burg] : undefined;
@@ -6479,45 +7682,119 @@ class LivingModel {
                     pack.cells.province?.[b.cell] === province.i
                 );
           if (rebelBurg) {
-            pSim.rebellion = null;
-            this.secedeProvince(state, province, rebelBurg, living);
+            events.push({ kind: "secede", provinceId: province.i, stateId: state.i, burgId: rebelBurg.i });
+            entry.rebellion = null;
             continue;
           }
         }
 
-        if (pSim.rebellion.seasonsActive >= 2) {
+        if (entry.rebellion.seasonsActive >= 2) {
           const neighbors = this.adjacentSameStateProvinces(state.i, province.i);
           const surroundedByCalm =
             neighbors.length > 0 && neighbors.every(n => this.effectiveProvinceStability(n.i) >= 0.5);
           if (stab >= 0.25 || surroundedByCalm) {
-            pSim.rebellion = null;
-            this.pushNews(living, {
-              kind: "pacify",
-              text: `${province.name ?? "Provincial"}'s rebellion fell apart on its own.`,
-              cell: province.center ?? state.center,
-              stateId: state.i
-            });
+            events.push({ kind: "collapse", provinceId: province.i, stateId: state.i });
+            entry.rebellion = null;
           }
         }
         continue;
       }
 
-      // Ignite new rebellion when province stability collapses below 30% without a full-upkeep garrison
-      if (stab < 0.3 && !garrisoned && pSim.pacifiedUntilTick === undefined) {
+      // Ignite a new rebellion when province stability collapses below 30% without a full-upkeep garrison
+      if (stab < 0.3 && !garrisoned && !entry.pacified) {
         const name = `${province.name ?? "Frontier"} Rising`;
-        pSim.rebellion = { name, seasonsActive: 0 };
-        this.pushNews(living, {
-          kind: "revolt",
-          text: `${name} erupted in ${province.name ?? "a restive province"}!`,
-          cell: province.center ?? state.center,
-          stateId: state.i
-        });
+        events.push({ kind: "ignite", provinceId: province.i, stateId: state.i, name });
+        entry.rebellion = { name, seasonsActive: 0 };
+      }
+    }
+    return { events, aged };
+  }
+
+  /** Apply the frozen rebellion events in order, guarding each against a world that moved on (phase 5). */
+  private applyRebellionEvents(living: LivingWorldState, frozen: Extract<PlanEvent, { family: "rebellions" }>): void {
+    for (const pSim of Object.values(living.provinces)) {
+      if (pSim.pacifiedUntilTick !== undefined && living.tick > pSim.pacifiedUntilTick) {
+        pSim.pacifiedUntilTick = undefined;
+      }
+    }
+    // the unchecked rebellions the pass aged before their outcome
+    for (const provinceId of frozen.aged) {
+      const pSim = living.provinces[provinceId];
+      if (pSim?.rebellion) pSim.rebellion.seasonsActive += 1;
+    }
+
+    for (const event of frozen.events) {
+      const province = (pack.provinces ?? [])[event.provinceId];
+      const state = pack.states[event.stateId];
+      const pSim = living.provinces[event.provinceId];
+      if (!province?.i || province.removed || !state?.i || state.removed || !pSim) continue;
+
+      switch (event.kind) {
+        case "ignite": {
+          if (pSim.rebellion) continue;
+          const name = event.name ?? `${province.name ?? "Frontier"} Rising`;
+          pSim.rebellion = { name, seasonsActive: 0 };
+          this.pushNews(living, {
+            kind: "revolt",
+            text: `${name} erupted in ${province.name ?? "a restive province"}!`,
+            cell: province.center ?? state.center,
+            stateId: state.i
+          });
+          break;
+        }
+        case "spread": {
+          if (!pSim.rebellion) continue;
+          const neighbor = (pack.provinces ?? [])[event.neighborId ?? -1];
+          const nSim = neighbor?.i !== undefined ? living.provinces[neighbor.i] : undefined;
+          if (!neighbor?.i || neighbor.removed || !nSim || nSim.rebellion) continue;
+          const name = event.name ?? pSim.rebellion.name;
+          nSim.rebellion = { name, seasonsActive: 0 };
+          this.pushNews(living, {
+            kind: "revolt",
+            text: `${name} spread into ${neighbor.name ?? "a neighboring province"}!`,
+            cell: neighbor.center ?? state.center,
+            stateId: state.i
+          });
+          break;
+        }
+        case "crush": {
+          if (!pSim.rebellion) continue;
+          this.crushRebellion(state, province, pSim, living, event.crushed ?? "crushed");
+          break;
+        }
+        case "defect": {
+          if (!pSim.rebellion) continue;
+          const target = pack.states[event.targetStateId ?? -1];
+          if (!target?.i || target.removed) continue;
+          pSim.rebellion = null;
+          this.defectProvinceToState(state, target, province, living);
+          break;
+        }
+        case "secede": {
+          if (!pSim.rebellion) continue;
+          const burg = event.burgId !== undefined ? pack.burgs[event.burgId] : undefined;
+          if (!burg?.i || burg.removed) continue;
+          pSim.rebellion = null;
+          this.secedeProvince(state, province, burg, living);
+          break;
+        }
+        case "collapse": {
+          if (!pSim.rebellion) continue;
+          pSim.rebellion = null;
+          this.pushNews(living, {
+            kind: "pacify",
+            text: `${province.name ?? "Provincial"}'s rebellion fell apart on its own.`,
+            cell: province.center ?? state.center,
+            stateId: state.i
+          });
+          break;
+        }
       }
     }
   }
 
-  /** §7.2 Corruption/instability border drift: frontier cells or a border burg flip to a high-stability neighbor. */
-  private stepBorderDrift(living: LivingWorldState): void {
+  /** The one border drift this tick would make, frozen; nothing is written (phase 5). */
+  private forecastBorderDrift(living: LivingWorldState): BorderDriftEvent | undefined {
     for (const province of pack.provinces ?? []) {
       if (!province?.i || province.removed || !province.state) continue;
       const state = pack.states[province.state];
@@ -6562,24 +7839,35 @@ class LivingModel {
       }
       if (flipCells.length === 0) continue;
 
-      this.transferCells(bestNeighbor.i, flipCells);
-      this.assignProvince(bestNeighbor.i, flipCells);
-      for (const cell of flipCells) {
-        const burgId = pack.cells.burg?.[cell] ?? 0;
-        const burg = burgId ? pack.burgs?.[burgId] : undefined;
-        if (burg && !burg.removed && !burg.capital) {
-          burg.state = bestNeighbor.i;
-          this.recordClaim(state.i, burg, bestNeighbor.i);
-        }
-      }
-      this.pushNews(living, {
-        kind: "revolt",
-        text: `Frontier borderland in ${province.name ?? "the march"} drifted from ${state.name} to ${bestNeighbor.name}.`,
-        cell: flipCells[0],
-        stateId: bestNeighbor.i
-      });
-      return; // at most one border drift beat per tick
+      return { provinceId: province.i, fromStateId: state.i, targetStateId: bestNeighbor.i, cells: flipCells };
     }
+    return undefined;
+  }
+
+  /** Apply the frozen border drift, guarding against a world that moved on (phase 5). */
+  private applyBorderDrift(living: LivingWorldState, event: BorderDriftEvent): void {
+    const province = (pack.provinces ?? [])[event.provinceId];
+    const state = pack.states[event.fromStateId];
+    const target = pack.states[event.targetStateId];
+    if (!province?.i || province.removed || !state?.i || state.removed || !target?.i || target.removed) return;
+    if (living.provinces[event.provinceId]?.rebellion) return; // the pass skips rebellious provinces
+
+    this.transferCells(target.i, event.cells);
+    this.assignProvince(target.i, event.cells);
+    for (const cell of event.cells) {
+      const burgId = pack.cells.burg?.[cell] ?? 0;
+      const burg = burgId ? pack.burgs?.[burgId] : undefined;
+      if (burg && !burg.removed && !burg.capital) {
+        burg.state = target.i;
+        this.recordClaim(state.i, burg, target.i);
+      }
+    }
+    this.pushNews(living, {
+      kind: "revolt",
+      text: `Frontier borderland in ${province.name ?? "the march"} drifted from ${state.name} to ${target.name}.`,
+      cell: event.cells[0],
+      stateId: target.i
+    });
   }
 
   /** Non-capital burg in the state's least stable province; capitals only when asked. */
@@ -7052,22 +8340,6 @@ class LivingModel {
    * AI states occasionally offer treaties to their neighbours (Phase D).
    * Deterministic per pair per season through the living PRNG.
    */
-  private stepTreaties(living: LivingWorldState): void {
-    for (const state of pack.states) {
-      if (!state?.i || state.removed) continue;
-      const neighbours = this.neighbourStates(state.i);
-      for (const otherId of neighbours) {
-        if (otherId <= state.i) continue; // one roll per pair
-        const roll = this.rng(`treaty:${state.i}:${otherId}`, living.tick);
-        if (!roll.chance(0.06)) continue;
-        const kind = roll.choice<TreatyKind>(["nonAggression", "trade", "defensiveAlliance", "militaryAccess"]);
-        if (this.hasTreaty(state.i, otherId, kind)) continue;
-        if (this.isAtWar(state.i, otherId)) continue;
-        this.offerTreaty(state.i, otherId, kind);
-      }
-    }
-  }
-
   /** Directly adjacent states (shared border), neighbours only. */
   private neighbourStates(stateId: number): number[] {
     const out = new Set<number>();
@@ -8320,19 +9592,31 @@ class LivingModel {
   }
 
   /** Spring: faith drifts province by province on court spending, zeal and holy ground. */
-  private stepReligiousDrift(_living: LivingWorldState): void {
-    if (!pack.cells.religion) return;
+  /** Forecast the spring drift: which provinces' holdouts take the state faith, frozen (phase 5). */
+  private forecastConversions(living: LivingWorldState): ConversionEvent[] {
+    const conversions: ConversionEvent[] = [];
+    if (!pack.cells.religion) return conversions;
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
       if (!this.getStateReligion(state)) continue;
-      for (const province of this.ownedProvinces(state.i)) this.convertProvince(state.i, province.i);
+      for (const province of this.ownedProvinces(state.i)) {
+        const pressure = this.religiousPressure(state.i, province.i);
+        if (pressure <= 0) continue;
+        if (!this.rng("religion:drift", province.i * 1000, living.tick).chance(pressure)) continue;
+        conversions.push({ stateId: state.i, provinceId: province.i, pressure });
+      }
     }
+    return conversions;
   }
 
-  /** One spring's conversion attempt in a province; returns how many cells took the state faith. */
-  convertProvince(stateId: number, provinceId: number, attempt = 0): number {
-    const living = this.getState();
-    if (!pack.cells.religion) return 0;
+  /** Apply the frozen conversions: the forecast already rolled, so the flips run without a roll (phase 5). */
+  private applyConversions(living: LivingWorldState, conversions: ConversionEvent[]): void {
+    for (const event of conversions) this.applyConversion(event.stateId, event.provinceId, event.pressure, living);
+  }
+
+  /** One conversion attempt's flips and chronicle, without the roll; `attempt` rolls first via `convertProvince`. */
+  private applyConversion(stateId: number, provinceId: number, pressure: number, living: LivingWorldState): number {
+    if (!pack.cells.religion || pressure <= 0) return 0;
     const state = pack.states[stateId];
     if (!state?.i || state.removed) return 0;
     const faith = this.getStateReligion(state);
@@ -8341,10 +9625,6 @@ class LivingModel {
     const mix = this.provinceFaithMix(provinceId);
     if (!mix || mix.total === 0) return 0;
     if ((mix.counts.get(faith) ?? 0) > mix.total / 2) return 0; // already the faith's province
-
-    const pressure = this.religiousPressure(stateId, provinceId);
-    if (pressure <= 0) return 0;
-    if (!this.rng("religion:drift", provinceId * 1000 + attempt, living.tick).chance(pressure)) return 0;
 
     const province = pack.provinces?.[provinceId];
     const capitalCell = province?.burg ? pack.burgs[province.burg]?.cell : undefined;
@@ -8380,6 +9660,26 @@ class LivingModel {
       );
     }
     return convert;
+  }
+
+  /** One spring's conversion attempt in a province; returns how many cells took the state faith. */
+  convertProvince(stateId: number, provinceId: number, attempt = 0): number {
+    const living = this.getState();
+    if (!pack.cells.religion) return 0;
+    const state = pack.states[stateId];
+    if (!state?.i || state.removed) return 0;
+    const faith = this.getStateReligion(state);
+    if (!faith) return 0;
+
+    const mix = this.provinceFaithMix(provinceId);
+    if (!mix || mix.total === 0) return 0;
+    if ((mix.counts.get(faith) ?? 0) > mix.total / 2) return 0; // already the faith's province
+
+    const pressure = this.religiousPressure(stateId, provinceId);
+    if (pressure <= 0) return 0;
+    if (!this.rng("religion:drift", provinceId * 1000 + attempt, living.tick).chance(pressure)) return 0;
+
+    return this.applyConversion(stateId, provinceId, pressure, living);
   }
 
   /** Chance a province's holdouts convert this spring, 0..0.85 (court spending × zeal × holy ground). */
@@ -9060,7 +10360,7 @@ class LivingModel {
     }
   }
 
-  /** Entrenched-sovereignty check: hostile factions ascend when order has collapsed. Combat and expansion run in stepTactical. */
+  /** Entrenched-sovereignty check: hostile factions ascend when order has collapsed. Combat and expansion run in resolveArmies. */
   stepFactionMilitaryAndRaids(living: LivingWorldState): void {
     for (const faction of Factions.active()) {
       if (faction.allegiance === "hostile" || faction.allegiance === "clandestine") {

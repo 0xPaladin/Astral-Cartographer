@@ -34,7 +34,7 @@ When you click on "custom name" a popup appears A popup will appear that says "P
 
 ### How to change the scale of your map
 
-The **1 map pixel** slider decides how many distance units one map pixel represents. The default is 3, and the input accepts values from 0.01 to 20. This value is unit-agnostic: the distance unit selected above defines how it is displayed. Increasing it makes the same map cover a larger world.
+The **1 map pixel** slider decides how many distance units one map pixel represents. The default is 3, and the input accepts values from 0.01 to 20. This value is unit-agnostic: the distance unit selected above defines how it is displayed. Increasing it makes the same map cover a larger world. The same slider sits in _Options_ → _Map settings_ as **Pixel distance**; both edit the one value.
 
 ### Altitude
 

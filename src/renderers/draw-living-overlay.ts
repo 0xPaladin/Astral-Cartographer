@@ -3,7 +3,7 @@
 import { Living } from "@/model/physical/living-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { viewport } from "@/renderers/viewport/viewport";
-import type { LivingNewsItem, LivingWorldState } from "@/types/living";
+import type { LivingNewsItem, LivingWorldState, PlannedRow } from "@/types/living";
 import { escapeHtml } from "@/utils";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -29,7 +29,8 @@ const NEWS_ICONS: Partial<Record<LivingNewsItem["kind"], string>> = {
   trouble: "🎲",
   lair: "💀",
   tech: "📜",
-  religion: "🕊️"
+  religion: "🕊️",
+  delve: "🕯️"
 };
 
 const NEWS_COLORS: Partial<Record<LivingNewsItem["kind"], string>> = {
@@ -39,7 +40,8 @@ const NEWS_COLORS: Partial<Record<LivingNewsItem["kind"], string>> = {
   lair: "#8b0000",
   trouble: "#b8860b",
   succession: "#6a4c93",
-  religion: "#6a4c93"
+  religion: "#6a4c93",
+  delve: "#8a6d3b"
 };
 
 const OVERLAY_CSS = /* css */ `
@@ -61,6 +63,10 @@ const OVERLAY_CSS = /* css */ `
   .livingVector-raid .livingVectorPath {
     animation: livingDashFlow 1.1s linear infinite, livingRaidPulse 1.4s ease-in-out infinite;
   }
+  .livingVector-paused .livingVectorPath { animation: none; opacity: 0.3; }
+  .livingVector-paused text { opacity: 0.5; font-style: italic; }
+  .livingVector-user text { font-weight: bold; }
+  .livingVector-user .livingVectorPath { stroke-width: 1.8; }
 `;
 
 export interface LivingVector {
@@ -70,6 +76,10 @@ export interface LivingVector {
   to: [number, number];
   color: string;
   label: string;
+  /** a paused plan row holds this actor: draw the vector faded and dashed */
+  paused?: boolean;
+  /** a player order drives this actor: accent the vector */
+  user?: boolean;
 }
 
 export interface LivingBadge {
@@ -116,6 +126,10 @@ function nearestBurgPoint(cell: number, provinceId: number | undefined): [number
 export function collectLivingVectors(living: LivingWorldState): LivingVector[] {
   if (!pack?.cells?.p) return [];
   const vectors: LivingVector[] = [];
+  // the coming season's rows say which actors are paused and which are player-driven (phase 6)
+  const plan = (living.plan ?? []).filter(row => row.tick === living.tick + 1);
+  const rowFor = (kind: string, id: number): PlannedRow | undefined =>
+    plan.find(row => row.actor.kind === kind && row.actor.id === id && !row.regiment);
 
   for (const faction of Factions.active()) {
     if (faction.allegiance !== "hostile" && faction.allegiance !== "clandestine") continue;
@@ -123,13 +137,16 @@ export function collectLivingVectors(living: LivingWorldState): LivingVector[] {
     const from = cellPoint(faction.hq.cell);
     const to = nearestBurgPoint(faction.hq.cell, pack.cells.province?.[faction.hq.cell]);
     if (!from || !to) continue;
+    const row = rowFor("faction", faction.i);
     vectors.push({
       id: `raid-faction-${faction.i}`,
       kind: "raid",
       from,
       to,
       color: VECTOR_COLORS.raid,
-      label: faction.name
+      label: faction.name,
+      paused: Boolean(row?.paused),
+      user: row?.origin === "user"
     });
   }
 
@@ -140,13 +157,16 @@ export function collectLivingVectors(living: LivingWorldState): LivingVector[] {
     const from = burgPoint(state?.capital) ?? cellPoint(state?.center);
     const to = burgPoint(agenda.targetBurgId);
     if (!from || !to) continue;
+    const row = rowFor("state", sSim.stateId);
     vectors.push({
       id: `war-${sSim.stateId}`,
       kind: "war",
       from,
       to,
       color: state?.color ?? VECTOR_COLORS.war,
-      label: state?.name ?? "War"
+      label: state?.name ?? "War",
+      paused: Boolean(row?.paused),
+      user: row?.origin === "user"
     });
   }
 
@@ -189,15 +209,25 @@ export function collectLivingBadges(living: LivingWorldState): LivingBadge[] {
   return badges.slice(0, MAX_BADGES);
 }
 
-function vectorMarkup(vector: LivingVector): string {
+/** Render one vector; pure and exported for the overlay tests. */
+export function vectorMarkup(vector: LivingVector): string {
   const [x1, y1] = vector.from;
   const [x2, y2] = vector.to;
-  const dash = vector.kind === "raid" ? "3 3" : "7 4";
+  const dash = vector.paused ? "2 4" : vector.kind === "raid" ? "3 3" : "7 4";
   const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-  return `<g class="livingVector livingVector-${vector.kind}" pointer-events="none">
+  const classes = [
+    "livingVector",
+    `livingVector-${vector.kind}`,
+    vector.paused ? "livingVector-paused" : "",
+    vector.user ? "livingVector-user" : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const label = vector.user ? `${vector.label} ✎` : vector.label;
+  return `<g class="${classes}" pointer-events="none" data-origin="${vector.user ? "user" : "director"}"${vector.paused ? ' data-paused="1"' : ""}>
     <path class="livingVectorPath" d="M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${vector.color}" stroke-width="1.2" stroke-dasharray="${dash}" stroke-linecap="round" opacity="0.8"/>
     <polygon points="0,-1.7 3.4,0 0,1.7" transform="translate(${x2.toFixed(1)}, ${y2.toFixed(1)}) rotate(${angle.toFixed(1)})" fill="${vector.color}"/>
-    <text x="${((x1 + x2) / 2).toFixed(1)}" y="${((y1 + y2) / 2 - 2).toFixed(1)}" text-anchor="middle" font-size="3.6" fill="${vector.color}">${escapeHtml(vector.label)}</text>
+    <text x="${((x1 + x2) / 2).toFixed(1)}" y="${((y1 + y2) / 2 - 2).toFixed(1)}" text-anchor="middle" font-size="3.6" fill="${vector.color}">${escapeHtml(label)}</text>
   </g>`;
 }
 

@@ -386,7 +386,7 @@ function renderDialog(): void {
 
   ensureEl("burgLivingOpen").addEventListener(
     "click",
-    () => void Controllers.LivingHud.inspect("burg", getSelectedId())
+    () => void Controllers.LivingPlanEditor.inspect("burg", getSelectedId())
   );
   ensureEl("burgName").addEventListener("input", changeName);
   ensureEl("burgNameSpeak").addEventListener("click", () => speak(ensureEl<HTMLInputElement>("burgName").value));

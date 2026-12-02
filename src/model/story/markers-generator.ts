@@ -68,8 +68,10 @@ import { createNecropolisContent, NECROPOLIS_KIND } from "@/model/story/necropol
 import { Notes } from "@/model/story/notes";
 import { createRuinContent, RUIN_KIND } from "@/model/story/ruin-marker";
 import { convertTemperature, getFriendlyHeight } from "@/model/units";
+import type { MarkerDelveState } from "@/types/delves";
 import type { Good } from "@/types/economy";
 import type { PackedGraph } from "@/types/packed-graph";
+import type { Pointmap } from "@/types/pointmap";
 import { last } from "@/utils/array-utils";
 import { requireColor } from "@/utils/color-utils";
 import { getAdjective, list } from "@/utils/language-utils";
@@ -131,6 +133,10 @@ export interface Marker {
   economy?: number;
   /** optional per-marker provincial stability impact override (percentage points); defaults to the marker type's impact */
   stability?: number;
+  /** delve outcome state; the profile renders depleted when cleared */
+  delve?: MarkerDelveState;
+  /** site-level pointcrawl graph attached to this marker */
+  pointmap?: Pointmap;
 }
 
 type MarkerConfig = {
@@ -506,8 +512,10 @@ class MarkersModule {
       content.version = DUNGEON_VERSION;
     }
 
-    const html = regenerateGenerated(marker, salt ?? String(Date.now()));
+    const appliedSalt = salt ?? String(Date.now());
+    const html = regenerateGenerated(marker, appliedSalt);
     if (html === undefined) throw new Error(`Marker ${markerId} has no renderer for ${content.kind}`);
+    content.meta = { ...content.meta, salt: appliedSalt };
     Pack.markChanged();
   }
 
