@@ -143,6 +143,23 @@ export interface KingdomSheet {
   log: { turn: number; text: string }[];
 }
 
+/** A scalar consequence of an activity outcome, applied by the Kingdom effect interpreter */
+export interface KingdomEffect {
+  rp?: number;
+  /** roll N Resource Dice and add them as RP */
+  rpDice?: number;
+  xp?: number;
+  fame?: number;
+  unrest?: number;
+  /** signed dice, e.g. quell Unrest −1d6 */
+  unrestRoll?: { sign: 1 | -1; dice: string };
+  commodity?: { type: Commodity; amount?: number; dice?: string };
+  commodityLoss?: { type: Commodity; amount?: number; dice?: string };
+  /** bonus Resource Dice carried into the next turn */
+  resourceDice?: number;
+  ruin?: { kind: RuinKind | "choice"; amount?: number; dice?: string };
+}
+
 // --- Settlements (persisted on the burg as `burg.kingdom`; implemented in a later phase) ---
 
 export interface KingdomStructureInstance {

@@ -14,10 +14,22 @@ import {
   SETTLEMENT_TYPES,
   SKILL_LABELS,
   sizeTier,
+  TERRAIN_RP_COST,
   unrestPenalty as unrestPenaltyOf
 } from "@/data/kingmaker";
+import { ACTIVITIES } from "@/data/kingmaker-activities";
+import { RANDOM_EVENT_TABLE } from "@/data/kingmaker-events";
 import { Pack } from "@/model/graph/pack-generator";
-import type { Commodity, KingdomAbility, KingdomSheet, KingdomSkill, ProficiencyRank, RuinKind } from "@/types/kingdom";
+import type {
+  Commodity,
+  KingdomAbility,
+  KingdomEffect,
+  KingdomSheet,
+  KingdomSkill,
+  ProficiencyRank,
+  RuinKind
+} from "@/types/kingdom";
+import { rand } from "@/utils/probability-utils";
 import {
   provinceYield,
   scoreFromSelections,
@@ -80,6 +92,69 @@ export function investedStatusBonus(sheet: KingdomSheet, ability: KingdomAbility
   );
   return invested ? bonus : 0;
 }
+
+export type CheckDegree = "cs" | "s" | "f" | "cf";
+export interface KingdomCheckResult {
+  roll: number;
+  natural: number;
+  total: number;
+  dc: number;
+  degree: CheckDegree;
+}
+export interface ActivityAttempt {
+  activityId: string;
+  name: string;
+  check: KingdomCheckResult;
+  text: string;
+  applied: string[];
+}
+export interface TurnXpResult {
+  gained: number;
+  leveledTo?: number;
+  notes: string[];
+}
+
+const DEGREES: CheckDegree[] = ["cf", "f", "s", "cs"];
+
+/** Roll a dice expression like "1d4" or "2d6" (count defaults to 1) */
+export function rollExpression(expression: string): number {
+  const [countText, sidesText] = expression.split("d");
+  const count = Number(countText) || 1;
+  const sides = Number(sidesText) || 6;
+  let total = 0;
+  for (let index = 0; index < count; index += 1) total += rand(1, sides);
+  return total;
+}
+
+function degreeOf(total: number, dc: number): CheckDegree {
+  if (total >= dc + 10) return "cs";
+  if (total >= dc) return "s";
+  if (total <= dc - 10) return "cf";
+  return "f";
+}
+
+function shiftDegree(degree: CheckDegree, step: number): CheckDegree {
+  return DEGREES[Math.min(3, Math.max(0, DEGREES.indexOf(degree) + step))];
+}
+
+/** Region activities that change a province's sheet-side state */
+const REGION_IMPROVEMENTS: Record<string, "cleared" | "farmland" | "workSite" | "fortified" | "roads" | "river"> = {
+  clearHex: "cleared",
+  establishFarmland: "farmland",
+  establishWorkSite: "workSite",
+  fortifyHex: "fortified",
+  buildRoads: "roads",
+  irrigation: "river"
+};
+
+const TURN_PHASES = ["upkeep", "commerce", "activity", "event"] as const;
+type TurnPhase = (typeof TURN_PHASES)[number];
+
+const ACTIVITY_GROUPS: Record<string, "leadership" | "region" | "civic"> = {
+  activity1: "leadership",
+  activity2: "region",
+  activity3: "civic"
+};
 
 /** What the kingdom earns each turn from its provinces, plus its upkeep baseline */
 export interface KingdomIncome {
@@ -262,6 +337,446 @@ class KingdomModule {
     }
   }
 
+  // --- checks & effects (phase 4) ---
+
+  /** Roll a kingdom skill check: d20 + modifier, degree shifts on natural 20/1, Fame on a critical success */
+  check(stateId: number, skill: KingdomSkill, dc: number, bonus = 0): KingdomCheckResult {
+    const sheet = this.get(stateId)!;
+    const natural = rand(1, 20);
+    const total = natural + this.skillModifier(sheet, skill) + bonus;
+    let degree = degreeOf(total, dc);
+    if (natural === 20) degree = shiftDegree(degree, 1);
+    if (natural === 1) degree = shiftDegree(degree, -1);
+    if (degree === "cs") this.addFame(sheet, 1);
+    Pack.markChanged();
+    return { roll: natural, natural, total, dc, degree };
+  }
+
+  flatCheck(dc: number): { roll: number; success: boolean } {
+    const roll = rand(1, 20);
+    return { roll, success: roll >= dc };
+  }
+
+  /** Pay RP, applying the debt rule (drain to 0, then +1 to the lowest Ruin unless one is chosen) */
+  spendRp(stateId: number, amount: number, ruinKind?: RuinKind): void {
+    const sheet = this.get(stateId);
+    if (!sheet || amount <= 0) return;
+    if (sheet.rp >= amount) {
+      sheet.rp -= amount;
+    } else {
+      sheet.rp = 0;
+      this.addRuinPoints(sheet, ruinKind ?? lowestRuin(sheet), 1);
+    }
+    Pack.markChanged();
+  }
+
+  // --- turn lifecycle (phase 4) ---
+
+  /** Upkeep step 3: roll Resource Dice into RP and gather Work Site commodities (storage-capped) */
+  rollResourceCollection(stateId: number): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    if (sheet.turnFlags.upkeepResources) return "Resource Dice already rolled this turn";
+    const { count, die } = this.resourceDice(stateId);
+    const sides = Number(die.split("d")[1]) || 4;
+    let total = 0;
+    for (let index = 0; index < count; index += 1) total += rand(1, sides);
+    sheet.rp += total;
+    const cap = this.storage(stateId);
+    const gathered: Partial<Record<Commodity, number>> = {};
+    for (const province of territoryOf(stateId)) {
+      const stored = sheet.provinces[province.id];
+      const worked = workedCommodity(province, stored?.improvements ?? province.improvements);
+      if (!worked) continue;
+      const gain = Math.min(provinceYield(province, worked), cap - (sheet.commodities[worked] ?? 0));
+      if (gain > 0) {
+        sheet.commodities[worked] = (sheet.commodities[worked] ?? 0) + gain;
+        gathered[worked] = (gathered[worked] ?? 0) + gain;
+      }
+    }
+    sheet.turnFlags.upkeepResources = true;
+    const commodityText = Object.entries(gathered)
+      .map(([commodity, amount]) => `+${amount} ${commodity}`)
+      .join(", ");
+    this.logEntry(sheet, `Upkeep: rolled ${count}×${die} = ${total} RP${commodityText ? `; ${commodityText}` : ""}`);
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Upkeep step 2: apply Unrest adjustments and the ≥10 / ≥20 consequences */
+  adjustUnrest(stateId: number, ruinKind?: RuinKind): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    if (sheet.turnFlags.upkeepUnrest) return "Unrest already adjusted this turn";
+    // No Overcrowded settlements (phase 5) and no armies (out of scope) contribute yet.
+    let note = "";
+    if (sheet.unrest >= 10) {
+      const points = rollExpression("1d10");
+      const kind = ruinKind ?? lowestRuin(sheet);
+      this.addRuinPoints(sheet, kind, points);
+      note += `; +${points} ${kind} points`;
+      if (!this.flatCheck(11).success) note += "; DC 11 failed — a province would be lost (apply on the map)";
+    }
+    sheet.turnFlags.upkeepUnrest = true;
+    sheet.turnFlags.anarchy = sheet.unrest >= 20;
+    this.logEntry(sheet, `Upkeep: Unrest ${sheet.unrest}${note}`);
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Upkeep step 4: pay Consumption with Food, 5 RP per unpaid point, or +1d4 Unrest */
+  payConsumption(stateId: number, method: "food" | "rp" | "unrest"): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    if (sheet.turnFlags.upkeepConsumption) return "Consumption already paid this turn";
+    const income = this.income(stateId);
+    const required = Math.max(0, income.consumption - income.foodOffset);
+    if (required === 0) {
+      sheet.turnFlags.upkeepConsumption = true;
+      Pack.markChanged();
+      return null;
+    }
+    if (method === "food") {
+      if ((sheet.commodities.food ?? 0) < required) return `Not enough Food (${required} needed)`;
+      sheet.commodities.food -= required;
+      this.logEntry(sheet, `Upkeep: paid ${required} Food`);
+    } else if (method === "rp") {
+      this.spendRp(stateId, required * 5);
+      this.logEntry(sheet, `Upkeep: paid ${required} Consumption with ${required * 5} RP`);
+    } else {
+      const unrest = rollExpression("1d4");
+      sheet.unrest += unrest;
+      this.logEntry(sheet, `Upkeep: unpaid Consumption, +${unrest} Unrest`);
+    }
+    sheet.turnFlags.upkeepConsumption = true;
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Commerce step 1: Collect Taxes (Trade) or the DC 11 flat alternative */
+  collectTaxes(stateId: number, alternative = false): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    if (sheet.turnFlags.commerceTaxes) return "Taxes already handled this turn";
+    sheet.turnFlags.commerceTaxes = true;
+    if (alternative) {
+      const check = this.flatCheck(11);
+      if (check.success) sheet.unrest = Math.max(0, sheet.unrest - 1);
+      this.logEntry(sheet, `Commerce: skipped taxes (DC 11 flat ${check.roll})${check.success ? ", Unrest −1" : ""}`);
+      Pack.markChanged();
+      return null;
+    }
+    const result = this.check(stateId, "trade", this.controlDc(stateId));
+    if (result.degree === "cs" || result.degree === "s") {
+      const value = result.degree === "cs" ? 2 : 1;
+      sheet.modifiers.push({
+        source: "Collect Taxes",
+        type: "circumstance",
+        value,
+        scope: "economy",
+        until: "endOfTurn"
+      });
+    } else if (result.degree === "f") {
+      sheet.unrest += 1;
+    } else {
+      sheet.unrest += 2;
+      this.addRuinPoints(sheet, lowestRuin(sheet), 1);
+    }
+    this.logEntry(sheet, `Commerce: Collect Taxes ${result.degree.toUpperCase()} (${result.total} vs ${result.dc})`);
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Commerce step 3: Trade Commodities (up to 4) for bonus Resource Dice next turn */
+  tradeCommodities(stateId: number, commodity: Commodity, amount: number): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    if (sheet.turnFlags.commerceTrade) return "Commodities already traded this turn";
+    const traded = Math.min(4, Math.max(1, Math.floor(amount)));
+    if ((sheet.commodities[commodity] ?? 0) < traded) return `Not enough ${commodity} to trade`;
+    sheet.commodities[commodity] -= traded;
+    const result = this.check(stateId, "industry", this.controlDc(stateId));
+    if (result.degree === "cs") sheet.bonusDice += traded * 2;
+    else if (result.degree === "s") sheet.bonusDice += traded;
+    else if (result.degree === "f") sheet.bonusDice += 1;
+    sheet.turnFlags.commerceTrade = true;
+    this.logEntry(sheet, `Commerce: traded ${traded} ${commodity} — ${result.degree.toUpperCase()}`);
+    Pack.markChanged();
+    return null;
+  }
+
+  /**
+   * Attempt a Leadership/Region/Civic activity: validates the step, counts, targets and costs,
+   * rolls the check, applies the outcome effects and records the attempt.
+   */
+  attemptActivity(
+    stateId: number,
+    activityId: string,
+    options: { skill?: KingdomSkill; provinceId?: string; commodity?: Commodity } = {}
+  ): string | ActivityAttempt {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    const activity = ACTIVITIES.find(candidate => candidate.id === activityId);
+    if (!activity) return `Unknown activity ${activityId}`;
+    const group = ACTIVITY_GROUPS[activity.step];
+    if (!group) return "Not an Activity-phase activity";
+    if (sheet.turnFlags.anarchy && activityId !== "quellUnrest") return "In anarchy only Quell Unrest may be attempted";
+    const civicLimit = Math.max(1, this.settlementsOf(stateId).length);
+    const limit = group === "civic" ? civicLimit : 3;
+    const used = Number(sheet.turnFlags[`activity:${group}`] ?? 0);
+    if (used >= limit) return `No ${group} activities left this turn`;
+
+    const provinceId = options.provinceId;
+    const province = provinceId
+      ? (sheet.provinces[provinceId] ?? territoryOf(stateId).find(p => p.id === provinceId))
+      : undefined;
+    const improvement = REGION_IMPROVEMENTS[activityId];
+    if (improvement && group === "region") {
+      if (!province) return "Choose a province";
+      if (improvement === "workSite") {
+        const commodity = options.commodity;
+        if (!commodity) return "Choose a commodity for the Work Site";
+        if (!province.deposits?.some(deposit => deposit.commodity === commodity))
+          return `No ${commodity} deposits in ${province.name ?? province.id}`;
+      }
+      if (improvement === "farmland") {
+        const fertile =
+          province.deposits?.some(deposit => deposit.commodity === "food") ||
+          province.terrain === "plains" ||
+          province.terrain === "hills";
+        if (!fertile) return `${province.name ?? province.id} cannot become Farmland`;
+      }
+      this.spendRp(stateId, TERRAIN_RP_COST[province.terrain]);
+    }
+
+    const skill = options.skill && activity.skills.includes(options.skill) ? options.skill : activity.skills[0];
+    let dc = this.controlDc(stateId);
+    if (activityId === "focusedAttention") dc = 20;
+    if (activityId === "establishFarmland" && province?.terrain === "hills") dc += 5;
+    const result = this.check(stateId, skill, dc);
+    const applied = this.applyEffect(stateId, sheet, activity.effects?.[result.degree]);
+    if (improvement && group === "region" && province && (result.degree === "cs" || result.degree === "s")) {
+      this.applyRegionImprovement(sheet, province, improvement, options.commodity);
+    }
+    sheet.turnFlags[`activity:${group}`] = used + 1;
+    this.logEntry(
+      sheet,
+      `${activity.name}: ${result.degree.toUpperCase()} (${result.total} vs ${result.dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
+    );
+    Pack.markChanged();
+    return { activityId, name: activity.name, check: result, text: activity.outcomes[result.degree], applied };
+  }
+
+  /** Event step 1: DC 16 flat check with −5 per miss and reset on an event */
+  rollEventPhase(stateId: number): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    if (sheet.turnFlags.eventChecked) return "Random event already checked this turn";
+    const dc = Number(sheet.turnFlags.eventDc ?? 16);
+    const roll = rand(1, 20);
+    if (roll >= dc) {
+      const percentile = rand(1, 100);
+      const entry = RANDOM_EVENT_TABLE.find(row => percentile >= row.min && percentile <= row.max);
+      sheet.turnFlags.eventOccurred = entry?.id ?? "";
+      sheet.turnFlags.eventDc = 16;
+      this.logEntry(sheet, `Event: ${entry?.id ?? "none"} (DC ${dc} flat ${roll})`);
+    } else {
+      sheet.turnFlags.eventDc = Math.max(1, dc - 5);
+      this.logEntry(sheet, `Event: none (DC ${dc} flat ${roll}); next DC ${sheet.turnFlags.eventDc}`);
+    }
+    sheet.turnFlags.eventChecked = true;
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Event step 3: award event XP, convert surplus RP (max 120), claim size milestones, level up */
+  applyTurnXp(stateId: number): string | TurnXpResult {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    if (sheet.turnFlags.xpApplied) return "XP already applied this turn";
+    const notes: string[] = [];
+    let gained = 0;
+    if (sheet.turnFlags.eventOccurred) {
+      gained += 30;
+      notes.push("+30 event");
+    }
+    const surplus = Math.min(sheet.rp, 120);
+    if (surplus > 0) {
+      sheet.rp -= surplus;
+      gained += surplus;
+      notes.push(`+${surplus} RP→XP`);
+    }
+    const size = this.size(stateId);
+    for (const milestone of [
+      { id: "size10", at: 10, xp: 40 },
+      { id: "size25", at: 25, xp: 60 },
+      { id: "size50", at: 50, xp: 80 },
+      { id: "size100", at: 100, xp: 120 }
+    ]) {
+      if (size >= milestone.at && !sheet.milestones.includes(milestone.id)) {
+        sheet.milestones.push(milestone.id);
+        gained += milestone.xp;
+        notes.push(`+${milestone.xp} ${milestone.id}`);
+      }
+    }
+    sheet.xp += gained;
+    let leveledTo: number | undefined;
+    while (sheet.xp >= 1000 && sheet.level < 20) {
+      sheet.xp -= 1000;
+      sheet.level += 1;
+      leveledTo = sheet.level;
+    }
+    sheet.turnFlags.xpApplied = true;
+    this.logEntry(
+      sheet,
+      `XP: +${gained}${notes.length ? ` (${notes.join(", ")})` : ""}${leveledTo ? `; level ${leveledTo}` : ""}`
+    );
+    Pack.markChanged();
+    return { gained, leveledTo, notes };
+  }
+
+  /** Advance to the next phase; ending the Event phase starts the next turn */
+  advancePhase(stateId: number): TurnPhase | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return null;
+    if (sheet.phase === "event") {
+      this.endTurn(stateId);
+      return "upkeep";
+    }
+    const index = TURN_PHASES.indexOf(sheet.phase as TurnPhase);
+    sheet.phase = TURN_PHASES[Math.min(TURN_PHASES.length - 1, index + 1)];
+    this.logEntry(sheet, `Phase: ${sheet.phase}`);
+    Pack.markChanged();
+    return sheet.phase as TurnPhase;
+  }
+
+  /** Finish the turn: month++, reset per-turn flags, expire modifiers (keeping the event DC carryover) */
+  endTurn(stateId: number): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    sheet.turn += 1;
+    sheet.phase = "upkeep";
+    const eventDc = sheet.turnFlags.eventDc;
+    sheet.turnFlags = typeof eventDc === "number" ? { eventDc } : {};
+    sheet.modifiers = sheet.modifiers
+      .filter(modifier => modifier.until !== "endOfTurn")
+      .map(modifier => ({ ...modifier, until: "endOfTurn" as const }));
+    this.logEntry(sheet, `Turn ${sheet.turn} begins`);
+    Pack.markChanged();
+  }
+
+  /** Activities attempted this turn, by group, and their limits */
+  activityCounts(stateId: number): { leadership: number; region: number; civic: number; civicLimit: number } {
+    const sheet = this.get(stateId);
+    const civicLimit = Math.max(1, this.settlementsOf(stateId).length);
+    return {
+      leadership: Number(sheet?.turnFlags["activity:leadership"] ?? 0),
+      region: Number(sheet?.turnFlags["activity:region"] ?? 0),
+      civic: Number(sheet?.turnFlags["activity:civic"] ?? 0),
+      civicLimit
+    };
+  }
+
+  /** Interpreter for the scalar consequences of an activity outcome */
+  private applyEffect(stateId: number, sheet: KingdomSheet, effect?: KingdomEffect): string[] {
+    if (!effect) return [];
+    const applied: string[] = [];
+    if (effect.rp) {
+      sheet.rp = Math.max(0, sheet.rp + effect.rp);
+      applied.push(`${effect.rp > 0 ? "+" : ""}${effect.rp} RP`);
+    }
+    if (effect.rpDice) {
+      const { die } = this.resourceDice(stateId);
+      let total = 0;
+      for (let index = 0; index < effect.rpDice; index += 1) total += rollExpression(die);
+      sheet.rp += total;
+      applied.push(`+${total} RP`);
+    }
+    if (effect.xp) {
+      sheet.xp += effect.xp;
+      applied.push(`+${effect.xp} XP`);
+    }
+    if (effect.fame) {
+      this.addFame(sheet, effect.fame);
+      applied.push(`${effect.fame > 0 ? "+" : ""}${effect.fame} Fame`);
+    }
+    if (effect.unrest) {
+      sheet.unrest = Math.max(0, sheet.unrest + effect.unrest);
+      applied.push(`${effect.unrest > 0 ? "+" : ""}${effect.unrest} Unrest`);
+    }
+    if (effect.unrestRoll) {
+      const amount = rollExpression(effect.unrestRoll.dice) * effect.unrestRoll.sign;
+      sheet.unrest = Math.max(0, sheet.unrest + amount);
+      applied.push(`${amount > 0 ? "+" : ""}${amount} Unrest`);
+    }
+    if (effect.commodity) {
+      const amount = effect.commodity.amount ?? (effect.commodity.dice ? rollExpression(effect.commodity.dice) : 0);
+      const cap = this.storage(stateId);
+      const current = sheet.commodities[effect.commodity.type] ?? 0;
+      const gain = Math.min(amount, cap - current);
+      sheet.commodities[effect.commodity.type] = current + Math.max(0, gain);
+      if (gain > 0) applied.push(`+${gain} ${effect.commodity.type}`);
+    }
+    if (effect.commodityLoss) {
+      const amount =
+        effect.commodityLoss.amount ?? (effect.commodityLoss.dice ? rollExpression(effect.commodityLoss.dice) : 0);
+      const current = sheet.commodities[effect.commodityLoss.type] ?? 0;
+      const lost = Math.min(current, amount);
+      sheet.commodities[effect.commodityLoss.type] = current - lost;
+      if (lost > 0) applied.push(`−${lost} ${effect.commodityLoss.type}`);
+    }
+    if (effect.resourceDice) {
+      sheet.bonusDice += effect.resourceDice;
+      applied.push(`+${effect.resourceDice} bonus Resource Dice`);
+    }
+    if (effect.ruin) {
+      const kind = effect.ruin.kind === "choice" ? lowestRuin(sheet) : effect.ruin.kind;
+      const amount = effect.ruin.amount ?? (effect.ruin.dice ? rollExpression(effect.ruin.dice) : 1);
+      this.addRuinPoints(sheet, kind, amount);
+      applied.push(`+${amount} ${kind}`);
+    }
+    return applied;
+  }
+
+  private applyRegionImprovement(
+    sheet: KingdomSheet,
+    province: { id: string; improvements: string[] },
+    improvement: "cleared" | "farmland" | "workSite" | "fortified" | "roads" | "river",
+    commodity?: Commodity
+  ): void {
+    const stored = sheet.provinces[province.id];
+    if (!stored) return;
+    if (improvement === "cleared") {
+      stored.cleared = true;
+      return;
+    }
+    if (improvement === "river") {
+      stored.hasRiver = true;
+      return;
+    }
+    const tag =
+      improvement === "workSite" ? `workSite:${commodity ?? stored.resourceCommodity ?? "lumber"}` : improvement;
+    if (!stored.improvements.includes(tag)) stored.improvements.push(tag);
+  }
+
+  private addRuinPoints(sheet: KingdomSheet, kind: RuinKind, amount: number): void {
+    const ruin = sheet.ruins[kind];
+    ruin.points = Math.max(0, ruin.points + amount);
+    while (ruin.points > ruin.threshold) {
+      ruin.points -= ruin.threshold;
+      ruin.penalty += 1;
+    }
+  }
+
+  private addFame(sheet: KingdomSheet, delta: number): void {
+    sheet.famePoints = Math.min(3, Math.max(0, sheet.famePoints + delta));
+  }
+
+  private logEntry(sheet: KingdomSheet, text: string): void {
+    sheet.log.push({ turn: sheet.turn, text });
+    if (sheet.log.length > 200) sheet.log.splice(0, sheet.log.length - 200);
+  }
+
   // --- derived ---
 
   /** Kingdom Size: the state's claimed provinces (one province = one kingdom hex) */
@@ -357,7 +872,8 @@ class KingdomModule {
       proficiencyBonus(sheet.proficiencies[skill], sheet.level) +
       investedStatusBonus(sheet, ability) -
       ruin.penalty +
-      unrestPenaltyOf(sheet.unrest)
+      unrestPenaltyOf(sheet.unrest) +
+      modifierBonus(sheet, skill, ability)
     );
   }
 
@@ -383,6 +899,29 @@ class KingdomModule {
 
 function clampLevel(level: number): number {
   return Math.min(20, Math.max(1, Math.floor(level)));
+}
+
+/** The Ruin with the fewest points (used when a rule says "a Ruin of your choice" without a picker) */
+function lowestRuin(sheet: KingdomSheet): RuinKind {
+  const kinds: RuinKind[] = ["corruption", "crime", "decay", "strife"];
+  return kinds.reduce(
+    (lowest, kind) => (sheet.ruins[kind].points < sheet.ruins[lowest].points ? kind : lowest),
+    kinds[0]
+  );
+}
+
+/** Sum matching turn modifiers: same type keeps the highest bonus and the worst penalty */
+function modifierBonus(sheet: KingdomSheet, skill: KingdomSkill, ability: KingdomAbility): number {
+  const relevant = sheet.modifiers.filter(
+    modifier => modifier.scope === skill || modifier.scope === ability || modifier.scope === "all"
+  );
+  let total = 0;
+  for (const type of ["circumstance", "status", "item"] as const) {
+    const values = relevant.filter(modifier => modifier.type === type).map(modifier => modifier.value);
+    if (!values.length) continue;
+    total += Math.max(0, ...values) + Math.min(0, ...values);
+  }
+  return total;
 }
 
 export const Kingdom = new KingdomModule();

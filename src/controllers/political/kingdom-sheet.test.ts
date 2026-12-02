@@ -21,14 +21,21 @@ vi.mock("@/model/economy/goods-generator", () => ({
   }
 }));
 vi.mock("@/ui/tooltips", () => ({ tip: vi.fn() }));
-vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn(() => 0.9) }));
+vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn() }));
 
 import { tip } from "@/ui/tooltips";
+import { rand } from "@/utils/probability-utils";
 import { KingdomSheet } from "./kingdom-sheet";
 
 describe("KingdomSheet dialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(rand).mockImplementation((min?: number, max?: number) => {
+      if (min === undefined) return 0.9;
+      const low = max === undefined ? 0 : min;
+      const high = max === undefined ? min : max;
+      return Math.floor(0.9 * (high - low + 1)) + low;
+    });
     document.body.innerHTML = `<div id="dialogs"></div><svg id="viewbox"></svg>`;
     vi.stubGlobal("options", {
       app: { mode: null },
@@ -246,6 +253,45 @@ describe("KingdomSheet dialog", () => {
 
     click('.tabBtn[data-tab="settlements"]');
     expect(document.getElementById("ksBody")?.textContent).toContain("Capital");
+  });
+
+  it("runs the manual turn through the Turn tab", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+    click('.tabBtn[data-tab="turn"]');
+    const kingdom = () =>
+      (
+        pack.states[1] as {
+          kingdom: { rp: number; phase: string; turn: number; turnFlags: Record<string, unknown>; log: unknown[] };
+        }
+      ).kingdom;
+
+    expect(kingdom().phase).toBe("upkeep");
+    click('[data-turn="resources"]');
+    expect(kingdom().rp).toBeGreaterThan(0);
+    expect(kingdom().turnFlags.upkeepResources).toBe(true);
+    click('[data-turn="payRp"]');
+    expect(kingdom().turnFlags.upkeepConsumption).toBe(true);
+
+    click('[data-turn="next"]'); // commerce
+    expect(kingdom().phase).toBe("commerce");
+    click('[data-turn="taxesSkip"]');
+    expect(kingdom().turnFlags.commerceTaxes).toBe(true);
+
+    click('[data-turn="next"]'); // activity
+    expect(kingdom().phase).toBe("activity");
+    click('[data-activity="harvestCrops"]');
+    click('[data-turn="runnerRoll"]');
+    expect(kingdom().turnFlags["activity:region"]).toBe(1);
+    expect(document.getElementById("ksBody")?.textContent).toContain("+1 Food");
+
+    click('[data-turn="next"]'); // event
+    expect(kingdom().phase).toBe("event");
+    click('[data-turn="event"]');
+    click('[data-turn="xp"]');
+    click('[data-turn="next"]'); // end turn
+    expect(kingdom().turn).toBe(2);
+    expect(kingdom().phase).toBe("upkeep");
   });
 
   it("syncs from the map and removes the sheet via the footer", () => {

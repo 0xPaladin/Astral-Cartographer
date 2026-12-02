@@ -2,7 +2,7 @@
 // Outcome text is condensed from the Kingmaker Adventure Path (AoN Actions IDs 1371–1411).
 // Phase 4 will compile outcomes into effect objects; until then they are display text.
 
-import type { ActivityStep, ActivityTrait, KingdomSkill } from "@/types/kingdom";
+import type { ActivityStep, ActivityTrait, KingdomEffect, KingdomSkill } from "@/types/kingdom";
 
 export const STEP_LABELS: Record<ActivityStep, string> = {
   upkeep1: "Upkeep 1 — Assign Leadership Roles",
@@ -31,6 +31,8 @@ export interface ActivityDef {
   cost?: string;
   requirements?: string;
   outcomes: { cs: string; s: string; f: string; cf: string };
+  /** deterministic consequences; absent where the outcome needs a target/choice beyond the UI */
+  effects?: Partial<Record<"cs" | "s" | "f" | "cf", KingdomEffect>>;
   special?: string;
 }
 
@@ -207,6 +209,11 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "+1 Luxuries",
       f: "Nothing",
       cf: "+1 to a Ruin"
+    },
+    effects: {
+      cs: { commodity: { type: "luxuries", dice: "1d4" } },
+      s: { commodity: { type: "luxuries", amount: 1 } },
+      cf: { ruin: { kind: "choice", amount: 1 } }
     }
   },
   {
@@ -225,6 +232,11 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "+1 Fame/Infamy",
       f: "Nothing",
       cf: "−1 Fame/Infamy; if none, +1d4 Unrest"
+    },
+    effects: {
+      cs: { fame: 1, rpDice: 2 },
+      s: { fame: 1 },
+      cf: { fame: -1 }
     }
   },
   {
@@ -378,6 +390,11 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "Unrest −1",
       f: "No change",
       cf: "Unrest +1 or one Ruin +1 (choice)"
+    },
+    effects: {
+      cs: { unrest: -1 },
+      s: { unrest: -1 },
+      cf: { unrest: 1 }
     }
   },
   {
@@ -412,6 +429,11 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "Unrest −1",
       f: "No change",
       cf: "Unrest +1d4 or two Ruins +1 each (choice)"
+    },
+    effects: {
+      cs: { unrestRoll: { sign: -1, dice: "1d6" } },
+      s: { unrest: -1 },
+      cf: { unrestRoll: { sign: 1, dice: "1d4" } }
     }
   },
   {
@@ -483,6 +505,10 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "Unrest −1",
       f: "No benefit",
       cf: "−2 circumstance to next Leadership-activity check"
+    },
+    effects: {
+      cs: { unrest: -1 },
+      s: { unrest: -1 }
     }
   },
   {
@@ -571,6 +597,10 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "Hex claimed (Size +1, +10 XP)",
       f: "Not claimed",
       cf: "Not claimed; −1 circumstance to Stability-based checks until end of next turn"
+    },
+    effects: {
+      cs: { xp: 10 },
+      s: { xp: 10 }
     }
   },
   {
@@ -660,6 +690,11 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "+1 Food",
       f: "Nothing",
       cf: "+1 Unrest"
+    },
+    effects: {
+      cs: { commodity: { type: "food", dice: "1d4" } },
+      s: { commodity: { type: "food", amount: 1 } },
+      cf: { unrest: 1 }
     }
   },
   {
@@ -694,6 +729,11 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "+1 Food",
       f: "Nothing",
       cf: "Lose 1d4 Food (or +1 Unrest if none)"
+    },
+    effects: {
+      cs: { commodity: { type: "food", dice: "1d4" } },
+      s: { commodity: { type: "food", amount: 1 } },
+      cf: { commodityLoss: { type: "food", dice: "1d4" } }
     }
   },
   {
@@ -710,6 +750,11 @@ export const ACTIVITIES: readonly ActivityDef[] = [
       s: "+1 Food",
       f: "Nothing",
       cf: "Lose 1d4 Food (or +1 Unrest if none)"
+    },
+    effects: {
+      cs: { commodity: { type: "food", dice: "1d4" } },
+      s: { commodity: { type: "food", amount: 1 } },
+      cf: { commodityLoss: { type: "food", dice: "1d4" } }
     }
   },
   {

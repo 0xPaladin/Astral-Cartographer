@@ -22,11 +22,19 @@ vi.mock("@/model/economy/goods-generator", () => ({
     )
   }
 }));
-vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn(() => 0.9) }));
+vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn() }));
 
 import { KINGDOM_FEATS } from "@/data/kingmaker";
 import { rand } from "@/utils/probability-utils";
 import { abilityMod, featEligible, Kingdom } from "./kingdom";
+
+/** Deterministic rand(min,max): 90% of the range, so d20 → 19, d100 → 91 */
+const randHigh = (min?: number, max?: number): number => {
+  if (min === undefined) return 0.9;
+  const low = max === undefined ? 0 : min;
+  const high = max === undefined ? min : max;
+  return Math.floor(0.9 * (high - low + 1)) + low;
+};
 
 type Pack = Record<string, unknown>;
 
@@ -78,6 +86,7 @@ function makePack(): Pack {
 
 describe("kingdom model", () => {
   beforeEach(() => {
+    vi.mocked(rand).mockImplementation(randHigh);
     vi.stubGlobal("pack", makePack());
     vi.stubGlobal("options", {
       app: { mode: null },
@@ -266,6 +275,101 @@ describe("kingdom model", () => {
     expect(sheet.unrest).toBe(4);
     expect(Object.keys(sheet.provinces)).toHaveLength(2);
     Kingdom.remove(1);
+  });
+
+  it("resolves skill checks with degrees and natural 20/1 shifts", () => {
+    const sheet = Kingdom.create(1, {});
+    vi.mocked(rand).mockReturnValue(19);
+    expect(Kingdom.check(1, "trade", 13)).toMatchObject({ natural: 19, total: 23, degree: "cs" });
+    expect(sheet.famePoints).toBe(1); // a critical success grants Fame
+    expect(Kingdom.check(1, "trade", 14).degree).toBe("s");
+    expect(Kingdom.check(1, "trade", 30).degree).toBe("f");
+    expect(Kingdom.check(1, "trade", 40).degree).toBe("cf");
+    vi.mocked(rand).mockReturnValue(20);
+    expect(Kingdom.check(1, "trade", 24).degree).toBe("cs"); // natural 20 improves a success
+    vi.mocked(rand).mockReturnValue(1);
+    expect(Kingdom.check(1, "trade", 4).degree).toBe("f"); // natural 1 worsens a success
+  });
+
+  it("rolls Resource Dice into RP and gathers Work Sites", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.provinces["province:1"].improvements.push("workSite:lumber");
+    expect(Kingdom.rollResourceCollection(1)).toBeNull();
+    expect(sheet.rp).toBe(20); // 5×d4 with the deterministic 4s
+    expect(sheet.commodities.lumber).toBe(2); // Resource province doubles the site
+    expect(Kingdom.rollResourceCollection(1)).toContain("already");
+  });
+
+  it("applies the RP debt rule by draining and adding the lowest Ruin", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.rp = 3;
+    Kingdom.spendRp(1, 10);
+    expect(sheet.rp).toBe(0);
+    expect(sheet.ruins.crime.points).toBe(1); // Crime starts at 0
+  });
+
+  it("pays Consumption with Food or RP", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.commodities.food = 3;
+    expect(Kingdom.payConsumption(1, "food")).toBeNull();
+    expect(sheet.commodities.food).toBe(2); // one village consumes 1
+    expect(Kingdom.payConsumption(1, "rp")).toContain("already");
+
+    Kingdom.remove(1);
+    const second = Kingdom.create(1, {});
+    second.rp = 10;
+    expect(Kingdom.payConsumption(1, "rp")).toBeNull();
+    expect(second.rp).toBe(5); // 5 RP per unpaid point
+  });
+
+  it("attempts activities within the per-step limits and applies effects", () => {
+    const sheet = Kingdom.create(1, {});
+    vi.mocked(rand).mockReturnValue(19);
+    const result = Kingdom.attemptActivity(1, "harvestCrops");
+    expect(typeof result).toBe("object");
+    if (typeof result === "string") throw new Error(result);
+    expect(result.check.degree).toBe("s");
+    expect(sheet.commodities.food).toBe(1);
+    expect(Kingdom.activityCounts(1).region).toBe(1);
+  });
+
+  it("applies region improvements to the sheet province", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.rp = 50;
+    vi.mocked(rand).mockReturnValue(19);
+    const result = Kingdom.attemptActivity(1, "establishWorkSite", { provinceId: "province:1", commodity: "lumber" });
+    expect(typeof result).toBe("object");
+    expect(sheet.provinces["province:1"].improvements).toContain("workSite:lumber");
+    expect(sheet.rp).toBe(49); // plains cost 1 RP
+  });
+
+  it("advances the manual turn phases and applies event XP", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.rp = 50;
+    expect(Kingdom.advancePhase(1)).toBe("commerce");
+    expect(Kingdom.advancePhase(1)).toBe("activity");
+    expect(Kingdom.advancePhase(1)).toBe("event");
+    expect(Kingdom.rollEventPhase(1)).toBeNull();
+    expect(sheet.turnFlags.eventOccurred).toBe("undeadUprising"); // d% 91
+    const xp = Kingdom.applyTurnXp(1);
+    if (typeof xp === "string") throw new Error(xp);
+    expect(xp.gained).toBe(80); // 30 event + 50 RP
+    expect(sheet.xp).toBe(80);
+    expect(Kingdom.advancePhase(1)).toBe("upkeep"); // ending the Event phase starts a new turn
+    expect(sheet.turn).toBe(2);
+    expect(sheet.phase).toBe("upkeep");
+    expect(sheet.turnFlags.upkeepResources).toBeUndefined();
+  });
+
+  it("levels up when XP crosses 1000", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.xp = 950;
+    sheet.rp = 120;
+    const xp = Kingdom.applyTurnXp(1);
+    if (typeof xp === "string") throw new Error(xp);
+    expect(xp.leveledTo).toBe(2);
+    expect(sheet.level).toBe(2);
+    expect(sheet.xp).toBe(70); // 950 + 120 − 1000
   });
 
   it("projects per-turn income from provinces and Farmland", () => {

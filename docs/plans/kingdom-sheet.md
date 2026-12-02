@@ -1,15 +1,15 @@
 # Plan — Pathfinder 2e Kingmaker "Kingdom Sheet" on FMG States
 
 **Created:** 2026-12-01
-**Status:** Phases 1–3 implemented plus UI/seed refinements (2026-12-02); phases 4–6 pending
+**Status:** Phases 1–4 implemented (2026-12-02); phases 5–7 pending
 **Branch:** `pathfinder`
 **Rules reference:** `docs/plans/kingmaker-kingdom-rules.md` (+ `kingmaker-kingdom-activities.md`, `kingmaker-settlements-structures.md`, `kingmaker-kingdom-events.md`)
 **Pattern to mirror:** `docs/plans/pathfinder-burg-organizations.md` (PF1e burg downtime → `burg.downtime`)
 
 ### Implementation status (2026-12-02)
 
-**Done:** catalogs/types; FMG seeding (provinces, features, deposits, settlements, relations; founding Work Sites by stability and Farmland by prosperity+stability); Size = provinces; States-editor pencil; Kingdom Sheet dialog (creation bar, Overview, Territory, Settlements) with editable identity, Unrest/Fame, Ruins, treasury/income and skills/feats; derived values (Control DC, Resource Dice, storage, consumption with per-settlement farmland offset, per-turn income); tests and docs.
-**Left:** Phase 4 (skill checks, activity resolution, turn engine + Turn tab), Phase 5 (settlement Urban Grids and structures), Phase 6 (events + Events tab), Phase 7 (UI polish: burg-editor hook, province highlight, i18n). **No Living World / map-simulation integration is planned** — the sheet only reads map data at founding and on "Sync from map".
+**Done:** catalogs/types; FMG seeding (provinces, features, deposits, settlements, relations; founding Work Sites by stability and Farmland by prosperity+stability); Size = provinces; States-editor pencil; Kingdom Sheet dialog (creation bar, Overview, Territory, Settlements) with editable identity, Unrest/Fame, Ruins, treasury/income and skills/feats; derived values (Control DC, Resource Dice, storage, consumption with per-settlement farmland offset, per-turn income); **Phase 4**: skill/flat checks with degrees and natural 20/1 shifts, RP rolling/spending with the debt rule, the activity effect interpreter, `attemptActivity` with per-step limits and province improvements, the manual turn lifecycle (Upkeep → Commerce → Activity → Event, XP with the 120 cap, milestones, level-up) and the **Turn tab**; tests and docs.
+**Left:** Phase 5 (settlement Urban Grids and structures), Phase 6 (events: resolution UI, continuous bookkeeping), Phase 7 (UI polish: burg-editor hook, province highlight, i18n). **No Living World / map-simulation integration is planned** — the sheet only reads map data at founding and on "Sync from map". Phase 4 auto-applies only deterministic outcomes; activities needing a target choice (diplomacy, trade agreements, claims) roll and show their printed outcome for manual application, and map-level claim/abandon stay in the States editor.
 
 ---
 
@@ -360,7 +360,7 @@ In `burg-editor.ts` add a `Kingdom settlement:` summary line with **Manage** (sa
 | **1. Catalogs & types** ✅ | `src/types/kingdom.ts`, `src/data/kingmaker*.ts` with all tables; catalog tests (`src/data/kingmaker.test.ts`: counts 41/45/76/17/16/8, upgrade-graph acyclicity, stat bounds) | tests green |
 | **2. Seed & derived** ✅ *(pulled forward into phase 3)* | `kingdom-seed.ts`, `Kingdom.suggest/create/sync/remove`, derived values (`src/model/political/kingdom.test.ts`) | fixture-map seeding; math tests |
 | **3. Entry point & read-only sheet** ✅ | States editor pencil (§6.1), dialog with Overview/Status/Territory/Settlements **views**, creation flow, sync/remove (`src/controllers/political/kingdom-sheet(.test).ts`) | jsdom tests; suite green |
-| **4. Checks, activities & turn engine** | `skillCheck`, effect interpreter, `attemptActivity`, `advanceTurn`, Turn tab | scripted-turn tests |
+| **4. Checks, activities & turn engine** ✅ | `check`/`flatCheck` (degrees, natural 20/1, Fame on CS), `spendRp` debt rule, effect interpreter, `attemptActivity` (per-step counts, region improvements, terrain cost), `rollResourceCollection`, `adjustUnrest`, `payConsumption`, `collectTaxes`, `tradeCommodities`, `rollEventPhase` (DC bookkeeping), `applyTurnXp` (event XP, 120 cap, size milestones, level-up), `advancePhase`/`endTurn`, **Turn tab** | tests green |
 | **5. Settlement building** | Urban Grid editing, structure picker, build/repair/demolish/upgrade, growth transitions (`burg.kingdom`) | settlement tests |
 | **6. Events** | random table, resolution, continuous bookkeeping, Events tab | event tests |
 | **7. Polish** | Burg editor hook, province highlight on hover, i18n keys, persistence notes | persistence tests |

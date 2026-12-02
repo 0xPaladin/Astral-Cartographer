@@ -16,8 +16,10 @@ import {
   SKILL_LABELS,
   TERRAIN_RP_COST
 } from "@/data/kingmaker";
+import { ACTIVITIES } from "@/data/kingmaker-activities";
+import { EVENTS } from "@/data/kingmaker-events";
 import { FateSheets } from "@/model/political/fate-sheets";
-import { Kingdom } from "@/model/political/kingdom";
+import { type ActivityAttempt, Kingdom } from "@/model/political/kingdom";
 import { provinceYield, territoryOf } from "@/model/political/kingdom-seed";
 import type { State } from "@/model/political/states-generator";
 import type { FateSheet } from "@/types/fate";
@@ -43,12 +45,38 @@ const DIALOG_ID = "kingdomSheetDialog";
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "territory", label: "Territory" },
-  { id: "settlements", label: "Settlements" }
+  { id: "settlements", label: "Settlements" },
+  { id: "turn", label: "Turn" }
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
 let currentStateId: number | null = null;
 let activeTab: TabId = "overview";
+
+interface ActivityRunner {
+  activityId: string;
+  skill?: KingdomSkill;
+  provinceId?: string;
+  commodity?: Commodity;
+}
+let runner: ActivityRunner | null = null;
+let runnerResult: ActivityAttempt | null = null;
+let runnerError: string | null = null;
+
+const PHASE_LABELS: Record<string, string> = {
+  upkeep: "Upkeep",
+  commerce: "Commerce",
+  activity: "Activity",
+  event: "Event"
+};
+const REGION_TARGET_ACTIVITIES = new Set([
+  "clearHex",
+  "establishFarmland",
+  "establishWorkSite",
+  "fortifyHex",
+  "buildRoads",
+  "irrigation"
+]);
 let cleanupRulePill: (() => void) | undefined;
 
 function isFateMode(): boolean {
@@ -63,6 +91,9 @@ function open(stateId: number): void {
   if (!stateId || !state || state.removed) return;
   currentStateId = stateId;
   activeTab = "overview";
+  runner = null;
+  runnerResult = null;
+  runnerError = null;
   Dialog.destroy(DIALOG_ID);
   ensureEl("dialogs").insertAdjacentHTML("beforeend", shell(state));
   Dialog.open(DIALOG_ID, {
@@ -159,12 +190,99 @@ function onClick(event: MouseEvent): void {
     render();
     return;
   }
+  const turnAction = target.closest<HTMLElement>("[data-turn]")?.dataset.turn;
+  if (turnAction) {
+    handleTurnAction(turnAction);
+    return;
+  }
+  const activityButton = target.closest<HTMLElement>("[data-activity]");
+  if (activityButton?.dataset.activity) {
+    runner = { activityId: activityButton.dataset.activity };
+    runnerResult = null;
+    runnerError = null;
+    render();
+    return;
+  }
   if (target.closest("#kingdomSheetFeatAdd")) {
     const select = ensureEl(DIALOG_ID).querySelector<HTMLSelectElement>("#kingdomSheetFeatSelect");
     if (!select?.value) return;
     const error = Kingdom.addFeat(currentSheet()!, select.value);
     if (error) tip(error, undefined, undefined, 3000);
     render();
+  }
+}
+
+function handleTurnAction(action: string): void {
+  const stateId = currentStateId!;
+  const root = ensureEl(DIALOG_ID);
+  let error: string | null = null;
+  switch (action) {
+    case "unrest": {
+      const ruin = root.querySelector<HTMLSelectElement>("#ksRuinChoice")?.value as RuinKind | undefined;
+      error = Kingdom.adjustUnrest(stateId, ruin);
+      break;
+    }
+    case "resources":
+      error = Kingdom.rollResourceCollection(stateId);
+      break;
+    case "payFood":
+      error = Kingdom.payConsumption(stateId, "food");
+      break;
+    case "payRp":
+      error = Kingdom.payConsumption(stateId, "rp");
+      break;
+    case "payUnrest":
+      error = Kingdom.payConsumption(stateId, "unrest");
+      break;
+    case "taxes":
+      error = Kingdom.collectTaxes(stateId);
+      break;
+    case "taxesSkip":
+      error = Kingdom.collectTaxes(stateId, true);
+      break;
+    case "trade": {
+      const commodity = root.querySelector<HTMLSelectElement>("#ksTradeCommodity")?.value as Commodity;
+      const amount = Number(root.querySelector<HTMLInputElement>("#ksTradeAmount")?.value ?? 1);
+      error = Kingdom.tradeCommodities(stateId, commodity, amount);
+      break;
+    }
+    case "event":
+      error = Kingdom.rollEventPhase(stateId);
+      break;
+    case "xp": {
+      const result = Kingdom.applyTurnXp(stateId);
+      error = typeof result === "string" ? result : null;
+      break;
+    }
+    case "next":
+      Kingdom.advancePhase(stateId);
+      break;
+    case "runnerRoll":
+      rollActivity();
+      break;
+    case "runnerClose":
+      runner = null;
+      runnerResult = null;
+      runnerError = null;
+      break;
+  }
+  if (error) tip(error, undefined, undefined, 3000);
+  render();
+}
+
+function rollActivity(): void {
+  if (!runner) return;
+  const result = Kingdom.attemptActivity(currentStateId!, runner.activityId, {
+    skill: runner.skill,
+    provinceId: runner.provinceId,
+    commodity: runner.commodity
+  });
+  if (typeof result === "string") {
+    runnerError = result;
+    runnerResult = null;
+  } else {
+    runnerResult = result;
+    runnerError = null;
   }
 }
 
@@ -206,6 +324,13 @@ function onChange(event: Event): void {
       target.value = sheet.proficiencies[skill] ?? "untrained";
       return;
     }
+    render();
+    return;
+  }
+  if (target.dataset.runner && runner) {
+    if (target.dataset.runner === "skill") runner.skill = target.value as KingdomSkill;
+    else if (target.dataset.runner === "province") runner.provinceId = target.value;
+    else if (target.dataset.runner === "commodity") runner.commodity = target.value as Commodity;
     render();
   }
 }
@@ -261,6 +386,14 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksFeatAdd select { flex: 1 1 auto; min-width: 0; }
       #${DIALOG_ID} .ksRemove { border: 0; background: none; cursor: pointer; color: #b71c1c; padding: 0 0.25em; font-weight: bold; }
       #${DIALOG_ID} .ksFooter { display: flex; gap: 0.5em; justify-content: flex-end; margin-top: 8px; }
+      #${DIALOG_ID} .ksTurnHead { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-bottom: 0.4em; }
+      #${DIALOG_ID} .ksPhases { display: flex; flex-wrap: wrap; gap: 0.3em; }
+      #${DIALOG_ID} .ksPhase { border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.6em; font-size: 0.85em; background: #f7f7f7; }
+      #${DIALOG_ID} .ksPhase.active { background: #e3e3e3; font-weight: bold; }
+      #${DIALOG_ID} .ksButtons { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; margin: 0.3em 0; }
+      #${DIALOG_ID} .ksButtons label { display: flex; align-items: center; gap: 0.3em; font-size: 0.9em; }
+      #${DIALOG_ID} .ksOutcome { border-left: 3px solid #9e9e9e; padding: 3px 8px; margin: 5px 0; background: #fafafa; font-size: 0.9em; }
+      #${DIALOG_ID} .ksLogLine { font-size: 0.88em; line-height: 1.5em; border-bottom: 1px solid #eee; }
       #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; width: 100%; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 6px 10px; box-sizing: border-box; }
       #${DIALOG_ID} .ksFoundBar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; }
       #${DIALOG_ID} .ksFoundBar input { min-width: 18em; }
@@ -399,6 +532,8 @@ function renderTab(sheet: KingdomSheetData, state: State): string {
       return renderTerritory(sheet, state);
     case "settlements":
       return renderSettlements(sheet, state);
+    case "turn":
+      return renderTurn(sheet, state);
   }
 }
 
@@ -681,4 +816,181 @@ function renderSettlements(sheet: KingdomSheetData, state: State): string {
     </table>
     <p class="ksMuted">${t("Urban Grids and structures arrive with settlement building (Phase 5).")}</p>
   </div>`;
+}
+
+// --- Turn tab (phase 4: manual, user-driven bookkeeping) ---
+
+function renderTurn(sheet: KingdomSheetData, state: State): string {
+  const phases = ["upkeep", "commerce", "activity", "event"] as const;
+  const phaseRow = `<div class="ksTurnHead">
+    <div class="ksPhases">${phases
+      .map(phase => `<span class="ksPhase ${sheet.phase === phase ? "active" : ""}">${t(PHASE_LABELS[phase])}</span>`)
+      .join("")}</div>
+    <button data-turn="next">${sheet.phase === "event" ? t("End turn") : t("Next phase")}</button>
+  </div>`;
+  const panel =
+    sheet.phase === "upkeep"
+      ? renderUpkeep(sheet, state.i)
+      : sheet.phase === "commerce"
+        ? renderCommerce(sheet)
+        : sheet.phase === "activity"
+          ? renderActivityPhase(state.i)
+          : renderEventPhase(sheet);
+  const log = sheet.log
+    .slice(-8)
+    .map(entry => `<div class="ksLogLine"><span class="ksMuted">T${entry.turn}</span> ${escapeHtml(entry.text)}</div>`)
+    .join("");
+  return `${phaseRow}
+    <div class="ksCard">${panel}</div>
+    <div class="ksCard"><div class="ksCardTitle">${t("Turn log")}</div>${log || `<p class="ksEmpty">${t("Nothing yet.")}</p>`}</div>`;
+}
+
+function renderUpkeep(sheet: KingdomSheetData, stateId: number): string {
+  const income = Kingdom.income(stateId);
+  const required = Math.max(0, income.consumption - income.foodOffset);
+  const ruinOptions = (Object.keys(sheet.ruins) as RuinKind[])
+    .map(kind => `<option value="${kind}">${kind[0].toUpperCase() + kind.slice(1)}</option>`)
+    .join("");
+  return `<div class="ksCardTitle">${t("Upkeep")}</div>
+    <div class="ksButtons">
+      <button data-turn="unrest" ${sheet.turnFlags.upkeepUnrest ? "disabled" : ""}>${t("Adjust Unrest")}</button>
+      <select id="ksRuinChoice">${ruinOptions}</select>
+      <button data-turn="resources" ${sheet.turnFlags.upkeepResources ? "disabled" : ""}>${t("Roll Resource Dice")}</button>
+    </div>
+    <p>${t("Consumption: {{required}} (Food in store: {{food}}). Unpaid points cost 5 RP each or +1d4 Unrest.", {
+      required,
+      food: sheet.commodities.food
+    })}</p>
+    <div class="ksButtons">
+      <button data-turn="payFood" ${sheet.turnFlags.upkeepConsumption ? "disabled" : ""}>${t("Pay Food")}</button>
+      <button data-turn="payRp" ${sheet.turnFlags.upkeepConsumption ? "disabled" : ""}>${t("Pay with RP")}</button>
+      <button data-turn="payUnrest" ${sheet.turnFlags.upkeepConsumption ? "disabled" : ""}>${t("Take Unrest")}</button>
+    </div>`;
+}
+
+function renderCommerce(sheet: KingdomSheetData): string {
+  const commodityOptions = (Object.keys(COMMODITY_LABELS) as Commodity[])
+    .map(
+      commodity =>
+        `<option value="${commodity}">${t(COMMODITY_LABELS[commodity])} (${sheet.commodities[commodity]})</option>`
+    )
+    .join("");
+  return `<div class="ksCardTitle">${t("Commerce")}</div>
+    <div class="ksButtons">
+      <button data-turn="taxes" ${sheet.turnFlags.commerceTaxes ? "disabled" : ""}>${t("Collect Taxes (Trade vs Control DC)")}</button>
+      <button data-turn="taxesSkip" ${sheet.turnFlags.commerceTaxes ? "disabled" : ""}>${t("Skip (DC 11: Unrest −1)")}</button>
+    </div>
+    <div class="ksButtons">
+      <label>${t("Trade")}<select id="ksTradeCommodity">${commodityOptions}</select></label>
+      <label>${t("Amount")}<input id="ksTradeAmount" class="ksNumber" type="number" min="1" max="4" step="1" value="4" /></label>
+      <button data-turn="trade" ${sheet.turnFlags.commerceTrade ? "disabled" : ""}>${t("Trade Commodities")}</button>
+    </div>
+    <p class="ksMuted">${t("Manage Trade Agreements: no agreements yet.")}</p>`;
+}
+
+function renderActivityPhase(stateId: number): string {
+  const counts = Kingdom.activityCounts(stateId);
+  const groups = [
+    { step: "activity1", title: "Leadership", used: counts.leadership, limit: 3 },
+    { step: "activity2", title: "Region", used: counts.region, limit: 3 },
+    { step: "activity3", title: "Civic", used: counts.civic, limit: counts.civicLimit }
+  ] as const;
+  const sections = groups
+    .map(group => {
+      const activities = ACTIVITIES.filter(activity => activity.step === group.step);
+      const buttons = activities
+        .map(
+          activity =>
+            `<button data-activity="${activity.id}" ${group.used >= group.limit ? "disabled" : ""} data-tip="${escapeHtml(
+              activity.skillNote ?? activity.dc
+            )}">${escapeHtml(activity.name)}</button>`
+        )
+        .join("");
+      return `<div class="ksCardTitle" style="margin-top:.4em">${t(group.title)} (${group.used}/${group.limit})</div><div class="ksButtons">${buttons}</div>`;
+    })
+    .join("");
+  return `<div class="ksCardTitle">${t("Activities")}</div>${sections}${runner ? renderRunner(stateId) : ""}`;
+}
+
+function renderRunner(stateId: number): string {
+  const activity = ACTIVITIES.find(candidate => candidate.id === runner!.activityId);
+  if (!activity) return "";
+  const skillOptions = activity.skills
+    .map(
+      skill =>
+        `<option value="${skill}" ${runner!.skill === skill ? "selected" : ""}>${t(SKILL_LABELS[skill])}</option>`
+    )
+    .join("");
+  const provinces = territoryOf(stateId);
+  const needsProvince = REGION_TARGET_ACTIVITIES.has(activity.id);
+  const provinceOptions = provinces
+    .map(
+      province =>
+        `<option value="${province.id}" ${runner!.provinceId === province.id ? "selected" : ""}>${escapeHtml(province.name ?? province.id)}</option>`
+    )
+    .join("");
+  const selectedProvince = provinces.find(province => province.id === runner!.provinceId) ?? provinces[0];
+  const commodityOptions = (selectedProvince?.deposits ?? [])
+    .filter(deposit => deposit.commodity === "lumber" || deposit.commodity === "ore" || deposit.commodity === "stone")
+    .map(
+      deposit =>
+        `<option value="${deposit.commodity}" ${runner!.commodity === deposit.commodity ? "selected" : ""}>${t(
+          COMMODITY_LABELS[deposit.commodity as Commodity]
+        )}</option>`
+    )
+    .join("");
+  const needsCommodity = activity.id === "establishWorkSite";
+  const result = runnerResult
+    ? `<div class="ksOutcome"><b>${runnerResult.check.degree.toUpperCase()}</b> — ${runnerResult.check.total} vs ${runnerResult.check.dc}<br/>${escapeHtml(
+        runnerResult.text
+      )}${
+        runnerResult.applied.length
+          ? `<br/><span class="ksMuted">${t("Applied: {{list}}", { list: runnerResult.applied.join(", ") })}</span>`
+          : ""
+      }</div>`
+    : "";
+  const error = runnerError ? `<div class="ksOutcome ksWarn">${escapeHtml(runnerError)}</div>` : "";
+  return `<div class="ksOutcomeWrap">
+    <div class="ksCardTitle" style="margin-top:.5em">${escapeHtml(activity.name)}</div>
+    <p class="ksMuted">${t("DC: {{dc}}", { dc: activity.dc })}${activity.requirements ? ` · ${escapeHtml(activity.requirements)}` : ""}</p>
+    <div class="ksButtons">
+      <label>${t("Skill")}<select data-runner="skill">${skillOptions}</select></label>
+      ${needsProvince ? `<label>${t("Province")}<select data-runner="province">${provinceOptions}</select></label>` : ""}
+      ${needsCommodity ? `<label>${t("Commodity")}<select data-runner="commodity">${commodityOptions}</select></label>` : ""}
+      <button data-turn="runnerRoll">${t("Roll")}</button>
+      <button data-turn="runnerClose">${t("Close")}</button>
+    </div>
+    ${error}${result}
+  </div>`;
+}
+
+function renderEventPhase(sheet: KingdomSheetData): string {
+  const dc = Number(sheet.turnFlags.eventDc ?? 16);
+  const eventId = sheet.turnFlags.eventOccurred as string | undefined;
+  const event = eventId ? EVENTS.find(candidate => candidate.id === eventId) : undefined;
+  const eventCard = event
+    ? `<div class="ksOutcome"><b>${escapeHtml(event.name)}</b> <span class="ksMuted">(${t("modifier {{mod}}", {
+        mod: event.modifier
+      })})</span><br/>
+      ${t("Skill {{skill}} · Leader {{leader}}", {
+        skill: t(SKILL_LABELS[event.skill]),
+        leader: LEADERSHIP_ROLES[event.leader].name
+      })}<br/>
+      <span class="ksMuted">${t("Critical success")}: ${escapeHtml(event.outcomes.cs)}<br/>
+      ${t("Success")}: ${escapeHtml(event.outcomes.s)}<br/>
+      ${t("Failure")}: ${escapeHtml(event.outcomes.f)}<br/>
+      ${t("Critical failure")}: ${escapeHtml(event.outcomes.cf)}</span></div>`
+    : "";
+  return `<div class="ksCardTitle">${t("Event")}</div>
+    <div class="ksButtons">
+      <button data-turn="event" ${sheet.turnFlags.eventChecked ? "disabled" : ""}>${t(
+        "Check for random event (DC {{dc}})",
+        {
+          dc
+        }
+      )}</button>
+      <button data-turn="xp" ${sheet.turnFlags.xpApplied ? "disabled" : ""}>${t("Apply XP")}</button>
+    </div>
+    <p class="ksMuted">${t("Surplus RP converts to XP (max 120). Level-ups happen here. Events resolve from their printed outcomes.")}</p>
+    ${eventCard}`;
 }
