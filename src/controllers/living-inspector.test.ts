@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// The Living World inspector, mounted standalone: cards, god mode, map clicks.
+// Ported from the retired living-hud suite (living-action-plan.md phase 4).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mocks, state } = vi.hoisted(() => {
   const state = {
     living: {
-      enabled: true,
       tick: 42,
       season: 0,
       seed: "seed-x",
@@ -46,25 +47,17 @@ const { mocks, state } = vi.hoisted(() => {
       exposeScheme: vi.fn(() => true),
       abortScheme: vi.fn(() => true),
       rerollScheme: vi.fn(() => true),
+      toggleFiscalLock: vi.fn(() => true),
       turnAge: vi.fn(() => ({ era: "Second Age", year: 1150, realms: 1, successorStates: 0 }))
     }
   };
-
   return { mocks, state };
 });
 
 vi.mock("@/model/physical/living-generator", () => ({
   Living: mocks.living,
   figureLevel: (xp = 0) => 1 + Math.floor(xp / 60),
-  activeCivThemeId: () => "fantasy",
-  getCellYields: () => ({ food: 2, production: 1, gold: 0, science: 0, culture: 0, faith: 0, happiness: 0 }),
-  factionSuppressionProductionCost: (node: { tier?: number }) => 6 + (node?.tier ?? 2) * 4,
-  pantheonFaithCost: (founded: number) => 10 + 5 * founded,
-  prophetFaithCost: (earned: number) => 200 + 100 * earned,
-  majorityReligion: (pressure: Record<number, number> | undefined) => {
-    const entries = Object.entries(pressure ?? {}).sort((a, b) => Number(b[1]) - Number(a[1]));
-    return entries.length ? Number(entries[0]![0]) : 0;
-  }
+  factionSuppressionProductionCost: (node: { tier?: number }) => 6 + (node?.tier ?? 2) * 4
 }));
 
 vi.mock("@/model/physical/living-heroes", () => ({
@@ -95,11 +88,14 @@ vi.mock("@/model/story/journeys/journey-places", () => ({
   }
 }));
 
-import { LivingHud } from "./living-hud";
+import { LivingInspector } from "./living-inspector";
 
-describe("LivingHud", () => {
+describe("LivingInspector", () => {
+  const change = vi.fn();
+  const message = vi.fn();
+
   beforeEach(() => {
-    LivingHud.close(); // the module keeps the last selection across reopen
+    LivingInspector.unmount(); // the module keeps the last selection across mounts
     document.body.innerHTML = `<div id="dialogs"></div><svg id="viewbox"></svg><div id="livingOverlay"></div>`;
     vi.clearAllMocks();
 
@@ -157,57 +153,24 @@ describe("LivingHud", () => {
     } as unknown as typeof pack;
   });
 
-  function openHud(): void {
-    LivingHud.open();
+  afterEach(() => {
+    LivingInspector.unmount();
+    document.getElementById("livingInspectorStyles")?.remove();
+  });
+
+  function mountInspector(): void {
+    const panel = document.createElement("aside");
+    panel.id = "livingInspector";
+    document.body.append(panel);
+    LivingInspector.mount(panel, { onChange: change, onMessage: message });
   }
-
-  it("opens the HUD with clock, eschaton and news ticker", () => {
-    state.living.recentNews = [
-      { tick: 1, year: 1000, season: 0, kind: "war", text: "Aeloria marches", cell: 2 }
-    ] as never;
-    openHud();
-
-    expect(document.getElementById("livingWorldHud")).toBeTruthy();
-    expect(document.getElementById("livingHudDate")?.textContent).toContain("1000");
-    expect(document.getElementById("livingHudEschaton")?.textContent).toContain("⏳ 7");
-    expect(document.querySelectorAll(".livingNewsItem").length).toBeGreaterThan(0);
-    state.living.recentNews = [] as never;
-  });
-
-  it("steps a season through Living.tick and resyncs", () => {
-    openHud();
-    (document.getElementById("livingHudStepSeason") as HTMLButtonElement).click();
-
-    expect(mocks.living.tick).toHaveBeenCalledWith(1);
-    expect(mocks.living.syncWorld).toHaveBeenCalled();
-  });
-
-  it("zooms to a clicked news dispatch", () => {
-    state.living.recentNews = [
-      { tick: 1, year: 1000, season: 0, kind: "war", text: "Aeloria marches", cell: 2, burgId: 1 }
-    ] as never;
-    openHud();
-
-    const item = document.querySelector<HTMLElement>(".livingNewsItem");
-    item?.click();
-
-    expect(item?.textContent).toContain("Aeloria marches");
-    state.living.recentNews = [] as never;
-  });
 
   it("renders the state inspector with god-mode buttons", () => {
     state.living.states = {
-      1: {
-        stateId: 1,
-        agenda: null,
-        unravel: 4,
-        warExhaustion: 2,
-        claims: [],
-        grudges: []
-      }
+      1: { stateId: 1, agenda: null, warExhaustion: 2, claims: [], grudges: [] }
     } as never;
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Sandbox God Mode");
@@ -219,13 +182,15 @@ describe("LivingHud", () => {
 
   it("runs god-mode interventions from the state card", () => {
     state.living.states = {
-      1: { stateId: 1, agenda: null, unravel: 0, warExhaustion: 0, claims: [], grudges: [] }
+      1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
     } as never;
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     (document.querySelector('[data-god="spark"]') as HTMLButtonElement).click();
     expect(mocks.living.sparkRebellion).toHaveBeenCalledWith(1, undefined);
+    expect(change).toHaveBeenCalled();
+    expect(message).toHaveBeenCalled();
     state.living.states = {} as never;
   });
 
@@ -251,8 +216,8 @@ describe("LivingHud", () => {
       }
     ] as never;
 
-    openHud();
-    (document.getElementById("livingHudSchemes") as HTMLButtonElement).click();
+    mountInspector();
+    LivingInspector.toggleSchemes();
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Villain Schemes");
@@ -273,18 +238,17 @@ describe("LivingHud", () => {
 
     (panel.querySelector('[data-god="scheme-reroll"]') as HTMLButtonElement).click();
     expect(mocks.living.rerollScheme).toHaveBeenCalledWith(1);
+
+    delete (pack.history as { schemes?: unknown }).schemes;
   });
 
   it("renders dangerous factions and troubles as province rows with zoom links", () => {
     state.living.states = {
-      1: { stateId: 1, agenda: null, unravel: 4, warExhaustion: 2, claims: [], grudges: [] }
+      1: { stateId: 1, agenda: null, warExhaustion: 2, claims: [], grudges: [] }
     } as never;
     state.living.provinces = {
       1: {
         provinceId: 1,
-        order: 60,
-        stability: 1,
-        development: 0,
         trouble: { id: "flooding", name: "Flooding", severity: "drain", cell: 4 }
       }
     } as never;
@@ -305,8 +269,8 @@ describe("LivingHud", () => {
         factionRelations: {}
       }
     ] as never;
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Flooding (Drain)");
@@ -317,10 +281,10 @@ describe("LivingHud", () => {
     (pack.factions as unknown[]) = [{ i: 0 }];
   });
 
-  it("renders the burg card with unrest meter and god buttons", () => {
-    state.living.burgs = { 1: { burgId: 1, unrest: 8, baseTier: 2, buildings: [], construction: null } } as never;
-    openHud();
-    LivingHud.inspect("burg", 1);
+  it("renders the burg card with god buttons", () => {
+    state.living.burgs = { 1: { burgId: 1, baseTier: 2, buildings: [], construction: null } } as never;
+    mountInspector();
+    LivingInspector.select("burg", 1);
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Aelor");
@@ -333,9 +297,6 @@ describe("LivingHud", () => {
     state.living.provinces = {
       1: {
         provinceId: 1,
-        order: 40,
-        stability: 0,
-        development: 0,
         trouble: { id: "flooding", name: "Seasonal Flooding", severity: "drain", cell: 4 }
       }
     } as never;
@@ -357,8 +318,8 @@ describe("LivingHud", () => {
         factionRelations: {}
       }
     ] as never;
-    openHud();
-    LivingHud.inspect("province", 1);
+    mountInspector();
+    LivingInspector.select("province", 1);
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Seasonal Flooding");
@@ -388,8 +349,8 @@ describe("LivingHud", () => {
     ] as never;
     state.living.cells = { 4: { improvement: "farm" } } as never;
 
-    openHud();
-    LivingHud.inspect("cell", 4);
+    mountInspector();
+    LivingInspector.select("cell", 4);
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Cell 4");
@@ -404,7 +365,7 @@ describe("LivingHud", () => {
 
   it("surfaces the state's upstream economy and its dialog buttons", () => {
     state.living.states = {
-      1: { stateId: 1, agenda: null, unravel: 0, warExhaustion: 0, claims: [], grudges: [] }
+      1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
     } as never;
     const cells = pack.cells as unknown as Record<string, unknown>;
     cells.development = Uint8Array.from([0, 45, 45, 0, 45, 45]);
@@ -418,8 +379,8 @@ describe("LivingHud", () => {
       stash: 5000
     };
 
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Upstream economy");
@@ -431,7 +392,7 @@ describe("LivingHud", () => {
 
   it("orders the state card agenda and manage, and lists only instability under issues", () => {
     state.living.states = {
-      1: { stateId: 1, agenda: null, unravel: 0, warExhaustion: 0, claims: [], grudges: [] }
+      1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
     } as never;
     const cells = pack.cells as unknown as Record<string, unknown>;
     cells.development = Uint8Array.from([0, 45, 45, 0, 45, 45]);
@@ -440,8 +401,8 @@ describe("LivingHud", () => {
       { level: 0, name: "Paleolithic" },
       { level: 40, name: "Renaissance" }
     ] as never;
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     const panel = document.getElementById("livingInspector")!;
     const text = panel.textContent!;
@@ -469,7 +430,7 @@ describe("LivingHud", () => {
     };
     mocks.living.fiscalPolicy.mockReturnValue({ current, target: current, locks: [], stride: 0.5 } as never);
     state.living.states = {
-      1: { stateId: 1, agenda: null, unravel: 0, warExhaustion: 0, claims: [], grudges: [] }
+      1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
     } as never;
     const cells = pack.cells as unknown as Record<string, unknown>;
     cells.development = Uint8Array.from([0, 45, 45, 0, 45, 45]);
@@ -478,8 +439,8 @@ describe("LivingHud", () => {
       { level: 0, name: "Paleolithic" },
       { level: 40, name: "Renaissance" }
     ] as never;
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     const panel = document.getElementById("livingInspector")!;
     const lines = [...panel.querySelectorAll("[data-god='fiscal-lock']")].map(chip => chip.getAttribute("data-line"));
@@ -504,10 +465,10 @@ describe("LivingHud", () => {
 
   it("keeps only the stock state-filtered editors under Manage", () => {
     state.living.states = {
-      1: { stateId: 1, agenda: null, unravel: 0, warExhaustion: 0, claims: [], grudges: [] }
+      1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
     } as never;
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     const panel = document.getElementById("livingInspector")!;
     const manage = [...panel.querySelectorAll(".livingSection")].find(
@@ -522,19 +483,9 @@ describe("LivingHud", () => {
     state.living.states = {} as never;
   });
 
-  it("closes and reopens the HUD cleanly", () => {
-    openHud();
-    LivingHud.close();
-
-    expect(document.getElementById("livingWorldHud")).toBeNull();
-
-    LivingHud.open();
-    expect(document.getElementById("livingWorldHud")).toBeTruthy();
-  });
-
   it("renders the suppression section when eligible targets exist", () => {
     state.living.states = {
-      1: { stateId: 1, agenda: null, unravel: 0, warExhaustion: 0, claims: [], grudges: [] }
+      1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
     } as never;
     mocks.living.eligibleFactionSuppressionTargets.mockReturnValue([
       {
@@ -547,8 +498,8 @@ describe("LivingHud", () => {
         score: 10
       }
     ]);
-    openHud();
-    LivingHud.inspect("state", 1);
+    mountInspector();
+    LivingInspector.select("state", 1);
 
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Suppression");
@@ -582,20 +533,20 @@ describe("LivingHud", () => {
       1: { burgId: 1, baseTier: 2, tier: 2, population: 10, assets: [], buildings: [] }
     } as never;
 
-    openHud();
+    mountInspector();
 
-    LivingHud.inspect("state", 1);
+    LivingInspector.select("state", 1);
     let panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Instability");
     expect(panel.textContent).toContain("⚠️ Aeloran March 🔥[2]");
     expect(panel.querySelector('[title*="Marchland Rising"]')).toBeTruthy();
 
-    LivingHud.inspect("province", 1);
+    LivingInspector.select("province", 1);
     panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Rebellion:");
     expect(panel.textContent).toContain("Marchland Rising (2 seasons)");
 
-    LivingHud.inspect("burg", 1);
+    LivingInspector.select("burg", 1);
     panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Marchland Rising (2 seasons)");
 
@@ -608,14 +559,27 @@ describe("LivingHud", () => {
     state.living.states = {
       1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
     } as never;
-    openHud();
+    mountInspector();
+    LivingInspector.attachMapSelection();
 
     const viewbox = document.getElementById("viewbox")!;
     viewbox.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 10 }));
 
     const panel = document.getElementById("livingInspector")!;
-    expect(panel.style.display).toBe("block");
     expect(panel.textContent).toContain("Kingdom of Aeloria");
+    state.living.states = {} as never;
+  });
+
+  it("clears the selection from the close button", () => {
+    state.living.states = {
+      1: { stateId: 1, agenda: null, warExhaustion: 0, claims: [], grudges: [] }
+    } as never;
+    mountInspector();
+    LivingInspector.select("state", 1);
+    expect(document.querySelector('[data-god="spark"]')).toBeTruthy();
+
+    (document.querySelector("[data-inspector='clear']") as HTMLButtonElement).click();
+    expect(document.getElementById("livingInspector")!.textContent).toContain("Click a state, burg, hero or landmark");
     state.living.states = {} as never;
   });
 });

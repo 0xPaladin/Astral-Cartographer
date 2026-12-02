@@ -1,5 +1,5 @@
-// The Living World HUD: a seasonal clock, a live news ticker and a god-mode inspector.
-// See docs/plans/living-world.md (slice 5)
+// The Living World inspector: click-to-inspect cards, the villain scheme god view and
+// the sandbox interventions. Mounted inside the action plan editor (living-action-plan.md phase 4).
 import { Controllers } from "@/controllers";
 import { ACTION_DEFS, DIE_SIDES } from "@/data/character-actions";
 import { ALIGNMENT_COLORS } from "@/data/culture-traits";
@@ -28,238 +28,23 @@ import { Development } from "@/model/society/development-generator";
 import { getCellPoint } from "@/model/story/journeys/journey-places";
 import { Schemes } from "@/model/story/schemes-generator";
 import { formatPrice, getMoneySymbol } from "@/model/units";
-import { drawLivingOverlay, removeLivingOverlay } from "@/renderers/draw-living-overlay";
-import { Layers } from "@/renderers/layers";
 import type { HistoricalFigure } from "@/types/history";
 import type {
   FiscalLock,
   HeroDoctrine,
   HeroGuildState,
-  LivingNewsItem,
   MissionTag,
   ProvinceSimState,
   StatePolitySim
 } from "@/types/living";
-import { SEASON_NAMES } from "@/types/living";
 import type { Scheme } from "@/types/schemes";
 import { dialogState } from "@/ui/dialog/state";
 import { zoomTo } from "@/ui/map/zoom";
 import { renderSchemeCard } from "@/ui/schemes-card";
-import { escapeHtml, findEl, getPointer } from "@/utils";
+import { escapeHtml, getPointer } from "@/utils";
 import { t } from "@/utils/i18n";
 
-const HUD_ID = "livingWorldHud";
-const INSPECTOR_ID = "livingInspector";
-const MAX_NEWS = 8;
-
-const TEMPLATE = /* html */ `
-  <style>
-    #${HUD_ID} {
-      position: fixed;
-      left: 50%;
-      bottom: 8px;
-      transform: translateX(-50%);
-      z-index: 60;
-      width: min(780px, calc(100vw - 20px));
-      border: 1px solid #5e4fa2;
-      border-radius: 4px;
-      background: var(--bg-light, #f7f7f7);
-      font-family: var(--monospace);
-      font-size: 0.85em;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-      user-select: none;
-    }
-    #${HUD_ID} .livingHudTop { display: flex; align-items: center; gap: 0.3em; padding: 0.3em 0.4em 0; }
-    #${HUD_ID} .livingHudDrag { cursor: move; padding: 0 0.35em; opacity: 0.55; }
-    #${HUD_ID} button {
-      font-family: var(--monospace);
-      font-size: 1em;
-      padding: 0.15em 0.5em;
-      cursor: pointer;
-    }
-    #${HUD_ID} button.pressed { background: var(--header, #5e4fa2); color: #fff; }
-    #${HUD_ID} #livingHudDate { margin-left: auto; font-weight: bold; }
-    #${HUD_ID} .livingHudEschaton { margin-left: auto; font-weight: bold; color: #6a4c93; cursor: default; }
-    #${HUD_ID} #livingHudClose { padding: 0 0.45em; }
-    #${HUD_ID} .livingHudNews {
-      display: flex;
-      flex-direction: column;
-      max-height: 13.5em;
-      overflow-y: auto;
-      margin: 0.35em 0.45em 0.45em;
-      border: 1px solid rgba(0, 0, 0, 0.16);
-      border-radius: 4px;
-      background: #ffffff;
-      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
-    }
-    #${HUD_ID} .livingNewsItem {
-      display: block;
-      width: 100%;
-      text-align: left;
-      border: none;
-      border-bottom: 1px solid #e1e4e8;
-      padding: 7px 12px;
-      min-height: 32px;
-      line-height: 1.55;
-      font-size: 13.5px;
-      font-family: var(--sans-serif);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      cursor: pointer;
-      box-sizing: border-box;
-      color: #1f2328;
-    }
-    #${HUD_ID} .livingNewsItem:nth-child(even) {
-      background: #f0f4f9;
-    }
-    #${HUD_ID} .livingNewsItem:nth-child(odd) {
-      background: #ffffff;
-    }
-    #${HUD_ID} .livingNewsItem:hover {
-      background: #e2eafc;
-      color: #000;
-    }
-    #${HUD_ID} .livingNewsDate {
-      font-family: var(--monospace);
-      font-size: 0.95em;
-      font-weight: bold;
-      color: #5e4fa2;
-      margin-right: 0.5em;
-    }
-    #${HUD_ID} .livingNewsEmpty {
-      color: #666;
-      font-style: italic;
-      padding: 0.7em 1em;
-      background: #ffffff;
-    }
-    #${HUD_ID} .livingHudStatus { display: none; }
-    #${INSPECTOR_ID} {
-      position: fixed;
-      top: 52px;
-      right: 12px;
-      z-index: 61;
-      width: min(340px, calc(100vw - 24px));
-      max-height: calc(100vh - 140px);
-      overflow-y: auto;
-      padding: 0.65em 0.75em;
-      border: 1px solid #5e4fa2;
-      border-radius: 4px;
-      background: var(--bg-light, #f7f7f7);
-      color: #1f2328;
-      font-family: var(--sans-serif);
-      font-size: 0.85em;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
-    }
-    #${INSPECTOR_ID} .livingInspectorClose {
-      float: right;
-      border: none;
-      background: transparent;
-      cursor: pointer;
-      font-size: 1em;
-      line-height: 1;
-      padding: 0.1em 0.3em;
-      color: #555;
-    }
-    #${INSPECTOR_ID} .livingInspectorTitle {
-      display: block;
-      font-size: 1.08em;
-      font-weight: bold;
-      margin-bottom: 0.3em;
-      padding: 0;
-      border: none;
-      background: transparent;
-      color: #3d2f7a;
-      text-align: left;
-      cursor: pointer;
-    }
-    #${INSPECTOR_ID} .livingSection {
-      margin-top: 0.55em;
-      padding-top: 0.45em;
-      border-top: 1px solid rgba(0, 0, 0, 0.1);
-    }
-    #${INSPECTOR_ID} .livingSectionTitle,
-    #${INSPECTOR_ID} .livingGodTitle {
-      font-weight: bold;
-      font-size: 0.92em;
-      margin-bottom: 0.25em;
-      color: #333;
-    }
-    #${INSPECTOR_ID} .livingGodTitle { margin-top: 0.6em; }
-    #${INSPECTOR_ID} .livingMuted,
-    #${INSPECTOR_ID} .livingPlaceholder { color: #666; font-size: 0.9em; }
-    #${INSPECTOR_ID} .livingTraits { color: #555; font-size: 0.88em; font-style: italic; }
-    #${INSPECTOR_ID} .livingPoolVitals { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: 0.2em; }
-    #${INSPECTOR_ID} .livingChipRows { display: flex; flex-direction: column; gap: 0.25em; margin-top: 0.2em; }
-    #${INSPECTOR_ID} .livingChipRow { display: flex; flex-wrap: nowrap; gap: 0.25em; min-width: 0; }
-    #${INSPECTOR_ID} .livingChipRow .livingCivChip { flex: 0 0 auto; white-space: nowrap; }
-    #${INSPECTOR_ID} .livingCivChip {
-      display: inline-block;
-      padding: 0.15em 0.4em;
-      border: 1px solid rgba(0, 0, 0, 0.18);
-      border-radius: 3px;
-      background: #fff;
-      font-size: 0.85em;
-      cursor: pointer;
-    }
-    #${INSPECTOR_ID} .livingButtons { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: 0.25em; }
-    #${INSPECTOR_ID} .livingButtons button { font-size: 0.85em; padding: 0.2em 0.45em; cursor: pointer; }
-    #${INSPECTOR_ID} .livingLinkBtn {
-      border: none;
-      background: transparent;
-      padding: 0;
-      color: #3d5a99;
-      text-decoration: underline;
-      cursor: pointer;
-      font-size: inherit;
-      text-align: left;
-    }
-    #${INSPECTOR_ID} .livingCapacityRow,
-    #${INSPECTOR_ID} .livingMeterRow {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.4em;
-      margin-top: 0.2em;
-    }
-    #${INSPECTOR_ID} .livingBar {
-      flex: 1;
-      height: 6px;
-      border-radius: 3px;
-      background: rgba(0, 0, 0, 0.12);
-      overflow: hidden;
-    }
-    #${INSPECTOR_ID} .livingBar > i { display: block; height: 100%; background: #5e4fa2; }
-    #${INSPECTOR_ID} .livingBar.danger > i { background: #a33d3d; }
-    #${INSPECTOR_ID} .livingBadge {
-      display: inline-block;
-      padding: 0.05em 0.35em;
-      border-radius: 3px;
-      color: #fff;
-      font-size: 0.8em;
-    }
-    #${INSPECTOR_ID} ul { margin: 0.2em 0 0; padding-left: 1.1em; }
-  </style>
-  <div id="${HUD_ID}">
-    <div class="livingHudTop">
-      <span class="livingHudDrag" title="Drag to move">⠿</span>
-      <button id="livingHudPause" type="button" class="pressed">❚❚</button>
-      <button id="livingHudStepSeason" type="button" title="Step one season">⏵</button>
-      <button id="livingHudStepYear" type="button" title="Step one year">⏩</button>
-      <button id="livingHudPlay" type="button" title="Play one season per second">▶</button>
-      <button id="livingHudPlay4" type="button" title="Play four seasons per second">▶▶</button>
-      <button id="livingHudPlan" type="button" title="Open the action plan">📋</button>
-      <button id="livingHudSchemes" type="button" title="Villain schemes (god view)">🗡</button>
-      <button id="livingHudDate" type="button"></button>
-      <span id="livingHudEschaton" class="livingHudEschaton"></span>
-      <button id="livingHudClose" type="button" title="Close Living World">☓</button>
-    </div>
-    <div id="livingHudStatus" class="livingHudStatus" style="display: none;"></div>
-    <div id="livingHudNews" class="livingHudNews"></div>
-  </div>
-`;
-
-type Selection =
+export type Selection =
   | { kind: "state"; id: number }
   | { kind: "burg"; id: number }
   | { kind: "province"; id: number }
@@ -276,250 +61,94 @@ const HERO_DOCTRINE_LABELS: Record<HeroDoctrine, string> = {
   manual: "Manual"
 };
 
-let playing = 0;
-let timer: number | null = null;
+const STYLES = /* css */ `
+  #livingInspector { font-family: var(--sans-serif); font-size: 0.85em; color: #1f2328; }
+  #livingInspector .livingInspectorTabs { display: flex; gap: 0.25em; margin-bottom: 0.35em; }
+  #livingInspector .livingInspectorTabs button { font-size: 0.85em; padding: 0.15em 0.5em; cursor: pointer; }
+  #livingInspector .livingInspectorTabs button.pressed { background: #5e4fa2; color: #fff; }
+  #livingInspector .livingInspectorClose { float: right; border: none; background: transparent; cursor: pointer; font-size: 1em; line-height: 1; padding: 0.1em 0.3em; color: #555; }
+  #livingInspector .livingInspectorTitle { display: block; font-size: 1.08em; font-weight: bold; margin-bottom: 0.3em; padding: 0; border: none; background: transparent; color: #3d2f7a; text-align: left; cursor: pointer; }
+  #livingInspector button.livingInspectorTitle { text-decoration: underline; }
+  #livingInspector .livingSection { margin-top: 0.55em; padding-top: 0.45em; border-top: 1px solid rgba(0, 0, 0, 0.1); }
+  #livingInspector .livingSectionTitle, #livingInspector .livingGodTitle { font-weight: bold; font-size: 0.92em; margin-bottom: 0.25em; color: #333; }
+  #livingInspector .livingGodTitle { margin-top: 0.6em; }
+  #livingInspector .livingMuted, #livingInspector .livingPlaceholder { color: #666; font-size: 0.9em; }
+  #livingInspector .livingTraits { color: #555; font-size: 0.88em; font-style: italic; }
+  #livingInspector .livingPoolVitals { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: 0.2em; }
+  #livingInspector .livingChipRows { display: flex; flex-direction: column; gap: 0.25em; margin-top: 0.2em; }
+  #livingInspector .livingChipRow { display: flex; flex-wrap: nowrap; gap: 0.25em; min-width: 0; }
+  #livingInspector .livingChipRow .livingCivChip { flex: 0 0 auto; white-space: nowrap; }
+  #livingInspector .livingCivChip { display: inline-block; padding: 0.15em 0.4em; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 3px; background: #fff; font-size: 0.85em; cursor: pointer; }
+  #livingInspector .livingButtons { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: 0.25em; }
+  #livingInspector .livingButtons button { font-size: 0.85em; padding: 0.2em 0.45em; cursor: pointer; }
+  #livingInspector .livingLinkBtn { border: none; background: transparent; padding: 0; color: #3d5a99; text-decoration: underline; cursor: pointer; font-size: inherit; text-align: left; }
+  #livingInspector .livingCapacityRow, #livingInspector .livingMeterRow { display: flex; align-items: center; justify-content: space-between; gap: 0.4em; margin-top: 0.2em; }
+  #livingInspector .livingBar { flex: 1; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
+  #livingInspector .livingBar > i { display: block; height: 100%; background: #5e4fa2; }
+  #livingInspector .livingBar.danger > i { background: #a33d3d; }
+  #livingInspector .livingBadge { display: inline-block; padding: 0.05em 0.35em; border-radius: 3px; color: #fff; font-size: 0.8em; }
+  #livingInspector ul { margin: 0.2em 0 0; padding-left: 1.1em; }
+`;
+
+interface InspectorHooks {
+  /** a god-mode intervention changed the world: the host refreshes itself */
+  onChange: () => void;
+  /** a one-line result to show the user */
+  onMessage: (message: string) => void;
+}
+
+let panel: HTMLElement | null = null;
+let hooks: InspectorHooks | null = null;
 let selected: Selection | null = null;
 let showSchemes = false;
 let lastFitTarget: { label: string; tags: MissionTag[] } | null = null;
-let dragOrigin: { x: number; y: number; left: number; top: number } | null = null;
 
-function open(): void {
-  if (findEl(HUD_ID)) {
-    refresh();
-    drawLivingOverlay();
-    bindOverlayClicks();
-    return;
+function mount(target: HTMLElement, inspectorHooks: InspectorHooks): void {
+  panel = target;
+  hooks = inspectorHooks;
+  if (!document.getElementById("livingInspectorStyles")) {
+    document.head.insertAdjacentHTML("beforeend", `<style id="livingInspectorStyles">${STYLES}</style>`);
   }
-
-  Living.getState();
-  document.body.insertAdjacentHTML("beforeend", TEMPLATE);
-  if (!findEl(INSPECTOR_ID)) {
-    document.body.insertAdjacentHTML("beforeend", `<aside id="${INSPECTOR_ID}"></aside>`);
-  }
-
-  bindControls();
-  attachMapSelection();
-  refresh();
-  bindOverlayClicks();
-  drawLivingOverlay();
-  window.addEventListener("living:ticked", onTicked);
-}
-
-function close(): void {
-  detachMapSelection();
-  findEl(HUD_ID)?.remove();
-  removeLivingOverlay();
-  const inspector = findEl(INSPECTOR_ID);
-  if (inspector) inspector.remove();
-  selected = null;
-  showSchemes = false;
-  playing = 0;
-  stopTimer();
-  window.removeEventListener("living:ticked", onTicked);
-}
-
-function toggle(): void {
-  if (findEl(HUD_ID)) close();
-  else open();
-}
-
-function refresh(): void {
-  if (!findEl(HUD_ID)) return;
-
-  const living = Living.getState();
-  const date = findEl("livingHudDate");
-  if (date) date.textContent = Living.formatSeasonDate(living);
-
-  renderControls();
-  renderEschaton();
-  renderNews(living.recentNews ?? []);
-  validateSelection();
+  panel.style.display = "block";
   renderInspector();
 }
 
-function bindControls(): void {
-  findEl("livingHudPause")?.addEventListener("click", pause);
-  findEl("livingHudStepSeason")?.addEventListener("click", () => step(1));
-  findEl("livingHudStepYear")?.addEventListener("click", () => step(4));
-  findEl("livingHudPlay")?.addEventListener("click", () => play(1));
-  findEl("livingHudPlay4")?.addEventListener("click", () => play(4));
-  findEl("livingHudPlan")?.addEventListener("click", () => {
-    void Controllers.LivingPlanEditor.open();
-  });
-  findEl("livingHudSchemes")?.addEventListener("click", () => {
-    showSchemes = !showSchemes;
-    if (showSchemes) selected = null;
+function unmount(): void {
+  detachMapSelection();
+  panel = null;
+  hooks = null;
+  selected = null;
+  showSchemes = false;
+  lastFitTarget = null;
+}
+
+function isOpen(): boolean {
+  return panel !== null;
+}
+
+function changed(): void {
+  hooks?.onChange();
+}
+
+function setStatus(message: string): void {
+  hooks?.onMessage(message);
+}
+
+/** Select an entity (used by the map, the editor's rows and the native editors). */
+function select(kind: Selection["kind"], id: number): void {
+  if (kind === "state") selectState(id);
+  else if (kind === "burg") selectBurg(id);
+  else if (kind === "province") selectProvince(id);
+  else if (kind === "marker") selectMarker(id);
+  else {
+    showSchemes = false;
+    selected = { kind, id } as Selection;
     renderInspector();
-  });
-  findEl("livingHudDate")?.addEventListener("click", () => void Controllers.LegendsOverview.open());
-  findEl("livingHudClose")?.addEventListener("click", close);
-
-  const drag = document.querySelector<HTMLElement>(`#${HUD_ID} .livingHudDrag`);
-  drag?.addEventListener("pointerdown", startDrag);
-}
-
-function startDrag(event: PointerEvent): void {
-  const hud = findEl(HUD_ID);
-  if (!hud) return;
-  const rect = hud.getBoundingClientRect();
-  dragOrigin = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
-  document.addEventListener("pointermove", moveDrag);
-  document.addEventListener("pointerup", endDrag);
-}
-
-function moveDrag(event: PointerEvent): void {
-  if (!dragOrigin) return;
-  const hud = findEl(HUD_ID);
-  if (!hud) return;
-  hud.style.left = `${dragOrigin.left + event.clientX - dragOrigin.x}px`;
-  hud.style.top = `${dragOrigin.top + event.clientY - dragOrigin.y}px`;
-  hud.style.bottom = "auto";
-  hud.style.transform = "none";
-}
-
-function endDrag(): void {
-  dragOrigin = null;
-  document.removeEventListener("pointermove", moveDrag);
-  document.removeEventListener("pointerup", endDrag);
-}
-
-function step(seasons: number): void {
-  Living.tick(seasons);
-  afterTick();
-}
-
-function play(speed: number): void {
-  playing = speed;
-  renderControls();
-  stopTimer();
-  timer = window.setInterval(() => {
-    Living.tick(1);
-    afterTick();
-  }, 1000 / speed);
-}
-
-function pause(): void {
-  playing = 0;
-  renderControls();
-  stopTimer();
-}
-
-function stopTimer(): void {
-  if (timer !== null) {
-    clearInterval(timer);
-    timer = null;
   }
-}
-
-function afterTick(): void {
-  clearToasts();
-  Living.syncWorld();
-  redrawMap();
-  refresh();
-  drawLivingOverlay();
-  window.dispatchEvent(new CustomEvent("living:ticked", { detail: "hud" }));
-}
-
-/** Keep the HUD live when the seasons step from the action plan editor. */
-function onTicked(event: Event): void {
-  if ((event as CustomEvent).detail === "hud") return;
-  afterTick();
-}
-
-function redrawMap(): void {
-  Layers.draw("states", "borders", "provinces", "labels", "burgIcons", "military", "markers");
-}
-
-function renderControls(): void {
-  findEl("livingHudPause")?.classList.toggle("pressed", playing === 0);
-  findEl("livingHudPlay")?.classList.toggle("pressed", playing === 1);
-  findEl("livingHudPlay4")?.classList.toggle("pressed", playing === 4);
-}
-
-function renderEschaton(): void {
-  const el = findEl("livingHudEschaton");
-  if (!el) return;
-
-  const eschaton = Living.getEschaton?.() ?? 0;
-  const wheelReady = eschaton >= 100;
-  el.textContent = `⏳ ${eschaton}`;
-  el.title = `The eschaton clock: how close this age is to its finale (${eschaton}/100).${
-    wheelReady ? " The Wheel of Ages may be turned!" : " Reach eschaton 100 to turn it."
-  }`;
-}
-
-function zoomToState(stateId: number): void {
-  const state = pack.states[stateId];
-  if (!state || state.removed) return;
-  if (state.pole) {
-    zoomTo(state.pole[0], state.pole[1], 4, 1500);
-    return;
-  }
-  if (state.capital && pack.burgs[state.capital]) {
-    const burg = pack.burgs[state.capital];
-    if (Number.isFinite(burg.x) && Number.isFinite(burg.y)) {
-      zoomTo(burg.x, burg.y, 6, 1500);
-      return;
-    }
-    if (burg.cell !== undefined) {
-      const pt = getCellPoint(burg.cell);
-      if (pt) {
-        zoomTo(pt[0], pt[1], 6, 1500);
-        return;
-      }
-    }
-  }
-  if (state.center !== undefined) {
-    const pt = getCellPoint(state.center);
-    if (pt) {
-      zoomTo(pt[0], pt[1], 4, 1500);
-      return;
-    }
-    const p = pack.cells.p?.[state.center];
-    if (p) zoomTo(p[0], p[1], 4, 1500);
-  }
-}
-
-function renderNews(news: LivingNewsItem[]): void {
-  const wrap = findEl("livingHudNews");
-  if (!wrap) return;
-
-  const items = news.slice(0, MAX_NEWS);
-  if (items.length === 0) {
-    wrap.innerHTML = `<span class="livingNewsEmpty">No dispatches yet - step a season.</span>`;
-    return;
-  }
-
-  wrap.innerHTML = items
-    .map(item => {
-      const date = `${item.year} ${SEASON_NAMES[item.season] ?? ""}`.trim();
-      const burgAttr = item.burgId ? ` data-burg="${item.burgId}"` : "";
-      const stateAttr = item.stateId ? ` data-state="${item.stateId}"` : "";
-      const cellAttr = item.cell !== undefined ? ` data-cell="${item.cell}"` : "";
-      return `<button type="button" class="livingNewsItem"${burgAttr}${stateAttr}${cellAttr}>
-        <span class="livingNewsDate">${date}</span>${escapeHtml(item.text)}
-      </button>`;
-    })
-    .join("");
-
-  for (const row of wrap.querySelectorAll<HTMLElement>(".livingNewsItem")) {
-    row.addEventListener("click", focusNews);
-  }
-}
-
-function focusNews(this: HTMLElement): void {
-  const burgId = Number(this.dataset.burg ?? 0);
-  const stateId = Number(this.dataset.state ?? 0);
-  if (burgId) zoomToLocation(undefined, burgId);
-  else if (stateId) zoomToState(stateId);
-  const cell = Number(this.dataset.cell ?? Number.NaN);
-  if (!Number.isFinite(cell)) return;
-  const point = getCellPoint(cell);
-  if (point) zoomTo(point[0], point[1], 8, 1000);
 }
 
 function handleMapClick(event: MouseEvent): void {
-  if (!findEl(HUD_ID)) return;
+  if (!panel) return;
   const viewbox = document.getElementById("viewbox") as SVGElement | null;
   if (viewbox) onMapClick(viewbox, event);
 }
@@ -570,10 +199,10 @@ function bindOverlayClicks(): void {
   const overlay = document.getElementById("livingOverlay");
   if (!overlay || overlay.getAttribute("data-bound") === "1") return;
   overlay.setAttribute("data-bound", "1");
-  overlay.addEventListener("click", onOverlayClick);
+  overlay.addEventListener("click", overlayClick);
 }
 
-function onOverlayClick(event: Event): void {
+function overlayClick(event: Event): void {
   const target = event.target as Element | null;
   const popupElement = target?.closest?.(".livingPopup") as HTMLElement | null;
   if (!popupElement) return;
@@ -581,9 +210,7 @@ function onOverlayClick(event: Event): void {
   event.stopPropagation();
   event.preventDefault();
   const markerId = Number(popupElement.getAttribute("data-marker-id") ?? 0);
-  if (markerId) {
-    selectMarker(markerId);
-  }
+  if (markerId) selectMarker(markerId);
 }
 
 function rememberTarget(label: string | undefined, tags: MissionTag[] | undefined): void {
@@ -591,7 +218,7 @@ function rememberTarget(label: string | undefined, tags: MissionTag[] | undefine
   lastFitTarget = { label, tags };
 }
 
-/** Hostile/clandestine faction with an HQ in a province (HUD view of threat pressure). */
+/** Hostile/clandestine faction with an HQ in a province (threat pressure). */
 function hostileFactionInProvince(provinceId: number): import("@/types/factions").Faction | null {
   const candidates = Factions.active().filter(f => {
     if (f.allegiance !== "hostile" && f.allegiance !== "clandestine") return false;
@@ -673,6 +300,12 @@ function selectCell(cellId: number): void {
   renderInspector();
 }
 
+function toggleSchemes(): void {
+  showSchemes = !showSchemes;
+  if (showSchemes) selected = null;
+  renderInspector();
+}
+
 function validateSelection(): void {
   if (!selected) return;
   const current = selected;
@@ -692,48 +325,42 @@ function validateSelection(): void {
 }
 
 function renderInspector(): void {
-  const panel = findEl(INSPECTOR_ID);
   if (!panel) return;
 
-  if (showSchemes) {
-    panel.style.display = "block";
-    panel.innerHTML = `<button type="button" class="livingInspectorClose" data-inspector="close" title="Close Inspector">✕</button>${renderSchemesCard()}`;
-    bindInspectorButtons(panel);
-    return;
-  }
+  const tabs = `<div class="livingInspectorTabs">
+    <button type="button" data-inspector="tab-entity"${showSchemes ? "" : ' class="pressed"'}>${t("Inspector")}</button>
+    <button type="button" data-inspector="tab-schemes"${showSchemes ? ' class="pressed"' : ""}>🗡 ${t("Villain Schemes")}</button>
+    <button type="button" class="livingInspectorClose" data-inspector="clear" title="${t("Clear selection")}">✕</button>
+  </div>`;
 
-  if (!selected) {
-    panel.innerHTML = `<button type="button" class="livingInspectorClose" data-inspector="close" title="Close Inspector">✕</button><div class="livingPlaceholder">Click a state, burg, hero or landmark to inspect it.</div>`;
-    bindInspectorButtons(panel);
-    return;
-  }
+  const body = showSchemes
+    ? renderSchemesCard()
+    : selected
+      ? selected.kind === "state"
+        ? renderStateCard(selected.id)
+        : selected.kind === "burg"
+          ? renderBurgCard(selected.id)
+          : selected.kind === "province"
+            ? renderProvinceCard(selected.id)
+            : selected.kind === "cell"
+              ? renderCellCard(selected.id)
+              : selected.kind === "marker"
+                ? renderMarkerCard(selected.id)
+                : renderFigureCard(selected.id)
+      : `<div class="livingPlaceholder">${t("Click a state, burg, hero or landmark on the map to inspect it.")}</div>`;
 
-  panel.style.display = "block";
-  const content =
-    selected.kind === "state"
-      ? renderStateCard(selected.id)
-      : selected.kind === "burg"
-        ? renderBurgCard(selected.id)
-        : selected.kind === "province"
-          ? renderProvinceCard(selected.id)
-          : selected.kind === "cell"
-            ? renderCellCard(selected.id)
-            : selected.kind === "marker"
-              ? renderMarkerCard(selected.id)
-              : renderFigureCard(selected.id);
-
-  panel.innerHTML = `<button type="button" class="livingInspectorClose" data-inspector="close" title="Close Inspector">✕</button>${content}`;
+  panel.innerHTML = `${tabs}${body}`;
   bindInspectorButtons(panel);
 }
 
 function renderMarkerCard(markerId: number): string {
   const marker = (pack.markers ?? []).find(entry => entry?.i === markerId);
-  if (!marker) return `<div class="livingPlaceholder">This landmark is gone.</div>`;
+  if (!marker) return `<div class="livingPlaceholder">${t("This landmark is gone.")}</div>`;
 
   return /* html */ `
-    <div class="livingInspectorTitle">${escapeHtml(marker.name ?? "Landmark")}</div>
-    <div class="livingMuted">${escapeHtml(marker.type.replaceAll("-", " "))} · cell ${marker.cell}${
-      marker.chronicle ? " · chronicle site" : ""
+    <div class="livingInspectorTitle">${escapeHtml(marker.name ?? t("Landmark"))}</div>
+    <div class="livingMuted">${escapeHtml(marker.type.replaceAll("-", " "))} · ${t("cell")} ${marker.cell}${
+      marker.chronicle ? ` · ${t("chronicle site")}` : ""
     }</div>
     ${lastFitTarget ? `<div class="livingMuted">${escapeHtml(lastFitTarget.label)}</div>` : ""}`;
 }
@@ -762,7 +389,7 @@ function renderPathChoices(figure: HistoricalFigure, figureId: number): string {
   if (!choice) return "";
 
   return `<div class="livingSection">
-    <div class="livingSectionTitle">Choose a path (level ${level})</div>
+    <div class="livingSectionTitle">${t("Choose a path")} (${t("level")} ${level})</div>
     <div class="livingButtons">${choice.options
       .map(
         option =>
@@ -787,32 +414,32 @@ function renderVitals(figureId: number, state: HeroGuildState | undefined): stri
     .map(injury => {
       const label = HERO_INJURY_LABELS[injury.kind];
       return `<span class="livingDiscipline injury">${escapeHtml(label)}${
-        injury.untilTick === undefined ? " · until treated" : ""
+        injury.untilTick === undefined ? ` · ${t("until treated")}` : ""
       }</span>`;
     })
     .join("");
   const down =
     state.downUntilTick !== undefined && state.downUntilTick > Living.getState().tick
-      ? `<div class="livingMuted dangerText">Downed until tick ${state.downUntilTick}</div>`
+      ? `<div class="livingMuted dangerText">${t("Downed until tick")} ${state.downUntilTick}</div>`
       : "";
   const doctrineButtons = `<div class="livingButtons">${(Object.keys(HERO_DOCTRINE_LABELS) as HeroDoctrine[])
     .map(
       doctrine =>
-        `<button type="button" class="livingDiscipline${state.doctrine === doctrine ? " pressed" : ""}" data-guild="hero-doctrine" data-figure="${figureId}" data-doctrine="${doctrine}" title="Set this hero's doctrine">${HERO_DOCTRINE_LABELS[doctrine]}</button>`
+        `<button type="button" class="livingDiscipline${state.doctrine === doctrine ? " pressed" : ""}" data-guild="hero-doctrine" data-figure="${figureId}" data-doctrine="${doctrine}" title="${t("Set this hero's doctrine")}">${HERO_DOCTRINE_LABELS[doctrine]}</button>`
     )
     .join(
       ""
-    )}<button type="button" class="livingDiscipline${state.push ? " pressed" : ""}" data-guild="toggle-push" data-figure="${figureId}" title="Spend Stamina on harder checks">Push: ${state.push ? "On" : "Off"}</button></div>`;
+    )}<button type="button" class="livingDiscipline${state.push ? " pressed" : ""}" data-guild="toggle-push" data-figure="${figureId}" title="${t("Spend Stamina on harder checks")}">${t("Push")}: ${state.push ? "On" : "Off"}</button></div>`;
 
   return `<div class="livingSection">
-    <div class="livingSectionTitle">Vitals</div>
+    <div class="livingSectionTitle">${t("Vitals")}</div>
     <div class="livingPoolVitals">
-      ${vitalBar("Resolve", state.resolve, state.maxResolve)}
-      ${vitalBar("Stamina", state.stamina, state.maxStamina)}
+      ${vitalBar(t("Resolve"), state.resolve, state.maxResolve)}
+      ${vitalBar(t("Stamina"), state.stamina, state.maxStamina)}
     </div>
     <div class="livingChips">${temperament}${injuries}</div>
     ${down}
-    <div class="livingMuted">Doctrine: ${HERO_DOCTRINE_LABELS[state.doctrine]}</div>
+    <div class="livingMuted">${t("Doctrine")}: ${HERO_DOCTRINE_LABELS[state.doctrine]}</div>
     ${doctrineButtons}
   </div>`;
 }
@@ -820,7 +447,7 @@ function renderVitals(figureId: number, state: HeroGuildState | undefined): stri
 function renderFigureCard(figureId: number): string {
   const living = Living.getState();
   const figure = pack.history?.figures?.find(entry => entry.i === figureId);
-  if (!figure) return `<div class="livingPlaceholder">This figure has passed from the chronicle.</div>`;
+  if (!figure) return `<div class="livingPlaceholder">${t("This figure has passed from the chronicle.")}</div>`;
 
   const year = options.map?.lore?.calendar?.year ?? 1000;
   const age = Math.max(0, year - figure.birth);
@@ -842,31 +469,32 @@ function renderFigureCard(figureId: number): string {
     .filter((note): note is string => Boolean(note))
     .map(note => `<div class="livingMuted">${escapeHtml(note)}</div>`)
     .join("");
-  const skills = `<div class="livingMuted">Top actions: ${actionDice(figure)}</div>`;
+  const skills = `<div class="livingMuted">${t("Top actions")}: ${actionDice(figure)}</div>`;
 
-  let status = `<div class="livingMuted">Free agent</div>`;
-  if (figure.death !== undefined) status = `<div class="livingMuted">Died ${figure.death}</div>`;
-  else if (isDown) status = `<div class="livingMuted dangerText">Downed until tick ${heroState!.downUntilTick}</div>`;
-  else if (isHero) status = `<div class="livingMuted">Living hero</div>`;
+  let status = `<div class="livingMuted">${t("Free agent")}</div>`;
+  if (figure.death !== undefined) status = `<div class="livingMuted">${t("Died")} ${figure.death}</div>`;
+  else if (isDown)
+    status = `<div class="livingMuted dangerText">${t("Downed until tick")} ${heroState!.downUntilTick}</div>`;
+  else if (isHero) status = `<div class="livingMuted">${t("Living hero")}</div>`;
 
   return /* html */ `
     <div class="livingInspectorTitle">${escapeHtml(figure.name)}</div>
     <div class="livingRuler">
-      <span class="livingAge">age ${age}</span>
+      <span class="livingAge">${t("age")} ${age}</span>
       ${alignment}
       ${archetypeBadge}
     </div>
     ${culture ? `<div class="livingMuted">${escapeHtml(culture)}</div>` : ""}
     ${traits ? `<div class="livingTraits">${traits}</div>` : ""}
     <div class="livingSection">
-      <div class="livingSectionTitle">Identity</div>
+      <div class="livingSectionTitle">${t("Identity")}</div>
       <div class="livingChips">${disciplineChips(figure)}</div>
       ${aspectNotes || `<div class="livingMuted">${escapeHtml(archetype.temperament)}</div>`}
     </div>
     ${renderVitals(figureId, heroState)}
     <div class="livingSection">
-      <div class="livingSectionTitle">Progression</div>
-      <div>Level ${level} <span class="livingMuted">· ${figure.xp ?? 0} xp</span></div>
+      <div class="livingSectionTitle">${t("Progression")}</div>
+      <div>${t("Level")} ${level} <span class="livingMuted">· ${figure.xp ?? 0} xp</span></div>
       ${skills}
       ${status}
     </div>
@@ -877,7 +505,7 @@ function renderStateCard(stateId: number): string {
   const living = Living.getState();
   const state = pack.states[stateId];
   const sSim = living.states[stateId];
-  if (!state?.i || state.removed || !sSim) return `<div class="livingPlaceholder">This state is gone.</div>`;
+  if (!state?.i || state.removed || !sSim) return `<div class="livingPlaceholder">${t("This state is gone.")}</div>`;
 
   const year = options.map?.lore?.calendar?.year ?? 1000;
   const ruler = pack.history?.figures?.find(figure => figure.i === sSim.rulerId);
@@ -901,7 +529,7 @@ function renderStateCard(stateId: number): string {
   );
 
   return /* html */ `
-    <button type="button" class="livingInspectorTitle" data-open="states" data-id="${stateId}" title="States editor">${escapeHtml(state.fullName ?? state.name ?? "State")}</button>
+    <button type="button" class="livingInspectorTitle" data-open="states" data-id="${stateId}" title="${t("States editor")}">${escapeHtml(state.fullName ?? state.name ?? t("State"))}</button>
     ${renderRuler(ruler, age)}
     ${renderFiscal(stateId)}
     ${renderProjects(stateId)}
@@ -910,7 +538,7 @@ function renderStateCard(stateId: number): string {
     ${renderStateNav(stateId)}
     ${renderSuppressionTargets(stateId, sSim)}
     <div class="livingSection">
-      <div class="livingSectionTitle">Issues &amp; Crises</div>
+      <div class="livingSectionTitle">${t("Issues & Crises")}</div>
       ${
         [
           renderStateInstability(stateId),
@@ -920,19 +548,19 @@ function renderStateCard(stateId: number): string {
           renderGrudges(sSim)
         ]
           .filter(Boolean)
-          .join("") || '<div class="livingMuted">None</div>'
+          .join("") || `<div class="livingMuted">${t("None")}</div>`
       }
     </div>
-    <div class="livingGodTitle">Sandbox God Mode</div>
+    <div class="livingGodTitle">${t("Sandbox God Mode")}</div>
     <div class="livingButtons">
-      <button type="button" data-god="spark" data-state="${stateId}">Spark Rebellion</button>
-      <button type="button" data-god="smite" data-state="${stateId}">Smite Ruler</button>
-      <button type="button" data-god="war" data-state="${stateId}">Force War</button>
-      ${hasFactions ? `<button type="button" data-god="assault-state-faction" data-state="${stateId}">Assault Faction</button>` : ""}
-      ${hasFactions ? `<button type="button" data-god="delve-state-faction" data-state="${stateId}">Send Adventurers</button>` : ""}
-      ${hasAscendableFaction ? `<button type="button" data-god="ascend-state-faction" data-state="${stateId}">Ascend Faction</button>` : ""}
-      ${hasFactions ? `<button type="button" data-god="smite-state-faction" data-state="${stateId}">Smite Faction</button>` : ""}
-      ${canSpawnStateFaction ? `<button type="button" data-god="spawn-state-faction" data-state="${stateId}">Spawn Faction</button>` : ""}
+      <button type="button" data-god="spark" data-state="${stateId}">${t("Spark Rebellion")}</button>
+      <button type="button" data-god="smite" data-state="${stateId}">${t("Smite Ruler")}</button>
+      <button type="button" data-god="war" data-state="${stateId}">${t("Force War")}</button>
+      ${hasFactions ? `<button type="button" data-god="assault-state-faction" data-state="${stateId}">${t("Assault Faction")}</button>` : ""}
+      ${hasFactions ? `<button type="button" data-god="delve-state-faction" data-state="${stateId}">${t("Send Adventurers")}</button>` : ""}
+      ${hasAscendableFaction ? `<button type="button" data-god="ascend-state-faction" data-state="${stateId}">${t("Ascend Faction")}</button>` : ""}
+      ${hasFactions ? `<button type="button" data-god="smite-state-faction" data-state="${stateId}">${t("Smite Faction")}</button>` : ""}
+      ${canSpawnStateFaction ? `<button type="button" data-god="spawn-state-faction" data-state="${stateId}">${t("Spawn Faction")}</button>` : ""}
     </div>`;
 }
 
@@ -942,18 +570,18 @@ function renderSchemesCard(): string {
     return rank(a) - rank(b) || a.i - b.i;
   });
   if (!schemes.length) {
-    return `<div class="livingInspectorTitle">Villain Schemes</div><div class="livingPlaceholder">No mastermind has risen yet.</div>`;
+    return `<div class="livingInspectorTitle">${t("Villain Schemes")}</div><div class="livingPlaceholder">${t("No mastermind has risen yet.")}</div>`;
   }
 
   const active = schemes.filter(scheme => scheme.status === "active").length;
-  return `<div class="livingInspectorTitle">Villain Schemes</div>
-    <div class="livingMuted">${active} active · ${schemes.length - active} closed · god view</div>
+  return `<div class="livingInspectorTitle">${t("Villain Schemes")}</div>
+    <div class="livingMuted">${active} ${t("active")} · ${schemes.length - active} ${t("closed")} · ${t("god view")}</div>
     ${schemes.map(renderSchemeCard).join("")}`;
 }
 
 function renderRuler(ruler: HistoricalFigure | undefined, _age?: number): string {
   if (!ruler)
-    return `<div class="livingSection"><div class="livingSectionTitle">Ruler</div><span class="livingMuted">No ruler</span></div>`;
+    return `<div class="livingSection"><div class="livingSectionTitle">${t("Ruler")}</div><span class="livingMuted">${t("No ruler")}</span></div>`;
 
   const culture = pack.cultures?.[ruler.culture]?.name;
   const alignment = ruler.alignment
@@ -965,7 +593,7 @@ function renderRuler(ruler: HistoricalFigure | undefined, _age?: number): string
 
   return /* html */ `
     <div class="livingSection">
-      <div class="livingSectionTitle">Ruler: <span>${escapeHtml(ruler.name)}</span> (${escapeHtml(culture)}) ${alignment}</div>
+      <div class="livingSectionTitle">${t("Ruler")}: <span>${escapeHtml(ruler.name)}</span> (${escapeHtml(culture)}) ${alignment}</div>
       ${traits ? `<div class="livingTraits">${traits}</div>` : ""}
     </div>`;
 }
@@ -985,7 +613,7 @@ const FISCAL_LINES: readonly [FiscalLock, string, string][] = [
 /** Two fixed rows: taxes and corruption above, the spending lines below */
 const FISCAL_ROWS = [FISCAL_LINES.slice(0, 3), FISCAL_LINES.slice(3)];
 
-/** Phase 3: the ruler's fiscal target against the real budget, with pin buttons. */
+/** The ruler's fiscal target against the real budget, with pin buttons. */
 function renderFiscal(stateId: number): string {
   const policy = Living.fiscalPolicy?.(stateId);
   if (!policy) return "";
@@ -996,18 +624,18 @@ function renderFiscal(stateId: number): string {
     const target = policy.target[line];
     const isTax = line === "salesTax" || line === "pollTax";
     const format = (value: number) => (isTax ? `${Math.round(value * 1000) / 10}%` : `${Math.round(value)}%`);
-    const title = `${label}: ${Math.round(current)} → ${Math.round(target)} (drift ${policy.stride}/spring). Click to ${locked ? "unpin" : "pin"}.`;
+    const title = `${label}: ${Math.round(current)} → ${Math.round(target)} (${t("drift")} ${policy.stride}/${t("spring")}). ${t("Click to pin or unpin")}.`;
     return `<button type="button" class="livingCivChip" data-god="fiscal-lock" data-state="${stateId}" data-line="${line}" title="${escapeHtml(title)}"${locked ? ' style="outline:1px solid #c4a000;"' : ""}>${icon} ${format(current)}→${format(target)}${locked ? " 🔒" : ""}</button>`;
   };
   const rows = FISCAL_ROWS.map(row => `<div class="livingChipRow">${row.map(chip).join("")}</div>`).join("");
 
   return `<div class="livingSection">
-    <div class="livingSectionTitle">Fiscal policy <span class="livingMuted">· ruler's target, drifting ${policy.stride}/spring</span></div>
+    <div class="livingSectionTitle">${t("Fiscal policy")} <span class="livingMuted">· ${t("ruler's target, drifting")} ${policy.stride}/${t("spring")}</span></div>
     <div class="livingChipRows">${rows}</div>
   </div>`;
 }
 
-/** Phase 4: the works under construction and the daily lines they pay. */
+/** The works under construction and the daily lines they pay. */
 function renderProjects(stateId: number): string {
   const living = Living.getState();
   const sSim = living.states[stateId];
@@ -1040,7 +668,7 @@ function renderProjects(stateId: number): string {
     .join("");
 
   return `<div class="livingSection">
-    <div class="livingSectionTitle">Public works${built.length ? ` <span class="livingMuted">· ${built.length}</span>` : ""}</div>
+    <div class="livingSectionTitle">${t("Public works")}${built.length ? ` <span class="livingMuted">· ${built.length}</span>` : ""}</div>
     ${activeRow}
     <div class="livingPoolVitals">${rows}</div>
   </div>`;
@@ -1051,7 +679,7 @@ function eraOf(level: number): string {
   return options.map.eras?.length ? Development.getEra(level) : "";
 }
 
-/** §6.2: the upstream economy behind the state, its court's books and its forces' upkeep. */
+/** The upstream economy behind the state, its court's books and its forces' upkeep. */
 function renderUpstreamState(stateId: number): string {
   const readable = canReadUpstreamEconomy();
   const prosperity = readable ? Accounts.ofState(stateId)?.prosperity : undefined;
@@ -1074,16 +702,16 @@ function renderUpstreamState(stateId: number): string {
             nature: t(stash.nature),
             months: stash.months.toFixed(1)
           })
-        )}">${formatPrice(stash.value)} stash${stash.months > 0 ? ` · ${Math.round(stash.months)} mo` : ""}</span>`
+        )}">${formatPrice(stash.value)} ${t("stash")}${stash.months > 0 ? ` · ${Math.round(stash.months)} mo` : ""}</span>`
       : "";
   if (prosperity == null && stability == null && development == null && upkeep === 1 && !stashChip) return "";
   const era = development == null ? "" : eraOf(development);
 
-  const treasury = `<button type="button" class="livingCivChip" data-open="budget" data-id="${stateId}" title="Treasury and the season's net balance: open the state budget">${getMoneySymbol("🪙")} ${Math.round(Number(pack.states[stateId]?.economy?.treasury ?? 0))} treasury</button>`;
+  const treasury = `<button type="button" class="livingCivChip" data-open="budget" data-id="${stateId}" title="${t("Open the state budget")}">${getMoneySymbol("🪙")} ${Math.round(Number(pack.states[stateId]?.economy?.treasury ?? 0))} ${t("treasury")}</button>`;
   const developmentChip =
     development == null
       ? ""
-      : `<span class="livingCivChip" title="The people's mean development and era: it unlocks goods and unit tiers and raises output">🧪 ${Math.round(development)}${era ? ` · ${escapeHtml(era)}` : ""}</span>`;
+      : `<span class="livingCivChip" title="${t("Mean development and era")}">🧪 ${Math.round(development)}${era ? ` · ${escapeHtml(era)}` : ""}</span>`;
 
   const rows = [
     [
@@ -1091,13 +719,13 @@ function renderUpstreamState(stateId: number): string {
       stashChip,
       prosperity == null
         ? ""
-        : `<button type="button" class="livingCivChip" data-open="economy" data-id="${stateId}" title="Open the state's agriculture, crafts and trade">🏙️ ${percent(prosperity)} prosperity</button>`,
+        : `<button type="button" class="livingCivChip" data-open="economy" data-id="${stateId}" title="${t("Open the state's economy")}">🏙️ ${percent(prosperity)} ${t("prosperity")}</button>`,
       stability == null
         ? ""
-        : `<button type="button" class="livingCivChip" data-open="stability" data-id="${stateId}" title="Open the state's and its provinces' stability">⚖️ ${percent(stability)} stability</button>`
+        : `<button type="button" class="livingCivChip" data-open="stability" data-id="${stateId}" title="${t("Open the stability overview")}">⚖️ ${percent(stability)} ${t("stability")}</button>`
     ],
     [
-      `<span class="livingCivChip" title="Share of the military spending its forces need; below it they fight worse">⚔️ ${percent(upkeep)} upkeep · ×${battle.toFixed(2)}</span>`,
+      `<span class="livingCivChip" title="${t("Military upkeep share and its battle multiplier")}">⚔️ ${percent(upkeep)} ${t("upkeep")} · ×${battle.toFixed(2)}</span>`,
       developmentChip
     ]
   ]
@@ -1105,7 +733,7 @@ function renderUpstreamState(stateId: number): string {
     .join("");
 
   return `<div class="livingSection">
-    <div class="livingSectionTitle">Upstream economy</div>
+    <div class="livingSectionTitle">${t("Upstream economy")}</div>
     <div class="livingChipRows">${rows}</div>
   </div>`;
 }
@@ -1121,7 +749,7 @@ function burgTradeBalance(burgId: number): number {
   return balance;
 }
 
-/** §6.2: a city's upstream prosperity and trade balance. */
+/** A city's upstream prosperity and trade balance. */
 function renderUpstreamBurg(burgId: number): string {
   if (!canReadUpstreamEconomy()) return "";
   const prosperity = Prosperity.getBurg(burgId)?.prosperity;
@@ -1129,18 +757,18 @@ function renderUpstreamBurg(burgId: number): string {
   if (prosperity == null && !balance) return "";
 
   const trade = balance
-    ? `<span class="livingCivChip" title="What the burg sold less what it bought in the last run">${balance > 0 ? "▲" : "▼"} ${Math.abs(Math.round(balance))} trade</span>`
+    ? `<span class="livingCivChip" title="${t("What the burg sold less what it bought in the last run")}">${balance > 0 ? "▲" : "▼"} ${Math.abs(Math.round(balance))} ${t("trade")}</span>`
     : "";
   return `<div class="livingSection">
-    <div class="livingSectionTitle">Upstream economy</div>
+    <div class="livingSectionTitle">${t("Upstream economy")}</div>
     <div class="livingPoolVitals">
-      <button type="button" class="livingCivChip" data-open="burg-economy" data-id="${burgId}" title="Open the burg's production, consumption and balance">🏙️ ${percent(prosperity)} prosperity</button>
+      <button type="button" class="livingCivChip" data-open="burg-economy" data-id="${burgId}" title="${t("Open the burg's economy")}">🏙️ ${percent(prosperity)} ${t("prosperity")}</button>
       ${trade}
     </div>
   </div>`;
 }
 
-/** §6.2: a cell's development, prosperity, improvement, deposit and rural output. */
+/** A cell's development, prosperity, improvement, deposit and rural output. */
 function renderCellCard(cellId: number): string {
   const living = Living.getState();
   const stateId = pack.cells.state?.[cellId] ?? 0;
@@ -1178,23 +806,23 @@ function renderCellCard(cellId: number): string {
   const burg = burgId ? pack.burgs?.[burgId] : undefined;
 
   return /* html */ `
-    <div class="livingInspectorTitle">Cell ${cellId}</div>
-    <div class="livingMuted">${escapeHtml(biome ?? "Unclaimed land")}${state?.i ? ` · ${escapeHtml(state.name ?? "")}` : " · wildlands"}</div>
+    <div class="livingInspectorTitle">${t("Cell")} ${cellId}</div>
+    <div class="livingMuted">${escapeHtml(biome ?? t("Unclaimed land"))}${state?.i ? ` · ${escapeHtml(state.name ?? "")}` : ` · ${t("wildlands")}`}</div>
     <div class="livingSection">
       <div class="livingMuted">
-        ${level == null ? "No development" : `${Math.round(level)} development${eraOf(level) ? ` · ${escapeHtml(eraOf(level))}` : ""}`}
-        ${prosperity == null ? "" : ` · ${prosperity}% prosperity`}
+        ${level == null ? t("No development") : `${Math.round(level)} ${t("development")}${eraOf(level) ? ` · ${escapeHtml(eraOf(level))}` : ""}`}
+        ${prosperity == null ? "" : ` · ${prosperity}% ${t("prosperity")}`}
       </div>
       <div class="livingMuted">
-        ${deposit ? `Deposit: ${escapeHtml(deposit)}` : "No deposit"}${improvement ? ` · ${escapeHtml(improvement)}` : ""}${cellSim?.pillaged ? " · pillaged" : ""}
+        ${deposit ? `${t("Deposit")}: ${escapeHtml(deposit)}` : t("No deposit")}${improvement ? ` · ${escapeHtml(improvement)}` : ""}${cellSim?.pillaged ? ` · ${t("pillaged")}` : ""}
       </div>
-      ${output ? `<div class="livingMuted">Output: ${output}</div>` : ""}
+      ${output ? `<div class="livingMuted">${t("Output")}: ${output}</div>` : ""}
     </div>
     <div class="livingSection">
-      <div class="livingSectionTitle">Held by</div>
-      <div class="livingCapacityRow" title="Click to zoom to the cell">
-        <span>${escapeHtml(state?.name ?? "Wildlands")}${province?.i ? ` · ${escapeHtml(province.name ?? "Province")}` : ""}${burg?.i ? ` · ${escapeHtml(burg.name ?? "Burg")}` : ""}</span>
-        <button type="button" class="livingLinkBtn" data-zoom-cell="${cellId}">Zoom</button>
+      <div class="livingSectionTitle">${t("Held by")}</div>
+      <div class="livingCapacityRow" title="${t("Click to zoom to the cell")}">
+        <span>${escapeHtml(state?.name ?? t("Wildlands"))}${province?.i ? ` · ${escapeHtml(province.name ?? t("Province"))}` : ""}${burg?.i ? ` · ${escapeHtml(burg.name ?? t("Burg"))}` : ""}</span>
+        <button type="button" class="livingLinkBtn" data-zoom-cell="${cellId}">${t("Zoom")}</button>
       </div>
     </div>`;
 }
@@ -1213,31 +841,31 @@ function renderStateInstability(stateId: number): string {
       const stab = Math.round(stability);
       const rebellion = living.provinces?.[p.i]?.rebellion;
       const fire = rebellion ? ` 🔥[${rebellion.seasonsActive}]` : "";
-      const rebellionTip = rebellion ? ` · Rebellion: ${rebellion.name}` : "";
-      return `<div class="livingCapacityRow" title="${escapeHtml(p.name ?? "Province")}: stability ${stab}%${escapeHtml(rebellionTip)}">
-        <span>⚠️ ${escapeHtml(p.name ?? "Province")}${fire}</span>
+      const rebellionTip = rebellion ? ` · ${t("Rebellion")}: ${rebellion.name}` : "";
+      return `<div class="livingCapacityRow" title="${escapeHtml(p.name ?? t("Province"))}: ${t("stability")} ${stab}%${escapeHtml(rebellionTip)}">
+        <span>⚠️ ${escapeHtml(p.name ?? t("Province"))}${fire}</span>
         <span class="livingMuted">${stab}%</span>
       </div>`;
     })
     .filter(Boolean)
     .join("");
 
-  return rows ? `<div class="livingSectionTitle">Instability</div>${rows}` : "";
+  return rows ? `<div class="livingSectionTitle">${t("Instability")}</div>${rows}` : "";
 }
 
 function renderStateNav(stateId: number): string {
-  return `<div class="livingSection"><div class="livingSectionTitle">Manage</div>
+  return `<div class="livingSection"><div class="livingSectionTitle">${t("Manage")}</div>
     <div class="livingButtons" style="margin-top: 0.35em;">
-      <button type="button" data-open="provinces" data-id="${stateId}">Provinces</button>
-      <button type="button" data-open="burgs" data-id="${stateId}">Burgs</button>
-      <button type="button" data-open="regiments" data-id="${stateId}">Regiments</button>
+      <button type="button" data-open="provinces" data-id="${stateId}">${t("Provinces")}</button>
+      <button type="button" data-open="burgs" data-id="${stateId}">${t("Burgs")}</button>
+      <button type="button" data-open="regiments" data-id="${stateId}">${t("Regiments")}</button>
     </div></div>`;
 }
 
 function renderAgenda(sSim: StatePolitySim, living?: ReturnType<typeof Living.getState>): string {
   const agenda = sSim.agenda;
   if (!agenda)
-    return `<div class="livingSection"><div class="livingSectionTitle">Agenda</div><span class="livingMuted">No active agenda</span></div>`;
+    return `<div class="livingSection"><div class="livingSectionTitle">${t("Agenda")}</div><span class="livingMuted">${t("No active agenda")}</span></div>`;
 
   if (agenda.kind === "suppress_faction") {
     const factionId = agenda.targetFactionId;
@@ -1256,19 +884,19 @@ function renderAgenda(sSim: StatePolitySim, living?: ReturnType<typeof Living.ge
     const tick = living?.tick ?? 0;
     const stalled = agenda.stallUntilTick !== undefined && agenda.stallUntilTick > tick;
     const wilderness = agenda.targetCell !== undefined && !burg;
-    const location = burg?.name ?? (wilderness ? "the wildlands" : "a burg");
+    const location = burg?.name ?? (wilderness ? t("the wildlands") : t("a burg"));
     return /* html */ `
     <div class="livingSection">
-      <div class="livingSectionTitle">Agenda</div>
-      <div>Suppressing ${escapeHtml(faction?.name ?? "a faction")} in ${escapeHtml(location)}</div>
-      <div class="livingMuted">Influence ${influence !== undefined ? `${Math.round(influence)}%` : "—"}${stalled ? " · stalled (defending army or failed storm)" : ""}${wilderness ? " · wilderness stronghold (military only)" : ""}</div>
+      <div class="livingSectionTitle">${t("Agenda")}</div>
+      <div>${t("Suppressing")} ${escapeHtml(faction?.name ?? t("a faction"))} ${t("in")} ${escapeHtml(location)}</div>
+      <div class="livingMuted">${t("Influence")} ${influence !== undefined ? `${Math.round(influence)}%` : "—"}${stalled ? ` · ${t("stalled")}` : ""}${wilderness ? ` · ${t("wilderness stronghold")}` : ""}</div>
     </div>`;
   }
 
   const ratio = agenda.required > 0 ? Math.min(100, Math.round((agenda.progress / agenda.required) * 100)) : 0;
   return /* html */ `
     <div class="livingSection">
-      <div class="livingSectionTitle">Agenda</div>
+      <div class="livingSectionTitle">${t("Agenda")}</div>
       <div>${escapeHtml(agenda.label)} <span class="livingMuted">${agenda.progress} / ${agenda.required}</span></div>
       <div class="livingBar"><i style="width:${ratio}%"></i></div>
     </div>`;
@@ -1281,17 +909,17 @@ function renderSuppressionTargets(stateId: number, sSim: StatePolitySim): string
   const rows = targets
     .map(target => {
       const influence = "tier" in target.node ? target.node.influence : (target.node.influence ?? undefined);
-      const location = target.burg?.name ?? "the wildlands";
-      const wildernessTag = target.wilderness ? " · wilderness (military only)" : "";
+      const location = target.burg?.name ?? t("the wildlands");
+      const wildernessTag = target.wilderness ? ` · ${t("wilderness (military only)")}` : "";
       return `<li>
-        <span class="livingMuted">${escapeHtml(target.faction.name)} · ${escapeHtml(location)}${escapeHtml(wildernessTag)} · Influence ${influence !== undefined ? `${Math.round(influence)}%` : "—"}</span>
-        ${suppressing && sSim.agenda?.targetFactionId === target.faction.i ? `<span class="livingMuted"> (suppressing)</span>` : `<button type="button" data-guild="suppress-faction" data-state="${stateId}" data-faction="${target.faction.i}">Suppress faction</button>`}
+        <span class="livingMuted">${escapeHtml(target.faction.name)} · ${escapeHtml(location)}${escapeHtml(wildernessTag)} · ${t("Influence")} ${influence !== undefined ? `${Math.round(influence)}%` : "—"}</span>
+        ${suppressing && sSim.agenda?.targetFactionId === target.faction.i ? `<span class="livingMuted"> (${t("suppressing")})</span>` : `<button type="button" data-guild="suppress-faction" data-state="${stateId}" data-faction="${target.faction.i}">${t("Suppress faction")}</button>`}
       </li>`;
     })
     .join("");
   return `<div class="livingSection">
-    <div class="livingSectionTitle">Suppression</div>
-    ${rows ? `<ul>${rows}</ul>` : `<span class="livingMuted">No eligible local factions</span>`}
+    <div class="livingSectionTitle">${t("Suppression")}</div>
+    ${rows ? `<ul>${rows}</ul>` : `<span class="livingMuted">${t("No eligible local factions")}</span>`}
   </div>`;
 }
 
@@ -1301,14 +929,16 @@ function renderClaims(sSim: StatePolitySim): string {
       const burg = pack.burgs[claim.burgId];
       if (!burg?.i || burg.removed) return "";
       const holder = pack.states[claim.heldByStateId];
-      const name = burg.name ?? "Burg";
-      const holderName = holder?.name ?? "no one";
-      const text = `${name} - held by ${holderName} since ${claim.lostYear}`;
-      return `<li><button type="button" class="livingLinkBtn" data-zoom-burg="${burg.i}" title="Zoom to ${escapeHtml(name)}">${escapeHtml(text)}</button></li>`;
+      const name = burg.name ?? t("Burg");
+      const holderName = holder?.name ?? t("no one");
+      const text = `${name} - ${t("held by")} ${holderName} ${t("since")} ${claim.lostYear}`;
+      return `<li><button type="button" class="livingLinkBtn" data-zoom-burg="${burg.i}" title="${t("Zoom to")} ${escapeHtml(name)}">${escapeHtml(text)}</button></li>`;
     })
     .filter(Boolean);
 
-  return claims.length > 0 ? `<div class="livingSectionTitle">Casus belli</div><ul>${claims.join("")}</ul>` : "";
+  return claims.length > 0
+    ? `<div class="livingSectionTitle">${t("Casus belli")}</div><ul>${claims.join("")}</ul>`
+    : "";
 }
 
 function renderGrudges(sSim: StatePolitySim): string {
@@ -1318,14 +948,15 @@ function renderGrudges(sSim: StatePolitySim): string {
     .slice(-4)
     .map(grudge => `<li>${escapeHtml(grudge.summary)} <span class="livingMuted">(${grudge.weight})</span></li>`)
     .join("");
-  return `<div class="livingSectionTitle">Grudges</div><ul>${rows}</ul>`;
+  return `<div class="livingSectionTitle">${t("Grudges")}</div><ul>${rows}</ul>`;
 }
 
 function renderProvinceCard(provinceId: number): string {
   const living = Living.getState();
   const province = pack.provinces?.[provinceId];
   const pSim = living.provinces?.[provinceId];
-  if (!province?.i || province.removed || !pSim) return `<div class="livingPlaceholder">This province is gone.</div>`;
+  if (!province?.i || province.removed || !pSim)
+    return `<div class="livingPlaceholder">${t("This province is gone.")}</div>`;
 
   const stateId = province.state ?? 0;
   const state = stateId ? pack.states[stateId] : undefined;
@@ -1337,51 +968,52 @@ function renderProvinceCard(provinceId: number): string {
 
   const stabPct = Math.round((Stability.getProvince(provinceId)?.stability ?? 0) * 100);
   const rebellion = pSim.rebellion;
+  const seasons = (count: number) => (count === 1 ? t("season") : t("seasons"));
   return /* html */ `
-    <button type="button" class="livingInspectorTitle" data-open="province" data-id="${provinceId}">Provinces Editor</button>
-    <div class="livingMuted">${escapeHtml(state?.name ?? "Unclaimed")} · stability ${stabPct}%</div>
+    <button type="button" class="livingInspectorTitle" data-open="province" data-id="${provinceId}">${t("Provinces Editor")}</button>
+    <div class="livingMuted">${escapeHtml(state?.name ?? t("Unclaimed"))} · ${t("stability")} ${stabPct}%</div>
     ${
       rebellion
-        ? `<div style="margin-top:0.3em;color:#a33d3d;"><strong>Rebellion:</strong> 🔥 ${escapeHtml(rebellion.name)} (${rebellion.seasonsActive} ${rebellion.seasonsActive === 1 ? "season" : "seasons"})</div>`
+        ? `<div style="margin-top:0.3em;color:#a33d3d;"><strong>${t("Rebellion")}:</strong> 🔥 ${escapeHtml(rebellion.name)} (${rebellion.seasonsActive} ${seasons(rebellion.seasonsActive)})</div>`
         : ""
     }
     ${
       trouble && tDef
-        ? `<div style="margin-top:0.3em;color:${trouble.severity === "drain" ? "#a33d3d" : "#666"};"><strong>Trouble:</strong> ${escapeHtml(trouble.name || tDef.name)} (${trouble.severity === "drain" ? "Drain" : "Flavor"})</div>
+        ? `<div style="margin-top:0.3em;color:${trouble.severity === "drain" ? "#a33d3d" : "#666"};"><strong>${t("Trouble")}:</strong> ${escapeHtml(trouble.name || tDef.name)} (${trouble.severity === "drain" ? t("Drain") : t("Flavor")})</div>
            <div class="livingMuted">${escapeHtml(tDef.description)}</div>`
-        : `<div class="livingMuted" style="margin-top:0.2em;">No active trouble</div>`
+        : `<div class="livingMuted" style="margin-top:0.2em;">${t("No active trouble")}</div>`
     }
     ${
       threat
-        ? `<div style="margin-top:0.3em;color:#8b0000;"><strong>Faction:</strong> ${escapeHtml(threat.name)} (${escapeHtml(threat.allegiance)}) ${threatCapable ? `<span class="livingBadge" style="background:#5e3c6e">${escapeHtml(threat.stateForm ?? "State-Capable")}</span>` : ""}</div>
-           <div class="livingMuted">Raid: ${threat.raidThreshold ?? 6}+, ${(threat.military ?? []).reduce((sum, r) => sum + (r.a ?? 0), 0)} fighters${threat.hq.fortified ? ", fortified" : ""}${threat.raidPending ? ", raid imminent" : ""}</div>`
-        : `<div class="livingMuted" style="margin-top:0.2em;">No dangerous faction</div>`
+        ? `<div style="margin-top:0.3em;color:#8b0000;"><strong>${t("Faction")}:</strong> ${escapeHtml(threat.name)} (${escapeHtml(threat.allegiance)}) ${threatCapable ? `<span class="livingBadge" style="background:#5e3c6e">${escapeHtml(threat.stateForm ?? t("State-Capable"))}</span>` : ""}</div>
+           <div class="livingMuted">${t("Raid")}: ${threat.raidThreshold ?? 6}+, ${(threat.military ?? []).reduce((sum, r) => sum + (r.a ?? 0), 0)} ${t("fighters")}${threat.hq.fortified ? `, ${t("fortified")}` : ""}${threat.raidPending ? `, ${t("raid imminent")}` : ""}</div>`
+        : `<div class="livingMuted" style="margin-top:0.2em;">${t("No dangerous faction")}</div>`
     }
-    <div class="livingGodTitle">Sandbox God Mode</div>
+    <div class="livingGodTitle">${t("Sandbox God Mode")}</div>
     <div class="livingButtons">
       ${
         trouble
-          ? `<button type="button" data-god="quell-trouble" data-province="${provinceId}">Quell Trouble</button>`
-          : `<button type="button" data-god="spawn-trouble" data-province="${provinceId}">Spawn Trouble</button>`
+          ? `<button type="button" data-god="quell-trouble" data-province="${provinceId}">${t("Quell Trouble")}</button>`
+          : `<button type="button" data-god="spawn-trouble" data-province="${provinceId}">${t("Spawn Trouble")}</button>`
       }
       ${
         threat
-          ? `${stateId ? `<button type="button" data-god="assault-faction" data-state="${stateId}" data-province="${provinceId}">Assault Faction</button>` : ""}
-             ${stateId ? `<button type="button" data-god="delve-faction" data-state="${stateId}" data-province="${provinceId}">Send Adventurers</button>` : ""}
-             ${threatCapable ? `<button type="button" data-god="ascend-faction" data-province="${provinceId}">Ascend Faction</button>` : ""}
-             <button type="button" data-god="smite-faction" data-province="${provinceId}">Smite Faction</button>`
-          : `<button type="button" data-god="spawn-faction" data-province="${provinceId}">Spawn Faction</button>`
+          ? `${stateId ? `<button type="button" data-god="assault-faction" data-state="${stateId}" data-province="${provinceId}">${t("Assault Faction")}</button>` : ""}
+             ${stateId ? `<button type="button" data-god="delve-faction" data-state="${stateId}" data-province="${provinceId}">${t("Send Adventurers")}</button>` : ""}
+             ${threatCapable ? `<button type="button" data-god="ascend-faction" data-province="${provinceId}">${t("Ascend Faction")}</button>` : ""}
+             <button type="button" data-god="smite-faction" data-province="${provinceId}">${t("Smite Faction")}</button>`
+          : `<button type="button" data-god="spawn-faction" data-province="${provinceId}">${t("Spawn Faction")}</button>`
       }
     </div>
-    <button type="button" data-zoom-cell="${cell}" class="livingLinkBtn">Zoom</button>`;
+    <button type="button" data-zoom-cell="${cell}" class="livingLinkBtn">${t("Zoom")}</button>`;
 }
 
 function renderProvincesTroubles(stateId: number): string {
   const living = Living.getState();
   const state = pack.states[stateId];
-  const lines = (state?.economy?.simAdjustments ?? []).filter(line => line.name.startsWith("Trouble: "));
-  const ownedProvinces = (pack.provinces ?? []).filter(p => p?.i && !p.removed && p.state === stateId);
-  const troubled = ownedProvinces
+  const lines = (state?.economy?.simAdjustments ?? []).filter(line => line.name.startsWith(`${t("Trouble")}: `));
+  const owned = (pack.provinces ?? []).filter(p => p?.i && !p.removed && p.state === stateId);
+  const troubled = owned
     .map(p => ({ province: p, pSim: living.provinces?.[p.i] }))
     .filter((entry): entry is { province: (typeof pack.provinces)[number]; pSim: ProvinceSimState } =>
       Boolean(entry.pSim?.trouble)
@@ -1391,21 +1023,21 @@ function renderProvincesTroubles(stateId: number): string {
 
   const rows = troubled
     .map(({ province, pSim }) => {
-      const t = pSim.trouble!;
-      const def = getTroubleDef(t.id);
-      const name = t.name || def.name;
-      const cell = t.cell || province.center || (province.burg ? pack.burgs[province.burg]?.cell : 0);
+      const trouble = pSim.trouble!;
+      const def = getTroubleDef(trouble.id);
+      const name = trouble.name || def.name;
+      const cell = trouble.cell || province.center || (province.burg ? pack.burgs[province.burg]?.cell : 0);
       const drain = lines.find(line => line.name.includes(province.name ?? ""))?.value;
-      const text = `${province.name ?? "Province"}, ${name} (${t.severity === "drain" ? "Drain" : "Flavor"})${drain ? ` · ${drain}/day` : ""}`;
-      return `<li><button type="button" class="livingLinkBtn" data-zoom-cell="${cell}" title="Zoom to ${escapeHtml(name)}">${escapeHtml(text)}</button></li>`;
+      const text = `${province.name ?? t("Province")}, ${name} (${trouble.severity === "drain" ? t("Drain") : t("Flavor")})${drain ? ` · ${drain}/day` : ""}`;
+      return `<li><button type="button" class="livingLinkBtn" data-zoom-cell="${cell}" title="${t("Zoom to")} ${escapeHtml(name)}">${escapeHtml(text)}</button></li>`;
     })
     .join("");
-  return `<div class="livingSectionTitle">Troubles</div><ul>${rows}</ul>`;
+  return `<div class="livingSectionTitle">${t("Troubles")}</div><ul>${rows}</ul>`;
 }
 
 function renderProvincesFactions(stateId: number): string {
-  const ownedProvinces = (pack.provinces ?? []).filter(p => p?.i && !p.removed && p.state === stateId);
-  const threatened = ownedProvinces
+  const owned = (pack.provinces ?? []).filter(p => p?.i && !p.removed && p.state === stateId);
+  const threatened = owned
     .map(p => ({ province: p, threat: hostileFactionInProvince(p.i) }))
     .filter((entry): entry is { province: (typeof pack.provinces)[number]; threat: NonNullable<typeof entry.threat> } =>
       Boolean(entry.threat)
@@ -1418,26 +1050,27 @@ function renderProvincesFactions(stateId: number): string {
       const name = threat.name;
       const cell = threat.hq.cell || province.center || (province.burg ? pack.burgs[province.burg]?.cell : 0);
       const men = (threat.military ?? []).reduce((s, r) => s + (r.a ?? 0), 0);
-      const text = `${province.name ?? "Province"}, ${name} [${threat.allegiance}]`;
+      const text = `${province.name ?? t("Province")}, ${name} [${threat.allegiance}]`;
       const burgAttr = threat.hq.burgId ? ` data-zoom-burg="${threat.hq.burgId}"` : "";
       const badge = threat.sovereignAmbition
-        ? ` <span class="livingBadge" style="background:#5e3c6e">${escapeHtml(threat.stateForm ?? "State-Capable")}</span>`
+        ? ` <span class="livingBadge" style="background:#5e3c6e">${escapeHtml(threat.stateForm ?? t("State-Capable"))}</span>`
         : "";
-      return `<li><button type="button" class="livingLinkBtn" data-zoom-cell="${cell}"${burgAttr} title="Zoom to ${escapeHtml(name)}">${escapeHtml(text)}</button>${badge} <span class="livingMuted">${men} fighters</span></li>`;
+      return `<li><button type="button" class="livingLinkBtn" data-zoom-cell="${cell}"${burgAttr} title="${t("Zoom to")} ${escapeHtml(name)}">${escapeHtml(text)}</button>${badge} <span class="livingMuted">${men} ${t("fighters")}</span></li>`;
     })
     .join("");
-  return `<div class="livingSectionTitle">Dangerous factions</div><ul>${rows}</ul>`;
+  return `<div class="livingSectionTitle">${t("Dangerous factions")}</div><ul>${rows}</ul>`;
 }
+
 function renderBurgCard(burgId: number): string {
   const living = Living.getState();
   const burg = pack.burgs[burgId];
   const bSim = living.burgs[burgId];
-  if (!burg?.i || burg.removed || !bSim) return `<div class="livingPlaceholder">This burg is gone.</div>`;
+  if (!burg?.i || burg.removed || !bSim) return `<div class="livingPlaceholder">${t("This burg is gone.")}</div>`;
 
   const stateId = burg.state ?? 0;
   const state = stateId ? pack.states[stateId] : undefined;
-  const owner = state && !state.removed ? state.name : "Free Burg";
-  const building = bSim.construction ? currentBuildingName(bSim.construction.buildingId) : "No construction";
+  const owner = state && !state.removed ? state.name : t("Free Burg");
+  const building = bSim.construction ? currentBuildingName(bSim.construction.buildingId) : t("No construction");
 
   const provId = pack.cells.province?.[burg.cell] ?? 0;
   const province = provId ? pack.provinces?.[provId] : undefined;
@@ -1449,65 +1082,66 @@ function renderBurgCard(burgId: number): string {
 
   const provStab = provId ? Math.round((Stability.getProvince(provId)?.stability ?? 0) * 100) : 0;
   const rebellion = pSim?.rebellion;
+  const seasons = (count: number) => (count === 1 ? t("season") : t("seasons"));
   return /* html */ `
-    <div class="livingInspectorTitle">${escapeHtml(burg.name ?? "Burg")}</div>
-    <div class="livingMuted">${escapeHtml(owner ?? "")} · tier ${bSim.baseTier} · pop ${burg.population ?? 0}</div>
+    <div class="livingInspectorTitle">${escapeHtml(burg.name ?? t("Burg"))}</div>
+    <div class="livingMuted">${escapeHtml(owner ?? "")} · ${t("tier")} ${bSim.baseTier} · pop ${burg.population ?? 0}</div>
     ${renderUpstreamBurg(burgId)}
     <div class="livingSection">
-      <div class="livingSectionTitle">Asset</div>
+      <div class="livingSectionTitle">${t("Asset")}</div>
       <div>${escapeHtml(building)}</div>
-      ${bSim.construction ? `<div class="livingMuted">${bSim.construction.turnsLeft} turns left</div>` : ""}
-      <div class="livingMuted">${bSim.buildings.length} standing structures</div>
+      ${bSim.construction ? `<div class="livingMuted">${bSim.construction.turnsLeft} ${t("turns left")}</div>` : ""}
+      <div class="livingMuted">${bSim.buildings.length} ${t("standing structures")}</div>
     </div>
     ${
       province && pSim
         ? `<div class="livingSection">
-            <div class="livingSectionTitle">Province: ${escapeHtml(province.name ?? "Province")}</div>
-            <div class="livingMuted">Stability ${provStab}%</div>
+            <div class="livingSectionTitle">${t("Province")}: ${escapeHtml(province.name ?? t("Province"))}</div>
+            <div class="livingMuted">${t("Stability")} ${provStab}%</div>
             ${
               rebellion
-                ? `<div style="margin-top:0.3em;color:#a33d3d;"><strong>Rebellion:</strong> 🔥 ${escapeHtml(rebellion.name)} (${rebellion.seasonsActive} ${rebellion.seasonsActive === 1 ? "season" : "seasons"})</div>`
+                ? `<div style="margin-top:0.3em;color:#a33d3d;"><strong>${t("Rebellion")}:</strong> 🔥 ${escapeHtml(rebellion.name)} (${rebellion.seasonsActive} ${seasons(rebellion.seasonsActive)})</div>`
                 : ""
             }
             ${
               trouble && tDef
-                ? `<div style="margin-top:0.3em;color:${trouble.severity === "drain" ? "#a33d3d" : "#666"};"><strong>Trouble:</strong> ${escapeHtml(trouble.name || tDef.name)} (${trouble.severity === "drain" ? "Drain" : "Flavor"})</div>
+                ? `<div style="margin-top:0.3em;color:${trouble.severity === "drain" ? "#a33d3d" : "#666"};"><strong>${t("Trouble")}:</strong> ${escapeHtml(trouble.name || tDef.name)} (${trouble.severity === "drain" ? t("Drain") : t("Flavor")})</div>
                    <div class="livingMuted">${escapeHtml(tDef.description)}</div>`
-                : `<div class="livingMuted" style="margin-top:0.2em;">No active trouble</div>`
+                : `<div class="livingMuted" style="margin-top:0.2em;">${t("No active trouble")}</div>`
             }
             ${
               threat
-                ? `<div style="margin-top:0.3em;color:#8b0000;"><strong>Faction:</strong> ${escapeHtml(threat.name)} (${escapeHtml(threat.allegiance)}) ${threatCapable ? `<span class="livingBadge" style="background:#5e3c6e">${escapeHtml(threat.stateForm ?? "State-Capable")}</span>` : ""}</div>
-                   <div class="livingMuted">Raid: ${threat.raidThreshold ?? 6}+, ${(threat.military ?? []).reduce((sum, r) => sum + (r.a ?? 0), 0)} fighters${threat.hq.fortified ? ", fortified" : ""}${threat.raidPending ? ", raid imminent" : ""}</div>`
-                : `<div class="livingMuted" style="margin-top:0.2em;">No dangerous faction</div>`
+                ? `<div style="margin-top:0.3em;color:#8b0000;"><strong>${t("Faction")}:</strong> ${escapeHtml(threat.name)} (${escapeHtml(threat.allegiance)}) ${threatCapable ? `<span class="livingBadge" style="background:#5e3c6e">${escapeHtml(threat.stateForm ?? t("State-Capable"))}</span>` : ""}</div>
+                   <div class="livingMuted">${t("Raid")}: ${threat.raidThreshold ?? 6}+, ${(threat.military ?? []).reduce((sum, r) => sum + (r.a ?? 0), 0)} ${t("fighters")}${threat.hq.fortified ? `, ${t("fortified")}` : ""}${threat.raidPending ? `, ${t("raid imminent")}` : ""}</div>`
+                : `<div class="livingMuted" style="margin-top:0.2em;">${t("No dangerous faction")}</div>`
             }
           </div>`
         : ""
     }
     <div class="livingButtons">
-      <button type="button" data-open="burg" data-id="${burgId}">Burg Editor</button>
-      ${stateId ? `<button type="button" data-open="regiments" data-id="${stateId}">Regiments</button>` : ""}
+      <button type="button" data-open="burg" data-id="${burgId}">${t("Burg Editor")}</button>
+      ${stateId ? `<button type="button" data-open="regiments" data-id="${stateId}">${t("Regiments")}</button>` : ""}
     </div>
-    <div class="livingGodTitle">Sandbox God Mode</div>
+    <div class="livingGodTitle">${t("Sandbox God Mode")}</div>
     <div class="livingButtons">
-      ${stateId ? `<button type="button" data-god="spark" data-state="${stateId}" data-burg="${burgId}">Spark Rebellion</button>` : ""}
-      <button type="button" data-god="pacify" data-burg="${burgId}">Pacify Unrest</button>
-      <button type="button" data-god="complete" data-burg="${burgId}">Complete Asset</button>
+      ${stateId ? `<button type="button" data-god="spark" data-state="${stateId}" data-burg="${burgId}">${t("Spark Rebellion")}</button>` : ""}
+      <button type="button" data-god="pacify" data-burg="${burgId}">${t("Pacify Unrest")}</button>
+      <button type="button" data-god="complete" data-burg="${burgId}">${t("Complete Asset")}</button>
       ${
         provId && trouble
-          ? `<button type="button" data-god="quell-trouble" data-province="${provId}">Quell Trouble</button>`
+          ? `<button type="button" data-god="quell-trouble" data-province="${provId}">${t("Quell Trouble")}</button>`
           : provId
-            ? `<button type="button" data-god="spawn-trouble" data-province="${provId}">Spawn Trouble</button>`
+            ? `<button type="button" data-god="spawn-trouble" data-province="${provId}">${t("Spawn Trouble")}</button>`
             : ""
       }
       ${
         provId && threat
-          ? `${stateId ? `<button type="button" data-god="assault-faction" data-state="${stateId}" data-province="${provId}">Assault Faction</button>` : ""}
-             ${stateId ? `<button type="button" data-god="delve-faction" data-state="${stateId}" data-province="${provId}">Send Adventurers</button>` : ""}
-             ${threatCapable ? `<button type="button" data-god="ascend-faction" data-province="${provId}" data-burg="${burgId}">Ascend Faction</button>` : ""}
-             <button type="button" data-god="smite-faction" data-province="${provId}">Smite Faction</button>`
+          ? `${stateId ? `<button type="button" data-god="assault-faction" data-state="${stateId}" data-province="${provId}">${t("Assault Faction")}</button>` : ""}
+             ${stateId ? `<button type="button" data-god="delve-faction" data-state="${stateId}" data-province="${provId}">${t("Send Adventurers")}</button>` : ""}
+             ${threatCapable ? `<button type="button" data-god="ascend-faction" data-province="${provId}" data-burg="${burgId}">${t("Ascend Faction")}</button>` : ""}
+             <button type="button" data-god="smite-faction" data-province="${provId}">${t("Smite Faction")}</button>`
           : provId
-            ? `<button type="button" data-god="spawn-faction" data-province="${provId}">Spawn Faction</button>`
+            ? `<button type="button" data-god="spawn-faction" data-province="${provId}">${t("Spawn Faction")}</button>`
             : ""
       }
     </div>`;
@@ -1541,14 +1175,51 @@ function zoomToLocation(cell?: number, burgId?: number): void {
   }
 }
 
-function bindInspectorButtons(panel: HTMLElement): void {
-  panel.querySelector<HTMLElement>("[data-inspector='close']")?.addEventListener("click", () => {
+function zoomToState(stateId: number): void {
+  const state = pack.states[stateId];
+  if (!state || state.removed) return;
+  if (state.pole) {
+    zoomTo(state.pole[0], state.pole[1], 4, 1500);
+    return;
+  }
+  if (state.capital && pack.burgs[state.capital]) {
+    const burg = pack.burgs[state.capital];
+    if (Number.isFinite(burg.x) && Number.isFinite(burg.y)) {
+      zoomTo(burg.x, burg.y, 6, 1500);
+      return;
+    }
+    if (burg.cell !== undefined) {
+      const pt = getCellPoint(burg.cell);
+      if (pt) {
+        zoomTo(pt[0], pt[1], 6, 1500);
+        return;
+      }
+    }
+  }
+  if (state.center !== undefined) {
+    const pt = getCellPoint(state.center);
+    if (pt) {
+      zoomTo(pt[0], pt[1], 4, 1500);
+      return;
+    }
+    const p = pack.cells.p?.[state.center];
+    if (p) zoomTo(p[0], p[1], 4, 1500);
+  }
+}
+
+function bindInspectorButtons(host: HTMLElement): void {
+  for (const tab of host.querySelectorAll<HTMLElement>(
+    "[data-inspector='tab-entity'], [data-inspector='tab-schemes']"
+  )) {
+    tab.addEventListener("click", toggleSchemes);
+  }
+  host.querySelector<HTMLElement>("[data-inspector='clear']")?.addEventListener("click", () => {
     selected = null;
     showSchemes = false;
-    panel.style.display = "none";
+    renderInspector();
   });
 
-  for (const button of panel.querySelectorAll<HTMLElement>("[data-zoom-cell], [data-zoom-burg]")) {
+  for (const button of host.querySelectorAll<HTMLElement>("[data-zoom-cell], [data-zoom-burg]")) {
     button.addEventListener("click", () => {
       const cell = Number(button.dataset.zoomCell ?? Number.NaN);
       const burgId = Number(button.dataset.zoomBurg ?? 0);
@@ -1556,14 +1227,14 @@ function bindInspectorButtons(panel: HTMLElement): void {
     });
   }
 
-  for (const row of panel.querySelectorAll<HTMLElement>(".livingCapacityRow, .livingMeterRow")) {
+  for (const row of host.querySelectorAll<HTMLElement>(".livingCapacityRow, .livingMeterRow")) {
     row.addEventListener("click", () => {
       const text = row.getAttribute("title");
       if (text) setStatus(text);
     });
   }
 
-  for (const button of panel.querySelectorAll<HTMLElement>("[data-open]")) {
+  for (const button of host.querySelectorAll<HTMLElement>("[data-open]")) {
     button.addEventListener("click", () => {
       const id = Number(button.dataset.id ?? 0);
       switch (button.dataset.open) {
@@ -1612,11 +1283,11 @@ function bindInspectorButtons(panel: HTMLElement): void {
     });
   }
 
-  for (const button of panel.querySelectorAll<HTMLElement>("[data-god]")) {
+  for (const button of host.querySelectorAll<HTMLElement>("[data-god]")) {
     button.addEventListener("click", () => runIntervention(button));
   }
 
-  for (const button of panel.querySelectorAll<HTMLElement>("[data-guild]")) {
+  for (const button of host.querySelectorAll<HTMLElement>("[data-guild]")) {
     button.addEventListener("click", () => runHeroCommand(button));
   }
 }
@@ -1632,37 +1303,41 @@ function runHeroCommand(button: HTMLElement): void {
     case "suppress-faction": {
       const factionId = Number(button.dataset.faction ?? 0);
       ok = Living.startFactionSuppression(stateId, factionId);
-      message = ok ? "The state has begun suppressing the faction." : "No eligible local faction node to suppress.";
+      message = ok
+        ? t("The state has begun suppressing the faction.")
+        : t("No eligible local faction node to suppress.");
       break;
     }
     case "hero-doctrine": {
       const doctrine = button.dataset.doctrine as HeroDoctrine | undefined;
       if (!doctrine) {
-        message = "The doctrine could not be changed.";
+        message = t("The doctrine could not be changed.");
         break;
       }
       ok = Living.setHeroDoctrine(figureId, doctrine);
-      message = ok ? `Hero doctrine set to ${HERO_DOCTRINE_LABELS[doctrine]}.` : "The doctrine could not be changed.";
+      message = ok
+        ? t("Hero doctrine set to {{doctrine}}.", { doctrine: HERO_DOCTRINE_LABELS[doctrine] })
+        : t("The doctrine could not be changed.");
       break;
     }
     case "toggle-push": {
       const state = Living.getHeroState?.(figureId);
       ok = Living.setHeroPush(figureId, !state?.push);
       message = ok
-        ? `Push ${!state?.push ? "enabled" : "disabled"} for this hero.`
-        : "The push setting could not be changed.";
+        ? t("Push {{state}} for this hero.", { state: !state?.push ? t("enabled") : t("disabled") })
+        : t("The push setting could not be changed.");
       break;
     }
     case "choose-path": {
       ok = Living.chooseHeroPath(figureId, button.dataset.path ?? "");
-      message = ok ? "The hero's path is chosen." : "That path choice is not available.";
+      message = ok ? t("The hero's path is chosen.") : t("That path choice is not available.");
       break;
     }
     default:
       return;
   }
 
-  afterTick();
+  changed();
   setStatus(message);
 }
 
@@ -1677,65 +1352,67 @@ function runIntervention(button: HTMLElement): void {
   switch (button.dataset.god) {
     case "spark":
       ok = Living.sparkRebellion(stateId, burgId || undefined);
-      message = ok ? "A rebellion has been sparked." : "No burg could be stirred to revolt.";
+      message = ok ? t("A rebellion has been sparked.") : t("No burg could be stirred to revolt.");
       break;
     case "smite":
       ok = Living.smiteRuler(stateId);
-      message = ok ? "The ruler has been struck down." : "There is no living ruler to smite.";
+      message = ok ? t("The ruler has been struck down.") : t("There is no living ruler to smite.");
       break;
     case "fiscal-lock": {
       const line = button.dataset.line as FiscalLock | undefined;
       if (!line) {
-        message = "The fiscal line could not be pinned.";
+        message = t("The fiscal line could not be pinned.");
         break;
       }
       ok = Living.toggleFiscalLock(stateId, line);
       message = ok
-        ? `The ${line} line is pinned; the ruler cannot drift it.`
-        : `The ${line} line drifts with the ruler again.`;
+        ? t("The {{line}} line is pinned; the ruler cannot drift it.", { line })
+        : t("The {{line}} line drifts with the ruler again.", { line });
       break;
     }
     case "war":
       ok = Living.forceWar(stateId);
-      message = ok ? "War has been declared." : "No rival could be found.";
+      message = ok ? t("War has been declared.") : t("No rival could be found.");
       break;
     case "pacify":
       ok = Living.pacifyBurg(burgId);
-      message = ok ? "The burg has been pacified." : "There is no unrest to pacify.";
+      message = ok ? t("The burg has been pacified.") : t("There is no unrest to pacify.");
       break;
     case "complete":
       ok = Living.completeAsset(burgId);
-      message = ok ? "The asset has been completed." : "No asset can be completed here.";
+      message = ok ? t("The asset has been completed.") : t("No asset can be completed here.");
       break;
     case "spawn-trouble": {
       const res = Living.spawnTrouble(provId);
       ok = Boolean(res);
-      message = res ? `Named provincial instability: ${res.name}.` : "Failed to assign trouble.";
+      message = res ? `${t("Named provincial instability")}: ${res.name}.` : t("Failed to assign trouble.");
       break;
     }
     case "quell-trouble":
       ok = Living.quellTrouble(provId);
-      message = ok ? "The provincial trouble has been quelled." : "No trouble to quell.";
+      message = ok ? t("The provincial trouble has been quelled.") : t("No trouble to quell.");
       break;
     case "spawn-faction": {
       const res = Living.spawnDangerousFaction(provId);
       ok = Boolean(res);
-      message = ok ? "A dangerous faction has taken root in the province." : "Failed to spawn faction.";
+      message = ok ? t("A dangerous faction has taken root in the province.") : t("Failed to spawn faction.");
       break;
     }
     case "smite-faction":
       ok = Living.smiteFaction(provId);
-      message = ok ? "The faction was smitten by divine wrath." : "No faction to smite.";
+      message = ok ? t("The faction was smitten by divine wrath.") : t("No faction to smite.");
       break;
     case "assault-faction":
       ok = Living.assaultFaction(stateId, provId);
-      message = ok ? "The military expedition destroyed the faction!" : "The expedition failed to destroy the faction.";
+      message = ok
+        ? t("The military expedition destroyed the faction!")
+        : t("The expedition failed to destroy the faction.");
       break;
     case "delve-faction":
       ok = Living.sendAdventurersToFaction(stateId, provId);
       message = ok
-        ? "The adventuring party vanquished the faction!"
-        : "The adventuring party failed to destroy the faction.";
+        ? t("The adventuring party vanquished the faction!")
+        : t("The adventuring party failed to destroy the faction.");
       break;
     case "ascend-faction": {
       const threat = hostileFactionInProvince(provId);
@@ -1743,8 +1420,8 @@ function runIntervention(button: HTMLElement): void {
       ok = newStateId !== null;
       const newState = newStateId ? pack.states[newStateId] : undefined;
       message = ok
-        ? `The faction ascended into ${newState?.fullName ?? newState?.name ?? "a sovereign state"}!`
-        : "This faction cannot form a state.";
+        ? `${t("The faction ascended into")} ${newState?.fullName ?? newState?.name ?? t("a sovereign state")}!`
+        : t("This faction cannot form a state.");
       break;
     }
     case "ascend-state-faction": {
@@ -1759,11 +1436,11 @@ function runIntervention(button: HTMLElement): void {
         const newState = newStateId ? pack.states[newStateId] : undefined;
         const prov = pack.provinces?.[provIdForState];
         message = ok
-          ? `${threat.name} in ${prov?.name} ascended into ${newState?.fullName ?? newState?.name ?? "a sovereign state"}!`
-          : `${threat.name} could not form a state.`;
+          ? `${threat.name} ${t("in")} ${prov?.name} ${t("ascended into")} ${newState?.fullName ?? newState?.name ?? t("a sovereign state")}!`
+          : `${threat.name} ${t("could not form a state.")}`;
       } else {
         ok = false;
-        message = "No ambitious dangerous faction in the state.";
+        message = t("No ambitious dangerous faction in the state.");
       }
       break;
     }
@@ -1774,10 +1451,12 @@ function runIntervention(button: HTMLElement): void {
       if (prov) {
         const res = Living.spawnDangerousFaction(prov.i);
         ok = Boolean(res);
-        message = ok ? `A dangerous faction arose in ${prov.name}!` : `Failed to spawn faction in ${prov.name}.`;
+        message = ok
+          ? `${t("A dangerous faction arose in")} ${prov.name}!`
+          : `${t("Failed to spawn faction in")} ${prov.name}.`;
       } else {
         ok = false;
-        message = "All provinces already harbor factions.";
+        message = t("All provinces already harbor factions.");
       }
       break;
     }
@@ -1788,11 +1467,11 @@ function runIntervention(button: HTMLElement): void {
       if (prov) {
         ok = Living.assaultFaction(stateId, prov.i);
         message = ok
-          ? `The expedition destroyed the faction in ${prov.name}!`
-          : `The expedition against the faction in ${prov.name} failed.`;
+          ? `${t("The expedition destroyed the faction in")} ${prov.name}!`
+          : `${t("The expedition against the faction in")} ${prov.name} ${t("failed.")}`;
       } else {
         ok = false;
-        message = "No dangerous faction in the state.";
+        message = t("No dangerous faction in the state.");
       }
       break;
     }
@@ -1803,11 +1482,11 @@ function runIntervention(button: HTMLElement): void {
       if (prov) {
         ok = Living.sendAdventurersToFaction(stateId, prov.i);
         message = ok
-          ? `The adventuring party vanquished the faction in ${prov.name}!`
-          : `The adventurers in ${prov.name} failed to destroy the faction.`;
+          ? `${t("The adventuring party vanquished the faction in")} ${prov.name}!`
+          : `${t("The adventurers in")} ${prov.name} ${t("failed to destroy the faction.")}`;
       } else {
         ok = false;
-        message = "No dangerous faction in the state.";
+        message = t("No dangerous faction in the state.");
       }
       break;
     }
@@ -1817,59 +1496,55 @@ function runIntervention(button: HTMLElement): void {
       );
       if (prov) {
         ok = Living.smiteFaction(prov.i);
-        message = ok ? `The faction in ${prov.name} was smitten!` : `Failed to smite faction in ${prov.name}.`;
+        message = ok
+          ? `${t("The faction in")} ${prov.name} ${t("was smitten!")}`
+          : `${t("Failed to smite faction in")} ${prov.name}.`;
       } else {
         ok = false;
-        message = "No dangerous faction in the state.";
+        message = t("No dangerous faction in the state.");
       }
       break;
     }
     case "scheme-force":
       ok = Living.forceSchemeStep(schemeId);
-      message = ok ? "The active step is forced to completion." : "The scheme cannot advance.";
+      message = ok ? t("The active step is forced to completion.") : t("The scheme cannot advance.");
       break;
     case "scheme-expose":
       ok = Living.exposeScheme(schemeId);
-      message = ok ? "The scheme stands exposed." : "The scheme is already exposed or closed.";
+      message = ok ? t("The scheme stands exposed.") : t("The scheme is already exposed or closed.");
       break;
     case "scheme-abort":
       ok = Living.abortScheme(schemeId);
-      message = ok ? "The scheme is abandoned." : "The scheme cannot be abandoned.";
+      message = ok ? t("The scheme is abandoned.") : t("The scheme cannot be abandoned.");
       break;
     case "scheme-reroll":
       ok = Living.rerollScheme(schemeId);
-      message = ok ? "The scheme is re-rolled around its mastermind." : "No valid mastermind remains for a re-roll.";
+      message = ok
+        ? t("The scheme is re-rolled around its mastermind.")
+        : t("No valid mastermind remains for a re-roll.");
       break;
     default:
       return;
   }
 
-  afterTick();
+  changed();
   setStatus(message);
 }
 
-function setStatus(message: string): void {
-  const status = findEl("livingHudStatus");
-  if (status) status.textContent = message;
-}
-
-function clearToasts(): void {
-  document.querySelectorAll(".livingToast").forEach(toast => {
-    toast.remove();
-  });
-}
-
-/** Open the HUD and select an entity (used by the native editors and map commands). */
-function inspect(kind: Selection["kind"], id: number): void {
-  open();
-  if (kind === "state") selectState(id);
-  else if (kind === "burg") selectBurg(id);
-  else if (kind === "province") selectProvince(id);
-  else {
-    showSchemes = false;
-    selected = { kind, id } as Selection;
+export const LivingInspector = {
+  mount,
+  unmount,
+  isOpen,
+  select,
+  selectMarker,
+  toggleSchemes,
+  refresh: (): void => {
+    validateSelection();
     renderInspector();
-  }
-}
-
-export const LivingHud = { open, close, toggle, refresh, inspect, selectMarker };
+  },
+  zoomToState,
+  zoomToLocation,
+  attachMapSelection,
+  detachMapSelection,
+  bindOverlayClicks
+};

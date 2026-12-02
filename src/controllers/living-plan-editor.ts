@@ -1,10 +1,22 @@
-// The Living World action plan editor: next season's intents as an editable table.
+// The Living World action plan editor: next season's intents as an editable table,
+// with the news ticker and the inspector docked below it.
 // See docs/plans/living-action-plan.md (phases 3-4)
+import { Controllers } from "@/controllers";
+import { LivingInspector, type Selection } from "@/controllers/living-inspector";
 import { Living } from "@/model/physical/living-generator";
 import { Factions } from "@/model/political/factions-generator";
-import { drawLivingOverlay } from "@/renderers/draw-living-overlay";
+import { getCellPoint } from "@/model/story/journeys/journey-places";
+import { clearLivingToasts, drawLivingOverlay, removeLivingOverlay } from "@/renderers/draw-living-overlay";
 import { Layers } from "@/renderers/layers";
-import type { PlanActor, PlanEditPatch, PlannedRow, PlanStatus, PlanTargetOption } from "@/types/living";
+import type {
+  LivingNewsItem,
+  PlanActor,
+  PlanEditPatch,
+  PlannedRow,
+  PlanStatus,
+  PlanTargetOption
+} from "@/types/living";
+import { SEASON_NAMES } from "@/types/living";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -24,6 +36,7 @@ import { capitalize, escapeHtml } from "@/utils/string-utils";
 
 const dialogId = "livingPlanEditor";
 const position = { my: "center center", at: "center center", of: "svg" };
+const MAX_NEWS = 8;
 
 interface PlanFilters {
   search: string;
@@ -85,12 +98,17 @@ function open(): void {
   renderDialog();
   table.reset();
   Dialog.open(dialogId, { title: t("Living World — Action Plan"), onClose: close, position });
-  window.addEventListener("living:ticked", onTicked);
+  LivingInspector.mount(ensureEl("livingInspector"), { onChange: refreshWorld, onMessage: setStatus });
+  LivingInspector.attachMapSelection();
+  LivingInspector.bindOverlayClicks();
+  drawLivingOverlay();
 }
 
 function close(): void {
   pauseClock();
-  if (onTicked) window.removeEventListener("living:ticked", onTicked);
+  LivingInspector.detachMapSelection();
+  LivingInspector.unmount();
+  removeLivingOverlay();
   pendingKinds.clear();
   const view = table.view();
   view.rows = [];
@@ -102,6 +120,16 @@ function refresh(): void {
   table.refresh();
 }
 
+/** A god-mode intervention changed the world: resync and redraw everything. */
+function refreshWorld(): void {
+  if (!findEl(dialogId)) return;
+  Living.syncWorld();
+  redrawMap();
+  refresh();
+  drawLivingOverlay();
+  clearLivingToasts();
+}
+
 // ---------------------------------------------------------------- view
 
 function renderDialog(): void {
@@ -109,9 +137,56 @@ function renderDialog(): void {
   document.body.insertAdjacentHTML(
     "beforeend",
     /* html */ `
+    <style>
+      #${dialogId} { width: min(960px, calc(100vw - 24px)); }
+      #${dialogId} #livingPlanBand {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4em;
+        max-height: 42vh;
+        overflow-y: auto;
+        border-top: 1px solid rgba(0, 0, 0, 0.15);
+        padding: 0.45em;
+      }
+      #${dialogId} .livingBandTitle { font-weight: bold; font-size: 0.85em; color: #5e4fa2; margin: 0.1em 0; }
+      #${dialogId} .livingNews {
+        display: flex;
+        flex-direction: column;
+        max-height: 9em;
+        overflow-y: auto;
+        border: 1px solid rgba(0, 0, 0, 0.16);
+        border-radius: 4px;
+        background: #ffffff;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+      }
+      #${dialogId} .livingNewsItem {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: none;
+        border-bottom: 1px solid #e1e4e8;
+        padding: 6px 12px;
+        min-height: 30px;
+        line-height: 1.5;
+        font-size: 13px;
+        font-family: var(--sans-serif);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        box-sizing: border-box;
+        color: #1f2328;
+      }
+      #${dialogId} .livingNewsItem:nth-child(even) { background: #f0f4f9; }
+      #${dialogId} .livingNewsItem:nth-child(odd) { background: #ffffff; }
+      #${dialogId} .livingNewsItem:hover { background: #e2eafc; color: #000; }
+      #${dialogId} .livingNewsDate { font-family: var(--monospace); font-size: 0.95em; font-weight: bold; color: #5e4fa2; margin-right: 0.5em; }
+      #${dialogId} .livingNewsEmpty { color: #666; font-style: italic; padding: 0.7em 1em; background: #ffffff; }
+      #${dialogId} .livingStatus { color: #5e4fa2; font-size: 0.85em; }
+    </style>
     <div id="${dialogId}" class="dialog stable editorDialog">
       ${renderEditorHeader({ dialogId, columns })}
-      <div id="livingPlanBody" class="table" data-type="absolute" style="max-height: 52vh; overflow-y: auto;"></div>
+      <div id="livingPlanBody" class="table" data-type="absolute" style="max-height: 38vh; overflow-y: auto;"></div>
       <div id="livingPlanFilters" class="editorFilters" data-tip="${t("Apply a filter")}">
         <label for="livingPlanSearch">${t("Search")}: <input id="livingPlanSearch" type="search" /></label>
         <label for="livingPlanTypeFilter">${t("Type")}:
@@ -134,7 +209,9 @@ function renderDialog(): void {
           <button id="livingPlanStepYear" type="button" data-tip="${t("Step one year")}">⏩</button>
           <button id="livingPlanPlay" type="button" data-tip="${t("Play one season per second")}">▶</button>
           <button id="livingPlanPlay4" type="button" data-tip="${t("Play four seasons per second")}">▶▶</button>
-          <span id="livingPlanDate" style="font-weight: bold;"></span>
+          <button id="livingPlanDate" type="button" data-tip="${t("Open the Legends browser")}"></button>
+          <span id="livingPlanEschaton" style="font-weight: bold; color: #6a4c93; cursor: default;"></span>
+          <span id="livingPlanStatus" class="livingStatus"></span>
         </div>
         <div style="display: flex; gap: 4px; align-items: center;">
           <label for="livingPlanBeats" data-tip="${t("Notable actions the director may plan per season")}">${t("Beats per season")}:
@@ -148,6 +225,12 @@ function renderDialog(): void {
           <select id="livingPlanAddTarget" data-tip="${t("Aim of the action")}"></select>
           <button id="livingPlanAdd" type="button" class="btn" data-tip="${t("Queue the action for the coming season")}">${t("+ Order")}</button>
         </div>
+      </div>
+      <div id="livingPlanBand">
+        <div class="livingBandTitle">${t("Dispatches")}</div>
+        <div id="livingPlanNews" class="livingNews"></div>
+        <div class="livingBandTitle">${t("Inspector")}</div>
+        <aside id="livingInspector"></aside>
       </div>
     </div>`
   );
@@ -178,6 +261,7 @@ function renderDialog(): void {
   ensureEl("livingPlanPlay").addEventListener("click", () => play(1));
   ensureEl("livingPlanPlay4").addEventListener("click", () => play(4));
   ensureEl("livingPlanReplan").addEventListener("click", replan);
+  ensureEl("livingPlanDate").addEventListener("click", () => void Controllers.LegendsOverview.open());
   ensureEl<HTMLInputElement>("livingPlanBeats").addEventListener("change", function () {
     setBeatBudget(Number(this.value));
   });
@@ -209,8 +293,68 @@ function renderPage(view: TableView<PlannedRow>): void {
   ensureEl("livingPlanDate").textContent = Living.formatSeasonDate();
   ensureEl<HTMLInputElement>("livingPlanBeats").value = String(Living.beatBudget());
   renderEditorPagination(ensureEl("livingPlanFooter"), view, page => table.goto(page));
+  renderNews(Living.getState().recentNews ?? []);
+  renderEschaton();
+  LivingInspector.refresh();
 
   container.innerHTML = view.rows.map(renderRow).join("");
+}
+
+// ---------------------------------------------------------------- bottom band
+
+function renderEschaton(): void {
+  const el = findEl("livingPlanEschaton");
+  if (!el) return;
+
+  const eschaton = Living.getEschaton?.() ?? 0;
+  const wheelReady = eschaton >= 100;
+  el.textContent = `⏳ ${eschaton}`;
+  el.title = `${t("The eschaton clock: how close this age is to its finale")} (${eschaton}/100).${
+    wheelReady ? ` ${t("The Wheel of Ages may be turned!")}` : ` ${t("Reach eschaton 100 to turn it.")}`
+  }`;
+}
+
+function renderNews(news: LivingNewsItem[]): void {
+  const wrap = findEl("livingPlanNews");
+  if (!wrap) return;
+
+  const items = news.slice(0, MAX_NEWS);
+  if (items.length === 0) {
+    wrap.innerHTML = `<span class="livingNewsEmpty">${t("No dispatches yet - step a season.")}</span>`;
+    return;
+  }
+
+  wrap.innerHTML = items
+    .map(item => {
+      const date = `${item.year} ${SEASON_NAMES[item.season] ?? ""}`.trim();
+      const burgAttr = item.burgId ? ` data-burg="${item.burgId}"` : "";
+      const stateAttr = item.stateId ? ` data-state="${item.stateId}"` : "";
+      const cellAttr = item.cell !== undefined ? ` data-cell="${item.cell}"` : "";
+      return `<button type="button" class="livingNewsItem"${burgAttr}${stateAttr}${cellAttr}>
+        <span class="livingNewsDate">${date}</span>${escapeHtml(item.text)}
+      </button>`;
+    })
+    .join("");
+
+  for (const row of wrap.querySelectorAll<HTMLElement>(".livingNewsItem")) {
+    row.addEventListener("click", focusNews);
+  }
+}
+
+function focusNews(this: HTMLElement): void {
+  const burgId = Number(this.dataset.burg ?? 0);
+  const stateId = Number(this.dataset.state ?? 0);
+  if (burgId) LivingInspector.zoomToLocation(undefined, burgId);
+  else if (stateId) LivingInspector.zoomToState(stateId);
+  const cell = Number(this.dataset.cell ?? Number.NaN);
+  if (!Number.isFinite(cell)) return;
+  const point = getCellPoint(cell);
+  if (point) zoomTo(point[0], point[1], 8, 1000);
+}
+
+function setStatus(message: string): void {
+  const status = findEl("livingPlanStatus");
+  if (status) status.textContent = message;
 }
 
 // ---------------------------------------------------------------- rows
@@ -553,7 +697,7 @@ function handleTableChange(event: Event): void {
 function locateRow(row: PlannedRow): void {
   const cell = row.cell ?? row.targetCell;
   if (cell === undefined) return;
-  const point = pack.cells?.p?.[cell];
+  const point = getCellPoint(cell) ?? pack.cells?.p?.[cell];
   if (point) zoomTo(point[0], point[1], 8, 1000);
 }
 
@@ -644,12 +788,13 @@ function afterTick(): void {
   Living.syncWorld();
   redrawMap();
   refresh();
-  window.dispatchEvent(new CustomEvent("living:ticked", { detail: "editor" }));
+  drawLivingOverlay();
+  clearLivingToasts();
 }
 
 function redrawMap(): void {
   Layers.draw("states", "borders", "provinces", "labels", "burgIcons", "military", "markers");
-  if (findEl("livingWorldHud")) drawLivingOverlay();
+  if (LivingInspector.isOpen()) drawLivingOverlay();
 }
 
 function renderControls(): void {
@@ -673,10 +818,10 @@ function setBeatBudget(value: number): void {
   refresh();
 }
 
-// keep the plan live when the seasons step from the HUD (phase 4 retires the HUD's own transport)
-const onTicked = (event: Event): void => {
-  if ((event as CustomEvent).detail === "editor") return;
-  refresh();
-};
+/** Open the editor and select an entity (used by the map and the native editors). */
+function inspect(kind: Selection["kind"], id: number): void {
+  open();
+  LivingInspector.select(kind, id);
+}
 
-export const LivingPlanEditor = { open, close, refresh };
+export const LivingPlanEditor = { open, close, refresh, inspect };

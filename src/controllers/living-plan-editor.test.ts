@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { living, layers, zoomTo, notify } = vi.hoisted(() => {
+const { living, layers, zoomTo, notify, legendsOpen, state } = vi.hoisted(() => {
   const rows = [
     {
       id: "2:state:1",
@@ -46,7 +46,10 @@ const { living, layers, zoomTo, notify } = vi.hoisted(() => {
       beatBudget: 2,
       plan: rows,
       lastPlan: [],
-      states: { 1: { agenda: { kind: "conquer", targetBurgId: 2, progress: 0, required: 1 } } },
+      recentNews: [] as unknown[],
+      states: {
+        1: { agenda: { kind: "conquer", targetBurgId: 2, progress: 0, required: 1 }, claims: [], grudges: [] }
+      },
       provinces: {},
       burgs: {}
     }
@@ -56,6 +59,7 @@ const { living, layers, zoomTo, notify } = vi.hoisted(() => {
     ensurePlan: vi.fn(),
     formatSeasonDate: vi.fn(() => "Spring, 1001 AD"),
     beatBudget: vi.fn(() => state.living.beatBudget),
+    getEschaton: vi.fn(() => 7),
     tick: vi.fn(),
     syncWorld: vi.fn(),
     actionOptions: vi.fn((actor: { kind: string }) =>
@@ -81,15 +85,26 @@ const { living, layers, zoomTo, notify } = vi.hoisted(() => {
     removeAction: vi.fn(() => true),
     resumeAction: vi.fn(() => true)
   };
-  return { living, layers: { draw: vi.fn() }, zoomTo: vi.fn(), notify: vi.fn(), state };
+  return { living, layers: { draw: vi.fn() }, zoomTo: vi.fn(), notify: vi.fn(), legendsOpen: vi.fn(), state };
 });
 
 vi.mock("@/model/physical/living-generator", () => ({ Living: living }));
 vi.mock("@/model/political/factions-generator", () => ({ Factions: { active: vi.fn(() => []) } }));
-vi.mock("@/renderers/draw-living-overlay", () => ({ drawLivingOverlay: vi.fn(), removeLivingOverlay: vi.fn() }));
+vi.mock("@/renderers/draw-living-overlay", () => ({
+  drawLivingOverlay: vi.fn(),
+  removeLivingOverlay: vi.fn(),
+  clearLivingToasts: vi.fn()
+}));
 vi.mock("@/renderers/layers", () => ({ Layers: { draw: layers.draw, has: vi.fn(() => true) } }));
 vi.mock("@/ui/map/zoom", () => ({ zoomTo }));
 vi.mock("@/utils/notices", () => ({ notify }));
+vi.mock("@/controllers", () => ({ Controllers: { LegendsOverview: { open: legendsOpen } } }));
+vi.mock("@/model/story/journeys/journey-places", () => ({
+  getCellPoint: (cell: number): [number, number] | undefined => {
+    const p = globalThis.pack?.cells?.p?.[cell];
+    return p ? [p[0], p[1]] : undefined;
+  }
+}));
 
 import { Dialog } from "@/ui/dialog/dialog";
 import { LivingPlanEditor } from "./living-plan-editor";
@@ -228,5 +243,44 @@ describe("LivingPlanEditor", () => {
     expect(document.getElementById("livingPlanEditor")).toBeDefined();
     Dialog.close("livingPlanEditor");
     expect(document.getElementById("livingPlanEditor")).toBeNull();
+  });
+
+  it("renders the dispatches band with the eschaton clock", () => {
+    state.living.recentNews = [
+      { tick: 1, year: 1000, season: 0, kind: "war", text: "Aeloria marches", cell: 2 }
+    ] as never;
+    LivingPlanEditor.open();
+
+    expect(document.getElementById("livingPlanEschaton")?.textContent).toContain("⏳ 7");
+    expect(document.querySelectorAll("#livingPlanNews .livingNewsItem")).toHaveLength(1);
+    expect(document.querySelector<HTMLElement>(".livingNewsItem")?.textContent).toContain("Aeloria marches");
+
+    state.living.recentNews = [] as never;
+    LivingPlanEditor.refresh();
+    expect(document.getElementById("livingPlanNews")?.textContent).toContain("No dispatches yet");
+  });
+
+  it("zooms to a clicked dispatch and opens the Legends browser from the date", () => {
+    state.living.recentNews = [
+      { tick: 1, year: 1000, season: 0, kind: "war", text: "Aeloria marches", cell: 1 }
+    ] as never;
+    LivingPlanEditor.open();
+
+    document.querySelector<HTMLElement>(".livingNewsItem")!.click();
+    expect(zoomTo).toHaveBeenCalled();
+
+    (document.getElementById("livingPlanDate") as HTMLButtonElement).click();
+    expect(legendsOpen).toHaveBeenCalled();
+
+    state.living.recentNews = [] as never;
+  });
+
+  it("inspects an entity into the docked inspector panel", () => {
+    LivingPlanEditor.open();
+    expect(document.getElementById("livingInspector")?.textContent).toContain("Click a state, burg, hero or landmark");
+
+    LivingPlanEditor.inspect("state", 1);
+    const panel = document.getElementById("livingInspector")!;
+    expect(panel.textContent).toContain("Aeloria");
   });
 });

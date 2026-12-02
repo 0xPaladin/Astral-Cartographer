@@ -55,7 +55,6 @@ export const Controllers = createRegistry(
     LabelsOverview: () => import("@/controllers/annotations/labels/labels-overview").then(m => m.LabelsOverview),
     LakesEditor: () => import("@/controllers/physical/lakes-editor").then(m => m.LakesEditor),
     LegendsOverview: () => import("@/controllers/history-overview").then(m => m.LegendsOverview),
-    LivingHud: () => import("@/controllers/living-hud").then(m => m.LivingHud),
     LivingPlanEditor: () => import("@/controllers/living-plan-editor").then(m => m.LivingPlanEditor),
     LoreEditor: () => import("@/controllers/story/lore-editor").then(m => m.LoreEditor),
     MarkersEditor: () => import("@/controllers/story/markers/markers-editor").then(m => m.MarkersEditor),
