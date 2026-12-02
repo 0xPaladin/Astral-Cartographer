@@ -341,12 +341,11 @@ class KingdomModule {
     Pack.markChanged();
   }
 
-  /** Edit a commodity stockpile, clamped to that commodity's storage cap */
+  /** Edit a commodity stockpile freely; storage is shown as a guide, not a hard cap */
   setCommodity(stateId: number, commodity: Commodity, value: number): void {
     const sheet = this.get(stateId);
     if (!sheet) return;
-    const cap = this.storage(stateId, commodity);
-    sheet.commodities[commodity] = Math.min(cap, Math.max(0, Math.floor(Number.isFinite(value) ? value : 0)));
+    sheet.commodities[commodity] = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
     Pack.markChanged();
   }
 

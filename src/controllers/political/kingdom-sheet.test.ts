@@ -175,7 +175,7 @@ describe("KingdomSheet dialog", () => {
     setInput('.ksNumberInput[data-field="rp"]', "17");
     expect(kingdom().rp).toBe(17);
     setInput('.ksNumberInput[data-field="commodity"][data-commodity="food"]', "99");
-    expect(kingdom().commodities.food).toBe(4); // storage cap at Size 2
+    expect(kingdom().commodities.food).toBe(99); // GM may exceed the displayed storage
     setInput('.ksNumberInput[data-field="unrest"]', "7");
     expect(kingdom().unrest).toBe(7);
     setInput('.ksNumberInput[data-field="fame"]', "2");

@@ -695,7 +695,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
         <td>${t(COMMODITY_LABELS[commodity])}</td>
         <td>${entry.perTurn}</td>
         <td class="ksMuted">${entry.potential}</td>
-        <td><input class="ksNumber ksNumberInput" data-field="commodity" data-commodity="${commodity}" type="number" min="0" max="${entry.storage}" step="1" value="${sheet.commodities[commodity]}" /></td>
+        <td><input class="ksNumber ksNumberInput" data-field="commodity" data-commodity="${commodity}" type="number" min="0" step="1" value="${sheet.commodities[commodity]}" /></td>
         <td class="ksMuted">${entry.storage}</td>
       </tr>`;
     })

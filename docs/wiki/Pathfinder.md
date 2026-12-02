@@ -25,7 +25,7 @@ Charter, government, heartland, reputation, ability scores, trained skills, feat
 ### What the sheet tracks
 
 - **Size** is the number of the state's provinces (one province = one kingdom "hex"); it is never stored, so claiming provinces on the map changes Size and its tier.
-- **Level / XP**, Control DC, Resource Dice, RP, the five commodity stocks (Food, Lumber, Luxuries, Ore, Stone) and their storage caps.
+- **Level / XP**, Control DC, Resource Dice, RP, the five commodity stocks (Food, Lumber, Luxuries, Ore, Stone) and their storage guidance.
 - **Unrest**, the four **Ruins** (Corruption, Crime, Decay, Strife), **Fame/Infamy**, and the four ability scores with their 16 skills.
 - **Eight leadership roles**, the kingdom's feats, relations and trade agreements.
 - **Provinces**: terrain, water, derived features, deposits, cleared state and improvements.

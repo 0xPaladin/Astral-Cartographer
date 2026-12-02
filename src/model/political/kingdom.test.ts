@@ -768,7 +768,7 @@ describe("kingdom model", () => {
     Kingdom.setRp(1, -5);
     expect(sheet.rp).toBe(0);
     Kingdom.setCommodity(1, "food", 99);
-    expect(sheet.commodities.food).toBe(4); // storage cap at Size 2
+    expect(sheet.commodities.food).toBe(99); // GM may exceed the displayed storage
     Kingdom.setCommodity(1, "ore", 3);
     expect(sheet.commodities.ore).toBe(3);
     Kingdom.setUnrest(1, 7);
