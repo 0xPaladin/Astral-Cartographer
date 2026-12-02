@@ -560,6 +560,10 @@ These settings are applied when you generate a new map.
 
 - Points number: A slider that defines the number of points (cells), from 1K up to the largest step on the slider. The higher the number of points, the more detailed the map and the smaller each cell, but the worse the performance. The default is 10K. If your computer is powerful and you do not experience performance issues, choose a higher value.
 
+- Map size: the coordinate extent the next map is generated on, in pixels, as width × height. The button on the left resets it to the browser window size. It cannot be changed after the map is created, and the default is recommended. It is not the Viewport size, which is only how much of that extent you see at once. For full-globe maps use a 2:1 ratio.
+
+- Pixel distance: how many distance units one map pixel represents. It is the same value as the **1 map pixel** slider in the [Units editor](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Scale-and-distance), with the same limits (0.01–20) and lock. See [Scale and distance](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Scale-and-distance).
+
 - Heightmap: Opens the topographic map selector, which is intended for selecting a template intended for creating a topographic map. For example an archipelago, a group of continents, etc. You can create your own template, or modify the existing templates.
 
 - Cultures number: a slider that determines the number of cultures.
@@ -572,7 +576,14 @@ These settings are applied when you generate a new map.
 
 - Religions number: A slider that determines the number of religions and sects.
 
-Map size, the cell grid, Provinces ratio, Size variety and Growth rate are in [Advanced options](#advanced-options).
+The cell grid, Provinces ratio, Size variety and Growth rate are in [Advanced options](#advanced-options).
+
+# Realm Settings
+
+These choose which realms the next map carries. They apply on generation, never to the map you have open.
+
+- Active realms: checkboxes for **Sky**, **Underdark**, **Underwater**, **Titan** and **Horde**, all on by default for new maps. Each checked realm gets its own settlements, states, routes and economy; the surface map is unaffected.
+- Mobile wanderers: how many drifting settlements to place (0–5, default 2): wandering sky-cities, living islands, walking titans and roving hordes. See [Mobile burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Mobile-burgs) and [Non-land burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Non-land-burgs).
 
 # UI settings
 
@@ -581,7 +592,7 @@ Below the map settings, the Options tab holds settings that apply immediately an
 - Interface size and Tooltip size: scale the menu and the bottom tooltip.
 - Theme color and Transparency: the color and opacity of the dialogs.
 - Azgaar Assistant: show or hide the call bubble in the bottom right corner. The panel answers questions about the Generator and, with your own key or local model, the open map.
-- Viewport size: the size of the map window on screen, in pixels. It is independent of the map size (in Advanced options): it is how much of the map you see at once. The button on the left fits it back to the browser window, which is what it follows until you set a size by hand.
+- Viewport size: the size of the map window on screen, in pixels. It is independent of the map size (in Map settings): it is how much of the map you see at once. The button on the left fits it back to the browser window, which is what it follows until you set a size by hand.
 - Zoom extent: minimal and maximal zoom levels, `[1, 20]` by default.
 - Performance: a rendering preset, _Quality_, _Balance_ or _Speed_, trading visual quality for speed. The cog button next to it opens the Performance Settings, where each parameter is set on its own; the preset then reads _Custom_ unless the parameters happen to match one:
   - Shape rendering: a browser hint for drawing edges. The effect varies by browser; _Optimize speed_ does not guarantee faster rendering, and _Crisp edges_ can remove edge smoothing.
@@ -607,7 +618,6 @@ Settings that are easy to misread live in the **Advanced Options** dialog (Optio
 
 Map settings, applied when you generate a new map:
 
-- Map size: the coordinate extent the next map is generated on, in pixels. The button on the left resets it to the browser window size. It cannot be changed after the map is created, and the default is recommended. It is not the Viewport size, which is only how much of that extent you see at once.
 - Lattice, Sampling and Jitter: the grid the map cells are built on, for example hexagons or squares for game boards. Lattice is a preset that sets the other two.
 - Provinces ratio: the share of eligible burgs in each state that become province centers. Higher values create more provinces.
 - Size variety: how much states and cultures can differ in size. Lower values make them more uniform.

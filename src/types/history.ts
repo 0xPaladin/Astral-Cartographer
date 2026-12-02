@@ -127,8 +127,7 @@ export interface Character {
   seedKey?: string;
 
   roles: HistoricalRole[];
-  /** the ethos the figure rolled on its culture's prevailing column; absent on old chronicles and
-   *  when `generation.cultures.traits` is off */
+  /** the ethos the figure rolled on its culture's prevailing column; absent on old chronicles */
   alignment?: Alignment;
   /** 0–3 each, per TRAIT_COUNTS: a good figure is all virtues, an evil one all vices */
   virtues?: string[];

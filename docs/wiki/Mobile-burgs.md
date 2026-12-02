@@ -26,7 +26,7 @@ Only realm burgs can ride a journey — a surface burg owns the cell it stands o
 
 ## How mobile burgs get onto a map
 
-- **Drift placement** — new maps generated with the feature carry wanderers, placed on their own seeded stream so the surface map stays byte-identical with or without them. `Options → Map generation → Realm networks → Mobile wanderers` sets how many (0–5, default 2).
+- **Drift placement** — new maps generated with the feature carry wanderers, placed on their own seeded stream so the surface map stays byte-identical with or without them. `Options → Realm Settings → Mobile wanderers` sets how many (0–5, default 2), and _Active realms_ there switches each realm on or off.
 - **Burg Creator** — found a wanderer directly with the Titan or Horde realms selected.
 - **Burg Editor** — pick any burg and switch it to Drift, March or Live from the Mobility row.
 - **Assistant** — `Burgs.setMobility(burgId, "drift" | "march" | "live")` toggles any burg into a wanderer.

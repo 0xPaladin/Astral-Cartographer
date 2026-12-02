@@ -12,7 +12,7 @@ The generator's default settlements stand on the map's real land. This fork adds
 Sky settlements are always drawn; the minor holds of the Underdark and the Underwater realms are thin at world zoom, so their icons gate on `zoomThreshold` (**1.5**) and appear once you zoom in — capitals and skyholds show at any zoom.
 
 ### Enabling the realms
-_Options_ → _Map generation_ → **Realm networks** adds a checkbox trio, all on by default for new maps:
+_Options_ → _Realm Settings_ → **Active realms** turns each realm on or off; all are on by default for new maps:
 
 - **Sky burgs** — floating settlements above the surface, skyports and air routes
 - **Underdark burgs** — subterranean settlements below the surface, underdark gates and tunnel routes

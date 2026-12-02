@@ -1621,7 +1621,6 @@ class CulturesGenerator {
     options.map.cultures.set = options.generation.cultures.set;
     this.cells = pack.cells;
     const cultureIds = new Uint16Array(this.cells.i.length); // cell cultures
-    const withTraits = options.generation.cultures.traits; // one switch for the whole social layer
 
     const culturesInputNumber = options.generation.cultures.limit;
     const culturesInSetNumber = CULTURE_SETS[options.map.cultures.set]?.max ?? 0;
@@ -1776,7 +1775,7 @@ class CulturesGenerator {
       codes.push(c.code);
 
       // a culture starts from scratch: the neutral column, not its parent's
-      if (withTraits && !c.alignment) {
+      if (!c.alignment) {
         const rng = traitsRng(options.map.seed, "culture", newId);
         c.alignment = rollAlignment(rng);
         c.values = rollValues(rng, c.alignment);
@@ -1863,11 +1862,9 @@ class CulturesGenerator {
     // a founded culture diverges from its parent: it rolls the parent's prevailing column. The
     // parent can be Wildlands, removed or unknown (old map/founded on the sea), which reads the
     // neutral column - the same default a culture from scratch gets
-    if (options.generation.cultures.traits) {
-      const rng = traitsRng(options.map.seed, "culture", i);
-      newCulture.alignment = rollAlignment(rng, pack.cultures[pack.cells.culture[center]]?.alignment);
-      newCulture.values = rollValues(rng, newCulture.alignment);
-    }
+    const rng = traitsRng(options.map.seed, "culture", i);
+    newCulture.alignment = rollAlignment(rng, pack.cultures[pack.cells.culture[center]]?.alignment);
+    newCulture.values = rollValues(rng, newCulture.alignment);
 
     pack.cultures.push(newCulture);
     return i;
@@ -2026,12 +2023,10 @@ class CulturesGenerator {
   }
 
   /** Re-roll the alignment and values of every unlocked, living culture; returns how many were
-   *  rolled. An explicit user action, so the dice are salted â€” the map seed must not hand the same
+   *  rolled. An explicit user action, so the dice are salted — the map seed must not hand the same
    *  traits back. Figures keep theirs: they are people who already lived. The Wildlands and locked
-   *  cultures are left alone, and nothing happens while the traits layer is off */
+   *  cultures are left alone */
   rerollTraits(): number {
-    if (!options.generation.cultures.traits) return 0;
-
     const salt = `${Date.now()}:${Math.random()}`;
     let rolled = 0;
     for (const culture of pack.cultures) {

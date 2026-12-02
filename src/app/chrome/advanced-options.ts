@@ -63,18 +63,6 @@ const graphPresetOptions = () =>
 const mapRows = () =>
   [
     row({
-      label: t("Map size"),
-      tip: t(
-        "Coordinate extent of the next map, fixed for its life. The Viewport size in Options is only how much of it you see. For full-globe maps use aspect ratio 2:1"
-      ),
-      icon: `<i data-tip="${t("Reset to default")}" id="restoreDefaultMapSize" class="icon-ccw"></i>`,
-      control: inline(
-        `<input id="mapWidthInput" data-option="mapWidth" type="number" min="240" />`,
-        "<span>x</span>",
-        `<input id="mapHeightInput" data-option="mapHeight" type="number" min="135" />`
-      )
-    }),
-    row({
       label: t("Lattice"),
       tip: t("Ready-made sampling and jitter pairs. Regular boards need jitter 0"),
       control: `<select id="graphPreset" data-option="graphPreset">${graphPresetOptions()}</select>`
