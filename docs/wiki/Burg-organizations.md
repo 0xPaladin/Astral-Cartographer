@@ -1,6 +1,6 @@
 # Burg organizations and buildings
 
-A burg can host **Pathfinder 1e downtime** organizations and buildings. This is separate from the map-wide [Factions](Factions.md): it is a local layer for a thieves' guild, a tavern with backroom crews, an artisans' guild, a cabal in a caster's tower, or a mercenary company in a barracks.
+A burg can host **Pathfinder 1e downtime** organizations and buildings. This is separate from the map-wide [Factions](Factions.md): it is a local layer for a thieves' guild, a tavern with backroom crews, an artisans' guild, a cabal in a caster's tower, or a mercenary company in a barracks. For the Pathfinder 2e kingdom layer on top of states, see [Pathfinder kingdoms and organizations](Pathfinder.md).
 
 Open it from the **Burg Editor**: the **Organizations** row shows a live summary and a **Manage** button. The dialog has three tabs.
 

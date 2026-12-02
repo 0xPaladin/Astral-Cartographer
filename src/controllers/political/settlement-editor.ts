@@ -280,7 +280,7 @@ function renderGrowth(settlement: KingdomSettlement, sheet: KingdomSheetData): s
       <button type="button" data-grow ${growth.canGrow ? "" : "disabled"}>${t("Grow to {{type}}", {
         type: target
       })}</button>
-      ${milestone ? `<span class="seMuted">${t("+{{xp}} XP first time", { xp: milestone.xp })}</span>` : ""}
+      ${milestone ? `<span class="seMuted">+${t("{{xp}} XP first time", { xp: milestone.xp })}</span>` : ""}
     </div>
   </div>`;
 }

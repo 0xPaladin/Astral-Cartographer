@@ -21,10 +21,12 @@ vi.mock("@/model/economy/goods-generator", () => ({
   }
 }));
 vi.mock("@/ui/tooltips", () => ({ tip: vi.fn() }));
+vi.mock("@/ui/map/highlight", () => ({ highlightElement: vi.fn() }));
 vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn() }));
 vi.mock("@/controllers", () => ({ Controllers: { SettlementEditor: { open: vi.fn() } } }));
 
 import { Controllers } from "@/controllers";
+import { highlightElement } from "@/ui/map/highlight";
 import { tip } from "@/ui/tooltips";
 import { rand } from "@/utils/probability-utils";
 import { KingdomSheet } from "./kingdom-sheet";
@@ -266,6 +268,20 @@ describe("KingdomSheet dialog", () => {
 
     click('[data-settlement="1"]');
     expect(Controllers.SettlementEditor.open).toHaveBeenCalledWith(1, expect.any(Function));
+  });
+
+  it("highlights a province while hovering its Territory row", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+    click('.tabBtn[data-tab="territory"]');
+
+    const row = document.querySelector("[data-province-id='1']")!;
+    row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(highlightElement).toHaveBeenCalledTimes(1);
+
+    row.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+    row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(highlightElement).toHaveBeenCalledTimes(2);
   });
 
   it("runs the manual turn through the Turn tab", () => {

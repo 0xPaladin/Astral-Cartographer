@@ -35,6 +35,7 @@ import type {
 } from "@/types/kingdom";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindFateSheetEvents, fateSheetStyle, renderFateSheetBody } from "@/ui/fate-sheet-view";
+import { highlightElement } from "@/ui/map/highlight";
 import { bindRuleSystemPill, renderRuleSystemPill, ruleSystemPillStyle } from "@/ui/rule-system-pill";
 import { tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
@@ -110,6 +111,8 @@ function open(stateId: number): void {
   const root = ensureEl(DIALOG_ID);
   root.addEventListener("click", onClick);
   root.addEventListener("change", onChange);
+  root.addEventListener("mouseover", onProvinceHover);
+  root.addEventListener("mouseout", onProvinceOut);
   cleanupRulePill = bindRuleSystemPill(root, () => {
     syncStatesEditorIcons();
     render();
@@ -123,6 +126,7 @@ function open(stateId: number): void {
 }
 
 function close(): void {
+  clearProvinceHighlight();
   cleanupRulePill?.();
   cleanupRulePill = undefined;
   Dialog.destroy(DIALOG_ID);
@@ -135,6 +139,32 @@ function currentState(): State {
 
 function currentSheet(): KingdomSheetData | undefined {
   return Kingdom.get(currentStateId!);
+}
+
+function onProvinceHover(event: MouseEvent): void {
+  if (options.app.mode) return;
+  const row = (event.target as HTMLElement).closest<HTMLElement>("[data-province-id]");
+  if (!row) return;
+  const previous = (event.relatedTarget as HTMLElement | null)?.closest<HTMLElement>("[data-province-id]");
+  if (previous === row) return;
+  const provinceId = Number(row.dataset.provinceId);
+  if (!provinceId) return;
+  clearProvinceHighlight();
+  highlightElement(document.querySelector(`#provs #province${provinceId}`));
+}
+
+function onProvinceOut(event: MouseEvent): void {
+  const row = (event.target as HTMLElement).closest<HTMLElement>("[data-province-id]");
+  if (!row) return;
+  const next = (event.relatedTarget as HTMLElement | null)?.closest<HTMLElement>("[data-province-id]");
+  if (next === row) return;
+  clearProvinceHighlight();
+}
+
+function clearProvinceHighlight(): void {
+  document.querySelectorAll("#debug .highlighted, #debug .highlight").forEach(element => {
+    element.remove();
+  });
 }
 
 function onClick(event: MouseEvent): void {
@@ -452,6 +482,7 @@ function shell(state: State): string {
 function render(): void {
   const state = currentState();
   const root = ensureEl(DIALOG_ID);
+  clearProvinceHighlight();
   const tabs = root.querySelector<HTMLElement>(".dialogTabs")!;
   if (isFateMode()) {
     const fateSheet = FateSheets.getKingdom(currentStateId!);
@@ -807,7 +838,7 @@ function renderTerritory(sheet: KingdomSheetData, state: State): string {
           return `${label} ×${provinceYield(province, deposit.commodity)}`;
         })
         .join(", ");
-      return `<tr>
+      return `<tr data-province-id="${province.id.split(":")[1]}">
         <td>${escapeHtml(province.name ?? province.id)}</td>
         <td>${province.terrain} <span class="ksMuted">(${t("{{rp}} RP to build", { rp: terrainRp })})</span></td>
         <td>${province.hasRiver ? "≈" : ""}${province.hasLake ? "◉" : ""}</td>
@@ -827,6 +858,7 @@ function renderTerritory(sheet: KingdomSheetData, state: State): string {
       )}</th><th>${t("Improvements")}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
+    <p class="ksMuted">${t("Hover a province row to highlight it on the map.")}</p>
     <p class="ksMuted">${t("Size tracks the kingdom's provinces: {{size}} ({{nation}})", {
       size: Kingdom.size(stateId),
       nation: Kingdom.tier(stateId).nation
