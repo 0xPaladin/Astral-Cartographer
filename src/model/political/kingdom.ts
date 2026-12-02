@@ -10,6 +10,7 @@ import {
   KINGDOM_FEATS,
   KINGDOM_SKILLS,
   LEADERSHIP_ROLES,
+  MILESTONES,
   PROFICIENCY_LIMITS,
   SETTLEMENT_TYPES,
   SKILL_LABELS,
@@ -27,6 +28,7 @@ import {
   blockLots,
   blockOfLot,
   blockOfLots,
+  createGrid,
   ensureSettlement as ensureBurgSettlement,
   findFreeLots,
   isBlockBuildable,
@@ -37,6 +39,7 @@ import {
   rankAtLeast,
   settlementCapacity,
   settlementConsumption,
+  settlementGrowth,
   settlementHasWaterBorder,
   structureAt,
   structureDef
@@ -52,7 +55,8 @@ import type {
   PendingBuild,
   ProficiencyRank,
   RuinKind,
-  SettlementSide
+  SettlementSide,
+  SettlementType
 } from "@/types/kingdom";
 import { rand } from "@/utils/probability-utils";
 import {
@@ -169,6 +173,21 @@ export interface DemolishOptions {
   /** commodity recovered on a critical success */
   commodity?: Commodity;
 }
+
+export interface SettlementGrowthResult {
+  from: SettlementType;
+  to: SettlementType;
+  xp: number;
+  milestone?: string;
+  leveledTo?: number;
+}
+
+/** First-growth XP milestones (shared with MILESTONES in src/data/kingmaker.ts) */
+const GROWTH_MILESTONES: Record<Exclude<SettlementType, "village">, string> = {
+  town: "firstTown",
+  city: "firstCity",
+  metropolis: "firstMetropolis"
+};
 
 const DEGREES: CheckDegree[] = ["cf", "f", "s", "cs"];
 
@@ -991,12 +1010,22 @@ class KingdomModule {
     if (def.id === "rubble") return "Rubble is not built";
 
     const pending = this.pendingFor(settlement, "build", def.id);
-    const grid = pending?.grid ?? options.grid ?? 0;
+    let grid = pending?.grid ?? options.grid ?? 0;
     if (!settlement.grids[grid]) return "Invalid grid";
-    const lots =
+    let lots =
       def.lots > 0
         ? (pending?.lots ?? options.lots ?? findFreeLots(settlement, settlement.type, def.lots, grid) ?? [])
         : [];
+    if (def.lots > 0 && !pending && !options.lots && !lots.length) {
+      for (let candidate = 1; candidate < settlement.grids.length; candidate += 1) {
+        const found = findFreeLots(settlement, settlement.type, def.lots, candidate);
+        if (found) {
+          grid = candidate;
+          lots = found;
+          break;
+        }
+      }
+    }
     const validation = this.structureValidation(sheet, stateId, burgId, settlement, def);
     if (validation) return validation;
     const skillResult = this.structureSkill(sheet, def, pending?.skill ?? options.skill);
@@ -1329,6 +1358,34 @@ class KingdomModule {
     return { action: "demolish", name: def.name, check, built: false, rubble: false, applied };
   }
 
+  /** Grow a settlement when its checklist passes; the first growth to a type awards milestone XP */
+  growSettlement(burgId: number): string | SettlementGrowthResult {
+    const context = this.settlementContext(burgId);
+    if (typeof context === "string") return context;
+    const { sheet, settlement } = context;
+    const growth = settlementGrowth(settlement, sheet.level);
+    if (!growth.to) return growth.reason ?? "The settlement cannot grow further";
+    if (!growth.canGrow) return growth.reason ?? "The settlement cannot grow yet";
+
+    const from = settlement.type;
+    settlement.type = growth.to;
+    if (growth.to === "metropolis") settlement.grids.push(createGrid(settlement.grids[0]?.borders));
+
+    const milestoneId = growth.to === "village" ? undefined : GROWTH_MILESTONES[growth.to];
+    const milestone = milestoneId ? MILESTONES.find(candidate => candidate.id === milestoneId) : undefined;
+    let xp = 0;
+    let leveledTo: number | undefined;
+    if (milestone && !sheet.milestones.includes(milestone.id)) {
+      sheet.milestones.push(milestone.id);
+      xp = milestone.xp;
+      leveledTo = this.addXp(sheet, xp);
+    }
+    const name = pack.burgs[burgId]?.name ?? "Settlement";
+    this.logEntry(sheet, `${name} grew ${from} → ${growth.to}${xp ? ` (+${xp} XP)` : ""}`);
+    Pack.markChanged();
+    return { from, to: growth.to, xp, milestone: xp ? milestoneId : undefined, leveledTo };
+  }
+
   /** Event step 1: DC 16 flat check with −5 per miss and reset on an event */
   rollEventPhase(stateId: number): string | null {
     const sheet = this.get(stateId);
@@ -1427,6 +1484,18 @@ class KingdomModule {
     }
   }
 
+  /** Add XP and apply level-ups; returns the level reached when one occurred */
+  private addXp(sheet: KingdomSheet, amount: number): number | undefined {
+    sheet.xp += amount;
+    let leveledTo: number | undefined;
+    while (sheet.xp >= 1000 && sheet.level < 20) {
+      sheet.xp -= 1000;
+      sheet.level += 1;
+      leveledTo = sheet.level;
+    }
+    return leveledTo;
+  }
+
   /** Event step 3: award event XP, convert surplus RP (max 120), claim size milestones, level up */
   applyTurnXp(stateId: number): string | TurnXpResult {
     const sheet = this.get(stateId);
@@ -1457,13 +1526,7 @@ class KingdomModule {
         notes.push(`+${milestone.xp} ${milestone.id}`);
       }
     }
-    sheet.xp += gained;
-    let leveledTo: number | undefined;
-    while (sheet.xp >= 1000 && sheet.level < 20) {
-      sheet.xp -= 1000;
-      sheet.level += 1;
-      leveledTo = sheet.level;
-    }
+    const leveledTo = this.addXp(sheet, gained);
     sheet.turnFlags.xpApplied = true;
     this.logEntry(
       sheet,

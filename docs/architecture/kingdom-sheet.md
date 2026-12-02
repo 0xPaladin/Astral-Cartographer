@@ -57,6 +57,7 @@ All building goes through `Kingdom` and costs a **Civic activity** from the same
 - `repairStructure(burgId, instanceId)` — half cost, +2 item bonus from the existing structure, clears `damaged`.
 - `upgradeStructure(burgId, instanceId, structureId)` — checks `upgradeFrom`, pays only the cost difference, expands the footprint inside the block when needed, and replaces the instance in place.
 - `demolishLot(burgId, lot)` / `demolishStructure(burgId, instanceId)` — Engineering vs Control DC; CS clears a whole multi-lot structure or recovers 1d6 (single-lot), S demolishes one lot, F/CF leave Rubble (+1 Unrest on CF); infrastructure structures clear their grid flag.
+- `growSettlement(burgId)` — checks the next-type requirement (kingdom level; village = 4 lots in one block, town = 2 lots in each of 4 blocks, city = 2 in each of 9; never Overcrowded), switches the stored type (unlocking blocks, adding the second metropolis grid) and awards the first `firstTown`/`firstCity`/`firstMetropolis` milestone XP (60/80/120, once per kingdom).
 - On build: `Famous`/`Infamous` move Fame/Infamy, catalog `ruin` adds Ruin, and `firstBuildUnrest` reduces Unrest once per structure id per turn. Capacity, Consumption, housing and influence are always recomputed from the active structures (damaged ones stop contributing).
 
 ## Size

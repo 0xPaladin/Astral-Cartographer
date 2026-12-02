@@ -242,6 +242,70 @@ export function settlementLevel(settlement: KingdomSettlement): number {
   return level;
 }
 
+/** Lots in a block that hold a real structure (Rubble does not count) */
+export function blockStructureLots(settlement: KingdomSettlement, block: number, grid = 0): number {
+  return blockLots(block).filter(lot => lotHasStructure(settlement, grid, lot)).length;
+}
+
+export interface SettlementGrowthRequirement {
+  from: SettlementType;
+  to: SettlementType | null;
+  /** kingdom level needed for the transition */
+  requiredLevel: number;
+  /** blocks that each need lotsPerBlock structure lots */
+  requiredBlocks: number;
+  lotsPerBlock: number;
+  blocksReady: number;
+  overcrowded: boolean;
+  canGrow: boolean;
+  reason: string | null;
+}
+
+const GROWTH: Record<SettlementType, { to: SettlementType | null; level: number; blocks: number; lots: number }> = {
+  village: { to: "town", level: 3, blocks: 1, lots: 4 },
+  town: { to: "city", level: 9, blocks: 4, lots: 2 },
+  city: { to: "metropolis", level: 15, blocks: 9, lots: 2 },
+  metropolis: { to: null, level: 0, blocks: 0, lots: 0 }
+};
+
+/** Growth checklist for the next settlement type (rules: settlements doc §1.5) */
+export function settlementGrowth(settlement: KingdomSettlement, kingdomLevel: number): SettlementGrowthRequirement {
+  const rule = GROWTH[settlement.type];
+  if (!rule.to) {
+    return {
+      from: settlement.type,
+      to: null,
+      requiredLevel: 0,
+      requiredBlocks: 0,
+      lotsPerBlock: 0,
+      blocksReady: 0,
+      overcrowded: isOvercrowded(settlement),
+      canGrow: false,
+      reason: "A metropolis cannot grow further"
+    };
+  }
+  const blocksReady = Array.from({ length: rule.blocks }, (_, block) => block).filter(
+    block => blockStructureLots(settlement, block) >= rule.lots
+  ).length;
+  const overcrowded = isOvercrowded(settlement);
+  let reason: string | null = null;
+  if (overcrowded) reason = "The settlement is Overcrowded";
+  else if (kingdomLevel < rule.level) reason = `Requires kingdom level ${rule.level}`;
+  else if (blocksReady < rule.blocks)
+    reason = `Needs ${rule.lots} lots in each of ${rule.blocks} blocks (${blocksReady}/${rule.blocks})`;
+  return {
+    from: settlement.type,
+    to: rule.to,
+    requiredLevel: rule.level,
+    requiredBlocks: rule.blocks,
+    lotsPerBlock: rule.lots,
+    blocksReady,
+    overcrowded,
+    canGrow: reason == null,
+    reason
+  };
+}
+
 /** Residential lots, from the structures' traits */
 export function residentialLots(settlement: KingdomSettlement): number {
   return settlement.structures.reduce((sum, instance) => {

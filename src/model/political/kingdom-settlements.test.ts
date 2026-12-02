@@ -29,6 +29,7 @@ import {
   residentialLots,
   settlementCapacity,
   settlementConsumption,
+  settlementGrowth,
   settlementHasWaterBorder,
   settlementInfluence,
   settlementIsIsland,
@@ -212,6 +213,40 @@ describe("kingdom settlements", () => {
 
     makeRubble(settlement, 0, [0]);
     expect(settlement.grids[0].lots[0]).toBe("rubble");
+  });
+
+  it("reports growth requirements by settlement type", () => {
+    const village = createSettlement("village");
+    expect(settlementGrowth(village, 1)).toMatchObject({ to: "town", canGrow: false });
+    place(village, "houses", [0, 1, 2, 3]);
+    expect(settlementGrowth(village, 2).reason).toContain("kingdom level 3");
+    expect(settlementGrowth(village, 3).canGrow).toBe(true);
+
+    const town = createSettlement("town");
+    for (let block = 0; block < 4; block += 1) {
+      place(town, "houses", [block * 4, block * 4 + 1]);
+    }
+    expect(settlementGrowth(town, 8).canGrow).toBe(false);
+    expect(settlementGrowth(town, 9)).toMatchObject({ to: "city", canGrow: true });
+
+    const city = createSettlement("city");
+    for (let block = 0; block < 9; block += 1) {
+      place(city, "houses", [block * 4, block * 4 + 1]);
+    }
+    expect(settlementGrowth(city, 14).canGrow).toBe(false);
+    expect(settlementGrowth(city, 15)).toMatchObject({ to: "metropolis", canGrow: true });
+
+    const metropolis = createSettlement("metropolis");
+    expect(settlementGrowth(metropolis, 20)).toMatchObject({ to: null, canGrow: false });
+  });
+
+  it("blocks growth while the settlement is Overcrowded", () => {
+    const settlement = createSettlement("village");
+    place(settlement, "granary", [0, 1, 2, 3]);
+    const growth = settlementGrowth(settlement, 20);
+    expect(growth.overcrowded).toBe(true);
+    expect(growth.canGrow).toBe(false);
+    expect(growth.reason).toContain("Overcrowded");
   });
 
   it("gives island settlements no influence until bridged", () => {

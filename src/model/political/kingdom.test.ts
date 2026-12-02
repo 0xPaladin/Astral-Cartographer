@@ -299,6 +299,21 @@ describe("kingdom model", () => {
     return { sheet, settlement };
   };
 
+  const fillBlocks = (
+    settlement: NonNullable<ReturnType<typeof Kingdom.ensureSettlement>>,
+    blocks: number[],
+    lotsEach: number
+  ): void => {
+    for (const block of blocks) {
+      for (let offset = 0; offset < lotsEach; offset += 1) {
+        const lot = block * 4 + offset;
+        const id = `g${settlement.structures.length + 1}`;
+        settlement.structures.push({ id, structureId: "houses", grid: 0, lots: [lot], builtTurn: 1 });
+        settlement.grids[0].lots[lot] = id;
+      }
+    }
+  };
+
   it("builds a structure, pays its cost and applies on-build effects", () => {
     const { sheet, settlement } = readySettlement();
     vi.mocked(rand).mockReturnValue(19);
@@ -419,6 +434,77 @@ describe("kingdom model", () => {
     expect(settlement.structures).toHaveLength(0);
     expect(settlement.grids[0].infrastructure.sewerSystem).toBeUndefined();
     expect(Kingdom.consumption(1)).toBe(1);
+  });
+
+  it("grows settlements through town, city and metropolis, awarding milestone XP", () => {
+    const { sheet, settlement } = readySettlement(15);
+    sheet.xp = 970;
+    fillBlocks(settlement, [0], 4);
+
+    const toTown = Kingdom.growSettlement(1);
+    if (typeof toTown === "string") throw new Error(toTown);
+    expect(toTown).toMatchObject({
+      from: "village",
+      to: "town",
+      xp: 60,
+      milestone: "firstTown",
+      leveledTo: 16
+    });
+    expect(sheet.level).toBe(16);
+    expect(sheet.xp).toBe(30);
+
+    fillBlocks(settlement, [1, 2, 3], 2);
+    const toCity = Kingdom.growSettlement(1);
+    if (typeof toCity === "string") throw new Error(toCity);
+    expect(toCity).toMatchObject({ from: "town", to: "city", xp: 80, milestone: "firstCity" });
+    expect(sheet.xp).toBe(110);
+
+    fillBlocks(settlement, [4, 5, 6, 7, 8], 2);
+    const toMetropolis = Kingdom.growSettlement(1);
+    if (typeof toMetropolis === "string") throw new Error(toMetropolis);
+    expect(toMetropolis).toMatchObject({
+      from: "city",
+      to: "metropolis",
+      xp: 120,
+      milestone: "firstMetropolis"
+    });
+    expect(settlement.type).toBe("metropolis");
+    expect(settlement.grids).toHaveLength(2);
+    expect(sheet.xp).toBe(230);
+  });
+
+  it("awards first-growth XP only once per kingdom", () => {
+    const { sheet, settlement } = readySettlement(3);
+    fillBlocks(settlement, [0], 4);
+    const first = Kingdom.growSettlement(1);
+    if (typeof first === "string") throw new Error(first);
+    const xpAfterFirst = sheet.xp;
+
+    const burgs = (pack as { burgs: { i: number; name: string; state: number; cell: number; population: number }[] })
+      .burgs;
+    burgs.push({ i: 2, name: "Second", state: 1, cell: 0, population: 0.1 });
+    const second = Kingdom.ensureSettlement(2);
+    if (!second) throw new Error("expected a second settlement");
+    fillBlocks(second, [0], 4);
+
+    const result = Kingdom.growSettlement(2);
+    if (typeof result === "string") throw new Error(result);
+    expect(result).toMatchObject({ from: "village", to: "town", xp: 0 });
+    expect(result.milestone).toBeUndefined();
+    expect(sheet.xp).toBe(xpAfterFirst);
+  });
+
+  it("reports why a settlement cannot grow yet", () => {
+    const { settlement } = readySettlement(3);
+    fillBlocks(settlement, [0], 3);
+    expect(Kingdom.growSettlement(1)).toContain("Needs 4 lots");
+
+    const id = `g${settlement.structures.length + 1}`;
+    settlement.structures.push({ id, structureId: "houses", grid: 0, lots: [3], builtTurn: 1 });
+    settlement.grids[0].lots[3] = id;
+    const result = Kingdom.growSettlement(1);
+    if (typeof result === "string") throw new Error(result);
+    expect(result.to).toBe("town");
   });
 
   it("demolishes lots and clears Rubble", () => {
