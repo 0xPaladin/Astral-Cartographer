@@ -36,13 +36,17 @@ import {
   lotIsValid,
   lotsAvailable,
   makeRubble,
+  provinceDistances,
   rankAtLeast,
   settlementCapacity,
   settlementConsumption,
   settlementGrowth,
   settlementHasWaterBorder,
+  settlementInfluence,
+  settlementMaxItemBonus,
   structureAt,
-  structureDef
+  structureDef,
+  structureIsActive
 } from "@/model/political/kingdom-settlements";
 import type {
   Commodity,
@@ -654,7 +658,8 @@ class KingdomModule {
     let dc = this.controlDc(stateId);
     if (activityId === "focusedAttention") dc = 20;
     if (activityId === "establishFarmland" && province?.terrain === "hills") dc += 5;
-    const result = this.check(stateId, skill, dc);
+    const itemBonus = this.itemBonusFor(stateId, activityId, skill, provinceId);
+    const result = this.check(stateId, skill, dc, itemBonus);
     const applied = this.applyEffect(stateId, sheet, activity.effects?.[result.degree]);
     if (improvement && group === "region" && province && (result.degree === "cs" || result.degree === "s")) {
       this.applyRegionImprovement(sheet, province, improvement, options.commodity);
@@ -697,6 +702,27 @@ class KingdomModule {
     const settlement = ensureBurgSettlement(burgId);
     if (!settlement) return "Cannot create the settlement grid";
     return { stateId, sheet, settlement };
+  }
+
+  /** Choose a grid border while the grid is still empty (rules: fixed at founding) */
+  setBorder(burgId: number, gridIndex: number, side: SettlementSide, kind: "land" | "water"): string | null {
+    const context = this.settlementContext(burgId);
+    if (typeof context === "string") return context;
+    const { sheet, settlement } = context;
+    const grid = settlement.grids[gridIndex];
+    if (!grid) return "Invalid grid";
+    if (settlement.structures.some(instance => instance.grid === gridIndex))
+      return "Borders are fixed once the grid has structures";
+    if (kind !== "land" && kind !== "water") return "Unknown border kind";
+    if (kind === "water") {
+      const provinceId = this.burgProvinceId(burgId);
+      const province = provinceId ? sheet.provinces[provinceId] : undefined;
+      if (!(province?.hasRiver || province?.hasLake || province?.terrain === "swamps"))
+        return "This settlement has no water to border";
+    }
+    grid.borders[side] = kind;
+    Pack.markChanged();
+    return null;
   }
 
   private structureCostError(sheet: KingdomSheet, cost: StructureDef["cost"]): string | null {
@@ -1046,7 +1072,8 @@ class KingdomModule {
     }
     this.consumeActivity(stateId, "civic");
 
-    const check = this.check(stateId, skillResult.skill, def.construction.dc);
+    const itemBonus = this.itemBonusFor(stateId, "buildStructure", skillResult.skill, this.burgProvinceId(burgId));
+    const check = this.check(stateId, skillResult.skill, def.construction.dc, itemBonus);
     const applied: string[] = [];
     if (check.degree === "cs" || check.degree === "s") {
       this.placeStructure(settlement, def, grid, lots, borderResult.border, sheet.turn);
@@ -1109,7 +1136,11 @@ class KingdomModule {
     }
     this.consumeActivity(stateId, "civic");
 
-    const check = this.check(stateId, skillResult.skill, def.construction.dc, 2);
+    const itemBonus = Math.max(
+      2,
+      this.itemBonusFor(stateId, "buildStructure", skillResult.skill, this.burgProvinceId(burgId))
+    );
+    const check = this.check(stateId, skillResult.skill, def.construction.dc, itemBonus);
     const applied: string[] = [];
     if (check.degree === "cs" || check.degree === "s") {
       instance.damaged = false;
@@ -1197,7 +1228,8 @@ class KingdomModule {
     }
     this.consumeActivity(stateId, "civic");
 
-    const check = this.check(stateId, skillResult.skill, def.construction.dc);
+    const itemBonus = this.itemBonusFor(stateId, "buildStructure", skillResult.skill, this.burgProvinceId(burgId));
+    const check = this.check(stateId, skillResult.skill, def.construction.dc, itemBonus);
     const applied: string[] = [];
     if (check.degree === "cs" || check.degree === "s") {
       const oldBorder = instance.border;
@@ -1267,7 +1299,8 @@ class KingdomModule {
     if (budget) return budget;
     this.consumeActivity(stateId, "civic");
 
-    const check = this.check(stateId, "engineering", this.controlDc(stateId));
+    const itemBonus = this.itemBonusFor(stateId, "demolish", "engineering", this.burgProvinceId(burgId));
+    const check = this.check(stateId, "engineering", this.controlDc(stateId), itemBonus);
     const applied: string[] = [];
     if (check.degree === "cs" || check.degree === "s") {
       if (!instance) {
@@ -1337,7 +1370,8 @@ class KingdomModule {
     if (budget) return budget;
     this.consumeActivity(stateId, "civic");
 
-    const check = this.check(stateId, "engineering", this.controlDc(stateId));
+    const itemBonus = this.itemBonusFor(stateId, "demolish", "engineering", this.burgProvinceId(burgId));
+    const check = this.check(stateId, "engineering", this.controlDc(stateId), itemBonus);
     const applied: string[] = [];
     if (check.degree === "cs" || check.degree === "s") {
       this.clearInfrastructure(settlement, instance, def);
@@ -1719,6 +1753,88 @@ class KingdomModule {
       const stored = pack.burgs[settlement.burgId]?.kingdom;
       return sum + (stored ? settlementConsumption(stored) : settlement.consumption);
     }, 0);
+  }
+
+  /**
+   * Best item bonus for an activity in a province: identical structures stack up to the
+   * settlement's Max Item Bonus, different structures take the higher, and overlapping
+   * settlements take the higher single-settlement bonus. Capital structures apply kingdom-wide.
+   */
+  itemBonusFor(stateId: number, activityId: string, skill?: KingdomSkill, provinceId?: string): number {
+    const activity = ACTIVITIES.find(candidate => candidate.id === activityId);
+    const sheet = this.get(stateId);
+    if (!activity || !sheet) return 0;
+    const targetId = provinceId ?? this.capitalProvinceId(stateId);
+    if (!targetId) return 0;
+    const target = sheet.provinces[targetId];
+    if (!target || target.claimed === false) return 0;
+    const targetProvince = Number(targetId.split(":")[1]);
+    if (!targetProvince) return 0;
+
+    const distances = provinceDistances(targetProvince, 3);
+    const capitalBurgId = pack.states[stateId]?.capital;
+    let best = 0;
+    for (const summary of this.settlementsOf(stateId)) {
+      const burg = pack.burgs[summary.burgId];
+      const settlement = burg?.kingdom;
+      if (!burg || !settlement) continue;
+      const isCapital = capitalBurgId === summary.burgId;
+      if (!isCapital) {
+        const province = pack.cells.province[burg.cell];
+        const distance = province ? (distances.get(province) ?? Number.POSITIVE_INFINITY) : Number.POSITIVE_INFINITY;
+        if (distance > settlementInfluence(settlement)) continue;
+      }
+      const cap = settlementMaxItemBonus(settlement);
+      const groups = new Map<string, { bonus: number; count: number }>();
+      for (const instance of settlement.structures) {
+        if (!structureIsActive(instance)) continue;
+        const def = structureDef(instance);
+        if (!def?.itemBonus || !this.targetsActivity(def.itemBonus.targets, activity, skill)) continue;
+        const group = groups.get(def.id) ?? { bonus: def.itemBonus.bonus, count: 0 };
+        group.count += 1;
+        groups.set(def.id, group);
+      }
+      for (const group of groups.values()) {
+        best = Math.max(best, Math.min(group.bonus * group.count, cap));
+      }
+    }
+    return best;
+  }
+
+  private capitalProvinceId(stateId: number): string | undefined {
+    const capital = pack.states[stateId]?.capital;
+    const cell = capital ? pack.burgs[capital]?.cell : undefined;
+    const province = cell == null ? 0 : pack.cells.province[cell];
+    return province ? `province:${province}` : undefined;
+  }
+
+  private burgProvinceId(burgId: number): string | undefined {
+    const cell = pack.burgs[burgId]?.cell;
+    const province = cell == null ? 0 : pack.cells.province[cell];
+    return province ? `province:${province}` : undefined;
+  }
+
+  private targetsActivity(
+    targets: string,
+    activity: { name: string; skills: KingdomSkill[] },
+    skill?: KingdomSkill
+  ): boolean {
+    const parts = targets.split(/[;,]/).flatMap(part => part.split(/[&/]/));
+    const name = activity.name.toLowerCase();
+    for (const part of parts) {
+      const match = part.trim().match(/^(.+?)(?:\s*\(([^)]+)\))?$/);
+      if (!match) continue;
+      if (match[1].trim().toLowerCase() !== name) continue;
+      const qualifier = match[2]?.trim().toLowerCase();
+      if (qualifier && skill) {
+        const required = (Object.keys(SKILL_LABELS) as KingdomSkill[]).find(
+          candidate => SKILL_LABELS[candidate].toLowerCase() === qualifier
+        );
+        if (required && required !== skill) continue;
+      }
+      return true;
+    }
+    return false;
   }
 
   /** Per-turn income: Resource Dice, Work Site commodities, Farmland offset and storage caps */

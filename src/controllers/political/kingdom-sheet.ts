@@ -3,6 +3,7 @@
 // Layout guards mirror burg-organizations-editor.ts; table formation follows the states editor.
 // Docs: docs/plans/kingdom-sheet.md, docs/architecture/kingdom-sheet.md
 
+import { Controllers } from "@/controllers";
 import {
   ABILITY_LABELS,
   ABILITY_RUINS,
@@ -142,6 +143,11 @@ function onClick(event: MouseEvent): void {
   if (tab?.dataset.tab) {
     activeTab = tab.dataset.tab as TabId;
     render();
+    return;
+  }
+  const settlementId = target.closest<HTMLElement>("[data-settlement]")?.dataset.settlement;
+  if (settlementId) {
+    void Controllers.SettlementEditor.open(Number(settlementId), () => render());
     return;
   }
   if (target.closest("#fateKingdomCreate")) {
@@ -839,17 +845,25 @@ function renderSettlements(sheet: KingdomSheetData, state: State): string {
         <td>${settlement.people.toLocaleString()}</td>
         <td>${settlement.consumption}</td>
         <td class="${sheet.level >= gate ? "" : "ksMuted"}">${t("kingdom level {{min}}", { min: gate })}</td>
+        <td><span class="icon-pencil pointer" data-settlement="${settlement.burgId}" data-tip="${t(
+          "Edit the settlement: {{name}}",
+          { name: settlement.name }
+        )}"></span></td>
       </tr>`;
     })
     .join("");
   return `<div>
     <h3>${t("Settlements")}</h3>
     <table class="ksTable">
-      <colgroup><col style="width: 30%" /><col style="width: 16%" /><col style="width: 22%" /><col style="width: 16%" /><col style="width: 16%" /></colgroup>
-      <thead><tr><th>${t("Name")}</th><th>${t("Type")}</th><th>${t("Population")}</th><th>${t("Consumption")}</th><th>${t("Growth gate")}</th></tr></thead>
+      <colgroup><col style="width: 27%" /><col style="width: 14%" /><col style="width: 19%" /><col style="width: 14%" /><col style="width: 18%" /><col style="width: 8%" /></colgroup>
+      <thead><tr><th>${t("Name")}</th><th>${t("Type")}</th><th>${t("Population")}</th><th>${t("Consumption")}</th><th>${t(
+        "Growth gate"
+      )}</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <p class="ksMuted">${t("Urban Grids and structures arrive with settlement building (Phase 5).")}</p>
+    <p class="ksMuted">${t(
+      "Use the pencil to open the Settlement Editor: Urban Grid, structures, borders and growth."
+    )}</p>
   </div>`;
 }
 

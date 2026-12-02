@@ -162,6 +162,46 @@ it("summarises downtime and opens the organizations editor", () => {
   expect(manage).toHaveBeenCalledWith(1, expect.any(Function));
 });
 
+it("summarises the kingdom settlement and opens the Settlement Editor", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg id="labels"></svg><svg id="burgIcons"></svg>';
+  options.app.mode = null;
+  options.map.ruleSystem = "pathfinder";
+  vi.stubGlobal("grid", { cells: { temp: [20] } });
+  const manage = vi.fn();
+  Object.assign(Controllers, { SettlementEditor: { open: manage } });
+  vi.stubGlobal("pack", {
+    burgs: [
+      null,
+      {
+        i: 1,
+        cell: 0,
+        state: 1,
+        name: "Polmabas",
+        group: "city",
+        population: 10,
+        kingdom: { type: "village", grids: [], structures: [] }
+      }
+    ],
+    cells: { province: [0], g: [0], h: [30] },
+    states: [
+      { name: "Neutrals" },
+      { name: "Valoria", fullName: "Kingdom of Valoria", kingdom: { version: 1, name: "Valoria" } }
+    ],
+    cultures: []
+  });
+  Object.assign(Burgs, { getPreview: () => ({ link: preview, preview }) });
+  Object.assign(Production, { getBurgProduction: () => ({}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+  BurgEditor.open(1);
+
+  const line = document.getElementById("burgKingdomLine")!;
+  expect(line.style.display).toBe("flex");
+  expect(document.getElementById("burgKingdomSummary")?.textContent).toContain("Village");
+  document.getElementById("burgKingdomManage")!.click();
+  expect(manage).toHaveBeenCalledWith(1, expect.any(Function));
+});
+
 it("summarises FATE organizations when ruleSystem is fate", () => {
   document.body.innerHTML = '<div id="dialogs"></div><svg id="labels"></svg><svg id="burgIcons"></svg>';
   options.app.mode = null;

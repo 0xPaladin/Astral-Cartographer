@@ -249,6 +249,14 @@ describe("kingdom settlements", () => {
     expect(growth.reason).toContain("Overcrowded");
   });
 
+  it("round-trips the settlement through JSON", () => {
+    const settlement = createSettlement("village", { n: "water" });
+    place(settlement, "houses", [0]);
+    settlement.pendingBuilds = [{ action: "build", structureId: "granary", grid: 0, lots: [1], skill: "industry" }];
+    const loaded = JSON.parse(JSON.stringify(settlement)) as KingdomSettlement;
+    expect(loaded).toEqual(settlement);
+  });
+
   it("gives island settlements no influence until bridged", () => {
     const village = createSettlement("village");
     expect(settlementInfluence(village)).toBe(0);

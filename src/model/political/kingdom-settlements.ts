@@ -366,3 +366,49 @@ export function settlementInfluence(settlement: KingdomSettlement): number {
   if (settlementIsIsland(settlement)) return 0;
   return SETTLEMENT_TYPES[settlement.type].influence;
 }
+
+const adjacencyCache = new WeakMap<object, Map<number, Set<number>>>();
+
+/** Province adjacency derived from neighbouring cells, cached per pack */
+export function provinceAdjacency(): Map<number, Set<number>> {
+  const cached = adjacencyCache.get(pack);
+  if (cached) return cached;
+
+  const adjacency = new Map<number, Set<number>>();
+  const { cells } = pack;
+  const neighbors = cells.c ?? [];
+  for (const cell of cells.i) {
+    const province = cells.province[cell];
+    if (!province) continue;
+    for (const next of neighbors[cell] ?? []) {
+      const other = cells.province[next];
+      if (!other || other === province) continue;
+      let edges = adjacency.get(province);
+      if (!edges) {
+        edges = new Set();
+        adjacency.set(province, edges);
+      }
+      edges.add(other);
+    }
+  }
+  adjacencyCache.set(pack, adjacency);
+  return adjacency;
+}
+
+/** Province distances in hex steps, breadth-first up to `max` (0 = the same province) */
+export function provinceDistances(from: number, max = 3): Map<number, number> {
+  const distances = new Map<number, number>([[from, 0]]);
+  const queue = [from];
+  const adjacency = provinceAdjacency();
+  for (let index = 0; index < queue.length; index += 1) {
+    const current = queue[index];
+    const distance = distances.get(current) ?? 0;
+    if (distance >= max) continue;
+    for (const next of adjacency.get(current) ?? []) {
+      if (distances.has(next)) continue;
+      distances.set(next, distance + 1);
+      queue.push(next);
+    }
+  }
+  return distances;
+}

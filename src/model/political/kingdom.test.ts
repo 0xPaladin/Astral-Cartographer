@@ -49,7 +49,8 @@ function makePack(): Pack {
       province: [1, 1, 2, 0],
       state: [1, 1, 1, 1],
       good: [0, 1, 2, 0],
-      burg: [0, 1, 0, 0]
+      burg: [0, 1, 0, 0],
+      c: [[1], [0, 2], [1], []]
     },
     features: [],
     markers: [],
@@ -505,6 +506,65 @@ describe("kingdom model", () => {
     const result = Kingdom.growSettlement(1);
     if (typeof result === "string") throw new Error(result);
     expect(result.to).toBe("town");
+  });
+
+  it("applies settlement item bonuses with influence, stacking caps and damage", () => {
+    const { settlement } = readySettlement(5);
+    settlement.type = "city"; // Max Item Bonus +2
+    settlement.structures.push(
+      { id: "t1", structureId: "tavernPopular", grid: 0, lots: [], builtTurn: 1 },
+      { id: "t2", structureId: "tavernPopular", grid: 0, lots: [], builtTurn: 1 }
+    );
+
+    // the capital's structures apply kingdom-wide
+    expect(Kingdom.itemBonusFor(1, "hireAdventurers", "exploration", "province:1")).toBe(2);
+
+    settlement.structures.push({ id: "t3", structureId: "tavernPopular", grid: 0, lots: [], builtTurn: 1 });
+    expect(Kingdom.itemBonusFor(1, "hireAdventurers", "exploration", "province:2")).toBe(2); // capped
+
+    settlement.structures[0].damaged = true;
+    settlement.structures[1].damaged = true;
+    expect(Kingdom.itemBonusFor(1, "hireAdventurers", "exploration", "province:2")).toBe(1);
+  });
+
+  it("adds settlement item bonuses to activity checks", () => {
+    const sheet = Kingdom.create(1, {});
+    const settlement = Kingdom.ensureSettlement(1)!;
+    settlement.type = "city";
+    settlement.structures.push({ id: "t1", structureId: "tavernPopular", grid: 0, lots: [], builtTurn: 1 });
+    vi.mocked(rand).mockReturnValue(10);
+
+    const result = Kingdom.attemptActivity(1, "hireAdventurers", { skill: "exploration" });
+    if (typeof result === "string") throw new Error(result);
+    expect(result.check.total).toBe(10 + Kingdom.skillModifier(sheet, "exploration") + 1);
+  });
+
+  it("limits non-capital item bonuses to the settlement influence", () => {
+    const { settlement } = readySettlement(5);
+    (pack as { states: { capital?: number }[] }).states[1].capital = 0;
+    settlement.type = "town"; // influence 1 hex
+    settlement.structures.push({ id: "t1", structureId: "tavernPopular", grid: 0, lots: [], builtTurn: 1 });
+
+    // burg 1 is in province 2; province 1 is adjacent in the fixture
+    expect(Kingdom.itemBonusFor(1, "hireAdventurers", "exploration", "province:2")).toBe(1);
+    expect(Kingdom.itemBonusFor(1, "hireAdventurers", "exploration", "province:1")).toBe(1);
+
+    settlement.type = "village"; // influence 0: its own province only
+    expect(Kingdom.itemBonusFor(1, "hireAdventurers", "exploration", "province:1")).toBe(0);
+  });
+
+  it("round-trips the kingdom sheet and settlement through JSON", () => {
+    Kingdom.create(1, {});
+    Kingdom.ensureSettlement(1);
+
+    const state = (pack as { states: { kingdom?: { name: string; provinces: Record<string, unknown> } }[] }).states[1];
+    const loadedState = JSON.parse(JSON.stringify(state)) as typeof state;
+    expect(loadedState.kingdom?.name).toBe("Valoria");
+    expect(loadedState.kingdom?.provinces["province:1"]).toBeTruthy();
+
+    const burg = (pack as { burgs: { kingdom?: { type: string } }[] }).burgs[1];
+    const loadedBurg = JSON.parse(JSON.stringify(burg)) as typeof burg;
+    expect(loadedBurg.kingdom?.type).toBe("village");
   });
 
   it("demolishes lots and clears Rubble", () => {

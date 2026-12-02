@@ -22,7 +22,9 @@ vi.mock("@/model/economy/goods-generator", () => ({
 }));
 vi.mock("@/ui/tooltips", () => ({ tip: vi.fn() }));
 vi.mock("@/utils/probability-utils", () => ({ rand: vi.fn() }));
+vi.mock("@/controllers", () => ({ Controllers: { SettlementEditor: { open: vi.fn() } } }));
 
+import { Controllers } from "@/controllers";
 import { tip } from "@/ui/tooltips";
 import { rand } from "@/utils/probability-utils";
 import { KingdomSheet } from "./kingdom-sheet";
@@ -255,6 +257,15 @@ describe("KingdomSheet dialog", () => {
 
     click('.tabBtn[data-tab="settlements"]');
     expect(document.getElementById("ksBody")?.textContent).toContain("Capital");
+  });
+
+  it("opens the Settlement Editor from the Settlements tab pencil", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+    click('.tabBtn[data-tab="settlements"]');
+
+    click('[data-settlement="1"]');
+    expect(Controllers.SettlementEditor.open).toHaveBeenCalledWith(1, expect.any(Function));
   });
 
   it("runs the manual turn through the Turn tab", () => {
