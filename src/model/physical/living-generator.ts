@@ -89,11 +89,12 @@ import {
 import { AUDIT_CORRUPTION_CUT, auditRecovery, rulerBias, stateEconomyModifiers } from "@/model/physical/living-rulers";
 import {
   abortScheme as abortVillainScheme,
+  advanceScheme,
   clearSchemePushLine,
   exposeScheme as exposeVillainScheme,
   forceSchemeStep as forceVillainStep,
   type SchemeRuntime,
-  tickSchemes
+  schemePushForecast
 } from "@/model/physical/living-schemes";
 import {
   advanceStash,
@@ -1037,7 +1038,7 @@ class LivingModel {
       }
 
       const sync = this.stepBackgroundSync(living);
-      this.stepSchemes(living);
+      this.resolveSchemes(living);
       this.resolveNotable(living, sync);
       this.syncTroubleLines(living);
       this.stepEschaton(living);
@@ -1047,9 +1048,20 @@ class LivingModel {
     return living;
   }
 
-  /** Villain schemes: world-match, pushes, exposure and succession, once a season. */
-  private stepSchemes(living: LivingWorldState): void {
-    tickSchemes(living, this.schemeRuntime());
+  /** Schemes advance through their plan rows; a paused row holds the design for a season (phase 6). */
+  private resolveSchemes(living: LivingWorldState): void {
+    const runtime = this.schemeRuntime();
+    const rows = (living.plan ?? []).filter(
+      entry => entry.tick === living.tick && entry.actor.kind === "villain" && entry.paused
+    );
+    for (const scheme of Schemes.ensureSchemes()) {
+      if (scheme.status !== "active") continue;
+      if (rows.some(entry => entry.actor.id === scheme.i)) {
+        clearSchemePushLine(scheme); // held: the design sits this season out, its line lifts
+        continue;
+      }
+      advanceScheme(living, scheme, runtime);
+    }
   }
 
   private schemeRuntime(): SchemeRuntime {
@@ -1447,7 +1459,36 @@ class LivingModel {
     }
 
     if (living.plan?.some(entry => entry.status)) living.lastPlan = living.plan;
-    living.plan = [...candidates.slice(0, budget + STANDBY_ROWS), ...this.armyForecastRows(living, nextTick)];
+    living.plan = [
+      ...candidates.slice(0, budget + STANDBY_ROWS),
+      ...this.armyForecastRows(living, nextTick),
+      ...this.villainRows(nextTick)
+    ];
+  }
+
+  /** One row per active villain scheme: its push sits outside the beat budget, like the armies (phase 6). */
+  private villainRows(nextTick: number): PlannedRow[] {
+    const rows: PlannedRow[] = [];
+    for (const scheme of Schemes.ensureSchemes()) {
+      if (scheme.status !== "active") continue;
+      const forecast = schemePushForecast(scheme);
+      const villain = pack.history?.figures?.find(figure => figure.i === scheme.villainFigure);
+      const name = villain?.name ?? "A hidden hand";
+      rows.push({
+        id: planRowId(nextTick, "villain", scheme.i),
+        tick: nextTick,
+        actor: { kind: "villain", id: scheme.i },
+        action: forecast?.verb ?? "push",
+        label: forecast
+          ? `${name} pushes: ${forecast.label}${forecast.progress !== undefined ? ` (${forecast.progress} seasons left)` : ""}`
+          : `${name}'s design advances`,
+        cell: forecast?.cell,
+        score: 0,
+        reason: "scheme step",
+        origin: "director"
+      });
+    }
+    return rows;
   }
 
   /** Which states' projects and constructions complete next tick (plan-time mirror of stepPassiveTimers). */

@@ -21,7 +21,8 @@ import {
   collectLivingVectors,
   drawLivingOverlay,
   removeLivingOverlay,
-  showLivingToast
+  showLivingToast,
+  vectorMarkup
 } from "./draw-living-overlay";
 
 function makePack() {
@@ -93,6 +94,69 @@ describe("collectLivingVectors", () => {
       from: [10, 10],
       to: [20, 20]
     });
+  });
+
+  it("marks vectors paused or player-driven from the coming season's plan rows", () => {
+    (globalThis.pack as unknown as { factions: unknown[] }).factions = [
+      { i: 0 },
+      {
+        i: 1,
+        name: "Forest Hideout",
+        type: "brigand_raiders",
+        allegiance: "hostile",
+        raidPending: true,
+        hq: { cell: 3, fortified: false, secrecy: 0, assets: [] },
+        outposts: [],
+        military: [],
+        stateRelations: {},
+        factionRelations: {}
+      }
+    ];
+    mocks.state.states = {
+      1: {
+        stateId: 1,
+        agenda: { kind: "conquer", targetBurgId: 2, label: "Take Oakford", progress: 1, required: 2 }
+      }
+    };
+    (mocks.state as unknown as { plan?: unknown[] }).plan = [
+      { tick: mocks.state.tick + 1, actor: { kind: "state", id: 1 }, origin: "user" },
+      { tick: mocks.state.tick + 1, actor: { kind: "faction", id: 1 }, paused: true }
+    ];
+
+    const vectors = collectLivingVectors(mocks.state as never);
+
+    expect(vectors.find(vector => vector.kind === "war")).toMatchObject({ user: true, paused: false });
+    expect(vectors.find(vector => vector.kind === "raid")).toMatchObject({ paused: true, user: false });
+
+    delete (mocks.state as unknown as { plan?: unknown[] }).plan;
+  });
+
+  it("renders paused and player accents into the vector markup", () => {
+    const paused = vectorMarkup({
+      id: "war-1",
+      kind: "war",
+      from: [0, 0],
+      to: [10, 10],
+      color: "#a33d3d",
+      label: "Aeloria",
+      paused: true
+    });
+    expect(paused).toContain("livingVector-paused");
+    expect(paused).toContain('data-paused="1"');
+    expect(paused).toContain('stroke-dasharray="2 4"');
+
+    const user = vectorMarkup({
+      id: "war-1",
+      kind: "war",
+      from: [0, 0],
+      to: [10, 10],
+      color: "#a33d3d",
+      label: "Aeloria",
+      user: true
+    });
+    expect(user).toContain("livingVector-user");
+    expect(user).toContain('data-origin="user"');
+    expect(user).toContain("Aeloria ✎");
   });
 });
 

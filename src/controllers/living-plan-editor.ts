@@ -3,6 +3,7 @@
 // See docs/plans/living-action-plan.md (phases 3-4)
 import { Controllers } from "@/controllers";
 import { LivingInspector, type Selection } from "@/controllers/living-inspector";
+import { SCHEME_GOAL_BY_ID } from "@/data/scheme-goals";
 import { Living } from "@/model/physical/living-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { getCellPoint } from "@/model/story/journeys/journey-places";
@@ -450,6 +451,25 @@ function renderRowButtons(row: PlannedRow): string {
       `<span class="pointer icon-cw" data-action="revert" data-tip="${t("Revert to the director's choice")}"></span>`
     );
   }
+  if (row.actor.kind === "villain") {
+    const scheme = (pack.history?.schemes ?? []).find(entry => entry?.i === row.actor.id);
+    if (scheme?.status === "active") {
+      buttons.push(
+        `<span class="pointer" data-action="scheme" data-op="force" data-tip="${t("Force the active step")}">⚡</span>`
+      );
+      if (!scheme.exposed) {
+        buttons.push(
+          `<span class="pointer" data-action="scheme" data-op="expose" data-tip="${t("Expose the scheme")}">👁</span>`
+        );
+      }
+      buttons.push(
+        `<span class="pointer" data-action="scheme" data-op="abort" data-tip="${t("Abort the scheme")}">✖</span>`
+      );
+      buttons.push(
+        `<span class="pointer" data-action="scheme" data-op="reroll" data-tip="${t("Re-roll the design")}">⟳</span>`
+      );
+    }
+  }
   return buttons.join("");
 }
 
@@ -459,6 +479,10 @@ function actorName(row: PlannedRow): string {
   const { kind, id } = row.actor;
   if (kind === "state") return pack.states[id]?.name ?? `State ${id}`;
   if (kind === "faction") return pack.factions?.find(entry => entry.i === id)?.name ?? `Faction ${id}`;
+  if (kind === "villain") {
+    const scheme = (pack.history?.schemes ?? []).find(entry => entry?.i === id);
+    return pack.history?.figures?.find(figure => figure.i === scheme?.villainFigure)?.name ?? t("A hidden hand");
+  }
   if (kind === "province") {
     const province = (pack.provinces ?? [])[id];
     return id && province?.name ? province.name : t("The provinces");
@@ -478,6 +502,10 @@ function actorType(row: PlannedRow): string {
   if (kind === "faction") {
     const faction = pack.factions?.find(entry => entry.i === id);
     return `Faction · ${capitalize(faction?.category ?? "")}`;
+  }
+  if (kind === "villain") {
+    const scheme = (pack.history?.schemes ?? []).find(entry => entry?.i === id);
+    return `Villain · ${SCHEME_GOAL_BY_ID[scheme?.goal ?? "puppeteer"]?.label ?? scheme?.goal ?? t("Villain")}`;
   }
   if (kind === "province") return t("Province");
   if (kind === "world") return t("World");
@@ -656,6 +684,28 @@ function handleTableClick(event: MouseEvent): void {
       const result = Living.resetRow(row.id);
       if (!result.ok) notify(result.reason ?? "", "warn", 4000);
       refresh();
+      break;
+    }
+    case "scheme": {
+      const schemeId = row.actor.kind === "villain" ? row.actor.id : 0;
+      if (!schemeId) break;
+      let ok = false;
+      switch (target.dataset.op) {
+        case "force":
+          ok = Living.forceSchemeStep(schemeId);
+          break;
+        case "expose":
+          ok = Living.exposeScheme(schemeId);
+          break;
+        case "abort":
+          ok = Living.abortScheme(schemeId);
+          break;
+        case "reroll":
+          ok = Living.rerollScheme(schemeId);
+          break;
+      }
+      if (!ok) notify(t("The scheme cannot be touched this way."), "warn", 4000);
+      refreshWorld();
       break;
     }
   }

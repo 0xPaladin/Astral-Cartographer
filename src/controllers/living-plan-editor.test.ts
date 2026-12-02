@@ -83,7 +83,11 @@ const { living, layers, zoomTo, notify, legendsOpen, state } = vi.hoisted(() => 
     promoteStandby: vi.fn(() => ({ ok: true })),
     resetRow: vi.fn(() => ({ ok: true })),
     removeAction: vi.fn(() => true),
-    resumeAction: vi.fn(() => true)
+    resumeAction: vi.fn(() => true),
+    forceSchemeStep: vi.fn(() => true),
+    exposeScheme: vi.fn(() => true),
+    abortScheme: vi.fn(() => true),
+    rerollScheme: vi.fn(() => true)
   };
   return { living, layers: { draw: vi.fn() }, zoomTo: vi.fn(), notify: vi.fn(), legendsOpen: vi.fn(), state };
 });
@@ -282,5 +286,86 @@ describe("LivingPlanEditor", () => {
     LivingPlanEditor.inspect("state", 1);
     const panel = document.getElementById("livingInspector")!;
     expect(panel.textContent).toContain("Aeloria");
+  });
+
+  it("renders villain rows with the scheme god actions", () => {
+    state.living.recentNews = [] as never;
+    pack.history = { figures: [{ i: 5, name: "Nerath", culture: 1, birth: 900, roles: [] }] } as never;
+    state.living.plan = [
+      {
+        id: "2:villain:9",
+        tick: 2,
+        actor: { kind: "villain", id: 9 },
+        action: "research_lore",
+        label: "Nerath pushes: Research lore (2 seasons left)",
+        cell: 1,
+        score: 0,
+        reason: "scheme step",
+        origin: "director"
+      }
+    ] as never;
+    (pack.history as { schemes?: unknown[] }).schemes = [
+      {
+        i: 9,
+        goal: "undying",
+        mastermind: { kind: "state", id: 1 },
+        villainFigure: 5,
+        template: "scribe_of_ages",
+        secrecy: 40,
+        steps: [{ verb: "research_lore", targets: [], status: "active", progress: 2 }],
+        status: "active",
+        startedYear: 990
+      }
+    ];
+
+    LivingPlanEditor.open();
+    const row = document.querySelector<HTMLElement>('[data-id="2:villain:9"]')!;
+    expect(row.textContent).toContain("Nerath");
+    expect(row.textContent).toContain("Villain · Undying");
+    expect(row.querySelector('[data-action="scheme"][data-op="force"]')).toBeTruthy();
+    expect(row.querySelector('[data-action="scheme"][data-op="expose"]')).toBeTruthy();
+
+    (row.querySelector('[data-action="scheme"][data-op="force"]') as HTMLElement).click();
+    expect(living.forceSchemeStep).toHaveBeenCalledWith(9);
+    expect(living.syncWorld).toHaveBeenCalled(); // the intervention resynced the world
+
+    delete (pack.history as { schemes?: unknown[] }).schemes;
+    state.living.plan = [
+      {
+        id: "2:state:1",
+        tick: 2,
+        actor: { kind: "state", id: 1 },
+        action: "conquer",
+        label: "Attacking Khazad",
+        cell: 1,
+        score: 84.3,
+        reason: "war agenda",
+        origin: "director",
+        notable: true
+      },
+      {
+        id: "2:state_army:1:0",
+        tick: 2,
+        actor: { kind: "state_army", id: 1 },
+        regiment: 0,
+        action: "hold",
+        label: "Holding (fortify)",
+        cell: 1,
+        score: 0,
+        reason: "standing orders",
+        origin: "director"
+      },
+      {
+        id: "2:world:0",
+        tick: 2,
+        actor: { kind: "world", id: 0 },
+        action: "diplomacy",
+        label: "Diplomacy",
+        score: 45,
+        reason: "routine",
+        origin: "standby",
+        notable: true
+      }
+    ] as never;
   });
 });

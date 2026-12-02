@@ -428,6 +428,80 @@ describe("Living action plan (living-action-plan.md phase 1)", () => {
     expect(living.lastPlan?.find(entry => entry.id === "4:world:1:fiscal")?.status).toBe("skipped");
   });
 
+  it("freezes a villain scheme's push into its own row and pausing holds the design", () => {
+    const living = Living.init();
+    pack.states[1].economy.treasury = 200;
+    pack.history.schemes = [
+      {
+        i: 9,
+        goal: "undying",
+        mastermind: { kind: "state", id: 1 },
+        villainFigure: 0,
+        template: "scribe_of_ages",
+        secrecy: 40,
+        steps: [
+          {
+            verb: "research_lore",
+            targets: [],
+            status: "active",
+            progress: 2,
+            duration: 2,
+            cell: 1
+          },
+          { verb: "perform_ritual", targets: [], status: "pending" }
+        ],
+        status: "active",
+        startedYear: 990
+      }
+    ] as never;
+    pack.history.figures = [{ i: 0, name: "Nerath", culture: 1, birth: 900, roles: [] }] as never;
+    Living.ensurePlan();
+
+    const villainRow = living.plan?.find(entry => entry.actor.kind === "villain");
+    expect(villainRow).toBeDefined();
+    expect(villainRow).toMatchObject({
+      id: `${living.tick + 1}:villain:9`,
+      action: "research_lore",
+      reason: "scheme step"
+    });
+    expect(villainRow?.label).toContain("Nerath pushes: Research lore");
+    expect(villainRow?.notable).toBeUndefined(); // outside the beat budget, like the armies
+
+    Living.tick(1);
+    const scheme = (
+      pack.history.schemes as unknown as { steps: { status: string; attempts?: number; progress?: number }[] }[]
+    )[0];
+    expect(scheme.steps[0].attempts).toBe(1); // the push ran
+    expect(scheme.steps[0].progress).toBe(1);
+  });
+
+  it("pausing a villain row holds the push for a season", () => {
+    const living = Living.init();
+    pack.states[1].economy.treasury = 200;
+    pack.history.schemes = [
+      {
+        i: 9,
+        goal: "undying",
+        mastermind: { kind: "state", id: 1 },
+        villainFigure: 0,
+        template: "scribe_of_ages",
+        secrecy: 40,
+        steps: [{ verb: "research_lore", targets: [], status: "active", progress: 2, duration: 2, cell: 1 }],
+        status: "active",
+        startedYear: 990
+      }
+    ] as never;
+    Living.ensurePlan();
+
+    const villainRow = living.plan?.find(entry => entry.actor.kind === "villain");
+    expect(Living.pauseAction(villainRow!.id)).toBe(true);
+    Living.tick(1);
+
+    const scheme = (pack.history.schemes as unknown as { steps: { attempts?: number }[] }[])[0];
+    expect(scheme.steps[0].attempts).toBeUndefined(); // the design sat this season out
+    expect(living.lastPlan?.find(entry => entry.id === villainRow!.id)?.status).toBe("skipped");
+  });
+
   it("round-trips the plan through the save format", () => {
     const living = Living.init();
     living.beatBudget = 3;
