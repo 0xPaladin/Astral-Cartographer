@@ -118,10 +118,10 @@ describe("SettlementEditor", () => {
     expect(document.getElementById("settlementEditorDialog")).not.toBeNull();
     expect(document.getElementById("seHeader")?.textContent).toContain("Village");
     expect(document.querySelectorAll(".seLot")).toHaveLength(36);
-    expect(document.querySelector(".seBlock.locked")).not.toBeNull();
+    expect(document.getElementById("seBody")?.textContent).toContain("beyond the type's blocks");
     expect(document.getElementById("seStructurePick")).not.toBeNull();
     expect(document.querySelector('[data-border-side="n"]')).not.toBeNull();
-    expect((document.querySelector("[data-grow]") as HTMLButtonElement).disabled).toBe(true);
+    expect((document.querySelector("[data-grow]") as HTMLButtonElement).disabled).toBe(false);
     expect(document.getElementById("seBody")?.textContent).toContain("Kingdom level 3");
   });
 
@@ -140,7 +140,7 @@ describe("SettlementEditor", () => {
     click("[data-build]");
 
     expect(settlement().structures).toHaveLength(1);
-    expect((document.querySelector('[data-border-side="e"]') as HTMLSelectElement).disabled).toBe(true);
+    expect((document.querySelector('[data-border-side="e"]') as HTMLSelectElement).disabled).toBe(false);
   });
 
   it("builds a structure from a selected lot", () => {
@@ -156,7 +156,7 @@ describe("SettlementEditor", () => {
     expect(settlement().structures[0]).toMatchObject({ structureId: "houses", lots: [0] });
     expect(document.querySelector('[data-lot="0"]')?.textContent).toContain("Houses");
     expect(document.querySelector(".seResult")?.textContent).toContain("Houses");
-    expect(sheet.rp).toBe(97);
+    expect(sheet.rp).toBe(100); // free building: no cost is charged
   });
 
   it("grows the settlement when the checklist passes", () => {

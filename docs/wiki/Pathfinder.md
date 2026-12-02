@@ -2,10 +2,10 @@
 
 This fork adds two independent **Pathfinder** layers on top of a generated map:
 
-- **Kingdoms** — a Pathfinder 2e *Kingmaker* kingdom sheet for a state, with a monthly turn loop, territory, events and settlement building.
+- **Kingdoms** — a Pathfinder 2e *Kingmaker* kingdom sheet for a state, with a turn guide/projection, territory, events and free-form settlement building.
 - **Organizations** — Pathfinder 1e *downtime* organizations, teams, buildings and rooms inside a burg.
 
-Both are optional and local to their entity. They never change the generated map or run the Living World simulation. The full rules live in the repository under `docs/plans/`; this page is the in-app overview.
+Both are built as **GM tools**: the GM places organizations, structures, improvements and events as the story needs. Rule costs, DCs and skill requirements stay visible for reference, but they do not block the GM. Both layers are optional and local to their entity. They never change the generated map or run the Living World simulation. The full rules live in the repository under `docs/plans/`; this page is the in-app overview.
 
 > **Rule-system pill:** every Pathfinder dialog has a `Pathfinder ▾` pill in its top-right corner. Switching to `FATE` shows the parallel FATE sheet instead. Pathfinder and FATE data are stored separately and switching never deletes anything.
 
@@ -36,21 +36,24 @@ Charter, government, heartland, reputation, ability scores, trained skills, feat
 | Tab | What it does |
 | :--- | :--- |
 | **Overview** | Identity selects, Unrest/Fame, ability scores aligned with their Ruins, personnel, per-turn income and stock, skills and feats. |
-| **Territory** | Province table. Hover a row to outline that province on the map. |
+| **Territory** | Province table. Hover a row to outline that province on the map. Add or remove improvements (Farmland, Work Site, Roads, Fortified, Cleared, River) freely from each row. |
 | **Settlements** | Burg table with type, population, Consumption, growth gate and a pencil to open the **Settlement Editor**. |
-| **Turn** | The manual monthly turn: Upkeep → Commerce → Activity → Event, with a phase stepper and turn log. |
-| **Events** | Resolve the event rolled this turn, track continuous events, trigger an event as GM, or browse the event reference. |
+| **Turn** | A **projection** of what a turn would change, a phase guide, free GM activities and the turn log. |
+| **Events** | Trigger an event, resolve it by roll, forced pass or forced fail, track continuous events, and expand the reference accordion when needed. |
 
-### The turn loop
+### Turn guide and projection
 
-Kingdom turns are **manual bookkeeping** — click through the phases when the table is ready; nothing runs on a timer.
+The Turn tab does not run a state machine and does not change numbers on its own. It shows what would happen **if a turn were taken now**:
 
-1. **Upkeep** — adjust Unrest (including Overcrowded settlements), choose a Ruin for high-Unrest consequences, roll Resource Dice into RP, gather Work Site commodities, pay Consumption with Food, RP or Unrest.
-2. **Commerce** — Collect Taxes or skip for Unrest −1, then trade commodities.
-3. **Activity** — spend Leadership/Region/Civic activities. Activities with deterministic outcomes auto-apply; choices and map-level actions show their printed outcome for manual use.
-4. **Event** — DC 16 flat check with a −5 carryover, resolve the event, apply XP (event XP, surplus RP up to 120, Size milestones) and level up.
+- Resource Dice and expected RP; current → projected RP.
+- Each commodity's current stock, per-turn income and storage cap.
+- Consumption, Food left, Unrest (including Overcrowded settlements) and any Ruin consequence.
+- Suggested Leadership/Region/Civic activity counts.
+- The event check DC and chance, and the XP projection (event XP, surplus RP, next Size milestone).
 
-Claiming provinces, clearing provinces and similar map changes stay in the **States/Provinces editors**; the kingdom sheet records the bookkeeping, not the map geometry.
+Use **Apply XP projection** if the table is ready for that bookkeeping, and **Advance turn counter** when the story moves on. Advancing only increments the turn and clears per-turn flags; it does not roll, spend or apply anything. The same tab has a collapsible **Activities (GM)** section: every activity can be rolled any number of times, and its printed outcome effects still apply. The phase guide (Upkeep → Commerce → Activity → Event) is a reminder, not a checklist the app enforces.
+
+Claiming provinces, clearing provinces and similar map changes stay in the **States/Provinces editors**; the kingdom sheet records the story, not the map geometry.
 
 ### Settlement building
 
@@ -62,19 +65,27 @@ Open a settlement from either place:
 The **Settlement Editor** contains:
 
 - a 3×3-block **Urban Grid**, each block holding 2×2 lots, with Rubble and empty lots;
-- **borders** per side (land/water, fixed once the first structure exists; water only where the province has a river, lake or swamp), wall and bridge status, and the Paved Streets / Sewer / Streetlamps flags;
-- a **Build** panel filtered to structures the kingdom qualifies for, with cost, rank, DC, effects and item bonus, plus **Repair**, **Upgrade** and **Demolish** on the selected structure;
+- **borders** per side (land/water), wall and bridge status, and the Paved Streets / Sewer / Streetlamps flags — all editable whenever the story needs;
+- an **unfiltered Build** panel showing each structure's cost, rank, DC, effects and item bonus, plus **Repair**, **Upgrade** and **Demolish** on the selected structure;
 - a **growth checklist** (kingdom level, block fill, Overcrowding) and the **Grow** action.
 
-Building rules that matter in play:
+**Building is free in GM mode.** The costs, construction checks and skill requirements are informational: placing, repairing, upgrading and demolishing a structure never spends RP or commodities, never uses an activity, and never fails a roll. The GM can put any structure in any free lots, including beyond the settlement type's usual block count. The checklist is likewise informational; **Grow** always works. The first growth to Town/City/Metropolis awards the usual milestone XP only when the checklist was actually met, so early story-driven growth does not inflate XP.
 
-- Structures cost RP and commodities **before** the construction check and use one **Civic** activity.
-- A failed check keeps the payment as a credit for a retry next turn; a critical failure fills the lots with **Rubble**.
+Still handled as game state:
+
 - Damaged structures stop providing their effects until repaired.
-- Village → Town needs kingdom level 3 and all four lots of its block; Town → City needs level 9 and two lots in each of four blocks; City → Metropolis needs level 15 and two lots in every block and adds a second grid. The first growth to each type awards milestone XP (60/80/120).
-- Overcrowding (fewer Residential lots than blocks with structures) adds Unrest in Upkeep.
+- Village → Town normally needs kingdom level 3 and all four lots of its block; Town → City level 9 and two lots in each of four blocks; City → Metropolis level 15, two lots in every block and a second grid.
+- Overcrowding (fewer Residential lots than blocks with structures) still adds Unrest in the Upkeep projection.
+- Structures grant **item bonuses** to kingdom checks. Identical structures stack up to the settlement type's cap; different structures take the higher bonus; overlapping settlements take the higher single-settlement bonus. Capital structures apply kingdom-wide, other settlements only within their influence radius (islands have none until bridged).
 
-Structures also grant **item bonuses** to kingdom checks. Identical structures stack up to the settlement type's cap; different structures take the higher bonus; overlapping settlements take the higher single-settlement bonus. Capital structures apply kingdom-wide, other settlements only within their influence radius (islands have none until bridged).
+### Events
+
+The **Events** tab is GM-facing:
+
+- **Trigger** a chosen event from the picker or **Roll random** on the d% table.
+- Resolve it with **Random roll**, **Pass** or **Fail**. Random uses the event's skill and DC; Pass/Fail applies the success/failure outcome without rolling. The printed outcome text and its structured effects still apply.
+- Continuous events stay in the active list until a critical success or **End**.
+- The full **Event reference** is an accordion and stays collapsed until opened.
 
 ### Saving and removing
 
@@ -96,6 +107,7 @@ Open the **Burg editor** and use the **Organizations** row: a live summary plus 
 - **59 building structures** plus 6 mobile templates (ships and caravans), with rooms, furnishings, fortifications and upgrade paths.
 - Managers cost a daily wage, protect against attrition and delay Capital Attrition; the Income table shows **Net Take 10** after wages.
 - Create costs are Pathfinder reference values used for the 50% sale credit; they are not charged from a burg treasury.
+- Like the kingdom layer, organization creation is free-form: add as many organizations, teams, buildings and rooms as the story needs without spending from a pool.
 
 Downtime data lives on `burg.downtime` and is saved with the map. Locked burgs keep it through regeneration; removing a burg removes its content.
 
@@ -107,15 +119,15 @@ Downtime data lives on `burg.downtime` and is saved with the map. Locked burgs k
 
 1. States editor → kingdom pencil → **Found Kingdom**.
 2. Review the seeded Overview; adjust charter, government, heartland and free boosts.
-3. Open **Territory** and check which provinces are cleared and what they produce.
-4. Open **Turn** and walk the first Upkeep → Commerce → Activity → Event.
+3. Open **Territory** and check which provinces are cleared and what they produce; add improvements freely from the row.
+4. Open **Turn** to read the projection and the phase guide, then use **Events** when the story calls for one.
 
 **Build up a capital**
 
 1. Kingdom Sheet → **Settlements** → pencil on the capital.
-2. Set borders while the grid is empty; build Residential and production structures first.
+2. Set borders and infrastructure, then place any structures the story needs — they are free; costs are reference only.
 3. Watch Consumption, storage and Overcrowding in the header.
-4. Fill the block, then use the **Growth** checklist to become a Town.
+4. Fill the block, then use **Grow** to advance the settlement type (the checklist shows when milestone XP applies).
 
 **Run a local guild**
 

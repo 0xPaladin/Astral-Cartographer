@@ -315,81 +315,39 @@ describe("kingdom model", () => {
     }
   };
 
-  it("builds a structure, pays its cost and applies on-build effects", () => {
+  it("builds a structure freely without spending RP or rolling", () => {
     const { sheet, settlement } = readySettlement();
-    vi.mocked(rand).mockReturnValue(19);
+    const rp = sheet.rp;
+    const lumber = sheet.commodities.lumber;
 
     const result = Kingdom.buildStructure(1, "houses");
     if (typeof result === "string") throw new Error(result);
-    expect(result.built).toBe(true);
-    expect(sheet.rp).toBe(197); // 200 − 3
-    expect(sheet.commodities.lumber).toBe(9); // 10 − 1
+    expect(result).toMatchObject({ built: true, applied: ["Built"] });
+    expect(result.check).toBeUndefined();
+    expect(sheet.rp).toBe(rp);
+    expect(sheet.commodities.lumber).toBe(lumber);
     expect(settlement.structures).toHaveLength(1);
     expect(settlement.structures[0]).toMatchObject({ structureId: "houses", lots: [0], builtTurn: 1 });
     expect(settlement.grids[0].lots[0]).toBe(settlement.structures[0].id);
-    expect(sheet.unrest).toBe(0); // first Houses: −1, clamped
+    expect(sheet.unrest).toBe(0); // no automatic on-build effects
   });
 
-  it("validates cost, kingdom level, rank, water borders and the civic budget", () => {
-    const { sheet, settlement } = readySettlement();
-    sheet.rp = 1;
-    expect(Kingdom.buildStructure(1, "houses")).toContain("Not enough RP");
-
-    sheet.rp = 200;
-    expect(Kingdom.buildStructure(1, "academy")).toContain("kingdom level 10");
-
-    sheet.level = 5;
-    expect(Kingdom.buildStructure(1, "guildhall")).toContain("expert");
-
-    sheet.level = 3;
+  it("places any structure regardless of level, rank, water border or activity budget", () => {
+    const { sheet, settlement } = readySettlement(1);
+    sheet.rp = 0;
     settlement.grids[0].borders.n = "land";
-    expect(Kingdom.buildStructure(1, "lumberyard")).toContain("water border");
 
-    settlement.grids[0].borders.n = "water";
-    vi.mocked(rand).mockReturnValue(19);
-    expect(Kingdom.buildStructure(1, "houses")).not.toBeTypeOf("string");
-    expect(Kingdom.buildStructure(1, "granary")).toContain("No civic activities left");
+    expect(Kingdom.buildStructure(1, "academy", { lots: [0, 1] })).not.toBeTypeOf("string");
+    expect(Kingdom.buildStructure(1, "lumberyard", { lots: [4, 5] })).not.toBeTypeOf("string");
+    expect(Kingdom.buildStructure(1, "palace", { lots: [8, 9, 10, 11] })).not.toBeTypeOf("string");
+    expect(settlement.structures.map(instance => instance.structureId)).toEqual(["academy", "lumberyard", "palace"]);
+    expect(sheet.rp).toBe(0);
   });
 
-  it("keeps a paid build credit for the next turn after a failure", () => {
-    const { sheet, settlement } = readySettlement();
-    vi.mocked(rand).mockReturnValue(8);
-
-    const failed = Kingdom.buildStructure(1, "houses");
-    if (typeof failed === "string") throw new Error(failed);
-    expect(failed.built).toBe(false);
-    expect(settlement.pendingBuilds).toHaveLength(1);
-    const rpAfterFailure = sheet.rp;
-
-    Kingdom.endTurn(1);
-    vi.mocked(rand).mockReturnValue(19);
-    const retried = Kingdom.buildStructure(1, "houses");
-    if (typeof retried === "string") throw new Error(retried);
-    expect(retried.built).toBe(true);
-    expect(sheet.rp).toBe(rpAfterFailure); // the credit skips the second payment
-    expect(settlement.pendingBuilds).toHaveLength(0);
-  });
-
-  it("turns the lots into Rubble on a critical failure", () => {
-    const { settlement } = readySettlement();
-    vi.mocked(rand).mockReturnValue(1);
-
-    const result = Kingdom.buildStructure(1, "houses");
-    if (typeof result === "string") throw new Error(result);
-    expect(result.built).toBe(false);
-    expect(result.rubble).toBe(true);
-    expect(settlement.structures).toHaveLength(0);
-    expect(settlement.grids[0].lots[0]).toBe("rubble");
-  });
-
-  it("upgrades a structure in place, paying only the cost difference", () => {
+  it("upgrades a structure in place for free", () => {
     const { sheet, settlement } = readySettlement(4);
-    sheet.proficiencies.trade = "trained";
-    vi.mocked(rand).mockReturnValue(19);
-
     expect(Kingdom.buildStructure(1, "generalStore")).not.toBeTypeOf("string");
     const instance = settlement.structures[0];
-    Kingdom.endTurn(1);
     const rpBefore = sheet.rp;
 
     const result = Kingdom.upgradeStructure(1, instance.id, "marketplace");
@@ -398,23 +356,21 @@ describe("kingdom model", () => {
     expect(instance.structureId).toBe("marketplace");
     expect(instance.lots).toEqual([0, 1]);
     expect(settlement.grids[0].lots[1]).toBe(instance.id);
-    expect(sheet.rp).toBe(rpBefore - 40); // (48 − 8) RP
+    expect(sheet.rp).toBe(rpBefore);
   });
 
-  it("repairs a damaged structure for half cost with the +2 item bonus", () => {
+  it("repairs a damaged structure for free", () => {
     const { sheet, settlement } = readySettlement();
-    vi.mocked(rand).mockReturnValue(19);
     expect(Kingdom.buildStructure(1, "houses")).not.toBeTypeOf("string");
     const instance = settlement.structures[0];
     instance.damaged = true;
-    Kingdom.endTurn(1);
     const rpBefore = sheet.rp;
 
     const result = Kingdom.repairStructure(1, instance.id);
     if (typeof result === "string") throw new Error(result);
     expect(result.built).toBe(false);
     expect(instance.damaged).toBe(false);
-    expect(sheet.rp).toBe(rpBefore - 2); // half of 3 RP, rounded up
+    expect(sheet.rp).toBe(rpBefore);
   });
 
   it("builds and demolishes infrastructure without occupying lots", () => {
@@ -495,17 +451,15 @@ describe("kingdom model", () => {
     expect(sheet.xp).toBe(xpAfterFirst);
   });
 
-  it("reports why a settlement cannot grow yet", () => {
-    const { settlement } = readySettlement(3);
+  it("grows a settlement freely, withholding milestone XP until the checklist is met", () => {
+    const { sheet, settlement } = readySettlement(3);
     fillBlocks(settlement, [0], 3);
-    expect(Kingdom.growSettlement(1)).toContain("Needs 4 lots");
 
-    const id = `g${settlement.structures.length + 1}`;
-    settlement.structures.push({ id, structureId: "houses", grid: 0, lots: [3], builtTurn: 1 });
-    settlement.grids[0].lots[3] = id;
-    const result = Kingdom.growSettlement(1);
-    if (typeof result === "string") throw new Error(result);
-    expect(result.to).toBe("town");
+    const early = Kingdom.growSettlement(1);
+    if (typeof early === "string") throw new Error(early);
+    expect(early).toMatchObject({ from: "village", to: "town", xp: 0 });
+    expect(settlement.type).toBe("town");
+    expect(sheet.xp).toBe(0);
   });
 
   it("applies settlement item bonuses with influence, stacking caps and damage", () => {
@@ -567,31 +521,25 @@ describe("kingdom model", () => {
     expect(loadedBurg.kingdom?.type).toBe("village");
   });
 
-  it("demolishes lots and clears Rubble", () => {
-    const { sheet, settlement } = readySettlement();
-    vi.mocked(rand).mockReturnValue(19);
-    expect(Kingdom.buildStructure(1, "houses")).not.toBeTypeOf("string");
-    sheet.commodities.lumber = 1;
-    Kingdom.endTurn(1);
-
-    vi.mocked(rand).mockImplementation((min, max) => (min === 1 && max === 20 ? 20 : (max ?? min ?? 0)));
-    const result = Kingdom.demolishLot(1, 0);
+  it("demolishes structures and clears Rubble for free", () => {
+    const { settlement } = readySettlement();
+    expect(Kingdom.buildStructure(1, "academy", { lots: [0, 1] })).not.toBeTypeOf("string");
+    const academy = settlement.structures[0];
+    const result = Kingdom.demolishStructure(1, academy.id);
     if (typeof result === "string") throw new Error(result);
-    expect(result.built).toBe(false);
     expect(settlement.structures).toHaveLength(0);
     expect(settlement.grids[0].lots[0]).toBeNull();
-    expect(sheet.commodities.lumber).toBeGreaterThan(1); // 1d6 recovered
+    expect(settlement.grids[0].lots[1]).toBeNull();
 
-    Kingdom.endTurn(1);
-    vi.mocked(rand).mockReturnValue(1);
-    expect(Kingdom.buildStructure(1, "granary")).not.toBeTypeOf("string");
-    expect(settlement.grids[0].lots[0]).toBe("rubble");
-    Kingdom.endTurn(1);
-    vi.mocked(rand).mockReturnValue(19);
-    const cleared = Kingdom.demolishLot(1, 0);
+    expect(Kingdom.buildStructure(1, "granary", { lots: [2] })).not.toBeTypeOf("string");
+    expect(Kingdom.demolishLot(1, 2)).not.toBeTypeOf("string");
+    expect(settlement.grids[0].lots[2]).toBeNull();
+
+    settlement.grids[0].lots[3] = "rubble";
+    const cleared = Kingdom.demolishLot(1, 3);
     if (typeof cleared === "string") throw new Error(cleared);
     expect(cleared.applied).toContain("Rubble cleared");
-    expect(settlement.grids[0].lots[0]).toBeNull();
+    expect(settlement.grids[0].lots[3]).toBeNull();
   });
 
   it("ability modifiers follow the standard scale", () => {
@@ -657,7 +605,7 @@ describe("kingdom model", () => {
     expect(second.rp).toBe(5); // 5 RP per unpaid point
   });
 
-  it("attempts activities within the per-step limits and applies effects", () => {
+  it("attempts activities freely and applies their effects", () => {
     const sheet = Kingdom.create(1, {});
     vi.mocked(rand).mockReturnValue(19);
     const result = Kingdom.attemptActivity(1, "harvestCrops");
@@ -675,7 +623,7 @@ describe("kingdom model", () => {
     const result = Kingdom.attemptActivity(1, "establishWorkSite", { provinceId: "province:1", commodity: "lumber" });
     expect(typeof result).toBe("object");
     expect(sheet.provinces["province:1"].improvements).toContain("workSite:lumber");
-    expect(sheet.rp).toBe(49); // plains cost 1 RP
+    expect(sheet.rp).toBe(50); // GM activities do not spend RP
   });
 
   it("advances the manual turn phases and applies event XP", () => {
@@ -707,7 +655,7 @@ describe("kingdom model", () => {
     expect(sheet.xp).toBe(70); // 950 + 120 − 1000
   });
 
-  it("resolves events with their modifiers and applies effects", () => {
+  it("resolves events by roll, forced pass or forced fail", () => {
     const sheet = Kingdom.create(1, {});
     expect(Kingdom.eventDc(1, "banditActivity")).toBe(Kingdom.controlDc(1) + 1);
     vi.mocked(rand).mockReturnValue(19);
@@ -715,8 +663,50 @@ describe("kingdom model", () => {
     const resolution = Kingdom.resolveEvent(1, "discovery");
     if (typeof resolution === "string") throw new Error(resolution);
     expect(resolution.check.degree).toBe("s");
+    expect(resolution.mode).toBe("random");
     expect(sheet.bonusDice).toBe(3); // Discovery success: +3 Resource Dice
-    expect(Kingdom.resolveEvent(1, "discovery")).toContain("already");
+
+    const passed = Kingdom.resolveEvent(1, "discovery", "pass");
+    if (typeof passed === "string") throw new Error(passed);
+    expect(passed.mode).toBe("pass");
+    expect(passed.check.degree).toBe("s");
+    expect(sheet.bonusDice).toBe(6); // the success effect applies again
+
+    const failed = Kingdom.resolveEvent(1, "discovery", "fail");
+    if (typeof failed === "string") throw new Error(failed);
+    expect(failed.mode).toBe("fail");
+    expect(failed.check.degree).toBe("f");
+  });
+
+  it("lets the GM add and remove province improvements freely", () => {
+    const sheet = Kingdom.create(1, {});
+    const rp = sheet.rp;
+    expect(Kingdom.addProvinceImprovement(1, "province:1", "farmland")).toBeNull();
+    expect(Kingdom.addProvinceImprovement(1, "province:1", "workSite:lumber")).toBeNull();
+    expect(Kingdom.addProvinceImprovement(1, "province:1", "roads")).toBeNull();
+    expect(sheet.provinces["province:1"].improvements).toEqual(
+      expect.arrayContaining(["farmland", "workSite:lumber", "roads"])
+    );
+    expect(sheet.rp).toBe(rp);
+
+    expect(Kingdom.removeProvinceImprovement(1, "province:1", "roads")).toBeNull();
+    expect(sheet.provinces["province:1"].improvements).not.toContain("roads");
+    expect(Kingdom.addProvinceImprovement(1, "province:1", "unknown")).toContain("Unknown improvement");
+  });
+
+  it("projects the next turn without changing the sheet", () => {
+    const sheet = Kingdom.create(1, {});
+    sheet.rp = 10;
+    const projection = Kingdom.turnProjection(1);
+    expect(projection.rp.current).toBe(10);
+    expect(projection.rp.expected).toBe(Kingdom.income(1).rp.expected);
+    expect(projection.rp.projected).toBe(10 + projection.rp.expected);
+    expect(projection.consumption.total).toBe(1);
+    expect(projection.activities.civicLimit).toBe(1);
+    expect(projection.event.dc).toBe(16);
+    expect(projection.xp.event).toBe(30);
+    expect(sheet.rp).toBe(10);
+    expect(sheet.turn).toBe(1);
   });
 
   it("tracks continuous events until a critical success", () => {

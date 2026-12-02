@@ -10,10 +10,8 @@ import {
   blockLots,
   buildableBlocks,
   isOvercrowded,
-  rankAtLeast,
   settlementConsumption,
   settlementGrowth,
-  settlementHasWaterBorder,
   settlementInfluence,
   settlementLevel,
   structureAt,
@@ -116,7 +114,7 @@ function render(): void {
   if (!burg || !settlement || !sheet) return;
   if (gridIndex >= settlement.grids.length) gridIndex = 0;
   ensureEl("seHeader").innerHTML = renderHeader(burg, settlement);
-  ensureEl("seBody").innerHTML = renderBody(burg, settlement, sheet);
+  ensureEl("seBody").innerHTML = renderBody(settlement, sheet);
   ensureEl("seFooter").innerHTML = `<button id="seClose">${t("Close")}</button>`;
 }
 
@@ -140,7 +138,7 @@ function renderHeader(burg: Burg, settlement: KingdomSettlement): string {
   </div>`;
 }
 
-function renderBody(burg: Burg, settlement: KingdomSettlement, sheet: KingdomSheetData): string {
+function renderBody(settlement: KingdomSettlement, sheet: KingdomSheetData): string {
   const grid = settlement.grids[gridIndex] ?? settlement.grids[0];
   return `<div class="seBody">
     <div class="seColumn">
@@ -149,12 +147,12 @@ function renderBody(burg: Burg, settlement: KingdomSettlement, sheet: KingdomShe
         <div class="seCardTitle">${t("Urban Grid")}</div>
         ${renderGridTabs(settlement)}
         <div class="seGrid">${Array.from({ length: 9 }, (_, block) => renderBlock(settlement, block)).join("")}</div>
-        ${renderBorders(settlement, grid)}
+        ${renderBorders(grid)}
         ${renderInfrastructureFlags(grid)}
       </div>
     </div>
     <div class="seColumn">
-      ${renderBuild(burg, settlement, sheet)}
+      ${renderBuild(settlement)}
       ${renderInfrastructure(settlement)}
       ${renderSelected(settlement)}
       ${renderOutcome()}
@@ -176,10 +174,10 @@ function renderGridTabs(settlement: KingdomSettlement): string {
 }
 
 function renderBlock(settlement: KingdomSettlement, block: number): string {
-  const buildable = buildableBlocks(settlement.type, gridIndex).includes(block);
-  return `<div class="seBlock${buildable ? "" : " locked"}">
+  const withinType = buildableBlocks(settlement.type, gridIndex).includes(block);
+  return `<div class="seBlock">
     <div class="seBlockTitle">${t("Block {{n}}", { n: block + 1 })}${
-      buildable ? "" : ` <span class="seMuted">${t("locked")}</span>`
+      withinType ? "" : ` <span class="seMuted">${t("beyond the type's blocks")}</span>`
     }</div>
     <div class="seLots">${blockLots(block)
       .map(lot => renderLot(settlement, lot))
@@ -197,7 +195,6 @@ function renderLot(settlement: KingdomSettlement, lot: number): string {
   else if (value === "rubble") classes.push("rubble");
   else classes.push("occupied");
   if (selected?.grid === gridIndex && selected.lot === lot) classes.push("selected");
-  if (!buildableBlocks(settlement.type, gridIndex).includes(Math.floor(lot / 4))) classes.push("locked");
 
   const label = value === "rubble" ? t("Rubble") : (def?.name ?? "");
   const tipText = def
@@ -210,15 +207,14 @@ function renderLot(settlement: KingdomSettlement, lot: number): string {
   }" data-tip="${escapeHtml(tipText)}">${escapeHtml(label)}</div>`;
 }
 
-function renderBorders(settlement: KingdomSettlement, grid: KingdomSettlement["grids"][number]): string {
-  const locked = settlement.structures.some(instance => instance.grid === gridIndex);
+function renderBorders(grid: KingdomSettlement["grids"][number]): string {
   const rows = SIDES.map(side => {
     const options = (["land", "water"] as const)
       .map(kind => `<option value="${kind}" ${grid.borders[side] === kind ? "selected" : ""}>${t(kind)}</option>`)
       .join("");
     return `<tr>
       <td>${t(SIDE_LABELS[side])}</td>
-      <td><select data-border-side="${side}" ${locked ? "disabled" : ""}>${options}</select></td>
+      <td><select data-border-side="${side}">${options}</select></td>
       <td><input type="checkbox" disabled ${grid.walls[side] ? "checked" : ""} /></td>
       <td><input type="checkbox" disabled ${grid.bridges[side] ? "checked" : ""} /></td>
     </tr>`;
@@ -228,9 +224,7 @@ function renderBorders(settlement: KingdomSettlement, grid: KingdomSettlement["g
     <thead><tr><th>${t("Border")}</th><th>${t("Type")}</th><th>${t("Wall")}</th><th>${t("Bridge")}</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
-  <p class="seMuted">${
-    locked ? t("Borders are fixed once the grid has structures.") : t("Set the land and water borders before building.")
-  }</p>`;
+  <p class="seMuted">${t("Borders and infrastructure are map bookkeeping; set them as the story needs.")}</p>`;
 }
 
 function renderInfrastructureFlags(grid: KingdomSettlement["grids"][number]): string {
@@ -276,22 +270,23 @@ function renderGrowth(settlement: KingdomSettlement, sheet: KingdomSheetData): s
       )}</div>
       <div class="${crowdedOk ? "ok" : "bad"}">${crowdedOk ? "✓" : "✗"} ${t("Not Overcrowded")}</div>
     </div>
+    <p class="seMuted">${t("GM mode: the checklist is informational; growing always works.")}</p>
     <div class="seButtons">
-      <button type="button" data-grow ${growth.canGrow ? "" : "disabled"}>${t("Grow to {{type}}", {
+      <button type="button" data-grow>${t("Grow to {{type}}", {
         type: target
       })}</button>
-      ${milestone ? `<span class="seMuted">+${t("{{xp}} XP first time", { xp: milestone.xp })}</span>` : ""}
+      ${milestone ? `<span class="seMuted">+${t("{{xp}} XP first time", { xp: milestone.xp })} ${t("when the checklist is met")}</span>` : ""}
     </div>
   </div>`;
 }
 
 // --- build ---
 
-function renderBuild(burg: Burg, settlement: KingdomSettlement, sheet: KingdomSheetData): string {
-  const eligible = eligibleStructures(burg, settlement, sheet);
+function renderBuild(settlement: KingdomSettlement): string {
+  const eligible = eligibleStructures();
   if (!eligible.length) {
     return `<div class="seCard"><div class="seCardTitle">${t("Build")}</div><p class="seMuted">${t(
-      "No structures are available at this kingdom level."
+      "No structures are available."
     )}</p></div>`;
   }
   if (!eligible.some(def => def.id === buildId)) buildId = eligible[0].id;
@@ -361,6 +356,7 @@ function renderBuild(burg: Burg, settlement: KingdomSettlement, sheet: KingdomSh
 
   return `<div class="seCard">
     <div class="seCardTitle">${t("Build")}</div>
+    <p class="seMuted">${t("GM mode: costs, time and skill requirements are informational. Building is free.")}</p>
     <label class="seField">${t("Structure")}${picker}</label>
     <p class="seMuted">${costLabel(def.cost)} · ${t("DC {{dc}}", { dc: def.construction.dc })} · ${t(
       def.construction.rank
@@ -382,17 +378,8 @@ function renderBuild(burg: Burg, settlement: KingdomSettlement, sheet: KingdomSh
   </div>`;
 }
 
-function eligibleStructures(burg: Burg, settlement: KingdomSettlement, sheet: KingdomSheetData): StructureDef[] {
-  const edificeIds = new Set(settlement.structures.map(instance => instance.structureId));
-  return STRUCTURES.filter(def => {
-    if (def.id === "rubble" || def.level > sheet.level) return false;
-    if (def.flags?.capitalOnly && pack.states[burg.state!]?.capital !== burg.i) return false;
-    if (def.flags?.requiresWaterBorder && !settlementHasWaterBorder(settlement)) return false;
-    if (def.traits.includes("edifice") && edificeIds.has(def.id)) return false;
-    if (!def.construction.skills.some(skill => rankAtLeast(sheet.proficiencies[skill], def.construction.rank)))
-      return false;
-    return true;
-  });
+function eligibleStructures(): StructureDef[] {
+  return STRUCTURES.filter(def => def.id !== "rubble");
 }
 
 // --- infrastructure & selected structure ---
@@ -479,6 +466,7 @@ function renderSelected(settlement: KingdomSettlement): string {
 
   return `<div class="seCard">
     <div class="seCardTitle">${escapeHtml(def.name)}</div>
+    <p class="seMuted">${t("GM mode: repair, upgrade and demolish are free.")}</p>
     <p class="seMuted">${t("Lots {{lots}}", { lots: instance.lots.length || "—" })} · ${t("DC {{dc}}", {
       dc: def.construction.dc
     })} · ${costLabel(def.cost)}${state ? ` · ${state}` : ""}</p>
@@ -501,10 +489,11 @@ function renderOutcome(): string {
   const applied = result.applied.length
     ? `<br/><span class="seMuted">${escapeHtml(result.applied.join(", "))}</span>`
     : "";
+  const check = result.check
+    ? ` — <b>${result.check.degree.toUpperCase()}</b> (${result.check.total} vs ${result.check.dc})`
+    : "";
   return `<div class="seCard seResult">
-    <b>${escapeHtml(result.name)}</b> — <b>${result.check.degree.toUpperCase()}</b> (${result.check.total} vs ${
-      result.check.dc
-    })${applied}
+    <b>${escapeHtml(result.name)}</b>${check}${applied}
   </div>`;
 }
 
@@ -642,17 +631,17 @@ function apply(response: string | SettlementActionResult | SettlementGrowthResul
     error = response;
     result = null;
     growthNote = null;
-  } else if ("check" in response) {
-    error = null;
-    result = response;
-    growthNote = null;
-  } else {
+  } else if ("to" in response) {
     error = null;
     result = null;
     growthNote = t("The settlement grew to {{type}} (+{{xp}} XP).", {
       type: t(SETTLEMENT_TYPES[response.to].name),
       xp: response.xp
     });
+  } else {
+    error = null;
+    result = response;
+    growthNote = null;
   }
   notifyChange?.();
   render();

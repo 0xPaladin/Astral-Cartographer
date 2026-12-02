@@ -284,7 +284,23 @@ describe("KingdomSheet dialog", () => {
     expect(highlightElement).toHaveBeenCalledTimes(2);
   });
 
-  it("runs the manual turn through the Turn tab", () => {
+  it("adds and removes province improvements from the Territory tab", () => {
+    KingdomSheet.open(1);
+    click("#kingdomSheetCreate");
+    click('.tabBtn[data-tab="territory"]');
+    const kingdom = () =>
+      (pack.states[1] as { kingdom: { provinces: Record<string, { improvements: string[] }> } }).kingdom;
+
+    const select = document.querySelector<HTMLSelectElement>('[data-province-improvement="province:1"]')!;
+    select.value = "roads";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(kingdom().provinces["province:1"].improvements).toContain("roads");
+
+    document.querySelector<HTMLElement>('[data-remove-improvement="roads"]')!.click();
+    expect(kingdom().provinces["province:1"].improvements).not.toContain("roads");
+  });
+
+  it("projects the next turn and advances the counter without bookkeeping", () => {
     KingdomSheet.open(1);
     click("#kingdomSheetCreate");
     click('.tabBtn[data-tab="turn"]');
@@ -295,31 +311,19 @@ describe("KingdomSheet dialog", () => {
         }
       ).kingdom;
 
-    expect(kingdom().phase).toBe("upkeep");
-    click('[data-turn="resources"]');
-    expect(kingdom().rp).toBeGreaterThan(0);
-    expect(kingdom().turnFlags.upkeepResources).toBe(true);
-    click('[data-turn="payRp"]');
-    expect(kingdom().turnFlags.upkeepConsumption).toBe(true);
+    expect(document.getElementById("ksBody")?.textContent).toContain("If you take a turn now");
+    expect(document.getElementById("ksBody")?.textContent).toContain("Event check");
+    expect(kingdom().turn).toBe(1);
+    const rp = kingdom().rp;
 
-    click('[data-turn="next"]'); // commerce
-    expect(kingdom().phase).toBe("commerce");
-    click('[data-turn="taxesSkip"]');
-    expect(kingdom().turnFlags.commerceTaxes).toBe(true);
-
-    click('[data-turn="next"]'); // activity
-    expect(kingdom().phase).toBe("activity");
     click('[data-activity="harvestCrops"]');
     click('[data-turn="runnerRoll"]');
     expect(kingdom().turnFlags["activity:region"]).toBe(1);
     expect(document.getElementById("ksBody")?.textContent).toContain("+1 Food");
 
-    click('[data-turn="next"]'); // event
-    expect(kingdom().phase).toBe("event");
-    click('[data-turn="event"]');
-    click('[data-turn="xp"]');
-    click('[data-turn="next"]'); // end turn
+    click('[data-turn="nextTurn"]');
     expect(kingdom().turn).toBe(2);
+    expect(kingdom().rp).toBe(rp); // the projection is not applied automatically
     expect(kingdom().phase).toBe("upkeep");
   });
 
@@ -333,8 +337,13 @@ describe("KingdomSheet dialog", () => {
     click("[data-event-trigger]"); // triggers the first event in the picker
     const eventId = kingdom().turnFlags.eventOccurred as string;
     expect(eventId).toBeTruthy();
+    expect(document.querySelector<HTMLDetailsElement>("details.ksDetails")?.open).toBe(false);
+
+    const mode = document.querySelector<HTMLSelectElement>(`#ksEventMode-${eventId}`)!;
+    mode.value = "pass";
     click(`[data-event-resolve="${eventId}"]`);
     expect(kingdom().turnFlags[`eventResolved:${eventId}`]).toBe(true);
+    expect(document.getElementById("ksBody")?.textContent).toContain("GM pass");
     expect(document.getElementById("ksBody")?.textContent).toContain("Resolution");
   });
 

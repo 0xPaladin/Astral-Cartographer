@@ -15,7 +15,6 @@ import {
   SETTLEMENT_TYPES,
   SKILL_LABELS,
   sizeTier,
-  TERRAIN_RP_COST,
   unrestPenalty as unrestPenaltyOf
 } from "@/data/kingmaker";
 import { ACTIVITIES } from "@/data/kingmaker-activities";
@@ -23,25 +22,18 @@ import { EVENTS, type EventDef, RANDOM_EVENT_TABLE } from "@/data/kingmaker-even
 import { STRUCTURES, type StructureDef } from "@/data/kingmaker-structures";
 import { Pack } from "@/model/graph/pack-generator";
 import {
-  blockHasResidential,
-  blockHasStructure,
   blockLots,
   blockOfLot,
   blockOfLots,
   createGrid,
   ensureSettlement as ensureBurgSettlement,
-  findFreeLots,
-  isBlockBuildable,
   isOvercrowded,
   lotIsValid,
   lotsAvailable,
-  makeRubble,
   provinceDistances,
-  rankAtLeast,
   settlementCapacity,
   settlementConsumption,
   settlementGrowth,
-  settlementHasWaterBorder,
   settlementInfluence,
   settlementMaxItemBonus,
   structureAt,
@@ -52,11 +44,11 @@ import type {
   Commodity,
   KingdomAbility,
   KingdomEffect,
+  KingdomProvince,
   KingdomSettlement,
   KingdomSheet,
   KingdomSkill,
   KingdomStructureInstance,
-  PendingBuild,
   ProficiencyRank,
   RuinKind,
   SettlementSide,
@@ -141,13 +133,35 @@ export interface ActivityAttempt {
   text: string;
   applied: string[];
 }
+export type EventResolutionMode = "random" | "pass" | "fail";
+
 export interface EventResolution {
   event: EventDef;
+  mode: EventResolutionMode;
   check: KingdomCheckResult;
   text: string;
   applied: string[];
   continuous: boolean;
 }
+export interface TurnProjection {
+  level: number;
+  size: number;
+  rp: { current: number; count: number; die: string; expected: number; projected: number };
+  commodities: Record<Commodity, { current: number; perTurn: number; storage: number; projected: number }>;
+  consumption: {
+    total: number;
+    farmlandOffset: number;
+    required: number;
+    food: number;
+    foodAfter: number;
+    rpCost: number;
+  };
+  unrest: { current: number; overcrowded: number; projected: number; threshold: boolean };
+  activities: { leadership: number; region: number; civic: number; civicLimit: number };
+  event: { dc: number; chance: number };
+  xp: { event: number; surplusRp: number; nextSize: { id: string; at: number; xp: number } | null };
+}
+
 export interface TurnXpResult {
   gained: number;
   leveledTo?: number;
@@ -157,7 +171,8 @@ export interface TurnXpResult {
 export interface SettlementActionResult {
   action: "build" | "repair" | "upgrade" | "demolish";
   name: string;
-  check: KingdomCheckResult;
+  /** present only when a rules check was actually rolled; GM placement leaves it out */
+  check?: KingdomCheckResult;
   built: boolean;
   rubble: boolean;
   applied: string[];
@@ -194,9 +209,6 @@ const GROWTH_MILESTONES: Record<Exclude<SettlementType, "village">, string> = {
 };
 
 const DEGREES: CheckDegree[] = ["cf", "f", "s", "cs"];
-
-/** Commodity keys of a structure cost, in display order */
-const COMMODITY_COST_KEYS = ["lumber", "luxuries", "ore", "stone"] as const;
 
 /** Roll a dice expression like "1d4", "2d6" or "1d4+1" (count defaults to 1) */
 export function rollExpression(expression: string): number {
@@ -627,9 +639,6 @@ class KingdomModule {
     if (!activity) return `Unknown activity ${activityId}`;
     const group = ACTIVITY_GROUPS[activity.step];
     if (!group) return "Not an Activity-phase activity";
-    if (sheet.turnFlags.anarchy && activityId !== "quellUnrest") return "In anarchy only Quell Unrest may be attempted";
-    const budget = this.activityBudgetError(stateId, group);
-    if (budget) return budget;
 
     const provinceId = options.provinceId;
     const province = provinceId
@@ -651,7 +660,6 @@ class KingdomModule {
           province.terrain === "hills";
         if (!fertile) return `${province.name ?? province.id} cannot become Farmland`;
       }
-      this.spendRp(stateId, TERRAIN_RP_COST[province.terrain]);
     }
 
     const skill = options.skill && activity.skills.includes(options.skill) ? options.skill : activity.skills[0];
@@ -675,21 +683,6 @@ class KingdomModule {
 
   // --- settlement building (phase 5) ---
 
-  /** Shared per-turn activity budget (civic = one per settlement) */
-  private activityBudgetError(stateId: number, group: "leadership" | "region" | "civic"): string | null {
-    const sheet = this.get(stateId);
-    if (!sheet) return "No kingdom sheet";
-    const limit = group === "civic" ? Math.max(1, this.settlementsOf(stateId).length) : 3;
-    const used = Number(sheet.turnFlags[`activity:${group}`] ?? 0);
-    return used >= limit ? `No ${group} activities left this turn` : null;
-  }
-
-  private consumeActivity(stateId: number, group: "leadership" | "region" | "civic"): void {
-    const sheet = this.get(stateId);
-    if (!sheet) return;
-    sheet.turnFlags[`activity:${group}`] = Number(sheet.turnFlags[`activity:${group}`] ?? 0) + 1;
-  }
-
   private settlementContext(
     burgId: number
   ): { stateId: number; sheet: KingdomSheet; settlement: KingdomSettlement } | string {
@@ -704,105 +697,65 @@ class KingdomModule {
     return { stateId, sheet, settlement };
   }
 
-  /** Choose a grid border while the grid is still empty (rules: fixed at founding) */
-  setBorder(burgId: number, gridIndex: number, side: SettlementSide, kind: "land" | "water"): string | null {
-    const context = this.settlementContext(burgId);
-    if (typeof context === "string") return context;
-    const { sheet, settlement } = context;
-    const grid = settlement.grids[gridIndex];
-    if (!grid) return "Invalid grid";
-    if (settlement.structures.some(instance => instance.grid === gridIndex))
-      return "Borders are fixed once the grid has structures";
-    if (kind !== "land" && kind !== "water") return "Unknown border kind";
-    if (kind === "water") {
-      const provinceId = this.burgProvinceId(burgId);
-      const province = provinceId ? sheet.provinces[provinceId] : undefined;
-      if (!(province?.hasRiver || province?.hasLake || province?.terrain === "swamps"))
-        return "This settlement has no water to border";
-    }
-    grid.borders[side] = kind;
+  /** Add a territory improvement freely (the GM may also adjust the map itself) */
+  addProvinceImprovement(stateId: number, provinceId: string, improvement: string): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    const province = this.provinceOf(sheet, stateId, provinceId);
+    if (!province) return `Unknown province ${provinceId}`;
+    if (improvement === "cleared") province.cleared = true;
+    else if (improvement === "river") province.hasRiver = true;
+    else if (improvement === "farmland") {
+      province.improvements = province.improvements.filter(tag => tag !== "farmlandCandidate" && tag !== "farmland");
+      province.improvements.push("farmland");
+    } else if (improvement.startsWith("workSite")) {
+      const commodity = improvement.includes(":") ? improvement.split(":")[1] : province.resourceCommodity;
+      if (commodity !== "lumber" && commodity !== "ore" && commodity !== "stone") return "Choose a Work Site commodity";
+      province.improvements = province.improvements.filter(tag => !tag.startsWith("workSite"));
+      province.improvements.push(`workSite:${commodity}`);
+    } else if (improvement === "roads" || improvement === "fortified") {
+      if (!province.improvements.includes(improvement)) province.improvements.push(improvement);
+    } else return `Unknown improvement ${improvement}`;
+    this.logEntry(sheet, `Added ${improvement} to ${province.name ?? province.id}`);
     Pack.markChanged();
     return null;
   }
 
-  private structureCostError(sheet: KingdomSheet, cost: StructureDef["cost"]): string | null {
-    if (sheet.rp < cost.rp) return `Not enough RP (${cost.rp} needed)`;
-    for (const commodity of COMMODITY_COST_KEYS) {
-      const amount = cost[commodity] ?? 0;
-      if ((sheet.commodities[commodity] ?? 0) < amount) return `Not enough ${commodity} (${amount} needed)`;
-    }
+  /** Remove a territory improvement freely */
+  removeProvinceImprovement(stateId: number, provinceId: string, improvement: string): string | null {
+    const sheet = this.get(stateId);
+    if (!sheet) return "No kingdom sheet";
+    const province = this.provinceOf(sheet, stateId, provinceId);
+    if (!province) return `Unknown province ${provinceId}`;
+    if (improvement === "cleared") province.cleared = false;
+    else if (improvement === "river") province.hasRiver = false;
+    else if (improvement === "farmland") {
+      province.improvements = province.improvements.filter(tag => tag !== "farmland");
+      if (!province.improvements.includes("farmlandCandidate")) province.improvements.push("farmlandCandidate");
+    } else if (improvement.startsWith("workSite")) {
+      province.improvements = province.improvements.filter(tag => !tag.startsWith("workSite"));
+    } else province.improvements = province.improvements.filter(tag => tag !== improvement);
+    this.logEntry(sheet, `Removed ${improvement} from ${province.name ?? province.id}`);
+    Pack.markChanged();
     return null;
   }
 
-  private payStructureCost(sheet: KingdomSheet, cost: StructureDef["cost"]): void {
-    sheet.rp -= cost.rp;
-    for (const commodity of COMMODITY_COST_KEYS) sheet.commodities[commodity] -= cost[commodity] ?? 0;
+  private provinceOf(sheet: KingdomSheet, stateId: number, provinceId: string): KingdomProvince | undefined {
+    const stored = sheet.provinces[provinceId];
+    if (stored) return stored;
+    const fresh = territoryOf(stateId).find(province => province.id === provinceId);
+    if (fresh) sheet.provinces[provinceId] = fresh;
+    return fresh;
   }
-
-  private scaleCost(cost: StructureDef["cost"], scale: number): StructureDef["cost"] {
-    const scaled: StructureDef["cost"] = { rp: Math.ceil(cost.rp * scale) };
-    for (const commodity of COMMODITY_COST_KEYS) {
-      const amount = Math.ceil((cost[commodity] ?? 0) * scale);
-      if (amount) scaled[commodity] = amount;
-    }
-    return scaled;
-  }
-
-  /** Cost of an upgrade: the new structure's cost minus the old one's */
-  private costDifference(cost: StructureDef["cost"], oldCost: StructureDef["cost"]): StructureDef["cost"] {
-    const difference: StructureDef["cost"] = { rp: Math.max(0, cost.rp - oldCost.rp) };
-    for (const commodity of COMMODITY_COST_KEYS) {
-      const amount = Math.max(0, (cost[commodity] ?? 0) - (oldCost[commodity] ?? 0));
-      if (amount) difference[commodity] = amount;
-    }
-    return difference;
-  }
-
-  private refundCommodities(stateId: number, sheet: KingdomSheet, cost: StructureDef["cost"], scale: number): string[] {
-    const applied: string[] = [];
-    for (const commodity of COMMODITY_COST_KEYS) {
-      const amount = Math.floor((cost[commodity] ?? 0) * scale);
-      if (!amount) continue;
-      const cap = this.storage(stateId, commodity);
-      const gain = Math.min(amount, cap - (sheet.commodities[commodity] ?? 0));
-      if (gain <= 0) continue;
-      sheet.commodities[commodity] += gain;
-      applied.push(`+${gain} ${commodity}`);
-    }
-    return applied;
-  }
-
-  private structureSkill(
-    sheet: KingdomSheet,
-    def: StructureDef,
-    requested?: KingdomSkill
-  ): { skill: KingdomSkill } | string {
-    const skill = requested && def.construction.skills.includes(requested) ? requested : def.construction.skills[0];
-    if (!rankAtLeast(sheet.proficiencies[skill], def.construction.rank)) {
-      return `${def.name} requires ${def.construction.rank} ${SKILL_LABELS[skill]}`;
-    }
-    return { skill };
-  }
-
-  private structureValidation(
-    sheet: KingdomSheet,
-    stateId: number,
-    burgId: number,
-    settlement: KingdomSettlement,
-    def: StructureDef,
-    ignoreId?: string
-  ): string | null {
-    if (def.level > sheet.level) return `${def.name} requires kingdom level ${def.level}`;
-    if (def.flags?.capitalOnly && pack.states[stateId]?.capital !== burgId)
-      return `${def.name} can only be built in the capital`;
-    if (def.flags?.requiresWaterBorder && !settlementHasWaterBorder(settlement))
-      return `${def.name} requires a water border`;
-    if (def.traits.includes("edifice")) {
-      const duplicate = settlement.structures.some(
-        instance => instance.id !== ignoreId && instance.structureId === def.id && !instance.rubble
-      );
-      if (duplicate) return `${def.name} is already built (Edifice)`;
-    }
+  setBorder(burgId: number, gridIndex: number, side: SettlementSide, kind: "land" | "water"): string | null {
+    const context = this.settlementContext(burgId);
+    if (typeof context === "string") return context;
+    const { settlement } = context;
+    const grid = settlement.grids[gridIndex];
+    if (!grid) return "Invalid grid";
+    if (kind !== "land" && kind !== "water") return "Unknown border kind";
+    grid.borders[side] = kind;
+    Pack.markChanged();
     return null;
   }
 
@@ -817,45 +770,27 @@ class KingdomModule {
     if (lots.length !== count) return `Choose ${count} lots`;
     const block = blockOfLots(lots);
     if (block == null) return "All lots must be in one block";
-    if (!isBlockBuildable(settlement.type, block, grid)) return "That block is not buildable yet";
     if (!lotsAvailable(settlement, grid, lots, ignoreId)) return "Those lots are occupied";
     return null;
   }
 
-  private blockRulesError(
-    settlement: KingdomSettlement,
-    def: StructureDef,
-    grid: number,
-    lots: number[]
-  ): string | null {
-    if (!lots.length) return null;
-    const block = blockOfLots(lots);
-    if (block == null) return null;
-    if (def.flags?.noResidentialBlock && blockHasResidential(settlement, grid, block))
-      return `${def.name} cannot share a block with Residential structures`;
-    if (def.flags?.blockRequires && !blockHasStructure(settlement, grid, block, def.flags.blockRequires))
-      return `${def.name} needs ${def.flags.blockRequires.join(" or ")} in the same block`;
+  /** First free lots anywhere on the grid (GM mode does not enforce the type's block limits) */
+  private freeLotsAnywhere(settlement: KingdomSettlement, count: number, grid: number): number[] | null {
+    for (let block = 0; block < 9; block += 1) {
+      const free = blockLots(block).filter(lot => settlement.grids[grid]?.lots[lot] === null);
+      if (free.length >= count) return free.slice(0, count);
+    }
     return null;
   }
 
   private borderFor(
     def: StructureDef,
-    settlement: KingdomSettlement,
-    grid: number,
-    requested: SettlementSide | undefined,
-    fallback: SettlementSide | undefined,
-    allowExisting: boolean
+    requested?: SettlementSide,
+    fallback?: SettlementSide
   ): { border?: SettlementSide } | string {
     if (!def.flags?.border) return {};
     const border = requested ?? fallback;
     if (!border) return `Choose a border for ${def.name}`;
-    const data = settlement.grids[grid];
-    if (def.flags.border === "bridge") {
-      if (data.borders[border] !== "water") return "Bridges need a water border";
-      if (data.bridges[border] && !allowExisting) return "A bridge is already there";
-    } else if (!allowExisting && data.walls[border]) {
-      return "A wall is already there";
-    }
     return { border };
   }
 
@@ -891,68 +826,6 @@ class KingdomModule {
     settlement.structures.push(instance);
     for (const lot of lots) settlement.grids[grid].lots[lot] = id;
     return instance;
-  }
-
-  /** One-time build effects encoded on the catalog entry; capacity/consumption are derived */
-  private applyBuildEffects(sheet: KingdomSheet, def: StructureDef): string[] {
-    const applied: string[] = [];
-    const famous = def.traits.includes("famous");
-    const infamous = def.traits.includes("infamous");
-    if (famous || infamous) {
-      const matches = (sheet.fameInfamy === "fame" && famous) || (sheet.fameInfamy === "infamy" && infamous);
-      const opposes = (sheet.fameInfamy === "fame" && infamous) || (sheet.fameInfamy === "infamy" && famous);
-      if (matches) {
-        this.addFame(sheet, 1);
-        applied.push("+1 Fame/Infamy");
-      } else if (opposes) {
-        this.addFame(sheet, -1);
-        applied.push("−1 Fame/Infamy");
-      }
-    }
-    if (def.ruin) {
-      const kind = def.ruin.kind === "any" ? lowestRuin(sheet) : def.ruin.kind;
-      this.addRuinPoints(sheet, kind, def.ruin.points);
-      applied.push(`+${def.ruin.points} ${kind}`);
-    }
-    if (def.flags?.firstBuildUnrest && !sheet.turnFlags[`firstBuild:${def.id}`]) {
-      const amount = rollExpression(def.flags.firstBuildUnrest);
-      sheet.unrest = Math.max(0, sheet.unrest - amount);
-      sheet.turnFlags[`firstBuild:${def.id}`] = true;
-      applied.push(`−${amount} Unrest`);
-    }
-    return applied;
-  }
-
-  private pendingFor(
-    settlement: KingdomSettlement,
-    action: PendingBuild["action"],
-    structureId: string,
-    instanceId?: string
-  ): PendingBuild | undefined {
-    return settlement.pendingBuilds?.find(
-      pending =>
-        pending.action === action &&
-        pending.structureId === structureId &&
-        (instanceId ? pending.instanceId === instanceId : true)
-    );
-  }
-
-  private rememberPending(settlement: KingdomSettlement, pending: PendingBuild): void {
-    settlement.pendingBuilds ??= [];
-    const index = settlement.pendingBuilds.findIndex(
-      candidate =>
-        candidate.action === pending.action &&
-        candidate.structureId === pending.structureId &&
-        candidate.instanceId === pending.instanceId
-    );
-    if (index >= 0) settlement.pendingBuilds[index] = pending;
-    else settlement.pendingBuilds.push(pending);
-  }
-
-  private takePending(settlement: KingdomSettlement, pending?: PendingBuild): void {
-    if (!pending || !settlement.pendingBuilds) return;
-    const index = settlement.pendingBuilds.indexOf(pending);
-    if (index >= 0) settlement.pendingBuilds.splice(index, 1);
   }
 
   private clearInfrastructure(
@@ -1020,31 +893,21 @@ class KingdomModule {
     return [...instance.lots, ...free.slice(0, needed)];
   }
 
-  private recoveryCommodity(def: StructureDef, requested?: Commodity): Commodity {
-    if (requested === "lumber" || requested === "stone" || requested === "ore") return requested;
-    return (["lumber", "stone", "ore"] as const).find(commodity => (def.cost[commodity] ?? 0) > 0) ?? "lumber";
-  }
-
-  /** Build a structure with a Civic activity; cost is paid before the check and credited on failure */
+  /** Place a structure freely as the GM; costs and checks are informational only */
   buildStructure(burgId: number, structureId: string, options: StructureOptions = {}): string | SettlementActionResult {
     const context = this.settlementContext(burgId);
     if (typeof context === "string") return context;
-    const { stateId, sheet, settlement } = context;
-    if (sheet.turnFlags.anarchy) return "In anarchy only Quell Unrest may be attempted";
+    const { sheet, settlement } = context;
     const def = STRUCTURES.find(candidate => candidate.id === structureId);
     if (!def) return `Unknown structure ${structureId}`;
     if (def.id === "rubble") return "Rubble is not built";
 
-    const pending = this.pendingFor(settlement, "build", def.id);
-    let grid = pending?.grid ?? options.grid ?? 0;
+    let grid = options.grid ?? 0;
     if (!settlement.grids[grid]) return "Invalid grid";
-    let lots =
-      def.lots > 0
-        ? (pending?.lots ?? options.lots ?? findFreeLots(settlement, settlement.type, def.lots, grid) ?? [])
-        : [];
-    if (def.lots > 0 && !pending && !options.lots && !lots.length) {
+    let lots = def.lots > 0 ? (options.lots ?? this.freeLotsAnywhere(settlement, def.lots, grid) ?? []) : [];
+    if (def.lots > 0 && !options.lots && !lots.length) {
       for (let candidate = 1; candidate < settlement.grids.length; candidate += 1) {
-        const found = findFreeLots(settlement, settlement.type, def.lots, candidate);
+        const found = this.freeLotsAnywhere(settlement, def.lots, candidate);
         if (found) {
           grid = candidate;
           lots = found;
@@ -1052,133 +915,40 @@ class KingdomModule {
         }
       }
     }
-    const validation = this.structureValidation(sheet, stateId, burgId, settlement, def);
-    if (validation) return validation;
-    const skillResult = this.structureSkill(sheet, def, pending?.skill ?? options.skill);
-    if (typeof skillResult === "string") return skillResult;
     const placement = this.placementError(settlement, grid, lots, def.lots);
     if (placement) return placement;
-    const blockError = this.blockRulesError(settlement, def, grid, lots);
-    if (blockError) return blockError;
-    const borderResult = this.borderFor(def, settlement, grid, pending?.border ?? options.border, undefined, false);
+    const borderResult = this.borderFor(def, options.border);
     if (typeof borderResult === "string") return borderResult;
 
-    const budget = this.activityBudgetError(stateId, "civic");
-    if (budget) return budget;
-    if (!pending) {
-      const costError = this.structureCostError(sheet, def.cost);
-      if (costError) return costError;
-      this.payStructureCost(sheet, def.cost);
-    }
-    this.consumeActivity(stateId, "civic");
-
-    const itemBonus = this.itemBonusFor(stateId, "buildStructure", skillResult.skill, this.burgProvinceId(burgId));
-    const check = this.check(stateId, skillResult.skill, def.construction.dc, itemBonus);
-    const applied: string[] = [];
-    if (check.degree === "cs" || check.degree === "s") {
-      this.placeStructure(settlement, def, grid, lots, borderResult.border, sheet.turn);
-      this.applyBorderInfrastructure(settlement, def, grid, borderResult.border);
-      applied.push(...this.applyBuildEffects(sheet, def));
-      if (check.degree === "cs") applied.push(...this.refundCommodities(stateId, sheet, def.cost, 0.5));
-      this.takePending(settlement, pending);
-    } else if (check.degree === "f") {
-      this.rememberPending(settlement, {
-        action: "build",
-        structureId: def.id,
-        grid,
-        lots,
-        skill: skillResult.skill,
-        border: borderResult.border
-      });
-      applied.push("Retry next turn without repaying");
-    } else {
-      makeRubble(settlement, grid, lots);
-      this.takePending(settlement, pending);
-    }
-    this.logEntry(
-      sheet,
-      `Build ${def.name}: ${check.degree.toUpperCase()} (${check.total} vs ${check.dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
-    );
+    this.placeStructure(settlement, def, grid, lots, borderResult.border, sheet.turn);
+    this.applyBorderInfrastructure(settlement, def, grid, borderResult.border);
+    this.logEntry(sheet, `Built ${def.name}`);
     Pack.markChanged();
-    return {
-      action: "build",
-      name: def.name,
-      check,
-      built: check.degree === "cs" || check.degree === "s",
-      rubble: check.degree === "cf",
-      applied
-    };
+    return { action: "build", name: def.name, built: true, rubble: false, applied: ["Built"] };
   }
 
-  /** Repair a damaged structure for half its cost, with the existing structure's +2 item bonus */
-  repairStructure(burgId: number, instanceId: string, options: StructureOptions = {}): string | SettlementActionResult {
+  /** Clear a damaged structure's damage as the GM; no cost or check */
+  repairStructure(
+    burgId: number,
+    instanceId: string,
+    _options: StructureOptions = {}
+  ): string | SettlementActionResult {
     const context = this.settlementContext(burgId);
     if (typeof context === "string") return context;
-    const { stateId, sheet, settlement } = context;
-    if (sheet.turnFlags.anarchy) return "In anarchy only Quell Unrest may be attempted";
+    const { sheet, settlement } = context;
     const instance = settlement.structures.find(candidate => candidate.id === instanceId);
     if (!instance) return "Unknown structure";
     const def = structureDef(instance);
     if (!def) return "Unknown structure";
     if (!instance.damaged) return `${def.name} is not damaged`;
 
-    const pending = this.pendingFor(settlement, "repair", def.id, instance.id);
-    const skillResult = this.structureSkill(sheet, def, pending?.skill ?? options.skill);
-    if (typeof skillResult === "string") return skillResult;
-
-    const budget = this.activityBudgetError(stateId, "civic");
-    if (budget) return budget;
-    const cost = this.scaleCost(def.cost, 0.5);
-    if (!pending) {
-      const costError = this.structureCostError(sheet, cost);
-      if (costError) return costError;
-      this.payStructureCost(sheet, cost);
-    }
-    this.consumeActivity(stateId, "civic");
-
-    const itemBonus = Math.max(
-      2,
-      this.itemBonusFor(stateId, "buildStructure", skillResult.skill, this.burgProvinceId(burgId))
-    );
-    const check = this.check(stateId, skillResult.skill, def.construction.dc, itemBonus);
-    const applied: string[] = [];
-    if (check.degree === "cs" || check.degree === "s") {
-      instance.damaged = false;
-      applied.push(`${def.name} repaired`);
-      if (check.degree === "cs") applied.push(...this.refundCommodities(stateId, sheet, cost, 0.5));
-      this.takePending(settlement, pending);
-    } else if (check.degree === "f") {
-      this.rememberPending(settlement, {
-        action: "repair",
-        structureId: def.id,
-        instanceId: instance.id,
-        grid: instance.grid,
-        lots: instance.lots,
-        skill: skillResult.skill,
-        border: instance.border
-      });
-      applied.push("Retry next turn without repaying");
-    } else {
-      makeRubble(settlement, instance.grid, [...instance.lots]);
-      this.takePending(settlement, pending);
-      applied.push("Rubble");
-    }
-    this.logEntry(
-      sheet,
-      `Repair ${def.name}: ${check.degree.toUpperCase()} (${check.total} vs ${check.dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
-    );
+    instance.damaged = false;
+    this.logEntry(sheet, `Repaired ${def.name}`);
     Pack.markChanged();
-    return {
-      action: "repair",
-      name: def.name,
-      check,
-      built: false,
-      rubble: check.degree === "cf",
-      applied
-    };
+    return { action: "repair", name: def.name, built: false, rubble: false, applied: ["Repaired"] };
   }
 
-  /** Upgrade a structure in place, paying the difference in cost */
+  /** Replace a structure with its upgrade as the GM; no cost or check */
   upgradeStructure(
     burgId: number,
     instanceId: string,
@@ -1187,8 +957,7 @@ class KingdomModule {
   ): string | SettlementActionResult {
     const context = this.settlementContext(burgId);
     if (typeof context === "string") return context;
-    const { stateId, sheet, settlement } = context;
-    if (sheet.turnFlags.anarchy) return "In anarchy only Quell Unrest may be attempted";
+    const { sheet, settlement } = context;
     const instance = settlement.structures.find(candidate => candidate.id === instanceId);
     if (!instance) return "Unknown structure";
     const oldDef = structureDef(instance);
@@ -1197,87 +966,31 @@ class KingdomModule {
     if (!def) return `Unknown structure ${structureId}`;
     if (!def.upgradeFrom?.includes(oldDef.id)) return `${def.name} does not upgrade from ${oldDef.name}`;
 
-    const pending = this.pendingFor(settlement, "upgrade", def.id, instance.id);
     const grid = instance.grid;
     if (!settlement.grids[grid]) return "Invalid grid";
-    const lots = def.lots > 0 ? (pending?.lots ?? options.lots ?? this.upgradeLots(settlement, instance, def)) : [];
+    const lots = def.lots > 0 ? (options.lots ?? this.upgradeLots(settlement, instance, def)) : [];
     if (def.lots > 0 && !lots.length) return "Not enough space in the block";
-    const validation = this.structureValidation(sheet, stateId, burgId, settlement, def, instance.id);
-    if (validation) return validation;
-    const skillResult = this.structureSkill(sheet, def, pending?.skill ?? options.skill);
-    if (typeof skillResult === "string") return skillResult;
     const placement = this.placementError(settlement, grid, lots, def.lots, instance.id);
     if (placement) return placement;
-    const borderResult = this.borderFor(
-      def,
-      settlement,
-      grid,
-      pending?.border ?? options.border,
-      instance.border,
-      true
-    );
+    const borderResult = this.borderFor(def, options.border, instance.border);
     if (typeof borderResult === "string") return borderResult;
 
-    const budget = this.activityBudgetError(stateId, "civic");
-    if (budget) return budget;
-    const cost = this.costDifference(def.cost, oldDef.cost);
-    if (!pending) {
-      const costError = this.structureCostError(sheet, cost);
-      if (costError) return costError;
-      this.payStructureCost(sheet, cost);
+    const oldBorder = instance.border;
+    this.replaceStructure(settlement, instance, def, lots, borderResult.border, sheet.turn);
+    if (oldDef.flags?.border === "wall" && oldBorder && oldBorder !== borderResult.border) {
+      delete settlement.grids[grid].walls[oldBorder];
     }
-    this.consumeActivity(stateId, "civic");
-
-    const itemBonus = this.itemBonusFor(stateId, "buildStructure", skillResult.skill, this.burgProvinceId(burgId));
-    const check = this.check(stateId, skillResult.skill, def.construction.dc, itemBonus);
-    const applied: string[] = [];
-    if (check.degree === "cs" || check.degree === "s") {
-      const oldBorder = instance.border;
-      this.replaceStructure(settlement, instance, def, lots, borderResult.border, sheet.turn);
-      if (oldDef.flags?.border === "wall" && oldBorder && oldBorder !== borderResult.border) {
-        delete settlement.grids[grid].walls[oldBorder];
-      }
-      this.applyBorderInfrastructure(settlement, def, grid, borderResult.border);
-      applied.push(...this.applyBuildEffects(sheet, def));
-      if (check.degree === "cs") applied.push(...this.refundCommodities(stateId, sheet, cost, 0.5));
-      this.takePending(settlement, pending);
-    } else if (check.degree === "f") {
-      this.rememberPending(settlement, {
-        action: "upgrade",
-        structureId: def.id,
-        instanceId: instance.id,
-        grid,
-        lots,
-        skill: skillResult.skill,
-        border: borderResult.border
-      });
-      applied.push("Retry next turn without repaying");
-    } else {
-      makeRubble(settlement, grid, [...instance.lots]);
-      this.takePending(settlement, pending);
-      applied.push("Rubble");
-    }
-    this.logEntry(
-      sheet,
-      `Upgrade ${oldDef.name} → ${def.name}: ${check.degree.toUpperCase()} (${check.total} vs ${check.dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
-    );
+    this.applyBorderInfrastructure(settlement, def, grid, borderResult.border);
+    this.logEntry(sheet, `Upgraded ${oldDef.name} → ${def.name}`);
     Pack.markChanged();
-    return {
-      action: "upgrade",
-      name: def.name,
-      check,
-      built: check.degree === "cs" || check.degree === "s",
-      rubble: check.degree === "cf",
-      applied
-    };
+    return { action: "upgrade", name: def.name, built: true, rubble: false, applied: ["Upgraded"] };
   }
 
-  /** Demolish one lot (or clear Rubble) with an Engineering check against the Control DC */
+  /** Demolish one lot (or clear Rubble) as the GM; no cost or check */
   demolishLot(burgId: number, lot: number, options: DemolishOptions = {}): string | SettlementActionResult {
     const context = this.settlementContext(burgId);
     if (typeof context === "string") return context;
-    const { stateId, sheet, settlement } = context;
-    if (sheet.turnFlags.anarchy) return "In anarchy only Quell Unrest may be attempted";
+    const { sheet, settlement } = context;
     if (!lotIsValid(lot)) return "Invalid lot";
     const grid = options.grid ?? 0;
     const data = settlement.grids[grid];
@@ -1285,121 +998,48 @@ class KingdomModule {
     const value = data.lots[lot];
     if (!value) return "Lot is empty";
 
-    let instance: KingdomStructureInstance | undefined;
-    let def: StructureDef | undefined;
-    if (value !== "rubble") {
-      instance = structureAt(settlement, lot, grid);
-      if (!instance) return "Unknown structure";
-      def = structureDef(instance);
-      if (!def) return "Unknown structure";
-    }
+    const instance = value === "rubble" ? undefined : structureAt(settlement, lot, grid);
+    if (value !== "rubble" && !instance) return "Unknown structure";
+    const def = instance ? structureDef(instance) : undefined;
     const name = def?.name ?? "Rubble";
 
-    const budget = this.activityBudgetError(stateId, "civic");
-    if (budget) return budget;
-    this.consumeActivity(stateId, "civic");
-
-    const itemBonus = this.itemBonusFor(stateId, "demolish", "engineering", this.burgProvinceId(burgId));
-    const check = this.check(stateId, "engineering", this.controlDc(stateId), itemBonus);
-    const applied: string[] = [];
-    if (check.degree === "cs" || check.degree === "s") {
-      if (!instance) {
-        data.lots[lot] = null;
-        applied.push("Rubble cleared");
-      } else if (check.degree === "cs" && instance.lots.length > 1) {
-        this.removeStructure(settlement, instance);
-        applied.push(`${name} demolished`);
-      } else if (check.degree === "s" && instance.lots.length > 1) {
-        this.removeStructureLot(settlement, instance, lot);
-        applied.push(`Lot ${lot} demolished`);
-      } else {
-        this.removeStructure(settlement, instance);
-        applied.push(`${name} demolished`);
-        if (check.degree === "cs" && def) {
-          const commodity = this.recoveryCommodity(def, options.commodity);
-          const amount = rollExpression("1d6");
-          const cap = this.storage(stateId, commodity);
-          const gain = Math.min(amount, cap - (sheet.commodities[commodity] ?? 0));
-          if (gain > 0) {
-            sheet.commodities[commodity] += gain;
-            applied.push(`+${gain} ${commodity}`);
-          }
-        }
-      }
-    } else {
-      if (check.degree === "cf") {
-        sheet.unrest += 1;
-        applied.push("+1 Unrest");
-      }
-      if (instance) makeRubble(settlement, grid, [lot]);
-      applied.push("Lot left as Rubble");
-    }
-    this.logEntry(
-      sheet,
-      `Demolish ${name}: ${check.degree.toUpperCase()} (${check.total} vs ${check.dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
-    );
+    if (!instance) data.lots[lot] = null;
+    else this.removeStructureLot(settlement, instance, lot);
+    this.logEntry(sheet, `Demolished ${name}`);
     Pack.markChanged();
     return {
       action: "demolish",
       name,
-      check,
       built: false,
-      rubble: check.degree === "f" || check.degree === "cf",
-      applied
+      rubble: false,
+      applied: [instance ? "Lot demolished" : "Rubble cleared"]
     };
   }
 
-  /** Demolish a whole structure; lot-based ones target a lot, infrastructure clears its flag */
-  demolishStructure(
-    burgId: number,
-    instanceId: string,
-    options: DemolishOptions = {}
-  ): string | SettlementActionResult {
+  /** Remove a whole structure as the GM; no cost or check */
+  demolishStructure(burgId: number, instanceId: string): string | SettlementActionResult {
     const context = this.settlementContext(burgId);
     if (typeof context === "string") return context;
-    const { stateId, sheet, settlement } = context;
-    if (sheet.turnFlags.anarchy) return "In anarchy only Quell Unrest may be attempted";
+    const { sheet, settlement } = context;
     const instance = settlement.structures.find(candidate => candidate.id === instanceId);
     if (!instance) return "Unknown structure";
     const def = structureDef(instance);
     if (!def) return "Unknown structure";
-    if (instance.lots.length > 0)
-      return this.demolishLot(burgId, instance.lots[0], { ...options, grid: instance.grid });
 
-    const budget = this.activityBudgetError(stateId, "civic");
-    if (budget) return budget;
-    this.consumeActivity(stateId, "civic");
-
-    const itemBonus = this.itemBonusFor(stateId, "demolish", "engineering", this.burgProvinceId(burgId));
-    const check = this.check(stateId, "engineering", this.controlDc(stateId), itemBonus);
-    const applied: string[] = [];
-    if (check.degree === "cs" || check.degree === "s") {
-      this.clearInfrastructure(settlement, instance, def);
-      this.removeStructure(settlement, instance);
-      applied.push(`${def.name} demolished`);
-    } else {
-      if (check.degree === "cf") {
-        sheet.unrest += 1;
-        applied.push("+1 Unrest");
-      }
-      applied.push("Nothing demolished");
-    }
-    this.logEntry(
-      sheet,
-      `Demolish ${def.name}: ${check.degree.toUpperCase()} (${check.total} vs ${check.dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
-    );
+    this.clearInfrastructure(settlement, instance, def);
+    this.removeStructure(settlement, instance);
+    this.logEntry(sheet, `Demolished ${def.name}`);
     Pack.markChanged();
-    return { action: "demolish", name: def.name, check, built: false, rubble: false, applied };
+    return { action: "demolish", name: def.name, built: false, rubble: false, applied: ["Demolished"] };
   }
 
-  /** Grow a settlement when its checklist passes; the first growth to a type awards milestone XP */
+  /** Grow a settlement freely; the milestone XP is awarded when the normal checklist is met */
   growSettlement(burgId: number): string | SettlementGrowthResult {
     const context = this.settlementContext(burgId);
     if (typeof context === "string") return context;
     const { sheet, settlement } = context;
     const growth = settlementGrowth(settlement, sheet.level);
     if (!growth.to) return growth.reason ?? "The settlement cannot grow further";
-    if (!growth.canGrow) return growth.reason ?? "The settlement cannot grow yet";
 
     const from = settlement.type;
     settlement.type = growth.to;
@@ -1409,7 +1049,7 @@ class KingdomModule {
     const milestone = milestoneId ? MILESTONES.find(candidate => candidate.id === milestoneId) : undefined;
     let xp = 0;
     let leveledTo: number | undefined;
-    if (milestone && !sheet.milestones.includes(milestone.id)) {
+    if (growth.canGrow && milestone && !sheet.milestones.includes(milestone.id)) {
       sheet.milestones.push(milestone.id);
       xp = milestone.xp;
       leveledTo = this.addXp(sheet, xp);
@@ -1468,18 +1108,25 @@ class KingdomModule {
     return null;
   }
 
-  /** Resolve an event with its skill and leader bonus; tracks continuous events until a critical success */
-  resolveEvent(stateId: number, eventId: string): string | EventResolution {
+  /** Resolve an event: roll, force a pass, or force a failure; the outcome effects still apply */
+  resolveEvent(stateId: number, eventId: string, mode: EventResolutionMode = "random"): string | EventResolution {
     const sheet = this.get(stateId);
     if (!sheet) return "No kingdom sheet";
     const event = EVENTS.find(candidate => candidate.id === eventId);
     if (!event) return `Unknown event ${eventId}`;
-    const flag = `eventResolved:${eventId}`;
-    if (sheet.turnFlags[flag]) return "Event already resolved this turn";
     const dc = this.controlDc(stateId) + event.modifier;
     const leader = sheet.leaders[event.leader];
     const leaderBonus = leader?.isPc && !leader.missedDowntime ? (sheet.level >= 15 ? 3 : sheet.level >= 9 ? 2 : 1) : 0;
-    const result = this.check(stateId, event.skill, dc, leaderBonus);
+    const result: KingdomCheckResult =
+      mode === "random"
+        ? this.check(stateId, event.skill, dc, leaderBonus)
+        : {
+            roll: 0,
+            natural: 0,
+            total: mode === "pass" ? dc : dc - 1,
+            dc,
+            degree: mode === "pass" ? "s" : "f"
+          };
     const applied = this.applyEffect(stateId, sheet, event.effects?.[result.degree]);
     const continuous = event.traits.includes("continuous");
     if (continuous) {
@@ -1490,14 +1137,16 @@ class KingdomModule {
         sheet.activeEvents.push({ id: eventId, sinceTurn: sheet.turn });
       }
     }
-    sheet.turnFlags[flag] = true;
+    sheet.turnFlags[`eventResolved:${eventId}`] = true;
     if (sheet.turnFlags.eventOccurred === eventId) sheet.turnFlags.eventResolved = true;
     this.logEntry(
       sheet,
-      `Event ${event.name}: ${result.degree.toUpperCase()} (${result.total} vs ${dc})${applied.length ? ` — ${applied.join(", ")}` : ""}`
+      `Event ${event.name}: ${result.degree.toUpperCase()}${mode === "random" ? ` (${result.total} vs ${dc})` : ` (GM ${mode})`}${
+        applied.length ? ` — ${applied.join(", ")}` : ""
+      }`
     );
     Pack.markChanged();
-    return { event, check: result, text: event.outcomes[result.degree], applied, continuous };
+    return { event, mode, check: result, text: event.outcomes[result.degree], applied, continuous };
   }
 
   /** End a continuous event by GM fiat */
@@ -1528,6 +1177,79 @@ class KingdomModule {
       leveledTo = sheet.level;
     }
     return leveledTo;
+  }
+
+  /** What a turn would change if taken now; used by the Turn guide, not applied automatically */
+  turnProjection(stateId: number): TurnProjection {
+    const sheet = this.get(stateId)!;
+    const income = this.income(stateId);
+    const size = this.size(stateId);
+    const overcrowded = pack.burgs.filter(
+      burg => burg && !burg.removed && burg.state === stateId && burg.kingdom && isOvercrowded(burg.kingdom)
+    ).length;
+    const projectedUnrest = sheet.unrest + overcrowded;
+    const commodities = Object.fromEntries(
+      (Object.keys(income.commodities) as Commodity[]).map(commodity => {
+        const entry = income.commodities[commodity];
+        return [
+          commodity,
+          {
+            current: sheet.commodities[commodity] ?? 0,
+            perTurn: entry.perTurn,
+            storage: entry.storage,
+            projected: Math.min(entry.storage, (sheet.commodities[commodity] ?? 0) + entry.perTurn)
+          }
+        ];
+      })
+    ) as TurnProjection["commodities"];
+    const required = Math.max(0, income.consumption - income.foodOffset);
+    const nextSize =
+      [
+        { id: "size10", at: 10, xp: 40 },
+        { id: "size25", at: 25, xp: 60 },
+        { id: "size50", at: 50, xp: 80 },
+        { id: "size100", at: 100, xp: 120 }
+      ].find(milestone => size < milestone.at && !sheet.milestones.includes(milestone.id)) ?? null;
+    const eventDc = Number(sheet.turnFlags.eventDc ?? 16);
+    return {
+      level: sheet.level,
+      size,
+      rp: {
+        current: sheet.rp,
+        ...income.rp,
+        projected: sheet.rp + income.rp.expected
+      },
+      commodities,
+      consumption: {
+        total: income.consumption,
+        farmlandOffset: income.foodOffset,
+        required,
+        food: sheet.commodities.food ?? 0,
+        foodAfter: (sheet.commodities.food ?? 0) + income.commodities.food.perTurn - required,
+        rpCost: required * 5
+      },
+      unrest: {
+        current: sheet.unrest,
+        overcrowded,
+        projected: projectedUnrest,
+        threshold: projectedUnrest >= 10
+      },
+      activities: {
+        leadership: 3,
+        region: 3,
+        civic: this.activityCounts(stateId).civicLimit,
+        civicLimit: this.activityCounts(stateId).civicLimit
+      },
+      event: {
+        dc: eventDc,
+        chance: Math.max(0, Math.min(1, (21 - eventDc) / 20))
+      },
+      xp: {
+        event: 30,
+        surplusRp: Math.min(sheet.rp + income.rp.expected, 120),
+        nextSize
+      }
+    };
   }
 
   /** Event step 3: award event XP, convert surplus RP (max 120), claim size milestones, level up */
@@ -1804,12 +1526,6 @@ class KingdomModule {
   private capitalProvinceId(stateId: number): string | undefined {
     const capital = pack.states[stateId]?.capital;
     const cell = capital ? pack.burgs[capital]?.cell : undefined;
-    const province = cell == null ? 0 : pack.cells.province[cell];
-    return province ? `province:${province}` : undefined;
-  }
-
-  private burgProvinceId(burgId: number): string | undefined {
-    const cell = pack.burgs[burgId]?.cell;
     const province = cell == null ? 0 : pack.cells.province[cell];
     return province ? `province:${province}` : undefined;
   }

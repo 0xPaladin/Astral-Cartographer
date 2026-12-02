@@ -2,6 +2,7 @@
 
 **Created:** 2026-12-01
 **Status:** Phases 1–7 complete (2026-12-02)
+**GM-tool reframe (2026-12-02):** the sheet is a GM tool first. Settlement building, province improvements, activities and growth are unconstrained (costs/DCs/ranks are informational); the Turn tab is a guide plus projection; events resolve by random roll, forced pass or forced fail.
 **Branch:** `pathfinder`
 **Rules reference:** `docs/plans/kingmaker-kingdom-rules.md` (+ `kingmaker-kingdom-activities.md`, `kingmaker-settlements-structures.md`, `kingmaker-kingdom-events.md`)
 **Pattern to mirror:** `docs/plans/pathfinder-burg-organizations.md` (PF1e burg downtime → `burg.downtime`)
@@ -247,13 +248,13 @@ Pure data, no logic. Every entry carries its AoN/page reference for traceability
 - `spendRp(stateId, amount)`: enforces the debt rule (drain to 0 + Ruin +1 of choice).
 - `applyEffects(stateId, effects: KingdomEffect[])`: a small interpreter for `{ rp?, rpDice?, commodity?, unrest?, ruin?, ruinPenalty?, fame?, rd?: {bonus,penalty}, consumption?, consumptionTurns?, structureRubble?, freeStructure?, claimHex?, featureDestroyed?, followUpEvent?, modifier?, milestone?, xp? }` — this is what activity/event outcomes compile to.
 
-### 5.4 Turn engine (`advanceTurn(stateId)`) — manual, user-driven
-Implements §16 of the rules doc as four resumable phases stored in `sheet.phase`, advanced only when the user clicks through the dialog (no timers, no map-time coupling, no simulation hooks): Upkeep (roles → unrest adjustments incl. ≥10/≥20 consequences → roll RP & gather Work Site commodities with storage cap → pay Consumption with Food / 5 RP per point / +1d4 Unrest) → Commerce (Collect Taxes or flat Unrest −1; expenses; trade; agreements) → Activity (enforce per-step counts: Leadership 3/2 per PC leader, Region 3 (+expansion/favored), Civic 1/settlement (+civic planning)) → Event (DC 16 flat with −5/reset bookkeeping; resolve; apply XP incl. 30/event, milestones, RP→XP capped 120; level up). Each step appends to `sheet.log`; everything lives in `state.kingdom`.
+### 5.4 Turn guide and projection (`turnProjection(stateId)`) — GM tool
+The Turn tab no longer enforces phases. `turnProjection` returns what a turn would change: Resource Dice and expected/projected RP, per-commodity current/income/storage/projected stock, Consumption and Food left, Unrest including Overcrowded settlements and the ≥10 warning, suggested activity counts, event DC/chance and the XP projection (event, surplus RP, next Size milestone). The GM may **Apply XP projection** and **Advance turn counter**; advancing only increments `sheet.turn` and resets per-turn flags. The phase list is a guide, and the collapsible Activities (GM) section can roll any activity without per-step limits (outcomes still apply).
 
 ### 5.5 Activities, events, settlements
-- `attemptActivity(stateId, activityId, { leader?, skill?, target?, pay? }) → ActivityResult`: validates step/traits/counts/requirements, spends cost, rolls, applies outcome effects, records per-turn flags (e.g., Quell Unrest skill used, Clandestine DC drift, Claim count).
-- `rollEvent(stateId)`, `resolveEvent(stateId, eventId, skill, { item })`, continuous-event bookkeeping (resolution conditions, follow-ups, per-turn ticks).
-- Settlement ops (module `kingdom-settlements.ts`, called through `Kingdom`): `ensureSettlement`, `setSettlementType`, `foundSettlement(burgId)` (Establish Settlement), `buildStructure(burgId, structureId, lots)`, `repairStructure`, `demolishLot`, `placeRubble`, `upgradeStructure`, `setBorder`, `toggleInfrastructure`, `growSettlement`; enforce traits (Edifice once, Residential vs blocks, Water-border adjacency, block co-location rules) and apply on-build effects (Unrest/Ruin/Fame, capacity). Growth transitions (village→town→…) are validated against kingdom level and Overcrowding. Derived values (filled blocks, settlement level, Overcrowding, consumption, capacity, influence) are recomputed from the structures, never stored counters.
+- `attemptActivity(stateId, activityId, { skill?, provinceId?, commodity? }) → ActivityResult`: rolls the activity and applies its outcome effects with **no per-step limit and no RP cost**; counts are still recorded for the guide.
+- `resolveEvent(stateId, eventId, mode)`: `mode` is `random` (roll the event skill at Control DC + modifier), `pass` (success outcome without a roll) or `fail` (failure outcome without a roll). Outcome effects still apply; continuous events persist until a critical success or GM end.
+- Settlement ops (`kingdom-settlements.ts` + `Kingdom`): `ensureSettlement`, `buildStructure`, `repairStructure`, `upgradeStructure`, `demolishLot`, `demolishStructure`, `growSettlement`, `setBorder`, `addProvinceImprovement`, `removeProvinceImprovement`. **Building is free**: costs/DC/ranks are informational; only lot geometry is validated. Growth is free, with milestone XP only when the informational checklist is met. Derived values (filled blocks, settlement level, Overcrowding, consumption, capacity, influence) are recomputed from the structures, never stored counters.
 
 ---
 
@@ -309,7 +310,9 @@ Mobile: add `mobileHidden: true` to the column if the row gets too wide on phone
   4. **Income per turn** table: Resource | Per turn | Potential | **Stock** (editable RP / Commodity inputs, clamped to the storage cap) | Storage; the RP row shows the dice as Potential and the expected average as Per turn, with Consumption after Farmland below.
   5. **Kingdom skills** table (states-editor table formation: fixed column tracks, compact rows): Skill | Ability | Rank (untrained/trained select, enforcing the trained cap: 6 at level 1, +1 per skill-increase gate) | Mod.
   6. **Kingdom feats** table: Feat | Info | ✕ remove; an Add select lists feats the kingdom qualifies for (level gate, parsed prerequisites, duplicates only for repeatable feats).
-- **Territory** — province table (name, terrain + RP cost, water, feature, cleared, commodity deposits with their yield, improvements) with the Size note. Hovering a row outlines that province on the map.
+- **Territory** — province table (name, terrain + RP cost, water, feature, cleared, commodity deposits with their yield, improvements) with the Size note. Hovering a row outlines that province on the map. Improvement chips can be added or removed freely (Farmland, Work Site, Roads, Fortified, Cleared, River).
+- **Turn** — a guide and projection of the next turn (RP, commodities, Consumption, Unrest, activities, event, XP) with optional Apply XP and Advance turn counter. A collapsible Activities (GM) section rolls activities without limits.
+- **Events** — trigger/roll an event, resolve it with Random roll / Pass / Fail, track continuous events; the reference is a collapsed accordion.
 - **Settlements** — burg table (name ★ capital, type, population, Consumption, growth gate) plus a pencil column that opens the **Settlement Editor** for that burg.
 **Footer:** "Sync from map" and "Remove sheet".
 
@@ -320,15 +323,15 @@ Design tokens follow existing editors (`.dialog`, `.editorToolbar`, `data-tip` t
 A dedicated, feature-rich dialog opened from three places: the **pencil column** in the Kingdom Sheet's Settlements tab, the **Burg editor** ("Kingdom settlement" summary line, mirroring the Organizations line), and `Controllers.SettlementEditor.open(burgId)`.
 
 1. **Grid** — the selected burg's 3×3 blocks as 2×2 lot cells; structure name, Rubble or empty per lot; click to select.
-2. **Borders & infrastructure** — four sides land/water (locked once a structure exists), wall/bridge status per side, Paved Streets / Sewer / Streetlamps flags (built as structures).
-3. **Build panel** — structure picker filtered by kingdom level, water border, capital and Edifice; cost, DC and rank shown; skill and border pickers; Repair / Demolish / Upgrade on the selected structure. The model validates rank, block rules and affordability.
-4. **Growth checklist** — each gate (kingdom level, filled blocks, Overcrowding) with ✓/✗ and the growth action.
+2. **Borders & infrastructure** — four sides land/water, wall/bridge status per side, Paved Streets / Sewer / Streetlamps flags; all editable whenever needed.
+3. **Build panel** — every structure (except Rubble) with cost, DC, rank, effects and item bonus shown for reference; skill and border pickers; Repair / Demolish / Upgrade on the selected structure. **Construction is free** in GM mode: no cost, activity or roll, and only lot geometry is enforced.
+4. **Growth checklist** — each gate (kingdom level, filled blocks, Overcrowding) with ✓/✗ and the Grow action. The checklist is informational; growing always works and milestone XP applies only when it was met.
 
 All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
 
 ### 6.4 Item-bonus influence — Phase 5 ✅
 
-`Kingdom.itemBonusFor(stateId, activityId, skill?, provinceId?)` derives the best item bonus from the settlements' active structures: identical structures stack up to the type's Max Item Bonus, different structures take the higher bonus, and overlapping settlements take the higher single-settlement bonus. Capital structures apply kingdom-wide; other settlements cover their influence radius (province adjacency comes from cell neighbours, islands have 0 until bridged). The bonus feeds `attemptActivity` and the Build/Repair/Demolish checks.
+`Kingdom.itemBonusFor(stateId, activityId, skill?, provinceId?)` derives the best item bonus from the settlements' active structures: identical structures stack up to the type's Max Item Bonus, different structures take the higher bonus, and overlapping settlements take the higher single-settlement bonus. Capital structures apply kingdom-wide; other settlements cover their influence radius (province adjacency comes from cell neighbours, islands have 0 until bridged). The bonus feeds `attemptActivity` and the activity checks the GM still chooses to roll.
 
 ---
 
