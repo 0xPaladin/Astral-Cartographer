@@ -4,7 +4,8 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url))
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@orogen": fileURLToPath(new URL("./vendor/orogen", import.meta.url))
     }
   },
   test: {

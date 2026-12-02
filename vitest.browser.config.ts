@@ -7,7 +7,8 @@ export default defineConfig({
   // but not under this browser test run
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@orogen': fileURLToPath(new URL('./vendor/orogen', import.meta.url))
     }
   },
   test: {
