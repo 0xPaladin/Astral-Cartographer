@@ -1,0 +1,129 @@
+import Alea from "alea";
+import { AddedLabels } from "@/model/annotations/added-labels";
+import { Legends } from "@/model/annotations/legends";
+import { Measurers } from "@/model/annotations/measurers-generator";
+import { Goods } from "@/model/economy/goods-generator";
+import { Markets } from "@/model/economy/markets-generator";
+import { Production } from "@/model/economy/production-generator";
+import { Routes } from "@/model/economy/routes-generator";
+import { Taxes } from "@/model/economy/taxes";
+import { GraphOverride } from "@/model/graph/graph-override";
+import { Grid } from "@/model/graph/grid-generator";
+import { Pack } from "@/model/graph/pack-generator";
+import { Coordinates } from "@/model/physical/coordinates";
+import { Features } from "@/model/physical/features-generator";
+import { Chronicle } from "@/model/physical/history-generator";
+import { Rivers } from "@/model/physical/river-generator";
+import { Pipeline, type PipelineStep } from "@/model/pipeline";
+import { Burgs } from "@/model/political/burgs-generator";
+import { Factions } from "@/model/political/factions-generator";
+import { Military } from "@/model/political/military-generator";
+import { Provinces } from "@/model/political/provinces-generator";
+import { States } from "@/model/political/states-generator";
+import { Zones } from "@/model/political/zones-generator";
+import { Cultures } from "@/model/society/cultures-generator";
+import { Development } from "@/model/society/development-generator";
+import { Population } from "@/model/society/population-generator";
+import { Religions } from "@/model/society/religions-generator";
+import { Journeys } from "@/model/story/journeys/journeys-generator";
+import { Markers } from "@/model/story/markers-generator";
+import { Schemes } from "@/model/story/schemes-generator";
+import type { GridGraph } from "@/types/grid-graph";
+import { applyOrogenBiomesAndIce } from "./biome-bridge";
+import type { OrogenWorldData } from "./orogen-spec";
+import { applyOrogenDeposits, applyOrogenFarming } from "./resource-bridge";
+import { snapOrogenRivers } from "./river-bridge";
+import { configureGlobeGraphOptions, hydrateGridPhysicalFromOrogen } from "./world-hydrator";
+
+export interface OrogenGenerationContext {
+  world: OrogenWorldData;
+  graph?: GridGraph;
+  width?: number;
+  height?: number;
+  points?: number;
+  civSeed?: string;
+}
+
+const civilizationSteps = [
+  {
+    id: "goods",
+    run: ({ world, civSeed }) => Goods.generate({ randomSeed: Number(world.numericSeed) || civSeed?.length || 1 })
+  },
+  { id: "orogenDeposits", run: ({ world }) => applyOrogenDeposits(world) },
+  { id: "rankCells", run: () => Population.rankCells() },
+  { id: "orogenFarming", run: ({ world }) => applyOrogenFarming(world) },
+  { id: "cultures", run: () => Cultures.generate() },
+  { id: "culturesExpand", run: () => Cultures.expand() },
+  { id: "burgs", run: () => Burgs.generate() },
+  { id: "realmHubs", run: () => Burgs.assignRealmHubs() },
+  { id: "states", run: () => States.generate() },
+  { id: "routes", run: () => Routes.generate() },
+  { id: "development", run: () => Development.generate() },
+  { id: "religions", run: () => Religions.generate() },
+  { id: "burgsSpecify", run: () => Burgs.specify() },
+  { id: "stateStatistics", run: () => States.collectStatistics() },
+  { id: "stateForms", run: () => States.defineStateForms() },
+  { id: "provinces", run: () => Provinces.generate() },
+  { id: "provincePoles", run: () => Provinces.getPoles() },
+  { id: "riversSpecify", run: () => Rivers.specify() },
+  { id: "featureNames", run: () => Features.defineNames() },
+  { id: "markets", run: () => Markets.generate() },
+  { id: "production", run: () => Production.produce() },
+  { id: "taxes", run: () => Taxes.collect() },
+  { id: "military", run: () => Military.generate() },
+  { id: "markers", run: () => Markers.generate() },
+  { id: "factions", run: () => Factions.generate() },
+  { id: "zones", run: () => Zones.generate() },
+  { id: "addedLabels", run: () => AddedLabels.initiate() },
+  { id: "journeys", run: () => Journeys.generate() },
+  { id: "history", run: () => Chronicle.generate() },
+  { id: "schemes", run: () => Schemes.generate() },
+  { id: "legends", run: () => Legends.initiate() }
+] as const satisfies PipelineStep<string, OrogenGenerationContext>[];
+
+const fullSteps = [
+  {
+    id: "configureGlobe",
+    run: ({ world, width, height, points, civSeed }) => {
+      Math.random = Alea(civSeed ?? world.spec.seed);
+      configureGlobeGraphOptions(world, { width, height, points });
+    }
+  },
+  { id: "grid", run: ({ graph }) => Grid.prepare(graph) },
+  { id: "orogenPhysical", run: ({ world }) => hydrateGridPhysicalFromOrogen(world) },
+  { id: "markupGrid", run: () => Features.markupGrid() },
+  { id: "depressionLakes", run: () => Grid.addDeepDepressionLakes() },
+  { id: "nearSeaLakes", run: () => Grid.openNearSeaLakes() },
+  { id: "mapSize", run: () => Coordinates.generate() },
+  { id: "clearPack", run: () => Pack.clear() },
+  { id: "clearGraphOverride", run: () => GraphOverride.clear() },
+  { id: "regraph", run: () => Pack.generate() },
+  { id: "markupPack", run: () => Features.markupPack() },
+  { id: "defaultRuler", run: () => Measurers.createDefaultRuler() },
+  { id: "orogenRivers", run: ({ world }) => snapOrogenRivers(world) },
+  { id: "orogenBiomesAndIce", run: ({ world }) => applyOrogenBiomesAndIce(world) },
+  { id: "featureGroups", run: () => Features.defineGroups() },
+  ...civilizationSteps
+] as const satisfies PipelineStep<string, OrogenGenerationContext>[];
+
+export type OrogenPipelineStepId = (typeof fullSteps)[number]["id"];
+export type CivilizationRegenStepId = (typeof civilizationSteps)[number]["id"];
+
+export const OrogenGenerationPipeline = new Pipeline<OrogenPipelineStepId, OrogenGenerationContext>(
+  "Orogen Generation Pipeline",
+  fullSteps
+);
+
+export const CivilizationRegenPipeline = new Pipeline<CivilizationRegenStepId, OrogenGenerationContext>(
+  "Orogen Civilization Regeneration Pipeline",
+  [
+    {
+      id: "goods",
+      run: ctx => {
+        Math.random = Alea(ctx.civSeed ?? ctx.world.spec.seed);
+        return civilizationSteps[0].run(ctx);
+      }
+    },
+    ...civilizationSteps.slice(1)
+  ]
+);

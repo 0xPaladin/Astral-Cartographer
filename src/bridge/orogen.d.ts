@@ -244,4 +244,38 @@ declare module "@orogen/v2/js/finish/finish.js" {
   ): Record<string, unknown>;
 }
 
+declare module "@orogen/v2/js/climate/koppen.js" {
+  export const KOPPEN_CLASSES: Array<{
+    code: string;
+    name: string;
+    color: [number, number, number];
+  }>;
+  export const KOPPEN_ID: Record<string, number>;
+}
+
+declare module "@orogen/v2/js/geology/rocks.js" {
+  export const ROCK_INFO: Array<{
+    name: string;
+    rgb: [number, number, number];
+    family: string | null;
+    words?: string;
+  }>;
+}
+
+declare module "@orogen/v2/js/geology/deposits.js" {
+  export const DEPOSITS: Array<{
+    id: string;
+    name: string;
+    yields: string;
+    group: string;
+    rgb: [number, number, number];
+    words: string;
+  }>;
+}
+
+declare module "@orogen/v2/js/farming/farming.js" {
+  export const SOIL_WORDS: string[];
+  export const MOD_WORDS: string[];
+}
+
 declare module "@orogen/*";
