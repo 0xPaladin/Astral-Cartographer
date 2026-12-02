@@ -120,4 +120,41 @@ describe("PointmapEditor", () => {
     expect(document.getElementById("pointmapEditor")).toBeNull();
     expect(document.getElementById("pointmapEditorStyle")).toBeNull();
   });
+
+  it("stretches editor rows to fill resized dialog width while keeping inspector fixed", () => {
+    PointmapEditor.open(11);
+    const styleText = document.getElementById("pointmapEditorStyle")?.textContent ?? "";
+    expect(styleText).toContain("#pointmapEditor > div");
+    expect(styleText).toContain("width: 100%");
+    expect(styleText).toContain("flex: 0 0 240px");
+  });
+
+  it("drills into nested sub-pointmaps via inspector button, double-click, and breadcrumbs", () => {
+    const outer = Pointmaps.addNode(11, { name: "Crater Rim", x: 50, y: 50 });
+    PointmapEditor.open(11);
+
+    // Select Crater Rim and create a sub-pointmap from its inspector button
+    document.querySelector<SVGGElement>(".pointmap-node")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    document.getElementById("pmNodePointmap")!.click();
+
+    expect(document.getElementById("pointmapBreadcrumbs")!.style.display).toBe("flex");
+    expect(document.getElementById("pointmapBreadcrumbs")!.textContent).toContain("Crater Rim");
+
+    // Add a nested node inside Crater Rim
+    document.getElementById("pmModeAdd")!.click();
+    document
+      .getElementById("pointmapCanvas")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 80, clientY: 80 }));
+    expect(outer.pointmap?.nodes).toHaveLength(1);
+
+    // Navigate back up via breadcrumb button
+    document.getElementById("pmBreadcrumbUp")!.click();
+    expect(document.getElementById("pointmapBreadcrumbs")!.style.display).toBe("none");
+    expect(document.querySelector(".pointmap-node .pointmap-submap-badge")).not.toBeNull();
+
+    // Double-clicking the mapped node drills back into it
+    document.querySelector<SVGGElement>(".pointmap-node")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(document.getElementById("pointmapBreadcrumbs")!.style.display).toBe("flex");
+    expect(document.querySelectorAll(".pointmap-node")).toHaveLength(1);
+  });
 });

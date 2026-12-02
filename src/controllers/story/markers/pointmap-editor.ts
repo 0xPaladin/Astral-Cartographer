@@ -35,6 +35,7 @@ let playerView = false;
 let showRouteLabels = true;
 
 let markerId: number | null = null;
+let nodePath: number[] = [];
 let mode: EditorMode = "select";
 let selected: PointmapSelection | null = null;
 let connectFromId: number | null = null;
@@ -42,17 +43,28 @@ let pathFromId: number | null = null;
 let pathToId: number | null = null;
 let currentTransform = zoomIdentity;
 let zoomBehavior: ZoomBehavior<SVGSVGElement, unknown> | null = null;
+let resizeObserver: ResizeObserver | null = null;
 
 function currentMarker(): Marker | undefined {
   return markerId === null ? undefined : pack.markers.find(marker => marker.i === markerId);
 }
 
-function open(id: number): void {
+function activePointmap(): Pointmap | undefined {
+  return markerId === null ? undefined : Pointmaps.get(markerId, nodePath);
+}
+
+function dialogTitle(marker: Marker): string {
+  const crumbs = Pointmaps.breadcrumbs(marker.i, nodePath);
+  const trail = crumbs.map(entry => entry.label).join(" › ");
+  return `${t("Pointmap")}: ${trail || marker.name || t("Marker")}`;
+}
+
+function open(id: number, path: readonly number[] = []): void {
   if (options.app.mode) return;
   const marker = pack.markers.find(entry => entry.i === id);
   if (!marker) return;
 
-  Pointmaps.ensure(id);
+  Pointmaps.ensure(id, path);
   refreshEditors();
   const markerLock = findEl("markerLock");
   if (markerLock && findEl("markerEditor")?.dataset.entity === `marker:${id}`) {
@@ -61,6 +73,7 @@ function open(id: number): void {
   }
 
   markerId = id;
+  nodePath = [...path];
   mode = "select";
   selected = null;
   connectFromId = null;
@@ -71,7 +84,7 @@ function open(id: number): void {
   renderDialog(marker);
 
   Dialog.open(dialogId, {
-    title: `${t("Pointmap")}: ${marker.pointmap?.title || marker.name || t("Marker")}`,
+    title: dialogTitle(marker),
     width: Math.min(780, Math.max(540, window.innerWidth - 40)),
     height: Math.min(540, Math.max(380, window.innerHeight - 60)),
     minWidth: 520,
@@ -79,7 +92,7 @@ function open(id: number): void {
     resizable: true,
     position: { my: "center", at: "center", of: "svg" },
     onClose: closeEditor,
-    onResize: () => renderCanvas()
+    onResize: handleResize
   });
 
   setupCanvas();
@@ -97,8 +110,14 @@ function appendStyleSheet(): void {
       flex-direction: column;
       gap: 0.45em;
       height: 100%;
+      max-width: none;
       box-sizing: border-box;
       overflow: hidden;
+    }
+    /* Override global .dialog > div { width: max-content } so the canvas stretches on resize */
+    #pointmapEditor > div {
+      width: 100%;
+      box-sizing: border-box;
     }
     #pointmapToolbar {
       display: flex;
@@ -109,15 +128,38 @@ function appendStyleSheet(): void {
     #pointmapToolbar .pm-spacer {
       flex: 1;
     }
+    #pointmapBreadcrumbs {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.3em;
+      font-size: 0.88em;
+      padding: 0.2em 0.4em;
+      background: #f2ece1;
+      border: 1px solid #d5cdc0;
+      border-radius: 3px;
+    }
+    #pointmapBreadcrumbs .pm-crumb {
+      background: none;
+      border: none;
+      padding: 1px 4px;
+      color: #4a3f88;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    #pointmapBreadcrumbs .pm-crumb-current {
+      font-weight: 700;
+      color: #2f2923;
+    }
     #pointmapMain {
       display: flex;
       gap: 0.6em;
-      flex: 1;
+      flex: 1 1 auto;
       min-height: 0;
     }
     #pointmapCanvasWrap {
-      flex: 1;
-      min-width: 240px;
+      flex: 1 1 auto;
+      min-width: 220px;
       position: relative;
       border: 1px solid #b8ab98;
       background: #f7f2e7;
@@ -141,8 +183,8 @@ function appendStyleSheet(): void {
       pointer-events: none;
     }
     #pointmapInspector {
-      width: 235px;
-      flex-shrink: 0;
+      width: 240px;
+      flex: 0 0 240px;
       overflow-y: auto;
       border-left: 1px solid #d5cdc0;
       padding-left: 0.6em;
@@ -215,8 +257,9 @@ function renderDialog(marker: Marker): void {
       <button id="pmFitView" class="icon-resize-full" data-tip="${t("Fit pointmap to view")}"></button>
       <button id="pmExportSvg" class="icon-download" data-tip="${t("Export pointmap as SVG")}">SVG</button>
       <button id="pmExportMd" class="icon-book" data-tip="${t("Export pointmap as Markdown")}">MD</button>
-      <button id="pmDeleteAll" class="icon-trash" data-tip="${t("Remove pointmap from marker")}"></button>
+      <button id="pmDeleteAll" class="icon-trash" data-tip="${t("Remove pointmap")}"></button>
     </div>
+    <div id="pointmapBreadcrumbs"></div>
     <div id="pointmapMain">
       <div id="pointmapCanvasWrap">
         <svg id="pointmapCanvas"></svg>
@@ -244,6 +287,18 @@ function canvasSize(svgEl: SVGSVGElement): [number, number] {
   return [rect.width || 480, rect.height || 360];
 }
 
+function handleResize(): void {
+  const svgEl = findEl<SVGSVGElement>("pointmapCanvas");
+  if (svgEl && zoomBehavior) {
+    const [width, height] = canvasSize(svgEl);
+    zoomBehavior.extent([
+      [0, 0],
+      [width, height]
+    ]);
+  }
+  renderCanvas();
+}
+
 function setupCanvas(): void {
   const svgEl = ensureEl<SVGSVGElement>("pointmapCanvas");
   const svgSel = select(svgEl);
@@ -269,11 +324,38 @@ function setupCanvas(): void {
   svgSel.call(zoomBehavior);
   svgEl.addEventListener("click", onCanvasClick);
   svgEl.addEventListener("dblclick", onCanvasDoubleClick);
+
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver?.disconnect();
+    resizeObserver = new ResizeObserver(() => handleResize());
+    resizeObserver.observe(ensureEl("pointmapCanvasWrap"));
+  }
 }
 
 function toGraphCoords(clientX: number, clientY: number): [number, number] {
   const rect = ensureEl<SVGSVGElement>("pointmapCanvas").getBoundingClientRect();
   return currentTransform.invert([clientX - rect.left, clientY - rect.top]);
+}
+
+function navigateTo(nextPath: readonly number[]): void {
+  const marker = currentMarker();
+  if (!marker) return;
+  nodePath = [...nextPath];
+  mode = "select";
+  selected = null;
+  connectFromId = null;
+  pathFromId = null;
+  pathToId = null;
+  Dialog.update(dialogId, { title: dialogTitle(marker) });
+  fitView();
+  renderAll();
+}
+
+function enterSubPointmap(nodeId: number): void {
+  if (markerId === null) return;
+  const nextPath = [...nodePath, nodeId];
+  Pointmaps.ensure(markerId, nextPath);
+  navigateTo(nextPath);
 }
 
 function setMode(nextMode: EditorMode): void {
@@ -290,7 +372,24 @@ function toggleLabels(): void {
 function togglePlayerView(): void {
   playerView = !playerView;
   if (playerView) {
-    const pointmap = currentMarker()?.pointmap;
+    const marker = currentMarker();
+    // If currently inside a hidden ancestor node, step back up to the deepest visible level
+    if (marker?.pointmap) {
+      let current: Pointmap | undefined = marker.pointmap;
+      let visibleDepth = 0;
+      for (let i = 0; i < nodePath.length; i++) {
+        const node: PointmapNode | undefined = current?.nodes.find(entry => entry.i === nodePath[i]);
+        if (!node || node.hidden) break;
+        visibleDepth = i + 1;
+        current = node.pointmap;
+      }
+      if (visibleDepth < nodePath.length) {
+        navigateTo(nodePath.slice(0, visibleDepth));
+        return;
+      }
+    }
+
+    const pointmap = activePointmap();
     if (selected?.kind === "node" && pointmap?.nodes.find(n => n.i === selected!.id)?.hidden) selected = null;
     if (selected?.kind === "route" && pointmap?.routes.find(r => r.i === selected!.id)?.status === "hidden")
       selected = null;
@@ -299,7 +398,7 @@ function togglePlayerView(): void {
 }
 
 function fitView(): void {
-  const pointmap = currentMarker()?.pointmap;
+  const pointmap = activePointmap();
   const svgEl = findEl<SVGSVGElement>("pointmapCanvas");
   if (!pointmap || !svgEl || !zoomBehavior) return;
 
@@ -340,7 +439,7 @@ function onCanvasClick(event: MouseEvent): void {
 
   if (mode === "addNode") {
     const [x, y] = toGraphCoords(event.clientX, event.clientY);
-    const created = Pointmaps.addNode(markerId, { x, y });
+    const created = Pointmaps.addNode(markerId, { x, y }, nodePath);
     selected = { kind: "node", id: created.i };
     renderAll();
     findEl<HTMLInputElement>("pmNodeName")?.focus();
@@ -362,9 +461,17 @@ function onCanvasClick(event: MouseEvent): void {
 function onCanvasDoubleClick(event: MouseEvent): void {
   if (markerId === null || mode !== "select") return;
   const target = event.target as Element | null;
-  if (target?.closest(".pointmap-node, .pointmap-route")) return;
+  const nodeEl = target?.closest<SVGGElement>(".pointmap-node");
+  if (nodeEl) {
+    const nodeId = Number(nodeEl.dataset.nodeId);
+    const node = activePointmap()?.nodes.find(entry => entry.i === nodeId);
+    if (node?.pointmap) enterSubPointmap(node.i);
+    return;
+  }
+  if (target?.closest(".pointmap-route")) return;
+
   const [x, y] = toGraphCoords(event.clientX, event.clientY);
-  const created = Pointmaps.addNode(markerId, { x, y });
+  const created = Pointmaps.addNode(markerId, { x, y }, nodePath);
   selected = { kind: "node", id: created.i };
   renderAll();
   findEl<HTMLInputElement>("pmNodeName")?.focus();
@@ -379,7 +486,7 @@ function handleNodeClick(nodeId: number): void {
     } else if (connectFromId === nodeId) {
       connectFromId = null;
     } else {
-      const route = Pointmaps.addRoute(markerId, { from: connectFromId, to: nodeId });
+      const route = Pointmaps.addRoute(markerId, { from: connectFromId, to: nodeId }, nodePath);
       selected = { kind: "route", id: route.i };
       connectFromId = null;
     }
@@ -397,10 +504,11 @@ function bindNodeDragging(): void {
   if (!svgEl) return;
 
   const activeMarkerId = markerId;
+  const activePath = [...nodePath];
   const nodeDrag = drag<SVGGElement, unknown>()
     .subject(function () {
       const id = Number(this.dataset.nodeId);
-      const node = currentMarker()?.pointmap?.nodes.find(entry => entry.i === id);
+      const node = activePointmap()?.nodes.find(entry => entry.i === id);
       return node ? { x: node.x, y: node.y } : { x: 0, y: 0 };
     })
     .on("drag", function (event: D3DragEvent<SVGGElement, unknown, { x: number; y: number }>) {
@@ -408,10 +516,10 @@ function bindNodeDragging(): void {
     })
     .on("end", function (event: D3DragEvent<SVGGElement, unknown, { x: number; y: number }>) {
       const id = Number(this.dataset.nodeId);
-      const node = currentMarker()?.pointmap?.nodes.find(entry => entry.i === id);
+      const node = activePointmap()?.nodes.find(entry => entry.i === id);
       if (!node) return;
       if (Math.hypot(event.x - node.x, event.y - node.y) < 1) return;
-      Pointmaps.moveNode(activeMarkerId, id, event.x, event.y);
+      Pointmaps.moveNode(activeMarkerId, id, event.x, event.y, activePath);
       selected = { kind: "node", id };
       renderAll();
     });
@@ -426,14 +534,15 @@ function onDialogKeyDown(event: KeyboardEvent): void {
   if (!selected || markerId === null) return;
 
   event.preventDefault();
-  if (selected.kind === "node") Pointmaps.removeNode(markerId, selected.id);
-  else Pointmaps.removeRoute(markerId, selected.id);
+  if (selected.kind === "node") Pointmaps.removeNode(markerId, selected.id, nodePath);
+  else Pointmaps.removeRoute(markerId, selected.id, nodePath);
   selected = null;
   renderAll();
 }
 
 function renderAll(): void {
   updateToolbar();
+  renderBreadcrumbs();
   renderCanvas();
   renderInspector();
 }
@@ -449,6 +558,9 @@ function updateToolbar(): void {
   playerBtn.classList.toggle("icon-eye-off", playerView);
   playerBtn.classList.toggle("icon-eye", !playerView);
 
+  const deleteBtn = ensureEl("pmDeleteAll");
+  deleteBtn.dataset.tip = nodePath.length ? t("Remove this sub-pointmap") : t("Remove pointmap from marker");
+
   const hint = ensureEl("pointmapHint");
   if (mode === "addNode") hint.textContent = t("Click anywhere on the canvas to place a point");
   else if (mode === "connect")
@@ -456,11 +568,42 @@ function updateToolbar(): void {
       connectFromId === null
         ? t("Click the starting point for a route")
         : t("Click a destination point (or background to cancel)");
-  else hint.textContent = t("Drag points to arrange · Double-click canvas to add a point");
+  else hint.textContent = t("Drag points to arrange · Double-click canvas to add · Double-click mapped point to enter");
+}
+
+function renderBreadcrumbs(): void {
+  const bar = findEl("pointmapBreadcrumbs");
+  if (!bar || markerId === null) return;
+
+  if (!nodePath.length) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+
+  const crumbs = Pointmaps.breadcrumbs(markerId, nodePath);
+  const trailHtml = crumbs
+    .map((crumb, index) => {
+      const isLast = index === crumbs.length - 1;
+      if (isLast) return `<span class="pm-crumb-current">${escapeHtml(crumb.label)}</span>`;
+      return `<button type="button" class="pm-crumb" data-crumb-depth="${index}">${escapeHtml(crumb.label)}</button><span>›</span>`;
+    })
+    .join("");
+
+  bar.style.display = "flex";
+  bar.innerHTML = `<button type="button" id="pmBreadcrumbUp" data-tip="${t("Go up one level")}">← ${t("Up")}</button>${trailHtml}`;
+
+  ensureEl("pmBreadcrumbUp").addEventListener("click", () => navigateTo(nodePath.slice(0, -1)));
+  bar.querySelectorAll<HTMLElement>("[data-crumb-depth]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const depth = Number(btn.dataset.crumbDepth);
+      navigateTo(crumbs[depth]?.path ?? []);
+    });
+  });
 }
 
 function renderCanvas(): void {
-  const pointmap = currentMarker()?.pointmap;
+  const pointmap = activePointmap();
   const svgEl = findEl<SVGSVGElement>("pointmapCanvas");
   if (!pointmap || !svgEl) return;
 
@@ -476,7 +619,7 @@ function renderCanvas(): void {
 
 function renderInspector(): void {
   const marker = currentMarker();
-  const pointmap = marker?.pointmap;
+  const pointmap = activePointmap();
   const panel = findEl("pointmapInspector");
   if (!marker || !pointmap || !panel) return;
 
@@ -506,6 +649,8 @@ function renderOverviewInspector(panel: HTMLElement, marker: Marker, pointmap: P
   const hiddenRoutes = pointmap.routes.filter(r => r.status === "hidden").length;
   const lockedRoutes = pointmap.routes.filter(r => r.status === "locked").length;
   const visibleNodes = pointmap.nodes.filter(n => !playerView || !n.hidden);
+  const crumbs = Pointmaps.breadcrumbs(marker.i, nodePath);
+  const fallbackTitle = crumbs.at(-1)?.label ?? marker.name ?? "";
 
   if (pathFromId !== null && !visibleNodes.some(n => n.i === pathFromId)) pathFromId = null;
   if (pathToId !== null && !visibleNodes.some(n => n.i === pathToId)) pathToId = null;
@@ -531,7 +676,7 @@ function renderOverviewInspector(panel: HTMLElement, marker: Marker, pointmap: P
     <div class="pm-section-title">${t("Pointmap Settings")}</div>
     <div class="pm-row">
       <label for="pmTitle">${t("Title")}</label>
-      <input id="pmTitle" type="text" value="${escapeHtml(pointmap.title || "")}" placeholder="${escapeHtml(marker.name || "")}" />
+      <input id="pmTitle" type="text" value="${escapeHtml(pointmap.title || "")}" placeholder="${escapeHtml(fallbackTitle)}" />
     </div>
     <div class="pm-row">
       <label for="pmTimeUnit">${t("Default Time Unit")}</label>
@@ -553,11 +698,12 @@ function renderOverviewInspector(panel: HTMLElement, marker: Marker, pointmap: P
 
   ensureEl<HTMLInputElement>("pmTitle").addEventListener("change", event => {
     const value = (event.target as HTMLInputElement).value;
-    Pointmaps.update(marker.i, { title: value });
-    Dialog.update(dialogId, { title: `${t("Pointmap")}: ${pointmap.title || marker.name || t("Marker")}` });
+    Pointmaps.update(marker.i, { title: value }, nodePath);
+    Dialog.update(dialogId, { title: dialogTitle(marker) });
+    renderBreadcrumbs();
   });
   ensureEl<HTMLSelectElement>("pmTimeUnit").addEventListener("change", event => {
-    Pointmaps.update(marker.i, { timeUnit: (event.target as HTMLSelectElement).value as PointmapTimeUnit });
+    Pointmaps.update(marker.i, { timeUnit: (event.target as HTMLSelectElement).value as PointmapTimeUnit }, nodePath);
     renderCanvas();
   });
 
@@ -589,6 +735,10 @@ function renderNodeInspector(panel: HTMLElement, marker: Marker, pointmap: Point
     })
     .join("");
 
+  const subInfo = node.pointmap
+    ? `<span style="font-size: 0.82em; color: #5b5044">${node.pointmap.nodes.length} ${t("pts")} · ${node.pointmap.routes.length} ${t("routes")}</span>`
+    : "";
+
   panel.innerHTML = /* html */ `
     <div class="pm-section-title">${t("Point")}</div>
     <div class="pm-row">
@@ -614,7 +764,14 @@ function renderNodeInspector(panel: HTMLElement, marker: Marker, pointmap: Point
     </div>
     <div class="pm-row">
       <label for="pmNodeNote">${t("Notes")}</label>
-      <textarea id="pmNodeNote" rows="5" placeholder="${t("Description, read-aloud text, encounters...")}">${escapeHtml(node.note || "")}</textarea>
+      <textarea id="pmNodeNote" rows="4" placeholder="${t("Description, read-aloud text, encounters...")}">${escapeHtml(node.note || "")}</textarea>
+    </div>
+    <div class="pm-row">
+      <label>${t("Sub-Pointmap")}</label>
+      <div class="pm-inline">
+        <button id="pmNodePointmap" class="icon-sitemap${node.pointmap ? " pressed" : ""}" style="flex: 1" data-tip="${t("Open or create a nested pointmap inside this point")}">${node.pointmap ? t("Open Pointmap") : t("Add Pointmap")}</button>
+      </div>
+      ${subInfo}
     </div>
     <div class="pm-row">
       <label>${t("Routes")} (${incident.length})</label>
@@ -627,7 +784,7 @@ function renderNodeInspector(panel: HTMLElement, marker: Marker, pointmap: Point
   `;
 
   ensureEl<HTMLInputElement>("pmNodeName").addEventListener("input", event => {
-    Pointmaps.updateNode(marker.i, node.i, { name: (event.target as HTMLInputElement).value });
+    Pointmaps.updateNode(marker.i, node.i, { name: (event.target as HTMLInputElement).value }, nodePath);
     renderCanvas();
   });
   ensureEl("pmNodeIconPick").addEventListener("click", () => {
@@ -635,17 +792,17 @@ function renderNodeInspector(panel: HTMLElement, marker: Marker, pointmap: Point
       current: node.icon ?? "",
       live: true,
       onPick: icon => {
-        Pointmaps.updateNode(marker.i, node.i, { icon });
+        Pointmaps.updateNode(marker.i, node.i, { icon }, nodePath);
         renderAll();
       }
     });
   });
   findEl("pmNodeIconClear")?.addEventListener("click", () => {
-    Pointmaps.updateNode(marker.i, node.i, { icon: "" });
+    Pointmaps.updateNode(marker.i, node.i, { icon: "" }, nodePath);
     renderAll();
   });
   ensureEl<HTMLInputElement>("pmNodeColor").addEventListener("input", event => {
-    Pointmaps.updateNode(marker.i, node.i, { color: (event.target as HTMLInputElement).value });
+    Pointmaps.updateNode(marker.i, node.i, { color: (event.target as HTMLInputElement).value }, nodePath);
     renderCanvas();
   });
   ensureEl<HTMLInputElement>("pmNodeTags").addEventListener("change", event => {
@@ -653,19 +810,20 @@ function renderNodeInspector(panel: HTMLElement, marker: Marker, pointmap: Point
       .split(",")
       .map(s => s.trim())
       .filter(Boolean);
-    Pointmaps.updateNode(marker.i, node.i, { tags });
+    Pointmaps.updateNode(marker.i, node.i, { tags }, nodePath);
   });
   ensureEl<HTMLInputElement>("pmNodeHidden").addEventListener("change", event => {
-    Pointmaps.updateNode(marker.i, node.i, { hidden: (event.target as HTMLInputElement).checked });
+    Pointmaps.updateNode(marker.i, node.i, { hidden: (event.target as HTMLInputElement).checked }, nodePath);
     renderAll();
   });
   ensureEl<HTMLInputElement>("pmNodeVisited").addEventListener("change", event => {
-    Pointmaps.updateNode(marker.i, node.i, { visited: (event.target as HTMLInputElement).checked });
+    Pointmaps.updateNode(marker.i, node.i, { visited: (event.target as HTMLInputElement).checked }, nodePath);
     renderAll();
   });
   ensureEl<HTMLTextAreaElement>("pmNodeNote").addEventListener("input", event => {
-    Pointmaps.updateNode(marker.i, node.i, { note: (event.target as HTMLTextAreaElement).value });
+    Pointmaps.updateNode(marker.i, node.i, { note: (event.target as HTMLTextAreaElement).value }, nodePath);
   });
+  ensureEl("pmNodePointmap").addEventListener("click", () => enterSubPointmap(node.i));
   panel.querySelectorAll<HTMLElement>("[data-route-jump]").forEach(btn => {
     btn.addEventListener("click", () => {
       selected = { kind: "route", id: Number(btn.dataset.routeJump) };
@@ -678,7 +836,7 @@ function renderNodeInspector(panel: HTMLElement, marker: Marker, pointmap: Point
     renderAll();
   });
   ensureEl("pmNodeDelete").addEventListener("click", () => {
-    Pointmaps.removeNode(marker.i, node.i);
+    Pointmaps.removeNode(marker.i, node.i, nodePath);
     selected = null;
     renderAll();
   });
@@ -741,54 +899,60 @@ function renderRouteInspector(panel: HTMLElement, marker: Marker, pointmap: Poin
   `;
 
   ensureEl<HTMLInputElement>("pmRouteDirected").addEventListener("change", event => {
-    Pointmaps.updateRoute(marker.i, route.i, { directed: (event.target as HTMLInputElement).checked });
+    Pointmaps.updateRoute(marker.i, route.i, { directed: (event.target as HTMLInputElement).checked }, nodePath);
     renderAll();
   });
   ensureEl("pmRouteReverse").addEventListener("click", () => {
-    Pointmaps.reverseRoute(marker.i, route.i);
+    Pointmaps.reverseRoute(marker.i, route.i, nodePath);
     renderAll();
   });
   ensureEl<HTMLInputElement>("pmRouteName").addEventListener("input", event => {
-    Pointmaps.updateRoute(marker.i, route.i, { name: (event.target as HTMLInputElement).value });
+    Pointmaps.updateRoute(marker.i, route.i, { name: (event.target as HTMLInputElement).value }, nodePath);
   });
   ensureEl<HTMLSelectElement>("pmRouteStatus").addEventListener("change", event => {
-    Pointmaps.updateRoute(marker.i, route.i, {
-      status: (event.target as HTMLSelectElement).value as PointmapRouteStatus
-    });
+    Pointmaps.updateRoute(
+      marker.i,
+      route.i,
+      { status: (event.target as HTMLSelectElement).value as PointmapRouteStatus },
+      nodePath
+    );
     renderCanvas();
   });
   ensureEl<HTMLSelectElement>("pmRouteDifficulty").addEventListener("change", event => {
     const value = (event.target as HTMLSelectElement).value;
-    Pointmaps.updateRoute(marker.i, route.i, {
-      difficulty: value ? (value as PointmapDifficulty) : undefined
-    });
+    Pointmaps.updateRoute(
+      marker.i,
+      route.i,
+      { difficulty: value ? (value as PointmapDifficulty) : undefined },
+      nodePath
+    );
     renderCanvas();
   });
   ensureEl<HTMLInputElement>("pmRouteDiffNote").addEventListener("input", event => {
-    Pointmaps.updateRoute(marker.i, route.i, { difficultyNote: (event.target as HTMLInputElement).value });
+    Pointmaps.updateRoute(marker.i, route.i, { difficultyNote: (event.target as HTMLInputElement).value }, nodePath);
   });
   ensureEl<HTMLInputElement>("pmRouteTime").addEventListener("input", event => {
     const raw = (event.target as HTMLInputElement).value;
     const num = raw === "" ? undefined : Number(raw);
-    Pointmaps.updateRoute(marker.i, route.i, { time: num });
+    Pointmaps.updateRoute(marker.i, route.i, { time: num }, nodePath);
     renderCanvas();
   });
   ensureEl<HTMLSelectElement>("pmRouteTimeUnit").addEventListener("change", event => {
     const value = (event.target as HTMLSelectElement).value;
-    Pointmaps.updateRoute(marker.i, route.i, { timeUnit: value ? (value as PointmapTimeUnit) : undefined });
+    Pointmaps.updateRoute(marker.i, route.i, { timeUnit: value ? (value as PointmapTimeUnit) : undefined }, nodePath);
     renderCanvas();
   });
   ensureEl<HTMLInputElement>("pmRouteCurve").addEventListener("input", event => {
     const curve = Number((event.target as HTMLInputElement).value);
     ensureEl("pmRouteCurveVal").textContent = String(curve);
-    Pointmaps.updateRoute(marker.i, route.i, { curve });
+    Pointmaps.updateRoute(marker.i, route.i, { curve }, nodePath);
     renderCanvas();
   });
   ensureEl<HTMLTextAreaElement>("pmRouteNote").addEventListener("input", event => {
-    Pointmaps.updateRoute(marker.i, route.i, { note: (event.target as HTMLTextAreaElement).value });
+    Pointmaps.updateRoute(marker.i, route.i, { note: (event.target as HTMLTextAreaElement).value }, nodePath);
   });
   ensureEl("pmRouteDelete").addEventListener("click", () => {
-    Pointmaps.removeRoute(marker.i, route.i);
+    Pointmaps.removeRoute(marker.i, route.i, nodePath);
     selected = null;
     renderAll();
   });
@@ -829,7 +993,7 @@ function formatDuration(minutes: number): string {
 
 function exportSvg(): void {
   const marker = currentMarker();
-  const pointmap = marker?.pointmap;
+  const pointmap = activePointmap();
   if (!marker || !pointmap) return;
 
   const bounds = getPointmapBounds(pointmap, playerView, 72);
@@ -845,7 +1009,10 @@ function exportSvg(): void {
   const inner = renderPointmapMarkup(pointmap, { playerView, showRouteLabels });
   const withSymbols = symbols ? inner.replace("</defs>", `${symbols}</defs>`) : inner;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}" width="${bounds.width}" height="${bounds.height}" font-family="sans-serif">${withSymbols}</svg>`;
-  const fileBase = (pointmap.title || marker.name || "pointmap").replace(/[^\w.-]+/g, "_");
+  const title = Pointmaps.breadcrumbs(marker.i, nodePath)
+    .map(b => b.label)
+    .join("-");
+  const fileBase = (title || marker.name || "pointmap").replace(/[^\w.-]+/g, "_");
   downloadFile(svg, `${fileBase}.svg`, "image/svg+xml");
   tip(t("Pointmap SVG exported"), false, "success", 3000);
 }
@@ -861,12 +1028,23 @@ function exportMarkdown(): void {
 function confirmDeletePointmap(): void {
   if (markerId === null) return;
   const targetId = markerId;
+  const targetPath = [...nodePath];
+  const isNested = targetPath.length > 0;
   Dialog.confirm({
-    title: t("Remove pointmap"),
-    message: sentences(t("Are you sure you want to remove this pointmap?"), t("This action cannot be reverted")),
+    title: isNested ? t("Remove sub-pointmap") : t("Remove pointmap"),
+    message: sentences(
+      isNested
+        ? t("Are you sure you want to remove this sub-pointmap?")
+        : t("Are you sure you want to remove this pointmap?"),
+      t("This action cannot be reverted")
+    ),
     confirm: t("Remove"),
     onConfirm: () => {
-      Pointmaps.remove(targetId);
+      Pointmaps.remove(targetId, targetPath);
+      if (isNested) {
+        navigateTo(targetPath.slice(0, -1));
+        return;
+      }
       findEl("markerPointmap")?.classList.remove("pressed");
       refreshEditors();
       Dialog.close(dialogId);
@@ -876,9 +1054,12 @@ function confirmDeletePointmap(): void {
 
 function closeEditor(): void {
   clearMainTip();
+  resizeObserver?.disconnect();
+  resizeObserver = null;
   Dialog.destroy(dialogId);
   findEl(STYLE_ID)?.remove();
   markerId = null;
+  nodePath = [];
   mode = "select";
   selected = null;
   connectFromId = null;

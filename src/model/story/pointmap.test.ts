@@ -134,4 +134,35 @@ describe("Pointmaps", () => {
     Pointmaps.remove(1);
     expect(Pointmaps.get(1)).toBeUndefined();
   });
+
+  it("supports nested pointmaps on nodes with breadcrumbs, recursive markdown, and removal", () => {
+    const outer = Pointmaps.addNode(1, { name: "Outer Keep", x: 10, y: 20 });
+    const sub = Pointmaps.ensure(1, [outer.i]);
+    expect(sub.title).toBe("Outer Keep");
+
+    const hall = Pointmaps.addNode(1, { name: "Main Hall", x: 0, y: 0 }, [outer.i]);
+    const crypt = Pointmaps.addNode(1, { name: "Crypt", x: 100, y: 0 }, [outer.i]);
+    Pointmaps.addRoute(1, { from: hall.i, to: crypt.i, status: "hidden" }, [outer.i]);
+
+    const deep = Pointmaps.addNode(1, { name: "Sarcophagus", x: 40, y: 40 }, [outer.i, crypt.i]);
+    expect(Pointmaps.get(1, [outer.i, crypt.i])?.nodes).toHaveLength(1);
+    expect(deep.name).toBe("Sarcophagus");
+
+    expect(Pointmaps.breadcrumbs(1, [outer.i, crypt.i])).toEqual([
+      { label: "Sunken Vault", path: [] },
+      { label: "Outer Keep", path: [outer.i] },
+      { label: "Crypt", path: [outer.i, crypt.i] }
+    ]);
+
+    const md = Pointmaps.toMarkdown(pack.markers[0]);
+    expect(md).toContain("- **Outer Keep** _(has sub-pointmap)_");
+    expect(md).toContain("## Sunken Vault › Outer Keep");
+    expect(md).toContain("### Sunken Vault › Outer Keep › Crypt");
+    expect(md).toContain("- **Sarcophagus**");
+
+    // Removing the deep sub-pointmap leaves its parent pointmap intact
+    Pointmaps.remove(1, [outer.i, crypt.i]);
+    expect(Pointmaps.get(1, [outer.i, crypt.i])).toBeUndefined();
+    expect(Pointmaps.get(1, [outer.i])?.nodes).toHaveLength(2);
+  });
 });

@@ -5,6 +5,7 @@ import { type IconSetId, IconSets } from "@/model/icon-sets";
 import { Options } from "@/model/options/options-model";
 import type { HeraldicEmblem } from "@/types/emblems";
 import type { IconPaint } from "@/types/icons";
+import type { Pointmap, PointmapNode } from "@/types/pointmap";
 import { sanitizeSvgIcon } from "@/utils/file-utils";
 import { t } from "@/utils/i18n";
 import { log } from "@/utils/logger";
@@ -17,13 +18,21 @@ type IconKind = "set" | "glyph" | "custom";
 
 type IconOwner = { icon?: string };
 
+function collectPointmapNodes(pointmap: Pointmap, out: PointmapNode[] = []): PointmapNode[] {
+  for (const node of pointmap.nodes) {
+    out.push(node);
+    if (node.pointmap) collectPointmapNodes(node.pointmap, out);
+  }
+  return out;
+}
+
 /** the slots that reference icons, as `Icons.uses` counts them: their name and their owners */
 const SLOTS = {
   good: { label: t("goods"), owners: () => options.map.goods },
   marker: { label: t("markers"), owners: () => pack.markers ?? [] },
   pointmap: {
     label: t("pointmap nodes"),
-    owners: () => (pack.markers ?? []).flatMap(marker => marker.pointmap?.nodes ?? [])
+    owners: () => (pack.markers ?? []).flatMap(marker => (marker.pointmap ? collectPointmapNodes(marker.pointmap) : []))
   },
   regiment: {
     label: t("regiments"),

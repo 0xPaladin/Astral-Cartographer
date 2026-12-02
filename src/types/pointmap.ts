@@ -15,6 +15,7 @@ export interface PointmapNode {
   hidden?: boolean;
   visited?: boolean;
   note?: string;
+  pointmap?: Pointmap;
 }
 
 export interface PointmapRoute {

@@ -37,10 +37,22 @@ function requireMarker(markerId: number): Marker {
   return marker;
 }
 
-function requirePointmap(markerId: number): Pointmap {
+function resolvePointmap(marker: Marker, path: readonly number[] = []): Pointmap | undefined {
+  let current = marker.pointmap;
+  for (const nodeId of path) {
+    if (!current) return undefined;
+    const node = current.nodes.find(entry => entry.i === nodeId);
+    if (!node) return undefined;
+    current = node.pointmap;
+  }
+  return current;
+}
+
+function requirePointmap(markerId: number, path: readonly number[] = []): Pointmap {
   const marker = requireMarker(markerId);
-  if (!marker.pointmap) throw new Error(`Marker ${markerId} has no pointmap`);
-  return marker.pointmap;
+  const pointmap = resolvePointmap(marker, path);
+  if (!pointmap) throw new Error(`Pointmap does not exist on marker ${markerId}`);
+  return pointmap;
 }
 
 function nextId(items: readonly { i: number }[]): number {
@@ -92,14 +104,22 @@ export interface PointmapPathResult {
   totalMinutes: number;
 }
 
+export interface PointmapBreadcrumb {
+  label: string;
+  path: number[];
+}
+
 class PointmapModule {
-  get(markerId: number): Pointmap | undefined {
-    return pack.markers.find(m => m.i === markerId)?.pointmap;
+  get(markerId: number, path: readonly number[] = []): Pointmap | undefined {
+    const marker = pack.markers.find(m => m.i === markerId);
+    return marker ? resolvePointmap(marker, path) : undefined;
   }
 
-  /** Lazily initialize a pointmap on a marker and lock it against regeneration */
-  ensure(markerId: number): Pointmap {
+  /** Lazily initialize a pointmap on a marker or nested node, and lock the marker against regeneration */
+  ensure(markerId: number, path: readonly number[] = []): Pointmap {
     const marker = requireMarker(markerId);
+    let changed = false;
+
     if (!marker.pointmap) {
       marker.pointmap = {
         ...(marker.name ? { title: marker.name } : {}),
@@ -108,20 +128,69 @@ class PointmapModule {
         routes: []
       };
       marker.lock = true;
-      Pack.markChanged();
+      changed = true;
     }
-    return marker.pointmap;
+
+    let current = marker.pointmap;
+    for (const nodeId of path) {
+      const node = current.nodes.find(entry => entry.i === nodeId);
+      if (!node) throw new Error(`Pointmap node ${nodeId} does not exist`);
+      if (!node.pointmap) {
+        node.pointmap = {
+          ...(node.name ? { title: node.name } : {}),
+          timeUnit: current.timeUnit,
+          nodes: [],
+          routes: []
+        };
+        changed = true;
+      }
+      current = node.pointmap;
+    }
+
+    if (changed) Pack.markChanged();
+    return current;
   }
 
-  remove(markerId: number): void {
+  remove(markerId: number, path: readonly number[] = []): void {
     const marker = requireMarker(markerId);
-    if (!marker.pointmap) return;
-    delete marker.pointmap;
+    if (!path.length) {
+      if (!marker.pointmap) return;
+      delete marker.pointmap;
+      Pack.markChanged();
+      return;
+    }
+
+    const parent = resolvePointmap(marker, path.slice(0, -1));
+    const node = parent?.nodes.find(entry => entry.i === path[path.length - 1]);
+    if (!node?.pointmap) return;
+    delete node.pointmap;
     Pack.markChanged();
   }
 
-  update(markerId: number, patch: Partial<Pick<Pointmap, "title" | "timeUnit">>): Pointmap {
-    const pointmap = requirePointmap(markerId);
+  breadcrumbs(markerId: number, path: readonly number[] = []): PointmapBreadcrumb[] {
+    const marker = pack.markers.find(m => m.i === markerId);
+    if (!marker?.pointmap) return [];
+
+    const trail: PointmapBreadcrumb[] = [{ label: marker.pointmap.title || marker.name || "Pointmap", path: [] }];
+    let current: Pointmap | undefined = marker.pointmap;
+    const prefix: number[] = [];
+
+    for (const nodeId of path) {
+      const node: PointmapNode | undefined = current?.nodes.find(entry => entry.i === nodeId);
+      if (!node) break;
+      prefix.push(nodeId);
+      trail.push({ label: node.pointmap?.title || node.name, path: [...prefix] });
+      current = node.pointmap;
+    }
+    return trail;
+  }
+
+  update(
+    markerId: number,
+    patch: Partial<Pick<Pointmap, "title" | "timeUnit">>,
+    path: readonly number[] = []
+  ): Pointmap {
+    const pointmap = requirePointmap(markerId, path);
     if ("title" in patch) {
       const title = cleanOptionalString(patch.title);
       if (title) pointmap.title = title;
@@ -132,8 +201,8 @@ class PointmapModule {
     return pointmap;
   }
 
-  addNode(markerId: number, input: PointmapNodeInput): PointmapNode {
-    const pointmap = this.ensure(markerId);
+  addNode(markerId: number, input: PointmapNodeInput, path: readonly number[] = []): PointmapNode {
+    const pointmap = this.ensure(markerId, path);
     const id = nextId(pointmap.nodes);
     const node: PointmapNode = {
       i: id,
@@ -149,14 +218,20 @@ class PointmapModule {
     if (input.visited) node.visited = true;
     const note = cleanOptionalString(input.note);
     if (note) node.note = note;
+    if (input.pointmap) node.pointmap = input.pointmap;
 
     pointmap.nodes.push(node);
     Pack.markChanged();
     return node;
   }
 
-  updateNode(markerId: number, nodeId: number, patch: Partial<Omit<PointmapNode, "i">>): PointmapNode {
-    const pointmap = requirePointmap(markerId);
+  updateNode(
+    markerId: number,
+    nodeId: number,
+    patch: Partial<Omit<PointmapNode, "i">>,
+    path: readonly number[] = []
+  ): PointmapNode {
+    const pointmap = requirePointmap(markerId, path);
     const node = pointmap.nodes.find(entry => entry.i === nodeId);
     if (!node) throw new Error(`Pointmap node ${nodeId} does not exist`);
 
@@ -191,17 +266,21 @@ class PointmapModule {
       if (note) node.note = note;
       else delete node.note;
     }
+    if ("pointmap" in patch) {
+      if (patch.pointmap) node.pointmap = patch.pointmap;
+      else delete node.pointmap;
+    }
 
     Pack.markChanged();
     return node;
   }
 
-  moveNode(markerId: number, nodeId: number, x: number, y: number): PointmapNode {
-    return this.updateNode(markerId, nodeId, { x, y });
+  moveNode(markerId: number, nodeId: number, x: number, y: number, path: readonly number[] = []): PointmapNode {
+    return this.updateNode(markerId, nodeId, { x, y }, path);
   }
 
-  removeNode(markerId: number, nodeId: number): void {
-    const pointmap = requirePointmap(markerId);
+  removeNode(markerId: number, nodeId: number, path: readonly number[] = []): void {
+    const pointmap = requirePointmap(markerId, path);
     const before = pointmap.nodes.length;
     pointmap.nodes = pointmap.nodes.filter(node => node.i !== nodeId);
     if (pointmap.nodes.length === before) return;
@@ -209,8 +288,8 @@ class PointmapModule {
     Pack.markChanged();
   }
 
-  addRoute(markerId: number, input: PointmapRouteInput): PointmapRoute {
-    const pointmap = requirePointmap(markerId);
+  addRoute(markerId: number, input: PointmapRouteInput, path: readonly number[] = []): PointmapRoute {
+    const pointmap = requirePointmap(markerId, path);
     if (input.from === input.to) throw new Error("Route endpoints must be distinct");
     const hasFrom = pointmap.nodes.some(node => node.i === input.from);
     const hasTo = pointmap.nodes.some(node => node.i === input.to);
@@ -241,8 +320,13 @@ class PointmapModule {
     return route;
   }
 
-  updateRoute(markerId: number, routeId: number, patch: Partial<Omit<PointmapRoute, "i">>): PointmapRoute {
-    const pointmap = requirePointmap(markerId);
+  updateRoute(
+    markerId: number,
+    routeId: number,
+    patch: Partial<Omit<PointmapRoute, "i">>,
+    path: readonly number[] = []
+  ): PointmapRoute {
+    const pointmap = requirePointmap(markerId, path);
     const route = pointmap.routes.find(entry => entry.i === routeId);
     if (!route) throw new Error(`Pointmap route ${routeId} does not exist`);
 
@@ -297,8 +381,8 @@ class PointmapModule {
     return route;
   }
 
-  reverseRoute(markerId: number, routeId: number): PointmapRoute {
-    const pointmap = requirePointmap(markerId);
+  reverseRoute(markerId: number, routeId: number, path: readonly number[] = []): PointmapRoute {
+    const pointmap = requirePointmap(markerId, path);
     const route = pointmap.routes.find(entry => entry.i === routeId);
     if (!route) throw new Error(`Pointmap route ${routeId} does not exist`);
 
@@ -310,8 +394,8 @@ class PointmapModule {
     return route;
   }
 
-  removeRoute(markerId: number, routeId: number): void {
-    const pointmap = requirePointmap(markerId);
+  removeRoute(markerId: number, routeId: number, path: readonly number[] = []): void {
+    const pointmap = requirePointmap(markerId, path);
     const before = pointmap.routes.length;
     pointmap.routes = pointmap.routes.filter(route => route.i !== routeId);
     if (pointmap.routes.length !== before) Pack.markChanged();
@@ -411,15 +495,13 @@ class PointmapModule {
     return { nodes, routes, totalMinutes: rn(totalMinutes.get(toId) ?? 0, 2) };
   }
 
-  toMarkdown(marker: Marker): string {
-    const pointmap = marker.pointmap;
-    if (!pointmap) return "";
-
-    const title = pointmap.title || marker.name || "Pointmap";
-    const lines: string[] = [`# ${title}`, ""];
+  private renderSectionMarkdown(pointmap: Pointmap, title: string, depth: number, lines: string[]): void {
+    const h = "#".repeat(Math.min(depth, 5));
+    const sub = "#".repeat(Math.min(depth + 1, 6));
+    lines.push(`${h} ${title}`, "");
     const nodeById = new Map(pointmap.nodes.map(node => [node.i, node]));
 
-    lines.push("## Points", "");
+    lines.push(`${sub} Points`, "");
     if (!pointmap.nodes.length) {
       lines.push("_No points yet._", "");
     } else {
@@ -427,6 +509,7 @@ class PointmapModule {
         const flags: string[] = [];
         if (node.hidden) flags.push("hidden");
         if (node.visited) flags.push("visited");
+        if (node.pointmap) flags.push("has sub-pointmap");
         if (node.tags?.length) flags.push(node.tags.join(", "));
         const meta = flags.length ? ` _(${flags.join(" · ")})_` : "";
         lines.push(`- **${node.name}**${meta}`);
@@ -435,7 +518,7 @@ class PointmapModule {
       lines.push("");
     }
 
-    lines.push("## Routes", "");
+    lines.push(`${sub} Routes`, "");
     if (!pointmap.routes.length) {
       lines.push("_No routes yet._", "");
     } else {
@@ -456,6 +539,20 @@ class PointmapModule {
       lines.push("");
     }
 
+    for (const node of pointmap.nodes) {
+      if (!node.pointmap) continue;
+      const subTitle = `${title} › ${node.pointmap.title || node.name}`;
+      this.renderSectionMarkdown(node.pointmap, subTitle, depth + 1, lines);
+    }
+  }
+
+  toMarkdown(marker: Marker): string {
+    const pointmap = marker.pointmap;
+    if (!pointmap) return "";
+
+    const title = pointmap.title || marker.name || "Pointmap";
+    const lines: string[] = [];
+    this.renderSectionMarkdown(pointmap, title, 1, lines);
     return lines.join("\n");
   }
 }

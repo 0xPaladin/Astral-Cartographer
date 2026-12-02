@@ -121,6 +121,18 @@ function renderNode(node: PointmapNode, state: PointmapViewState): string {
         <path d="M-2.6,0.2 L-0.7,2.2 L3,-2" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
       </g>`
     : "";
+  const showSubmapBadge = Boolean(
+    node.pointmap && (!state.playerView || node.pointmap.nodes.some(child => !child.hidden))
+  );
+  const submapBadge = showSubmapBadge
+    ? `<g class="pointmap-submap-badge" transform="translate(13 13)">
+        <circle r="6.5" fill="#5e4fa2" stroke="#ffffff" stroke-width="1.2" />
+        <path d="M-2.1,1.3 L0,-2 L2.1,1.3" fill="none" stroke="#ffffff" stroke-width="0.95" />
+        <circle cx="-2.1" cy="1.3" r="1.15" fill="#ffffff" />
+        <circle cx="2.1" cy="1.3" r="1.15" fill="#ffffff" />
+        <circle cx="0" cy="-2" r="1.15" fill="#ffffff" />
+      </g>`
+    : "";
 
   return `<g class="pointmap-node" data-node-id="${node.i}" transform="translate(${rn(node.x, 1)} ${rn(node.y, 1)})" style="cursor:grab" opacity="${node.hidden ? 0.74 : 1}">
     ${isSelected ? `<circle r="${POINTMAP_NODE_RADIUS + 5}" fill="none" stroke="#5e4fa2" stroke-width="2" stroke-opacity="0.55" />` : ""}
@@ -128,6 +140,7 @@ function renderNode(node: PointmapNode, state: PointmapViewState): string {
     <circle r="${POINTMAP_NODE_RADIUS}" fill="${escapeHtml(fill)}" stroke="${stroke}" stroke-width="${isSelected ? 2.6 : 1.8}"${node.hidden ? ' stroke-dasharray="4 3"' : ""} />
     ${icon}
     ${visitedBadge}
+    ${submapBadge}
     <text y="${POINTMAP_NODE_RADIUS + 14}" text-anchor="middle" font-size="12" font-weight="600" fill="#241f1a" stroke="#f7f2e7" stroke-width="3.2" paint-order="stroke">${escapeHtml(node.name)}</text>
   </g>`;
 }
