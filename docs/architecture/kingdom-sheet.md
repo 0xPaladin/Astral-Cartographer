@@ -60,6 +60,7 @@ Kingdom Size = the number of provinces the state claims (`state.provinces.length
 
 ## Sharp edges
 
+- **No Living World / map-simulation integration.** The sheet only reads map data at founding and on "Sync from map"; it never mutates `pack` or drives the economy/stability/faction simulation.
 - The pencil handler lives in the delegated `statesBodySection` click listener; keep it **before** the `icon-book` branch.
 - `KingdomSheet` is both the controller export and a type name — the type is imported as `KingdomSheetData` in the controller to avoid `noRedeclare`.
 - Locked states keep their sheet through regeneration; unlocked states lose it like any other state data.
