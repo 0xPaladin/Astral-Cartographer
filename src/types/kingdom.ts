@@ -88,8 +88,8 @@ export interface ActiveEvent {
   data?: Record<string, number | boolean | string>;
 }
 
-/** A kingdom "hex": a province of the state, with its derived terrain and improvements */
-export interface KingdomHex {
+/** A kingdom "hex": an FMG province of the state, with its derived terrain and improvements */
+export interface KingdomProvince {
   /** `province:<id>` */
   id: string;
   name?: string;
@@ -102,6 +102,8 @@ export interface KingdomHex {
   feature?: TerrainFeature;
   featureLabel?: string;
   resourceCommodity?: HexCommodity;
+  /** raw goods found here, by their Kingdom commodity */
+  deposits?: { commodity: Commodity; goods: string[]; cells: number }[];
   improvements: string[];
   note?: string;
 }
@@ -128,7 +130,7 @@ export interface KingdomSheet {
   commodities: Record<Commodity, number>;
   unrest: number;
   ruins: Record<RuinKind, KingdomRuin>;
-  hexes: Record<string, KingdomHex>;
+  provinces: Record<string, KingdomProvince>;
   relations: { name: string; dc: number }[];
   tradeAgreements: string[];
   turn: number;

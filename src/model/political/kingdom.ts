@@ -17,13 +17,14 @@ import {
   unrestPenalty as unrestPenaltyOf
 } from "@/data/kingmaker";
 import { Pack } from "@/model/graph/pack-generator";
-import type { KingdomAbility, KingdomSheet, KingdomSkill, ProficiencyRank } from "@/types/kingdom";
+import type { Commodity, KingdomAbility, KingdomSheet, KingdomSkill, ProficiencyRank, RuinKind } from "@/types/kingdom";
 import {
   scoreFromSelections,
   seededProficiencies,
   settlementsOf as seedSettlements,
   kingdomSize as seedSize,
-  suggestKingdom
+  suggestKingdom,
+  territoryOf
 } from "./kingdom-seed";
 
 export function abilityMod(score: number): number {
@@ -78,6 +79,15 @@ export function investedStatusBonus(sheet: KingdomSheet, ability: KingdomAbility
   return invested ? bonus : 0;
 }
 
+/** What the kingdom earns each turn from its provinces, plus its upkeep baseline */
+export interface KingdomIncome {
+  rp: { count: number; die: string; expected: number };
+  commodities: Record<Commodity, { perTurn: number; potential: number; storage: number }>;
+  consumption: number;
+  /** Consumption cancelled by Farmland in settlement influence */
+  foodOffset: number;
+}
+
 class KingdomModule {
   has(stateId: number): boolean {
     return Boolean(pack.states[stateId]?.kingdom);
@@ -129,9 +139,52 @@ class KingdomModule {
   syncFromMap(stateId: number): void {
     const sheet = this.get(stateId);
     if (!sheet) return;
-    const { sheet: fresh, hexes } = suggestKingdom(stateId);
-    sheet.hexes = Object.fromEntries(hexes.map(hex => [hex.id, hex]));
+    const { sheet: fresh, provinces } = suggestKingdom(stateId);
+    sheet.provinces = Object.fromEntries(provinces.map(province => [province.id, province]));
     sheet.relations = fresh.relations ?? [];
+    Pack.markChanged();
+  }
+
+  /** Edit the treasury: resource points (non-negative integer) */
+  setRp(stateId: number, value: number): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    sheet.rp = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+    Pack.markChanged();
+  }
+
+  /** Edit a commodity stockpile, clamped to the kingdom's storage cap */
+  setCommodity(stateId: number, commodity: Commodity, value: number): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    const cap = this.storage(stateId);
+    sheet.commodities[commodity] = Math.min(cap, Math.max(0, Math.floor(Number.isFinite(value) ? value : 0)));
+    Pack.markChanged();
+  }
+
+  /** Edit Unrest */
+  setUnrest(stateId: number, value: number): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    sheet.unrest = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+    Pack.markChanged();
+  }
+
+  /** Edit one Ruin's points and/or penalty */
+  setRuin(stateId: number, kind: RuinKind, patch: { points?: number; penalty?: number }): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    const ruin = sheet.ruins[kind];
+    if (patch.points != null && Number.isFinite(patch.points)) ruin.points = Math.max(0, Math.floor(patch.points));
+    if (patch.penalty != null && Number.isFinite(patch.penalty)) ruin.penalty = Math.max(0, Math.floor(patch.penalty));
+    Pack.markChanged();
+  }
+
+  /** Edit Fame/Infamy points (max 3) */
+  setFame(stateId: number, value: number): void {
+    const sheet = this.get(stateId);
+    if (!sheet) return;
+    sheet.famePoints = Math.min(3, Math.max(0, Math.floor(Number.isFinite(value) ? value : 0)));
     Pack.markChanged();
   }
 
@@ -237,6 +290,40 @@ class KingdomModule {
   /** Settlement Consumption total (armies are out of scope); Farmland and event modifiers come later */
   consumption(stateId: number): number {
     return seedSettlements(stateId).reduce((sum, settlement) => sum + settlement.consumption, 0);
+  }
+
+  /** Per-turn income: Resource Dice, Work Site commodities, Farmland offset and storage caps */
+  income(stateId: number): KingdomIncome {
+    const sheet = this.get(stateId);
+    const storage = this.storage(stateId);
+    const perTurn: Record<Commodity, number> = { food: 0, lumber: 0, luxuries: 0, ore: 0, stone: 0 };
+    const potential: Record<Commodity, number> = { food: 0, lumber: 0, luxuries: 0, ore: 0, stone: 0 };
+    let foodOffset = 0;
+    for (const province of territoryOf(stateId)) {
+      const stored = sheet?.provinces[province.id];
+      const improvements = stored?.improvements ?? province.improvements;
+      if (improvements.includes("workSite") && province.resourceCommodity) {
+        perTurn[province.resourceCommodity] += province.feature === "resource" ? 2 : 1;
+      }
+      if (province.resourceCommodity) {
+        potential[province.resourceCommodity] += province.feature === "resource" ? 2 : 1;
+      }
+      if (improvements.includes("farmland")) foodOffset += 1;
+    }
+    const dice = this.resourceDice(stateId);
+    const sides = Number(dice.die.split("d")[1]) || 4;
+    const commodities = Object.fromEntries(
+      (Object.keys(perTurn) as Commodity[]).map(commodity => [
+        commodity,
+        { perTurn: perTurn[commodity], potential: potential[commodity], storage }
+      ])
+    ) as Record<Commodity, { perTurn: number; potential: number; storage: number }>;
+    return {
+      rp: { ...dice, expected: dice.count * ((sides + 1) / 2) },
+      commodities,
+      consumption: this.consumption(stateId),
+      foodOffset
+    };
   }
 
   abilityMod(score: number): number {

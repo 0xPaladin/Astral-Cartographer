@@ -33,7 +33,7 @@ import type {
   HexCommodity,
   HexTerrain,
   KingdomAbility,
-  KingdomHex,
+  KingdomProvince,
   KingdomSheet,
   KingdomSkill,
   SettlementType
@@ -172,12 +172,12 @@ function dominantBiome(scan: ProvinceScan): number {
   return best;
 }
 
-/** The state's provinces as kingdom hexes, with derived terrain, features and deposits */
-export function territoryOf(stateId: number): KingdomHex[] {
+/** The state's provinces as kingdom provinces, with derived terrain, features and deposits */
+export function territoryOf(stateId: number): KingdomProvince[] {
   const state = pack.states[stateId];
   if (!state || state.removed) return [];
   const scans = scanProvinces();
-  const hexes: KingdomHex[] = [];
+  const provinces: KingdomProvince[] = [];
   for (const province of pack.provinces) {
     if (!province || province.removed || province.state !== stateId) continue;
     const scan = scans.get(province.i);
@@ -185,13 +185,13 @@ export function territoryOf(stateId: number): KingdomHex[] {
     const hasRiver = scan?.hasRiver ?? false;
     const hasLake = scan?.hasLake ?? false;
 
-    let feature: KingdomHex["feature"];
+    let feature: KingdomProvince["feature"];
     let featureLabel: string;
     let resourceCommodity: HexCommodity | undefined;
     for (const marker of scan?.markers ?? []) {
       const derived = markerFeature(marker.type);
       if (derived && (!feature || featurePriority(derived.feature) < featurePriority(feature))) {
-        feature = derived.feature as KingdomHex["feature"];
+        feature = derived.feature as KingdomProvince["feature"];
         featureLabel = derived.label;
       }
     }
@@ -202,7 +202,11 @@ export function territoryOf(stateId: number): KingdomHex[] {
       resourceCommodity = (["lumber", "ore", "stone"] as const).find(kind => scan?.deposits.get(kind)) ?? "lumber";
     }
 
-    hexes.push({
+    const deposits = [...(scan?.deposits ?? [])]
+      .map(([commodity, deposit]) => ({ commodity, goods: [...deposit.goods].sort(), cells: deposit.cells }))
+      .sort((a, b) => b.cells - a.cells);
+
+    provinces.push({
       id: `province:${province.i}`,
       name: province.name,
       claimed: true,
@@ -213,10 +217,11 @@ export function territoryOf(stateId: number): KingdomHex[] {
       feature,
       featureLabel: featureLabel ?? undefined,
       resourceCommodity,
+      deposits,
       improvements: scan?.deposits.has("food") ? ["farmlandCandidate"] : []
     });
   }
-  return hexes;
+  return provinces;
 }
 
 export interface SettlementSummary {
@@ -271,18 +276,18 @@ function charterHint(state: State): CharterId {
   return "open";
 }
 
-function heartlandHint(state: State, hexes: KingdomHex[]): HeartlandId {
+function heartlandHint(state: State, provinces: KingdomProvince[]): HeartlandId {
   const capitalBurg = pack.burgs[state.capital];
-  const capitalHex = capitalBurg
-    ? hexes.find(hex => hex.id === `province:${pack.cells.province[capitalBurg.cell]}`)
+  const capitalProvince = capitalBurg
+    ? provinces.find(province => province.id === `province:${pack.cells.province[capitalBurg.cell]}`)
     : undefined;
-  if (capitalHex?.hasLake) return "lake";
-  if (capitalHex?.hasRiver) return "river";
-  if (capitalHex?.feature === "ruins") return "ruins";
-  if (capitalHex?.terrain === "mountains") return "mountain";
-  if (capitalHex?.terrain === "swamps") return "swamp";
-  if (capitalHex?.terrain === "forests") return "forest";
-  if (capitalHex?.terrain === "hills") return "hill";
+  if (capitalProvince?.hasLake) return "lake";
+  if (capitalProvince?.hasRiver) return "river";
+  if (capitalProvince?.feature === "ruins") return "ruins";
+  if (capitalProvince?.terrain === "mountains") return "mountain";
+  if (capitalProvince?.terrain === "swamps") return "swamp";
+  if (capitalProvince?.terrain === "forests") return "forest";
+  if (capitalProvince?.terrain === "hills") return "hill";
   return "plain";
 }
 
@@ -337,19 +342,19 @@ export interface SeedHints {
 export function suggestKingdom(stateId: number): {
   sheet: Partial<KingdomSheet>;
   hints: SeedHints;
-  hexes: KingdomHex[];
+  provinces: KingdomProvince[];
   settlements: SettlementSummary[];
 } {
   const state = pack.states[stateId];
   if (!state || state.removed) throw new Error(`No state ${stateId}`);
 
-  const hexes = territoryOf(stateId);
+  const provinces = territoryOf(stateId);
   const settlements = settlementsOf(stateId);
   const charter = charterHint(state);
   const government: GovernmentId = FORM_TO_GOVERNMENT[state.form ?? "Monarchy"] ?? "feudalism";
-  const heartland = heartlandHint(state, hexes);
+  const heartland = heartlandHint(state, provinces);
 
-  const hostile = hexes.reduce((sum, hex) => sum + (hex.cleared ? 0 : 1), 0);
+  const hostile = provinces.reduce((sum, province) => sum + (province.cleared ? 0 : 1), 0);
   const accounts = Accounts.ofState(stateId);
   const stability = Stability.get(stateId);
   const development = Development.getAverages(pack.cells.state)[stateId];
@@ -407,7 +412,7 @@ export function suggestKingdom(stateId: number): {
     commodities: { food: 0, lumber: 0, luxuries: 0, ore: 0, stone: 0 },
     unrest: clamp(Math.floor(hostile / 3) + (state.alert != null && state.alert >= 2 ? 1 : 0), 0, 15),
     ruins,
-    hexes: Object.fromEntries(hexes.map(hex => [hex.id, hex])),
+    provinces: Object.fromEntries(provinces.map(province => [province.id, province])),
     relations: relationsOf(state),
     tradeAgreements: [],
     turn: 1,
@@ -427,7 +432,7 @@ export function suggestKingdom(stateId: number): {
       loyalty: { label: "stability", fraction: loyaltyFraction },
       stability: { label: "development", fraction: stabilityFraction }
     },
-    hexes,
+    provinces,
     settlements
   };
 }

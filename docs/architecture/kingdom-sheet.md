@@ -12,8 +12,8 @@ The dialog mirrors the burg-organizations-editor conventions (`dialogTabs`/`tabB
 
 - **Entry:** pencil icon in the States editor row, immediately left of the notes icon; dimmed when the state has no sheet.
 - **Creation:** a single bar — kingdom name (prefilled) on the left, **Found Kingdom** on the right. Charter, government, heartland and reputation seed from the map and stay editable in the Overview selects; abilities follow the selections.
-- **Overview:** justified identity row (Charter / Government / Heartland / Reputation selects — abilities recompute, the government feat swaps on government change), a 50/50 card row (Ability scores | Personnel), a status strip (Resource Dice, RP, Unrest, Ruins, Fame, Consumption, Commodities), the Kingdom skills table (untrained/trained rank selects enforcing the trained cap) and the Kingdom feats table (add/remove with eligibility checks). Tables use the states-editor formation with fixed column tracks.
-- **Territory:** province table — terrain + Rough Terrain RP cost, water, derived feature, cleared flag, improvements.
+- **Overview:** justified identity row (Charter / Government / Heartland / Reputation selects — abilities recompute, the government feat swaps on government change); a 50/50 card row (Ability scores | Personnel); a 50/50 card row (**Treasury** — editable RP and per-Commodity stock inputs clamped to the storage cap — | **Income per turn** — Resource Dice + expected roll, Work Site yields, province potential, storage, Consumption after Farmland); a **Condition** card (editable Unrest, the four Ruins' points/penalty, Fame points); the Kingdom skills table (untrained/trained rank selects enforcing the trained cap); and the Kingdom feats table (add/remove with eligibility checks). Tables use the states-editor formation with fixed column tracks.
+- **Territory:** province table — terrain + Rough Terrain RP cost, water, derived feature, cleared flag, commodity deposits with their yield (`Lumber ×2` on a Resource, otherwise ×1; food shows as farmland), improvements.
 - **Settlements:** burg table — type by population, Consumption, capital ★, growth gate by kingdom level.
 - **Footer:** "Sync from map" re-derives territory/relations; "Remove sheet" (confirm) deletes the sheet.
 
@@ -43,7 +43,7 @@ Kingdom Size = the number of provinces the state claims (`state.provinces.length
 
 `Kingdom.suggest(stateId)` reads the map once and proposes a full sheet (see [kingdom-sheet.md §2.2](../plans/kingdom-sheet.md)):
 
-- **Territory**: the state's provinces are the kingdom "hexes"; per province the dominant biome/height yields terrain (Rough Terrain RP cost), rivers/lakes, and marker types yield features (bridges → Bridge, ruins/dungeons → Ruins, caves → Refuge, statues/sacred-* → Landmark, civil markers → Structure, raw-good deposits → Resource; danger markers keep a hex uncleared).
+- **Territory**: the state's provinces are the kingdom provinces (no "hex" terminology in the UI); per province the dominant biome/height yields terrain (Rough Terrain RP cost), rivers/lakes, and marker types yield features (bridges → Bridge, ruins/dungeons → Ruins, caves → Refuge, statues/sacred-* → Landmark, civil markers → Structure, raw-good deposits → Resource; danger markers keep a province uncleared). Deposits are kept per province for the commodity column and the income projection.
 - **Settlements**: burgs of the state, typed by population (`population × scale × urbanization` vs the Village/Town/City/Metropolis thresholds), each with Consumption.
 - **Abilities**: start at 10; the charter, government and heartland selections apply their boosts/flaw (`Kingdom.create` recomputes them when overridden). FMG prosperity/stability/development are shown as *hints* for the free boosts.
 - **Ruins/Unrest**: corruption%, shanty share, prosperity and stability seed the four Ruins (points below the threshold 10) and starting Unrest.
@@ -55,7 +55,7 @@ Kingdom Size = the number of provinces the state claims (`state.provinces.length
 
 ## Derived values
 
-`Kingdom.size/tier/controlDc/resourceDice/storage/consumption/settlementType/skillModifier` — all pure over `pack` + the sheet. `skillModifier = ability mod + proficiency + invested-role status (+1/+2/+3) − Ruin penalty + Unrest tier (already signed)`.
+`Kingdom.size/tier/controlDc/resourceDice/storage/consumption/income/settlementType/skillModifier` — all pure over `pack` + the sheet. `skillModifier = ability mod + proficiency + invested-role status (+1/+2/+3) − Ruin penalty + Unrest tier (already signed)`. `income` sums Work Site yields (1 per site, 2 on a Resource province), the potential of every resource province, the Farmland offset against Consumption, and the expected Resource Die roll.
 
 ## Sharp edges
 
