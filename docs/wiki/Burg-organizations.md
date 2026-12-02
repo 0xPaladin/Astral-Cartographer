@@ -133,3 +133,19 @@ A simple workflow:
 2. Add or upgrade teams to fit the story. The full bonuses apply because the guild has a building.
 3. Create a Tavern as a second building, link a few scofflaws, and watch the room and team earnings stack.
 4. Review the **Income** table on each organization card to see team and building earnings side by side.
+
+## FATE character sheets (optional rule system)
+
+Both **Burg Organizations** and the **States / Kingdom Sheet** support an optional **FATE** ruleset alongside Pathfinder. Click the colored rule-system pill (`Pathfinder ▾` or `FATE ▾`) in the top-right corner of either dialog to switch the map's active ruleset (`options.map.ruleSystem`).
+
+Switching rule systems never deletes existing data: Pathfinder sheets (`burg.downtime` and `state.kingdom`) and FATE sheets (`burg.fate` and `state.fateKingdom`) are stored separately.
+
+In **FATE** mode, each Burg Organization card and each State/Kingdom card provides:
+
+- **Name** (and cross-burg **Parent** selector for Burg Organizations);
+- **Aspects**: free-text aspect lines;
+- **Skills**: ranked tiers (`+1` Average through `+8` Legendary) with skill chips;
+- **Feats**: named stunts typed as `bonus`, `swap`, or `exception` with effect text;
+- **Stress**: customizable numbered boxes with click-to-mark filled state;
+- **Consequences**: free-text consequence slots;
+- **Description**: free-text notes.

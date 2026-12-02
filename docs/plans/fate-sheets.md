@@ -1,7 +1,7 @@
 # Plan — FATE Character Sheets for Burg Organizations & States/Kingdoms
 
 **Created:** 2026-12-01
-**Status:** Phases 1–4 complete (Model, Shared Pill & Card UI, Burg Organizations FATE Mode, State/Kingdom FATE Mode); Phase 5 pending
+**Status:** Complete — Phases 1–5 implemented
 **Branch:** `fate-sheets`
 **Companions:** [pathfinder-burg-organizations.md](pathfinder-burg-organizations.md), [kingdom-sheet.md](kingdom-sheet.md)
 
@@ -275,7 +275,7 @@ Branches cleanly on `options.map.ruleSystem`:
 | **Phase 2: Shared Rule Pill & FATE Card View** ✅ | Implement `src/ui/rule-system-pill.ts` and `src/ui/fate-sheet-view.ts` + `fate-sheet-view.test.ts`. | jsdom tests verify clicking the colored pill opens the switcher and flips `options.map.ruleSystem`, and verify adding/editing/removing aspects, skill tiers (`1–8`) & skill names, feats (`bonus`/`swap`/`exception`), stress boxes & filled checkboxes, consequences, and description. |
 | **Phase 3: Burg Organizations FATE Mode** ✅ | Wire rule pill + FATE mode into `burg-organizations-editor.ts` and rule-aware summary into `burg-editor.ts`; extend `burg-organizations-editor.test.ts` and `burg-editor.test.ts`. | jsdom tests verify the 3-part FATE Org Dialog (`name | # Orgs | rule system`, add-org row, Org Card with `parent` + FATE fields), live switching between Pathfinder and FATE without data loss in either `burg.downtime` or `burg.fate`, and memory cleanup on close. |
 | **Phase 4: State / Kingdom FATE Mode** ✅ | Wire rule pill + FATE mode into `kingdom-sheet.ts` and rule-aware pencil indicator into `states-editor.ts`; extend `kingdom-sheet.test.ts` and `states-editor.test.ts`. | jsdom tests verify the 2-part FATE Kingdom Dialog (`Kingdom Name | Rule System`, opt-in creation, Kingdom Card + remove), live switching between Pathfinder and FATE preserving `state.kingdom` and `state.fateKingdom`, and `StatesEditor` pencil icon sync. |
-| **Phase 5: Docs & Assistant Context** | Update `docs/architecture/data-model.md`, wiki docs, and run `npm run generate:assistant-context`. | `tsc`, `npm run lint`, `npm run build`, and full Vitest suite green. |
+| **Phase 5: Docs & Assistant Context** ✅ | Update `docs/architecture/data-model.md`, wiki docs, and run `npm run generate:assistant-context`. | `tsc`, `npm run lint`, `npm run build`, and full Vitest suite green. |
 
 ---
 
