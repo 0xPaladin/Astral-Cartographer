@@ -55,7 +55,7 @@ Completions and setbacks appear in the seasonal news and the chronicle (`deed`, 
 
 ### The god view
 
-The Living World HUD's 🗡 **Villain Schemes** button opens the world god view. Every scheme shows its villain (linked to the character sheet), goal and template, mastermind seat, `done/total` steps, secrecy meter and the full step list with status icons, targets, seasons left and push counts. The god actions are:
+The Living World editor's Inspector tab (Villain Schemes) opens the world god view. Every scheme shows its villain (linked to the character sheet), goal and template, mastermind seat, `done/total` steps, secrecy meter and the full step list with status icons, targets, seasons left and push counts. The god actions are:
 
 * **Force step** — completes the active step without payment or a roll;
 * **Expose** — sets secrecy to 0 and dispatches the reveal;
@@ -71,5 +71,5 @@ The Characters table has a **Villain** column. It reads **Yes** for a character 
 * [Plan](https://github.com/0xPaladin/Fantasy-Map-Generator/blob/master/docs/plans/villain-schemes.md) — election, goal grammar, runtime and delivery notes.
 * [Data model](https://github.com/0xPaladin/Fantasy-Map-Generator/blob/master/docs/architecture/data-model.md#villain-schemes) — `history.schemes`, `history.relics`, steps, keystones.
 * [Characters](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Characters) — the registry, roles and traits villains are drawn from.
-* [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World) — the seasonal simulation that advances schemes.
+* [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World) — the seasonal simulation that advances schemes (each active scheme plans a row; pausing it holds the design).
 * [Factions](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Factions) — the faction pools, treasuries and agendas schemes borrow.

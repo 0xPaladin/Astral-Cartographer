@@ -2,146 +2,119 @@
 
 The _Living World_ is a seasonal simulation layered on top of a finished map. It is no longer a parallel game economy: the map's own [economy](Economy.md) is the engine, and the simulation bends its levers — budgets, taxes, markets, development, prosperity, stability and armies — one season at a time.
 
-Open it from _Options_ → _Tools_ → _Living World_, or type "living world" in the omnibar. The simulation is optional: old maps initialize it lazily the first time you open the HUD or step a season, and retired OpenCiv fields are dropped on load.
+Open it from _Options_ → _Tools_ → _Living World_, the Living World view-mode button, or type "living world" in the omnibar. The simulation is optional: old maps initialize it lazily the first time you open it or step a season, and retired OpenCiv fields are dropped on load.
 
-### The HUD
+### The action plan editor
 
-The HUD is a compact bar at the bottom of the map. It can be dragged anywhere on screen.
+Living World is one editor. Its table lists **everything the simulation intends to do next season** — one row per acting state, faction, army and villain scheme, plus the emergent events that are forecast to happen — and you steer the season before it resolves.
 
-- **Pause** stops the clock.
-- **Step +1 Season** advances one season and redraws the political map.
-- **Step +1 Year** advances four seasons.
-- **Play 1× / Play 4×** runs the simulation automatically.
-- The **date badge** shows the season and year; clicking it opens the _Legends browser_ and its time slider.
-- The **news ticker** lists the latest dispatches — wars, battles, conquests, musters, fiscal changes, works, technologies-by-era, conversions and revolts. Click a headline to zoom the map to where it happened.
+The columns:
 
-Each tick writes to the map itself: borders, burg ownership, regiments, battle markers, religions, `simAdjustments` / `simStabilityAdjustments` lines and chronicle events change as the simulation runs. Armies show capability bars, stack badges and composition strips; `#livingOverlay` highlights active war vectors, pending raids, besieged cities and the season's 1–2 notable outcome badges.
+- **Actor** — the state, faction, regiment, province, mastermind or "the world". Click to zoom.
+- **Type** — `State · Monarchy`, `Faction · underworld`, `Army`, `Province`, `World`, `Villain`.
+- **Action** — an inline select of what the actor's standing orders will do (attack, pacify, build, muster, suppress; a faction's five agendas; an army's march). Picking one without a target applies at once; picking one that needs a target waits for the Target pick.
+- **Target** — an inline select of valid targets, preselecting the standing order's current one.
+- **Progress** — the standing order's `progress / required`, read live.
+- **Priority** — the director's score, with its reason as a tooltip ("war agenda", "raid pending", "rotation").
+- **Origin** — `Director` (the simulation's pick), `Player` (your edit) or `Standby` (on the bench).
+- **Status** — ✓ done, ✗ failed, ⏸ skipped for the season that just resolved.
+
+Below the table: the filters (search, type, and toggles for standby rows, army rows and last season's outcomes), the transport (pause, step a season, step a year, play 1× / 4×), the **date** (opens the Legends browser), the **eschaton clock**, *Beats per season*, *Re-plan*, and the add form (actor → action → target → `+ Order`).
+
+At the bottom sits the scrollable band: the **dispatches** — the season's headlines, click one to zoom — and the **inspector** (see below).
+
+### Planning, editing, pausing
+
+The director scores every candidate beat at the end of a season and writes the next season's rows: the top *Beats per season* (2 by default) become **director** rows, the rest wait as grey **standby** rows you can promote with ＋. One row per combat regiment forecasts its march, siege or battle; every active villain scheme gets a row for its push; and the emergent events are frozen as concrete forecasts ("Sudmark Rising erupts in Sudmark", "Nordmark drifts from Aeloria to Khazadia", "Aeloria sues Khazadia for peace").
+
+Rows are forecasts plus participation, never copies of the orders: stepping the season executes the shown rows through the same machinery, re-deriving every detail at the moment it fires.
+
+- **Edit** — change an action or target and the standing order is rewritten at once (the state's agenda, the faction's agenda, an army's march destination), so the armies march on the new order that very season. An invalid pick is refused with the reason.
+- **Delete = pause** — a paused row stays in the table (struck through, restorable with ↺). The actor sits the season out while its standing order survives: a state's armies **hold** — no march, no battle, no siege — and next season the director may re-issue the march. A paused villain row lifts the scheme's expense line and holds the design; a paused forecast row means the event does not happen.
+- **Add** — queue an order for any living state or faction.
+- **Revert** — ✖ on a player row returns the director's choice.
+
+Player orders always execute, even beyond the beat budget, and their headlines count. Every edit survives the automatic re-plan at step time, and is saved into the `.map` with the rest of the living state.
 
 ### The inspector
 
-While the HUD is open, click a state, province, or burg for its card, and alt-click any cell (or click unowned land) for the cell's card.
+The panel below the dispatches has two tabs. **Inspector** shows whatever you select — by clicking the map (burg, then alt-click cell, state, marker), a table row, or *Manage* links:
 
-A **state** card shows:
+- **State** — ruler, fiscal policy chips (click to pin a line against the ruler's drift), public works, treasury / stash / prosperity / stability / development era / upkeep, agenda with progress, manage links (Provinces, Burgs, Regiments), suppression targets, issues & crises (instability with rebellion ages, dangerous factions, troubles with their drain, casus belli, grudges) and Sandbox God Mode.
+- **Province / Burg** — stock stability, active rebellion, silent trouble flavor or drain, resident faction with its raid pressure, quick links to the native editors, and god buttons.
+- **Cell** — biome, owner, development with era, prosperity, deposit, improvement, rural output.
+- **Figure** — a hero's vitals, doctrine and paths; a background character's identity and progression.
+- **Landmark** — marker type and site notes.
 
-- **Ruler** — name, culture, alignment, virtues and vices.
-- **Fiscal policy** — the ruler's target for each budget line, corruption and the sales/head tax, with the current value (`45→62`). Each line can be pinned (🔒) so the ruler cannot drift it; God mode does this by clicking a chip.
-- **Public works** — the work under construction and each finished work with its daily line (e.g. `Aqueduct +3/day`).
-- **Upstream economy** - treasury (stock Day Balance; opens the State Budget), stash (accumulated patrimony, with its months of surplus), prosperity (opens the Economy dialog), stability (opens the Stability overview), the people's mean development with its era, and the forces' upkeep with its battle multiplier.
-- **Agenda** and **suppression targets**.
-- **Manage** — opens the stock Provinces, Burgs and Regiments editors filtered to this state.
-- **Issues & Crises** — **Instability** (provinces at or below 55% stability, each marked `⚠️`, with `🔥[seasons]` beside a rebelling province), dangerous factions, troubles (with daily drain), casus belli claims and grudges.
-- **Sandbox God Mode** — spark rebellion, smite ruler, force war, assault/delve/ascend/smite/spawn factions.
-
-The HUD's 🗡 **Villain Schemes** button opens the world god view: each mastermind (linked to their character sheet), goal and template, seat, secrecy meter, the ordered step list with status, channel seasons left and push counts, and **Force step**, **Expose**, **Abort** and **Re-roll** actions. See [Villains](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Villains).
-
-A **province** or **burg** card shows stock stability (`Stability N%`), active rebellion status (`Rebellion: <Name>`), silent trouble flavor (`Flavor` or `Drain`), resident faction presence and quick links to the native editors (`Provinces Editor`, `Burg Editor`, `Regiments`).
-
-A **cell** card shows biome, owner state/province/burg, development with its era, prosperity, deposit, the Builder improvement (or pillage), and what its people produce a day by good.
-
-The native editors show the same data: the **Stability Overview** (for a state, and for each province from the Provinces Editor) exposes user-owned `stabilityAdjustments` alongside sim-owned `simStabilityAdjustments` (`Of which the Living World`); clicking a province's stability in the **Provinces Editor** opens that province's own breakdown, listing its burgs where the state overview lists its provinces; the **Burgs Editor** adds a Living World summary (construction, buildings, outposts); the **Factions Editor** shows Treasury, Stash, Trade and Forces; and the **Provinces Editor** displays stability and trouble flavor/drain status.
+The **Villain Schemes** tab is the world god view: every mastermind with their goal, secrecy meter, ordered step list and the Force / Expose / Abort / Re-roll actions. The same actions hang off the villain rows in the table.
 
 ### What the simulation does
 
-The Living World reads and mutates the live `pack`, so every native editor stays authoritative: editing a burg's walls, a state's treasury, stability adjustments, cell ownership, goods or regiments is adopted on the next tick.
+The Living World reads and mutates the live `pack`, so every native editor stays authoritative: editing a burg's walls, a state's treasury, stability adjustments, cell ownership, goods or regiments is adopted when the next season is planned.
 
-#### Seasons & the 1–2 Beat Tick Director
+#### Seasons: plan, resolve, plan again
 
-One tick is one season; four seasons make a year. Each tick runs in two phases:
+One tick is one season; four seasons make a year. A tick runs in phases:
 
-- **Phase A (Silent Background Sync)**: Advances the season and calendar year, updates `Production.regenerate()` in Spring or when `economyDirty`, silently drifts ruler fiscal sliders each Spring, fades grudges, captures Legends snapshots, smooths cell development toward the polity mean, updates silent provincial trouble labels/drain lines, and ticks army movement and multi-season build countdowns.
-- **Phase B (1–2 Notable Beats)**: Scores all ripe world beats across **Rebellions**, **Border Shifts**, **Ruler Succession**, **State Agendas**, **Epic Faction Agendas**, **Diplomacy** and **Religious/Fiscal turns**, executing at most **2 notable events** and emitting **1–2 headlines and map badges per tick** so every season stays readable.
+- **Phase A (silent background sync)**: advances the calendar, regenerates the economy in spring or when dirty, drifts ruler fiscal sliders, fades grudges, captures Legends snapshots, diffuses development, updates silent trouble labels and drain lines, moves and fights the armies, wanders the mobile burgs and counts down builds.
+- **Army rows resolve** in the armies' old slot: every regiment marches, fights, besieges or holds per its orders — a paused regiment does none of those.
+- **Schemes resolve**: every active villain scheme pushes its active step through its row.
+- **The planned rows resolve**: the director's picks (and always your player orders) — rebellions rise, spread, are crushed or secede exactly as forecast; borders drift; exhausted realms sign the peace they planned; faiths convert; fiscal turns dispatch; states and factions advance their agendas and works.
+- **The next season is planned**: the director scores every candidate and writes the rows you see in the table.
+
+The forecast rows carry concrete outcomes decided in advance and applied verbatim, each re-checked against a world that may have moved on. Headlines stay capped per season so every tick stays readable.
 
 #### Rulers and fiscal policy
 
-Every ruler (plus half their magistrate) has a temperament read from traits and culture: **martial**, **civic**, **pious** and **cruel**. It sets a fiscal target each spring:
-
-- martial → a larger army share of the budget and a heavier head tax;
-- civic → more administration and infrastructure, a lighter corruption budget, more sales tax;
-- pious → a richer court;
-- cruel → tolerance of graft.
-
-The real budget lines, corruption and the two taxes drift toward that target by a form-dependent stride: **2 points a season** under a monarchy or theocracy, **1** under a republic or union, **0** under an anarchy. The state's world re-targets the purse too: war raises the army, rebellion the chancery, provincial trouble the works, and a negative treasury forces austerity and tolerates graft. Once a line has moved far enough, the news carries a dispatch ("Aeloria gilds its court while the provinces wait."). God mode can pin any line.
+Every ruler (plus half their magistrate) has a temperament read from traits and culture: **martial**, **civic**, **pious** and **cruel**. It sets a fiscal target each spring, and the real budget lines, corruption and the two taxes drift toward it by a form-dependent stride: 2 points a season under a monarchy or theocracy, 1 under a republic or union, 0 under an anarchy. War raises the army share, rebellion the chancery, provincial trouble the works, and a negative treasury forces austerity. Once a line has moved far enough, the plan carries a fiscal dispatch row and the news carries the headline. Pin a line in the inspector (🔒) and the ruler cannot drift it.
 
 #### Public works
 
-Rulers commission one work at a time from a 13-work catalog: Granary, Aqueduct, Royal Road, Market Charter, Mint, Courthouse, Harbor Works, Walls, Temple Works, College, Guild Hall, Land Improvement and Army Camp. Each has a development gate, a treasury price, sometimes a bill of real goods, and a scale (state, province or burg).
-
-- **Funding is real**: the treasury cost is paid up front, and completion draws its goods (wood, stone, clay, marble, iron, copper, tools, paper, books) from the town's market stock. A market that cannot supply the work abandons it.
-- **The ruler chooses** by temperament and need: war favours walls and camps, corruption favours courthouses, low development favours land improvements and colleges, trouble favours granaries and courts.
-- **Effects land on the rails**: works write daily `simAdjustments` lines, raise native burg flags (walls, citadel, plaza, temple, port), add development to the province's peopled cells, cut stored corruption, lay farms/mills/mines, connect disconnected towns to the road network (Royal Road), charter a town as a market center (Market Charter) and let resting forces recover faster (Army Camp).
-
-God mode can commission a specific work.
+Rulers commission one work at a time from a 13-work catalog: Granary, Aqueduct, Royal Road, Market Charter, Mint, Courthouse, Harbor Works, Walls, Temple Works, College, Guild Hall, Land Improvement and Army Camp. Each has a development gate, a treasury price, sometimes a bill of real goods, and a scale (state, province or burg). Funding is real: the treasury cost is paid up front, and completion draws its goods from the town's market stock. Effects land on the rails: works write daily `simAdjustments` lines, raise native burg flags, add development, cut stored corruption, lay farms/mills/mines, connect towns to the road network and let resting forces recover faster. God mode can commission a specific work.
 
 #### The economy underneath
 
-The simulation sits on the map's own economy: goods, markets, prices, taxes, budgets, prosperity, corruption and stability. It reads them, bends them, and writes a little back.
-
-- **The run feeds the sim.** Improvements and pillage change rural output; buildings change manufacturing; prosperity sways the court's happiness and a well-served court adds culture and faith to the Living World's own tallies; a burg's scholarly goods support its research-free era.
-- **The sim feeds the run.** Each spring, or when `economyDirty` is set, the economy is regenerated while `state.economy.treasury` and `burg.treasury` remain honest stock Day Balances (never overwritten with a 90-day reserve).
-- **Patrimony.** States and factions also accumulate a `stash` of crown jewels, art, relics and bullion from positive daily surpluses. It is separate from the treasury and is not spent; its target horizon comes from the state form or faction category, bent by ruler traits and culture values. Sacks, razed faction nodes and collapsed states move or lose part of it, and great hoards make the news ticker. Its splendor adds a little state stability or faction influence, tempts officials and can be sold at a loss from the Economy or Manage dialog. See [Economy](Economy.md#treasuries).
-- **Sim-owned lines.** Public works, drain troubles, rebellions, pacification and hostile raids write named `simAdjustments` (economy) and `simStabilityAdjustments` (state/province stability) — separate from the player's own adjustment lines, which are never touched. The economy and stability calculations merge them automatically.
-- **Rulers lean on the run.** Their traits drift the stored corruption, court, administration and infrastructure budgets, and their martial bent keeps troops keen; audits cut graft into the treasury, and sabotage spoils a deposit's output.
+The simulation sits on the map's own economy: goods, markets, prices, taxes, budgets, prosperity, corruption and stability. It reads them, bends them, and writes a little back. The run feeds the sim (improvements, buildings, prosperity, scholarly goods); the sim feeds the run (each spring the economy regenerates while treasuries stay honest stock Day Balances). **Patrimony**: states and factions accumulate a `stash` of crown jewels, art, relics and bullion from positive surpluses; its splendor adds stability or influence, tempts officials, and can be sold at a loss. **Sim-owned lines**: works, drain troubles, rebellions, pacification and hostile raids write named `simAdjustments` / `simStabilityAdjustments` lines, separate from the player's own.
 
 #### Technology and development
 
-There is no research tree. A people's **development** (1–100) is the technology: it gates goods tiers (a good needs its development level), unlocks unit tiers (each roster unit opens at a development threshold) and raises productivity (`development / 30`).
-
-- Development comes from the map, diffusion and policy: peopled cells ease toward their state's mean with the land's biome/river/harbor ceiling, a completed `develop` project raises its province's peopled cells, and pillage, razing and the Development brush move it directly.
-- A state's **era** is the stock era its population-weighted mean development falls in. Faction ascension needs an Iron-Age people (development 18+).
-- The Development editor paints development; the eras come from the map options.
+There is no research tree. A people's **development** (1–100) is the technology: it gates goods tiers, unlocks unit tiers and raises productivity. Development comes from the map, diffusion and policy; a state's **era** is the stock era its population-weighted mean development falls in. Faction ascension needs an Iron-Age people (development 18+).
 
 #### Armies
 
-Armies stay culture-unique combined-arms stacks: every FMG regiment is up to 20 roster blocks (`{ type, hp, exp }`), and `hp` is a block's capability (0–1), not a headcount.
-
-- **Mustering is gated twice.** A unit opens at a development threshold (plus buildings/goods where the roster asks), and a state can equip only as many blocks of a type as its markets supply of the required goods (arms, horses and tack, artillery and gunpowder). Blocks beyond the equipment take the field as levies.
-- **Upkeep is the stock military budget**: a state's battle power is multiplied by `Military.getLivingBattleUpkeep` — fully funded forces hold the line, a bankrupt state's melt toward nothing.
-- Movement, stances, terrain, walls, sieges, city strikes, replenishment, refits and the shared battle engine are unchanged. Army camps improve replenishment.
+Armies stay culture-unique combined-arms stacks: every FMG regiment is up to 20 roster blocks (`{ type, hp, exp }`), and `hp` is a block's capability (0–1). Mustering is gated twice (development thresholds and market goods; unequipped blocks take the field as levies). Upkeep is the stock military budget: fully funded forces hold the line, a bankrupt state's melt toward nothing. Each regiment plans a row — march, siege, engage or hold — and the resolution re-derives the actual engagement; pausing a regiment (or its whole state) makes it hold and recover its stance.
 
 #### Factions (10 Epic Archetypes & 5 Agendas)
 
-Map generation produces at most 10 unique epic archetypes (*Grand Merchant Consortium, Adventurers' Conclave, Arcane Conclave, Frontier Warden Order, Crusader Knightly Order, Apocalyptic Cult, Shadow Brotherhood, Claimant Confederacy, Iron Free Company, Dread Sovereign Host*).
-
-- **Income** comes from the economy underneath: commercial factions take a commission on their host market's trade, underworld ones siphon provincial graft and smuggle past tariffs, martial ones draw retainers, religious and political ones take court tithes, and charters pay a tithe to their patron as a named budget line. Burg-less wilderness nodes live off the land instead, taking **hinterland dues** from the rural earnings within their reach.
-- **5 Unified Faction Agendas**: factions act via `expand_network` (found/upgrade outposts), `build_work` (commission HQ/outpost assets), `subvert` (write negative provincial `Subversion:` stability lines), `crusade_or_raid` (clear troubles / strike hostiles or raid vulnerable burgs), and `ascend` (seize a collapsing province at development 18+ to found a new sovereign state).
+Map generation produces at most 10 unique epic archetypes (*Grand Merchant Consortium, Adventurers' Conclave, Arcane Conclave, Frontier Warden Order, Crusader Knightly Order, Apocalyptic Cult, Shadow Brotherhood, Claimant Confederacy, Iron Free Company, Dread Sovereign Host*). Income comes from the economy underneath (market commissions, graft and smuggling, retainers, court tithes, charter tithes, hinterland dues). Factions act via `expand_network`, `build_work`, `subvert`, `crusade_or_raid` and `ascend` — all five plannable and editable in the table.
 
 #### Religion
 
-Faith drifts without prophets or missionaries. Each spring, a province whose majority is not its state's faith may convert:
-
-- Pressure comes from court spending, the ruler's zeal, the share of co-religionists already there and a held **holy site**; resistance from the holdout share.
-- A success converts a slice of holdout cells — rural first, the province capital last — and a majority flip is chronicled. Conversions repaint the stock religions layer, so the next run's diversity, corruption and stability follow.
-- A zealous conqueror assimilates over decades; a tolerant one carries the diversity cost.
+Faith drifts without prophets or missionaries. Each spring, a province whose majority is not its state's faith may convert: pressure comes from court spending, the ruler's zeal, the share of co-religionists and a held holy site; resistance from the holdout share. A success converts a slice of holdout cells — rural first, the province capital last — and a majority flip is chronicled. The season's conversions are forecast as concrete rows.
 
 #### Troubles, rebellions & border drift
 
-Instability acts directly through stock **Stability** and **Corruption**:
+Instability acts directly through stock **Stability** and **Corruption**, and the plan shows exactly what will happen:
 
-- **Troubles as Silent Flavor & Drain**: Below `55%` stability, a province silently receives a cause-matched `"flavor"` trouble name (zero mechanical penalty). Below `40%` stability for 2+ seasons, it silently steps up to `"drain"` (`-3/day` economy, `-5` provincial stability) without generating headline notifications; recovering above `55%` clears it silently.
-- **Provincial Rebellions**: Below `30%` stability without a full-upkeep garrison (and outside a pacification grace window), a province ignites a **Rebellion** (`-15` provincial stability, `-5/day` economy). Checked by a `pacify` agenda, full-upkeep garrison, or recovery to `>= 45%`, the rebellion is crushed and grants a temporary `+10` `"Pacified"` stabilization bonus. Left unchecked, it spreads to restive adjacent same-state provinces, defects to a stable kin/former-owner neighbor or secedes after 2+ seasons below `25%`, or collapses on its own when surrounded by calm provinces.
-- **Border Drift**: Border provinces with high corruption (`> 35`) and low stability (`< 35%`) drift frontier cells (and non-capital burgs on them) toward adjacent high-stability (`> 70%`) neighbors.
-- **Cleared threats leave ruins**: When an army, an adventuring band, a smiting or an emergent state ends a danger-marker stronghold, the marker becomes `Ruins of …` and keeps the resolution note. Its generated ruin profile is marked looted and remembers the old threat type and, when known, who cleared it. Active caves, disturbed burials and necropolises, as well as beasts, monsters and bandits, carry their own generated profiles before they are cleared. See [Ruin generation](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Ruin-generation), [Underground site generation](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Underground-site-generation) and [Creature generation](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Creature-generation).
+- **Troubles as Silent Flavor & Drain**: below 55% stability a province silently takes a cause-matched flavor name; below 40% for 2+ seasons it steps up to a drain (`-3/day`, `-5` provincial stability), silently.
+- **Provincial Rebellions**: below 30% stability without a full-upkeep garrison a rebellion ignites; unchecked it spreads to restive neighbours, defects to a stable kin neighbour or secedes after 2+ seasons below 25%, or collapses on its own. Checked by a `pacify` agenda, a garrison or recovery, it is crushed and grants a temporary `+10` "Pacified" bonus. Each season's ignite / spread / crush / defect / secede / collapse are frozen as forecast rows.
+- **Border Drift**: a border province with corruption > 35 and stability < 35% drifts frontier cells toward an adjacent high-stability (> 70%) neighbour — one flip per season, forecast with its cells.
+- **Cleared threats leave ruins** with looted profiles; see [Ruin generation](Ruin-generation.md), [Underground site generation](Underground-site-generation.md) and [Creature generation](Creature-generation.md).
 
 #### Agendas, diplomacy and the chronicle
 
-- States choose one unified realm-level agenda at a time from **5 State Agendas** (`conquer`, `pacify`, `build_work`, `muster`, `suppress_faction`); ruler traits and culture weight the choice.
-- Wars last at least ten seasons; peace locks a ten-season truce. Treaties (non-aggression, trade, defensive alliance, military access) layer on the native diplomacy matrix; confederation merges friendly kin states.
-- Rulers age and are succeeded, grudges fade, and rebellions or border drift reshape state boundaries dynamically.
-- Every `snapshotIntervalYears` (ten by default) the political map is captured for the Legends browser.
+States choose one realm-level agenda at a time from **5 State Agendas** (`conquer`, `pacify`, `build_work`, `muster`, `suppress_faction`), weighted by ruler traits and culture. Wars last at least ten seasons; peace locks a ten-season truce — an exhausted realm's suit and the season's treaty feelers are forecast as diplomacy rows. Confederation merges friendly kin states. Rulers age and are succeeded (a spring row per doomed ruler), grudges fade, and rebellions or border drift reshape boundaries. Every `snapshotIntervalYears` (ten by default) the political map is captured for the Legends browser.
 
-The simulation is deterministic: the same map, seed and seasons produce the same yields, growth, borders, research (development), works, battles, conversions and chronicle events. Its state lives in `pack.history.living`, so a saved `.map` keeps rulers, treasuries, works, armies, unrest, faith and snapshots.
+The simulation is deterministic: the same map, seed and seasons produce the same yields, growth, borders, works, battles, conversions and chronicle events. Its state — including the next season's plan — lives in `pack.history.living`, so a saved `.map` keeps rulers, treasuries, works, armies, unrest, faith, snapshots and the queued season.
 
 ### God mode
 
-The inspector's _God Mode_ section intervenes without waiting for the simulation:
+The inspector's _Sandbox God Mode_ intervenes without waiting for the simulation: spark rebellion, smite ruler, force war, assault / send adventurers / ascend / smite / spawn factions, quell or spawn trouble, pacify unrest and complete assets. The fiscal chips pin lines; the works and faction assets are commissioned through the console API; the villain tab exposes, aborts, forces and re-rolls designs.
 
-- **Pin fiscal lines** — click a Fiscal policy chip to lock the ruler out of that line.
-- **Commission works** — `Living.commissionProject(stateId, projectId, targetId?)` and faction works via `Living.commissionFactionAsset(factionId, assetId, nodeKey?)`.
-- **Spark Rebellion**, **Smite Ruler**, **Force War**.
-- **Pacify Unrest**, **Complete Asset**, **Quell Trouble**, **Spawn Trouble**.
-- **Assault Faction**, **Send Adventurers**, **Ascend Faction**, **Smite Faction**, **Spawn Faction**.
-- **Audit corruption** and **sabotage a deposit** from the console API.
+The table itself is the gentler god mode: pause anything, reorder a conquest, muster a peacekeeping army, promote a standby actor, or hold a villain's design for a season — each a one-click edit that the resolution honors exactly.
 
 ### Console API
 
 `window.FMG.Living` (or `Living` in `read_map` scripts) exposes: `init`, `tick`, `turnAge`, `fiscalPolicy`, `toggleFiscalLock`, `commissionProject`, `commissionFactionAsset`, `religiousPressure`, `convertProvince`, `auditCorruption`, `sabotageDeposit`, `startFactionSuppression`, `assaultFactionNode`, `spawnTrouble`, `quellTrouble`, `assaultFaction`, `sendAdventurersToFaction`, `smiteFaction`, `spawnDangerousFaction`, `ascendFactionToState`, `spawnRemnantFaction`, `sparkRebellion`, `smiteRuler`, `forceWar`, `pacifyBurg`, `completeAsset`, `muster`, `upgradeRegiment`, `colonize`, `conquerBurg`, `reclaimBurg`, `offerTreaty`, `offerConfederation`, `signPeace`, and the hero/suppression helpers.
+
+The plan is scriptable too: `ensurePlan`, `beatBudget`, `pauseAction`, `resumeAction`, `removeAction`, `editAction`, `addAction`, `promoteStandby`, `resetRow`, `validateAction`, `actionOptions` and `actionTargets` drive the table (`FMG.Controllers.LivingPlanEditor.open()` shows it), and `Living.getState().plan` / `.lastPlan` are the rows themselves.
