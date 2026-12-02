@@ -107,6 +107,7 @@ const columns: EditorColumn<Marker>[] = [
   },
   { key: "pin", label: t("Pin"), width: "1.4em" },
   { key: "lock", label: t("Lock"), width: "1.4em" },
+  { key: "pointmap", width: "1.4em" },
   { key: "edit", width: "1.4em" },
   { key: "locate", width: "1.4em" },
   { key: "remove", width: "1.4em", permanent: true }
@@ -310,6 +311,7 @@ function handleLineClick(ev: MouseEvent): void {
   const el = ev.target as HTMLElement;
   const i = +el.closest<HTMLElement>(".states")!.dataset.id!;
 
+  if (el.classList.contains("icon-sitemap")) return void Controllers.PointmapEditor.open(i);
   if (el.classList.contains("icon-pencil")) return void openEditor(i);
   if (el.classList.contains("icon-target")) return void highlightMarker(i);
   if (el.classList.contains("icon-pin")) return void pinMarker(el, i);
@@ -395,6 +397,9 @@ function renderMarkersPage(view: TableView<Marker>): void {
           <span data-col="lock" class="locks pointer ${
             lock ? "icon-lock" : "icon-lock-open inactive"
           }" data-lock-tip></span>
+          <span data-col="pointmap" data-tip="${t("Open site pointmap")}" class="icon-sitemap pointer ${
+            marker.pointmap ? "" : "inactive"
+          }"></span>
           <span data-col="edit" data-tip="${t("Edit Marker")}" class="icon-pencil"></span>
           <span data-col="locate" data-tip="${t("Locate on map")}" class="icon-target"></span>
           <span data-col="remove" data-tip="${t("Remove")}" class="icon-trash-empty"></span>
