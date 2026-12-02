@@ -7,6 +7,7 @@ import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
+import { FateSheets } from "@/model/political/fate-sheets";
 import { Names } from "@/model/society/names-generator";
 import { Tags } from "@/model/tags";
 import { convertTemperature, getHeight, getMoneySymbol, getTemperatureLikeness } from "@/model/units";
@@ -1082,6 +1083,11 @@ function openBurgDowntime(): void {
 function updateBurgDowntimeSummary(burg: Burg): void {
   const summary = findEl("burgDowntimeSummary");
   if (!summary) return;
+  if (FateSheets.getRuleSystem() === "fate") {
+    const count = burg.fate?.organizations.length ?? 0;
+    summary.textContent = count ? `${t("{{count}} orgs", { count })} • FATE` : t("None");
+    return;
+  }
   const downtime = burg.downtime;
   if (!downtime || (!downtime.organizations.length && !downtime.buildings.length)) {
     summary.textContent = t("None");

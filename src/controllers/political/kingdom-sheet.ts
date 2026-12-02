@@ -16,9 +16,11 @@ import {
   SKILL_LABELS,
   TERRAIN_RP_COST
 } from "@/data/kingmaker";
+import { FateSheets } from "@/model/political/fate-sheets";
 import { Kingdom } from "@/model/political/kingdom";
 import { territoryOf } from "@/model/political/kingdom-seed";
 import type { State } from "@/model/political/states-generator";
+import type { FateSheet } from "@/types/fate";
 import type {
   CharterId,
   Commodity,
@@ -29,10 +31,12 @@ import type {
   RuinKind
 } from "@/types/kingdom";
 import { Dialog } from "@/ui/dialog/dialog";
+import { bindFateSheetEvents, fateSheetStyle, renderFateSheetBody } from "@/ui/fate-sheet-view";
+import { bindRuleSystemPill, renderRuleSystemPill, ruleSystemPillStyle } from "@/ui/rule-system-pill";
 import { tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
 import { t } from "@/utils/i18n";
-import { ensureEl } from "@/utils/node-utils";
+import { ensureEl, findEl } from "@/utils/node-utils";
 
 const DIALOG_ID = "kingdomSheetDialog";
 const TABS = [
@@ -44,6 +48,11 @@ type TabId = (typeof TABS)[number]["id"];
 
 let currentStateId: number | null = null;
 let activeTab: TabId = "overview";
+let cleanupRulePill: (() => void) | undefined;
+
+function isFateMode(): boolean {
+  return FateSheets.getRuleSystem() === "fate";
+}
 
 export const KingdomSheet = { open };
 
@@ -65,10 +74,21 @@ function open(stateId: number): void {
   const root = ensureEl(DIALOG_ID);
   root.addEventListener("click", onClick);
   root.addEventListener("change", onChange);
+  cleanupRulePill = bindRuleSystemPill(root, () => {
+    syncStatesEditorIcons();
+    render();
+  });
+  bindFateSheetEvents(root, (_scope, apply) => {
+    if (currentStateId === null) return;
+    FateSheets.withKingdom(currentStateId, apply);
+    render();
+  });
   render();
 }
 
 function close(): void {
+  cleanupRulePill?.();
+  cleanupRulePill = undefined;
   Dialog.destroy(DIALOG_ID);
   currentStateId = null;
 }
@@ -89,8 +109,29 @@ function onClick(event: MouseEvent): void {
     render();
     return;
   }
+  if (target.closest("#fateKingdomCreate")) {
+    const nameInput = ensureEl(DIALOG_ID).querySelector<HTMLInputElement>("#fateKingdomCreateName");
+    FateSheets.createKingdom(currentStateId!, nameInput?.value);
+    syncStatesEditorIcons();
+    render();
+    return;
+  }
+  if (target.closest("#fateKingdomRemove")) {
+    Dialog.confirm({
+      title: t("Remove FATE kingdom sheet"),
+      message: t("The FATE kingdom sheet will be removed. The map itself is not changed."),
+      confirm: t("Remove"),
+      onConfirm: () => {
+        FateSheets.removeKingdom(currentStateId!);
+        syncStatesEditorIcons();
+        render();
+      }
+    });
+    return;
+  }
   if (target.closest("#kingdomSheetCreate")) {
     createSheet();
+    syncStatesEditorIcons();
     return;
   }
   if (target.closest("#kingdomSheetSync")) {
@@ -105,6 +146,7 @@ function onClick(event: MouseEvent): void {
       confirm: t("Remove"),
       onConfirm: () => {
         Kingdom.remove(currentStateId!);
+        syncStatesEditorIcons();
         close();
       }
     });
@@ -128,6 +170,14 @@ function onClick(event: MouseEvent): void {
 function onChange(event: Event): void {
   const target = event.target as HTMLInputElement | HTMLSelectElement;
   const stateId = currentStateId!;
+  if (target.id === "fateKingdomName") {
+    const value = target.value.trim();
+    if (!value) return;
+    FateSheets.withKingdom(stateId, sheet => FateSheets.setName(sheet, value));
+    syncStatesEditorIcons();
+    render();
+    return;
+  }
   if (target.classList.contains("ksNumberInput")) {
     const value = Number(target.value);
     const field = target.dataset.field;
@@ -209,6 +259,8 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; width: 100%; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 6px 10px; box-sizing: border-box; }
       #${DIALOG_ID} .ksFoundBar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; }
       #${DIALOG_ID} .ksFoundBar input { min-width: 18em; }
+      ${ruleSystemPillStyle(`#${DIALOG_ID}`)}
+      ${fateSheetStyle(`#${DIALOG_ID}`)}
     </style>
     <div id="ksHeader"></div>
     <div class="dialogTabs">
@@ -220,13 +272,24 @@ function shell(state: State): string {
 }
 
 function render(): void {
-  const sheet = currentSheet();
   const state = currentState();
   const root = ensureEl(DIALOG_ID);
+  const tabs = root.querySelector<HTMLElement>(".dialogTabs")!;
+  if (isFateMode()) {
+    const fateSheet = FateSheets.getKingdom(currentStateId!);
+    renderFateHeader(fateSheet, state);
+    tabs.style.display = "none";
+    ensureEl("ksBody").innerHTML = fateSheet ? renderFateKingdomCard(fateSheet) : renderFateCreation(state);
+    ensureEl("ksFooter").innerHTML = fateSheet
+      ? `<button id="fateKingdomRemove" data-tip="${t("Remove the FATE kingdom sheet from this state")}">${t("Remove sheet")}</button>`
+      : "";
+    return;
+  }
+
+  const sheet = currentSheet();
   renderHeader(sheet, state);
-  const tabs = root.querySelector(".dialogTabs")!;
   tabs.style.display = sheet ? "" : "none";
-  tabs.querySelectorAll(".tabBtn").forEach(button => {
+  tabs.querySelectorAll<HTMLElement>(".tabBtn").forEach(button => {
     button.classList.toggle("active", button.dataset.tab === activeTab);
   });
   ensureEl("ksBody").innerHTML = sheet ? renderTab(sheet, state) : renderCreation(state);
@@ -234,6 +297,57 @@ function render(): void {
     ? `<button id="kingdomSheetSync" data-tip="${t("Re-derive territory and relations from the map")}">${t("Sync from map")}</button>
        <button id="kingdomSheetRemove" data-tip="${t("Remove the kingdom sheet from this state")}">${t("Remove sheet")}</button>`
     : "";
+}
+
+function renderFateHeader(sheet: FateSheet | undefined, state: State): void {
+  ensureEl("ksHeader").innerHTML = `<div class="ksHeader">
+    <div class="ksTitle">
+      <span class="ksName">${escapeHtml(sheet?.name ?? state.name)}</span>
+      <span class="ksFullName">${escapeHtml(state.fullName || "")}</span>
+    </div>
+    <div class="ksBadges">${renderRuleSystemPill("fate")}</div>
+  </div>`;
+}
+
+function renderFateCreation(state: State): string {
+  return `<div class="ksFoundBar">
+    <label>${t("Kingdom name")}<input id="fateKingdomCreateName" value="${escapeHtml(state.name)}" /></label>
+    <button id="fateKingdomCreate" type="button">${t("Create FATE Sheet")}</button>
+  </div>`;
+}
+
+function renderFateKingdomCard(sheet: FateSheet): string {
+  return `<div class="ksCard">
+    <div class="ksCardTitle" style="display: flex; align-items: center; gap: 0.5em">
+      <label style="display: flex; align-items: center; gap: 0.4em; flex: 1 1 auto">
+        ${t("Name")}:
+        <input id="fateKingdomName" value="${escapeHtml(sheet.name)}" style="flex: 1 1 auto; font-weight: 700" />
+      </label>
+    </div>
+    ${renderFateSheetBody("kingdom", sheet)}
+  </div>`;
+}
+
+function syncStatesEditorIcons(): void {
+  const body = findEl("statesBodySection");
+  if (!body) return;
+  const isFate = isFateMode();
+  body.querySelectorAll<HTMLElement>(".states[data-id]").forEach(row => {
+    const stateId = Number(row.dataset.id);
+    const s = pack.states?.[stateId];
+    if (!stateId || !s) return;
+    const pencil = row.querySelector<HTMLElement>('span[data-col="kingdom"].icon-pencil');
+    if (!pencil) return;
+    const hasSheet = isFate ? Boolean(s.fateKingdom) : Boolean(s.kingdom);
+    pencil.classList.toggle("inactive", !hasSheet);
+    pencil.dataset.tip = isFate
+      ? s.fateKingdom
+        ? t("Edit kingdom sheet (FATE): {{name}}", { name: s.fateKingdom.name })
+        : t("Create kingdom sheet (FATE)")
+      : s.kingdom
+        ? t("Edit kingdom sheet: {{name}}", { name: s.kingdom.name })
+        : t("Create kingdom sheet (Pathfinder 2e Kingmaker)");
+  });
 }
 
 function renderHeader(sheet: KingdomSheetData | undefined, state: State): void {
@@ -253,7 +367,7 @@ function renderHeader(sheet: KingdomSheetData | undefined, state: State): void {
       <span class="ksName">${escapeHtml(sheet?.name ?? state.name)}</span>
       <span class="ksFullName">${escapeHtml(state.fullName || "")}</span>
     </div>
-    <div class="ksBadges">${badges.map(badge => `<span class="ksBadge">${badge}</span>`).join("")}</div>
+    <div class="ksBadges">${badges.map(badge => `<span class="ksBadge">${badge}</span>`).join("")}${renderRuleSystemPill("pathfinder")}</div>
   </div>`;
 }
 

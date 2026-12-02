@@ -9,6 +9,7 @@ import { Corruption } from "@/model/economy/corruption";
 import { Pack } from "@/model/graph/pack-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Burgs } from "@/model/political/burgs-generator";
+import { FateSheets } from "@/model/political/fate-sheets";
 import { Stability } from "@/model/political/stability";
 import { STATE_FORMS, type State, States } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
@@ -726,7 +727,17 @@ function renderStatesPage(view: TableView<State>): void {
       <div data-col="tags">
         <input data-tip="${sentences(t("State tags"), t("Comma-separated list of tags"))}" class="stateTags" placeholder="${t("none")}" value="${Tags.format(s.tags)}" />
       </div>
-      <span data-col="kingdom" data-tip="${s.kingdom ? t("Edit kingdom sheet: {{name}}", { name: s.kingdom.name }) : t("Create kingdom sheet (Pathfinder 2e Kingmaker)")}" class="icon-pencil pointer${s.kingdom ? "" : " inactive"}"></span>
+      <span data-col="kingdom" data-tip="${
+        FateSheets.getRuleSystem() === "fate"
+          ? s.fateKingdom
+            ? t("Edit kingdom sheet (FATE): {{name}}", { name: s.fateKingdom.name })
+            : t("Create kingdom sheet (FATE)")
+          : s.kingdom
+            ? t("Edit kingdom sheet: {{name}}", { name: s.kingdom.name })
+            : t("Create kingdom sheet (Pathfinder 2e Kingmaker)")
+      }" class="icon-pencil pointer${
+        (FateSheets.getRuleSystem() === "fate" ? s.fateKingdom : s.kingdom) ? "" : " inactive"
+      }"></span>
       ${noteIcon(t("Edit free text notes (legend)"))}
       <span data-col="locate" data-tip="${t("Locate on map")}" class="icon-target"></span>
       <span data-col="focus" data-tip="${t("Toggle state focus")}" class="icon-pin ${focused ? "" : " inactive"}"></span>

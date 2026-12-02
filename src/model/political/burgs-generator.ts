@@ -19,6 +19,7 @@ import { Transports } from "@/model/story/journeys/transports-generator";
 import type { BurgGroup } from "@/types/burg-groups";
 import type { BurgProduction } from "@/types/economy";
 import type { Emblem } from "@/types/emblems";
+import type { BurgFateState } from "@/types/fate";
 import type { IconSet } from "@/types/icons";
 import type { Journey } from "@/types/journey";
 import type { BurgDowntimeState } from "@/types/pathfinder-downtime";
@@ -89,6 +90,8 @@ export interface Burg {
   tags?: string[];
   /** Pathfinder 1e organizations and buildings; see docs/architecture/pathfinder-downtime.md */
   downtime?: BurgDowntimeState;
+  /** FATE character-sheet organizations; see docs/plans/fate-sheets.md */
+  fate?: BurgFateState;
   flying?: 1;
   underdark?: 1;
   underwater?: 1;

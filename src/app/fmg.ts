@@ -55,6 +55,7 @@ import { BurgDowntime } from "@/model/political/burg-downtime";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { Factions } from "@/model/political/factions-generator";
+import { FateSheets } from "@/model/political/fate-sheets";
 import { Kingdom } from "@/model/political/kingdom";
 import { Military } from "@/model/political/military-generator";
 import { Provinces } from "@/model/political/provinces-generator";
@@ -163,6 +164,7 @@ const FMG = {
   Emblems,
   ErasePipeline,
   Factions,
+  FateSheets,
   Features,
   GenerationPipeline,
   Goods,

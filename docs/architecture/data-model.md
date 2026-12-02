@@ -239,6 +239,12 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `capital.labor`: `number` - Labor in the pool
 - `capital.magic`: `number` - Magic in the pool
 
+### Burg fate
+
+`burg.fate` is optional and follows [fate-sheets.md](../plans/fate-sheets.md). It is absent until the user creates a FATE organization, and dropped again when the last one is removed.
+
+- `organizations`: `FateOrganization[]` - local FATE organizations (`id`, `name`, `aspects`, `skills`, `feats`, `stress`, `consequences`, `description`, optional `parent: { burgId, organizationId }`)
+
 ## States
 
 States (countries) data is stored as an array of objects with strict element order. Element 0 is reserved for `neutrals`. If state is removed, the element is not getting removed, but instead a `removed` attribute is added. Object structure:
@@ -283,6 +289,7 @@ States (countries) data is stored as an array of objects with strict element ord
 - `removed`: `boolean` - `true` if state is removed
 - `note`: `string` - optional. The user's note (legend) about the state, as html. Removed with it
 - `kingdom`: `KingdomSheet` - optional Pathfinder 2e Kingmaker kingdom sheet (abilities, skills, leaders, RP, Ruin, Unrest, fame, commodities, territory). Absent until the user founds a kingdom for the state; Size is never stored, it is derived from the state's provinces. See [kingdom-sheet.md](kingdom-sheet.md)
+- `fateKingdom`: `FateSheet` - optional FATE character-sheet kingdom (`name`, `aspects`, `skills`, `feats`, `stress`, `consequences`, `description`). Absent until created in FATE mode. See [fate-sheets.md](../plans/fate-sheets.md)
 
 ### Regiment
 
