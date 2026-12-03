@@ -7,6 +7,8 @@ import { CivilizationRegenPipeline, OrogenGenerationPipeline } from "./orogen-pi
 import { runOrogenGeneration } from "./orogen-runner";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "./orogen-spec";
 import { inspectOrogenPoint } from "./resource-bridge";
+import { runSkinGeneration } from "./skin/skin-generator";
+import { defaultSkinSpec } from "./skin/skin-spec";
 import { fmgPointToLonLat, lonLatToFmgPoint, orogenElevationToFmgHeight } from "./world-projection";
 
 describe("world-projection & biome-bridge", () => {
@@ -146,5 +148,20 @@ describe("OrogenGenerationPipeline end-to-end", () => {
     expect(pack.cells.h.slice(0, 64)).toEqual(prevHeightChecksum);
     expect(pack.states.filter(s => s?.i && !s.removed).length).toBeGreaterThan(0);
     assertIntegrityAllowsOnlySeamRoutes(1200);
+  });
+});
+
+describe("OrogenGenerationPipeline on a skin world", () => {
+  it("hydrates an airless skin with its exo-biomes and no rivers", { timeout: 90000 }, async () => {
+    const skin = runSkinGeneration(defaultSkinSpec("lunar", "pipeline-skin", { tempC: "-20", atmosphere: "Trace" }), {
+      rasterWidth: 256
+    });
+    await OrogenGenerationPipeline.run({ world: skin, width: 600, height: 300, points: 2000 });
+
+    expect(options.map.geography.archetype).toBe("lunar");
+    expect(pack.biomes.length).toBeGreaterThanOrEqual(28);
+    expect(pack.biomes[13]?.name).toBeTruthy();
+    expect([...new Set(pack.cells.biome)].some(id => id >= 13)).toBe(true);
+    expect(pack.rivers.length).toBe(0);
   });
 });

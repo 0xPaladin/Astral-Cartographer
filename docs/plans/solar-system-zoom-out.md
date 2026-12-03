@@ -454,9 +454,14 @@ must not be run for automatically.
   rocky body generates its world (Orogen or skin) on its own spec behind the existing progress
   modal, and the system re-anchors around it; the camera flies back in to the planet tier. Gas and
   ice giants are refused with a *No solid surface* badge in the list and a tip on click.
-- **Parked worlds:** every opened body's map data is parked (`grid`/`pack` by reference,
-  `options`/`styles` cloned, plus its painter, spec, civ settings and camera centre), so returning
-  to it is instant and lossless. The homeworld is parked before the first trip.
+- **Outposts, not civilizations:** a hostile skin opens through upstream's
+  `preparePlanetaryGenerationConfig` — cultures 1, states 0–1 (`HI 5` → none), at most 12 burgs, no
+  religions, full province coverage — so an airless world reads as a colony. Terraformed and terran
+  worlds keep the user's civilization settings.
+- **Parked worlds:** every opened body's map data is parked by surface, keyed by its spec seed
+  (`grid`/`pack` by reference, `options`/`styles` cloned, plus its painter, spec, civ settings and
+  camera centre), so returning to it is instant and lossless — and a terraformed visit is a
+  different surface from the native one, not a stale park.
 - **Breadcrumb:** in the system it reads `Solar System ▸ <active body>` with **◀ Return to planet**;
   on an off-home world it reads `World ▸ <active body>` with **◀ Homeworld**, which opens the pinned
   planet from its park.
@@ -471,11 +476,14 @@ must not be run for automatically.
   civilization from its pinned spec (only the active body's world is in the file).
 - `generateWorld` on a new seed resets the session, so the next zoom-out adopts a new system.
 
-**Acceptance met (tests):** opening a sibling runs the pipeline on its spec and re-anchors;
-returning to the homeworld restores the *same* parked world without regenerating it; a reroll keeps
-the pinned planet; the envelope schema round-trips the system record. The e2e spec
-(`tests/e2e/astral-solar-system.spec.ts`: zoom out → open a sibling → save → home) is written but,
-per the repo rule, was not run automatically; the visual pass still needs a browser.
+**Acceptance met (tests):** a lunar skin hydrates through the full pipeline with biomes 13..27, no
+rivers and the lunar archetype (`orogen-pipeline.test.ts`); opening a skin sibling applies the
+outpost limits; a native trip parks and returns the *same* world without regenerating it; a
+terraform visit is a distinct surface; a reroll changes the star and keeps the pinned planet; the
+envelope carries the system record and loading rebuilds the catalog and the anchor
+(`world-persistence.test.ts`). The e2e spec (`tests/e2e/astral-solar-system.spec.ts`: zoom out →
+open a sibling → save → home) is written but, per the repo rule, was not run automatically; the
+visual pass still needs a browser.
 
 ### Phase 4 — Polish and follow-ups (pick from)
 

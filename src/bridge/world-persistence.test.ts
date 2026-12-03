@@ -158,6 +158,32 @@ describe("world-persistence", () => {
     unregB();
   });
 
+  it("carries the system record and rebuilds the system on load", async () => {
+    const world = makeStubWorld("sys-load", 12.5);
+    const generatePlanet = vi.fn(async () => world);
+    const controller = new AstralShellController({ generatePlanet, runFullPipeline: vi.fn(async () => {}) });
+    const unregister = controller.registerPersistence();
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      system: {
+        systemSeed: "sys-load",
+        starClass: "G",
+        activeBodyId: "planet-0",
+        homeworld: { bodyId: "planet-0", surface: { kind: "orogen", spec: world.spec } }
+      }
+    });
+    const record = serializeAstralEnvelope(envelope);
+    expect(new Blob([record]).size).toBeLessThan(3072);
+
+    const parsed = parseAstralRecord(record)!;
+    expect(parsed.system?.systemSeed).toBe("sys-load");
+    expect(parsed.system?.homeworld?.surface.kind).toBe("orogen");
+
+    await notifyLoadedAstralEnvelope(parsed);
+    expect(controller.getState().system?.systemSeed).toBe("sys-load");
+    expect(controller.getState().activeBodyId).toBe("planet-0");
+    unregister();
+  });
+
   it("supports custom provider registration cleanup", () => {
     const unregister = registerAstralPersistenceProvider({
       getEnvelope: () => null,

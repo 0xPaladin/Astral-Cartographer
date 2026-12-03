@@ -3,10 +3,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
 import type { GlobePickResult } from "@/bridge/globe-stage";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
-import { isLandable } from "@/bridge/system/system-model";
+import { adoptSystem, isLandable, surfaceForBody } from "@/bridge/system/system-model";
 import type { SkinWorldData } from "@/bridge/world-data";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
+
+/** A seed whose system has a landable, non-terran sibling (a skin). */
+function findSeedWithSkinSibling(): string | null {
+  for (let i = 0; i < 40; i++) {
+    const seed = `SkinSys-${i}`;
+    const model = adoptSystem({ kind: "orogen", spec: createDefaultOrogenSpec(seed) });
+    const skin = model.bodies.some(
+      body =>
+        body.id !== model.homeworldId && isLandable(body) && surfaceForBody(model, body, "preview")?.kind === "skin"
+    );
+    if (skin) return seed;
+  }
+  return null;
+}
 
 function makeFakeWorld(seed = "TestSeed"): OrogenWorldData {
   return {
@@ -298,6 +312,65 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().world).toBe(homeWorld);
     // Restored from the park: no second generation.
     expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(generatedBefore);
+
+    // Terraforming is a different surface, so it generates rather than restoring the native park.
+    await controller.openBody(sibling!.id, { terraform: true });
+    expect(controller.getState().spec.seed).toContain("/terraformed");
+    expect(controller.getState().activeBodyId).toBe(sibling!.id);
+
+    mounted.dispose();
+  });
+
+  it("rerolls the star and siblings without touching the pinned planet", async () => {
+    const homeWorld = makeFakeWorld("Reroll-Home");
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => homeWorld),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Reroll-Home");
+    await controller.zoomToSystem();
+
+    const before = controller.getState().system!;
+    await controller.rerollSystem({ systemSeed: "Rerolled-1", starClass: "M" });
+    const after = controller.getState().system!;
+
+    expect(after.systemSeed).toBe("Rerolled-1");
+    expect(after.starClass).toBe("M");
+    expect(after.homeworldSurface).toEqual(before.homeworldSurface);
+    expect(controller.getState().world).toBe(homeWorld);
+    expect(controller.getState().activeBodyId).toBe(after.homeworldId);
+
+    mounted.dispose();
+  });
+
+  it("opens a hostile skin as an outpost, not a full civilization", async () => {
+    const seed = findSeedWithSkinSibling();
+    expect(seed).toBeTruthy();
+    const homeWorld = makeFakeWorld(seed!);
+    const skinWorld = makeFakeWorld(`${seed}-skin`);
+    const generateSkin = vi.fn(async () => skinWorld as unknown as SkinWorldData);
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => homeWorld),
+      generateSkin,
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld(seed!);
+    await controller.zoomToSystem();
+
+    const model = controller.getState().system!;
+    const skin = model.bodies.find(
+      body =>
+        body.id !== model.homeworldId && isLandable(body) && surfaceForBody(model, body, "preview")?.kind === "skin"
+    )!;
+    await controller.openBody(skin.id);
+
+    expect(generateSkin).toHaveBeenCalledTimes(1);
+    expect(options.generation.states.limit).toBeLessThanOrEqual(1);
+    expect(options.generation.burgs.limit).toBeLessThanOrEqual(12);
+    expect(options.generation.religions.limit).toBe(0);
+    expect(options.generation.provinces.ratio).toBe(100);
 
     mounted.dispose();
   });

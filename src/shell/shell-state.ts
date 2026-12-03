@@ -33,6 +33,7 @@ import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
+import { preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -73,6 +74,7 @@ type CivState = Pick<
 
 /** A world parked while another body is open: the ambient map data, its surface and its view. */
 interface ParkedWorld {
+  bodyId: string;
   world: PlanetWorldData;
   grid: GridGraph;
   pack: PackedGraph;
@@ -645,7 +647,7 @@ export class AstralShellController {
    * Travel to a sibling: generate its world (or restore the parked one), install it as the open
    * map, and re-anchor the system around it. Gas and ice giants are refused with a tip.
    */
-  async openBody(bodyId: string, options: { terraform?: boolean } = {}): Promise<void> {
+  async openBody(bodyId: string, settings: { terraform?: boolean } = {}): Promise<void> {
     const model = this.state.system ?? this.ensureSystem();
     if (!model || this.state.generating) return;
     const body = model.bodies.find(entry => entry.id === bodyId);
@@ -660,7 +662,7 @@ export class AstralShellController {
     const surface: Surface | null =
       bodyId === model.homeworldId
         ? model.homeworldSurface
-        : surfaceForBody(model, body, this.state.spec.quality, options.terraform ? "terraform" : "native");
+        : surfaceForBody(model, body, this.state.spec.quality, settings.terraform ? "terraform" : "native");
     if (!surface) return;
 
     this.parkCurrent(this.state.activeBodyId ?? model.homeworldId);
@@ -671,11 +673,15 @@ export class AstralShellController {
     });
 
     try {
-      const parked = this.parked.get(bodyId);
-      if (parked) {
+      const parked = this.parked.get(surface.spec.seed);
+      if (parked && parked.bodyId === bodyId) {
         this.restoreParked(parked);
       } else {
         this.applyCivOptionsToFmg();
+        // A hostile skin is an outpost, not a world: upstream's HI-scaled colonial limits.
+        if (surface.kind === "skin" && typeof options !== "undefined") {
+          preparePlanetaryGenerationConfig(options, body.astro);
+        }
         const world =
           surface.kind === "skin"
             ? await this.deps.generateSkin(surface.spec, { onProgress: progress => this.update({ progress }) })
@@ -701,8 +707,10 @@ export class AstralShellController {
       const globeStage = this.viewportBridge?.getGlobeStage();
       if (globeStage) {
         const textures = new Map<string, HTMLCanvasElement>();
-        for (const [id, world] of this.parked) {
-          if (id !== bodyId) textures.set(id, paintWorldCanvas(world.world, 512));
+        for (const parkedWorld of this.parked.values()) {
+          if (parkedWorld.bodyId !== bodyId) {
+            textures.set(parkedWorld.bodyId, paintWorldCanvas(parkedWorld.world, 512));
+          }
         }
         globeStage.setSystem(model, bodyId, textures);
         globeStage.landOnBody();
@@ -888,11 +896,12 @@ export class AstralShellController {
     invokeActiveZooming();
   }
 
-  /** Park the open world under its body id, so opening it again is instant and lossless. */
+  /** Park the open world by its surface seed, so opening that exact world again is instant and lossless. */
   private parkCurrent(bodyId: string): void {
     const world = this.state.world;
     if (!world) return;
-    this.parked.set(bodyId, {
+    this.parked.set(world.spec.seed, {
+      bodyId,
       world,
       grid: globalThis.grid,
       pack: globalThis.pack,
