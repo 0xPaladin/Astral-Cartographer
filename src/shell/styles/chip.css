@@ -20,3 +20,9 @@
   grid-template-columns: repeat(2, 1fr);
   gap: var(--ac-space-3);
 }
+
+/* Flex-wrap variant: chips flow inline instead of a fixed grid */
+.astral-chip-grid--wrap {
+  display: flex;
+  flex-wrap: wrap;
+}

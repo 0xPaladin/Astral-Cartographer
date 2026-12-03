@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
 import { KOPPEN_CLASSES } from "@orogen/v2/js/climate/koppen.js";
+import { getPointsNumber } from "@/data/graph-density";
 import { MapIntegrity } from "@/model/map-integrity";
 import { mapKoppenToFmgBiome } from "./biome-bridge";
 import { CivilizationRegenPipeline, OrogenGenerationPipeline } from "./orogen-pipeline";
 import { runOrogenGeneration } from "./orogen-runner";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "./orogen-spec";
 import { inspectOrogenPoint } from "./resource-bridge";
+import { configureGlobeGraphOptions } from "./world-hydrator";
 import { fmgPointToLonLat, lonLatToFmgPoint, orogenElevationToFmgHeight } from "./world-projection";
 
 describe("world-projection & biome-bridge", () => {
@@ -88,6 +90,17 @@ describe("OrogenGenerationPipeline end-to-end", () => {
     });
     world = await runOrogenGeneration(spec);
   }, 60000);
+
+  it("takes the FMG cell count from the # Cells density request", () => {
+    const previous = options.generation.graph.density;
+    try {
+      options.generation.graph.density = 7;
+      configureGlobeGraphOptions(world);
+      expect(options.map.graph.points).toBe(getPointsNumber(7));
+    } finally {
+      options.generation.graph.density = previous;
+    }
+  });
 
   it("hydrates a 360-degree FMG world with valid rivers, biomes, resources, civilizations, and zero integrity violations", {
     timeout: 60000

@@ -1,5 +1,6 @@
 import { viewport } from "@/renderers/viewport/viewport";
 import { onViewportChange, zoomTo } from "@/ui/map/zoom";
+import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
 import { GlobeStage } from "./globe-stage";
 import {
@@ -132,9 +133,13 @@ export class ViewportModeBridge {
     }
   }
 
-  async refreshFmgLayers(includeLabels = false): Promise<void> {
+  async refreshFmgLayers(): Promise<void> {
     if (this.mode === "globe3d") {
-      await this.globeStage.refreshFmgOverlay(this.mapSvg, includeLabels);
+      try {
+        await this.globeStage.refreshFmgOverlay(this.mapSvg);
+      } catch (error) {
+        log.error("FMG globe overlay refresh failed:", error);
+      }
     } else {
       this.globeStage.refreshPinsFromPack();
     }
@@ -154,7 +159,7 @@ export class ViewportModeBridge {
         this.focus2dFromGlobeCamera();
       } else if (prev === "map2d" && next === "globe3d") {
         this.focusGlobeFrom2dCenter();
-        await this.globeStage.refreshFmgOverlay(this.mapSvg, false);
+        await this.globeStage.refreshFmgOverlay(this.mapSvg);
       }
     }
 

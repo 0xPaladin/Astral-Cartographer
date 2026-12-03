@@ -1,3 +1,4 @@
+import { getPointsNumber } from "@/data/graph-density";
 import { Coordinates } from "@/model/physical/coordinates";
 import type { OrogenWorldData } from "./orogen-spec";
 import {
@@ -9,8 +10,7 @@ import {
 
 export const DEFAULT_WORLD_GRAPH = {
   width: 1440,
-  height: 720,
-  points: 10000
+  height: 720
 } as const;
 
 let activeOrogenWorld: OrogenWorldData | null = null;
@@ -30,7 +30,8 @@ export function configureGlobeGraphOptions(
   const width = overrides?.width ?? DEFAULT_WORLD_GRAPH.width;
   // Equirectangular globe maps strictly preserve 2:1 aspect ratio so lonT === 360.
   const height = overrides?.height ?? Math.round(width / 2);
-  const points = overrides?.points ?? DEFAULT_WORLD_GRAPH.points;
+  // The # Cells slider is FMG's density request; the count is derived here.
+  const points = overrides?.points ?? getPointsNumber(options.generation.graph.density);
 
   options.map.seed = world.spec.seed;
   options.map.graph = {

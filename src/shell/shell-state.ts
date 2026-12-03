@@ -85,6 +85,7 @@ export interface ShellState {
   civStates: number;
   civReligions: number;
   civCultureSet: string;
+  civDensity: number;
   civFreeBurgs: number;
   civProvincesRatio: number;
   civSizeVariety: number;
@@ -117,7 +118,7 @@ export class AstralShellController {
   private readonly deps: Required<ShellControllerDeps>;
 
   private readonly scheduleOverlayRefresh = debounce(() => {
-    void this.viewportBridge?.refreshFmgLayers(false);
+    void this.viewportBridge?.refreshFmgLayers();
   }, 120);
 
   constructor(deps: ShellControllerDeps = {}) {
@@ -160,6 +161,7 @@ export class AstralShellController {
       civStates: 20,
       civReligions: 7,
       civCultureSet: "world",
+      civDensity: 5,
       civFreeBurgs: 0,
       civProvincesRatio: 20,
       civSizeVariety: 4,
@@ -213,6 +215,7 @@ export class AstralShellController {
       civStates: this.state.civStates,
       civReligions: this.state.civReligions,
       civCultureSet: this.state.civCultureSet,
+      civDensity: this.state.civDensity,
       civFreeBurgs: this.state.civFreeBurgs,
       civProvincesRatio: this.state.civProvincesRatio,
       civSizeVariety: this.state.civSizeVariety,
@@ -241,6 +244,7 @@ export class AstralShellController {
       ...(envelope.civStates !== undefined ? { civStates: envelope.civStates } : {}),
       ...(envelope.civReligions !== undefined ? { civReligions: envelope.civReligions } : {}),
       ...(envelope.civCultureSet !== undefined ? { civCultureSet: envelope.civCultureSet } : {}),
+      ...(envelope.civDensity !== undefined ? { civDensity: envelope.civDensity } : {}),
       ...(envelope.civFreeBurgs !== undefined ? { civFreeBurgs: envelope.civFreeBurgs } : {}),
       ...(envelope.civProvincesRatio !== undefined ? { civProvincesRatio: envelope.civProvincesRatio } : {}),
       ...(envelope.civSizeVariety !== undefined ? { civSizeVariety: envelope.civSizeVariety } : {}),
@@ -269,7 +273,7 @@ export class AstralShellController {
       this.viewportBridge?.setWorld(world, painter);
       this.viewportBridge?.getGlobeStage().setClouds(cloudsEnabled);
       this.viewportBridge?.getGlobeStage().setOverlayOptions({ opacity: overlayOpacity, visible: true });
-      await this.viewportBridge?.refreshFmgLayers(false);
+      await this.viewportBridge?.refreshFmgLayers();
 
       if (envelope.mode && envelope.mode !== this.state.mode) {
         await this.setMode(envelope.mode);
@@ -369,6 +373,7 @@ export class AstralShellController {
     states?: number;
     religions?: number;
     cultureSet?: string;
+    density?: number;
     freeBurgs?: number;
     provincesRatio?: number;
     sizeVariety?: number;
@@ -386,6 +391,7 @@ export class AstralShellController {
       ...(patch.states !== undefined ? { civStates: patch.states } : {}),
       ...(patch.religions !== undefined ? { civReligions: patch.religions } : {}),
       ...(patch.cultureSet !== undefined ? { civCultureSet: patch.cultureSet } : {}),
+      ...(patch.density !== undefined ? { civDensity: patch.density } : {}),
       ...(patch.freeBurgs !== undefined ? { civFreeBurgs: patch.freeBurgs } : {}),
       ...(patch.provincesRatio !== undefined ? { civProvincesRatio: patch.provincesRatio } : {}),
       ...(patch.sizeVariety !== undefined ? { civSizeVariety: patch.sizeVariety } : {}),
@@ -450,7 +456,7 @@ export class AstralShellController {
   toggleFmgLayer(layerId: LayerId): void {
     if (typeof Layers === "undefined") return;
     Layers.toggle(layerId);
-    void this.viewportBridge?.refreshFmgLayers(false);
+    void this.viewportBridge?.refreshFmgLayers();
     this.emit();
   }
 
@@ -463,7 +469,7 @@ export class AstralShellController {
       }
     }
     this.viewportBridge?.getGlobeStage().setOverlayOptions({ visible });
-    void this.viewportBridge?.refreshFmgLayers(false);
+    void this.viewportBridge?.refreshFmgLayers();
     this.emit();
   }
 
@@ -474,7 +480,7 @@ export class AstralShellController {
   }
 
   async sync2dToGlobe(): Promise<void> {
-    await this.viewportBridge?.refreshFmgLayers(false);
+    await this.viewportBridge?.refreshFmgLayers();
   }
 
   async generateWorld(seedOverride?: string): Promise<OrogenWorldData | null> {
@@ -502,7 +508,7 @@ export class AstralShellController {
       });
 
       this.viewportBridge?.setWorld(world, this.state.painter);
-      await this.viewportBridge?.refreshFmgLayers(false);
+      await this.viewportBridge?.refreshFmgLayers();
 
       this.update({
         world,
@@ -537,7 +543,7 @@ export class AstralShellController {
       await this.runWithDomSync(async () => {
         await this.deps.runCivPipeline(world, seed);
       });
-      await this.viewportBridge?.refreshFmgLayers(false);
+      await this.viewportBridge?.refreshFmgLayers();
       this.update({
         generating: false,
         progress: { stage: "done", pct: 100, label: "Civilization updated" }
@@ -554,6 +560,7 @@ export class AstralShellController {
     generation.cultures.limit = this.state.civCultures;
     generation.cultures.set = this.state.civCultureSet;
     generation.cultures.sizeVariety = this.state.civSizeVariety;
+    generation.graph.density = this.state.civDensity;
     generation.states.limit = this.state.civStates;
     generation.states.freeBurgs = this.state.civFreeBurgs;
     generation.states.sizeVariety = this.state.civSizeVariety;

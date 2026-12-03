@@ -21,13 +21,13 @@ const PHYSICAL_AND_CHROME_LAYER_IDS = [
   "orogenBackdrop"
 ] as const;
 
+// burgs and labels are drawn by the globe's own pin layer, never baked into the texture
 const LABEL_LAYER_IDS = ["labels", "textPaths", "burgIcons"] as const;
 
 export interface FmgOverlayOptions {
   mapWidth: number;
   mapHeight: number;
   antimeridianLon: number;
-  includeLabels?: boolean;
   includeWater?: boolean;
 }
 
@@ -84,9 +84,9 @@ function copyComputedStyles(sourceRoot: Element, cloneRoot: Element): void {
  */
 export function buildTransparentFmgOverlaySvg(
   sourceSvg: SVGSVGElement,
-  options: Pick<FmgOverlayOptions, "mapWidth" | "mapHeight" | "includeLabels" | "includeWater">
+  options: Pick<FmgOverlayOptions, "mapWidth" | "mapHeight" | "includeWater">
 ): SVGSVGElement {
-  const { mapWidth, mapHeight, includeLabels = false, includeWater = false } = options;
+  const { mapWidth, mapHeight, includeWater = false } = options;
   const clone = sourceSvg.cloneNode(true) as SVGSVGElement;
 
   copyComputedStyles(sourceSvg, clone);
@@ -110,14 +110,17 @@ export function buildTransparentFmgOverlaySvg(
   }
 
   for (const id of PHYSICAL_AND_CHROME_LAYER_IDS) {
-    if (includeWater && (id === "lakes" || id === "rivers")) continue;
     clone.querySelector(`#${id}`)?.remove();
   }
 
-  if (!includeLabels) {
-    for (const id of LABEL_LAYER_IDS) {
+  if (!includeWater) {
+    for (const id of ["lakes", "rivers"] as const) {
       clone.querySelector(`#${id}`)?.remove();
     }
+  }
+
+  for (const id of LABEL_LAYER_IDS) {
+    clone.querySelector(`#${id}`)?.remove();
   }
 
   // Remove hidden layers so the serialized SVG stays lean.
@@ -130,18 +133,25 @@ export function buildTransparentFmgOverlaySvg(
   return clone;
 }
 
-export function serializeSvgToDataUrl(svg: SVGSVGElement): string {
-  const serialized = new XMLSerializer().serializeToString(svg);
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
-}
-
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Failed to rasterize FMG overlay SVG"));
+    img.onerror = () => reject(new Error("Failed to rasterize the FMG overlay SVG"));
     img.src = url;
   });
+}
+
+async function rasterizeSvg(svg: SVGSVGElement): Promise<HTMLImageElement> {
+  const serialized = new XMLSerializer().serializeToString(svg);
+  // A Blob URL has no data-URL size cap: the style-inlined clone of a full map is megabytes,
+  // past Chrome's ~2MB limit for image data URLs
+  const url = URL.createObjectURL(new Blob([serialized], { type: "image/svg+xml;charset=utf-8" }));
+  try {
+    return await loadImage(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /**
@@ -164,8 +174,7 @@ export async function compositeFmgOverlayToCanvas(
   }
 
   const overlaySvg = buildTransparentFmgOverlaySvg(sourceSvg, options);
-  const url = serializeSvgToDataUrl(overlaySvg);
-  const img = await loadImage(url);
+  const img = await rasterizeSvg(overlaySvg);
 
   const shiftFrac = fmgToOrogenShiftFraction(options.antimeridianLon);
   blitEquirectRotated(

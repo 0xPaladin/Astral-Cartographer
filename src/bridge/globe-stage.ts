@@ -3,6 +3,7 @@ import { cloudFields, cloudStorms } from "@orogen/v2/js/view/clouds.js";
 import * as THREE from "three";
 import { Pack } from "@/model/graph/pack-generator";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
+import { Layers } from "@/renderers/layers";
 import { compositeFmgOverlayToCanvas } from "./fmg-overlay-compositor";
 import {
   DETAIL_SLOT,
@@ -272,14 +273,13 @@ export class GlobeStage {
     return [lonRad / DEG_TO_RAD, latRad / DEG_TO_RAD];
   }
 
-  async refreshFmgOverlay(sourceSvg: SVGSVGElement | null, includeLabels = false): Promise<void> {
+  async refreshFmgOverlay(sourceSvg: SVGSVGElement | null): Promise<void> {
     if (!this.world || !sourceSvg) return;
     const { width, height } = options.map.graph;
     await compositeFmgOverlayToCanvas(sourceSvg, this.overlayCanvas, {
       mapWidth: width,
       mapHeight: height,
       antimeridianLon: this.world.antimeridianLon,
-      includeLabels,
       includeWater: false
     });
     this.overlayTexture.needsUpdate = true;
@@ -296,39 +296,45 @@ export class GlobeStage {
 
     const { width, height } = options.map.graph;
     const nextPins: GlobePinItem[] = [];
+    const showBurgPins = Layers.isOn("burgIcons");
+    const showLabels = Layers.isOn("labels");
 
-    for (const burg of pack.burgs ?? []) {
-      if (!burg?.i || burg.removed || !isSurfaceBurg(burg)) continue;
-      if (!burg.capital && (burg.population ?? 0) < 12) continue;
-      const [lonDeg, latDeg] = fmgPointToLonLat(burg.x, burg.y, width, height, this.world.antimeridianLon);
-      const stateColor = burg.state ? pack.states?.[burg.state]?.color : undefined;
-      nextPins.push({
-        id: `burg-${burg.i}`,
-        label: burg.name ?? `Burg ${burg.i}`,
-        lonDeg,
-        latDeg,
-        kind: burg.capital ? "capital" : "burg",
-        color: stateColor
-      });
+    if (showBurgPins) {
+      for (const burg of pack.burgs ?? []) {
+        if (!burg?.i || burg.removed || !isSurfaceBurg(burg)) continue;
+        if (!burg.capital && (burg.population ?? 0) < 12) continue;
+        const [lonDeg, latDeg] = fmgPointToLonLat(burg.x, burg.y, width, height, this.world.antimeridianLon);
+        const stateColor = burg.state ? pack.states?.[burg.state]?.color : undefined;
+        nextPins.push({
+          id: `burg-${burg.i}`,
+          label: showLabels ? (burg.name ?? `Burg ${burg.i}`) : "",
+          lonDeg,
+          latDeg,
+          kind: burg.capital ? "capital" : "burg",
+          color: stateColor
+        });
+      }
     }
 
-    for (const state of pack.states ?? []) {
-      if (!state?.i || state.removed || !state.pole) continue;
-      const [lonDeg, latDeg] = fmgPointToLonLat(
-        state.pole[0],
-        state.pole[1],
-        width,
-        height,
-        this.world.antimeridianLon
-      );
-      nextPins.push({
-        id: `state-${state.i}`,
-        label: state.name,
-        lonDeg,
-        latDeg,
-        kind: "state",
-        color: state.color
-      });
+    if (showLabels) {
+      for (const state of pack.states ?? []) {
+        if (!state?.i || state.removed || !state.pole) continue;
+        const [lonDeg, latDeg] = fmgPointToLonLat(
+          state.pole[0],
+          state.pole[1],
+          width,
+          height,
+          this.world.antimeridianLon
+        );
+        nextPins.push({
+          id: `state-${state.i}`,
+          label: state.name,
+          lonDeg,
+          latDeg,
+          kind: "state",
+          color: state.color
+        });
+      }
     }
 
     this.setPins(nextPins);
