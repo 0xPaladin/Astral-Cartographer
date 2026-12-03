@@ -3,7 +3,7 @@ name: Deploy static content to Pages
 
 on:
   push:
-    branches: ["master"]
+    branches: ["main"]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -16,6 +16,8 @@ permissions:
 
 env:
   ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+  # GitHub Pages serves a project site under /<repository>/, unlike Netlify's root.
+  VITE_BASE: /${{ github.event.repository.name }}/
 
 # Allow one concurrent deployment
 concurrency:
