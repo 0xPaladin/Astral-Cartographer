@@ -1,7 +1,8 @@
 # Plan — Solar System: the next zoom-out, from the Orogen planet to its star
 
-Updated: 2026-12-03. **Status: Phases 1 and 2 shipped** (model, spec mapping, skin generator, gas
-material, job queue, vendor patch; the system zoom-out in the persistent scene). Inputs:
+Updated: 2026-12-03. **Status: Phases 1–3 shipped** (model, spec mapping, skin generator, gas
+material, job queue, vendor patch; the system zoom-out; opening and travelling between worlds,
+with the system in the `.map`). Inputs:
 [solar-system-colonization.md](solar-system-colonization.md) (the FMG-template orrery, shipped),
 [astral-system-details.md](astral-system-details.md) (the astro port),
 [Orogen-Globe.md](../wiki/Orogen-Globe.md) (the bridge as shipped),
@@ -368,7 +369,8 @@ schema requires one of the two.
   `systemSeed = orogenSpec.seed`. A vanilla FMG `.map` has no world, so the zoom-out is offered
   disabled with a tip.
 - **Known limit:** only the active body's civilization is saved. Other bodies' edits live in the
-  session's parked worlds. A bundle export is a Phase 4 item.
+  session's parked worlds, and a homeworld opened after a reload regenerates its civilization from
+  its pinned spec. A bundle export is a Phase 4 item.
 
 ## 6. Phases
 
@@ -442,26 +444,38 @@ view, 2D mode is untouched, and `clearSystem` restores the vendor camera, lights
 The visual pass (flight framing, label crowding, giant shading) needs a browser, which Playwright
 must not be run for automatically.
 
-### Phase 3 — Open a sibling, travel, persistence
+### Phase 3 — Open a sibling, travel, persistence — **shipped**
 
-**Files:** `src/bridge/system/system-session.ts` (+ tests), `shell-state.ts`,
-`tabs/create-tab.ts`, `shell-mount.ts`, `tests/e2e/astral-solar-system.spec.ts`.
+**Files:** `src/shell/{shell-state,shell-mount}.ts`, `tabs/create-tab.ts`, `tabs/layers-tab.ts`,
+`src/bridge/{globe-stage,system/system-layer,system/system-scale}.ts`,
+`tests/e2e/astral-solar-system.spec.ts`, and the tests.
 
-- **Create tab:** a *Solar System* fold with `System seed` (+ 🎲), `Star class`
-  (`Auto / M / K / G / F / A / B`), `System name` and `Reroll system` (`data-action="system-reroll"`).
-- **Body card actions:** `Open world`, and `Terraform` on rocky bodies; double-click on a sibling
-  opens it.
-- **Breadcrumb:** `◀ Homeworld` restores the parked world.
-- `getEnvelope()` adds the surface and `system`; `applyLoadedEnvelope` calls `SystemSession.restore`.
+- **Travelling:** clicking a sibling in the scene, or its row in the Display-tab list, opens it. A
+  rocky body generates its world (Orogen or skin) on its own spec behind the existing progress
+  modal, and the system re-anchors around it; the camera flies back in to the planet tier. Gas and
+  ice giants are refused with a *No solid surface* badge in the list and a tip on click.
+- **Parked worlds:** every opened body's map data is parked (`grid`/`pack` by reference,
+  `options`/`styles` cloned, plus its painter, spec, civ settings and camera centre), so returning
+  to it is instant and lossless. The homeworld is parked before the first trip.
+- **Breadcrumb:** in the system it reads `Solar System ▸ <active body>` with **◀ Return to planet**;
+  on an off-home world it reads `World ▸ <active body>` with **◀ Homeworld**, which opens the pinned
+  planet from its park.
+- **Body card:** `Open world`, plus `Terraform` on every non-terran rocky body (an Orogen world from
+  the body's own sun, seeded Earth-like air and water).
+- **Create tab:** a *Solar System* fold with system seed (+ 🎲), star class
+  (`Auto / M / K / G / F / A / B`), system name and **Reroll system** — the star and siblings change,
+  the pinned planet never does.
+- **Persistence:** the envelope carries `system` (`systemSeed`, star class, name, `activeBodyId`,
+  and the homeworld's surface when the active body is not it). Loading rebuilds the catalog and the
+  anchor without generating anything; a homeworld reached after a reload regenerates its
+  civilization from its pinned spec (only the active body's world is in the file).
 - `generateWorld` on a new seed resets the session, so the next zoom-out adopts a new system.
 
-**Acceptance:** opening a terran sibling runs the full pipeline on its spec behind the existing
-progress modal; opening an airless moon shows a cratered globe, a 2D map in the lunar biomes and
-outpost settlements, and needs no Orogen run; returning restores the homeworld exactly (`grid`
-identity, burg names, layers — mirror upstream's `solar-system.test.ts`); a reroll changes the
-star and siblings and never the pinned planet; a save on a sibling carries `system` and its surface,
-and a reload restores it with the homeworld one click away; an old `.map` and a vanilla `.map` load
-exactly as today.
+**Acceptance met (tests):** opening a sibling runs the pipeline on its spec and re-anchors;
+returning to the homeworld restores the *same* parked world without regenerating it; a reroll keeps
+the pinned planet; the envelope schema round-trips the system record. The e2e spec
+(`tests/e2e/astral-solar-system.spec.ts`: zoom out → open a sibling → save → home) is written but,
+per the repo rule, was not run automatically; the visual pass still needs a browser.
 
 ### Phase 4 — Polish and follow-ups (pick from)
 
@@ -481,21 +495,20 @@ exactly as today.
 
 ## 7. Tests
 
-- **Vitest** (`src/bridge/system/`, `src/bridge/skin/`, `src/bridge/`): `system-scale` (monotonic
-  orbits, the table in §5.1, the tier ramp), `system-spec`, the skin generator (§6, Phase 1),
-  `system-session` (adoption, park/restore identity, record round trip, envelope < 3 KB with
-  `system`), `orogen-service` queue, `globe-stage` light-aim math and the ray preference for
-  siblings.
+- **Vitest** (`src/bridge/system/`, `src/bridge/skin/`, `src/bridge/`, `src/shell/`): `system-scale`
+  (monotonic orbits, the anchor ring through the origin, framing, the tier ramp), `system-spec`,
+  `system-model` (adoption, landability, per-body sources), `system-look`, the skin generator,
+  `orogen-service` queue, `globe-stage` geometry, and the shell flow (zoom out, list, travel to a
+  sibling, restore the parked homeworld without regenerating it, reroll).
 - **E2E** (`tests/e2e/astral-solar-system.spec.ts`, never run automatically): boot → zoom out →
-  `astral-pin--body` count ≥ star + planets → *Open world* on a terran sibling → `waitForNextMap`
-  → breadcrumb shows the homeworld → save contains `"system":{` → reload restores the sibling. A
-  second spec opens an airless moon and checks `pack.biomes[13]` and the canvas. The existing
+  system labels and the planet list → open a grounded sibling → `waitForNextMap` → the breadcrumb
+  leads home → the save contains `"system":{` and `"activeBodyId"` → return home. The existing
   `< 2048` bytes assertion keeps holding: that flow never adopts a system.
 
 ## 8. Docs
 
 - This plan; [Orogen-Globe.md](../wiki/Orogen-Globe.md) has the *Solar System* section — shipped
-  with Phase 2.
+  with Phases 2 and 3.
 - [Astral-Cartographer.md](../wiki/Astral-Cartographer.md): a pointer from *Moving between views* to
   the AC hierarchy (Planet → System → Sector) — shipped with Phase 2.
 - `README.md`: a core-feature bullet and `src/bridge/{system,skin}/` in the boundary table, and the

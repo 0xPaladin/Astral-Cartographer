@@ -71,6 +71,7 @@ export class SystemLayer {
   private readonly proj = new THREE.Vector3();
 
   private model: SystemModel | null = null;
+  private activeBodyId: string | null = null;
   private toggles: SystemToggles = { orbits: true, labels: true, habitableZone: true };
   private starPosition = new THREE.Vector3();
   private starLight: THREE.PointLight | null = null;
@@ -127,12 +128,13 @@ export class SystemLayer {
     return this.model !== null;
   }
 
-  setModel(model: SystemModel): void {
+  setModel(model: SystemModel, activeBodyId: string = model.homeworldId): void {
     this.clearContent();
     this.model = model;
+    this.activeBodyId = activeBodyId;
 
     const active =
-      model.bodies.find(body => body.id === model.homeworldId) ?? model.bodies.find(body => body.kind === "planet");
+      model.bodies.find(body => body.id === activeBodyId) ?? model.bodies.find(body => body.kind === "planet");
     if (!active) return;
     const parent = active.parentId ? (model.bodies.find(body => body.id === active.parentId) ?? null) : null;
     const anchor = parent ?? active;
@@ -152,6 +154,7 @@ export class SystemLayer {
   clear(): void {
     this.clearContent();
     this.model = null;
+    this.activeBodyId = null;
     if (this.sun) {
       this.sun.position.copy(this.sunHome);
       this.sunTarget?.position.set(0, 0, 0);
@@ -194,10 +197,21 @@ export class SystemLayer {
     material.needsUpdate = true;
   }
 
+  /** Whether a sibling already wears a baked surface (the active body and giants never do). */
+  hasTexture(bodyId: string): boolean {
+    const mesh = this.bodyMeshes.get(bodyId);
+    return Boolean(mesh && (mesh.material as THREE.MeshPhongMaterial).map);
+  }
+
+  /** Forget the captured home view: the next fly-in lands along the current direction. */
+  resetHome(): void {
+    this.home = null;
+  }
+
   flyOut(): void {
     if (!this.model) return;
     const model = this.model;
-    const active = model.bodies.find(body => body.id === model.homeworldId);
+    const active = model.bodies.find(body => body.id === this.activeBodyId);
     const parent = active?.parentId ? model.bodies.find(body => body.id === active.parentId) : null;
     const anchor = parent ?? active;
     if (!anchor) return;
@@ -328,7 +342,7 @@ export class SystemLayer {
       const line = new THREE.LineLoop(geometry, material);
       this.orbitGroup.add(line);
       this.track(line);
-      this.orbitMaterials.push({ material, base: body.id === model.homeworldId ? 0.5 : 0.26 });
+      this.orbitMaterials.push({ material, base: body.id === this.activeBodyId ? 0.5 : 0.26 });
     }
   }
 

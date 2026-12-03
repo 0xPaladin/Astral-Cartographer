@@ -7,8 +7,8 @@ export const SYSTEM_SCALE = {
   curve: 3,
   /** the star's scene radius at one solar mass */
   starRadius: 3.2,
-  minBodyRadius: 0.45,
-  maxBodyRadius: 2.2,
+  minBodyRadius: 0.4,
+  maxBodyRadius: 1.5,
   /** the wheel's step beyond the planet tier */
   wheelNear: 0.0015,
   wheelFar: 0.004,
@@ -41,9 +41,9 @@ export function orbitSceneRadius(au: number): number {
   return (refUnits * Math.log1p(curve * Math.max(0, au))) / Math.log1p(curve);
 }
 
-/** A body's drawn radius, from its size in Earth radii (the anchored globe is 1). */
+/** A body's drawn radius, from its size in Earth radii: giants are compressed so orbits stay readable. */
 export function bodySceneRadius(earthRadii: number): number {
-  return clamp(Math.sqrt(Math.max(0, earthRadii)), SYSTEM_SCALE.minBodyRadius, SYSTEM_SCALE.maxBodyRadius);
+  return clamp(0.9 * Math.max(0, earthRadii) ** 0.4, SYSTEM_SCALE.minBodyRadius, SYSTEM_SCALE.maxBodyRadius);
 }
 
 /** The star's drawn radius, from its mass in solar masses. */

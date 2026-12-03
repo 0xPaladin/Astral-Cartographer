@@ -154,6 +154,38 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       </div>
     </div>
 
+    <div class="astral-section astral-fold">
+      <button type="button" class="astral-fold__toggle" aria-expanded="false">
+        <span class="astral-caption">Solar System</span>
+        <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="astral-fold__body" hidden>
+        <div class="astral-caption">Generated around the current planet; zoom out to see it.</div>
+        <div class="astral-field">
+          <label class="astral-field__label">System Seed</label>
+          <input type="text" class="astral-control" data-bind="systemSeed" placeholder="System seed..." />
+          <button type="button" class="astral-btn" data-action="system-seed-random" title="Randomize system seed">🎲</button>
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Star Class</label>
+          <select class="astral-control" data-bind="starClass">
+            <option value="">Auto (habitable)</option>
+            <option value="M">M — red dwarf</option>
+            <option value="K">K — orange dwarf</option>
+            <option value="G">G — yellow dwarf</option>
+            <option value="F">F — white-yellow</option>
+            <option value="A">A — white</option>
+            <option value="B">B — blue giant</option>
+          </select>
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">System Name</label>
+          <input type="text" class="astral-control" data-bind="systemName" placeholder="Designation..." />
+        </div>
+        <button type="button" class="astral-btn" data-action="system-reroll">Reroll System</button>
+      </div>
+    </div>
+
     <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="generate-world">Generate World</button>
     <div class="astral-alert astral-alert--error" data-role="error" hidden></div>
   `;
@@ -280,6 +312,10 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const cultureSetSelect = el<HTMLSelectElement>('[data-bind="cultureSet"]');
   const genBtn = el<HTMLButtonElement>('[data-action="generate-world"]');
   const regenCivBtn = el<HTMLButtonElement>('[data-action="regen-civ"]');
+  const systemSeedInput = el<HTMLInputElement>('[data-bind="systemSeed"]');
+  const starClassSelect = el<HTMLSelectElement>('[data-bind="starClass"]');
+  const systemNameInput = el<HTMLInputElement>('[data-bind="systemName"]');
+  const rerollBtn = el<HTMLButtonElement>('[data-action="system-reroll"]');
 
   seedInput.addEventListener("change", () => {
     const val = seedInput.value.trim();
@@ -302,6 +338,17 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   });
   regenCivBtn.addEventListener("click", () => {
     void controller.regenerateCivilization();
+  });
+
+  el<HTMLButtonElement>('[data-action="system-seed-random"]').addEventListener("click", () => {
+    systemSeedInput.value = `Sys-${Math.floor(100000 + Math.random() * 900000)}`;
+  });
+  rerollBtn.addEventListener("click", () => {
+    void controller.rerollSystem({
+      systemSeed: systemSeedInput.value.trim() || undefined,
+      starClass: starClassSelect.value || undefined,
+      name: systemNameInput.value.trim() || undefined
+    });
   });
   const cellsRange = el<HTMLInputElement>('[data-bind="cells"]');
   const cellsCount = el<HTMLInputElement>('[data-number="cells"]');
@@ -347,6 +394,13 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     genBtn.disabled = state.generating;
     genBtn.textContent = state.generating ? "Building Planet..." : "Generate World";
     regenCivBtn.disabled = state.generating || !state.world;
+
+    if (document.activeElement !== systemSeedInput) {
+      systemSeedInput.value = state.system?.systemSeed ?? state.spec.seed;
+    }
+    starClassSelect.value = state.system?.starClass ?? "";
+    if (document.activeElement !== systemNameInput) systemNameInput.value = state.system?.name ?? "";
+    rerollBtn.disabled = state.generating || !state.world;
 
     const errorBox = el('[data-role="error"]');
     if (state.error) {

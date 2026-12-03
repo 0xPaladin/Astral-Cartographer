@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
 import type { GlobePickResult } from "@/bridge/globe-stage";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import { isLandable } from "@/bridge/system/system-model";
+import type { SkinWorldData } from "@/bridge/world-data";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
 
@@ -254,6 +256,48 @@ describe("AstralShell 3-tab UI & controller", () => {
     breadcrumb.querySelector<HTMLButtonElement>('[data-action="system-return"]')!.click();
     expect(controller.getState().viewLevel).toBe("planet");
     expect(breadcrumb.hidden).toBe(true);
+
+    mounted.dispose();
+  });
+
+  it("travels to a sibling and restores the parked homeworld without regenerating it", async () => {
+    const homeWorld = makeFakeWorld("Home-1");
+    const siblingWorld = makeFakeWorld("Sibling-1");
+    const generatePlanet = vi.fn(async (spec, opts) => {
+      opts.onProgress?.({ stage: "climate", pct: 40, label: "Climate..." });
+      return spec.seed.startsWith("Home") ? homeWorld : siblingWorld;
+    });
+    const generateSkin = vi.fn(async () => siblingWorld as unknown as SkinWorldData);
+    const controller = new AstralShellController({
+      generatePlanet,
+      generateSkin,
+      runFullPipeline: vi.fn(async () => {}),
+      runCivPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Home-1");
+    await controller.zoomToSystem();
+
+    const model = controller.getState().system!;
+    const sibling = model.bodies.find(body => body.id !== model.homeworldId && isLandable(body));
+    expect(sibling).toBeTruthy();
+
+    await controller.openBody(sibling!.id);
+    expect(controller.getState().activeBodyId).toBe(sibling!.id);
+    expect(controller.getState().world).toBe(siblingWorld);
+    expect(controller.getState().viewLevel).toBe("planet");
+    const generatedBefore = generatePlanet.mock.calls.length + generateSkin.mock.calls.length;
+
+    // The breadcrumb now leads home.
+    const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+    expect(breadcrumb.hidden).toBe(false);
+    expect(breadcrumb.textContent).toContain("Homeworld");
+
+    await controller.openBody(model.homeworldId);
+    expect(controller.getState().activeBodyId).toBe(model.homeworldId);
+    expect(controller.getState().world).toBe(homeWorld);
+    // Restored from the park: no second generation.
+    expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(generatedBefore);
 
     mounted.dispose();
   });

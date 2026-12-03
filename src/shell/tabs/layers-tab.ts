@@ -1,5 +1,6 @@
 import type { OrogenPaletteId, OrogenPhysicalLayer, OrogenSeason } from "@/bridge/orogen-layer-painter";
 import { archetypeLabel, bodySwatchColor } from "@/bridge/system/system-look";
+import { isLandable } from "@/bridge/system/system-model";
 import type { LayerId, Layers } from "@/renderers/layers";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
@@ -72,7 +73,7 @@ function renderSystemBodies(state: ShellState): string {
       const home = body.id === model.homeworldId;
       const moons =
         body.astro.kind === "planet" && body.astro.moons.length ? ` · ${body.astro.moons.length} moons` : "";
-      const badge = home ? "Homeworld" : body.archetype === "gas_giant" ? "Giant" : "";
+      const badge = home ? "Homeworld" : isLandable(body) ? "" : "No surface";
       return /* html */ `<li>
         <button type="button" class="astral-body-list__row${active ? " astral-body-list__row--active" : ""}" data-body-id="${body.id}">
           <span class="astral-body-list__swatch" style="background:${bodySwatchColor(body)}"></span>
@@ -241,9 +242,9 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
   bodyList.addEventListener("click", event => {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-body-id]");
-    if (!row) return;
-    controller.setSelectedBody(row.dataset.bodyId ?? null);
+    if (!row?.dataset.bodyId) return;
     controller.setInspectedPick(null);
+    void controller.openBody(row.dataset.bodyId);
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-fmg-layer]").forEach(btn => {

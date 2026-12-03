@@ -31,10 +31,13 @@ function formatBodyInspectorHtml(body: CelestialBody): string {
       ? `${body.orbit.semiMajorAxisAU.toFixed(2)} AU${body.orbit.periodDays ? ` · ${Math.round(body.orbit.periodDays).toLocaleString()} d` : ""}`
       : `moon of ${body.parentId ?? "a planet"}`;
   const moons = astro.kind === "planet" ? astro.moons.length : 0;
-  const landing =
-    body.archetype === "gas_giant" || (astro.kind === "planet" && astro.subtype === "Neptune-like")
-      ? `<div class="astral-caption">No solid surface</div>`
-      : "";
+  const giant = body.archetype === "gas_giant" || (astro.kind === "planet" && astro.subtype === "Neptune-like");
+  const actions = giant
+    ? `<div class="astral-caption">No solid surface</div>`
+    : `<div class="astral-row">
+        <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-body="${body.id}">Open world</button>
+        ${body.archetype === "terran" ? "" : `<button type="button" class="astral-btn" data-terraform-body="${body.id}">Terraform</button>`}
+      </div>`;
 
   return /* html */ `
     <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${body.kind === "moon" ? "Moon" : "Planet"}</div>
@@ -48,7 +51,7 @@ function formatBodyInspectorHtml(body: CelestialBody): string {
       <span class="astral-inspector__key">Habitability</span><span>HI ${astro.HI} — ${astro.description}</span>
       ${moons ? `<span class="astral-inspector__key">Moons</span><span>${moons}</span>` : ""}
     </div>
-    ${landing}
+    ${actions}
   `;
 }
 
@@ -106,8 +109,12 @@ export function mountAstralShell(
       globeContainer: viewport,
       onHover: pick => controller.setInspectedPick(pick),
       onClick: pick => {
-        if (pick) controller.setInspectedPick(pick);
-        if (pick?.kind === "body") controller.setSelectedBody(pick.body.id);
+        if (pick?.kind === "body") {
+          controller.setInspectedPick(pick);
+          void controller.openBody(pick.body.id);
+          return;
+        }
+        controller.setInspectedPick(pick);
       },
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
       onModeChange: () => {
@@ -155,7 +162,7 @@ export function mountAstralShell(
     <section id="astral-inspector" class="astral-panel astral-inspector" hidden></section>
 
     <div id="astral-breadcrumb" class="astral-breadcrumb" hidden>
-      <span class="astral-breadcrumb__where">Solar System</span>
+      <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
       <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
       <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
     </div>
@@ -200,7 +207,9 @@ export function mountAstralShell(
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
   const inspectorEl = root.querySelector<HTMLElement>("#astral-inspector")!;
   const breadcrumbEl = root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+  const breadcrumbWhereEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-where"]')!;
   const breadcrumbNameEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-name"]')!;
+  const breadcrumbActionEl = root.querySelector<HTMLButtonElement>('[data-action="system-return"]')!;
   const modalEl = root.querySelector<HTMLElement>(".astral-modal")!;
   const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
   const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
@@ -229,7 +238,21 @@ export function mountAstralShell(
   });
 
   root.querySelector<HTMLButtonElement>('[data-action="system-return"]')?.addEventListener("click", () => {
-    controller.returnToPlanet();
+    const state = controller.getState();
+    if (state.viewLevel === "system") controller.returnToPlanet();
+    else if (state.system) void controller.openBody(state.system.homeworldId);
+  });
+
+  inspectorEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const open = target.closest<HTMLButtonElement>("[data-open-body]");
+    if (open?.dataset.openBody) {
+      void controller.openBody(open.dataset.openBody);
+      return;
+    }
+    const terraform = target.closest<HTMLButtonElement>("[data-terraform-body]");
+    if (terraform?.dataset.terraformBody)
+      void controller.openBody(terraform.dataset.terraformBody, { terraform: true });
   });
 
   root.querySelector<HTMLButtonElement>('[data-io="save"]')?.addEventListener("click", () => {
@@ -277,10 +300,16 @@ export function mountAstralShell(
       btn.classList.toggle("astral-segmented__option--active", btn.dataset.mode === state.mode);
     });
 
-    breadcrumbEl.hidden = state.viewLevel !== "system" || !state.system;
+    const inSystem = state.viewLevel === "system" && Boolean(state.system);
+    const offHome =
+      !inSystem && Boolean(state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId);
+    breadcrumbEl.hidden = !inSystem && !offHome;
     if (!breadcrumbEl.hidden && state.system) {
-      const active = state.system.bodies.find(body => body.id === state.system!.homeworldId);
+      const activeId = state.activeBodyId ?? state.system.homeworldId;
+      const active = state.system.bodies.find(body => body.id === activeId);
+      breadcrumbWhereEl.textContent = inSystem ? "Solar System" : "World";
       breadcrumbNameEl.textContent = active?.name ?? "";
+      breadcrumbActionEl.textContent = inSystem ? "◀ Return to planet" : "◀ Homeworld";
     }
 
     const selectedBody = state.selectedBodyId

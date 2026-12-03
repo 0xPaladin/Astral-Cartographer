@@ -29,9 +29,11 @@ describe("system-scale", () => {
   });
 
   it("keeps a body you can see but never larger than its orbit", () => {
-    expect(bodySceneRadius(1)).toBeCloseTo(1, 6);
+    expect(bodySceneRadius(1)).toBeCloseTo(0.9, 6);
     expect(bodySceneRadius(0.1)).toBe(SYSTEM_SCALE.minBodyRadius);
-    expect(bodySceneRadius(10)).toBe(SYSTEM_SCALE.maxBodyRadius);
+    expect(bodySceneRadius(11.2)).toBe(SYSTEM_SCALE.maxBodyRadius);
+    expect(bodySceneRadius(1)).toBeLessThan(bodySceneRadius(2));
+    expect(bodySceneRadius(4)).toBe(SYSTEM_SCALE.maxBodyRadius);
     expect(starSceneRadius(1)).toBe(SYSTEM_SCALE.starRadius);
     expect(starSceneRadius(0.1)).toBeGreaterThan(1.5);
   });

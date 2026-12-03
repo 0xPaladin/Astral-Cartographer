@@ -95,8 +95,9 @@ export class GlobeStage {
   private cloudsEnabled = false;
   private overlayVisible = true;
   private overlayOpacity = 1;
-  private readonly systemLayer: SystemLayer;
+  private systemLayer: SystemLayer;
   private systemModel: SystemModel | null = null;
+  private activeBodyId: string | null = null;
   private pins: GlobePinItem[] = [];
   private pinEls = new Map<string, HTMLDivElement>();
   private rafId: number | null = null;
@@ -255,18 +256,33 @@ export class GlobeStage {
   }
 
   /** The solar system drawn around the active world; the camera can now leave the planet tier. */
-  setSystem(model: SystemModel): void {
+  setSystem(
+    model: SystemModel,
+    activeBodyId: string = model.homeworldId,
+    textures?: Map<string, HTMLCanvasElement>
+  ): void {
     this.systemModel = model;
+    this.activeBodyId = activeBodyId;
     this.globeView.controls.maxDistance = SYSTEM_SCALE.maxDistance;
     this.globeView.camera.far = SYSTEM_SCALE.farPlane;
     this.globeView.camera.updateProjectionMatrix();
-    this.systemLayer.setModel(model);
+    this.systemLayer.setModel(model, activeBodyId);
+    if (textures) {
+      for (const [bodyId, canvas] of textures) this.systemLayer.setBodyTexture(bodyId, canvas);
+    }
     void this.loadPreviews(model);
     this.globeView.textureChanged();
   }
 
+  /** Fly the camera in from the system tier to the newly active world. */
+  landOnBody(): void {
+    this.systemLayer.resetHome();
+    this.systemLayer.flyIn();
+  }
+
   clearSystem(): void {
     this.systemModel = null;
+    this.activeBodyId = null;
     this.systemLayer.clear();
     if (this.globeView.camera.position.length() > SYSTEM_SCALE.vendorMaxDistance) {
       this.globeView.camera.position.setLength(SYSTEM_SCALE.homeDistance);
@@ -493,7 +509,11 @@ export class GlobeStage {
   /** Bake each sibling's surface in the background, swapping textures in as they arrive. */
   private async loadPreviews(model: SystemModel): Promise<void> {
     const targets = model.bodies.filter(
-      body => body.kind === "planet" && body.id !== model.homeworldId && isLandable(body)
+      body =>
+        body.kind === "planet" &&
+        body.id !== this.activeBodyId &&
+        isLandable(body) &&
+        !this.systemLayer.hasTexture(body.id)
     );
     let done = 0;
     this.onSurveyProgress?.(0, targets.length);

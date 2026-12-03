@@ -17,9 +17,11 @@ import {
 } from "@/bridge/orogen-spec";
 import type { SkinSpec } from "@/bridge/skin/skin-spec";
 import type { SystemToggles } from "@/bridge/system/system-layer";
-import { adoptSystem, type SystemModel } from "@/bridge/system/system-model";
+import { paintWorldCanvas } from "@/bridge/system/system-look";
+import { adoptSystem, isLandable, type SystemModel, surfaceForBody } from "@/bridge/system/system-model";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
 import type { PlanetWorldData, SkinWorldData, Surface } from "@/bridge/world-data";
+import { setActiveOrogenWorld } from "@/bridge/world-hydrator";
 import {
   type AstralPersistenceEnvelope,
   buildEnvelopeFromSkin,
@@ -29,19 +31,79 @@ import {
 } from "@/bridge/world-persistence";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
+import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
 import { setLivingWorld } from "@/renderers/view-mode";
+import type { GridGraph } from "@/types/grid-graph";
+import type { PackedGraph } from "@/types/packed-graph";
+import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
 import { debounce } from "@/utils/common-utils";
+import { notify } from "@/utils/notices";
 
 export type ShellTabId = "create" | "layers" | "editors";
 
 /** The point or sibling the inspector is showing. */
 export type InspectedPick = GlobePickResult | SystemPick;
+
+/** The civ settings a parked body keeps while another body is open. */
+type CivState = Pick<
+  ShellState,
+  | "civCultures"
+  | "civStates"
+  | "civReligions"
+  | "civCultureSet"
+  | "civDensity"
+  | "civFreeBurgs"
+  | "civProvincesRatio"
+  | "civSizeVariety"
+  | "civBurgs"
+  | "realmSkyBurgs"
+  | "realmUnderdarkBurgs"
+  | "realmUnderwaterBurgs"
+  | "realmTitanBurgs"
+  | "realmHordeBurgs"
+  | "wanderers"
+  | "livingWorld"
+>;
+
+/** A world parked while another body is open: the ambient map data, its surface and its view. */
+interface ParkedWorld {
+  world: PlanetWorldData;
+  grid: GridGraph;
+  pack: PackedGraph;
+  options: OptionsData;
+  styles: StylesData;
+  painter: OrogenPainterOptions;
+  spec: OrogenSpec;
+  civ: CivState;
+  center: [lonDeg: number, latDeg: number];
+}
+
+function pickCiv(state: ShellState): CivState {
+  return {
+    civCultures: state.civCultures,
+    civStates: state.civStates,
+    civReligions: state.civReligions,
+    civCultureSet: state.civCultureSet,
+    civDensity: state.civDensity,
+    civFreeBurgs: state.civFreeBurgs,
+    civProvincesRatio: state.civProvincesRatio,
+    civSizeVariety: state.civSizeVariety,
+    civBurgs: state.civBurgs,
+    realmSkyBurgs: state.realmSkyBurgs,
+    realmUnderdarkBurgs: state.realmUnderdarkBurgs,
+    realmUnderwaterBurgs: state.realmUnderwaterBurgs,
+    realmTitanBurgs: state.realmTitanBurgs,
+    realmHordeBurgs: state.realmHordeBurgs,
+    wanderers: state.wanderers,
+    livingWorld: state.livingWorld
+  };
+}
 
 export type WorldPresetId = "earthlike" | "continents" | "pangaea" | "archipelago" | "oceanWorld";
 
@@ -91,6 +153,8 @@ export interface ShellState {
   inspectedPick: InspectedPick | null;
   /** the generated system around the active planet */
   system: SystemModel | null;
+  /** the body whose world is open; null before a system exists */
+  activeBodyId: string | null;
   viewLevel: "planet" | "system";
   selectedBodyId: string | null;
   survey: { done: number; total: number } | null;
@@ -130,6 +194,7 @@ export class AstralShellController {
   private readonly listeners = new Set<(state: ShellState) => void>();
   private viewportBridge: ViewportModeBridge | null = null;
   private unsubscribeLayers: (() => void) | null = null;
+  private readonly parked = new Map<string, ParkedWorld>();
   private readonly deps: Required<ShellControllerDeps>;
 
   private readonly scheduleOverlayRefresh = debounce(() => {
@@ -177,6 +242,7 @@ export class AstralShellController {
       world: null,
       inspectedPick: null,
       system: null,
+      activeBodyId: null,
       viewLevel: "planet",
       selectedBodyId: null,
       survey: null,
@@ -226,6 +292,20 @@ export class AstralShellController {
   getPersistenceEnvelope(): AstralPersistenceEnvelope | null {
     const world = this.state.world;
     if (!world) return null;
+    const model = this.state.system;
+    const activeBodyId = this.state.activeBodyId ?? model?.homeworldId;
+    const system =
+      model && activeBodyId
+        ? {
+            systemSeed: model.systemSeed,
+            ...(model.starClass !== undefined ? { starClass: model.starClass } : {}),
+            ...(model.name !== undefined ? { name: model.name } : {}),
+            activeBodyId,
+            ...(activeBodyId !== model.homeworldId
+              ? { homeworld: { bodyId: model.homeworldId, surface: model.homeworldSurface } }
+              : {})
+          }
+        : undefined;
     const extras: EnvelopeExtras = {
       painter: this.state.painter,
       mode: this.state.mode,
@@ -246,7 +326,8 @@ export class AstralShellController {
       realmTitanBurgs: this.state.realmTitanBurgs,
       realmHordeBurgs: this.state.realmHordeBurgs,
       wanderers: this.state.wanderers,
-      livingWorld: this.state.livingWorld
+      livingWorld: this.state.livingWorld,
+      ...(system ? { system } : {})
     };
     if (world.kind === "skin") return buildEnvelopeFromSkin(world.spec, extras);
     const resolvedSpec: OrogenSpec = {
@@ -315,6 +396,28 @@ export class AstralShellController {
         generating: false,
         progress: { stage: "done", pct: 100, label: "World restored" }
       });
+
+      const record = envelope.system;
+      if (record) {
+        const current: Surface | null = envelope.orogenSpec
+          ? { kind: "orogen", spec: envelope.orogenSpec }
+          : envelope.skin
+            ? { kind: "skin", spec: envelope.skin }
+            : null;
+        const homeSurface = record.homeworld?.surface ?? current;
+        if (homeSurface) {
+          const model = adoptSystem(homeSurface, {
+            systemSeed: record.systemSeed,
+            starClass: record.starClass,
+            name: record.name
+          });
+          const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
+            ? record.activeBodyId
+            : model.homeworldId;
+          this.update({ system: model, activeBodyId, viewLevel: "planet" });
+          this.viewportBridge?.getGlobeStage().setSystem(model, activeBodyId);
+        }
+      }
       return world;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -518,7 +621,7 @@ export class AstralShellController {
     const surface: Surface =
       world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
     const model = adoptSystem(surface);
-    this.update({ system: model });
+    this.update({ system: model, activeBodyId: model.homeworldId });
     this.viewportBridge?.getGlobeStage().setSystem(model);
     return model;
   }
@@ -536,6 +639,111 @@ export class AstralShellController {
     if (this.state.viewLevel !== "system") return;
     this.viewportBridge?.getGlobeStage().returnToPlanet();
     this.update({ viewLevel: "planet", selectedBodyId: null });
+  }
+
+  /**
+   * Travel to a sibling: generate its world (or restore the parked one), install it as the open
+   * map, and re-anchor the system around it. Gas and ice giants are refused with a tip.
+   */
+  async openBody(bodyId: string, options: { terraform?: boolean } = {}): Promise<void> {
+    const model = this.state.system ?? this.ensureSystem();
+    if (!model || this.state.generating) return;
+    const body = model.bodies.find(entry => entry.id === bodyId);
+    if (!body) return;
+    this.update({ selectedBodyId: bodyId, inspectedPick: null });
+    if (!isLandable(body)) {
+      notify(`${body.name} has no solid surface to land on`, "warn", 3500);
+      return;
+    }
+    if (bodyId === this.state.activeBodyId) return;
+
+    const surface: Surface | null =
+      bodyId === model.homeworldId
+        ? model.homeworldSurface
+        : surfaceForBody(model, body, this.state.spec.quality, options.terraform ? "terraform" : "native");
+    if (!surface) return;
+
+    this.parkCurrent(this.state.activeBodyId ?? model.homeworldId);
+    this.update({
+      generating: true,
+      error: null,
+      progress: { stage: "starting", pct: 1, label: `Opening ${body.name}...` }
+    });
+
+    try {
+      const parked = this.parked.get(bodyId);
+      if (parked) {
+        this.restoreParked(parked);
+      } else {
+        this.applyCivOptionsToFmg();
+        const world =
+          surface.kind === "skin"
+            ? await this.deps.generateSkin(surface.spec, { onProgress: progress => this.update({ progress }) })
+            : await this.deps.generatePlanet(surface.spec, { onProgress: progress => this.update({ progress }) });
+        this.update({ progress: { stage: "fmg", pct: 94, label: "Generating civilizations & RPG world..." } });
+        await this.runWithDomSync(async () => {
+          await this.deps.runFullPipeline(world);
+        });
+        this.viewportBridge?.setWorld(world, this.state.painter);
+        await this.viewportBridge?.refreshFmgLayers();
+        this.update({ world, ...(surface.kind === "orogen" ? { spec: surface.spec } : {}) });
+      }
+
+      this.update({
+        activeBodyId: bodyId,
+        viewLevel: "planet",
+        selectedBodyId: null,
+        generating: false,
+        progress: { stage: "done", pct: 100, label: "World ready" },
+        inspectedPick: null
+      });
+
+      const globeStage = this.viewportBridge?.getGlobeStage();
+      if (globeStage) {
+        const textures = new Map<string, HTMLCanvasElement>();
+        for (const [id, world] of this.parked) {
+          if (id !== bodyId) textures.set(id, paintWorldCanvas(world.world, 512));
+        }
+        globeStage.setSystem(model, bodyId, textures);
+        globeStage.landOnBody();
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        this.update({ generating: false, progress: null });
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+    }
+  }
+
+  /** Rebuild the star and its siblings around the pinned planet; the planet itself never changes. */
+  async rerollSystem(patch: { systemSeed?: string; starClass?: string; name?: string } = {}): Promise<void> {
+    if (this.state.generating || !this.state.world) return;
+    let model = this.state.system;
+    if (model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
+      await this.openBody(model.homeworldId);
+      model = this.state.system;
+    }
+    const world = this.state.world;
+    if (!world) return;
+    const current: Surface =
+      world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+    const next = adoptSystem(model?.homeworldSurface ?? current, {
+      systemSeed: patch.systemSeed?.trim() || model?.systemSeed || world.spec.seed,
+      starClass: patch.starClass ?? model?.starClass,
+      name: patch.name ?? model?.name
+    });
+    this.parked.clear();
+    if (model) this.parkCurrent(next.homeworldId);
+    this.update({
+      system: next,
+      activeBodyId: next.homeworldId,
+      viewLevel: "planet",
+      selectedBodyId: null,
+      survey: null
+    });
+    this.viewportBridge?.getGlobeStage().setSystem(next, next.homeworldId);
   }
 
   setSystemToggle(patch: Partial<SystemToggles>): void {
@@ -660,22 +868,64 @@ export class AstralShellController {
 
     await task();
 
-    if (hasDom) {
-      applyGraphSize();
-      Hatches.sync();
-      Options.persist();
-      if (document.getElementById("optionsContent")) {
-        const { syncOptionInputs } = await import("@/app/chrome/tabs/options-tab");
-        syncOptionInputs();
-      }
-      registerMap();
-      if (!Layers.state.active.length) {
-        Layers.show(...DEFAULT_FMG_OVERLAY_LAYERS);
-      }
-      Layers.drawAll();
-      fitMapToScreen();
-      invokeActiveZooming();
+    if (hasDom) this.syncDomAfterWorld();
+  }
+
+  /** After the world's map data is in place: rebuild the 2D DOM and the layers. */
+  private syncDomAfterWorld(): void {
+    applyGraphSize();
+    Hatches.sync();
+    Options.persist();
+    if (document.getElementById("optionsContent")) {
+      void import("@/app/chrome/tabs/options-tab").then(({ syncOptionInputs }) => syncOptionInputs());
     }
+    registerMap();
+    if (!Layers.state.active.length) {
+      Layers.show(...DEFAULT_FMG_OVERLAY_LAYERS);
+    }
+    Layers.drawAll();
+    fitMapToScreen();
+    invokeActiveZooming();
+  }
+
+  /** Park the open world under its body id, so opening it again is instant and lossless. */
+  private parkCurrent(bodyId: string): void {
+    const world = this.state.world;
+    if (!world) return;
+    this.parked.set(bodyId, {
+      world,
+      grid: globalThis.grid,
+      pack: globalThis.pack,
+      options: structuredClone(options),
+      styles: structuredClone(globalThis.styles ?? ({} as StylesData)),
+      painter: this.state.painter,
+      spec: this.state.spec,
+      civ: pickCiv(this.state),
+      center: this.viewportBridge?.getGlobeStage().getCenterLonLat() ?? [0, 0]
+    });
+  }
+
+  /** Put a parked body's world back: its map data, its surface, and its view. */
+  private restoreParked(parked: ParkedWorld): void {
+    const hasDom = typeof document !== "undefined" && Boolean(document.getElementById("map"));
+    if (hasDom) {
+      resetZoom(0);
+      undraw();
+    }
+    globalThis.grid = parked.grid;
+    globalThis.pack = parked.pack;
+    globalThis.options = parked.options;
+    globalThis.styles = parked.styles;
+    setActiveOrogenWorld(parked.world);
+    this.update({
+      world: parked.world,
+      painter: parked.painter,
+      spec: parked.spec,
+      ...parked.civ
+    });
+    this.viewportBridge?.setWorld(parked.world, parked.painter);
+    if (hasDom) this.syncDomAfterWorld();
+    void this.viewportBridge?.refreshFmgLayers();
   }
 
   private update(patch: Partial<ShellState>): void {
@@ -684,9 +934,18 @@ export class AstralShellController {
   }
 
   private resetSystemState(): void {
-    if (!this.state.system && this.state.viewLevel === "planet" && !this.state.survey) return;
+    if (!this.state.system && this.state.viewLevel === "planet" && !this.state.survey && !this.state.activeBodyId) {
+      return;
+    }
     this.viewportBridge?.getGlobeStage().clearSystem();
-    this.update({ system: null, viewLevel: "planet", selectedBodyId: null, survey: null });
+    this.parked.clear();
+    this.update({
+      system: null,
+      activeBodyId: null,
+      viewLevel: "planet",
+      selectedBodyId: null,
+      survey: null
+    });
   }
 
   private emit(): void {
