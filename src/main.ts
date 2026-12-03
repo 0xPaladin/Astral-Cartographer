@@ -1,5 +1,4 @@
-// Azgaar and contributors, 2017-2026. MIT License
-// https://github.com/Azgaar/Fantasy-Map-Generator
+// Astral-Cartographer: Unified Orogen V2 + Azgaar's Fantasy Map Generator (MIT License)
 
 import { readStoredOptions } from "@/model/options/options-storage";
 import { resolveLanguage } from "@/services/language";
@@ -11,8 +10,11 @@ async function start(): Promise<void> {
   const language = resolveLanguage(app?.language);
   document.documentElement.lang = language;
   await Catalog.load(language).catch(error => log.error("Interface strings failed to load", error));
-  document.title = t("Azgaar's Fantasy Map Generator");
-  const { boot } = await import("./app");
+  document.title = t("Astral Cartographer");
+
+  const useLegacy = new URLSearchParams(window.location.search).get("legacy") === "1";
+  const boot = useLegacy ? (await import("./app")).boot : (await import("./shell/boot")).bootAstral;
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else void boot();
 }

@@ -1,0 +1,208 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "@/model/globals";
+import type { GlobePickResult } from "@/bridge/globe-stage";
+import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import { mountAstralShell } from "./shell-mount";
+import { AstralShellController } from "./shell-state";
+
+function makeFakeWorld(seed = "TestSeed"): OrogenWorldData {
+  return {
+    cacheKey: "abc123",
+    spec: createDefaultOrogenSpec(seed, { quality: "fast" }),
+    numericSeed: 12345,
+    antimeridianLon: -180,
+    mesh: {
+      numCells: 4,
+      xyz: new Float32Array(12),
+      adjOffset: new Int32Array(5),
+      adjList: new Int32Array(0)
+    },
+    heightKm: new Float32Array(4),
+    shade: new Float32Array(4),
+    raster: {
+      w: 16,
+      h: 8,
+      heightM: new Int16Array(128),
+      ocean: new Uint8Array(128),
+      water: new Uint8Array(128),
+      geology: null,
+      farming: null
+    },
+    rivers: {
+      start: new Int32Array(0),
+      lat: new Float32Array(0),
+      lon: new Float32Array(0),
+      q: new Float32Array(0),
+      season: new Float32Array(0)
+    },
+    climate: {
+      grid: { w: 360, h: 180 },
+      T: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      Tsea: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      P: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      slp: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      u: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      v: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      currentU: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      currentV: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      sea: new Uint8Array(0),
+      sstAnom: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      ice: new Uint8Array(0),
+      seaIce: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      upwelling: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      orographic: new Float32Array(0),
+      orographicSeasons: { jan: new Float32Array(0), jul: new Float32Array(0) },
+      iceSheet: new Float32Array(0),
+      snow: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      itcz: { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) },
+      raster: null
+    },
+    stats: {},
+    timingsMs: { total: 10 }
+  };
+}
+
+describe("AstralShell 3-tab UI & controller", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.className = "";
+  });
+
+  it("defaults to globe3d mode and opens/collapses like FMG's menu", () => {
+    const controller = new AstralShellController();
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    expect(controller.getState().mode).toBe("globe3d");
+    const drawer = mounted.root.querySelector<HTMLElement>("#astral-drawer")!;
+    const trigger = mounted.root.querySelector<HTMLButtonElement>("#astral-drawer-trigger")!;
+    const hideBtn = mounted.root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
+
+    // Open by default; trigger hidden
+    expect(drawer.hidden).toBe(false);
+    expect(trigger.hidden).toBe(true);
+
+    // Click collapse button (▲)
+    hideBtn.click();
+    expect(drawer.hidden).toBe(true);
+    expect(trigger.hidden).toBe(false);
+
+    // Click trigger button (▸)
+    trigger.click();
+    expect(drawer.hidden).toBe(false);
+    expect(trigger.hidden).toBe(true);
+
+    // Tab hotkey toggles collapse, Escape collapses
+    document.dispatchEvent(new KeyboardEvent("keyup", { code: "Tab" }));
+    expect(drawer.hidden).toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keyup", { code: "Tab" }));
+    expect(drawer.hidden).toBe(false);
+    document.dispatchEvent(new KeyboardEvent("keyup", { code: "Escape" }));
+    expect(drawer.hidden).toBe(true);
+
+    mounted.dispose();
+  });
+
+  it("switches across Create, Layers, and Editors tabs and updates contextual layer controls", () => {
+    const controller = new AstralShellController();
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    const createPanel = mounted.root.querySelector<HTMLElement>('[data-panel="create"]')!;
+    const layersPanel = mounted.root.querySelector<HTMLElement>('[data-panel="layers"]')!;
+    const editorsPanel = mounted.root.querySelector<HTMLElement>('[data-panel="editors"]')!;
+
+    expect(createPanel.hidden).toBe(false);
+    expect(layersPanel.hidden).toBe(true);
+    expect(editorsPanel.hidden).toBe(true);
+
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    expect(createPanel.hidden).toBe(true);
+    expect(layersPanel.hidden).toBe(false);
+
+    // Contextual sub-controls appear for Deposits & Satellite
+    const depositBox = layersPanel.querySelector<HTMLElement>('[data-role="deposit-box"]')!;
+    const seasonBox = layersPanel.querySelector<HTMLElement>('[data-role="season-box"]')!;
+    expect(depositBox.hidden).toBe(true);
+    expect(seasonBox.hidden).toBe(true);
+
+    layersPanel.querySelector<HTMLButtonElement>('[data-phys="geoDeposits"]')!.click();
+    expect(controller.getState().painter.layer).toBe("geoDeposits");
+    expect(depositBox.hidden).toBe(false);
+
+    layersPanel.querySelector<HTMLButtonElement>('[data-phys="satellite"]')!.click();
+    expect(controller.getState().painter.layer).toBe("satellite");
+    expect(seasonBox.hidden).toBe(false);
+
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="editors"]')!.click();
+    expect(editorsPanel.hidden).toBe(false);
+
+    mounted.dispose();
+  });
+
+  it("runs planet + FMG pipelines and civilization-only regeneration", async () => {
+    const fakeWorld = makeFakeWorld("Astra-77");
+    const generatePlanet = vi.fn(async (_spec, opts) => {
+      opts.onProgress?.({ stage: "climate", pct: 60, label: "Climate..." });
+      return fakeWorld;
+    });
+    const runFullPipeline = vi.fn(async () => {});
+    const runCivPipeline = vi.fn(async () => {});
+
+    const controller = new AstralShellController({ generatePlanet, runFullPipeline, runCivPipeline });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    controller.setPreset("pangaea");
+    expect(controller.getState().spec.plates.continents).toBe(1);
+
+    await controller.generateWorld("Astra-77");
+    expect(generatePlanet).toHaveBeenCalledTimes(1);
+    expect(runFullPipeline).toHaveBeenCalledWith(fakeWorld);
+    expect(controller.getState().world).toBe(fakeWorld);
+
+    await controller.regenerateCivilization("civ-2");
+    expect(generatePlanet).toHaveBeenCalledTimes(1);
+    expect(runCivPipeline).toHaveBeenCalledWith(fakeWorld, "civ-2");
+
+    // Inspector renders Orogen + FMG pick data
+    const pick: GlobePickResult = {
+      lonDeg: 14.2,
+      latDeg: 38.5,
+      fmgX: 700,
+      fmgY: 200,
+      cellId: 42,
+      burgId: 0,
+      stateId: 0,
+      cultureId: 0,
+      clientX: 100,
+      clientY: 100,
+      orogen: {
+        lonDeg: 14.2,
+        latDeg: 38.5,
+        elevationM: 1240,
+        koppenCode: "Cfb",
+        koppenName: "Oceanic",
+        rockName: "Limestone",
+        soilDescription: "loess",
+        farmingSuitability: 0.72,
+        deposits: [
+          {
+            id: "orogenicGold",
+            name: "Orogenic gold",
+            group: "metal",
+            richness: 0.8,
+            fmgGood: "Gold"
+          }
+        ]
+      }
+    };
+    controller.setInspectedPick(pick);
+
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain("Cfb — Oceanic");
+    expect(inspector.textContent).toContain("Limestone");
+    expect(inspector.textContent).toContain("Orogenic gold");
+
+    mounted.dispose();
+  });
+});
