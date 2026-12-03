@@ -1,6 +1,5 @@
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
-import { log } from "@/utils/logger";
-import { blitEquirectRotated, fmgToOrogenShiftFraction } from "./orogen-layer-painter";
+import { fmgToOrogenShiftFraction } from "./orogen-layer-painter";
 
 const PHYSICAL_AND_CHROME_LAYER_IDS = [
   "ocean",
@@ -81,7 +80,7 @@ function copyComputedStyles(sourceRoot: Element, cloneRoot: Element): void {
 }
 
 /**
- * Clone an FMG `#map` SVG into a full-map 2:1 transparent overlay SVG ready for rasterization
+ * Clone an FMG `#map` SVG into a full-map 2:1 transparent overlay SVG ready for painting
  * onto the 3D Orogen globe (stripping opaque physical/ocean backgrounds).
  */
 export function buildTransparentFmgOverlaySvg(
@@ -132,7 +131,7 @@ export function buildTransparentFmgOverlaySvg(
     clone.querySelector(`#${id}`)?.remove();
   }
 
-  // Remove hidden layers so the serialized SVG stays lean.
+  // Remove hidden layers so the painted overlay stays lean.
   clone.querySelectorAll("g").forEach(group => {
     if (group.style.display === "none" || group.classList.contains("hidden")) {
       group.remove();
@@ -142,114 +141,190 @@ export function buildTransparentFmgOverlaySvg(
   return clone;
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Failed to rasterize the FMG overlay SVG"));
-    img.src = url;
-  });
+/* Direct canvas painting: the clone's shapes carry their effective paint as attributes and
+   inline styles, so each is drawn onto the 2D context without an SVG-image round trip. */
+
+interface Paint {
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  dasharray: string | null;
+  fillOpacity: number;
+  strokeOpacity: number;
+  opacity: number;
+  fillRule: string;
 }
 
-async function rasterizeSvg(svg: SVGSVGElement): Promise<HTMLImageElement> {
-  const serialized = new XMLSerializer().serializeToString(svg);
-  // A Blob URL has no data-URL size cap: the style-inlined clone of a full map is megabytes,
-  // past Chrome's ~2MB limit for image data URLs
-  const url = URL.createObjectURL(new Blob([serialized], { type: "image/svg+xml;charset=utf-8" }));
-  try {
-    const img = await loadImage(url);
-    if (!img.naturalWidth) throw new Error("The FMG overlay SVG decoded empty");
-    return img;
-  } finally {
-    URL.revokeObjectURL(url);
+const INITIAL_PAINT: Paint = {
+  fill: "#000000",
+  stroke: "none",
+  strokeWidth: 1,
+  dasharray: null,
+  fillOpacity: 1,
+  strokeOpacity: 1,
+  opacity: 1,
+  fillRule: "nonzero"
+};
+
+const SKIPPED_TAGS = new Set([
+  "clipPath",
+  "defs",
+  "filter",
+  "mask",
+  "pattern",
+  "symbol",
+  "style",
+  "text",
+  "title",
+  "desc",
+  "use",
+  "foreignObject",
+  "linearGradient",
+  "radialGradient",
+  "marker"
+]);
+
+function styleProps(el: Element): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const declaration of (el.getAttribute("style") ?? "").split(";")) {
+    const [name, ...rest] = declaration.split(":");
+    const value = rest.join(":").trim();
+    if (name?.trim() && value) out[name.trim()] = value;
   }
+  return out;
 }
 
-/** One-shot per session: what the clone carries and whether it rasterized, for diagnosing paint issues */
-let compositeLogged = false;
-function logCompositeOnce(sourceSvg: SVGSVGElement, svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
-  if (compositeLogged) return;
-  compositeLogged = true;
-  const sample = (label: string, markup: string | undefined): string => {
-    const text = markup ?? `${label}: missing`;
-    return `${label} [${text.length}b] ${text.slice(0, 400)}`;
+/** the element's own paint: inline style over presentation attributes, over what it inherits */
+function localPaint(el: Element, inherited: Paint): Paint {
+  const declarations = styleProps(el);
+  const value = (prop: string): string | null => declarations[prop] ?? el.getAttribute(prop) ?? null;
+  const number = (prop: string, fallback: number): number => {
+    const parsed = Number.parseFloat(value(prop) ?? "");
+    return Number.isFinite(parsed) ? parsed : fallback;
   };
-  const ctx = canvas.getContext("2d");
-  let visible = 0;
-  let colored = 0;
-  if (ctx) {
-    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < data.length; i += 40) {
-      if (data[i + 3]! > 8) {
-        visible++;
-        if (data[i]! + data[i + 1]! + data[i + 2]! > 60) colored++;
-      }
-    }
+  return {
+    fill: value("fill") ?? inherited.fill,
+    stroke: value("stroke") ?? inherited.stroke,
+    strokeWidth: number("stroke-width", inherited.strokeWidth),
+    dasharray: value("stroke-dasharray") ?? inherited.dasharray,
+    fillOpacity: number("fill-opacity", inherited.fillOpacity),
+    strokeOpacity: number("stroke-opacity", inherited.strokeOpacity),
+    opacity: number("opacity", inherited.opacity),
+    fillRule: value("fill-rule") ?? inherited.fillRule
+  };
+}
+
+function numberAttr(el: Element, name: string): number {
+  const parsed = Number.parseFloat(el.getAttribute(name) ?? "");
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function shapePath(el: Element): Path2D | null {
+  if (el.tagName === "path") {
+    const d = el.getAttribute("d");
+    return d ? new Path2D(d) : null;
   }
-  log.info(
-    `FMG overlay composite: canvas ${canvas.width}x${canvas.height}, sampled visible=${visible} colored=${colored};`,
-    sample("statesBody", svg.querySelector("#statesBody")?.outerHTML),
-    sample("statesBody path", svg.querySelector("#statesBody path")?.outerHTML),
-    sample("routes group", svg.querySelector("#routes > g")?.outerHTML),
-    sample("routes path", svg.querySelector("#routes path")?.outerHTML)
-  );
+  if (el.tagName === "rect") {
+    const width = numberAttr(el, "width");
+    const height = numberAttr(el, "height");
+    if (!(width > 0 && height > 0)) return null;
+    const path = new Path2D();
+    path.rect(numberAttr(el, "x"), numberAttr(el, "y"), width, height);
+    return path;
+  }
+  if (el.tagName === "circle") {
+    const radius = numberAttr(el, "r");
+    if (!(radius > 0)) return null;
+    const path = new Path2D();
+    path.arc(numberAttr(el, "cx"), numberAttr(el, "cy"), radius, 0, Math.PI * 2);
+    return path;
+  }
+  if (el.tagName === "line") {
+    const path = new Path2D();
+    path.moveTo(numberAttr(el, "x1"), numberAttr(el, "y1"));
+    path.lineTo(numberAttr(el, "x2"), numberAttr(el, "y2"));
+    return path;
+  }
+  if (el.tagName === "polygon" || el.tagName === "polyline") {
+    const points = el
+      .getAttribute("points")
+      ?.trim()
+      .split(/[\s,]+/)
+      .map(Number)
+      .filter(n => Number.isFinite(n));
+    if (!points || points.length < 4) return null;
+    const path = new Path2D();
+    path.moveTo(points[0]!, points[1]!);
+    for (let i = 2; i + 1 < points.length; i += 2) path.lineTo(points[i]!, points[i + 1]!);
+    if (el.tagName === "polygon") path.closePath();
+    return path;
+  }
+  return null;
+}
 
-  const fillPaths = [...svg.querySelectorAll("#statesBody path")];
-  const first = fillPaths[0];
-  log.info(
-    "FMG overlay fill attrs:",
-    `paths=${fillPaths.length}`,
-    `withFillAttr=${fillPaths.filter(p => p.hasAttribute("fill")).length}`,
-    `withStyleFill=${fillPaths.filter(p => (p.getAttribute("style") ?? "").includes("fill:")).length}`,
-    `firstFill=${first?.getAttribute("fill")}`,
-    `firstStyle=${first?.getAttribute("style")}`,
-    `firstTail=${first?.outerHTML.slice(-180)}`
-  );
+function paintTree(parent: Element, ctx: CanvasRenderingContext2D, inherited: Paint): void {
+  for (const el of parent.children) {
+    if (SKIPPED_TAGS.has(el.tagName)) continue;
+    const paint = localPaint(el, inherited);
 
-  const livePath = sourceSvg.querySelector("#statesBody path");
-  if (livePath && typeof window.getComputedStyle === "function") {
-    const computed = window.getComputedStyle(livePath);
-    log.info(
-      "FMG overlay live paint:",
-      `liveFillAttr=${livePath.getAttribute("fill")}`,
-      `liveComputedFill=${computed.fill}`,
-      `liveComputedFillOpacity=${computed.fillOpacity}`,
-      `liveStyleAttr=${livePath.getAttribute("style")}`
-    );
+    if (el.tagName === "g") {
+      ctx.save();
+      ctx.globalAlpha = paint.opacity;
+      paintTree(el, ctx, paint);
+      ctx.restore();
+      continue;
+    }
+
+    const path = shapePath(el);
+    if (!path) continue;
+    if (paint.fill !== "none") {
+      ctx.globalAlpha = paint.opacity * paint.fillOpacity;
+      ctx.fillStyle = paint.fill;
+      ctx.fill(path, paint.fillRule as CanvasFillRule);
+    }
+    if (paint.stroke !== "none" && paint.strokeWidth > 0) {
+      ctx.globalAlpha = paint.opacity * paint.strokeOpacity;
+      ctx.strokeStyle = paint.stroke;
+      ctx.lineWidth = paint.strokeWidth;
+      ctx.setLineDash(paint.dasharray && paint.dasharray !== "none" ? paint.dasharray.split(/[\s,]+/).map(Number) : []);
+      ctx.stroke(path);
+      ctx.setLineDash([]);
+    }
   }
 }
 
 /**
- * Rasterize FMG's active civilization/RPG SVG layers onto `targetCanvas` in Orogen's
+ * Paint FMG's active civilization/RPG layers onto `targetCanvas` in Orogen's
  * canonical [-180..+180) equirectangular coordinate space with transparent background.
  */
-export async function compositeFmgOverlayToCanvas(
+export function compositeFmgOverlayToCanvas(
   sourceSvg: SVGSVGElement,
   targetCanvas: HTMLCanvasElement,
   options: FmgOverlayOptions
-): Promise<void> {
+): void {
   const ctx = targetCanvas.getContext("2d");
   if (!ctx) return;
 
-  const w = targetCanvas.width || 2048;
-  const h = targetCanvas.height || w >> 1;
-  if (targetCanvas.width !== w || targetCanvas.height !== h) {
-    targetCanvas.width = w;
-    targetCanvas.height = h;
-  }
-
   const overlaySvg = buildTransparentFmgOverlaySvg(sourceSvg, options);
-  const img = await rasterizeSvg(overlaySvg);
+  ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
 
   const shiftFrac = fmgToOrogenShiftFraction(options.antimeridianLon);
-  blitEquirectRotated(
-    img,
-    img.naturalWidth || options.mapWidth,
-    img.naturalHeight || options.mapHeight,
-    ctx,
-    w,
-    h,
-    shiftFrac
-  );
-  logCompositeOnce(sourceSvg, overlaySvg, targetCanvas);
+  const norm = ((shiftFrac % 1) + 1) % 1;
+  const splitX = Math.round(norm * options.mapWidth);
+
+  ctx.save();
+  ctx.scale(targetCanvas.width / options.mapWidth, targetCanvas.height / options.mapHeight);
+  const paintMap = (offsetX: number): void => {
+    ctx.save();
+    ctx.translate(offsetX, 0);
+    paintTree(overlaySvg.querySelector("#viewbox") ?? overlaySvg, ctx, INITIAL_PAINT);
+    ctx.restore();
+  };
+  if (splitX > 0 && splitX < options.mapWidth) {
+    paintMap(-splitX);
+    paintMap(options.mapWidth - splitX);
+  } else {
+    paintMap(0);
+  }
+  ctx.restore();
 }
