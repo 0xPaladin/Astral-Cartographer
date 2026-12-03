@@ -1,17 +1,5 @@
-import type { OrogenPaletteId } from "@/bridge/orogen-layer-painter";
 import type { OrogenQuality } from "@/bridge/orogen-spec";
 import { type AstralShellController, type ShellState, WORLD_PRESETS, type WorldPresetId } from "../shell-state";
-
-const PALETTE_OPTIONS: Array<{ id: OrogenPaletteId; label: string }> = [
-  { id: "relief", label: "Relief" },
-  { id: "natural", label: "Natural Earth" },
-  { id: "topographic", label: "Topographic" },
-  { id: "swiss", label: "Swiss" },
-  { id: "satellite", label: "Satellite Palette" },
-  { id: "etopo", label: "ETOPO" },
-  { id: "antique", label: "Antique Atlas" },
-  { id: "grey", label: "Monochrome" }
-];
 
 export interface TabPanelHandle {
   element: HTMLElement;
@@ -27,10 +15,8 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       <div class="astral-caption">Planet Generation (Orogen V2)</div>
       <div class="astral-field">
         <label class="astral-field__label">Seed</label>
-        <div class="astral-row">
-          <input type="text" class="astral-control" data-bind="seed" placeholder="World seed..." />
-          <button type="button" class="astral-btn" data-action="random-seed" title="Randomize seed">🎲</button>
-        </div>
+        <input type="text" class="astral-control" data-bind="seed" placeholder="World seed..." />
+        <button type="button" class="astral-btn" data-action="random-seed" title="Randomize seed">🎲</button>
       </div>
       <div class="astral-field">
         <label class="astral-field__label">World Preset</label>
@@ -64,21 +50,10 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
         <label class="astral-field__label">Precipitation Scale <span class="astral-value" data-val="precipScale">100%</span></label>
         <input type="range" class="astral-range" data-bind="precipScale" min="0.5" max="1.5" step="0.05" />
       </div>
-      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="generate-world">Generate World</button>
-      <div class="astral-progress" data-role="progress" hidden>
-        <div class="astral-row">
-          <span data-role="progress-label">Generating...</span>
-          <span class="astral-value" data-role="progress-pct">0%</span>
-        </div>
-        <div class="astral-progress__track">
-          <div class="astral-progress__fill" data-role="progress-fill" style="width: 0%"></div>
-        </div>
-      </div>
-      <div class="astral-alert astral-alert--error" data-role="error" hidden></div>
     </div>
 
     <div class="astral-section">
-      <div class="astral-caption">Civilization &amp; RPG (FMG)</div>
+      <div class="astral-caption">Civilization (FMG)</div>
       <div class="astral-field">
         <label class="astral-field__label">Cultures <span class="astral-value" data-val="cultures">12</span></label>
         <input type="range" class="astral-range" data-bind="cultures" min="1" max="40" step="1" />
@@ -98,27 +73,8 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       <button type="button" class="astral-btn" data-action="regen-civ">Regenerate Civilization Only</button>
     </div>
 
-    <div class="astral-section">
-      <div class="astral-caption">Globe &amp; Display</div>
-      <div class="astral-field">
-        <label class="astral-field__label">Terrain Palette</label>
-        <select class="astral-control" data-bind="palette">
-          ${PALETTE_OPTIONS.map(p => `<option value="${p.id}">${p.label}</option>`).join("")}
-        </select>
-      </div>
-      <label class="astral-check astral-row">
-        <span>Hillshade Relief</span>
-        <input type="checkbox" class="astral-check__input" data-bind="shaded" />
-      </label>
-      <label class="astral-check astral-row">
-        <span>Satellite Clouds (3D)</span>
-        <input type="checkbox" class="astral-check__input" data-bind="cloudsEnabled" />
-      </label>
-      <label class="astral-check astral-row">
-        <span>Auto-Rotate Globe</span>
-        <input type="checkbox" class="astral-check__input" data-bind="autoRotate" />
-      </label>
-    </div>
+    <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="generate-world">Generate World</button>
+    <div class="astral-alert astral-alert--error" data-role="error" hidden></div>
   `;
 
   const el = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -134,10 +90,6 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const statesInput = el<HTMLInputElement>('[data-bind="states"]');
   const religionsInput = el<HTMLInputElement>('[data-bind="religions"]');
   const livingInput = el<HTMLInputElement>('[data-bind="livingWorld"]');
-  const paletteSelect = el<HTMLSelectElement>('[data-bind="palette"]');
-  const shadedInput = el<HTMLInputElement>('[data-bind="shaded"]');
-  const cloudsInput = el<HTMLInputElement>('[data-bind="cloudsEnabled"]');
-  const rotateInput = el<HTMLInputElement>('[data-bind="autoRotate"]');
   const genBtn = el<HTMLButtonElement>('[data-action="generate-world"]');
   const regenCivBtn = el<HTMLButtonElement>('[data-action="regen-civ"]');
 
@@ -178,18 +130,6 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   livingInput.addEventListener("change", () => {
     controller.updateCivilizationOptions({ livingWorld: livingInput.checked });
   });
-  paletteSelect.addEventListener("change", () => {
-    controller.setPalette(paletteSelect.value as OrogenPaletteId);
-  });
-  shadedInput.addEventListener("change", () => {
-    controller.setPhysicalLayer({ shaded: shadedInput.checked });
-  });
-  cloudsInput.addEventListener("change", () => {
-    controller.setCloudsEnabled(cloudsInput.checked);
-  });
-  rotateInput.addEventListener("change", () => {
-    controller.setAutoRotate(rotateInput.checked);
-  });
   genBtn.addEventListener("click", () => {
     void controller.generateWorld();
   });
@@ -209,10 +149,6 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     statesInput.value = String(state.civStates);
     religionsInput.value = String(state.civReligions);
     livingInput.checked = state.livingWorld;
-    paletteSelect.value = state.painter.palette;
-    shadedInput.checked = state.painter.shaded;
-    cloudsInput.checked = state.cloudsEnabled;
-    rotateInput.checked = state.autoRotate;
 
     el('[data-val="plates"]').textContent = String(state.spec.plates.count);
     el('[data-val="landCoverage"]').textContent = `${Math.round(state.spec.plates.landCoverage * 100)}%`;
@@ -226,16 +162,6 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     genBtn.disabled = state.generating;
     genBtn.textContent = state.generating ? "Building Planet..." : "Generate World";
     regenCivBtn.disabled = state.generating || !state.world;
-
-    const progressBox = el('[data-role="progress"]');
-    if (state.generating && state.progress) {
-      progressBox.hidden = false;
-      el('[data-role="progress-label"]').textContent = state.progress.label;
-      el('[data-role="progress-pct"]').textContent = `${state.progress.pct}%`;
-      el('[data-role="progress-fill"]').style.width = `${state.progress.pct}%`;
-    } else {
-      progressBox.hidden = true;
-    }
 
     const errorBox = el('[data-role="error"]');
     if (state.error) {

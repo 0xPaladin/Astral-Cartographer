@@ -10,9 +10,16 @@
 }
 
 .astral-segmented__option {
+  flex: 1;
   padding: var(--ac-space-3) var(--ac-space-6);
   border-radius: var(--ac-radius-sm);
   font-weight: 600;
+}
+
+/* Stretch to fill the row it sits in, e.g. an inline field */
+.astral-segmented--fill {
+  flex: 1;
+  min-width: 0;
 }
 
 .astral-segmented__option--active {

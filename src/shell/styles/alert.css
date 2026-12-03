@@ -1,0 +1,14 @@
+/* Alert: a short status message */
+
+.astral-alert {
+  padding: var(--ac-space-4);
+  border: 1px solid;
+  border-radius: var(--ac-radius-sm);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-alert--error {
+  border-color: rgba(var(--ac-danger-rgb), 0.45);
+  background: rgba(var(--ac-danger-rgb), 0.18);
+  color: var(--ac-danger-text);
+}

@@ -7,17 +7,19 @@
   gap: var(--ac-space-4);
 }
 
+/* A label with its control on one line */
 .astral-field {
   display: flex;
-  flex-direction: column;
-  gap: var(--ac-space-2);
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--ac-space-4);
 }
 
 .astral-field__label {
-  display: flex;
-  justify-content: space-between;
+  flex: none;
   color: var(--ac-text);
   font-size: var(--ac-text-sm);
+  white-space: nowrap;
 }
 
 /* A numeric readout, e.g. the current value of a slider */

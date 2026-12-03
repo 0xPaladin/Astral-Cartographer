@@ -1,12 +1,12 @@
-/* Toggle chip: a left-aligned button that is on or off, and the grid that lays chips out */
+/* Toggle chip: a button that is on or off, and the grid that lays chips out */
 
 .astral-chip {
-  justify-content: flex-start;
+  justify-content: center;
   padding: var(--ac-space-3) var(--ac-space-4);
   border-radius: var(--ac-radius-sm);
   background: var(--ac-well-soft);
   color: var(--ac-muted);
-  text-align: left;
+  text-align: center;
 }
 
 .astral-chip--active {

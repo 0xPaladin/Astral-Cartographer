@@ -117,7 +117,7 @@ export function mountAstralShell(
     <aside id="astral-drawer" class="astral-panel astral-drawer" aria-label="World controls">
       <nav class="astral-tabs" role="tablist">
         <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="create">Create</button>
-        <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="layers">Layers</button>
+        <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="layers">Display</button>
         <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="editors">Editors</button>
         <button
           type="button"
@@ -131,6 +131,18 @@ export function mountAstralShell(
     </aside>
 
     <section id="astral-inspector" class="astral-panel astral-inspector" hidden></section>
+
+    <div class="astral-modal" hidden>
+      <div class="astral-panel astral-modal__box">
+        <div class="astral-row">
+          <span class="astral-modal__step" data-role="progress-step">Generating...</span>
+          <span class="astral-value" data-role="progress-pct">0%</span>
+        </div>
+        <div class="astral-modal__track">
+          <div class="astral-modal__fill" data-role="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
   `;
 
   host.appendChild(root);
@@ -150,6 +162,10 @@ export function mountAstralShell(
   const drawerEl = root.querySelector<HTMLElement>("#astral-drawer")!;
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
   const inspectorEl = root.querySelector<HTMLElement>("#astral-inspector")!;
+  const modalEl = root.querySelector<HTMLElement>(".astral-modal")!;
+  const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
+  const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
+  const modalFillEl = root.querySelector<HTMLElement>('[data-role="progress-fill"]')!;
   const worldTitleEl = root.querySelector<HTMLElement>('[data-role="world-title"]')!;
 
   triggerBtn.addEventListener("click", e => {
@@ -228,6 +244,16 @@ export function mountAstralShell(
       inspectorEl.innerHTML = formatInspectorHtml(state.inspectedPick);
     } else {
       inspectorEl.hidden = true;
+    }
+
+    if (state.generating) {
+      modalEl.hidden = false;
+      modalStepEl.textContent = state.progress?.label ?? "Generating planet...";
+      const pct = state.progress?.pct ?? 0;
+      modalPctEl.textContent = `${pct}%`;
+      modalFillEl.style.width = `${pct}%`;
+    } else {
+      modalEl.hidden = true;
     }
   };
 
