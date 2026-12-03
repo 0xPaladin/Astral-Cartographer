@@ -11,10 +11,10 @@
 Instead of running a multi-million-year evolution loop, Astral Cartographer runs Orogen V2's single-shot **`present/` → `finish/`** pipeline inside a Web Worker (`src/bridge/orogen-worker.ts`):
 
 1. **Antimeridian Seam Detection:** Scans the finished ocean mask to center FMG's east/west `360°` equirectangular seam (`lonT = 360`) on the widest open-ocean corridor so continents stay unsplit.
-2. **Physical Hydration (`src/bridge/world-hydrator.ts`):** Maps Orogen elevation onto FMG's `0–100` height scale (`h < 20` ocean, `h >= 20` land), alongside Orogen V2 temperature and precipitation grids.
+2. **Physical Hydration (`src/bridge/world-hydrator.ts`):** Maps Orogen elevation onto FMG's `0–100` height scale (`h < 20` ocean, `h >= 20` land), alongside Orogen V2 temperature and precipitation grids. A shared `OrogenSampler` precomputes each grid cell's geographic sample; packed cells reuse their parent grid sample (`cells.g`) so height, climate, biomes, farming, and deposits agree.
 3. **Carved River Snapping (`src/bridge/river-bridge.ts`):** Traces Orogen's major river polylines headwater-to-mouth across FMG's Voronoi cells so 2D rivers match the valleys carved on the 3D globe.
 4. **Biomes & Ice (`src/bridge/biome-bridge.ts`):** Maps Orogen Köppen climate classes and land cover to FMG's 13 canonical biomes and populates glacial/sea ice.
-5. **Farming & Mineral Deposits (`src/bridge/resource-bridge.ts`):** Blends Orogen farmland/soil suitability into cell habitability (`pack.cells.s`) and boosts FMG goods and production weights from Orogen mineral deposit districts.
+5. **Farming & Mineral Deposits (`src/bridge/resource-bridge.ts`):** Blends Orogen farmland/soil suitability into cell habitability (`pack.cells.s`) and boosts FMG goods and production weights from Orogen mineral deposit districts. Population weights use the cell's real surface area (`cos(lat)`), so high-latitude cells do not overcount people.
 6. **Civilization & RPG (`src/bridge/orogen-pipeline.ts`):** Runs FMG's downstream generators (cultures, burgs, states, seam-wrapping routes, religions, markets, military, markers, factions, zones, journeys, chronicle, and schemes).
 
 ---
@@ -27,7 +27,8 @@ The studio opens with a floating top bar and a collapsible left drawer (`▲` to
 * **Planet Generation (Orogen V2):**
   * **Seed** input and **🎲** randomizer.
   * **World Preset:** `Earth-like`, `Continents`, `Pangaea`, `Archipelago`, or `Ocean World`.
-  * **Detail Quality:** `Fast (40K cells)`, `Balanced (100K cells)`, or `High (204K cells)`.
+  * **World Detail (simulation):** `Fast (40K cells)`, `Balanced (100K)`, or `High (204K)` — the plate/history lattice.
+  * **Terrain Detail (finish):** `Fast (160K cells / 2048 px)`, `Balanced (320K / 2048)`, or `High (640K / 4096)` — the carved coastline, rivers, and texture. Zooming past the base texture streams finer tiles on both the globe and the 2D map.
   * **Tectonic Plates**, **Land Coverage**, **Global Temp Forcing (W/m²)**, and **Precipitation Scale**.
   * **Generate World** runs the full physical + FMG civilization pipeline with staged progress.
 * **Civilization & RPG (FMG):**

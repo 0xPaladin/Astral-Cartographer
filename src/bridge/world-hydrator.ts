@@ -1,16 +1,12 @@
+import { getPointsNumber } from "@/data/graph-density";
 import { Coordinates } from "@/model/physical/coordinates";
+import { samplerFor } from "./orogen-sampler";
 import type { OrogenWorldData } from "./orogen-spec";
-import {
-  fmgPointToLonLat,
-  orogenElevationToFmgHeight,
-  sampleEquirectBilinear,
-  sampleEquirectNearest
-} from "./world-projection";
+import { orogenElevationToFmgHeight } from "./world-projection";
 
 export const DEFAULT_WORLD_GRAPH = {
   width: 1440,
-  height: 720,
-  points: 10000
+  height: 720
 } as const;
 
 let activeOrogenWorld: OrogenWorldData | null = null;
@@ -30,7 +26,8 @@ export function configureGlobeGraphOptions(
   const width = overrides?.width ?? DEFAULT_WORLD_GRAPH.width;
   // Equirectangular globe maps strictly preserve 2:1 aspect ratio so lonT === 360.
   const height = overrides?.height ?? Math.round(width / 2);
-  const points = overrides?.points ?? DEFAULT_WORLD_GRAPH.points;
+  // The # Cells slider is FMG's density request; the count is derived here.
+  const points = overrides?.points ?? getPointsNumber(options.generation.graph.density);
 
   options.map.seed = world.spec.seed;
   options.map.graph = {
@@ -60,11 +57,11 @@ export function configureGlobeGraphOptions(
  * annual precipitation directly onto FMG's equirectangular `grid.cells`.
  */
 export function hydrateGridPhysicalFromOrogen(world: OrogenWorldData): void {
-  const { cells, points } = grid;
+  const { cells } = grid;
   const n = cells.i.length;
-  const { width, height } = options.map.graph;
   const { raster, climate } = world;
   const climateRaster = climate.raster;
+  const sampler = samplerFor(world);
 
   cells.h = new Uint8Array(n);
   cells.temp = new Int8Array(n);
@@ -75,26 +72,26 @@ export function hydrateGridPhysicalFromOrogen(world: OrogenWorldData): void {
   const seaGridH = climate.grid.h;
 
   for (let cellId = 0; cellId < n; cellId++) {
-    const [px, py] = points[cellId];
-    const [lonDeg, latDeg] = fmgPointToLonLat(px, py, width, height, world.antimeridianLon);
+    const sample = sampler.gridSample(cellId);
+    const latDeg = sample.latDeg;
 
-    const elevM = sampleEquirectBilinear(raster.heightM, raster.w, raster.h, lonDeg, latDeg);
-    const isOcean = sampleEquirectNearest(raster.ocean, raster.w, raster.h, lonDeg, latDeg) >= 1;
-    const waterKind = sampleEquirectNearest(raster.water, raster.w, raster.h, lonDeg, latDeg);
+    const elevM = sampler.bilinear(raster.heightM, raster.w, raster.h, sample);
+    const isOcean = sampler.nearest(raster.ocean, raster.w, raster.h, sample) >= 1;
+    const waterKind = sampler.nearest(raster.water, raster.w, raster.h, sample);
     cells.h[cellId] = orogenElevationToFmgHeight(elevM, isOcean, waterKind);
 
     let tempC: number;
     if (isOcean || !climateRaster) {
       tempC =
         seaTempGrid.length === seaGridW * seaGridH
-          ? sampleEquirectBilinear(seaTempGrid, seaGridW, seaGridH, lonDeg, latDeg)
+          ? sampler.bilinear(seaTempGrid, seaGridW, seaGridH, sample)
           : 15 - Math.abs(latDeg) * 0.45;
     } else {
-      const rawT = sampleEquirectNearest(climateRaster.tAnnual, climateRaster.w, climateRaster.h, lonDeg, latDeg);
+      const rawT = sampler.nearest(climateRaster.tAnnual, climateRaster.w, climateRaster.h, sample);
       if (rawT <= -32000) {
         tempC =
           seaTempGrid.length === seaGridW * seaGridH
-            ? sampleEquirectBilinear(seaTempGrid, seaGridW, seaGridH, lonDeg, latDeg)
+            ? sampler.bilinear(seaTempGrid, seaGridW, seaGridH, sample)
             : 15 - Math.abs(latDeg) * 0.45;
       } else {
         tempC = rawT / 100;
@@ -104,10 +101,10 @@ export function hydrateGridPhysicalFromOrogen(world: OrogenWorldData): void {
 
     let precipMm = 0;
     if (!isOcean && climateRaster) {
-      precipMm = sampleEquirectBilinear(climateRaster.pAnnual, climateRaster.w, climateRaster.h, lonDeg, latDeg);
+      precipMm = sampler.bilinear(climateRaster.pAnnual, climateRaster.w, climateRaster.h, sample);
     } else if (climate.P.year.length === seaGridW * seaGridH) {
       // climate.P is monthly mm/month on the 1° grid.
-      precipMm = sampleEquirectBilinear(climate.P.year, seaGridW, seaGridH, lonDeg, latDeg) * 12;
+      precipMm = sampler.bilinear(climate.P.year, seaGridW, seaGridH, sample) * 12;
     }
     // Map annual mm/yr (~0..4500 mm) onto FMG's Uint8 precipitation scale (~0..250).
     cells.prec[cellId] = Math.max(0, Math.min(255, Math.round(precipMm / 18)));

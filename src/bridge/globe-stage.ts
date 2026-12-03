@@ -10,6 +10,18 @@ import { getMarkerContent } from "@/renderers/draw-markers";
 import { Layers } from "@/renderers/layers";
 import type { Faction } from "@/types/factions";
 import { compositeFmgOverlayToCanvas } from "./fmg-overlay-compositor";
+import {
+  DETAIL_SLOT,
+  detailAvailable,
+  detailPaintedLayer,
+  detailPayloadOf,
+  type OrogenDetailPayload,
+  OrogenDetailService,
+  type OrogenDetailTile,
+  OrogenDetailTiles,
+  OrogenTileLayers,
+  paintDetailTile
+} from "./orogen-detail";
 import { DEFAULT_PAINTER_OPTIONS, type OrogenPainterOptions, paintOrogenPhysicalCanvas } from "./orogen-layer-painter";
 import type { OrogenWorldData } from "./orogen-spec";
 import { inspectOrogenPoint, type OrogenCellInspection } from "./resource-bridge";
@@ -105,6 +117,12 @@ export class GlobeStage {
   private rafId: number | null = null;
   private pointerDownPos: [number, number] | null = null;
   private disposed = false;
+  private readonly maxTextureWidth: number;
+  private detailService: OrogenDetailService | null = null;
+  private detailTiles: OrogenDetailTiles | null = null;
+  private detailLayers: OrogenTileLayers | null = null;
+  private detailPayload: OrogenDetailPayload | null = null;
+  private detailWantedAt = 0;
 
   private readonly onHover?: (pick: GlobePickResult | null) => void;
   private readonly onClick?: (pick: GlobePickResult | null) => void;
@@ -118,6 +136,7 @@ export class GlobeStage {
 
     const texW = options.textureWidth ?? 2048;
     const texH = texW >> 1;
+    this.maxTextureWidth = options.textureWidth ?? 4096;
 
     this.glCanvas = document.createElement("canvas");
     this.glCanvas.className = "astral-globe-canvas";
@@ -215,6 +234,8 @@ export class GlobeStage {
   setWorld(world: OrogenWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
     this.world = world;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
+    this.resizeTexture(world.raster.w);
+    this.resetDetail();
     this.repaintPhysical();
     this.syncClouds();
     this.refreshPinsFromPack();
@@ -222,6 +243,9 @@ export class GlobeStage {
 
   clearWorld(): void {
     this.world = null;
+    this.detailPayload = null;
+    this.detailTiles?.reset(null, 0);
+    this.detailLayers?.clear();
     this.baseCanvas.getContext("2d")?.clearRect(0, 0, this.baseCanvas.width, this.baseCanvas.height);
     this.overlayCanvas.getContext("2d")?.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
     this.overlayTexture.needsUpdate = true;
@@ -566,12 +590,107 @@ export class GlobeStage {
     };
   }
 
+  private resizeTexture(width: number): void {
+    const gpuMax = this.globeView.renderer.capabilities.maxTextureSize || 4096;
+    const max = Math.max(1024, Math.min(this.maxTextureWidth, gpuMax));
+    const next = Math.max(1024, Math.min(max, Math.round(width)));
+    if (this.baseCanvas.width === next) return;
+    for (const canvas of [this.baseCanvas, this.seaMaskCanvas, this.overlayCanvas]) {
+      canvas.width = next;
+      canvas.height = next >> 1;
+    }
+    this.overlayTexture.needsUpdate = true;
+    this.globeView.textureChanged();
+  }
+
+  private resetDetail(): void {
+    if (!this.world) return;
+    this.detailPayload = detailPayloadOf(this.world);
+    if (!detailAvailable(this.world)) {
+      this.detailTiles?.reset(null, 0);
+      this.detailLayers?.clear();
+      return;
+    }
+    this.detailService ??= new OrogenDetailService();
+    const patchSpan = Math.max(
+      1,
+      Math.floor(Math.min(8192, this.globeView.renderer.capabilities.maxTextureSize || 4096) / DETAIL_SLOT)
+    );
+    this.detailTiles ??= new OrogenDetailTiles(this.detailService, {
+      keep: 200,
+      most: 150,
+      maxLevel: 9,
+      maxSpan: patchSpan
+    });
+    this.detailLayers ??= new OrogenTileLayers(this.globeView, patchSpan);
+    this.detailTiles.reset(this.detailPayload, this.world.numericSeed);
+    this.detailLayers.clear();
+  }
+
+  private detailLookKey(): string {
+    const opts = this.painterOpts;
+    return `${opts.layer}|${opts.palette}|${opts.season}|${opts.shaded}|${opts.water}|${opts.riverQ}|${opts.byRegime}`;
+  }
+
+  private paintDetailTileCanvas(tile: OrogenDetailTile): HTMLCanvasElement {
+    const look = this.detailLookKey();
+    if (tile.look !== look) {
+      paintDetailTile(tile, this.detailPayload!, this.painterOpts);
+      tile.look = look;
+    }
+    return tile.canvas!;
+  }
+
+  private samplePlaces(): Array<readonly [number, number] | null> {
+    const rect = this.glCanvas.getBoundingClientRect();
+    const places: Array<readonly [number, number] | null> = [];
+    for (let row = 0; row <= 8; row++) {
+      for (let col = 0; col <= 8; col++) {
+        const uv = this.globeView.uvAt(rect.left + (rect.width * col) / 8, rect.top + (rect.height * row) / 8, rect);
+        places.push(uv ? [uv.x * 360 - 180, (uv.y - 0.5) * 180] : null);
+      }
+    }
+    return places;
+  }
+
+  private updateDetail(now: number): void {
+    if (now - this.detailWantedAt < 80) return;
+    this.detailWantedAt = now;
+
+    const tiles = this.detailTiles;
+    const layers = this.detailLayers;
+    const payload = this.detailPayload;
+    if (
+      !tiles ||
+      !layers ||
+      !payload ||
+      !this.world ||
+      this.glCanvas.style.display === "none" ||
+      !detailPaintedLayer(this.painterOpts)
+    ) {
+      layers?.hide();
+      return;
+    }
+
+    const places = this.samplePlaces();
+    const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+    const screenPx = this.glCanvas.clientHeight * Math.min(dpr, 1.5);
+    const range = tiles.want(payload, this.world.numericSeed, places, screenPx, this.baseCanvas.width);
+    if (!range) {
+      layers.hide();
+      return;
+    }
+    layers.lay(tiles, this.detailLookKey(), tile => this.paintDetailTileCanvas(tile), 8);
+  }
+
   dispose(): void {
     this.disposed = true;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.detailTiles?.reset();
+    this.detailService?.terminate();
     this.overlayTexture.dispose();
     this.overlayMaterial.dispose();
     this.overlayMesh.geometry.dispose();
@@ -673,6 +792,7 @@ export class GlobeStage {
       if (rendered) {
         this.updatePinPositions();
       }
+      this.updateDetail(performance.now());
     };
     this.rafId = requestAnimationFrame(tick);
   }
