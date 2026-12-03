@@ -139,7 +139,9 @@ describe("OrogenGenerationPipeline end-to-end", () => {
 
     // Verify Orogen cell inspection at a populated burg
     const sampleBurg = livingBurgs[0]!;
-    const [bx, by] = pack.cells.p[sampleBurg.cell];
+    // Inspect at the grid point the packed cell inherited, the same sample hydration used.
+    const sampleCell = pack.cells.g[sampleBurg.cell] ?? sampleBurg.cell;
+    const [bx, by] = grid.points[sampleCell]!;
     const [lon, lat] = fmgPointToLonLat(bx, by, 1200, 600, world.antimeridianLon);
     const info = inspectOrogenPoint(world, lon, lat);
     expect(info.koppenCode).not.toBe("Ocean");
