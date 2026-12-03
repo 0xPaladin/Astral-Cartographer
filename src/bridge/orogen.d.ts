@@ -278,4 +278,198 @@ declare module "@orogen/v2/js/farming/farming.js" {
   export const MOD_WORDS: string[];
 }
 
+declare module "@orogen/v2/js/evolution/looks.js" {
+  export const PALETTES: Record<string, unknown>;
+  export function heightLutOf(id: string): {
+    rgb: Float32Array;
+    minM: number;
+    stepM: number;
+    zero: number;
+    n: number;
+    shaded?: boolean;
+  };
+}
+
+declare module "@orogen/v2/js/evolution/finish-view.js" {
+  export function paintFinished(
+    raster: unknown,
+    target: { width: number; image: ImageData },
+    lut: unknown,
+    opts?: {
+      seaImage?: Uint8ClampedArray | null;
+      seaWidth?: number;
+      exaggeration?: number;
+      lakes?: boolean;
+      colorAt?:
+        | ((
+            out: Uint8ClampedArray,
+            o: number,
+            x: number,
+            y: number,
+            wet: number,
+            kk: number,
+            k3: number,
+            v: number,
+            lake: number
+          ) => void)
+        | null;
+      shaded?: boolean;
+      keep?: boolean;
+    }
+  ): void;
+  export function riverPaths(fin: unknown, q0: number): Array<{ path: Path2D }>;
+  export function drawRivers(
+    ctx: CanvasRenderingContext2D,
+    paths: Array<{ path: Path2D }>,
+    byRegime?: boolean,
+    widthScale?: number
+  ): void;
+}
+
+declare module "@orogen/v2/js/evolution/climate-view.js" {
+  export const CLIMATE_LAYERS: Set<string>;
+  export const ARROW_LAYERS: Record<string, string>;
+  export function finishedClimateColor(
+    layer: string,
+    season: "year" | "jan" | "jul",
+    climate: unknown,
+    width: number,
+    lut: unknown,
+    fin?: unknown
+  ): (
+    out: Uint8ClampedArray,
+    o: number,
+    x: number,
+    y: number,
+    wet: number,
+    kk: number,
+    k3: number,
+    v: number,
+    lake: number
+  ) => void;
+  export function drawArrows(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    layer: string,
+    season: "year" | "jan" | "jul",
+    climate: unknown
+  ): void;
+  export function drawItcz(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    season: "year" | "jan" | "jul",
+    climate: unknown
+  ): void;
+}
+
+declare module "@orogen/v2/js/evolution/sat-style.js" {
+  export function satelliteReady(climateRaster: unknown, season: string): boolean;
+  export function prepareSatellite(
+    climateRaster: unknown,
+    season: string,
+    heightM: Int16Array,
+    rasterWidth: number,
+    rivers: unknown,
+    water: Uint8Array,
+    raster: unknown,
+    budgetMs?: number
+  ): boolean;
+}
+
+declare module "@orogen/v2/js/evolution/geology-view.js" {
+  export const GEOLOGY_LAYERS: Set<string>;
+  export function finishedGeologyColor(
+    layer: string,
+    width: number,
+    fin: unknown,
+    pick?: string,
+    age?: string,
+    agePick?: string
+  ): (
+    out: Uint8ClampedArray,
+    o: number,
+    x: number,
+    y: number,
+    wet: number,
+    kk: number,
+    k3: number,
+    v: number,
+    lake: number
+  ) => void;
+}
+
+declare module "@orogen/v2/js/evolution/farming-view.js" {
+  export const FARMING_LAYERS: Set<string>;
+  export function finishedFarmingColor(
+    layer: string,
+    fin: unknown,
+    width: number
+  ): (
+    out: Uint8ClampedArray,
+    o: number,
+    x: number,
+    y: number,
+    wet: number,
+    kk: number,
+    k3: number,
+    v: number,
+    lake: number
+  ) => void;
+}
+
+declare module "@orogen/v2/js/app/overlays.js" {
+  export function drawGraticule(ctx: CanvasRenderingContext2D, width: number, height: number, stepDeg?: number): void;
+}
+
+declare module "@orogen/v2/js/view/clouds.js" {
+  export function cloudFields(climate: unknown, season: string): unknown;
+  export function cloudStorms(seed: number, climate: unknown, season: string): unknown;
+}
+
+declare module "@orogen/v2/js/app/globe-view.js" {
+  import type * as THREE from "three";
+  export class GlobeView {
+    canvas: HTMLCanvasElement;
+    renderer: THREE.WebGLRenderer;
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    globe: THREE.Mesh;
+    controls: {
+      enabled: boolean;
+      enableDamping: boolean;
+      autoRotate: boolean;
+      autoRotateSpeed: number;
+      minDistance: number;
+      maxDistance: number;
+      update(): boolean;
+    };
+    constructor(glCanvas: HTMLCanvasElement, mapCanvas: HTMLCanvasElement, opts?: { space?: boolean });
+    resize(force?: boolean): void;
+    fitCamera(): void;
+    lookAt(latDeg: number, lonDeg: number): void;
+    textureChanged(): void;
+    setSmooth(on: boolean): void;
+    setSeaMask(src: HTMLCanvasElement | THREE.Texture | null): void;
+    seaMaskChanged(): void;
+    setSource(src: HTMLCanvasElement | THREE.Texture): void;
+    setClouds(opts: {
+      on: boolean;
+      fields?: unknown;
+      storms?: unknown;
+      drift?: boolean;
+      lit?: boolean;
+      shadow?: boolean;
+    }): void;
+    setMap(
+      frame: HTMLElement | null,
+      centerLon?: number,
+      projection?: string,
+      projOpts?: Record<string, unknown>
+    ): void;
+    render(): void;
+    renderIfNeeded(): boolean;
+    uvAt(clientX: number, clientY: number, rect?: DOMRect): THREE.Vector2 | null;
+  }
+}
+
 declare module "@orogen/*";
