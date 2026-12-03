@@ -45,14 +45,14 @@ Token list (default → becomes under AC): `--dialog-bg` (inherit / `--bg-dialog
 - [x] Conversion order: States/Burgs/Provinces (they share the table builder — one conversion covers every overview editor) → Cultures/Religions/Routes/Markets/Military overviews → form editors (burg, river, lake, route, regiment, zone, biome, units — themed by `src/shell/styles/form.css`) → specials: Heightmap brushes/template editor, Emblems and Battle screen (dark-native already).
 - [x] Each conversion deletes the bridge rules it obsoletes and updates that editor's tests.
 - [ ] **TBD — Style suite**: the Style Editor has no direct, usable entry from the AC menu today; revisit when it gets a proper entry point.
-- [x] **Removed — World Configurator**: superseded by Orogen; its Editors-tab chip is gone (the core dialog stays for non-AC use).
+- [x] **Removed — World Configurator**: superseded by Orogen; its Editors-tab chip is gone. The core dialog stays for non-AC use and remains reachable under AC (map commands, lifecycle restore, the 3D options dialog) — so its bridge rules stay too.
 - [ ] **OBE — Assistant**: a complete redo is planned; skip conversion until then.
 
 ## Phase 4 — Cleanup
 
-- [ ] Delete `legacy-content.css` when nothing uses it.
-- [ ] `AGENTS.md`: dialog rules — chrome contract stays in `src/ui/dialog`; AC themes it via `--dialog-*`; new content uses shell components.
-- [ ] `CONTEXT.md`: point at the plan.
+- [x] `AGENTS.md`: dialog rules — chrome contract stays in `src/ui/dialog`; AC themes it via `--dialog-*`; new content uses shell components; `legacy-content.css` documented as the shrinking exception.
+- [x] `CONTEXT.md`: point at the plan.
+- [ ] `legacy-content.css`: delete when nothing uses it. **Not yet** — it still themes the legacy classes the Phase 3 conversions haven't replaced (form controls, spot fixes, Quill, scrollbars). Revisit as each editor converts; the file's rules are grouped so dead sections can be dropped per conversion.
 
 ## Phase 0 audit
 
