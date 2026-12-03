@@ -154,6 +154,28 @@ body.astral-shell-active .dialog-window .color-div {
   border-color: var(--ac-border);
 }
 
+/* === Heightmap tools (brushes + template editor) === */
+
+/* brush glyphs are inline svgs stroked #000 for the light toolbar */
+body.astral-shell-active .dialog-window #brushesButtons svg path {
+  stroke: currentcolor;
+}
+
+body.astral-shell-active .dialog-window :is(#templateBody input, #templateBody select) {
+  background-color: var(--ac-well);
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window #templateBody :is(.icon-resize-vertical, .icon-check-empty, .icon-check) {
+  color: var(--ac-muted);
+}
+
+/* === Emblems editor === */
+
+body.astral-shell-active .dialog-window #emblemEditor figure:hover {
+  background-color: var(--ac-accent-tint);
+}
+
 /* === Scrollbars inside dialogs === */
 
 body.astral-shell-active .dialog-window ::-webkit-scrollbar-thumb {

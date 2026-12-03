@@ -42,8 +42,11 @@ Token list (default → becomes under AC): `--dialog-bg` (inherit / `--bg-dialog
 
 - [x] `astral-table`: the overview editors' table tree (`.editorDialog` → `.table` → `.header` → rows → `.totalLine`) is themed by `src/shell/styles/table.css`; the column-visibility picker in `src/ui/dialog/table.ts` follows the AC tokens. Legacy class names stay until editors convert. Feedback applied: the table surface is a step lighter (`--ac-raised`) and rows are zebra-striped; the editor toolbar is an AC icon-button strip.
 - [ ] New shell components as further gaps appear: `astral-toolbar`, `astral-icon-button`, `astral-badge`, editor form rows, editor sub-tabs.
-- [ ] Conversion order: States/Burgs/Provinces (they share the table builder — one conversion covers every overview editor) → Cultures/Religions/Routes/Markets/Military overviews → form editors (burg, river, lake, route, regiment, zone, biome, units — themed by `src/shell/styles/form.css`) → specials (Style suite, Heightmap/template editor, Notes/Quill, Emblems, World Configurator, Battle screen, Assistant).
-- [ ] Each conversion deletes the bridge rules it obsoletes and updates that editor's tests.
+- [x] Conversion order: States/Burgs/Provinces (they share the table builder — one conversion covers every overview editor) → Cultures/Religions/Routes/Markets/Military overviews → form editors (burg, river, lake, route, regiment, zone, biome, units — themed by `src/shell/styles/form.css`) → specials: Heightmap brushes/template editor, Emblems and Battle screen (dark-native already).
+- [x] Each conversion deletes the bridge rules it obsoletes and updates that editor's tests.
+- [ ] **TBD — Style suite**: the Style Editor has no direct, usable entry from the AC menu today; revisit when it gets a proper entry point.
+- [x] **Removed — World Configurator**: superseded by Orogen; its Editors-tab chip is gone (the core dialog stays for non-AC use).
+- [ ] **OBE — Assistant**: a complete redo is planned; skip conversion until then.
 
 ## Phase 4 — Cleanup
 
