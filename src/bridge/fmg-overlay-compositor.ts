@@ -24,6 +24,9 @@ const PHYSICAL_AND_CHROME_LAYER_IDS = [
 // burgs and labels are drawn by the globe's own pin layer, never baked into the texture
 const LABEL_LAYER_IDS = ["labels", "textPaths", "burgIcons"] as const;
 
+// likewise, these render as globe pins (and their 2D groups stay untouched)
+const PIN_LAYER_IDS = ["markers", "armies", "factions"] as const;
+
 export interface FmgOverlayOptions {
   mapWidth: number;
   mapHeight: number;
@@ -121,6 +124,10 @@ export function buildTransparentFmgOverlaySvg(
   }
 
   for (const id of LABEL_LAYER_IDS) {
+    clone.querySelector(`#${id}`)?.remove();
+  }
+
+  for (const id of PIN_LAYER_IDS) {
     clone.querySelector(`#${id}`)?.remove();
   }
 

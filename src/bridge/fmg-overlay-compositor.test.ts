@@ -44,11 +44,15 @@ describe("fmg-overlay-compositor", () => {
     expect(overlay.querySelector("#labels")).toBeNull();
     expect(overlay.querySelector("#hiddenLayer")).toBeNull();
 
+    // Layers that render as globe pins are stripped from the texture too
+    expect(overlay.querySelector("#markers")).toBeNull();
+    expect(overlay.querySelector("#armies")).toBeNull();
+    expect(overlay.querySelector("#factions")).toBeNull();
+
     // Civilization/RPG layers preserved
     expect(overlay.querySelector("#statesBody path")).not.toBeNull();
     expect(overlay.querySelector("#borders path")).not.toBeNull();
     expect(overlay.querySelector("#routes path")).not.toBeNull();
-    expect(overlay.querySelector("#markers circle")).not.toBeNull();
     expect(overlay.querySelector("#burgIcons")).toBeNull();
   });
 
