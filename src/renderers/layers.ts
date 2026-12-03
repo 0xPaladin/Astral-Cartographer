@@ -461,7 +461,7 @@ const mapLayers = [
   new Layer({
     id: "factions",
     parent: "viewbox",
-    children: ["factionLines", "factionOutposts", "factionHQs"].map(id => ({ id, tag: "g" })),
+    children: ["factionOutposts", "factionHQs"].map(id => ({ id, tag: "g" })),
     draw: drawFactions,
     erase: removeFactions
   }),

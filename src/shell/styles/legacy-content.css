@@ -1,0 +1,213 @@
+/* Legacy content bridge: themes the classes the pre-AC editors render inside dialogs.
+   Scoped to body.astral-shell-active — a deliberate exception to "no location-specific
+   overrides" that shrinks as editors convert to shell components (docs/plans/ac-dialogs.md).
+   Rule strengths: full prefix to beat a known legacy literal rule; a :where()-zero rule to
+   provide UA-level fallbacks that can never override another author rule. */
+
+/* === Legacy theme variables → AC values, inside dialogs === */
+
+body.astral-shell-active .dialog-window {
+  --header: var(--ac-accent-strong);
+  --header-active: var(--ac-accent);
+  --dark-solid: var(--ac-border);
+  --light-solid: var(--ac-text);
+  --bg-main: var(--ac-well);
+  --bg-light: var(--ac-well);
+  --bg-lighter: var(--ac-well);
+  --bg-disabled: rgba(148, 163, 184, 0.25);
+  --bg-dialogs: var(--ac-bg-solid);
+}
+
+/* === Form controls === */
+
+body.astral-shell-active :where(.dialog-window) :is(input, select, textarea) {
+  border-color: var(--ac-border);
+  background-color: var(--ac-well);
+  color: var(--ac-text);
+  text-indent: 0;
+}
+
+body.astral-shell-active .dialog-window :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 1px;
+}
+
+body.astral-shell-active .dialog-window :is(input, select, textarea)::placeholder {
+  color: var(--ac-muted);
+}
+
+/* buttons without styling of their own; loses to every author rule */
+:where(body.astral-shell-active .dialog-window) button {
+  background-color: var(--ac-well);
+  border: 1px solid var(--ac-border);
+  border-radius: 3px;
+  color: var(--ac-text);
+}
+
+/* the custom checkbox (index.css hides unchecked native ones behind this pattern) */
+body.astral-shell-active .dialog-window .checkbox + .checkbox-label:before {
+  background: var(--ac-well);
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window .checkbox:checked + .checkbox-label:before,
+body.astral-shell-active .dialog-window .checkbox:indeterminate + .checkbox-label:before {
+  color: var(--ac-text);
+}
+
+/* === Dialog content odds and ends === */
+
+body.astral-shell-active .dialog-window .info-line {
+  color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window .separator {
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window .separator::before,
+body.astral-shell-active .dialog-window .separator::after {
+  border-bottom-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window .optionsSeedRestore:hover {
+  color: var(--ac-accent);
+}
+
+/* === Per-editor spot fixes === */
+
+body.astral-shell-active .dialog-window #militaryOptionsTable :is(select, input) {
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window #battleBody > table {
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window :is(#battleBody .battleTypes, #battleBody .battlePhases, #battleBottom .battleTypes) {
+  background-color: rgba(2, 6, 23, 0.4);
+}
+
+body.astral-shell-active .dialog-window div#regimentSelectorBody > div {
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window div#regimentSelectorBody > div:hover {
+  border-color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window div#regimentSelectorBody > div.selected {
+  border-color: var(--ac-accent);
+}
+
+body.astral-shell-active .dialog-window div#regimentSelectorBody > div.inactive {
+  background: var(--ac-well);
+  color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window #markerTypeSelectMenu {
+  background: var(--ac-bg-solid);
+  border: 1px solid var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window #markerTypeSelectMenu > button {
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window #markerTypeSelectMenu > button:hover {
+  background: var(--ac-accent-tint);
+}
+
+body.astral-shell-active .dialog-window #reliefIconsDiv svg {
+  border-color: var(--ac-border);
+  background-color: var(--ac-well);
+}
+
+body.astral-shell-active .dialog-window #reliefIconsDiv svg:hover {
+  border-color: var(--ac-accent);
+  background-color: var(--ac-accent-tint);
+}
+
+body.astral-shell-active .dialog-window #templateBody > div {
+  border-color: var(--ac-border);
+  background-image: linear-gradient(to right, rgba(24, 34, 54, 0.5), rgba(15, 23, 42, 0.5));
+}
+
+body.astral-shell-active .dialog-window #templateBody > div:hover {
+  border-color: var(--ac-muted);
+  background-image: linear-gradient(to right, rgba(15, 23, 42, 0.8), rgba(24, 34, 54, 0.8));
+}
+
+body.astral-shell-active .dialog-window #worldControls input[type="number"] {
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window #unitsBody > div > :is(select, input[type="text"]) {
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window #aboutContent a {
+  color: var(--ac-accent);
+}
+
+body.astral-shell-active .dialog-window .color-div {
+  border-color: var(--ac-border);
+}
+
+/* === Heightmap tools (brushes + template editor) === */
+
+/* brush glyphs are inline svgs stroked #000 for the light toolbar */
+body.astral-shell-active .dialog-window #brushesButtons svg path {
+  stroke: currentcolor;
+}
+
+body.astral-shell-active .dialog-window :is(#templateBody input, #templateBody select) {
+  background-color: var(--ac-well);
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window #templateBody :is(.icon-resize-vertical, .icon-check-empty, .icon-check) {
+  color: var(--ac-muted);
+}
+
+/* === Emblems editor === */
+
+body.astral-shell-active .dialog-window #emblemEditor figure:hover {
+  background-color: var(--ac-accent-tint);
+}
+
+/* === Scrollbars inside dialogs === */
+
+body.astral-shell-active .dialog-window ::-webkit-scrollbar-thumb {
+  background-color: var(--dialog-scrollbar);
+}
+
+body.astral-shell-active .dialog-window ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--dialog-scrollbar-hover);
+}
+
+/* === Quill (Notes editor) === */
+
+body.astral-shell-active .dialog-window .ql-toolbar {
+  background: var(--ac-well);
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window .ql-container {
+  background: var(--ac-bg-solid);
+  border-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window .ql-editor {
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window :is(.ql-stroke, .ql-fill, .ql-even) {
+  stroke: var(--ac-muted);
+  fill: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window :is(.ql-picker-label, .ql-picker-item, .ql-tooltip) {
+  color: var(--ac-muted);
+  background-color: var(--ac-bg-solid);
+}

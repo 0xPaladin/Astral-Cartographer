@@ -87,9 +87,8 @@ describe("draw-factions", () => {
     expect(outpostPin).not.toBeNull();
     expect(outpostPin?.getAttribute("data-id")).toBe(String(faction.i));
 
-    // Check connection line
-    const linesGroup = container.querySelector("#factionLines");
-    expect(linesGroup?.innerHTML).toContain("<path d=");
+    // Check connection lines are gone
+    expect(container.querySelector("#factionLines")).toBeNull();
   });
 
   it("clears content on removeFactions", () => {

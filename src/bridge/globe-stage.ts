@@ -2,8 +2,13 @@ import { GlobeView } from "@orogen/v2/js/app/globe-view.js";
 import { cloudFields, cloudStorms } from "@orogen/v2/js/view/clouds.js";
 import * as THREE from "three";
 import { Pack } from "@/model/graph/pack-generator";
+import { Icons } from "@/model/icons";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
+import { Factions } from "@/model/political/factions-generator";
+import { Military } from "@/model/political/military-generator";
+import { getMarkerContent } from "@/renderers/draw-markers";
 import { Layers } from "@/renderers/layers";
+import type { Faction } from "@/types/factions";
 import { compositeFmgOverlayToCanvas } from "./fmg-overlay-compositor";
 import {
   DETAIL_SLOT,
@@ -38,11 +43,18 @@ export interface GlobePickResult {
 
 export interface GlobePinItem {
   id: string;
+  /** the visible text of the pin; empty shows none */
   label: string;
+  /** hover tooltip, when it differs from the label */
+  title?: string;
   lonDeg: number;
   latDeg: number;
-  kind: "capital" | "burg" | "state" | "marker";
+  kind: "capital" | "burg" | "state" | "marker" | "military" | "factionHq" | "factionOutpost";
   color?: string;
+  /** inline svg or glyph markup drawn before the label (icon art, faction emblem) */
+  icon?: string;
+  /** a short value drawn after the icon (regiment total, outpost tier) */
+  value?: string;
 }
 
 export interface GlobeStageOptions {
@@ -53,6 +65,20 @@ export interface GlobeStageOptions {
 }
 
 const DEG_TO_RAD = Math.PI / 180;
+
+/** where a faction's HQ sits: its burg, its marker, or its cell */
+function factionHqCoords(faction: Faction): [number, number] | undefined {
+  if (faction.hq.burgId && pack.burgs?.[faction.hq.burgId]) {
+    const burg = pack.burgs[faction.hq.burgId];
+    return [burg.x, burg.y];
+  }
+  if (faction.hq.markerId !== undefined && pack.markers?.[faction.hq.markerId]) {
+    const marker = pack.markers[faction.hq.markerId];
+    return [marker.x, marker.y];
+  }
+  if (pack.cells?.p?.[faction.hq.cell]) return pack.cells.p[faction.hq.cell];
+  return undefined;
+}
 
 export function globeUvToLonLat(u: number, v: number): [lonDeg: number, latDeg: number] {
   const lonDeg = u * 360 - 180;
@@ -308,6 +334,7 @@ export class GlobeStage {
         nextPins.push({
           id: `burg-${burg.i}`,
           label: showLabels ? (burg.name ?? `Burg ${burg.i}`) : "",
+          title: burg.name,
           lonDeg,
           latDeg,
           kind: burg.capital ? "capital" : "burg",
@@ -337,6 +364,99 @@ export class GlobeStage {
       }
     }
 
+    if (Layers.isOn("markers")) {
+      for (const marker of pack.markers ?? []) {
+        if (!marker?.i || marker.hidden) continue;
+        const [lonDeg, latDeg] = fmgPointToLonLat(marker.x, marker.y, width, height, this.world.antimeridianLon);
+        nextPins.push({
+          id: `marker-${marker.i}`,
+          label: "",
+          title: marker.note || marker.name,
+          lonDeg,
+          latDeg,
+          kind: "marker",
+          icon: `<svg viewBox="0 0 30 30" width="18px" height="18px" overflow="visible">${getMarkerContent(marker)}</svg>`
+        });
+      }
+    }
+
+    if (Layers.isOn("military")) {
+      for (const state of pack.states ?? []) {
+        if (!state?.i || state.removed) continue;
+        for (const regiment of state.military ?? []) {
+          if (!regiment || regiment.hidden) continue;
+          const [lonDeg, latDeg] = fmgPointToLonLat(regiment.x, regiment.y, width, height, this.world.antimeridianLon);
+          nextPins.push({
+            id: `regiment-${state.i}-${regiment.i}`,
+            label: "",
+            title: regiment.name,
+            lonDeg,
+            latDeg,
+            kind: "military",
+            color: state.color,
+            icon: regiment.icon ? Icons.html(regiment.icon, undefined, 'width="10px" height="10px"') : undefined,
+            value: String(Military.getTotal(regiment))
+          });
+        }
+      }
+    }
+
+    if (Layers.isOn("factions")) {
+      const activeFactions = Factions.active();
+      const outpostCounts = new Map<number, number>();
+      const outpostIndex = new Map<number, number>();
+      for (const faction of activeFactions) {
+        for (const outpost of faction.outposts) {
+          if (!outpost.pillaged) outpostCounts.set(outpost.burgId, (outpostCounts.get(outpost.burgId) ?? 0) + 1);
+        }
+      }
+
+      for (const faction of activeFactions) {
+        const hq = factionHqCoords(faction);
+        if (hq) {
+          const [lonDeg, latDeg] = fmgPointToLonLat(hq[0], hq[1], width, height, this.world.antimeridianLon);
+          nextPins.push({
+            id: `faction-hq-${faction.i}`,
+            label: faction.name,
+            title: faction.name,
+            lonDeg,
+            latDeg,
+            kind: "factionHq",
+            color: faction.color,
+            icon: faction.hq.pillaged ? "💀" : faction.icon || "⚔️"
+          });
+        }
+
+        for (const outpost of faction.outposts) {
+          if (outpost.pillaged) continue;
+          const burg = pack.burgs?.[outpost.burgId];
+          if (!burg || burg.removed) continue;
+          const totalAtBurg = outpostCounts.get(outpost.burgId) ?? 1;
+          const curIdx = outpostIndex.get(outpost.burgId) ?? 0;
+          outpostIndex.set(outpost.burgId, curIdx + 1);
+          const angle = (curIdx / Math.max(1, totalAtBurg)) * Math.PI * 2 - Math.PI / 2;
+          const radius = 12 + Math.min(10, totalAtBurg * 2);
+          const [lonDeg, latDeg] = fmgPointToLonLat(
+            burg.x + Math.cos(angle) * radius,
+            burg.y + Math.sin(angle) * radius,
+            width,
+            height,
+            this.world.antimeridianLon
+          );
+          nextPins.push({
+            id: `faction-outpost-${faction.i}-${outpost.burgId}`,
+            label: faction.name,
+            title: `${faction.name} — outpost`,
+            lonDeg,
+            latDeg,
+            kind: "factionOutpost",
+            color: faction.color,
+            value: String(outpost.tier)
+          });
+        }
+      }
+    }
+
     this.setPins(nextPins);
   }
 
@@ -348,6 +468,7 @@ export class GlobeStage {
     for (const pin of pins) {
       const el = document.createElement("div");
       el.className = `astral-pin astral-pin--${pin.kind}`;
+      el.title = pin.title ?? pin.label;
       Object.assign(el.style, {
         position: "absolute",
         transform: "translate(-50%, -50%)",
@@ -361,6 +482,32 @@ export class GlobeStage {
         userSelect: "none",
         display: "none"
       });
+
+      if (pin.kind === "marker") el.style.fontSize = "16px";
+      else if (pin.kind === "military")
+        Object.assign(el.style, {
+          fontWeight: "700",
+          background: pin.color ?? "#94a3b8",
+          border: "1px solid rgba(15,23,42,0.8)",
+          borderRadius: "3px",
+          padding: "1px 3px"
+        });
+      else if (pin.kind === "factionHq")
+        Object.assign(el.style, {
+          fontWeight: "600",
+          background: pin.color ?? "#94a3b8",
+          border: "1px solid rgba(15,23,42,0.8)",
+          borderRadius: "999px",
+          padding: "1px 6px"
+        });
+      else if (pin.kind === "factionOutpost")
+        Object.assign(el.style, {
+          fontWeight: "700",
+          background: pin.color ?? "#94a3b8",
+          border: "1px solid rgba(15,23,42,0.8)",
+          borderRadius: "999px",
+          padding: "1px 4px"
+        });
 
       if (pin.kind === "capital" || pin.kind === "burg") {
         const dot = document.createElement("span");
@@ -377,9 +524,27 @@ export class GlobeStage {
         el.appendChild(dot);
       }
 
-      const text = document.createElement("span");
-      text.textContent = pin.label;
-      el.appendChild(text);
+      if (pin.icon) {
+        const icon = document.createElement("span");
+        icon.style.display = "inline-block";
+        icon.style.verticalAlign = "middle";
+        if (pin.kind !== "marker") icon.style.marginRight = "3px";
+        icon.innerHTML = pin.icon;
+        el.appendChild(icon);
+      }
+
+      if (pin.value) {
+        const value = document.createElement("span");
+        value.textContent = pin.value;
+        if (pin.kind === "factionOutpost") value.style.marginRight = "3px";
+        el.appendChild(value);
+      }
+
+      if (pin.label) {
+        const text = document.createElement("span");
+        text.textContent = pin.label;
+        el.appendChild(text);
+      }
 
       this.pinsLayer.appendChild(el);
       this.pinEls.set(pin.id, el);

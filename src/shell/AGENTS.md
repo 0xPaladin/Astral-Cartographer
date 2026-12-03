@@ -38,3 +38,10 @@ Namespaced BEM: `.astral-block`, `.astral-block__element`, `.astral-block--modif
 - Set `font-family`, `font-size` and `color` on controls: the browser and `index.css` set their own for `button`, `input` and `select`.
 - `index.css` hides every checkbox lacking `.native` and removes focus outlines. `.astral-check` out-specifies the first; every interactive block sets its own `:focus-visible`.
 - A block that sets `display` beats the browser's `[hidden]` rule. `shell.css` restores it for everything inside `.astral-shell`, so render components inside the shell.
+
+## Dialogs
+
+- **Chrome lives in `src/ui/dialog`.** The `Dialog` component builds every window — titlebar, resize handles, button pane, overlay — and owns its look through the `--dialog-*` tokens declared in `dialog.css`. Never restyle `.dialog-*` classes from the shell; theme them by overriding the tokens in `src/shell/styles/dialog.css` (scoped to `body.astral-shell-active`).
+- **Dragging, resizing, minimize and stacking stay in the Dialog component.** The AC theme changes the skin, not the behavior.
+- **New dialog content uses shell components** (`astral-*` classes): the overview editors' table tree is themed by `table.css`, the record editors by `form.css`.
+- **`legacy-content.css`** themes the legacy classes that not-yet-converted editors render. It shrinks as editors convert and is deleted when the conversion is done (see `docs/plans/ac-dialogs.md`).

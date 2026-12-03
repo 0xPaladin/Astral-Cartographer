@@ -9,6 +9,8 @@
   --ac-danger-rgb: 239, 68, 68;
 
   --ac-bg: rgba(12, 18, 30, 0.88);
+  --ac-bg-solid: #0e1626;
+  --ac-raised: #182338;
   --ac-surface: rgba(24, 34, 54, 0.72);
   --ac-well: rgba(var(--ac-well-rgb), 0.85);
   --ac-well-soft: rgba(var(--ac-well-rgb), 0.7);

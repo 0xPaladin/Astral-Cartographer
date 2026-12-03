@@ -19,7 +19,6 @@ const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "diplomacy", label: "Diplomacy", open: () => Controllers.DiplomacyOverview.open() },
       { id: "military", label: "Military", open: () => Controllers.MilitaryOverview.open() },
       { id: "wrap", label: "Wrap Tool", requires2d: true, open: () => Controllers.WrapTool.open() },
-      { id: "world", label: "World Config", open: () => Controllers.WorldConfigurator.open() },
       { id: "units", label: "Units & Scale", open: () => Controllers.UnitsEditor.open() }
     ]
   },
