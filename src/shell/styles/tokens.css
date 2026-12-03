@@ -57,14 +57,11 @@
 
   /* Layout of the fixed regions */
   --ac-edge: 12px;
-  --ac-topbar-h: 44px;
-  --ac-below-topbar: calc(var(--ac-edge) + var(--ac-topbar-h) + var(--ac-space-5));
   --ac-drawer-w: 320px;
   --ac-inspector-w: 280px;
 
   --ac-z-canvas: 0;
   --ac-z-panel: 25;
   --ac-z-panel-above: 26;
-  --ac-z-bar: 30;
   --ac-z-modal: 40;
 }

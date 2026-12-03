@@ -77,34 +77,6 @@ export function mountAstralShell(
   root.id = "astral-shell";
   root.className = "astral-shell";
   root.innerHTML = /* html */ `
-    <header class="astral-panel astral-topbar">
-      <div class="astral-topbar__brand">
-        <span class="astral-topbar__dot"></span>
-        <span>Astral Cartographer</span>
-        <span class="astral-topbar__world" data-role="world-title">No planet</span>
-      </div>
-
-      <div class="astral-segmented" role="group" aria-label="Viewport mode">
-        <button
-          type="button"
-          data-mode="globe3d"
-          class="astral-btn astral-btn--ghost astral-segmented__option astral-segmented__option--active"
-        >3D Globe</button>
-        <button
-          type="button"
-          data-mode="map2d"
-          class="astral-btn astral-btn--ghost astral-segmented__option"
-        >2D Map</button>
-      </div>
-
-      <div class="astral-topbar__actions">
-        <button type="button" class="astral-btn" data-io="save">Save</button>
-        <button type="button" class="astral-btn" data-io="load">Load</button>
-        <button type="button" class="astral-btn" data-io="export">Export</button>
-        <button type="button" class="astral-btn" data-io="search" title="Search (Space)">Search</button>
-      </div>
-    </header>
-
     <button
       type="button"
       id="astral-drawer-trigger"
@@ -127,6 +99,12 @@ export function mountAstralShell(
           title="Collapse menu (Tab)"
         >▲</button>
       </nav>
+      <div class="astral-actions">
+        <button type="button" class="astral-btn" data-io="save">Save</button>
+        <button type="button" class="astral-btn" data-io="load">Load</button>
+        <button type="button" class="astral-btn" data-io="export">Export</button>
+        <button type="button" class="astral-btn" data-io="search" title="Search (Space)">Search</button>
+      </div>
       <div class="astral-drawer__body" data-role="tab-body"></div>
     </aside>
 
@@ -166,7 +144,6 @@ export function mountAstralShell(
   const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
   const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
   const modalFillEl = root.querySelector<HTMLElement>('[data-role="progress-fill"]')!;
-  const worldTitleEl = root.querySelector<HTMLElement>('[data-role="world-title"]')!;
 
   triggerBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -234,10 +211,6 @@ export function mountAstralShell(
     root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(btn => {
       btn.classList.toggle("astral-segmented__option--active", btn.dataset.mode === state.mode);
     });
-
-    worldTitleEl.textContent = state.world
-      ? `${state.spec.seed} · ${state.world.spec.quality}`
-      : `${state.spec.seed} (pending)`;
 
     if (state.inspectedPick) {
       inspectorEl.hidden = false;

@@ -2,20 +2,20 @@
 
 .astral-drawer {
   position: fixed;
-  top: var(--ac-below-topbar);
+  top: var(--ac-edge);
   left: var(--ac-edge);
   z-index: var(--ac-z-panel);
   display: flex;
   flex-direction: column;
   width: var(--ac-drawer-w);
-  max-height: calc(100vh - var(--ac-below-topbar) - var(--ac-edge));
+  max-height: calc(100vh - var(--ac-edge) * 2);
   overflow: hidden;
 }
 
 /* Mix in astral-btn astral-btn--floating */
 .astral-drawer__trigger {
   position: fixed;
-  top: var(--ac-below-topbar);
+  top: var(--ac-edge);
   left: var(--ac-edge);
   z-index: var(--ac-z-panel-above);
 }

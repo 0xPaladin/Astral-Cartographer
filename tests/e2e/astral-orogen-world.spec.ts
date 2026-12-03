@@ -36,7 +36,8 @@ test("Big World: boots into 3D globe, toggles 2D mode, and persists compact Orog
   await page.locator("#astral-drawer-trigger").click();
   await expect(page.locator("#astral-drawer")).toBeVisible();
 
-  // Switch 3D Globe -> 2D Map -> 3D Globe
+  // Switch 3D Globe -> 2D Map -> 3D Globe (the mode control lives in the Display tab)
+  await page.locator('[data-tab="layers"]').click();
   await page.locator('[data-mode="map2d"]').click();
   await expect(globeCanvas).toBeHidden();
   await expect(page.locator("#map #orogenBackdrop image")).toBeVisible();

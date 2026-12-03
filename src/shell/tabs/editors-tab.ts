@@ -64,6 +64,7 @@ const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
 
 export function createEditorsTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
+  root.className = "astral-tabs__panel";
   root.dataset.panel = "editors";
 
   root.innerHTML = /* html */ `

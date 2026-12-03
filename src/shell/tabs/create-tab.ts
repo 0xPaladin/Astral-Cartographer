@@ -11,6 +11,7 @@ export interface TabPanelHandle {
 
 export function createCreateTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
+  root.className = "astral-tabs__panel";
   root.dataset.panel = "create";
 
   root.innerHTML = /* html */ `
@@ -130,6 +131,32 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <input type="range" class="astral-range" data-bind="burgs" min="50" max="5001" step="1" />
           <input type="number" class="astral-number" data-number="burgs" min="50" max="5001" step="1" />
         </div>
+        <div class="astral-caption">Realms</div>
+        <label class="astral-check astral-row">
+          <span>Sky</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmSkyBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Underdark</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmUnderdarkBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Underwater</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmUnderwaterBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Titans</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmTitanBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Hordes</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmHordeBurgs" />
+        </label>
+        <div class="astral-field">
+          <label class="astral-field__label">Mobile Wanders</label>
+          <input type="range" class="astral-range" data-bind="wanderers" min="0" max="5" step="1" />
+          <input type="number" class="astral-number" data-number="wanderers" min="0" max="5" step="1" />
+        </div>
         <button type="button" class="astral-btn" data-action="regen-civ">Regenerate Civilization Only</button>
       </div>
     </div>
@@ -245,6 +272,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       "burgs",
       v => controller.updateCivilizationOptions({ burgs: v }),
       s => s.civBurgs
+    ),
+    wireSlider(
+      "wanderers",
+      v => controller.updateCivilizationOptions({ wanderers: v }),
+      s => s.wanderers
     )
   ];
 
@@ -287,6 +319,24 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   regenCivBtn.addEventListener("click", () => {
     void controller.regenerateCivilization();
   });
+  const skyCheck = el<HTMLInputElement>('[data-bind="realmSkyBurgs"]');
+  const underdarkCheck = el<HTMLInputElement>('[data-bind="realmUnderdarkBurgs"]');
+  const underwaterCheck = el<HTMLInputElement>('[data-bind="realmUnderwaterBurgs"]');
+  const titanCheck = el<HTMLInputElement>('[data-bind="realmTitanBurgs"]');
+  const hordeCheck = el<HTMLInputElement>('[data-bind="realmHordeBurgs"]');
+  skyCheck.addEventListener("change", () => controller.updateCivilizationOptions({ realmSkyBurgs: skyCheck.checked }));
+  underdarkCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmUnderdarkBurgs: underdarkCheck.checked })
+  );
+  underwaterCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmUnderwaterBurgs: underwaterCheck.checked })
+  );
+  titanCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmTitanBurgs: titanCheck.checked })
+  );
+  hordeCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmHordeBurgs: hordeCheck.checked })
+  );
 
   const sync = (state: ShellState) => {
     if (document.activeElement !== seedInput) seedInput.value = state.spec.seed;
@@ -295,6 +345,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     detailCells.value = String(qualityParams(state.spec.quality).meshCells);
     cultureSetSelect.value = state.civCultureSet;
     for (const syncSlider of syncSliders) syncSlider(state);
+    skyCheck.checked = state.realmSkyBurgs;
+    underdarkCheck.checked = state.realmUnderdarkBurgs;
+    underwaterCheck.checked = state.realmUnderwaterBurgs;
+    titanCheck.checked = state.realmTitanBurgs;
+    hordeCheck.checked = state.realmHordeBurgs;
 
     genBtn.disabled = state.generating;
     genBtn.textContent = state.generating ? "Building Planet..." : "Generate World";

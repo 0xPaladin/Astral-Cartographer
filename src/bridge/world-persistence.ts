@@ -74,6 +74,17 @@ export const AstralPersistenceEnvelopeSchema = z.object({
   civCultures: z.number().int().min(0).optional(),
   civStates: z.number().int().min(0).optional(),
   civReligions: z.number().int().min(0).optional(),
+  civCultureSet: z.string().optional(),
+  civFreeBurgs: z.number().optional(),
+  civProvincesRatio: z.number().optional(),
+  civSizeVariety: z.number().optional(),
+  civBurgs: z.number().optional(),
+  realmSkyBurgs: z.boolean().optional(),
+  realmUnderdarkBurgs: z.boolean().optional(),
+  realmUnderwaterBurgs: z.boolean().optional(),
+  realmTitanBurgs: z.boolean().optional(),
+  realmHordeBurgs: z.boolean().optional(),
+  wanderers: z.number().int().min(0).max(5).optional(),
   livingWorld: z.boolean().optional()
 });
 
@@ -139,6 +150,17 @@ export function buildEnvelopeFromSpec(
     civCultures: number;
     civStates: number;
     civReligions: number;
+    civCultureSet: string;
+    civFreeBurgs: number;
+    civProvincesRatio: number;
+    civSizeVariety: number;
+    civBurgs: number;
+    realmSkyBurgs: boolean;
+    realmUnderdarkBurgs: boolean;
+    realmUnderwaterBurgs: boolean;
+    realmTitanBurgs: boolean;
+    realmHordeBurgs: boolean;
+    wanderers: number;
     livingWorld: boolean;
   }>
 ): AstralPersistenceEnvelope {

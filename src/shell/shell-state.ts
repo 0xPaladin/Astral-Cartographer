@@ -88,6 +88,12 @@ export interface ShellState {
   civProvincesRatio: number;
   civSizeVariety: number;
   civBurgs: number;
+  realmSkyBurgs: boolean;
+  realmUnderdarkBurgs: boolean;
+  realmUnderwaterBurgs: boolean;
+  realmTitanBurgs: boolean;
+  realmHordeBurgs: boolean;
+  wanderers: number;
   livingWorld: boolean;
 }
 
@@ -156,6 +162,12 @@ export class AstralShellController {
       civProvincesRatio: 20,
       civSizeVariety: 4,
       civBurgs: AUTO_BURG_LIMIT,
+      realmSkyBurgs: false,
+      realmUnderdarkBurgs: false,
+      realmUnderwaterBurgs: false,
+      realmTitanBurgs: false,
+      realmHordeBurgs: false,
+      wanderers: 2,
       livingWorld: false
     };
   }
@@ -198,6 +210,17 @@ export class AstralShellController {
       civCultures: this.state.civCultures,
       civStates: this.state.civStates,
       civReligions: this.state.civReligions,
+      civCultureSet: this.state.civCultureSet,
+      civFreeBurgs: this.state.civFreeBurgs,
+      civProvincesRatio: this.state.civProvincesRatio,
+      civSizeVariety: this.state.civSizeVariety,
+      civBurgs: this.state.civBurgs,
+      realmSkyBurgs: this.state.realmSkyBurgs,
+      realmUnderdarkBurgs: this.state.realmUnderdarkBurgs,
+      realmUnderwaterBurgs: this.state.realmUnderwaterBurgs,
+      realmTitanBurgs: this.state.realmTitanBurgs,
+      realmHordeBurgs: this.state.realmHordeBurgs,
+      wanderers: this.state.wanderers,
       livingWorld: this.state.livingWorld
     });
   }
@@ -215,6 +238,17 @@ export class AstralShellController {
       ...(envelope.civCultures !== undefined ? { civCultures: envelope.civCultures } : {}),
       ...(envelope.civStates !== undefined ? { civStates: envelope.civStates } : {}),
       ...(envelope.civReligions !== undefined ? { civReligions: envelope.civReligions } : {}),
+      ...(envelope.civCultureSet !== undefined ? { civCultureSet: envelope.civCultureSet } : {}),
+      ...(envelope.civFreeBurgs !== undefined ? { civFreeBurgs: envelope.civFreeBurgs } : {}),
+      ...(envelope.civProvincesRatio !== undefined ? { civProvincesRatio: envelope.civProvincesRatio } : {}),
+      ...(envelope.civSizeVariety !== undefined ? { civSizeVariety: envelope.civSizeVariety } : {}),
+      ...(envelope.civBurgs !== undefined ? { civBurgs: envelope.civBurgs } : {}),
+      ...(envelope.realmSkyBurgs !== undefined ? { realmSkyBurgs: envelope.realmSkyBurgs } : {}),
+      ...(envelope.realmUnderdarkBurgs !== undefined ? { realmUnderdarkBurgs: envelope.realmUnderdarkBurgs } : {}),
+      ...(envelope.realmUnderwaterBurgs !== undefined ? { realmUnderwaterBurgs: envelope.realmUnderwaterBurgs } : {}),
+      ...(envelope.realmTitanBurgs !== undefined ? { realmTitanBurgs: envelope.realmTitanBurgs } : {}),
+      ...(envelope.realmHordeBurgs !== undefined ? { realmHordeBurgs: envelope.realmHordeBurgs } : {}),
+      ...(envelope.wanderers !== undefined ? { wanderers: envelope.wanderers } : {}),
       ...(envelope.livingWorld !== undefined ? { livingWorld: envelope.livingWorld } : {}),
       generating: true,
       error: null,
@@ -335,6 +369,12 @@ export class AstralShellController {
     provincesRatio?: number;
     sizeVariety?: number;
     burgs?: number;
+    realmSkyBurgs?: boolean;
+    realmUnderdarkBurgs?: boolean;
+    realmUnderwaterBurgs?: boolean;
+    realmTitanBurgs?: boolean;
+    realmHordeBurgs?: boolean;
+    wanderers?: number;
     livingWorld?: boolean;
   }): void {
     this.update({
@@ -346,6 +386,12 @@ export class AstralShellController {
       ...(patch.provincesRatio !== undefined ? { civProvincesRatio: patch.provincesRatio } : {}),
       ...(patch.sizeVariety !== undefined ? { civSizeVariety: patch.sizeVariety } : {}),
       ...(patch.burgs !== undefined ? { civBurgs: patch.burgs } : {}),
+      ...(patch.realmSkyBurgs !== undefined ? { realmSkyBurgs: patch.realmSkyBurgs } : {}),
+      ...(patch.realmUnderdarkBurgs !== undefined ? { realmUnderdarkBurgs: patch.realmUnderdarkBurgs } : {}),
+      ...(patch.realmUnderwaterBurgs !== undefined ? { realmUnderwaterBurgs: patch.realmUnderwaterBurgs } : {}),
+      ...(patch.realmTitanBurgs !== undefined ? { realmTitanBurgs: patch.realmTitanBurgs } : {}),
+      ...(patch.realmHordeBurgs !== undefined ? { realmHordeBurgs: patch.realmHordeBurgs } : {}),
+      ...(patch.wanderers !== undefined ? { wanderers: patch.wanderers } : {}),
       ...(patch.livingWorld !== undefined ? { livingWorld: patch.livingWorld } : {})
     });
     if (patch.livingWorld !== undefined) {
@@ -510,6 +556,13 @@ export class AstralShellController {
     generation.provinces.ratio = this.state.civProvincesRatio;
     generation.religions.limit = this.state.civReligions;
     generation.burgs.limit = this.state.civBurgs;
+    const population = options.map.population;
+    population.skyBurgs = this.state.realmSkyBurgs;
+    population.underdarkBurgs = this.state.realmUnderdarkBurgs;
+    population.underwaterBurgs = this.state.realmUnderwaterBurgs;
+    population.titanBurgs = this.state.realmTitanBurgs;
+    population.hordeBurgs = this.state.realmHordeBurgs;
+    population.wanderers = this.state.wanderers;
     setLivingWorld(this.state.livingWorld);
   }
 

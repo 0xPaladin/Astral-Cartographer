@@ -1,0 +1,10 @@
+/* Actions: the file bar under the drawer tabs, visible on every tab */
+
+.astral-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2);
+  border-bottom: 1px solid var(--ac-border);
+  background: var(--ac-well-soft);
+}

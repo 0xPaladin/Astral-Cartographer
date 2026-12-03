@@ -66,9 +66,15 @@ const FMG_OVERLAY_LAYERS: Array<{ id: LayerId; label: string }> = [
 
 export function createLayersTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
+  root.className = "astral-tabs__panel";
   root.dataset.panel = "layers";
 
   root.innerHTML = /* html */ `
+    <div class="astral-segmented astral-segmented--fill" role="group" aria-label="Viewport mode">
+      <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="globe3d">3D Globe</button>
+      <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="map2d">2D Map</button>
+    </div>
+
     <div class="astral-section">
       <div class="astral-caption">Physical World (Orogen V2)</div>
       <div class="astral-chip-grid" data-group="physical">
