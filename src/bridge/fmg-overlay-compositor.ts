@@ -205,6 +205,18 @@ function logCompositeOnce(svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
     `firstStyle=${first?.getAttribute("style")}`,
     `firstTail=${first?.outerHTML.slice(-180)}`
   );
+
+  const livePath = sourceSvg.querySelector("#statesBody path");
+  if (livePath && typeof window.getComputedStyle === "function") {
+    const computed = window.getComputedStyle(livePath);
+    log.info(
+      "FMG overlay live paint:",
+      `liveFillAttr=${livePath.getAttribute("fill")}`,
+      `liveComputedFill=${computed.fill}`,
+      `liveComputedFillOpacity=${computed.fillOpacity}`,
+      `liveStyleAttr=${livePath.getAttribute("style")}`
+    );
+  }
 }
 
 /**
