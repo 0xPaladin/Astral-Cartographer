@@ -43,7 +43,6 @@ const INLINED_STYLE_PROPS = [
   "stroke-linejoin",
   "opacity",
   "display",
-  "visibility",
   "mix-blend-mode",
   "font-family",
   "font-size",
@@ -69,7 +68,6 @@ function copyComputedStyles(sourceRoot: Element, cloneRoot: Element): void {
       const val = computed.getPropertyValue(prop);
       if (!val || (val === "none" && prop === "stroke-dasharray")) continue;
       if (prop === "display" && val === "inline") continue;
-      if (prop === "visibility" && val === "visible") continue;
       if (prop === "opacity" && val === "1") continue;
       styleText += `${prop}:${val};`;
     }
@@ -90,6 +88,9 @@ export function buildTransparentFmgOverlaySvg(
   const clone = sourceSvg.cloneNode(true) as SVGSVGElement;
 
   copyComputedStyles(sourceSvg, clone);
+
+  // the live map is visibility:hidden while the globe is up; the clone has to render regardless
+  clone.style.visibility = "visible";
 
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.setAttribute("width", String(mapWidth));

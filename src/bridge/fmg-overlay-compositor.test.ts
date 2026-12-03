@@ -51,4 +51,23 @@ describe("fmg-overlay-compositor", () => {
     expect(overlay.querySelector("#markers circle")).not.toBeNull();
     expect(overlay.querySelector("#burgIcons")).toBeNull();
   });
+
+  it("keeps layers visible even when the source map is hidden for 3D mode", () => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.id = "map";
+    svg.style.visibility = "hidden";
+    svg.innerHTML = `
+      <defs></defs>
+      <g id="viewbox">
+        <g id="regions"><g id="statesBody"><path d="M10,10 L20,20" fill="#ff0000" /></g></g>
+        <g id="hiddenLayer" style="display: none"><path d="M0,0" /></g>
+      </g>
+    `;
+
+    const overlay = buildTransparentFmgOverlaySvg(svg, { mapWidth: 1440, mapHeight: 720 });
+
+    expect(overlay.style.visibility).toBe("visible");
+    expect(overlay.querySelector("#statesBody path")?.getAttribute("style") ?? "").not.toContain("visibility");
+    expect(overlay.querySelector("#hiddenLayer")).toBeNull();
+  });
 });
