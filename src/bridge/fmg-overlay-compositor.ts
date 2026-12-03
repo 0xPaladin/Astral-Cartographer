@@ -167,7 +167,7 @@ async function rasterizeSvg(svg: SVGSVGElement): Promise<HTMLImageElement> {
 
 /** One-shot per session: what the clone carries and whether it rasterized, for diagnosing paint issues */
 let compositeLogged = false;
-function logCompositeOnce(svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
+function logCompositeOnce(sourceSvg: SVGSVGElement, svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
   if (compositeLogged) return;
   compositeLogged = true;
   const sample = (label: string, markup: string | undefined): string => {
@@ -251,5 +251,5 @@ export async function compositeFmgOverlayToCanvas(
     h,
     shiftFrac
   );
-  logCompositeOnce(overlaySvg, targetCanvas);
+  logCompositeOnce(sourceSvg, overlaySvg, targetCanvas);
 }
