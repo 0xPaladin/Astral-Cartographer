@@ -110,7 +110,7 @@ function astralIcon(marker: Marker): string | undefined {
   return isDefault ? Icons.reference(reading.icon) : undefined;
 }
 
-function getMarkerContent(marker: Marker): string {
+export function getMarkerContent(marker: Marker): string {
   const { dx = 50, dy = 50, px = 12, pin, fill, stroke, iconFill, iconStroke } = marker;
   const icon = astralIcon(marker) ?? marker.icon;
   // the icon box is centred on the dx/dy point of the pin box

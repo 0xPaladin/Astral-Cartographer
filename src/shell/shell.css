@@ -16,6 +16,10 @@
 @import "./styles/actions.css";
 @import "./styles/drawer.css";
 @import "./styles/modal.css";
+@import "./styles/dialog.css";
+@import "./styles/legacy-content.css";
+@import "./styles/table.css";
+@import "./styles/form.css";
 
 /* The legacy FMG options panel and loader stay in index.html: hide them while the shell is mounted */
 body.astral-shell-active #optionsTrigger,

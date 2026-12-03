@@ -1,17 +1,48 @@
 /* Dialog window chrome. Nothing outside this file styles these classes.
-   Linked before index.css, so the app's own rules of equal weight still win */
+   Linked before index.css, so the app's own rules of equal weight still win.
+   The chrome is themed through the --dialog-* custom properties declared on
+   .dialog-window (and .dialog-overlay); the Astral shell overrides them under
+   body.astral-shell-active. */
 
 .dialog-window {
+  --dialog-bg: var(--bg-dialogs, inherit);
+  --dialog-border: #5e4fa2;
+  --dialog-fg: #333333;
+  --dialog-link: #333333;
+  --dialog-radius: 0;
+  --dialog-shadow: none;
+  --dialog-font: var(--sans-serif);
+  --dialog-titlebar-bg: var(--header, #666666);
+  --dialog-titlebar-border: var(--dark-solid, #444444);
+  --dialog-titlebar-fg: #ffffff;
+  --dialog-titlebar-button-border: #c5c5c5;
+  --dialog-titlebar-button-active: #5d4651;
+  --dialog-buttonpane-border: #dddddd;
+  --dialog-button-bg: #f6f6f6;
+  --dialog-button-fg: #454545;
+  --dialog-button-border: #c5c5c5;
+  --dialog-button-active: #5d4651;
+  --dialog-pressed-bg: #ecd8d8;
+  --dialog-pressed-border: #a6a6da;
+  --dialog-pressed-shadow: #cccccc;
+  --dialog-range-track: #d4d4d4;
+  --dialog-range-thumb: #e9e9e9;
+  --dialog-range-thumb-border: #9b9b9b;
+  --dialog-scrollbar: #aaaaaa;
+  --dialog-scrollbar-hover: #666666;
+
   position: absolute;
   top: 0;
   left: 0;
   z-index: 100;
   outline: 0;
   padding: 0;
-  border: 1px solid #5e4fa2;
-  background-color: inherit;
-  color: #333333;
-  font-family: var(--sans-serif);
+  border: 1px solid var(--dialog-border);
+  border-radius: var(--dialog-radius);
+  background-color: var(--dialog-bg);
+  box-shadow: var(--dialog-shadow);
+  color: var(--dialog-fg);
+  font-family: var(--dialog-font);
   user-select: none;
   min-width: 150px;
 }
@@ -21,14 +52,14 @@
 }
 
 .dialog-window a {
-  color: #333333;
+  color: var(--dialog-link);
 }
 
 .dialog-window input,
 .dialog-window select,
 .dialog-window textarea,
 .dialog-window button {
-  font-family: var(--sans-serif);
+  font-family: var(--dialog-font);
   font-size: 1em;
 }
 
@@ -45,9 +76,9 @@
   box-sizing: border-box; /* its padding fits in the window's minimum width */
   min-width: 150px;
   padding: 0.3em 0.8em;
-  border-bottom: 1px solid var(--dark-solid);
-  background: var(--header);
-  color: #ffffff;
+  border-bottom: 1px solid var(--dialog-titlebar-border);
+  background: var(--dialog-titlebar-bg);
+  color: var(--dialog-titlebar-fg);
   font-size: 1.2em;
   font-weight: bold;
   cursor: move;
@@ -71,14 +102,14 @@
   height: 1.5em;
   margin-left: 0.4em;
   padding: 0;
-  border: 1px solid #c5c5c5;
+  border: 1px solid var(--dialog-titlebar-button-border);
   background: none;
-  color: #ffffff;
+  color: var(--dialog-titlebar-fg);
   line-height: 1;
 }
 
 .dialog-titlebar > .dialog-titlebar-button:active {
-  border: 1px solid #5d4651;
+  border-color: var(--dialog-titlebar-button-active);
 }
 
 .dialog-titlebar > .dialog-titlebar-reset::before {
@@ -105,7 +136,7 @@
   padding: 0.5em 1em;
   border: 0;
   background: none;
-  color: #333333;
+  color: var(--dialog-fg);
   overflow: auto;
 }
 
@@ -115,16 +146,16 @@
 }
 
 .dialog-window button.pressed {
-  box-shadow: inset 1px 1px 0 0 #ccc;
-  border-color: #a6a6da;
-  background-color: #ecd8d8;
+  box-shadow: inset 1px 1px 0 0 var(--dialog-pressed-shadow);
+  border-color: var(--dialog-pressed-border);
+  background-color: var(--dialog-pressed-bg);
   border-radius: 10%;
 }
 
 .dialog-window input[type="range"] {
   padding: 0;
   height: 2px;
-  background: #d4d4d4;
+  background: var(--dialog-range-track);
   position: relative;
   appearance: none;
   -webkit-appearance: none;
@@ -135,8 +166,8 @@
   border-radius: 15%;
   width: 1em;
   height: 1em;
-  background: #e9e9e9;
-  border: 1px solid #9b9b9b;
+  background: var(--dialog-range-thumb);
+  border: 1px solid var(--dialog-range-thumb-border);
   cursor: pointer;
 }
 
@@ -145,8 +176,8 @@
   border-radius: 15%;
   width: 1em;
   height: 1em;
-  background: #e9e9e9;
-  border: 1px solid #9b9b9b;
+  background: var(--dialog-range-thumb);
+  border: 1px solid var(--dialog-range-thumb-border);
   cursor: pointer;
 }
 
@@ -180,12 +211,12 @@
 }
 
 .dialog-message::-webkit-scrollbar-thumb {
-  background-color: #aaa;
+  background-color: var(--dialog-scrollbar);
   border-radius: 6px;
 }
 
 .dialog-message::-webkit-scrollbar-thumb:hover {
-  background: #666;
+  background: var(--dialog-scrollbar-hover);
 }
 
 .dialog-prompt {
@@ -202,8 +233,8 @@
   gap: 0.4em;
   margin-top: 0.5em;
   padding: 0.3em 0.6em 0.3em 0.4em;
-  border-top: 1px solid #dddddd;
-  color: #333333;
+  border-top: 1px solid var(--dialog-buttonpane-border);
+  color: var(--dialog-fg);
 }
 
 /* the footer's own controls sit left, the buttons right, on one line */
@@ -216,9 +247,9 @@
   position: relative;
   margin: 0.5em 0.4em 0.5em 0;
   padding: 0.4em 1em;
-  border: 1px solid #c5c5c5;
-  background: #f6f6f6;
-  color: #454545;
+  border: 1px solid var(--dialog-button-border);
+  background: var(--dialog-button-bg);
+  color: var(--dialog-button-fg);
   font-weight: normal;
   line-height: normal;
   text-align: center;
@@ -230,8 +261,8 @@
 }
 
 .dialog-buttonpane .dialog-buttonset > button:active {
-  border-color: #5d4651;
-  color: #5d4651;
+  border-color: var(--dialog-button-active);
+  color: var(--dialog-button-active);
 }
 
 .dialog-buttonpane .dialog-buttonset > button:disabled {
@@ -317,11 +348,14 @@
 /* Modal overlay */
 
 .dialog-overlay {
+  --dialog-overlay: #aaaaaa;
+  --dialog-overlay-opacity: 0.3;
+
   position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  background: #aaaaaa;
-  opacity: 0.3;
+  background: var(--dialog-overlay);
+  opacity: var(--dialog-overlay-opacity);
 }

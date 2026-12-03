@@ -50,7 +50,6 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
   const size = 30;
   const drawn = (size / 100) * fontSize;
 
-  const linesMarkup: string[] = [];
   const outpostsMarkup: string[] = [];
   const hqsMarkup: string[] = [];
 
@@ -85,15 +84,6 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
       const radius = 12 + Math.min(10, totalAtBurg * 2);
       const ox = burg.x + Math.cos(angle) * radius;
       const oy = burg.y + Math.sin(angle) * radius;
-
-      // Draw connection line if HQ is different from outpost
-      if (Math.hypot(hx - ox, hy - oy) > 15) {
-        const midX = (hx + ox) / 2;
-        const midY = (hy + oy) / 2 - 20;
-        linesMarkup.push(
-          `<path d="M${hx},${hy} Q${midX},${midY} ${ox},${oy}" stroke="${faction.color}" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.55" fill="none" pointer-events="none"/>`
-        );
-      }
 
       // Check viewport bounds for outpost
       if (ox + 10 >= bounds.x0 && ox - 10 <= bounds.x1 && oy + 10 >= bounds.y0 && oy - 10 <= bounds.y1) {
@@ -133,7 +123,7 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
     }
   }
 
-  container.innerHTML = `<g id="factionLines">${linesMarkup.join("")}</g><g id="factionOutposts">${outpostsMarkup.join("")}</g><g id="factionHQs">${hqsMarkup.join("")}</g>`;
+  container.innerHTML = `<g id="factionOutposts">${outpostsMarkup.join("")}</g><g id="factionHQs">${hqsMarkup.join("")}</g>`;
 
   // Setup click handler if not already attached
   if (!container.dataset.hasClickListener) {

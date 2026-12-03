@@ -306,8 +306,11 @@ function bindColumnsPicker({
       overflow-y: auto;
       white-space: nowrap;
       padding: 0.6em 0.4em;
-      background: #eee;
-      border: 1px solid #bbb;
+      color: var(--ac-text);
+      background: var(--ac-bg-solid);
+      border: 1px solid var(--ac-border);
+      border-radius: var(--ac-radius-sm);
+      box-shadow: var(--ac-shadow);
     `;
 
     const getOption = (
