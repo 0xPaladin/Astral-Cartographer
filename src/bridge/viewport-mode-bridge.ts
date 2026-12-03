@@ -79,6 +79,27 @@ export class ViewportModeBridge {
     }
   }
 
+  clearWorld(): void {
+    this.world = null;
+    this.backdropDataUrl = null;
+    this.globeStage.clearWorld();
+    if (!this.mapSvg) return;
+    this.mapSvg.querySelector(`#${BACKDROP_GROUP_ID}`)?.remove();
+    for (const id of [
+      "ocean",
+      "oceanBase",
+      "oceanPattern",
+      "oceanLayers",
+      "terrs",
+      "landmass",
+      "heightmap",
+      "biomes"
+    ]) {
+      const el = this.mapSvg.querySelector<SVGElement>(`#${id}`);
+      if (el) el.style.display = "";
+    }
+  }
+
   updatePhysicalOptions(opts: Partial<OrogenPainterOptions>): void {
     this.painterOpts = { ...this.painterOpts, ...opts };
     this.backdropDataUrl = null;

@@ -1,3 +1,4 @@
+import { extractAstralEnvelopeFromMapLines, notifyLoadedAstralEnvelope } from "@/bridge/world-persistence";
 import { Controllers } from "@/controllers";
 import { assignStateRoster } from "@/data/roster-content";
 import { Goods } from "@/model/economy/goods-generator";
@@ -286,8 +287,9 @@ function showUploadMessage(type: string, mapData: string[] | null, mapVersion: s
   });
 }
 
-async function parseLoadedData(data: string[], mapVersion: string | null): Promise<void> {
+async function parseLoadedData(rawData: string[], mapVersion: string | null): Promise<void> {
   let isLogGroupOpen = false;
+  const { cleanLines: data, astral } = extractAstralEnvelopeFromMapLines(rawData);
 
   try {
     const isOutdated = compareVersions(mapVersion, VERSION).isOlder;
@@ -465,6 +467,8 @@ async function parseLoadedData(data: string[], mapVersion: string | null): Promi
     log.warn(`TOTAL: ${rn((performance.now() - uploadTimeStart) / 1000, 2)}s`);
 
     Options.persist(); // the migrations run after the adoption, and they change the map too
+
+    await notifyLoadedAstralEnvelope(astral);
 
     const mapCreatedAt = +data[0].split("|")[6] || Date.now();
     registerMap(mapCreatedAt);

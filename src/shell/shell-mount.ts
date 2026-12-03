@@ -223,12 +223,14 @@ export function mountAstralShell(
   };
 
   const unsubscribe = controller.subscribe(sync);
+  const unregisterPersistence = controller.registerPersistence();
 
   return {
     root,
     viewport,
     controller,
     dispose: () => {
+      unregisterPersistence();
       unsubscribe();
       document.removeEventListener("keyup", onKeyUp);
       bridge?.dispose();

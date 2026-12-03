@@ -193,6 +193,18 @@ export class GlobeStage {
     this.refreshPinsFromPack();
   }
 
+  clearWorld(): void {
+    this.world = null;
+    this.baseCanvas.getContext("2d")?.clearRect(0, 0, this.baseCanvas.width, this.baseCanvas.height);
+    this.overlayCanvas.getContext("2d")?.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
+    this.overlayTexture.needsUpdate = true;
+    this.globeView.setClouds({ on: false, fields: null, storms: null, drift: false, lit: true, shadow: true });
+    this.globeView.setSeaMask(null);
+    this.globeView.textureChanged();
+    this.setPins([]);
+    this.globeView.render();
+  }
+
   updatePhysicalOptions(opts: Partial<OrogenPainterOptions>): void {
     this.painterOpts = { ...this.painterOpts, ...opts };
     if (this.world) {

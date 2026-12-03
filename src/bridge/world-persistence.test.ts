@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+import { createDefaultOrogenSpec, hashOrogenSpec, type OrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import { AstralShellController } from "@/shell/shell-state";
+import {
+  ASTRAL_PERSISTENCE_VERSION,
+  ASTRAL_RECORD_PREFIX,
+  buildEnvelopeFromSpec,
+  extractAstralEnvelopeFromMapLines,
+  notifyLoadedAstralEnvelope,
+  parseAstralRecord,
+  registerAstralPersistenceProvider,
+  sanitizeMapCloneForSave,
+  serializeAstralEnvelope,
+  serializeCurrentAstralRecord
+} from "./world-persistence";
+
+function makeStubWorld(seed = "PersistTest", antimeridianLon = 142.5): OrogenWorldData {
+  const spec = createDefaultOrogenSpec(seed, {
+    quality: "fast",
+    plates: { count: 72, continents: 5, landCoverage: 0.32 },
+    climate: { greenhouseWm2: 2.5, precipScale: 1.1 },
+    antimeridianLon
+  });
+  return {
+    cacheKey: hashOrogenSpec(spec),
+    spec,
+    numericSeed: 987654,
+    antimeridianLon,
+    mesh: {
+      numCells: 4,
+      xyz: new Float32Array(12),
+      adjOffset: new Int32Array(5),
+      adjList: new Int32Array(0)
+    },
+    heightKm: new Float32Array(4),
+    shade: new Float32Array(4),
+    raster: {
+      w: 16,
+      h: 8,
+      heightM: new Int16Array(128),
+      ocean: new Uint8Array(128),
+      water: new Uint8Array(128),
+      geology: null,
+      farming: null
+    },
+    rivers: {
+      start: new Int32Array([0]),
+      lat: new Float32Array(0),
+      lon: new Float32Array(0),
+      q: new Float32Array(0),
+      season: new Float32Array(0)
+    },
+    climate: {} as OrogenWorldData["climate"],
+    stats: {},
+    timingsMs: {}
+  };
+}
+
+describe("world-persistence", () => {
+  it("serializes and parses an Orogen envelope with under 2 KB overhead", () => {
+    const world = makeStubWorld("compact-seed", 118.25);
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      painter: { layer: "koppen", palette: "etopo", season: "jul", shaded: false },
+      mode: "globe3d",
+      cloudsEnabled: false,
+      overlayOpacity: 0.65,
+      civCultures: 14,
+      civStates: 24,
+      civReligions: 9,
+      livingWorld: true
+    });
+
+    const record = serializeAstralEnvelope(envelope);
+    expect(record.startsWith(ASTRAL_RECORD_PREFIX)).toBe(true);
+    expect(new Blob([record]).size).toBeLessThan(2048);
+
+    const parsed = parseAstralRecord(record);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.schemaVersion).toBe(ASTRAL_PERSISTENCE_VERSION);
+    expect(parsed!.orogenSpec).toEqual(world.spec);
+    expect(hashOrogenSpec(parsed!.orogenSpec)).toBe(hashOrogenSpec(world.spec));
+    expect(parsed!.painter?.layer).toBe("koppen");
+    expect(parsed!.cloudsEnabled).toBe(false);
+    expect(parsed!.overlayOpacity).toBe(0.65);
+    expect(parsed!.livingWorld).toBe(true);
+  });
+
+  it("extracts Astral metadata cleanly without disturbing FMG records", () => {
+    const world = makeStubWorld("map-lines", -44);
+    const record = serializeAstralEnvelope(buildEnvelopeFromSpec(world.spec));
+    const lines = ["1.158.0|license|2026-12-02", '{"seed":"1"}', "...", "snapshot-0", record];
+
+    const { cleanLines, astral } = extractAstralEnvelopeFromMapLines(lines);
+    expect(cleanLines).toEqual(["1.158.0|license|2026-12-02", '{"seed":"1"}', "...", "snapshot-0"]);
+    expect(astral?.orogenSpec.seed).toBe("map-lines");
+    expect(astral?.orogenSpec.antimeridianLon).toBe(-44);
+
+    // Vanilla FMG files remain untouched with astral: null
+    const vanilla = extractAstralEnvelopeFromMapLines(["1.158.0|license", "{}", "snapshot-0"]);
+    expect(vanilla.astral).toBeNull();
+    expect(vanilla.cleanLines).toHaveLength(3);
+
+    // Corrupted Astral record never breaks map lines
+    const corrupted = extractAstralEnvelopeFromMapLines(["line0", `${ASTRAL_RECORD_PREFIX}{not-json`]);
+    expect(corrupted.astral).toBeNull();
+    expect(corrupted.cleanLines).toEqual(["line0"]);
+  });
+
+  it("removes temporary #orogenBackdrop from cloned SVG during save", () => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.innerHTML = `<g id="viewbox"><g id="orogenBackdrop"><image href="data:image/png;base64,AAA"/></g><g id="states"/></g>`;
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+
+    sanitizeMapCloneForSave(clone);
+    expect(clone.querySelector("#orogenBackdrop")).toBeNull();
+    expect(clone.querySelector("#states")).not.toBeNull();
+    expect(svg.querySelector("#orogenBackdrop")).not.toBeNull();
+  });
+
+  it("round-trips through AstralShellController without re-running civilization generation", async () => {
+    const world = makeStubWorld("shell-roundtrip", 15.5);
+    const generatePlanet = vi.fn(async (_spec: OrogenSpec) => world);
+    const runFullPipeline = vi.fn(async () => {});
+
+    const controllerA = new AstralShellController({ generatePlanet, runFullPipeline });
+    const unregA = controllerA.registerPersistence();
+    await controllerA.generateWorld("shell-roundtrip");
+    controllerA.setPhysicalLayer({ layer: "geoDeposits", palette: "topographic" });
+    controllerA.setOverlayOpacity(0.55);
+
+    const savedLine = serializeCurrentAstralRecord();
+    unregA();
+
+    expect(savedLine).not.toBeNull();
+    expect(runFullPipeline).toHaveBeenCalledTimes(1);
+
+    const controllerB = new AstralShellController({ generatePlanet, runFullPipeline });
+    const unregB = controllerB.registerPersistence();
+
+    const { astral } = extractAstralEnvelopeFromMapLines(["header", savedLine!]);
+    await notifyLoadedAstralEnvelope(astral);
+
+    expect(generatePlanet).toHaveBeenCalledTimes(2);
+    expect(generatePlanet.mock.calls[1]![0]).toEqual(world.spec);
+    // Loading must preserve restored FMG pack/grid data instead of regenerating civilization
+    expect(runFullPipeline).toHaveBeenCalledTimes(1);
+    expect(controllerB.getState().world).toBe(world);
+    expect(controllerB.getState().painter.layer).toBe("geoDeposits");
+    expect(controllerB.getState().painter.palette).toBe("topographic");
+    expect(controllerB.getState().overlayOpacity).toBe(0.55);
+
+    // Loading a vanilla FMG map clears the active Orogen world cleanly
+    await notifyLoadedAstralEnvelope(null);
+    expect(controllerB.getState().world).toBeNull();
+    expect(controllerB.getState().mode).toBe("map2d");
+    unregB();
+  });
+
+  it("supports custom provider registration cleanup", () => {
+    const unregister = registerAstralPersistenceProvider({
+      getEnvelope: () => null,
+      applyLoadedEnvelope: () => {}
+    });
+    unregister();
+    expect(typeof unregister).toBe("function");
+  });
+});

@@ -1,5 +1,6 @@
 // Save the whole .map project to storage, machine or cloud
 
+import { sanitizeMapCloneForSave, serializeCurrentAstralRecord } from "@/bridge/world-persistence";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { mapHistory } from "@/model/map-history";
 import { Names } from "@/model/society/names-generator";
@@ -124,6 +125,7 @@ function prepareMapData(viewOnly = false): string {
   if (cloneTradeAnimation) cloneTradeAnimation.innerHTML = ""; // always remove transient trade animations
   cloneEl.querySelector("#journeyOverlay")?.remove(); // transient journey path-editing handles
   cloneEl.querySelector("#journeyTravel")?.remove(); // transient journey travel animation
+  sanitizeMapCloneForSave(cloneEl);
 
   const serializedSVG = new XMLSerializer().serializeToString(cloneEl);
 
@@ -153,6 +155,8 @@ function prepareMapData(viewOnly = false): string {
 
   // round population to save space
   const pop = Array.from(pack.cells.pop).map(p => rn(p, 4));
+
+  const astralRecord = serializeCurrentAstralRecord();
 
   // data format as below
   const mapData = [
@@ -214,7 +218,8 @@ function prepareMapData(viewOnly = false): string {
     pack.cells.development, // record 55
     factions, // record 56
     history, // record 57
-    ...snapshotRecords // records 58 and up: one border snapshot per epoch
+    ...snapshotRecords, // records 58 and up: one border snapshot per epoch
+    ...(astralRecord ? [astralRecord] : [])
   ].join("\r\n");
   return mapData;
 }

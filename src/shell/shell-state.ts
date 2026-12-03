@@ -16,6 +16,11 @@ import {
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
+import {
+  type AstralPersistenceEnvelope,
+  buildEnvelopeFromSpec,
+  registerAstralPersistenceProvider
+} from "@/bridge/world-persistence";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import { Hatches } from "@/renderers/hatches";
@@ -152,6 +157,101 @@ export class AstralShellController {
     this.listeners.add(listener);
     listener(this.state);
     return () => this.listeners.delete(listener);
+  }
+
+  registerPersistence(): () => void {
+    return registerAstralPersistenceProvider({
+      getEnvelope: () => this.getPersistenceEnvelope(),
+      applyLoadedEnvelope: async envelope => {
+        if (envelope) {
+          await this.restoreFromPersistence(envelope);
+        } else {
+          await this.clearOrogenWorld();
+        }
+      }
+    });
+  }
+
+  getPersistenceEnvelope(): AstralPersistenceEnvelope | null {
+    const world = this.state.world;
+    if (!world) return null;
+    const resolvedSpec: OrogenSpec = {
+      ...world.spec,
+      antimeridianLon: world.antimeridianLon
+    };
+    return buildEnvelopeFromSpec(resolvedSpec, {
+      painter: this.state.painter,
+      mode: this.state.mode,
+      cloudsEnabled: this.state.cloudsEnabled,
+      overlayOpacity: this.state.overlayOpacity,
+      civCultures: this.state.civCultures,
+      civStates: this.state.civStates,
+      civReligions: this.state.civReligions,
+      livingWorld: this.state.livingWorld
+    });
+  }
+
+  async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<OrogenWorldData | null> {
+    const painter: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS, ...envelope.painter };
+    const cloudsEnabled = envelope.cloudsEnabled ?? this.state.cloudsEnabled;
+    const overlayOpacity = envelope.overlayOpacity ?? this.state.overlayOpacity;
+
+    this.update({
+      spec: envelope.orogenSpec,
+      painter,
+      cloudsEnabled,
+      overlayOpacity,
+      ...(envelope.civCultures !== undefined ? { civCultures: envelope.civCultures } : {}),
+      ...(envelope.civStates !== undefined ? { civStates: envelope.civStates } : {}),
+      ...(envelope.civReligions !== undefined ? { civReligions: envelope.civReligions } : {}),
+      ...(envelope.livingWorld !== undefined ? { livingWorld: envelope.livingWorld } : {}),
+      generating: true,
+      error: null,
+      progress: { stage: "cache", pct: 15, label: "Restoring planet from cache..." }
+    });
+
+    if (envelope.livingWorld !== undefined) {
+      setLivingWorld(envelope.livingWorld);
+    }
+
+    try {
+      const world = await this.deps.generatePlanet(envelope.orogenSpec, {
+        onProgress: progress => this.update({ progress })
+      });
+
+      this.viewportBridge?.setWorld(world, painter);
+      this.viewportBridge?.getGlobeStage().setClouds(cloudsEnabled);
+      this.viewportBridge?.getGlobeStage().setOverlayOptions({ opacity: overlayOpacity, visible: true });
+      await this.viewportBridge?.refreshFmgLayers(false);
+
+      if (envelope.mode && envelope.mode !== this.state.mode) {
+        await this.setMode(envelope.mode);
+      }
+
+      this.update({
+        world,
+        generating: false,
+        progress: { stage: "done", pct: 100, label: "World restored" }
+      });
+      return world;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+      return null;
+    }
+  }
+
+  async clearOrogenWorld(): Promise<void> {
+    this.viewportBridge?.clearWorld();
+    this.update({
+      world: null,
+      inspectedPick: null,
+      progress: null,
+      error: null
+    });
+    if (this.state.mode === "globe3d") {
+      await this.setMode("map2d");
+    }
   }
 
   attachViewportBridge(bridge: ViewportModeBridge): void {
