@@ -2,17 +2,8 @@ import { KOPPEN_CLASSES } from "@orogen/v2/js/climate/koppen.js";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Ice } from "@/model/physical/ice-generator";
 import { isWater } from "@/utils/height-utils";
+import { type OrogenSample, type OrogenSampler, samplerFor } from "./orogen-sampler";
 import type { OrogenWorldData } from "./orogen-spec";
-import {
-  clampLatDeg,
-  fmgPointToLonLat,
-  sampleEquirectBilinear,
-  sampleEquirectNearest,
-  wrapLonDeg
-} from "./world-projection";
-
-// Avoid unused import warning if sampleEquirectNearest is replaced by sampleLandKoppen
-void sampleEquirectNearest;
 
 // FMG biome IDs:
 // 0 Marine, 1 Hot desert, 2 Cold desert, 3 Savanna, 4 Grassland,
@@ -70,13 +61,19 @@ export function mapKoppenToFmgBiome(koppenId: number, annualPrecipMm = 600, wetl
   return KOPPEN_TO_FMG_BIOME[code] ?? 6;
 }
 
-function sampleLandKoppen(koppen: Uint8Array, w: number, h: number, lonDeg: number, latDeg: number): number {
-  const direct = sampleEquirectNearest(koppen, w, h, lonDeg, latDeg);
+function sampleLandKoppen(
+  sampler: OrogenSampler,
+  koppen: Uint8Array,
+  w: number,
+  h: number,
+  sample: OrogenSample
+): number {
+  const direct = sampler.nearest(koppen, w, h, sample);
   if (direct > 0) return direct;
 
   // Coastal land centroids can fall onto an adjacent ocean raster pixel: probe a 3x3 pixel ring.
-  const cx = ((Math.floor(((wrapLonDeg(lonDeg) + 180) / 360) * w) % w) + w) % w;
-  const cy = Math.max(0, Math.min(h - 1, Math.floor(((90 - clampLatDeg(latDeg)) / 180) * h)));
+  const cx = ((Math.floor(sample.u * w) % w) + w) % w;
+  const cy = Math.max(0, Math.min(h - 1, Math.floor(sample.v * h)));
   for (let dy = -1; dy <= 1; dy++) {
     const ny = Math.max(0, Math.min(h - 1, cy + dy));
     for (let dx = -1; dx <= 1; dx++) {
@@ -106,12 +103,12 @@ export function applyOrogenBiomesAndIce(world: OrogenWorldData): void {
   const n = cells.i.length;
   cells.biome = new Uint8Array(n);
 
-  const { width, height } = options.map.graph;
   const climateRaster = world.climate.raster;
   const farmingRaster = world.raster.farming;
   const iceGrid = world.climate.iceSheet;
   const iceGridW = world.climate.grid.w;
   const iceGridH = world.climate.grid.h;
+  const sampler = samplerFor(world);
 
   for (let cellId = 0; cellId < n; cellId++) {
     if (isWater(cellId, pack)) {
@@ -119,25 +116,25 @@ export function applyOrogenBiomesAndIce(world: OrogenWorldData): void {
       continue;
     }
 
-    const [px, py] = cells.p[cellId];
-    const [lonDeg, latDeg] = fmgPointToLonLat(px, py, width, height, world.antimeridianLon);
+    // Splits of one grid cell keep that cell's sample, matching the height the pack inherited.
+    const gridCell = cells.g[cellId] ?? cellId;
+    const sample = sampler.gridSample(gridCell);
 
     const koppenId = climateRaster
-      ? sampleLandKoppen(climateRaster.koppen, climateRaster.w, climateRaster.h, lonDeg, latDeg)
+      ? sampleLandKoppen(sampler, climateRaster.koppen, climateRaster.w, climateRaster.h, sample)
       : 0;
     const precipMm = climateRaster
-      ? sampleEquirectBilinear(climateRaster.pAnnual, climateRaster.w, climateRaster.h, lonDeg, latDeg)
+      ? sampler.bilinear(climateRaster.pAnnual, climateRaster.w, climateRaster.h, sample)
       : 600;
     const wetland = farmingRaster
-      ? sampleEquirectBilinear(farmingRaster.wetland, farmingRaster.w, farmingRaster.h, lonDeg, latDeg)
+      ? sampler.bilinear(farmingRaster.wetland, farmingRaster.w, farmingRaster.h, sample)
       : 0;
-    const iceSheet =
-      iceGrid.length === iceGridW * iceGridH ? sampleEquirectBilinear(iceGrid, iceGridW, iceGridH, lonDeg, latDeg) : 0;
+    const iceSheet = iceGrid.length === iceGridW * iceGridH ? sampler.bilinear(iceGrid, iceGridW, iceGridH, sample) : 0;
 
     let biome =
       koppenId > 0
         ? mapKoppenToFmgBiome(koppenId, precipMm, wetland, iceSheet)
-        : fallbackLandBiomeFromClimate(grid.cells.temp[cells.g[cellId]] ?? 12, grid.cells.prec[cells.g[cellId]] ?? 40);
+        : fallbackLandBiomeFromClimate(grid.cells.temp[gridCell] ?? 12, grid.cells.prec[gridCell] ?? 40);
 
     // Preserve wetland along very wet river mouths/deltas in temperate/tropical zones.
     if (
