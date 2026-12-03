@@ -136,6 +136,15 @@ export function mountAstralShell(
     tabBody.appendChild(panel.element);
   }
 
+  root.querySelectorAll<HTMLButtonElement>(".astral-fold__toggle").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const body = btn.closest(".astral-fold")?.querySelector<HTMLElement>(".astral-fold__body");
+      if (!body) return;
+      body.hidden = !body.hidden;
+      btn.setAttribute("aria-expanded", String(!body.hidden));
+    });
+  });
+
   const triggerBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-trigger")!;
   const drawerEl = root.querySelector<HTMLElement>("#astral-drawer")!;
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;

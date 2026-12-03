@@ -15,7 +15,6 @@ const PALETTE_OPTIONS: Array<{ id: OrogenPaletteId; label: string }> = [
 ];
 
 const PHYSICAL_LAYERS: Array<{ id: OrogenPhysicalLayer; label: string }> = [
-  { id: "terrain", label: "Terrain Relief" },
   { id: "satellite", label: "Satellite" },
   { id: "heightmap", label: "Heightmap" },
   { id: "koppen", label: "Köppen Climate" },
@@ -30,12 +29,6 @@ const PHYSICAL_LAYERS: Array<{ id: OrogenPhysicalLayer; label: string }> = [
 ];
 
 const SEASONAL_LAYERS = new Set<OrogenPhysicalLayer>(["satellite", "temperature", "rain", "wind", "currents"]);
-
-const VIEW_FLAGS: Array<{ id: "water" | "byRegime" | "grid"; label: string }> = [
-  { id: "water", label: "Rivers & Lakes" },
-  { id: "byRegime", label: "Color Rivers by Regime" },
-  { id: "grid", label: "Lat/Lon Graticule" }
-];
 
 const DEPOSIT_PICKS: Array<{ id: string; label: string }> = [
   { id: "all", label: "All Metals" },
@@ -75,77 +68,72 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="map2d">2D Map</button>
     </div>
 
-    <div class="astral-section">
-      <div class="astral-caption">Physical World (Orogen V2)</div>
-      <div class="astral-chip-grid" data-group="physical">
-        ${PHYSICAL_LAYERS.map(
-          layer =>
-            `<button type="button" class="astral-btn astral-chip" data-phys="${layer.id}">${layer.label}</button>`
-        ).join("")}
-      </div>
+    <div class="astral-section astral-fold">
+      <button type="button" class="astral-fold__toggle" aria-expanded="true">
+        <span class="astral-caption">Physical World (Orogen V2)</span>
+        <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="astral-fold__body">
+        <div class="astral-row">
+          <button type="button" class="astral-btn astral-chip" data-phys="terrain">Terrain Relief</button>
+          <select class="astral-control" data-bind="palette" aria-label="Terrain Palette">
+            ${PALETTE_OPTIONS.map(p => `<option value="${p.id}">${p.label}</option>`).join("")}
+          </select>
+        </div>
 
-      <div class="astral-chip-grid">
-        ${VIEW_FLAGS.map(
-          flag => `<button type="button" class="astral-btn astral-chip" data-flag="${flag.id}">${flag.label}</button>`
-        ).join("")}
-      </div>
+        <div class="astral-chip-grid" data-group="physical">
+          ${PHYSICAL_LAYERS.map(
+            layer =>
+              `<button type="button" class="astral-btn astral-chip" data-phys="${layer.id}">${layer.label}</button>`
+          ).join("")}
+        </div>
 
-      <div class="astral-field" data-role="season-box" hidden>
-        <label class="astral-field__label">Season</label>
-        <div class="astral-segmented astral-segmented--fill" data-group="season">
-          <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="year">Year</button>
-          <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="jan">Jan</button>
-          <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="jul">Jul</button>
+        <div class="astral-chip-grid">
+          <button type="button" class="astral-btn astral-chip" data-toggle="shaded">Hillshade Relief</button>
+          <button type="button" class="astral-btn astral-chip" data-toggle="clouds">Satellite Clouds (3D)</button>
+          <button type="button" class="astral-btn astral-chip" data-toggle="rotate">Auto-Rotate Globe</button>
+        </div>
+
+        <div class="astral-field" data-role="season-box" hidden>
+          <label class="astral-field__label">Season</label>
+          <div class="astral-segmented astral-segmented--fill" data-group="season">
+            <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="year">Year</button>
+            <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="jan">Jan</button>
+            <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="jul">Jul</button>
+          </div>
+        </div>
+
+        <div class="astral-field" data-role="deposit-box" hidden>
+          <label class="astral-field__label">Mineral Deposit Filter</label>
+          <select class="astral-control" data-bind="depositPick">
+            ${DEPOSIT_PICKS.map(d => `<option value="${d.id}">${d.label}</option>`).join("")}
+          </select>
         </div>
       </div>
-
-      <div class="astral-field" data-role="deposit-box" hidden>
-        <label class="astral-field__label">Mineral Deposit Filter</label>
-        <select class="astral-control" data-bind="depositPick">
-          ${DEPOSIT_PICKS.map(d => `<option value="${d.id}">${d.label}</option>`).join("")}
-        </select>
-      </div>
     </div>
 
-    <div class="astral-section">
-      <div class="astral-caption">Civilization &amp; RPG Overlays (FMG)</div>
-      <div class="astral-chip-grid" data-group="fmg">
-        ${FMG_OVERLAY_LAYERS.map(
-          layer =>
-            `<button type="button" class="astral-btn astral-chip" data-fmg-layer="${layer.id}">${layer.label}</button>`
-        ).join("")}
+    <div class="astral-section astral-fold">
+      <button type="button" class="astral-fold__toggle" aria-expanded="true">
+        <span class="astral-caption">Civilization &amp; RPG Overlays (FMG)</span>
+        <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="astral-fold__body">
+        <div class="astral-chip-grid" data-group="fmg">
+          ${FMG_OVERLAY_LAYERS.map(
+            layer =>
+              `<button type="button" class="astral-btn astral-chip" data-fmg-layer="${layer.id}">${layer.label}</button>`
+          ).join("")}
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Overlay Opacity</label>
+          <input type="range" class="astral-range" data-bind="overlayOpacity" min="0" max="1" step="0.05" />
+          <input type="number" class="astral-number" data-number="overlayOpacity" min="0" max="1" step="0.05" />
+        </div>
+        <div class="astral-row">
+          <button type="button" class="astral-btn" data-action="overlays-on">Default Overlays</button>
+          <button type="button" class="astral-btn" data-action="overlays-off">Clear Overlays</button>
+        </div>
       </div>
-      <div class="astral-field">
-        <label class="astral-field__label">Overlay Opacity</label>
-        <input type="range" class="astral-range" data-bind="overlayOpacity" min="0" max="1" step="0.05" />
-        <input type="number" class="astral-number" data-number="overlayOpacity" min="0" max="1" step="0.05" />
-      </div>
-      <div class="astral-row">
-        <button type="button" class="astral-btn" data-action="overlays-on">Default Overlays</button>
-        <button type="button" class="astral-btn" data-action="overlays-off">Clear Overlays</button>
-      </div>
-    </div>
-
-    <div class="astral-section">
-      <div class="astral-caption">Globe &amp; Display</div>
-      <div class="astral-field">
-        <label class="astral-field__label">Terrain Palette</label>
-        <select class="astral-control" data-bind="palette">
-          ${PALETTE_OPTIONS.map(p => `<option value="${p.id}">${p.label}</option>`).join("")}
-        </select>
-      </div>
-      <label class="astral-check astral-row">
-        <span>Hillshade Relief</span>
-        <input type="checkbox" class="astral-check__input" data-bind="shaded" />
-      </label>
-      <label class="astral-check astral-row">
-        <span>Satellite Clouds (3D)</span>
-        <input type="checkbox" class="astral-check__input" data-bind="cloudsEnabled" />
-      </label>
-      <label class="astral-check astral-row">
-        <span>Auto-Rotate Globe</span>
-        <input type="checkbox" class="astral-check__input" data-bind="autoRotate" />
-      </label>
     </div>
   `;
 
@@ -164,6 +152,15 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     });
   });
 
+  root.querySelectorAll<HTMLButtonElement>("[data-toggle]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const state = controller.getState();
+      if (btn.dataset.toggle === "shaded") controller.setPhysicalLayer({ shaded: !state.painter.shaded });
+      else if (btn.dataset.toggle === "clouds") controller.setCloudsEnabled(!state.cloudsEnabled);
+      else controller.setAutoRotate(!state.autoRotate);
+    });
+  });
+
   root.querySelectorAll<HTMLButtonElement>("[data-season]").forEach(btn => {
     btn.addEventListener("click", () => {
       controller.setSeason(btn.dataset.season as OrogenSeason);
@@ -178,21 +175,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   const paletteSelect = root.querySelector<HTMLSelectElement>('[data-bind="palette"]')!;
   paletteSelect.addEventListener("change", () => {
     controller.setPalette(paletteSelect.value as OrogenPaletteId);
-  });
-
-  const shadedCheck = root.querySelector<HTMLInputElement>('[data-bind="shaded"]')!;
-  shadedCheck.addEventListener("change", () => {
-    controller.setPhysicalLayer({ shaded: shadedCheck.checked });
-  });
-
-  const cloudsCheck = root.querySelector<HTMLInputElement>('[data-bind="cloudsEnabled"]')!;
-  cloudsCheck.addEventListener("change", () => {
-    controller.setCloudsEnabled(cloudsCheck.checked);
-  });
-
-  const rotateCheck = root.querySelector<HTMLInputElement>('[data-bind="autoRotate"]')!;
-  rotateCheck.addEventListener("change", () => {
-    controller.setAutoRotate(rotateCheck.checked);
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-fmg-layer]").forEach(btn => {
@@ -240,6 +222,16 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       btn.classList.toggle("astral-chip--active", on);
     });
 
+    root.querySelectorAll<HTMLButtonElement>("[data-toggle]").forEach(btn => {
+      const on =
+        btn.dataset.toggle === "shaded"
+          ? state.painter.shaded
+          : btn.dataset.toggle === "clouds"
+            ? state.cloudsEnabled
+            : state.autoRotate;
+      btn.classList.toggle("astral-chip--active", on);
+    });
+
     seasonBox.hidden = !SEASONAL_LAYERS.has(state.painter.layer);
     root.querySelectorAll<HTMLButtonElement>("[data-season]").forEach(btn => {
       btn.classList.toggle("astral-segmented__option--active", btn.dataset.season === state.painter.season);
@@ -248,9 +240,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     depositBox.hidden = state.painter.layer !== "geoDeposits";
     depositSelect.value = state.painter.depositPick;
     paletteSelect.value = state.painter.palette;
-    shadedCheck.checked = state.painter.shaded;
-    cloudsCheck.checked = state.cloudsEnabled;
-    rotateCheck.checked = state.autoRotate;
 
     opacitySlider.value = String(state.overlayOpacity);
     if (document.activeElement !== opacityNumber) opacityNumber.value = opacitySlider.value;

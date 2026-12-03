@@ -75,6 +75,7 @@ export const AstralPersistenceEnvelopeSchema = z.object({
   civStates: z.number().int().min(0).optional(),
   civReligions: z.number().int().min(0).optional(),
   civCultureSet: z.string().optional(),
+  civDensity: z.number().int().optional(),
   civFreeBurgs: z.number().optional(),
   civProvincesRatio: z.number().optional(),
   civSizeVariety: z.number().optional(),
@@ -151,6 +152,7 @@ export function buildEnvelopeFromSpec(
     civStates: number;
     civReligions: number;
     civCultureSet: string;
+    civDensity: number;
     civFreeBurgs: number;
     civProvincesRatio: number;
     civSizeVariety: number;

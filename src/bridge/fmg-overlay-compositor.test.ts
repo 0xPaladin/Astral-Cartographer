@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { buildTransparentFmgOverlaySvg, serializeSvgToDataUrl } from "./fmg-overlay-compositor";
+import { buildTransparentFmgOverlaySvg } from "./fmg-overlay-compositor";
 
 describe("fmg-overlay-compositor", () => {
   it("strips opaque physical/chrome layers and preserves civilization/RPG overlay groups", () => {
@@ -26,8 +26,7 @@ describe("fmg-overlay-compositor", () => {
 
     const overlay = buildTransparentFmgOverlaySvg(svg, {
       mapWidth: 1440,
-      mapHeight: 720,
-      includeLabels: false
+      mapHeight: 720
     });
 
     expect(overlay.getAttribute("width")).toBe("1440");
@@ -50,8 +49,6 @@ describe("fmg-overlay-compositor", () => {
     expect(overlay.querySelector("#borders path")).not.toBeNull();
     expect(overlay.querySelector("#routes path")).not.toBeNull();
     expect(overlay.querySelector("#markers circle")).not.toBeNull();
-
-    const dataUrl = serializeSvgToDataUrl(overlay);
-    expect(dataUrl.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true);
+    expect(overlay.querySelector("#burgIcons")).toBeNull();
   });
 });

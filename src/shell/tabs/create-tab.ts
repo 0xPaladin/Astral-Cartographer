@@ -1,5 +1,6 @@
 import { type OrogenQuality, qualityParams } from "@/bridge/orogen-spec";
 import { CULTURE_SETS } from "@/data/culture-sets";
+import { getPointsNumber } from "@/data/graph-density";
 import { type AstralShellController, type ShellState, WORLD_PRESETS, type WorldPresetId } from "../shell-state";
 
 const QUALITY_ORDER: OrogenQuality[] = ["fast", "balanced", "high"];
@@ -89,6 +90,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       </button>
       <div class="astral-fold__body">
         <div class="astral-field">
+          <label class="astral-field__label"># Cells</label>
+          <input type="range" class="astral-range" data-bind="cells" min="1" max="13" step="1" />
+          <input type="number" class="astral-number" data-number="cells" readonly aria-label="Cells" />
+        </div>
+        <div class="astral-field">
           <label class="astral-field__label">Culture Set</label>
           <select class="astral-control" data-bind="cultureSet">
             ${Object.entries(CULTURE_SETS)
@@ -132,26 +138,13 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <input type="number" class="astral-number" data-number="burgs" min="50" max="5001" step="1" />
         </div>
         <div class="astral-caption">Realms</div>
-        <label class="astral-check astral-row">
-          <span>Sky</span>
-          <input type="checkbox" class="astral-check__input" data-bind="realmSkyBurgs" />
-        </label>
-        <label class="astral-check astral-row">
-          <span>Underdark</span>
-          <input type="checkbox" class="astral-check__input" data-bind="realmUnderdarkBurgs" />
-        </label>
-        <label class="astral-check astral-row">
-          <span>Underwater</span>
-          <input type="checkbox" class="astral-check__input" data-bind="realmUnderwaterBurgs" />
-        </label>
-        <label class="astral-check astral-row">
-          <span>Titans</span>
-          <input type="checkbox" class="astral-check__input" data-bind="realmTitanBurgs" />
-        </label>
-        <label class="astral-check astral-row">
-          <span>Hordes</span>
-          <input type="checkbox" class="astral-check__input" data-bind="realmHordeBurgs" />
-        </label>
+        <div class="astral-chip-grid astral-chip-grid--wrap">
+          <button type="button" class="astral-btn astral-chip" data-realm="realmSkyBurgs">Sky</button>
+          <button type="button" class="astral-btn astral-chip" data-realm="realmUnderdarkBurgs">Underdark</button>
+          <button type="button" class="astral-btn astral-chip" data-realm="realmUnderwaterBurgs">Underwater</button>
+          <button type="button" class="astral-btn astral-chip" data-realm="realmTitanBurgs">Titans</button>
+          <button type="button" class="astral-btn astral-chip" data-realm="realmHordeBurgs">Hordes</button>
+        </div>
         <div class="astral-field">
           <label class="astral-field__label">Mobile Wanders</label>
           <input type="range" class="astral-range" data-bind="wanderers" min="0" max="5" step="1" />
@@ -280,15 +273,6 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     )
   ];
 
-  root.querySelectorAll<HTMLButtonElement>(".astral-fold__toggle").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const body = btn.closest(".astral-fold")?.querySelector<HTMLElement>(".astral-fold__body");
-      if (!body) return;
-      body.hidden = !body.hidden;
-      btn.setAttribute("aria-expanded", String(!body.hidden));
-    });
-  });
-
   const seedInput = el<HTMLInputElement>('[data-bind="seed"]');
   const presetSelect = el<HTMLSelectElement>('[data-bind="preset"]');
   const detailRange = el<HTMLInputElement>('[data-bind="quality"]');
@@ -319,37 +303,46 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   regenCivBtn.addEventListener("click", () => {
     void controller.regenerateCivilization();
   });
-  const skyCheck = el<HTMLInputElement>('[data-bind="realmSkyBurgs"]');
-  const underdarkCheck = el<HTMLInputElement>('[data-bind="realmUnderdarkBurgs"]');
-  const underwaterCheck = el<HTMLInputElement>('[data-bind="realmUnderwaterBurgs"]');
-  const titanCheck = el<HTMLInputElement>('[data-bind="realmTitanBurgs"]');
-  const hordeCheck = el<HTMLInputElement>('[data-bind="realmHordeBurgs"]');
-  skyCheck.addEventListener("change", () => controller.updateCivilizationOptions({ realmSkyBurgs: skyCheck.checked }));
-  underdarkCheck.addEventListener("change", () =>
-    controller.updateCivilizationOptions({ realmUnderdarkBurgs: underdarkCheck.checked })
-  );
-  underwaterCheck.addEventListener("change", () =>
-    controller.updateCivilizationOptions({ realmUnderwaterBurgs: underwaterCheck.checked })
-  );
-  titanCheck.addEventListener("change", () =>
-    controller.updateCivilizationOptions({ realmTitanBurgs: titanCheck.checked })
-  );
-  hordeCheck.addEventListener("change", () =>
-    controller.updateCivilizationOptions({ realmHordeBurgs: hordeCheck.checked })
-  );
+  const cellsRange = el<HTMLInputElement>('[data-bind="cells"]');
+  const cellsCount = el<HTMLInputElement>('[data-number="cells"]');
+  cellsRange.addEventListener("input", () => {
+    controller.updateCivilizationOptions({ density: Number(cellsRange.value) });
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-realm]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const current = controller.getState();
+      const flag = btn.dataset.realm;
+      if (flag === "realmSkyBurgs") controller.updateCivilizationOptions({ realmSkyBurgs: !current.realmSkyBurgs });
+      else if (flag === "realmUnderdarkBurgs")
+        controller.updateCivilizationOptions({ realmUnderdarkBurgs: !current.realmUnderdarkBurgs });
+      else if (flag === "realmUnderwaterBurgs")
+        controller.updateCivilizationOptions({ realmUnderwaterBurgs: !current.realmUnderwaterBurgs });
+      else if (flag === "realmTitanBurgs")
+        controller.updateCivilizationOptions({ realmTitanBurgs: !current.realmTitanBurgs });
+      else if (flag === "realmHordeBurgs")
+        controller.updateCivilizationOptions({ realmHordeBurgs: !current.realmHordeBurgs });
+    });
+  });
 
   const sync = (state: ShellState) => {
     if (document.activeElement !== seedInput) seedInput.value = state.spec.seed;
     presetSelect.value = state.preset;
     detailRange.value = String(QUALITY_ORDER.indexOf(state.spec.quality));
     detailCells.value = String(qualityParams(state.spec.quality).meshCells);
+    cellsRange.value = String(state.civDensity);
+    cellsCount.value = String(getPointsNumber(state.civDensity));
     cultureSetSelect.value = state.civCultureSet;
     for (const syncSlider of syncSliders) syncSlider(state);
-    skyCheck.checked = state.realmSkyBurgs;
-    underdarkCheck.checked = state.realmUnderdarkBurgs;
-    underwaterCheck.checked = state.realmUnderwaterBurgs;
-    titanCheck.checked = state.realmTitanBurgs;
-    hordeCheck.checked = state.realmHordeBurgs;
+    const realmOn: Record<string, boolean> = {
+      realmSkyBurgs: state.realmSkyBurgs,
+      realmUnderdarkBurgs: state.realmUnderdarkBurgs,
+      realmUnderwaterBurgs: state.realmUnderwaterBurgs,
+      realmTitanBurgs: state.realmTitanBurgs,
+      realmHordeBurgs: state.realmHordeBurgs
+    };
+    root.querySelectorAll<HTMLButtonElement>("[data-realm]").forEach(btn => {
+      btn.classList.toggle("astral-chip--active", Boolean(realmOn[btn.dataset.realm ?? ""]));
+    });
 
     genBtn.disabled = state.generating;
     genBtn.textContent = state.generating ? "Building Planet..." : "Generate World";
