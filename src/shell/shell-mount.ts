@@ -230,7 +230,7 @@ export function mountAstralShell(
 
     if (state.generating) {
       modalEl.hidden = false;
-      modalStepEl.textContent = state.progress?.label ?? "Generating planet...";
+      modalStepEl.textContent = state.progress?.label ?? "Loading Engine";
       const pct = state.progress?.pct ?? 0;
       modalPctEl.textContent = `${pct}%`;
       modalFillEl.style.width = `${pct}%`;

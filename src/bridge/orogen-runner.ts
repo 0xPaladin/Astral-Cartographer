@@ -4,7 +4,6 @@ import { smoothAndReconnectPlates } from "@orogen/js/plates.js";
 import { makeRng } from "@orogen/js/rng.js";
 import { buildSphere, setDelaunator } from "@orogen/js/sphere-mesh.js";
 import { seedOf } from "@orogen/v2/js/core/seed.js";
-import type { OrogenSimMesh } from "@orogen/v2/js/core/sim-mesh.js";
 import { climateTransfers } from "@orogen/v2/js/evolution/climate-fields.js";
 import { FARM_KEYS, finishPlanet, finishRaster, STAGES } from "@orogen/v2/js/finish/finish.js";
 import { FINISH } from "@orogen/v2/js/finish/finish-config.js";
@@ -48,28 +47,6 @@ function toGenerateFrame(xyz: Float32Array): Float32Array {
     out[i + 2] = xyz[i]!;
   }
   return out;
-}
-
-interface PresentMask {
-  regionLand?: Uint8Array;
-  regionCell?: Int32Array;
-  regionPlate?: Int16Array;
-  [key: string]: unknown;
-}
-
-/** `holdToPieces` indexes land/plate by terrain cell; lift those two onto the finish mesh. */
-function fineMaskFor(sim: OrogenSimMesh, fine: OrogenSimMesh, coarse: PresentMask): PresentMask {
-  const n = fine.numCells;
-  const regionLand = new Uint8Array(n);
-  const regionCell = new Int32Array(n);
-  const regionPlate = new Int16Array(n);
-  for (let r = 0; r < n; r++) {
-    const c = sim.index.nearest(fine.xyz[3 * r]!, fine.xyz[3 * r + 1]!, fine.xyz[3 * r + 2]!);
-    regionLand[r] = coarse.regionLand?.[c] ?? 0;
-    regionPlate[r] = coarse.regionPlate?.[c] ?? 0;
-    regionCell[r] = c;
-  }
-  return { ...coarse, regionLand, regionCell, regionPlate, fit: null, fitShelf: null };
 }
 
 const STAGE_WEIGHTS = new Map<string, number>(STAGES);
@@ -211,11 +188,9 @@ export async function runOrogenGeneration(
   const frame = finishFrame(world.frame, world.belts.record);
   const terrainOverrides = presentTerrainOverrides({ knobs });
   const presentCfg = terrainConfig(terrainOverrides);
-  const mask = fineMaskFor(sim, finishTerrain, world.mask as PresentMask);
   const ground = presentGroundOf(world.frame, sim, finishGenMesh, finishRxyz, {
     seed: numericSeed,
     knobs,
-    mask,
     frontKm: world.frontKm,
     finish: finishConfigOf(knobs)
   });

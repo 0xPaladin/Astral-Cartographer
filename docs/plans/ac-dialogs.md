@@ -44,8 +44,9 @@ Token list (default → becomes under AC): `--dialog-bg` (inherit / `--bg-dialog
 - [ ] New shell components as further gaps appear: `astral-toolbar`, `astral-icon-button`, `astral-badge`, editor form rows, editor sub-tabs.
 - [x] Conversion order: States/Burgs/Provinces (they share the table builder — one conversion covers every overview editor) → Cultures/Religions/Routes/Markets/Military overviews → form editors (burg, river, lake, route, regiment, zone, biome, units — themed by `src/shell/styles/form.css`) → specials: Heightmap brushes/template editor, Emblems and Battle screen (dark-native already).
 - [x] Each conversion deletes the bridge rules it obsoletes and updates that editor's tests.
-- [ ] **TBD — Style suite**: the Style Editor has no direct, usable entry from the AC menu today; revisit when it gets a proper entry point.
+- [ ] **TBD — Style suite**: its Editors-tab chip is removed for now (the suite needs a proper AC entry point); revisit when one exists.
 - [x] **Removed — World Configurator**: superseded by Orogen; its Editors-tab chip is gone. The core dialog stays for non-AC use and remains reachable under AC (map commands, lifecycle restore, the 3D options dialog) — so its bridge rules stay too.
+- [x] **Removed — Wrap Tool, Villain Schemes**: their Editors-tab chips are gone; the dialogs remain for legacy/core use.
 - [ ] **OBE — Assistant**: a complete redo is planned; skip conversion until then.
 
 ## Phase 4 — Cleanup
