@@ -1,0 +1,112 @@
+/* AC editor-table component: themes the overview editors' table tree (.editorDialog →
+   .table → .header → rows → .totalLine) under the shell. The structure and behavior live in
+   src/ui/dialog/table.ts and the editors themselves; the legacy class names are kept until
+   editors convert to shell markup (docs/plans/ac-dialogs.md Phase 3). */
+
+/* container */
+
+body.astral-shell-active .dialog-window .editorDialog .table {
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-bg-solid);
+}
+
+/* header */
+
+body.astral-shell-active .dialog-window .editorDialog .header {
+  z-index: 2;
+  border-bottom: 1px solid var(--ac-border);
+  background: var(--ac-well);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .header [data-col] {
+  color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .header [data-col]:hover {
+  color: var(--ac-text);
+}
+
+/* the currently sorted column carries an icon-sort-* class */
+body.astral-shell-active .dialog-window .editorDialog .header [data-col][class*="icon-sort-"] {
+  color: var(--ac-accent);
+}
+
+/* rows */
+
+body.astral-shell-active .dialog-window .editorDialog .states {
+  border-color: var(--ac-border);
+  background-image: linear-gradient(
+    to right,
+    rgba(24, 34, 54, 0.5) 0%,
+    rgba(15, 23, 42, 0.5) 50%,
+    rgba(24, 34, 54, 0.8) 100%
+  );
+}
+
+body.astral-shell-active .dialog-window .editorDialog .states:hover,
+body.astral-shell-active .dialog-window .editorDialog .states.hovered {
+  border-color: var(--ac-accent);
+  background-image: linear-gradient(to right, rgba(56, 189, 248, 0.1), rgba(56, 189, 248, 0.18));
+}
+
+body.astral-shell-active .dialog-window .editorDialog .states.selected {
+  border-color: var(--ac-accent);
+  background-image: none;
+  background-color: var(--ac-accent-tint-strong);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .states.active {
+  border-color: var(--ac-border);
+  background-image: linear-gradient(to right, rgba(24, 34, 54, 0.7), rgba(15, 23, 42, 0.7));
+}
+
+body.astral-shell-active .dialog-window .editorDialog .states span.inactive {
+  color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .states span.inactive:hover {
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .states > [class^="icon-"] {
+  color: var(--ac-muted);
+}
+
+/* footer + pagination */
+
+body.astral-shell-active .dialog-window .editorDialog .totalLine {
+  color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .editorPagination {
+  color: var(--ac-muted);
+}
+
+/* row controls */
+
+body.astral-shell-active .dialog-window .editorDialog .compact {
+  border-color: var(--ac-border);
+  background: var(--ac-well);
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .burgsFilterButton {
+  border-color: var(--ac-border);
+  background: var(--ac-well);
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .burgsFilterButton:hover {
+  background: var(--ac-accent-tint);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .burgsFilterButton.active {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint-strong);
+  color: var(--ac-text-bright);
+}
+
+body.astral-shell-active .dialog-window .editorDialog .burgsFilterButton.active:hover {
+  background: var(--ac-accent-tint-strong);
+}

@@ -40,7 +40,8 @@ Token list (default → becomes under AC): `--dialog-bg` (inherit / `--bg-dialog
 
 ## Phase 3 — Component conversion (incremental)
 
-- [ ] New shell components as gaps appear: `astral-table` (sticky/sortable header, hover/selected rows, pagination footer, column controls), `astral-toolbar`, `astral-icon-button`, `astral-badge`, editor form rows, editor sub-tabs.
+- [x] `astral-table`: the overview editors' table tree (`.editorDialog` → `.table` → `.header` → rows → `.totalLine`) is themed by `src/shell/styles/table.css`; the column-visibility picker in `src/ui/dialog/table.ts` follows the AC tokens. Legacy class names stay until editors convert.
+- [ ] New shell components as further gaps appear: `astral-toolbar`, `astral-icon-button`, `astral-badge`, editor form rows, editor sub-tabs.
 - [ ] Conversion order: States/Burgs/Provinces (they share the table builder — one conversion covers every overview editor) → Cultures/Religions/Routes/Markets/Military overviews → form editors (burg, river, lake, route, regiment, zone, biome, units) → specials (Style suite, Heightmap/template editor, Notes/Quill, Emblems, World Configurator, Battle screen, Assistant).
 - [ ] Each conversion deletes the bridge rules it obsoletes and updates that editor's tests.
 
