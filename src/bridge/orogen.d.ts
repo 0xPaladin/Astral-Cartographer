@@ -146,9 +146,11 @@ declare module "@orogen/v2/js/present/knobs.js" {
   }
   export function finishConfigOf(knobs?: Partial<OrogenKnobs>): Record<string, unknown>;
   export function finishOverrides(knobs?: Partial<OrogenKnobs>): Record<string, unknown>;
+  export function reliefShareOf(knobs?: Partial<OrogenKnobs>): number;
 }
 
 declare module "@orogen/v2/js/present/world.js" {
+  import type { OrogenSimMesh } from "@orogen/v2/js/core/sim-mesh.js";
   export function presentTerrainMesh(
     genMesh: { numRegions: number; adjOffset: Int32Array; adjList: Int32Array },
     r_xyz: Float32Array
@@ -158,6 +160,7 @@ declare module "@orogen/v2/js/present/world.js" {
     adjOffset: Int32Array;
     adjList: Int32Array;
     edgeKm?: number;
+    index: { nearest(x: number, y: number, z: number): number };
   };
   export function presentTerrainOverrides(o?: { knobs?: Record<string, unknown> }): Record<string, unknown>;
   export function presentWorld(
@@ -170,12 +173,29 @@ declare module "@orogen/v2/js/present/world.js" {
     frame: Record<string, unknown>;
     belts: { record: Record<string, unknown> };
     heightKm: Float32Array;
+    mask: Record<string, unknown>;
+    frontKm: Float32Array;
     surface: {
       heightKm: Float32Array;
       recCell: Int32Array | null;
       cues: Int8Array | null;
       carveIn: Record<string, Float32Array>;
     };
+  };
+  export function presentGroundOf(
+    frame: Record<string, unknown>,
+    sim: OrogenSimMesh,
+    genMesh: { numRegions: number; adjOffset: Int32Array; adjList: Int32Array },
+    r_xyz: Float32Array,
+    o: Record<string, unknown>
+  ): {
+    heightKm: Float32Array;
+    surface: {
+      heightKm: Float32Array;
+      recCell: Int32Array | null;
+      cues: Int8Array | null;
+      carveIn: Record<string, Float32Array>;
+    } | null;
   };
 }
 
@@ -195,6 +215,30 @@ declare module "@orogen/v2/js/view/terrain-shade.js" {
 
 declare module "@orogen/v2/js/terrain/terrain-config.js" {
   export function terrainConfig(overrides?: Record<string, unknown>): Record<string, unknown>;
+}
+
+declare module "@orogen/v2/js/terrain/terrain-mesh.js" {
+  import type { OrogenSimMesh } from "@orogen/v2/js/core/sim-mesh.js";
+  export function terrainMesh(numCells: number): OrogenSimMesh;
+  export function terrainMeshAsync(numCells: number): Promise<OrogenSimMesh>;
+}
+
+declare module "@orogen/v2/js/finish/fine-detail.js" {
+  export interface OrogenDetailWindow {
+    W: number;
+    x0: number;
+    y0: number;
+    w: number;
+    h: number;
+  }
+  export interface OrogenDetailPixels {
+    h: Float32Array;
+    sea: Uint8Array;
+    wat: Uint8Array;
+  }
+  export function detailSource(fin: unknown, seed: number): unknown;
+  export function cropSource(src: unknown, win: OrogenDetailWindow): unknown;
+  export function fineWindow(src: unknown, win: OrogenDetailWindow): OrogenDetailPixels;
 }
 
 declare module "@orogen/v2/js/finish/finish-config.js" {
@@ -291,6 +335,42 @@ declare module "@orogen/v2/js/evolution/looks.js" {
 }
 
 declare module "@orogen/v2/js/evolution/finish-view.js" {
+  export function paintWindow(
+    pixels: { h: Float32Array; sea: Uint8Array; wat: Uint8Array },
+    win: { W: number; x0: number; y0: number; w: number; h: number },
+    out: Uint8ClampedArray,
+    lut: unknown,
+    opts?: {
+      exaggeration?: number;
+      lakes?: boolean;
+      shaded?: boolean;
+      colorAt?:
+        | ((
+            out: Uint8ClampedArray,
+            o: number,
+            x: number,
+            y: number,
+            wet: number,
+            kk: number,
+            k3: number,
+            v: number,
+            lake: number
+          ) => void)
+        | null;
+    }
+  ): void;
+  export function drawRiversWindow(
+    ctx: CanvasRenderingContext2D,
+    fin: unknown,
+    q0: number,
+    byRegime: boolean,
+    W: number,
+    x0: number,
+    y0: number,
+    w: number,
+    h: number,
+    widthScale?: number
+  ): void;
   export function paintFinished(
     raster: unknown,
     target: { width: number; image: ImageData },
@@ -469,6 +549,12 @@ declare module "@orogen/v2/js/app/globe-view.js" {
     render(): void;
     renderIfNeeded(): boolean;
     uvAt(clientX: number, clientY: number, rect?: DOMRect): THREE.Vector2 | null;
+    mapUvAt(clientX: number, clientY: number): [number, number] | null;
+    sizePatchLayer(k: number, cols: number, rows: number, slot: number): boolean;
+    putPatchTile(k: number, sx: number, sy: number, tx: number, ty: number, image: HTMLCanvasElement): void;
+    showPatchLayer(k: number, range: { n: number; tx0: number; ty0: number; nx: number; ny: number } | null): void;
+    emptyPatchLayer(k: number): void;
+    swapPatchLayers(): void;
   }
 }
 

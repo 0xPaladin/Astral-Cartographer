@@ -1,8 +1,9 @@
-import { type OrogenQuality, qualityParams } from "@/bridge/orogen-spec";
+import { type OrogenQuality, type OrogenTerrainDetail, simulationParams, terrainParams } from "@/bridge/orogen-spec";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { type AstralShellController, type ShellState, WORLD_PRESETS, type WorldPresetId } from "../shell-state";
 
 const QUALITY_ORDER: OrogenQuality[] = ["fast", "balanced", "high"];
+const TERRAIN_ORDER: OrogenTerrainDetail[] = ["fast", "balanced", "high"];
 
 export interface TabPanelHandle {
   element: HTMLElement;
@@ -35,9 +36,20 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           </select>
         </div>
         <div class="astral-field">
-          <label class="astral-field__label">Detail</label>
+          <label class="astral-field__label">World Detail</label>
           <input type="range" class="astral-range" data-bind="quality" min="0" max="2" step="1" />
-          <input type="number" class="astral-number" data-number="quality" readonly aria-label="Cells" />
+          <input type="number" class="astral-number" data-number="quality" readonly aria-label="Simulation cells" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Terrain Detail</label>
+          <input type="range" class="astral-range" data-bind="terrainDetail" min="0" max="2" step="1" />
+          <input
+            type="number"
+            class="astral-number"
+            data-number="terrainDetail"
+            readonly
+            aria-label="Terrain cells"
+          />
         </div>
         <div class="astral-field">
           <label class="astral-field__label">Tectonic Plates</label>
@@ -293,6 +305,8 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const presetSelect = el<HTMLSelectElement>('[data-bind="preset"]');
   const detailRange = el<HTMLInputElement>('[data-bind="quality"]');
   const detailCells = el<HTMLInputElement>('[data-number="quality"]');
+  const terrainRange = el<HTMLInputElement>('[data-bind="terrainDetail"]');
+  const terrainCells = el<HTMLInputElement>('[data-number="terrainDetail"]');
   const cultureSetSelect = el<HTMLSelectElement>('[data-bind="cultureSet"]');
   const genBtn = el<HTMLButtonElement>('[data-action="generate-world"]');
   const regenCivBtn = el<HTMLButtonElement>('[data-action="regen-civ"]');
@@ -309,6 +323,9 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   });
   detailRange.addEventListener("input", () => {
     controller.updateSpec({ quality: QUALITY_ORDER[Number(detailRange.value)] });
+  });
+  terrainRange.addEventListener("input", () => {
+    controller.updateSpec({ terrainDetail: TERRAIN_ORDER[Number(terrainRange.value)] });
   });
   cultureSetSelect.addEventListener("change", () => {
     controller.updateCivilizationOptions({ cultureSet: cultureSetSelect.value });
@@ -342,7 +359,9 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     if (document.activeElement !== seedInput) seedInput.value = state.spec.seed;
     presetSelect.value = state.preset;
     detailRange.value = String(QUALITY_ORDER.indexOf(state.spec.quality));
-    detailCells.value = String(qualityParams(state.spec.quality).meshCells);
+    detailCells.value = String(simulationParams(state.spec.quality).meshCells);
+    terrainRange.value = String(Math.max(0, TERRAIN_ORDER.indexOf(state.spec.terrainDetail)));
+    terrainCells.value = String(terrainParams(state.spec.terrainDetail).terrainCells);
     cultureSetSelect.value = state.civCultureSet;
     for (const syncSlider of syncSliders) syncSlider(state);
     skyCheck.checked = state.realmSkyBurgs;

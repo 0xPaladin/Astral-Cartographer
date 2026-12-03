@@ -12,8 +12,14 @@ import { finishConfigOf, finishOverrides } from "@orogen/v2/js/present/knobs.js"
 import { finishFrame } from "@orogen/v2/js/present/layers.js";
 import { presentLayout } from "@orogen/v2/js/present/layout.js";
 import { buildPresentPlates } from "@orogen/v2/js/present/plates.js";
-import { presentTerrainMesh, presentTerrainOverrides, presentWorld } from "@orogen/v2/js/present/world.js";
+import {
+  presentGroundOf,
+  presentTerrainMesh,
+  presentTerrainOverrides,
+  presentWorld
+} from "@orogen/v2/js/present/world.js";
 import { terrainConfig } from "@orogen/v2/js/terrain/terrain-config.js";
+import { terrainMesh } from "@orogen/v2/js/terrain/terrain-mesh.js";
 import { hillshade } from "@orogen/v2/js/view/terrain-shade.js";
 import Delaunator from "delaunator";
 import {
@@ -26,10 +32,22 @@ import {
   type OrogenRiversData,
   type OrogenSpec,
   type OrogenWorldData,
-  qualityParams
+  simulationParams,
+  terrainParams
 } from "./orogen-spec";
 
 setDelaunator(Delaunator);
+
+/** Present's positions from a mesh in Evolution's z-up frame. */
+function toGenerateFrame(xyz: Float32Array): Float32Array {
+  const out = new Float32Array(xyz.length);
+  for (let i = 0; i < xyz.length; i += 3) {
+    out[i] = xyz[i + 1]!;
+    out[i + 1] = xyz[i + 2]!;
+    out[i + 2] = xyz[i]!;
+  }
+  return out;
+}
 
 const STAGE_WEIGHTS = new Map<string, number>(STAGES);
 
@@ -63,7 +81,8 @@ export async function runOrogenGeneration(
   const spec = normalizeOrogenSpec(rawSpec);
   const cacheKey = hashOrogenSpec(spec);
   const numericSeed = seedOf(spec.seed);
-  const { meshCells, rasterWidth } = qualityParams(spec.quality);
+  const { meshCells } = simulationParams(spec.quality);
+  const { terrainCells, rasterWidth } = terrainParams(spec.terrainDetail);
   const tStart = performance.now();
 
   const report = (stage: string, pct: number, label: string) => {
@@ -73,6 +92,14 @@ export async function runOrogenGeneration(
   checkAborted(signal);
   report("sphere", 2, "Building planetary mesh...");
   const { mesh, r_xyz } = buildSphere(meshCells, spec.plates.irregularity, makeRng(numericSeed));
+  const finishMesh = terrainMesh(terrainCells);
+  const finishGenMesh = {
+    numRegions: finishMesh.numCells,
+    adjOffset: finishMesh.adjOffset,
+    adjList: finishMesh.adjList
+  };
+  const finishRxyz = toGenerateFrame(finishMesh.xyz);
+  const finishTerrain = presentTerrainMesh(finishGenMesh, finishRxyz);
 
   checkAborted(signal);
   report("plates", 8, "Generating tectonic plates...");
@@ -157,10 +184,19 @@ export async function runOrogenGeneration(
   });
 
   checkAborted(signal);
-  const terrainMesh = presentTerrainMesh(mesh, r_xyz);
   const sim = layout.sim;
   const frame = finishFrame(world.frame, world.belts.record);
   const terrainOverrides = presentTerrainOverrides({ knobs });
+  const presentCfg = terrainConfig(terrainOverrides);
+  const mask = { ...world.mask, fit: null };
+  const ground = presentGroundOf(world.frame, sim, finishGenMesh, finishRxyz, {
+    seed: numericSeed,
+    knobs,
+    mask,
+    frontKm: world.frontKm,
+    finish: finishConfigOf(knobs)
+  });
+  if (!ground.surface) throw new Error("Orogen present ground did not produce a finish surface");
   const finishOpts = finishOverrides(knobs);
 
   let currentFinishShare = 0;
@@ -168,15 +204,15 @@ export async function runOrogenGeneration(
     frame,
     simMesh: sim,
     seed: numericSeed,
-    cells: terrainMesh.numCells,
-    mesh: terrainMesh,
-    surface: () => world.surface,
+    cells: finishTerrain.numCells,
+    mesh: finishTerrain,
+    surface: () => ground.surface!,
     climateOptions: {
       greenhouseWm2: spec.climate.greenhouseWm2,
       precipScale: spec.climate.precipScale
     },
     driversWidth: driverWidth(rasterWidth),
-    cfg: terrainConfig(terrainOverrides),
+    cfg: presentCfg,
     F: { ...FINISH, ...finishOpts },
     onStage: (stage: string) => {
       currentFinishShare = stageProgressOffset(stage);

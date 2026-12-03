@@ -40,7 +40,7 @@ test("Big World: boots into 3D globe, toggles 2D mode, and persists compact Orog
   await page.locator('[data-tab="layers"]').click();
   await page.locator('[data-mode="map2d"]').click();
   await expect(globeCanvas).toBeHidden();
-  await expect(page.locator("#map #orogenBackdrop image")).toBeVisible();
+  await expect(page.locator("#map #orogenBackdrop image:not([data-sharp])")).toBeVisible();
 
   // Save in 2D Map mode still strips #orogenBackdrop and includes compact Orogen metadata
   const savedData = await page.evaluate(() => FMG.Services.Save.prepareMapData());
@@ -66,7 +66,7 @@ test("Big World: boots into 3D globe, toggles 2D mode, and persists compact Orog
   });
   await waitForNextMap(page, prevCount, 120000);
   await expect(page.locator("#tooltip")).toContainText("Map is successfully loaded");
-  await expect(page.locator("#map #orogenBackdrop image")).toBeVisible();
+  await expect(page.locator("#map #orogenBackdrop image:not([data-sharp])")).toBeVisible();
 
   // Reload saved 3D-mode .map via file input -> restores globe3d with visible 3D canvas
   prevCount = await page.evaluate(() => FMG.mapHistory.length);

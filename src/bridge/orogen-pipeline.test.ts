@@ -83,6 +83,7 @@ describe("OrogenGenerationPipeline end-to-end", () => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
     const spec = createDefaultOrogenSpec("big-world-test", {
       quality: "preview",
+      terrainDetail: "preview",
       plates: { count: 32, continents: 4, landCoverage: 0.35 }
     });
     world = await runOrogenGeneration(spec);

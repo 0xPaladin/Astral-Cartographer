@@ -27,7 +27,8 @@ The studio opens with a floating top bar and a collapsible left drawer (`▲` to
 * **Planet Generation (Orogen V2):**
   * **Seed** input and **🎲** randomizer.
   * **World Preset:** `Earth-like`, `Continents`, `Pangaea`, `Archipelago`, or `Ocean World`.
-  * **Detail Quality:** `Fast (40K cells)`, `Balanced (100K cells)`, or `High (204K cells)`.
+  * **World Detail (simulation):** `Fast (40K cells)`, `Balanced (100K)`, or `High (204K)` — the plate/history lattice.
+  * **Terrain Detail (finish):** `Fast (160K cells / 2048 px)`, `Balanced (320K / 2048)`, or `High (640K / 4096)` — the carved coastline, rivers, and texture. Zooming past the base texture streams finer tiles on both the globe and the 2D map.
   * **Tectonic Plates**, **Land Coverage**, **Global Temp Forcing (W/m²)**, and **Precipitation Scale**.
   * **Generate World** runs the full physical + FMG civilization pipeline with staged progress.
 * **Civilization & RPG (FMG):**
