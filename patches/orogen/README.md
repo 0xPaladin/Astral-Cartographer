@@ -21,3 +21,19 @@ Keep every patch small, behaviour-preserving at its default, and covered by a br
   ```sh
   git diff <subtree-merge-commit> -- vendor/orogen > patches/orogen/0001-planet-solar-constant.patch
   ```
+
+## 0002 — per-run rotation period and year length
+
+- **Why:** Orogen hard-codes Earth's rotation (`OMEGA_ROT = 7.292e-5 s⁻¹`) and year
+  (`SECONDS_PER_YEAR = 3.156e7`). A body's Coriolis terms and its seasons must follow its own.
+- **What:** `climateStages` accepts `rotationPeriodHours` (default 24) and `yearLengthDays` (default
+  365.25) and hands them to the stages; `derivedCirculation` and `windDrivenOcean` compute their
+  rotation, `columnWaterRain` its Coriolis and its month, and `energyBalanceTemperature` its
+  seasonal harmonic, from the run's values. Behaviour at the defaults is unchanged.
+- **Files:** `v2/js/climate/climate.js`, `circulation.js`, `ocean.js`, `temperature.js`, `rain.js`.
+- **Test:** `src/bridge/orogen-climate.test.ts` (forwarding) and the real pipeline suite.
+- **Re-apply:** after 0001, apply `patches/orogen/0002-planet-rotation-and-year.patch`; regenerate it
+  with `git diff <commit-with-0001> -- vendor/orogen` if a hunk conflicts.
+
+Apply the patches **in order**. The 0001 patch is against the subtree merge; 0002 is against the tree
+with 0001 applied.

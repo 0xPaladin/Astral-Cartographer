@@ -58,6 +58,9 @@ describe("system-spec", () => {
     expect(spec.climate.solarConstantWm2).toBe(Math.round(1361 * 0.8));
     expect(spec.climate.greenhouseWm2).toBe(0);
     expect(spec.climate.precipScale).toBeCloseTo(0.78, 6);
+    expect(spec.climate.yearLengthDays).toBe(300);
+    expect(spec.climate.rotationPeriodHours).toBeGreaterThanOrEqual(18);
+    expect(spec.climate.rotationPeriodHours).toBeLessThanOrEqual(30);
     expect(bodySpec("Sys-1", body, "preview")).toEqual(spec);
   });
 
@@ -73,6 +76,7 @@ describe("system-spec", () => {
     expect(isProbablyLocked(body, "K")).toBe(true);
     expect(isProbablyLocked(body, "G")).toBe(false);
     expect(bodySpec("Sys-1", body, "preview", "M").climate.tiltDeg).toBe(0);
+    expect(bodySpec("Sys-1", body, "preview", "M").climate.rotationPeriodHours).toBe(96);
     expect(bodySpec("Sys-1", body, "preview", "G").climate.tiltDeg).toBeGreaterThan(0);
   });
 
@@ -85,12 +89,16 @@ describe("system-spec", () => {
     expect(spec.climate.greenhouseWm2).toBeGreaterThanOrEqual(-4);
     expect(spec.climate.greenhouseWm2).toBeLessThanOrEqual(6);
     expect(spec.climate.solarConstantWm2).toBe(Math.round(1361 * 0.43));
+    expect(spec.climate.yearLengthDays).toBe(300);
+    expect(spec.climate.rotationPeriodHours).toBeGreaterThanOrEqual(18);
+    expect(spec.climate.rotationPeriodHours).toBeLessThanOrEqual(30);
   });
 
   it("reads a moon's insolation from its parent", () => {
     const moon = makeBody({ insolation: 0.5, periodDays: 20 }, { kind: "moon", id: "planet-2-moon-0" });
     (moon.astro as Moon).kind = "moon";
     expect(bodySpec("Sys-1", moon, "preview").climate.solarConstantWm2).toBe(Math.round(1361 * 0.5));
+    expect(bodySpec("Sys-1", moon, "preview").climate.yearLengthDays).toBe(300);
     expect(isProbablyLocked(moon, "M")).toBe(false);
   });
 });

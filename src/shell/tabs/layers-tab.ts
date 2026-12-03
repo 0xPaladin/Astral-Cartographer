@@ -110,9 +110,19 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           <button type="button" class="astral-btn astral-chip" data-system-toggle="orbits">Orbits</button>
           <button type="button" class="astral-btn astral-chip" data-system-toggle="labels">Labels</button>
           <button type="button" class="astral-btn astral-chip" data-system-toggle="habitableZone">Habitable Zone</button>
+          <button type="button" class="astral-btn astral-chip" data-system-toggle="snowLine">Snow Line</button>
+          <button type="button" class="astral-btn astral-chip" data-system-toggle="moons">Moons</button>
+          <button type="button" class="astral-btn astral-chip" data-system-action="motion">Orbital Motion</button>
         </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Time (years)</label>
+          <input type="range" class="astral-range" data-bind="systemTime" min="0" max="100" step="0.5" />
+          <input type="number" class="astral-number" data-number="systemTime" min="0" max="100" step="0.5" />
+        </div>
+        <div class="astral-caption" data-role="system-annotations" hidden></div>
         <div class="astral-caption" data-role="survey" hidden></div>
         <ul class="astral-body-list" data-role="system-bodies" hidden></ul>
+        <button type="button" class="astral-btn astral-btn--block" data-action="system-bundle">Save System Bundle</button>
       </div>
     </div>
 
@@ -233,10 +243,31 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
 
   root.querySelectorAll<HTMLButtonElement>("[data-system-toggle]").forEach(btn => {
     btn.addEventListener("click", () => {
-      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone";
+      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone" | "snowLine" | "moons";
       const toggles = controller.getState().systemToggles;
       controller.setSystemToggle({ [key]: !toggles[key] });
     });
+  });
+
+  const timeRange = root.querySelector<HTMLInputElement>('[data-bind="systemTime"]')!;
+  const timeNumber = root.querySelector<HTMLInputElement>('[data-number="systemTime"]')!;
+  timeRange.addEventListener("input", () => {
+    timeNumber.value = timeRange.value;
+    controller.setSystemTime(Number(timeRange.value));
+  });
+  timeNumber.addEventListener("input", () => {
+    const value = timeNumber.valueAsNumber;
+    if (!Number.isFinite(value)) return;
+    const clamped = Math.min(100, Math.max(0, value));
+    timeRange.value = String(clamped);
+    controller.setSystemTime(clamped);
+  });
+  root.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!.addEventListener("click", () => {
+    controller.setSystemMotion(!controller.getState().systemMotion);
+  });
+  const bundleButton = root.querySelector<HTMLButtonElement>('[data-action="system-bundle"]')!;
+  bundleButton.addEventListener("click", () => {
+    void controller.exportSystemBundle();
   });
 
   const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
@@ -280,18 +311,49 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   const seasonBox = root.querySelector<HTMLElement>('[data-role="season-box"]')!;
   const depositBox = root.querySelector<HTMLElement>('[data-role="deposit-box"]')!;
   const surveyEl = root.querySelector<HTMLElement>('[data-role="survey"]')!;
+  const annotationsEl = root.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
+  const motionChip = root.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!;
+  let bodyListSignature = "";
 
   const sync = (state: ShellState) => {
     zoomButton.textContent = state.viewLevel === "system" ? "Return to planet" : "Zoom out to system";
     zoomButton.disabled = !state.world || state.generating;
     root.querySelectorAll<HTMLButtonElement>("[data-system-toggle]").forEach(btn => {
-      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone";
+      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone" | "snowLine" | "moons";
       btn.classList.toggle("astral-chip--active", state.systemToggles[key]);
     });
+    motionChip.classList.toggle("astral-chip--active", state.systemMotion);
+    motionChip.disabled = !state.system;
+    bundleButton.disabled = !state.world || !state.system || state.generating;
+    timeRange.disabled = !state.system;
+    timeNumber.disabled = !state.system;
+    timeRange.value = String(state.systemTime);
+    if (document.activeElement !== timeNumber) timeNumber.value = String(state.systemTime);
+
+    const luminosity = state.system?.star?.primary.luminosity;
+    annotationsEl.hidden = !luminosity;
+    if (luminosity) {
+      const hzIn = (0.95 * Math.sqrt(luminosity)).toFixed(2);
+      const hzOut = (1.37 * Math.sqrt(luminosity)).toFixed(2);
+      const snow = (2.7 * Math.sqrt(luminosity)).toFixed(2);
+      annotationsEl.textContent = `Habitable zone ${hzIn}–${hzOut} AU · snow line ${snow} AU`;
+    }
+
     surveyEl.hidden = !state.survey;
     surveyEl.textContent = state.survey ? `Surveying system… ${state.survey.done}/${state.survey.total}` : "";
     bodyList.hidden = !state.system;
-    bodyList.innerHTML = state.system ? renderSystemBodies(state) : "";
+    const signature = state.system
+      ? [
+          state.system.systemSeed,
+          state.activeBodyId,
+          state.selectedBodyId,
+          state.inspectedPick?.kind === "body" ? state.inspectedPick.body.id : ""
+        ].join("|")
+      : "";
+    if (signature !== bodyListSignature) {
+      bodyListSignature = signature;
+      bodyList.innerHTML = state.system ? renderSystemBodies(state) : "";
+    }
 
     root.querySelectorAll<HTMLButtonElement>("[data-phys]").forEach(btn => {
       btn.classList.toggle("astral-chip--active", btn.dataset.phys === state.painter.layer);

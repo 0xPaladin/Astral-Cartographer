@@ -4,6 +4,10 @@ import {
   bodySceneRadius,
   framingDirection,
   framingDistance,
+  moonNeighbourhoodRadius,
+  moonTierMix,
+  orbitAngle,
+  orbitPeriodYears,
   orbitPoint,
   orbitSceneRadius,
   SYSTEM_SCALE,
@@ -77,5 +81,22 @@ describe("system-scale", () => {
     // the star sits off the view axis by the framing offset, not behind the planet
     const opposite = star.clone().negate();
     expect(camera.dot(opposite)).toBeGreaterThan(Math.cos(SYSTEM_SCALE.framingOffsetRad + 0.2));
+  });
+
+  it("advances an orbit by its own period and fades the moons tier in and out", () => {
+    expect(orbitPeriodYears(365.25)).toBeCloseTo(1, 6);
+    expect(orbitAngle(0, 365.25, 0.25)).toBeCloseTo(Math.PI / 2, 6);
+    expect(orbitAngle(0, 182.625, 0.25)).toBeCloseTo(Math.PI, 6);
+    expect(orbitAngle(1, undefined, 1)).toBeCloseTo(1 + 2 * Math.PI, 6);
+
+    expect(moonNeighbourhoodRadius(0)).toBeCloseTo(SYSTEM_SCALE.moonInnerRadius, 6);
+    expect(moonNeighbourhoodRadius(2)).toBeCloseTo(SYSTEM_SCALE.moonInnerRadius + 2 * SYSTEM_SCALE.moonStep, 6);
+
+    expect(moonTierMix(SYSTEM_SCALE.homeDistance)).toBe(0);
+    expect(moonTierMix(SYSTEM_SCALE.moonTierInFull)).toBe(1);
+    expect(moonTierMix(6)).toBe(1);
+    expect(moonTierMix(8)).toBeGreaterThan(0);
+    expect(moonTierMix(8)).toBeLessThan(1);
+    expect(moonTierMix(SYSTEM_SCALE.moonTierOutFull)).toBe(0);
   });
 });

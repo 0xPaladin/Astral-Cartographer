@@ -267,6 +267,21 @@ describe("AstralShell 3-tab UI & controller", () => {
     orbitsChip.click();
     expect(controller.getState().systemToggles.orbits).toBe(false);
 
+    // time and motion
+    const timeRange = layers.querySelector<HTMLInputElement>('[data-bind="systemTime"]')!;
+    timeRange.value = "12";
+    timeRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().systemTime).toBe(12);
+    const motionChip = layers.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!;
+    motionChip.click();
+    expect(controller.getState().systemMotion).toBe(true);
+
+    // zone annotations
+    const annotations = layers.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
+    expect(annotations.hidden).toBe(false);
+    expect(annotations.textContent).toContain("snow line");
+    expect(annotations.textContent).toContain("AU");
+
     breadcrumb.querySelector<HTMLButtonElement>('[data-action="system-return"]')!.click();
     expect(controller.getState().viewLevel).toBe("planet");
     expect(breadcrumb.hidden).toBe(true);
@@ -286,7 +301,8 @@ describe("AstralShell 3-tab UI & controller", () => {
       generatePlanet,
       generateSkin,
       runFullPipeline: vi.fn(async () => {}),
-      runCivPipeline: vi.fn(async () => {})
+      runCivPipeline: vi.fn(async () => {}),
+      serializeMap: () => "fake-map"
     });
     const mounted = mountAstralShell(controller, { attachWebGL: false });
     await controller.generateWorld("Home-1");
@@ -317,6 +333,15 @@ describe("AstralShell 3-tab UI & controller", () => {
     await controller.openBody(sibling!.id, { terraform: true });
     expect(controller.getState().spec.seed).toContain("/terraformed");
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
+
+    // The bundle holds one map per parked world, plus the system record.
+    const built = await controller.buildSystemBundle();
+    expect(built).not.toBeNull();
+    expect(built!.filename).toContain("system-");
+    expect(built!.bundle.maps.length).toBeGreaterThanOrEqual(2);
+    expect(built!.bundle.maps.every(entry => entry.map === "fake-map")).toBe(true);
+    expect(built!.bundle.system.activeBodyId).toBe(sibling!.id);
+    expect(built!.bundle.system.homeworld?.bodyId).toBe(model.homeworldId);
 
     mounted.dispose();
   });

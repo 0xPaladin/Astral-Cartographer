@@ -34,7 +34,11 @@ export const OrogenClimateSpecSchema = z.object({
   /** W/m² at the planet (Earth's 1361 at home); absent keeps Orogen's Earth default */
   solarConstantWm2: z.number().min(300).max(3000).optional(),
   /** axial tilt in degrees; absent keeps Orogen's 23.44 */
-  tiltDeg: z.number().min(0).max(60).optional()
+  tiltDeg: z.number().min(0).max(60).optional(),
+  /** hours per rotation; absent keeps Orogen's Earth day (24) */
+  rotationPeriodHours: z.number().min(1).max(240).optional(),
+  /** days per orbit, for the seasonal cycle; absent keeps Orogen's Earth year */
+  yearLengthDays: z.number().min(0.5).max(100000).optional()
 });
 
 export const OrogenSpecSchema = z.object({

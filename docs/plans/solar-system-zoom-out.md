@@ -1,8 +1,9 @@
 # Plan — Solar System: the next zoom-out, from the Orogen planet to its star
 
-Updated: 2026-12-03. **Status: Phases 1–3 shipped** (model, spec mapping, skin generator, gas
-material, job queue, vendor patch; the system zoom-out; opening and travelling between worlds,
-with the system in the `.map`). Inputs:
+Updated: 2026-12-03. **Status: Phases 1–3 and the selected Phase 4 items shipped** (model, spec
+mapping, skin generator, gas material, job queue, vendor patches; the system zoom-out; opening and
+travelling between worlds, with the system in the `.map`; orbital motion and a time scrub, the moons
+tier, zone annotations, the system bundle export, and the rotation/year patch). Inputs:
 [solar-system-colonization.md](solar-system-colonization.md) (the FMG-template orrery, shipped),
 [astral-system-details.md](astral-system-details.md) (the astro port),
 [Orogen-Globe.md](../wiki/Orogen-Globe.md) (the bridge as shipped),
@@ -38,7 +39,8 @@ Zoom-out roadmap: **Planet → System (this plan) → Sector** (many systems; th
 | Orogen planet → FMG → persistent `GlobeStage` | ✅ | `src/bridge/`, `src/shell/` |
 | A second world of any kind | ❌ one worker, one job, one `currentWorld` | `orogen-service.ts` |
 | Orogen's per-run sun | ✅ patched; the bridge sets `solarConstantWm2` | `vendor/orogen/v2/js/climate/`, `patches/orogen/` |
-| Orogen's rotation, year and radius | ❌ still module `const`s; the next patch increments | `vendor/orogen/v2/js/climate/`, `core/sim-mesh.js` |
+| Orogen's per-run sun, rotation and year | ✅ patched; the bridge sets all three | `vendor/orogen/v2/js/climate/`, `patches/orogen/` |
+| Orogen's radius | ❌ still module `const`s; the wide patch remains | `core/sim-mesh.js`, the climate modules |
 | Astro → world mapping, system level in the 3D stage, system in the `.map` | ❌ | — |
 
 The generation half already exists upstream: the astro port, the `SolarSystem` catalog and FMG's
@@ -156,8 +158,8 @@ constants are still ES-module `const` bindings (the next patch increments).
 | Constant | Where | How it is used | Patch size | What it buys |
 | --- | --- | --- | --- | --- |
 | `SOLAR_CONSTANT = 1361` | `climate/insolation.js` | `dailyInsolation(…, S0)` and `insolationTable(…, S0)` already take it. Five callers use the default (`temperature.js` 132, 477, 510, 598; `rain.js` 330); five thresholds are ratios of it and scale along; `WET_SUN_REF = 400` is absolute. | **Shipped:** about 25 lines in `climate.js`, `temperature.js` and `rain.js`; the stages read `solarConstantWm2` from the options. | The hot and cold edge of the water-world class, insolation 0.8–1.5. `greenhouseWm2` alone is clamped to ±30 W/m², about ±3 % of the absorbed flux. |
-| Rotation `OMEGA_ROT = 7.292e-5` | `circulation.js`, `ocean.js`, `rain.js` 292 | 18 references in 4 files: Hadley width, geostrophic winds, gyres, storm growth. | About 8 lines. | A slow or fast rotator. The circulation is a diagnostic scheme balanced on Coriolis: sane from about 0.5× to 2× Earth. A tidally locked Ω → 0 is outside the model, not a constant away. |
-| Year `SECONDS_PER_YEAR = 3.156e7` | `temperature.js`, `rain.js` | The seasonal harmonic's frequency and every `*_DAYS` tunable. | About 10 lines, plus a rescale of the time constants. | Seasonal amplitude only: the calendar stays 12 months. |
+| Rotation `OMEGA_ROT = 7.292e-5` | `circulation.js`, `ocean.js`, `rain.js` 292 | 18 references in 4 files: Hadley width, geostrophic winds, gyres, storm growth. | **Shipped:** `rotationPeriodHours` (default 24) is computed in the circulation, ocean and rain stages. | A slow or fast rotator. The circulation is a diagnostic scheme balanced on Coriolis: sane from about 0.5× to 2× Earth. A tidally locked Ω → 0 is outside the model, so locked worlds use a 96 h day as an approximation. |
+| Year `SECONDS_PER_YEAR = 3.156e7` | `temperature.js`, `rain.js` | The seasonal harmonic's frequency, a month's length and every `*_DAYS` tunable. | **Shipped:** `yearLengthDays` (default 365.25) drives the harmonic and the rain stage's month. | Seasonal amplitude and season length: a 20-day year has 20-day "months", so the seasons are short and weak. |
 | Radius `PLANET_RADIUS_KM`, `R_PLANET`, literal `6371` | core, tectonics, finish, geology, farming, climate | 82 + 53 + 127 references across about 70 files. | Mechanical but wide: a `PLANET.radiusKm` read at call time, behaviour-preserving at the default. | The kilometre scale of everything, and Coriolis and Hadley width in the climate. |
 | About 150 climate tunables | `climate/config.js` `PARAMS` | Albedos, OLR coefficients, heat stores. `setParams()` exists for the tuning suite. | none | Reachable today from the worker before `finishPlanet`. Off-label — "the app always uses the defaults" — and the priors bound them to Earth-like ranges. |
 
@@ -172,10 +174,11 @@ gas body. That is what D3's other two sources are for.
 1. **Shipped — the sun.** `solarConstantWm2` threaded through `climateStages` into the temperature
    stage and read by the rain stage; the thresholds are shares of the run's sun, so they scale with
    it. The map's distance scale per body (§5.2) follows in Phase 3.
-2. **Next patch increments** (Phase 4), in this order: `rotationPeriodHours` and `yearLengthDays`
-   with a documented valid range, then `PLANET.radiusKm`, wide and mechanical. Each is a new patch
-   file beside `0001-planet-solar-constant.patch`, and AC writes the options ahead of them; Orogen
-   ignores an option it does not read yet.
+2. **Shipped — rotation and the year.** `rotationPeriodHours` and `yearLengthDays` ride the same
+   options path into the circulation, ocean, temperature and rain stages; the Coriolis terms, the
+   sunlight thresholds, the seasonal harmonic and a "month" all follow the run's values. Next:
+   `PLANET.radiusKm`, wide and mechanical, as its own patch beside
+   `patches/orogen/0001-planet-solar-constant.patch` and `0002-planet-rotation-and-year.patch`.
 3. **The tilts and the air** need no patch: `tiltDeg` is Orogen's own option, and the ~150 tunables
    in `climate/config.js` are reachable through `setParams()` before `finishPlanet` (off-label — the
    app has always used the defaults).
@@ -485,29 +488,49 @@ envelope carries the system record and loading rebuilds the catalog and the anch
 open a sibling → save → home) is written but, per the repo rule, was not run automatically; the
 visual pass still needs a browser.
 
-### Phase 4 — Polish and follow-ups (pick from)
+### Phase 4 — Polish and follow-ups (partly shipped)
 
-- **Moons of the active world:** a neighbourhood tier between the planet and the system.
-- **Orbital motion** and a time scrub; animated band drift on the giants.
-- **Habitable-zone and snow-line annotations** on the chart (`star.luminosity`, the 2.7·√L AU
-  snow line the System Editor already shows).
-- **Colonies:** seed a sibling's culture from the homeworld's capital through the existing
+**Shipped:**
+
+- **Orbital motion and a time scrub.** The scene is a star-centred frame translated so the active
+  body stays at the origin; a clock in years advances every body by its own Kepler period
+  (`orbitAngle`). **Time (years)** scrubs it and **Orbital Motion** plays it (0.15 yr/s, 0–100
+  years); the layer reports the clock a few times a second. Gas-giant lighting follows the star,
+  and the fly-out framing is computed from where the star is now.
+- **Moons neighbourhood tier.** Between the planet and the system, the active body's moons appear
+  on compressed orbits (`moonNeighbourhoodRadius`, 2.4 units outward), with labels and their
+  catalogue sizes, fading in from a 3.5-unit camera and out as the system takes over. **Moons**
+  toggles them; clicking one opens it like a planet.
+- **Zone annotations.** The habitable zone (0.95–1.37·√L AU) and the snow line (2.7·√L AU) are
+  translucent rings, each with a toggle, plus an AU caption for the current star in the Display tab.
+- **System bundle export.** **Save System Bundle** writes one JSON file holding a full `.map`
+  string per visited body — each with its own Astral header and the system record — plus the
+  `system.json` payload. A parked world is serialized by swapping its ambient map data in under an
+  envelope override, so its file carries its own surface, civ settings and the way home; the active
+  world's data is restored afterwards. (One bundle file rather than N automatic downloads.)
+
+**Also shipped — the next Orogen patch increments:** `rotationPeriodHours` and `yearLengthDays`
+through the climate stages (§5.3); `bodySpec` takes the year from the body's orbit and a seeded day
+(96 h for probably locked worlds, labelled as the approximation it is).
+
+**Still open (the rest of the backlog):**
+
+- **Colonies across worlds:** seed a sibling's culture from the homeworld's capital through
   `extractSystemOriginContext` / `seedPlanetaryCultures`, so one polity can span worlds.
-- **The next Orogen patch increments** (rotation, year, radius), each as its own tracked patch and
-  adopted as it lands: then slow and fast rotators and big and small water worlds come from the
-  physics rather than from clamps.
 - **Skin depth:** real depth–diameter ratios, ejecta rays, secondary cratering, tidal bulges on
   moons locked to a giant.
-- **System bundle export:** one `.map` per opened body plus a `system.json`.
-- **Sector zoom-out.**
+- **The Orogen radius patch:** the wide, mechanical `PLANET.radiusKm` change.
+- **Sector zoom-out** — its own plan, not this one.
 
 ## 7. Tests
 
 - **Vitest** (`src/bridge/system/`, `src/bridge/skin/`, `src/bridge/`, `src/shell/`): `system-scale`
-  (monotonic orbits, the anchor ring through the origin, framing, the tier ramp), `system-spec`,
-  `system-model` (adoption, landability, per-body sources), `system-look`, the skin generator,
-  `orogen-service` queue, `globe-stage` geometry, and the shell flow (zoom out, list, travel to a
-  sibling, restore the parked homeworld without regenerating it, reroll).
+  (monotonic orbits, the anchor ring through the origin, framing, the tier ramp, orbit time and the
+  moons band), `system-spec`, `system-model` (adoption, landability, per-body sources), `system-look`,
+  the skin generator, `orogen-service` queue (previews, preemption), `orogen-climate` (the patched
+  sun/day/year forwarding), `globe-stage` geometry, and the shell flow (zoom out, time/motion,
+  annotations, list, travel to a sibling, restore the parked homeworld without regenerating it,
+  terraform, reroll, the system bundle, and the envelope override).
 - **E2E** (`tests/e2e/astral-solar-system.spec.ts`, never run automatically): boot → zoom out →
   system labels and the planet list → open a grounded sibling → `waitForNextMap` → the breadcrumb
   leads home → the save contains `"system":{` and `"activeBodyId"` → return home. The existing

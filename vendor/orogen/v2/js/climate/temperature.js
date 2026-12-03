@@ -25,8 +25,6 @@ import { PARAMS } from './config.js';
 import { tropicsWeight, gaussianSmooth } from './circulation.js';
 import { FastNoise } from '../core/fast-noise.js';
 
-const SECONDS_PER_YEAR = 3.156e7;
-const OMEGA = 2 * Math.PI / SECONDS_PER_YEAR;
 const AIR_COLUMN_HEAT_CAP = 1.0e7;          // J/m²/K — the atmosphere's heat capacity per unit area
 const SEAWATER_HEAT_CAP = 1025 * 3990;      // J/m³/K
 const R_PLANET = 6.371e6;
@@ -58,13 +56,15 @@ const CLOUD_RAIN_MM = 100;                  // mm/month of rain at which land is
  * rain: monthly rain (12 × G, mm/month, core grid) from the rain stage, or null — then clouds shade rainy land and
  * leave dry land in full sun.
  */
-export function energyBalanceTemperature({ tiltDeg = 23.44, solarConstantWm2 = SOLAR_CONSTANT } = {}) {
+export function energyBalanceTemperature({ tiltDeg = 23.44, solarConstantWm2 = SOLAR_CONSTANT, yearLengthDays = 365.25 } = {}) {
     return (ctx, winds, init = null, qflux = null, rain = null, ocean = null) => {
         const t0 = performance.now();
         const P = { ...PARAMS };
         // (the run's sun: Earth's by default — the thresholds below are shares of it, so a dimmer or brighter
         // star moves them with it)
         const AIR_STABLE_SUN = solarConstantWm2 / 10, AIR_MIXED_SUN = solarConstantWm2 / 5, WEAK_SUN = solarConstantWm2 / 8;
+        // (the run's year: the seasonal harmonic's period, and the time a "month" lasts)
+        const SECONDS_PER_YEAR = yearLengthDays * 86400, OMEGA = 2 * Math.PI / SECONDS_PER_YEAR;
         // (the pages' Greenhouse: a radiative forcing, W/m² — the planet's heat to space lowered (or raised) as more (or
         // less) greenhouse gas would; ≈ 0.5 °C per W/m² before the snow, ice and seas answer. They amplify a cooling far
         // more than a warming — on Earth −10 W/m² cools the planet ≈ 8 °C, +10 warms it ≈ 6 °C — and past −20 W/m² the

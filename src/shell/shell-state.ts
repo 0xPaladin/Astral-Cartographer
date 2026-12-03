@@ -24,10 +24,12 @@ import type { PlanetWorldData, SkinWorldData, Surface } from "@/bridge/world-dat
 import { setActiveOrogenWorld } from "@/bridge/world-hydrator";
 import {
   type AstralPersistenceEnvelope,
+  type AstralSystemRecord,
   buildEnvelopeFromSkin,
   buildEnvelopeFromSpec,
   type EnvelopeExtras,
-  registerAstralPersistenceProvider
+  registerAstralPersistenceProvider,
+  withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
@@ -44,6 +46,7 @@ import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
 import { debounce } from "@/utils/common-utils";
+import { downloadFile } from "@/utils/file-utils";
 import { notify } from "@/utils/notices";
 
 export type ShellTabId = "create" | "layers" | "editors";
@@ -161,6 +164,9 @@ export interface ShellState {
   selectedBodyId: string | null;
   survey: { done: number; total: number } | null;
   systemToggles: SystemToggles;
+  /** the system clock: years since the system's epoch */
+  systemTime: number;
+  systemMotion: boolean;
   civCultures: number;
   civStates: number;
   civReligions: number;
@@ -187,6 +193,23 @@ export interface ShellControllerDeps {
   generateSkin?: (spec: SkinSpec, opts: { onProgress?: (progress: OrogenProgress) => void }) => Promise<SkinWorldData>;
   runFullPipeline?: (world: PlanetWorldData) => Promise<void>;
   runCivPipeline?: (world: PlanetWorldData, civSeed: string) => Promise<void>;
+  /** a saved `.map` for the ambient world; injected in tests */
+  serializeMap?: () => string;
+}
+
+/** One visited world inside a system bundle: its `.map` file's text and the surface it belongs to. */
+export interface SystemBundleMap {
+  bodyId: string;
+  name: string;
+  surface: Surface;
+  map: string;
+}
+
+export interface SystemBundle {
+  schemaVersion: 1;
+  exportedAt: string;
+  system: AstralSystemRecord;
+  maps: SystemBundleMap[];
 }
 
 const DEFAULT_FMG_OVERLAY_LAYERS: LayerId[] = ["states", "borders", "routes", "burgIcons", "labels", "markers"];
@@ -197,7 +220,9 @@ export class AstralShellController {
   private viewportBridge: ViewportModeBridge | null = null;
   private unsubscribeLayers: (() => void) | null = null;
   private readonly parked = new Map<string, ParkedWorld>();
-  private readonly deps: Required<ShellControllerDeps>;
+  private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
+    serializeMap?: () => string;
+  };
 
   private readonly scheduleOverlayRefresh = debounce(() => {
     void this.viewportBridge?.refreshFmgLayers();
@@ -220,7 +245,8 @@ export class AstralShellController {
         deps.runCivPipeline ??
         (async (world, civSeed) => {
           await CivilizationRegenPipeline.run({ world, civSeed });
-        })
+        }),
+      serializeMap: deps.serializeMap
     };
 
     const defaultSpec = createDefaultOrogenSpec("Astral-1", {
@@ -248,7 +274,9 @@ export class AstralShellController {
       viewLevel: "planet",
       selectedBodyId: null,
       survey: null,
-      systemToggles: { orbits: true, labels: true, habitableZone: true },
+      systemToggles: { orbits: true, labels: true, habitableZone: true, snowLine: true, moons: true },
+      systemTime: 0,
+      systemMotion: false,
       civCultures: 12,
       civStates: 20,
       civReligions: 7,
@@ -296,18 +324,7 @@ export class AstralShellController {
     if (!world) return null;
     const model = this.state.system;
     const activeBodyId = this.state.activeBodyId ?? model?.homeworldId;
-    const system =
-      model && activeBodyId
-        ? {
-            systemSeed: model.systemSeed,
-            ...(model.starClass !== undefined ? { starClass: model.starClass } : {}),
-            ...(model.name !== undefined ? { name: model.name } : {}),
-            activeBodyId,
-            ...(activeBodyId !== model.homeworldId
-              ? { homeworld: { bodyId: model.homeworldId, surface: model.homeworldSurface } }
-              : {})
-          }
-        : undefined;
+    const system = model && activeBodyId ? this.buildSystemRecord(model, activeBodyId) : undefined;
     const extras: EnvelopeExtras = {
       painter: this.state.painter,
       mode: this.state.mode,
@@ -760,6 +777,23 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().setSystemToggles(systemToggles);
   }
 
+  /** Scrub the system clock (years since the epoch). */
+  setSystemTime(years: number): void {
+    const clamped = Math.max(0, Math.min(100, years));
+    this.update({ systemTime: clamped });
+    this.viewportBridge?.getGlobeStage().setSystemTime(clamped);
+  }
+
+  /** The layer's clock, reported while motion runs; it is the source, so no stage call. */
+  syncSystemTime(years: number): void {
+    this.update({ systemTime: years });
+  }
+
+  setSystemMotion(on: boolean): void {
+    this.update({ systemMotion: on });
+    this.viewportBridge?.getGlobeStage().setSystemMotion(on);
+  }
+
   setSurveyProgress(done: number, total: number): void {
     this.update({ survey: total > 0 ? { done, total } : null });
   }
@@ -814,6 +848,97 @@ export class AstralShellController {
       const message = error instanceof Error ? error.message : String(error);
       this.update({ generating: false, error: message, progress: null });
       return null;
+    }
+  }
+
+  async exportSystemBundle(): Promise<void> {
+    const built = await this.buildSystemBundle();
+    if (!built) {
+      notify("No system to export", "warn", 3000);
+      return;
+    }
+    downloadFile(JSON.stringify(built.bundle, null, 2), built.filename, "application/json");
+    notify(`System bundle saved: ${built.bundle.maps.length} worlds`, "success", 3500);
+  }
+
+  /** One `.map` per visited world, each with its own header, plus the system record. */
+  async buildSystemBundle(): Promise<{ filename: string; bundle: SystemBundle } | null> {
+    const model = this.state.system;
+    const activeId = this.state.activeBodyId ?? model?.homeworldId;
+    if (!model || !activeId || !this.state.world) return null;
+
+    this.parkCurrent(activeId);
+    const serialize = this.deps.serializeMap ?? (await import("@/services/io/save")).Save.prepareMapData;
+    const maps: SystemBundleMap[] = [];
+    for (const parked of this.parked.values()) {
+      const body = model.bodies.find(entry => entry.id === parked.bodyId);
+      if (!body) continue;
+      const world = parked.world;
+      const surface: Surface =
+        world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+      const record = this.buildSystemRecord(model, parked.bodyId);
+      const extras: EnvelopeExtras = {
+        painter: parked.painter,
+        mode: this.state.mode,
+        ...parked.civ,
+        system: record
+      };
+      const envelope =
+        surface.kind === "skin"
+          ? buildEnvelopeFromSkin(surface.spec, extras)
+          : buildEnvelopeFromSpec({ ...surface.spec, antimeridianLon: parked.world.antimeridianLon }, extras);
+      const map = this.withParkedGlobals(parked, () => withEnvelopeOverride(envelope, serialize));
+      maps.push({
+        bodyId: parked.bodyId,
+        name: parked.world.spec.seed.includes("/terraformed") ? `${body.name} (terraformed)` : body.name,
+        surface,
+        map
+      });
+    }
+
+    const filename = `system-${model.systemSeed.replace(/[^a-z0-9_-]+/gi, "-")}.json`;
+    return {
+      filename,
+      bundle: {
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        system: this.buildSystemRecord(model, activeId),
+        maps
+      }
+    };
+  }
+
+  private buildSystemRecord(model: SystemModel, activeBodyId: string): AstralSystemRecord {
+    return {
+      systemSeed: model.systemSeed,
+      ...(model.starClass !== undefined ? { starClass: model.starClass } : {}),
+      ...(model.name !== undefined ? { name: model.name } : {}),
+      activeBodyId,
+      ...(activeBodyId !== model.homeworldId
+        ? { homeworld: { bodyId: model.homeworldId, surface: model.homeworldSurface } }
+        : {})
+    };
+  }
+
+  /** Run a serialization with a parked body's ambient map data in place, then put ours back. */
+  private withParkedGlobals<T>(parked: ParkedWorld, run: () => T): T {
+    const previous = {
+      grid: globalThis.grid,
+      pack: globalThis.pack,
+      options: globalThis.options,
+      styles: globalThis.styles
+    };
+    globalThis.grid = parked.grid;
+    globalThis.pack = parked.pack;
+    globalThis.options = parked.options;
+    globalThis.styles = parked.styles;
+    try {
+      return run();
+    } finally {
+      globalThis.grid = previous.grid;
+      globalThis.pack = previous.pack;
+      globalThis.options = previous.options;
+      globalThis.styles = previous.styles;
     }
   }
 
@@ -953,8 +1078,11 @@ export class AstralShellController {
       activeBodyId: null,
       viewLevel: "planet",
       selectedBodyId: null,
-      survey: null
+      survey: null,
+      systemTime: 0,
+      systemMotion: false
     });
+    this.viewportBridge?.getGlobeStage().setSystemMotion(false);
   }
 
   private emit(): void {

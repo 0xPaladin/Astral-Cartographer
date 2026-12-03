@@ -40,6 +40,8 @@ export interface OrogenClimateOptions {
   precipScale: number;
   solarConstantWm2: number;
   tiltDeg: number;
+  rotationPeriodHours: number;
+  yearLengthDays: number;
 }
 
 /** The per-run climate inputs Orogen's patched stages read, with Earth's defaults filled in. */
@@ -48,7 +50,9 @@ export function climateOptionsFor(spec: OrogenSpec): OrogenClimateOptions {
     greenhouseWm2: spec.climate.greenhouseWm2,
     precipScale: spec.climate.precipScale,
     solarConstantWm2: spec.climate.solarConstantWm2 ?? EARTH_SOLAR_CONSTANT_WM2,
-    tiltDeg: spec.climate.tiltDeg ?? EARTH_TILT_DEG
+    tiltDeg: spec.climate.tiltDeg ?? EARTH_TILT_DEG,
+    rotationPeriodHours: spec.climate.rotationPeriodHours ?? 24,
+    yearLengthDays: spec.climate.yearLengthDays ?? 365.25
   };
 }
 

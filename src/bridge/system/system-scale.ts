@@ -29,6 +29,17 @@ export const SYSTEM_SCALE = {
   framingTilt: 0.22,
   /** the vendor's home camera distance, where a return ends */
   homeDistance: 3.32,
+  /** the moons neighbourhood: orbit radii, and the camera band where it shows */
+  moonInnerRadius: 2.4,
+  moonStep: 1.05,
+  moonTierIn: 3.5,
+  moonTierInFull: 5,
+  moonTierOut: 7,
+  moonTierOutFull: 10,
+  /** the time scrub: years, years per second of motion, and how often the layer reports it back */
+  timeMaxYears: 100,
+  timeSpeedYearsPerSecond: 0.15,
+  timeReportMs: 400,
   /** flight time of the zoom-out and the return */
   flightMs: 1200
 } as const;
@@ -80,6 +91,33 @@ export function starOffsetForAnchor(radius: number, eccentricity: number): { x: 
   const angle = Math.acos(clamp(-eccentricity, -1, 1));
   const point = orbitPoint(radius, eccentricity, angle);
   return { x: -point.x, z: -point.z };
+}
+
+/** A full orbit in years from a period in days (a tiny floor keeps the logarithm finite). */
+export function orbitPeriodYears(periodDays: number | undefined): number {
+  return Math.max(1e-4, (periodDays ?? 365.25) / 365.25);
+}
+
+/** A body's orbital angle at a time in years. */
+export function orbitAngle(angle0: number, periodDays: number | undefined, years: number): number {
+  return angle0 + (2 * Math.PI * years) / orbitPeriodYears(periodDays);
+}
+
+/** The compressed radius of a moon's neighbourhood orbit (moons are not drawn to scale). */
+export function moonNeighbourhoodRadius(index: number): number {
+  return SYSTEM_SCALE.moonInnerRadius + index * SYSTEM_SCALE.moonStep;
+}
+
+const smoothstep = (edge0: number, edge1: number, value: number): number => {
+  const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** 1 in the moons neighbourhood band, 0 at the planet and in the system tier. */
+export function moonTierMix(cameraDistance: number): number {
+  const entering = smoothstep(SYSTEM_SCALE.moonTierIn, SYSTEM_SCALE.moonTierInFull, cameraDistance);
+  const leaving = smoothstep(SYSTEM_SCALE.moonTierOut, SYSTEM_SCALE.moonTierOutFull, cameraDistance);
+  return entering * (1 - leaving);
 }
 
 /** A camera direction that looks at the anchored planet with the star behind-left of it. */

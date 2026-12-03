@@ -12,7 +12,8 @@ import {
   registerAstralPersistenceProvider,
   sanitizeMapCloneForSave,
   serializeAstralEnvelope,
-  serializeCurrentAstralRecord
+  serializeCurrentAstralRecord,
+  withEnvelopeOverride
 } from "./world-persistence";
 
 function makeStubWorld(seed = "PersistTest", antimeridianLon = 142.5): OrogenWorldData {
@@ -156,6 +157,17 @@ describe("world-persistence", () => {
     expect(controllerB.getState().world).toBeNull();
     expect(controllerB.getState().mode).toBe("map2d");
     unregB();
+  });
+
+  it("serializes a parked world under an explicit envelope", () => {
+    const envelope = buildEnvelopeFromSpec(createDefaultOrogenSpec("parked-body"), {
+      system: { systemSeed: "sys", activeBodyId: "planet-0" }
+    });
+    const record = withEnvelopeOverride(envelope, () => serializeCurrentAstralRecord());
+    expect(record).not.toBeNull();
+    const parsed = parseAstralRecord(record!);
+    expect(parsed?.orogenSpec?.seed).toBe("parked-body");
+    expect(parsed?.system?.systemSeed).toBe("sys");
   });
 
   it("carries the system record and rebuilds the system on load", async () => {

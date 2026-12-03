@@ -140,6 +140,21 @@ export type EnvelopeExtras = Partial<{
 }>;
 
 let activeProvider: ActiveAstralStateProvider | null = null;
+let envelopeOverride: AstralPersistenceEnvelope | null = null;
+
+/**
+ * Run a serialization with `envelope` as the record, for exporting a parked world that is not the
+ * one the shell state describes.
+ */
+export function withEnvelopeOverride<T>(envelope: AstralPersistenceEnvelope, run: () => T): T {
+  const previous = envelopeOverride;
+  envelopeOverride = envelope;
+  try {
+    return run();
+  } finally {
+    envelopeOverride = previous;
+  }
+}
 
 export function registerAstralPersistenceProvider(provider: ActiveAstralStateProvider): () => void {
   activeProvider = provider;
@@ -201,7 +216,7 @@ export function buildEnvelopeFromSkin(spec: SkinSpec, extras?: EnvelopeExtras): 
 }
 
 export function serializeCurrentAstralRecord(): string | null {
-  const provided = activeProvider?.getEnvelope() ?? null;
+  const provided = envelopeOverride ?? activeProvider?.getEnvelope() ?? null;
   if (provided) return serializeAstralEnvelope(provided);
 
   const world = orogenService.getCurrentWorld();

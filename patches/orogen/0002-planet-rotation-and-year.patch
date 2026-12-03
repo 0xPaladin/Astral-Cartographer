@@ -1,0 +1,135 @@
+diff --git a/vendor/orogen/v2/js/climate/circulation.js b/vendor/orogen/v2/js/climate/circulation.js
+index 76f5c09d..b7d7032d 100644
+--- a/vendor/orogen/v2/js/climate/circulation.js
++++ b/vendor/orogen/v2/js/climate/circulation.js
+@@ -29,12 +29,10 @@
+ import { LatLonGrid, coarsenField, refineField } from './grid.js';
+ import { PARAMS } from './config.js';
+ 
+-const OMEGA_ROT = 7.292e-5;       // s⁻¹, planet's rotation (Earth-like)
+ const R_PLANET = 6.371e6;         // m
+ const G_ACC = 9.81;               // m/s²
+ const TROPOPAUSE_M = 15000;       // m, tropical tropopause height (Held & Hou's H)
+ const RHO_AIR = 1.2;              // kg/m³
+-const F45 = 2 * OMEGA_ROT * Math.sin(Math.PI / 4);
+ const CONVECTIVE_DEG = 10;        // the convective, rainy tropics: a Gaussian of this width (degrees) about the rain belt
+ const OCEAN_HIGH_DEG = 15;        // half-width of the subtropical ridge the oceanic highs sit on (degrees)
+ const DEG = Math.PI / 180;
+@@ -52,7 +50,9 @@ export function tropicsWeight(lat, itcz, hiN, hiS) {
+  * conv (12 × G, low-level convergence, 1/s), itczLat (12 × grid.w, degrees), belts (per month), ms }.
+  * temperature.monthly: surface air temperature, 12 × G (°C).
+  */
+-export function derivedCirculation() {
++export function derivedCirculation({ rotationPeriodHours = 24 } = {}) {
++    const OMEGA_ROT = 2 * Math.PI / (rotationPeriodHours * 3600);
++    const F45 = 2 * OMEGA_ROT * Math.sin(Math.PI / 4);
+     return (ctx, temperature) => {
+         const t0 = performance.now();
+         const P = { ...PARAMS };
+diff --git a/vendor/orogen/v2/js/climate/climate.js b/vendor/orogen/v2/js/climate/climate.js
+index 36147ddc..4c427fe4 100644
+--- a/vendor/orogen/v2/js/climate/climate.js
++++ b/vendor/orogen/v2/js/climate/climate.js
+@@ -15,8 +15,13 @@ import { windDrivenOcean } from './ocean.js';
+ import { columnWaterRain } from './rain.js';
+ 
+ /** The stages of the whole new climate: temperature ↔ pressure and wind ↔ ocean, then rain, then clouds. */
+-export function climateStages({ tiltDeg = 23.44, solarConstantWm2 = undefined } = {}) {
+-    return { temperature: energyBalanceTemperature({ tiltDeg, solarConstantWm2 }), circulation: derivedCirculation(), ocean: windDrivenOcean(), rain: columnWaterRain() };
++export function climateStages({ tiltDeg = 23.44, solarConstantWm2 = undefined, rotationPeriodHours = 24, yearLengthDays = 365.25 } = {}) {
++    return {
++        temperature: energyBalanceTemperature({ tiltDeg, solarConstantWm2, yearLengthDays }),
++        circulation: derivedCirculation({ rotationPeriodHours }),
++        ocean: windDrivenOcean({ rotationPeriodHours }),
++        rain: columnWaterRain({ rotationPeriodHours, yearLengthDays })
++    };
+ }
+ 
+ /**
+diff --git a/vendor/orogen/v2/js/climate/ocean.js b/vendor/orogen/v2/js/climate/ocean.js
+index 95721275..c853bb6b 100644
+--- a/vendor/orogen/v2/js/climate/ocean.js
++++ b/vendor/orogen/v2/js/climate/ocean.js
+@@ -33,7 +33,6 @@ import { LatLonGrid, coarsenField, refineField, refineForDrawing } from './grid.
+ import { HelmholtzSolver } from './solver.js';
+ import { PARAMS } from './config.js';
+ 
+-const OMEGA_ROT = 7.292e-5;
+ const R_PLANET = 6.371e6;
+ const RHO_AIR = 1.2, RHO_SEA = 1025, CP_SEA = 3990;
+ const DRAG_COEFF = 1.3e-3;           // air–sea drag coefficient
+@@ -136,7 +135,8 @@ function overturningHeat(g, isSea, channels, pw) {
+     return q;
+ }
+ 
+-export function windDrivenOcean() {
++export function windDrivenOcean({ rotationPeriodHours = 24 } = {}) {
++    const OMEGA_ROT = 2 * Math.PI / (rotationPeriodHours * 3600);
+     return (ctx, circ, temperature) => {
+         const t0 = performance.now();
+         const P = { ...PARAMS };
+diff --git a/vendor/orogen/v2/js/climate/rain.js b/vendor/orogen/v2/js/climate/rain.js
+index 584db3e6..4d814e79 100644
+--- a/vendor/orogen/v2/js/climate/rain.js
++++ b/vendor/orogen/v2/js/climate/rain.js
+@@ -39,7 +39,6 @@ import { gaussianSmooth } from './circulation.js';
+ 
+ const R_PLANET = 6.371e6;
+ const RHO_AIR = 1.2;                          // kg/m³ near the surface
+-const SECONDS_PER_MONTH = 30.44 * 86400;
+ const DEG = Math.PI / 180;
+ const R_MAX = 1.5;                            // column relative humidity beyond which rain-out grows linearly (keeps Newton bounded)
+ const S_MAX = 0.2;                            // largest spread of the column's relative humidity by storms
+@@ -181,10 +180,12 @@ function orographicRain(ctx, core, g, ratio, uA, vA, shareCoarse, eadyK, Pout, K
+  * wind above the friction layer; default: observed-like, 0.75 over the sea and 0.45 over land). temperature:
+  * { monthly (surface air at the reference height), monthlySL (sea level: the sea surface), seaIce } (12 × G).
+  */
+-export function columnWaterRain() {
++export function columnWaterRain({ rotationPeriodHours = 24, yearLengthDays = 365.25 } = {}) {
+     return (ctx, winds, temperature, init = null) => {
+         const t0 = performance.now();
+         const P_ = PARAMS;
++        const OMEGA_ROT = 2 * Math.PI / (rotationPeriodHours * 3600);   // s⁻¹, the run's rotation
++        const SECONDS_PER_MONTH = yearLengthDays * 86400 / 12;          // s, one twelfth of the run's year
+         // (the page's Precipitation: the planet's water cycle faster or slower — its evaporation, from sea and land, scaled;
+         // where the extra water falls, and how far inland it is carried, is the budget's own doing)
+         const evapScale = Math.max(0, ctx.options?.precipScale ?? 1);
+@@ -289,7 +290,7 @@ export function columnWaterRain() {
+                 const grad = Math.abs(Tzs[jn] - Tzs[js]) / ((js - jn) * dRad * R_PLANET);
+                 // σ = 0.31·(f/N)·Λ with the thermal-wind shear Λ = g·|∂T/∂y|/(f·T), capped at a realistic jet shear —
+                 // so storms fade toward the equator, where the thermal wind no longer holds
+-                const f = 2 * 7.292e-5 * Math.abs(Math.sin(g.lat[j] * DEG));
++                const f = 2 * OMEGA_ROT * Math.abs(Math.sin(g.lat[j] * DEG));
+                 const shear = Math.min(MAX_SHEAR, 9.81 * grad / (Math.max(1e-9, f) * (Tzs[j] + 273.15)));
+                 eady[j] = 0.31 * f / BRUNT * shear;                                                         // 1/s
+                 p.Krow[j] = (P_.RAIN_EDDY_DIFF + eady[j] * Lmix * Lmix) / (R_PLANET * R_PLANET);
+diff --git a/vendor/orogen/v2/js/climate/temperature.js b/vendor/orogen/v2/js/climate/temperature.js
+index a5c136f3..09db07cf 100644
+--- a/vendor/orogen/v2/js/climate/temperature.js
++++ b/vendor/orogen/v2/js/climate/temperature.js
+@@ -25,8 +25,6 @@ import { PARAMS } from './config.js';
+ import { tropicsWeight, gaussianSmooth } from './circulation.js';
+ import { FastNoise } from '../core/fast-noise.js';
+ 
+-const SECONDS_PER_YEAR = 3.156e7;
+-const OMEGA = 2 * Math.PI / SECONDS_PER_YEAR;
+ const AIR_COLUMN_HEAT_CAP = 1.0e7;          // J/m²/K — the atmosphere's heat capacity per unit area
+ const SEAWATER_HEAT_CAP = 1025 * 3990;      // J/m³/K
+ const R_PLANET = 6.371e6;
+@@ -58,13 +56,15 @@ const CLOUD_RAIN_MM = 100;                  // mm/month of rain at which land is
+  * rain: monthly rain (12 × G, mm/month, core grid) from the rain stage, or null — then clouds shade rainy land and
+  * leave dry land in full sun.
+  */
+-export function energyBalanceTemperature({ tiltDeg = 23.44, solarConstantWm2 = SOLAR_CONSTANT } = {}) {
++export function energyBalanceTemperature({ tiltDeg = 23.44, solarConstantWm2 = SOLAR_CONSTANT, yearLengthDays = 365.25 } = {}) {
+     return (ctx, winds, init = null, qflux = null, rain = null, ocean = null) => {
+         const t0 = performance.now();
+         const P = { ...PARAMS };
+         // (the run's sun: Earth's by default — the thresholds below are shares of it, so a dimmer or brighter
+         // star moves them with it)
+         const AIR_STABLE_SUN = solarConstantWm2 / 10, AIR_MIXED_SUN = solarConstantWm2 / 5, WEAK_SUN = solarConstantWm2 / 8;
++        // (the run's year: the seasonal harmonic's period, and the time a "month" lasts)
++        const SECONDS_PER_YEAR = yearLengthDays * 86400, OMEGA = 2 * Math.PI / SECONDS_PER_YEAR;
+         // (the pages' Greenhouse: a radiative forcing, W/m² — the planet's heat to space lowered (or raised) as more (or
+         // less) greenhouse gas would; ≈ 0.5 °C per W/m² before the snow, ice and seas answer. They amplify a cooling far
+         // more than a warming — on Earth −10 W/m² cools the planet ≈ 8 °C, +10 warms it ≈ 6 °C — and past −20 W/m² the

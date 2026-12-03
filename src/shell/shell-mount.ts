@@ -117,6 +117,7 @@ export function mountAstralShell(
         controller.setInspectedPick(pick);
       },
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
+      onSystemTime: years => controller.syncSystemTime(years),
       onModeChange: () => {
         // Keep shell state aligned if another trigger changes mode
       }

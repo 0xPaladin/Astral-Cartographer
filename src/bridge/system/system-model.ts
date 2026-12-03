@@ -64,9 +64,13 @@ export function surfaceForBody(
   if (!isLandable(body)) return null;
   if (body.id === model.homeworldId) return model.homeworldSurface;
   const spectral = model.star?.primary.spectral;
-  if (mode === "terraform") return { kind: "orogen", spec: terraformBodySpec(model.systemSeed, body, quality) };
+  const parent = body.parentId ? model.bodies.find(entry => entry.id === body.parentId) : null;
+  const yearLengthDays = (parent ?? body).orbit.periodDays ?? 365.25;
+  if (mode === "terraform") {
+    return { kind: "orogen", spec: terraformBodySpec(model.systemSeed, body, quality, yearLengthDays) };
+  }
   if (body.archetype === "terran") {
-    return { kind: "orogen", spec: bodySpec(model.systemSeed, body, quality, spectral) };
+    return { kind: "orogen", spec: bodySpec(model.systemSeed, body, quality, spectral, yearLengthDays) };
   }
   return {
     kind: "skin",

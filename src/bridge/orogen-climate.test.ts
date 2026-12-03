@@ -11,22 +11,33 @@ describe("Orogen planetary constants (vendored patch)", () => {
     for (let i = 0; i < earth.length; i++) expect(dim[i]!).toBeCloseTo(earth[i]! / 2, 6);
   });
 
-  it("forwards the spec's sun and tilt to Orogen, with Earth's values when absent", () => {
+  it("forwards the spec's sun, tilt, day and year to Orogen, with Earth's values when absent", () => {
     expect(climateOptionsFor(createDefaultOrogenSpec("plain"))).toEqual({
       greenhouseWm2: 0,
       precipScale: 1,
       solarConstantWm2: EARTH_SOLAR_CONSTANT_WM2,
-      tiltDeg: EARTH_TILT_DEG
+      tiltDeg: EARTH_TILT_DEG,
+      rotationPeriodHours: 24,
+      yearLengthDays: 365.25
     });
 
     const spec = createDefaultOrogenSpec("mars", {
-      climate: { solarConstantWm2: 590, tiltDeg: 0, greenhouseWm2: -10, precipScale: 0.6 }
+      climate: {
+        solarConstantWm2: 590,
+        tiltDeg: 0,
+        greenhouseWm2: -10,
+        precipScale: 0.6,
+        rotationPeriodHours: 96,
+        yearLengthDays: 687
+      }
     });
     expect(climateOptionsFor(spec)).toEqual({
       greenhouseWm2: -10,
       precipScale: 0.6,
       solarConstantWm2: 590,
-      tiltDeg: 0
+      tiltDeg: 0,
+      rotationPeriodHours: 96,
+      yearLengthDays: 687
     });
   });
 

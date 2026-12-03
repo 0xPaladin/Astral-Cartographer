@@ -57,6 +57,8 @@ export interface GlobeStageOptions {
   onClick?: (pick: HoverPick) => void;
   /** survey progress of a system's sibling previews */
   onSurveyProgress?: (done: number, total: number) => void;
+  /** the system clock, reported while orbital motion runs */
+  onSystemTime?: (years: number) => void;
   textureWidth?: number;
 }
 
@@ -196,7 +198,10 @@ export class GlobeStage {
     this.overlayMesh.renderOrder = 1;
     this.globeView.scene.add(this.overlayMesh);
 
-    this.systemLayer = new SystemLayer(this.globeView, { container: this.container });
+    this.systemLayer = new SystemLayer(this.globeView, {
+      container: this.container,
+      onTime: options.onSystemTime
+    });
 
     this.bindPointerEvents();
     this.globeView.resize(true);
@@ -278,6 +283,15 @@ export class GlobeStage {
   landOnBody(): void {
     this.systemLayer.resetHome();
     this.systemLayer.flyIn();
+  }
+
+  setSystemTime(years: number): void {
+    this.systemLayer.setTime(years);
+    this.globeView.textureChanged();
+  }
+
+  setSystemMotion(on: boolean): void {
+    this.systemLayer.setMotion(on);
   }
 
   clearSystem(): void {

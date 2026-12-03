@@ -39,7 +39,6 @@ import { gaussianSmooth } from './circulation.js';
 
 const R_PLANET = 6.371e6;
 const RHO_AIR = 1.2;                          // kg/m³ near the surface
-const SECONDS_PER_MONTH = 30.44 * 86400;
 const DEG = Math.PI / 180;
 const R_MAX = 1.5;                            // column relative humidity beyond which rain-out grows linearly (keeps Newton bounded)
 const S_MAX = 0.2;                            // largest spread of the column's relative humidity by storms
@@ -181,10 +180,12 @@ function orographicRain(ctx, core, g, ratio, uA, vA, shareCoarse, eadyK, Pout, K
  * wind above the friction layer; default: observed-like, 0.75 over the sea and 0.45 over land). temperature:
  * { monthly (surface air at the reference height), monthlySL (sea level: the sea surface), seaIce } (12 × G).
  */
-export function columnWaterRain() {
+export function columnWaterRain({ rotationPeriodHours = 24, yearLengthDays = 365.25 } = {}) {
     return (ctx, winds, temperature, init = null) => {
         const t0 = performance.now();
         const P_ = PARAMS;
+        const OMEGA_ROT = 2 * Math.PI / (rotationPeriodHours * 3600);   // s⁻¹, the run's rotation
+        const SECONDS_PER_MONTH = yearLengthDays * 86400 / 12;          // s, one twelfth of the run's year
         // (the page's Precipitation: the planet's water cycle faster or slower — its evaporation, from sea and land, scaled;
         // where the extra water falls, and how far inland it is carried, is the budget's own doing)
         const evapScale = Math.max(0, ctx.options?.precipScale ?? 1);
@@ -289,7 +290,7 @@ export function columnWaterRain() {
                 const grad = Math.abs(Tzs[jn] - Tzs[js]) / ((js - jn) * dRad * R_PLANET);
                 // σ = 0.31·(f/N)·Λ with the thermal-wind shear Λ = g·|∂T/∂y|/(f·T), capped at a realistic jet shear —
                 // so storms fade toward the equator, where the thermal wind no longer holds
-                const f = 2 * 7.292e-5 * Math.abs(Math.sin(g.lat[j] * DEG));
+                const f = 2 * OMEGA_ROT * Math.abs(Math.sin(g.lat[j] * DEG));
                 const shear = Math.min(MAX_SHEAR, 9.81 * grad / (Math.max(1e-9, f) * (Tzs[j] + 273.15)));
                 eady[j] = 0.31 * f / BRUNT * shear;                                                         // 1/s
                 p.Krow[j] = (P_.RAIN_EDDY_DIFF + eady[j] * Lmix * Lmix) / (R_PLANET * R_PLANET);
