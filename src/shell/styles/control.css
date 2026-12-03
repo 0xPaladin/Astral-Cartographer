@@ -28,6 +28,42 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The number box paired with a slider */
+.astral-number {
+  flex: none;
+  width: 4.5em;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  line-height: 1.4;
+  text-align: right;
+  text-indent: 0; /* index.css indents inputs */
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.astral-number::-webkit-outer-spin-button,
+.astral-number::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.astral-number:read-only {
+  color: var(--ac-muted);
+  cursor: default;
+}
+
+.astral-number:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 1px;
+}
+
 .astral-control {
   width: 100%;
   height: auto; /* index.css fixes the height of a select */

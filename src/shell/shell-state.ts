@@ -23,6 +23,7 @@ import {
 } from "@/bridge/world-persistence";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
+import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -82,6 +83,11 @@ export interface ShellState {
   civCultures: number;
   civStates: number;
   civReligions: number;
+  civCultureSet: string;
+  civFreeBurgs: number;
+  civProvincesRatio: number;
+  civSizeVariety: number;
+  civBurgs: number;
   livingWorld: boolean;
 }
 
@@ -145,6 +151,11 @@ export class AstralShellController {
       civCultures: 12,
       civStates: 20,
       civReligions: 7,
+      civCultureSet: "world",
+      civFreeBurgs: 0,
+      civProvincesRatio: 20,
+      civSizeVariety: 4,
+      civBurgs: AUTO_BURG_LIMIT,
       livingWorld: false
     };
   }
@@ -300,6 +311,7 @@ export class AstralShellController {
     seed?: string;
     quality?: OrogenQuality;
     plates?: Partial<OrogenSpec["plates"]>;
+    sculpt?: Partial<OrogenSpec["sculpt"]>;
     climate?: Partial<OrogenSpec["climate"]>;
   }): void {
     this.update({
@@ -308,6 +320,7 @@ export class AstralShellController {
         ...(patch.seed !== undefined ? { seed: patch.seed } : {}),
         ...(patch.quality !== undefined ? { quality: patch.quality } : {}),
         plates: { ...this.state.spec.plates, ...patch.plates },
+        sculpt: { ...this.state.spec.sculpt, ...patch.sculpt },
         climate: { ...this.state.spec.climate, ...patch.climate }
       }
     });
@@ -317,12 +330,22 @@ export class AstralShellController {
     cultures?: number;
     states?: number;
     religions?: number;
+    cultureSet?: string;
+    freeBurgs?: number;
+    provincesRatio?: number;
+    sizeVariety?: number;
+    burgs?: number;
     livingWorld?: boolean;
   }): void {
     this.update({
       ...(patch.cultures !== undefined ? { civCultures: patch.cultures } : {}),
       ...(patch.states !== undefined ? { civStates: patch.states } : {}),
       ...(patch.religions !== undefined ? { civReligions: patch.religions } : {}),
+      ...(patch.cultureSet !== undefined ? { civCultureSet: patch.cultureSet } : {}),
+      ...(patch.freeBurgs !== undefined ? { civFreeBurgs: patch.freeBurgs } : {}),
+      ...(patch.provincesRatio !== undefined ? { civProvincesRatio: patch.provincesRatio } : {}),
+      ...(patch.sizeVariety !== undefined ? { civSizeVariety: patch.sizeVariety } : {}),
+      ...(patch.burgs !== undefined ? { civBurgs: patch.burgs } : {}),
       ...(patch.livingWorld !== undefined ? { livingWorld: patch.livingWorld } : {})
     });
     if (patch.livingWorld !== undefined) {
@@ -477,9 +500,16 @@ export class AstralShellController {
 
   private applyCivOptionsToFmg(): void {
     if (typeof options === "undefined") return;
-    options.generation.cultures.limit = this.state.civCultures;
-    options.generation.states.limit = this.state.civStates;
-    options.generation.religions.limit = this.state.civReligions;
+    const generation = options.generation;
+    generation.cultures.limit = this.state.civCultures;
+    generation.cultures.set = this.state.civCultureSet;
+    generation.cultures.sizeVariety = this.state.civSizeVariety;
+    generation.states.limit = this.state.civStates;
+    generation.states.freeBurgs = this.state.civFreeBurgs;
+    generation.states.sizeVariety = this.state.civSizeVariety;
+    generation.provinces.ratio = this.state.civProvincesRatio;
+    generation.religions.limit = this.state.civReligions;
+    generation.burgs.limit = this.state.civBurgs;
     setLivingWorld(this.state.livingWorld);
   }
 

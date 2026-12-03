@@ -110,8 +110,9 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
         ).join("")}
       </div>
       <div class="astral-field">
-        <label class="astral-field__label">Overlay Opacity <span class="astral-value" data-val="opacity">78%</span></label>
+        <label class="astral-field__label">Overlay Opacity</label>
         <input type="range" class="astral-range" data-bind="overlayOpacity" min="0" max="1" step="0.05" />
+        <input type="number" class="astral-number" data-number="overlayOpacity" min="0" max="1" step="0.05" />
       </div>
       <div class="astral-row">
         <button type="button" class="astral-btn" data-action="overlays-on">Default Overlays</button>
@@ -195,8 +196,20 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   });
 
   const opacitySlider = root.querySelector<HTMLInputElement>('[data-bind="overlayOpacity"]')!;
+  const opacityNumber = root.querySelector<HTMLInputElement>('[data-number="overlayOpacity"]')!;
   opacitySlider.addEventListener("input", () => {
+    opacityNumber.value = opacitySlider.value;
     controller.setOverlayOpacity(Number(opacitySlider.value));
+  });
+  opacityNumber.addEventListener("input", () => {
+    const value = opacityNumber.valueAsNumber;
+    if (!Number.isFinite(value)) return;
+    opacitySlider.value = String(value);
+    controller.setOverlayOpacity(value);
+  });
+  opacityNumber.addEventListener("change", () => {
+    const value = opacityNumber.valueAsNumber;
+    if (Number.isFinite(value)) opacityNumber.value = String(Math.min(1, Math.max(0, value)));
   });
 
   root.querySelector<HTMLButtonElement>('[data-action="overlays-on"]')!.addEventListener("click", () => {
@@ -208,7 +221,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
 
   const seasonBox = root.querySelector<HTMLElement>('[data-role="season-box"]')!;
   const depositBox = root.querySelector<HTMLElement>('[data-role="deposit-box"]')!;
-  const opacityVal = root.querySelector<HTMLElement>('[data-val="opacity"]')!;
 
   const sync = (state: ShellState) => {
     root.querySelectorAll<HTMLButtonElement>("[data-phys]").forEach(btn => {
@@ -235,7 +247,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     rotateCheck.checked = state.autoRotate;
 
     opacitySlider.value = String(state.overlayOpacity);
-    opacityVal.textContent = `${Math.round(state.overlayOpacity * 100)}%`;
+    if (document.activeElement !== opacityNumber) opacityNumber.value = opacitySlider.value;
 
     root.querySelectorAll<HTMLButtonElement>("[data-fmg-layer]").forEach(btn => {
       const id = btn.dataset.fmgLayer as LayerId;
