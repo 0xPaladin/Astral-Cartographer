@@ -6,8 +6,8 @@ import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import { Layers } from "@/renderers/layers";
 import { compositeFmgOverlayToCanvas } from "./fmg-overlay-compositor";
 import { DEFAULT_PAINTER_OPTIONS, type OrogenPainterOptions, paintOrogenPhysicalCanvas } from "./orogen-layer-painter";
-import type { OrogenWorldData } from "./orogen-spec";
 import { inspectOrogenPoint, type OrogenCellInspection } from "./resource-bridge";
+import type { PlanetWorldData } from "./world-data";
 import { fmgPointToLonLat, lonLatToFmgPoint } from "./world-projection";
 
 export interface GlobePickResult {
@@ -70,7 +70,7 @@ export class GlobeStage {
   private readonly overlayMaterial: THREE.MeshBasicMaterial;
   private readonly overlayMesh: THREE.Mesh;
 
-  private world: OrogenWorldData | null = null;
+  private world: PlanetWorldData | null = null;
   private painterOpts: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS };
   private cloudsEnabled = false;
   private overlayVisible = true;
@@ -186,7 +186,7 @@ export class GlobeStage {
     }
   }
 
-  setWorld(world: OrogenWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
+  setWorld(world: PlanetWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
     this.world = world;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
     this.repaintPhysical();
@@ -426,7 +426,8 @@ export class GlobeStage {
 
   private syncClouds(): void {
     if (!this.world) return;
-    const show = this.cloudsEnabled && this.painterOpts.layer === "satellite" && Boolean(this.world.climate?.P);
+    const show =
+      this.cloudsEnabled && this.painterOpts.layer === "satellite" && (this.world.climate?.P?.year?.length ?? 0) > 0;
     this.globeView.setClouds({
       on: show,
       fields: show ? cloudFields(this.world.climate, this.painterOpts.season) : null,

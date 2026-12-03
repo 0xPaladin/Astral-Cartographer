@@ -1,4 +1,4 @@
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
 
 const DB_NAME = "astral-orogen-cache";
 const STORE_NAME = "planets";
@@ -9,7 +9,7 @@ interface CachedPlanetRecord {
   key: string;
   cachedAt: number;
   lastAccessAt: number;
-  world: OrogenWorldData;
+  world: PlanetWorldData;
 }
 
 function getIndexedDbFactory(): IDBFactory | null {
@@ -63,7 +63,7 @@ export class OrogenCache {
     this.maxEntries = Math.max(1, maxEntries);
   }
 
-  async get(key: string): Promise<OrogenWorldData | null> {
+  async get(key: string): Promise<PlanetWorldData | null> {
     const db = await openCacheDb();
     if (!db) return null;
 
@@ -86,7 +86,7 @@ export class OrogenCache {
     }
   }
 
-  async set(key: string, world: OrogenWorldData): Promise<void> {
+  async set(key: string, world: PlanetWorldData): Promise<void> {
     const db = await openCacheDb();
     if (!db) return;
 

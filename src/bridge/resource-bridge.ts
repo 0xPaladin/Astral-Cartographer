@@ -5,7 +5,7 @@ import { ROCK_INFO } from "@orogen/v2/js/geology/rocks.js";
 import { mean } from "d3";
 import { Goods } from "@/model/economy/goods-generator";
 import { isWater } from "@/utils/height-utils";
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
 import {
   clampLatDeg,
   fmgPointToLonLat,
@@ -113,7 +113,7 @@ export class DepositGridLookup {
   readonly w: number;
   readonly h: number;
 
-  constructor(private readonly deposits: NonNullable<NonNullable<OrogenWorldData["raster"]["geology"]>["deposits"]>) {
+  constructor(private readonly deposits: NonNullable<NonNullable<PlanetWorldData["raster"]["geology"]>["deposits"]>) {
     this.w = deposits.w;
     this.h = deposits.h;
     for (let j = 0; j < deposits.cells.length; j++) {
@@ -155,7 +155,7 @@ export class DepositGridLookup {
  * Blend Orogen V2's farming/soil/floodplain suitability into `pack.cells.s`
  * and recompute `pack.cells.pop` so populations and capitals anchor on fertile ground.
  */
-export function applyOrogenFarming(world: OrogenWorldData): void {
+export function applyOrogenFarming(world: PlanetWorldData): void {
   const farming = world.raster.farming;
   if (!farming) return;
 
@@ -202,7 +202,7 @@ export function applyOrogenFarming(world: OrogenWorldData): void {
 /**
  * Override/enrich `pack.cells.good` with Orogen V2's geological mineral deposit districts.
  */
-export function applyOrogenDeposits(world: OrogenWorldData): void {
+export function applyOrogenDeposits(world: PlanetWorldData): void {
   const deposits = world.raster.geology?.deposits;
   if (!deposits) return;
 
@@ -250,7 +250,7 @@ export function applyOrogenDeposits(world: OrogenWorldData): void {
 }
 
 /** Inspect all Orogen V2 physical, geological, soil, and deposit attributes at a geographic point. */
-export function inspectOrogenPoint(world: OrogenWorldData, lonDeg: number, latDeg: number): OrogenCellInspection {
+export function inspectOrogenPoint(world: PlanetWorldData, lonDeg: number, latDeg: number): OrogenCellInspection {
   const { raster, climate } = world;
   const elevationM = Math.round(sampleEquirectBilinear(raster.heightM, raster.w, raster.h, lonDeg, latDeg));
 

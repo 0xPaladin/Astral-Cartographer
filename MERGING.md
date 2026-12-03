@@ -345,6 +345,28 @@ saved cultures and a rename keeps its corpus.
 - *Conflict resolution strategy*: the reading is a view — keep `draw-markers` resolving default
   icons only; generation stays untouched, so a regenerated world needs the conversion re-applied.
 
+### Vendored Orogen patch — per-run solar constant
+
+The only intentional edit inside `vendor/orogen/`. Upstream does not take change requests, so the
+fork carries the change itself: a world in another orbit needs another sun than Earth's fixed
+1361 W/m².
+
+- **`vendor/orogen/v2/js/climate/climate.js`**: `climateStages({ tiltDeg, solarConstantWm2 })`
+  forwards the sun to the temperature stage.
+- **`vendor/orogen/v2/js/climate/temperature.js`**: `energyBalanceTemperature` takes
+  `solarConstantWm2` (default `SOLAR_CONSTANT`), derives its three sunlight thresholds from it, and
+  passes it to `insolationTable` / `dailyInsolation`.
+- **`vendor/orogen/v2/js/climate/rain.js`**: the convection thresholds become shares of
+  `ctx.options.solarConstantWm2` (default `SOLAR_CONSTANT`), which also feeds `dailyInsolation`.
+- **Patch file**: `patches/orogen/0001-planet-solar-constant.patch`, with the rationale and the
+  re-apply recipe in `patches/orogen/README.md`.
+- **Bridge side**: `OrogenClimateSpecSchema.solarConstantWm2` (optional), `climateOptionsFor`, and
+  `src/bridge/orogen-climate.test.ts`.
+- *Conflict resolution strategy*: pull the subtree first, then re-apply the patch file; resolve
+  conflicts in those three files by hand and regenerate the patch with
+  `git diff <subtree-merge-commit> -- vendor/orogen`. Behaviour at the default must stay identical
+  to upstream, so a default-spec world keeps its exact climate and cache key.
+
 ### Toolchain & Windows Environment Compatibility
 
 - **`package.json`**:

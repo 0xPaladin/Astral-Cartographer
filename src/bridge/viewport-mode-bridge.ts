@@ -9,7 +9,7 @@ import {
   orogenToFmgShiftFraction,
   paintOrogenPhysicalCanvas
 } from "./orogen-layer-painter";
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
 import { fmgPointToLonLat, lonLatToFmgPoint } from "./world-projection";
 
 export type WorldViewportMode = "globe3d" | "map2d";
@@ -37,7 +37,7 @@ export class ViewportModeBridge {
   private readonly shiftedCanvas: HTMLCanvasElement;
 
   private mode: WorldViewportMode = "globe3d";
-  private world: OrogenWorldData | null = null;
+  private world: PlanetWorldData | null = null;
   private painterOpts: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS };
   private backdropDataUrl: string | null = null;
 
@@ -70,7 +70,7 @@ export class ViewportModeBridge {
     return this.globeStage;
   }
 
-  setWorld(world: OrogenWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
+  setWorld(world: PlanetWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
     this.world = world;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
     this.backdropDataUrl = null;

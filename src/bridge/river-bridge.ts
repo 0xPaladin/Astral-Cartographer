@@ -3,7 +3,7 @@ import { Lakes } from "@/model/physical/lakes";
 import { DEFAULT_RIVER_GROUP, type River, Rivers } from "@/model/physical/river-generator";
 import { isWater } from "@/utils/height-utils";
 import { rn } from "@/utils/number-utils";
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
 import { lonLatToFmgPoint } from "./world-projection";
 
 interface OrogenReach {
@@ -16,7 +16,7 @@ function qToFmgFlux(q: number): number {
 }
 
 /** Extract Orogen reaches and split any reach that crosses the equirectangular antimeridian seam. */
-function extractReaches(world: OrogenWorldData, width: number, height: number): OrogenReach[] {
+function extractReaches(world: PlanetWorldData, width: number, height: number): OrogenReach[] {
   const { start, lat, lon, q } = world.rivers;
   const reaches: OrogenReach[] = [];
   const totalPts = lat.length;
@@ -133,7 +133,7 @@ function getBasinId(riverId: number, parentById: Map<number, number>): number {
  * `pack.rivers`, `pack.cells.r`, `pack.cells.fl`, and `pack.cells.conf` while
  * strictly preserving all MapIntegrity river invariants.
  */
-export function snapOrogenRivers(world: OrogenWorldData): void {
+export function snapOrogenRivers(world: PlanetWorldData): void {
   const { cells, features } = pack;
   const n = cells.i.length;
 

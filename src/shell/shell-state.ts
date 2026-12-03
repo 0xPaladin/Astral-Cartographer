@@ -15,10 +15,14 @@ import {
   type OrogenSpec,
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
+import type { SkinSpec } from "@/bridge/skin/skin-spec";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
+import type { PlanetWorldData, SkinWorldData } from "@/bridge/world-data";
 import {
   type AstralPersistenceEnvelope,
+  buildEnvelopeFromSkin,
   buildEnvelopeFromSpec,
+  type EnvelopeExtras,
   registerAstralPersistenceProvider
 } from "@/bridge/world-persistence";
 import { registerMap } from "@/model/map-history";
@@ -78,7 +82,7 @@ export interface ShellState {
   generating: boolean;
   progress: OrogenProgress | null;
   error: string | null;
-  world: OrogenWorldData | null;
+  world: PlanetWorldData | null;
   inspectedPick: GlobePickResult | null;
   civCultures: number;
   civStates: number;
@@ -103,8 +107,9 @@ export interface ShellControllerDeps {
     spec: OrogenSpec,
     opts: { onProgress?: (progress: OrogenProgress) => void }
   ) => Promise<OrogenWorldData>;
-  runFullPipeline?: (world: OrogenWorldData) => Promise<void>;
-  runCivPipeline?: (world: OrogenWorldData, civSeed: string) => Promise<void>;
+  generateSkin?: (spec: SkinSpec, opts: { onProgress?: (progress: OrogenProgress) => void }) => Promise<SkinWorldData>;
+  runFullPipeline?: (world: PlanetWorldData) => Promise<void>;
+  runCivPipeline?: (world: PlanetWorldData, civSeed: string) => Promise<void>;
 }
 
 const DEFAULT_FMG_OVERLAY_LAYERS: LayerId[] = ["states", "borders", "routes", "burgIcons", "labels", "markers"];
@@ -123,6 +128,11 @@ export class AstralShellController {
   constructor(deps: ShellControllerDeps = {}) {
     this.deps = {
       generatePlanet: deps.generatePlanet ?? ((spec, opts) => orogenService.generate(spec, opts)),
+      generateSkin:
+        deps.generateSkin ??
+        ((spec, opts) => {
+          return orogenService.generateSkin(spec, opts);
+        }),
       runFullPipeline:
         deps.runFullPipeline ??
         (async world => {
@@ -200,11 +210,7 @@ export class AstralShellController {
   getPersistenceEnvelope(): AstralPersistenceEnvelope | null {
     const world = this.state.world;
     if (!world) return null;
-    const resolvedSpec: OrogenSpec = {
-      ...world.spec,
-      antimeridianLon: world.antimeridianLon
-    };
-    return buildEnvelopeFromSpec(resolvedSpec, {
+    const extras: EnvelopeExtras = {
       painter: this.state.painter,
       mode: this.state.mode,
       cloudsEnabled: this.state.cloudsEnabled,
@@ -225,16 +231,22 @@ export class AstralShellController {
       realmHordeBurgs: this.state.realmHordeBurgs,
       wanderers: this.state.wanderers,
       livingWorld: this.state.livingWorld
-    });
+    };
+    if (world.kind === "skin") return buildEnvelopeFromSkin(world.spec, extras);
+    const resolvedSpec: OrogenSpec = {
+      ...world.spec,
+      antimeridianLon: world.antimeridianLon
+    };
+    return buildEnvelopeFromSpec(resolvedSpec, extras);
   }
 
-  async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<OrogenWorldData | null> {
+  async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<PlanetWorldData | null> {
     const painter: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS, ...envelope.painter };
     const cloudsEnabled = envelope.cloudsEnabled ?? this.state.cloudsEnabled;
     const overlayOpacity = envelope.overlayOpacity ?? this.state.overlayOpacity;
 
     this.update({
-      spec: envelope.orogenSpec,
+      ...(envelope.orogenSpec ? { spec: envelope.orogenSpec } : {}),
       painter,
       cloudsEnabled,
       overlayOpacity,
@@ -264,9 +276,13 @@ export class AstralShellController {
     }
 
     try {
-      const world = await this.deps.generatePlanet(envelope.orogenSpec, {
-        onProgress: progress => this.update({ progress })
-      });
+      const world = envelope.skin
+        ? await this.deps.generateSkin(envelope.skin, {
+            onProgress: progress => this.update({ progress })
+          })
+        : await this.deps.generatePlanet(envelope.orogenSpec!, {
+            onProgress: progress => this.update({ progress })
+          });
 
       this.viewportBridge?.setWorld(world, painter);
       this.viewportBridge?.getGlobeStage().setClouds(cloudsEnabled);

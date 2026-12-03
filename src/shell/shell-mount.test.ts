@@ -8,6 +8,7 @@ import { AstralShellController } from "./shell-state";
 
 function makeFakeWorld(seed = "TestSeed"): OrogenWorldData {
   return {
+    kind: "orogen",
     cacheKey: "abc123",
     spec: createDefaultOrogenSpec(seed, { quality: "fast" }),
     numericSeed: 12345,

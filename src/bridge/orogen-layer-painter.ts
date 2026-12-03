@@ -11,7 +11,7 @@ import { drawRivers, paintFinished, riverPaths } from "@orogen/v2/js/evolution/f
 import { finishedGeologyColor, GEOLOGY_LAYERS } from "@orogen/v2/js/evolution/geology-view.js";
 import { heightLutOf } from "@orogen/v2/js/evolution/looks.js";
 import { prepareSatellite, satelliteReady } from "@orogen/v2/js/evolution/sat-style.js";
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
 
 export type OrogenPhysicalLayer =
   | "terrain"
@@ -132,10 +132,10 @@ export function blitEquirectRotated(
   }
 }
 
-/** Adapt OrogenWorldData into the `fin` shape expected by Orogen's evolution view painters. */
-function asFinishViewPayload(world: OrogenWorldData) {
+/** Adapt a world into the `fin` shape expected by Orogen's evolution view painters. */
+function asFinishViewPayload(world: PlanetWorldData) {
   return {
-    cells: world.mesh.numCells,
+    cells: "mesh" in world ? world.mesh.numCells : world.raster.w * world.raster.h,
     raster: world.raster,
     rivers: world.rivers,
     climate: world.climate,
@@ -143,7 +143,7 @@ function asFinishViewPayload(world: OrogenWorldData) {
   };
 }
 
-function ensureSatellitePrepared(world: OrogenWorldData, season: OrogenSeason): void {
+function ensureSatellitePrepared(world: PlanetWorldData, season: OrogenSeason): void {
   const climateRaster = world.climate.raster;
   if (!climateRaster?.sat || !world.raster.heightM) return;
   if (satelliteReady(climateRaster, season)) return;
@@ -164,7 +164,7 @@ function ensureSatellitePrepared(world: OrogenWorldData, season: OrogenSeason): 
  * Optionally populates `seaMaskCanvas` for 3D ocean specular glint on `terrain` / `satellite`.
  */
 export function paintOrogenPhysicalCanvas(
-  world: OrogenWorldData,
+  world: PlanetWorldData,
   targetCanvas: HTMLCanvasElement,
   partialOpts: Partial<OrogenPainterOptions> = {},
   seaMaskCanvas?: HTMLCanvasElement | null
@@ -182,9 +182,10 @@ export function paintOrogenPhysicalCanvas(
 
   const fin = asFinishViewPayload(world);
   const lut = heightLutOf(opts.layer === "heightmap" ? "heightmap" : opts.palette);
-  const isClimate = CLIMATE_LAYERS.has(opts.layer);
-  const isGeo = GEOLOGY_LAYERS.has(opts.layer);
-  const isFarm = FARMING_LAYERS.has(opts.layer);
+  // A skin world has no climate, geology or farming raster: those layers fall back to shaded relief.
+  const isClimate = CLIMATE_LAYERS.has(opts.layer) && Boolean(world.climate.raster);
+  const isGeo = GEOLOGY_LAYERS.has(opts.layer) && Boolean(world.raster.geology);
+  const isFarm = FARMING_LAYERS.has(opts.layer) && Boolean(world.raster.farming);
   const isWaterView = opts.water && (opts.layer === "terrain" || opts.layer === "satellite");
   const glinting = opts.shaded && (opts.layer === "terrain" || opts.layer === "satellite");
 

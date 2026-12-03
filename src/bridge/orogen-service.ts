@@ -8,18 +8,42 @@ import {
   type OrogenWorldData
 } from "./orogen-spec";
 import type { OrogenWorkerMessage, OrogenWorkerRequest } from "./orogen-worker";
+import { runSkinGeneration } from "./skin/skin-generator";
+import { hashSkinSpec, normalizeSkinSpec, type SkinSpec } from "./skin/skin-spec";
+import type { PlanetWorldData, SkinWorldData } from "./world-data";
 
 export interface OrogenGenerateOptions {
   onProgress?: (progress: OrogenProgress) => void;
   skipCache?: boolean;
   signal?: AbortSignal;
+  /** interactive owns the worker; background waits and is preempted by interactive */
+  priority?: "interactive" | "background";
 }
+
+type WorldRequest =
+  | { kind: "orogen"; spec: OrogenSpec; cacheKey: string }
+  | { kind: "skin"; spec: SkinSpec; cacheKey: string };
 
 interface PendingJob {
   id: number;
-  resolve: (world: OrogenWorldData) => void;
+  resolve: (world: PlanetWorldData) => void;
   reject: (err: unknown) => void;
   onProgress?: (progress: OrogenProgress) => void;
+}
+
+interface BackgroundJob {
+  request: WorldRequest;
+  options: OrogenGenerateOptions;
+  resolve: (world: PlanetWorldData) => void;
+  reject: (err: unknown) => void;
+}
+
+export interface OrogenServiceRunners {
+  orogen?: (
+    spec: OrogenSpec,
+    options: { onProgress?: (p: OrogenProgress) => void; signal?: AbortSignal }
+  ) => Promise<OrogenWorldData>;
+  skin?: (spec: SkinSpec) => SkinWorldData | Promise<SkinWorldData>;
 }
 
 function createAbortError(message = "Orogen generation cancelled"): DOMException {
@@ -39,18 +63,26 @@ function applyResolvedAntimeridian(world: OrogenWorldData, spec: OrogenSpec): Or
 }
 
 /**
- * Coordinates Orogen planet generation in a dedicated Web Worker (with Node fallback
- * for unit tests), cancellation of superseded requests, and IndexedDB caching.
+ * Coordinates world generation in a dedicated Web Worker (with Node fallback for unit tests),
+ * a single-job queue — interactive requests preempt background previews — and IndexedDB caching.
  */
 export class OrogenService {
   private readonly cache: OrogenCache;
+  private readonly runners: Required<OrogenServiceRunners>;
   private worker: Worker | null = null;
   private pending: PendingJob | null = null;
+  private queue: BackgroundJob[] = [];
+  private backgroundActive = false;
+  private interactive = 0;
   private nextJobId = 1;
   private currentWorld: OrogenWorldData | null = null;
 
-  constructor(cache = new OrogenCache()) {
+  constructor(cache = new OrogenCache(), runners: OrogenServiceRunners = {}) {
     this.cache = cache;
+    this.runners = {
+      orogen: runners.orogen ?? ((spec, opts) => runOrogenGeneration(spec, opts)),
+      skin: runners.skin ?? (spec => runSkinGeneration(spec))
+    };
   }
 
   getCurrentWorld(): OrogenWorldData | null {
@@ -68,16 +100,10 @@ export class OrogenService {
     return this.currentWorld;
   }
 
+  /** Terminate whatever runs and drop every queued job. */
   cancel(): void {
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
-    if (this.pending) {
-      const job = this.pending;
-      this.pending = null;
-      job.reject(createAbortError());
-    }
+    this.cancelActive();
+    for (const job of this.queue.splice(0)) job.reject(createAbortError());
   }
 
   async clearCache(): Promise<void> {
@@ -85,78 +111,149 @@ export class OrogenService {
   }
 
   async generate(rawSpec: unknown = {}, options: OrogenGenerateOptions = {}): Promise<OrogenWorldData> {
-    const { onProgress, skipCache = false, signal } = options;
-    if (signal?.aborted) throw createAbortError();
-
     const spec = normalizeOrogenSpec(rawSpec);
     const cacheKey = hashOrogenSpec(spec);
 
-    if (!skipCache) {
+    if (!options.skipCache) {
       const cached = await this.cache.get(cacheKey);
-      if (signal?.aborted) throw createAbortError();
-      if (cached) {
+      if (options.signal?.aborted) throw createAbortError();
+      if (cached?.kind === "orogen") {
         const resolved = applyResolvedAntimeridian(cached, spec);
         this.currentWorld = resolved;
-        onProgress?.({ stage: "done", pct: 100, label: "Loaded planet from cache" });
+        options.onProgress?.({ stage: "done", pct: 100, label: "Loaded planet from cache" });
         return resolved;
       }
     }
 
-    // Cancel any previous in-flight generation so only the latest request owns the worker.
-    this.cancel();
-
-    let generated: OrogenWorldData;
-    if (typeof Worker !== "undefined") {
-      generated = await this.runInWorker(spec, onProgress, signal);
-    } else {
-      generated = await runOrogenGeneration(spec, { onProgress, signal });
+    const request: WorldRequest = { kind: "orogen", spec, cacheKey };
+    if (this.priorityOf(options) === "background") {
+      return (await this.enqueue(request, options)) as OrogenWorldData;
     }
 
-    if (signal?.aborted) throw createAbortError();
+    this.interactive++;
+    try {
+      this.cancelActive();
+      const world = (await this.execute(request, options)) as OrogenWorldData;
+      this.currentWorld = world;
+      return world;
+    } finally {
+      this.interactive--;
+      void this.drain();
+    }
+  }
 
-    const resolved = applyResolvedAntimeridian(generated, spec);
-    this.currentWorld = resolved;
-    await this.cache.set(cacheKey, resolved);
+  async generateSkin(rawSpec: unknown = {}, options: OrogenGenerateOptions = {}): Promise<SkinWorldData> {
+    const spec = normalizeSkinSpec(rawSpec);
+    const cacheKey = hashSkinSpec(spec);
+
+    if (!options.skipCache) {
+      const cached = await this.cache.get(cacheKey);
+      if (cached?.kind === "skin") return cached;
+    }
+
+    const request: WorldRequest = { kind: "skin", spec, cacheKey };
+    if (this.priorityOf(options) === "background") {
+      return (await this.enqueue(request, options)) as SkinWorldData;
+    }
+
+    this.interactive++;
+    try {
+      this.cancelActive();
+      return (await this.execute(request, options)) as SkinWorldData;
+    } finally {
+      this.interactive--;
+      void this.drain();
+    }
+  }
+
+  private priorityOf(options: OrogenGenerateOptions): "interactive" | "background" {
+    return options.priority ?? "interactive";
+  }
+
+  private enqueue(request: WorldRequest, options: OrogenGenerateOptions): Promise<PlanetWorldData> {
+    return new Promise<PlanetWorldData>((resolve, reject) => {
+      this.queue.push({ request, options, resolve, reject });
+      void this.drain();
+    });
+  }
+
+  /** Run the next background job when nothing else owns the worker. */
+  private async drain(): Promise<void> {
+    if (this.backgroundActive || this.pending || this.interactive > 0 || this.queue.length === 0) return;
+    const job = this.queue.shift()!;
+    this.backgroundActive = true;
+    try {
+      job.resolve(await this.execute(job.request, job.options));
+    } catch (error) {
+      job.reject(error);
+    } finally {
+      this.backgroundActive = false;
+      void this.drain();
+    }
+  }
+
+  private async execute(request: WorldRequest, options: OrogenGenerateOptions): Promise<PlanetWorldData> {
+    const world =
+      typeof Worker !== "undefined"
+        ? await this.runInWorker(request, options.onProgress, options.signal)
+        : await this.runInProcess(request, options);
+    if (options.signal?.aborted) throw createAbortError();
+
+    const resolved =
+      request.kind === "orogen" ? applyResolvedAntimeridian(world as OrogenWorldData, request.spec) : world;
+    if (!options.skipCache) await this.cache.set(request.cacheKey, resolved);
     return resolved;
   }
 
+  private async runInProcess(request: WorldRequest, options: OrogenGenerateOptions): Promise<PlanetWorldData> {
+    if (request.kind === "skin") return await this.runners.skin(request.spec);
+    return await this.runners.orogen(request.spec, { onProgress: options.onProgress, signal: options.signal });
+  }
+
   private runInWorker(
-    spec: OrogenSpec,
+    request: WorldRequest,
     onProgress?: (progress: OrogenProgress) => void,
     signal?: AbortSignal
-  ): Promise<OrogenWorldData> {
+  ): Promise<PlanetWorldData> {
     const id = this.nextJobId++;
     const worker = this.ensureWorker();
 
-    return new Promise<OrogenWorldData>((resolve, reject) => {
-      const cleanupAbort = () => {
-        signal?.removeEventListener("abort", onAbort);
-      };
-
+    return new Promise<PlanetWorldData>((resolve, reject) => {
       const onAbort = () => {
-        if (this.pending?.id === id) {
-          this.cancel();
-        }
+        if (this.pending?.id === id) this.cancelActive();
       };
-
       signal?.addEventListener("abort", onAbort, { once: true });
+      const cleanup = () => signal?.removeEventListener("abort", onAbort);
 
       this.pending = {
         id,
         onProgress,
         resolve: world => {
-          cleanupAbort();
+          cleanup();
           resolve(world);
         },
         reject: err => {
-          cleanupAbort();
+          cleanup();
           reject(err);
         }
       };
 
-      const message: OrogenWorkerRequest = { type: "generate", id, spec };
+      const message: OrogenWorkerRequest =
+        request.kind === "skin"
+          ? { type: "skin", id, spec: request.spec }
+          : { type: "generate", id, spec: request.spec };
       worker.postMessage(message);
     });
+  }
+
+  private cancelActive(): void {
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    const job = this.pending;
+    this.pending = null;
+    job?.reject(createAbortError());
   }
 
   private ensureWorker(): Worker {

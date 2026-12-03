@@ -10,9 +10,11 @@ import { Taxes } from "@/model/economy/taxes";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
 import { Features } from "@/model/physical/features-generator";
 import { Chronicle } from "@/model/physical/history-generator";
+import { Ice } from "@/model/physical/ice-generator";
 import { Rivers } from "@/model/physical/river-generator";
 import { Pipeline, type PipelineStep } from "@/model/pipeline";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -30,18 +32,25 @@ import { Markers } from "@/model/story/markers-generator";
 import { Schemes } from "@/model/story/schemes-generator";
 import type { GridGraph } from "@/types/grid-graph";
 import { applyOrogenBiomesAndIce } from "./biome-bridge";
-import type { OrogenWorldData } from "./orogen-spec";
 import { applyOrogenDeposits, applyOrogenFarming } from "./resource-bridge";
 import { snapOrogenRivers } from "./river-bridge";
+import type { PlanetWorldData } from "./world-data";
+import { isSkinWorld } from "./world-data";
 import { configureGlobeGraphOptions, hydrateGridPhysicalFromOrogen } from "./world-hydrator";
 
 export interface OrogenGenerationContext {
-  world: OrogenWorldData;
+  world: PlanetWorldData;
   graph?: GridGraph;
   width?: number;
   height?: number;
   points?: number;
   civSeed?: string;
+}
+
+/** A skin body classifies through FMG's archetype biomes (13..27), not through a Köppen climate. */
+function skinBiomes(): void {
+  Biomes.generate();
+  Ice.generate();
 }
 
 const civilizationSteps = [
@@ -101,7 +110,10 @@ const fullSteps = [
   { id: "markupPack", run: () => Features.markupPack() },
   { id: "defaultRuler", run: () => Measurers.createDefaultRuler() },
   { id: "orogenRivers", run: ({ world }) => snapOrogenRivers(world) },
-  { id: "orogenBiomesAndIce", run: ({ world }) => applyOrogenBiomesAndIce(world) },
+  {
+    id: "orogenBiomesAndIce",
+    run: ({ world }) => (isSkinWorld(world) ? skinBiomes() : applyOrogenBiomesAndIce(world))
+  },
   { id: "featureGroups", run: () => Features.defineGroups() },
   ...civilizationSteps
 ] as const satisfies PipelineStep<string, OrogenGenerationContext>[];

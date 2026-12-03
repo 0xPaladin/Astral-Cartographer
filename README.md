@@ -29,9 +29,9 @@ Keeping clear boundaries makes it straightforward to pull upstream FMG updates (
 
 | Path | Role |
 | :--- | :--- |
-| `src/bridge/` | Orogen ↔ FMG integration: Web Worker service, IndexedDB cache, `OrogenGenerationPipeline`, river/biome/deposit/farming hydrators, Three.js `GlobeStage`, SVG→Canvas overlay compositor, `2D`/`3D` viewport bridge, and compact `.map` persistence. |
+| `src/bridge/` | Orogen ↔ FMG integration: Web Worker service, IndexedDB cache, `OrogenGenerationPipeline`, river/biome/deposit/farming hydrators, Three.js `GlobeStage`, SVG→Canvas overlay compositor, `2D`/`3D` viewport bridge, compact `.map` persistence, and the solar-system model (`src/bridge/system/`, `src/bridge/skin/`). |
 | `src/shell/` | Streamlined 3-tab UI shell (`Create`, `Layers`, `Editors`), collapsible drawer, top bar, inspector, and default 3D Globe boot (`src/shell/boot.ts`). |
-| `vendor/orogen/` | Vendored upstream `raguilar011095/planet_heightmap_generation` (`git subtree`, untouched). |
+| `vendor/orogen/` | Vendored upstream `raguilar011095/planet_heightmap_generation` (`git subtree`), carrying the tracked per-run solar-constant patch in `patches/orogen/`. |
 | `src/model/`, `src/controllers/`, `src/renderers/`, `src/services/`, `src/ui/` | Core FMG engine and editors (`0xPaladin/Fantasy-Map-Generator`), kept clean with only minimal persistence hooks in `src/services/io/save.ts` and `src/services/io/load.ts`. |
 
 ---

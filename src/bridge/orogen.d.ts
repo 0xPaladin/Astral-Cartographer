@@ -426,6 +426,14 @@ declare module "@orogen/v2/js/view/clouds.js" {
   export function cloudStorms(seed: number, climate: unknown, season: string): unknown;
 }
 
+declare module "@orogen/v2/js/climate/insolation.js" {
+  export const SOLAR_CONSTANT: number;
+  export const EQUINOX_MONTH: number;
+  export function dailyInsolation(phi: number, delta: number, S0?: number): number;
+  export function declination(t: number, tiltDeg: number): number;
+  export function insolationTable(latDeg: ArrayLike<number>, tiltDeg: number, NT?: number, S0?: number): Float64Array;
+}
+
 declare module "@orogen/v2/js/app/globe-view.js" {
   import type * as THREE from "three";
   export class GlobeView {
@@ -434,6 +442,9 @@ declare module "@orogen/v2/js/app/globe-view.js" {
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
     globe: THREE.Mesh;
+    stars: THREE.Points;
+    air: { mesh: THREE.Mesh; update(): void };
+    zoomTo: number;
     controls: {
       enabled: boolean;
       enableDamping: boolean;
@@ -469,6 +480,7 @@ declare module "@orogen/v2/js/app/globe-view.js" {
     render(): void;
     renderIfNeeded(): boolean;
     uvAt(clientX: number, clientY: number, rect?: DOMRect): THREE.Vector2 | null;
+    zoomBy(k: number): void;
   }
 }
 

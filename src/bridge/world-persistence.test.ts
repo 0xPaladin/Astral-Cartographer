@@ -23,6 +23,7 @@ function makeStubWorld(seed = "PersistTest", antimeridianLon = 142.5): OrogenWor
     antimeridianLon
   });
   return {
+    kind: "orogen",
     cacheKey: hashOrogenSpec(spec),
     spec,
     numericSeed: 987654,
@@ -79,7 +80,7 @@ describe("world-persistence", () => {
     expect(parsed).not.toBeNull();
     expect(parsed!.schemaVersion).toBe(ASTRAL_PERSISTENCE_VERSION);
     expect(parsed!.orogenSpec).toEqual(world.spec);
-    expect(hashOrogenSpec(parsed!.orogenSpec)).toBe(hashOrogenSpec(world.spec));
+    expect(hashOrogenSpec(parsed!.orogenSpec!)).toBe(hashOrogenSpec(world.spec));
     expect(parsed!.painter?.layer).toBe("koppen");
     expect(parsed!.cloudsEnabled).toBe(false);
     expect(parsed!.overlayOpacity).toBe(0.65);
@@ -93,8 +94,8 @@ describe("world-persistence", () => {
 
     const { cleanLines, astral } = extractAstralEnvelopeFromMapLines(lines);
     expect(cleanLines).toEqual(["1.158.0|license|2026-12-02", '{"seed":"1"}', "...", "snapshot-0"]);
-    expect(astral?.orogenSpec.seed).toBe("map-lines");
-    expect(astral?.orogenSpec.antimeridianLon).toBe(-44);
+    expect(astral?.orogenSpec?.seed).toBe("map-lines");
+    expect(astral?.orogenSpec?.antimeridianLon).toBe(-44);
 
     // Vanilla FMG files remain untouched with astral: null
     const vanilla = extractAstralEnvelopeFromMapLines(["1.158.0|license", "{}", "snapshot-0"]);
