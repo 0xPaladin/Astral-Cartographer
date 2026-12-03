@@ -1,4 +1,5 @@
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
+import { log } from "@/utils/logger";
 import { blitEquirectRotated, fmgToOrogenShiftFraction } from "./orogen-layer-painter";
 
 const PHYSICAL_AND_CHROME_LAYER_IDS = [
@@ -156,10 +157,41 @@ async function rasterizeSvg(svg: SVGSVGElement): Promise<HTMLImageElement> {
   // past Chrome's ~2MB limit for image data URLs
   const url = URL.createObjectURL(new Blob([serialized], { type: "image/svg+xml;charset=utf-8" }));
   try {
-    return await loadImage(url);
+    const img = await loadImage(url);
+    if (!img.naturalWidth) throw new Error("The FMG overlay SVG decoded empty");
+    return img;
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** One-shot per session: what the clone carries and whether it rasterized, for diagnosing paint issues */
+let compositeLogged = false;
+function logCompositeOnce(svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
+  if (compositeLogged) return;
+  compositeLogged = true;
+  const sample = (id: string): string => {
+    const group = svg.querySelector(`#${id}`);
+    const markup = group?.outerHTML ?? `${id}: missing`;
+    return `${id} [${markup.length}b] ${markup.slice(0, 300)}`;
+  };
+  const ctx = canvas.getContext("2d");
+  let visible = 0;
+  let colored = 0;
+  if (ctx) {
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < data.length; i += 40) {
+      if (data[i + 3]! > 8) {
+        visible++;
+        if (data[i]! + data[i + 1]! + data[i + 2]! > 60) colored++;
+      }
+    }
+  }
+  log.info(
+    `FMG overlay composite: canvas ${canvas.width}x${canvas.height}, sampled visible=${visible} colored=${colored};`,
+    sample("statesBody"),
+    sample("routes")
+  );
 }
 
 /**
@@ -183,6 +215,7 @@ export async function compositeFmgOverlayToCanvas(
 
   const overlaySvg = buildTransparentFmgOverlaySvg(sourceSvg, options);
   const img = await rasterizeSvg(overlaySvg);
+  logCompositeOnce(overlaySvg, targetCanvas);
 
   const shiftFrac = fmgToOrogenShiftFraction(options.antimeridianLon);
   blitEquirectRotated(
