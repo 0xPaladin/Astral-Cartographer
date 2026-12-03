@@ -1,5 +1,7 @@
 # Globe Generation and Use
 
+> **Astral Cartographer:** For the default **Orogen V2 Planet Engine & 3D Globe** workflow (tectonic plates, Köppen climate, geology/deposits, farming, and the 3-tab studio shell), see [Orogen V2 Planet Engine & 3D Globe](Orogen-Globe.md). This page documents FMG's legacy 2D `Globe World` heightmap template workflow (`?legacy=1`).
+
 The **Globe World** workflow turns Fantasy Map Generator from a flat rectangular canvas into a complete, seamless planetary sphere. By configuring the world dimensions to 360° longitude, applying the dedicated `Globe World` heightmap template, and opening the 3D Globe renderer, you can generate and explore a full spherical planet with seamless oceans and trans-oceanic sea routes that cross the antimeridian.
 
 ---

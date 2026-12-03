@@ -1,0 +1,61 @@
+# Orogen V2 Planet Engine & 3D Globe
+
+**Astral Cartographer** boots directly into a persistent Three.js **3D Globe** powered by **Orogen V2** (`vendor/orogen/v2/js/`), layered underneath Fantasy Map Generator's political, economic, and RPG simulation.
+
+> **Note:** Looking for FMG's original 2D `Globe World` heightmap template workflow (available under `?legacy=1`)? See [Globe Generation and Use](Globe-generation-and-use.md).
+
+---
+
+## 1. How the Orogen + FMG Pipeline Works
+
+Instead of running a multi-million-year evolution loop, Astral Cartographer runs Orogen V2's single-shot **`present/` → `finish/`** pipeline inside a Web Worker (`src/bridge/orogen-worker.ts`):
+
+1. **Antimeridian Seam Detection:** Scans the finished ocean mask to center FMG's east/west `360°` equirectangular seam (`lonT = 360`) on the widest open-ocean corridor so continents stay unsplit.
+2. **Physical Hydration (`src/bridge/world-hydrator.ts`):** Maps Orogen elevation onto FMG's `0–100` height scale (`h < 20` ocean, `h >= 20` land), alongside Orogen V2 temperature and precipitation grids.
+3. **Carved River Snapping (`src/bridge/river-bridge.ts`):** Traces Orogen's major river polylines headwater-to-mouth across FMG's Voronoi cells so 2D rivers match the valleys carved on the 3D globe.
+4. **Biomes & Ice (`src/bridge/biome-bridge.ts`):** Maps Orogen Köppen climate classes and land cover to FMG's 13 canonical biomes and populates glacial/sea ice.
+5. **Farming & Mineral Deposits (`src/bridge/resource-bridge.ts`):** Blends Orogen farmland/soil suitability into cell habitability (`pack.cells.s`) and boosts FMG goods and production weights from Orogen mineral deposit districts.
+6. **Civilization & RPG (`src/bridge/orogen-pipeline.ts`):** Runs FMG's downstream generators (cultures, burgs, states, seam-wrapping routes, religions, markets, military, markers, factions, zones, journeys, chronicle, and schemes).
+
+---
+
+## 2. The 3-Tab Studio Shell
+
+The studio opens with a floating top bar and a collapsible left drawer (`▲` to collapse, `▸` to reopen, or press `Tab` / `Escape`):
+
+### Tab 1: Create
+* **Planet Generation (Orogen V2):**
+  * **Seed** input and **🎲** randomizer.
+  * **World Preset:** `Earth-like`, `Continents`, `Pangaea`, `Archipelago`, or `Ocean World`.
+  * **Detail Quality:** `Fast (40K cells)`, `Balanced (100K cells)`, or `High (204K cells)`.
+  * **Tectonic Plates**, **Land Coverage**, **Global Temp Forcing (W/m²)**, and **Precipitation Scale**.
+  * **Generate World** runs the full physical + FMG civilization pipeline with staged progress.
+* **Civilization & RPG (FMG):**
+  * **Cultures**, **States**, **Religions** counts and **Living World Simulation** toggle.
+  * **Regenerate Civilization Only** re-rolls cultures, realms, routes, economy, and RPG content on the *existing* baked planet in seconds without re-running Orogen.
+* **Globe & Display:**
+  * **Terrain Palette** (`Relief`, `Natural Earth`, `Topographic`, `Swiss`, `Satellite Palette`, `ETOPO`, `Antique Atlas`, `Monochrome`), **Hillshade Relief**, **Satellite Clouds (3D)**, and **Auto-Rotate Globe**.
+
+### Tab 2: Layers
+* **Physical World (Orogen V2):** Switch the base raster between `Terrain Relief`, `Satellite`, `Heightmap`, `Köppen Climate`, `Temperature`, `Precipitation`, `Winds & Pressure`, `Ocean Currents`, `Surface Rocks`, `Mineral Deposits` (with resource filter chips: `All Metals`, `Gold`, `Copper`, `Iron`, `Tin`, `Coal`, `Oil & Gas`, `Salt`, `Diamonds`), `Farmland`, and `Soil Fertility`. Seasonal layers (`Satellite`, `Temperature`, `Precipitation`, `Winds & Pressure`, `Ocean Currents`) expose `Year / Jan / Jul` toggles.
+* **Civilization & RPG Overlays (FMG):** Toggle `States`, `Borders`, `Provinces`, `Cultures`, `Religions`, `Routes`, `Burgs`, `Labels`, `Military`, `Markers`, `Zones`, and `Factions` plus an **Overlay Opacity** slider.
+
+### Tab 3: Editors
+* Launches FMG's full editing dialogs grouped into **Political & World**, **Society & Economy**, **RPG & Story**, and **Style & Annotations**.
+* Includes **Switch to 2D Map** and **Sync 2D → 3D** controls so edits made in 2D SVG mode immediately update the 3D globe overlay texture.
+
+---
+
+## 3. 3D Globe ↔ 2D Map & Cell Inspector
+
+* **Live Overlay Sphere:** In **3D Globe** mode, FMG surface layers are composited onto a synchronized transparent sphere (`radius = 1.001`), enabling fast layer toggles without repainting Orogen's physical raster.
+* **Unified Inspector:** Hovering over the 3D globe raycasts `(lat, lon)` to the matching FMG cell and displays elevation, Köppen climate, geology, soil, mineral deposits, realm, culture, and settlement.
+* **Seamless Mode Switching:** Toggling `3D Globe | 2D Map` in the top bar centers the destination view on the current camera target and renders the active Orogen physical layer as an aligned backdrop (`#orogenBackdrop`) beneath FMG's editable SVG layers.
+
+---
+
+## 4. Compact Persistence & Caching
+
+* **`.map` Save Format (`src/bridge/world-persistence.ts`):** Saving appends a compact `__ASTRAL_OROGEN_V1__:` JSON record (< 2 KB) holding `OrogenSpec`, the resolved `antimeridianLon`, painter/layer choices, and viewport mode, while stripping temporary 2D PNG backdrops from the SVG snapshot.
+* **Instant Reload via IndexedDB (`src/bridge/orogen-cache.ts`):** Loading a saved `.map` restores all FMG states, burgs, borders, and RPG data first, then looks up the hashed `OrogenSpec` in `OrogenCache` (LRU up to 5 planets). Cache hits restore the 3D globe immediately; cache misses (such as opening a `.map` on a new machine) deterministically re-bake the exact Orogen planet without overwriting your saved FMG civilizations.
+* **Vanilla `.map` Compatibility:** Loading a flat legacy `.map` without Orogen metadata clears the 3D globe and switches cleanly to `2D Map` mode.

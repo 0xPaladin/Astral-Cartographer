@@ -1,77 +1,75 @@
-# Fantasy Map Generator (Unified Mod Fork)
+# Astral Cartographer
 
-> An enhanced fork of [Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator) unifying procedural world generation with a seasonal 4X simulation (Living World), culture-unique combined-arms warfare, science-fiction star sector cartography (Astral Cartographer), and chronological history (Legends Browser).
-
----
-
-## What This Fork Is
-
-Azgaar's *Fantasy Map Generator* is the premier open-source tool for procedural cartography and worldbuilding. This fork unifies major creative expansions directly into the core application, delivering a seamless experience without external panels or fragile patches:
-
-1. **[Living World](docs/wiki/Living-World.md)** *(Integrated)*  
-   Transforms static fantasy maps into an active, evolving world, season by season, using an **OpenCiv economy** and **combined-arms warfare**. Cities work tiles for seven yields, grow citizens, claim culture borders and run production queues; states research an 80-tech tree, bank Gold, keep their people happy and spread religion. Armies are culture-unique **combined-arms stacks**: every state fields its roster's own units as blocks, fought through one shared battle engine with matchup, orders, magic, rout and sieges. States and factions act on **goals** (agendas), sign treaties on FMG's diplomacy matrix, and let sieges, raids and capture policies write their own history. Provinces face procedural **Troubles** and entrenched **Lairs**, while strained realms risk succession crises, rebellions and breakaways. Includes an interactive HUD, live news, diorama inspector cards and sandbox controls.
-
-2. **[Astral Cartographer](docs/wiki/Astral-Cartographer.md)** *(Integrated)*  
-   Reimagines the procedural engine for science-fiction star sector cartography. Ships 20 sci-fi name bases and 3 culture sets (AstralTrek, Grimdark, Verse) in core data, on-demand polity/sector naming and star classes, and an **Astral view** that turns any map into an immersive star-sector chart — featuring nebulae, a stellar-density heatmap, and class-coloured star systems in place of burgs.
-
-3. **[History Generator & Legends Browser](docs/wiki/History.md)** *(Shipped)*  
-   Retroactively reconstructs the chronological history of generated worlds. Dates state foundings, wars, migrations, and schisms, seeds the ruins and battlefields of fallen empires, and provides an interactive in-app chronicle browser with time-slider epochs.
+> A 3D-globe-first planetary worldbuilding studio unifying **[Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator)** (`0xPaladin/Fantasy-Map-Generator` with RPG, Living World, Economy, Factions, and Chronicles) and **[Orogen V2](https://github.com/raguilar011095/planet_heightmap_generation)** (tectonic plates, hydrology, climate, geology/deposits, farming, and a persistent Three.js 3D Globe).
 
 ---
 
-## Architecture & Upstream Discipline
+## Core Features
 
-This fork follows FMG's native architectural layers:
-- **State**: World data remains pure state, backward-compatible with stock `.map` files.
-- **Generators**: Simulation and history pipelines integrate as clean, deterministic steps (`src/model/physical/living-generator.ts`, `src/model/story/history-generator.ts`).
-- **Controllers & UI**: In-app tools (such as the Living World HUD and Legends Browser) register as native controllers.
-- **Living World Engine**: The seasonal simulation advances the world directly in-canvas across native FMG layers (states, provinces, burgs, military, markers, history). Army state lives on `Regiment.units` as `ArmyBlock`s; `src/model/physical/living-armies.ts` holds the pure helpers and roster gating, and `src/model/battle/battle.ts` resolves combined-arms attrition.
+1. **[Orogen V2 Planetary Engine & 3D Globe](docs/wiki/Orogen-Globe.md)** *(Default View)*  
+   Runs Orogen V2's fast single-shot `present/` + `finish/` pipeline inside a Web Worker to generate realistic planets with tectonic plate layouts, carved rivers and lakes, Köppen climate zones, seasonal winds/currents/precipitation, surface geology, mineral deposit districts, and farmland/soil fertility. Renders onto a persistent Three.js 3D Globe with live FMG political/RPG layer compositing, raycast cell inspection, and instant `3D Globe` ↔ `2D Map` mode switching.
 
-All modifications to stock files are designed to be append-only and minimally invasive. For upstream merge instructions and touch-point tracking, see **[`MERGING.md`](MERGING.md)**.
+2. **Streamlined 3-Tab Studio Shell**  
+   Replaces the multi-dialog startup chrome with a collapsible dark-glass drawer (`Create`, `Layers`, `Editors`) that expands (`▸`) and collapses (`▲`, or `Tab` / `Escape`) like FMG's classic menu, paired with a floating top bar (`3D Globe | 2D Map`, Save/Load/Export/Search) and a unified physical + political cell inspector. Append `?legacy=1` to the URL at any time to boot FMG's original UI.
+
+3. **[Living World](docs/wiki/Living-World.md), [Factions](docs/wiki/Factions.md), & [History](docs/wiki/History.md)** *(Integrated)*  
+   Populates the physical planet with FMG's 360° seam-wrapping civilizations, burgs, states, routes, OpenCiv 7-yield economy, combined-arms warfare, procedural factions, villain schemes, and chronological epoch history. Deposit districts inform cell goods and production, while farmland suitability drives habitability and settlement growth.
+
+4. **[Astral Cartographer](docs/wiki/Astral-Cartographer.md)** *(Integrated)*  
+   Includes sci-fi name bases, culture sets (`AstralTrek`, `Grimdark`, `Verse`), and Astral star-sector support.
+
+5. **Compact `.map` Persistence + IndexedDB Cache**  
+   Saved `.map` files append a compact `__ASTRAL_OROGEN_V1__:` record (< 2 KB) containing the deterministic `OrogenSpec`, resolved antimeridian seam longitude, and visual state alongside full FMG world data. Local IndexedDB caching (`OrogenCache`) restores recent planets near-instantly on reload, and falls back to deterministic worker regeneration on a cold cache without overwriting edited FMG civilizations.
+
+---
+
+## Architecture & Upstream Boundaries
+
+Keeping clear boundaries makes it straightforward to pull upstream FMG updates (`fmg`) and Orogen updates (`orogen`):
+
+| Path | Role |
+| :--- | :--- |
+| `src/bridge/` | Orogen ↔ FMG integration: Web Worker service, IndexedDB cache, `OrogenGenerationPipeline`, river/biome/deposit/farming hydrators, Three.js `GlobeStage`, SVG→Canvas overlay compositor, `2D`/`3D` viewport bridge, and compact `.map` persistence. |
+| `src/shell/` | Streamlined 3-tab UI shell (`Create`, `Layers`, `Editors`), collapsible drawer, top bar, inspector, and default 3D Globe boot (`src/shell/boot.ts`). |
+| `vendor/orogen/` | Vendored upstream `raguilar011095/planet_heightmap_generation` (`git subtree`, untouched). |
+| `src/model/`, `src/controllers/`, `src/renderers/`, `src/services/`, `src/ui/` | Core FMG engine and editors (`0xPaladin/Fantasy-Map-Generator`), kept clean with only minimal persistence hooks in `src/services/io/save.ts` and `src/services/io/load.ts`. |
 
 ---
 
 ## Quickstart
 
 ### Prerequisites
-- [Bun](https://bun.sh) (recommended) or [Node.js](https://nodejs.org) ≥ 20
+- [Node.js](https://nodejs.org) ≥ 24 (matches `package.json` `engines.node`)
 
-### Development
+### Development & Verification
 ```sh
 # Install dependencies
-bun install
+npm ci
 
-# Start local development server
-bun dev
+# Start local development server (Vite)
+npm run dev
 
-# Run unit tests
-bun test --preload ./src/test-setup.ts
+# Typecheck & production build (with PWA precache)
+npx tsc --noEmit
+npm run build
+
+# Format & lint
+npx biome check --write
+
+# Run unit tests (Vitest)
+npx vitest run bridge/ shell/
+
+# Run Playwright E2E test
+npx playwright test tests/e2e/astral-orogen-world.spec.ts
 ```
 
-### Production Build
-```sh
-bun run build
-```
-
-### What's next
-The plans for ongoing and future work live in [`docs/plans`](docs/plans):
-
-| Plan | What it covers |
-|---|---|
-| [`living-openciv.md`](docs/plans/living-openciv.md) | **Living World economy** — the 7-yield OpenCiv engine: cities, borders, production, tech, gold, happiness and religion (shipped) |
-| [`living-openciv-armies.md`](docs/plans/living-openciv-armies.md) | **Living World armies** — combined-arms stacks, `hp` blocks, roster recruitment, refits, replenishment, sieges and city strikes (shipped) |
-| [`living-world.md`](docs/plans/living-world.md) | the earlier roleplay layer: troubles, lairs, agendas, unrest and rulers (shipped; still authoritative for those systems) |
-| [`astral-ui-overhaul.md`](docs/plans/astral-ui-overhaul.md) | the **Astral view** — the star chart, nebulae, density and systems (shipped) |
-| [`history-generation.md`](docs/plans/history-generation.md) | the shipped chronicle: events, fallen realms, the Legends browser |
-| [`history-epochs.md`](docs/plans/history-epochs.md) | **epochs** — the political layer regenerated K times, so the past is causal and the borders can be scrubbed through time |
-| [`mod-seams-proposal.md`](docs/plans/mod-seams-proposal.md) | the three upstream seams a mod needs to run on stock FMG (proposed upstream) |
-| [`namebase-ids.md`](docs/plans/namebase-ids.md) | name bases keyed by stable five-letter ids instead of array position (done) |
-| [`rpg-fantasy-cultures.md`](docs/plans/rpg-fantasy-cultures.md) | **RPG Fantasy** — the kitchen-sink culture set: 43 defined / 24 placed, 11 new namebases, faction titles (done) |
+For architectural documentation, see [`docs/architecture/architecture.md`](docs/architecture/architecture.md), [`docs/architecture/data-model.md`](docs/architecture/data-model.md), and the wiki in [`docs/wiki/Home.md`](docs/wiki/Home.md).
 
 ---
 
 ## Credits & Upstream
 
-- Original project by [Azgaar](https://github.com/Azgaar): [Azgaar's Fantasy Map Generator](https://azgaar.github.io/Fantasy-Map-Generator)
-- Official community: [Discord](https://discordapp.com/invite/X7E84HU) | [Reddit](https://www.reddit.com/r/FantasyMapGenerator) | [Patreon](https://www.patreon.com/azgaar)
+- Original Fantasy Map Generator by [Azgaar](https://github.com/Azgaar): [Azgaar's Fantasy Map Generator](https://azgaar.github.io/Fantasy-Map-Generator)
+- Modern TS/Vite & RPG/Living/Economy fork: [0xPaladin/Fantasy-Map-Generator](https://github.com/0xPaladin/Fantasy-Map-Generator)
+- Planetary heightmap, climate, geology & 3D globe engine: [raguilar011095/planet_heightmap_generation](https://github.com/raguilar011095/planet_heightmap_generation)
 - License: [MIT](LICENSE)
