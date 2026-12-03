@@ -170,10 +170,9 @@ let compositeLogged = false;
 function logCompositeOnce(svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
   if (compositeLogged) return;
   compositeLogged = true;
-  const sample = (id: string): string => {
-    const group = svg.querySelector(`#${id}`);
-    const markup = group?.outerHTML ?? `${id}: missing`;
-    return `${id} [${markup.length}b] ${markup.slice(0, 300)}`;
+  const sample = (label: string, markup: string | undefined): string => {
+    const text = markup ?? `${label}: missing`;
+    return `${label} [${text.length}b] ${text.slice(0, 400)}`;
   };
   const ctx = canvas.getContext("2d");
   let visible = 0;
@@ -189,8 +188,10 @@ function logCompositeOnce(svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
   }
   log.info(
     `FMG overlay composite: canvas ${canvas.width}x${canvas.height}, sampled visible=${visible} colored=${colored};`,
-    sample("statesBody"),
-    sample("routes")
+    sample("statesBody", svg.querySelector("#statesBody")?.outerHTML),
+    sample("statesBody path", svg.querySelector("#statesBody path")?.outerHTML),
+    sample("routes group", svg.querySelector("#routes > g")?.outerHTML),
+    sample("routes path", svg.querySelector("#routes path")?.outerHTML)
   );
 }
 
@@ -215,7 +216,6 @@ export async function compositeFmgOverlayToCanvas(
 
   const overlaySvg = buildTransparentFmgOverlaySvg(sourceSvg, options);
   const img = await rasterizeSvg(overlaySvg);
-  logCompositeOnce(overlaySvg, targetCanvas);
 
   const shiftFrac = fmgToOrogenShiftFraction(options.antimeridianLon);
   blitEquirectRotated(
@@ -227,4 +227,5 @@ export async function compositeFmgOverlayToCanvas(
     h,
     shiftFrac
   );
+  logCompositeOnce(overlaySvg, targetCanvas);
 }
