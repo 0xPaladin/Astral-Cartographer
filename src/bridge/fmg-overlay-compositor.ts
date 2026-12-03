@@ -193,6 +193,18 @@ function logCompositeOnce(svg: SVGSVGElement, canvas: HTMLCanvasElement): void {
     sample("routes group", svg.querySelector("#routes > g")?.outerHTML),
     sample("routes path", svg.querySelector("#routes path")?.outerHTML)
   );
+
+  const fillPaths = [...svg.querySelectorAll("#statesBody path")];
+  const first = fillPaths[0];
+  log.info(
+    "FMG overlay fill attrs:",
+    `paths=${fillPaths.length}`,
+    `withFillAttr=${fillPaths.filter(p => p.hasAttribute("fill")).length}`,
+    `withStyleFill=${fillPaths.filter(p => (p.getAttribute("style") ?? "").includes("fill:")).length}`,
+    `firstFill=${first?.getAttribute("fill")}`,
+    `firstStyle=${first?.getAttribute("style")}`,
+    `firstTail=${first?.outerHTML.slice(-180)}`
+  );
 }
 
 /**
