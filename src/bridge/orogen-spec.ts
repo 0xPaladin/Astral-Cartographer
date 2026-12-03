@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Bump whenever generation output changes: the cache key includes this.
-export const OROGEN_ENGINE_VERSION = 3;
+export const OROGEN_ENGINE_VERSION = 4;
 
 export const OrogenQualitySchema = z.enum(["preview", "fast", "balanced", "high"]);
 export type OrogenQuality = z.infer<typeof OrogenQualitySchema>;
