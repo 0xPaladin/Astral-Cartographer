@@ -494,7 +494,7 @@ export class AstralShellController {
     this.update({
       generating: true,
       error: null,
-      progress: { stage: "starting", pct: 1, label: "Initializing planet engine..." }
+      progress: { stage: "starting", pct: 1, label: "Loading Engine" }
     });
 
     try {
