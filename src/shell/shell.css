@@ -1,397 +1,43 @@
-/* Streamlined Astral-Cartographer 3-Tab Studio Shell */
+/* Astral shell layout: the viewport, the root and the seam with the legacy chrome.
+   Components live in ./styles and are imported here in dependency order: a file may only override blocks
+   imported before it. */
+
+@import "./styles/tokens.css";
+@import "./styles/panel.css";
+@import "./styles/button.css";
+@import "./styles/control.css";
+@import "./styles/segmented.css";
+@import "./styles/tabs.css";
+@import "./styles/chip.css";
+@import "./styles/section.css";
+@import "./styles/feedback.css";
+@import "./styles/inspector.css";
+@import "./styles/topbar.css";
+@import "./styles/drawer.css";
+
+/* The legacy FMG options panel and loader stay in index.html: hide them while the shell is mounted */
 body.astral-shell-active #optionsTrigger,
 body.astral-shell-active #options,
 body.astral-shell-active #loading {
   display: none !important;
 }
 
-#astral-viewport {
+.astral-viewport {
   position: fixed;
   inset: 0;
-  z-index: 0;
-  background: #060b14;
+  z-index: var(--ac-z-canvas);
+  background: var(--ac-viewport-bg);
   overflow: hidden;
 }
 
 .astral-shell {
-  --ac-bg: rgba(12, 18, 30, 0.88);
-  --ac-bg-solid: #0e1626;
-  --ac-surface: rgba(24, 34, 54, 0.72);
-  --ac-border: rgba(148, 163, 184, 0.22);
-  --ac-text: #e2e8f0;
-  --ac-muted: #94a3b8;
-  --ac-accent: #38bdf8;
-  --ac-accent-strong: #0284c7;
-  --ac-gold: #fbbf24;
-  font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif;
-  font-size: 12px;
   color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-md);
   pointer-events: none;
 }
 
-.astral-topbar {
-  position: fixed;
-  top: 12px;
-  left: 12px;
-  right: 12px;
-  height: 44px;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px;
-  background: var(--ac-bg);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--ac-border);
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  pointer-events: auto;
-}
-
-.astral-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.astral-brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #38bdf8, #818cf8);
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
-}
-
-.astral-world-title {
-  color: var(--ac-muted);
-  font-weight: 500;
-  font-size: 11px;
-  padding-left: 8px;
-  border-left: 1px solid var(--ac-border);
-}
-
-.astral-segmented {
-  display: inline-flex;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid var(--ac-border);
-  border-radius: 8px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.astral-segmented button {
-  border: 0;
-  background: transparent;
-  color: var(--ac-muted);
-  padding: 5px 12px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.astral-segmented button.active {
-  background: var(--ac-accent-strong);
-  color: #fff;
-}
-
-.astral-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.astral-btn {
-  border: 1px solid var(--ac-border);
-  background: var(--ac-surface);
-  color: var(--ac-text);
-  padding: 5px 10px;
-  border-radius: 7px;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.astral-btn:hover {
-  border-color: var(--ac-accent);
-  background: rgba(56, 189, 248, 0.14);
-}
-
-.astral-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.astral-btn--primary {
-  width: 100%;
-  padding: 8px 12px;
-  background: linear-gradient(135deg, #0284c7, #2563eb);
-  border-color: rgba(56, 189, 248, 0.5);
-  font-weight: 600;
-  font-size: 12px;
-}
-
-.astral-btn--primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0ea5e9, #3b82f6);
-}
-
-.astral-drawer-trigger {
-  position: fixed;
-  top: 66px;
-  left: 12px;
-  z-index: 26;
-  padding: 6px 10px;
-  background: var(--ac-bg);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--ac-border);
-  border-radius: 8px;
-  color: var(--ac-text);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  pointer-events: auto;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-}
-
-.astral-drawer-trigger:hover {
-  border-color: var(--ac-accent);
-  color: #fff;
-}
-
-.astral-drawer {
-  position: fixed;
-  top: 66px;
-  left: 12px;
-  max-height: calc(100vh - 78px);
-  width: 320px;
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  background: var(--ac-bg);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--ac-border);
-  border-radius: 10px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-  pointer-events: auto;
-}
-
-.astral-drawer[hidden],
-.astral-drawer-trigger[hidden] {
-  display: none;
-}
-
-.astral-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr auto;
-  border-bottom: 1px solid var(--ac-border);
-  background: rgba(15, 23, 42, 0.7);
-}
-
-.astral-drawer-hide {
-  border: 0;
-  border-left: 1px solid var(--ac-border);
-  background: transparent;
-  color: var(--ac-muted);
-  padding: 0 10px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.astral-drawer-hide:hover {
-  color: #fff;
-  background: rgba(56, 189, 248, 0.12);
-}
-
-.astral-tab-btn {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--ac-muted);
-  padding: 10px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.astral-tab-btn.active {
-  color: #fff;
-  border-bottom-color: var(--ac-accent);
-  background: rgba(56, 189, 248, 0.08);
-}
-
-.astral-drawer-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  scrollbar-width: thin;
-}
-
-.astral-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-}
-
-.astral-section:last-child {
-  border-bottom: 0;
-}
-
-.astral-section-title {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ac-muted);
-}
-
-.astral-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.astral-field-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.astral-field label {
-  font-size: 11px;
-  color: var(--ac-text);
-  display: flex;
-  justify-content: space-between;
-}
-
-.astral-field-val {
-  color: var(--ac-accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.astral-input,
-.astral-select {
-  width: 100%;
-  box-sizing: border-box;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid var(--ac-border);
-  border-radius: 6px;
-  color: var(--ac-text);
-  padding: 6px 8px;
-  font-size: 12px;
-}
-
-.astral-range {
-  width: 100%;
-  accent-color: var(--ac-accent);
-}
-
-.astral-chip-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-
-.astral-chip {
-  border: 1px solid var(--ac-border);
-  background: rgba(15, 23, 42, 0.65);
-  color: var(--ac-muted);
-  padding: 6px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.12s;
-}
-
-.astral-chip:hover {
-  border-color: var(--ac-accent);
-  color: var(--ac-text);
-}
-
-.astral-chip.active {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: var(--ac-accent);
-  color: #fff;
-}
-
-.astral-toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.astral-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-}
-
-.astral-progress-track {
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.2);
-  overflow: hidden;
-}
-
-.astral-progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #38bdf8, #818cf8);
-  transition: width 0.15s ease;
-}
-
-.astral-inspector {
-  position: fixed;
-  right: 12px;
-  bottom: 12px;
-  width: 280px;
-  z-index: 25;
-  padding: 10px 12px;
-  background: var(--ac-bg);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--ac-border);
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.astral-inspector-grid {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 3px 10px;
-  font-size: 11px;
-}
-
-.astral-inspector-key {
-  color: var(--ac-muted);
-}
-
-.astral-error {
-  padding: 8px;
-  border-radius: 6px;
-  background: rgba(239, 68, 68, 0.18);
-  border: 1px solid rgba(239, 68, 68, 0.45);
-  color: #fecaca;
-  font-size: 11px;
+/* A block that sets display beats the browser's [hidden] rule: restore it for the whole shell */
+.astral-shell [hidden] {
+  display: none !important;
 }

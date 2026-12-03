@@ -1,0 +1,12 @@
+/* Panel: the glass surface every floating region of the shell shares */
+
+.astral-panel {
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-lg);
+  background: var(--ac-bg);
+  backdrop-filter: blur(var(--ac-blur));
+  box-shadow: var(--ac-shadow);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  pointer-events: auto;
+}

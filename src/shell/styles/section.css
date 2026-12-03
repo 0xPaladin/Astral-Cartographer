@@ -1,0 +1,22 @@
+/* Section: a titled group of controls, divided from the next one by a hairline */
+
+.astral-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+  padding-bottom: var(--ac-space-6);
+  border-bottom: 1px solid var(--ac-border-soft);
+}
+
+.astral-section:last-child {
+  border-bottom: 0;
+}
+
+/* Small uppercase heading, used by sections and by the inspector */
+.astral-caption {
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

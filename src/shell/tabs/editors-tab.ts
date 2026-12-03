@@ -64,12 +64,11 @@ const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
 
 export function createEditorsTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
-  root.className = "astral-tab-panel";
   root.dataset.panel = "editors";
 
   root.innerHTML = /* html */ `
     <div class="astral-section" data-role="mode-hint">
-      <div class="astral-field-row">
+      <div class="astral-row">
         <button type="button" class="astral-btn" data-action="to-2d">Switch to 2D Map</button>
         <button type="button" class="astral-btn" data-action="sync-3d">Sync 2D → 3D</button>
       </div>
@@ -77,12 +76,12 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     ${EDITOR_GROUPS.map(
       group => /* html */ `
       <div class="astral-section">
-        <div class="astral-section-title">${group.title}</div>
+        <div class="astral-caption">${group.title}</div>
         <div class="astral-chip-grid">
           ${group.items
             .map(
               item =>
-                `<button type="button" class="astral-chip" data-editor="${item.id}">${item.label}${
+                `<button type="button" class="astral-btn astral-chip" data-editor="${item.id}">${item.label}${
                   item.requires2d ? " (2D)" : ""
                 }</button>`
             )

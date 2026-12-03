@@ -1,0 +1,80 @@
+/* Button. Modifiers stack: a full-width primary is astral-btn astral-btn--primary astral-btn--block.
+   Ghost buttons become tab and segmented options by mixing in that block's element (tabs.css, segmented.css). */
+
+.astral-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3) var(--ac-space-5);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-surface);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    border-color var(--ac-transition),
+    background-color var(--ac-transition),
+    color var(--ac-transition);
+}
+
+/* :where keeps hover at class specificity, so a modifier further down the cascade can win */
+.astral-btn:where(:hover:not(:disabled)) {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+}
+
+.astral-btn:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 2px;
+}
+
+.astral-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.astral-btn--primary {
+  padding: var(--ac-space-4) var(--ac-space-6);
+  border-color: rgba(var(--ac-accent-rgb), 0.5);
+  background: var(--ac-gradient-primary);
+  font-size: var(--ac-text-md);
+  font-weight: 600;
+}
+
+.astral-btn--primary:where(:hover:not(:disabled)) {
+  background: var(--ac-gradient-primary-hover);
+}
+
+.astral-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ac-muted);
+}
+
+.astral-btn--ghost:where(:hover:not(:disabled)) {
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+/* A button floating alone over the canvas, with a panel's glass surface */
+.astral-btn--floating {
+  background: var(--ac-bg);
+  backdrop-filter: blur(var(--ac-blur));
+  box-shadow: var(--ac-shadow);
+  font-size: var(--ac-text-lg);
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.astral-btn--floating:where(:hover:not(:disabled)) {
+  color: var(--ac-text-bright);
+}
+
+.astral-btn--block {
+  width: 100%;
+}

@@ -49,60 +49,61 @@ const FMG_OVERLAY_LAYERS: Array<{ id: LayerId; label: string }> = [
 
 export function createLayersTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
-  root.className = "astral-tab-panel";
   root.dataset.panel = "layers";
 
   root.innerHTML = /* html */ `
     <div class="astral-section">
-      <div class="astral-section-title">Physical World (Orogen V2)</div>
+      <div class="astral-caption">Physical World (Orogen V2)</div>
       <div class="astral-chip-grid" data-group="physical">
         ${PHYSICAL_LAYERS.map(
-          layer => `<button type="button" class="astral-chip" data-phys="${layer.id}">${layer.label}</button>`
+          layer =>
+            `<button type="button" class="astral-btn astral-chip" data-phys="${layer.id}">${layer.label}</button>`
         ).join("")}
       </div>
 
       <div class="astral-field" data-role="season-box" hidden>
-        <label>Season</label>
+        <label class="astral-field__label">Season</label>
         <div class="astral-segmented" data-group="season">
-          <button type="button" data-season="year">Year</button>
-          <button type="button" data-season="jan">Jan</button>
-          <button type="button" data-season="jul">Jul</button>
+          <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="year">Year</button>
+          <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="jan">Jan</button>
+          <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-season="jul">Jul</button>
         </div>
       </div>
 
       <div class="astral-field" data-role="deposit-box" hidden>
-        <label>Mineral Deposit Filter</label>
-        <select class="astral-select" data-bind="depositPick">
+        <label class="astral-field__label">Mineral Deposit Filter</label>
+        <select class="astral-control" data-bind="depositPick">
           ${DEPOSIT_PICKS.map(d => `<option value="${d.id}">${d.label}</option>`).join("")}
         </select>
       </div>
 
-      <label class="astral-toggle-row">
+      <label class="astral-check astral-row">
         <span>Rivers &amp; Lakes</span>
-        <input type="checkbox" data-bind="water" />
+        <input type="checkbox" class="astral-check__input" data-bind="water" />
       </label>
-      <label class="astral-toggle-row">
+      <label class="astral-check astral-row">
         <span>Color Rivers by Regime</span>
-        <input type="checkbox" data-bind="byRegime" />
+        <input type="checkbox" class="astral-check__input" data-bind="byRegime" />
       </label>
-      <label class="astral-toggle-row">
+      <label class="astral-check astral-row">
         <span>Lat/Lon Graticule</span>
-        <input type="checkbox" data-bind="grid" />
+        <input type="checkbox" class="astral-check__input" data-bind="grid" />
       </label>
     </div>
 
     <div class="astral-section">
-      <div class="astral-section-title">Civilization &amp; RPG Overlays (FMG)</div>
+      <div class="astral-caption">Civilization &amp; RPG Overlays (FMG)</div>
       <div class="astral-chip-grid" data-group="fmg">
         ${FMG_OVERLAY_LAYERS.map(
-          layer => `<button type="button" class="astral-chip" data-fmg-layer="${layer.id}">${layer.label}</button>`
+          layer =>
+            `<button type="button" class="astral-btn astral-chip" data-fmg-layer="${layer.id}">${layer.label}</button>`
         ).join("")}
       </div>
       <div class="astral-field">
-        <label>Overlay Opacity <span class="astral-field-val" data-val="opacity">78%</span></label>
+        <label class="astral-field__label">Overlay Opacity <span class="astral-value" data-val="opacity">78%</span></label>
         <input type="range" class="astral-range" data-bind="overlayOpacity" min="0" max="1" step="0.05" />
       </div>
-      <div class="astral-field-row">
+      <div class="astral-row">
         <button type="button" class="astral-btn" data-action="overlays-on">Default Overlays</button>
         <button type="button" class="astral-btn" data-action="overlays-off">Clear Overlays</button>
       </div>
@@ -165,12 +166,12 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
 
   const sync = (state: ShellState) => {
     root.querySelectorAll<HTMLButtonElement>("[data-phys]").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.phys === state.painter.layer);
+      btn.classList.toggle("astral-chip--active", btn.dataset.phys === state.painter.layer);
     });
 
     seasonBox.hidden = !SEASONAL_LAYERS.has(state.painter.layer);
     root.querySelectorAll<HTMLButtonElement>("[data-season]").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.season === state.painter.season);
+      btn.classList.toggle("astral-segmented__option--active", btn.dataset.season === state.painter.season);
     });
 
     depositBox.hidden = state.painter.layer !== "geoDeposits";
@@ -187,7 +188,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       const id = btn.dataset.fmgLayer as LayerId;
       const registry = (globalThis as { Layers?: typeof Layers }).Layers;
       const on = Boolean(registry?.has(id) && registry.isOn(id));
-      btn.classList.toggle("active", on);
+      btn.classList.toggle("astral-chip--active", on);
     });
   };
 

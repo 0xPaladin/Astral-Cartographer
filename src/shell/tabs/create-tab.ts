@@ -20,104 +20,103 @@ export interface TabPanelHandle {
 
 export function createCreateTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
-  root.className = "astral-tab-panel";
   root.dataset.panel = "create";
 
   root.innerHTML = /* html */ `
     <div class="astral-section">
-      <div class="astral-section-title">Planet Generation (Orogen V2)</div>
+      <div class="astral-caption">Planet Generation (Orogen V2)</div>
       <div class="astral-field">
-        <label>Seed</label>
-        <div class="astral-field-row">
-          <input type="text" class="astral-input" data-bind="seed" placeholder="World seed..." />
+        <label class="astral-field__label">Seed</label>
+        <div class="astral-row">
+          <input type="text" class="astral-control" data-bind="seed" placeholder="World seed..." />
           <button type="button" class="astral-btn" data-action="random-seed" title="Randomize seed">🎲</button>
         </div>
       </div>
       <div class="astral-field">
-        <label>World Preset</label>
-        <select class="astral-select" data-bind="preset">
+        <label class="astral-field__label">World Preset</label>
+        <select class="astral-control" data-bind="preset">
           ${Object.entries(WORLD_PRESETS)
             .map(([id, p]) => `<option value="${id}">${p.label}</option>`)
             .join("")}
         </select>
       </div>
       <div class="astral-field">
-        <label>Detail Quality</label>
-        <select class="astral-select" data-bind="quality">
+        <label class="astral-field__label">Detail Quality</label>
+        <select class="astral-control" data-bind="quality">
           <option value="fast">Fast (40K cells)</option>
           <option value="balanced">Balanced (100K cells)</option>
           <option value="high">High (204K cells)</option>
         </select>
       </div>
       <div class="astral-field">
-        <label>Tectonic Plates <span class="astral-field-val" data-val="plates">80</span></label>
+        <label class="astral-field__label">Tectonic Plates <span class="astral-value" data-val="plates">80</span></label>
         <input type="range" class="astral-range" data-bind="plates" min="4" max="120" step="1" />
       </div>
       <div class="astral-field">
-        <label>Land Coverage <span class="astral-field-val" data-val="landCoverage">30%</span></label>
+        <label class="astral-field__label">Land Coverage <span class="astral-value" data-val="landCoverage">30%</span></label>
         <input type="range" class="astral-range" data-bind="landCoverage" min="0.08" max="0.75" step="0.01" />
       </div>
       <div class="astral-field">
-        <label>Global Temp Forcing <span class="astral-field-val" data-val="greenhouseWm2">0 W/m²</span></label>
+        <label class="astral-field__label">Global Temp Forcing <span class="astral-value" data-val="greenhouseWm2">0 W/m²</span></label>
         <input type="range" class="astral-range" data-bind="greenhouseWm2" min="-24" max="24" step="2" />
       </div>
       <div class="astral-field">
-        <label>Precipitation Scale <span class="astral-field-val" data-val="precipScale">100%</span></label>
+        <label class="astral-field__label">Precipitation Scale <span class="astral-value" data-val="precipScale">100%</span></label>
         <input type="range" class="astral-range" data-bind="precipScale" min="0.5" max="1.5" step="0.05" />
       </div>
-      <button type="button" class="astral-btn astral-btn--primary" data-action="generate-world">Generate World</button>
+      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="generate-world">Generate World</button>
       <div class="astral-progress" data-role="progress" hidden>
-        <div class="astral-field-row">
+        <div class="astral-row">
           <span data-role="progress-label">Generating...</span>
-          <span class="astral-field-val" data-role="progress-pct">0%</span>
+          <span class="astral-value" data-role="progress-pct">0%</span>
         </div>
-        <div class="astral-progress-track">
-          <div class="astral-progress-fill" data-role="progress-fill" style="width: 0%"></div>
+        <div class="astral-progress__track">
+          <div class="astral-progress__fill" data-role="progress-fill" style="width: 0%"></div>
         </div>
       </div>
-      <div class="astral-error" data-role="error" hidden></div>
+      <div class="astral-alert astral-alert--error" data-role="error" hidden></div>
     </div>
 
     <div class="astral-section">
-      <div class="astral-section-title">Civilization &amp; RPG (FMG)</div>
+      <div class="astral-caption">Civilization &amp; RPG (FMG)</div>
       <div class="astral-field">
-        <label>Cultures <span class="astral-field-val" data-val="cultures">12</span></label>
+        <label class="astral-field__label">Cultures <span class="astral-value" data-val="cultures">12</span></label>
         <input type="range" class="astral-range" data-bind="cultures" min="1" max="40" step="1" />
       </div>
       <div class="astral-field">
-        <label>States <span class="astral-field-val" data-val="states">20</span></label>
+        <label class="astral-field__label">States <span class="astral-value" data-val="states">20</span></label>
         <input type="range" class="astral-range" data-bind="states" min="0" max="60" step="1" />
       </div>
       <div class="astral-field">
-        <label>Religions <span class="astral-field-val" data-val="religions">7</span></label>
+        <label class="astral-field__label">Religions <span class="astral-value" data-val="religions">7</span></label>
         <input type="range" class="astral-range" data-bind="religions" min="0" max="25" step="1" />
       </div>
-      <label class="astral-toggle-row">
+      <label class="astral-check astral-row">
         <span>Living World Simulation</span>
-        <input type="checkbox" data-bind="livingWorld" />
+        <input type="checkbox" class="astral-check__input" data-bind="livingWorld" />
       </label>
       <button type="button" class="astral-btn" data-action="regen-civ">Regenerate Civilization Only</button>
     </div>
 
     <div class="astral-section">
-      <div class="astral-section-title">Globe &amp; Display</div>
+      <div class="astral-caption">Globe &amp; Display</div>
       <div class="astral-field">
-        <label>Terrain Palette</label>
-        <select class="astral-select" data-bind="palette">
+        <label class="astral-field__label">Terrain Palette</label>
+        <select class="astral-control" data-bind="palette">
           ${PALETTE_OPTIONS.map(p => `<option value="${p.id}">${p.label}</option>`).join("")}
         </select>
       </div>
-      <label class="astral-toggle-row">
+      <label class="astral-check astral-row">
         <span>Hillshade Relief</span>
-        <input type="checkbox" data-bind="shaded" />
+        <input type="checkbox" class="astral-check__input" data-bind="shaded" />
       </label>
-      <label class="astral-toggle-row">
+      <label class="astral-check astral-row">
         <span>Satellite Clouds (3D)</span>
-        <input type="checkbox" data-bind="cloudsEnabled" />
+        <input type="checkbox" class="astral-check__input" data-bind="cloudsEnabled" />
       </label>
-      <label class="astral-toggle-row">
+      <label class="astral-check astral-row">
         <span>Auto-Rotate Globe</span>
-        <input type="checkbox" data-bind="autoRotate" />
+        <input type="checkbox" class="astral-check__input" data-bind="autoRotate" />
       </label>
     </div>
   `;
