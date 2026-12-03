@@ -1,0 +1,34 @@
+/* Fold: an accordion section. Mix in astral-section for the section chrome */
+
+.astral-fold__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--ac-muted);
+  font-family: var(--ac-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.astral-fold__toggle:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 2px;
+}
+
+.astral-fold__chevron {
+  transition: transform var(--ac-transition);
+}
+
+.astral-fold__toggle[aria-expanded="false"] .astral-fold__chevron {
+  transform: rotate(-90deg);
+}
+
+.astral-fold__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}

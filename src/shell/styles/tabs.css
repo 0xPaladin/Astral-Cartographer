@@ -1,0 +1,28 @@
+/* Tab list. Tabs flex to share the width, so the count is free; a tab is a ghost button */
+
+.astral-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--ac-border);
+  background: var(--ac-well-soft);
+}
+
+.astral-tabs__tab {
+  flex: 1;
+  padding: var(--ac-space-5) var(--ac-space-3);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: var(--ac-text-md);
+}
+
+.astral-tabs__tab--active {
+  border-bottom-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+/* Tab panel: the stack of sections a tab shows */
+.astral-tabs__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}

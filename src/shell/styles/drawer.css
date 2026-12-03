@@ -1,0 +1,39 @@
+/* Left drawer: the tab list on top, the active panel below, and the trigger that reopens it. Mix in astral-panel */
+
+.astral-drawer {
+  position: fixed;
+  top: var(--ac-edge);
+  left: var(--ac-edge);
+  z-index: var(--ac-z-panel);
+  display: flex;
+  flex-direction: column;
+  width: var(--ac-drawer-w);
+  max-height: calc(100vh - var(--ac-edge) * 2);
+  overflow: hidden;
+}
+
+/* Mix in astral-btn astral-btn--floating */
+.astral-drawer__trigger {
+  position: fixed;
+  top: var(--ac-edge);
+  left: var(--ac-edge);
+  z-index: var(--ac-z-panel-above);
+}
+
+/* Mix in astral-btn astral-btn--ghost */
+.astral-drawer__hide {
+  flex: none;
+  padding: 0 var(--ac-space-5);
+  border-left: 1px solid var(--ac-border);
+  border-radius: 0;
+}
+
+.astral-drawer__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ac-space-7);
+  padding: var(--ac-space-6);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}

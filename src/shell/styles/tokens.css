@@ -1,0 +1,67 @@
+/* Astral shell design tokens: the only place that defines --ac-* values. Components reference them, never literals.
+   On :root so a component resolves its tokens wherever it renders. */
+
+:root {
+  /* Colors that need alpha variants, as RGB triplets */
+  --ac-well-rgb: 15, 23, 42;
+  --ac-border-rgb: 148, 163, 184;
+  --ac-accent-rgb: 56, 189, 248;
+  --ac-danger-rgb: 239, 68, 68;
+
+  --ac-bg: rgba(12, 18, 30, 0.88);
+  --ac-surface: rgba(24, 34, 54, 0.72);
+  --ac-well: rgba(var(--ac-well-rgb), 0.85);
+  --ac-well-soft: rgba(var(--ac-well-rgb), 0.7);
+  --ac-border: rgba(var(--ac-border-rgb), 0.22);
+  --ac-border-soft: rgba(var(--ac-border-rgb), 0.12);
+  --ac-accent: rgb(var(--ac-accent-rgb));
+  --ac-accent-2: #818cf8;
+  --ac-accent-strong: #0284c7;
+  --ac-accent-deep: #2563eb;
+  --ac-accent-hover: #0ea5e9;
+  --ac-accent-deep-hover: #3b82f6;
+  --ac-accent-tint: rgba(var(--ac-accent-rgb), 0.12);
+  --ac-accent-tint-strong: rgba(var(--ac-accent-rgb), 0.18);
+  --ac-text: #e2e8f0;
+  --ac-text-bright: #ffffff;
+  --ac-muted: #94a3b8;
+  --ac-danger-text: #fecaca;
+  --ac-viewport-bg: #060b14;
+
+  --ac-gradient-accent: linear-gradient(135deg, var(--ac-accent), var(--ac-accent-2));
+  --ac-gradient-primary: linear-gradient(135deg, var(--ac-accent-strong), var(--ac-accent-deep));
+  --ac-gradient-primary-hover: linear-gradient(135deg, var(--ac-accent-hover), var(--ac-accent-deep-hover));
+
+  --ac-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ac-text-xs: 10px;
+  --ac-text-sm: 11px;
+  --ac-text-md: 12px;
+  --ac-text-lg: 13px;
+
+  --ac-space-1: 2px;
+  --ac-space-2: 4px;
+  --ac-space-3: 6px;
+  --ac-space-4: 8px;
+  --ac-space-5: 10px;
+  --ac-space-6: 12px;
+  --ac-space-7: 14px;
+
+  --ac-radius-sm: 6px;
+  --ac-radius-md: 8px;
+  --ac-radius-lg: 10px;
+  --ac-radius-full: 999px;
+
+  --ac-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --ac-blur: 12px;
+  --ac-transition: 0.15s;
+
+  /* Layout of the fixed regions */
+  --ac-edge: 12px;
+  --ac-drawer-w: 320px;
+  --ac-inspector-w: 280px;
+
+  --ac-z-canvas: 0;
+  --ac-z-panel: 25;
+  --ac-z-panel-above: 26;
+  --ac-z-modal: 40;
+}

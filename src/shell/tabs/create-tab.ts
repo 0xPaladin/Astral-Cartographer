@@ -1,17 +1,8 @@
-import type { OrogenPaletteId } from "@/bridge/orogen-layer-painter";
-import type { OrogenQuality } from "@/bridge/orogen-spec";
+import { type OrogenQuality, qualityParams } from "@/bridge/orogen-spec";
+import { CULTURE_SETS } from "@/data/culture-sets";
 import { type AstralShellController, type ShellState, WORLD_PRESETS, type WorldPresetId } from "../shell-state";
 
-const PALETTE_OPTIONS: Array<{ id: OrogenPaletteId; label: string }> = [
-  { id: "relief", label: "Relief" },
-  { id: "natural", label: "Natural Earth" },
-  { id: "topographic", label: "Topographic" },
-  { id: "swiss", label: "Swiss" },
-  { id: "satellite", label: "Satellite Palette" },
-  { id: "etopo", label: "ETOPO" },
-  { id: "antique", label: "Antique Atlas" },
-  { id: "grey", label: "Monochrome" }
-];
+const QUALITY_ORDER: OrogenQuality[] = ["fast", "balanced", "high"];
 
 export interface TabPanelHandle {
   element: HTMLElement;
@@ -20,125 +11,289 @@ export interface TabPanelHandle {
 
 export function createCreateTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
-  root.className = "astral-tab-panel";
+  root.className = "astral-tabs__panel";
   root.dataset.panel = "create";
 
   root.innerHTML = /* html */ `
-    <div class="astral-section">
-      <div class="astral-section-title">Planet Generation (Orogen V2)</div>
-      <div class="astral-field">
-        <label>Seed</label>
-        <div class="astral-field-row">
-          <input type="text" class="astral-input" data-bind="seed" placeholder="World seed..." />
+    <div class="astral-section astral-fold">
+      <button type="button" class="astral-fold__toggle" aria-expanded="true">
+        <span class="astral-caption">Planet Generation (Orogen V2)</span>
+        <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="astral-fold__body">
+        <div class="astral-field">
+          <label class="astral-field__label">Seed</label>
+          <input type="text" class="astral-control" data-bind="seed" placeholder="World seed..." />
           <button type="button" class="astral-btn" data-action="random-seed" title="Randomize seed">🎲</button>
         </div>
-      </div>
-      <div class="astral-field">
-        <label>World Preset</label>
-        <select class="astral-select" data-bind="preset">
-          ${Object.entries(WORLD_PRESETS)
-            .map(([id, p]) => `<option value="${id}">${p.label}</option>`)
-            .join("")}
-        </select>
-      </div>
-      <div class="astral-field">
-        <label>Detail Quality</label>
-        <select class="astral-select" data-bind="quality">
-          <option value="fast">Fast (40K cells)</option>
-          <option value="balanced">Balanced (100K cells)</option>
-          <option value="high">High (204K cells)</option>
-        </select>
-      </div>
-      <div class="astral-field">
-        <label>Tectonic Plates <span class="astral-field-val" data-val="plates">80</span></label>
-        <input type="range" class="astral-range" data-bind="plates" min="4" max="120" step="1" />
-      </div>
-      <div class="astral-field">
-        <label>Land Coverage <span class="astral-field-val" data-val="landCoverage">30%</span></label>
-        <input type="range" class="astral-range" data-bind="landCoverage" min="0.08" max="0.75" step="0.01" />
-      </div>
-      <div class="astral-field">
-        <label>Global Temp Forcing <span class="astral-field-val" data-val="greenhouseWm2">0 W/m²</span></label>
-        <input type="range" class="astral-range" data-bind="greenhouseWm2" min="-24" max="24" step="2" />
-      </div>
-      <div class="astral-field">
-        <label>Precipitation Scale <span class="astral-field-val" data-val="precipScale">100%</span></label>
-        <input type="range" class="astral-range" data-bind="precipScale" min="0.5" max="1.5" step="0.05" />
-      </div>
-      <button type="button" class="astral-btn astral-btn--primary" data-action="generate-world">Generate World</button>
-      <div class="astral-progress" data-role="progress" hidden>
-        <div class="astral-field-row">
-          <span data-role="progress-label">Generating...</span>
-          <span class="astral-field-val" data-role="progress-pct">0%</span>
+        <div class="astral-field">
+          <label class="astral-field__label">World Preset</label>
+          <select class="astral-control" data-bind="preset">
+            ${Object.entries(WORLD_PRESETS)
+              .map(([id, p]) => `<option value="${id}">${p.label}</option>`)
+              .join("")}
+          </select>
         </div>
-        <div class="astral-progress-track">
-          <div class="astral-progress-fill" data-role="progress-fill" style="width: 0%"></div>
+        <div class="astral-field">
+          <label class="astral-field__label">Detail</label>
+          <input type="range" class="astral-range" data-bind="quality" min="0" max="2" step="1" />
+          <input type="number" class="astral-number" data-number="quality" readonly aria-label="Cells" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Tectonic Plates</label>
+          <input type="range" class="astral-range" data-bind="plates" min="4" max="120" step="1" />
+          <input type="number" class="astral-number" data-number="plates" min="4" max="120" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Continents</label>
+          <input type="range" class="astral-range" data-bind="continents" min="1" max="10" step="1" />
+          <input type="number" class="astral-number" data-number="continents" min="1" max="10" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Continent Size Variety</label>
+          <input type="range" class="astral-range" data-bind="continentSizeVariety" min="0" max="1" step="0.01" />
+          <input type="number" class="astral-number" data-number="continentSizeVariety" min="0" max="1" step="0.01" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Irregularity</label>
+          <input type="range" class="astral-range" data-bind="irregularity" min="0" max="1" step="0.01" />
+          <input type="number" class="astral-number" data-number="irregularity" min="0" max="1" step="0.01" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Roughness</label>
+          <input type="range" class="astral-range" data-bind="roughness" min="0" max="0.5" step="0.01" />
+          <input type="number" class="astral-number" data-number="roughness" min="0" max="0.5" step="0.01" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Land Coverage</label>
+          <input type="range" class="astral-range" data-bind="landCoverage" min="0.05" max="0.95" step="0.01" />
+          <input type="number" class="astral-number" data-number="landCoverage" min="0.05" max="0.95" step="0.01" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Global Temp Forcing</label>
+          <input type="range" class="astral-range" data-bind="greenhouseWm2" min="-30" max="30" step="1" />
+          <input type="number" class="astral-number" data-number="greenhouseWm2" min="-30" max="30" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Precipitation Scale</label>
+          <input type="range" class="astral-range" data-bind="precipScale" min="0.5" max="1.5" step="0.05" />
+          <input type="number" class="astral-number" data-number="precipScale" min="0.5" max="1.5" step="0.05" />
         </div>
       </div>
-      <div class="astral-error" data-role="error" hidden></div>
     </div>
 
-    <div class="astral-section">
-      <div class="astral-section-title">Civilization &amp; RPG (FMG)</div>
-      <div class="astral-field">
-        <label>Cultures <span class="astral-field-val" data-val="cultures">12</span></label>
-        <input type="range" class="astral-range" data-bind="cultures" min="1" max="40" step="1" />
+    <div class="astral-section astral-fold">
+      <button type="button" class="astral-fold__toggle" aria-expanded="true">
+        <span class="astral-caption">Civilization (FMG)</span>
+        <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="astral-fold__body">
+        <div class="astral-field">
+          <label class="astral-field__label">Culture Set</label>
+          <select class="astral-control" data-bind="cultureSet">
+            ${Object.entries(CULTURE_SETS)
+              .map(([id, set]) => `<option value="${id}">${set.name}</option>`)
+              .join("")}
+          </select>
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Cultures</label>
+          <input type="range" class="astral-range" data-bind="cultures" min="1" max="40" step="1" />
+          <input type="number" class="astral-number" data-number="cultures" min="1" max="40" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">States</label>
+          <input type="range" class="astral-range" data-bind="states" min="0" max="60" step="1" />
+          <input type="number" class="astral-number" data-number="states" min="0" max="60" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Religions</label>
+          <input type="range" class="astral-range" data-bind="religions" min="0" max="25" step="1" />
+          <input type="number" class="astral-number" data-number="religions" min="0" max="25" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Free Burgs</label>
+          <input type="range" class="astral-range" data-bind="freeBurgs" min="0" max="100" step="1" />
+          <input type="number" class="astral-number" data-number="freeBurgs" min="0" max="100" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Provinces Ratio</label>
+          <input type="range" class="astral-range" data-bind="provincesRatio" min="0" max="100" step="1" />
+          <input type="number" class="astral-number" data-number="provincesRatio" min="0" max="100" step="1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Size Variety</label>
+          <input type="range" class="astral-range" data-bind="sizeVariety" min="0" max="10" step="0.1" />
+          <input type="number" class="astral-number" data-number="sizeVariety" min="0" max="10" step="0.1" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Burgs</label>
+          <input type="range" class="astral-range" data-bind="burgs" min="50" max="5001" step="1" />
+          <input type="number" class="astral-number" data-number="burgs" min="50" max="5001" step="1" />
+        </div>
+        <div class="astral-caption">Realms</div>
+        <label class="astral-check astral-row">
+          <span>Sky</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmSkyBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Underdark</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmUnderdarkBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Underwater</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmUnderwaterBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Titans</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmTitanBurgs" />
+        </label>
+        <label class="astral-check astral-row">
+          <span>Hordes</span>
+          <input type="checkbox" class="astral-check__input" data-bind="realmHordeBurgs" />
+        </label>
+        <div class="astral-field">
+          <label class="astral-field__label">Mobile Wanders</label>
+          <input type="range" class="astral-range" data-bind="wanderers" min="0" max="5" step="1" />
+          <input type="number" class="astral-number" data-number="wanderers" min="0" max="5" step="1" />
+        </div>
+        <button type="button" class="astral-btn" data-action="regen-civ">Regenerate Civilization Only</button>
       </div>
-      <div class="astral-field">
-        <label>States <span class="astral-field-val" data-val="states">20</span></label>
-        <input type="range" class="astral-range" data-bind="states" min="0" max="60" step="1" />
-      </div>
-      <div class="astral-field">
-        <label>Religions <span class="astral-field-val" data-val="religions">7</span></label>
-        <input type="range" class="astral-range" data-bind="religions" min="0" max="25" step="1" />
-      </div>
-      <label class="astral-toggle-row">
-        <span>Living World Simulation</span>
-        <input type="checkbox" data-bind="livingWorld" />
-      </label>
-      <button type="button" class="astral-btn" data-action="regen-civ">Regenerate Civilization Only</button>
     </div>
 
-    <div class="astral-section">
-      <div class="astral-section-title">Globe &amp; Display</div>
-      <div class="astral-field">
-        <label>Terrain Palette</label>
-        <select class="astral-select" data-bind="palette">
-          ${PALETTE_OPTIONS.map(p => `<option value="${p.id}">${p.label}</option>`).join("")}
-        </select>
-      </div>
-      <label class="astral-toggle-row">
-        <span>Hillshade Relief</span>
-        <input type="checkbox" data-bind="shaded" />
-      </label>
-      <label class="astral-toggle-row">
-        <span>Satellite Clouds (3D)</span>
-        <input type="checkbox" data-bind="cloudsEnabled" />
-      </label>
-      <label class="astral-toggle-row">
-        <span>Auto-Rotate Globe</span>
-        <input type="checkbox" data-bind="autoRotate" />
-      </label>
-    </div>
+    <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="generate-world">Generate World</button>
+    <div class="astral-alert astral-alert--error" data-role="error" hidden></div>
   `;
 
   const el = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
 
+  /** Keep a slider and its number box in lockstep; both feed the controller with a value clamped to the range */
+  const wireSlider = (
+    bind: string,
+    apply: (value: number) => void,
+    read: (state: ShellState) => number
+  ): ((state: ShellState) => void) => {
+    const range = el<HTMLInputElement>(`[data-bind="${bind}"]`);
+    const number = el<HTMLInputElement>(`[data-number="${bind}"]`);
+    const clamp = (value: number) => Math.min(Number(range.max), Math.max(Number(range.min), value));
+    range.addEventListener("input", () => {
+      number.value = range.value;
+      apply(Number(range.value));
+    });
+    number.addEventListener("input", () => {
+      const value = number.valueAsNumber;
+      if (!Number.isFinite(value)) return;
+      range.value = String(clamp(value));
+      apply(clamp(value));
+    });
+    number.addEventListener("change", () => {
+      const value = number.valueAsNumber;
+      if (Number.isFinite(value)) number.value = String(clamp(value));
+    });
+    return state => {
+      const value = read(state);
+      range.value = String(value);
+      if (document.activeElement !== number) number.value = String(value);
+    };
+  };
+
+  const syncSliders = [
+    wireSlider(
+      "plates",
+      v => controller.updateSpec({ plates: { count: v } }),
+      s => s.spec.plates.count
+    ),
+    wireSlider(
+      "continents",
+      v => controller.updateSpec({ plates: { continents: v } }),
+      s => s.spec.plates.continents
+    ),
+    wireSlider(
+      "continentSizeVariety",
+      v => controller.updateSpec({ plates: { continentSizeVariety: v } }),
+      s => s.spec.plates.continentSizeVariety
+    ),
+    wireSlider(
+      "irregularity",
+      v => controller.updateSpec({ plates: { irregularity: v } }),
+      s => s.spec.plates.irregularity
+    ),
+    wireSlider(
+      "roughness",
+      v => controller.updateSpec({ sculpt: { roughness: v } }),
+      s => s.spec.sculpt.roughness
+    ),
+    wireSlider(
+      "landCoverage",
+      v => controller.updateSpec({ plates: { landCoverage: v } }),
+      s => s.spec.plates.landCoverage
+    ),
+    wireSlider(
+      "greenhouseWm2",
+      v => controller.updateSpec({ climate: { greenhouseWm2: v } }),
+      s => s.spec.climate.greenhouseWm2
+    ),
+    wireSlider(
+      "precipScale",
+      v => controller.updateSpec({ climate: { precipScale: v } }),
+      s => s.spec.climate.precipScale
+    ),
+    wireSlider(
+      "cultures",
+      v => controller.updateCivilizationOptions({ cultures: v }),
+      s => s.civCultures
+    ),
+    wireSlider(
+      "states",
+      v => controller.updateCivilizationOptions({ states: v }),
+      s => s.civStates
+    ),
+    wireSlider(
+      "religions",
+      v => controller.updateCivilizationOptions({ religions: v }),
+      s => s.civReligions
+    ),
+    wireSlider(
+      "freeBurgs",
+      v => controller.updateCivilizationOptions({ freeBurgs: v }),
+      s => s.civFreeBurgs
+    ),
+    wireSlider(
+      "provincesRatio",
+      v => controller.updateCivilizationOptions({ provincesRatio: v }),
+      s => s.civProvincesRatio
+    ),
+    wireSlider(
+      "sizeVariety",
+      v => controller.updateCivilizationOptions({ sizeVariety: v }),
+      s => s.civSizeVariety
+    ),
+    wireSlider(
+      "burgs",
+      v => controller.updateCivilizationOptions({ burgs: v }),
+      s => s.civBurgs
+    ),
+    wireSlider(
+      "wanderers",
+      v => controller.updateCivilizationOptions({ wanderers: v }),
+      s => s.wanderers
+    )
+  ];
+
+  root.querySelectorAll<HTMLButtonElement>(".astral-fold__toggle").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const body = btn.closest(".astral-fold")?.querySelector<HTMLElement>(".astral-fold__body");
+      if (!body) return;
+      body.hidden = !body.hidden;
+      btn.setAttribute("aria-expanded", String(!body.hidden));
+    });
+  });
+
   const seedInput = el<HTMLInputElement>('[data-bind="seed"]');
   const presetSelect = el<HTMLSelectElement>('[data-bind="preset"]');
-  const qualitySelect = el<HTMLSelectElement>('[data-bind="quality"]');
-  const platesInput = el<HTMLInputElement>('[data-bind="plates"]');
-  const landInput = el<HTMLInputElement>('[data-bind="landCoverage"]');
-  const tempInput = el<HTMLInputElement>('[data-bind="greenhouseWm2"]');
-  const precipInput = el<HTMLInputElement>('[data-bind="precipScale"]');
-  const culturesInput = el<HTMLInputElement>('[data-bind="cultures"]');
-  const statesInput = el<HTMLInputElement>('[data-bind="states"]');
-  const religionsInput = el<HTMLInputElement>('[data-bind="religions"]');
-  const livingInput = el<HTMLInputElement>('[data-bind="livingWorld"]');
-  const paletteSelect = el<HTMLSelectElement>('[data-bind="palette"]');
-  const shadedInput = el<HTMLInputElement>('[data-bind="shaded"]');
-  const cloudsInput = el<HTMLInputElement>('[data-bind="cloudsEnabled"]');
-  const rotateInput = el<HTMLInputElement>('[data-bind="autoRotate"]');
+  const detailRange = el<HTMLInputElement>('[data-bind="quality"]');
+  const detailCells = el<HTMLInputElement>('[data-number="quality"]');
+  const cultureSetSelect = el<HTMLSelectElement>('[data-bind="cultureSet"]');
   const genBtn = el<HTMLButtonElement>('[data-action="generate-world"]');
   const regenCivBtn = el<HTMLButtonElement>('[data-action="regen-civ"]');
 
@@ -152,44 +307,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   presetSelect.addEventListener("change", () => {
     controller.setPreset(presetSelect.value as WorldPresetId);
   });
-  qualitySelect.addEventListener("change", () => {
-    controller.updateSpec({ quality: qualitySelect.value as OrogenQuality });
+  detailRange.addEventListener("input", () => {
+    controller.updateSpec({ quality: QUALITY_ORDER[Number(detailRange.value)] });
   });
-  platesInput.addEventListener("input", () => {
-    controller.updateSpec({ plates: { count: Number(platesInput.value) } });
-  });
-  landInput.addEventListener("input", () => {
-    controller.updateSpec({ plates: { landCoverage: Number(landInput.value) } });
-  });
-  tempInput.addEventListener("input", () => {
-    controller.updateSpec({ climate: { greenhouseWm2: Number(tempInput.value) } });
-  });
-  precipInput.addEventListener("input", () => {
-    controller.updateSpec({ climate: { precipScale: Number(precipInput.value) } });
-  });
-  culturesInput.addEventListener("input", () => {
-    controller.updateCivilizationOptions({ cultures: Number(culturesInput.value) });
-  });
-  statesInput.addEventListener("input", () => {
-    controller.updateCivilizationOptions({ states: Number(statesInput.value) });
-  });
-  religionsInput.addEventListener("input", () => {
-    controller.updateCivilizationOptions({ religions: Number(religionsInput.value) });
-  });
-  livingInput.addEventListener("change", () => {
-    controller.updateCivilizationOptions({ livingWorld: livingInput.checked });
-  });
-  paletteSelect.addEventListener("change", () => {
-    controller.setPalette(paletteSelect.value as OrogenPaletteId);
-  });
-  shadedInput.addEventListener("change", () => {
-    controller.setPhysicalLayer({ shaded: shadedInput.checked });
-  });
-  cloudsInput.addEventListener("change", () => {
-    controller.setCloudsEnabled(cloudsInput.checked);
-  });
-  rotateInput.addEventListener("change", () => {
-    controller.setAutoRotate(rotateInput.checked);
+  cultureSetSelect.addEventListener("change", () => {
+    controller.updateCivilizationOptions({ cultureSet: cultureSetSelect.value });
   });
   genBtn.addEventListener("click", () => {
     void controller.generateWorld();
@@ -197,46 +319,41 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   regenCivBtn.addEventListener("click", () => {
     void controller.regenerateCivilization();
   });
+  const skyCheck = el<HTMLInputElement>('[data-bind="realmSkyBurgs"]');
+  const underdarkCheck = el<HTMLInputElement>('[data-bind="realmUnderdarkBurgs"]');
+  const underwaterCheck = el<HTMLInputElement>('[data-bind="realmUnderwaterBurgs"]');
+  const titanCheck = el<HTMLInputElement>('[data-bind="realmTitanBurgs"]');
+  const hordeCheck = el<HTMLInputElement>('[data-bind="realmHordeBurgs"]');
+  skyCheck.addEventListener("change", () => controller.updateCivilizationOptions({ realmSkyBurgs: skyCheck.checked }));
+  underdarkCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmUnderdarkBurgs: underdarkCheck.checked })
+  );
+  underwaterCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmUnderwaterBurgs: underwaterCheck.checked })
+  );
+  titanCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmTitanBurgs: titanCheck.checked })
+  );
+  hordeCheck.addEventListener("change", () =>
+    controller.updateCivilizationOptions({ realmHordeBurgs: hordeCheck.checked })
+  );
 
   const sync = (state: ShellState) => {
     if (document.activeElement !== seedInput) seedInput.value = state.spec.seed;
     presetSelect.value = state.preset;
-    qualitySelect.value = state.spec.quality;
-    platesInput.value = String(state.spec.plates.count);
-    landInput.value = String(state.spec.plates.landCoverage);
-    tempInput.value = String(state.spec.climate.greenhouseWm2);
-    precipInput.value = String(state.spec.climate.precipScale);
-    culturesInput.value = String(state.civCultures);
-    statesInput.value = String(state.civStates);
-    religionsInput.value = String(state.civReligions);
-    livingInput.checked = state.livingWorld;
-    paletteSelect.value = state.painter.palette;
-    shadedInput.checked = state.painter.shaded;
-    cloudsInput.checked = state.cloudsEnabled;
-    rotateInput.checked = state.autoRotate;
-
-    el('[data-val="plates"]').textContent = String(state.spec.plates.count);
-    el('[data-val="landCoverage"]').textContent = `${Math.round(state.spec.plates.landCoverage * 100)}%`;
-    const g = state.spec.climate.greenhouseWm2;
-    el('[data-val="greenhouseWm2"]').textContent = `${g > 0 ? "+" : ""}${g} W/m²`;
-    el('[data-val="precipScale"]').textContent = `${Math.round(state.spec.climate.precipScale * 100)}%`;
-    el('[data-val="cultures"]').textContent = String(state.civCultures);
-    el('[data-val="states"]').textContent = String(state.civStates);
-    el('[data-val="religions"]').textContent = String(state.civReligions);
+    detailRange.value = String(QUALITY_ORDER.indexOf(state.spec.quality));
+    detailCells.value = String(qualityParams(state.spec.quality).meshCells);
+    cultureSetSelect.value = state.civCultureSet;
+    for (const syncSlider of syncSliders) syncSlider(state);
+    skyCheck.checked = state.realmSkyBurgs;
+    underdarkCheck.checked = state.realmUnderdarkBurgs;
+    underwaterCheck.checked = state.realmUnderwaterBurgs;
+    titanCheck.checked = state.realmTitanBurgs;
+    hordeCheck.checked = state.realmHordeBurgs;
 
     genBtn.disabled = state.generating;
     genBtn.textContent = state.generating ? "Building Planet..." : "Generate World";
     regenCivBtn.disabled = state.generating || !state.world;
-
-    const progressBox = el('[data-role="progress"]');
-    if (state.generating && state.progress) {
-      progressBox.hidden = false;
-      el('[data-role="progress-label"]').textContent = state.progress.label;
-      el('[data-role="progress-pct"]').textContent = `${state.progress.pct}%`;
-      el('[data-role="progress-fill"]').style.width = `${state.progress.pct}%`;
-    } else {
-      progressBox.hidden = true;
-    }
 
     const errorBox = el('[data-role="error"]');
     if (state.error) {

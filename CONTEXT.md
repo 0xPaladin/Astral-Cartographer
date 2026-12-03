@@ -16,6 +16,8 @@
 - `src/renderers/`: Code responsible for transforming world data into SVG layers; the layers registry.
 - `src/ui/`: Shared UI — dialog toolkit, tooltips, custom elements, map canvas interaction.
 - `src/app/`: Composition root — boot, lifecycle, shell, hotkeys; always-on chrome in `src/app/chrome/`.
+- `src/shell/`: The UI home for Astral Cartographer (AC): the app shell, its tabs and its component stylesheets. UI rules live in `src/shell/AGENTS.md`.
+- **UI homes**: core FMG's UI lives in `src/controllers/`, `src/ui/` and `src/app/chrome/`. For AC, it is `src/shell/`.
 - `src/services/io/`: Serialization and persistence — save, load, export, and `auto-update.ts`.
 - `src/services/`: App-shell & platform lifecycle, unrelated to map state.
 - `src/data/`: Static content / reference data.

@@ -1,0 +1,24 @@
+/* Inspector: a panel pinned to the bottom right that lists the picked point. Mix in astral-panel */
+
+.astral-inspector {
+  position: fixed;
+  right: var(--ac-edge);
+  bottom: var(--ac-edge);
+  z-index: var(--ac-z-panel);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-3);
+  width: var(--ac-inspector-w);
+  padding: var(--ac-space-5) var(--ac-space-6);
+}
+
+.astral-inspector__grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ac-space-2) var(--ac-space-5);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-inspector__key {
+  color: var(--ac-muted);
+}

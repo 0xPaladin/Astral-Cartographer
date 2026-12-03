@@ -1,0 +1,126 @@
+/* Form controls, the field that lays out a label and a control, and small shared layout pieces */
+
+.astral-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-4);
+}
+
+/* A label with its control on one line */
+.astral-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--ac-space-4);
+}
+
+.astral-field__label {
+  flex: none;
+  color: var(--ac-text);
+  font-size: var(--ac-text-sm);
+  white-space: nowrap;
+}
+
+/* A numeric readout, e.g. the current value of a slider */
+.astral-value {
+  color: var(--ac-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The number box paired with a slider */
+.astral-number {
+  flex: none;
+  width: 4.5em;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  line-height: 1.4;
+  text-align: right;
+  text-indent: 0; /* index.css indents inputs */
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.astral-number::-webkit-outer-spin-button,
+.astral-number::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.astral-number:read-only {
+  color: var(--ac-muted);
+  cursor: default;
+}
+
+.astral-number:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 1px;
+}
+
+.astral-control {
+  width: 100%;
+  height: auto; /* index.css fixes the height of a select */
+  box-sizing: border-box;
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-md);
+  line-height: 1.4;
+  text-indent: 0; /* index.css indents inputs */
+}
+
+.astral-control::placeholder {
+  color: var(--ac-muted);
+}
+
+.astral-control:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 1px;
+}
+
+.astral-range {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--ac-accent);
+  cursor: pointer;
+}
+
+.astral-range:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 4px;
+}
+
+/* A label with a checkbox: mix in astral-row for the layout */
+.astral-check {
+  color: var(--ac-text);
+  font-size: var(--ac-text-sm);
+  cursor: pointer;
+}
+
+/* index.css hides every checkbox lacking .native: the block prefix out-specifies that rule */
+.astral-check .astral-check__input[type="checkbox"] {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--ac-accent);
+  cursor: pointer;
+}
+
+.astral-check .astral-check__input:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 2px;
+}

@@ -31,15 +31,15 @@ function formatInspectorHtml(pick: GlobePickResult): string {
     : "None";
 
   return /* html */ `
-    <div class="astral-section-title">${latStr}, ${lonStr} · ${orogen.elevationM.toLocaleString()} m</div>
-    <div class="astral-inspector-grid">
-      <span class="astral-inspector-key">Climate</span><span>${orogen.koppenCode} — ${orogen.koppenName}</span>
-      <span class="astral-inspector-key">Geology</span><span>${orogen.rockName}</span>
-      ${orogen.soilDescription ? `<span class="astral-inspector-key">Soil</span><span>${orogen.soilDescription}</span>` : ""}
-      <span class="astral-inspector-key">Deposits</span><span>${depositSummary}</span>
-      <span class="astral-inspector-key">Realm</span><span>${stateName}</span>
-      <span class="astral-inspector-key">Culture</span><span>${cultureName}</span>
-      ${burgName ? `<span class="astral-inspector-key">Settlement</span><span>${burgName}</span>` : ""}
+    <div class="astral-caption">${latStr}, ${lonStr} · ${orogen.elevationM.toLocaleString()} m</div>
+    <div class="astral-inspector__grid">
+      <span class="astral-inspector__key">Climate</span><span>${orogen.koppenCode} — ${orogen.koppenName}</span>
+      <span class="astral-inspector__key">Geology</span><span>${orogen.rockName}</span>
+      ${orogen.soilDescription ? `<span class="astral-inspector__key">Soil</span><span>${orogen.soilDescription}</span>` : ""}
+      <span class="astral-inspector__key">Deposits</span><span>${depositSummary}</span>
+      <span class="astral-inspector__key">Realm</span><span>${stateName}</span>
+      <span class="astral-inspector__key">Culture</span><span>${cultureName}</span>
+      ${burgName ? `<span class="astral-inspector__key">Settlement</span><span>${burgName}</span>` : ""}
     </div>
   `;
 }
@@ -59,6 +59,7 @@ export function mountAstralShell(
     viewport.id = "astral-viewport";
     host.insertBefore(viewport, host.firstChild);
   }
+  viewport.classList.add("astral-viewport");
 
   let bridge: ViewportModeBridge | null = null;
   if (attachWebGL) {
@@ -76,52 +77,50 @@ export function mountAstralShell(
   root.id = "astral-shell";
   root.className = "astral-shell";
   root.innerHTML = /* html */ `
-    <header class="astral-topbar">
-      <div class="astral-brand">
-        <span class="astral-brand-dot"></span>
-        <span>Astral Cartographer</span>
-        <span class="astral-world-title" data-role="world-title">No planet</span>
-      </div>
-
-      <div class="astral-segmented" role="group" aria-label="Viewport mode">
-        <button type="button" data-mode="globe3d" class="active">3D Globe</button>
-        <button type="button" data-mode="map2d">2D Map</button>
-      </div>
-
-      <div class="astral-topbar-actions">
-        <button type="button" class="astral-btn" data-io="save">Save</button>
-        <button type="button" class="astral-btn" data-io="load">Load</button>
-        <button type="button" class="astral-btn" data-io="export">Export</button>
-        <button type="button" class="astral-btn" data-io="search" title="Search (Space)">Search</button>
-      </div>
-    </header>
-
     <button
       type="button"
       id="astral-drawer-trigger"
-      class="astral-drawer-trigger"
+      class="astral-btn astral-btn--floating astral-drawer__trigger"
       aria-label="Open menu"
       title="Open menu (Tab)"
       hidden
     >▸</button>
 
-    <aside id="astral-drawer" class="astral-drawer" aria-label="World controls">
+    <aside id="astral-drawer" class="astral-panel astral-drawer" aria-label="World controls">
       <nav class="astral-tabs" role="tablist">
-        <button type="button" class="astral-tab-btn" role="tab" data-tab="create">Create</button>
-        <button type="button" class="astral-tab-btn" role="tab" data-tab="layers">Layers</button>
-        <button type="button" class="astral-tab-btn" role="tab" data-tab="editors">Editors</button>
+        <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="create">Create</button>
+        <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="layers">Display</button>
+        <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="editors">Editors</button>
         <button
           type="button"
           id="astral-drawer-hide"
-          class="astral-drawer-hide"
+          class="astral-btn astral-btn--ghost astral-drawer__hide"
           aria-label="Collapse menu"
           title="Collapse menu (Tab)"
         >▲</button>
       </nav>
-      <div class="astral-drawer-body" data-role="tab-body"></div>
+      <div class="astral-actions">
+        <button type="button" class="astral-btn" data-io="save">Save</button>
+        <button type="button" class="astral-btn" data-io="load">Load</button>
+        <button type="button" class="astral-btn" data-io="export">Export</button>
+        <button type="button" class="astral-btn" data-io="search" title="Search (Space)">Search</button>
+      </div>
+      <div class="astral-drawer__body" data-role="tab-body"></div>
     </aside>
 
-    <section id="astral-inspector" class="astral-inspector" hidden></section>
+    <section id="astral-inspector" class="astral-panel astral-inspector" hidden></section>
+
+    <div class="astral-modal" hidden>
+      <div class="astral-panel astral-modal__box">
+        <div class="astral-row">
+          <span class="astral-modal__step" data-role="progress-step">Generating...</span>
+          <span class="astral-value" data-role="progress-pct">0%</span>
+        </div>
+        <div class="astral-modal__track">
+          <div class="astral-modal__fill" data-role="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
   `;
 
   host.appendChild(root);
@@ -141,7 +140,10 @@ export function mountAstralShell(
   const drawerEl = root.querySelector<HTMLElement>("#astral-drawer")!;
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
   const inspectorEl = root.querySelector<HTMLElement>("#astral-inspector")!;
-  const worldTitleEl = root.querySelector<HTMLElement>('[data-role="world-title"]')!;
+  const modalEl = root.querySelector<HTMLElement>(".astral-modal")!;
+  const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
+  const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
+  const modalFillEl = root.querySelector<HTMLElement>('[data-role="progress-fill"]')!;
 
   triggerBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -196,7 +198,7 @@ export function mountAstralShell(
 
     root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
       const isActive = btn.dataset.tab === state.activeTab;
-      btn.classList.toggle("active", isActive);
+      btn.classList.toggle("astral-tabs__tab--active", isActive);
       btn.setAttribute("aria-selected", String(isActive));
     });
 
@@ -207,18 +209,24 @@ export function mountAstralShell(
     });
 
     root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.mode === state.mode);
+      btn.classList.toggle("astral-segmented__option--active", btn.dataset.mode === state.mode);
     });
-
-    worldTitleEl.textContent = state.world
-      ? `${state.spec.seed} · ${state.world.spec.quality}`
-      : `${state.spec.seed} (pending)`;
 
     if (state.inspectedPick) {
       inspectorEl.hidden = false;
       inspectorEl.innerHTML = formatInspectorHtml(state.inspectedPick);
     } else {
       inspectorEl.hidden = true;
+    }
+
+    if (state.generating) {
+      modalEl.hidden = false;
+      modalStepEl.textContent = state.progress?.label ?? "Generating planet...";
+      const pct = state.progress?.pct ?? 0;
+      modalPctEl.textContent = `${pct}%`;
+      modalFillEl.style.width = `${pct}%`;
+    } else {
+      modalEl.hidden = true;
     }
   };
 
