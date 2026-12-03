@@ -24,18 +24,18 @@ A plan to give every dialog that opens under the Astral Cartographer shell an AC
 
 ## Phase 1 — AC chrome
 
-- [ ] `dialog.css`: declare the `--dialog-*` tokens on `.dialog-window` with today's values as defaults (list below) and replace the literals.
-- [ ] `src/shell/styles/dialog.css`: under `body.astral-shell-active .dialog-window`, map the tokens to the AC palette (`--ac-*`), opaque body and titlebar, AC radius and shadow.
-- [ ] Verify: drag, all 8 resize handles, minimize/reset/close, stacked dialogs, modal overlay, message/prompt/confirm helpers, Assistant.
+- [x] `dialog.css`: declare the `--dialog-*` tokens on `.dialog-window` with today's values as defaults (list below) and replace the literals.
+- [x] `src/shell/styles/dialog.css`: under `body.astral-shell-active .dialog-window`, map the tokens to the AC palette (`--ac-*`), opaque body and titlebar, AC radius and shadow.
+- [x] Verify: drag, all 8 resize handles, minimize/reset/close, stacked dialogs, modal overlay, message/prompt/confirm helpers, Assistant.
 
 Token list (default → becomes under AC): `--dialog-bg` (inherit / `--bg-dialogs`), `--dialog-border` (`#5e4fa2`), `--dialog-fg` (`#333333`), `--dialog-link` (`#333333`), `--dialog-titlebar-bg` (`var(--header)`), `--dialog-titlebar-border` (`var(--dark-solid)`), `--dialog-titlebar-fg` (`#ffffff`), `--dialog-titlebar-button-border` (`#c5c5c5`), `--dialog-titlebar-button-active` (`#5d4651`), `--dialog-buttonpane-border` (`#dddddd`), `--dialog-button-bg` (`#f6f6f6`), `--dialog-button-fg` (`#454545`), `--dialog-button-border` (`#c5c5c5`), `--dialog-button-active` (`#5d4651`), `--dialog-pressed-bg` (`#ecd8d8`), `--dialog-pressed-border` (`#a6a6da`), `--dialog-range-track` (`#d4d4d4`), `--dialog-range-thumb` (`#e9e9e9`), `--dialog-range-thumb-border` (`#9b9b9b`), `--dialog-scrollbar` (`#aaaaaa`), `--dialog-scrollbar-hover` (`#666666`), `--dialog-overlay` (`rgba(170,170,170,0.3)`), and new `--dialog-radius` (none → AC radius) and `--dialog-shadow` (none → AC shadow).
 
 ## Phase 2 — Legacy content bridge
 
-- [ ] `src/shell/styles/legacy-content.css`, scoped to AC dialogs:
-  - [ ] Remap the legacy theme variables inside dialogs to AC values (`--header`, `--header-active`, `--dark-solid`, `--light-solid`, `--bg-main`, `--bg-light`, `--bg-lighter`, `--bg-disabled`, `--bg-dialogs`).
-  - [ ] Restyle the shared overview kit once: `.table`, `.header`, `div.states` (+ `.hovered`/`.selected`/`.active`/`.Self`), `.totalLine`, `.sortable`, `.editorDialog`, `.editorFilters`, `.editorToolbar`, `.compact`, `.burgsFilterButton`, `.editorLine`, `.unitsHeader`, `.hiddenIcon`, `.info-line`, `.separator`, `.drag-trigger`, `.coaIcon`, `.checkbox`/`.checkbox-label`, `fieldset`, dialog `input`/`select`/`textarea`, scrollbars.
-  - [ ] Quill (Notes editor) dark overrides.
+- [x] `src/shell/styles/legacy-content.css`, scoped to AC dialogs:
+  - [x] Remap the legacy theme variables inside dialogs to AC values (`--header`, `--header-active`, `--dark-solid`, `--light-solid`, `--bg-main`, `--bg-light`, `--bg-lighter`, `--bg-disabled`, `--bg-dialogs`).
+  - [x] Restyle the shared overview kit once: `.table`, `.header`, `div.states` (+ `.hovered`/`.selected`/`.active`/`.Self`), `.totalLine`, `.sortable`, `.editorDialog`, `.editorFilters`, `.editorToolbar`, `.compact`, `.burgsFilterButton`, `.editorLine`, `.unitsHeader`, `.hiddenIcon`, `.info-line`, `.separator`, `.drag-trigger`, `.coaIcon`, `.checkbox`/`.checkbox-label`, `fieldset`, dialog `input`/`select`/`textarea`, scrollbars.
+  - [x] Quill (Notes editor) dark overrides.
 - [ ] Verify: open every entry of the Editors tab over a bright globe; text legible, inputs visible, nothing light-flashing.
 
 ## Phase 3 — Component conversion (incremental)
