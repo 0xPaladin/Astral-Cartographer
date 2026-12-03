@@ -59,3 +59,16 @@ The studio opens with a floating top bar and a collapsible left drawer (`▲` to
 * **`.map` Save Format (`src/bridge/world-persistence.ts`):** Saving appends a compact `__ASTRAL_OROGEN_V1__:` JSON record (< 2 KB) holding `OrogenSpec`, the resolved `antimeridianLon`, painter/layer choices, and viewport mode, while stripping temporary 2D PNG backdrops from the SVG snapshot.
 * **Instant Reload via IndexedDB (`src/bridge/orogen-cache.ts`):** Loading a saved `.map` restores all FMG states, burgs, borders, and RPG data first, then looks up the hashed `OrogenSpec` in `OrogenCache` (LRU up to 5 planets). Cache hits restore the 3D globe immediately; cache misses (such as opening a `.map` on a new machine) deterministically re-bake the exact Orogen planet without overwriting your saved FMG civilizations.
 * **Vanilla `.map` Compatibility:** Loading a flat legacy `.map` without Orogen metadata clears the 3D globe and switches cleanly to `2D Map` mode.
+
+---
+
+## 5. The Solar System — zoom out from the planet
+
+**Display → Solar System → Zoom out to system** flies the camera out of the planet tier into the system, in the same persistent scene:
+
+* **The star** in its spectral colour, the **habitable zone** as a faint ring, and every planet's orbit on a compressed log scale (1 AU ≈ 20 scene units; the outer system is compressed harder).
+* **Sibling planets:** a terran world is baked as a real Orogen planet in the background and gains its surface as it arrives (the *Surveying… n/n* line); an airless, icy, titanic or volcanic body is a procedural **skin** — craters, maria, rifts, lineae, dunes or calderas, no plate tectonics — painted through the same Orogen painter; a gas or ice giant is a **shader** and can never be landed on.
+* The planet's sunlight swings round to come from the star as you leave, and the political overlay and settlement pins fade out; the system's labels (name, class, `HI`) fade in.
+* Beyond the planet tier the wheel steps faster, so a few notches cross the whole system; the **breadcrumb** at the bottom (`Solar System ▸ homeworld` · **◀ Return to planet**) and the Display-tab button fly back to exactly where you left the globe.
+* **Hover or click** a sibling (or pick it from the Display-tab list) to read its card: orbit, radius, gravity, surface temperature, atmosphere, water, habitability and moons. The homeworld is the planet you are on; a new planet adopts a new system around itself.
+* Toggles: **Orbits**, **Labels**, **Habitable Zone**. The system is presentation only — nothing in the map state changes until you open a world (the next phase).

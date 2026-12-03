@@ -1,9 +1,13 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
   bodySceneRadius,
+  framingDirection,
   framingDistance,
+  orbitPoint,
   orbitSceneRadius,
   SYSTEM_SCALE,
+  starOffsetForAnchor,
   starSceneRadius,
   systemTierMix
 } from "./system-scale";
@@ -44,5 +48,32 @@ describe("system-scale", () => {
     expect(framingDistance(1)).toBeCloseTo(44, 6);
     expect(framingDistance(0.01)).toBe(SYSTEM_SCALE.framingMin);
     expect(framingDistance(1000)).toBe(SYSTEM_SCALE.framingMax);
+  });
+
+  it("places the anchored body's own ring through the origin", () => {
+    for (const eccentricity of [0, 0.2, 0.5]) {
+      const radius = orbitSceneRadius(1);
+      const offset = starOffsetForAnchor(radius, eccentricity);
+      const angle = Math.acos(-eccentricity);
+      const point = orbitPoint(radius, eccentricity, angle);
+      expect(offset.x).toBeCloseTo(-point.x, 8);
+      expect(offset.z).toBeCloseTo(-point.z, 8);
+      // the star is one ring radius from the origin, so the ring passes through it
+      expect(Math.hypot(offset.x, offset.z)).toBeCloseTo(radius, 8);
+      expect(Math.hypot(point.x, point.z)).toBeCloseTo(radius, 8);
+    }
+  });
+
+  it("looks at the planet from the side opposite the star, with the star in frame", () => {
+    const star = new THREE.Vector3(1, 0, 0.4).normalize();
+    const [x, y, z] = framingDirection([star.x, star.y, star.z]);
+    const camera = new THREE.Vector3(x, y, z);
+    expect(camera.length()).toBeCloseTo(1, 6);
+    expect(camera.dot(star)).toBeLessThan(-0.5);
+    expect(camera.y).toBeGreaterThan(0.15);
+    expect(camera.y).toBeLessThan(SYSTEM_SCALE.framingTilt);
+    // the star sits off the view axis by the framing offset, not behind the planet
+    const opposite = star.clone().negate();
+    expect(camera.dot(opposite)).toBeGreaterThan(Math.cos(SYSTEM_SCALE.framingOffsetRad + 0.2));
   });
 });

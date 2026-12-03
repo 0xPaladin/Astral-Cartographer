@@ -1,7 +1,7 @@
 # Plan — Solar System: the next zoom-out, from the Orogen planet to its star
 
-Updated: 2026-12-03. **Status: Phase 1 shipped** (model, spec mapping, skin generator, gas material,
-job queue, vendor patch). Inputs:
+Updated: 2026-12-03. **Status: Phases 1 and 2 shipped** (model, spec mapping, skin generator, gas
+material, job queue, vendor patch; the system zoom-out in the persistent scene). Inputs:
 [solar-system-colonization.md](solar-system-colonization.md) (the FMG-template orrery, shipped),
 [astral-system-details.md](astral-system-details.md) (the astro port),
 [Orogen-Globe.md](../wiki/Orogen-Globe.md) (the bridge as shipped),
@@ -33,7 +33,7 @@ Zoom-out roadmap: **Planet → System (this plan) → Sector** (many systems; th
 | Archetype classification and exo-biomes 13..27, keyed on `options.map.geography.archetype` | ✅ FMG core | `biomes-generator.ts`, `data/planetary-biomes.ts` |
 | `Crater` heightmap tool and five planetary templates | ✅ FMG core; they author FMG's graph, about 10k points in AC | `heightmap-generator.ts` |
 | Body materialization (`switchBody` → `GenerationPipeline`) | ✅ FMG heightmap templates, not Orogen | `SolarSystem.materialize` |
-| 3D orrery on its own WebGL canvas, 256×128 thumbnails | ✅ legacy UI only (`?legacy=1`) | `src/renderers/system-3d-renderer.ts` |
+| 3D orrery on its own WebGL canvas, 256×128 thumbnails | ✅ legacy UI only (`?legacy=1`); the system zoom-out lives in the AC scene | `src/renderers/system-3d-renderer.ts`, `src/bridge/system/system-layer.ts` |
 | Orogen planet → FMG → persistent `GlobeStage` | ✅ | `src/bridge/`, `src/shell/` |
 | A second world of any kind | ❌ one worker, one job, one `currentWorld` | `orogen-service.ts` |
 | Orogen's per-run sun | ✅ patched; the bridge sets `solarConstantWm2` | `vendor/orogen/v2/js/climate/`, `patches/orogen/` |
@@ -406,33 +406,41 @@ Each phase ships alone.
 the queue runs previews FIFO, off `currentWorld` and out of IndexedDB. `tsc --noEmit` and Biome are
 clean.
 
-### Phase 2 — The zoom-out
+### Phase 2 — The zoom-out — **shipped**
 
-**Files:** `src/bridge/system/{system-layer,system-look}.ts`, `globe-stage.ts`,
-`globe-stage.test.ts`, `src/shell/shell-state.ts`, `tabs/layers-tab.ts`, `shell-mount.ts`,
-`styles/{breadcrumb,body-list}.css`.
+**Files:** `src/bridge/system/{system-layer,system-look}.ts`, `globe-stage.ts`, `system-scale.ts`,
+`orogen.d.ts`, `viewport-mode-bridge.ts`, `src/shell/{shell-state,shell-mount}.ts`,
+`tabs/layers-tab.ts`, `styles/{breadcrumb,body-list}.css` (+ tests).
 
-- `GlobeStage` owns a `SystemLayer` and calls `systemLayer.update()` before `renderIfNeeded()` in
-  its tick. `onHover` / `onClick` widen to `GlobePickResult | SystemPick | null`.
-- `GlobeStage` gains `setSystem(model)`, `clearSystem()`, `flyToSystem()`, `returnToPlanet()` and
-  `setSystemToggles({ orbits, labels, habitableZone })`. While a system exists it raises
-  `controls.maxDistance` and `camera.far`; `clearSystem()` and `dispose()` restore both.
-- Each sibling mesh takes its source: a giant the shader, a skin its painted raster, a terran world
-  an Orogen preview behind a *Surveying… n/m* chip.
-- **Display tab:** a *Solar System* fold with `Zoom out to system`
-  (`data-action="system-zoom-out"`; from `2D Map` it switches to `3D Globe` first), toggle chips
-  (`data-system-toggle`), and a body list (`astral-body-list`: swatch, name, class, `HI` badge;
-  moons collapsed under their planet).
-- **Breadcrumb** (`astral-breadcrumb`, in `#astral-viewport`): `System ▸ <active body>`, with
-  `◀ Homeworld` once Phase 3 can leave it.
-- **Inspector:** a body card (`astral-inspector__body`) with the astro readout.
-- `system-look.ts` holds only what the skins do not: the star's glow and the rings.
+- `SystemLayer` draws the system into the vendor scene: the star (coloured by its spectral class,
+  with a glow sprite and a point light), the habitable-zone annulus, the compressed orbit rings, the
+  sibling planets (skin raster, Orogen preview, or gas-giant shader) and their rings, and DOM labels
+  projected per frame.
+- The globe's camera-attached sun is re-aimed from the star as the tier mix rises, and the vendor
+  ambient is dimmed, so the anchored planet shows a terminator; the FMG overlay sphere and the
+  burg/state pins fade out with the same mix.
+- `GlobeStage` gained `setSystem`, `clearSystem`, `flyToSystem`, `returnToPlanet` and
+  `setSystemToggles`. While a system exists it raises `controls.maxDistance` (8 → 130) and
+  `camera.far` (200 → 400) and restores both on clear; `dispose()` releases the layer, its
+  geometries, materials and textures.
+- Beyond the planet tier a capture-phase wheel listener on `#astral-viewport` steps faster
+  (0.004/px), so 1.4 → the system is a handful of notches, and the flight eases out and back in
+  (1.2 s) by writing the camera direction and `zoomTo` only, never fighting `easeZoom`.
+- **Display tab:** a *Solar System* fold with the zoom/return button, the orbits/labels/habitable-
+  zone chips, the `Surveying… n/n` line, and the planet list (swatch, name, class, `HI`, homeworld
+  or giant badge). Selecting a row shows its card; clicking a body in the scene selects it too.
+- **Breadcrumb:** `Solar System ▸ <homeworld>` with **◀ Return to planet** over the globe.
+- **Inspector:** a body card with orbit, radius, gravity, surface temperature, atmosphere, water,
+  habitability and moon count; giants say *no solid surface*.
+- **Previews:** after the first zoom-out, each sibling's surface is baked in the background, one at
+  a time through the interactive-preemptible queue (skins and Orogen previews alike), and swapped
+  in when it arrives; until then the body wears its archetype colour.
 
-**Acceptance:** from the boot planet the button eases the camera out and the star, rings and
-siblings appear in the same canvas, giants banded, airless siblings cratered, terran ones gaining
-Orogen textures one by one; the globe's light swings round to the star; the wheel returns
-continuously to the home view with no snap; 2D mode is unchanged; `dispose()` releases every
-geometry, material and texture and restores the vendor lights, `maxDistance` and `far`.
+**Acceptance met:** unit suites for the scale geometry, look mappings and the shell flow pass;
+`tsc --noEmit`, Biome and `npm run build` are clean. The wheel returns continuously to the home
+view, 2D mode is untouched, and `clearSystem` restores the vendor camera, lights and opacity.
+The visual pass (flight framing, label crowding, giant shading) needs a browser, which Playwright
+must not be run for automatically.
 
 ### Phase 3 — Open a sibling, travel, persistence
 
@@ -486,14 +494,13 @@ exactly as today.
 
 ## 8. Docs
 
-- This plan; [Orogen-Globe.md](../wiki/Orogen-Globe.md) gains a *Solar System* section.
+- This plan; [Orogen-Globe.md](../wiki/Orogen-Globe.md) has the *Solar System* section — shipped
+  with Phase 2.
 - [Astral-Cartographer.md](../wiki/Astral-Cartographer.md): a pointer from *Moving between views* to
-  the AC hierarchy (Planet → System → Sector) and how it reuses the astro port.
+  the AC hierarchy (Planet → System → Sector) — shipped with Phase 2.
 - `README.md`: a core-feature bullet and `src/bridge/{system,skin}/` in the boundary table, and the
   vendor row pointing at `patches/orogen/`.
 - `MERGING.md`: the vendored Orogen patch (files, reason, re-apply strategy) — done with Phase 1.
-- [Orogen-Globe.md](../wiki/Orogen-Globe.md) and the *Solar System* section are Phase 2, when a user
-  can see any of this.
 
 ## 9. Risks and open points
 

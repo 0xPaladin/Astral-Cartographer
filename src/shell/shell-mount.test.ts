@@ -166,6 +166,7 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     // Inspector renders Orogen + FMG pick data
     const pick: GlobePickResult = {
+      kind: "cell",
       lonDeg: 14.2,
       latDeg: 38.5,
       fmgX: 700,
@@ -203,6 +204,56 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Cfb — Oceanic");
     expect(inspector.textContent).toContain("Limestone");
     expect(inspector.textContent).toContain("Orogenic gold");
+
+    mounted.dispose();
+  });
+
+  it("zooms out to the system, lists its planets, selects one, and returns to the planet", async () => {
+    const fakeWorld = makeFakeWorld("Sys-UI");
+    const generatePlanet = vi.fn(async (_spec, opts) => {
+      opts.onProgress?.({ stage: "climate", pct: 60, label: "Climate..." });
+      return fakeWorld;
+    });
+    const controller = new AstralShellController({
+      generatePlanet,
+      runFullPipeline: vi.fn(async () => {}),
+      runCivPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Sys-UI");
+
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    const layers = mounted.root.querySelector<HTMLElement>('[data-panel="layers"]')!;
+    const zoom = layers.querySelector<HTMLButtonElement>('[data-action="system-zoom"]')!;
+    const list = layers.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
+    const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+    expect(zoom.textContent).toBe("Zoom out to system");
+    expect(list.hidden).toBe(true);
+    expect(breadcrumb.hidden).toBe(true);
+
+    zoom.click();
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(zoom.textContent).toBe("Return to planet");
+    expect(list.hidden).toBe(false);
+    expect(breadcrumb.hidden).toBe(false);
+    expect(breadcrumb.textContent).toContain("Return to planet");
+
+    const rows = list.querySelectorAll<HTMLButtonElement>("[data-body-id]");
+    expect(rows.length).toBeGreaterThan(0);
+    rows[0]!.click();
+    expect(controller.getState().selectedBodyId).toBe(rows[0]!.dataset.bodyId);
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain("Habitability");
+
+    const orbitsChip = layers.querySelector<HTMLButtonElement>('[data-system-toggle="orbits"]')!;
+    expect(orbitsChip.classList.contains("astral-chip--active")).toBe(true);
+    orbitsChip.click();
+    expect(controller.getState().systemToggles.orbits).toBe(false);
+
+    breadcrumb.querySelector<HTMLButtonElement>('[data-action="system-return"]')!.click();
+    expect(controller.getState().viewLevel).toBe("planet");
+    expect(breadcrumb.hidden).toBe(true);
 
     mounted.dispose();
   });

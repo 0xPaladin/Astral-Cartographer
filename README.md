@@ -12,13 +12,16 @@
 2. **Streamlined 3-Tab Studio Shell**  
    Replaces the multi-dialog startup chrome with a collapsible dark-glass drawer (`Create`, `Layers`, `Editors`) that expands (`▸`) and collapses (`▲`, or `Tab` / `Escape`) like FMG's classic menu, paired with a floating top bar (`3D Globe | 2D Map`, Save/Load/Export/Search) and a unified physical + political cell inspector. Append `?legacy=1` to the URL at any time to boot FMG's original UI.
 
-3. **[Living World](docs/wiki/Living-World.md), [Factions](docs/wiki/Factions.md), & [History](docs/wiki/History.md)** *(Integrated)*  
+3. **Solar System Zoom-Out**  
+   **Display → Solar System → Zoom out to system** pulls the camera out of the planet into its generated system: the star, its habitable zone and every orbit, with each sibling drawn as the world it would be — an Orogen planet, a procedurally cratered airless/icy/volcanic skin, or a shader-only gas giant. Hover a body for its astro card, pick it from the Display-tab list, and **◀ Return to planet** to land the camera back where you left it. See [Orogen-Globe.md](docs/wiki/Orogen-Globe.md#5-the-solar-system--zoom-out-from-the-planet).
+
+4. **[Living World](docs/wiki/Living-World.md), [Factions](docs/wiki/Factions.md), & [History](docs/wiki/History.md)** *(Integrated)*  
    Populates the physical planet with FMG's 360° seam-wrapping civilizations, burgs, states, routes, OpenCiv 7-yield economy, combined-arms warfare, procedural factions, villain schemes, and chronological epoch history. Deposit districts inform cell goods and production, while farmland suitability drives habitability and settlement growth.
 
-4. **[Astral Cartographer](docs/wiki/Astral-Cartographer.md)** *(Integrated)*  
+5. **[Astral Cartographer](docs/wiki/Astral-Cartographer.md)** *(Integrated)*  
    Includes sci-fi name bases, culture sets (`AstralTrek`, `Grimdark`, `Verse`), and Astral star-sector support.
 
-5. **Compact `.map` Persistence + IndexedDB Cache**  
+6. **Compact `.map` Persistence + IndexedDB Cache**  
    Saved `.map` files append a compact `__ASTRAL_OROGEN_V1__:` record (< 2 KB) containing the deterministic `OrogenSpec`, resolved antimeridian seam longitude, and visual state alongside full FMG world data. Local IndexedDB caching (`OrogenCache`) restores recent planets near-instantly on reload, and falls back to deterministic worker regeneration on a cold cache without overwriting edited FMG civilizations.
 
 ---

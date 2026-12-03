@@ -1,4 +1,4 @@
-import type { GlobePickResult } from "@/bridge/globe-stage";
+import type { GlobePickResult, SystemPick } from "@/bridge/globe-stage";
 import {
   DEFAULT_PAINTER_OPTIONS,
   type OrogenPainterOptions,
@@ -16,8 +16,10 @@ import {
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
 import type { SkinSpec } from "@/bridge/skin/skin-spec";
+import type { SystemToggles } from "@/bridge/system/system-layer";
+import { adoptSystem, type SystemModel } from "@/bridge/system/system-model";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
-import type { PlanetWorldData, SkinWorldData } from "@/bridge/world-data";
+import type { PlanetWorldData, SkinWorldData, Surface } from "@/bridge/world-data";
 import {
   type AstralPersistenceEnvelope,
   buildEnvelopeFromSkin,
@@ -37,6 +39,9 @@ import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
 import { debounce } from "@/utils/common-utils";
 
 export type ShellTabId = "create" | "layers" | "editors";
+
+/** The point or sibling the inspector is showing. */
+export type InspectedPick = GlobePickResult | SystemPick;
 
 export type WorldPresetId = "earthlike" | "continents" | "pangaea" | "archipelago" | "oceanWorld";
 
@@ -83,7 +88,13 @@ export interface ShellState {
   progress: OrogenProgress | null;
   error: string | null;
   world: PlanetWorldData | null;
-  inspectedPick: GlobePickResult | null;
+  inspectedPick: InspectedPick | null;
+  /** the generated system around the active planet */
+  system: SystemModel | null;
+  viewLevel: "planet" | "system";
+  selectedBodyId: string | null;
+  survey: { done: number; total: number } | null;
+  systemToggles: SystemToggles;
   civCultures: number;
   civStates: number;
   civReligions: number;
@@ -165,6 +176,11 @@ export class AstralShellController {
       error: null,
       world: null,
       inspectedPick: null,
+      system: null,
+      viewLevel: "planet",
+      selectedBodyId: null,
+      survey: null,
+      systemToggles: { orbits: true, labels: true, habitableZone: true },
       civCultures: 12,
       civStates: 20,
       civReligions: 7,
@@ -241,6 +257,7 @@ export class AstralShellController {
   }
 
   async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<PlanetWorldData | null> {
+    this.resetSystemState();
     const painter: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS, ...envelope.painter };
     const cloudsEnabled = envelope.cloudsEnabled ?? this.state.cloudsEnabled;
     const overlayOpacity = envelope.overlayOpacity ?? this.state.overlayOpacity;
@@ -307,6 +324,7 @@ export class AstralShellController {
   }
 
   async clearOrogenWorld(): Promise<void> {
+    this.resetSystemState();
     this.viewportBridge?.clearWorld();
     this.update({
       world: null,
@@ -427,7 +445,7 @@ export class AstralShellController {
     return seed;
   }
 
-  setInspectedPick(pick: GlobePickResult | null): void {
+  setInspectedPick(pick: InspectedPick | null): void {
     this.update({ inspectedPick: pick });
   }
 
@@ -487,8 +505,51 @@ export class AstralShellController {
 
   async setMode(mode: WorldViewportMode): Promise<void> {
     if (this.state.mode === mode) return;
+    if (mode === "map2d" && this.state.viewLevel === "system") this.returnToPlanet();
     this.update({ mode });
     await this.viewportBridge?.setMode(mode);
+  }
+
+  /** Build the system around the active planet on first use, and hand it to the stage. */
+  ensureSystem(): SystemModel | null {
+    if (this.state.system) return this.state.system;
+    const world = this.state.world;
+    if (!world) return null;
+    const surface: Surface =
+      world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+    const model = adoptSystem(surface);
+    this.update({ system: model });
+    this.viewportBridge?.getGlobeStage().setSystem(model);
+    return model;
+  }
+
+  async zoomToSystem(): Promise<void> {
+    if (!this.state.world || this.state.generating) return;
+    if (this.state.mode !== "globe3d") await this.setMode("globe3d");
+    const model = this.ensureSystem();
+    if (!model) return;
+    this.viewportBridge?.getGlobeStage().flyToSystem();
+    this.update({ viewLevel: "system" });
+  }
+
+  returnToPlanet(): void {
+    if (this.state.viewLevel !== "system") return;
+    this.viewportBridge?.getGlobeStage().returnToPlanet();
+    this.update({ viewLevel: "planet", selectedBodyId: null });
+  }
+
+  setSystemToggle(patch: Partial<SystemToggles>): void {
+    const systemToggles = { ...this.state.systemToggles, ...patch };
+    this.update({ systemToggles });
+    this.viewportBridge?.getGlobeStage().setSystemToggles(systemToggles);
+  }
+
+  setSurveyProgress(done: number, total: number): void {
+    this.update({ survey: total > 0 ? { done, total } : null });
+  }
+
+  setSelectedBody(bodyId: string | null): void {
+    this.update({ selectedBodyId: bodyId });
   }
 
   async sync2dToGlobe(): Promise<void> {
@@ -498,6 +559,7 @@ export class AstralShellController {
   async generateWorld(seedOverride?: string): Promise<OrogenWorldData | null> {
     if (this.state.generating) return null;
 
+    this.resetSystemState();
     if (seedOverride !== undefined) {
       this.updateSpec({ seed: seedOverride });
     }
@@ -619,6 +681,12 @@ export class AstralShellController {
   private update(patch: Partial<ShellState>): void {
     this.state = { ...this.state, ...patch };
     this.emit();
+  }
+
+  private resetSystemState(): void {
+    if (!this.state.system && this.state.viewLevel === "planet" && !this.state.survey) return;
+    this.viewportBridge?.getGlobeStage().clearSystem();
+    this.update({ system: null, viewLevel: "planet", selectedBodyId: null, survey: null });
   }
 
   private emit(): void {

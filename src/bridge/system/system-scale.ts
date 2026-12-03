@@ -21,7 +21,16 @@ export const SYSTEM_SCALE = {
   /** framing distance: a multiple of the active body's orbit, clamped */
   framingFactor: 2.2,
   framingMin: 24,
-  framingMax: 110
+  framingMax: 110,
+  /** the vendor's own globe zoom limit; the system tier begins beyond it */
+  vendorMaxDistance: 8,
+  /** how far off the view axis the framing camera puts the star, and how far it tilts up */
+  framingOffsetRad: 0.6,
+  framingTilt: 0.22,
+  /** the vendor's home camera distance, where a return ends */
+  homeDistance: 3.32,
+  /** flight time of the zoom-out and the return */
+  flightMs: 1200
 } as const;
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
@@ -55,4 +64,36 @@ export function framingDistance(activeOrbitAU: number): number {
     SYSTEM_SCALE.framingMin,
     SYSTEM_SCALE.framingMax
   );
+}
+
+/** A point on an orbit ellipse with the star at its focus; x and z are the ecliptic plane. */
+export function orbitPoint(radius: number, eccentricity: number, angle: number): { x: number; z: number } {
+  const r = (radius * (1 - eccentricity * eccentricity)) / (1 + eccentricity * Math.cos(angle));
+  return { x: r * Math.cos(angle), z: r * Math.sin(angle) };
+}
+
+/**
+ * Where the star sits relative to the anchored body: opposite that body's own place on its orbit, so
+ * the body's ring passes through the origin. |offset| equals the ring radius.
+ */
+export function starOffsetForAnchor(radius: number, eccentricity: number): { x: number; z: number } {
+  const angle = Math.acos(clamp(-eccentricity, -1, 1));
+  const point = orbitPoint(radius, eccentricity, angle);
+  return { x: -point.x, z: -point.z };
+}
+
+/** A camera direction that looks at the anchored planet with the star behind-left of it. */
+export function framingDirection(starDirection: readonly [number, number, number]): [number, number, number] {
+  const [sx, sy, sz] = starDirection;
+  const len = Math.hypot(sx, sy, sz) || 1;
+  // opposite the star, then turned about the ecliptic normal and lifted
+  const bx = -sx / len;
+  const bz = -sz / len;
+  const cos = Math.cos(SYSTEM_SCALE.framingOffsetRad);
+  const sin = Math.sin(SYSTEM_SCALE.framingOffsetRad);
+  const x = bx * cos - bz * sin;
+  const z = bx * sin + bz * cos;
+  const y = SYSTEM_SCALE.framingTilt;
+  const norm = Math.hypot(x, y, z) || 1;
+  return [x / norm, y / norm, z / norm];
 }

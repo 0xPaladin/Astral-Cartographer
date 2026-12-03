@@ -1,0 +1,79 @@
+/* Body list: the system's planets, one selectable row each */
+.astral-body-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.astral-body-list__row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-4);
+  width: 100%;
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ac-radius-sm);
+  background: transparent;
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.astral-body-list__row:hover {
+  background: var(--ac-well-soft);
+}
+
+.astral-body-list__row:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 1px;
+}
+
+.astral-body-list__row--active {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+}
+
+.astral-body-list__swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ac-radius-full);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.astral-body-list__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.astral-body-list__name {
+  color: var(--ac-text-bright);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.astral-body-list__meta {
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+}
+
+.astral-body-list__badge {
+  margin-left: auto;
+  padding: 1px var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-full);
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  white-space: nowrap;
+}

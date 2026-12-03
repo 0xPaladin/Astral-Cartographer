@@ -1,5 +1,7 @@
 import type { OrogenPaletteId, OrogenPhysicalLayer, OrogenSeason } from "@/bridge/orogen-layer-painter";
+import { archetypeLabel, bodySwatchColor } from "@/bridge/system/system-look";
 import type { LayerId, Layers } from "@/renderers/layers";
+import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
 
@@ -57,6 +59,34 @@ const FMG_OVERLAY_LAYERS: Array<{ id: LayerId; label: string }> = [
   { id: "factions", label: "Factions" }
 ];
 
+function renderSystemBodies(state: ShellState): string {
+  const model = state.system!;
+  const bodies = model.bodies
+    .filter(body => body.kind === "planet" || body.id === model.homeworldId)
+    .sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU);
+  return bodies
+    .map(body => {
+      const active =
+        body.id === state.selectedBodyId ||
+        (state.inspectedPick?.kind === "body" && state.inspectedPick.body.id === body.id);
+      const home = body.id === model.homeworldId;
+      const moons =
+        body.astro.kind === "planet" && body.astro.moons.length ? ` · ${body.astro.moons.length} moons` : "";
+      const badge = home ? "Homeworld" : body.archetype === "gas_giant" ? "Giant" : "";
+      return /* html */ `<li>
+        <button type="button" class="astral-body-list__row${active ? " astral-body-list__row--active" : ""}" data-body-id="${body.id}">
+          <span class="astral-body-list__swatch" style="background:${bodySwatchColor(body)}"></span>
+          <span class="astral-body-list__text">
+            <span class="astral-body-list__name">${escapeHtml(body.name)}</span>
+            <span class="astral-body-list__meta">${escapeHtml(archetypeLabel(body))} · HI ${body.astro.HI}${moons}</span>
+          </span>
+          ${badge ? `<span class="astral-body-list__badge">${badge}</span>` : ""}
+        </button>
+      </li>`;
+    })
+    .join("");
+}
+
 export function createLayersTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
   root.className = "astral-tabs__panel";
@@ -66,6 +96,23 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     <div class="astral-segmented astral-segmented--fill" role="group" aria-label="Viewport mode">
       <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="globe3d">3D Globe</button>
       <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="map2d">2D Map</button>
+    </div>
+
+    <div class="astral-section astral-fold">
+      <button type="button" class="astral-fold__toggle" aria-expanded="true">
+        <span class="astral-caption">Solar System</span>
+        <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="astral-fold__body">
+        <button type="button" class="astral-btn astral-btn--block" data-action="system-zoom">Zoom out to system</button>
+        <div class="astral-chip-grid" data-group="system">
+          <button type="button" class="astral-btn astral-chip" data-system-toggle="orbits">Orbits</button>
+          <button type="button" class="astral-btn astral-chip" data-system-toggle="labels">Labels</button>
+          <button type="button" class="astral-btn astral-chip" data-system-toggle="habitableZone">Habitable Zone</button>
+        </div>
+        <div class="astral-caption" data-role="survey" hidden></div>
+        <ul class="astral-body-list" data-role="system-bodies" hidden></ul>
+      </div>
     </div>
 
     <div class="astral-section astral-fold">
@@ -177,6 +224,28 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     controller.setPalette(paletteSelect.value as OrogenPaletteId);
   });
 
+  const zoomButton = root.querySelector<HTMLButtonElement>('[data-action="system-zoom"]')!;
+  zoomButton.addEventListener("click", () => {
+    if (controller.getState().viewLevel === "system") controller.returnToPlanet();
+    else void controller.zoomToSystem();
+  });
+
+  root.querySelectorAll<HTMLButtonElement>("[data-system-toggle]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone";
+      const toggles = controller.getState().systemToggles;
+      controller.setSystemToggle({ [key]: !toggles[key] });
+    });
+  });
+
+  const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
+  bodyList.addEventListener("click", event => {
+    const row = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-body-id]");
+    if (!row) return;
+    controller.setSelectedBody(row.dataset.bodyId ?? null);
+    controller.setInspectedPick(null);
+  });
+
   root.querySelectorAll<HTMLButtonElement>("[data-fmg-layer]").forEach(btn => {
     btn.addEventListener("click", () => {
       controller.toggleFmgLayer(btn.dataset.fmgLayer as LayerId);
@@ -209,8 +278,20 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
 
   const seasonBox = root.querySelector<HTMLElement>('[data-role="season-box"]')!;
   const depositBox = root.querySelector<HTMLElement>('[data-role="deposit-box"]')!;
+  const surveyEl = root.querySelector<HTMLElement>('[data-role="survey"]')!;
 
   const sync = (state: ShellState) => {
+    zoomButton.textContent = state.viewLevel === "system" ? "Return to planet" : "Zoom out to system";
+    zoomButton.disabled = !state.world || state.generating;
+    root.querySelectorAll<HTMLButtonElement>("[data-system-toggle]").forEach(btn => {
+      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone";
+      btn.classList.toggle("astral-chip--active", state.systemToggles[key]);
+    });
+    surveyEl.hidden = !state.survey;
+    surveyEl.textContent = state.survey ? `Surveying system… ${state.survey.done}/${state.survey.total}` : "";
+    bodyList.hidden = !state.system;
+    bodyList.innerHTML = state.system ? renderSystemBodies(state) : "";
+
     root.querySelectorAll<HTMLButtonElement>("[data-phys]").forEach(btn => {
       btn.classList.toggle("astral-chip--active", btn.dataset.phys === state.painter.layer);
     });

@@ -20,6 +20,7 @@ export interface ViewportModeBridgeOptions {
   onModeChange?: (mode: WorldViewportMode) => void;
   onHover?: ConstructorParameters<typeof GlobeStage>[0]["onHover"];
   onClick?: ConstructorParameters<typeof GlobeStage>[0]["onClick"];
+  onSurveyProgress?: ConstructorParameters<typeof GlobeStage>[0]["onSurveyProgress"];
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -56,7 +57,8 @@ export class ViewportModeBridge {
     this.globeStage = new GlobeStage({
       container: opts.globeContainer,
       onHover: opts.onHover,
-      onClick: opts.onClick
+      onClick: opts.onClick,
+      onSurveyProgress: opts.onSurveyProgress
     });
 
     this.applyVisibility();

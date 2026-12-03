@@ -13,6 +13,8 @@
 @import "./styles/fold.css";
 @import "./styles/alert.css";
 @import "./styles/inspector.css";
+@import "./styles/breadcrumb.css";
+@import "./styles/body-list.css";
 @import "./styles/actions.css";
 @import "./styles/drawer.css";
 @import "./styles/modal.css";

@@ -1,8 +1,17 @@
-import type { GlobePickResult } from "@/bridge/globe-stage";
+import type { SystemPick } from "@/bridge/globe-stage";
+import { archetypeLabel } from "@/bridge/system/system-look";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
+import type { CelestialBody } from "@/model/system/solar-system";
+import { escapeHtml } from "@/utils/string-utils";
 import "./shell.css";
-import { type AstralShellController, astralShell, type ShellState, type ShellTabId } from "./shell-state";
+import {
+  type AstralShellController,
+  astralShell,
+  type InspectedPick,
+  type ShellState,
+  type ShellTabId
+} from "./shell-state";
 import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
@@ -14,7 +23,37 @@ export interface MountedShell {
   dispose: () => void;
 }
 
-function formatInspectorHtml(pick: GlobePickResult): string {
+function formatBodyInspectorHtml(body: CelestialBody): string {
+  const astro = body.astro;
+  const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
+  const orbit =
+    body.kind === "planet"
+      ? `${body.orbit.semiMajorAxisAU.toFixed(2)} AU${body.orbit.periodDays ? ` · ${Math.round(body.orbit.periodDays).toLocaleString()} d` : ""}`
+      : `moon of ${body.parentId ?? "a planet"}`;
+  const moons = astro.kind === "planet" ? astro.moons.length : 0;
+  const landing =
+    body.archetype === "gas_giant" || (astro.kind === "planet" && astro.subtype === "Neptune-like")
+      ? `<div class="astral-caption">No solid surface</div>`
+      : "";
+
+  return /* html */ `
+    <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${body.kind === "moon" ? "Moon" : "Planet"}</div>
+    <div class="astral-inspector__grid astral-inspector__grid--body">
+      <span class="astral-inspector__key">Orbit</span><span>${orbit}</span>
+      <span class="astral-inspector__key">Radius</span><span>${radiusKm ? `${Math.round(radiusKm).toLocaleString()} km` : "—"}</span>
+      <span class="astral-inspector__key">Gravity</span><span>${astro.g} g</span>
+      <span class="astral-inspector__key">Surface</span><span>${astro.tempC} °C · ${astro.temp}</span>
+      <span class="astral-inspector__key">Atmosphere</span><span>${astro.atmosphere}</span>
+      <span class="astral-inspector__key">Water</span><span>${astro.hydrographics}%</span>
+      <span class="astral-inspector__key">Habitability</span><span>HI ${astro.HI} — ${astro.description}</span>
+      ${moons ? `<span class="astral-inspector__key">Moons</span><span>${moons}</span>` : ""}
+    </div>
+    ${landing}
+  `;
+}
+
+function formatInspectorHtml(pick: InspectedPick): string {
+  if (pick.kind === "body") return formatBodyInspectorHtml(pick.body);
   const { orogen } = pick;
   const latStr = `${Math.abs(pick.latDeg).toFixed(1)}°${pick.latDeg >= 0 ? "N" : "S"}`;
   const lonStr = `${Math.abs(pick.lonDeg).toFixed(1)}°${pick.lonDeg >= 0 ? "E" : "W"}`;
@@ -66,6 +105,11 @@ export function mountAstralShell(
     bridge = new ViewportModeBridge({
       globeContainer: viewport,
       onHover: pick => controller.setInspectedPick(pick),
+      onClick: pick => {
+        if (pick) controller.setInspectedPick(pick);
+        if (pick?.kind === "body") controller.setSelectedBody(pick.body.id);
+      },
+      onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
       onModeChange: () => {
         // Keep shell state aligned if another trigger changes mode
       }
@@ -110,6 +154,12 @@ export function mountAstralShell(
 
     <section id="astral-inspector" class="astral-panel astral-inspector" hidden></section>
 
+    <div id="astral-breadcrumb" class="astral-breadcrumb" hidden>
+      <span class="astral-breadcrumb__where">Solar System</span>
+      <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
+      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
+    </div>
+
     <div class="astral-modal" hidden>
       <div class="astral-panel astral-modal__box">
         <div class="astral-row">
@@ -149,6 +199,8 @@ export function mountAstralShell(
   const drawerEl = root.querySelector<HTMLElement>("#astral-drawer")!;
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
   const inspectorEl = root.querySelector<HTMLElement>("#astral-inspector")!;
+  const breadcrumbEl = root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+  const breadcrumbNameEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-name"]')!;
   const modalEl = root.querySelector<HTMLElement>(".astral-modal")!;
   const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
   const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
@@ -174,6 +226,10 @@ export function mountAstralShell(
     btn.addEventListener("click", () => {
       void controller.setMode(btn.dataset.mode as "globe3d" | "map2d");
     });
+  });
+
+  root.querySelector<HTMLButtonElement>('[data-action="system-return"]')?.addEventListener("click", () => {
+    controller.returnToPlanet();
   });
 
   root.querySelector<HTMLButtonElement>('[data-io="save"]')?.addEventListener("click", () => {
@@ -221,9 +277,21 @@ export function mountAstralShell(
       btn.classList.toggle("astral-segmented__option--active", btn.dataset.mode === state.mode);
     });
 
-    if (state.inspectedPick) {
+    breadcrumbEl.hidden = state.viewLevel !== "system" || !state.system;
+    if (!breadcrumbEl.hidden && state.system) {
+      const active = state.system.bodies.find(body => body.id === state.system!.homeworldId);
+      breadcrumbNameEl.textContent = active?.name ?? "";
+    }
+
+    const selectedBody = state.selectedBodyId
+      ? state.system?.bodies.find(body => body.id === state.selectedBodyId)
+      : undefined;
+    const pick: InspectedPick | null =
+      state.inspectedPick ??
+      (selectedBody ? ({ kind: "body", body: selectedBody, clientX: 0, clientY: 0 } as SystemPick) : null);
+    if (pick) {
       inspectorEl.hidden = false;
-      inspectorEl.innerHTML = formatInspectorHtml(state.inspectedPick);
+      inspectorEl.innerHTML = formatInspectorHtml(pick);
     } else {
       inspectorEl.hidden = true;
     }

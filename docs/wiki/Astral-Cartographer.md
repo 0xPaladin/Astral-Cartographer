@@ -191,6 +191,12 @@ The Astral view is a three-level hierarchy, and every level has a way back:
    button) land in the standard view so the world is immediately editable. Moons are listed in
    the readout but not drawn in the orrery.
 
+> **In the Astral Cartographer studio** (the 3D-globe-first app, this repo's default boot) the
+> same hierarchy is entered from the planet: **Planet → System → Sector**. The System level lives in
+> the persistent scene — **Display → Solar System → Zoom out to system** — and reuses this astro
+> port. See [Orogen-Globe.md](Orogen-Globe.md#5-the-solar-system--zoom-out-from-the-planet). The
+> Sector level above it is still the upstream star chart described here.
+
 While a system or planet view is open, the view-mode area under the layers panel shows two back
 buttons:
 
