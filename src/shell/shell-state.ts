@@ -473,8 +473,14 @@ export class AstralShellController {
             import("@/services/style-presets"),
             import("@/ui/map/canvas")
           ]);
-          const { isAstralView } = await import("@/renderers/view-mode");
-          if (isAstralView()) await Controllers.AstralMode.exit();
+          const { isAstralView, setAstralView: setAstralFlag } = await import("@/renderers/view-mode");
+          if (isAstralView()) {
+            if (typeof grid !== "undefined" && grid?.cells) await Controllers.AstralMode.exit();
+            else {
+              setAstralFlag(false);
+              options.map.astral = false;
+            }
+          }
           await generate({
             seed: req.seed,
             width: req.width,

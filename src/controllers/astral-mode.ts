@@ -575,6 +575,13 @@ async function exit(): Promise<void> {
   options.map.style.preset = previousProfile?.stylePreset ?? stored?.stylePreset ?? "default";
   Options.persist();
   applyButtonState(false);
+
+  if (typeof grid === "undefined" || !grid?.cells) {
+    profile = null;
+    clearProfile();
+    return;
+  }
+
   returnToAstralSector();
   applyLayers(
     previousProfile?.layers.active ?? stored?.layers.active ?? POLITICAL_LAYERS,
