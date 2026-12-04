@@ -113,6 +113,22 @@ describe("show and hide", () => {
     expect(draw).toHaveBeenCalledTimes(1);
   });
 
+  it("names the layer when its draw throws", () => {
+    registry(
+      new Layer({
+        id: "boom",
+        element: "boom-el",
+        parent: "viewbox",
+        permanent: true,
+        draw: () => {
+          throw new Error("kaboom");
+        }
+      })
+    );
+
+    expect(() => Layers.drawAll()).toThrow('Layer "boom" failed: kaboom');
+  });
+
   it("turns the layer off, erases it once and hides it", () => {
     const { draw, erase } = setup();
     Layers.show("a");

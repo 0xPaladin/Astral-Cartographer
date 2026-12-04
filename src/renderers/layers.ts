@@ -191,8 +191,15 @@ export class LayersRegistry<Id extends string = string> {
     for (const layer of this.layers) {
       if (!layer.params.draw || !ids.includes(layer.id) || !this.active.has(layer.id)) continue;
       const start = performance.now();
-      layer.params.draw(layer);
-      performance.measure(layer.id, { start, detail: "Layers" });
+      try {
+        layer.params.draw(layer);
+      } catch (error) {
+        // the drawAll timer prints before the throw, so name the layer that failed and keep the original stack
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`Layer "${layer.id}" failed: ${message}`, { cause: error });
+      } finally {
+        performance.measure(layer.id, { start, detail: "Layers" });
+      }
     }
   }
 
