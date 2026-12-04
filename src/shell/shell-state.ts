@@ -142,6 +142,34 @@ function civOptionsOf(civ: CivState): CivOptions {
   };
 }
 
+/** The map settings that feed generation; presentation-only sections stay out of recipes. */
+const RECIPE_MAP_SETTINGS = [
+  "goods",
+  "population",
+  "military",
+  "lore",
+  "units",
+  "burgs",
+  "cultures",
+  "eras",
+  "transports",
+  "astral",
+  "climate",
+  "coastline"
+] as const;
+
+function mapSettingsSnapshot(): Record<string, unknown> {
+  const map = options.map as unknown as Record<string, unknown>;
+  return Object.fromEntries(RECIPE_MAP_SETTINGS.map(key => [key, structuredClone(map[key])]));
+}
+
+function applyMapSettings(settings: Record<string, unknown>): void {
+  const map = options.map as unknown as Record<string, unknown>;
+  for (const key of RECIPE_MAP_SETTINGS) {
+    if (key in settings) map[key] = structuredClone(settings[key]);
+  }
+}
+
 /** A recipe's settings back on the shell state. */
 function civStateFromOptions(civ: CivOptions): Partial<ShellState> {
   return {
@@ -862,6 +890,11 @@ export class AstralShellController {
         const recipe = this.sectorRecipes.get(bodyId);
         if (recipe) this.update(civStateFromOptions(recipe.civ));
         this.applyCivOptionsToFmg();
+        if (recipe?.settings) applyMapSettings(recipe.settings);
+        if (recipe?.generation) {
+          // the snapshot wins over whatever the session's generation panel says now
+          Object.assign(options.generation, structuredClone(recipe.generation));
+        }
         // A hostile skin is an outpost, not a world: upstream's HI-scaled colonial limits.
         if (surface.kind === "skin" && typeof options !== "undefined") {
           preparePlanetaryGenerationConfig(options, body.astro);
@@ -1353,6 +1386,8 @@ export class AstralShellController {
       civ: civOptionsOf(civ),
       engine: engineVersions(),
       hash: worldFingerprint({ world, civSeed, grid: globalThis.grid, pack: globalThis.pack }),
+      generation: structuredClone(options.generation) as Record<string, unknown>,
+      settings: mapSettingsSnapshot(),
       ...(journal?.entries.length ? { journal: journal.entries } : {}),
       ...(journal?.unjournaled ? { unjournaled: true } : {})
     };

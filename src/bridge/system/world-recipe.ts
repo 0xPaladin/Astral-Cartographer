@@ -48,6 +48,10 @@ export const WorldRecipeSchema = z.object({
     skin: z.number().int()
   }),
   hash: z.string().min(1),
+  /** the generation panel at save time: growth rates, limits, templates, lake limits */
+  generation: z.record(z.string(), z.unknown()).optional(),
+  /** map settings that feed generation: goods, population, military, lore, units, eras… */
+  settings: z.record(z.string(), z.unknown()).optional(),
   /** validated model edits to replay after a recipe rebuild; absent when there are none */
   journal: z.array(EditJournalEntrySchema).optional(),
   /** a terrain/cell edit or a snapshot base: this world needs a full `.map`, not a recipe */

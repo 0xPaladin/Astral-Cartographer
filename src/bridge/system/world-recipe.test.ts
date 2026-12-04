@@ -72,5 +72,11 @@ describe("world recipes", () => {
       unjournaled: false
     };
     expect(WorldRecipeSchema.parse(withJournal)).toEqual(withJournal);
+    const withSettings = {
+      ...recipe,
+      generation: { states: { growthRate: 1 }, cultures: { growthRate: 1 } },
+      settings: { units: { population: { scale: 1000 } } }
+    };
+    expect(WorldRecipeSchema.parse(withSettings)).toEqual(withSettings);
   });
 });

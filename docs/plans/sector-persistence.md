@@ -1,8 +1,9 @@
 # Sector persistence
 
-Updated: 2026-12-03. **Status: slices 1–5 shipped** (recipes, pins, single compressed sector
-export, import with lazy chunk unpacking, dirty detection with a keep/discard guard, the edit
-journal with replay, and binary cell records in the `.map` chunks). The determinism audit is next.
+Updated: 2026-12-03. **Status: the sector persistence implementation is complete and audited** —
+recipes, pins, one compressed sector file, import with lazy chunk unpacking, dirty detection with a
+keep/discard guard, the edit journal with replay, binary cell records, and a passing determinism
+audit (§12).
 
 ## 1. The problem
 
@@ -141,16 +142,20 @@ Re-saving an imported sector is lossless: a pinned world that was opened this se
 re-serialized from its live state; one that was not is written back byte-for-byte from its
 imported chunk. The 1000 unopened systems still cost nothing.
 
-## 6. Growth that is still unbounded
+## 6. Remaining risks
 
 A pinned world is a full snapshot, so a user who pins 500 worlds still writes ~100 MB. That is
 accepted because pinning is explicit. The journal keeps the common text edits off the snapshot
-path, and binary cell records shrink each snapshot; the remaining slice bounds replay risk:
+path, binary cell records shrink each snapshot, and the audit below proves recipe reproducibility.
+What remains:
 
-1. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
-   (authored, not reproducible). Everything else must be proven deterministic before recipes are
-   trusted to rebuild silently; the hash guard is what turns a silent difference into a visible
-   one.
+- **Explicit authored randomness.** Culture rerolls and the first read of generated marker content
+  use `Date.now` salts by design. They are authored actions, not part of a recipe rebuild; pin the
+  world when they matter.
+- **Direct writes outside the validated setters.** The journal cannot see them; the dirty hash and
+  the keep/discard guard escalate the world to a snapshot.
+- **Engine changes.** Recipes store the map/Orogen/skin engine versions. A future build that
+  changes generation can rebuild a different base; the stored hash is the guard for surfacing it.
 
 ## 7. What shipped in slice 1
 
@@ -260,3 +265,36 @@ path, and binary cell records shrink each snapshot; the remaining slice bounds r
 - Tests: codec round trips for every kind (including negatives and float precision), legacy comma
   input, wrong-kind rejection, a size comparison on 10k cells, and a saved-record test that checks
   every converted slot's tag and decodes the records the loader will read.
+
+## 12. Determinism audit
+
+`src/bridge/determinism.test.ts` is the audit. It generates the Orogen base and runs the whole FMG
+pipeline from scratch for every sample, then compares the world fingerprint and section digests
+(grid, cell arrays, entities and coordinates, markers, routes, population, names). Point
+`AUDIT_SEED` at another system seed to widen it; the default run is about 80 seconds.
+
+Results:
+
+1. **Same recipe, twice** — identical hash and identical sections after fixing a real leak.
+2. **Civ seed only** — the physical grid is byte-identical while the world hash changes, so the
+   recipe's `civSeed` is isolated from its surface.
+3. **Same journal edit** — editing after generation is reproducible.
+4. **Changed generation panel** — a different `states.growthRate` / `cultures.growthRate` rebuilds
+   the same world once the recipe's `generation` snapshot is applied.
+5. **Changed map units** — a different population scale rebuilds the same world once the recipe's
+   map-settings snapshot is applied.
+
+Two fixes came out of the audit:
+
+- **Markers reset their occupied cells at the start of generation.** `Markers.generate` used to
+  clear `occupied` only at the end; markers added by the previous run's chronicle left cells
+  excluded, so a palm-grove could move between otherwise identical rebuilds.
+- **Recipes now carry the generation inputs.** `WorldRecipe.generation` stores
+  `options.generation`, and `WorldRecipe.settings` stores the generation-relevant map sections
+  (goods, population, military, lore, units, burgs, cultures, eras, transports, astral, climate,
+  coastline). A recipe rebuild applies both after the shell's civ fields, so the saved world wins
+  over whatever the session's panels say now. Presentation-only sections stay out.
+
+The audit deliberately does not include explicit authored randomness (culture rerolls, marker
+content first read with `Date.now` salts) or direct property writes the journal cannot see; those
+remain the snapshot/pin path described in §6.
