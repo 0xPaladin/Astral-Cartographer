@@ -1,6 +1,6 @@
 # Plan — Sector-First Redesign (`Sector ▸ System ▸ World`)
 
-Updated: 2026-12-04. **Status: Phases 1–4 shipped (Sector layers/currents, System astrophysics controls & planet-type overrides, Sector-first boot & 3-tier transitions, Scale Bar / Inspector Card & context-aware drawer menus); Phase 5 next.**
+Updated: 2026-12-04. **Status: Phases 1–5 shipped (Complete — Sector layers/currents, System controls & planet-type overrides, Sector-first boot & 3-tier transitions, Scale Bar / Inspector Card & dynamic menus, Verification & Docs).**
 
 ## 1. Goal
 
@@ -93,6 +93,6 @@ Every generated FMG feature on the Sector chart maps to an astrophysical role ma
 - Updated [shell-mount.ts](file:///src/shell/shell-mount.ts), [viewbox-events.ts](file:///src/ui/map/viewbox-events.ts), and [astral-system-editor.ts](file:///src/controllers/astral-system-editor.ts) with the `Sector ▸ System ▸ World` scale bar, 3-tier breadcrumb (`Back to Sector` + `Zoom out / Return to planet`), Star System Inspector Card on single-click, double-click to enter 3D System, and System Editor transition hooks (`#systemView3d`, `.systemPlanetView`).
 - Refactored [create-tab.ts](file:///src/shell/tabs/create-tab.ts), [layers-tab.ts](file:///src/shell/tabs/layers-tab.ts), and [editors-tab.ts](file:///src/shell/tabs/editors-tab.ts) into context-sensitive panels for `Sector`, `System`, and `World` (including curated Sector Shapes, pixel distance scaling, Star Systems filter list, Force Habitable, Planet Count, Orbit Spacing, per-planet Orbit AU slider, Planet Type switcher, and `Focus on 1 World`).
 
-### Phase 5 — Verification, Tests & Documentation Polish
-- Expand `src/shell/shell-mount.test.ts` for Sector boot, scale switching, System controls, Planet Type switching, and `Focus on 1 World`.
-- Update `README.md`, `docs/wiki/Astral-Cartographer.md`, and `docs/wiki/Orogen-Globe.md`.
+### Phase 5 — Verification, Tests & Documentation Polish — **shipped**
+- Expanded [shell-mount.test.ts](file:///src/shell/shell-mount.test.ts) with Sector shape/scale/pixel-distance UI controls, Star Systems search filtering, `astral:system-enter` double-click entry, `Force Habitable` / `Planet Count` / `Orbit Spacing` / per-planet `Orbit AU` / `Reroll` UI flows, and `Focus on 1 World`.
+- Updated [README.md](file:///README.md) (Sector-first studio overview and explicit documentation of `.map` binary/metadata differences and runtime state changes from vanilla FMG), [Astral-Cartographer.md](file:///docs/wiki/Astral-Cartographer.md), [Orogen-Globe.md](file:///docs/wiki/Orogen-Globe.md), and [Save-Format.md](file:///docs/wiki/Save-Format.md).

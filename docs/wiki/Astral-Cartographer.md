@@ -180,35 +180,13 @@ world.
 
 #### Moving between views
 
-The Astral view is a three-level hierarchy, and every level has a way back:
+The studio boots directly into a three-level scale hierarchy navigated from the top-of-drawer **`Sector ▸ System ▸ World`** scale bar and the floating bottom breadcrumb:
 
-1. **Sector View** — the Astral star chart itself. The top of the hierarchy: entering the Astral
-   view always lands here, and the chart always draws over the **origin map** — the FMG world the
-   session started from, no matter how many planets were visited since.
-2. **System View** — the 3D orrery, opened from the System Editor's **3D System** button.
-3. **Planet View** — a single world's surface as the standard, editable FMG flat map. Both ways
-   down (the orrery's double-click and its **Open globe** button, and the dialog's planet row
-   button) land in the standard view so the world is immediately editable. Moons are listed in
-   the readout but not drawn in the orrery.
+1. **Sector View (Default)** — the 2D Astral star chart styled with `Astral` (`astral.json`) and `AstralTrek` default cultures. Configure `Sector Seed`, one of five Sector Topologies (`Core Cluster` / `lowIsland`, `Supercluster Sheet` / `pangea`, `Stellar Filament` / `isthmus`, `Twin Arms` / `oldWorld`, `Shattered Drift` / `fractious`), map pixel size, and `ly / px` scale, or click **Focus on 1 World** to jump directly to a standalone Orogen V2 planet.
+2. **System View** — the 3D solar system orrery. Single-click a star on the chart to open its **Star System Inspector Card** (**Enter 3D System** + **System Editor**), or double-click a star / click a row in Display's searchable **Star Systems** list to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
+3. **World View (`Planet / Moon`)** — switch **Planet Type** between `Earth-like (Orogen V2)` and five procedural skins (`Martian`, `Lunar`, `Icy Moon`, `Titan`, `Volcanic`), toggle `3D Globe | 2D Map`, and edit civilizations bound from the host star system's `SystemOriginContext`.
 
-> **In the Astral Cartographer studio** (the 3D-globe-first app, this repo's default boot) the
-> same hierarchy is entered from the planet: **Planet → System → Sector**. The System level lives in
-> the persistent scene — **Display → Solar System → Zoom out to system** — and reuses this astro
-> port. See [Orogen-Globe.md](Orogen-Globe.md#5-the-solar-system--zoom-out-from-the-planet). The
-> Sector level above it is still the upstream star chart described here.
-
-While a system or planet view is open, the view-mode area under the layers panel shows two back
-buttons:
-
-- **Back to Sector** — restores the origin map and returns to the star chart. Available at every
-  level below the Sector View; there is always a way home.
-- **Back to System** — from a planet, re-opens the orrery for its system without regenerating
-  anything (already materialized worlds come back as they were).
-
-The **Astral** button hides itself while the chart is on — the **Standard** button is the exit
-back to the flat map, and it brings the Astral button back with it. Leaving the chart in any way
-resets the hierarchy to the Sector View, and `FMG.SolarSystem.returnToOrigin()` does the same
-restore from the console.
+In `?legacy=1` mode, FMG's classic top bar exposes **Astral** / **Standard**, **Back to Sector**, **Back to System**, and `FMG.SolarSystem.returnToOrigin()`.
 
 #### The colonized solar system
 
@@ -384,6 +362,14 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   assigns the 6 Sci-Fi & Verse tactical rosters (`scifiFederationBase`, `scifiImperialBase`, and the
   four Verse rosters), gates fleet generation by TL3+ rather than ocean ports, scales power by
   technology (`0.6x`–`2.0x`) and post-scarcity logistics, and restores fantasy forces on exit.
+- **Shipped (sector-first studio redesign)**: Astral Cartographer boots onto the 2D Star Sector
+  Chart (`astral` preset, `AstralTrek` default cultures) with a top-of-drawer `Sector ▸ System ▸ World`
+  scale bar, 5 Sector Shapes (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`,
+  `Shattered Drift`), single-click Star System Inspector Card, double-click 3D System entry,
+  `Force Habitable` / `Planet Count` / `Orbit Spacing` / per-planet `Orbit (AU)` controls,
+  **Planet Type** switcher (`terran` Orogen V2 + 5 procedural skins), **Focus on 1 World**, and
+  context-sensitive `Create`, `Display`, and `Editors` drawer panels. The design is in
+  [`docs/plans/sector-focus-redesign.md`](../plans/sector-focus-redesign.md).
 
 ---
 *For upstream merge tracking, see [MERGING.md](../../MERGING.md).*

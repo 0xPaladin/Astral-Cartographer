@@ -1,6 +1,6 @@
 # Orogen V2 Planet Engine & 3D Globe
 
-**Astral Cartographer** boots directly into a persistent Three.js **3D Globe** powered by **Orogen V2** (`vendor/orogen/v2/js/`), layered underneath Fantasy Map Generator's political, economic, and RPG simulation.
+**Astral Cartographer** boots onto a **2D Star Sector Chart** (`Sector ▸ System ▸ World`), and launches its persistent Three.js **3D Globe** powered by **Orogen V2** (`vendor/orogen/v2/js/`) whenever you enter an Earth-like (`terran`) or terraformed world in a star system, or click **Focus on 1 World** in the `Create` tab — layered underneath Fantasy Map Generator's political, economic, and RPG simulation.
 
 > **Note:** Looking for FMG's original 2D `Globe World` heightmap template workflow (available under `?legacy=1`)? See [Globe Generation and Use](Globe-generation-and-use.md).
 
@@ -19,31 +19,26 @@ Instead of running a multi-million-year evolution loop, Astral Cartographer runs
 
 ---
 
-## 2. The 3-Tab Studio Shell
+## 2. The 3-Tab Studio Shell (`Sector ▸ System ▸ World`)
 
-The studio opens with a floating top bar and a collapsible left drawer (`▲` to collapse, `▸` to reopen, or press `Tab` / `Escape`):
+The studio opens with a collapsible left drawer (`▲` to collapse, `▸` to reopen, or press `Tab` / `Escape`) anchored by a **`Sector ▸ System ▸ World`** scale bar whose `Create`, `Display`, and `Editors` tabs adapt dynamically to the active scale:
 
 ### Tab 1: Create
-* **Planet Generation (Orogen V2):**
-  * **Seed** input and **🎲** randomizer.
-  * **World Preset:** `Earth-like`, `Continents`, `Pangaea`, `Archipelago`, or `Ocean World`.
-  * **World Detail (simulation):** `Fast (40K cells)`, `Balanced (100K)`, or `High (204K)` — the plate/history lattice.
-  * **Terrain Detail (finish):** `Fast (160K cells / 2048 px)`, `Balanced (320K / 2048)`, or `High (640K / 4096)` — the carved coastline, rivers, and texture. Zooming past the base texture streams finer tiles on both the globe and the 2D map.
-  * **Tectonic Plates**, **Land Coverage**, **Global Temp Forcing (W/m²)**, and **Precipitation Scale**.
-  * **Generate World** runs the full physical + FMG civilization pipeline with staged progress.
-* **Civilization & RPG (FMG):**
-  * **Cultures**, **States**, **Religions** counts and **Living World Simulation** toggle.
-  * **Regenerate Civilization Only** re-rolls cultures, realms, routes, economy, and RPG content on the *existing* baked planet in seconds without re-running Orogen.
-* **Globe & Display:**
-  * **Terrain Palette** (`Relief`, `Natural Earth`, `Topographic`, `Swiss`, `Satellite Palette`, `ETOPO`, `Antique Atlas`, `Monochrome`), **Hillshade Relief**, **Satellite Clouds (3D)**, and **Auto-Rotate Globe**.
+* **Sector Scale (Default):**
+  * **Sector Seed** + **🎲**, **Sector Shape** (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`, `Shattered Drift`), canvas **Size (px)**, **Scale (ly / px)**, Sector Civilizations (`AstralTrek` default), **Generate Sector**, and **Focus on 1 World** (jumps straight to a standalone Earth-like Orogen V2 planet).
+* **System Scale:**
+  * **System Name**, **System Seed** + **🎲**, **Star Class** (`Auto`, `M`, `K`, `G`, `F`, `A`, `B`), **Force Habitable (HI 1)**, **Auto Planets** / **Planet Count (`0–12`)**, **Orbit Spacing**, live per-planet **Orbit (AU)**, **Reroll System**, and **Open World**.
+* **World Scale:**
+  * **Planet Type:** `Earth-like (Orogen V2)` (`terran`) or procedural skins (`Martian`, `Lunar`, `Icy Moon`, `Titan / Hydrocarbon`, `Volcanic`) with Cratering Density & Surface Liquids sliders.
+  * **Planet Generation (Orogen V2):** **Seed** + **🎲**, **World Preset** (`Earth-like`, `Continents`, `Pangaea`, `Archipelago`, `Ocean World`), **World Detail**, **Terrain Detail**, **Tectonic Plates**, **Continents**, **Continent Size Variety**, **Irregularity**, **Roughness**, **Land Coverage**, **Global Temp Forcing (W/m²)**, and **Precipitation Scale**.
+  * **Civilization & RPG (FMG):** Sector-opened worlds inherit `SystemOriginContext` (Empire, Culture, Creed) with manual overrides and **Regenerate Civilization Only**.
 
-### Tab 2: Layers
-* **Physical World (Orogen V2):** Switch the base raster between `Terrain Relief`, `Satellite`, `Heightmap`, `Köppen Climate`, `Temperature`, `Precipitation`, `Winds & Pressure`, `Ocean Currents`, `Surface Rocks`, `Mineral Deposits` (with resource filter chips: `All Metals`, `Gold`, `Copper`, `Iron`, `Tin`, `Coal`, `Oil & Gas`, `Salt`, `Diamonds`), `Farmland`, and `Soil Fertility`. Seasonal layers (`Satellite`, `Temperature`, `Precipitation`, `Winds & Pressure`, `Ocean Currents`) expose `Year / Jan / Jul` toggles.
-* **Civilization & RPG Overlays (FMG):** Toggle `States`, `Borders`, `Provinces`, `Cultures`, `Religions`, `Routes`, `Burgs`, `Labels`, `Military`, `Markers`, `Zones`, and `Factions` plus an **Overlay Opacity** slider.
+### Tab 2: Display
+* **Sector Scale:** Chart presets (`Astral chart`, `Empires`, `Systems and lanes`, `Gravity Shoals`, `Survey scan`), Base Style (`Astral`, `Schematic`), `ASTRAL_LAYER_TOGGLES` (`Gravity Shoals`, `Currents`, `Nebulae`, `Systems`, `Empires`, `Hyperlanes`, `Networks`, etc.), and a searchable **Star Systems** list.
+* **System & World Scales:** `3D Globe | 2D Map` toggle, `◀ Back to Sector`, **Zoom out to system / Return to planet**, **Physical World (Orogen V2)** rasters & seasonal/deposit sub-filters, **Civilization & RPG Overlays (FMG)** + Opacity slider, Solar System orrery toggles, and **Save Sector / Load Sector**.
 
 ### Tab 3: Editors
-* Launches FMG's full editing dialogs grouped into **Political & World**, **Society & Economy**, **RPG & Story**, and **Style & Annotations**.
-* Includes **Switch to 2D Map** and **Sync 2D → 3D** controls so edits made in 2D SVG mode immediately update the 3D globe overlay texture.
+* Switches dynamically between Sector tools (`Star Systems`, `Empires`, `Galactic Sectors`, `Hyperlanes`, `FTL Networks`, `Anomalies`, `Units & Scale`), System tools (**Open System Editor**, return to planet/sector), and World tools (**Political & World**, **Society & Economy**, **RPG & Story**, **Style & Annotations**, plus **Edit in 2D Map** and **Sync 2D → 3D**).
 
 ---
 
@@ -75,6 +70,6 @@ The studio opens with a floating top bar and a collapsible left drawer (`▲` to
 * **Zone annotations:** the **habitable zone** (0.95–1.37 √L AU) and the **snow line** (2.7 √L AU) as rings, with their distances in AU for the current star (toggles).
 * **Travel:** a body **opens** when you click it in the scene or its row in the Display-tab list. A rocky world is generated on its own spec (Orogen or skin) behind the progress modal, the system re-anchors around it and the camera flies back in to the planet tier; the world you left is parked, so **◀ Homeworld** (or **◀ Return to planet** in the system) comes back to it exactly. Gas and ice giants wear a **No surface** badge and are refused with a tip.
 * **Body card actions:** `Open world`, plus `Terraform` on any non-terran rocky body (an Orogen world from that body's own sun, with seeded Earth-like air and water).
-* **Create-tab system controls:** system seed, star class (`Auto` keeps a habitable star), system name, and **Reroll system** — the star and siblings change; the planet you are on never does.
+* **Create-tab system controls:** system seed, star class (`Auto` keeps a habitable star), system name, **Force Habitable (HI 1)** toggle, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, per-planet **Orbit (AU)** adjustment, and **Reroll system** — the star and siblings update; the planet you are on stays parked. Optional system-level overrides (`forceHabitable`, `planetCount`, `orbitScale`, `orbitOverrides`, `bodyArchetypes`) persist in both `.map` and `.sector.gz`.
 * **Saving on a sibling** carries the system in the `.map` (`systemSeed`, active body, and the homeworld's surface), so a reload reopens that same world with the way home kept. Only the active body's civilization is saved; other bodies stay parked for the session. **Save Sector** writes one gzipped `.sector.gz` with a recipe per opened world and a full `.map` snapshot only for worlds you **Pin** on their body card (pinning forces the snapshot, so a pinned world is always exact). **Load Sector** brings it back: the active world opens at once, a pinned world unpacks its exact snapshot the first time you open it, and an unpinned world rebuilds from its recipe and seed. A world edited since it was generated is marked **Modified**; renames, colours and ownership edits are journaled and save as a recipe, while terrain or created entities need a snapshot, so leaving such a world unpinned asks **Keep & continue** (pins it for the next save) or **Discard**. Recipes carry the generation and map settings they were built with, and a repeatability audit regenerates a world twice to prove the recipe reproduces it. Saved `.map` chunks use base64 typed arrays for their cell records and leave the deprecated SVG slot empty, so the same world is several times smaller before the sector's gzip. See [`docs/plans/sector-persistence.md`](../plans/sector-persistence.md).
 * Toggles: **Orbits**, **Labels**, **Habitable Zone**, **Snow Line**, **Moons**.

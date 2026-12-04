@@ -160,6 +160,7 @@ full snapshot.
 ```
 
 - **`worlds`** is one recipe per opened world; it contains no world data.
+- **`forceHabitable`**, **`planetCount`**, **`orbitScale`**, **`orbitOverrides`**, and **`bodyArchetypes`** (optional fields on `system`) persist custom star-system generation counts/spacing, per-planet `AU` overrides, and user-selected planet archetypes across `.map` and `.sector.gz` reloads.
 - **`generation`** and **`settings`** are the generation inputs captured at save time. A rebuild
   applies them after the session's civ fields, so the saved world wins over whatever the panels say
   now. Presentation-only settings stay out.

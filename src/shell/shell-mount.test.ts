@@ -907,4 +907,106 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.dispose();
   });
+
+  it("drives sector shape/scale/presets, system astrophysics UI controls, double-click entry, and Focus on 1 World", async () => {
+    const generateSectorMap = vi.fn(async req => {
+      globalThis.grid = {
+        points: [
+          [100, 100],
+          [200, 200]
+        ],
+        cells: { i: [0, 1] }
+      } as never;
+      globalThis.pack = {
+        cells: { province: [1, 1], religion: [1, 1] },
+        cultures: [{ i: 0 }, { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }],
+        states: [{ i: 0 }, { i: 1, name: "Sol", form: "Republic", fullName: "Sol Republic", color: "#38bdf8" }],
+        provinces: [{ i: 0 }, { i: 1, name: "Core", fullName: "Core Sector" }],
+        religions: [{ i: 0 }, { i: 1, name: "Starlight", form: "Organized" }],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 },
+          { i: 2, name: "Vega", cell: 1, x: 200, y: 200, population: 40, capital: 0, state: 1, culture: 1, port: 0 }
+        ]
+      } as never;
+      options.map.seed = req.seed;
+    });
+    const generatePlanet = vi.fn(async spec => makeFakeWorld(spec.seed));
+    const generateSkin = vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData);
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet,
+      generateSkin,
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    // Sector shape, size, and ly/px controls in Create tab
+    const shapeSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="sectorShape"]')!;
+    shapeSelect.value = "isthmus";
+    shapeSelect.dispatchEvent(new Event("change"));
+    const widthInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorMapWidth"]')!;
+    widthInput.value = "960";
+    widthInput.dispatchEvent(new Event("change"));
+    const pxDistInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorPixelDistance"]')!;
+    pxDistInput.value = "5.5";
+    pxDistInput.dispatchEvent(new Event("input"));
+
+    mounted.root.querySelector<HTMLButtonElement>('[data-action="generate-sector"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().hasSector).toBe(true));
+    expect(generateSectorMap).toHaveBeenLastCalledWith(expect.objectContaining({ shape: "isthmus", width: 960 }));
+    expect(controller.getState().sectorPixelDistance).toBe(5.5);
+
+    // Search filter in Display tab filters star systems; double-click event enters 3D system
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    const searchInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorSystemSearch"]')!;
+    searchInput.value = "vega";
+    searchInput.dispatchEvent(new Event("input"));
+    const systemRows = mounted.root.querySelector('[data-role="sector-systems"]')!;
+    expect(systemRows.textContent).toContain("Vega");
+    expect(systemRows.textContent).not.toContain("Altair");
+
+    document.dispatchEvent(new CustomEvent("astral:system-enter", { detail: { burgId: 2 } }));
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
+    expect(controller.getState().activeSystemBurgId).toBe(2);
+
+    // System controls: Force Habitable, Planet Count, Orbit Spacing, Per-Planet Orbit AU, and Reroll
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
+    const forceHabBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-force-habitable"]')!;
+    const beforeForceHab = controller.getState().systemForceHabitable;
+    forceHabBtn.click();
+    expect(controller.getState().systemForceHabitable).toBe(!beforeForceHab);
+
+    const countRange = mounted.root.querySelector<HTMLInputElement>('[data-bind="systemPlanetCount"]')!;
+    countRange.value = "4";
+    countRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().systemPlanetCount).toBe(4);
+
+    const orbitScaleRange = mounted.root.querySelector<HTMLInputElement>('[data-bind="systemOrbitScale"]')!;
+    orbitScaleRange.value = "1.5";
+    orbitScaleRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().systemOrbitScale).toBe(1.5);
+
+    const rerollBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-reroll"]')!;
+    rerollBtn.click();
+    await vi.waitFor(() =>
+      expect(controller.getState().system?.bodies.filter(b => b.kind === "planet").length).toBe(4)
+    );
+
+    const firstPlanet = controller.getState().system!.bodies.find(b => b.kind === "planet")!;
+    const bodyOrbitRange = mounted.root.querySelector<HTMLInputElement>('[data-bind="bodyOrbitAU"]')!;
+    bodyOrbitRange.value = "4.2";
+    bodyOrbitRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().system!.bodies.find(b => b.id === firstPlanet.id)!.orbit.semiMajorAxisAU).toBe(4.2);
+
+    // Focus on 1 World from Sector jumps straight to Earth-like Orogen V2 World
+    await controller.returnToSector();
+    const callsBeforeFocus = generatePlanet.mock.calls.length;
+    mounted.root.querySelector<HTMLButtonElement>('[data-action="focus-single-world"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("planet"));
+    expect(controller.getState().planetType).toBe("terran");
+    expect(generatePlanet.mock.calls.length).toBe(callsBeforeFocus + 1);
+
+    mounted.dispose();
+  });
 });

@@ -1,28 +1,29 @@
 # Astral Cartographer
 
-> A 3D-globe-first planetary worldbuilding studio unifying **[Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator)** (`0xPaladin/Fantasy-Map-Generator` with RPG, Living World, Economy, Factions, and Chronicles) and **[Orogen V2](https://github.com/raguilar011095/planet_heightmap_generation)** (tectonic plates, hydrology, climate, geology/deposits, farming, and a persistent Three.js 3D Globe).
+> A **Sector-first (`Sector ▸ System ▸ World`)** interstellar star-sector and planetary worldbuilding studio unifying **[Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator)** (`0xPaladin/Fantasy-Map-Generator` with RPG, Living World, Economy, Factions, and Chronicles) and **[Orogen V2](https://github.com/raguilar011095/planet_heightmap_generation)** (tectonic plates, hydrology, climate, geology/deposits, farming, and a persistent Three.js 3D Globe).
 
 ---
 
 ## Core Features
 
-1. **[Orogen V2 Planetary Engine & 3D Globe](docs/wiki/Orogen-Globe.md)** *(Default View)*  
-   Runs Orogen V2's fast single-shot `present/` + `finish/` pipeline inside a Web Worker to generate realistic planets with tectonic plate layouts, carved rivers and lakes, Köppen climate zones, seasonal winds/currents/precipitation, surface geology, mineral deposit districts, and farmland/soil fertility. Renders onto a persistent Three.js 3D Globe with live FMG political/RPG layer compositing, raycast cell inspection, and instant `3D Globe` ↔ `2D Map` mode switching.
+1. **[Star Sector Chart](docs/wiki/Astral-Cartographer.md)** *(Default View)*  
+   Boots directly onto a **2D Star Sector Chart** styled with the `astral` preset and `AstralTrek` default cultures. Shape interstellar geography across five curated Sector Topologies (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`, `Shattered Drift`) with configurable canvas dimensions, `ly / px` scale, **Gravity Shoals** (`dustDensity`), **Hyperspace Currents** (`rivers`), **Nebulae** (`lakes`), FTL **Hyperlanes**, and **Networks**. Single-click any star to open the **Star System Inspector Card**, or double-click / choose a system from the searchable list to fly into its **3D Solar System**.
 
-2. **Streamlined 3-Tab Studio Shell**  
-   Replaces the multi-dialog startup chrome with a collapsible dark-glass drawer (`Create`, `Layers`, `Editors`) that expands (`▸`) and collapses (`▲`, or `Tab` / `Escape`) like FMG's classic menu, paired with a floating top bar (`3D Globe | 2D Map`, Save/Load/Export/Search) and a unified physical + political cell inspector. Append `?legacy=1` to the URL at any time to boot FMG's original UI.
+2. **Context-Aware 3-Scale Studio Shell (`Sector ▸ System ▸ World`)**  
+   Replaces the legacy multi-dialog startup chrome with a collapsible dark-glass drawer (`Create`, `Display`, `Editors`) governed by a persistent **`Sector ▸ System ▸ World`** scale bar (plus floating breadcrumb navigation and `?legacy=1` fallback). Menus, layer toggles, and editors dynamically adapt to the active scale, while **Focus on 1 World** jumps straight from the Sector chart into a standalone 3D Earth-like planet whenever you want to focus on a single world.
 
-3. **Solar System Zoom-Out & Travel**  
-   **Display → Solar System → Zoom out to system** pulls the camera out of the planet into its generated system: the star, its habitable zone and every orbit, with each sibling drawn as the world it would be — an Orogen planet, a procedurally cratered airless/icy/volcanic skin, or a shader-only gas giant. A **time scrub** and **orbital motion** move every body on its Kepler period, the **moons** appear in their own tier, and the habitable zone and snow line are annotated. Hover a body for its astro card; **click it (or its row in the list) to open it** — a new world is generated and the system re-anchors around it — and **◀ Homeworld** brings back the world you left, parked exactly as it was. Create-tab system seed, star class and **Reroll system** shape the star and siblings without touching the planet, and **Save Sector** writes one gzipped file with a recipe per opened world plus a full snapshot of each world you pin; **Load Sector** reopens it, unpacking pinned worlds exactly and rebuilding the rest from their recipes; a world you edited is marked **Modified**, and renames, colours and ownership edits are replayed from a journal while terrain edits ask whether to keep a snapshot. Recipes carry the settings they were built with and are covered by a repeatability audit. Cell records are base64 typed arrays and the deprecated SVG snapshot is gone, so snapshots are several times smaller. See [Orogen-Globe.md](docs/wiki/Orogen-Globe.md#5-the-solar-system--zoom-out-from-the-planet) and [sector-persistence.md](docs/plans/sector-persistence.md).
+3. **Interactive 3D Solar Systems & Planetary Generation**  
+   Inside any star system (`System` tier), tune **Star Class**, **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and live per-planet **Orbit (`AU`)** (recalculating Kepler period, insolation, temperature, and Habitability Index). Entering a planet or moon runs **SystemOriginContext** polity/culture/faith binding and lets you switch **Planet Type** between **[Orogen V2](docs/wiki/Orogen-Globe.md)** (`Earth-like` / terraformed 3D Globe with tectonic plates, carved rivers, climate, geology, deposits, and farming) and five procedural **planetary skins** (`Martian`, `Lunar`, `Icy Moon`, `Titan`, `Volcanic`) alongside `3D Globe ↔ 2D Map` editing.
 
 4. **[Living World](docs/wiki/Living-World.md), [Factions](docs/wiki/Factions.md), & [History](docs/wiki/History.md)** *(Integrated)*  
-   Populates the physical planet with FMG's 360° seam-wrapping civilizations, burgs, states, routes, OpenCiv 7-yield economy, combined-arms warfare, procedural factions, villain schemes, and chronological epoch history. Deposit districts inform cell goods and production, while farmland suitability drives habitability and settlement growth.
+   Populates sectors and planets with FMG's civilizations, burgs/star systems, states/empires, routes, 7-yield economy, military forces, procedural factions, villain schemes, and chronological epoch history. Deposit districts inform planetary goods and production, while farmland suitability drives habitability and growth.
 
-5. **[Astral Cartographer](docs/wiki/Astral-Cartographer.md)** *(Integrated)*  
-   Includes sci-fi name bases, culture sets (`AstralTrek`, `Grimdark`, `Verse`), and Astral star-sector support.
-
-6. **Compact `.map` Persistence + IndexedDB Cache**  
-   Saved `.map` files append a compact `__ASTRAL_OROGEN_V1__:` record (< 2 KB) containing the deterministic `OrogenSpec`, resolved antimeridian seam longitude, and visual state alongside full FMG world data. Local IndexedDB caching (`OrogenCache`) restores recent planets near-instantly on reload, and falls back to deterministic worker regeneration on a cold cache without overwriting edited FMG civilizations.
+5. **Extended Save Format & State Differences from Pure FMG**  
+   > **Save & State Compatibility Note:** Astral Cartographer modifies both the **`.map` save format** and **runtime FMG state** relative to pure vanilla FMG (`0xPaladin/Fantasy-Map-Generator`):
+   > - **Binary `.map` cell records & dropped SVG slot:** Dense cell arrays serialize as compact self-describing base64 typed arrays (`b64:<u8|u16|i8|i16|f32>:…`) instead of comma-separated text, and the deprecated SVG snapshot slot (record 5) is left empty on new saves. Astral Cartographer still loads vanilla legacy `.map` files cleanly, but `.map` files saved here are **not backwards-compatible** with stock/older FMG builds.
+   > - **Appended `__ASTRAL_OROGEN_V1__:` envelope & `.sector.gz` archives:** Saved `.map` files append a JSON envelope carrying Orogen/Skin generation specs, resolved antimeridian seam, painter/viewport state, civilization recipes, edit journals, and system astrophysics/type overrides (`forceHabitable`, `planetCount`, `orbitScale`, `orbitOverrides`, `bodyArchetypes`), while **Save Sector** exports multi-world `.sector.gz` archives (recipes for opened worlds + full snapshots only for pinned bodies). Local `OrogenCache` (IndexedDB) speeds up globe reloads and falls back to deterministic worker regeneration on cache miss.
+   > - **Runtime Astral state adaptation:** Sector mode maps FMG structures into interstellar roles (`ly` distance scale, `credit`/`exajoule` currency, TL0–TL6 development eras, Astral goods & fleet-centric military), and sector-opened planets inherit their host system's `SystemOriginContext` empire, culture, and creed by default.
+   > See [Save-Format.md](docs/wiki/Save-Format.md) and [sector-persistence.md](docs/plans/sector-persistence.md).
 
 ---
 
@@ -32,10 +33,10 @@ Keeping clear boundaries makes it straightforward to pull upstream FMG updates (
 
 | Path | Role |
 | :--- | :--- |
-| `src/bridge/` | Orogen ↔ FMG integration: Web Worker service, IndexedDB cache, `OrogenGenerationPipeline`, river/biome/deposit/farming hydrators, Three.js `GlobeStage`, SVG→Canvas overlay compositor, `2D`/`3D` viewport bridge, compact `.map` persistence, and the solar-system model (`src/bridge/system/`, `src/bridge/skin/`). |
-| `src/shell/` | Streamlined 3-tab UI shell (`Create`, `Layers`, `Editors`), collapsible drawer, top bar, inspector, and default 3D Globe boot (`src/shell/boot.ts`). |
+| `src/bridge/` | Orogen ↔ FMG integration: Web Worker service, IndexedDB cache, `OrogenGenerationPipeline`, river/biome/deposit/farming hydrators, Three.js `GlobeStage`, SVG→Canvas overlay compositor, `2D`/`3D` viewport bridge, compact `.map` persistence, and the solar-system/skin model (`src/bridge/system/`, `src/bridge/skin/`). |
+| `src/shell/` | Context-sensitive 3-tab UI shell (`Create`, `Display`, `Editors`), `Sector ▸ System ▸ World` scale bar, inspector card, collapsible drawer, and Sector-first boot (`src/shell/boot.ts`). |
 | `vendor/orogen/` | Vendored upstream `raguilar011095/planet_heightmap_generation` (`git subtree`), carrying the tracked per-run solar-constant patch in `patches/orogen/`. |
-| `src/model/`, `src/controllers/`, `src/renderers/`, `src/services/`, `src/ui/` | Core FMG engine and editors (`0xPaladin/Fantasy-Map-Generator`), kept clean with only minimal persistence hooks in `src/services/io/save.ts` and `src/services/io/load.ts`. |
+| `src/model/`, `src/controllers/`, `src/renderers/`, `src/services/`, `src/ui/` | Core FMG engine and editors (`0xPaladin/Fantasy-Map-Generator`), kept clean with persistence hooks in `src/services/io/save.ts` and `src/services/io/load.ts` and shell sector click/dialog events. |
 
 ---
 
@@ -57,16 +58,16 @@ npx tsc --noEmit
 npm run build
 
 # Format & lint
-npx biome check --write
+npm run lint
 
 # Run unit tests (Vitest)
-npx vitest run bridge/ shell/
+npx vitest run src/bridge/ src/shell/ src/data/
 
 # Run Playwright E2E test
 npx playwright test tests/e2e/astral-orogen-world.spec.ts
 ```
 
-For architectural documentation, see [`docs/architecture/architecture.md`](docs/architecture/architecture.md), [`docs/architecture/data-model.md`](docs/architecture/data-model.md), and the wiki in [`docs/wiki/Home.md`](docs/wiki/Home.md).
+For architectural documentation, see [`docs/architecture/architecture.md`](docs/architecture/architecture.md), [`docs/architecture/data-model.md`](docs/architecture/data-model.md), [`docs/wiki/Save-Format.md`](docs/wiki/Save-Format.md), and [`docs/wiki/Home.md`](docs/wiki/Home.md).
 
 ---
 
