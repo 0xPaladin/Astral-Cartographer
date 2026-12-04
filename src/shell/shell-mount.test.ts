@@ -368,9 +368,9 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().spec.seed).toContain("/terraformed");
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
 
-    // Pinning is what puts a world into the sector file.
+    // Saving always includes the chart and the systems' recipes; pinning adds full snapshots.
     const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
-    expect(sectorButton.disabled).toBe(true);
+    expect(sectorButton.disabled).toBe(false);
 
     // The body card's pin button pins the world that is open now.
     const inspectorSibling = model.bodies.find(body => body.id === sibling!.id)!;
@@ -395,11 +395,12 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(built!.filename.endsWith(".sector.gz")).toBe(true);
     expect(built!.file.worlds.length).toBe(2);
     expect(built!.file.worlds.every(entry => entry.map === "fake-map")).toBe(true);
-    expect(built!.file.system.activeBodyId).toBe(sibling!.id);
-    expect(built!.file.system.homeworld?.bodyId).toBe(model.homeworldId);
-    expect(built!.file.system.pinned).toEqual([sibling!.id, model.homeworldId]);
-    expect(built!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
-    const recipe = built!.file.system.worlds!.find(entry => entry.surface.spec.seed.includes("/terraformed"))!;
+    const system = built!.file.systems[0]!;
+    expect(system.options.activeBodyId).toBe(sibling!.id);
+    expect(system.homeworld?.bodyId).toBe(model.homeworldId);
+    expect(system.pinned).toEqual([sibling!.id, model.homeworldId]);
+    expect(system.recipes.length).toBeGreaterThanOrEqual(3);
+    const recipe = system.recipes.find(entry => entry.surface.spec.seed.includes("/terraformed"))!;
     expect(recipe.bodyId).toBe(sibling!.id);
     expect(recipe.civSeed).toBe(recipe.surface.spec.seed);
     expect(recipe.hash).toMatch(/^[0-9a-f]+$/);
@@ -411,7 +412,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.isPinned(model.homeworldId)).toBe(false);
     const again = await controller.buildSectorFile();
     expect(again!.file.worlds.map(entry => entry.bodyId)).toEqual([sibling!.id]);
-    expect(again!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
+    expect(again!.file.systems[0]!.recipes.length).toBeGreaterThanOrEqual(3);
 
     mounted.dispose();
   });
@@ -495,7 +496,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     // Saving again keeps the unopened sibling's chunk byte-for-byte.
     const saved = await controller.buildSectorFile();
     expect(saved!.file.worlds.map(entry => entry.map)).toEqual(["fresh-home", "chunk-sibling"]);
-    expect(saved!.file.system.pinned).toEqual([homeworldId, sibling!.id]);
+    expect(saved!.file.systems[0]!.pinned).toEqual([homeworldId, sibling!.id]);
 
     mounted.dispose();
   });
@@ -547,7 +548,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     controller.togglePin(model.homeworldId);
     const saved = await controller.buildSectorFile();
     expect(saved!.file.worlds[0]!.map).toBe("rebuilt-map");
-    expect(saved!.file.system.worlds![0]!.civSeed).toBe("civ-recipe");
+    expect(saved!.file.systems[0]!.recipes[0]!.civSeed).toBe("civ-recipe");
 
     mounted.dispose();
   });
@@ -576,7 +577,7 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     const built = await controller.buildSectorFile();
     expect(built!.file.worlds).toEqual([]); // a recipe, no full snapshot
-    const recipe = built!.file.system.worlds!.find(entry => entry.bodyId === model.homeworldId)!;
+    const recipe = built!.file.systems[0]!.recipes.find(entry => entry.bodyId === model.homeworldId)!;
     expect(recipe.journal).toEqual([{ model: "Biomes", method: "rename", args: [1, "Jungle"] }]);
     expect(recipe.unjournaled).toBeUndefined();
 
@@ -586,6 +587,56 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
 
     mounted.dispose();
+  });
+
+  it("saves a sheet or note edit as authored recipe data without a snapshot", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Authored-Save");
+    await controller.zoomToSystem();
+    const model = controller.getState().system!;
+
+    globalThis.pack.states = [{ i: 0 }, { i: 1, name: "Aeloria" }] as never;
+    (globalThis.pack.states![1] as { kingdom?: unknown }).kingdom = { name: "Aeloria", turn: 3 };
+    controller.refreshDirtyState();
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+
+    const built = await controller.buildSectorFile();
+    const recipe = built!.file.systems[0]!.recipes[0]!;
+    expect(recipe.authored?.states).toEqual([{ id: 1, kingdom: { name: "Aeloria", turn: 3 } }]);
+    expect(recipe.unjournaled).toBeUndefined();
+
+    mounted.dispose();
+  });
+
+  it("saves and restores the chart with the sector file", async () => {
+    const generateSectorMap = vi.fn(async () => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = { cells: { province: [0], religion: [0] }, burgs: [{ i: 0 }], states: [{ i: 0 }] } as never;
+    });
+    const controller = new AstralShellController({ generateSectorMap, serializeMap: () => "1|chart-map" });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateSector("Sector-Chart");
+
+    const built = await controller.buildSectorFile();
+    expect(built!.file.chart).toEqual({ seed: "Sector-Chart", map: "1|chart-map" });
+    expect(built!.file.systems).toEqual([]);
+    mounted.dispose();
+
+    const loadSectorChunk = vi.fn(async () => {});
+    const restoring = new AstralShellController({ loadSectorChunk, serializeMap: () => "1|chart-map" });
+    const restored = mountAstralShell(restoring, { attachWebGL: false });
+    await restoring.importSector(new Blob([JSON.stringify(built!.file)]));
+
+    expect(loadSectorChunk).toHaveBeenCalledWith("1|chart-map");
+    expect(restoring.getState().viewLevel).toBe("sector");
+    expect(restoring.getState().hasSector).toBe(true);
+    expect(restoring.getState().sectorSeed).toBe("Sector-Chart");
+
+    restored.dispose();
   });
 
   it("replays a journal when rebuilding a recipe on import", async () => {

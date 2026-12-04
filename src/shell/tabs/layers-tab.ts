@@ -208,6 +208,14 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           <ul class="astral-body-list" data-role="sector-systems"></ul>
         </div>
       </div>
+
+      <div class="astral-section">
+        <div class="astral-caption" data-role="sector-chart-report" hidden></div>
+        <div class="astral-row">
+          <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="sector-chart-save">Save Sector</button>
+          <button type="button" class="astral-btn" data-action="sector-chart-load">Load Sector</button>
+        </div>
+      </div>
     </div>
 
     <div class="astral-segmented astral-segmented--fill" data-role="viewport-mode-bar" role="group" aria-label="Viewport mode" hidden>
@@ -441,6 +449,16 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     if (file) void controller.importSector(file);
     sectorFile.value = "";
   });
+  const chartSaveButton = root.querySelector<HTMLButtonElement>('[data-action="sector-chart-save"]')!;
+  const chartLoadButton = root.querySelector<HTMLButtonElement>('[data-action="sector-chart-load"]')!;
+  const chartReportEl = root.querySelector<HTMLElement>('[data-role="sector-chart-report"]')!;
+  chartSaveButton.addEventListener("click", () => {
+    void controller.exportSector();
+  });
+  chartLoadButton.addEventListener("click", () => {
+    sectorFile.value = "";
+    sectorFile.click();
+  });
 
   const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
   bodyList.addEventListener("click", event => {
@@ -544,12 +562,21 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     });
     motionChip.classList.toggle("astral-chip--active", state.systemMotion);
     motionChip.disabled = !state.system;
-    sectorButton.disabled =
-      !state.system || !state.world || state.generating || (state.pinned.length === 0 && state.dirty.length === 0);
+    sectorButton.disabled = !state.system || state.generating;
     importButton.disabled = state.generating;
-    sectorButton.title =
-      state.pinned.length || state.dirty.length ? "" : "Pin a world to include it in the sector file";
+    sectorButton.title = "Save the chart, every visited system and its recipes";
     sectorReportEl.hidden = !state.system;
+    chartSaveButton.disabled = state.generating;
+    chartLoadButton.disabled = state.generating;
+    chartReportEl.hidden = scale !== "sector" || (!state.hasSector && !state.sectorExport);
+    if (!chartReportEl.hidden) {
+      const saved = state.sectorExport;
+      chartReportEl.textContent = saved
+        ? `${saved.systems} systems · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}${
+            saved.worlds ? ` · ${saved.worlds} snapshots` : ""
+          }`
+        : "The chart and every visited system are saved in one .sector.gz";
+    }
     if (state.system) {
       const saved = state.sectorExport;
       const modified = state.dirty.length ? ` · ${state.dirty.length} modified` : "";

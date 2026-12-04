@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { SurfaceSchema } from "../world-data";
 import { AstralSystemRecordSchema } from "../world-persistence";
+import { WorldRecipeSchema } from "./world-recipe";
 
 /** One pinned world's full snapshot inside a sector file. */
 export const SectorWorldSnapshotSchema = z.object({
+  systemKey: z.string().min(1),
   bodyId: z.string().min(1),
   name: z.string(),
   surface: SurfaceSchema,
@@ -13,21 +15,103 @@ export const SectorWorldSnapshotSchema = z.object({
 });
 export type SectorWorldSnapshot = z.infer<typeof SectorWorldSnapshotSchema>;
 
-/** The single compressed sector file: every recipe in the manifest, snapshots for pinned worlds. */
+/** The sector chart itself: the GM's main workspace, saved as a plain `.map`. */
+export const SectorChartSchema = z.object({
+  seed: z.string().min(1),
+  map: z.string().min(1)
+});
+export type SectorChart = z.infer<typeof SectorChartSchema>;
+
+const SystemOptionsSchema = AstralSystemRecordSchema.pick({
+  starClass: true,
+  forceHabitable: true,
+  planetCount: true,
+  orbitScale: true,
+  orbitOverrides: true,
+  bodyArchetypes: true
+});
+
+/** One star system of the chart: its generation options, opened-world recipes and pinned worlds. */
+export const SectorSystemSchema = z.object({
+  /** the system seed (`<sector seed>/astral/system/<burg id>`), unique on the chart */
+  key: z.string().min(1),
+  /** where the system sits on the chart, when the session knew it */
+  burgId: z.number().int().positive().optional(),
+  name: z.string().optional(),
+  options: SystemOptionsSchema.extend({ activeBodyId: z.string().optional() }),
+  /** the surface the system first opened with, when the active body was not the homeworld */
+  homeworld: z.object({ bodyId: z.string().min(1), surface: SurfaceSchema }).optional(),
+  recipes: z.array(WorldRecipeSchema),
+  pinned: z.array(z.string())
+});
+export type SectorSystem = z.infer<typeof SectorSystemSchema>;
+
+/** v2: the chart plus every visited system. The file grows with what the GM authored. */
 export const SectorFileSchema = z
   .object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     exportedAt: z.string(),
-    system: AstralSystemRecordSchema,
+    chart: SectorChartSchema.optional(),
+    systems: z.array(SectorSystemSchema),
     worlds: z.array(SectorWorldSnapshotSchema)
   })
   .refine(
-    file => new Set(file.worlds.map(world => world.bodyId)).size === file.worlds.length,
+    file => new Set(file.systems.map(system => system.key)).size === file.systems.length,
+    "a sector file may hold one entry per system"
+  )
+  .refine(
+    file => new Set(file.worlds.map(world => `${world.systemKey}|${world.bodyId}`)).size === file.worlds.length,
     "a sector file may hold one snapshot per body"
   );
 export type SectorFile = z.infer<typeof SectorFileSchema>;
 
-/** Parse and validate a sector file's JSON text. Throws on malformed or newer data. */
+/** v1 held a single system and no chart; kept so older `.sector.gz` files still open. */
+const SectorFileV1Schema = z.object({
+  schemaVersion: z.literal(1),
+  exportedAt: z.string(),
+  system: AstralSystemRecordSchema,
+  worlds: z.array(
+    z.object({
+      bodyId: z.string().min(1),
+      name: z.string(),
+      surface: SurfaceSchema,
+      hash: z.string().min(1),
+      map: z.string().min(1)
+    })
+  )
+});
+
+/** Parse and validate a sector file, upgrading a v1 single-system file to the v2 shape. */
 export function parseSectorFile(text: string): SectorFile {
-  return SectorFileSchema.parse(JSON.parse(text));
+  const raw: unknown = JSON.parse(text);
+  const version = (raw as { schemaVersion?: unknown })?.schemaVersion;
+
+  if (version === 2) return SectorFileSchema.parse(raw);
+
+  const legacy = SectorFileV1Schema.parse(raw);
+  const record = legacy.system;
+  const key = record.systemSeed;
+  return SectorFileSchema.parse({
+    schemaVersion: 2,
+    exportedAt: legacy.exportedAt,
+    systems: [
+      {
+        key,
+        ...(record.name ? { name: record.name } : {}),
+        options: {
+          ...(record.starClass !== undefined ? { starClass: record.starClass } : {}),
+          ...(record.forceHabitable !== undefined ? { forceHabitable: record.forceHabitable } : {}),
+          ...(record.planetCount !== undefined ? { planetCount: record.planetCount } : {}),
+          ...(record.orbitScale !== undefined ? { orbitScale: record.orbitScale } : {}),
+          ...(record.orbitOverrides ? { orbitOverrides: record.orbitOverrides } : {}),
+          ...(record.bodyArchetypes ? { bodyArchetypes: record.bodyArchetypes } : {}),
+          activeBodyId: record.activeBodyId
+        },
+        ...(record.homeworld ? { homeworld: record.homeworld } : {}),
+        recipes: record.worlds ?? [],
+        pinned: record.pinned ?? []
+      }
+    ],
+    worlds: legacy.worlds.map(world => ({ ...world, systemKey: key }))
+  });
 }

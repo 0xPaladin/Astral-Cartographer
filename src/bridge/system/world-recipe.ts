@@ -6,6 +6,7 @@ import { OROGEN_ENGINE_VERSION } from "../orogen-spec";
 import { SKIN_ENGINE_VERSION } from "../skin/skin-spec";
 import type { PlanetWorldData } from "../world-data";
 import { SurfaceSchema } from "../world-data";
+import { AuthoredStateSchema, captureAuthored } from "./authored-state";
 import { EditJournalEntrySchema } from "./edit-journal-schema";
 
 /** Bump when the FMG generation changes in a way that rebuilds a world differently. */
@@ -54,6 +55,8 @@ export const WorldRecipeSchema = z.object({
   settings: z.record(z.string(), z.unknown()).optional(),
   /** validated model edits to replay after a recipe rebuild; absent when there are none */
   journal: z.array(EditJournalEntrySchema).optional(),
+  /** hand-authored RPG sheets and notes; data, not replayable setter calls */
+  authored: AuthoredStateSchema.optional(),
   /** a terrain/cell edit or a snapshot base: this world needs a full `.map`, not a recipe */
   unjournaled: z.boolean().optional()
 });
@@ -188,6 +191,7 @@ export function worldFingerprint(input: {
       routes,
       features,
       labels,
+      authored: captureAuthored(input.pack),
       cells: [
         sample(cells?.pop),
         sample(cells?.state),

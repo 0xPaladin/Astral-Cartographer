@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { createDefaultOrogenSpec } from "../orogen-spec";
-import { parseSectorFile } from "./sector-file";
+import { parseSectorFile, type SectorFile } from "./sector-file";
 import { engineVersions, worldFingerprint } from "./world-recipe";
 
 const spec = createDefaultOrogenSpec("Sector-1");
@@ -31,7 +31,15 @@ const recipe = {
   hash: worldFingerprint({ world: { kind: "orogen", spec } as never, civSeed: "civ-1" })
 };
 
-const valid = {
+const snapshot = {
+  bodyId: "planet-0",
+  name: "Home",
+  surface: recipe.surface,
+  hash: recipe.hash,
+  map: "__ASTRAL_OROGEN_V1__:{}\n1|seed"
+};
+
+const legacy = {
   schemaVersion: 1 as const,
   exportedAt: "2026-12-03T00:00:00.000Z",
   system: {
@@ -41,29 +49,64 @@ const valid = {
     worlds: [recipe],
     pinned: ["planet-0"]
   },
-  worlds: [
+  worlds: [snapshot]
+};
+
+const current: SectorFile = {
+  schemaVersion: 2,
+  exportedAt: "2026-12-04T00:00:00.000Z",
+  chart: { seed: "Sector-1", map: "1|chart-map" },
+  systems: [
     {
-      bodyId: "planet-0",
-      name: "Home",
-      surface: recipe.surface,
-      hash: recipe.hash,
-      map: "__ASTRAL_OROGEN_V1__:{}\n1|seed"
+      key: "Sector-1/astral/system/1",
+      burgId: 1,
+      name: "Gant",
+      options: { starClass: "G", forceHabitable: true, planetCount: 5, activeBodyId: "planet-0" },
+      homeworld: { bodyId: "planet-0", surface: recipe.surface },
+      recipes: [recipe],
+      pinned: ["planet-0"]
     }
-  ]
+  ],
+  worlds: [{ ...snapshot, systemKey: "Sector-1/astral/system/1" }]
 };
 
 describe("sector files", () => {
-  it("parses a well-formed sector", () => {
-    expect(parseSectorFile(JSON.stringify(valid))).toEqual(valid);
+  it("upgrades a v1 single-system file to the v2 shape", () => {
+    expect(parseSectorFile(JSON.stringify(legacy))).toEqual({
+      schemaVersion: 2,
+      exportedAt: legacy.exportedAt,
+      systems: [
+        {
+          key: "Sector-1",
+          options: { activeBodyId: "planet-0" },
+          homeworld: legacy.system.homeworld,
+          recipes: [recipe],
+          pinned: ["planet-0"]
+        }
+      ],
+      worlds: [{ ...snapshot, systemKey: "Sector-1" }]
+    } as unknown as SectorFile);
   });
 
-  it("rejects newer schemas and missing chunks data", () => {
-    expect(() => parseSectorFile(JSON.stringify({ ...valid, schemaVersion: 2 }))).toThrow();
-    expect(() => parseSectorFile(JSON.stringify({ ...valid, worlds: [{ bodyId: "planet-0" }] }))).toThrow();
-    expect(() => parseSectorFile(JSON.stringify({ ...valid, system: { systemSeed: "x" } }))).toThrow();
+  it("parses a v2 file with a chart and several systems", () => {
+    expect(parseSectorFile(JSON.stringify(current))).toEqual(current);
+  });
+
+  it("rejects newer schemas and malformed data", () => {
+    expect(() => parseSectorFile(JSON.stringify({ ...current, schemaVersion: 3 }))).toThrow();
+    expect(() => parseSectorFile(JSON.stringify({ ...current, worlds: [{ bodyId: "planet-0" }] }))).toThrow();
+    expect(() => parseSectorFile(JSON.stringify({ ...current, systems: [{ key: "x" }] }))).toThrow();
   });
 
   it("rejects two snapshots of one body", () => {
-    expect(() => parseSectorFile(JSON.stringify({ ...valid, worlds: [valid.worlds[0], valid.worlds[0]] }))).toThrow();
+    expect(() =>
+      parseSectorFile(JSON.stringify({ ...current, worlds: [current.worlds[0], current.worlds[0]] }))
+    ).toThrow();
+  });
+
+  it("rejects two systems with one key", () => {
+    expect(() =>
+      parseSectorFile(JSON.stringify({ ...current, systems: [current.systems[0], current.systems[0]] }))
+    ).toThrow();
   });
 });

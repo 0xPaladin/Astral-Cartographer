@@ -5,7 +5,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "@orogen": fileURLToPath(new URL("./vendor/orogen", import.meta.url))
+      "@orogen": fileURLToPath(new URL("./vendor/orogen", import.meta.url)),
+      "virtual:latest-update": fileURLToPath(new URL("./tests/latest-update.stub.ts", import.meta.url))
     }
   },
   test: {

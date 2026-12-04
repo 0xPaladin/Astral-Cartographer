@@ -1,9 +1,12 @@
 # Sector persistence
 
-Updated: 2026-12-03. **Status: the sector persistence implementation is complete and audited** —
+Updated: 2026-12-04. **Status: the sector persistence implementation is complete and audited** —
 recipes, pins, one compressed sector file, import with lazy chunk unpacking, dirty detection with a
 keep/discard guard, the edit journal with replay, binary cell records, and a passing determinism
-audit (§12).
+audit (§12). Sector files are now **v2**: they carry the chart `.map`, every visited system's
+recipes and pins, and the authored RPG sheets and notes a world cannot replay. See
+[Save-Format.md](../wiki/Save-Format.md) §5. The v1 sections below describe the original
+single-system design and remain for history.
 
 ## 1. The problem
 
