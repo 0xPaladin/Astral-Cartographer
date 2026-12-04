@@ -44,6 +44,7 @@ import {
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
+import { getPointsNumber } from "@/data/graph-density";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
@@ -316,6 +317,7 @@ export interface ShellState {
   sectorMapWidth: number;
   sectorMapHeight: number;
   sectorPixelDistance: number;
+  sectorStellarDensity: number;
   sectorPreset: string;
   sectorStylePreset: SectorStylePresetId;
   hasSector: boolean;
@@ -356,6 +358,8 @@ export interface SectorGenerationRequest {
   width: number;
   height: number;
   shape: SectorShapeId;
+  pixelDistance: number;
+  stellarDensity: number;
   preset: string;
   stylePreset: SectorStylePresetId;
 }
@@ -469,7 +473,12 @@ export class AstralShellController {
           ]);
           const { isAstralView } = await import("@/renderers/view-mode");
           if (isAstralView()) await Controllers.AstralMode.exit();
-          await generate({ seed: req.seed, width: req.width, height: req.height });
+          await generate({
+            seed: req.seed,
+            width: req.width,
+            height: req.height,
+            applyOverrides: () => this.applySectorOptionsToFmg(req)
+          });
           await Controllers.AstralMode.enter();
           if (req.stylePreset !== "astral") {
             const loaded = await StylePresetsService.load(req.stylePreset);
@@ -530,6 +539,7 @@ export class AstralShellController {
       sectorMapWidth: 1280,
       sectorMapHeight: 800,
       sectorPixelDistance: 3,
+      sectorStellarDensity: 100,
       sectorPreset: ASTRAL_DEFAULT_PRESET,
       sectorStylePreset: "astral",
       hasSector: false,
@@ -1192,6 +1202,7 @@ export class AstralShellController {
     mapWidth?: number;
     mapHeight?: number;
     pixelDistance?: number;
+    stellarDensity?: number;
   }): void {
     this.update({
       ...(patch.seed !== undefined ? { sectorSeed: patch.seed } : {}),
@@ -1200,11 +1211,17 @@ export class AstralShellController {
       ...(patch.mapHeight !== undefined ? { sectorMapHeight: Math.max(135, Math.round(patch.mapHeight)) } : {}),
       ...(patch.pixelDistance !== undefined
         ? { sectorPixelDistance: Math.max(0.01, Math.min(20, patch.pixelDistance)) }
+        : {}),
+      ...(patch.stellarDensity !== undefined
+        ? { sectorStellarDensity: Math.max(0, Math.min(500, Math.round(patch.stellarDensity))) }
         : {})
     });
     if (patch.pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
       options.map.units.distance.scale = Math.max(0.01, Math.min(20, patch.pixelDistance));
       if (this.state.viewLevel === "sector" && typeof Layers !== "undefined") Layers.draw("scaleBar");
+    }
+    if (patch.stellarDensity !== undefined && typeof options !== "undefined" && options?.map?.climate) {
+      options.map.climate.precipitation = Math.max(0, Math.min(500, Math.round(patch.stellarDensity)));
     }
   }
 
@@ -1255,13 +1272,17 @@ export class AstralShellController {
     // the chart is 2D: hide the globe even if the bridge was never told the shell's mode
     await this.viewportBridge?.setMode("map2d");
 
-    if (typeof options !== "undefined" && options?.generation) {
-      this.applyCivOptionsToFmg();
-      options.generation.template = SECTOR_SHAPES[this.state.sectorShape].template;
-      options.generation.graph.width = this.state.sectorMapWidth;
-      options.generation.graph.height = this.state.sectorMapHeight;
-      options.map.units.distance.scale = this.state.sectorPixelDistance;
-    }
+    const req: SectorGenerationRequest = {
+      seed,
+      width: this.state.sectorMapWidth,
+      height: this.state.sectorMapHeight,
+      shape: this.state.sectorShape,
+      pixelDistance: this.state.sectorPixelDistance,
+      stellarDensity: this.state.sectorStellarDensity,
+      preset: this.state.sectorPreset,
+      stylePreset: this.state.sectorStylePreset
+    };
+    this.applySectorOptionsToFmg(req);
 
     this.update({
       sectorSeed: seed,
@@ -1277,14 +1298,7 @@ export class AstralShellController {
     });
 
     try {
-      await this.deps.generateSectorMap({
-        seed,
-        width: this.state.sectorMapWidth,
-        height: this.state.sectorMapHeight,
-        shape: this.state.sectorShape,
-        preset: this.state.sectorPreset,
-        stylePreset: this.state.sectorStylePreset
-      });
+      await this.deps.generateSectorMap(req);
       setAstralView(true);
       this.captureSectorPark();
       this.update({
@@ -2124,6 +2138,31 @@ export class AstralShellController {
       const message = error instanceof Error ? error.message : String(error);
       this.update({ generating: false, error: message, progress: null });
     }
+  }
+
+  private applySectorOptionsToFmg(
+    req?: Pick<SectorGenerationRequest, "shape" | "width" | "height" | "pixelDistance" | "stellarDensity">
+  ): void {
+    if (typeof options === "undefined" || !options?.generation) return;
+    this.applyCivOptionsToFmg();
+    const shape = req?.shape ?? this.state.sectorShape;
+    const width = req?.width ?? this.state.sectorMapWidth;
+    const height = req?.height ?? this.state.sectorMapHeight;
+    const pixelDistance = req?.pixelDistance ?? this.state.sectorPixelDistance;
+    const stellarDensity = req?.stellarDensity ?? this.state.sectorStellarDensity;
+    options.generation.template = SECTOR_SHAPES[shape].template;
+    options.generation.graph.width = width;
+    options.generation.graph.height = height;
+    // Pin sector placement to Tropical latitudes (~29.7°N..29.7°S) so climate/biomes favor habitable worlds.
+    options.generation.geography = { mapSize: 33, latitude: 50, longitude: 50 };
+    options.map.extents = "tropical";
+    options.map.units.distance.scale = pixelDistance;
+    options.map.climate.precipitation = stellarDensity;
+    options.map.graph.width = width;
+    options.map.graph.height = height;
+    options.map.graph.points = getPointsNumber(options.generation.graph.density);
+    Options.capCultures();
+    options.map.cultures.set = options.generation.cultures.set;
   }
 
   private applyCivOptionsToFmg(): void {

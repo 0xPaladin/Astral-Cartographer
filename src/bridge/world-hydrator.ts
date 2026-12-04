@@ -45,6 +45,7 @@ export function configureGlobeGraphOptions(
     latitude: 50,
     longitude: 50
   };
+  options.map.extents = "whole";
   options.generation.geography = {
     mapSize: 100,
     latitude: 50,

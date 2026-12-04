@@ -8,7 +8,9 @@ import { adoptSystem, isLandable, surfaceForBody } from "@/bridge/system/system-
 import { engineVersions } from "@/bridge/system/world-recipe";
 import type { SkinWorldData } from "@/bridge/world-data";
 import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
+import { Options } from "@/model/options/options-model";
 import { Biomes } from "@/model/physical/biomes-generator";
+import { Coordinates } from "@/model/physical/coordinates";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
 
@@ -973,11 +975,19 @@ describe("AstralShell 3-tab UI & controller", () => {
     const pxDistInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorPixelDistance"]')!;
     pxDistInput.value = "5.5";
     pxDistInput.dispatchEvent(new Event("input"));
+    const stellarDensityInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorStellarDensity"]')!;
+    stellarDensityInput.value = "240";
+    stellarDensityInput.dispatchEvent(new Event("input"));
 
     mounted.root.querySelector<HTMLButtonElement>('[data-action="generate-sector"]')!.click();
     await vi.waitFor(() => expect(controller.getState().hasSector).toBe(true));
-    expect(generateSectorMap).toHaveBeenLastCalledWith(expect.objectContaining({ shape: "isthmus", width: 960 }));
+    expect(generateSectorMap).toHaveBeenLastCalledWith(
+      expect.objectContaining({ shape: "isthmus", width: 960, pixelDistance: 5.5, stellarDensity: 240 })
+    );
     expect(controller.getState().sectorPixelDistance).toBe(5.5);
+    expect(controller.getState().sectorStellarDensity).toBe(240);
+    expect(options.generation.geography).toEqual({ mapSize: 33, latitude: 50, longitude: 50 });
+    expect(options.map.climate.precipitation).toBe(240);
 
     // Search filter in Display tab filters star systems; double-click event enters 3D system
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
@@ -1028,6 +1038,72 @@ describe("AstralShell 3-tab UI & controller", () => {
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("planet"));
     expect(controller.getState().planetType).toBe("terran");
     expect(generatePlanet.mock.calls.length).toBe(callsBeforeFocus + 1);
+
+    mounted.dispose();
+  });
+
+  it("preserves explicit sector and civ options across Options.randomize() and anchors sectors in the Tropics", async () => {
+    const controller = new AstralShellController({
+      generateSectorMap: vi.fn(async req => {
+        Options.setGraphSize(req.width, req.height);
+        Options.randomize();
+        // Mirror generate()'s applyOverrides hook right after Options.randomize().
+        (
+          controller as unknown as {
+            applySectorOptionsToFmg: (r: typeof req) => void;
+          }
+        ).applySectorOptionsToFmg(req);
+        globalThis.grid = {
+          points: [[100, 100]],
+          cells: { i: [0] },
+          features: [{ land: true, border: false }]
+        } as never;
+        Coordinates.generate();
+      })
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    controller.updateSectorOptions({
+      seed: "Fixed-Seed-99",
+      shape: "pangea",
+      mapWidth: 1024,
+      mapHeight: 640,
+      pixelDistance: 8.5,
+      stellarDensity: 315
+    });
+    controller.updateCivilizationOptions({
+      density: 7,
+      cultureSet: "grimdark",
+      cultures: 8,
+      states: 12,
+      religions: 3,
+      freeBurgs: 25,
+      provincesRatio: 40,
+      sizeVariety: 6.5,
+      burgs: 320
+    });
+
+    await controller.generateSector();
+
+    expect(options.generation.template).toBe("pangea");
+    expect(options.generation.graph.width).toBe(1024);
+    expect(options.generation.graph.height).toBe(640);
+    expect(options.generation.graph.density).toBe(7);
+    expect(options.map.graph.points).toBe(40000);
+    expect(options.generation.cultures.set).toBe("grimdark");
+    expect(options.map.cultures.set).toBe("grimdark");
+    expect(options.generation.cultures.limit).toBe(8);
+    expect(options.generation.states.limit).toBe(12);
+    expect(options.generation.religions.limit).toBe(3);
+    expect(options.generation.states.freeBurgs).toBe(25);
+    expect(options.generation.provinces.ratio).toBe(40);
+    expect(options.generation.states.sizeVariety).toBe(6.5);
+    expect(options.generation.burgs.limit).toBe(320);
+    expect(options.map.units.distance.scale).toBe(8.5);
+    expect(options.map.climate.precipitation).toBe(315);
+    expect(options.map.geography).toMatchObject({ mapSize: 33, latitude: 50, longitude: 50 });
+    expect(options.map.geography.coordinates.latN).toBeCloseTo(29.7, 1);
+    expect(options.map.geography.coordinates.latS).toBeCloseTo(-29.7, 1);
 
     mounted.dispose();
   });

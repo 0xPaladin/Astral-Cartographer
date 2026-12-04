@@ -67,6 +67,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
             <input type="range" class="astral-range" data-bind="sectorPixelDistance" min="0.01" max="20" step="0.01" />
             <input type="number" class="astral-number" data-number="sectorPixelDistance" min="0.01" max="20" step="0.01" />
           </div>
+          <div class="astral-field">
+            <label class="astral-field__label" title="Controls precipitation / habitability density across sector biomes">Stellar Density</label>
+            <input type="range" class="astral-range" data-bind="sectorStellarDensity" min="0" max="500" step="1" />
+            <input type="number" class="astral-number" data-number="sectorStellarDensity" min="0" max="500" step="1" />
+          </div>
         </div>
       </div>
     </div>
@@ -365,6 +370,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       s => s.sectorPixelDistance
     ),
     wireSlider(
+      "sectorStellarDensity",
+      v => controller.updateSectorOptions({ stellarDensity: v }),
+      s => s.sectorStellarDensity
+    ),
+    wireSlider(
       "systemOrbitScale",
       v => controller.updateSystemGenOptions({ orbitScale: v }),
       s => s.systemOrbitScale
@@ -536,6 +546,12 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     controller.updateSectorOptions({ mapWidth: window.innerWidth, mapHeight: window.innerHeight });
   });
   genSectorBtn.addEventListener("click", () => {
+    const patch: { seed?: string; mapWidth?: number; mapHeight?: number } = {};
+    const seedVal = sectorSeedInput.value.trim();
+    if (seedVal) patch.seed = seedVal;
+    if (Number.isFinite(sectorWidthInput.valueAsNumber)) patch.mapWidth = sectorWidthInput.valueAsNumber;
+    if (Number.isFinite(sectorHeightInput.valueAsNumber)) patch.mapHeight = sectorHeightInput.valueAsNumber;
+    controller.updateSectorOptions(patch);
     void controller.generateSector();
   });
   focusWorldBtn.addEventListener("click", () => {
