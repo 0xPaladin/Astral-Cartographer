@@ -35,15 +35,41 @@ export const CORE_VOCABULARY: Vocabulary = {
     magic: "Psionics"
   },
   charters: {},
-  governments: {},
+  governments: { thaumocracy: "Technocracy" },
   heartlands: {},
-  roles: {},
-  structures: {},
-  activities: {},
-  events: {},
-  teams: {},
+  roles: { magister: "Psionic Advisor" },
+  structures: {
+    alchemyLaboratory: "Exotic Laboratory",
+    arcanistsTower: "Savant's Tower",
+    granary: "Hydroponic Silo",
+    herbalist: "Exobotanist",
+    lumberyard: "Fabrication Yard",
+    magicShop: "Exotic Goods Shop",
+    magicalStreetlamps: "Sensor Grid",
+    mill: "Fabricator",
+    occultShop: "Curio Shop",
+    pavedStreets: "Transit Tunnels",
+    sacredGrove: "Preserve",
+    sewerSystem: "Life Support",
+    smithy: "Machine Shop",
+    stable: "Garage",
+    wallStone: "Wall, Armored",
+    wallWooden: "Wall, Field"
+  },
+  activities: {
+    hireAdventurers: "Hire Specialists",
+    prognostication: "Forecasting",
+    supernaturalSolution: "Psionic Solution"
+  },
+  events: {
+    goblinBacklash: "Feral Backlash",
+    monsterActivity: "Creature Activity",
+    monsterHunt: "Creature Hunt",
+    undeadUprising: "Servitor Uprising"
+  },
+  teams: { mage: "Psion", priest: "Chaplain" },
   organizations: {},
-  rooms: {},
+  rooms: { scriptorium: "Data Archive" },
   buildings: {},
   managers: {},
   cultureTypes: {
@@ -55,5 +81,5 @@ export const CORE_VOCABULARY: Vocabulary = {
     Naval: "Orbital",
     Nomadic: "Nomadic"
   },
-  virtues: {}
+  virtues: { chaste: "disciplined", temperate: "measured", zealous: "driven" }
 };

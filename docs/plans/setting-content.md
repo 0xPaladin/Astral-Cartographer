@@ -1,7 +1,7 @@
 # Plan — Setting Content: Packs, Vocabulary, Commodities and Dossiers
 
-Updated: 2026-12-04. **Status: Phase A1 shipped (pack registry, `options.generation.setting`,
-Setting select, civ/recipe/envelope threading); A2, B, C, D proposed.** Inputs:
+Updated: 2026-12-04. **Status: Phases A1–A2 shipped (pack registry and setting option; vocabulary
+core with setting-aware render helpers). B, C, D proposed.** Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [kingdom-sheet.md](../architecture/kingdom-sheet.md),
 [pathfinder-downtime.md](../architecture/pathfinder-downtime.md),
@@ -132,30 +132,45 @@ sci-fi setting; Grimdark already overrides the magic skill and capital to Warp.
   culture set and name bases.
 - Recipes: nothing new to store; `generation` already carries the field.
 
-### A2. Vocabulary core (medium, mostly table content)
+### A2. Vocabulary core (medium, mostly table content) — **shipped**
 
-| Group | Count | Core naming |
-| :--- | :--- | :--- |
-| Kingdom commodities | 5 | Food, Components, Luxuries, Metals, Structurals |
-| Kingdom skills | 16 | e.g. agriculture → Agroponics, boating → Piloting, folklore → Xenolore, magic → Psionics, wilderness → Survival, exploration → Survey |
-| Charters, governments, heartlands | 5 + 6 + 8 | names kept where generic; Golarion text replaced by setting-neutral lines |
-| Leadership roles | 7 | relabel only where tone-specific (magister → Psionic Advisor) |
-| Structures | 76 | relabel only; ids and infrastructure stay (`sewerSystem` → Life Support, `magicalStreetlamps` → Sensor Grid, `granary` → Hydroponic Silo) |
-| Activities and events | 41 + 45 | names and flavor lines; outcomes untouched |
-| Downtime capitals | 5 | gp → Credits; goods, influence, labor kept; magic → Psionics |
-| Teams, organizations, rooms, buildings, managers | 22 + 14 + 77 + 59 + 11 | relabel only, keyed by id |
-| Culture types | 7 | Generic → Cosmopolitan, Hunting → Frontier, Naval → Orbital; the rest keep their names |
-| Virtues | display map | only tone-specific words, e.g. chaste → disciplined, temperate → measured |
+The core ships only the **tone-specific renames**; generic names (Academy, Barracks, Guards…) keep
+the catalog's word, and every helper falls back to it. Renamed in the core:
+
+| Group | Renamed in the core |
+| :--- | :--- |
+| Kingdom commodities | all 5: Food, Components, Luxuries, Metals, Structurals |
+| Kingdom skills | all 16 (agriculture → Agroponics, boating → Piloting, folklore → Xenolore, magic → Psionics, wilderness → Survival…) |
+| Structures | 16 of 76 (magicalStreetlamps → Sensor Grid, sewerSystem → Life Support, granary → Hydroponic Silo, smithy → Machine Shop, wallStone → Wall, Armored…) |
+| Activities | 3 of 41 (prognostication → Forecasting, supernaturalSolution → Psionic Solution, hireAdventurers → Hire Specialists) |
+| Events | 4 of 45 (undeadUprising → Servitor Uprising, goblinBacklash → Feral Backlash, monsterActivity/Hunt → Creature …) |
+| Downtime capitals | all 5 (gp → Credits; magic → Psionics) |
+| Teams | 2 of 22 (mage → Psion, priest → Chaplain) |
+| Rooms | 1 of 52 (scriptorium → Data Archive) |
+| Governments | 1 of 6 (thaumocracy → Technocracy) |
+| Leadership roles | 1 of 8 (magister → Psionic Advisor) |
+| Culture types | 3 of 7 (Generic → Cosmopolitan, Hunting → Frontier, Naval → Orbital) |
+| Virtues | 3 display words (chaste → disciplined, temperate → measured, zealous → driven) |
 
 - The magic capital and skill are the clearest pack delta: Psionics in the core and the Trek-like
   pack, Biotics in the Mass Effect-like pack, a Warp term in Grimdark.
 - Virtues are relabelled at display time only. Adding new value words would change generation and
   waits for an engine-versioned slice.
-- Render sites call small helpers (`structureName(id)`, `skillName(id)`, `capitalName(id)`,
-  `cultureTypeLabel(type)`, `virtueLabel(word)`) instead of reading `.name`.
+- `src/data/settings/terms.ts` exposes the helpers (`term()`, `skillName()`, `commodityLabel()`,
+  `structureName()`, `activityName()`, `eventName()`, `teamName()`, `roomName()`, `buildingName()`,
+  `organizationName()`, `managerName()`, `roleName()`, `charterName()`, `governmentName()`,
+  `heartlandName()`, `capitalLabel()`, `cultureTypeLabel()`, `virtueLabel()`), reading
+  `options.generation.setting` with a per-setting cache.
+- Wired render sites: the kingdom sheet (skills, commodities, charters, governments, heartlands,
+  roles, activities, events), the settlement editor (structure options and info card), the
+  organizations editor (capitals, org/team/room/building/manager templates and rows, upgrades),
+  the cultures editor (type select, values display), the states editor and goods editor (culture
+  types).
+- Charter and government flavor text is not rendered anywhere, so the Golarion lines stay in the
+  data unused; names are what the UI shows.
 - Precedence: pack, then core, then the catalog name.
 - **Tests:** precedence; schema default and old-map load; a recipe carries `setting`; each editor
-  shows the relabelled term for `astralTrek` and the catalog term for `fantasy`.
+  renders the setting's word for astralTrek and the catalog word for fantasy.
 - **Acceptance:** pick a setting in Create, open an empire sheet and a system's organizations, and
   every label reads in that setting with the same numbers.
 

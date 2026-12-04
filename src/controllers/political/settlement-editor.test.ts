@@ -132,6 +132,29 @@ describe("SettlementEditor", () => {
     expect(document.querySelectorAll("[data-building-lot]")).toHaveLength(36);
   });
 
+  it("relabels structure names under the active setting", () => {
+    vi.stubGlobal("options", {
+      app: { mode: null },
+      generation: { setting: "astralTrek" },
+      map: {
+        units: {
+          distance: { unit: "mi", scale: 3 },
+          population: { scale: 1000, urbanization: { rate: 0.2 } },
+          area: { unit: "square" }
+        },
+        goods: []
+      }
+    });
+    vi.stubGlobal("pack", makePack());
+    Kingdom.create(1, {});
+    SettlementEditor.open(1);
+
+    const body = document.getElementById("seBody")?.textContent ?? "";
+    expect(body).toContain("Exotic Laboratory");
+    expect(body).not.toContain("Alchemy Laboratory");
+    expect(body).toContain("Academy"); // generic names keep the catalog's
+  });
+
   it("sets borders and places a building from the building grid", () => {
     const sheet = Kingdom.create(1, {});
     sheet.rp = 100;

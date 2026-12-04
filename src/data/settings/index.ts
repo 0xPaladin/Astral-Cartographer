@@ -3,6 +3,9 @@ import { CORE_VOCABULARY } from "./core-sci-fi";
 import { FANTASY_PACK } from "./fantasy";
 import { GRIMDARK_PACK } from "./grimdark";
 import type { SettingPack, Vocabulary } from "./types";
+
+export type { SettingPack, Vocabulary };
+
 import { VERSE_PACK } from "./verse";
 
 export const SETTING_PACKS: Record<string, SettingPack> = {

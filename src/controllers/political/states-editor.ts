@@ -3,8 +3,9 @@ import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment, alignmentRank } from "@/data/culture-traits";
 import { EXPENSES } from "@/data/expenses";
-import { CULTURE_TYPE_LABELS, EXPENSE_LABELS } from "@/data/id-labels";
+import { EXPENSE_LABELS } from "@/data/id-labels";
 import { getRosterOptions } from "@/data/roster-store";
+import { cultureTypeLabel } from "@/data/settings/terms";
 import { Accounts } from "@/model/economy/accounts";
 import { Corruption } from "@/model/economy/corruption";
 import { Pack } from "@/model/graph/pack-generator";
@@ -816,7 +817,7 @@ function getTypeOptions(type: string | number): string {
   let options = "";
   const types = ["Generic", "River", "Lake", "Naval", "Nomadic", "Hunting", "Highland"];
   types.forEach(t => {
-    options += `<option ${type === t ? "selected" : ""} value="${t}">${CULTURE_TYPE_LABELS[t] ?? t}</option>`;
+    options += `<option ${type === t ? "selected" : ""} value="${t}">${cultureTypeLabel(t)}</option>`;
   });
   return options;
 }
