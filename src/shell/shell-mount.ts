@@ -3,6 +3,7 @@ import { archetypeLabel } from "@/bridge/system/system-look";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import { buildDossier, dossierSalt, keepDossier, keptDossier, rerollDossier } from "@/model/story/dossier";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
@@ -76,6 +77,18 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   const sectorObj = provinceId ? pack.provinces?.[provinceId] : undefined;
   const sectorName = sectorObj?.fullName || sectorObj?.name || "";
   const cultureName = pack.cultures?.[burg.culture ?? 0]?.name || "Unknown";
+  const dossier = buildDossier(burgId, dossierSalt(burgId));
+  const kept = keptDossier(burgId) !== null;
+  const dossierHtml = dossier
+    ? `<div class="astral-inspector__dossier">
+        <div class="astral-caption">Dossier${kept ? " · Kept" : ""}</div>
+        ${dossier.html}
+        <div class="astral-row">
+          <button type="button" class="astral-btn" data-dossier-action="reroll" data-dossier-burg="${burgId}">Reroll</button>
+          <button type="button" class="astral-btn astral-btn--primary" data-dossier-action="keep" data-dossier-burg="${burgId}">Keep</button>
+        </div>
+      </div>`
+    : "";
 
   const features: string[] = [];
   if (burg.capital) features.push("Core World");
@@ -99,6 +112,7 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
       <span class="astral-inspector__key">Population</span><span>${si(peopleOf(burg))}</span>
       ${features.length ? `<span class="astral-inspector__key">Facilities</span><span>${escapeHtml(features.join(", "))}</span>` : ""}
     </div>
+    ${dossierHtml}
     <div class="astral-row">
       <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-enter-system="${burgId}">Enter 3D System</button>
       <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
@@ -336,6 +350,14 @@ export function mountAstralShell(
 
   inspectorEl.addEventListener("click", event => {
     const target = event.target as HTMLElement;
+    const dossierAction = target.closest<HTMLButtonElement>("[data-dossier-action]");
+    if (dossierAction?.dataset.dossierAction && dossierAction.dataset.dossierBurg) {
+      const burgId = Number(dossierAction.dataset.dossierBurg);
+      if (dossierAction.dataset.dossierAction === "reroll") rerollDossier(burgId);
+      else if (dossierAction.dataset.dossierAction === "keep") keepDossier(burgId);
+      controller.setSelectedSystemBurg(burgId);
+      return;
+    }
     const enterSys = target.closest<HTMLButtonElement>("[data-enter-system]");
     if (enterSys?.dataset.enterSystem) {
       void controller.enterSystemFromSector(Number(enterSys.dataset.enterSystem));

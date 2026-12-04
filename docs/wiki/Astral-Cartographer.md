@@ -103,9 +103,19 @@ bastion, shielding, civic core, shrine, drift — make it an empire's capital, m
 from the chart. In the Astral view it is the only dialog a system has; the Burg Editor stays where
 it belongs, in Standard view. Every write is a burg write, so the world stays one world.
 
+#### The Dossier
+
+Every system drafts a short readout from its own chart facts — star, population and tech band,
+facilities, empire, people and values, creed, anomalies and lanes. It prints as a paragraph, three
+facts (Empire, People, Pressure) and one hook chosen from the facts: a border, a rich deposit under an
+unstable ruler, an anomaly in reach, an independent world beside an empire, a dead-end lane or a
+junction, a shipyard without a bastion, a creed at odds with its rulers, a technology gap, or a newly
+claimed province. **Reroll** draws another reading; **Keep** writes it into the system's note above a
+divider, leaving your own note below. The Star Systems list shows each system's hook as a badge.
+
 #### What the dialog shows
 
-Below the form, two tables present the system's generated astronomy.
+Below the form, the dossier drafts the system and two tables present its generated astronomy.
 
 **Star** — one row per star: the primary first, then any companions, each with its spectral class
 and luminosity class (`G V` reads as a main-sequence yellow dwarf; companions, which the source

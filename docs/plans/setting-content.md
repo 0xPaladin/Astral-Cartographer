@@ -1,8 +1,8 @@
 # Plan — Setting Content: Packs, Vocabulary, Commodities and Dossiers
 
-Updated: 2026-12-04. **Status: Phases A1–A2 and B1–B2 shipped (packs and setting option; vocabulary
-core with render helpers; generic Astral Goods catalogue and the tag-driven commodity map).
-C, D proposed.** Inputs:
+Updated: 2026-12-04. **Status: Phases A1–A2, B1–B2 and C shipped (packs and setting option; vocabulary
+core with render helpers; generic Astral Goods catalogue and the tag-driven commodity map; seeded
+system dossiers). D proposed.** Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [kingdom-sheet.md](../architecture/kingdom-sheet.md),
 [pathfinder-downtime.md](../architecture/pathfinder-downtime.md),
@@ -229,31 +229,37 @@ Make the catalogue setting-neutral and mark it so detection no longer depends on
 
 ---
 
-## 7. Phase C — System dossier (medium)
+## 7. Phase C — System dossier (medium) — **shipped**
 
 One click on a star gives the GM a short readout: a paragraph, three facts and one hook that agree
 with the chart.
 
 - **Pure and seeded.** `src/model/story/dossier.ts` builds from
-  `${mapSeed}/astral/dossier/${burgId}/${slot}` with the same hashed pick as the anomaly legends.
-  Nothing is stored until the GM keeps it.
+  `${mapSeed}/astral/dossier/${burgId}/${slot}/${salt}` with the same hashed pick as the anomaly
+  legends. The in-memory reroll salt is not persisted; nothing is stored until the GM keeps it.
 - **Facts, all already on the chart:** star class, population and tech band, facilities, empire,
-  capital or border, species and its values, creed, anomalies in reach, deposits, lane count. An
-  optional light **world type** (Agricultural, Industrial, Frontier, Tyrannical…) derived from these
-  facts gives the prose a spine and can later back the trade tables.
-- **Slots:** place, people, power, pressure, hook. Templates come from the pack with a shared core.
-- **Hook families from facts, not dice** (10 to start): border system; rich deposits with low
-  stability; anomaly in reach; independent system beside an empire; dead-end lane; junction;
-  shipyard without a bastion; creed at odds with the empire; low tech beside a high-tech neighbour;
-  newly claimed province.
-- **Storage in `burg.note`**, following the anomaly convention: the kept dossier is written above an
-  `<hr>`, the GM's own note stays below, and a reroll replaces only the part above the divider.
-  Notes already ride `captureAuthored`, so the dossier persists in recipes, the fingerprint and the
-  chart snapshot, and the Notes editor can edit it like any note.
-- **Surfaces:** the inspector card (Dossier block with Reroll / Keep), a System Editor tab, and a
-  Hook column in Star Systems. A sector briefing export is a later slice.
-- **Tests:** determinism; variation across systems; each hook family against a fixture; keep and
-  reroll preserve the note below the divider; nothing is stored before Keep.
+  capital or border, species and its values, creed, anomalies in reach, deposits, lane count. A light
+  **world type** (capital, trade, agrarian, industrial, mining, frontier, subject, advanced, wild)
+  derived from these facts gives the prose a spine and can later back the trade tables.
+- **Slots:** place, people, power, pressure, hook. `src/data/settings/dossier.ts` holds the shared
+  `CORE_DOSSIER`; `resolveDossier(id)` overlays a pack's overrides, and each pack carries an empty
+  `dossier: {}` until Phase D gives it words of its own.
+- **Hook families from facts, not dice:** rich deposits with low stability; anomaly in reach;
+  independent system beside an empire; creed at odds with the empire; low tech beside a high-tech
+  neighbour; shipyard without a bastion; junction; dead-end lane; newly claimed province; border
+  system; and a fallback. Specific facts win over the border, so a border system with a fleet industry
+  reads as the shipyard hook rather than repeating "border".
+- **Storage in `burg.note`**, following the anomaly convention: the kept dossier sits above an
+  `<hr>` behind a visible Dossier heading, the GM's own note stays below, and a reroll replaces only
+  the part above the divider (a kept dossier is rewritten in place; an unkept one only changes the
+  draft). Notes already ride `captureAuthored`, so the dossier persists in recipes, the fingerprint
+  and the chart snapshot, and the Notes editor can edit it like any note.
+- **Surfaces shipped:** the inspector card (Dossier block with Reroll / Keep), the System Editor's
+  Dossier section, and a hook badge in the Star Systems list. The sector briefing export remains a
+  later slice.
+- **Tests:** determinism; salt variation; each hook family against a fixture; keep and reroll preserve
+  the note below the divider; nothing is stored before Keep; the settings registry resolves the core
+  and the inspector surfaces the draft.
 - **Acceptance:** click ten stars in a row and each readout names that system's own empire,
   species and pressure, with no two hooks alike in a row unless the facts say so.
 

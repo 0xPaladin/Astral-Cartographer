@@ -4,6 +4,7 @@ import { isLandable } from "@/bridge/system/system-model";
 import { ASTRAL_LAYER_TOGGLES } from "@/data/astral-layer-labels";
 import { ASTRAL_PRESETS } from "@/data/astral-layers";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import { hookLabelFor } from "@/model/story/dossier";
 import type { LayerId, Layers } from "@/renderers/layers";
 import { formatBytes, si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
@@ -102,6 +103,11 @@ function renderSectorSystems(search: string, state: ShellState): string {
       const active = burg.i === state.selectedSystemBurgId || burg.i === state.activeSystemBurgId;
       const swatch = STAR_SWATCH[starClass] ?? "#fff4ea";
       const badge = burg.capital ? "Core" : burg.port ? "Shipyard" : "";
+      const hook = hookLabelFor(burg.i);
+      const badges = [
+        badge ? `<span class="astral-body-list__badge">${badge}</span>` : "",
+        hook ? `<span class="astral-body-list__badge astral-body-list__badge--hook">${escapeHtml(hook)}</span>` : ""
+      ].join("");
       return /* html */ `<li>
         <button type="button" class="astral-body-list__row${active ? " astral-body-list__row--active" : ""}" data-sector-burg="${burg.i}">
           <span class="astral-body-list__swatch" style="background:${swatch}"></span>
@@ -109,7 +115,7 @@ function renderSectorSystems(search: string, state: ShellState): string {
             <span class="astral-body-list__name">${escapeHtml(burg.name ?? `System ${burg.i}`)}</span>
             <span class="astral-body-list__meta">${escapeHtml(starClass)}-class · ${escapeHtml(empire)} · ${si(peopleOf(burg))}</span>
           </span>
-          ${badge ? `<span class="astral-body-list__badges"><span class="astral-body-list__badge">${badge}</span></span>` : ""}
+          ${badges ? `<span class="astral-body-list__badges">${badges}</span>` : ""}
         </button>
       </li>`;
     })

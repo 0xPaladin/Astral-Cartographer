@@ -12,5 +12,6 @@ export const GRIMDARK_PACK: SettingPack = {
     capitals: { magic: "Warp" }
   },
   goods: {},
-  commodityFor: {}
+  commodityFor: {},
+  dossier: {}
 };

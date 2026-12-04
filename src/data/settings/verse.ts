@@ -24,5 +24,6 @@ export const VERSE_PACK: SettingPack = {
   ],
   vocabulary: {},
   goods: {},
-  commodityFor: {}
+  commodityFor: {},
+  dossier: {}
 };

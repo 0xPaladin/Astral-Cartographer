@@ -9,5 +9,6 @@ export const ASTRAL_TREK_PACK: SettingPack = {
   nameBases: ["TRKCO", "TRKTE", "TRKCN", "TRKSY"],
   vocabulary: {},
   goods: {},
-  commodityFor: {}
+  commodityFor: {},
+  dossier: {}
 };

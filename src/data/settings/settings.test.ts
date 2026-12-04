@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_BASE_IDS } from "@/data/name-bases";
 import { CORE_VOCABULARY } from "./core-sci-fi";
-import { getSettingPack, resolveTerms, SETTING_PACKS } from "./index";
+import { getSettingPack, resolveDossier, resolveTerms, SETTING_PACKS } from "./index";
 
 describe("setting packs", () => {
   it("keeps ids unique and points every pack at real content", () => {
@@ -37,5 +37,16 @@ describe("setting packs", () => {
     expect(grimdark.skills.magic).toBe("Warp");
     expect(grimdark.capitals.magic).toBe("Warp");
     expect(grimdark.commodities.food).toBe("Food");
+  });
+
+  it("resolves the shared dossier core for every pack", () => {
+    const trek = resolveDossier("astralTrek");
+    expect(trek.slots.place.length).toBeGreaterThan(0);
+    expect(trek.hooks.shipyard.length).toBeGreaterThan(0);
+    expect(trek.hookLabels.border).toBe("Border");
+    expect(trek.worldTypes.capital).toBe("capital world");
+
+    const fantasy = resolveDossier("fantasy");
+    expect(fantasy.slots.people).toEqual(trek.slots.people);
   });
 });

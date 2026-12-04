@@ -973,7 +973,20 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Altair");
     expect(inspector.textContent).toContain("Sol Republic");
     expect(inspector.textContent).toContain("Core Sector");
+    expect(inspector.textContent).toContain("Dossier");
+    expect(inspector.textContent).toContain("Terran");
+    expect(inspector.textContent).toContain("Pressure");
     expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
+
+    // The dossier drafts from the chart and only writes to the note on Keep
+    const burg = pack.burgs[1]!;
+    expect(burg.note).toBeUndefined();
+    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="keep"]')!.click();
+    expect(burg.note).toContain("<strong>Dossier</strong>");
+    expect(burg.note).toContain("<hr>");
+    const kept = burg.note;
+    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="reroll"]')!.click();
+    expect(burg.note).not.toBe(kept);
 
     // Clicking "Enter 3D System" switches to System scale and reveals System menus & 3-tier breadcrumb
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
