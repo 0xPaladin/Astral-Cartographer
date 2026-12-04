@@ -128,7 +128,11 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
         <div class="astral-caption" data-role="survey" hidden></div>
         <ul class="astral-body-list" data-role="system-bodies" hidden></ul>
         <div class="astral-caption" data-role="sector-report" hidden></div>
-        <button type="button" class="astral-btn astral-btn--block" data-action="system-sector">Save Sector</button>
+        <div class="astral-row">
+          <button type="button" class="astral-btn astral-btn--block" data-action="system-sector">Save Sector</button>
+          <button type="button" class="astral-btn" data-action="system-import">Load Sector</button>
+        </div>
+        <input type="file" accept=".sector,.gz,.json,application/gzip,application/json" data-role="sector-file" hidden />
       </div>
     </div>
 
@@ -275,6 +279,16 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   bundleButton.addEventListener("click", () => {
     void controller.exportSector();
   });
+  const sectorFile = root.querySelector<HTMLInputElement>('[data-role="sector-file"]')!;
+  root.querySelector<HTMLButtonElement>('[data-action="system-import"]')!.addEventListener("click", () => {
+    sectorFile.value = "";
+    sectorFile.click();
+  });
+  sectorFile.addEventListener("change", () => {
+    const file = sectorFile.files?.[0];
+    if (file) void controller.importSector(file);
+    sectorFile.value = "";
+  });
 
   const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
   bodyList.addEventListener("click", event => {
@@ -320,6 +334,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   const annotationsEl = root.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
   const sectorReportEl = root.querySelector<HTMLElement>('[data-role="sector-report"]')!;
   const sectorButton = root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
+  const importButton = root.querySelector<HTMLButtonElement>('[data-action="system-import"]')!;
   const motionChip = root.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!;
   let bodyListSignature = "";
 
@@ -333,6 +348,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     motionChip.classList.toggle("astral-chip--active", state.systemMotion);
     motionChip.disabled = !state.system;
     sectorButton.disabled = !state.system || !state.world || state.generating || state.pinned.length === 0;
+    importButton.disabled = state.generating;
     sectorButton.title = state.pinned.length ? "" : "Pin a world to include it in the sector file";
     sectorReportEl.hidden = !state.system;
     if (state.system) {

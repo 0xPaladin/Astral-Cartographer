@@ -218,27 +218,8 @@ async function parseLoadedResult(
 
     // data can be in FMG internal format or base64 encoded
     const isDelimited = resultAsString.substring(0, 10).includes("|");
-    let content = isDelimited ? resultAsString : decodeURIComponent(atob(resultAsString));
-
-    // CRLF line endings inside the svg record would break the split by records
-    const svgContent = content.match(/<svg[^>]*id="map"[\s\S]*?<\/svg>/)?.[0];
-    let mapData: string[];
-    if (content.includes("\r\n")) {
-      if (svgContent?.includes("\r\n")) content = content.replace(svgContent, svgContent.replace(/\r\n/g, "\n"));
-      mapData = content.split("\r\n"); // split by CRLF
-    } else {
-      // LF line endings (e.g. from git checkout without CRLF preservation)
-      const placeholder = "___SVG_CONTENT_PLACEHOLDER___";
-      if (svgContent) {
-        content = content.replace(svgContent, placeholder);
-        mapData = content.split("\n").map(line => (line === placeholder ? svgContent : line));
-      } else {
-        mapData = content.split("\n");
-      }
-    }
-    const mapVersion = parseMapVersion(mapData[0].split("|")[0] || mapData[0] || "");
-
-    return { mapData, mapVersion };
+    const content = isDelimited ? resultAsString : decodeURIComponent(atob(resultAsString));
+    return parseLoadedText(content);
   } catch (error) {
     const uncompressedData = await uncompress(result as ArrayBuffer); // file can be gzip compressed
     if (uncompressedData) return parseLoadedResult(uncompressedData);
@@ -246,6 +227,37 @@ async function parseLoadedResult(
     log.error(error);
     return { mapData: null, mapVersion: null };
   }
+}
+
+/** Split a decoded `.map` into records, keeping a multi-line SVG record intact. */
+function parseLoadedText(content: string): { mapData: string[]; mapVersion: string } {
+  // CRLF line endings inside the svg record would break the split by records
+  const svgContent = content.match(/<svg[^>]*id="map"[\s\S]*?<\/svg>/)?.[0];
+  let mapData: string[];
+  if (content.includes("\r\n")) {
+    if (svgContent?.includes("\r\n")) content = content.replace(svgContent, svgContent.replace(/\r\n/g, "\n"));
+    mapData = content.split("\r\n"); // split by CRLF
+  } else {
+    // LF line endings (e.g. from git checkout without CRLF preservation)
+    const placeholder = "___SVG_CONTENT_PLACEHOLDER___";
+    if (svgContent) {
+      content = content.replace(svgContent, placeholder);
+      mapData = content.split("\n").map(line => (line === placeholder ? svgContent : line));
+    } else {
+      mapData = content.split("\n");
+    }
+  }
+  const mapVersion = parseMapVersion(mapData[0].split("|")[0] || mapData[0] || "");
+  return { mapData, mapVersion };
+}
+
+/** Load one pinned world's `.map` chunk from a sector file into the live map. */
+async function loadSectorChunk(mapText: string): Promise<void> {
+  const { mapData, mapVersion } = parseLoadedText(mapText);
+  if (!mapData || !isValidVersion(mapVersion) || mapData.length < 10) {
+    throw new Error("The sector file has an invalid world snapshot");
+  }
+  await parseLoadedData(mapData, mapVersion, { quiet: true });
 }
 
 function showUploadMessage(type: string, mapData: string[] | null, mapVersion: string | null): void {
@@ -287,7 +299,11 @@ function showUploadMessage(type: string, mapData: string[] | null, mapVersion: s
   });
 }
 
-async function parseLoadedData(rawData: string[], mapVersion: string | null): Promise<void> {
+async function parseLoadedData(
+  rawData: string[],
+  mapVersion: string | null,
+  opts: { quiet?: boolean } = {}
+): Promise<void> {
   let isLogGroupOpen = false;
   const { cleanLines: data, astral } = extractAstralEnvelopeFromMapLines(rawData);
 
@@ -470,16 +486,18 @@ async function parseLoadedData(rawData: string[], mapVersion: string | null): Pr
 
     await notifyLoadedAstralEnvelope(astral);
 
-    const mapCreatedAt = +data[0].split("|")[6] || Date.now();
-    registerMap(mapCreatedAt);
-    MapRepair.report(repairs);
-    const loaded = t("Map is successfully loaded");
-    tip(
-      options.map.viewOnly ? sentences(loaded, t("It is view-only: editing is disabled")) : loaded,
-      true,
-      "success",
-      7000
-    );
+    if (!opts.quiet) {
+      const mapCreatedAt = +data[0].split("|")[6] || Date.now();
+      registerMap(mapCreatedAt);
+      MapRepair.report(repairs);
+      const loaded = t("Map is successfully loaded");
+      tip(
+        options.map.viewOnly ? sentences(loaded, t("It is view-only: editing is disabled")) : loaded,
+        true,
+        "success",
+        7000
+      );
+    }
   } catch (error) {
     log.error(error);
     clearMainTip();
@@ -522,6 +540,7 @@ export const Load = {
   loadFromDropbox,
   createSharableDropboxLink,
   loadMapFromURL,
+  loadSectorChunk,
   showUploadErrorMessage,
   uploadMap
 };

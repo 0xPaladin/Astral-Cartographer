@@ -4,9 +4,30 @@ import "@/model/globals";
 import type { GlobePickResult } from "@/bridge/globe-stage";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
 import { adoptSystem, isLandable, surfaceForBody } from "@/bridge/system/system-model";
+import { engineVersions } from "@/bridge/system/world-recipe";
 import type { SkinWorldData } from "@/bridge/world-data";
+import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
+
+const CIV_OPTIONS = {
+  cultures: 9,
+  states: 14,
+  religions: 5,
+  cultureSet: "world",
+  density: 4,
+  freeBurgs: 0,
+  provincesRatio: 18,
+  sizeVariety: 3,
+  burgs: 800,
+  realmSkyBurgs: false,
+  realmUnderdarkBurgs: false,
+  realmUnderwaterBurgs: false,
+  realmTitanBurgs: false,
+  realmHordeBurgs: false,
+  wanderers: 1,
+  livingWorld: false
+};
 
 /** A seed whose system has a landable, non-terran sibling (a skin). */
 function findSeedWithSkinSibling(): string | null {
@@ -387,6 +408,142 @@ describe("AstralShell 3-tab UI & controller", () => {
     const again = await controller.buildSectorFile();
     expect(again!.file.worlds.map(entry => entry.bodyId)).toEqual([sibling!.id]);
     expect(again!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
+
+    mounted.dispose();
+  });
+
+  it("imports a sector, unpacks the active pinned chunk, and keeps unopened chunks intact", async () => {
+    let model = adoptSystem({ kind: "orogen", spec: createDefaultOrogenSpec("Import-0") }, { systemSeed: "Import-0" });
+    const planetHomeworld = () => model.bodies.find(body => body.id === model.homeworldId)?.kind === "planet";
+    let sibling = planetHomeworld()
+      ? model.bodies.find(body => body.kind === "planet" && body.id !== model.homeworldId && isLandable(body))
+      : undefined;
+    for (let i = 1; !sibling && i < 40; i++) {
+      model = adoptSystem(
+        { kind: "orogen", spec: createDefaultOrogenSpec(`Import-${i}`) },
+        { systemSeed: `Import-${i}` }
+      );
+      sibling = planetHomeworld()
+        ? model.bodies.find(body => body.kind === "planet" && body.id !== model.homeworldId && isLandable(body))
+        : undefined;
+    }
+    expect(sibling).toBeTruthy();
+    const homeworldId = model.homeworldId;
+    const siblingSurface = surfaceForBody(model, sibling!, "preview")!;
+    const sector = {
+      schemaVersion: 1 as const,
+      exportedAt: new Date().toISOString(),
+      system: {
+        systemSeed: model.systemSeed,
+        activeBodyId: homeworldId,
+        worlds: [
+          {
+            bodyId: homeworldId,
+            surface: model.homeworldSurface,
+            civSeed: "civ-home",
+            civ: CIV_OPTIONS,
+            engine: engineVersions(),
+            hash: "home-hash"
+          }
+        ],
+        pinned: [homeworldId, sibling!.id]
+      },
+      worlds: [
+        { bodyId: homeworldId, name: "Home", surface: model.homeworldSurface, hash: "home-hash", map: "chunk-home" },
+        {
+          bodyId: sibling!.id,
+          name: sibling!.name,
+          surface: siblingSurface,
+          hash: "sibling-hash",
+          map: "chunk-sibling"
+        }
+      ]
+    };
+
+    let controller!: AstralShellController;
+    const loadSectorChunk = vi.fn(async (mapText: string) => {
+      expect(mapText).toBe("chunk-home");
+      await controller.restoreFromPersistence(
+        buildEnvelopeFromSpec(
+          model.homeworldSurface.kind === "orogen" ? model.homeworldSurface.spec : createDefaultOrogenSpec("x"),
+          {
+            system: { systemSeed: model.systemSeed, activeBodyId: homeworldId }
+          }
+        )
+      );
+    });
+    controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {}),
+      loadSectorChunk,
+      serializeMap: () => "fresh-home"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.importSector(new Blob([JSON.stringify(sector)]));
+
+    expect(loadSectorChunk).toHaveBeenCalledWith("chunk-home");
+    expect(controller.getState().system?.systemSeed).toBe(model.systemSeed);
+    expect(controller.getState().activeBodyId).toBe(homeworldId);
+    expect(controller.getState().pinned).toEqual([homeworldId, sibling!.id]);
+    expect(controller.getState().world).not.toBeNull();
+
+    // Saving again keeps the unopened sibling's chunk byte-for-byte.
+    const saved = await controller.buildSectorFile();
+    expect(saved!.file.worlds.map(entry => entry.map)).toEqual(["fresh-home", "chunk-sibling"]);
+    expect(saved!.file.system.pinned).toEqual([homeworldId, sibling!.id]);
+
+    mounted.dispose();
+  });
+
+  it("rebuilds an unpinned active world from its recipe on import", async () => {
+    const spec = createDefaultOrogenSpec("Import-Recipe", { quality: "fast" });
+    const surface = { kind: "orogen" as const, spec };
+    const model = adoptSystem(surface, { systemSeed: "Import-Recipe" });
+    const sector = {
+      schemaVersion: 1 as const,
+      exportedAt: new Date().toISOString(),
+      system: {
+        systemSeed: "Import-Recipe",
+        activeBodyId: model.homeworldId,
+        worlds: [
+          {
+            bodyId: model.homeworldId,
+            surface,
+            civSeed: "civ-recipe",
+            civ: CIV_OPTIONS,
+            engine: engineVersions(),
+            hash: "recipe-hash"
+          }
+        ],
+        pinned: []
+      },
+      worlds: []
+    };
+
+    const generatePlanet = vi.fn(async (requested: { seed: string }) => makeFakeWorld(requested.seed));
+    const runFullPipeline = vi.fn(async () => {});
+    const controller = new AstralShellController({
+      generatePlanet,
+      runFullPipeline,
+      serializeMap: () => "rebuilt-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.importSector(new Blob([JSON.stringify(sector)]));
+
+    expect(generatePlanet).toHaveBeenCalledTimes(1);
+    expect(generatePlanet.mock.calls[0]![0].seed).toBe("Import-Recipe");
+    expect(runFullPipeline).toHaveBeenCalledWith(expect.anything(), "civ-recipe");
+    expect(controller.getState().activeBodyId).toBe(model.homeworldId);
+    expect(controller.getState().civCultures).toBe(CIV_OPTIONS.cultures);
+    expect(controller.getState().world).not.toBeNull();
+
+    // A world rebuilt from a recipe can still be pinned and saved.
+    controller.togglePin(model.homeworldId);
+    const saved = await controller.buildSectorFile();
+    expect(saved!.file.worlds[0]!.map).toBe("rebuilt-map");
+    expect(saved!.file.system.worlds![0]!.civSeed).toBe("civ-recipe");
 
     mounted.dispose();
   });

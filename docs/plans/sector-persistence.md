@@ -1,7 +1,8 @@
 # Sector persistence
 
-Updated: 2026-12-03. **Status: slice 1 shipped** (recipes, pins, single compressed sector
-export). The manifest/replay and import slices are next.
+Updated: 2026-12-03. **Status: slices 1–2 shipped** (recipes, pins, single compressed sector
+export, and import with lazy chunk unpacking). Dirty detection, the edit journal and binary cell
+arrays are next.
 
 ## 1. The problem
 
@@ -93,31 +94,46 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
 
 ## 5. Size report and UI
 
-- **Pin to sector / Unpin** on a body card. Only a world that is open or parked can be pinned,
-  because a pin is a snapshot. Gas and ice giants have no pin.
+- **Pin to sector / Unpin** on a body card. Only a world that is open, parked, or carried as a
+  sector chunk can be pinned, because a pin is a snapshot. Gas and ice giants have no pin.
 - A **Pinned** badge on the body list row.
 - **Save Sector** is enabled only when at least one world is pinned; its caption reports the pin
-  count and, after a save, `uncompressed → compressed` (via `formatBytes`).
+  count and, after a save, `uncompressed → compressed` (via `formatBytes`). **Load Sector** sits
+  next to it and opens a `.sector.gz` (or plain JSON) file.
 - The state carries `pinned: string[]` and `sectorExport` (worlds, pinned, bytes, compressed).
-- **Reload limit (slice 1):** an ordinary `.map` restores a pin's intent but only the active body's
-  world exists in the new session, so sibling snapshots arrive with sector **import** (slice 2).
-  The exported manifest lists only worlds it could snapshot, and the save notice reports how many
-  pins had no snapshot in this session.
+
+## 5.1 Import
+
+**Load Sector** reads the gzip, validates it against `SectorFileSchema`, and adopts the manifest:
+
+1. The homeworld surface comes from `system.homeworld`, else the active chunk, else the active
+   recipe. `adoptSystem` rebuilds the catalog from `systemSeed` instantly.
+2. Chunks are held in `sectorChunks`; recipes in `sectorRecipes`; pins in `pinnedIntent`.
+3. The active body opens:
+   - **pinned** → its `.map` chunk is unpacked through the normal loader, so the world is exact;
+   - **unpinned** → it is rebuilt from its recipe with the stored `civSeed` and civ options.
+
+Chunks unpack **lazily**: opening a pinned sibling later loads its chunk only then. A
+`preserveSectorOnRestore` flag keeps the imported parks, pins and seeds while the chunk's own
+header is adopted (each chunk carries only its way home, not the manifest).
+
+Re-saving an imported sector is lossless: a pinned world that was opened this session is
+re-serialized from its live state; one that was not is written back byte-for-byte from its
+imported chunk. The 1000 unopened systems still cost nothing.
 
 ## 6. Growth that is still unbounded
 
 A pinned world is a full snapshot, so a user who pins 500 worlds still writes ~100 MB. That is
-accepted for slice 1 because pinning is explicit and rare. The next slices bound it:
+accepted for now because pinning is explicit and rare. The next slices bound it:
 
-1. **Sector import** — load a `.sector.gz`, restore the manifest, rebuild or unpack pinned chunks.
-2. **Dirty detection** — baseline fingerprint after generation; when leaving a world, show
+1. **Dirty detection** — baseline fingerprint after generation; when leaving a world, show
    "save / discard" if it differs. Cuts accidental snapshots.
-3. **Edit journal** — model classes already own edits (`Burgs.rename`, `States.recolor`, …), so a
+2. **Edit journal** — model classes already own edits (`Burgs.rename`, `States.recolor`, …), so a
    journal of `(entity, method, args)` replays on rebuild. Heights, coastlines and imports stay
    snapshot-sized, so a journal world can still escalate to a pin.
-4. **Binary cell arrays** — drop the deprecated SVG record and store arrays as base64 binary;
+3. **Binary cell arrays** — drop the deprecated SVG record and store arrays as base64 binary;
    another 2–4× before gzip.
-5. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
+4. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
    (authored, not reproducible). Everything else must be proven deterministic before recipes are
    trusted to rebuild silently; the hash guard is what turns a silent difference into a visible
    one.
@@ -136,3 +152,22 @@ accepted for slice 1 because pinning is explicit and rare. The next slices bound
 - Tests: `world-recipe.test.ts` (determinism, change detection, bare globals, schema), `gzip`
   round trip, the system record round trip with recipes and pins, and the shell flow (pin via the
   card, Pinned-only file, unpin keeps the recipe).
+
+## 8. What shipped in slice 2
+
+- `src/bridge/system/sector-file.ts`: `SectorFileSchema` / `parseSectorFile` (one snapshot per
+  body, v1 only) and the shared `SectorFile` / `SectorWorldSnapshot` types.
+- `gunzipText`: gzip by magic bytes, plain text passthrough.
+- `services/io/load.ts`: `parseLoadedText` split out of the file reader, and `Load.loadSectorChunk`
+  runs one chunk through the normal `.map` loader.
+- `AstralShellController.importSector`: validate, adopt the manifest, hold chunks and recipes,
+  open the active world (exact chunk or recipe rebuild). Chunk unpacking is lazy, and
+  `preserveSectorOnRestore` keeps the sector's parks/pins/seeds while the chunk header is adopted.
+- `openBody` order: this session's park → imported chunk → recipe rebuild → generate. A chunk is
+  only unpacked for a world the session has not visited yet.
+- `runFullPipeline(world, civSeed?)`, and a recipe's civ options and seed are applied on rebuild.
+- Re-export is lossless for unopened pinned worlds (their chunk is written back unchanged).
+- UI: **Load Sector** beside **Save Sector** with a hidden file input.
+- Tests: the schema (valid, newer, malformed, duplicate snapshots), gzip/gunzip and plain
+  passthrough, import that unpacks the active chunk and keeps an unopened sibling chunk intact, and
+  a recipe rebuild that applies the stored civ options and seed then re-saves.

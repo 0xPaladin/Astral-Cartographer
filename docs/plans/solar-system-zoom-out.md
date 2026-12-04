@@ -375,7 +375,8 @@ schema requires one of the two.
   disabled with a tip.
 - **Known limit:** only the active body's civilization is saved. Other bodies' edits live in the
   session's parked worlds, and a homeworld opened after a reload regenerates its civilization from
-  its pinned spec. A pinned world can be saved as a full snapshot in a sector file; see
+  its pinned spec. A pinned world can be saved as a full snapshot in a sector file, and **Load
+  Sector** restores the manifest and unpacks those snapshots exactly; see
   [sector-persistence.md](sector-persistence.md).
 
 ## 6. Phases
@@ -506,13 +507,15 @@ visual pass still needs a browser.
   toggles them; clicking one opens it like a planet.
 - **Zone annotations.** The habitable zone (0.95–1.37·√L AU) and the snow line (2.7·√L AU) are
   translucent rings, each with a toggle, plus an AU caption for the current star in the Display tab.
-- **Sector export (slice 1).** **Save Sector** writes one gzipped `.sector.gz`: a manifest with a
-  recipe per opened world (surface, `civSeed`, civ options, engine versions, content hash) and a
-  full `.map` string only for each **pinned** world — pinning forces the snapshot, so a pinned
-  world is always exact. A parked world is serialized by swapping its ambient map data in under an
-  envelope override, so its file carries its own surface, civ settings and the way home; the active
-  world's data is restored afterwards. Growth follows what the user authored, not what they
-  visited. Design and backlog: [sector-persistence.md](sector-persistence.md).
+- **Sector export and import (slices 1–2).** **Save Sector** writes one gzipped `.sector.gz`: a
+  manifest with a recipe per opened world (surface, `civSeed`, civ options, engine versions, content
+  hash) and a full `.map` string only for each **pinned** world — pinning forces the snapshot, so a
+  pinned world is always exact. A parked world is serialized by swapping its ambient map data in
+  under an envelope override, so its file carries its own surface, civ settings and the way home;
+  the active world's data is restored afterwards. **Load Sector** adopts the manifest, unpacks a
+  pinned world's exact snapshot when it is first opened, and rebuilds an unpinned one from its
+  recipe. Growth follows what the user authored, not what they visited. Design and backlog:
+  [sector-persistence.md](sector-persistence.md).
 
 **Also shipped — the next Orogen patch increments:** `rotationPeriodHours` and `yearLengthDays`
 through the climate stages (§5.3); `bodySpec` takes the year from the body's orbit and a seeded day

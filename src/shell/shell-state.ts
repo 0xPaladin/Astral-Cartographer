@@ -16,6 +16,7 @@ import {
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
 import type { SkinSpec } from "@/bridge/skin/skin-spec";
+import { parseSectorFile, type SectorFile, type SectorWorldSnapshot } from "@/bridge/system/sector-file";
 import type { SystemToggles } from "@/bridge/system/system-layer";
 import { paintWorldCanvas } from "@/bridge/system/system-look";
 import { adoptSystem, isLandable, type SystemModel, surfaceForBody } from "@/bridge/system/system-model";
@@ -48,7 +49,7 @@ import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
 import { debounce } from "@/utils/common-utils";
 import { downloadFile } from "@/utils/file-utils";
-import { gzipText } from "@/utils/gzip";
+import { gunzipText, gzipText } from "@/utils/gzip";
 import { notify } from "@/utils/notices";
 import { formatBytes } from "@/utils/number-utils";
 
@@ -130,6 +131,28 @@ function civOptionsOf(civ: CivState): CivOptions {
     provincesRatio: civ.civProvincesRatio,
     sizeVariety: civ.civSizeVariety,
     burgs: civ.civBurgs,
+    realmSkyBurgs: civ.realmSkyBurgs,
+    realmUnderdarkBurgs: civ.realmUnderdarkBurgs,
+    realmUnderwaterBurgs: civ.realmUnderwaterBurgs,
+    realmTitanBurgs: civ.realmTitanBurgs,
+    realmHordeBurgs: civ.realmHordeBurgs,
+    wanderers: civ.wanderers,
+    livingWorld: civ.livingWorld
+  };
+}
+
+/** A recipe's settings back on the shell state. */
+function civStateFromOptions(civ: CivOptions): Partial<ShellState> {
+  return {
+    civCultures: civ.cultures,
+    civStates: civ.states,
+    civReligions: civ.religions,
+    civCultureSet: civ.cultureSet,
+    civDensity: civ.density,
+    civFreeBurgs: civ.freeBurgs,
+    civProvincesRatio: civ.provincesRatio,
+    civSizeVariety: civ.sizeVariety,
+    civBurgs: civ.burgs,
     realmSkyBurgs: civ.realmSkyBurgs,
     realmUnderdarkBurgs: civ.realmUnderdarkBurgs,
     realmUnderwaterBurgs: civ.realmUnderwaterBurgs,
@@ -225,28 +248,12 @@ export interface ShellControllerDeps {
     opts: { onProgress?: (progress: OrogenProgress) => void }
   ) => Promise<OrogenWorldData>;
   generateSkin?: (spec: SkinSpec, opts: { onProgress?: (progress: OrogenProgress) => void }) => Promise<SkinWorldData>;
-  runFullPipeline?: (world: PlanetWorldData) => Promise<void>;
+  runFullPipeline?: (world: PlanetWorldData, civSeed?: string) => Promise<void>;
   runCivPipeline?: (world: PlanetWorldData, civSeed: string) => Promise<void>;
   /** a saved `.map` for the ambient world; injected in tests */
   serializeMap?: () => string;
-}
-
-/** One pinned world's full snapshot inside a sector file. */
-export interface SectorWorldSnapshot {
-  bodyId: string;
-  name: string;
-  surface: Surface;
-  /** the recipe hash the snapshot was taken against, to tell an edited world on reload */
-  hash: string;
-  map: string;
-}
-
-/** The single compressed sector file: every recipe in the manifest, snapshots for pinned worlds. */
-export interface SectorFile {
-  schemaVersion: 1;
-  exportedAt: string;
-  system: AstralSystemRecord;
-  worlds: SectorWorldSnapshot[];
+  /** unpack one pinned world's `.map` chunk into the live map; injected in tests */
+  loadSectorChunk?: (mapText: string) => Promise<void>;
 }
 
 /** What a sector export cost, for the size report. */
@@ -267,6 +274,14 @@ export class AstralShellController {
   private readonly parked = new Map<string, ParkedWorld>();
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
   private readonly civSeeds = new Map<string, string>();
+  /** pinned `.map` chunks from a loaded sector, unpacked when their world is opened */
+  private sectorChunks = new Map<string, SectorWorldSnapshot>();
+  /** the manifest's recipes, used to rebuild worlds that have no snapshot */
+  private sectorRecipes = new Map<string, WorldRecipe>();
+  /** pins restored from a sector, reapplied after a chunk load adopts its own header */
+  private pinnedIntent: string[] = [];
+  /** a chunk load must keep the current sector's parks, pins and seeds */
+  private preserveSectorOnRestore = false;
   private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
     serializeMap?: () => string;
   };
@@ -285,15 +300,21 @@ export class AstralShellController {
         }),
       runFullPipeline:
         deps.runFullPipeline ??
-        (async world => {
-          await OrogenGenerationPipeline.run({ world });
+        (async (world, civSeed) => {
+          await OrogenGenerationPipeline.run({ world, civSeed });
         }),
       runCivPipeline:
         deps.runCivPipeline ??
         (async (world, civSeed) => {
           await CivilizationRegenPipeline.run({ world, civSeed });
         }),
-      serializeMap: deps.serializeMap
+      serializeMap: deps.serializeMap,
+      loadSectorChunk:
+        deps.loadSectorChunk ??
+        (async mapText => {
+          const { Load } = await import("@/services/io/load");
+          await Load.loadSectorChunk(mapText);
+        })
     };
 
     const defaultSpec = createDefaultOrogenSpec("Astral-1", {
@@ -412,7 +433,7 @@ export class AstralShellController {
   }
 
   async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<PlanetWorldData | null> {
-    this.resetSystemState();
+    if (!this.preserveSectorOnRestore) this.resetSystemState();
     const painter: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS, ...envelope.painter };
     const cloudsEnabled = envelope.cloudsEnabled ?? this.state.cloudsEnabled;
     const overlayOpacity = envelope.overlayOpacity ?? this.state.overlayOpacity;
@@ -489,8 +510,18 @@ export class AstralShellController {
             ? record.activeBodyId
             : model.homeworldId;
           for (const recipe of record.worlds ?? []) this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
+          if (record.worlds?.length) {
+            this.sectorRecipes = new Map(record.worlds.map(recipe => [recipe.bodyId, recipe]));
+          }
           const pinned = (record.pinned ?? []).filter(bodyId => model.bodies.some(body => body.id === bodyId));
-          this.update({ system: model, activeBodyId, viewLevel: "planet", pinned });
+          // a preserved chunk load must not overwrite the sector's pins with its header's empty list
+          if (!this.preserveSectorOnRestore) this.pinnedIntent = [...pinned];
+          this.update({
+            system: model,
+            activeBodyId,
+            viewLevel: "planet",
+            pinned: this.preserveSectorOnRestore ? [...this.pinnedIntent] : pinned
+          });
           this.viewportBridge?.getGlobeStage().setSystem(model, activeBodyId);
         }
       }
@@ -747,10 +778,25 @@ export class AstralShellController {
     });
 
     try {
+      // this session's own state wins over the imported chunk
       const parked = this.parked.get(surface.spec.seed);
+      const chunk = this.sectorChunks.get(bodyId);
       if (parked && parked.bodyId === bodyId) {
         this.restoreParked(parked);
+      } else if (chunk) {
+        this.update({ progress: { stage: "cache", pct: 20, label: `Unpacking ${body.name}...` } });
+        this.preserveSectorOnRestore = true;
+        try {
+          await this.deps.loadSectorChunk(chunk.map);
+        } finally {
+          this.preserveSectorOnRestore = false;
+        }
+        // the chunk's own header has no recipe list; keep the sector's pins
+        this.update({ pinned: [...this.pinnedIntent] });
       } else {
+        // an imported unpinned world rebuilds from its recipe: same settings and civ seed
+        const recipe = this.sectorRecipes.get(bodyId);
+        if (recipe) this.update(civStateFromOptions(recipe.civ));
         this.applyCivOptionsToFmg();
         // A hostile skin is an outpost, not a world: upstream's HI-scaled colonial limits.
         if (surface.kind === "skin" && typeof options !== "undefined") {
@@ -761,8 +807,9 @@ export class AstralShellController {
             ? await this.deps.generateSkin(surface.spec, { onProgress: progress => this.update({ progress }) })
             : await this.deps.generatePlanet(surface.spec, { onProgress: progress => this.update({ progress }) });
         this.update({ progress: { stage: "fmg", pct: 94, label: "Generating civilizations & RPG world..." } });
+        const civSeed = recipe?.civSeed ?? this.civSeeds.get(surface.spec.seed);
         await this.runWithDomSync(async () => {
-          await this.deps.runFullPipeline(world);
+          await this.deps.runFullPipeline(world, civSeed);
         });
         this.viewportBridge?.setWorld(world, this.state.painter);
         await this.viewportBridge?.refreshFmgLayers();
@@ -786,7 +833,7 @@ export class AstralShellController {
             textures.set(parkedWorld.bodyId, paintWorldCanvas(parkedWorld.world, 512));
           }
         }
-        globeStage.setSystem(model, bodyId, textures);
+        globeStage.setSystem(this.state.system ?? model, bodyId, textures);
         globeStage.landOnBody();
       }
     } catch (error) {
@@ -817,13 +864,17 @@ export class AstralShellController {
       name: patch.name ?? model?.name
     });
     this.parked.clear();
+    // the catalog changes with the seed: imported chunks and recipes belong to the old one
+    this.sectorChunks.clear();
+    this.sectorRecipes.clear();
+    this.pinnedIntent = this.state.pinned.filter(bodyId => bodyId === next.homeworldId);
     if (model) this.parkCurrent(next.homeworldId);
     this.update({
       system: next,
       activeBodyId: next.homeworldId,
       viewLevel: "planet",
       selectedBodyId: null,
-      pinned: this.state.pinned.filter(bodyId => bodyId === next.homeworldId),
+      pinned: [...this.pinnedIntent],
       survey: null
     });
     this.viewportBridge?.getGlobeStage().setSystem(next, next.homeworldId);
@@ -914,27 +965,100 @@ export class AstralShellController {
     return this.state.pinned.includes(bodyId);
   }
 
-  /** Only a body whose world is open or parked can be pinned: a pin forces a snapshot. */
+  /** Only a body whose world is open, parked or carried as a sector chunk can be pinned. */
   canPinBody(bodyId: string): boolean {
     const model = this.state.system;
     if (!model) return false;
     const body = model.bodies.find(entry => entry.id === bodyId);
     if (!body || !isLandable(body)) return false;
     if (bodyId === (this.state.activeBodyId ?? model.homeworldId)) return Boolean(this.state.world);
-    return this.parkedForBody(bodyId) !== null;
+    return this.parkedForBody(bodyId) !== null || this.sectorChunks.has(bodyId);
   }
 
   /** Pin or unpin a world; pinning means its full `.map` snapshot goes into the sector file. */
   togglePin(bodyId: string): void {
     if (this.state.pinned.includes(bodyId)) {
-      this.update({ pinned: this.state.pinned.filter(id => id !== bodyId) });
+      this.pinnedIntent = this.state.pinned.filter(id => id !== bodyId);
+      this.update({ pinned: [...this.pinnedIntent] });
       return;
     }
     if (!this.canPinBody(bodyId)) {
       notify("Open the world first, then pin it", "warn", 3000);
       return;
     }
-    this.update({ pinned: [...this.state.pinned, bodyId] });
+    this.pinnedIntent = [...this.state.pinned, bodyId];
+    this.update({ pinned: [...this.pinnedIntent] });
+  }
+
+  /**
+   * Load a `.sector.gz`: adopt its manifest, keep its recipes, and open the active world —
+   * a pinned chunk exactly, or a recipe rebuild when it was not pinned.
+   */
+  async importSector(file: Blob): Promise<void> {
+    if (this.state.generating) {
+      notify("Wait for the current world to finish generating", "warn", 3000);
+      return;
+    }
+    this.update({
+      generating: true,
+      error: null,
+      progress: { stage: "cache", pct: 5, label: "Reading sector..." }
+    });
+
+    try {
+      const sector = parseSectorFile(await gunzipText(file));
+      const record = sector.system;
+      const model = adoptSystem(this.sectorHomeSurface(sector), {
+        systemSeed: record.systemSeed,
+        starClass: record.starClass,
+        name: record.name
+      });
+      if (record.homeworld && record.homeworld.bodyId !== model.homeworldId) {
+        throw new Error("The sector file's homeworld does not match its system seed");
+      }
+      const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
+        ? record.activeBodyId
+        : model.homeworldId;
+
+      this.resetSystemState();
+      this.viewportBridge?.clearWorld();
+      this.sectorChunks = new Map(sector.worlds.map(entry => [entry.bodyId, entry]));
+      this.sectorRecipes = new Map((record.worlds ?? []).map(recipe => [recipe.bodyId, recipe]));
+      this.pinnedIntent = (record.pinned ?? []).filter(bodyId => model.bodies.some(body => body.id === bodyId));
+      for (const recipe of record.worlds ?? []) this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
+
+      this.update({
+        world: null,
+        system: model,
+        activeBodyId: null,
+        viewLevel: "planet",
+        selectedBodyId: null,
+        inspectedPick: null,
+        generating: false,
+        pinned: [...this.pinnedIntent],
+        sectorExport: null,
+        progress: { stage: "cache", pct: 15, label: "Opening the sector's active world..." }
+      });
+
+      await this.openBody(activeBodyId);
+      if (!this.state.world) throw new Error("The sector's active world could not be opened");
+      notify(`Sector loaded: ${model.bodies.length} bodies · ${this.state.pinned.length} pinned`, "success", 4000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+      notify(`Cannot load sector: ${message}`, "error", 6000);
+    }
+  }
+
+  /** The surface the manifest's homeworld rebuilds from, whichever field carries it. */
+  private sectorHomeSurface(sector: SectorFile): Surface {
+    const record = sector.system;
+    if (record.homeworld) return record.homeworld.surface;
+    const active = sector.worlds.find(entry => entry.bodyId === record.activeBodyId);
+    if (active) return active.surface;
+    const recipe = record.worlds?.find(entry => entry.bodyId === record.activeBodyId) ?? record.worlds?.[0];
+    if (recipe) return recipe.surface;
+    throw new Error("The sector file has no world surface to rebuild from");
   }
 
   async exportSector(): Promise<void> {
@@ -980,15 +1104,19 @@ export class AstralShellController {
     this.parkCurrent(activeId);
     const serialize = this.deps.serializeMap ?? (await import("@/services/io/save")).Save.prepareMapData;
     const recipes = this.buildSystemWorlds(model, activeId);
-    const pinned = this.state.pinned.filter(
-      bodyId => model.bodies.some(body => body.id === bodyId) && this.parkedForBody(bodyId) !== null
-    );
+    const pinned = this.state.pinned.filter(bodyId => model.bodies.some(body => body.id === bodyId));
     const worlds: SectorWorldSnapshot[] = [];
 
     for (const bodyId of pinned) {
       const parked = this.parkedForBody(bodyId);
+      const stored = this.sectorChunks.get(bodyId);
       const body = model.bodies.find(entry => entry.id === bodyId);
-      if (!parked || !body) continue;
+      if (!body) continue;
+      if (!parked) {
+        // an imported chunk that has not been opened this session stays exactly as it came in
+        if (stored) worlds.push(stored);
+        continue;
+      }
       const surface = surfaceOf(parked.world);
       const extras: EnvelopeExtras = {
         painter: parked.painter,
@@ -1018,10 +1146,11 @@ export class AstralShellController {
       });
     }
 
+    const savedPinned = pinned.filter(bodyId => worlds.some(world => world.bodyId === bodyId));
     const file: SectorFile = {
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
-      system: this.buildSystemRecord(model, activeId, { recipes, pinned }),
+      system: this.buildSystemRecord(model, activeId, { recipes, pinned: savedPinned }),
       worlds
     };
     const filename = `sector-${model.systemSeed.replace(/[^a-z0-9_-]+/gi, "-")}.sector.gz`;
@@ -1240,6 +1369,10 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().clearSystem();
     this.parked.clear();
     this.civSeeds.clear();
+    this.sectorChunks.clear();
+    this.sectorRecipes.clear();
+    this.pinnedIntent = [];
+    this.preserveSectorOnRestore = false;
     this.update({
       system: null,
       activeBodyId: null,
