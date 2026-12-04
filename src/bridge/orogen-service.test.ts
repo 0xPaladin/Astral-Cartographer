@@ -8,10 +8,13 @@ import {
   hashOrogenSpec,
   normalizeOrogenSpec,
   type OrogenProgress,
+  type OrogenSpec,
   type OrogenWorldData,
   simulationParams,
   terrainParams
 } from "./orogen-spec";
+import { defaultSkinSpec, hashSkinSpec, type SkinSpec } from "./skin/skin-spec";
+import type { PlanetWorldData, SkinWorldData } from "./world-data";
 
 function checksumBytes(arr: ArrayLike<number>): number {
   let hash = 2166136261;
@@ -154,5 +157,121 @@ describe("orogen-runner and OrogenService", () => {
     expect(memoryCache.set).toHaveBeenCalledTimes(1);
     expect(cached.antimeridianLon).toBe(-42.5);
     expect(cached.raster.heightM).toBe(created.raster.heightM);
+  });
+});
+
+function stubSkinWorld(spec: SkinSpec): SkinWorldData {
+  return {
+    kind: "skin",
+    cacheKey: hashSkinSpec(spec),
+    spec,
+    numericSeed: 7,
+    antimeridianLon: 0,
+    raster: {
+      w: 4,
+      h: 2,
+      heightM: new Int16Array(8),
+      ocean: new Uint8Array(8),
+      water: new Uint8Array(8),
+      geology: null,
+      farming: null
+    },
+    rivers: {
+      start: new Int32Array(0),
+      lat: new Float32Array(0),
+      lon: new Float32Array(0),
+      q: new Float32Array(0),
+      season: new Float32Array(0)
+    },
+    climate: {} as SkinWorldData["climate"],
+    stats: {},
+    timingsMs: {}
+  };
+}
+
+function stubOrogenWorld(spec: OrogenSpec): OrogenWorldData {
+  return {
+    kind: "orogen",
+    cacheKey: hashOrogenSpec(spec),
+    spec,
+    numericSeed: 9,
+    antimeridianLon: 0,
+    mesh: { numCells: 1, xyz: new Float32Array(3), adjOffset: new Int32Array(2), adjList: new Int32Array(0) },
+    heightKm: new Float32Array(1),
+    shade: new Float32Array(1),
+    raster: {
+      w: 4,
+      h: 2,
+      heightM: new Int16Array(8),
+      ocean: new Uint8Array(8),
+      water: new Uint8Array(8),
+      geology: null,
+      farming: null
+    },
+    rivers: {
+      start: new Int32Array(0),
+      lat: new Float32Array(0),
+      lon: new Float32Array(0),
+      q: new Float32Array(0),
+      season: new Float32Array(0)
+    },
+    climate: {} as OrogenWorldData["climate"],
+    stats: {},
+    timingsMs: {}
+  };
+}
+
+function memoryCache(store = new Map<string, PlanetWorldData>()): OrogenCache {
+  return {
+    get: vi.fn(async (key: string) => store.get(key) ?? null),
+    set: vi.fn(async (key: string, world: PlanetWorldData) => {
+      store.set(key, world);
+    }),
+    clear: vi.fn(async () => {
+      store.clear();
+    })
+  } as unknown as OrogenCache;
+}
+
+describe("OrogenService background queue", () => {
+  it("runs previews FIFO behind each other and leaves currentWorld alone", async () => {
+    const order: string[] = [];
+    const cache = memoryCache();
+    const skin = vi.fn(async (spec: SkinSpec) => {
+      order.push(`skin:${spec.seed}`);
+      return stubSkinWorld(spec);
+    });
+    const orogen = vi.fn(async (spec: OrogenSpec) => {
+      order.push(`orogen:${spec.seed}`);
+      return stubOrogenWorld(spec);
+    });
+    const service = new OrogenService(cache, { orogen, skin });
+    const preset = { archetype: "lunar" as const };
+
+    const first = service.generateSkin({ ...preset, seed: "bg-1" }, { priority: "background", skipCache: true });
+    const second = service.generateSkin({ ...preset, seed: "bg-2" }, { priority: "background", skipCache: true });
+    const interactive = service.generate(createDefaultOrogenSpec("fg"), { skipCache: true });
+
+    await Promise.all([first, second, interactive]);
+
+    expect(order.filter(entry => entry.startsWith("skin:"))).toEqual(["skin:bg-1", "skin:bg-2"]);
+    expect(order).toContain("orogen:fg");
+    expect(service.getCurrentWorld()?.spec.seed).toBe("fg");
+    // skipCache skips the write too: previews never enter IndexedDB.
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
+  it("serves a cached skin without generating a second one", async () => {
+    const cache = memoryCache();
+    const skin = vi.fn(async (spec: SkinSpec) => stubSkinWorld(spec));
+    const service = new OrogenService(cache, { skin });
+    const spec = defaultSkinSpec("lunar", "cached-skin");
+
+    await service.generateSkin(spec);
+    const cached = await service.generateSkin(spec);
+
+    expect(skin).toHaveBeenCalledTimes(1);
+    expect(cached.kind).toBe("skin");
+    expect(cache.get).toHaveBeenCalledTimes(2);
   });
 });

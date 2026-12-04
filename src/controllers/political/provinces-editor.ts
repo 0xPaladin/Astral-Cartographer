@@ -8,6 +8,7 @@ import {
   transition,
   treemap
 } from "d3";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { Accounts } from "@/model/economy/accounts";
 import { Corruption } from "@/model/economy/corruption";
@@ -1242,6 +1243,7 @@ function openPaintEditor(): void {
 }
 
 function applyProvincePaint(changes: ReadonlyMap<number, number>): void {
+  if (changes.size) editJournal.markUnjournaled();
   for (const [province, cells] of groupByValue(changes)) Provinces.setCells(province, cells);
 
   Layers.draw("borders", "provinces");

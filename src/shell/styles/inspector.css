@@ -22,3 +22,15 @@
 .astral-inspector__key {
   color: var(--ac-muted);
 }
+
+.astral-inspector__title {
+  color: var(--ac-text-bright);
+  font-size: var(--ac-text-lg);
+  font-weight: 700;
+}
+
+.astral-inspector__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+}

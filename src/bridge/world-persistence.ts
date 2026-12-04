@@ -2,7 +2,10 @@ import { z } from "zod";
 import type { OrogenPainterOptions } from "./orogen-layer-painter";
 import { orogenService } from "./orogen-service";
 import { type OrogenSpec, OrogenSpecSchema } from "./orogen-spec";
+import { type SkinSpec, SkinSpecSchema } from "./skin/skin-spec";
+import { WorldRecipeSchema } from "./system/world-recipe";
 import type { WorldViewportMode } from "./viewport-mode-bridge";
+import { SurfaceSchema } from "./world-data";
 
 export const ASTRAL_PERSISTENCE_VERSION = 1 as const;
 export const ASTRAL_RECORD_PREFIX = "__ASTRAL_OROGEN_V1__:";
@@ -64,30 +67,58 @@ const PainterPartialSchema = z
   })
   .optional();
 
-export const AstralPersistenceEnvelopeSchema = z.object({
-  schemaVersion: z.literal(ASTRAL_PERSISTENCE_VERSION),
-  orogenSpec: OrogenSpecSchema,
-  painter: PainterPartialSchema,
-  mode: z.enum(["globe3d", "map2d"]).optional(),
-  cloudsEnabled: z.boolean().optional(),
-  overlayOpacity: z.number().min(0).max(1).optional(),
-  civCultures: z.number().int().min(0).optional(),
-  civStates: z.number().int().min(0).optional(),
-  civReligions: z.number().int().min(0).optional(),
-  civCultureSet: z.string().optional(),
-  civDensity: z.number().int().optional(),
-  civFreeBurgs: z.number().optional(),
-  civProvincesRatio: z.number().optional(),
-  civSizeVariety: z.number().optional(),
-  civBurgs: z.number().optional(),
-  realmSkyBurgs: z.boolean().optional(),
-  realmUnderdarkBurgs: z.boolean().optional(),
-  realmUnderwaterBurgs: z.boolean().optional(),
-  realmTitanBurgs: z.boolean().optional(),
-  realmHordeBurgs: z.boolean().optional(),
-  wanderers: z.number().int().min(0).max(5).optional(),
-  livingWorld: z.boolean().optional()
+/** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
+export const AstralSystemRecordSchema = z.object({
+  systemSeed: z.string().trim().min(1),
+  starClass: z.string().optional(),
+  name: z.string().optional(),
+  forceHabitable: z.boolean().optional(),
+  planetCount: z.number().int().min(0).max(12).optional(),
+  orbitScale: z.number().min(0.25).max(4).optional(),
+  orbitOverrides: z.record(z.string(), z.number().positive()).optional(),
+  bodyArchetypes: z
+    .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
+    .optional(),
+  activeBodyId: z.string(),
+  /** the pinned planet, when the active body is not it */
+  homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional(),
+  /** the recipe of every world the session has opened; none of the world's data */
+  worlds: z.array(WorldRecipeSchema).optional(),
+  /** the worlds the user pinned to the sector file */
+  pinned: z.array(z.string()).optional()
 });
+export type AstralSystemRecord = z.infer<typeof AstralSystemRecordSchema>;
+
+export const AstralPersistenceEnvelopeSchema = z
+  .object({
+    schemaVersion: z.literal(ASTRAL_PERSISTENCE_VERSION),
+    orogenSpec: OrogenSpecSchema.optional(),
+    skin: SkinSpecSchema.optional(),
+    painter: PainterPartialSchema,
+    mode: z.enum(["globe3d", "map2d"]).optional(),
+    cloudsEnabled: z.boolean().optional(),
+    overlayOpacity: z.number().min(0).max(1).optional(),
+    civCultures: z.number().int().min(0).optional(),
+    civStates: z.number().int().min(0).optional(),
+    civReligions: z.number().int().min(0).optional(),
+    civCultureSet: z.string().optional(),
+    civDensity: z.number().int().optional(),
+    civFreeBurgs: z.number().optional(),
+    civProvincesRatio: z.number().optional(),
+    civSizeVariety: z.number().optional(),
+    civBurgs: z.number().optional(),
+    realmSkyBurgs: z.boolean().optional(),
+    realmUnderdarkBurgs: z.boolean().optional(),
+    realmUnderwaterBurgs: z.boolean().optional(),
+    realmTitanBurgs: z.boolean().optional(),
+    realmHordeBurgs: z.boolean().optional(),
+    wanderers: z.number().int().min(0).max(5).optional(),
+    livingWorld: z.boolean().optional(),
+    system: AstralSystemRecordSchema.optional()
+  })
+  .refine(envelope => Boolean(envelope.orogenSpec || envelope.skin), {
+    message: "an Astral envelope carries either an orogenSpec or a skin"
+  });
 
 export type AstralPersistenceEnvelope = z.infer<typeof AstralPersistenceEnvelopeSchema>;
 
@@ -96,7 +127,46 @@ export interface ActiveAstralStateProvider {
   applyLoadedEnvelope: (envelope: AstralPersistenceEnvelope | null) => Promise<void> | void;
 }
 
+export type EnvelopeExtras = Partial<{
+  painter: Partial<OrogenPainterOptions>;
+  mode: WorldViewportMode;
+  cloudsEnabled: boolean;
+  overlayOpacity: number;
+  civCultures: number;
+  civStates: number;
+  civReligions: number;
+  civCultureSet: string;
+  civDensity: number;
+  civFreeBurgs: number;
+  civProvincesRatio: number;
+  civSizeVariety: number;
+  civBurgs: number;
+  realmSkyBurgs: boolean;
+  realmUnderdarkBurgs: boolean;
+  realmUnderwaterBurgs: boolean;
+  realmTitanBurgs: boolean;
+  realmHordeBurgs: boolean;
+  wanderers: number;
+  livingWorld: boolean;
+  system: AstralSystemRecord;
+}>;
+
 let activeProvider: ActiveAstralStateProvider | null = null;
+let envelopeOverride: AstralPersistenceEnvelope | null = null;
+
+/**
+ * Run a serialization with `envelope` as the record, for exporting a parked world that is not the
+ * one the shell state describes.
+ */
+export function withEnvelopeOverride<T>(envelope: AstralPersistenceEnvelope, run: () => T): T {
+  const previous = envelopeOverride;
+  envelopeOverride = envelope;
+  try {
+    return run();
+  } finally {
+    envelopeOverride = previous;
+  }
+}
 
 export function registerAstralPersistenceProvider(provider: ActiveAstralStateProvider): () => void {
   activeProvider = provider;
@@ -141,31 +211,7 @@ export function extractAstralEnvelopeFromMapLines(lines: readonly string[]): {
   return { cleanLines, astral };
 }
 
-export function buildEnvelopeFromSpec(
-  spec: OrogenSpec,
-  extras?: Partial<{
-    painter: Partial<OrogenPainterOptions>;
-    mode: WorldViewportMode;
-    cloudsEnabled: boolean;
-    overlayOpacity: number;
-    civCultures: number;
-    civStates: number;
-    civReligions: number;
-    civCultureSet: string;
-    civDensity: number;
-    civFreeBurgs: number;
-    civProvincesRatio: number;
-    civSizeVariety: number;
-    civBurgs: number;
-    realmSkyBurgs: boolean;
-    realmUnderdarkBurgs: boolean;
-    realmUnderwaterBurgs: boolean;
-    realmTitanBurgs: boolean;
-    realmHordeBurgs: boolean;
-    wanderers: number;
-    livingWorld: boolean;
-  }>
-): AstralPersistenceEnvelope {
+export function buildEnvelopeFromSpec(spec: OrogenSpec, extras?: EnvelopeExtras): AstralPersistenceEnvelope {
   return AstralPersistenceEnvelopeSchema.parse({
     schemaVersion: ASTRAL_PERSISTENCE_VERSION,
     orogenSpec: spec,
@@ -173,8 +219,16 @@ export function buildEnvelopeFromSpec(
   });
 }
 
+export function buildEnvelopeFromSkin(spec: SkinSpec, extras?: EnvelopeExtras): AstralPersistenceEnvelope {
+  return AstralPersistenceEnvelopeSchema.parse({
+    schemaVersion: ASTRAL_PERSISTENCE_VERSION,
+    skin: spec,
+    ...extras
+  });
+}
+
 export function serializeCurrentAstralRecord(): string | null {
-  const provided = activeProvider?.getEnvelope() ?? null;
+  const provided = envelopeOverride ?? activeProvider?.getEnvelope() ?? null;
   if (provided) return serializeAstralEnvelope(provided);
 
   const world = orogenService.getCurrentWorld();
@@ -192,8 +246,10 @@ export async function notifyLoadedAstralEnvelope(astral: AstralPersistenceEnvelo
     await activeProvider.applyLoadedEnvelope(astral);
     return;
   }
-  if (astral) {
+  if (astral?.orogenSpec) {
     await orogenService.generate(astral.orogenSpec);
+  } else if (astral?.skin) {
+    await orogenService.generateSkin(astral.skin);
   }
 }
 

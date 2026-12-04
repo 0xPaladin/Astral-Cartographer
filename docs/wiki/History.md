@@ -116,7 +116,7 @@ When history is on, the markers generator skips its own random ruins and battlef
 
 ## Persistence
 
-The chronicle is saved inside the `.map` file as `pack.history` in record 53. Epoch border snapshots are not JSON — they are comma-joined `Uint16Array` records starting at 54, one per epoch, the same way `pack.cells.state` is stored.
+The chronicle is saved inside the `.map` file as `pack.history` in record 57. Epoch border snapshots are not JSON — they are comma-joined `Uint16Array` records starting at 58, one per epoch. (Cell arrays themselves are binary now; the border snapshots keep their older comma form.) See [Save-Format.md](Save-Format.md) for the full record layout.
 
 Old maps load unchanged: a file with no history records gets an empty chronicle, and the slider stays hidden. A file whose epoch list and snapshot records disagree is repaired by dropping the epochs and keeping the events, rather than losing the world.
 

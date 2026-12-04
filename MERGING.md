@@ -345,6 +345,33 @@ saved cultures and a rename keeps its corpus.
 - *Conflict resolution strategy*: the reading is a view — keep `draw-markers` resolving default
   icons only; generation stays untouched, so a regenerated world needs the conversion re-applied.
 
+### Vendored Orogen patch — per-run sun, rotation and year
+
+The only intentional edits inside `vendor/orogen/`. Upstream does not take change requests, so the
+fork carries the changes itself: a world in another orbit needs another sun, day and year than
+Earth's fixed 1361 W/m², 24 h and 365.25 days.
+
+- **`vendor/orogen/v2/js/climate/climate.js`**: `climateStages({ tiltDeg, solarConstantWm2,
+  rotationPeriodHours, yearLengthDays })` forwards all four to the stages.
+- **`vendor/orogen/v2/js/climate/temperature.js`**: `energyBalanceTemperature` takes the sun and
+  `yearLengthDays` (default 365.25), derives its three sunlight thresholds and its seasonal
+  harmonic, and passes the sun to `insolationTable` / `dailyInsolation`.
+- **`vendor/orogen/v2/js/climate/circulation.js`** and **`ocean.js`**:
+  `derivedCirculation({ rotationPeriodHours })` and `windDrivenOcean({ rotationPeriodHours })`
+  compute the Coriolis terms from the run's rotation (default 24 h).
+- **`vendor/orogen/v2/js/climate/rain.js`**: the convection thresholds become shares of
+  `ctx.options.solarConstantWm2`, the Eady growth uses the run's rotation, and a "month" is a
+  twelfth of the run's year.
+- **Patch files**: `patches/orogen/0001-planet-solar-constant.patch` and
+  `patches/orogen/0002-planet-rotation-and-year.patch`, with the rationale and the re-apply recipe
+  in `patches/orogen/README.md` (apply in order).
+- **Bridge side**: `OrogenClimateSpecSchema.solarConstantWm2/rotationPeriodHours/yearLengthDays`,
+  `climateOptionsFor`, `bodySpec`, and `src/bridge/orogen-climate.test.ts`.
+- *Conflict resolution strategy*: pull the subtree first, then re-apply the patch files in order;
+  resolve conflicts by hand and regenerate them. Behaviour at the defaults must stay identical to
+  upstream, so a default-spec world keeps its exact climate and cache key. The wide `radiusKm`
+  patch (planets of another size) is still to come.
+
 ### Toolchain & Windows Environment Compatibility
 
 - **`package.json`**:

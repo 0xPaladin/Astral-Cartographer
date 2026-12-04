@@ -12,7 +12,8 @@ import {
   registerAstralPersistenceProvider,
   sanitizeMapCloneForSave,
   serializeAstralEnvelope,
-  serializeCurrentAstralRecord
+  serializeCurrentAstralRecord,
+  withEnvelopeOverride
 } from "./world-persistence";
 
 function makeStubWorld(seed = "PersistTest", antimeridianLon = 142.5): OrogenWorldData {
@@ -23,6 +24,7 @@ function makeStubWorld(seed = "PersistTest", antimeridianLon = 142.5): OrogenWor
     antimeridianLon
   });
   return {
+    kind: "orogen",
     cacheKey: hashOrogenSpec(spec),
     spec,
     numericSeed: 987654,
@@ -79,7 +81,7 @@ describe("world-persistence", () => {
     expect(parsed).not.toBeNull();
     expect(parsed!.schemaVersion).toBe(ASTRAL_PERSISTENCE_VERSION);
     expect(parsed!.orogenSpec).toEqual(world.spec);
-    expect(hashOrogenSpec(parsed!.orogenSpec)).toBe(hashOrogenSpec(world.spec));
+    expect(hashOrogenSpec(parsed!.orogenSpec!)).toBe(hashOrogenSpec(world.spec));
     expect(parsed!.painter?.layer).toBe("koppen");
     expect(parsed!.cloudsEnabled).toBe(false);
     expect(parsed!.overlayOpacity).toBe(0.65);
@@ -93,8 +95,8 @@ describe("world-persistence", () => {
 
     const { cleanLines, astral } = extractAstralEnvelopeFromMapLines(lines);
     expect(cleanLines).toEqual(["1.158.0|license|2026-12-02", '{"seed":"1"}', "...", "snapshot-0"]);
-    expect(astral?.orogenSpec.seed).toBe("map-lines");
-    expect(astral?.orogenSpec.antimeridianLon).toBe(-44);
+    expect(astral?.orogenSpec?.seed).toBe("map-lines");
+    expect(astral?.orogenSpec?.antimeridianLon).toBe(-44);
 
     // Vanilla FMG files remain untouched with astral: null
     const vanilla = extractAstralEnvelopeFromMapLines(["1.158.0|license", "{}", "snapshot-0"]);
@@ -155,6 +157,80 @@ describe("world-persistence", () => {
     expect(controllerB.getState().world).toBeNull();
     expect(controllerB.getState().mode).toBe("map2d");
     unregB();
+  });
+
+  it("serializes a parked world under an explicit envelope", () => {
+    const envelope = buildEnvelopeFromSpec(createDefaultOrogenSpec("parked-body"), {
+      system: { systemSeed: "sys", activeBodyId: "planet-0" }
+    });
+    const record = withEnvelopeOverride(envelope, () => serializeCurrentAstralRecord());
+    expect(record).not.toBeNull();
+    const parsed = parseAstralRecord(record!);
+    expect(parsed?.orogenSpec?.seed).toBe("parked-body");
+    expect(parsed?.system?.systemSeed).toBe("sys");
+  });
+
+  it("carries the system record and rebuilds the system on load", async () => {
+    const world = makeStubWorld("sys-load", 12.5);
+    const generatePlanet = vi.fn(async () => world);
+    const controller = new AstralShellController({ generatePlanet, runFullPipeline: vi.fn(async () => {}) });
+    const unregister = controller.registerPersistence();
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      system: {
+        systemSeed: "sys-load",
+        starClass: "G",
+        activeBodyId: "planet-0",
+        homeworld: { bodyId: "planet-0", surface: { kind: "orogen", spec: world.spec } }
+      }
+    });
+    const record = serializeAstralEnvelope(envelope);
+    expect(new Blob([record]).size).toBeLessThan(3072);
+
+    const parsed = parseAstralRecord(record)!;
+    expect(parsed.system?.systemSeed).toBe("sys-load");
+    expect(parsed.system?.homeworld?.surface.kind).toBe("orogen");
+
+    await notifyLoadedAstralEnvelope(parsed);
+    expect(controller.getState().system?.systemSeed).toBe("sys-load");
+    expect(controller.getState().activeBodyId).toBe("planet-0");
+
+    // Every opened world carries a recipe, and pins survive the round trip.
+    const withRecipes = controller.getPersistenceEnvelope()!;
+    const recipe = withRecipes.system!.worlds![0]!;
+    expect(withRecipes.system!.worlds).toHaveLength(1);
+    expect(recipe.bodyId).toBe("planet-0");
+    expect(recipe.engine.map).toBeGreaterThanOrEqual(1);
+    expect(recipe.hash).toMatch(/^[0-9a-f]+$/);
+    controller.togglePin("planet-0");
+    expect(controller.isPinned("planet-0")).toBe(true);
+
+    const pinnedParsed = parseAstralRecord(serializeAstralEnvelope(controller.getPersistenceEnvelope()!))!;
+    expect(pinnedParsed.system?.pinned).toEqual(["planet-0"]);
+    await notifyLoadedAstralEnvelope(pinnedParsed);
+    expect(controller.getState().pinned).toEqual(["planet-0"]);
+    unregister();
+  });
+
+  it("round-trips custom system generation options, orbit overrides, and body archetypes", async () => {
+    const world = makeStubWorld("sys-custom", 0);
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      system: {
+        systemSeed: "sys-custom",
+        starClass: "K",
+        forceHabitable: false,
+        planetCount: 4,
+        orbitScale: 1.6,
+        orbitOverrides: { "planet-0": 2.25 },
+        bodyArchetypes: { "planet-0": "martian" },
+        activeBodyId: "planet-0"
+      }
+    });
+    const parsed = parseAstralRecord(serializeAstralEnvelope(envelope))!;
+    expect(parsed.system?.forceHabitable).toBe(false);
+    expect(parsed.system?.planetCount).toBe(4);
+    expect(parsed.system?.orbitScale).toBe(1.6);
+    expect(parsed.system?.orbitOverrides).toEqual({ "planet-0": 2.25 });
+    expect(parsed.system?.bodyArchetypes).toEqual({ "planet-0": "martian" });
   });
 
   it("supports custom provider registration cleanup", () => {

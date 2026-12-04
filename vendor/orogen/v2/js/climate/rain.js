@@ -39,7 +39,6 @@ import { gaussianSmooth } from './circulation.js';
 
 const R_PLANET = 6.371e6;
 const RHO_AIR = 1.2;                          // kg/m³ near the surface
-const SECONDS_PER_MONTH = 30.44 * 86400;
 const DEG = Math.PI / 180;
 const R_MAX = 1.5;                            // column relative humidity beyond which rain-out grows linearly (keeps Newton bounded)
 const S_MAX = 0.2;                            // largest spread of the column's relative humidity by storms
@@ -54,8 +53,6 @@ const ALBEDO_LAND = 0.15, ALBEDO_SNOW = 0.6;
 const BRUNT = 0.01;                           // 1/s, buoyancy frequency of the troposphere (Eady growth rate, flow blocking)
 const MAX_SHEAR = 4e-3;                       // 1/s, strongest vertical wind shear of a jet (≈ 40 m/s over 10 km)
 const STABLE_RELAX_S = 86400;                 // s, time for air to take on the stability of the surface beneath it
-const CONVECT_SUN_LOW = SOLAR_CONSTANT / 8;   // W/m² daily sunlight (top of the air) below which land does not convect …
-const CONVECT_SUN_FULL = SOLAR_CONSTANT / 4;  // … and above which it does fully (the tropics, the summer)
 
 /** Saturation specific humidity (kg/kg) at T (°C), 1013 hPa — Magnus formula. */
 export function qSat(T) {
@@ -183,13 +180,17 @@ function orographicRain(ctx, core, g, ratio, uA, vA, shareCoarse, eadyK, Pout, K
  * wind above the friction layer; default: observed-like, 0.75 over the sea and 0.45 over land). temperature:
  * { monthly (surface air at the reference height), monthlySL (sea level: the sea surface), seaIce } (12 × G).
  */
-export function columnWaterRain() {
+export function columnWaterRain({ rotationPeriodHours = 24, yearLengthDays = 365.25 } = {}) {
     return (ctx, winds, temperature, init = null) => {
         const t0 = performance.now();
         const P_ = PARAMS;
+        const OMEGA_ROT = 2 * Math.PI / (rotationPeriodHours * 3600);   // s⁻¹, the run's rotation
+        const SECONDS_PER_MONTH = yearLengthDays * 86400 / 12;          // s, one twelfth of the run's year
         // (the page's Precipitation: the planet's water cycle faster or slower — its evaporation, from sea and land, scaled;
         // where the extra water falls, and how far inland it is carried, is the budget's own doing)
         const evapScale = Math.max(0, ctx.options?.precipScale ?? 1);
+        // (the run's sun, as in the temperature stage: the convection thresholds are shares of it)
+        const S0 = ctx.options?.solarConstantWm2 ?? SOLAR_CONSTANT;
         const core = ctx.grid;
         const ratio = Math.max(1, Math.round(P_.RAIN_GRID_DEG / core.step));
         const g = ratio > 1 ? new LatLonGrid(core.step * ratio) : core;
@@ -289,7 +290,7 @@ export function columnWaterRain() {
                 const grad = Math.abs(Tzs[jn] - Tzs[js]) / ((js - jn) * dRad * R_PLANET);
                 // σ = 0.31·(f/N)·Λ with the thermal-wind shear Λ = g·|∂T/∂y|/(f·T), capped at a realistic jet shear —
                 // so storms fade toward the equator, where the thermal wind no longer holds
-                const f = 2 * 7.292e-5 * Math.abs(Math.sin(g.lat[j] * DEG));
+                const f = 2 * OMEGA_ROT * Math.abs(Math.sin(g.lat[j] * DEG));
                 const shear = Math.min(MAX_SHEAR, 9.81 * grad / (Math.max(1e-9, f) * (Tzs[j] + 273.15)));
                 eady[j] = 0.31 * f / BRUNT * shear;                                                         // 1/s
                 p.Krow[j] = (P_.RAIN_EDDY_DIFF + eady[j] * Lmix * Lmix) / (R_PLANET * R_PLANET);
@@ -327,10 +328,10 @@ export function columnWaterRain() {
             carrier.solve(Sloc, zero, Sair, SairI, { maxCycles: P_.RAIN_CARRIER_CYCLES, tol: 1e-3 });
 
             const delta = declination(ctx.anchorMonths[k] + 0.5, ctx.options.tiltDeg ?? 23.44);
-            const sun = Float64Array.from(g.lat, l => dailyInsolation(l * DEG, delta));
+            const sun = Float64Array.from(g.lat, l => dailyInsolation(l * DEG, delta, S0));
             // land convection's share of full strength by the day's sunlight: none under a winter sun, full in the
-            // tropics and the summer (CONVECT_SUN_LOW … CONVECT_SUN_FULL of daily sunlight at the top of the air)
-            p.sunConv = Float64Array.from(sun, q => { const x = Math.min(1, Math.max(0, (q - CONVECT_SUN_LOW) / (CONVECT_SUN_FULL - CONVECT_SUN_LOW))); return x * x * (3 - 2 * x); });
+            // tropics and the summer (an eighth to a quarter of the run's mean sunlight at the top of the air)
+            p.sunConv = Float64Array.from(sun, q => { const low = S0 / 8, full = S0 / 4; const x = Math.min(1, Math.max(0, (q - low) / (full - low))); return x * x * (3 - 2 * x); });
             // Tropical disturbances: where the low-level winds turn cyclonically (westerlies on the equator's side of a
             // trough, easterlies on the pole's — a monsoon trough), lows and waves form and run along it (the monsoon
             // depressions that bring the Ganges plain much of its rain, the African easterly waves, the Australian monsoon's

@@ -1,4 +1,5 @@
 import { type D3DragEvent, drag, easeSinIn, select, transition } from "d3";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { RELIGION_EXPANSION_LABELS, RELIGION_TYPE_LABELS } from "@/data/id-labels";
 import { Pack } from "@/model/graph/pack-generator";
@@ -909,6 +910,7 @@ function openPaintEditor(): void {
 function applyReligionPaint(changes: ReadonlyMap<number, number>): void {
   for (const [religion, cells] of groupByValue(changes)) Religions.setCells(religion, cells);
   if (changes.size) {
+    editJournal.markUnjournaled();
     Layers.draw("religions");
     if (findEl(dialogId)) refreshReligionsEditor();
     drawReligionCenters();

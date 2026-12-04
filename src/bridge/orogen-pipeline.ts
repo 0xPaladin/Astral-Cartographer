@@ -10,9 +10,12 @@ import { Taxes } from "@/model/economy/taxes";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import type { Moon, Planet } from "@/model/physical/astral-system/planet";
+import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
 import { Features } from "@/model/physical/features-generator";
 import { Chronicle } from "@/model/physical/history-generator";
+import { Ice } from "@/model/physical/ice-generator";
 import { Rivers } from "@/model/physical/river-generator";
 import { Pipeline, type PipelineStep } from "@/model/pipeline";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -28,20 +31,32 @@ import { Religions } from "@/model/society/religions-generator";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
 import { Markers } from "@/model/story/markers-generator";
 import { Schemes } from "@/model/story/schemes-generator";
+import { applySystemPolityContext, seedPlanetaryCultures } from "@/model/system/planetary-polity";
 import type { GridGraph } from "@/types/grid-graph";
+import type { SystemOriginContext } from "@/types/planetary";
 import { applyOrogenBiomesAndIce } from "./biome-bridge";
-import type { OrogenWorldData } from "./orogen-spec";
 import { applyOrogenDeposits, applyOrogenFarming } from "./resource-bridge";
 import { snapOrogenRivers } from "./river-bridge";
+import type { PlanetWorldData } from "./world-data";
+import { isSkinWorld } from "./world-data";
 import { configureGlobeGraphOptions, hydrateGridPhysicalFromOrogen } from "./world-hydrator";
 
 export interface OrogenGenerationContext {
-  world: OrogenWorldData;
+  world: PlanetWorldData;
   graph?: GridGraph;
   width?: number;
   height?: number;
   points?: number;
   civSeed?: string;
+  originContext?: SystemOriginContext;
+  bodyAstro?: Planet | Moon;
+  bodyName?: string;
+}
+
+/** A skin body classifies through FMG's archetype biomes (13..27), not through a Köppen climate. */
+function skinBiomes(): void {
+  Biomes.generate();
+  Ice.generate();
 }
 
 const civilizationSteps = [
@@ -52,6 +67,12 @@ const civilizationSteps = [
   { id: "orogenDeposits", run: ({ world }) => applyOrogenDeposits(world) },
   { id: "rankCells", run: () => Population.rankCells() },
   { id: "orogenFarming", run: ({ world }) => applyOrogenFarming(world) },
+  {
+    id: "seedSectorCultures",
+    run: ({ originContext }) => {
+      if (originContext) seedPlanetaryCultures(globalThis.pack, originContext);
+    }
+  },
   { id: "cultures", run: () => Cultures.generate() },
   { id: "culturesExpand", run: () => Cultures.expand() },
   { id: "burgs", run: () => Burgs.generate() },
@@ -64,6 +85,14 @@ const civilizationSteps = [
   { id: "stateStatistics", run: () => States.collectStatistics() },
   { id: "stateForms", run: () => States.defineStateForms() },
   { id: "provinces", run: () => Provinces.generate() },
+  {
+    id: "applySectorPolity",
+    run: ({ originContext, bodyAstro, bodyName, world }) => {
+      if (!originContext) return;
+      const astro = { ...(bodyAstro ?? { HI: 1 }), ...(bodyName ? { name: bodyName } : { name: world.spec.seed }) };
+      applySystemPolityContext(globalThis.pack, astro as Planet | Moon, originContext);
+    }
+  },
   { id: "provincePoles", run: () => Provinces.getPoles() },
   { id: "riversSpecify", run: () => Rivers.specify() },
   { id: "featureNames", run: () => Features.defineNames() },
@@ -101,7 +130,10 @@ const fullSteps = [
   { id: "markupPack", run: () => Features.markupPack() },
   { id: "defaultRuler", run: () => Measurers.createDefaultRuler() },
   { id: "orogenRivers", run: ({ world }) => snapOrogenRivers(world) },
-  { id: "orogenBiomesAndIce", run: ({ world }) => applyOrogenBiomesAndIce(world) },
+  {
+    id: "orogenBiomesAndIce",
+    run: ({ world }) => (isSkinWorld(world) ? skinBiomes() : applyOrogenBiomesAndIce(world))
+  },
   { id: "featureGroups", run: () => Features.defineGroups() },
   ...civilizationSteps
 ] as const satisfies PipelineStep<string, OrogenGenerationContext>[];

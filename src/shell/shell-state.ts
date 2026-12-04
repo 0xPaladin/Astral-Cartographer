@@ -1,4 +1,5 @@
-import type { GlobePickResult } from "@/bridge/globe-stage";
+import { editJournal, installEditJournal } from "@/bridge/edit-journal";
+import type { GlobePickResult, SystemPick } from "@/bridge/globe-stage";
 import {
   DEFAULT_PAINTER_OPTIONS,
   type OrogenPainterOptions,
@@ -16,24 +17,237 @@ import {
   type OrogenTerrainDetail,
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
+import { defaultSkinSpec, type SkinArchetype, type SkinSpec } from "@/bridge/skin/skin-spec";
+import { parseSectorFile, type SectorFile, type SectorWorldSnapshot } from "@/bridge/system/sector-file";
+import type { SystemToggles } from "@/bridge/system/system-layer";
+import { paintWorldCanvas } from "@/bridge/system/system-look";
+import {
+  adoptSystem,
+  isLandable,
+  type SystemModel,
+  surfaceForBody,
+  updateModelBodyArchetype,
+  updateModelOrbit
+} from "@/bridge/system/system-model";
+import { bodySpec } from "@/bridge/system/system-spec";
+import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
+import type { PlanetWorldData, SkinWorldData, Surface } from "@/bridge/world-data";
+import { setActiveOrogenWorld } from "@/bridge/world-hydrator";
 import {
   type AstralPersistenceEnvelope,
+  type AstralSystemRecord,
+  buildEnvelopeFromSkin,
   buildEnvelopeFromSpec,
-  registerAstralPersistenceProvider
+  type EnvelopeExtras,
+  registerAstralPersistenceProvider,
+  withEnvelopeOverride
 } from "@/bridge/world-persistence";
+import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
+import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
+import { isCoreOrCapital, starClassFor } from "@/model/physical/astral-naming";
+import type { Moon, Planet } from "@/model/physical/astral-system/planet";
+import { Styles } from "@/model/styles/styles";
+import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
+import { SolarSystem } from "@/model/system/solar-system";
 import { Hatches } from "@/renderers/hatches";
-import { type LayerId, Layers } from "@/renderers/layers";
+import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
-import { setLivingWorld } from "@/renderers/view-mode";
+import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
+import type { GridGraph } from "@/types/grid-graph";
+import type { PackedGraph } from "@/types/packed-graph";
+import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
+import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
 import { debounce } from "@/utils/common-utils";
+import { downloadFile } from "@/utils/file-utils";
+import { gunzipText, gzipText } from "@/utils/gzip";
+import { notify } from "@/utils/notices";
+import { formatBytes } from "@/utils/number-utils";
 
 export type ShellTabId = "create" | "layers" | "editors";
+export type ViewScaleLevel = "sector" | "system" | "planet";
+export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious";
+export type SectorStylePresetId = "astral" | "astralSchematic";
+
+export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: string }> = {
+  lowIsland: { label: "Core Cluster", template: "lowIsland" },
+  pangea: { label: "Supercluster Sheet", template: "pangea" },
+  isthmus: { label: "Stellar Filament", template: "isthmus" },
+  oldWorld: { label: "Twin Arms", template: "oldWorld" },
+  fractious: { label: "Shattered Drift", template: "fractious" }
+};
+
+/** The point or sibling the inspector is showing. */
+export type InspectedPick = GlobePickResult | SystemPick;
+
+/** Parked 2D star sector map while visiting a system or standalone planet. */
+interface ParkedSector {
+  grid: GridGraph;
+  pack: PackedGraph;
+  options: OptionsData;
+  styles: StylesData;
+  layers?: LayersState;
+  seed: string;
+}
+
+/** Parked system session per sector burg, preserving visited bodies across sector trips. */
+interface ParkedSystemSession {
+  model: SystemModel;
+  activeBodyId: string;
+  parked: Map<string, ParkedWorld>;
+  originContext?: SystemOriginContext;
+}
+
+/** The civ settings a parked body keeps while another body is open. */
+type CivState = Pick<
+  ShellState,
+  | "civCultures"
+  | "civStates"
+  | "civReligions"
+  | "civCultureSet"
+  | "civDensity"
+  | "civFreeBurgs"
+  | "civProvincesRatio"
+  | "civSizeVariety"
+  | "civBurgs"
+  | "realmSkyBurgs"
+  | "realmUnderdarkBurgs"
+  | "realmUnderwaterBurgs"
+  | "realmTitanBurgs"
+  | "realmHordeBurgs"
+  | "wanderers"
+  | "livingWorld"
+>;
+
+/** A world parked while another body is open: the ambient map data, its surface and its view. */
+interface ParkedWorld {
+  bodyId: string;
+  world: PlanetWorldData;
+  grid: GridGraph;
+  pack: PackedGraph;
+  options: OptionsData;
+  styles: StylesData;
+  painter: OrogenPainterOptions;
+  spec: OrogenSpec;
+  civ: CivState;
+  center: [lonDeg: number, latDeg: number];
+}
+
+function systemOptionsFromRecord(record: AstralSystemRecord) {
+  return {
+    systemSeed: record.systemSeed,
+    starClass: record.starClass,
+    name: record.name,
+    forceHabitable: record.forceHabitable,
+    planetCount: record.planetCount,
+    orbitScale: record.orbitScale,
+    orbitOverrides: record.orbitOverrides,
+    bodyArchetypes: record.bodyArchetypes
+  };
+}
+
+function pickCiv(state: ShellState): CivState {
+  return {
+    civCultures: state.civCultures,
+    civStates: state.civStates,
+    civReligions: state.civReligions,
+    civCultureSet: state.civCultureSet,
+    civDensity: state.civDensity,
+    civFreeBurgs: state.civFreeBurgs,
+    civProvincesRatio: state.civProvincesRatio,
+    civSizeVariety: state.civSizeVariety,
+    civBurgs: state.civBurgs,
+    realmSkyBurgs: state.realmSkyBurgs,
+    realmUnderdarkBurgs: state.realmUnderdarkBurgs,
+    realmUnderwaterBurgs: state.realmUnderwaterBurgs,
+    realmTitanBurgs: state.realmTitanBurgs,
+    realmHordeBurgs: state.realmHordeBurgs,
+    wanderers: state.wanderers,
+    livingWorld: state.livingWorld
+  };
+}
+
+/** A world's surface descriptor, for an envelope or a record. */
+function surfaceOf(world: PlanetWorldData | SkinWorldData): Surface {
+  return world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+}
+
+/** The same settings under the generation record's names. */
+function civOptionsOf(civ: CivState): CivOptions {
+  return {
+    cultures: civ.civCultures,
+    states: civ.civStates,
+    religions: civ.civReligions,
+    cultureSet: civ.civCultureSet,
+    density: civ.civDensity,
+    freeBurgs: civ.civFreeBurgs,
+    provincesRatio: civ.civProvincesRatio,
+    sizeVariety: civ.civSizeVariety,
+    burgs: civ.civBurgs,
+    realmSkyBurgs: civ.realmSkyBurgs,
+    realmUnderdarkBurgs: civ.realmUnderdarkBurgs,
+    realmUnderwaterBurgs: civ.realmUnderwaterBurgs,
+    realmTitanBurgs: civ.realmTitanBurgs,
+    realmHordeBurgs: civ.realmHordeBurgs,
+    wanderers: civ.wanderers,
+    livingWorld: civ.livingWorld
+  };
+}
+
+/** The map settings that feed generation; presentation-only sections stay out of recipes. */
+const RECIPE_MAP_SETTINGS = [
+  "goods",
+  "population",
+  "military",
+  "lore",
+  "units",
+  "burgs",
+  "cultures",
+  "eras",
+  "transports",
+  "astral",
+  "climate",
+  "coastline"
+] as const;
+
+function mapSettingsSnapshot(): Record<string, unknown> {
+  const map = options.map as unknown as Record<string, unknown>;
+  return Object.fromEntries(RECIPE_MAP_SETTINGS.map(key => [key, structuredClone(map[key])]));
+}
+
+function applyMapSettings(settings: Record<string, unknown>): void {
+  const map = options.map as unknown as Record<string, unknown>;
+  for (const key of RECIPE_MAP_SETTINGS) {
+    if (key in settings) map[key] = structuredClone(settings[key]);
+  }
+}
+
+/** A recipe's settings back on the shell state. */
+function civStateFromOptions(civ: CivOptions): Partial<ShellState> {
+  return {
+    civCultures: civ.cultures,
+    civStates: civ.states,
+    civReligions: civ.religions,
+    civCultureSet: civ.cultureSet,
+    civDensity: civ.density,
+    civFreeBurgs: civ.freeBurgs,
+    civProvincesRatio: civ.provincesRatio,
+    civSizeVariety: civ.sizeVariety,
+    civBurgs: civ.burgs,
+    realmSkyBurgs: civ.realmSkyBurgs,
+    realmUnderdarkBurgs: civ.realmUnderdarkBurgs,
+    realmUnderwaterBurgs: civ.realmUnderwaterBurgs,
+    realmTitanBurgs: civ.realmTitanBurgs,
+    realmHordeBurgs: civ.realmHordeBurgs,
+    wanderers: civ.wanderers,
+    livingWorld: civ.livingWorld
+  };
+}
 
 export type WorldPresetId = "earthlike" | "continents" | "pangaea" | "archipelago" | "oceanWorld";
 
@@ -79,8 +293,46 @@ export interface ShellState {
   generating: boolean;
   progress: OrogenProgress | null;
   error: string | null;
-  world: OrogenWorldData | null;
-  inspectedPick: GlobePickResult | null;
+  world: PlanetWorldData | null;
+  inspectedPick: InspectedPick | null;
+  /** the generated system around the active planet */
+  system: SystemModel | null;
+  /** the body whose world is open; null before a system exists */
+  activeBodyId: string | null;
+  viewLevel: ViewScaleLevel;
+  selectedBodyId: string | null;
+  survey: { done: number; total: number } | null;
+  systemToggles: SystemToggles;
+  /** the system clock: years since the system's epoch */
+  systemTime: number;
+  systemMotion: boolean;
+  /** system generation options */
+  systemForceHabitable: boolean;
+  systemPlanetCount: number | null;
+  systemOrbitScale: number;
+  /** sector generation & presentation state */
+  sectorSeed: string;
+  sectorShape: SectorShapeId;
+  sectorMapWidth: number;
+  sectorMapHeight: number;
+  sectorPixelDistance: number;
+  sectorPreset: string;
+  sectorStylePreset: SectorStylePresetId;
+  hasSector: boolean;
+  selectedSystemBurgId: number | null;
+  activeSystemBurgId: number | null;
+  /** planet creation type and skin parameters */
+  planetType: PlanetaryArchetype;
+  skinCratering: number;
+  skinLiquids: number;
+  /** the bodies pinned into the sector file; each is exported as a full snapshot */
+  pinned: string[];
+  /** the bodies whose world no longer matches its generated/saved fingerprint */
+  dirty: string[];
+  /** a modified, unpinned world about to be replaced: the UI asks keep or discard */
+  leaveGuard: LeaveGuard | null;
+  /** the last sector export, for the size report */
+  sectorExport: SectorExport | null;
   civCultures: number;
   civStates: number;
   civReligions: number;
@@ -99,13 +351,50 @@ export interface ShellState {
   livingWorld: boolean;
 }
 
+export interface SectorGenerationRequest {
+  seed: string;
+  width: number;
+  height: number;
+  shape: SectorShapeId;
+  preset: string;
+  stylePreset: SectorStylePresetId;
+}
+
+export interface PipelineRunContext {
+  originContext?: SystemOriginContext;
+  bodyAstro?: Planet | Moon;
+  bodyName?: string;
+}
+
 export interface ShellControllerDeps {
   generatePlanet?: (
     spec: OrogenSpec,
     opts: { onProgress?: (progress: OrogenProgress) => void }
   ) => Promise<OrogenWorldData>;
-  runFullPipeline?: (world: OrogenWorldData) => Promise<void>;
-  runCivPipeline?: (world: OrogenWorldData, civSeed: string) => Promise<void>;
+  generateSkin?: (spec: SkinSpec, opts: { onProgress?: (progress: OrogenProgress) => void }) => Promise<SkinWorldData>;
+  runFullPipeline?: (world: PlanetWorldData, civSeed?: string, context?: PipelineRunContext) => Promise<void>;
+  runCivPipeline?: (world: PlanetWorldData, civSeed: string) => Promise<void>;
+  generateSectorMap?: (req: SectorGenerationRequest) => Promise<void>;
+  /** a saved `.map` for the ambient world; injected in tests */
+  serializeMap?: () => string;
+  /** unpack one pinned world's `.map` chunk into the live map; injected in tests */
+  loadSectorChunk?: (mapText: string) => Promise<void>;
+}
+
+/** What a sector export cost, for the size report. */
+export interface SectorExport {
+  worlds: number;
+  pinned: number;
+  bytes: number;
+  compressed: number;
+}
+
+/** A modified world that is about to be replaced by opening another one. */
+export interface LeaveGuard {
+  bodyId: string;
+  name: string;
+  targetBodyId: string;
+  terraform: boolean;
 }
 
 const DEFAULT_FMG_OVERLAY_LAYERS: LayerId[] = ["states", "borders", "routes", "burgIcons", "labels", "markers"];
@@ -115,24 +404,92 @@ export class AstralShellController {
   private readonly listeners = new Set<(state: ShellState) => void>();
   private viewportBridge: ViewportModeBridge | null = null;
   private unsubscribeLayers: (() => void) | null = null;
-  private readonly deps: Required<ShellControllerDeps>;
+  private readonly parked = new Map<string, ParkedWorld>();
+  /** the civ seed each opened world was generated with (defaults to the surface seed) */
+  private readonly civSeeds = new Map<string, string>();
+  /** the fingerprint each world had when it was generated or last written */
+  private readonly baselines = new Map<string, string>();
+  /** the journal revision each world had at the same moment */
+  private readonly baselineRevisions = new Map<string, number>();
+  /** pinned `.map` chunks from a loaded sector, unpacked when their world is opened */
+  private sectorChunks = new Map<string, SectorWorldSnapshot>();
+  /** the manifest's recipes, used to rebuild worlds that have no snapshot */
+  private sectorRecipes = new Map<string, WorldRecipe>();
+  /** pins restored from a sector, reapplied after a chunk load adopts its own header */
+  private pinnedIntent: string[] = [];
+  /** a chunk load must keep the current sector's parks, pins and seeds */
+  private preserveSectorOnRestore = false;
+  /** set while the keep/discard guard resumes the requested body */
+  private skipLeaveGuard = false;
+  /** parked 2D star sector map while exploring a system or standalone planet */
+  private sectorPark: ParkedSector | null = null;
+  /** per-burg parked system sessions so revisiting a sector star restores its planets */
+  private readonly systemParks = new Map<number, ParkedSystemSession>();
+  /** sector polity/culture/religion context bound to worlds opened from a star system */
+  private activeOriginContext: SystemOriginContext | undefined;
+  private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
+    serializeMap?: () => string;
+  };
 
   private readonly scheduleOverlayRefresh = debounce(() => {
     void this.viewportBridge?.refreshFmgLayers();
   }, 120);
 
+  /** layer writes are the cheapest signal that the open world's content changed */
+  private readonly scheduleDirtyRefresh = debounce(() => this.refreshDirtyState(), 350);
+
   constructor(deps: ShellControllerDeps = {}) {
+    installEditJournal();
     this.deps = {
       generatePlanet: deps.generatePlanet ?? ((spec, opts) => orogenService.generate(spec, opts)),
+      generateSkin:
+        deps.generateSkin ??
+        ((spec, opts) => {
+          return orogenService.generateSkin(spec, opts);
+        }),
       runFullPipeline:
         deps.runFullPipeline ??
-        (async world => {
-          await OrogenGenerationPipeline.run({ world });
+        (async (world, civSeed, context) => {
+          await OrogenGenerationPipeline.run({ world, civSeed, ...context });
         }),
       runCivPipeline:
         deps.runCivPipeline ??
         (async (world, civSeed) => {
           await CivilizationRegenPipeline.run({ world, civSeed });
+        }),
+      generateSectorMap:
+        deps.generateSectorMap ??
+        (async req => {
+          if (typeof document === "undefined" || !document.getElementById("map")) return;
+          const [{ generate }, { Controllers }, { StylePresetsService }, { fitMapToScreen }] = await Promise.all([
+            import("@/app/lifecycle"),
+            import("@/controllers"),
+            import("@/services/style-presets"),
+            import("@/ui/map/canvas")
+          ]);
+          const { isAstralView } = await import("@/renderers/view-mode");
+          if (isAstralView()) await Controllers.AstralMode.exit();
+          await generate({ seed: req.seed, width: req.width, height: req.height });
+          await Controllers.AstralMode.enter();
+          if (req.stylePreset !== "astral") {
+            const loaded = await StylePresetsService.load(req.stylePreset);
+            if (!loaded.error) {
+              Controllers.StylePresetsEditor.applyPreset(loaded.styles);
+              options.map.style.preset = req.stylePreset;
+              Options.persist();
+            }
+          }
+          const presetLayers = ASTRAL_PRESETS[req.preset]?.layers;
+          if (presetLayers) Layers.set(presetLayers);
+          else Layers.drawAll();
+          fitMapToScreen();
+        }),
+      serializeMap: deps.serializeMap,
+      loadSectorChunk:
+        deps.loadSectorChunk ??
+        (async mapText => {
+          const { Load } = await import("@/services/io/load");
+          await Load.loadSectorChunk(mapText);
         })
     };
 
@@ -148,7 +505,7 @@ export class AstralShellController {
       preset: "earthlike",
       spec: defaultSpec,
       painter: { ...DEFAULT_PAINTER_OPTIONS },
-      mode: "globe3d",
+      mode: "map2d",
       cloudsEnabled: true,
       autoRotate: false,
       overlayOpacity: 0.78,
@@ -157,10 +514,38 @@ export class AstralShellController {
       error: null,
       world: null,
       inspectedPick: null,
+      system: null,
+      activeBodyId: null,
+      viewLevel: "sector",
+      selectedBodyId: null,
+      survey: null,
+      systemToggles: { orbits: true, labels: true, habitableZone: true, snowLine: true, moons: true },
+      systemTime: 0,
+      systemMotion: false,
+      systemForceHabitable: true,
+      systemPlanetCount: null,
+      systemOrbitScale: 1,
+      sectorSeed: "Sector-1",
+      sectorShape: "oldWorld",
+      sectorMapWidth: 1280,
+      sectorMapHeight: 800,
+      sectorPixelDistance: 3,
+      sectorPreset: ASTRAL_DEFAULT_PRESET,
+      sectorStylePreset: "astral",
+      hasSector: false,
+      selectedSystemBurgId: null,
+      activeSystemBurgId: null,
+      planetType: "terran",
+      skinCratering: 0.45,
+      skinLiquids: 0.2,
+      pinned: [],
+      dirty: [],
+      leaveGuard: null,
+      sectorExport: null,
       civCultures: 12,
       civStates: 20,
       civReligions: 7,
-      civCultureSet: "world",
+      civCultureSet: "astralTrek",
       civDensity: 5,
       civFreeBurgs: 0,
       civProvincesRatio: 20,
@@ -202,11 +587,16 @@ export class AstralShellController {
   getPersistenceEnvelope(): AstralPersistenceEnvelope | null {
     const world = this.state.world;
     if (!world) return null;
-    const resolvedSpec: OrogenSpec = {
-      ...world.spec,
-      antimeridianLon: world.antimeridianLon
-    };
-    return buildEnvelopeFromSpec(resolvedSpec, {
+    const model = this.state.system;
+    const activeBodyId = this.state.activeBodyId ?? model?.homeworldId;
+    const system =
+      model && activeBodyId
+        ? this.buildSystemRecord(model, activeBodyId, {
+            recipes: this.buildSystemWorlds(model, activeBodyId),
+            pinned: this.state.pinned
+          })
+        : undefined;
+    const extras: EnvelopeExtras = {
       painter: this.state.painter,
       mode: this.state.mode,
       cloudsEnabled: this.state.cloudsEnabled,
@@ -226,17 +616,26 @@ export class AstralShellController {
       realmTitanBurgs: this.state.realmTitanBurgs,
       realmHordeBurgs: this.state.realmHordeBurgs,
       wanderers: this.state.wanderers,
-      livingWorld: this.state.livingWorld
-    });
+      livingWorld: this.state.livingWorld,
+      ...(system ? { system } : {})
+    };
+    if (world.kind === "skin") return buildEnvelopeFromSkin(world.spec, extras);
+    const resolvedSpec: OrogenSpec = {
+      ...world.spec,
+      antimeridianLon: world.antimeridianLon
+    };
+    return buildEnvelopeFromSpec(resolvedSpec, extras);
   }
 
-  async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<OrogenWorldData | null> {
+  async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<PlanetWorldData | null> {
+    if (!this.preserveSectorOnRestore) this.resetSystemState();
+    editJournal.detach();
     const painter: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS, ...envelope.painter };
     const cloudsEnabled = envelope.cloudsEnabled ?? this.state.cloudsEnabled;
     const overlayOpacity = envelope.overlayOpacity ?? this.state.overlayOpacity;
 
     this.update({
-      spec: envelope.orogenSpec,
+      ...(envelope.orogenSpec ? { spec: envelope.orogenSpec } : {}),
       painter,
       cloudsEnabled,
       overlayOpacity,
@@ -266,9 +665,13 @@ export class AstralShellController {
     }
 
     try {
-      const world = await this.deps.generatePlanet(envelope.orogenSpec, {
-        onProgress: progress => this.update({ progress })
-      });
+      const world = envelope.skin
+        ? await this.deps.generateSkin(envelope.skin, {
+            onProgress: progress => this.update({ progress })
+          })
+        : await this.deps.generatePlanet(envelope.orogenSpec!, {
+            onProgress: progress => this.update({ progress })
+          });
 
       this.viewportBridge?.setWorld(world, painter);
       this.viewportBridge?.getGlobeStage().setClouds(cloudsEnabled);
@@ -281,9 +684,46 @@ export class AstralShellController {
 
       this.update({
         world,
+        viewLevel: "planet",
+        planetType: world.kind === "skin" ? world.spec.archetype : "terran",
         generating: false,
         progress: { stage: "done", pct: 100, label: "World restored" }
       });
+
+      const record = envelope.system;
+      let activeRecipe: WorldRecipe | undefined;
+      if (record) {
+        const current: Surface | null = envelope.orogenSpec
+          ? { kind: "orogen", spec: envelope.orogenSpec }
+          : envelope.skin
+            ? { kind: "skin", spec: envelope.skin }
+            : null;
+        const homeSurface = record.homeworld?.surface ?? current;
+        if (homeSurface) {
+          const model = adoptSystem(homeSurface, systemOptionsFromRecord(record));
+          const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
+            ? record.activeBodyId
+            : model.homeworldId;
+          activeRecipe = record.worlds?.find(recipe => recipe.bodyId === activeBodyId);
+          for (const recipe of record.worlds ?? []) this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
+          if (record.worlds?.length) {
+            this.sectorRecipes = new Map(record.worlds.map(recipe => [recipe.bodyId, recipe]));
+          }
+          const pinned = (record.pinned ?? []).filter(bodyId => model.bodies.some(body => body.id === bodyId));
+          // a preserved chunk load must not overwrite the sector's pins with its header's empty list
+          if (!this.preserveSectorOnRestore) this.pinnedIntent = [...pinned];
+          this.update({
+            system: model,
+            activeBodyId,
+            viewLevel: "planet",
+            pinned: this.preserveSectorOnRestore ? [...this.pinnedIntent] : pinned,
+            dirty: this.state.dirty.filter(id => id !== activeBodyId)
+          });
+          this.viewportBridge?.getGlobeStage().setSystem(model, activeBodyId);
+        }
+      }
+      this.attachJournal(world, activeRecipe, { base: activeRecipe ? "recipe" : "snapshot" });
+      this.markBaseline(world);
       return world;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -293,6 +733,7 @@ export class AstralShellController {
   }
 
   async clearOrogenWorld(): Promise<void> {
+    this.resetSystemState();
     this.viewportBridge?.clearWorld();
     this.update({
       world: null,
@@ -315,6 +756,7 @@ export class AstralShellController {
       this.unsubscribeLayers = Layers.subscribe(() => {
         if (this.state.world && !this.state.generating) {
           this.scheduleOverlayRefresh();
+          this.scheduleDirtyRefresh();
         }
       });
     }
@@ -326,6 +768,8 @@ export class AstralShellController {
 
   setTab(tab: ShellTabId): void {
     this.update({ activeTab: tab, drawerOpen: true });
+    // the Display tab shows the Modified badge and the Save Sector state
+    if (tab === "layers") this.refreshDirtyState();
   }
 
   setDrawerOpen(open: boolean): void {
@@ -415,7 +859,7 @@ export class AstralShellController {
     return seed;
   }
 
-  setInspectedPick(pick: GlobePickResult | null): void {
+  setInspectedPick(pick: InspectedPick | null): void {
     this.update({ inspectedPick: pick });
   }
 
@@ -475,46 +919,796 @@ export class AstralShellController {
 
   async setMode(mode: WorldViewportMode): Promise<void> {
     if (this.state.mode === mode) return;
+    if (mode === "map2d" && this.state.viewLevel === "system") this.returnToPlanet();
     this.update({ mode });
     await this.viewportBridge?.setMode(mode);
+  }
+
+  /** Build the system around the active planet on first use, and hand it to the stage. */
+  ensureSystem(): SystemModel | null {
+    if (this.state.system) return this.state.system;
+    const world = this.state.world;
+    if (!world) return null;
+    const surface: Surface =
+      world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+    const model = adoptSystem(surface);
+    this.update({ system: model, activeBodyId: model.homeworldId });
+    this.viewportBridge?.getGlobeStage().setSystem(model);
+    return model;
+  }
+
+  async zoomToSystem(): Promise<void> {
+    if (!this.state.world || this.state.generating) return;
+    if (this.state.mode !== "globe3d") await this.setMode("globe3d");
+    const model = this.ensureSystem();
+    if (!model) return;
+    this.viewportBridge?.getGlobeStage().flyToSystem();
+    this.update({ viewLevel: "system" });
+  }
+
+  returnToPlanet(): void {
+    if (this.state.viewLevel !== "system") return;
+    this.viewportBridge?.getGlobeStage().returnToPlanet();
+    this.update({ viewLevel: "planet", selectedBodyId: null });
+  }
+
+  /**
+   * Travel to a sibling: generate its world (or restore the parked one), install it as the open
+   * map, and re-anchor the system around it. Gas and ice giants are refused with a tip.
+   */
+  async openBody(bodyId: string, settings: { terraform?: boolean } = {}): Promise<void> {
+    const skipGuard = this.skipLeaveGuard;
+    this.skipLeaveGuard = false;
+    const model = this.state.system ?? this.ensureSystem();
+    if (!model || this.state.generating) return;
+    const body = model.bodies.find(entry => entry.id === bodyId);
+    if (!body) return;
+    if (!isLandable(body)) {
+      this.update({ selectedBodyId: bodyId, inspectedPick: null });
+      notify(`${body.name} has no solid surface to land on`, "warn", 3500);
+      return;
+    }
+    if (bodyId === this.state.activeBodyId) return;
+
+    const currentId = this.state.activeBodyId ?? model.homeworldId;
+    if (
+      !skipGuard &&
+      currentId !== bodyId &&
+      this.currentWorldIsDirty() &&
+      !this.state.pinned.includes(currentId) &&
+      !this.currentWorldCanRebuild()
+    ) {
+      const current = model.bodies.find(entry => entry.id === currentId);
+      this.update({
+        leaveGuard: {
+          bodyId: currentId,
+          name: current?.name ?? "This world",
+          targetBodyId: bodyId,
+          terraform: Boolean(settings.terraform)
+        }
+      });
+      return;
+    }
+    this.update({ selectedBodyId: bodyId, inspectedPick: null });
+
+    const surface: Surface | null =
+      bodyId === model.homeworldId
+        ? model.homeworldSurface
+        : surfaceForBody(model, body, this.state.spec.quality, settings.terraform ? "terraform" : "native");
+    if (!surface) return;
+
+    this.parkCurrent(this.state.activeBodyId ?? model.homeworldId);
+    editJournal.detach();
+    this.update({
+      generating: true,
+      error: null,
+      progress: { stage: "starting", pct: 1, label: `Opening ${body.name}...` }
+    });
+
+    try {
+      // this session's own state wins over the imported chunk
+      const parked = this.parked.get(surface.spec.seed);
+      const chunk = this.sectorChunks.get(bodyId);
+      if (parked && parked.bodyId === bodyId) {
+        this.restoreParked(parked);
+      } else if (chunk) {
+        this.update({ progress: { stage: "cache", pct: 20, label: `Unpacking ${body.name}...` } });
+        this.preserveSectorOnRestore = true;
+        try {
+          await this.deps.loadSectorChunk(chunk.map);
+        } finally {
+          this.preserveSectorOnRestore = false;
+        }
+        // the chunk's own header has no recipe list; keep the sector's pins
+        this.update({ pinned: [...this.pinnedIntent] });
+        if (this.state.world) {
+          const recipe = this.sectorRecipes.get(bodyId);
+          this.attachJournal(this.state.world, recipe, { base: recipe ? "recipe" : "snapshot" });
+          this.markBaseline(this.state.world);
+        }
+        this.clearDirty(bodyId);
+      } else {
+        // an imported unpinned world rebuilds from its recipe: same settings and civ seed
+        const recipe = this.sectorRecipes.get(bodyId);
+        if (recipe) this.update(civStateFromOptions(recipe.civ));
+        this.applyCivOptionsToFmg();
+        if (recipe?.settings) applyMapSettings(recipe.settings);
+        if (recipe?.generation) {
+          // the snapshot wins over whatever the session's generation panel says now
+          Object.assign(options.generation, structuredClone(recipe.generation));
+        }
+        // A hostile skin is an outpost, not a world: upstream's HI-scaled colonial limits.
+        if (surface.kind === "skin" && typeof options !== "undefined") {
+          preparePlanetaryGenerationConfig(options, body.astro, this.activeOriginContext);
+        }
+        const world =
+          surface.kind === "skin"
+            ? await this.deps.generateSkin(surface.spec, { onProgress: progress => this.update({ progress }) })
+            : await this.deps.generatePlanet(surface.spec, { onProgress: progress => this.update({ progress }) });
+        this.update({ progress: { stage: "fmg", pct: 94, label: "Generating civilizations & RPG world..." } });
+        const civSeed = recipe?.civSeed ?? this.civSeeds.get(surface.spec.seed);
+        await this.runWithDomSync(async () => {
+          if (this.activeOriginContext) {
+            await this.deps.runFullPipeline(world, civSeed, {
+              originContext: this.activeOriginContext,
+              bodyAstro: body.astro,
+              bodyName: body.name
+            });
+          } else {
+            await this.deps.runFullPipeline(world, civSeed);
+          }
+        });
+        this.viewportBridge?.setWorld(world, this.state.painter);
+        await this.viewportBridge?.refreshFmgLayers();
+        this.update({ world, ...(surface.kind === "orogen" ? { spec: surface.spec } : {}) });
+        this.attachJournal(world, recipe, { base: "recipe", replay: true });
+        if (recipe?.unjournaled) {
+          notify(`${body.name} rebuilt from its recipe: snapshot-only edits are not in this world`, "warn", 4500);
+        }
+        this.markBaseline(world);
+        this.clearDirty(bodyId);
+      }
+
+      this.update({
+        activeBodyId: bodyId,
+        viewLevel: "planet",
+        planetType: body.archetype === "gas_giant" ? "terran" : body.archetype,
+        selectedBodyId: null,
+        generating: false,
+        progress: { stage: "done", pct: 100, label: "World ready" },
+        inspectedPick: null
+      });
+
+      const globeStage = this.viewportBridge?.getGlobeStage();
+      if (globeStage) {
+        const textures = new Map<string, HTMLCanvasElement>();
+        for (const parkedWorld of this.parked.values()) {
+          if (parkedWorld.bodyId !== bodyId) {
+            textures.set(parkedWorld.bodyId, paintWorldCanvas(parkedWorld.world, 512));
+          }
+        }
+        globeStage.setSystem(this.state.system ?? model, bodyId, textures);
+        globeStage.landOnBody();
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        this.update({ generating: false, progress: null });
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+    }
+  }
+
+  /** Rebuild the star and its siblings around the pinned planet; the planet itself never changes. */
+  async rerollSystem(
+    patch: {
+      systemSeed?: string;
+      starClass?: string;
+      name?: string;
+      forceHabitable?: boolean;
+      planetCount?: number | null;
+      orbitScale?: number;
+    } = {}
+  ): Promise<void> {
+    if (this.state.generating || !this.state.world) return;
+    const stayInSystem = this.state.viewLevel === "system";
+    let model = this.state.system;
+    if (model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
+      // reroll discards parked siblings anyway: do not block on a modified one
+      this.skipLeaveGuard = true;
+      await this.openBody(model.homeworldId);
+      model = this.state.system;
+    }
+    const world = this.state.world;
+    if (!world) return;
+    const current: Surface =
+      world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+    const planetCount = patch.planetCount === null ? undefined : (patch.planetCount ?? model?.planetCount);
+    const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
+    const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
+    const next = adoptSystem(model?.homeworldSurface ?? current, {
+      systemSeed: patch.systemSeed?.trim() || model?.systemSeed || world.spec.seed,
+      starClass: patch.starClass ?? model?.starClass,
+      name: patch.name ?? model?.name,
+      forceHabitable,
+      planetCount,
+      orbitScale
+    });
+    this.parked.clear();
+    // the catalog changes with the seed: imported chunks and recipes belong to the old one
+    this.sectorChunks.clear();
+    this.sectorRecipes.clear();
+    this.pinnedIntent = this.state.pinned.filter(bodyId => bodyId === next.homeworldId);
+    if (model && next.homeworldId) this.parkCurrent(next.homeworldId);
+    this.update({
+      system: next,
+      activeBodyId: next.homeworldId || null,
+      viewLevel: stayInSystem ? "system" : "planet",
+      systemForceHabitable: forceHabitable,
+      systemPlanetCount: planetCount ?? null,
+      systemOrbitScale: orbitScale,
+      selectedBodyId: null,
+      pinned: [...this.pinnedIntent],
+      dirty: this.state.dirty.filter(bodyId => bodyId === next.homeworldId),
+      survey: null
+    });
+    this.viewportBridge?.getGlobeStage().setSystem(next, next.homeworldId);
+  }
+
+  updateSystemGenOptions(patch: { forceHabitable?: boolean; planetCount?: number | null; orbitScale?: number }): void {
+    this.update({
+      ...(patch.forceHabitable !== undefined ? { systemForceHabitable: patch.forceHabitable } : {}),
+      ...(patch.planetCount !== undefined ? { systemPlanetCount: patch.planetCount } : {}),
+      ...(patch.orbitScale !== undefined ? { systemOrbitScale: patch.orbitScale } : {})
+    });
+  }
+
+  /** Adjust a planet's semi-major axis (AU), updating Kepler period, insolation, HI, and the 3D scene. */
+  setBodyOrbitAU(bodyId: string, orbitAU: number): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelOrbit(model, bodyId, orbitAU);
+    if (next === model) return;
+    this.update({ system: next });
+    const activeId = this.state.activeBodyId ?? next.homeworldId;
+    this.viewportBridge?.getGlobeStage().setSystem(next, activeId);
+  }
+
+  setPlanetType(planetType: PlanetaryArchetype): void {
+    this.update({ planetType });
+  }
+
+  updateSkinOptions(patch: { cratering?: number; liquids?: number }): void {
+    this.update({
+      ...(patch.cratering !== undefined ? { skinCratering: Math.max(0, Math.min(1, patch.cratering)) } : {}),
+      ...(patch.liquids !== undefined ? { skinLiquids: Math.max(0, Math.min(1, patch.liquids)) } : {})
+    });
+  }
+
+  updateSectorOptions(patch: {
+    seed?: string;
+    shape?: SectorShapeId;
+    mapWidth?: number;
+    mapHeight?: number;
+    pixelDistance?: number;
+  }): void {
+    this.update({
+      ...(patch.seed !== undefined ? { sectorSeed: patch.seed } : {}),
+      ...(patch.shape !== undefined ? { sectorShape: patch.shape } : {}),
+      ...(patch.mapWidth !== undefined ? { sectorMapWidth: Math.max(240, Math.round(patch.mapWidth)) } : {}),
+      ...(patch.mapHeight !== undefined ? { sectorMapHeight: Math.max(135, Math.round(patch.mapHeight)) } : {}),
+      ...(patch.pixelDistance !== undefined
+        ? { sectorPixelDistance: Math.max(0.01, Math.min(20, patch.pixelDistance)) }
+        : {})
+    });
+    if (patch.pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
+      options.map.units.distance.scale = Math.max(0.01, Math.min(20, patch.pixelDistance));
+      if (this.state.viewLevel === "sector" && typeof Layers !== "undefined") Layers.draw("scaleBar");
+    }
+  }
+
+  randomizeSectorSeed(): string {
+    const seed = `Sector-${Math.floor(100000 + Math.random() * 900000)}`;
+    this.update({ sectorSeed: seed });
+    return seed;
+  }
+
+  setSelectedSystemBurg(burgId: number | null): void {
+    this.update({ selectedSystemBurgId: burgId });
+  }
+
+  async setSectorPreset(preset: string): Promise<void> {
+    this.update({ sectorPreset: preset });
+    if (this.state.viewLevel !== "sector") return;
+    const layers = ASTRAL_PRESETS[preset]?.layers;
+    if (layers && typeof Layers !== "undefined") Layers.set(layers);
+  }
+
+  async setSectorStylePreset(stylePreset: SectorStylePresetId): Promise<void> {
+    this.update({ sectorStylePreset: stylePreset });
+    if (this.state.viewLevel !== "sector" || typeof document === "undefined") return;
+    const [{ Controllers }, { StylePresetsService }] = await Promise.all([
+      import("@/controllers"),
+      import("@/services/style-presets")
+    ]);
+    const loaded = await StylePresetsService.load(stylePreset);
+    if (!loaded.error) {
+      Controllers.StylePresetsEditor.applyPreset(loaded.styles);
+      options.map.style.preset = stylePreset;
+      Options.persist();
+      Layers.drawAll();
+    }
+  }
+
+  /** Generate a new 2D Astral Star Sector chart (the default boot scale). */
+  async generateSector(seedOverride?: string): Promise<boolean> {
+    if (this.state.generating) return false;
+    const seed = seedOverride?.trim() || this.state.sectorSeed.trim() || "Sector-1";
+    this.resetSystemState();
+    this.systemParks.clear();
+    this.activeOriginContext = undefined;
+    this.sectorPark = null;
+
+    this.viewportBridge?.clearWorld();
+    if (this.state.mode !== "map2d") {
+      this.update({ mode: "map2d" });
+      await this.viewportBridge?.setMode("map2d");
+    }
+
+    if (typeof options !== "undefined" && options?.generation) {
+      this.applyCivOptionsToFmg();
+      options.generation.template = SECTOR_SHAPES[this.state.sectorShape].template;
+      options.generation.graph.width = this.state.sectorMapWidth;
+      options.generation.graph.height = this.state.sectorMapHeight;
+      options.map.units.distance.scale = this.state.sectorPixelDistance;
+    }
+
+    this.update({
+      sectorSeed: seed,
+      viewLevel: "sector",
+      mode: "map2d",
+      world: null,
+      activeSystemBurgId: null,
+      selectedSystemBurgId: null,
+      inspectedPick: null,
+      generating: true,
+      error: null,
+      progress: { stage: "sector", pct: 20, label: "Generating star sector..." }
+    });
+
+    try {
+      await this.deps.generateSectorMap({
+        seed,
+        width: this.state.sectorMapWidth,
+        height: this.state.sectorMapHeight,
+        shape: this.state.sectorShape,
+        preset: this.state.sectorPreset,
+        stylePreset: this.state.sectorStylePreset
+      });
+      setAstralView(true);
+      this.captureSectorPark();
+      this.update({
+        hasSector: true,
+        generating: false,
+        progress: { stage: "done", pct: 100, label: "Sector ready" }
+      });
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+      return false;
+    }
+  }
+
+  /** Enter a star system from the 2D Sector chart, mounting its 3D Solar System Orrery. */
+  async enterSystemFromSector(burgId: number): Promise<void> {
+    if (this.state.generating) return;
+    if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return;
+
+    const burg = pack.burgs[burgId]!;
+    if (this.state.viewLevel === "sector") this.captureSectorPark();
+
+    const parkedSession = this.systemParks.get(burgId);
+    if (parkedSession) {
+      this.parked.clear();
+      for (const [key, value] of parkedSession.parked) this.parked.set(key, value);
+      this.activeOriginContext = parkedSession.originContext;
+      const parkedWorld = [...this.parked.values()].find(entry => entry.bodyId === parkedSession.activeBodyId);
+      setAstralView(false);
+      await this.setHaloSafe(false);
+      if (this.state.mode !== "globe3d") {
+        this.update({ mode: "globe3d" });
+        await this.viewportBridge?.setMode("globe3d");
+      }
+      if (parkedWorld) this.restoreParked(parkedWorld);
+      this.viewportBridge?.getGlobeStage().setSystem(parkedSession.model, parkedSession.activeBodyId);
+      this.viewportBridge?.getGlobeStage().flyToSystem();
+      this.update({
+        system: parkedSession.model,
+        activeBodyId: parkedSession.activeBodyId,
+        activeSystemBurgId: burgId,
+        selectedSystemBurgId: burgId,
+        viewLevel: "system",
+        mode: "globe3d",
+        selectedBodyId: null,
+        inspectedPick: null,
+        systemForceHabitable: parkedSession.model.forceHabitable ?? true,
+        systemPlanetCount: parkedSession.model.planetCount ?? null,
+        systemOrbitScale: parkedSession.model.orbitScale ?? 1
+      });
+      return;
+    }
+
+    const originContext = extractSystemOriginContext(pack, burgId);
+    const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
+    const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
+    const forceHabitable = isCoreOrCapital(burg);
+    const starClass = forceHabitable ? undefined : starClassFor(burg).class;
+    const systemName = burg.name || undefined;
+
+    SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
+      primaryType: starClass,
+      systemName,
+      forceHabitable
+    });
+    const anchorBody = SolarSystem.homeworld ?? SolarSystem.bodies.find(body => isLandable(body)) ?? null;
+    const homeworldSurface: Surface =
+      !anchorBody || anchorBody.archetype === "terran"
+        ? {
+            kind: "orogen",
+            spec: anchorBody
+              ? bodySpec(
+                  systemSeed,
+                  anchorBody,
+                  this.state.spec.quality,
+                  SolarSystem.star?.primary.spectral,
+                  anchorBody.orbit.periodDays
+                )
+              : createDefaultOrogenSpec(systemSeed, {
+                  quality: this.state.spec.quality,
+                  terrainDetail: this.state.spec.terrainDetail
+                })
+          }
+        : {
+            kind: "skin",
+            spec: defaultSkinSpec(
+              anchorBody.archetype as SkinArchetype,
+              `${systemSeed}/${anchorBody.id}`,
+              anchorBody.astro
+            )
+          };
+
+    const model = adoptSystem(homeworldSurface, {
+      systemSeed,
+      starClass,
+      name: systemName,
+      forceHabitable
+    });
+
+    this.resetSystemState();
+    this.activeOriginContext = originContext;
+    setAstralView(false);
+    await this.setHaloSafe(false);
+    if (this.state.mode !== "globe3d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
+
+    this.update({
+      generating: true,
+      error: null,
+      progress: { stage: "starting", pct: 1, label: `Charting ${systemName ?? "system"}...` }
+    });
+
+    try {
+      let world: PlanetWorldData | null = null;
+      if (anchorBody && isLandable(anchorBody)) {
+        if (homeworldSurface.kind === "skin" && typeof options !== "undefined") {
+          preparePlanetaryGenerationConfig(options, anchorBody.astro, originContext);
+        } else {
+          this.applyCivOptionsToFmg();
+        }
+        world =
+          homeworldSurface.kind === "skin"
+            ? await this.deps.generateSkin(homeworldSurface.spec, { onProgress: progress => this.update({ progress }) })
+            : await this.deps.generatePlanet(homeworldSurface.spec, {
+                onProgress: progress => this.update({ progress })
+              });
+        this.update({ progress: { stage: "fmg", pct: 94, label: "Generating planetary civilizations..." } });
+        await this.runWithDomSync(async () => {
+          if (originContext) {
+            await this.deps.runFullPipeline(world!, undefined, {
+              originContext,
+              bodyAstro: anchorBody.astro,
+              bodyName: anchorBody.name
+            });
+          } else {
+            await this.deps.runFullPipeline(world!);
+          }
+        });
+        this.viewportBridge?.setWorld(world, this.state.painter);
+        await this.viewportBridge?.refreshFmgLayers();
+        this.attachJournal(world, undefined, { base: "recipe" });
+        this.markBaseline(world);
+      }
+
+      const activeBodyId = anchorBody?.id ?? model.homeworldId;
+      this.update({
+        world,
+        ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
+        planetType: (anchorBody?.archetype === "gas_giant" ? "terran" : anchorBody?.archetype) ?? "terran",
+        system: model,
+        activeBodyId: activeBodyId || null,
+        activeSystemBurgId: burgId,
+        selectedSystemBurgId: burgId,
+        systemForceHabitable: forceHabitable,
+        systemPlanetCount: null,
+        systemOrbitScale: 1,
+        viewLevel: "system",
+        mode: "globe3d",
+        selectedBodyId: null,
+        inspectedPick: null,
+        generating: false,
+        progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
+      });
+
+      const stage = this.viewportBridge?.getGlobeStage();
+      if (stage) {
+        stage.setSystem(model, activeBodyId);
+        stage.flyToSystem();
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        this.update({ generating: false, progress: null });
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+    }
+  }
+
+  /** Return to the 2D Star Sector chart, parking the active system session if any. */
+  async returnToSector(): Promise<void> {
+    if (this.state.generating) return;
+    if (this.state.viewLevel === "sector") return;
+
+    if (this.state.activeSystemBurgId !== null && this.state.system) {
+      const activeId = this.state.activeBodyId ?? this.state.system.homeworldId;
+      if (activeId && this.state.world) this.parkCurrent(activeId);
+      this.systemParks.set(this.state.activeSystemBurgId, {
+        model: this.state.system,
+        activeBodyId: activeId,
+        parked: new Map(this.parked),
+        originContext: this.activeOriginContext
+      });
+    }
+
+    if (!this.sectorPark) {
+      await this.generateSector();
+      return;
+    }
+
+    const park = this.sectorPark;
+    this.viewportBridge?.getGlobeStage().clearSystem();
+    this.viewportBridge?.clearWorld();
+    if (this.state.mode !== "map2d") {
+      this.update({ mode: "map2d" });
+      await this.viewportBridge?.setMode("map2d");
+    }
+
+    const hasDom = typeof document !== "undefined" && Boolean(document.getElementById("map"));
+    if (hasDom) {
+      resetZoom(0);
+      undraw();
+    }
+    globalThis.grid = park.grid;
+    globalThis.pack = park.pack;
+    globalThis.options = park.options;
+    globalThis.styles = park.styles;
+    setAstralView(true);
+    await this.setHaloSafe(true);
+    if (hasDom) {
+      Styles.set(park.styles);
+      Styles.writeAll();
+      if (park.layers && typeof Layers !== "undefined") Layers.restore(park.layers);
+      applyGraphSize();
+      Hatches.sync();
+      Layers.drawAll();
+      fitMapToScreen();
+      invokeActiveZooming();
+    }
+
+    this.update({
+      viewLevel: "sector",
+      mode: "map2d",
+      world: null,
+      system: null,
+      activeBodyId: null,
+      selectedBodyId: null,
+      inspectedPick: null,
+      hasSector: true
+    });
+  }
+
+  /** Jump directly to a standalone 3D Orogen V2 planet workflow, bypassing or parking the sector. */
+  async focusOnSingleWorld(): Promise<void> {
+    if (this.state.generating) return;
+    if (this.state.viewLevel === "sector" && typeof pack !== "undefined" && pack?.burgs?.length) {
+      this.captureSectorPark();
+    }
+    this.activeOriginContext = undefined;
+    setAstralView(false);
+    await this.setHaloSafe(false);
+    this.update({
+      viewLevel: "planet",
+      mode: "globe3d",
+      activeSystemBurgId: null,
+      planetType: "terran",
+      inspectedPick: null
+    });
+    await this.viewportBridge?.setMode("globe3d");
+    await this.generateWorld();
+  }
+
+  /** Navigate directly via the drawer scale bar (`Sector ▸ System ▸ World`). */
+  async setScale(target: ViewScaleLevel): Promise<void> {
+    if (target === this.state.viewLevel || this.state.generating) return;
+    if (target === "sector") {
+      await this.returnToSector();
+      return;
+    }
+    if (target === "system") {
+      if (this.state.viewLevel === "sector") {
+        if (this.state.selectedSystemBurgId !== null) {
+          await this.enterSystemFromSector(this.state.selectedSystemBurgId);
+        } else if (this.state.activeSystemBurgId !== null) {
+          await this.enterSystemFromSector(this.state.activeSystemBurgId);
+        }
+        return;
+      }
+      await this.zoomToSystem();
+      return;
+    }
+    if (this.state.viewLevel === "system") {
+      if (this.state.world) this.returnToPlanet();
+      else if (this.state.system?.homeworldId) await this.openBody(this.state.system.homeworldId);
+      return;
+    }
+    await this.focusOnSingleWorld();
+  }
+
+  private captureSectorPark(): void {
+    if (typeof grid === "undefined" || typeof pack === "undefined" || typeof options === "undefined") return;
+    this.sectorPark = {
+      grid: globalThis.grid,
+      pack: globalThis.pack,
+      options: structuredClone(options),
+      styles: structuredClone(globalThis.styles ?? ({} as StylesData)),
+      layers: typeof Layers !== "undefined" ? Layers.state : undefined,
+      seed: options.map?.seed || this.state.sectorSeed
+    };
+  }
+
+  private async setHaloSafe(on: boolean): Promise<void> {
+    if (typeof document === "undefined") return;
+    const { setHaloOwnedByBorders } = await import("@/renderers/performance");
+    setHaloOwnedByBorders(on);
+  }
+
+  setSystemToggle(patch: Partial<SystemToggles>): void {
+    const systemToggles = { ...this.state.systemToggles, ...patch };
+    this.update({ systemToggles });
+    this.viewportBridge?.getGlobeStage().setSystemToggles(systemToggles);
+  }
+
+  /** Scrub the system clock (years since the epoch). */
+  setSystemTime(years: number): void {
+    const clamped = Math.max(0, Math.min(100, years));
+    this.update({ systemTime: clamped });
+    this.viewportBridge?.getGlobeStage().setSystemTime(clamped);
+  }
+
+  /** The layer's clock, reported while motion runs; it is the source, so no stage call. */
+  syncSystemTime(years: number): void {
+    this.update({ systemTime: years });
+  }
+
+  setSystemMotion(on: boolean): void {
+    this.update({ systemMotion: on });
+    this.viewportBridge?.getGlobeStage().setSystemMotion(on);
+  }
+
+  setSurveyProgress(done: number, total: number): void {
+    this.update({ survey: total > 0 ? { done, total } : null });
+  }
+
+  setSelectedBody(bodyId: string | null): void {
+    this.update({ selectedBodyId: bodyId });
   }
 
   async sync2dToGlobe(): Promise<void> {
     await this.viewportBridge?.refreshFmgLayers();
   }
 
-  async generateWorld(seedOverride?: string): Promise<OrogenWorldData | null> {
+  async generateWorld(seedOverride?: string): Promise<PlanetWorldData | null> {
     if (this.state.generating) return null;
 
+    const keepSystem = Boolean(this.state.system && this.state.activeBodyId && seedOverride === undefined);
+    if (!keepSystem) this.resetSystemState();
     if (seedOverride !== undefined) {
       this.updateSpec({ seed: seedOverride });
     }
 
+    setAstralView(false);
+    await this.setHaloSafe(false);
+    if (this.state.mode !== "globe3d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
+
     this.applyCivOptionsToFmg();
     this.update({
+      viewLevel: "planet",
+      mode: "globe3d",
       generating: true,
       error: null,
       progress: { stage: "starting", pct: 1, label: "Loading Engine" }
     });
 
     try {
-      const world = await this.deps.generatePlanet(this.state.spec, {
-        onProgress: progress => this.update({ progress })
-      });
+      const planetType = this.state.planetType;
+      const world: PlanetWorldData =
+        planetType === "terran"
+          ? await this.deps.generatePlanet(this.state.spec, {
+              onProgress: progress => this.update({ progress })
+            })
+          : await this.deps.generateSkin(
+              {
+                ...defaultSkinSpec(planetType as SkinArchetype, this.state.spec.seed),
+                cratering: this.state.skinCratering,
+                liquids: this.state.skinLiquids
+              },
+              { onProgress: progress => this.update({ progress }) }
+            );
 
       this.update({ progress: { stage: "fmg", pct: 94, label: "Generating civilizations & RPG world..." } });
+      const activeBody = keepSystem
+        ? this.state.system?.bodies.find(body => body.id === this.state.activeBodyId)
+        : undefined;
       await this.runWithDomSync(async () => {
-        await this.deps.runFullPipeline(world);
+        if (keepSystem && this.activeOriginContext) {
+          await this.deps.runFullPipeline(world, undefined, {
+            originContext: this.activeOriginContext,
+            bodyAstro: activeBody?.astro,
+            bodyName: activeBody?.name
+          });
+        } else {
+          await this.deps.runFullPipeline(world);
+        }
       });
 
       this.viewportBridge?.setWorld(world, this.state.painter);
       await this.viewportBridge?.refreshFmgLayers();
 
+      let nextSystem = this.state.system;
+      if (keepSystem && nextSystem && this.state.activeBodyId) {
+        nextSystem = updateModelBodyArchetype(nextSystem, this.state.activeBodyId, planetType);
+        if (this.state.activeBodyId === nextSystem.homeworldId) {
+          nextSystem = { ...nextSystem, homeworldSurface: surfaceOf(world) };
+        }
+        this.viewportBridge?.getGlobeStage().setSystem(nextSystem, this.state.activeBodyId);
+      }
+
       this.update({
         world,
+        system: nextSystem,
+        viewLevel: "planet",
         generating: false,
         progress: { stage: "done", pct: 100, label: "World ready" }
       });
+      this.attachJournal(world, undefined, { base: "recipe" });
+      this.markBaseline(world);
       return world;
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
@@ -524,6 +1718,386 @@ export class AstralShellController {
       const message = error instanceof Error ? error.message : String(error);
       this.update({ generating: false, error: message, progress: null });
       return null;
+    }
+  }
+
+  /** Whether a body is pinned into the sector file (it is saved as a full snapshot). */
+  isPinned(bodyId: string): boolean {
+    return this.state.pinned.includes(bodyId);
+  }
+
+  /** Only a body whose world is open, parked or carried as a sector chunk can be pinned. */
+  canPinBody(bodyId: string): boolean {
+    const model = this.state.system;
+    if (!model) return false;
+    const body = model.bodies.find(entry => entry.id === bodyId);
+    if (!body || !isLandable(body)) return false;
+    if (bodyId === (this.state.activeBodyId ?? model.homeworldId)) return Boolean(this.state.world);
+    return this.parkedForBody(bodyId) !== null || this.sectorChunks.has(bodyId);
+  }
+
+  /** Pin or unpin a world; pinning means its full `.map` snapshot goes into the sector file. */
+  togglePin(bodyId: string): void {
+    if (this.state.pinned.includes(bodyId)) {
+      this.pinnedIntent = this.state.pinned.filter(id => id !== bodyId);
+      this.update({ pinned: [...this.pinnedIntent] });
+      return;
+    }
+    if (!this.canPinBody(bodyId)) {
+      notify("Open the world first, then pin it", "warn", 3000);
+      return;
+    }
+    this.pinnedIntent = [...this.state.pinned, bodyId];
+    this.update({ pinned: [...this.pinnedIntent] });
+  }
+
+  /** Re-check the open world for unsaved changes; the Display tab calls this when it opens. */
+  refreshDirtyState(): void {
+    const bodyId = this.state.activeBodyId ?? this.state.system?.homeworldId;
+    if (bodyId && this.state.world) this.refreshDirty(bodyId);
+  }
+
+  /** Keep a modified world (pin it) or accept the session state, then open the requested body. */
+  resolveLeave(keep: boolean): void {
+    const guard = this.state.leaveGuard;
+    if (!guard) return;
+    this.update({ leaveGuard: null });
+    if (keep) {
+      if (!this.state.pinned.includes(guard.bodyId)) {
+        this.pinnedIntent = [...this.state.pinned, guard.bodyId];
+        this.update({ pinned: [...this.pinnedIntent] });
+        notify(`${guard.name} pinned: Save Sector keeps its snapshot`, "info", 4000);
+      }
+    } else {
+      const world = this.state.world;
+      if (world) {
+        this.baselines.set(world.spec.seed, this.fingerprintOf(world));
+        this.baselineRevisions.set(world.spec.seed, editJournal.revision(world.spec.seed));
+      }
+      this.clearDirty(guard.bodyId);
+    }
+    this.skipLeaveGuard = true;
+    void this.openBody(guard.targetBodyId, { terraform: guard.terraform });
+  }
+
+  cancelLeave(): void {
+    if (this.state.leaveGuard) this.update({ leaveGuard: null });
+  }
+
+  /**
+   * Load a `.sector.gz`: adopt its manifest, keep its recipes, and open the active world —
+   * a pinned chunk exactly, or a recipe rebuild when it was not pinned.
+   */
+  async importSector(file: Blob): Promise<void> {
+    if (this.state.generating) {
+      notify("Wait for the current world to finish generating", "warn", 3000);
+      return;
+    }
+    this.update({
+      generating: true,
+      error: null,
+      progress: { stage: "cache", pct: 5, label: "Reading sector..." }
+    });
+
+    try {
+      const sector = parseSectorFile(await gunzipText(file));
+      const record = sector.system;
+      const model = adoptSystem(this.sectorHomeSurface(sector), systemOptionsFromRecord(record));
+      if (record.homeworld && record.homeworld.bodyId !== model.homeworldId) {
+        throw new Error("The sector file's homeworld does not match its system seed");
+      }
+      const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
+        ? record.activeBodyId
+        : model.homeworldId;
+
+      this.resetSystemState();
+      this.baselines.clear();
+      this.baselineRevisions.clear();
+      this.viewportBridge?.clearWorld();
+      this.sectorChunks = new Map(sector.worlds.map(entry => [entry.bodyId, entry]));
+      this.sectorRecipes = new Map((record.worlds ?? []).map(recipe => [recipe.bodyId, recipe]));
+      this.pinnedIntent = (record.pinned ?? []).filter(bodyId => model.bodies.some(body => body.id === bodyId));
+      for (const recipe of record.worlds ?? []) this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
+
+      this.update({
+        world: null,
+        system: model,
+        activeBodyId: null,
+        viewLevel: "planet",
+        selectedBodyId: null,
+        inspectedPick: null,
+        generating: false,
+        pinned: [...this.pinnedIntent],
+        sectorExport: null,
+        progress: { stage: "cache", pct: 15, label: "Opening the sector's active world..." }
+      });
+
+      await this.openBody(activeBodyId);
+      if (!this.state.world) throw new Error("The sector's active world could not be opened");
+      notify(`Sector loaded: ${model.bodies.length} bodies · ${this.state.pinned.length} pinned`, "success", 4000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+      notify(`Cannot load sector: ${message}`, "error", 6000);
+    }
+  }
+
+  /** The surface the manifest's homeworld rebuilds from, whichever field carries it. */
+  private sectorHomeSurface(sector: SectorFile): Surface {
+    const record = sector.system;
+    if (record.homeworld) return record.homeworld.surface;
+    const active = sector.worlds.find(entry => entry.bodyId === record.activeBodyId);
+    if (active) return active.surface;
+    const recipe = record.worlds?.find(entry => entry.bodyId === record.activeBodyId) ?? record.worlds?.[0];
+    if (recipe) return recipe.surface;
+    throw new Error("The sector file has no world surface to rebuild from");
+  }
+
+  async exportSector(): Promise<void> {
+    // an explicit save includes an open world that cannot be rebuilt from its recipe
+    const activeId = this.state.activeBodyId ?? this.state.system?.homeworldId;
+    if (
+      activeId &&
+      this.state.world &&
+      this.currentWorldIsDirty() &&
+      !this.state.pinned.includes(activeId) &&
+      !this.currentWorldCanRebuild()
+    ) {
+      this.pinnedIntent = [...this.state.pinned, activeId];
+      this.update({ pinned: [...this.pinnedIntent] });
+    }
+    const built = await this.buildSectorFile();
+    if (!built) {
+      notify("No system to save", "warn", 3000);
+      return;
+    }
+    const recipeCount = built.file.system.worlds?.length ?? 0;
+    if (!built.file.worlds.length && !recipeCount) {
+      notify("Open or pin a world to save the sector", "warn", 4000);
+      return;
+    }
+    const blob = await gzipText(built.text);
+    const missing = this.state.pinned.length - built.file.worlds.length;
+    downloadFile(blob, built.filename, "application/gzip");
+    this.update({
+      sectorExport: {
+        worlds: built.file.worlds.length,
+        pinned: built.file.system.pinned?.length ?? 0,
+        bytes: new TextEncoder().encode(built.text).length,
+        compressed: blob.size
+      }
+    });
+    // the written recipes and chunks are the new baselines: those worlds are no longer modified
+    const savedBodies = new Set(built.file.worlds.map(snapshot => snapshot.bodyId));
+    for (const snapshot of built.file.worlds) {
+      this.baselines.set(snapshot.surface.spec.seed, snapshot.hash);
+      this.baselineRevisions.set(snapshot.surface.spec.seed, editJournal.revision(snapshot.surface.spec.seed));
+    }
+    for (const recipe of built.file.system.worlds ?? []) {
+      this.baselines.set(recipe.surface.spec.seed, recipe.hash);
+      this.baselineRevisions.set(recipe.surface.spec.seed, editJournal.revision(recipe.surface.spec.seed));
+      if (this.state.dirty.includes(recipe.bodyId) && editJournal.canRebuild(recipe.surface.spec.seed)) {
+        savedBodies.add(recipe.bodyId);
+      }
+    }
+    if (savedBodies.size) {
+      this.update({ dirty: this.state.dirty.filter(id => !savedBodies.has(id)) });
+    }
+    notify(
+      `Sector saved: ${recipeCount} recipe ${recipeCount === 1 ? "world" : "worlds"}${
+        built.file.worlds.length ? ` · ${built.file.worlds.length} snapshots` : ""
+      } · ${formatBytes(blob.size)}${missing ? ` · ${missing} pinned without a snapshot` : ""}`,
+      "success",
+      4500
+    );
+  }
+
+  /**
+   * The sector file: a manifest with every opened world's recipe plus a full `.map` snapshot for
+   * each pinned world only. Untouched worlds rebuild from their recipe, so the file grows with what
+   * the user authored, not with what they visited.
+   */
+  async buildSectorFile(): Promise<{ filename: string; file: SectorFile; text: string } | null> {
+    const model = this.state.system;
+    const activeId = this.state.activeBodyId ?? model?.homeworldId;
+    if (!model || !activeId || !this.state.world) return null;
+
+    this.parkCurrent(activeId);
+    const serialize = this.deps.serializeMap ?? (await import("@/services/io/save")).Save.prepareMapData;
+    const recipes = this.buildSystemWorlds(model, activeId);
+    const pinned = this.state.pinned.filter(bodyId => model.bodies.some(body => body.id === bodyId));
+    const worlds: SectorWorldSnapshot[] = [];
+
+    for (const bodyId of pinned) {
+      const parked = this.parkedForBody(bodyId);
+      const stored = this.sectorChunks.get(bodyId);
+      const body = model.bodies.find(entry => entry.id === bodyId);
+      if (!body) continue;
+      if (!parked) {
+        // an imported chunk that has not been opened this session stays exactly as it came in
+        if (stored) worlds.push(stored);
+        continue;
+      }
+      const surface = surfaceOf(parked.world);
+      const extras: EnvelopeExtras = {
+        painter: parked.painter,
+        mode: this.state.mode,
+        ...parked.civ,
+        // the manifest is authoritative; a chunk carries only the way home
+        system: this.buildSystemRecord(model, bodyId)
+      };
+      const envelope =
+        surface.kind === "skin"
+          ? buildEnvelopeFromSkin(surface.spec, extras)
+          : buildEnvelopeFromSpec({ ...surface.spec, antimeridianLon: parked.world.antimeridianLon }, extras);
+      const map = this.withParkedGlobals(parked, () => withEnvelopeOverride(envelope, serialize));
+      worlds.push({
+        bodyId,
+        name: parked.world.spec.seed.includes("/terraformed") ? `${body.name} (terraformed)` : body.name,
+        surface,
+        hash: this.withParkedGlobals(parked, () =>
+          worldFingerprint({
+            world: parked.world,
+            civSeed: this.civSeeds.get(parked.world.spec.seed) ?? parked.world.spec.seed,
+            grid: globalThis.grid,
+            pack: globalThis.pack
+          })
+        ),
+        map
+      });
+    }
+
+    const savedPinned = pinned.filter(bodyId => worlds.some(world => world.bodyId === bodyId));
+    const file: SectorFile = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      system: this.buildSystemRecord(model, activeId, { recipes, pinned: savedPinned }),
+      worlds
+    };
+    const filename = `sector-${model.systemSeed.replace(/[^a-z0-9_-]+/gi, "-")}.sector.gz`;
+    return { filename, file, text: JSON.stringify(file) };
+  }
+
+  private buildSystemRecord(
+    model: SystemModel,
+    activeBodyId: string,
+    options: { recipes?: WorldRecipe[]; pinned?: string[] } = {}
+  ): AstralSystemRecord {
+    const record: AstralSystemRecord = {
+      systemSeed: model.systemSeed,
+      ...(model.starClass !== undefined ? { starClass: model.starClass } : {}),
+      ...(model.name !== undefined ? { name: model.name } : {}),
+      ...(model.forceHabitable !== undefined ? { forceHabitable: model.forceHabitable } : {}),
+      ...(model.planetCount !== undefined ? { planetCount: model.planetCount } : {}),
+      ...(model.orbitScale !== undefined ? { orbitScale: model.orbitScale } : {}),
+      ...(model.orbitOverrides && Object.keys(model.orbitOverrides).length
+        ? { orbitOverrides: model.orbitOverrides }
+        : {}),
+      ...(model.bodyArchetypes && Object.keys(model.bodyArchetypes).length
+        ? { bodyArchetypes: model.bodyArchetypes }
+        : {}),
+      activeBodyId,
+      ...(activeBodyId !== model.homeworldId
+        ? { homeworld: { bodyId: model.homeworldId, surface: model.homeworldSurface } }
+        : {})
+    };
+    if (options.recipes?.length) record.worlds = options.recipes;
+    if (options.pinned?.length) record.pinned = options.pinned;
+    return record;
+  }
+
+  /** The recipe of every world the session has opened, active body included; no world data. */
+  private buildSystemWorlds(model: SystemModel, activeBodyId: string): WorldRecipe[] {
+    const recipes: WorldRecipe[] = [];
+    const seen = new Set<string>();
+    // the open world first, so it wins over an older park of the same surface
+    const world = this.state.world;
+    if (world) {
+      seen.add(`${activeBodyId}|${world.spec.seed}`);
+      recipes.push(this.recipeFor(activeBodyId, world, pickCiv(this.state)));
+    }
+    for (const parked of this.parked.values()) {
+      if (!model.bodies.some(body => body.id === parked.bodyId)) continue;
+      const key = `${parked.bodyId}|${parked.world.spec.seed}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      recipes.push(this.withParkedGlobals(parked, () => this.recipeFor(parked.bodyId, parked.world, parked.civ)));
+    }
+    // keep the manifest's recipes for imported worlds that have not been opened this session
+    for (const [bodyId, recipe] of this.sectorRecipes) {
+      if (!model.bodies.some(body => body.id === bodyId)) continue;
+      const key = `${bodyId}|${recipe.surface.spec.seed}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      recipes.push(recipe);
+    }
+    return recipes;
+  }
+
+  private recipeFor(bodyId: string, world: PlanetWorldData | SkinWorldData, civ: CivState): WorldRecipe {
+    const civSeed = this.civSeeds.get(world.spec.seed) ?? world.spec.seed;
+    const journal = editJournal.snapshot(world.spec.seed);
+    return {
+      bodyId,
+      surface: surfaceOf(world),
+      civSeed,
+      civ: civOptionsOf(civ),
+      engine: engineVersions(),
+      hash: worldFingerprint({ world, civSeed, grid: globalThis.grid, pack: globalThis.pack }),
+      generation: structuredClone(options.generation) as Record<string, unknown>,
+      settings: mapSettingsSnapshot(),
+      ...(journal?.entries.length ? { journal: journal.entries } : {}),
+      ...(journal?.unjournaled ? { unjournaled: true } : {})
+    };
+  }
+
+  /**
+   * Bind the journal to a world. A recipe rebuild replays its stored edits; a chunk or a plain
+   * `.map` is a snapshot base and cannot be reproduced from the recipe alone.
+   */
+  private attachJournal(
+    world: PlanetWorldData | SkinWorldData,
+    recipe: WorldRecipe | undefined,
+    options: { base: "recipe" | "snapshot"; replay?: boolean }
+  ): void {
+    const trusted = recipe ? !recipe.unjournaled : true;
+    const base = trusted ? options.base : "snapshot";
+    const entries = trusted ? (recipe?.journal ?? []) : [];
+    if (options.replay && base === "recipe" && entries.length) {
+      editJournal.suspend(() => editJournal.replay(entries));
+    }
+    editJournal.attach(world.spec.seed, {
+      base,
+      entries,
+      unjournaled: base === "snapshot" || Boolean(recipe?.unjournaled)
+    });
+  }
+
+  private parkedForBody(bodyId: string): ParkedWorld | null {
+    let found: ParkedWorld | null = null;
+    for (const parked of this.parked.values()) if (parked.bodyId === bodyId) found = parked;
+    return found;
+  }
+
+  /** Run a serialization with a parked body's ambient map data in place, then put ours back. */
+  private withParkedGlobals<T>(parked: ParkedWorld, run: () => T): T {
+    const previous = {
+      grid: globalThis.grid,
+      pack: globalThis.pack,
+      options: globalThis.options,
+      styles: globalThis.styles
+    };
+    globalThis.grid = parked.grid;
+    globalThis.pack = parked.pack;
+    globalThis.options = parked.options;
+    globalThis.styles = parked.styles;
+    try {
+      return run();
+    } finally {
+      globalThis.grid = previous.grid;
+      globalThis.pack = previous.pack;
+      globalThis.options = previous.options;
+      globalThis.styles = previous.styles;
     }
   }
 
@@ -543,6 +2117,7 @@ export class AstralShellController {
       await this.runWithDomSync(async () => {
         await this.deps.runCivPipeline(world, seed);
       });
+      this.civSeeds.set(world.spec.seed, seed);
       await this.viewportBridge?.refreshFmgLayers();
       this.update({
         generating: false,
@@ -586,27 +2161,171 @@ export class AstralShellController {
 
     await task();
 
-    if (hasDom) {
-      applyGraphSize();
-      Hatches.sync();
-      Options.persist();
-      if (document.getElementById("optionsContent")) {
-        const { syncOptionInputs } = await import("@/app/chrome/tabs/options-tab");
-        syncOptionInputs();
-      }
-      registerMap();
-      if (!Layers.state.active.length) {
-        Layers.show(...DEFAULT_FMG_OVERLAY_LAYERS);
-      }
-      Layers.drawAll();
-      fitMapToScreen();
-      invokeActiveZooming();
+    if (hasDom) this.syncDomAfterWorld();
+  }
+
+  /** After the world's map data is in place: rebuild the 2D DOM and the layers. */
+  private syncDomAfterWorld(): void {
+    applyGraphSize();
+    Hatches.sync();
+    Options.persist();
+    if (document.getElementById("optionsContent")) {
+      void import("@/app/chrome/tabs/options-tab").then(({ syncOptionInputs }) => syncOptionInputs());
     }
+    registerMap();
+    if (!Layers.state.active.length) {
+      Layers.show(...DEFAULT_FMG_OVERLAY_LAYERS);
+    }
+    Layers.drawAll();
+    fitMapToScreen();
+    invokeActiveZooming();
+  }
+
+  /** Park the open world by its surface seed, so opening that exact world again is instant and lossless. */
+  private parkCurrent(bodyId: string): void {
+    const world = this.state.world;
+    if (!world) return;
+    this.refreshDirty(bodyId);
+    this.parked.set(world.spec.seed, {
+      bodyId,
+      world,
+      grid: globalThis.grid,
+      pack: globalThis.pack,
+      options: structuredClone(options),
+      styles: structuredClone(globalThis.styles ?? ({} as StylesData)),
+      painter: this.state.painter,
+      spec: this.state.spec,
+      civ: pickCiv(this.state),
+      center: this.viewportBridge?.getGlobeStage().getCenterLonLat() ?? [0, 0]
+    });
+  }
+
+  private fingerprintOf(world: PlanetWorldData | SkinWorldData): string {
+    return worldFingerprint({
+      world,
+      civSeed: this.civSeeds.get(world.spec.seed) ?? world.spec.seed,
+      grid: globalThis.grid,
+      pack: globalThis.pack
+    });
+  }
+
+  /** Remember the state a world was generated or last saved in. */
+  private markBaseline(world: PlanetWorldData | SkinWorldData): void {
+    this.baselines.set(world.spec.seed, this.fingerprintOf(world));
+    this.baselineRevisions.set(world.spec.seed, editJournal.revision(world.spec.seed));
+  }
+
+  /** A journaled or explicitly unjournaled change since the baseline, even if the hash misses it. */
+  private revisionChanged(world: PlanetWorldData | SkinWorldData): boolean {
+    const baseline = this.baselineRevisions.get(world.spec.seed);
+    return baseline !== undefined && editJournal.revision(world.spec.seed) !== baseline;
+  }
+
+  private clearDirty(bodyId: string): void {
+    if (this.state.dirty.includes(bodyId)) {
+      this.update({ dirty: this.state.dirty.filter(id => id !== bodyId) });
+    }
+  }
+
+  /** Recompute the departing world's badge before its data is parked. */
+  private refreshDirty(bodyId: string): void {
+    const world = this.state.world;
+    if (!world) return;
+    if (!this.baselines.has(world.spec.seed)) {
+      this.markBaseline(world);
+      return;
+    }
+    const hashChanged = this.fingerprintOf(world) !== this.baselines.get(world.spec.seed);
+    // content changed without a journal entry: it cannot be replayed, so escalate to a snapshot
+    if (hashChanged && !this.revisionChanged(world)) editJournal.markUnjournaled();
+    const dirty = hashChanged || this.revisionChanged(world);
+    const known = this.state.dirty.includes(bodyId);
+    if (dirty === known) return;
+    this.update({
+      dirty: dirty ? [...this.state.dirty, bodyId] : this.state.dirty.filter(id => id !== bodyId)
+    });
+  }
+
+  /** Whether the open world differs from its baseline; no state change beyond the escalation. */
+  private currentWorldIsDirty(): boolean {
+    const world = this.state.world;
+    if (!world) return false;
+    const baseline = this.baselines.get(world.spec.seed);
+    const hashChanged = Boolean(baseline && this.fingerprintOf(world) !== baseline);
+    if (hashChanged && !this.revisionChanged(world)) editJournal.markUnjournaled();
+    return hashChanged || this.revisionChanged(world);
+  }
+
+  /** Whether the open world's edits can be rebuilt from its recipe and journal alone. */
+  private currentWorldCanRebuild(): boolean {
+    const world = this.state.world;
+    return Boolean(world && editJournal.canRebuild(world.spec.seed));
+  }
+
+  /** Put a parked body's world back: its map data, its surface, and its view. */
+  private restoreParked(parked: ParkedWorld): void {
+    const hasDom = typeof document !== "undefined" && Boolean(document.getElementById("map"));
+    if (hasDom) {
+      resetZoom(0);
+      undraw();
+    }
+    globalThis.grid = parked.grid;
+    globalThis.pack = parked.pack;
+    globalThis.options = parked.options;
+    globalThis.styles = parked.styles;
+    setActiveOrogenWorld(parked.world);
+    editJournal.resume(parked.world.spec.seed);
+    this.update({
+      world: parked.world,
+      painter: parked.painter,
+      spec: parked.spec,
+      planetType: parked.world.kind === "skin" ? parked.world.spec.archetype : "terran",
+      ...parked.civ
+    });
+    this.viewportBridge?.setWorld(parked.world, parked.painter);
+    if (!this.baselines.has(parked.world.spec.seed)) this.markBaseline(parked.world);
+    if (hasDom) {
+      Styles.set(parked.styles);
+      Styles.writeAll();
+      this.syncDomAfterWorld();
+    }
+    void this.viewportBridge?.refreshFmgLayers();
   }
 
   private update(patch: Partial<ShellState>): void {
     this.state = { ...this.state, ...patch };
     this.emit();
+  }
+
+  private resetSystemState(): void {
+    editJournal.reset();
+    if (!this.state.system && this.state.viewLevel === "planet" && !this.state.survey && !this.state.activeBodyId) {
+      return;
+    }
+    this.viewportBridge?.getGlobeStage().clearSystem();
+    this.parked.clear();
+    this.civSeeds.clear();
+    this.baselines.clear();
+    this.baselineRevisions.clear();
+    this.sectorChunks.clear();
+    this.sectorRecipes.clear();
+    this.pinnedIntent = [];
+    this.preserveSectorOnRestore = false;
+    this.skipLeaveGuard = false;
+    this.update({
+      system: null,
+      activeBodyId: null,
+      viewLevel: "planet",
+      selectedBodyId: null,
+      survey: null,
+      systemTime: 0,
+      systemMotion: false,
+      pinned: [],
+      dirty: [],
+      leaveGuard: null,
+      sectorExport: null
+    });
+    this.viewportBridge?.getGlobeStage().setSystemMotion(false);
   }
 
   private emit(): void {

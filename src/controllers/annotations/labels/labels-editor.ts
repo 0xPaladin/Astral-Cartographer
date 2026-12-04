@@ -1,4 +1,5 @@
 import { curveNatural, type D3DragEvent, drag, line, select } from "d3";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { AddedLabels } from "@/model/annotations/added-labels";
 import type { Label, LabelType } from "@/model/annotations/labels-generator";
@@ -544,6 +545,7 @@ function removeSelectedLabel(): void {
 function applyLabelChanges(): void {
   const entity = Labels.getEntity(label.type, label.entityId);
   if (!entity) return;
+  editJournal.markUnjournaled();
 
   entity.label = getLabelOverride();
   redrawLabel(label);

@@ -22,6 +22,7 @@ export function applyDefaultViewboxEvents(): void {
     .style("cursor", "default")
     .on(".drag", null)
     .on("click", onClick)
+    .on("dblclick", onDblClick)
     .on("contextmenu", onContextMenu)
     .on("touchmove mousemove", onMouseMove);
 
@@ -82,8 +83,41 @@ const GREAT_EDITORS: Record<string, Opener> = {
   armies: (_target, parent) => Controllers.RegimentEditor.open(`#${parent.id}`)
 };
 
+function isShellManagedAstral(): boolean {
+  return isAstralView() && typeof document !== "undefined" && document.body.classList.contains("astral-shell-active");
+}
+
+function resolveStarSystemId(element: Element): number | null {
+  const label = element.closest<SVGTextElement>('#labels text[data-label-type="burg"]');
+  if (label) {
+    const id = Number(label.dataset.id);
+    return Number.isInteger(id) ? id : null;
+  }
+  const sys = element.closest<SVGElement>("#systems [data-id]");
+  if (sys) {
+    const id = Number(sys.dataset.id);
+    return Number.isInteger(id) ? id : null;
+  }
+  if (isAstralView()) {
+    const icon = element.closest<SVGElement>("#burgIcons [data-id]");
+    if (icon) {
+      const id = Number(icon.dataset.id);
+      return Number.isInteger(id) ? id : null;
+    }
+  }
+  return null;
+}
+
 /** Open the editor for a map element, as a click on it does; false when it has none */
 export function openEditor(element: Element): boolean {
+  if (isShellManagedAstral()) {
+    const systemId = resolveStarSystemId(element);
+    if (systemId !== null) {
+      document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: systemId } }));
+      return true;
+    }
+  }
+
   const target = element as SVGElement;
   const parent = target.parentElement as SVGElement | null;
   const grand = parent?.parentElement as SVGElement | null;
@@ -126,7 +160,19 @@ export function openEditor(element: Element): boolean {
 }
 
 function onClick(event: MouseEvent): void {
-  if (event?.target && !options.map.viewOnly) openEditor(event.target as Element);
+  if (!event?.target || options.map.viewOnly) return;
+  const handled = openEditor(event.target as Element);
+  if (!handled && isShellManagedAstral()) {
+    document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: null } }));
+  }
+}
+
+function onDblClick(event: MouseEvent): void {
+  if (!event?.target || options.map.viewOnly || !isShellManagedAstral()) return;
+  const systemId = resolveStarSystemId(event.target as Element);
+  if (systemId === null) return;
+  event.stopPropagation();
+  document.dispatchEvent(new CustomEvent("astral:system-enter", { detail: { burgId: systemId } }));
 }
 
 /** Right-click on the map belongs to the context menu; Shift+right-click keeps the browser's own */

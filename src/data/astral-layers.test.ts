@@ -33,4 +33,11 @@ describe("the Astral layer profiles", () => {
   it("keeps no vignette in any Astral profile", () => {
     for (const preset of Object.values(ASTRAL_PRESETS)) expect(preset.layers).not.toContain("vignette");
   });
+
+  it("exposes Gravity Shoals and Hyperspace Currents in the Astral chart", () => {
+    expect(ASTRAL_PRESETS.dustDensity.name).toBe("Gravity Shoals");
+    expect(ASTRAL_LAYER_TOGGLES.get("dustDensity")?.label.replace(/<\/?u>/g, "")).toBe("Gravity Shoals");
+    expect(ASTRAL_LAYER_TOGGLES.get("rivers")?.label.replace(/<\/?u>/g, "")).toBe("Currents");
+    expect(ASTRAL_PRESETS.systems.layers).toContain("rivers");
+  });
 });

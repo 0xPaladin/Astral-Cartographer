@@ -1,3 +1,4 @@
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { FEATURE_SUBTYPE_LABELS } from "@/data/id-labels";
 import { Coastline, type CoastlineSettings, type FractalizedShape } from "@/model/physical/coastline-generator";
@@ -231,6 +232,7 @@ function setFeature(feature: Feature | null): void {
 }
 
 function applyChange(change: Partial<CoastlineSettings>): void {
+  editJournal.markUnjournaled();
   if (selectedFeature) {
     const firstChange = !selectedFeature.coastline; // the feature gets its own settings
     Features.setCoastline(selectedFeature.i, change);

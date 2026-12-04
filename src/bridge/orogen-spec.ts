@@ -1,7 +1,12 @@
 import { z } from "zod";
+import { fnv1aHex } from "./hash";
 
 // Bump whenever generation output changes: the cache key includes this.
 export const OROGEN_ENGINE_VERSION = 4;
+/** W/m² at Earth's orbit; the default the Orogen patch uses when a spec sets no solar constant. */
+export const EARTH_SOLAR_CONSTANT_WM2 = 1361;
+/** Earth's axial tilt, Orogen's default. */
+export const EARTH_TILT_DEG = 23.44;
 
 export const OrogenQualitySchema = z.enum(["preview", "fast", "balanced", "high"]);
 export type OrogenQuality = z.infer<typeof OrogenQualitySchema>;
@@ -29,7 +34,15 @@ export const OrogenSculptSpecSchema = z.object({
 
 export const OrogenClimateSpecSchema = z.object({
   greenhouseWm2: z.number().min(-30).max(30).default(0),
-  precipScale: z.number().min(0.5).max(1.5).default(1)
+  precipScale: z.number().min(0.5).max(1.5).default(1),
+  /** W/m² at the planet (Earth's 1361 at home); absent keeps Orogen's Earth default */
+  solarConstantWm2: z.number().min(300).max(3000).optional(),
+  /** axial tilt in degrees; absent keeps Orogen's 23.44 */
+  tiltDeg: z.number().min(0).max(60).optional(),
+  /** hours per rotation; absent keeps Orogen's Earth day (24) */
+  rotationPeriodHours: z.number().min(1).max(240).optional(),
+  /** days per orbit, for the seasonal cycle; absent keeps Orogen's Earth year */
+  yearLengthDays: z.number().min(0.5).max(100000).optional()
 });
 
 export const OrogenSpecSchema = z.object({
@@ -99,17 +112,6 @@ export function createDefaultOrogenSpec(
 
 export function normalizeOrogenSpec(input: unknown): OrogenSpec {
   return OrogenSpecSchema.parse(input ?? {});
-}
-
-function fnv1aHex(str: string): string {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 0x01000193);
-    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
-  }
-  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 /** Deterministic cache key for the physical Orogen simulation (independent of seam longitude). */
@@ -239,6 +241,7 @@ export interface OrogenRasterData {
 }
 
 export interface OrogenWorldData {
+  kind: "orogen";
   cacheKey: string;
   spec: OrogenSpec;
   numericSeed: number;

@@ -25,8 +25,6 @@ import { PARAMS } from './config.js';
 import { tropicsWeight, gaussianSmooth } from './circulation.js';
 import { FastNoise } from '../core/fast-noise.js';
 
-const SECONDS_PER_YEAR = 3.156e7;
-const OMEGA = 2 * Math.PI / SECONDS_PER_YEAR;
 const AIR_COLUMN_HEAT_CAP = 1.0e7;          // J/m²/K — the atmosphere's heat capacity per unit area
 const SEAWATER_HEAT_CAP = 1025 * 3990;      // J/m³/K
 const R_PLANET = 6.371e6;
@@ -41,8 +39,6 @@ const EXPOSURE_STEPS = 4;                   // … looked at over this many grid
 const CURRENT_ROW_DEG = 6;                  // °: the currents' warmth and cold are relative to the sea within this of latitude
 const AIR_CYCLES = 6;                       // multigrid cycles for the air masses (each month)
 const DRY_LAPSE = 9.8;                      // °C/km: air carried up or down warms or cools at the dry adiabatic rate
-const AIR_STABLE_SUN = SOLAR_CONSTANT / 10; // W/m² daily sunlight (top of the air) below which land's air lies stable (≈ 45° in midwinter) …
-const AIR_MIXED_SUN = SOLAR_CONSTANT / 5;   // … and above which convection mixes it (≈ 25° in midwinter)
 const WET_MONTH_MM = 100;                   // mm/month of rain at which the ground is ~63 % wet
 const WET_SUN_REF = 400;                    // W/m² of daily sunlight (top of the air) at which TEMP_WET_COOL_C applies
 /** Δ/(Δ+γ): the share of the available energy a wet surface evaporates (equilibrium evaporation), relative to 25 °C. */
@@ -50,7 +46,6 @@ const evapShareRaw = (T) => { const t = Math.max(-40, Math.min(45, T)), d = 4098
 const EVAP_SHARE_25 = evapShareRaw(25);
 const evapShare = (T) => evapShareRaw(T) / EVAP_SHARE_25;
 const CLOUD_RAIN_MM = 100;                  // mm/month of rain at which land is ~63 % cloud-covered
-const WEAK_SUN = SOLAR_CONSTANT / 8;        // W/m² — half the planet's mean sunlight: below it, inversions form
 
 /**
  * The temperature stage. Options: { tiltDeg = 23.44 }.
@@ -61,10 +56,15 @@ const WEAK_SUN = SOLAR_CONSTANT / 8;        // W/m² — half the planet's mean 
  * rain: monthly rain (12 × G, mm/month, core grid) from the rain stage, or null — then clouds shade rainy land and
  * leave dry land in full sun.
  */
-export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
+export function energyBalanceTemperature({ tiltDeg = 23.44, solarConstantWm2 = SOLAR_CONSTANT, yearLengthDays = 365.25 } = {}) {
     return (ctx, winds, init = null, qflux = null, rain = null, ocean = null) => {
         const t0 = performance.now();
         const P = { ...PARAMS };
+        // (the run's sun: Earth's by default — the thresholds below are shares of it, so a dimmer or brighter
+        // star moves them with it)
+        const AIR_STABLE_SUN = solarConstantWm2 / 10, AIR_MIXED_SUN = solarConstantWm2 / 5, WEAK_SUN = solarConstantWm2 / 8;
+        // (the run's year: the seasonal harmonic's period, and the time a "month" lasts)
+        const SECONDS_PER_YEAR = yearLengthDays * 86400, OMEGA = 2 * Math.PI / SECONDS_PER_YEAR;
         // (the pages' Greenhouse: a radiative forcing, W/m² — the planet's heat to space lowered (or raised) as more (or
         // less) greenhouse gas would; ≈ 0.5 °C per W/m² before the snow, ice and seas answer. They amplify a cooling far
         // more than a warming — on Earth −10 W/m² cools the planet ≈ 8 °C, +10 warms it ≈ 6 °C — and past −20 W/m² the
@@ -129,7 +129,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         }
 
         // Sunlight and base albedo per row
-        const Q = insolationTable(g.lat, tiltDeg, NT);
+        const Q = insolationTable(g.lat, tiltDeg, NT, solarConstantWm2);
         const albBase = new Float64Array(h);
         for (let j = 0; j < h; j++) { const x = Math.sin(g.lat[j] * Math.PI / 180); albBase[j] = P.TEMP_ALBEDO + P.TEMP_ALBEDO_LAT * (1.5 * x * x - 0.5); }
         // (and the surface's own variety about that: smooth fractal noise by geographic position, a fixed size in km — an
@@ -474,7 +474,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
                 for (let j = 0; j < h; j++) {
                     // stable where the ground loses more heat than the sun gives it (winter poleward of ≈ 45°): below
                     // AIR_STABLE_SUN of daily sunlight, mixed above AIR_MIXED_SUN
-                    const q = dailyInsolation(g.lat[j] * Math.PI / 180, delta);
+                    const q = dailyInsolation(g.lat[j] * Math.PI / 180, delta, solarConstantWm2);
                     let x = (AIR_MIXED_SUN - q) / (AIR_MIXED_SUN - AIR_STABLE_SUN); x = x <= 0 ? 0 : x >= 1 ? 1 : x;
                     const dark = x * x * (3 - 2 * x), sLand = 1 / ((P.TEMP_AIR_SUN_DAYS + (P.TEMP_AIR_DARK_DAYS - P.TEMP_AIR_SUN_DAYS) * dark) * day);
                     for (let i = 0; i < w; i++) {
@@ -507,7 +507,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             for (let c = 0; c < G; c++) tmp[c] = c0[c] + 2 * (c1r[c] * co - c1i[c] * sn) + 2 * (c2r[c] * co2 - c2i[c] * sn2);
             if (airSolver) airMass(t, tmp);
             for (let j = 0; j < h; j++) {
-                const q = dailyInsolation(g.lat[j] * Math.PI / 180, delta);
+                const q = dailyInsolation(g.lat[j] * Math.PI / 180, delta, solarConstantWm2);
                 let x = 1 - q / WEAK_SUN; x = x <= 0 ? 0 : x >= 1 ? 1 : x;
                 const dark = x * x * (3 - 2 * x);
                 // Polar summers held back, by the ground like the inversion: near the poles the summer's heat goes into
@@ -595,7 +595,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
                 const pos = t - 0.5, m0 = Math.floor(pos), f = pos - m0, a = ((m0 % 12) + 12) % 12, b = (a + 1) % 12;
                 const bl = (key, def) => belts ? (1 - f) * belts[a][key] + f * belts[b][key] : def;
                 const itcz = bl('itcz', 0), hiN = bl('hiN', 30), hiS = bl('hiS', -30);
-                for (let j = 0; j < ch; j++) sunAt[j] = tropicsWeight(core.lat[j], itcz, hiN, hiS) * dailyInsolation(core.lat[j] * Math.PI / 180, delta) / WET_SUN_REF;
+                for (let j = 0; j < ch; j++) sunAt[j] = tropicsWeight(core.lat[j], itcz, hiN, hiS) * dailyInsolation(core.lat[j] * Math.PI / 180, delta, solarConstantWm2) / WET_SUN_REF;
                 for (let c = 0; c < N; c++) {
                     const s = sunAt[(c / cw) | 0];
                     if (!(lf[c] > 0) || s === 0) continue;

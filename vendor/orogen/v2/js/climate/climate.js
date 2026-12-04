@@ -15,8 +15,13 @@ import { windDrivenOcean } from './ocean.js';
 import { columnWaterRain } from './rain.js';
 
 /** The stages of the whole new climate: temperature ↔ pressure and wind ↔ ocean, then rain, then clouds. */
-export function climateStages({ tiltDeg = 23.44 } = {}) {
-    return { temperature: energyBalanceTemperature({ tiltDeg }), circulation: derivedCirculation(), ocean: windDrivenOcean(), rain: columnWaterRain() };
+export function climateStages({ tiltDeg = 23.44, solarConstantWm2 = undefined, rotationPeriodHours = 24, yearLengthDays = 365.25 } = {}) {
+    return {
+        temperature: energyBalanceTemperature({ tiltDeg, solarConstantWm2, yearLengthDays }),
+        circulation: derivedCirculation({ rotationPeriodHours }),
+        ocean: windDrivenOcean({ rotationPeriodHours }),
+        rain: columnWaterRain({ rotationPeriodHours, yearLengthDays })
+    };
 }
 
 /**

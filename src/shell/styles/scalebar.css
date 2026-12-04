@@ -1,0 +1,33 @@
+/* Top-of-drawer scale bar: Sector -> System -> World navigation */
+
+.astral-scalebar {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-bottom: 1px solid var(--ac-border);
+  background: var(--ac-well);
+}
+
+.astral-scalebar__step {
+  flex: 1;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-radius: var(--ac-radius-sm);
+  font-size: var(--ac-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.astral-scalebar__step--active {
+  background: var(--ac-accent-tint-strong);
+  color: var(--ac-accent);
+}
+
+.astral-scalebar__sep {
+  flex: none;
+  color: var(--ac-muted);
+  font-size: var(--ac-text-xs);
+  opacity: 0.7;
+  user-select: none;
+}

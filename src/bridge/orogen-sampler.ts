@@ -1,8 +1,8 @@
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
 import { clampLatDeg, fmgPointToLonLat, wrapLonDeg } from "./world-projection";
 
 const DEG_TO_RAD = Math.PI / 180;
-const samplers = new WeakMap<OrogenWorldData, OrogenSampler>();
+const samplers = new WeakMap<PlanetWorldData, OrogenSampler>();
 
 export interface OrogenSample {
   lonDeg: number;
@@ -19,14 +19,14 @@ export interface OrogenSample {
  * physical fields agree with the height the pack was built from.
  */
 export class OrogenSampler {
-  readonly world: OrogenWorldData;
+  readonly world: PlanetWorldData;
   readonly width: number;
   readonly height: number;
   readonly grid: typeof grid;
   private readonly gridU: Float64Array;
   private readonly gridV: Float64Array;
 
-  constructor(world: OrogenWorldData, width: number, height: number) {
+  constructor(world: PlanetWorldData, width: number, height: number) {
     this.world = world;
     this.width = width;
     this.height = height;
@@ -97,7 +97,7 @@ export class OrogenSampler {
 }
 
 /** The sampler for this world, rebuilt if the map size or the active grid changes. */
-export function samplerFor(world: OrogenWorldData): OrogenSampler {
+export function samplerFor(world: PlanetWorldData): OrogenSampler {
   const { width, height } = options.map.graph;
   const existing = samplers.get(world);
   if (existing && existing.width === width && existing.height === height && existing.grid === grid) return existing;

@@ -18,7 +18,7 @@ export const ASTRAL_PRESETS: Record<string, AstralPreset> = {
     layers: ["states", "provinces", "borders", "labels", "scaleBar"]
   },
   dustDensity: {
-    name: "Dust Density",
+    name: "Gravity Shoals",
     layers: ["dustDensity", "scaleBar"]
   },
   survey: {
@@ -27,6 +27,6 @@ export const ASTRAL_PRESETS: Record<string, AstralPreset> = {
   },
   systems: {
     name: "Systems and lanes",
-    layers: ["systems", "routes", "networks", "labels", "scaleBar"]
+    layers: ["systems", "routes", "rivers", "networks", "labels", "scaleBar"]
   }
 };

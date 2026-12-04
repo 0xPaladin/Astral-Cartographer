@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateSystem, generateSystemPlanets } from "./system";
+import { generateSystem, generateSystemPlanets, recomputePlanetOrbit } from "./system";
 
 const SEED = "test-seed/astral/system/1";
 
@@ -163,5 +163,38 @@ describe("the astro system port", () => {
         expect(moon.hydrographics).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("supports explicit planetCount (0..12) and orbitScale", () => {
+    const empty = generateSystem(`${SEED}/empty`, { forceHabitable: false, planetCount: 0 });
+    expect(empty.planets).toHaveLength(0);
+
+    const six = generateSystem(`${SEED}/six`, { primaryType: "G", forceHabitable: false, planetCount: 6 });
+    expect(six.planets).toHaveLength(6);
+
+    const wide = generateSystem(`${SEED}/six`, {
+      primaryType: "G",
+      forceHabitable: false,
+      planetCount: 6,
+      orbitScale: 2
+    });
+    expect(wide.planets).toHaveLength(6);
+    for (let i = 0; i < 6; i += 1) {
+      expect(wide.planets[i]!.orbit).toBeCloseTo(six.planets[i]!.orbit * 2, 2);
+    }
+  });
+
+  it("recomputes period, insolation, and HI when a planet's orbit changes", () => {
+    const system = generateSystem(`${SEED}/reorbit`, { primaryType: "G", forceHabitable: false, planetCount: 3 });
+    const planet = system.planets[0]!;
+    const oldPeriod = planet.periodDays!;
+    const oldInsolation = planet.insolation;
+
+    recomputePlanetOrbit(planet, system.star, planet.orbit * 4);
+    expect(planet.periodDays!).toBeGreaterThan(oldPeriod);
+    expect(planet.insolation).toBeLessThan(oldInsolation);
+    expect(Number.isFinite(Number(planet.tempC))).toBe(true);
+    expect(planet.HI).toBeGreaterThanOrEqual(1);
+    expect(planet.HI).toBeLessThanOrEqual(5);
   });
 });
