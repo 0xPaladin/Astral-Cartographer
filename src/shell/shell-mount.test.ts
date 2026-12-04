@@ -589,6 +589,32 @@ describe("AstralShell 3-tab UI & controller", () => {
     mounted.dispose();
   });
 
+  it("threads the setting through options, culture set and recipes", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    controller.updateCivilizationOptions({ setting: "grimdark" });
+    expect(controller.getState().civSetting).toBe("grimdark");
+    expect(controller.getState().civCultureSet).toBe("grimdark");
+
+    const settingSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="setting"]')!;
+    expect(settingSelect).not.toBeNull();
+    expect([...settingSelect.options].some(option => option.value === "grimdark")).toBe(true);
+
+    await controller.generateWorld("Setting-Recipe");
+    expect(options.generation.setting).toBe("grimdark");
+    await controller.zoomToSystem();
+    const built = await controller.buildSectorFile();
+    const recipe = built!.file.systems[0]!.recipes[0]!;
+    expect(recipe.generation?.setting).toBe("grimdark");
+    expect(recipe.civ.setting).toBe("grimdark");
+
+    mounted.dispose();
+  });
+
   it("saves a sheet or note edit as authored recipe data without a snapshot", async () => {
     const controller = new AstralShellController({
       generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),

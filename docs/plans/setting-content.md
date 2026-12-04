@@ -1,6 +1,7 @@
 # Plan — Setting Content: Packs, Vocabulary, Commodities and Dossiers
 
-Updated: 2026-12-04. **Status: proposed, for review.** Inputs:
+Updated: 2026-12-04. **Status: Phase A1 shipped (pack registry, `options.generation.setting`,
+Setting select, civ/recipe/envelope threading); A2, B, C, D proposed.** Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [kingdom-sheet.md](../architecture/kingdom-sheet.md),
 [pathfinder-downtime.md](../architecture/pathfinder-downtime.md),
@@ -102,20 +103,27 @@ flowchart LR
 interface SettingPack {
   id: string;                 // "fantasy" | "astralTrek" | "grimdark" | "verse" | …
   label: string;
-  cultureSet: string;
-  nameBases: string[];
-  vocabulary: Partial<Vocabulary>;          // overrides on the core
-  goods: Record<string, string>;            // catalogue name → this setting's name
-  commodityFor: Record<string, Commodity>;  // lowercase good name → kingdom commodity (overrides tags)
-  dossier: Partial<DossierTables>;
+  sciFi: boolean;             // only "fantasy" opts out of the shared core
+  cultureSet?: string;        // what a new sector starts from; absent keeps the app default
+  nameBases: string[];        // name-base ids
+  vocabulary: VocabularyOverrides;          // overrides on the core, per group
+  goods: Record<string, string>;            // catalogue name → this setting's name (Phase B)
+  commodityFor: Record<string, Commodity>;  // lowercase good name → kingdom commodity (Phase B)
+  // dossier tables join in Phase C
 }
 ```
+
+Shipped in A1: the registry and `resolveTerms()` in `src/data/settings/`, `options.generation.setting`
+(default `"fantasy"`, the shell starts sectors on `"astralTrek"`), the Setting select in the Create
+panel, and the `civSetting` threading through shell state, the world envelope and `CivOptions`.
+`resolveTerms()` returns catalog defaults for `fantasy` and the core-plus-pack words for every
+sci-fi setting; Grimdark already overrides the magic skill and capital to Warp.
 
 ---
 
 ## 5. Phase A — Mechanism, vocabulary core, `astralTrek`
 
-### A1. Mechanism (small)
+### A1. Mechanism (small) — **shipped**
 
 - `src/data/settings/`: `types.ts`, `core-sci-fi.ts`, `fantasy.ts`, `astral-trek.ts`,
   `grimdark.ts`, `verse.ts`, `index.ts` (the registry, `getSettingPack()`, `resolveTerms()`).

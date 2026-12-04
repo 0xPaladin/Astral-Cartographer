@@ -102,6 +102,7 @@ export const AstralPersistenceEnvelopeSchema = z
     civStates: z.number().int().min(0).optional(),
     civReligions: z.number().int().min(0).optional(),
     civCultureSet: z.string().optional(),
+    civSetting: z.string().optional(),
     civDensity: z.number().int().optional(),
     civFreeBurgs: z.number().optional(),
     civProvincesRatio: z.number().optional(),
@@ -136,6 +137,7 @@ export type EnvelopeExtras = Partial<{
   civStates: number;
   civReligions: number;
   civCultureSet: string;
+  civSetting: string;
   civDensity: number;
   civFreeBurgs: number;
   civProvincesRatio: number;

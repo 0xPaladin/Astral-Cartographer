@@ -18,6 +18,7 @@ export const CivOptionsSchema = z.object({
   states: z.number().int().min(0),
   religions: z.number().int().min(0),
   cultureSet: z.string(),
+  setting: z.string().default("fantasy"),
   density: z.number(),
   freeBurgs: z.number(),
   provincesRatio: z.number(),

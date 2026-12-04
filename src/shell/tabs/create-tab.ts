@@ -2,6 +2,7 @@ import { type OrogenQuality, type OrogenTerrainDetail, simulationParams, terrain
 import { isLandable } from "@/bridge/system/system-model";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { getPointsNumber } from "@/data/graph-density";
+import { SETTING_PACKS } from "@/data/settings";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import {
   type AstralShellController,
@@ -238,6 +239,14 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <label class="astral-field__label"># Cells</label>
           <input type="range" class="astral-range" data-bind="cells" min="1" max="13" step="1" />
           <input type="number" class="astral-number" data-number="cells" readonly aria-label="Cells" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Setting</label>
+          <select class="astral-control" data-bind="setting">
+            ${Object.entries(SETTING_PACKS)
+              .map(([id, pack]) => `<option value="${id}">${pack.label}</option>`)
+              .join("")}
+          </select>
         </div>
         <div class="astral-field">
           <label class="astral-field__label">Culture Set</label>
@@ -564,6 +573,10 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   cultureSetSelect.addEventListener("change", () => {
     controller.updateCivilizationOptions({ cultureSet: cultureSetSelect.value });
   });
+  const settingSelect = el<HTMLSelectElement>('[data-bind="setting"]');
+  settingSelect.addEventListener("change", () => {
+    controller.updateCivilizationOptions({ setting: settingSelect.value });
+  });
   genBtn.addEventListener("click", () => {
     void controller.generateWorld();
   });
@@ -695,6 +708,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     cellsRange.value = String(state.civDensity);
     cellsCount.value = String(getPointsNumber(state.civDensity));
     cultureSetSelect.value = state.civCultureSet;
+    settingSelect.value = state.civSetting;
     for (const syncSlider of syncSliders) syncSlider(state);
 
     const realmOn: Record<string, boolean> = {

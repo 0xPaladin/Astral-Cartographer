@@ -323,6 +323,8 @@ export const optionsSchema = z.strictObject({
       longitude: geography.shape.longitude.nullable()
     }), // null asks the generator to choose from the terrain and template
     template: z.string(), // ids include the user's own precreated heightmaps, so no enum
+    /** which setting pack names the map's rules and goods; see src/data/settings/ */
+    setting: z.string().default("fantasy"),
     resolveDepressionsSteps: count,
     lakeElevationLimit: nonNegative,
     cultures: z.strictObject({

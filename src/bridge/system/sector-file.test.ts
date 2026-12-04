@@ -14,6 +14,7 @@ const recipe = {
     states: 20,
     religions: 7,
     cultureSet: "world",
+    setting: "fantasy",
     density: 5,
     freeBurgs: 0,
     provincesRatio: 20,
