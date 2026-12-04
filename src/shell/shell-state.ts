@@ -1251,10 +1251,9 @@ export class AstralShellController {
     this.sectorPark = null;
 
     this.viewportBridge?.clearWorld();
-    if (this.state.mode !== "map2d") {
-      this.update({ mode: "map2d" });
-      await this.viewportBridge?.setMode("map2d");
-    }
+    if (this.state.mode !== "map2d") this.update({ mode: "map2d" });
+    // the chart is 2D: hide the globe even if the bridge was never told the shell's mode
+    await this.viewportBridge?.setMode("map2d");
 
     if (typeof options !== "undefined" && options?.generation) {
       this.applyCivOptionsToFmg();
@@ -1492,10 +1491,8 @@ export class AstralShellController {
     const park = this.sectorPark;
     this.viewportBridge?.getGlobeStage().clearSystem();
     this.viewportBridge?.clearWorld();
-    if (this.state.mode !== "map2d") {
-      this.update({ mode: "map2d" });
-      await this.viewportBridge?.setMode("map2d");
-    }
+    if (this.state.mode !== "map2d") this.update({ mode: "map2d" });
+    await this.viewportBridge?.setMode("map2d");
 
     const hasDom = typeof document !== "undefined" && Boolean(document.getElementById("map"));
     if (hasDom) {
