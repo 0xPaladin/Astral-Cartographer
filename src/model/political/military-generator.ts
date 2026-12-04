@@ -1042,10 +1042,10 @@ class MilitaryModule {
     const merge = (n0: Platoon, n1: Platoon) => {
       if (!n1.children) n1.children = [n0];
       else n1.children.push(n0);
-      if (n0.children)
-        n0.children.forEach(n => {
-          n1.children!.push(n);
-        });
+      if (n0.children) {
+        for (const n of n0.children) n1.children.push(n);
+        n0.children = undefined;
+      }
       n1.t += n0.t;
       n0.t = 0;
     };
@@ -1091,12 +1091,12 @@ class MilitaryModule {
         composition[platoon.unitName] ??= {};
         const group = composition[platoon.unitName];
         group[platoon.u] = (group[platoon.u] ?? 0) + platoon.a;
-        platoon.children?.forEach(addComposition);
       };
       addComposition(r);
-      (r.children ?? []).forEach(n => {
+      for (const n of r.children ?? []) {
+        addComposition(n);
         u[n.u] = (u[n.u] ?? 0) + n.a;
-      });
+      }
 
       let regCell = capitalCell;
       let regBx = capX;

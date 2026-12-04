@@ -172,4 +172,37 @@ describe("Astral military units and generator", () => {
     expect(equipped.militia).toBe(1);
     expect(equipped.void_fleets).toBe(1);
   });
+
+  it("merges long platoon chains in linear time without duplicating composition counts", () => {
+    setupAstralPack(70);
+    const state = pack.states[1]!;
+    const platoons = Array.from({ length: 60 }, (_, idx) => ({
+      cell: 1,
+      a: 10 + idx,
+      t: 10 + idx,
+      x: 20,
+      y: 20,
+      u: "militia",
+      n: 0,
+      s: 0,
+      type: "melee",
+      unitName: "militia"
+    }));
+    const regiments = (
+      Military as unknown as {
+        createRegimentsForProvince: (
+          nodes: typeof platoons,
+          s: typeof state,
+          provId: number,
+          first: number,
+          expected: number
+        ) => Array<{ a: number; composition?: Record<string, Record<string, number>> }>;
+      }
+    ).createRegimentsForProvince(platoons, state, 0, 0, 6000);
+
+    const expectedTotal = platoons.reduce((sum, p) => sum + p.a, 0);
+    expect(regiments.length).toBe(1);
+    expect(regiments[0]!.a).toBe(expectedTotal);
+    expect(regiments[0]!.composition?.militia?.militia).toBe(expectedTotal);
+  });
 });
