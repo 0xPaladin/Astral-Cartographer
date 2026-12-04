@@ -11,9 +11,11 @@ A culture set is the pool of cultures a map can draw from. It is picked in the _
 | Antique      | 16                   | 10           |
 | High Fantasy | 17                   | 17           |
 | Dark Fantasy | 34                   | 18           |
-| AstralTrek   | 8                    | 8            |
-| Grimdark     | 8                    | 8            |
-| Verse        | 22                   | 22           |
+| AstralTrek      | 8                    | 8            |
+| Astral Imperium | 10                   | 10           |
+| Astral Relay    | 8                    | 8            |
+| Grimdark        | 8                    | 8            |
+| Verse           | 22                   | 22           |
 | RPG Fantasy  | 44                   | 24           |
 | Random       | generated on the fly | 100          |
 
@@ -205,6 +207,36 @@ The clean, optimistic register of classic science fiction: people who still live
 - Posthuman (Machine): what is left of people after long travel. Namesbase: Trek Synthetic.
 - Core Worlds (Mixed): the rich inner systems. Namesbase: Trek Core.
 - Inner Reach (Mixed): the frontier beyond them. Namesbase: Trek Core.
+
+### Astral Imperium
+
+A decaying interstellar imperium: courtly core worlds, hard frontier marches, dynastic houses, naval
+castes and the client worlds that pay for it all.
+
+- High Imperial (Human): the old core worlds and the bureaux that still govern them. Namesbase: Imperium Core. Habitat: temperate.
+- Marchwarden (Human): the garrisons and levy lords of the frontier marches. Namesbase: Imperium Marches. Habitat: highland.
+- Noble House (Human): dynastic estates and courtly spires. Namesbase: Imperium Noble. Habitat: open estates.
+- Naval Caste (Human): the admirals and dockyard clans. Namesbase: Imperium Core. Habitat: coast and orbit.
+- Client World (Mixed): subject peoples folded into the imperium by warrant. Namesbase: Imperium Marches. Habitat: open.
+- Chartered Company (Mixed): merchant charters and chartered ports. Namesbase: Imperium Core. Habitat: coast.
+- Void Born (Spacer): the crews that never quite settle. Namesbase: Imperium Marches. Habitat: sparse.
+- Synthetic Retainer (Machine): machine servants of the great houses. Namesbase: Imperium Core. Habitat: cold.
+- Psionic Order (Psion): the court psions and their highland retreats. Namesbase: Imperium Noble. Habitat: highland.
+- Frontier Settler (Human): homesteaders beyond the last garrison. Namesbase: Imperium Marches. Habitat: arid.
+
+### Astral Relay
+
+A relay network of citadel politics: council species, biotic adepts, wardens, drift fleets and the
+colonies that keep the lanes open.
+
+- Citadel Assembly (Mixed): the station-born assembly and its directorates. Namesbase: Relay Core. Habitat: open.
+- Relay Wardens (Human): the patrol crews that keep the network open. Namesbase: Relay Core. Habitat: highland.
+- Biotic Adepts (Psion): the trained few who shape dark energy. Namesbase: Relay Species. Habitat: temperate.
+- Sentinel Legions (Species): soldier-species legions and their homeworlds. Namesbase: Relay Species. Habitat: temperate.
+- Luminous Communion (Species): long-lived communion worlds and their shrines. Namesbase: Relay Species. Habitat: coast.
+- Ashborn Clans (Species): clanholds of a harsh, hot world. Namesbase: Relay Frontier. Habitat: arid and highland.
+- Drift Fleet (Species): a people who live aboard their ships. Namesbase: Relay Frontier. Habitat: sparse.
+- Synthetic Consensus (Machine): a networked machine intelligence. Namesbase: Relay Core. Habitat: sparse.
 
 ### Grimdark
 

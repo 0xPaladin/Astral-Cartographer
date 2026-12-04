@@ -23,23 +23,25 @@ const ASTRAL_SETS = {
     "Verse Xothian",
     "Verse Frontier",
     "Verse The One"
-  ]
+  ],
+  astralImperium: ["Imperium Core", "Imperium Marches", "Imperium Noble"],
+  astralRelay: ["Relay Core", "Relay Species", "Relay Frontier"]
 } as const;
 
 const ALL_ASTRAL_BASE_NAMES = Object.values(ASTRAL_SETS).flat();
 
 const RPG_BASES = [
-  { name: "Halfling", id: "HALFL", i: 65, min: 5, max: 12, d: "lnst" },
-  { name: "Fey", id: "FEYFO", i: 66, min: 5, max: 13, d: "lrnm" },
-  { name: "Infernal", id: "INFER", i: 67, min: 5, max: 13, d: "rxz" },
-  { name: "Celestial", id: "CELES", i: 68, min: 5, max: 12, d: "ln" },
-  { name: "Grave", id: "GRAVE", i: 69, min: 5, max: 13, d: "rn" },
-  { name: "Merfolk", id: "MERFO", i: 70, min: 5, max: 12, d: "lrnm" },
-  { name: "Beastfolk", id: "BEAST", i: 71, min: 4, max: 11, d: "rk" },
-  { name: "Elemental", id: "ELEME", i: 72, min: 5, max: 12, d: "lnr" },
-  { name: "Construct", id: "CONST", i: 73, min: 5, max: 12, d: "rn" },
-  { name: "Eldritch", id: "ELDRI", i: 74, min: 4, max: 13, d: "rl" },
-  { name: "Tribal", id: "TRIBA", i: 75, min: 4, max: 9, d: "nk" }
+  { name: "Halfling", id: "HALFL", i: 71, min: 5, max: 12, d: "lnst" },
+  { name: "Fey", id: "FEYFO", i: 72, min: 5, max: 13, d: "lrnm" },
+  { name: "Infernal", id: "INFER", i: 73, min: 5, max: 13, d: "rxz" },
+  { name: "Celestial", id: "CELES", i: 74, min: 5, max: 12, d: "ln" },
+  { name: "Grave", id: "GRAVE", i: 75, min: 5, max: 13, d: "rn" },
+  { name: "Merfolk", id: "MERFO", i: 76, min: 5, max: 12, d: "lrnm" },
+  { name: "Beastfolk", id: "BEAST", i: 77, min: 4, max: 11, d: "rk" },
+  { name: "Elemental", id: "ELEME", i: 78, min: 5, max: 12, d: "lnr" },
+  { name: "Construct", id: "CONST", i: 79, min: 5, max: 12, d: "rn" },
+  { name: "Eldritch", id: "ELDRI", i: 80, min: 4, max: 13, d: "rl" },
+  { name: "Tribal", id: "TRIBA", i: 81, min: 4, max: 9, d: "nk" }
 ] as const;
 
 const ALL_RPG_BASE_NAMES = RPG_BASES.map(b => b.name);
@@ -66,9 +68,9 @@ function politiesOf(base: NameBase): string[] {
 }
 
 describe("Astral name bases content rules", () => {
-  it("ships all 22 Astral name bases in getDefaultNameBases()", () => {
+  it("ships all 28 Astral name bases in getDefaultNameBases()", () => {
     const bases = getAstralBases();
-    expect(bases).toHaveLength(22);
+    expect(bases).toHaveLength(28);
     expect(bases.map(b => b.name)).toEqual(ALL_ASTRAL_BASE_NAMES);
   });
 
@@ -78,10 +80,10 @@ describe("Astral name bases content rules", () => {
     expect(new Set(indices).size).toBe(all.length);
     expect(indices).toEqual(all.map((_, i) => i));
 
-    // Stock bases 0..42, Astral bases 43..64
+    // Stock bases 0..42, Astral bases 43..70
     const astral = getAstralBases();
     expect(astral[0].i).toBe(43);
-    expect(astral[astral.length - 1].i).toBe(64);
+    expect(astral[astral.length - 1].i).toBe(70);
   });
 
   it("gives every base a unique five-letter id", () => {
@@ -159,10 +161,10 @@ describe("RPG Fantasy name bases content rules", () => {
     expect(new Set(indices).size).toBe(all.length);
     expect(indices).toEqual(all.map((_, i) => i));
 
-    // Stock bases 0..42, Astral bases 43..64, RPG bases 65..75
+    // Stock bases 0..42, Astral bases 43..70, RPG bases 71..81
     const rpg = getRpgBases();
-    expect(rpg[0].i).toBe(65);
-    expect(rpg[rpg.length - 1].i).toBe(75);
+    expect(rpg[0].i).toBe(71);
+    expect(rpg[rpg.length - 1].i).toBe(81);
   });
 
   it("assigns each RPG base its reserved stable five-letter id", () => {
@@ -353,8 +355,10 @@ describe("RPG Fantasy culture set", () => {
 });
 
 describe("Astral culture sets", () => {
-  it("registers astralTrek, grimdark, and verse in CULTURE_SETS", () => {
+  it("registers every Astral culture set in CULTURE_SETS", () => {
     expect(CULTURE_SETS.astralTrek).toEqual({ name: "AstralTrek", max: 100, probability: 5 });
+    expect(CULTURE_SETS.astralImperium).toEqual({ name: "Astral Imperium", max: 100, probability: 3 });
+    expect(CULTURE_SETS.astralRelay).toEqual({ name: "Astral Relay", max: 100, probability: 3 });
     expect(CULTURE_SETS.grimdark).toEqual({ name: "Grimdark", max: 100, probability: 3 });
     expect(CULTURE_SETS.verse).toEqual({ name: "Verse", max: 100, probability: 5 });
   });
@@ -363,7 +367,13 @@ describe("Astral culture sets", () => {
     .filter(([key]) => key !== "types")
     .flatMap(([, record]) => Object.keys(record));
 
-  const EXPECTED_COUNTS: Record<string, number> = { astralTrek: 8, grimdark: 8, verse: 22 };
+  const EXPECTED_COUNTS: Record<string, number> = {
+    astralTrek: 8,
+    astralImperium: 10,
+    astralRelay: 8,
+    grimdark: 8,
+    verse: 22
+  };
 
   for (const [setId, baseNames] of Object.entries(ASTRAL_SETS)) {
     const expectedCount = EXPECTED_COUNTS[setId] ?? 8;
@@ -459,6 +469,42 @@ describe("Astral culture sets", () => {
       (globalThis as any).grid = origGrid;
     }
   });
+
+  it("the Imperium and Relay cultures score their own habitat preferences", () => {
+    const origMap = options.map;
+    const origPack = (globalThis as any).pack;
+    const origGrid = (globalThis as any).grid;
+    try {
+      (globalThis as any).pack = {
+        cells: {
+          s: [100, 10],
+          t: [1, 1],
+          h: [50, 10],
+          g: [0, 1],
+          biome: [6, 11],
+          haven: [0, 0]
+        },
+        features: [{ type: "ocean" }]
+      };
+      (globalThis as any).grid = { cells: { temp: [12, -20] } };
+
+      options.map = { ...origMap, cultures: { set: "astralImperium" } } as any;
+      let cultures = Cultures.getDefault();
+      const highImperial = cultures.find(c => c.name === "High Imperial (Human)")!;
+      const marchwarden = cultures.find(c => c.name === "Marchwarden (Human)")!;
+      expect(highImperial.sort!(0)).toBeGreaterThan(highImperial.sort!(1)); // temperate over cold
+      expect(marchwarden.sort!(0)).toBeGreaterThan(marchwarden.sort!(1)); // highland over low
+
+      options.map = { ...origMap, cultures: { set: "astralRelay" } } as any;
+      cultures = Cultures.getDefault();
+      const biotic = cultures.find(c => c.name === "Biotic Adepts (Psion)")!;
+      expect(biotic.sort!(0)).toBeGreaterThan(biotic.sort!(1)); // temperate over cold
+    } finally {
+      options.map = origMap;
+      (globalThis as any).pack = origPack;
+      (globalThis as any).grid = origGrid;
+    }
+  });
 });
 
 describe("Phase A acceptance", () => {
@@ -524,7 +570,7 @@ describe("Phase A acceptance", () => {
     const source = readFileSync("src/app/chrome/tabs/options-tab.ts", "utf8");
     expect(source).toContain("CULTURE_SETS");
     expect(source).toContain('data-option="culturesSet"');
-    for (const key of ["astralTrek", "grimdark", "verse"]) {
+    for (const key of ["astralTrek", "astralImperium", "astralRelay", "grimdark", "verse"]) {
       expect(CULTURE_SETS[key]).toBeDefined();
     }
   });

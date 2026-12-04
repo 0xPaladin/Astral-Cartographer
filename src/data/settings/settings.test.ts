@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ASTRAL_GOODS_DATA } from "@/data/astral-goods";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_BASE_IDS } from "@/data/name-bases";
 import { CORE_VOCABULARY } from "./core-sci-fi";
-import { getSettingPack, resolveDossier, resolveTerms, SETTING_PACKS } from "./index";
+import { applySettingGoods, getSettingPack, resolveDossier, resolveTerms, SETTING_PACKS } from "./index";
 
 describe("setting packs", () => {
   it("keeps ids unique and points every pack at real content", () => {
@@ -48,5 +49,36 @@ describe("setting packs", () => {
 
     const fantasy = resolveDossier("fantasy");
     expect(fantasy.slots.people).toEqual(trek.slots.people);
+  });
+
+  it("resolves the Verse, Imperium and Relay registers", () => {
+    expect(resolveTerms("verse").roles.ruler).toBe("Sovereign");
+    expect(resolveTerms("verse").governments.thaumocracy).toBe("Psionic Directorate");
+    expect(resolveDossier("verse").worldTypes.capital).toBe("ecumenopolis");
+
+    expect(resolveTerms("astralImperium").roles.ruler).toBe("Sovereign");
+    expect(resolveTerms("astralImperium").capitals.influence).toBe("Patronage");
+    expect(resolveDossier("astralImperium").worldTypes.capital).toBe("subsector capital");
+
+    expect(resolveTerms("astralRelay").capitals.magic).toBe("Biotics");
+    expect(resolveTerms("astralRelay").skills.magic).toBe("Biotics");
+    expect(resolveDossier("astralRelay").worldTypes.trade).toBe("relay hub");
+  });
+
+  it("applies each pack's goods renames to the generic catalogue", () => {
+    const renameFor = (setting: string) => {
+      vi.stubGlobal("options", { generation: { setting } });
+      const goods = applySettingGoods(structuredClone(ASTRAL_GOODS_DATA));
+      return goods.map(good => good.name);
+    };
+    try {
+      expect(renameFor("verse")).toContain("Ghoul Immortality Tech");
+      expect(renameFor("verse")).toContain("Esoteric Circuitry & VI Cores");
+      expect(renameFor("astralImperium")).toContain("Regenerative Treatment");
+      expect(renameFor("astralRelay")).toContain("Gene-Mod Treatment");
+      expect(renameFor("fantasy")).toContain("Longevity Treatment");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

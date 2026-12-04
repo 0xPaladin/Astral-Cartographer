@@ -1,6 +1,7 @@
 import { sum } from "d3";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
 import { noExpenses } from "@/data/expenses";
+import { getSettingPack } from "@/data/settings";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
 import { Development } from "@/model/society/development-generator";
 import type { DealKind, Good, Market, Transaction } from "@/types/economy";
@@ -70,8 +71,11 @@ const ARMORY_BOOST = 1.25; // the armory forge arms and guns a quarter faster
 export function buildingModifierFor(buildings: readonly string[], goodName: string): number {
   let modifier = 1;
   for (const id of buildings) modifier *= MANUFACTURING_BUILDINGS[id] ?? 1;
-  if (buildings.includes("forge") && FORGE_GOODS.has(goodName)) modifier *= FORGE_BOOST;
-  if (buildings.includes("armory_forge") && ARMORY_GOODS.has(goodName)) modifier *= ARMORY_BOOST;
+  // a setting may rename a good; the forge still knows its generic name
+  const renames = getSettingPack(typeof options === "undefined" ? undefined : options.generation?.setting).goods;
+  const genericName = Object.entries(renames).find(([, name]) => name === goodName)?.[0] ?? goodName;
+  if (buildings.includes("forge") && FORGE_GOODS.has(genericName)) modifier *= FORGE_BOOST;
+  if (buildings.includes("armory_forge") && ARMORY_GOODS.has(genericName)) modifier *= ARMORY_BOOST;
   return modifier;
 }
 const WORKERS_PER_TURN = 5;

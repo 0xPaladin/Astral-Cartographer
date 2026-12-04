@@ -1,8 +1,9 @@
 # Plan — Setting Content: Packs, Vocabulary, Commodities and Dossiers
 
-Updated: 2026-12-04. **Status: Phases A1–A2, B1–B2 and C shipped (packs and setting option; vocabulary
+Updated: 2026-12-04. **Status: Phases A1–A2, B1–B2, C and D shipped (packs and setting option; vocabulary
 core with render helpers; generic Astral Goods catalogue and the tag-driven commodity map; seeded
-system dossiers). D proposed.** Inputs:
+system dossiers; three setting packs with their own cultures, name bases, vocabulary, goods and
+dossiers). Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [kingdom-sheet.md](../architecture/kingdom-sheet.md),
 [pathfinder-downtime.md](../architecture/pathfinder-downtime.md),
@@ -265,20 +266,41 @@ with the chart.
 
 ---
 
-## 8. Phase D — Three more setting packs
+## 8. Phase D — Three more setting packs — **shipped**
 
-All original names. Labels are proposals for review.
+All original names. Labels were reviewed and kept.
 
 | Pack id | Label | Source register | Culture set | Name bases | Distinct vocabulary |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `verse` profile | Verse | Stellaris-like | reuses Verse's 22 | reuses Verse's 16 | empire adjectives, procedural species names |
-| `astralImperium` | Astral Imperium | Traveller-like | new, ~10 | new, several registers | noble ranks, sector and subsector words, TL wording |
-| `astralRelay` | Astral Relay | Mass Effect-like | new, ~8 | new, several species registers | Biotics for the magic capital and skill, relay and citadel terms in generic words |
+| `verse` profile | Verse | Stellaris-like | reuses Verse's 22 | reuses Verse's 14 | empire adjectives, procedural species names |
+| `astralImperium` | Astral Imperium | Traveller-like | new, 10 | `Imperium Core`, `Imperium Marches`, `Imperium Noble` | noble ranks, subsector words, warrant/charter wording |
+| `astralRelay` | Astral Relay | Mass Effect-like | new, 8 | `Relay Core`, `Relay Species`, `Relay Frontier` | Biotics for the magic capital and skill, relay and citadel terms |
 
-- Each new culture set needs a `CULTURE_SETS` entry, a `cultureSetId` enum update and culture
-  definitions with habitat callbacks, as the three existing sets have.
-- Each pack ships its vocabulary deltas, goods renames, commodity overrides and dossier tables.
-- Order: the Verse profile first (cheapest, reuses content), then Astral Imperium, then Astral Relay.
+- Every set has a `CULTURE_SETS` entry, a culture definition block with its own habitat
+  callbacks, and a place in `ASTRAL_CULTURE_SETS`, so the schema enum, the Create and Options selects,
+  `isAstralMap`, the astral development regime and the Astral view all recognise it without another
+  hardcoded list.
+- The Verse profile reuses the existing 22-culture set and its 14 name bases; it adds the Verse
+  vocabulary (mandates, domains, psionic roles), keeps its Ghoul/VI goods register, and gives the
+  dossier its Stellaris-like world words ("ecumenopolis", "agri-world", "vassal world").
+- Astral Imperium has 10 cultures across `IMPCO`, `IMPMR` and `IMPNB`: High Imperial, Marchwarden,
+  Noble House, Naval Caste, Client World, Chartered Company, Void Born, Synthetic Retainer, Psionic
+  Order and Frontier Settler. Its name-base `provinces` groups speak in subsectors, domains, marches
+  and duchies; its vocabulary supplies noble ranks, warrants, charters and courtly virtues; its goods
+  carry regenerative, crystal-circuitry and fabricator renames.
+- Astral Relay has 8 cultures across `RLYCO`, `RLYSP` and `RLYFR`: Citadel Assembly, Relay Wardens,
+  Biotic Adepts, Sentinel Legions, Luminous Communion, Ashborn Clans, Drift Fleet and Synthetic
+  Consensus. Its vocabulary makes the magic capital and skill **Biotics**, and reads structures as a
+  citadel, relay lighting and a conduit network; its dossier adds relay anomalies and junctions.
+- `applySettingGoods` now reads each pack's own `goods` map; the packs also carry their
+  `commodityFor` overrides and dossier overrides, so no setting-specific branch remains in the
+  registry (Verse's old `SETTING_GOODS` table is gone).
+- The six new name bases are stable five-letter ids appended after the Verse bases (`IMPCO`,
+  `IMPMR`, `IMPNB`, `RLYCO`, `RLYSP`, `RLYFR`). Existing ids are untouched; the RPG Fantasy bases
+  keep their ids and move to indices 71–81, which are UI references only.
+- **Tests:** the name-base content rules cover all 28 bases; the culture-set tests cover the new
+  set counts, allowed bases, shields and habitat callbacks; the settings tests cover each pack's
+  vocabulary, goods renames and dossier words; the options schema accepts every new set id.
 
 ---
 

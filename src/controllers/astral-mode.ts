@@ -3,6 +3,7 @@ import Alea from "alea";
 import { Controllers } from "@/controllers";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
 import { ANOMALY_DIVIDER, astralLegend, MARKER_READINGS } from "@/data/astral-markers";
+import { ASTRAL_CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, DEFAULT_ERAS, type Era } from "@/data/development";
 import { isAstralBase } from "@/data/name-bases";
 import { assignAstralStateRoster } from "@/data/roster-content";
@@ -234,7 +235,7 @@ function applyAstralDevelopment(): void {
   if (isDefaultEraList(options.map.eras, DEFAULT_ERAS)) {
     options.map.eras = Development.getAstralEras();
   }
-  const astralSet = ["astralTrek", "grimdark", "verse"].includes(options.map.cultures?.set ?? "");
+  const astralSet = (ASTRAL_CULTURE_SETS as readonly string[]).includes(options.map.cultures?.set ?? "");
   if (!astralSet && pack.cultures) {
     for (const culture of pack.cultures) {
       if (!culture?.i || culture.removed) continue;

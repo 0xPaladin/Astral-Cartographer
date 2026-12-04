@@ -28,7 +28,14 @@ describe("setting vocabulary", () => {
   });
 
   it("ships every pack in the Create-panel registry", () => {
-    expect(Object.keys(SETTING_PACKS).sort()).toEqual(["astralTrek", "fantasy", "grimdark", "verse"]);
+    expect(Object.keys(SETTING_PACKS).sort()).toEqual([
+      "astralImperium",
+      "astralRelay",
+      "astralTrek",
+      "fantasy",
+      "grimdark",
+      "verse"
+    ]);
     expect(getSettingPack("astralTrek").label).toBe("Astral Trek");
   });
 });

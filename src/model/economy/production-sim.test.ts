@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildingModifierFor } from "./production-generator";
 
 describe("Living World building manufacture boosts (economy alignment Phase 3)", () => {
@@ -18,5 +18,15 @@ describe("Living World building manufacture boosts (economy alignment Phase 3)",
   it("stacks the armory forge on arms and artillery", () => {
     expect(buildingModifierFor(["workshop", "forge", "armory_forge"], "Artillery")).toBeCloseTo(1.15 * 1.2 * 1.25);
     expect(buildingModifierFor(["armory_forge"], "Tools")).toBeCloseTo(1);
+  });
+
+  it("keeps the forge bonus when a setting renames the good", () => {
+    vi.stubGlobal("options", { generation: { setting: "astralImperium" } });
+    try {
+      expect(buildingModifierFor(["forge"], "Crystal Circuitry & AI Cores")).toBeCloseTo(1.2);
+      expect(buildingModifierFor(["forge"], "Something Custom")).toBeCloseTo(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

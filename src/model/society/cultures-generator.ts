@@ -1268,6 +1268,160 @@ class CulturesGenerator {
       ];
     }
 
+    if (set === "astralImperium") {
+      return [
+        {
+          name: "High Imperial (Human)",
+          development: 78,
+          base: "IMPCO",
+          odd: 1,
+          sort: (i: number) => n(i) / td(i, 12),
+          shield: "roman"
+        },
+        {
+          name: "Marchwarden (Human)",
+          development: 54,
+          base: "IMPMR",
+          odd: 0.9,
+          sort: (i: number) => n(i) + h[i],
+          shield: "hessen"
+        },
+        {
+          name: "Noble House (Human)",
+          development: 72,
+          base: "IMPNB",
+          odd: 0.8,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "oldFrench"
+        },
+        {
+          name: "Naval Caste (Human)",
+          development: 68,
+          base: "IMPCO",
+          odd: 0.6,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
+          shield: "kite"
+        },
+        {
+          name: "Client World (Mixed)",
+          development: 40,
+          base: "IMPMR",
+          odd: 0.7,
+          sort: (i: number) => n(i),
+          shield: "targe"
+        },
+        {
+          name: "Chartered Company (Mixed)",
+          development: 62,
+          base: "IMPCO",
+          odd: 0.6,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
+          shield: "square"
+        },
+        {
+          name: "Void Born (Spacer)",
+          development: 58,
+          base: "IMPMR",
+          odd: 0.6,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "hexagon"
+        },
+        {
+          name: "Synthetic Retainer (Machine)",
+          development: 84,
+          base: "IMPCO",
+          odd: 0.5,
+          sort: (i: number) => n(i) / td(i, -10),
+          shield: "diamond"
+        },
+        {
+          name: "Psionic Order (Psion)",
+          development: 76,
+          base: "IMPNB",
+          odd: 0.7,
+          sort: (i: number) => n(i) + h[i],
+          shield: "vesicaPiscis"
+        },
+        {
+          name: "Frontier Settler (Human)",
+          development: 34,
+          base: "IMPMR",
+          odd: 0.8,
+          sort: (i: number) => n(i) / td(i, 20),
+          shield: "banner"
+        }
+      ];
+    }
+
+    if (set === "astralRelay") {
+      return [
+        {
+          name: "Citadel Assembly (Mixed)",
+          development: 88,
+          base: "RLYCO",
+          odd: 1,
+          sort: (i: number) => n(i),
+          shield: "hexagon"
+        },
+        {
+          name: "Relay Wardens (Human)",
+          development: 72,
+          base: "RLYCO",
+          odd: 0.8,
+          sort: (i: number) => n(i) + h[i],
+          shield: "kite"
+        },
+        {
+          name: "Biotic Adepts (Psion)",
+          development: 80,
+          base: "RLYSP",
+          odd: 0.7,
+          sort: (i: number) => n(i) / td(i, 14),
+          shield: "vesicaPiscis"
+        },
+        {
+          name: "Sentinel Legions (Species)",
+          development: 66,
+          base: "RLYSP",
+          odd: 0.9,
+          sort: (i: number) => n(i) / td(i, 0),
+          shield: "targe"
+        },
+        {
+          name: "Luminous Communion (Species)",
+          development: 82,
+          base: "RLYSP",
+          odd: 0.7,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
+          shield: "boeotian"
+        },
+        {
+          name: "Ashborn Clans (Species)",
+          development: 44,
+          base: "RLYFR",
+          odd: 0.8,
+          sort: (i: number) => n(i) / td(i, 20) + h[i],
+          shield: "urukHai"
+        },
+        {
+          name: "Drift Fleet (Species)",
+          development: 60,
+          base: "RLYFR",
+          odd: 0.6,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "gonfalon"
+        },
+        {
+          name: "Synthetic Consensus (Machine)",
+          development: 86,
+          base: "RLYCO",
+          odd: 0.5,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "diamond"
+        }
+      ];
+    }
+
     if (set === "rpgFantasy") {
       const habitat = {
         forest: (i: number) => n(i) / bd(i, [6, 7, 8, 9], 10),

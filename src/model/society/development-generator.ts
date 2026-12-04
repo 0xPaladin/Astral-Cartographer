@@ -1,3 +1,4 @@
+import { ASTRAL_CULTURE_SETS } from "@/data/culture-sets";
 import {
   ASTRAL_ERAS,
   CULTURE_TYPE_DEVELOPMENT,
@@ -11,7 +12,7 @@ import type { Culture } from "./cultures-generator";
 
 export type AstralTechRegime = "postScarcity" | "ancientBimodal" | "xothianScourge" | "standardSciFi";
 
-const ASTRAL_CULTURE_SETS = new Set(["astralTrek", "grimdark", "verse"]);
+const ASTRAL_CULTURE_SET_IDS = new Set<string>(ASTRAL_CULTURE_SETS);
 const POST_SCARCITY_BASES = new Set(["VRARC", "VRACN", "VRELY", "VRSOL", "VRCEL", "TRKSY"]);
 const ANCIENT_BIMODAL_BASES = new Set(["VRHEG", "VRMIG", "VRHUI", "VRGRY"]);
 
@@ -47,7 +48,7 @@ class DevelopmentGenerator {
   }
 
   isAstralMode(): boolean {
-    return options?.map?.astral === true || ASTRAL_CULTURE_SETS.has(options?.map?.cultures?.set ?? "");
+    return options?.map?.astral === true || ASTRAL_CULTURE_SET_IDS.has(options?.map?.cultures?.set ?? "");
   }
 
   /** Make development again from the cultures and land; custom levels are lost */

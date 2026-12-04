@@ -39,7 +39,7 @@ export function deriveBaseId(name: string, taken: Set<string>): string {
   throw new Error(`Cannot derive a unique name base id for "${name}"`);
 }
 
-/** The identity codes reserved for the 20 Astral Cartographer bases */
+/** The identity codes reserved for the Astral Cartographer bases */
 export const ASTRAL_BASE_IDS = new Set([
   "TRKCO",
   "TRKTE",
@@ -62,7 +62,13 @@ export const ASTRAL_BASE_IDS = new Set([
   "VRGRY",
   "VRXOT",
   "VRFRN",
-  "VRONE"
+  "VRONE",
+  "IMPCO",
+  "IMPMR",
+  "IMPNB",
+  "RLYCO",
+  "RLYSP",
+  "RLYFR"
 ]);
 
 /**
@@ -1364,11 +1370,288 @@ export function getDefaultNameBases(): NameBase[] {
         ]
       }
     },
+    {
+      name: "Imperium Core",
+      id: "IMPCO",
+      i: 65,
+      min: 4,
+      max: 14,
+      d: "lnrst",
+      m: 0,
+      b: "Aegis,Anchorhead,Archon,Argosy,Bastion,Bellwether,Calyx,Canon,Caprice,Caravel,Castellan,Citadel,Clarion,Concord,Consul,Corona,Crown,Cygnet,Domain,Dreadnought,Echelon,Edict,Elysium,Emissary,Enclave,Endeavour,Epaulette,Escort,Fealty,Fleet,Forge,Galleon,Gentry,Halcyon,Harbour,Hegemony,Herald,Highport,Honor,Imperial,Indenture,Juncture,Keystone,Lance,Legacy,Mandate,Marque,Meridian,Navy,Nobility,Orbital,Palatine,Paragon,Patrician,Praetor,Precedent,Principality,Protocol,Quorum,Regent,Regency,Retinue,Sceptre,Senator,Sentinel,Serenity,Sovereign,Standard,Starport,Steward,Subsector,Suzerain,Tithe,Tribunal,Vanguard,Viceroy,Warrant,Zenith",
+      groups: {
+        polities: [
+          "Grand Imperium",
+          "Old Imperium",
+          "Imperial Core",
+          "Core Domain",
+          "Noble Assembly",
+          "House of Lords",
+          "Senate of Worlds",
+          "Naval Directorate",
+          "Admiralty",
+          "Bureau of Standards",
+          "Imperial Charter",
+          "Court of the Sovereign",
+          "High Regency",
+          "Ministry of Trade",
+          "Core Subsector",
+          "Throne World Compact",
+          "Patrician League",
+          "Concordat of Houses",
+          "Imperial Service",
+          "Quorum of Worlds",
+          "Sovereign's Peace",
+          "Warrant Council",
+          "Tithe Assembly",
+          "Starport Authority"
+        ],
+        provinces: [
+          "Sector",
+          "Subsector",
+          "Domain",
+          "Marches",
+          "Duchy",
+          "County",
+          "Barony",
+          "Prefecture",
+          "Viceroyalty",
+          "Protectorate"
+        ]
+      }
+    },
+    {
+      name: "Imperium Marches",
+      id: "IMPMR",
+      i: 66,
+      min: 4,
+      max: 14,
+      d: "lnrst",
+      m: 0,
+      b: "Ashfall,Blacklock,Border,Breaker,Brink,Cairn,Caldera,Camp,Cinder,Claim,Colony,Concordat,Crossing,Crucible,Cutter,Deep,Depot,Desolate,Dust,Edge,Fathom,Frontier,Gap,Grit,Hardpan,Hedge,Hollow,Homestead,Horizon,Hostel,Inkwell,Keel,Lattice,Levy,Longshot,March,Marcher,Margin,Mesa,Militia,Morrow,Outpost,Overwatch,Pallisade,Pass,Patrol,Pioneer,Post,Prospect,Rally,Range,Reach,Redoubt,Relief,Remnant,Ridge,Rift,Rim,Roost,Rope,Rust,Saddle,Salient,Scout,Shale,Shelf,Shield,Siding,Spur,Stake,Station,Steppe,Strand,Survey,Threshold,Trench,Venture,Verge,Vigil,Watch,Waystation,Wilds",
+      groups: {
+        polities: [
+          "March Assembly",
+          "Border Wardens",
+          "Frontier Compact",
+          "Outland Levy",
+          "Rim Protectorate",
+          "Marcher Lords",
+          "Pioneer Council",
+          "Garrison Command",
+          "Watch League",
+          "Frontier Service",
+          "Claimholders' Union",
+          "Survey Directorate",
+          "Pallisade Authority",
+          "Redoubt Compact",
+          "Settlers' Assembly",
+          "Outreach Ministry",
+          "Ranger Corps",
+          "Depot Command",
+          "Venture Charter",
+          "Threshold Guard"
+        ],
+        provinces: [
+          "Sector",
+          "Subsector",
+          "March",
+          "Reach",
+          "Frontier",
+          "Prefecture",
+          "Protectorate",
+          "Colony",
+          "Claim",
+          "Outpost"
+        ]
+      }
+    },
+    {
+      name: "Imperium Noble",
+      id: "IMPNB",
+      i: 67,
+      min: 4,
+      max: 14,
+      d: "lnrst",
+      m: 0,
+      b: "Alder,Ardent,Ashby,Astor,Aurel,Beaumont,Bellamy,Blackwood,Brant,Cadell,Calvert,Carlisle,Cassian,Corbin,Crest,Dacre,Delacroix,Devane,Drayton,Ellsworth,Everard,Fairfax,Falk,Fontaine,Garland,Greaves,Hallow,Harkness,Harrow,Hawthorne,Hollis,Ives,Jardin,Kestrel,Lancaster,Larkspur,Laurent,Leclair,Lind,Lovell,Marchand,Marlow,Montague,Morcant,Neville,Ormond,Pembroke,Prescott,Ravenscroft,Redmond,Rochford,Rook,Rowan,Sinclair,St. Cyr,Sutherland,Talleyrand,Thorne,Valois,Vance,Vane,Warwick,Whitlock,Wynn,Yarrow,Yorke,Zell",
+      groups: {
+        polities: [
+          "House Alder",
+          "House Ardent",
+          "House Astor",
+          "House Beaumont",
+          "House Bellamy",
+          "House Blackwood",
+          "House Calvert",
+          "House Carlisle",
+          "House Dacre",
+          "House Delacroix",
+          "House Drayton",
+          "House Fairfax",
+          "House Fontaine",
+          "House Garland",
+          "House Harkness",
+          "House Hawthorne",
+          "House Lancaster",
+          "House Laurent",
+          "House Montague",
+          "House Neville",
+          "House Pembroke",
+          "House Ravenscroft",
+          "House Sinclair",
+          "House Sutherland",
+          "House Thorne",
+          "House Valois",
+          "House Warwick",
+          "House Whitlock"
+        ],
+        provinces: [
+          "Duchy",
+          "County",
+          "Barony",
+          "March",
+          "Earldom",
+          "Viscountcy",
+          "Palatinate",
+          "Domain",
+          "Fief",
+          "Honor"
+        ]
+      }
+    },
+    {
+      name: "Relay Core",
+      id: "RLYCO",
+      i: 68,
+      min: 4,
+      max: 14,
+      d: "lnrst",
+      m: 0,
+      b: "Anchor,Apollo,Arc,Array,Bastion,Beacon,Bridge,Bulwark,Citadel,Concord,Conduit,Core,Crossroads,Crown,Crucible,Dais,Dock,Ember,Enclave,Exchange,Forum,Gateway,Halo,Harbor,Haven,Helix,Hub,Iris,Junction,Keep,Lantern,Link,Lock,Loom,Meridian,Nexus,Obelisk,Orbit,Piazza,Plaza,Port,Prism,Quay,Relay,Ring,Sanctum,Spire,Station,Terrace,Throne,Tower,Transit,Vault,Verge,Vestibule,Ward,Watch,Weave,Well,Zenith",
+      groups: {
+        polities: [
+          "Citadel Assembly",
+          "Relay Authority",
+          "Assembly of Species",
+          "Wardens of the Relay",
+          "Citadel Compact",
+          "Concord of Worlds",
+          "Station Assembly",
+          "Traffic Directorate",
+          "Conduit Authority",
+          "Harbor League",
+          "Council Guard",
+          "Relay Service",
+          "Compact of Stations",
+          "Forum of Species",
+          "Citadel Directorate",
+          "Wardens' Council",
+          "Transit Union",
+          "Beacon Network",
+          "Dockworkers' Compact",
+          "Quay Authority"
+        ],
+        provinces: ["Relay", "Cluster", "Nexus", "Circuit", "Ward", "Conduit", "Station", "Sector", "Spur", "Link"]
+      }
+    },
+    {
+      name: "Relay Species",
+      id: "RLYSP",
+      i: 69,
+      min: 4,
+      max: 14,
+      d: "lnrst",
+      m: 0,
+      b: "Aethel,Amar,Anoa,Arcturus,Ashka,Aval,Basra,Bel,Cael,Calla,Cassa,Ceres,Dara,Dessa,Doran,Elan,Eos,Erra,Fara,Fen,Gala,Hala,Hesper,Ilan,Iona,Irra,Jara,Kal,Kara,Kesh,Kira,Lira,Loma,Lyra,Mara,Mera,Mira,Nara,Nima,Nova,Oran,Orin,Ossa,Pala,Pella,Qara,Rana,Rhea,Rila,Sael,Sana,Sera,Shal,Sira,Sola,Sura,Tala,Tara,Thera,Tira,Ulla,Una,Vael,Vala,Vara,Vela,Vira,Wren,Xala,Yara,Zara,Zeta",
+      groups: {
+        polities: [
+          "Luminous Communion",
+          "Sentinel Legions",
+          "Ashborn Clans",
+          "Drift Fleet",
+          "Synthetic Consensus",
+          "Colony Compact",
+          "Biotic Circle",
+          "Homeworld Assembly",
+          "Species Council",
+          "Voidborn League",
+          "Hearth Worlds",
+          "Concord of Clans",
+          "Adept Order",
+          "Fleet Assembly",
+          "Colony Directorate",
+          "Ancestral Circle",
+          "Wanderers' Compact",
+          "Deep Council",
+          "First Worlds",
+          "Hearthfire League"
+        ],
+        provinces: [
+          "Homeworld",
+          "Colony",
+          "Clanhold",
+          "Communion",
+          "Circle",
+          "Fleet",
+          "Reach",
+          "Sector",
+          "Enclave",
+          "Hearth"
+        ]
+      }
+    },
+    {
+      name: "Relay Frontier",
+      id: "RLYFR",
+      i: 70,
+      min: 4,
+      max: 14,
+      d: "lnrst",
+      m: 0,
+      b: "Approach,Beachhead,Camp,Claim,Colony,Crossing,Dawn,Drift,Edge,Endeavour,Fathom,Frontier,Gate,Homestead,Horizon,Landing,Outpost,Pioneer,Prospect,Reach,Redoubt,Rim,Roost,Scout,Settlement,Shore,Spur,Strand,Survey,Threshold,Venture,Vigil,Waypoint,Wilds,Anchorage,Berth,Boom,Cairn,Delta,Estuary,Expanse,Foothold,Founding,Gulch,Hinterland,Hold,Inlet,March,Mesa,Mile,Pass,Post,Range,Ridge,Rise,Rope,Shelf,Siding,Spring,Stake,Steppe,Stone,Trail,Trench,Watchpost,Wellspring",
+      groups: {
+        polities: [
+          "Frontier Compact",
+          "Colony Assembly",
+          "Pioneer League",
+          "Outreach Directorate",
+          "Settlers' Council",
+          "Relay Wardens",
+          "Frontier Service",
+          "Claimholders' Union",
+          "Survey Corps",
+          "Rim Patrol",
+          "Haven Compact",
+          "Threshold Authority",
+          "Venture Charter",
+          "Diaspora Council",
+          "Warden Command",
+          "Outland Assembly",
+          "Pioneer Corps",
+          "Settlement Union",
+          "Beacon League",
+          "Waypoint Authority"
+        ],
+        provinces: [
+          "Colony",
+          "Frontier",
+          "Reach",
+          "March",
+          "Sector",
+          "Outpost",
+          "Settlement",
+          "Claim",
+          "Spur",
+          "Expanse"
+        ]
+      }
+    },
     // RPG Fantasy bases:
     {
       name: "Halfling",
       id: "HALFL",
-      i: 65,
+      i: 71,
       min: 5,
       max: 12,
       d: "lnst",
@@ -1397,7 +1680,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Fey",
       id: "FEYFO",
-      i: 66,
+      i: 72,
       min: 5,
       max: 13,
       d: "lrnm",
@@ -1424,7 +1707,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Infernal",
       id: "INFER",
-      i: 67,
+      i: 73,
       min: 5,
       max: 13,
       d: "rxz",
@@ -1451,7 +1734,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Celestial",
       id: "CELES",
-      i: 68,
+      i: 74,
       min: 5,
       max: 12,
       d: "ln",
@@ -1477,7 +1760,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Grave",
       id: "GRAVE",
-      i: 69,
+      i: 75,
       min: 5,
       max: 13,
       d: "rn",
@@ -1503,7 +1786,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Merfolk",
       id: "MERFO",
-      i: 70,
+      i: 76,
       min: 5,
       max: 12,
       d: "lrnm",
@@ -1527,7 +1810,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Beastfolk",
       id: "BEAST",
-      i: 71,
+      i: 77,
       min: 4,
       max: 11,
       d: "rk",
@@ -1553,7 +1836,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Elemental",
       id: "ELEME",
-      i: 72,
+      i: 78,
       min: 5,
       max: 12,
       d: "lnr",
@@ -1578,7 +1861,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Construct",
       id: "CONST",
-      i: 73,
+      i: 79,
       min: 5,
       max: 12,
       d: "rn",
@@ -1603,7 +1886,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Eldritch",
       id: "ELDRI",
-      i: 74,
+      i: 80,
       min: 4,
       max: 13,
       d: "rl",
@@ -1628,7 +1911,7 @@ export function getDefaultNameBases(): NameBase[] {
     {
       name: "Tribal",
       id: "TRIBA",
-      i: 75,
+      i: 81,
       min: 4,
       max: 9,
       d: "nk",

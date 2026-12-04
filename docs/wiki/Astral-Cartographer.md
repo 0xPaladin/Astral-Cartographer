@@ -22,20 +22,34 @@
 ## Integrated Content
 
 ### Name Bases
-20 science-fiction name bases built directly into core data (`src/data/name-bases.ts`):
+28 science-fiction name bases built directly into core data (`src/data/name-bases.ts`):
 - **AstralTrek**: `Trek Core`, `Trek Terran`, `Trek Continental`, `Trek Synthetic`
+- **Astral Imperium**: `Imperium Core`, `Imperium Marches`, `Imperium Noble`
+- **Astral Relay**: `Relay Core`, `Relay Species`, `Relay Frontier`
 - **Grimdark**: `Grimdark Core`, `Grimdark Gothic`, `Grimdark Iron`, `Grimdark Machine`
-- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`
+- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Celestial Accord`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`, `Verse The One`
 
 Each base provides rich pools of star system designations, planetary bodies, and polity names.
 
 ### Culture Sets
-Three dedicated culture sets available directly from the Cultures generator dropdown:
+Five dedicated science-fiction culture sets available directly from the Cultures generator dropdown:
 - **AstralTrek** (`astralTrek`): Space-opera civilizations, high-tech federations, and exploratory fleets (8 cultures).
+- **Astral Imperium** (`astralImperium`): High Imperial core worlds, marchwardens, noble houses, naval castes and client worlds (10 cultures).
+- **Astral Relay** (`astralRelay`): Citadel assembly, relay wardens, biotic adepts, species legions, drift fleets and synthetic consensus (8 cultures).
 - **Grimdark** (`grimdark`): Feudal hive-worlds, gothic crusaders, iron legions, and machine cults (8 cultures).
 - **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, and independent frontier factions (22 cultures).
 
-Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All three sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
+Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All five sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
+
+### Setting Packs
+
+The Create panel's **Setting** select changes the fiction around the rules without changing the rules:
+Astral Trek (the default), Astral Imperium, Astral Relay, Verse, Grimdark and the catalog-default
+Fantasy. A pack supplies display vocabulary (skills, ranks, structures, charters, virtues), goods
+renames, the kingdom commodity overrides, and the dossier's world words and hooks. Astral Imperium
+speaks in warrants, subsector capitals and noble houses; Astral Relay makes the magic capital and
+skill **Biotics** and reads structures as citadel, relay and conduit terms; Verse restores its Ghoul
+and VI goods register and its ecumenopolis/agri-world dossier words.
 
 ## The mapping — polities, sectors and star systems
 
