@@ -48,7 +48,8 @@ export class ViewportModeBridge {
   private readonly rawCanvas: HTMLCanvasElement;
   private readonly shiftedCanvas: HTMLCanvasElement;
 
-  private mode: WorldViewportMode = "globe3d";
+  /** The shell boots on the 2D sector chart; opening a world switches the globe on. */
+  private mode: WorldViewportMode = "map2d";
   private world: PlanetWorldData | null = null;
   private painterOpts: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS };
   private backdropDataUrl: string | null = null;

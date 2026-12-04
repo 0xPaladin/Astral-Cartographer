@@ -825,6 +825,28 @@ describe("AstralShell 3-tab UI & controller", () => {
     mounted.dispose();
   });
 
+  it("forces the 2D chart on sector generation even when the bridge was in 3D", async () => {
+    const setMode = vi.fn(async () => {});
+    const controller = new AstralShellController({ generateSectorMap: vi.fn(async () => {}) });
+    const globeStage = {
+      setClouds: vi.fn(),
+      setAutoRotate: vi.fn(),
+      setOverlayOptions: vi.fn(),
+      clearSystem: vi.fn(),
+      setSystemMotion: vi.fn()
+    };
+    controller.attachViewportBridge({
+      clearWorld: vi.fn(),
+      setMode,
+      getGlobeStage: () => globeStage
+    } as never);
+
+    await controller.generateSector("Sector-Boot-2D");
+
+    expect(controller.getState().mode).toBe("map2d");
+    expect(setMode).toHaveBeenCalledWith("map2d");
+  });
+
   it("renders scale bar, star system inspector card, 3-tier breadcrumb, and context-sensitive menus", async () => {
     const generateSectorMap = vi.fn(async req => {
       globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
