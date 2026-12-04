@@ -1,0 +1,280 @@
+# Plan — Setting Content: Packs, Vocabulary, Commodities and Dossiers
+
+Updated: 2026-12-04. **Status: proposed, for review.** Inputs:
+[Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
+[kingdom-sheet.md](../architecture/kingdom-sheet.md),
+[pathfinder-downtime.md](../architecture/pathfinder-downtime.md),
+[astral-goods.md](astral-goods.md),
+[astral-anomalies.md](astral-anomalies.md),
+[src/data/](../../src/data/).
+
+---
+
+## 1. Goal
+
+Let a GM pick a setting when creating a sector and have everything that reads as fiction follow it:
+what the rules call things (skills, commodities, structures, organizations), what systems produce,
+and what each star system is about. The rules engine does not change: Pathfinder kingdom and
+organization sheets stay as they are, FATE stays the alternative, and ids in saves stay stable.
+
+Three deliverables, in order:
+
+1. a **setting-pack mechanism** with a shared sci-fi **vocabulary core**, shipped first for
+   `astralTrek`;
+2. a reviewed **generic Astral Goods catalogue** and a **commodity map**, so kingdom sheets work on
+   a chart;
+3. a **system dossier** generator, then three more setting packs.
+
+---
+
+## 2. Locked decisions
+
+1. New sectors default to the `astralTrek` pack.
+2. Kingdom commodities read Food / Components / Structurals / Metals / Luxuries.
+3. The Stellaris-like pack is a **profile of Verse**. No proper names from any published setting:
+   packs, cultures, species and name bases use original words in the register, as `AstralTrek` does
+   for its source.
+4. The dossier stores its text in `burg.note`; no new burg field.
+5. The vocabulary also covers **culture types** and **virtues**.
+6. Vocabulary tables are English-only; UI chrome stays translated.
+7. Assistant-written dossiers come later.
+
+---
+
+## 3. Current state (verified)
+
+- **Rules vocabulary is hard-coded and read directly.** `kingdom-sheet.ts` reads 42 catalog names,
+  `settlement-editor.ts` 19, `burg-organizations-editor.ts` 28. Skills and commodities come from
+  `SKILL_LABELS` / `COMMODITY_LABELS`; charters, governments, structures, teams, rooms and buildings
+  through `def.name`. Charters carry Golarion text ("vs. Pitax", "ally of Restov").
+- **Kingdom deposits are keyed by fantasy good names.** `kingdom-seed.ts:90` looks up
+  `RAW_GOOD_COMMODITY[goodName.toLowerCase()]`: 14 fantasy names (wood, iron, coal…). The Astral
+  catalogue has 36 other names, so an empire on a chart has no deposits and no Work Sites.
+- **Astral Goods is one catalogue with mixed registers.** `src/data/astral-goods.ts` holds 36 goods
+  condensed from *Stars Without Number: Suns of Gold* (see [astral-goods.md](astral-goods.md)).
+  Most names are generic, but several belong to that source or to Verse:
+  `Metawheat`, `Livestock, Gengineered`, the `Pretech` / `Postech` tiers, `Pretech Junk`,
+  `Ghoul Immortality Tech`, `Matter Compiler Matrix`, `Esoteric Circuitry & VI Cores`.
+  `isAstralGoodsCatalogue()` detects the catalogue by the `astronautic` / `postech` / `pretech`
+  tags or the name `Metawheat`. The catalogue lives in each map's settings (`options.map.goods`),
+  so a saved map always carries the names it was made with. The 8 world types and trade tables of
+  the goods plan are **not implemented**.
+- **Existing settings.** `astralTrek` (8 cultures, 4 name bases), `grimdark` (8, 4), `verse`
+  (22, 16). `options-schema.ts` holds a `cultureSetId` enum, so a new set is a schema change.
+- **Seeded prose already exists.** `astral-markers.ts` builds an anomaly legend from two hashed
+  picks (a lead and a coda) and writes it into `marker.note` above an `<hr>` divider, keeping the
+  original text below.
+- **Virtues and values are generic.** `VIRTUES` / `VICES` are lowercase adjectives ("honest",
+  "brave") and `CULTURAL_VALUES` generic nouns; the strings are stored on cultures and drive hero
+  weighting, so they cannot change without moving the world. Culture type ids
+  (`Generic`, `Hunting`, `Highland`, `River`, `Lake`, `Naval`, `Nomadic`) also feed generation;
+  only their labels are safe to relabel.
+
+---
+
+## 4. Architecture
+
+```mermaid
+flowchart LR
+    OPT["options.generation.setting"] --> PACK["SettingPack registry<br/>src/data/settings/"]
+    CORE["core-sci-fi.ts<br/>shared vocabulary"] --> TERMS["resolveTerms(pack)"]
+    PACK --> TERMS
+    TERMS --> KS["Kingdom / Settlement editors"]
+    TERMS --> ORG["Organizations editor"]
+    TERMS --> WORLD["Culture types, virtues"]
+    PACK --> GOODS["goods: catalogue renames"]
+    TAGS["good tags<br/>food / mineral / structural / component / luxury"] --> COMM["commodity map"]
+    PACK --> COMM
+    COMM --> SEED["kingdom-seed.ts"]
+    PACK --> DOSSIER["dossier tables"]
+    FACTS["system facts"] --> DOSSIER
+    DOSSIER --> NOTE["burg.note"]
+```
+
+- A setting is a string id in `options.generation.setting`, default `"fantasy"` so existing maps
+  load unchanged. The shell sets `"astralTrek"` for a new sector. Recipes capture `generation`, so
+  a rebuilt world keeps its setting.
+- Every lookup is by **stable id** and falls back to the catalog's own name, so a missing term never
+  blanks a row and no save changes shape.
+- Mechanics (costs, checks, effects, ids) are never touched. Only display text moves.
+
+```ts
+interface SettingPack {
+  id: string;                 // "fantasy" | "astralTrek" | "grimdark" | "verse" | …
+  label: string;
+  cultureSet: string;
+  nameBases: string[];
+  vocabulary: Partial<Vocabulary>;          // overrides on the core
+  goods: Record<string, string>;            // catalogue name → this setting's name
+  commodityFor: Record<string, Commodity>;  // lowercase good name → kingdom commodity (overrides tags)
+  dossier: Partial<DossierTables>;
+}
+```
+
+---
+
+## 5. Phase A — Mechanism, vocabulary core, `astralTrek`
+
+### A1. Mechanism (small)
+
+- `src/data/settings/`: `types.ts`, `core-sci-fi.ts`, `fantasy.ts`, `astral-trek.ts`,
+  `grimdark.ts`, `verse.ts`, `index.ts` (the registry, `getSettingPack()`, `resolveTerms()`).
+- `options.generation.setting` in the options schema and defaults.
+- A **Setting** select in the Sector `Create` panel beside Culture Set; choosing one sets the
+  culture set and name bases.
+- Recipes: nothing new to store; `generation` already carries the field.
+
+### A2. Vocabulary core (medium, mostly table content)
+
+| Group | Count | Core naming |
+| :--- | :--- | :--- |
+| Kingdom commodities | 5 | Food, Components, Luxuries, Metals, Structurals |
+| Kingdom skills | 16 | e.g. agriculture → Agroponics, boating → Piloting, folklore → Xenolore, magic → Psionics, wilderness → Survival, exploration → Survey |
+| Charters, governments, heartlands | 5 + 6 + 8 | names kept where generic; Golarion text replaced by setting-neutral lines |
+| Leadership roles | 7 | relabel only where tone-specific (magister → Psionic Advisor) |
+| Structures | 76 | relabel only; ids and infrastructure stay (`sewerSystem` → Life Support, `magicalStreetlamps` → Sensor Grid, `granary` → Hydroponic Silo) |
+| Activities and events | 41 + 45 | names and flavor lines; outcomes untouched |
+| Downtime capitals | 5 | gp → Credits; goods, influence, labor kept; magic → Psionics |
+| Teams, organizations, rooms, buildings, managers | 22 + 14 + 77 + 59 + 11 | relabel only, keyed by id |
+| Culture types | 7 | Generic → Cosmopolitan, Hunting → Frontier, Naval → Orbital; the rest keep their names |
+| Virtues | display map | only tone-specific words, e.g. chaste → disciplined, temperate → measured |
+
+- The magic capital and skill are the clearest pack delta: Psionics in the core and the Trek-like
+  pack, Biotics in the Mass Effect-like pack, a Warp term in Grimdark.
+- Virtues are relabelled at display time only. Adding new value words would change generation and
+  waits for an engine-versioned slice.
+- Render sites call small helpers (`structureName(id)`, `skillName(id)`, `capitalName(id)`,
+  `cultureTypeLabel(type)`, `virtueLabel(word)`) instead of reading `.name`.
+- Precedence: pack, then core, then the catalog name.
+- **Tests:** precedence; schema default and old-map load; a recipe carries `setting`; each editor
+  shows the relabelled term for `astralTrek` and the catalog term for `fantasy`.
+- **Acceptance:** pick a setting in Create, open an empire sheet and a system's organizations, and
+  every label reads in that setting with the same numbers.
+
+---
+
+## 6. Phase B — Astral Goods review and the commodity map
+
+### B1. Generic catalogue (small)
+
+Make the catalogue setting-neutral and mark it so detection no longer depends on a source's words.
+
+- Rename the setting-specific entries, keeping value, tags, distributions and icons:
+
+| Current | Proposed |
+| :--- | :--- |
+| Metawheat | Grain, Engineered |
+| Livestock, Gengineered | Livestock, Engineered |
+| Pretech Junk | Relic Tech, Salvage |
+| Housewares, Postech / Pretech | Housewares, Advanced / Cutting-Edge |
+| Medical Supplies, Postech / Pretech | Medical Supplies, Advanced / Cutting-Edge |
+| Parts, Pretech Industry | Parts, Advanced Industry |
+| Small Arms, Pretech | Small Arms, Advanced |
+| Postech Building Material | Composite Building Material |
+| Ghoul Immortality Tech | Longevity Treatment |
+| Esoteric Circuitry & VI Cores | Exotic Circuitry & AI Cores |
+
+- Tier tags `postech` / `pretech` become `advanced` / `cutting-edge`; `tl0`–`tl5` stay. Add an
+  `astral` marker tag to every good and detect on it, keeping the old tag and name checks so maps
+  saved before this change still read as Astral.
+- Add three semantic tags the commodity map reads: `structural`, `component`, `luxury`.
+- A pack may restore its own register through `goods` renames (Verse puts its Ghoul and VI names
+  back) and may add goods in a later slice.
+- Existing maps are unaffected: they carry their own catalogue, and a recipe's `settings` snapshot
+  restores the goods it was built with.
+- **Review point:** `Slaves` is a trade good in the source game. Proposed: rename to
+  "Indentured Labor". Say if it should go instead.
+
+### B2. Commodity map (small)
+
+- `kingdom-seed.ts` resolves a deposit's commodity by tags first:
+  `agricultural` / `livestock` → Food, `mineral` → Metals, `structural` → Structurals,
+  `component` / `tool` → Components, `luxury` / `cultural` → Luxuries; then by the pack's
+  `commodityFor` names; then by the fantasy table for `fantasy`.
+- Goods in none of these (Small Arms, Medical Supplies, the top-tier tech) feed no Work Site, as
+  today.
+- **Tests:** `Kingdom.suggest` on a chart with deposits yields deposits and Work Sites; the fantasy
+  path is unchanged; a pack name override wins over tags.
+- **Acceptance:** found an empire on a chart and its Territory tab shows deposits and income.
+
+---
+
+## 7. Phase C — System dossier (medium)
+
+One click on a star gives the GM a short readout: a paragraph, three facts and one hook that agree
+with the chart.
+
+- **Pure and seeded.** `src/model/story/dossier.ts` builds from
+  `${mapSeed}/astral/dossier/${burgId}/${slot}` with the same hashed pick as the anomaly legends.
+  Nothing is stored until the GM keeps it.
+- **Facts, all already on the chart:** star class, population and tech band, facilities, empire,
+  capital or border, species and its values, creed, anomalies in reach, deposits, lane count. An
+  optional light **world type** (Agricultural, Industrial, Frontier, Tyrannical…) derived from these
+  facts gives the prose a spine and can later back the trade tables.
+- **Slots:** place, people, power, pressure, hook. Templates come from the pack with a shared core.
+- **Hook families from facts, not dice** (10 to start): border system; rich deposits with low
+  stability; anomaly in reach; independent system beside an empire; dead-end lane; junction;
+  shipyard without a bastion; creed at odds with the empire; low tech beside a high-tech neighbour;
+  newly claimed province.
+- **Storage in `burg.note`**, following the anomaly convention: the kept dossier is written above an
+  `<hr>`, the GM's own note stays below, and a reroll replaces only the part above the divider.
+  Notes already ride `captureAuthored`, so the dossier persists in recipes, the fingerprint and the
+  chart snapshot, and the Notes editor can edit it like any note.
+- **Surfaces:** the inspector card (Dossier block with Reroll / Keep), a System Editor tab, and a
+  Hook column in Star Systems. A sector briefing export is a later slice.
+- **Tests:** determinism; variation across systems; each hook family against a fixture; keep and
+  reroll preserve the note below the divider; nothing is stored before Keep.
+- **Acceptance:** click ten stars in a row and each readout names that system's own empire,
+  species and pressure, with no two hooks alike in a row unless the facts say so.
+
+---
+
+## 8. Phase D — Three more setting packs
+
+All original names. Labels are proposals for review.
+
+| Pack id | Label | Source register | Culture set | Name bases | Distinct vocabulary |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `verse` profile | Verse | Stellaris-like | reuses Verse's 22 | reuses Verse's 16 | empire adjectives, procedural species names |
+| `astralImperium` | Astral Imperium | Traveller-like | new, ~10 | new, several registers | noble ranks, sector and subsector words, TL wording |
+| `astralRelay` | Astral Relay | Mass Effect-like | new, ~8 | new, several species registers | Biotics for the magic capital and skill, relay and citadel terms in generic words |
+
+- Each new culture set needs a `CULTURE_SETS` entry, a `cultureSetId` enum update and culture
+  definitions with habitat callbacks, as the three existing sets have.
+- Each pack ships its vocabulary deltas, goods renames, commodity overrides and dossier tables.
+- Order: the Verse profile first (cheapest, reuses content), then Astral Imperium, then Astral Relay.
+
+---
+
+## 9. Order and sizing
+
+| Slice | Size | Depends on |
+| :--- | :--- | :--- |
+| A1 mechanism | S | — |
+| A2 vocabulary core + `astralTrek` | M | A1 |
+| B1 generic catalogue | S | A1 |
+| B2 commodity map | S | A1, B1 |
+| C dossier | M | A1, B2 |
+| D Verse profile | S | A2, C |
+| D Astral Imperium | L | A2, C |
+| D Astral Relay | L | A2, C |
+
+---
+
+## 10. Risks
+
+- **Determinism.** Labels and renames do not touch generation. Anything that does (new virtues,
+  new goods, culture changes) bumps `MAP_ENGINE_VERSION` in its own slice.
+- **Render-site regressions.** The helper swap touches three editors; each keeps its existing tests
+  and gains one label assertion per setting.
+- **Strings.** New UI labels go through `t()`; vocabulary tables are content and stay English.
+- **Detection drift.** The `astral` tag is the future marker; the tag and name checks stay only to
+  read older maps.
+- **Names.** A review pass over each pack's words for proper nouns before it merges.
+
+---
+
+## 11. Out of scope for now
+
+Assistant-written dossiers; the sector briefing export; new virtue words; the world-type trade
+tables; per-setting goods beyond renames.
