@@ -23,7 +23,7 @@ export interface MountedShell {
   dispose: () => void;
 }
 
-function formatBodyInspectorHtml(body: CelestialBody): string {
+function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellController): string {
   const astro = body.astro;
   const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
   const orbit =
@@ -32,12 +32,20 @@ function formatBodyInspectorHtml(body: CelestialBody): string {
       : `moon of ${body.parentId ?? "a planet"}`;
   const moons = astro.kind === "planet" ? astro.moons.length : 0;
   const giant = body.archetype === "gas_giant" || (astro.kind === "planet" && astro.subtype === "Neptune-like");
+  const pinned = controller.isPinned(body.id);
+  const canPin = controller.canPinBody(body.id);
+  const pinAction = giant
+    ? ""
+    : `<button type="button" class="astral-btn" data-pin-body="${body.id}"${canPin ? "" : " disabled"} title="${
+        canPin ? "Save this world's full snapshot into the sector file" : "Open the world first, then pin it"
+      }">${pinned ? "Unpin" : "Pin to sector"}</button>`;
   const actions = giant
     ? `<div class="astral-caption">No solid surface</div>`
     : `<div class="astral-row">
         <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-body="${body.id}">Open world</button>
         ${body.archetype === "terran" ? "" : `<button type="button" class="astral-btn" data-terraform-body="${body.id}">Terraform</button>`}
-      </div>`;
+      </div>
+      ${pinAction ? `<div class="astral-row">${pinAction}</div>` : ""}`;
 
   return /* html */ `
     <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${body.kind === "moon" ? "Moon" : "Planet"}</div>
@@ -55,8 +63,8 @@ function formatBodyInspectorHtml(body: CelestialBody): string {
   `;
 }
 
-function formatInspectorHtml(pick: InspectedPick): string {
-  if (pick.kind === "body") return formatBodyInspectorHtml(pick.body);
+function formatInspectorHtml(pick: InspectedPick, controller: AstralShellController): string {
+  if (pick.kind === "body") return formatBodyInspectorHtml(pick.body, controller);
   const { orogen } = pick;
   const latStr = `${Math.abs(pick.latDeg).toFixed(1)}°${pick.latDeg >= 0 ? "N" : "S"}`;
   const lonStr = `${Math.abs(pick.lonDeg).toFixed(1)}°${pick.lonDeg >= 0 ? "E" : "W"}`;
@@ -254,6 +262,8 @@ export function mountAstralShell(
     const terraform = target.closest<HTMLButtonElement>("[data-terraform-body]");
     if (terraform?.dataset.terraformBody)
       void controller.openBody(terraform.dataset.terraformBody, { terraform: true });
+    const pin = target.closest<HTMLButtonElement>("[data-pin-body]");
+    if (pin?.dataset.pinBody) controller.togglePin(pin.dataset.pinBody);
   });
 
   root.querySelector<HTMLButtonElement>('[data-io="save"]')?.addEventListener("click", () => {
@@ -321,7 +331,7 @@ export function mountAstralShell(
       (selectedBody ? ({ kind: "body", body: selectedBody, clientX: 0, clientY: 0 } as SystemPick) : null);
     if (pick) {
       inspectorEl.hidden = false;
-      inspectorEl.innerHTML = formatInspectorHtml(pick);
+      inspectorEl.innerHTML = formatInspectorHtml(pick, controller);
     } else {
       inspectorEl.hidden = true;
     }

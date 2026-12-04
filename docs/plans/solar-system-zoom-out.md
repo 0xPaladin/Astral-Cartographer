@@ -65,7 +65,9 @@ gas shader, the scene level and the persistence.
 - **True-scale distances**, a log-depth camera, axial-tilt visuals and orbital motion. Phase 4 may
   add motion; the rest stays out.
 - **Shared civilizations across bodies** and interplanetary routes (upstream's unshipped Phase 5).
-- **A per-body `.map` bundle.** v1 saves the active body's civilization only (§5.7).
+- **Per-world persistence beyond the active body.** A pin forces a full snapshot into the sector
+  file; unpinned worlds rebuild from their recipe. See [sector-persistence.md](sector-persistence.md).
+  The active body's civilization is still the only one carried by an ordinary `.map` (§5.7).
 - **Orogen for airless or gas bodies.** Not a constants change (§5.3); skins and the shader cover them.
 
 ## 5. Design
@@ -373,7 +375,8 @@ schema requires one of the two.
   disabled with a tip.
 - **Known limit:** only the active body's civilization is saved. Other bodies' edits live in the
   session's parked worlds, and a homeworld opened after a reload regenerates its civilization from
-  its pinned spec. A bundle export is a Phase 4 item.
+  its pinned spec. A pinned world can be saved as a full snapshot in a sector file; see
+  [sector-persistence.md](sector-persistence.md).
 
 ## 6. Phases
 
@@ -503,11 +506,13 @@ visual pass still needs a browser.
   toggles them; clicking one opens it like a planet.
 - **Zone annotations.** The habitable zone (0.95–1.37·√L AU) and the snow line (2.7·√L AU) are
   translucent rings, each with a toggle, plus an AU caption for the current star in the Display tab.
-- **System bundle export.** **Save System Bundle** writes one JSON file holding a full `.map`
-  string per visited body — each with its own Astral header and the system record — plus the
-  `system.json` payload. A parked world is serialized by swapping its ambient map data in under an
+- **Sector export (slice 1).** **Save Sector** writes one gzipped `.sector.gz`: a manifest with a
+  recipe per opened world (surface, `civSeed`, civ options, engine versions, content hash) and a
+  full `.map` string only for each **pinned** world — pinning forces the snapshot, so a pinned
+  world is always exact. A parked world is serialized by swapping its ambient map data in under an
   envelope override, so its file carries its own surface, civ settings and the way home; the active
-  world's data is restored afterwards. (One bundle file rather than N automatic downloads.)
+  world's data is restored afterwards. Growth follows what the user authored, not what they
+  visited. Design and backlog: [sector-persistence.md](sector-persistence.md).
 
 **Also shipped — the next Orogen patch increments:** `rotationPeriodHours` and `yearLengthDays`
 through the climate stages (§5.3); `bodySpec` takes the year from the body's orbit and a seeded day
@@ -530,7 +535,7 @@ through the climate stages (§5.3); `bodySpec` takes the year from the body's or
   the skin generator, `orogen-service` queue (previews, preemption), `orogen-climate` (the patched
   sun/day/year forwarding), `globe-stage` geometry, and the shell flow (zoom out, time/motion,
   annotations, list, travel to a sibling, restore the parked homeworld without regenerating it,
-  terraform, reroll, the system bundle, and the envelope override).
+  terraform, reroll, sector export with recipes and pins, and the envelope override).
 - **E2E** (`tests/e2e/astral-solar-system.spec.ts`, never run automatically): boot → zoom out →
   system labels and the planet list → open a grounded sibling → `waitForNextMap` → the breadcrumb
   leads home → the save contains `"system":{` and `"activeBodyId"` → return home. The existing

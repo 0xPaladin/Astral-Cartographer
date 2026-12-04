@@ -193,6 +193,21 @@ describe("world-persistence", () => {
     await notifyLoadedAstralEnvelope(parsed);
     expect(controller.getState().system?.systemSeed).toBe("sys-load");
     expect(controller.getState().activeBodyId).toBe("planet-0");
+
+    // Every opened world carries a recipe, and pins survive the round trip.
+    const withRecipes = controller.getPersistenceEnvelope()!;
+    const recipe = withRecipes.system!.worlds![0]!;
+    expect(withRecipes.system!.worlds).toHaveLength(1);
+    expect(recipe.bodyId).toBe("planet-0");
+    expect(recipe.engine.map).toBeGreaterThanOrEqual(1);
+    expect(recipe.hash).toMatch(/^[0-9a-f]+$/);
+    controller.togglePin("planet-0");
+    expect(controller.isPinned("planet-0")).toBe(true);
+
+    const pinnedParsed = parseAstralRecord(serializeAstralEnvelope(controller.getPersistenceEnvelope()!))!;
+    expect(pinnedParsed.system?.pinned).toEqual(["planet-0"]);
+    await notifyLoadedAstralEnvelope(pinnedParsed);
+    expect(controller.getState().pinned).toEqual(["planet-0"]);
     unregister();
   });
 

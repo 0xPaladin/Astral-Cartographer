@@ -290,13 +290,21 @@ describe("AstralShell 3-tab UI & controller", () => {
   });
 
   it("travels to a sibling and restores the parked homeworld without regenerating it", async () => {
-    const homeWorld = makeFakeWorld("Home-1");
-    const siblingWorld = makeFakeWorld("Sibling-1");
+    // Each requested seed gets its own world, so parks key on the surface the app asked for.
+    const worlds = new Map<string, OrogenWorldData>();
+    const worldFor = (seed: string): OrogenWorldData => {
+      let world = worlds.get(seed);
+      if (!world) {
+        world = makeFakeWorld(seed);
+        worlds.set(seed, world);
+      }
+      return world;
+    };
     const generatePlanet = vi.fn(async (spec, opts) => {
       opts.onProgress?.({ stage: "climate", pct: 40, label: "Climate..." });
-      return spec.seed.startsWith("Home") ? homeWorld : siblingWorld;
+      return worldFor(spec.seed);
     });
-    const generateSkin = vi.fn(async () => siblingWorld as unknown as SkinWorldData);
+    const generateSkin = vi.fn(async (spec: { seed: string }) => worldFor(spec.seed) as unknown as SkinWorldData);
     const controller = new AstralShellController({
       generatePlanet,
       generateSkin,
@@ -307,6 +315,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     const mounted = mountAstralShell(controller, { attachWebGL: false });
     await controller.generateWorld("Home-1");
     await controller.zoomToSystem();
+    const homeWorld = worldFor("Home-1");
 
     const model = controller.getState().system!;
     const sibling = model.bodies.find(body => body.id !== model.homeworldId && isLandable(body));
@@ -314,7 +323,7 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     await controller.openBody(sibling!.id);
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
-    expect(controller.getState().world).toBe(siblingWorld);
+    expect(controller.getState().world?.spec.seed.startsWith(model.systemSeed)).toBe(true);
     expect(controller.getState().viewLevel).toBe("planet");
     const generatedBefore = generatePlanet.mock.calls.length + generateSkin.mock.calls.length;
 
@@ -334,14 +343,50 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().spec.seed).toContain("/terraformed");
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
 
-    // The bundle holds one map per parked world, plus the system record.
-    const built = await controller.buildSystemBundle();
+    // Pinning is what puts a world into the sector file.
+    const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
+    expect(sectorButton.disabled).toBe(true);
+
+    // The body card's pin button pins the world that is open now.
+    const inspectorSibling = model.bodies.find(body => body.id === sibling!.id)!;
+    controller.setInspectedPick({ kind: "body", body: inspectorSibling, clientX: 0, clientY: 0 });
+    const pinButton = mounted.root.querySelector<HTMLButtonElement>(`[data-pin-body="${sibling!.id}"]`)!;
+    expect(pinButton).not.toBeNull();
+    pinButton.click();
+    expect(controller.isPinned(sibling!.id)).toBe(true);
+    controller.setInspectedPick(null);
+
+    controller.togglePin(model.homeworldId);
+    expect(controller.getState().pinned).toEqual([sibling!.id, model.homeworldId]);
+    expect(controller.canPinBody(model.homeworldId)).toBe(true);
+    expect(mounted.root.querySelector('[data-role="system-bodies"]')!.textContent).toContain("Pinned");
+    expect(sectorButton.disabled).toBe(false);
+    expect(mounted.root.querySelector('[data-role="sector-report"]')!.textContent).toContain("full snapshot");
+
+    // Only pinned worlds get a full snapshot; every opened world keeps a recipe.
+    const built = await controller.buildSectorFile();
     expect(built).not.toBeNull();
-    expect(built!.filename).toContain("system-");
-    expect(built!.bundle.maps.length).toBeGreaterThanOrEqual(2);
-    expect(built!.bundle.maps.every(entry => entry.map === "fake-map")).toBe(true);
-    expect(built!.bundle.system.activeBodyId).toBe(sibling!.id);
-    expect(built!.bundle.system.homeworld?.bodyId).toBe(model.homeworldId);
+    expect(built!.filename).toContain("sector-");
+    expect(built!.filename.endsWith(".sector.gz")).toBe(true);
+    expect(built!.file.worlds.length).toBe(2);
+    expect(built!.file.worlds.every(entry => entry.map === "fake-map")).toBe(true);
+    expect(built!.file.system.activeBodyId).toBe(sibling!.id);
+    expect(built!.file.system.homeworld?.bodyId).toBe(model.homeworldId);
+    expect(built!.file.system.pinned).toEqual([sibling!.id, model.homeworldId]);
+    expect(built!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
+    const recipe = built!.file.system.worlds!.find(entry => entry.surface.spec.seed.includes("/terraformed"))!;
+    expect(recipe.bodyId).toBe(sibling!.id);
+    expect(recipe.civSeed).toBe(recipe.surface.spec.seed);
+    expect(recipe.hash).toMatch(/^[0-9a-f]+$/);
+    expect(recipe.engine.map).toBeGreaterThanOrEqual(1);
+    expect(recipe.civ.cultures).toBeGreaterThan(0);
+
+    // Unpinning drops the snapshot, not the recipe.
+    controller.togglePin(model.homeworldId);
+    expect(controller.isPinned(model.homeworldId)).toBe(false);
+    const again = await controller.buildSectorFile();
+    expect(again!.file.worlds.map(entry => entry.bodyId)).toEqual([sibling!.id]);
+    expect(again!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
 
     mounted.dispose();
   });

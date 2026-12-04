@@ -80,3 +80,11 @@ export const si = (n: number): string => {
 export const distanceSquared = ([x1, y1]: [number, number], [x2, y2]: [number, number]) => {
   return (x1 - x2) ** 2 + (y1 - y2) ** 2;
 };
+
+/** A short human-readable byte size, e.g. "2.1 MB". */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`;
+  return `${Math.round(bytes)} B`;
+}

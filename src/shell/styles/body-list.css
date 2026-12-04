@@ -68,12 +68,23 @@
   font-size: var(--ac-text-xs);
 }
 
-.astral-body-list__badge {
+.astral-body-list__badges {
+  display: flex;
+  flex: none;
+  gap: var(--ac-space-2);
   margin-left: auto;
+}
+
+.astral-body-list__badge {
   padding: 1px var(--ac-space-3);
   border: 1px solid var(--ac-border);
   border-radius: var(--ac-radius-full);
   color: var(--ac-muted);
   font-size: var(--ac-text-xs);
   white-space: nowrap;
+}
+
+.astral-body-list__badge--pin {
+  border-color: var(--ac-accent);
+  color: var(--ac-accent);
 }

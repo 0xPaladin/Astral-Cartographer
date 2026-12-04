@@ -3,6 +3,7 @@ import type { OrogenPainterOptions } from "./orogen-layer-painter";
 import { orogenService } from "./orogen-service";
 import { type OrogenSpec, OrogenSpecSchema } from "./orogen-spec";
 import { type SkinSpec, SkinSpecSchema } from "./skin/skin-spec";
+import { WorldRecipeSchema } from "./system/world-recipe";
 import type { WorldViewportMode } from "./viewport-mode-bridge";
 import { SurfaceSchema } from "./world-data";
 
@@ -73,7 +74,11 @@ export const AstralSystemRecordSchema = z.object({
   name: z.string().optional(),
   activeBodyId: z.string(),
   /** the pinned planet, when the active body is not it */
-  homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional()
+  homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional(),
+  /** the recipe of every world the session has opened; none of the world's data */
+  worlds: z.array(WorldRecipeSchema).optional(),
+  /** the worlds the user pinned to the sector file */
+  pinned: z.array(z.string()).optional()
 });
 export type AstralSystemRecord = z.infer<typeof AstralSystemRecordSchema>;
 

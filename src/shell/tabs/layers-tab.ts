@@ -2,6 +2,7 @@ import type { OrogenPaletteId, OrogenPhysicalLayer, OrogenSeason } from "@/bridg
 import { archetypeLabel, bodySwatchColor } from "@/bridge/system/system-look";
 import { isLandable } from "@/bridge/system/system-model";
 import type { LayerId, Layers } from "@/renderers/layers";
+import { formatBytes } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
@@ -71,9 +72,10 @@ function renderSystemBodies(state: ShellState): string {
         body.id === state.selectedBodyId ||
         (state.inspectedPick?.kind === "body" && state.inspectedPick.body.id === body.id);
       const home = body.id === model.homeworldId;
+      const pinned = state.pinned.includes(body.id);
       const moons =
         body.astro.kind === "planet" && body.astro.moons.length ? ` · ${body.astro.moons.length} moons` : "";
-      const badge = home ? "Homeworld" : isLandable(body) ? "" : "No surface";
+      const surfaceBadge = home ? "Homeworld" : isLandable(body) ? "" : "No surface";
       return /* html */ `<li>
         <button type="button" class="astral-body-list__row${active ? " astral-body-list__row--active" : ""}" data-body-id="${body.id}">
           <span class="astral-body-list__swatch" style="background:${bodySwatchColor(body)}"></span>
@@ -81,7 +83,10 @@ function renderSystemBodies(state: ShellState): string {
             <span class="astral-body-list__name">${escapeHtml(body.name)}</span>
             <span class="astral-body-list__meta">${escapeHtml(archetypeLabel(body))} · HI ${body.astro.HI}${moons}</span>
           </span>
-          ${badge ? `<span class="astral-body-list__badge">${badge}</span>` : ""}
+          <span class="astral-body-list__badges">
+            ${surfaceBadge ? `<span class="astral-body-list__badge">${surfaceBadge}</span>` : ""}
+            ${pinned ? `<span class="astral-body-list__badge astral-body-list__badge--pin">Pinned</span>` : ""}
+          </span>
         </button>
       </li>`;
     })
@@ -122,7 +127,8 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
         <div class="astral-caption" data-role="system-annotations" hidden></div>
         <div class="astral-caption" data-role="survey" hidden></div>
         <ul class="astral-body-list" data-role="system-bodies" hidden></ul>
-        <button type="button" class="astral-btn astral-btn--block" data-action="system-bundle">Save System Bundle</button>
+        <div class="astral-caption" data-role="sector-report" hidden></div>
+        <button type="button" class="astral-btn astral-btn--block" data-action="system-sector">Save Sector</button>
       </div>
     </div>
 
@@ -265,9 +271,9 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   root.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!.addEventListener("click", () => {
     controller.setSystemMotion(!controller.getState().systemMotion);
   });
-  const bundleButton = root.querySelector<HTMLButtonElement>('[data-action="system-bundle"]')!;
+  const bundleButton = root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
   bundleButton.addEventListener("click", () => {
-    void controller.exportSystemBundle();
+    void controller.exportSector();
   });
 
   const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
@@ -312,6 +318,8 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   const depositBox = root.querySelector<HTMLElement>('[data-role="deposit-box"]')!;
   const surveyEl = root.querySelector<HTMLElement>('[data-role="survey"]')!;
   const annotationsEl = root.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
+  const sectorReportEl = root.querySelector<HTMLElement>('[data-role="sector-report"]')!;
+  const sectorButton = root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
   const motionChip = root.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!;
   let bodyListSignature = "";
 
@@ -324,7 +332,17 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     });
     motionChip.classList.toggle("astral-chip--active", state.systemMotion);
     motionChip.disabled = !state.system;
-    bundleButton.disabled = !state.world || !state.system || state.generating;
+    sectorButton.disabled = !state.system || !state.world || state.generating || state.pinned.length === 0;
+    sectorButton.title = state.pinned.length ? "" : "Pin a world to include it in the sector file";
+    sectorReportEl.hidden = !state.system;
+    if (state.system) {
+      const saved = state.sectorExport;
+      sectorReportEl.textContent = saved
+        ? `Pinned ${saved.pinned} · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}`
+        : state.pinned.length
+          ? `Pinned ${state.pinned.length} · ${state.pinned.length === 1 ? "world saves" : "worlds save"} as a full snapshot`
+          : "Pin worlds to save them into the sector file";
+    }
     timeRange.disabled = !state.system;
     timeNumber.disabled = !state.system;
     timeRange.value = String(state.systemTime);
