@@ -1,4 +1,5 @@
 import { type D3DragEvent, drag, easeSinIn, select, transition } from "d3";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import {
   ALIGNMENT_COLORS,
@@ -1131,6 +1132,7 @@ function openPaintEditor(): void {
 function applyCulturePaint(changes: ReadonlyMap<number, number>): void {
   for (const [culture, cells] of groupByValue(changes)) Cultures.setCells(culture, cells);
   if (changes.size) {
+    editJournal.markUnjournaled();
     Layers.draw("cultures");
     if (findEl(dialogId)) refreshCulturesEditor();
   }

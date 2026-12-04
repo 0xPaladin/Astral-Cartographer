@@ -33,7 +33,6 @@ import { LatLonGrid, coarsenField, refineField, refineForDrawing } from './grid.
 import { HelmholtzSolver } from './solver.js';
 import { PARAMS } from './config.js';
 
-const OMEGA_ROT = 7.292e-5;
 const R_PLANET = 6.371e6;
 const RHO_AIR = 1.2, RHO_SEA = 1025, CP_SEA = 3990;
 const DRAG_COEFF = 1.3e-3;           // air–sea drag coefficient
@@ -136,7 +135,8 @@ function overturningHeat(g, isSea, channels, pw) {
     return q;
 }
 
-export function windDrivenOcean() {
+export function windDrivenOcean({ rotationPeriodHours = 24 } = {}) {
+    const OMEGA_ROT = 2 * Math.PI / (rotationPeriodHours * 3600);
     return (ctx, circ, temperature) => {
         const t0 = performance.now();
         const P = { ...PARAMS };

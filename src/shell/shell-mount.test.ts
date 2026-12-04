@@ -1,13 +1,53 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
+import { editJournal } from "@/bridge/edit-journal";
 import type { GlobePickResult } from "@/bridge/globe-stage";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import { adoptSystem, isLandable, surfaceForBody } from "@/bridge/system/system-model";
+import { engineVersions } from "@/bridge/system/world-recipe";
+import type { SkinWorldData } from "@/bridge/world-data";
+import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
+import { Biomes } from "@/model/physical/biomes-generator";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
 
+const CIV_OPTIONS = {
+  cultures: 9,
+  states: 14,
+  religions: 5,
+  cultureSet: "world",
+  density: 4,
+  freeBurgs: 0,
+  provincesRatio: 18,
+  sizeVariety: 3,
+  burgs: 800,
+  realmSkyBurgs: false,
+  realmUnderdarkBurgs: false,
+  realmUnderwaterBurgs: false,
+  realmTitanBurgs: false,
+  realmHordeBurgs: false,
+  wanderers: 1,
+  livingWorld: false
+};
+
+/** A seed whose system has a landable, non-terran sibling (a skin). */
+function findSeedWithSkinSibling(): string | null {
+  for (let i = 0; i < 40; i++) {
+    const seed = `SkinSys-${i}`;
+    const model = adoptSystem({ kind: "orogen", spec: createDefaultOrogenSpec(seed) });
+    const skin = model.bodies.some(
+      body =>
+        body.id !== model.homeworldId && isLandable(body) && surfaceForBody(model, body, "preview")?.kind === "skin"
+    );
+    if (skin) return seed;
+  }
+  return null;
+}
+
 function makeFakeWorld(seed = "TestSeed"): OrogenWorldData {
   return {
+    kind: "orogen",
     cacheKey: "abc123",
     spec: createDefaultOrogenSpec(seed, { quality: "fast" }),
     numericSeed: 12345,
@@ -69,11 +109,13 @@ describe("AstralShell 3-tab UI & controller", () => {
     document.body.className = "";
   });
 
-  it("defaults to globe3d mode and opens/collapses like FMG's menu", () => {
+  it("defaults to sector-first map2d mode and opens/collapses like FMG's menu", () => {
     const controller = new AstralShellController();
     const mounted = mountAstralShell(controller, { attachWebGL: false });
 
-    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().viewLevel).toBe("sector");
+    expect(controller.getState().mode).toBe("map2d");
+    expect(controller.getState().civCultureSet).toBe("astralTrek");
     const drawer = mounted.root.querySelector<HTMLElement>("#astral-drawer")!;
     const trigger = mounted.root.querySelector<HTMLButtonElement>("#astral-drawer-trigger")!;
     const hideBtn = mounted.root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
@@ -165,6 +207,7 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     // Inspector renders Orogen + FMG pick data
     const pick: GlobePickResult = {
+      kind: "cell",
       lonDeg: 14.2,
       latDeg: 38.5,
       fmgX: 700,
@@ -202,6 +245,767 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Cfb — Oceanic");
     expect(inspector.textContent).toContain("Limestone");
     expect(inspector.textContent).toContain("Orogenic gold");
+
+    mounted.dispose();
+  });
+
+  it("zooms out to the system, lists its planets, selects one, and returns to the planet", async () => {
+    const fakeWorld = makeFakeWorld("Sys-UI");
+    const generatePlanet = vi.fn(async (_spec, opts) => {
+      opts.onProgress?.({ stage: "climate", pct: 60, label: "Climate..." });
+      return fakeWorld;
+    });
+    const controller = new AstralShellController({
+      generatePlanet,
+      runFullPipeline: vi.fn(async () => {}),
+      runCivPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Sys-UI");
+
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    const layers = mounted.root.querySelector<HTMLElement>('[data-panel="layers"]')!;
+    const zoom = layers.querySelector<HTMLButtonElement>('[data-action="system-zoom"]')!;
+    const list = layers.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
+    const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+    expect(zoom.textContent).toBe("Zoom out to system");
+    expect(list.hidden).toBe(true);
+    expect(breadcrumb.hidden).toBe(true);
+
+    zoom.click();
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(zoom.textContent).toBe("Return to planet");
+    expect(list.hidden).toBe(false);
+    expect(breadcrumb.hidden).toBe(false);
+    expect(breadcrumb.textContent).toContain("Return to planet");
+
+    const rows = list.querySelectorAll<HTMLButtonElement>("[data-body-id]");
+    expect(rows.length).toBeGreaterThan(0);
+    rows[0]!.click();
+    expect(controller.getState().selectedBodyId).toBe(rows[0]!.dataset.bodyId);
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain("Habitability");
+
+    const orbitsChip = layers.querySelector<HTMLButtonElement>('[data-system-toggle="orbits"]')!;
+    expect(orbitsChip.classList.contains("astral-chip--active")).toBe(true);
+    orbitsChip.click();
+    expect(controller.getState().systemToggles.orbits).toBe(false);
+
+    // time and motion
+    const timeRange = layers.querySelector<HTMLInputElement>('[data-bind="systemTime"]')!;
+    timeRange.value = "12";
+    timeRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().systemTime).toBe(12);
+    const motionChip = layers.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!;
+    motionChip.click();
+    expect(controller.getState().systemMotion).toBe(true);
+
+    // zone annotations
+    const annotations = layers.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
+    expect(annotations.hidden).toBe(false);
+    expect(annotations.textContent).toContain("snow line");
+    expect(annotations.textContent).toContain("AU");
+
+    breadcrumb.querySelector<HTMLButtonElement>('[data-action="system-return"]')!.click();
+    expect(controller.getState().viewLevel).toBe("planet");
+    expect(breadcrumb.hidden).toBe(true);
+
+    mounted.dispose();
+  });
+
+  it("travels to a sibling and restores the parked homeworld without regenerating it", async () => {
+    // Each requested seed gets its own world, so parks key on the surface the app asked for.
+    const worlds = new Map<string, OrogenWorldData>();
+    const worldFor = (seed: string): OrogenWorldData => {
+      let world = worlds.get(seed);
+      if (!world) {
+        world = makeFakeWorld(seed);
+        worlds.set(seed, world);
+      }
+      return world;
+    };
+    const generatePlanet = vi.fn(async (spec, opts) => {
+      opts.onProgress?.({ stage: "climate", pct: 40, label: "Climate..." });
+      return worldFor(spec.seed);
+    });
+    const generateSkin = vi.fn(async (spec: { seed: string }) => worldFor(spec.seed) as unknown as SkinWorldData);
+    const controller = new AstralShellController({
+      generatePlanet,
+      generateSkin,
+      runFullPipeline: vi.fn(async () => {}),
+      runCivPipeline: vi.fn(async () => {}),
+      serializeMap: () => "fake-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Home-1");
+    await controller.zoomToSystem();
+    const homeWorld = worldFor("Home-1");
+
+    const model = controller.getState().system!;
+    const sibling = model.bodies.find(body => body.id !== model.homeworldId && isLandable(body));
+    expect(sibling).toBeTruthy();
+
+    await controller.openBody(sibling!.id);
+    expect(controller.getState().activeBodyId).toBe(sibling!.id);
+    expect(controller.getState().world?.spec.seed.startsWith(model.systemSeed)).toBe(true);
+    expect(controller.getState().viewLevel).toBe("planet");
+    const generatedBefore = generatePlanet.mock.calls.length + generateSkin.mock.calls.length;
+
+    // The breadcrumb now leads home.
+    const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+    expect(breadcrumb.hidden).toBe(false);
+    expect(breadcrumb.textContent).toContain("Homeworld");
+
+    await controller.openBody(model.homeworldId);
+    expect(controller.getState().activeBodyId).toBe(model.homeworldId);
+    expect(controller.getState().world).toBe(homeWorld);
+    // Restored from the park: no second generation.
+    expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(generatedBefore);
+
+    // Terraforming is a different surface, so it generates rather than restoring the native park.
+    await controller.openBody(sibling!.id, { terraform: true });
+    expect(controller.getState().spec.seed).toContain("/terraformed");
+    expect(controller.getState().activeBodyId).toBe(sibling!.id);
+
+    // Pinning is what puts a world into the sector file.
+    const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
+    expect(sectorButton.disabled).toBe(true);
+
+    // The body card's pin button pins the world that is open now.
+    const inspectorSibling = model.bodies.find(body => body.id === sibling!.id)!;
+    controller.setInspectedPick({ kind: "body", body: inspectorSibling, clientX: 0, clientY: 0 });
+    const pinButton = mounted.root.querySelector<HTMLButtonElement>(`[data-pin-body="${sibling!.id}"]`)!;
+    expect(pinButton).not.toBeNull();
+    pinButton.click();
+    expect(controller.isPinned(sibling!.id)).toBe(true);
+    controller.setInspectedPick(null);
+
+    controller.togglePin(model.homeworldId);
+    expect(controller.getState().pinned).toEqual([sibling!.id, model.homeworldId]);
+    expect(controller.canPinBody(model.homeworldId)).toBe(true);
+    expect(mounted.root.querySelector('[data-role="system-bodies"]')!.textContent).toContain("Pinned");
+    expect(sectorButton.disabled).toBe(false);
+    expect(mounted.root.querySelector('[data-role="sector-report"]')!.textContent).toContain("full snapshot");
+
+    // Only pinned worlds get a full snapshot; every opened world keeps a recipe.
+    const built = await controller.buildSectorFile();
+    expect(built).not.toBeNull();
+    expect(built!.filename).toContain("sector-");
+    expect(built!.filename.endsWith(".sector.gz")).toBe(true);
+    expect(built!.file.worlds.length).toBe(2);
+    expect(built!.file.worlds.every(entry => entry.map === "fake-map")).toBe(true);
+    expect(built!.file.system.activeBodyId).toBe(sibling!.id);
+    expect(built!.file.system.homeworld?.bodyId).toBe(model.homeworldId);
+    expect(built!.file.system.pinned).toEqual([sibling!.id, model.homeworldId]);
+    expect(built!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
+    const recipe = built!.file.system.worlds!.find(entry => entry.surface.spec.seed.includes("/terraformed"))!;
+    expect(recipe.bodyId).toBe(sibling!.id);
+    expect(recipe.civSeed).toBe(recipe.surface.spec.seed);
+    expect(recipe.hash).toMatch(/^[0-9a-f]+$/);
+    expect(recipe.engine.map).toBeGreaterThanOrEqual(1);
+    expect(recipe.civ.cultures).toBeGreaterThan(0);
+
+    // Unpinning drops the snapshot, not the recipe.
+    controller.togglePin(model.homeworldId);
+    expect(controller.isPinned(model.homeworldId)).toBe(false);
+    const again = await controller.buildSectorFile();
+    expect(again!.file.worlds.map(entry => entry.bodyId)).toEqual([sibling!.id]);
+    expect(again!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
+
+    mounted.dispose();
+  });
+
+  it("imports a sector, unpacks the active pinned chunk, and keeps unopened chunks intact", async () => {
+    let model = adoptSystem({ kind: "orogen", spec: createDefaultOrogenSpec("Import-0") }, { systemSeed: "Import-0" });
+    const planetHomeworld = () => model.bodies.find(body => body.id === model.homeworldId)?.kind === "planet";
+    let sibling = planetHomeworld()
+      ? model.bodies.find(body => body.kind === "planet" && body.id !== model.homeworldId && isLandable(body))
+      : undefined;
+    for (let i = 1; !sibling && i < 40; i++) {
+      model = adoptSystem(
+        { kind: "orogen", spec: createDefaultOrogenSpec(`Import-${i}`) },
+        { systemSeed: `Import-${i}` }
+      );
+      sibling = planetHomeworld()
+        ? model.bodies.find(body => body.kind === "planet" && body.id !== model.homeworldId && isLandable(body))
+        : undefined;
+    }
+    expect(sibling).toBeTruthy();
+    const homeworldId = model.homeworldId;
+    const siblingSurface = surfaceForBody(model, sibling!, "preview")!;
+    const sector = {
+      schemaVersion: 1 as const,
+      exportedAt: new Date().toISOString(),
+      system: {
+        systemSeed: model.systemSeed,
+        activeBodyId: homeworldId,
+        worlds: [
+          {
+            bodyId: homeworldId,
+            surface: model.homeworldSurface,
+            civSeed: "civ-home",
+            civ: CIV_OPTIONS,
+            engine: engineVersions(),
+            hash: "home-hash"
+          }
+        ],
+        pinned: [homeworldId, sibling!.id]
+      },
+      worlds: [
+        { bodyId: homeworldId, name: "Home", surface: model.homeworldSurface, hash: "home-hash", map: "chunk-home" },
+        {
+          bodyId: sibling!.id,
+          name: sibling!.name,
+          surface: siblingSurface,
+          hash: "sibling-hash",
+          map: "chunk-sibling"
+        }
+      ]
+    };
+
+    let controller!: AstralShellController;
+    const loadSectorChunk = vi.fn(async (mapText: string) => {
+      expect(mapText).toBe("chunk-home");
+      await controller.restoreFromPersistence(
+        buildEnvelopeFromSpec(
+          model.homeworldSurface.kind === "orogen" ? model.homeworldSurface.spec : createDefaultOrogenSpec("x"),
+          {
+            system: { systemSeed: model.systemSeed, activeBodyId: homeworldId }
+          }
+        )
+      );
+    });
+    controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {}),
+      loadSectorChunk,
+      serializeMap: () => "fresh-home"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.importSector(new Blob([JSON.stringify(sector)]));
+
+    expect(loadSectorChunk).toHaveBeenCalledWith("chunk-home");
+    expect(controller.getState().system?.systemSeed).toBe(model.systemSeed);
+    expect(controller.getState().activeBodyId).toBe(homeworldId);
+    expect(controller.getState().pinned).toEqual([homeworldId, sibling!.id]);
+    expect(controller.getState().world).not.toBeNull();
+
+    // Saving again keeps the unopened sibling's chunk byte-for-byte.
+    const saved = await controller.buildSectorFile();
+    expect(saved!.file.worlds.map(entry => entry.map)).toEqual(["fresh-home", "chunk-sibling"]);
+    expect(saved!.file.system.pinned).toEqual([homeworldId, sibling!.id]);
+
+    mounted.dispose();
+  });
+
+  it("rebuilds an unpinned active world from its recipe on import", async () => {
+    const spec = createDefaultOrogenSpec("Import-Recipe", { quality: "fast" });
+    const surface = { kind: "orogen" as const, spec };
+    const model = adoptSystem(surface, { systemSeed: "Import-Recipe" });
+    const sector = {
+      schemaVersion: 1 as const,
+      exportedAt: new Date().toISOString(),
+      system: {
+        systemSeed: "Import-Recipe",
+        activeBodyId: model.homeworldId,
+        worlds: [
+          {
+            bodyId: model.homeworldId,
+            surface,
+            civSeed: "civ-recipe",
+            civ: CIV_OPTIONS,
+            engine: engineVersions(),
+            hash: "recipe-hash"
+          }
+        ],
+        pinned: []
+      },
+      worlds: []
+    };
+
+    const generatePlanet = vi.fn(async (requested: { seed: string }) => makeFakeWorld(requested.seed));
+    const runFullPipeline = vi.fn(async () => {});
+    const controller = new AstralShellController({
+      generatePlanet,
+      runFullPipeline,
+      serializeMap: () => "rebuilt-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.importSector(new Blob([JSON.stringify(sector)]));
+
+    expect(generatePlanet).toHaveBeenCalledTimes(1);
+    expect(generatePlanet.mock.calls[0]![0].seed).toBe("Import-Recipe");
+    expect(runFullPipeline).toHaveBeenCalledWith(expect.anything(), "civ-recipe");
+    expect(controller.getState().activeBodyId).toBe(model.homeworldId);
+    expect(controller.getState().civCultures).toBe(CIV_OPTIONS.cultures);
+    expect(controller.getState().world).not.toBeNull();
+
+    // A world rebuilt from a recipe can still be pinned and saved.
+    controller.togglePin(model.homeworldId);
+    const saved = await controller.buildSectorFile();
+    expect(saved!.file.worlds[0]!.map).toBe("rebuilt-map");
+    expect(saved!.file.system.worlds![0]!.civSeed).toBe("civ-recipe");
+
+    mounted.dispose();
+  });
+
+  it("saves journal-backed edits as a recipe without a snapshot", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Journal-Save");
+    await controller.zoomToSystem();
+    const model = controller.getState().system!;
+    const sibling = model.bodies.find(body => body.id !== model.homeworldId && isLandable(body));
+    expect(sibling).toBeTruthy();
+
+    globalThis.pack = {
+      biomes: [
+        { i: 0, name: "Marine" },
+        { i: 1, name: "Forest", color: "#00ff00", habitability: 50, development: 0 }
+      ]
+    } as never;
+    Biomes.rename(1, "Jungle");
+    controller.refreshDirtyState();
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+
+    const built = await controller.buildSectorFile();
+    expect(built!.file.worlds).toEqual([]); // a recipe, no full snapshot
+    const recipe = built!.file.system.worlds!.find(entry => entry.bodyId === model.homeworldId)!;
+    expect(recipe.journal).toEqual([{ model: "Biomes", method: "rename", args: [1, "Jungle"] }]);
+    expect(recipe.unjournaled).toBeUndefined();
+
+    // A journal-backed world can be left without the snapshot guard.
+    await controller.openBody(sibling!.id);
+    expect(controller.getState().leaveGuard).toBeNull();
+    expect(controller.getState().activeBodyId).toBe(sibling!.id);
+
+    mounted.dispose();
+  });
+
+  it("replays a journal when rebuilding a recipe on import", async () => {
+    const spec = createDefaultOrogenSpec("Journal-Replay", { quality: "fast" });
+    const surface = { kind: "orogen" as const, spec };
+    const model = adoptSystem(surface, { systemSeed: "Journal-Replay" });
+    const sector = {
+      schemaVersion: 1 as const,
+      exportedAt: new Date().toISOString(),
+      system: {
+        systemSeed: "Journal-Replay",
+        activeBodyId: model.homeworldId,
+        worlds: [
+          {
+            bodyId: model.homeworldId,
+            surface,
+            civSeed: "civ-journal",
+            civ: CIV_OPTIONS,
+            engine: engineVersions(),
+            hash: "journal-hash",
+            journal: [{ model: "Biomes" as const, method: "rename", args: [1, "Jungle"] }]
+          }
+        ],
+        pinned: []
+      },
+      worlds: []
+    };
+    const runFullPipeline = vi.fn(async () => {
+      globalThis.pack = {
+        biomes: [
+          { i: 0, name: "Marine" },
+          { i: 1, name: "Forest", color: "#00ff00", habitability: 50, development: 0 }
+        ]
+      } as never;
+    });
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async requested => makeFakeWorld(requested.seed)),
+      runFullPipeline,
+      serializeMap: () => "map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.importSector(new Blob([JSON.stringify(sector)]));
+
+    expect(pack.biomes[1]!.name).toBe("Jungle");
+    expect(controller.getState().world).not.toBeNull();
+    expect(controller.getState().dirty).toEqual([]);
+    expect(editJournal.canRebuild(spec.seed)).toBe(true);
+
+    mounted.dispose();
+  });
+
+  it("guards a modified unpinned world before leaving it", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Dirty-1");
+    expect(controller.getState().dirty).toEqual([]);
+    await controller.zoomToSystem();
+
+    const model = controller.getState().system!;
+    const sibling = model.bodies.find(body => body.id !== model.homeworldId && isLandable(body));
+    expect(sibling).toBeTruthy();
+
+    // A real edit to the world data, then an attempt to travel away.
+    globalThis.pack = {
+      ...globalThis.pack,
+      cells: { pop: [10, 20, 30], state: [1, 1, 1], culture: [1, 1, 1], province: [0, 1, 1], religion: [1, 1, 1] }
+    } as never;
+    // the direct pack write is not a journaled edit: the dirty check must escalate it
+    controller.refreshDirtyState();
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+    expect(mounted.root.querySelector('[data-role="system-bodies"]')!.textContent).toContain("Modified");
+    const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
+    expect(sectorButton.disabled).toBe(false);
+
+    await controller.openBody(sibling!.id);
+
+    expect(controller.getState().activeBodyId).toBe(model.homeworldId);
+    expect(controller.getState().leaveGuard).not.toBeNull();
+    const guardEl = mounted.root.querySelector<HTMLElement>('[data-role="leave-guard"]')!;
+    expect(guardEl.hidden).toBe(false);
+
+    // Cancel keeps the world; keep pins it, then the travel resumes.
+    controller.cancelLeave();
+    expect(controller.getState().leaveGuard).toBeNull();
+    await controller.openBody(sibling!.id);
+    controller.resolveLeave(true);
+    await vi.waitFor(() => expect(controller.getState().activeBodyId).toBe(sibling!.id));
+    expect(controller.getState().pinned).toContain(model.homeworldId);
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+
+    mounted.dispose();
+  });
+
+  it("rerolls the star and siblings without touching the pinned planet", async () => {
+    const homeWorld = makeFakeWorld("Reroll-Home");
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => homeWorld),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Reroll-Home");
+    await controller.zoomToSystem();
+
+    const before = controller.getState().system!;
+    await controller.rerollSystem({ systemSeed: "Rerolled-1", starClass: "M" });
+    const after = controller.getState().system!;
+
+    expect(after.systemSeed).toBe("Rerolled-1");
+    expect(after.starClass).toBe("M");
+    expect(after.homeworldSurface).toEqual(before.homeworldSurface);
+    expect(controller.getState().world).toBe(homeWorld);
+    expect(controller.getState().activeBodyId).toBe(after.homeworldId);
+
+    mounted.dispose();
+  });
+
+  it("opens a hostile skin as an outpost, not a full civilization", async () => {
+    const seed = findSeedWithSkinSibling();
+    expect(seed).toBeTruthy();
+    const homeWorld = makeFakeWorld(seed!);
+    const skinWorld = makeFakeWorld(`${seed}-skin`);
+    const generateSkin = vi.fn(async () => skinWorld as unknown as SkinWorldData);
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => homeWorld),
+      generateSkin,
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld(seed!);
+    await controller.zoomToSystem();
+
+    const model = controller.getState().system!;
+    const skin = model.bodies.find(
+      body =>
+        body.id !== model.homeworldId && isLandable(body) && surfaceForBody(model, body, "preview")?.kind === "skin"
+    )!;
+    await controller.openBody(skin.id);
+
+    expect(generateSkin).toHaveBeenCalledTimes(1);
+    expect(options.generation.states.limit).toBeLessThanOrEqual(1);
+    expect(options.generation.burgs.limit).toBeLessThanOrEqual(12);
+    expect(options.generation.religions.limit).toBe(0);
+    expect(options.generation.provinces.ratio).toBe(100);
+
+    mounted.dispose();
+  });
+
+  it("generates a sector, drills into a system with SystemOriginContext, returns to sector, and supports Focus on 1 World", async () => {
+    const runFullPipeline = vi.fn(async () => {});
+    const generateSectorMap = vi.fn(async req => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = {
+        cells: { province: [1], religion: [1] },
+        cultures: [
+          { i: 0, name: "Wildlands" },
+          { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }
+        ],
+        states: [
+          { i: 0, name: "Neutrals" },
+          { i: 1, name: "Sol", form: "Republic", color: "#38bdf8" }
+        ],
+        provinces: [
+          { i: 0, name: "" },
+          { i: 1, name: "Core", fullName: "Core Sector" }
+        ],
+        religions: [
+          { i: 0, name: "None" },
+          { i: 1, name: "Starlight", form: "Organized" }
+        ],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 }
+        ]
+      } as never;
+      options.map.seed = req.seed;
+    });
+    const generatePlanet = vi.fn(async spec => makeFakeWorld(spec.seed));
+    const generateSkin = vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData);
+
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet,
+      generateSkin,
+      runFullPipeline
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    const ok = await controller.generateSector("Sector-42");
+    expect(ok).toBe(true);
+    expect(generateSectorMap).toHaveBeenCalledWith(
+      expect.objectContaining({ seed: "Sector-42", shape: "oldWorld", stylePreset: "astral" })
+    );
+    expect(controller.getState().viewLevel).toBe("sector");
+    expect(controller.getState().hasSector).toBe(true);
+
+    // Entering a sector star system binds its SystemOriginContext and mounts the 3D System Orrery.
+    await controller.enterSystemFromSector(1);
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().activeSystemBurgId).toBe(1);
+    expect(runFullPipeline).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      expect.objectContaining({
+        originContext: expect.objectContaining({ burgId: 1, burgName: "Altair" })
+      })
+    );
+
+    // Adjusting an orbit updates the system model live.
+    const targetPlanet = controller.getState().system!.bodies.find(body => body.kind === "planet")!;
+    controller.setBodyOrbitAU(targetPlanet.id, 3.25);
+    expect(controller.getState().system!.bodies.find(b => b.id === targetPlanet.id)!.orbit.semiMajorAxisAU).toBe(3.25);
+
+    // Returning to sector restores the parked sector map.
+    await controller.returnToSector();
+    expect(controller.getState().viewLevel).toBe("sector");
+    expect(controller.getState().mode).toBe("map2d");
+    expect(pack.burgs[1]!.name).toBe("Altair");
+
+    // Re-entering the parked system restores it without regenerating.
+    const callsBeforeReentry = generatePlanet.mock.calls.length + generateSkin.mock.calls.length;
+    await controller.enterSystemFromSector(1);
+    expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(callsBeforeReentry);
+
+    // Switching planet type on a single world runs the matching generator.
+    await controller.focusOnSingleWorld();
+    expect(controller.getState().viewLevel).toBe("planet");
+    expect(controller.getState().mode).toBe("globe3d");
+    controller.setPlanetType("martian");
+    await controller.generateWorld();
+    expect(generateSkin).toHaveBeenCalled();
+
+    mounted.dispose();
+  });
+
+  it("renders scale bar, star system inspector card, 3-tier breadcrumb, and context-sensitive menus", async () => {
+    const generateSectorMap = vi.fn(async req => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = {
+        cells: { province: [1], religion: [1] },
+        cultures: [{ i: 0 }, { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }],
+        states: [{ i: 0 }, { i: 1, name: "Sol", form: "Republic", fullName: "Sol Republic", color: "#38bdf8" }],
+        provinces: [{ i: 0 }, { i: 1, name: "Core", fullName: "Core Sector" }],
+        religions: [{ i: 0 }, { i: 1, name: "Starlight", form: "Organized" }],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 }
+        ]
+      } as never;
+      options.map.seed = req.seed;
+    });
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      generateSkin: vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateSector("Sector-UI");
+
+    const scaleSector = mounted.root.querySelector<HTMLButtonElement>('[data-scale="sector"]')!;
+    const scaleSystem = mounted.root.querySelector<HTMLButtonElement>('[data-scale="system"]')!;
+    const scalePlanet = mounted.root.querySelector<HTMLButtonElement>('[data-scale="planet"]')!;
+    expect(scaleSector.classList.contains("astral-scalebar__step--active")).toBe(true);
+    expect(scaleSystem.disabled).toBe(true);
+
+    // Sector panel visible on Create, Display, and Editors; Planet/System hidden
+    const createSector = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="sector"]')!;
+    const createPlanet = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="planet"]')!;
+    expect(createSector.hidden).toBe(false);
+    expect(createPlanet.hidden).toBe(true);
+
+    // Star systems searchable list populates in Display tab
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    expect(mounted.root.querySelector('[data-role="sector-systems"]')!.textContent).toContain("Altair");
+
+    // Selecting a star system enables System scale and opens Star System Inspector Card
+    document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: 1 } }));
+    expect(scaleSystem.disabled).toBe(false);
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain("Altair");
+    expect(inspector.textContent).toContain("Sol Republic");
+    expect(inspector.textContent).toContain("Core Sector");
+    expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
+
+    // Clicking "Enter 3D System" switches to System scale and reveals System menus & 3-tier breadcrumb
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
+    inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
+
+    expect(scaleSystem.classList.contains("astral-scalebar__step--active")).toBe(true);
+    const createSystem = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="system"]')!;
+    expect(createSystem.hidden).toBe(false);
+    expect(createSector.hidden).toBe(true);
+
+    const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+    expect(breadcrumb.hidden).toBe(false);
+    expect(breadcrumb.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!.hidden).toBe(false);
+
+    // Planet Type selector swaps between Orogen V2 and Skin controls in World view
+    scalePlanet.click();
+    expect(controller.getState().viewLevel).toBe("planet");
+    const planetSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="planetType"]')!;
+    planetSelect.value = "martian";
+    planetSelect.dispatchEvent(new Event("change"));
+    expect(controller.getState().planetType).toBe("martian");
+    expect(mounted.root.querySelector<HTMLElement>('[data-role="orogen-fields"]')!.hidden).toBe(true);
+    expect(mounted.root.querySelector<HTMLElement>('[data-role="skin-fields"]')!.hidden).toBe(false);
+
+    // Clicking Back to Sector in breadcrumb returns to Sector scale
+    breadcrumb.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("sector"));
+    expect(breadcrumb.hidden).toBe(true);
+
+    mounted.dispose();
+  });
+
+  it("drives sector shape/scale/presets, system astrophysics UI controls, double-click entry, and Focus on 1 World", async () => {
+    const generateSectorMap = vi.fn(async req => {
+      globalThis.grid = {
+        points: [
+          [100, 100],
+          [200, 200]
+        ],
+        cells: { i: [0, 1] }
+      } as never;
+      globalThis.pack = {
+        cells: { province: [1, 1], religion: [1, 1] },
+        cultures: [{ i: 0 }, { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }],
+        states: [{ i: 0 }, { i: 1, name: "Sol", form: "Republic", fullName: "Sol Republic", color: "#38bdf8" }],
+        provinces: [{ i: 0 }, { i: 1, name: "Core", fullName: "Core Sector" }],
+        religions: [{ i: 0 }, { i: 1, name: "Starlight", form: "Organized" }],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 },
+          { i: 2, name: "Vega", cell: 1, x: 200, y: 200, population: 40, capital: 0, state: 1, culture: 1, port: 0 }
+        ]
+      } as never;
+      options.map.seed = req.seed;
+    });
+    const generatePlanet = vi.fn(async spec => makeFakeWorld(spec.seed));
+    const generateSkin = vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData);
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet,
+      generateSkin,
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    // Sector shape, size, and ly/px controls in Create tab
+    const shapeSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="sectorShape"]')!;
+    shapeSelect.value = "isthmus";
+    shapeSelect.dispatchEvent(new Event("change"));
+    const widthInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorMapWidth"]')!;
+    widthInput.value = "960";
+    widthInput.dispatchEvent(new Event("change"));
+    const pxDistInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorPixelDistance"]')!;
+    pxDistInput.value = "5.5";
+    pxDistInput.dispatchEvent(new Event("input"));
+
+    mounted.root.querySelector<HTMLButtonElement>('[data-action="generate-sector"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().hasSector).toBe(true));
+    expect(generateSectorMap).toHaveBeenLastCalledWith(expect.objectContaining({ shape: "isthmus", width: 960 }));
+    expect(controller.getState().sectorPixelDistance).toBe(5.5);
+
+    // Search filter in Display tab filters star systems; double-click event enters 3D system
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    const searchInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorSystemSearch"]')!;
+    searchInput.value = "vega";
+    searchInput.dispatchEvent(new Event("input"));
+    const systemRows = mounted.root.querySelector('[data-role="sector-systems"]')!;
+    expect(systemRows.textContent).toContain("Vega");
+    expect(systemRows.textContent).not.toContain("Altair");
+
+    document.dispatchEvent(new CustomEvent("astral:system-enter", { detail: { burgId: 2 } }));
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
+    expect(controller.getState().activeSystemBurgId).toBe(2);
+
+    // System controls: Force Habitable, Planet Count, Orbit Spacing, Per-Planet Orbit AU, and Reroll
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
+    const forceHabBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-force-habitable"]')!;
+    const beforeForceHab = controller.getState().systemForceHabitable;
+    forceHabBtn.click();
+    expect(controller.getState().systemForceHabitable).toBe(!beforeForceHab);
+
+    const countRange = mounted.root.querySelector<HTMLInputElement>('[data-bind="systemPlanetCount"]')!;
+    countRange.value = "4";
+    countRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().systemPlanetCount).toBe(4);
+
+    const orbitScaleRange = mounted.root.querySelector<HTMLInputElement>('[data-bind="systemOrbitScale"]')!;
+    orbitScaleRange.value = "1.5";
+    orbitScaleRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().systemOrbitScale).toBe(1.5);
+
+    const rerollBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-reroll"]')!;
+    rerollBtn.click();
+    await vi.waitFor(() =>
+      expect(controller.getState().system?.bodies.filter(b => b.kind === "planet").length).toBe(4)
+    );
+
+    const firstPlanet = controller.getState().system!.bodies.find(b => b.kind === "planet")!;
+    const bodyOrbitRange = mounted.root.querySelector<HTMLInputElement>('[data-bind="bodyOrbitAU"]')!;
+    bodyOrbitRange.value = "4.2";
+    bodyOrbitRange.dispatchEvent(new Event("input"));
+    expect(controller.getState().system!.bodies.find(b => b.id === firstPlanet.id)!.orbit.semiMajorAxisAU).toBe(4.2);
+
+    // Focus on 1 World from Sector jumps straight to Earth-like Orogen V2 World
+    await controller.returnToSector();
+    const callsBeforeFocus = generatePlanet.mock.calls.length;
+    mounted.root.querySelector<HTMLButtonElement>('[data-action="focus-single-world"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("planet"));
+    expect(controller.getState().planetType).toBe("terran");
+    expect(generatePlanet.mock.calls.length).toBe(callsBeforeFocus + 1);
 
     mounted.dispose();
   });

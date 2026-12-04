@@ -265,6 +265,7 @@ class MarkersModule {
   generate() {
     this.resetConfig();
     pack.markers = [];
+    this.occupied = []; // a previous run's chronicle markers must not exclude cells from this one
     this.generateTypes();
     Pack.markChanged();
   }

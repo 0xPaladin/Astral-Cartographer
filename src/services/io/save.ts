@@ -1,28 +1,26 @@
 // Save the whole .map project to storage, machine or cloud
 
-import { sanitizeMapCloneForSave, serializeCurrentAstralRecord } from "@/bridge/world-persistence";
+import { serializeCurrentAstralRecord } from "@/bridge/world-persistence";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { mapHistory } from "@/model/map-history";
 import { Names } from "@/model/society/names-generator";
 import { Notes } from "@/model/story/notes";
 import { Layers } from "@/renderers/layers";
-import { restoreOceanVectors } from "@/renderers/ocean-cache";
 import { Services } from "@/services";
 import { getUsedFonts } from "@/services/fonts";
 import { getFileName } from "@/services/io/file-name";
 import { savedMessage } from "@/services/platform";
 import { VERSION } from "@/services/versioning";
 import { Dialog } from "@/ui/dialog/dialog";
-import { restoreFeatureMaskBounds } from "@/ui/map/zoom";
 import { tip } from "@/ui/tooltips";
 import { link, parseError } from "@/utils/common-utils";
 import { isElectron } from "@/utils/environment";
 import { sentences, t } from "@/utils/i18n";
 import { log } from "@/utils/logger";
-import { ensureEl } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
 import { serializeHistory } from "./epochs-format";
 import { serializeNameBases } from "./name-bases-format";
+import { encodeCells } from "./record-encoding";
 import { type SaveOutcome, saveToFileSystem } from "./save-to-file";
 
 type Writer = () => Promise<void>;
@@ -102,32 +100,8 @@ function prepareMapData(viewOnly = false): string {
   const layers = JSON.stringify(Layers.state);
   const graphOverride = JSON.stringify(GraphOverride.state);
 
-  // TEMPORARY SAFETY MEASURE for the next few versions: record 5 keeps the svg no current map reads; drop this block then
-  const cloneEl = ensureEl("map").cloneNode(true) as SVGSVGElement;
-
-  restoreOceanVectors(cloneEl);
-  restoreFeatureMaskBounds(cloneEl);
-
-  // reset transform values to default
-  cloneEl.setAttribute("width", String(options.map.graph.width));
-  cloneEl.setAttribute("height", String(options.map.graph.height));
-  cloneEl.querySelector("#viewbox")?.removeAttribute("transform");
-
-  // relief icons are stored in pack.relief, the layer holds only the currently visible ones
-  const cloneTerrain = cloneEl.querySelector("#terrain");
-  if (cloneTerrain) cloneTerrain.innerHTML = "";
-
-  for (const group of Array.from(cloneEl.querySelectorAll("#emblems > g"))) group.innerHTML = "";
-
-  const cloneRuler = cloneEl.querySelector("#ruler");
-  if (cloneRuler) cloneRuler.innerHTML = ""; // always remove rulers
-  const cloneTradeAnimation = cloneEl.querySelector("#tradeAnimation");
-  if (cloneTradeAnimation) cloneTradeAnimation.innerHTML = ""; // always remove transient trade animations
-  cloneEl.querySelector("#journeyOverlay")?.remove(); // transient journey path-editing handles
-  cloneEl.querySelector("#journeyTravel")?.remove(); // transient journey travel animation
-  sanitizeMapCloneForSave(cloneEl);
-
-  const serializedSVG = new XMLSerializer().serializeToString(cloneEl);
+  // record 5 is the deprecated SVG snapshot: no current map reads it, so only the empty slot remains
+  const serializedSVG = "";
 
   const { spacing, cellsX, cellsY, boundary, points, features } = grid;
   const gridGeneral = JSON.stringify({ spacing, cellsX, cellsY, boundary, points, features });
@@ -153,8 +127,8 @@ function prepareMapData(viewOnly = false): string {
   // store names only when they differ from the shipped base with the same id
   const namesData = serializeNameBases(Names.nameBases);
 
-  // round population to save space
-  const pop = Array.from(pack.cells.pop).map(p => rn(p, 4));
+  // round population to save space; float32 in the record already trims the mantissa
+  const pop = Float32Array.from(pack.cells.pop, p => rn(p, 4));
 
   const astralRecord = serializeCurrentAstralRecord();
 
@@ -167,27 +141,27 @@ function prepareMapData(viewOnly = false): string {
     "", // deprecated notes array, now a note field on the entity it describes
     serializedSVG, // temporary, see above
     gridGeneral,
-    grid.cells.h,
-    grid.cells.prec,
-    grid.cells.f,
-    grid.cells.t,
-    grid.cells.temp,
+    encodeCells(grid.cells.h, "u8"),
+    encodeCells(grid.cells.prec, "u8"),
+    encodeCells(grid.cells.f, "u16"),
+    encodeCells(grid.cells.t, "i8"),
+    encodeCells(grid.cells.temp, "i8"),
     packFeatures,
     cultures,
     states,
     burgs,
-    pack.cells.biome,
-    pack.cells.burg,
-    pack.cells.conf,
-    pack.cells.culture,
-    pack.cells.fl,
-    pop,
-    pack.cells.r,
+    encodeCells(pack.cells.biome, "u8"),
+    encodeCells(pack.cells.burg, "u16"),
+    encodeCells(pack.cells.conf, "u16"),
+    encodeCells(pack.cells.culture, "u16"),
+    encodeCells(pack.cells.fl, "u16"),
+    encodeCells(pop, "f32"),
+    encodeCells(pack.cells.r, "u16"),
     [], // deprecated pack.cells.road
-    pack.cells.s,
-    pack.cells.state,
-    pack.cells.religion,
-    pack.cells.province,
+    encodeCells(pack.cells.s, "i16"),
+    encodeCells(pack.cells.state, "u16"),
+    encodeCells(pack.cells.religion, "u16"),
+    encodeCells(pack.cells.province, "u16"),
     [], // deprecated pack.cells.crossroad
     religions,
     provinces,
@@ -200,11 +174,11 @@ function prepareMapData(viewOnly = false): string {
     routes,
     zones,
     ice,
-    pack.cells.good,
+    encodeCells(pack.cells.good, "u16"),
     "", // deprecated goods, now options.map.goods
     markets,
     deals,
-    pack.cells.market,
+    encodeCells(pack.cells.market, "u16"),
     "", // deprecated custom good icons, now options.map.customIcons
     measurers,
     labels,
@@ -214,8 +188,8 @@ function prepareMapData(viewOnly = false): string {
     graphOverride,
     journeys,
     legends,
-    pack.cells.prosperity, // record 54
-    pack.cells.development, // record 55
+    encodeCells(pack.cells.prosperity, "u8"), // record 54
+    encodeCells(pack.cells.development, "u8"), // record 55
     factions, // record 56
     history, // record 57
     ...snapshotRecords, // records 58 and up: one border snapshot per epoch

@@ -6,9 +6,11 @@ import { Icons } from "@/model/icons";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
+import type { CelestialBody } from "@/model/system/solar-system";
 import { getMarkerContent } from "@/renderers/draw-markers";
 import { Layers } from "@/renderers/layers";
 import type { Faction } from "@/types/factions";
+import { log } from "@/utils/logger";
 import { compositeFmgOverlayToCanvas } from "./fmg-overlay-compositor";
 import {
   DETAIL_SLOT,
@@ -23,11 +25,18 @@ import {
   paintDetailTile
 } from "./orogen-detail";
 import { DEFAULT_PAINTER_OPTIONS, type OrogenPainterOptions, paintOrogenPhysicalCanvas } from "./orogen-layer-painter";
-import type { OrogenWorldData } from "./orogen-spec";
+import { orogenService } from "./orogen-service";
 import { inspectOrogenPoint, type OrogenCellInspection } from "./resource-bridge";
+import { SystemLayer } from "./system/system-layer";
+import { paintWorldCanvas } from "./system/system-look";
+import { isLandable, type SystemModel, surfaceForBody } from "./system/system-model";
+import { SYSTEM_SCALE, systemTierMix } from "./system/system-scale";
+import type { PlanetWorldData } from "./world-data";
+import { isSkinWorld } from "./world-data";
 import { fmgPointToLonLat, lonLatToFmgPoint } from "./world-projection";
 
 export interface GlobePickResult {
+  kind: "cell";
   lonDeg: number;
   latDeg: number;
   fmgX: number;
@@ -40,6 +49,16 @@ export interface GlobePickResult {
   clientX: number;
   clientY: number;
 }
+
+/** A sibling body under the pointer, while the system tier is showing. */
+export interface SystemPick {
+  kind: "body";
+  body: CelestialBody;
+  clientX: number;
+  clientY: number;
+}
+
+export type HoverPick = GlobePickResult | SystemPick | null;
 
 export interface GlobePinItem {
   id: string;
@@ -59,8 +78,12 @@ export interface GlobePinItem {
 
 export interface GlobeStageOptions {
   container: HTMLElement;
-  onHover?: (pick: GlobePickResult | null) => void;
-  onClick?: (pick: GlobePickResult | null) => void;
+  onHover?: (pick: HoverPick) => void;
+  onClick?: (pick: HoverPick) => void;
+  /** survey progress of a system's sibling previews */
+  onSurveyProgress?: (done: number, total: number) => void;
+  /** the system clock, reported while orbital motion runs */
+  onSystemTime?: (years: number) => void;
   textureWidth?: number;
 }
 
@@ -108,10 +131,14 @@ export class GlobeStage {
   private readonly overlayMaterial: THREE.MeshBasicMaterial;
   private readonly overlayMesh: THREE.Mesh;
 
-  private world: OrogenWorldData | null = null;
+  private world: PlanetWorldData | null = null;
   private painterOpts: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS };
   private cloudsEnabled = false;
   private overlayVisible = true;
+  private overlayOpacity = 1;
+  private systemLayer: SystemLayer;
+  private systemModel: SystemModel | null = null;
+  private activeBodyId: string | null = null;
   private pins: GlobePinItem[] = [];
   private pinEls = new Map<string, HTMLDivElement>();
   private rafId: number | null = null;
@@ -124,8 +151,9 @@ export class GlobeStage {
   private detailPayload: OrogenDetailPayload | null = null;
   private detailWantedAt = 0;
 
-  private readonly onHover?: (pick: GlobePickResult | null) => void;
-  private readonly onClick?: (pick: GlobePickResult | null) => void;
+  private readonly onHover?: (pick: HoverPick) => void;
+  private readonly onClick?: (pick: HoverPick) => void;
+  private readonly onSurveyProgress?: (done: number, total: number) => void;
   private readonly projVec = new THREE.Vector3();
   private readonly camDir = new THREE.Vector3();
 
@@ -133,6 +161,7 @@ export class GlobeStage {
     this.container = options.container;
     this.onHover = options.onHover;
     this.onClick = options.onClick;
+    this.onSurveyProgress = options.onSurveyProgress;
 
     const texW = options.textureWidth ?? 2048;
     const texH = texW >> 1;
@@ -215,6 +244,11 @@ export class GlobeStage {
     this.overlayMesh.renderOrder = 1;
     this.globeView.scene.add(this.overlayMesh);
 
+    this.systemLayer = new SystemLayer(this.globeView, {
+      container: this.container,
+      onTime: options.onSystemTime
+    });
+
     this.bindPointerEvents();
     this.globeView.resize(true);
     this.startLoop();
@@ -231,7 +265,8 @@ export class GlobeStage {
     }
   }
 
-  setWorld(world: OrogenWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
+  setWorld(world: PlanetWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
+    this.clearSystem();
     this.world = world;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
     this.resizeTexture(world.raster.w);
@@ -270,9 +305,74 @@ export class GlobeStage {
       this.overlayMesh.visible = opts.visible;
     }
     if (opts.opacity !== undefined) {
-      this.overlayMaterial.opacity = Math.max(0, Math.min(1, opts.opacity));
+      this.overlayOpacity = Math.max(0, Math.min(1, opts.opacity));
     }
+    this.overlayMaterial.opacity = this.overlayVisible ? this.overlayOpacity * (1 - this.systemMix()) : 0;
     this.globeView.render();
+  }
+
+  /** The solar system drawn around the active world; the camera can now leave the planet tier. */
+  setSystem(
+    model: SystemModel,
+    activeBodyId: string = model.homeworldId,
+    textures?: Map<string, HTMLCanvasElement>
+  ): void {
+    this.systemModel = model;
+    this.activeBodyId = activeBodyId;
+    this.globeView.controls.maxDistance = SYSTEM_SCALE.maxDistance;
+    this.globeView.camera.far = SYSTEM_SCALE.farPlane;
+    this.globeView.camera.updateProjectionMatrix();
+    this.systemLayer.setModel(model, activeBodyId);
+    if (textures) {
+      for (const [bodyId, canvas] of textures) this.systemLayer.setBodyTexture(bodyId, canvas);
+    }
+    void this.loadPreviews(model);
+    this.globeView.textureChanged();
+  }
+
+  /** Fly the camera in from the system tier to the newly active world. */
+  landOnBody(): void {
+    this.systemLayer.resetHome();
+    this.systemLayer.flyIn();
+  }
+
+  setSystemTime(years: number): void {
+    this.systemLayer.setTime(years);
+    this.globeView.textureChanged();
+  }
+
+  setSystemMotion(on: boolean): void {
+    this.systemLayer.setMotion(on);
+  }
+
+  clearSystem(): void {
+    this.systemModel = null;
+    this.activeBodyId = null;
+    this.systemLayer.clear();
+    if (this.globeView.camera.position.length() > SYSTEM_SCALE.vendorMaxDistance) {
+      this.globeView.camera.position.setLength(SYSTEM_SCALE.homeDistance);
+      this.globeView.zoomTo = SYSTEM_SCALE.homeDistance;
+      this.globeView.controls.update();
+    }
+    this.globeView.controls.maxDistance = SYSTEM_SCALE.vendorMaxDistance;
+    this.globeView.camera.far = 200;
+    this.globeView.camera.updateProjectionMatrix();
+    this.overlayMaterial.opacity = this.overlayVisible ? this.overlayOpacity : 0;
+    this.pinsLayer.style.opacity = "1";
+    this.globeView.textureChanged();
+  }
+
+  flyToSystem(): void {
+    this.systemLayer.flyOut();
+  }
+
+  returnToPlanet(): void {
+    this.systemLayer.flyIn();
+  }
+
+  setSystemToggles(toggles: Parameters<SystemLayer["setToggles"]>[0]): void {
+    this.systemLayer.setToggles(toggles);
+    this.globeView.textureChanged();
   }
 
   setClouds(enabled: boolean): void {
@@ -576,6 +676,7 @@ export class GlobeStage {
     }
 
     return {
+      kind: "cell",
       lonDeg,
       latDeg,
       fmgX,
@@ -605,12 +706,13 @@ export class GlobeStage {
 
   private resetDetail(): void {
     if (!this.world) return;
-    this.detailPayload = detailPayloadOf(this.world);
-    if (!detailAvailable(this.world)) {
+    if (isSkinWorld(this.world) || !detailAvailable(this.world)) {
+      this.detailPayload = null;
       this.detailTiles?.reset(null, 0);
       this.detailLayers?.clear();
       return;
     }
+    this.detailPayload = detailPayloadOf(this.world);
     this.detailService ??= new OrogenDetailService();
     const patchSpan = Math.max(
       1,
@@ -689,6 +791,7 @@ export class GlobeStage {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.systemLayer.dispose();
     this.detailTiles?.reset();
     this.detailService?.terminate();
     this.overlayTexture.dispose();
@@ -697,6 +800,44 @@ export class GlobeStage {
     this.globeView.renderer.dispose();
     this.glCanvas.remove();
     this.pinsLayer.remove();
+  }
+
+  private systemMix(): number {
+    return this.systemModel ? systemTierMix(this.globeView.camera.position.length()) : 0;
+  }
+
+  /** Bake each sibling's surface in the background, swapping textures in as they arrive. */
+  private async loadPreviews(model: SystemModel): Promise<void> {
+    const targets = model.bodies.filter(
+      body =>
+        body.kind === "planet" &&
+        body.id !== this.activeBodyId &&
+        isLandable(body) &&
+        !this.systemLayer.hasTexture(body.id)
+    );
+    let done = 0;
+    this.onSurveyProgress?.(0, targets.length);
+    for (const body of targets) {
+      if (this.systemModel !== model) return;
+      const surface = surfaceForBody(model, body, "preview");
+      if (surface) {
+        try {
+          const world =
+            surface.kind === "skin"
+              ? await orogenService.generateSkin(surface.spec, { priority: "background", skipCache: true })
+              : await orogenService.generate(surface.spec, { priority: "background", skipCache: true });
+          if (this.systemModel !== model) return;
+          this.systemLayer.setBodyTexture(body.id, paintWorldCanvas(world, 512));
+          this.globeView.textureChanged();
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === "AbortError")) {
+            log.warn("System preview failed", error);
+          }
+        }
+      }
+      done++;
+      this.onSurveyProgress?.(done, targets.length);
+    }
   }
 
   private repaintPhysical(): void {
@@ -710,7 +851,8 @@ export class GlobeStage {
 
   private syncClouds(): void {
     if (!this.world) return;
-    const show = this.cloudsEnabled && this.painterOpts.layer === "satellite" && Boolean(this.world.climate?.P);
+    const show =
+      this.cloudsEnabled && this.painterOpts.layer === "satellite" && (this.world.climate?.P?.year?.length ?? 0) > 0;
     this.globeView.setClouds({
       on: show,
       fields: show ? cloudFields(this.world.climate, this.painterOpts.season) : null,
@@ -759,14 +901,20 @@ export class GlobeStage {
     }
   }
 
+  private pickAtClientOrBody(clientX: number, clientY: number): HoverPick {
+    const body = this.systemLayer.pick(clientX, clientY);
+    if (body) return { kind: "body", body, clientX, clientY };
+    return this.world ? this.pickAtClient(clientX, clientY) : null;
+  }
+
   private bindPointerEvents(): void {
     this.glCanvas.addEventListener("pointerdown", e => {
       this.pointerDownPos = [e.clientX, e.clientY];
     });
 
     this.glCanvas.addEventListener("pointermove", e => {
-      if (!this.onHover || !this.world || this.glCanvas.style.display === "none") return;
-      this.onHover(this.pickAtClient(e.clientX, e.clientY));
+      if (!this.onHover || this.glCanvas.style.display === "none") return;
+      this.onHover(this.pickAtClientOrBody(e.clientX, e.clientY));
     });
 
     this.glCanvas.addEventListener("pointerleave", () => {
@@ -774,11 +922,11 @@ export class GlobeStage {
     });
 
     this.glCanvas.addEventListener("pointerup", e => {
-      if (!this.pointerDownPos || !this.onClick || !this.world) return;
+      if (!this.pointerDownPos || !this.onClick) return;
       const moved = Math.hypot(e.clientX - this.pointerDownPos[0], e.clientY - this.pointerDownPos[1]);
       this.pointerDownPos = null;
       if (moved >= 6) return;
-      this.onClick(this.pickAtClient(e.clientX, e.clientY));
+      this.onClick(this.pickAtClientOrBody(e.clientX, e.clientY));
     });
   }
 
@@ -788,6 +936,10 @@ export class GlobeStage {
       this.rafId = requestAnimationFrame(tick);
       if (this.glCanvas.style.display === "none") return;
       this.globeView.resize();
+      this.systemLayer.update();
+      const mix = this.systemMix();
+      this.overlayMaterial.opacity = this.overlayVisible ? this.overlayOpacity * (1 - mix) : 0;
+      this.pinsLayer.style.opacity = String(Math.max(0, 1 - mix * 1.6));
       const rendered = this.globeView.renderIfNeeded();
       if (rendered) {
         this.updatePinPositions();

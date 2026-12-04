@@ -1,15 +1,16 @@
 import { collectOrogenTransfers, runOrogenGeneration } from "./orogen-runner";
-import type { OrogenProgress, OrogenSpec, OrogenWorldData } from "./orogen-spec";
+import type { OrogenProgress, OrogenSpec } from "./orogen-spec";
+import { collectSkinTransfers, runSkinGeneration } from "./skin/skin-generator";
+import type { SkinSpec } from "./skin/skin-spec";
+import type { PlanetWorldData } from "./world-data";
 
-export type OrogenWorkerRequest = {
-  type: "generate";
-  id: number;
-  spec: OrogenSpec;
-};
+export type OrogenWorkerRequest =
+  | { type: "generate"; id: number; spec: OrogenSpec }
+  | { type: "skin"; id: number; spec: SkinSpec };
 
 export type OrogenWorkerMessage =
   | { type: "progress"; id: number; progress: OrogenProgress }
-  | { type: "done"; id: number; world: OrogenWorldData }
+  | { type: "done"; id: number; world: PlanetWorldData }
   | { type: "error"; id: number; message: string };
 
 const workerScope = self as unknown as {
@@ -19,17 +20,22 @@ const workerScope = self as unknown as {
 
 workerScope.onmessage = async (event: MessageEvent<OrogenWorkerRequest>) => {
   const data = event.data;
-  if (data?.type !== "generate") return;
+  if (!data) return;
 
-  const { id, spec } = data;
+  const { id } = data;
   try {
-    const world = await runOrogenGeneration(spec, {
+    if (data.type === "skin") {
+      const world = runSkinGeneration(data.spec);
+      workerScope.postMessage({ type: "done", id, world }, collectSkinTransfers(world));
+      return;
+    }
+    if (data.type !== "generate") return;
+    const world = await runOrogenGeneration(data.spec, {
       onProgress: progress => {
         workerScope.postMessage({ type: "progress", id, progress });
       }
     });
-    const transfers = collectOrogenTransfers(world);
-    workerScope.postMessage({ type: "done", id, world }, transfers);
+    workerScope.postMessage({ type: "done", id, world }, collectOrogenTransfers(world));
   } catch (error) {
     const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
     workerScope.postMessage({ type: "error", id, message });

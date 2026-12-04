@@ -1,4 +1,5 @@
 import { type HierarchyCircularNode, max, pack as packLayout, select, stratify } from "d3";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment, alignmentRank } from "@/data/culture-traits";
 import { EXPENSES } from "@/data/expenses";
@@ -1425,6 +1426,7 @@ function openPaintEditor(): void {
 
 function applyStatesPaint(changes: ReadonlyMap<number, number>, adjustLabels: boolean): void {
   if (!changes.size) return;
+  editJournal.markUnjournaled();
   const affectedStates = new Set<number>();
   for (const [stateId, cells] of groupByValue(changes)) {
     for (const cell of cells) affectedStates.add(pack.cells.state[cell]).add(stateId);

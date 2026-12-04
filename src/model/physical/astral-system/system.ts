@@ -23,6 +23,8 @@ export interface GenerateSystemOptions {
   forceHabitable?: boolean;
   primaryType?: string;
   systemName?: string;
+  planetCount?: number;
+  orbitScale?: number;
 }
 
 interface DiceRate {
@@ -48,7 +50,10 @@ export function generateSystem(seed: string, opts: GenerateSystemOptions = {}): 
   const star = generateStar(createRng(`${seed}/star`), starOptions);
 
   const HI: (number | number[])[][] = [[], [], [], [], []];
-  const basePlanetData = generateSystemPlanets(seed, star);
+  const basePlanetData = generateSystemPlanets(seed, star, {
+    planetCount: opts.planetCount,
+    orbitScale: opts.orbitScale
+  });
 
   const planets = basePlanetData.map((summary, i) => {
     const planet = generatePlanet(
@@ -101,12 +106,46 @@ export function generateSystem(seed: string, opts: GenerateSystemOptions = {}): 
 }
 
 /** Decide how many planets a system has, and their rough type/orbit/radius. */
-export function generateSystemPlanets(seed: string, star: StarSummary): PlanetarySummary[] {
+export function generateSystemPlanets(
+  seed: string,
+  star: StarSummary,
+  opts: { planetCount?: number; orbitScale?: number } = {}
+): PlanetarySummary[] {
   const primaryType = star.primary.spectral;
   const companionSepAU = star.multiplicity === 1 ? null : star.companions[0].separationAU;
   const orbits = star.orbits;
+  const orbitScale = clamp(opts.orbitScale ?? 1, 0.25, 4);
+  const orbitAt = (index: number): number => {
+    if (index < orbits.length) return orbits[index];
+    const m = index - 2;
+    return Number(((0.4 + 0.3 * 2 ** m) * star.totalMass ** (1 / 3)).toFixed(3));
+  };
 
   const rand = createRng(`${seed}/planets`);
+  if (opts.planetCount !== undefined) {
+    const count = Math.max(0, Math.min(12, Math.round(opts.planetCount)));
+    const snowLineAU = 2.7 * Math.sqrt(star.luminosity);
+    const planets: PlanetarySummary[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const wiggle = rand.range(0.85, 1);
+      const aAU = +(wiggle * orbitAt(i) * orbitScale).toFixed(3);
+      const beyondSnow = aAU > snowLineAU * 1.1;
+      if (beyondSnow && rand.chance(0.7)) {
+        const radiusRE = 8 + rand.next() * 6;
+        planets.push({ type: "gas giant", aAU, radiusRE: +radiusRE.toFixed(1) });
+      } else {
+        let radiusRE = 0.6 + rand.next() * 2.4;
+        if (rand.chance(0.18)) radiusRE = 2.8 + rand.next() * 2.5;
+        planets.push({
+          type: radiusRE < 1.6 ? "rocky" : radiusRE < 3.5 ? "super-Earth/sub-Neptune" : "Neptune-like",
+          aAU,
+          radiusRE: +radiusRE.toFixed(2)
+        });
+      }
+    }
+    return planets;
+  }
+
   const type = (primaryType || "G").toUpperCase().charAt(0);
 
   const baseRates: Record<string, TypeRates> = {
@@ -138,7 +177,7 @@ export function generateSystemPlanets(seed: string, star: StarSummary): Planetar
 
   while (smallRate > 0 && planets.length < maxPlanets) {
     const wiggle = rand.range(0.85, 1);
-    const aAU = wiggle * orbits[planets.length];
+    const aAU = wiggle * orbitAt(planets.length) * orbitScale;
     let radiusRE = 0.6 + rand.next() * 2.4;
     if (rand.chance(0.18)) radiusRE = 2.8 + rand.next() * 2.5;
     planets.push({
@@ -151,7 +190,7 @@ export function generateSystemPlanets(seed: string, star: StarSummary): Planetar
 
   while (giantRate > 0 && planets.length < maxPlanets) {
     const wiggle = rand.range(0.85, 1);
-    const aAU = wiggle * orbits[planets.length];
+    const aAU = wiggle * orbitAt(planets.length) * orbitScale;
     let radiusRE = 8 + rand.next() * 6;
     if (aAU < 1 && rand.chance(0.4)) radiusRE += 2 + rand.next() * 4;
     planets.push({
@@ -163,6 +202,29 @@ export function generateSystemPlanets(seed: string, star: StarSummary): Planetar
   }
 
   return planets;
+}
+
+/** Update a planet's semi-major axis (AU) and recompute Kepler period, insolation, temp, and HI. */
+export function recomputePlanetOrbit(planet: Planet, star: StarSummary, newOrbitAU: number): void {
+  const orbit = Math.max(0.02, +newOrbitAU.toFixed(3));
+  planet.orbit = orbit;
+  planet.minorAxis = +Math.sqrt(orbit ** 2 * (1 - planet.eccentricity ** 2)).toFixed(3);
+  planet.insolation = +(star.luminosity / Math.max(orbit, 1e-6) ** 2).toFixed(3);
+  const periodYears = Math.sqrt(orbit ** 3 / Math.max(star.totalMass, 1e-6));
+  planet.periodDays = +(periodYears * 365.25).toFixed(1);
+  if (planet.pos) planet.pos = layoutPosition(orbit, planet.i + 1 + star.companions.length);
+
+  const hab = calcHI(planet.insolation, planet.radius, planet.density, planet.hydrographics, planet.atmosphere);
+  Object.assign(planet, hab);
+
+  planet.moonHI = [[], [], [], [], []];
+  for (let mIdx = 0; mIdx < planet.moons.length; mIdx += 1) {
+    const moon = planet.moons[mIdx];
+    moon.insolation = planet.insolation;
+    const moonHab = calcHI(moon.insolation, moon.radius, moon.density, moon.hydrographics, moon.atmosphere);
+    Object.assign(moon, moonHab);
+    if (moon.HI >= 1 && moon.HI <= 5) planet.moonHI[moon.HI - 1].push(mIdx);
+  }
 }
 
 /**

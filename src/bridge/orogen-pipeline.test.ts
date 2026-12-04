@@ -8,6 +8,8 @@ import { CivilizationRegenPipeline, OrogenGenerationPipeline } from "./orogen-pi
 import { runOrogenGeneration } from "./orogen-runner";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "./orogen-spec";
 import { inspectOrogenPoint } from "./resource-bridge";
+import { runSkinGeneration } from "./skin/skin-generator";
+import { defaultSkinSpec } from "./skin/skin-spec";
 import { configureGlobeGraphOptions } from "./world-hydrator";
 import { fmgPointToLonLat, lonLatToFmgPoint, orogenElevationToFmgHeight } from "./world-projection";
 
@@ -61,6 +63,23 @@ function assertIntegrityAllowsOnlySeamRoutes(mapWidth: number): void {
   for (const violation of violations) {
     // Isolated island burgs may lack routes on FMG's native generator (same exclusion as real-map.testing.ts).
     if (violation.rule === "burg-routes") continue;
+    if (violation.rule === "journey-steps") {
+      for (const idStr of violation.examples) {
+        const journey = pack.journeys.find(j => j.i === Number(idStr));
+        expect(journey).toBeTruthy();
+        for (const segment of journey!.segments) {
+          for (let k = 1; k < segment.points.length; k++) {
+            const [x0, , c0] = segment.points[k - 1]!;
+            const [x1, , c1] = segment.points[k]!;
+            const isNeighbor = c0 === c1 || pack.cells.c[c0]?.includes(c1);
+            if (!isNeighbor) {
+              expect(Math.abs(x1 - x0)).toBeGreaterThan(mapWidth * 0.5);
+            }
+          }
+        }
+      }
+      continue;
+    }
     expect(violation.rule).toBe("route-steps");
     for (const idStr of violation.examples) {
       const route = pack.routes.find(r => r.i === Number(idStr));
@@ -162,5 +181,20 @@ describe("OrogenGenerationPipeline end-to-end", () => {
     expect(pack.cells.h.slice(0, 64)).toEqual(prevHeightChecksum);
     expect(pack.states.filter(s => s?.i && !s.removed).length).toBeGreaterThan(0);
     assertIntegrityAllowsOnlySeamRoutes(1200);
+  });
+});
+
+describe("OrogenGenerationPipeline on a skin world", () => {
+  it("hydrates an airless skin with its exo-biomes and no rivers", { timeout: 90000 }, async () => {
+    const skin = runSkinGeneration(defaultSkinSpec("lunar", "pipeline-skin", { tempC: "-20", atmosphere: "Trace" }), {
+      rasterWidth: 256
+    });
+    await OrogenGenerationPipeline.run({ world: skin, width: 600, height: 300, points: 2000 });
+
+    expect(options.map.geography.archetype).toBe("lunar");
+    expect(pack.biomes.length).toBeGreaterThanOrEqual(28);
+    expect(pack.biomes[13]?.name).toBeTruthy();
+    expect([...new Set(pack.cells.biome)].some(id => id >= 13)).toBe(true);
+    expect(pack.rivers.length).toBe(0);
   });
 });

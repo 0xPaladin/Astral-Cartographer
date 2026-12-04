@@ -29,12 +29,10 @@
 import { LatLonGrid, coarsenField, refineField } from './grid.js';
 import { PARAMS } from './config.js';
 
-const OMEGA_ROT = 7.292e-5;       // s⁻¹, planet's rotation (Earth-like)
 const R_PLANET = 6.371e6;         // m
 const G_ACC = 9.81;               // m/s²
 const TROPOPAUSE_M = 15000;       // m, tropical tropopause height (Held & Hou's H)
 const RHO_AIR = 1.2;              // kg/m³
-const F45 = 2 * OMEGA_ROT * Math.sin(Math.PI / 4);
 const CONVECTIVE_DEG = 10;        // the convective, rainy tropics: a Gaussian of this width (degrees) about the rain belt
 const OCEAN_HIGH_DEG = 15;        // half-width of the subtropical ridge the oceanic highs sit on (degrees)
 const DEG = Math.PI / 180;
@@ -52,7 +50,9 @@ export function tropicsWeight(lat, itcz, hiN, hiS) {
  * conv (12 × G, low-level convergence, 1/s), itczLat (12 × grid.w, degrees), belts (per month), ms }.
  * temperature.monthly: surface air temperature, 12 × G (°C).
  */
-export function derivedCirculation() {
+export function derivedCirculation({ rotationPeriodHours = 24 } = {}) {
+    const OMEGA_ROT = 2 * Math.PI / (rotationPeriodHours * 3600);
+    const F45 = 2 * OMEGA_ROT * Math.sin(Math.PI / 4);
     return (ctx, temperature) => {
         const t0 = performance.now();
         const P = { ...PARAMS };

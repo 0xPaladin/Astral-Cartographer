@@ -18,7 +18,8 @@ import {
   orogenToFmgShiftFraction,
   paintOrogenPhysicalCanvas
 } from "./orogen-layer-painter";
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
+import { isSkinWorld } from "./world-data";
 import { fmgPointToLonLat, lonLatToFmgPoint } from "./world-projection";
 
 export type WorldViewportMode = "globe3d" | "map2d";
@@ -29,6 +30,8 @@ export interface ViewportModeBridgeOptions {
   onModeChange?: (mode: WorldViewportMode) => void;
   onHover?: ConstructorParameters<typeof GlobeStage>[0]["onHover"];
   onClick?: ConstructorParameters<typeof GlobeStage>[0]["onClick"];
+  onSurveyProgress?: ConstructorParameters<typeof GlobeStage>[0]["onSurveyProgress"];
+  onSystemTime?: ConstructorParameters<typeof GlobeStage>[0]["onSystemTime"];
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -46,7 +49,7 @@ export class ViewportModeBridge {
   private readonly shiftedCanvas: HTMLCanvasElement;
 
   private mode: WorldViewportMode = "globe3d";
-  private world: OrogenWorldData | null = null;
+  private world: PlanetWorldData | null = null;
   private painterOpts: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS };
   private backdropDataUrl: string | null = null;
   private detailService: OrogenDetailService | null = null;
@@ -71,7 +74,9 @@ export class ViewportModeBridge {
     this.globeStage = new GlobeStage({
       container: opts.globeContainer,
       onHover: opts.onHover,
-      onClick: opts.onClick
+      onClick: opts.onClick,
+      onSurveyProgress: opts.onSurveyProgress,
+      onSystemTime: opts.onSystemTime
     });
 
     this.unsubscribeViewport = onViewportChange(() => this.schedule2dSharp());
@@ -86,12 +91,12 @@ export class ViewportModeBridge {
     return this.globeStage;
   }
 
-  setWorld(world: OrogenWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
+  setWorld(world: PlanetWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
     this.world = world;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
     this.backdropDataUrl = null;
     this.hideSharp();
-    this.detailPayload = detailAvailable(world) ? detailPayloadOf(world) : null;
+    this.detailPayload = !isSkinWorld(world) && detailAvailable(world) ? detailPayloadOf(world) : null;
     this.configureCanvasSize(world.raster.w);
     this.globeStage.setWorld(world, this.painterOpts);
     if (this.mode === "map2d") {

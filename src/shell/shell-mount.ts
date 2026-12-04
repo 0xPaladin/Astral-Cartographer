@@ -1,8 +1,20 @@
-import type { GlobePickResult } from "@/bridge/globe-stage";
+import type { SystemPick } from "@/bridge/globe-stage";
+import { archetypeLabel } from "@/bridge/system/system-look";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
+import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import type { CelestialBody } from "@/model/system/solar-system";
+import { si } from "@/utils/number-utils";
+import { escapeHtml } from "@/utils/string-utils";
 import "./shell.css";
-import { type AstralShellController, astralShell, type ShellState, type ShellTabId } from "./shell-state";
+import {
+  type AstralShellController,
+  astralShell,
+  type InspectedPick,
+  type ShellState,
+  type ShellTabId,
+  type ViewScaleLevel
+} from "./shell-state";
 import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
@@ -14,7 +26,88 @@ export interface MountedShell {
   dispose: () => void;
 }
 
-function formatInspectorHtml(pick: GlobePickResult): string {
+function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellController): string {
+  const astro = body.astro;
+  const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
+  const orbit =
+    body.kind === "planet"
+      ? `${body.orbit.semiMajorAxisAU.toFixed(2)} AU${body.orbit.periodDays ? ` · ${Math.round(body.orbit.periodDays).toLocaleString()} d` : ""}`
+      : `moon of ${body.parentId ?? "a planet"}`;
+  const moons = astro.kind === "planet" ? astro.moons.length : 0;
+  const giant = body.archetype === "gas_giant" || (astro.kind === "planet" && astro.subtype === "Neptune-like");
+  const pinned = controller.isPinned(body.id);
+  const canPin = controller.canPinBody(body.id);
+  const pinAction = giant
+    ? ""
+    : `<button type="button" class="astral-btn" data-pin-body="${body.id}"${canPin ? "" : " disabled"} title="${
+        canPin ? "Save this world's full snapshot into the sector file" : "Open the world first, then pin it"
+      }">${pinned ? "Unpin" : "Pin to sector"}</button>`;
+  const actions = giant
+    ? `<div class="astral-caption">No solid surface</div>`
+    : `<div class="astral-row">
+        <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-body="${body.id}">Open world</button>
+        ${body.archetype === "terran" ? "" : `<button type="button" class="astral-btn" data-terraform-body="${body.id}">Terraform</button>`}
+      </div>
+      ${pinAction ? `<div class="astral-row">${pinAction}</div>` : ""}`;
+
+  return /* html */ `
+    <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${body.kind === "moon" ? "Moon" : "Planet"}</div>
+    <div class="astral-inspector__grid astral-inspector__grid--body">
+      <span class="astral-inspector__key">Orbit</span><span>${orbit}</span>
+      <span class="astral-inspector__key">Radius</span><span>${radiusKm ? `${Math.round(radiusKm).toLocaleString()} km` : "—"}</span>
+      <span class="astral-inspector__key">Gravity</span><span>${astro.g} g</span>
+      <span class="astral-inspector__key">Surface</span><span>${astro.tempC} °C · ${astro.temp}</span>
+      <span class="astral-inspector__key">Atmosphere</span><span>${astro.atmosphere}</span>
+      <span class="astral-inspector__key">Water</span><span>${astro.hydrographics}%</span>
+      <span class="astral-inspector__key">Habitability</span><span>HI ${astro.HI} — ${astro.description}</span>
+      ${moons ? `<span class="astral-inspector__key">Moons</span><span>${moons}</span>` : ""}
+    </div>
+    ${actions}
+  `;
+}
+
+function formatSystemBurgInspectorHtml(burgId: number): string {
+  if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return "";
+  const burg = pack.burgs[burgId]!;
+  const { class: starClass, name: starClassName } = starClassFor(burg);
+  const stateObj = pack.states?.[burg.state ?? 0];
+  const empireName = stateObj?.fullName || stateObj?.name || "Independent";
+  const provinceId = pack.cells?.province?.[burg.cell];
+  const sectorObj = provinceId ? pack.provinces?.[provinceId] : undefined;
+  const sectorName = sectorObj?.fullName || sectorObj?.name || "";
+  const cultureName = pack.cultures?.[burg.culture ?? 0]?.name || "Unknown";
+
+  const features: string[] = [];
+  if (burg.capital) features.push("Core World");
+  if (burg.port) features.push("Shipyard");
+  if (burg.citadel) features.push("Bastion");
+  if (burg.walls) features.push("Shielding");
+  if (burg.plaza) features.push("Civic Core");
+  if (burg.temple) features.push("Shrine");
+  if (burg.shanty) features.push("Drift");
+  if (burg.spaceGate) features.push("Space Gate");
+  if (burg.waystation === 1) features.push("Waystation");
+  else if (burg.waystation === 2) features.push("Derelict Waystation");
+
+  return /* html */ `
+    <div class="astral-caption">Star System · ${escapeHtml(starClass)}-class ${escapeHtml(starClassName)}</div>
+    <div class="astral-inspector__title">${escapeHtml(burg.name ?? `System ${burgId}`)}</div>
+    <div class="astral-inspector__grid">
+      <span class="astral-inspector__key">Empire</span><span>${escapeHtml(empireName)}</span>
+      ${sectorName ? `<span class="astral-inspector__key">Sector</span><span>${escapeHtml(sectorName)}</span>` : ""}
+      <span class="astral-inspector__key">People</span><span>${escapeHtml(cultureName)}</span>
+      <span class="astral-inspector__key">Population</span><span>${si(peopleOf(burg))}</span>
+      ${features.length ? `<span class="astral-inspector__key">Facilities</span><span>${escapeHtml(features.join(", "))}</span>` : ""}
+    </div>
+    <div class="astral-row">
+      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-enter-system="${burgId}">Enter 3D System</button>
+      <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
+    </div>
+  `;
+}
+
+function formatInspectorHtml(pick: InspectedPick, controller: AstralShellController): string {
+  if (pick.kind === "body") return formatBodyInspectorHtml(pick.body, controller);
   const { orogen } = pick;
   const latStr = `${Math.abs(pick.latDeg).toFixed(1)}°${pick.latDeg >= 0 ? "N" : "S"}`;
   const lonStr = `${Math.abs(pick.lonDeg).toFixed(1)}°${pick.lonDeg >= 0 ? "E" : "W"}`;
@@ -66,6 +159,16 @@ export function mountAstralShell(
     bridge = new ViewportModeBridge({
       globeContainer: viewport,
       onHover: pick => controller.setInspectedPick(pick),
+      onClick: pick => {
+        if (pick?.kind === "body") {
+          controller.setInspectedPick(pick);
+          void controller.openBody(pick.body.id);
+          return;
+        }
+        controller.setInspectedPick(pick);
+      },
+      onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
+      onSystemTime: years => controller.syncSystemTime(years),
       onModeChange: () => {
         // Keep shell state aligned if another trigger changes mode
       }
@@ -87,6 +190,13 @@ export function mountAstralShell(
     >▸</button>
 
     <aside id="astral-drawer" class="astral-panel astral-drawer" aria-label="World controls">
+      <div class="astral-scalebar" role="navigation" aria-label="Scale level">
+        <button type="button" class="astral-btn astral-btn--ghost astral-scalebar__step" data-scale="sector">Sector</button>
+        <span class="astral-scalebar__sep" aria-hidden="true">▸</span>
+        <button type="button" class="astral-btn astral-btn--ghost astral-scalebar__step" data-scale="system">System</button>
+        <span class="astral-scalebar__sep" aria-hidden="true">▸</span>
+        <button type="button" class="astral-btn astral-btn--ghost astral-scalebar__step" data-scale="planet">World</button>
+      </div>
       <nav class="astral-tabs" role="tablist">
         <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="create">Create</button>
         <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="layers">Display</button>
@@ -110,6 +220,13 @@ export function mountAstralShell(
 
     <section id="astral-inspector" class="astral-panel astral-inspector" hidden></section>
 
+    <div id="astral-breadcrumb" class="astral-breadcrumb" hidden>
+      <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
+      <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
+      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
+      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="sector-return" hidden>◀ Back to Sector</button>
+    </div>
+
     <div class="astral-modal" hidden>
       <div class="astral-panel astral-modal__box">
         <div class="astral-row">
@@ -118,6 +235,18 @@ export function mountAstralShell(
         </div>
         <div class="astral-modal__track">
           <div class="astral-modal__fill" data-role="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="astral-modal" data-role="leave-guard" hidden>
+      <div class="astral-panel astral-modal__box">
+        <span class="astral-modal__step">Keep changes to <span data-role="leave-name"></span>?</span>
+        <p class="astral-modal__text">This world changed since it was generated. <strong>Keep</strong> pins a snapshot for the next sector save; <strong>Discard</strong> leaves the saved file unchanged.</p>
+        <div class="astral-modal__actions">
+          <button type="button" class="astral-btn astral-btn--primary" data-role="leave-keep">Keep &amp; continue</button>
+          <button type="button" class="astral-btn" data-role="leave-discard">Discard &amp; continue</button>
+          <button type="button" class="astral-btn astral-btn--ghost" data-role="leave-cancel">Cancel</button>
         </div>
       </div>
     </div>
@@ -149,10 +278,17 @@ export function mountAstralShell(
   const drawerEl = root.querySelector<HTMLElement>("#astral-drawer")!;
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
   const inspectorEl = root.querySelector<HTMLElement>("#astral-inspector")!;
+  const breadcrumbEl = root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+  const breadcrumbWhereEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-where"]')!;
+  const breadcrumbNameEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-name"]')!;
+  const breadcrumbActionEl = root.querySelector<HTMLButtonElement>('[data-action="system-return"]')!;
+  const breadcrumbSectorEl = root.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!;
   const modalEl = root.querySelector<HTMLElement>(".astral-modal")!;
   const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
   const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
   const modalFillEl = root.querySelector<HTMLElement>('[data-role="progress-fill"]')!;
+  const leaveGuardEl = root.querySelector<HTMLElement>('[data-role="leave-guard"]')!;
+  const leaveNameEl = root.querySelector<HTMLElement>('[data-role="leave-name"]')!;
 
   triggerBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -162,6 +298,12 @@ export function mountAstralShell(
   hideBtn.addEventListener("click", e => {
     e.stopPropagation();
     controller.setDrawerOpen(false);
+  });
+
+  root.querySelectorAll<HTMLButtonElement>("[data-scale]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      void controller.setScale(btn.dataset.scale as ViewScaleLevel);
+    });
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
@@ -174,6 +316,56 @@ export function mountAstralShell(
     btn.addEventListener("click", () => {
       void controller.setMode(btn.dataset.mode as "globe3d" | "map2d");
     });
+  });
+
+  root.querySelector<HTMLButtonElement>('[data-action="system-return"]')?.addEventListener("click", () => {
+    const state = controller.getState();
+    if (state.viewLevel === "system") {
+      if (state.world) controller.returnToPlanet();
+      else if (state.system?.homeworldId) void controller.openBody(state.system.homeworldId);
+    } else if (state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId) {
+      void controller.openBody(state.system.homeworldId);
+    } else if (state.system || state.world) {
+      void controller.zoomToSystem();
+    }
+  });
+
+  breadcrumbSectorEl.addEventListener("click", () => {
+    void controller.returnToSector();
+  });
+
+  inspectorEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const enterSys = target.closest<HTMLButtonElement>("[data-enter-system]");
+    if (enterSys?.dataset.enterSystem) {
+      void controller.enterSystemFromSector(Number(enterSys.dataset.enterSystem));
+      return;
+    }
+    const editSys = target.closest<HTMLButtonElement>("[data-edit-system]");
+    if (editSys?.dataset.editSystem) {
+      void Controllers.AstralSystemEditor.open(Number(editSys.dataset.editSystem));
+      return;
+    }
+    const open = target.closest<HTMLButtonElement>("[data-open-body]");
+    if (open?.dataset.openBody) {
+      void controller.openBody(open.dataset.openBody);
+      return;
+    }
+    const terraform = target.closest<HTMLButtonElement>("[data-terraform-body]");
+    if (terraform?.dataset.terraformBody)
+      void controller.openBody(terraform.dataset.terraformBody, { terraform: true });
+    const pin = target.closest<HTMLButtonElement>("[data-pin-body]");
+    if (pin?.dataset.pinBody) controller.togglePin(pin.dataset.pinBody);
+  });
+
+  root.querySelector<HTMLButtonElement>('[data-role="leave-keep"]')!.addEventListener("click", () => {
+    controller.resolveLeave(true);
+  });
+  root.querySelector<HTMLButtonElement>('[data-role="leave-discard"]')!.addEventListener("click", () => {
+    controller.resolveLeave(false);
+  });
+  root.querySelector<HTMLButtonElement>('[data-role="leave-cancel"]')!.addEventListener("click", () => {
+    controller.cancelLeave();
   });
 
   root.querySelector<HTMLButtonElement>('[data-io="save"]')?.addEventListener("click", () => {
@@ -196,14 +388,62 @@ export function mountAstralShell(
       event.preventDefault();
       controller.toggleDrawer();
     } else if (event.code === "Escape") {
-      controller.setDrawerOpen(false);
+      if (controller.getState().leaveGuard) controller.cancelLeave();
+      else controller.setDrawerOpen(false);
     }
   };
   document.addEventListener("keyup", onKeyUp);
 
+  const onSystemSelect = (event: Event) => {
+    const detail = (event as CustomEvent<{ burgId?: number | null }>).detail;
+    controller.setSelectedSystemBurg(detail?.burgId ?? null);
+  };
+  const onSystemEnter = (event: Event) => {
+    const burgId = (event as CustomEvent<{ burgId?: number }>).detail?.burgId;
+    if (typeof burgId === "number" && Number.isInteger(burgId)) {
+      void controller.enterSystemFromSector(burgId);
+    }
+  };
+  const onSystemPlanet = (event: Event) => {
+    const detail = (event as CustomEvent<{ burgId?: number; bodyId?: string }>).detail;
+    if (typeof detail?.burgId !== "number" || !Number.isInteger(detail.burgId)) return;
+    void controller.enterSystemFromSector(detail.burgId).then(() => {
+      if (detail.bodyId && controller.getState().activeBodyId !== detail.bodyId) {
+        return controller.openBody(detail.bodyId);
+      }
+      return undefined;
+    });
+  };
+  document.addEventListener("astral:system-select", onSystemSelect);
+  document.addEventListener("astral:system-enter", onSystemEnter);
+  document.addEventListener("astral:system-planet", onSystemPlanet);
+
   const sync = (state: ShellState) => {
     drawerEl.hidden = !state.drawerOpen;
     triggerBtn.hidden = state.drawerOpen;
+
+    root.querySelectorAll<HTMLButtonElement>("[data-scale]").forEach(btn => {
+      const scale = btn.dataset.scale as ViewScaleLevel;
+      const active = state.viewLevel === scale;
+      btn.classList.toggle("astral-scalebar__step--active", active);
+      btn.setAttribute("aria-current", active ? "step" : "false");
+      if (state.generating) {
+        btn.disabled = true;
+      } else if (scale === "system") {
+        const canEnterSystem =
+          state.viewLevel !== "sector"
+            ? Boolean(state.system || state.world)
+            : state.selectedSystemBurgId !== null || state.activeSystemBurgId !== null;
+        btn.disabled = !canEnterSystem;
+        btn.title = canEnterSystem ? "View 3D Solar System" : "Select a star system on the Sector map first";
+      } else if (scale === "planet") {
+        btn.disabled = state.viewLevel === "system" && !state.world && !state.system?.homeworldId;
+        btn.title = "View Planetary World";
+      } else {
+        btn.disabled = false;
+        btn.title = "View 2D Star Sector";
+      }
+    });
 
     root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
       const isActive = btn.dataset.tab === state.activeTab;
@@ -221,9 +461,49 @@ export function mountAstralShell(
       btn.classList.toggle("astral-segmented__option--active", btn.dataset.mode === state.mode);
     });
 
-    if (state.inspectedPick) {
+    const inSystem = state.viewLevel === "system" && Boolean(state.system);
+    const offHome =
+      state.viewLevel === "planet" &&
+      Boolean(state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId);
+    const inSectorPlanet = state.viewLevel === "planet" && state.hasSector;
+    breadcrumbEl.hidden = !inSystem && !offHome && !inSectorPlanet;
+    if (!breadcrumbEl.hidden) {
+      const activeId = state.activeBodyId ?? state.system?.homeworldId;
+      const active = activeId ? state.system?.bodies.find(body => body.id === activeId) : undefined;
+      if (inSystem && state.system) {
+        breadcrumbWhereEl.textContent = "System";
+        breadcrumbNameEl.textContent = state.system.name ?? active?.name ?? "Solar System";
+        breadcrumbActionEl.hidden = !state.world && !state.system.homeworldId;
+        breadcrumbActionEl.textContent = state.world ? "◀ Return to planet" : "◀ Open Homeworld";
+      } else {
+        breadcrumbWhereEl.textContent = active?.kind === "moon" ? "Moon" : "World";
+        breadcrumbNameEl.textContent = active?.name ?? state.spec.seed;
+        if (offHome) {
+          breadcrumbActionEl.hidden = false;
+          breadcrumbActionEl.textContent = "◀ Homeworld";
+        } else if (state.system) {
+          breadcrumbActionEl.hidden = false;
+          breadcrumbActionEl.textContent = "Zoom out to System";
+        } else {
+          breadcrumbActionEl.hidden = true;
+        }
+      }
+      breadcrumbSectorEl.hidden = !state.hasSector;
+    }
+
+    const selectedBody = state.selectedBodyId
+      ? state.system?.bodies.find(body => body.id === state.selectedBodyId)
+      : undefined;
+    const pick: InspectedPick | null =
+      state.inspectedPick ??
+      (selectedBody ? ({ kind: "body", body: selectedBody, clientX: 0, clientY: 0 } as SystemPick) : null);
+    if (pick) {
       inspectorEl.hidden = false;
-      inspectorEl.innerHTML = formatInspectorHtml(state.inspectedPick);
+      inspectorEl.innerHTML = formatInspectorHtml(pick, controller);
+    } else if (state.viewLevel === "sector" && state.selectedSystemBurgId !== null) {
+      const systemHtml = formatSystemBurgInspectorHtml(state.selectedSystemBurgId);
+      inspectorEl.hidden = !systemHtml;
+      inspectorEl.innerHTML = systemHtml;
     } else {
       inspectorEl.hidden = true;
     }
@@ -237,6 +517,9 @@ export function mountAstralShell(
     } else {
       modalEl.hidden = true;
     }
+
+    leaveGuardEl.hidden = !state.leaveGuard;
+    if (state.leaveGuard) leaveNameEl.textContent = state.leaveGuard.name;
   };
 
   const unsubscribe = controller.subscribe(sync);
@@ -250,6 +533,9 @@ export function mountAstralShell(
       unregisterPersistence();
       unsubscribe();
       document.removeEventListener("keyup", onKeyUp);
+      document.removeEventListener("astral:system-select", onSystemSelect);
+      document.removeEventListener("astral:system-enter", onSystemEnter);
+      document.removeEventListener("astral:system-planet", onSystemPlanet);
       bridge?.dispose();
       root.remove();
       document.body.classList.remove("astral-shell-active");

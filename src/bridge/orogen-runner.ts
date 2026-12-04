@@ -23,6 +23,8 @@ import { terrainMesh } from "@orogen/v2/js/terrain/terrain-mesh.js";
 import { hillshade } from "@orogen/v2/js/view/terrain-shade.js";
 import Delaunator from "delaunator";
 import {
+  EARTH_SOLAR_CONSTANT_WM2,
+  EARTH_TILT_DEG,
   findBestAntimeridianLon,
   hashOrogenSpec,
   normalizeOrogenSpec,
@@ -50,6 +52,27 @@ function toGenerateFrame(xyz: Float32Array): Float32Array {
 }
 
 const STAGE_WEIGHTS = new Map<string, number>(STAGES);
+
+export interface OrogenClimateOptions {
+  greenhouseWm2: number;
+  precipScale: number;
+  solarConstantWm2: number;
+  tiltDeg: number;
+  rotationPeriodHours: number;
+  yearLengthDays: number;
+}
+
+/** The per-run climate inputs Orogen's patched stages read, with Earth's defaults filled in. */
+export function climateOptionsFor(spec: OrogenSpec): OrogenClimateOptions {
+  return {
+    greenhouseWm2: spec.climate.greenhouseWm2,
+    precipScale: spec.climate.precipScale,
+    solarConstantWm2: spec.climate.solarConstantWm2 ?? EARTH_SOLAR_CONSTANT_WM2,
+    tiltDeg: spec.climate.tiltDeg ?? EARTH_TILT_DEG,
+    rotationPeriodHours: spec.climate.rotationPeriodHours ?? 24,
+    yearLengthDays: spec.climate.yearLengthDays ?? 365.25
+  };
+}
 
 function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -205,10 +228,7 @@ export async function runOrogenGeneration(
     cells: finishTerrain.numCells,
     mesh: finishTerrain,
     surface: () => ground.surface!,
-    climateOptions: {
-      greenhouseWm2: spec.climate.greenhouseWm2,
-      precipScale: spec.climate.precipScale
-    },
+    climateOptions: climateOptionsFor(spec),
     driversWidth: driverWidth(rasterWidth),
     cfg: presentCfg,
     F: { ...FINISH, ...finishOpts },
@@ -263,6 +283,7 @@ export async function runOrogenGeneration(
   report("done", 100, "World ready");
 
   return {
+    kind: "orogen",
     cacheKey,
     spec,
     numericSeed,

@@ -1,7 +1,8 @@
 import { getPointsNumber } from "@/data/graph-density";
 import { Coordinates } from "@/model/physical/coordinates";
 import { samplerFor } from "./orogen-sampler";
-import type { OrogenWorldData } from "./orogen-spec";
+import type { PlanetWorldData } from "./world-data";
+import { isSkinWorld } from "./world-data";
 import { orogenElevationToFmgHeight } from "./world-projection";
 
 export const DEFAULT_WORLD_GRAPH = {
@@ -9,18 +10,18 @@ export const DEFAULT_WORLD_GRAPH = {
   height: 720
 } as const;
 
-let activeOrogenWorld: OrogenWorldData | null = null;
+let activeOrogenWorld: PlanetWorldData | null = null;
 
-export function getActiveOrogenWorld(): OrogenWorldData | null {
+export function getActiveOrogenWorld(): PlanetWorldData | null {
   return activeOrogenWorld;
 }
 
-export function setActiveOrogenWorld(world: OrogenWorldData | null): void {
+export function setActiveOrogenWorld(world: PlanetWorldData | null): void {
   activeOrogenWorld = world;
 }
 
 export function configureGlobeGraphOptions(
-  world: OrogenWorldData,
+  world: PlanetWorldData,
   overrides?: { width?: number; height?: number; points?: number }
 ): void {
   const width = overrides?.width ?? DEFAULT_WORLD_GRAPH.width;
@@ -39,7 +40,7 @@ export function configureGlobeGraphOptions(
 
   options.map.geography = {
     ...options.map.geography,
-    archetype: "terran",
+    archetype: isSkinWorld(world) ? world.spec.archetype : "terran",
     mapSize: 100,
     latitude: 50,
     longitude: 50
@@ -56,7 +57,7 @@ export function configureGlobeGraphOptions(
  * Sample Orogen V2 physical elevation, ocean/lake masks, annual temperature, and
  * annual precipitation directly onto FMG's equirectangular `grid.cells`.
  */
-export function hydrateGridPhysicalFromOrogen(world: OrogenWorldData): void {
+export function hydrateGridPhysicalFromOrogen(world: PlanetWorldData): void {
   const { cells } = grid;
   const n = cells.i.length;
   const { raster, climate } = world;

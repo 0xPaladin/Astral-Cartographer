@@ -14,7 +14,7 @@ import { applyDefaultViewboxEvents } from "@/ui/map/viewbox-events";
 import { mountAstralShell } from "./shell-mount";
 import { astralShell } from "./shell-state";
 
-/** Boot the unified Orogen V2 + FMG 3D Globe studio shell. */
+/** Boot the Sector-first Astral Cartographer studio shell (`Sector ▸ System ▸ World`). */
 export async function bootAstral(): Promise<void> {
   stashCallbackToken();
   registerServiceWorker();
@@ -35,6 +35,6 @@ export async function bootAstral(): Promise<void> {
   mountAstralShell(astralShell);
   initiateAutosave();
 
-  // Generate default 3D planet + civilization on launch (cached in IndexedDB for repeat loads).
-  await astralShell.generateWorld();
+  // Boot onto the 2D Star Sector chart with the astral style preset; Orogen V2 bakes on demand.
+  await astralShell.generateSector();
 }
