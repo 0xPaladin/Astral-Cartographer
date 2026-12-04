@@ -18,7 +18,7 @@ type AstralGoodRawSpec = {
 
 const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   {
-    name: "Metawheat",
+    name: "Grain, Engineered",
     tags: ["common", "agricultural", "bulky", "tl0"],
     value: 1,
     carriage: 0.5,
@@ -79,7 +79,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     demandCoverage: {}
   },
   {
-    name: "Livestock, Gengineered",
+    name: "Livestock, Engineered",
     tags: ["livestock", "biotech", "tl0"],
     value: 7,
     carriage: 0.6,
@@ -126,7 +126,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     demandCoverage: { luxury: 3 }
   },
   {
-    name: "Slaves",
+    name: "Indentured Labor",
     tags: ["sapient", "tl0"],
     value: 8,
     carriage: 0.5,
@@ -137,8 +137,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     demandCoverage: { utilities: 2, construction: 1 }
   },
   {
-    name: "Pretech Junk",
-    tags: ["pretech", "rare", "tl0"],
+    name: "Relic Tech, Salvage",
+    tags: ["cutting-edge", "rare", "tl0"],
     value: 15,
     carriage: 1,
     deposits: [2, 4],
@@ -155,20 +155,20 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     icon: "goods-garments",
     color: "#3b82f6",
     demandCoverage: { utilities: 2, luxury: 1 },
-    recipes: [{ Metawheat: 1 }, { "Livestock, Common": 0.5 }]
+    recipes: [{ "Grain, Engineered": 1 }, { "Livestock, Common": 0.5 }]
   },
   {
     name: "Colonial Supplies",
-    tags: ["agricultural", "survival", "postech", "tl4"],
+    tags: ["agricultural", "survival", "advanced", "structural", "tl4"],
     value: 4,
     icon: "goods-barrels",
     color: "#84cc16",
     demandCoverage: { food: 2, utilities: 2 },
-    recipes: [{ Metawheat: 1, "Livestock, Common": 0.5 }, { "Fusion Plants": 0.25 }]
+    recipes: [{ "Grain, Engineered": 1, "Livestock, Common": 0.5 }, { "Fusion Plants": 0.25 }]
   },
   {
     name: "Colonial Materials",
-    tags: ["survival", "postech", "common", "tl4"],
+    tags: ["survival", "advanced", "common", "structural", "tl4"],
     value: 4,
     icon: "goods-sand",
     color: "#eab308",
@@ -185,8 +185,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     recipes: [{ "Metal Ingots, Common": 0.5 }]
   },
   {
-    name: "Housewares, Postech",
-    tags: ["consumer", "postech", "tl4"],
+    name: "Housewares, Advanced",
+    tags: ["consumer", "advanced", "tl4"],
     value: 8,
     icon: "goods-glass",
     color: "#06b6d4",
@@ -195,7 +195,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   },
   {
     name: "Parts, Basic Industry",
-    tags: ["low-tech", "tool", "tl2"],
+    tags: ["low-tech", "tool", "component", "tl2"],
     value: 5,
     icon: "goods-tools",
     color: "#64748b",
@@ -213,7 +213,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   },
   {
     name: "Tools, Basic Hand Tools",
-    tags: ["low-tech", "tool", "tl1"],
+    tags: ["low-tech", "tool", "component", "tl1"],
     value: 4,
     icon: "goods-tools",
     color: "#71717a",
@@ -227,11 +227,11 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     icon: "goods-liquor",
     color: "#991b1b",
     demandCoverage: { luxury: 3, food: 1 },
-    recipes: [{ Metawheat: 2 }]
+    recipes: [{ "Grain, Engineered": 2 }]
   },
   {
     name: "Fusion Plants",
-    tags: ["postech", "tool", "bulky", "tl4"],
+    tags: ["advanced", "tool", "bulky", "tl4"],
     value: 12,
     icon: "goods-artillery",
     color: "#0284c7",
@@ -239,8 +239,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     recipes: [{ "Parts, Basic Industry": 1, "Metal Ingots, Rare Alloys": 0.5 }]
   },
   {
-    name: "Postech Building Material",
-    tags: ["tool", "postech", "bulky", "tl2"],
+    name: "Composite Building Material",
+    tags: ["tool", "advanced", "bulky", "structural", "tl2"],
     value: 8,
     icon: "goods-stone",
     color: "#475569",
@@ -249,7 +249,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   },
   {
     name: "Small Arms, Energy",
-    tags: ["military", "postech", "tl4"],
+    tags: ["military", "advanced", "tl4"],
     value: 12,
     icon: "goods-arms",
     color: "#ef4444",
@@ -258,7 +258,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   },
   {
     name: "Tools, Industrial",
-    tags: ["tool", "postech", "tl4"],
+    tags: ["tool", "advanced", "component", "tl4"],
     value: 11,
     icon: "goods-tools",
     color: "#0d9488",
@@ -266,8 +266,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     recipes: [{ "Tools, Basic Hand Tools": 1, "Parts, Basic Industry": 1 }, { "Fusion Plants": 0.5 }]
   },
   {
-    name: "Medical Supplies, Postech",
-    tags: ["medical", "postech", "compact", "tl4"],
+    name: "Medical Supplies, Advanced",
+    tags: ["medical", "advanced", "compact", "tl4"],
     value: 9,
     icon: "goods-saltpeter",
     color: "#10b981",
@@ -276,7 +276,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   },
   {
     name: "Parts, Starship Maintenance",
-    tags: ["postech", "astronautic", "rare", "tl4"],
+    tags: ["advanced", "astronautic", "component", "rare", "tl4"],
     value: 14,
     icon: "goods-ships",
     color: "#2563eb",
@@ -285,7 +285,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   },
   {
     name: "Tools, Astronautic",
-    tags: ["tool", "postech", "astronautic", "tl4"],
+    tags: ["tool", "advanced", "astronautic", "component", "tl4"],
     value: 16,
     icon: "goods-tools",
     color: "#1d4ed8",
@@ -302,62 +302,62 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     recipes: [{ "Drugs, Raw Materials": 3 }]
   },
   {
-    name: "Housewares, Pretech",
-    tags: ["consumer", "pretech", "tl5"],
+    name: "Housewares, Cutting-Edge",
+    tags: ["consumer", "cutting-edge", "tl5"],
     value: 18,
     icon: "goods-glass",
     color: "#8b5cf6",
     demandCoverage: { luxury: 4, utilities: 2 },
-    recipes: [{ "Housewares, Postech": 1, "Pretech Junk": 0.5 }]
+    recipes: [{ "Housewares, Advanced": 1, "Relic Tech, Salvage": 0.5 }]
   },
   {
     name: "Tools, Medical Equipment",
-    tags: ["tool", "postech", "medical", "tl4"],
+    tags: ["tool", "advanced", "medical", "component", "tl4"],
     value: 16,
     icon: "goods-tools",
     color: "#059669",
     demandCoverage: { utilities: 4 },
-    recipes: [{ "Medical Supplies, Postech": 1, "Tools, Industrial": 0.5 }]
+    recipes: [{ "Medical Supplies, Advanced": 1, "Tools, Industrial": 0.5 }]
   },
   {
-    name: "Parts, Pretech Industry",
-    tags: ["pretech", "tool", "tl4"],
+    name: "Parts, Advanced Industry",
+    tags: ["cutting-edge", "tool", "component", "tl4"],
     value: 22,
     icon: "goods-tools",
     color: "#d97706",
     demandCoverage: { construction: 5, luxury: 2 },
-    recipes: [{ "Parts, Starship Maintenance": 0.5, "Pretech Junk": 0.5 }]
+    recipes: [{ "Parts, Starship Maintenance": 0.5, "Relic Tech, Salvage": 0.5 }]
   },
   {
-    name: "Small Arms, Pretech",
-    tags: ["military", "pretech", "tl5"],
+    name: "Small Arms, Advanced",
+    tags: ["military", "cutting-edge", "tl5"],
     value: 20,
     icon: "goods-arms",
     color: "#b91c1c",
     demandCoverage: { military: 5 },
-    recipes: [{ "Small Arms, Energy": 1, "Pretech Junk": 0.25 }]
+    recipes: [{ "Small Arms, Energy": 1, "Relic Tech, Salvage": 0.25 }]
   },
   {
-    name: "Medical Supplies, Pretech",
-    tags: ["medical", "pretech", "compact", "tl5"],
+    name: "Medical Supplies, Cutting-Edge",
+    tags: ["medical", "cutting-edge", "compact", "tl5"],
     value: 22,
     icon: "goods-perfume",
     color: "#14b8a6",
     demandCoverage: { utilities: 5, luxury: 3 },
-    recipes: [{ "Medical Supplies, Postech": 1, "Pretech Junk": 0.5 }]
+    recipes: [{ "Medical Supplies, Advanced": 1, "Relic Tech, Salvage": 0.5 }]
   },
   {
-    name: "Ghoul Immortality Tech",
+    name: "Longevity Treatment",
     tags: ["medical", "maltech", "compact", "tl5"],
     value: 24,
     icon: "goods-candles",
     color: "#4c1d95",
     demandCoverage: { luxury: 5, military: 2 },
-    recipes: [{ "Medical Supplies, Pretech": 0.5, Slaves: 1 }]
+    recipes: [{ "Medical Supplies, Cutting-Edge": 0.5, "Indentured Labor": 1 }]
   },
   {
     name: "Matter Compiler Matrix",
-    tags: ["pretech", "post-scarcity", "tool", "compact", "tl5"],
+    tags: ["cutting-edge", "post-scarcity", "tool", "compact", "tl5"],
     value: 24,
     carriage: 0.1,
     development: 90,
@@ -367,8 +367,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     recipes: [{ "Fusion Plants": 1 }]
   },
   {
-    name: "Esoteric Circuitry & VI Cores",
-    tags: ["pretech", "post-scarcity", "cybernetic", "compact", "tl5"],
+    name: "Exotic Circuitry & AI Cores",
+    tags: ["cutting-edge", "post-scarcity", "cybernetic", "compact", "tl5"],
     value: 24,
     carriage: 0.1,
     development: 90,
@@ -412,7 +412,7 @@ export const ASTRAL_GOODS_DATA: Good[] = ASTRAL_COMMODITIES_SPECS.map((spec, ind
   return {
     i: index + 1,
     name: spec.name,
-    tags: [...spec.tags],
+    tags: ["astral", ...spec.tags],
     value: spec.value,
     carriage: spec.carriage ?? 1,
     ...(spec.deposits && { deposits: spec.deposits }),
@@ -432,9 +432,10 @@ export function isAstralGoodsCatalogue(goods: readonly Good[] = options.map.good
   if (!goods?.length) return false;
   return goods.some(
     good =>
+      good.tags?.includes("astral") ||
       good.tags?.includes("astronautic") ||
-      good.tags?.includes("postech") ||
-      good.tags?.includes("pretech") ||
-      good.name === "Metawheat"
+      good.tags?.includes("advanced") ||
+      good.tags?.includes("cutting-edge") ||
+      false
   );
 }

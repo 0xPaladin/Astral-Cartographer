@@ -44,23 +44,23 @@ const FORGE_GOODS = new Set([
   "Coins",
   "Parts, Basic Industry",
   "Parts, Starship Maintenance",
-  "Parts, Pretech Industry",
+  "Parts, Advanced Industry",
   "Tools, Basic Hand Tools",
   "Tools, Industrial",
   "Tools, Astronautic",
   "Fusion Plants",
   "Small Arms, Projectile",
   "Small Arms, Energy",
-  "Small Arms, Pretech",
+  "Small Arms, Advanced",
   "Matter Compiler Matrix",
-  "Esoteric Circuitry & VI Cores"
+  "Exotic Circuitry & AI Cores"
 ]);
 const ARMORY_GOODS = new Set([
   "Arms",
   "Artillery",
   "Small Arms, Projectile",
   "Small Arms, Energy",
-  "Small Arms, Pretech",
+  "Small Arms, Advanced",
   "Fusion Plants"
 ]);
 const FORGE_BOOST = 1.2; // forge works metal and arms a fifth faster

@@ -3,6 +3,7 @@ import { color, shuffler } from "d3";
 import { ASTRAL_GOODS_DATA, isAstralGoodsCatalogue } from "@/data/astral-goods";
 import { CULTURE_TYPES } from "@/data/culture-types";
 import { type ENTITY_MULTIPLIERS, GOODS_DATA, GOODS_ICON_SET } from "@/data/goods";
+import { applySettingGoods } from "@/data/settings";
 import { Icons } from "@/model/icons";
 import { Options } from "@/model/options/options-model";
 import { Tags } from "@/model/tags";
@@ -36,7 +37,8 @@ export class GoodsModule {
   }
 
   switchToAstralGoods(): void {
-    options.map.goods = structuredClone(ASTRAL_GOODS_DATA);
+    // the clone is generic; the active setting may restore its own register on top
+    options.map.goods = applySettingGoods(structuredClone(ASTRAL_GOODS_DATA));
     this.sync();
   }
 

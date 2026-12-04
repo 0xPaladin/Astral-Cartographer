@@ -40,6 +40,22 @@ export const COMMODITY_LABELS: Record<Commodity, string> = {
   stone: "Stone"
 };
 
+/** A good tag → the kingdom commodity it feeds; commodity names work as tags too.
+ *  Key order is priority: luxury wins over mineral, food wins over bulk feedstock. */
+export const GOOD_TAG_COMMODITY: Record<string, Commodity> = {
+  luxury: "luxuries",
+  cultural: "luxuries",
+  livestock: "food",
+  agricultural: "food",
+  food: "food",
+  mineral: "ore",
+  ore: "ore",
+  structural: "stone",
+  stone: "stone",
+  component: "lumber",
+  lumber: "lumber"
+};
+
 export const KINGDOM_SKILLS: Record<KingdomSkill, { ability: KingdomAbility; trainedOnly: string[] }> = {
   agriculture: { ability: "stability", trainedOnly: [] },
   arts: { ability: "culture", trainedOnly: ["Create a Masterpiece", "Repair Reputation (Corruption)"] },

@@ -1,7 +1,8 @@
 # Plan — Setting Content: Packs, Vocabulary, Commodities and Dossiers
 
-Updated: 2026-12-04. **Status: Phases A1–A2 shipped (pack registry and setting option; vocabulary
-core with setting-aware render helpers). B, C, D proposed.** Inputs:
+Updated: 2026-12-04. **Status: Phases A1–A2 and B1–B2 shipped (packs and setting option; vocabulary
+core with render helpers; generic Astral Goods catalogue and the tag-driven commodity map).
+C, D proposed.** Inputs:
 [Astral-Cartographer.md](../wiki/Astral-Cartographer.md),
 [kingdom-sheet.md](../architecture/kingdom-sheet.md),
 [pathfinder-downtime.md](../architecture/pathfinder-downtime.md),
@@ -178,16 +179,18 @@ the catalog's word, and every helper falls back to it. Renamed in the core:
 
 ## 6. Phase B — Astral Goods review and the commodity map
 
-### B1. Generic catalogue (small)
+### B1. Generic catalogue (small) — **shipped**
 
 Make the catalogue setting-neutral and mark it so detection no longer depends on a source's words.
 
-- Rename the setting-specific entries, keeping value, tags, distributions and icons:
+- Rename the setting-specific entries, keeping value, tags, distributions and icons. **Shipped
+  names** (recipes and Living World project costs updated to match):
 
-| Current | Proposed |
+| Current | Shipped |
 | :--- | :--- |
 | Metawheat | Grain, Engineered |
 | Livestock, Gengineered | Livestock, Engineered |
+| Slaves | Indentured Labor |
 | Pretech Junk | Relic Tech, Salvage |
 | Housewares, Postech / Pretech | Housewares, Advanced / Cutting-Edge |
 | Medical Supplies, Postech / Pretech | Medical Supplies, Advanced / Cutting-Edge |
@@ -197,27 +200,31 @@ Make the catalogue setting-neutral and mark it so detection no longer depends on
 | Ghoul Immortality Tech | Longevity Treatment |
 | Esoteric Circuitry & VI Cores | Exotic Circuitry & AI Cores |
 
-- Tier tags `postech` / `pretech` become `advanced` / `cutting-edge`; `tl0`–`tl5` stay. Add an
-  `astral` marker tag to every good and detect on it, keeping the old tag and name checks so maps
-  saved before this change still read as Astral.
-- Add three semantic tags the commodity map reads: `structural`, `component`, `luxury`.
+- Tier tags `postech` / `pretech` became `advanced` / `cutting-edge`; `tl0`–`tl5` stay. Every good
+  now carries an `astral` marker tag and detection reads it first (legacy tag and name checks remain
+  for maps saved before this change). The `goods-slaves` icon name stays: it is the only people
+  glyph in the goods set.
+- Added semantic tags the commodity map reads: `structural` (Composite Building Material, Colonial
+  Materials and Supplies), `component` (the five Parts and Tools goods). `luxury`, `agricultural`,
+  `livestock`, `mineral`, `cultural` already existed.
 - A pack may restore its own register through `goods` renames (Verse puts its Ghoul and VI names
-  back) and may add goods in a later slice.
+  back — shipped in `SETTING_GOODS`, applied by `Goods.switchToAstralGoods()`) and may add goods in
+  a later slice.
 - Existing maps are unaffected: they carry their own catalogue, and a recipe's `settings` snapshot
   restores the goods it was built with.
-- **Review point:** `Slaves` is a trade good in the source game. Proposed: rename to
-  "Indentured Labor". Say if it should go instead.
+- **Review point:** resolved — `Slaves` shipped as Indentured Labor.
 
-### B2. Commodity map (small)
+### B2. Commodity map (small) — **shipped**
 
-- `kingdom-seed.ts` resolves a deposit's commodity by tags first:
-  `agricultural` / `livestock` → Food, `mineral` → Metals, `structural` → Structurals,
-  `component` / `tool` → Components, `luxury` / `cultural` → Luxuries; then by the pack's
-  `commodityFor` names; then by the fantasy table for `fantasy`.
-- Goods in none of these (Small Arms, Medical Supplies, the top-tier tech) feed no Work Site, as
-  today.
-- **Tests:** `Kingdom.suggest` on a chart with deposits yields deposits and Work Sites; the fantasy
-  path is unchanged; a pack name override wins over tags.
+- `kingdom-seed.ts` (`commodityForGood`) resolves a deposit's commodity: the active pack's
+  `commodityFor` name overrides first, then the fantasy name table (`RAW_GOOD_COMMODITY`, so fantasy
+  maps resolve exactly as before), then the good's tags in `GOOD_TAG_COMMODITY` priority order
+  (luxury/cultural → Luxuries, livestock/agricultural → Food, mineral → Metals, structural →
+  Structurals, component → Components; commodity names work as tags). Goods matching nothing feed no
+  Work Site, as today.
+- **Tests:** `commodityForGood` resolves astral goods by tags and fantasy goods by name; a new
+  kingdom-seed test feeds Grain/Livestock/Metals/Structurals/Components deposits through
+  `Kingdom.suggest` (Work Sites and Farmland seed as before).
 - **Acceptance:** found an empire on a chart and its Territory tab shows deposits and income.
 
 ---

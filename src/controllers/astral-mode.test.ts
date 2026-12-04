@@ -219,7 +219,7 @@ describe("AstralMode automatic transition and reversal", () => {
 
     // 2. Goods switched to Astral sci-fi commodities
     expect(Goods.isAstralCatalogue()).toBe(true);
-    expect(options.map.goods.some(g => g.name === "Metawheat")).toBe(true);
+    expect(options.map.goods.some(g => g.name === "Grain, Engineered")).toBe(true);
     expect(options.map.eras.some(e => e.name === "Post-Scarcity Transhuman (TL5+)")).toBe(true);
 
     // 2b. Military units & state roster switched to Astral fleet-centric counterparts
@@ -267,7 +267,7 @@ describe("AstralMode automatic transition and reversal", () => {
     // 2. Goods & Eras reversed back to standard FMG
     expect(Goods.isAstralCatalogue()).toBe(false);
     expect(options.map.goods.some(g => g.name === "Wheat")).toBe(true);
-    expect(options.map.goods.some(g => g.name === "Metawheat")).toBe(false);
+    expect(options.map.goods.some(g => g.name === "Grain, Engineered")).toBe(false);
     expect(options.map.eras.some(e => e.name === "Post-Scarcity Transhuman (TL5+)")).toBe(false);
 
     // 2b. Military units & state roster reversed back to standard FMG
