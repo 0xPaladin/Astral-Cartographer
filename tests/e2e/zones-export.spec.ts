@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 test.describe("Zone Export", () => {

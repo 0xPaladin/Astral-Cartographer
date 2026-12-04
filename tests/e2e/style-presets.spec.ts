@@ -1,4 +1,4 @@
-import {test, expect, type Page, type ConsoleMessage} from "@playwright/test";
+import {test, expect, type Page, type ConsoleMessage} from "./fixtures";
 import fs from "fs";
 import path from "path";
 import { waitForMap } from "./wait-for-map";

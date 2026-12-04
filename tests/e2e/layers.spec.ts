@@ -1,4 +1,4 @@
-import { Browser, BrowserContext, expect, Page, test } from "@playwright/test";
+import { Browser, BrowserContext, expect, legacyUrl, Page, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // map globals used inside page.evaluate
@@ -18,7 +18,7 @@ test.describe("map layers", () => {
     // NOTE:
     // - We use a fixed seed ("test-seed") to make map generation deterministic for snapshot tests.
     // - Snapshots are OS-independent (configured in playwright.config.ts).
-    await sharedPage.goto("/?seed=test-seed&&width=1280&height=720");
+    await sharedPage.goto(legacyUrl("/?seed=test-seed&&width=1280&height=720"));
 
     // Wait for map generation to complete
     await waitForMap(sharedPage);

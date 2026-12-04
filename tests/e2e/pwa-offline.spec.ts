@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 async function prepareOffline(page: Page) {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { countMaps, waitForMap, waitForNextMap } from "./wait-for-map";
 
 // the app's console surface, see src/app/fmg.ts

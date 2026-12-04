@@ -10,7 +10,8 @@ not the baseline). A branch that is behind `master` is not blamed for what lande
 pull request that is the PR merged into its base branch.
 
 Both are built with Vite and served side by side, then loaded in fresh, offline Chromium profiles on the
-same machine.
+same machine. Both load the legacy FMG app (`?legacy=1`), so the benchmark measures the core map
+pipeline rather than the sector-first shell's chart generation.
 
 ## What is tracked
 

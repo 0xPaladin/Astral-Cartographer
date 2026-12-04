@@ -1,4 +1,4 @@
-import { type Browser, expect, test } from "@playwright/test";
+import { type Browser, expect, legacyUrl, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // the app's console surface, see src/app/fmg.ts
@@ -15,7 +15,7 @@ async function generateIn(browser: Browser, language: string): Promise<{ map: st
     language
   );
   const page = await context.newPage();
-  await page.goto(url);
+  await page.goto(legacyUrl(url));
   await waitForMap(page);
   // burg icon sets load after the map is announced, and the icons redraw to their frames once they do
   await page.waitForFunction(() =>

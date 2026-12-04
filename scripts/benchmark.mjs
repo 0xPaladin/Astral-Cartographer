@@ -182,7 +182,8 @@ async function open(browser, side, query, mapFile) {
   await context.addInitScript(prepare);
 
   const page = await context.newPage();
-  await page.goto(`${side.url}?${query}`);
+  // the benchmark measures the core FMG map pipeline, not the sector-first shell
+  await page.goto(`${side.url}?legacy=1&${query}`);
   // the full draw closes the load; a ref from before the app's measures only ever registers the map
   await page.waitForFunction(
     () =>

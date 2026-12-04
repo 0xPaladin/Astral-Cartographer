@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // Regression test: temperature must be shown in the scale selected in the Units Editor

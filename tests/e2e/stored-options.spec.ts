@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // A value written by an older build can be structurally valid and still leave the renderer with

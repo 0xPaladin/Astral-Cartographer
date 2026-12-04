@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // page globals, resolved inside page.evaluate

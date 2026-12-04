@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 const f = (path: string): string => `#styleForm [data-field="${path}"]`;

@@ -1,5 +1,5 @@
 import fs from "fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // the app's console surface, see src/app/fmg.ts

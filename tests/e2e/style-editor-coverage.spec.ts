@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // The schema-driven editor renders every style element and every group of the grouped ones without

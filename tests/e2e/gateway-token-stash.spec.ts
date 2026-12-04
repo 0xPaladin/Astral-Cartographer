@@ -1,4 +1,4 @@
-import {expect, test} from "@playwright/test";
+import {expect, test} from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // Covers stashCallbackToken (src/services/assistant/azgaar-server/auth.ts), run first thing in boot(): the OAuth
