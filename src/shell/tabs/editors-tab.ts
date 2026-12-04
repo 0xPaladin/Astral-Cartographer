@@ -9,7 +9,46 @@ interface EditorAction {
   open: () => unknown;
 }
 
-const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
+const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
+  {
+    title: "Sector & Polities",
+    items: [
+      { id: "sector-systems", label: "Star Systems", open: () => Controllers.AstralSystems.open() },
+      { id: "sector-states", label: "Empires", open: () => Controllers.StatesEditor.open() },
+      { id: "sector-provinces", label: "Galactic Sectors", open: () => Controllers.ProvincesEditor.open() },
+      { id: "sector-diplomacy", label: "Diplomacy", open: () => Controllers.DiplomacyOverview.open() },
+      { id: "sector-military", label: "Sector Fleets", open: () => Controllers.MilitaryOverview.open() },
+      { id: "sector-units", label: "Units & Scale (ly)", open: () => Controllers.UnitsEditor.open() }
+    ]
+  },
+  {
+    title: "Infrastructure & Anomalies",
+    items: [
+      { id: "sector-routes", label: "Hyperlanes", open: () => Controllers.RoutesOverview.open() },
+      { id: "sector-networks", label: "FTL Networks", open: () => Controllers.AstralNetworks.open() },
+      { id: "sector-markets", label: "Markets", open: () => Controllers.MarketsOverview.open() },
+      { id: "sector-goods", label: "Cargo & Goods", open: () => Controllers.GoodsEditor.open() },
+      { id: "sector-production", label: "Production Chains", open: () => Controllers.ProductionChains.open() },
+      { id: "sector-markers", label: "Anomalies", open: () => Controllers.MarkersOverview.open() },
+      { id: "sector-names", label: "Apply Astral Naming", open: () => Controllers.AstralNames.apply() },
+      { id: "sector-anomalies", label: "Convert Anomalies", open: () => Controllers.AstralMarkers.apply() }
+    ]
+  },
+  {
+    title: "Peoples & Presentation",
+    items: [
+      { id: "sector-cultures", label: "Species & Cultures", open: () => Controllers.CulturesEditor.open() },
+      { id: "sector-religions", label: "Creeds", open: () => Controllers.ReligionsEditor.open() },
+      { id: "sector-labels", label: "Labels", open: () => Controllers.LabelsOverview.open() },
+      { id: "sector-emblems", label: "Emblems", open: () => Controllers.EmblemsEditor.openDefault() },
+      { id: "sector-measurers", label: "Rulers", open: () => Controllers.MeasurersEditor.open() },
+      { id: "sector-zones", label: "Zones", open: () => Controllers.ZonesEditor.open() },
+      { id: "sector-charts", label: "Data Charts", open: () => Controllers.ChartsOverview.open() }
+    ]
+  }
+];
+
+const PLANET_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
   {
     title: "Political & World",
     items: [
@@ -58,19 +97,9 @@ const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
   }
 ];
 
-export function createEditorsTab(controller: AstralShellController): TabPanelHandle {
-  const root = document.createElement("div");
-  root.className = "astral-tabs__panel";
-  root.dataset.panel = "editors";
-
-  root.innerHTML = /* html */ `
-    <div class="astral-section" data-role="mode-hint">
-      <div class="astral-row">
-        <button type="button" class="astral-btn" data-action="to-2d">Switch to 2D Map</button>
-        <button type="button" class="astral-btn" data-action="sync-3d">Sync 2D → 3D</button>
-      </div>
-    </div>
-    ${EDITOR_GROUPS.map(
+function renderEditorGroups(groups: Array<{ title: string; items: EditorAction[] }>, attr: string): string {
+  return groups
+    .map(
       group => /* html */ `
       <div class="astral-section">
         <div class="astral-caption">${group.title}</div>
@@ -78,7 +107,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           ${group.items
             .map(
               item =>
-                `<button type="button" class="astral-btn astral-chip" data-editor="${item.id}">${item.label}${
+                `<button type="button" class="astral-btn astral-chip" ${attr}="${item.id}">${item.label}${
                   item.requires2d ? " (2D)" : ""
                 }</button>`
             )
@@ -86,15 +115,53 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
         </div>
       </div>
     `
-    ).join("")}
+    )
+    .join("");
+}
+
+export function createEditorsTab(controller: AstralShellController): TabPanelHandle {
+  const root = document.createElement("div");
+  root.className = "astral-tabs__panel";
+  root.dataset.panel = "editors";
+
+  root.innerHTML = /* html */ `
+    <div class="astral-tabs__panel" data-scale-panel="sector">
+      <div class="astral-caption">Click any star system on the chart to inspect it, or double-click to enter its 3D system.</div>
+      ${renderEditorGroups(SECTOR_EDITOR_GROUPS, "data-sector-editor")}
+    </div>
+
+    <div class="astral-tabs__panel" data-scale-panel="system" hidden>
+      <div class="astral-section">
+        <div class="astral-caption">Solar System Tools</div>
+        <div class="astral-caption">Adjust planet counts, orbit spacing, and per-planet AU in Create, or open a world to edit its surface.</div>
+        <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="edit-active-system">Open System Editor</button>
+        <button type="button" class="astral-btn astral-btn--block" data-action="system-to-planet">Return to Planet to Edit Map</button>
+        <button type="button" class="astral-btn astral-btn--block" data-action="editors-back-sector" hidden>◀ Back to Sector</button>
+      </div>
+    </div>
+
+    <div class="astral-tabs__panel" data-scale-panel="planet" hidden>
+      <div class="astral-section" data-role="mode-hint">
+        <div class="astral-row">
+          <button type="button" class="astral-btn" data-action="to-2d">Switch to 2D Map</button>
+          <button type="button" class="astral-btn" data-action="sync-3d">Sync 2D → 3D</button>
+        </div>
+      </div>
+      ${renderEditorGroups(PLANET_EDITOR_GROUPS, "data-editor")}
+    </div>
   `;
 
   const actionById = new Map<string, EditorAction>();
-  for (const group of EDITOR_GROUPS) {
-    for (const item of group.items) {
-      actionById.set(item.id, item);
-    }
+  for (const group of [...SECTOR_EDITOR_GROUPS, ...PLANET_EDITOR_GROUPS]) {
+    for (const item of group.items) actionById.set(item.id, item);
   }
+
+  root.querySelectorAll<HTMLButtonElement>("[data-sector-editor]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const action = actionById.get(btn.dataset.sectorEditor ?? "");
+      if (action) await action.open();
+    });
+  });
 
   root.querySelectorAll<HTMLButtonElement>("[data-editor]").forEach(btn => {
     btn.addEventListener("click", async () => {
@@ -107,9 +174,27 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     });
   });
 
+  const sectorPanel = root.querySelector<HTMLElement>('[data-scale-panel="sector"]')!;
+  const systemPanel = root.querySelector<HTMLElement>('[data-scale-panel="system"]')!;
+  const planetPanel = root.querySelector<HTMLElement>('[data-scale-panel="planet"]')!;
+  const editSysBtn = root.querySelector<HTMLButtonElement>('[data-action="edit-active-system"]')!;
+  const sysToPlanetBtn = root.querySelector<HTMLButtonElement>('[data-action="system-to-planet"]')!;
+  const backSectorBtn = root.querySelector<HTMLButtonElement>('[data-action="editors-back-sector"]')!;
   const to2dBtn = root.querySelector<HTMLButtonElement>('[data-action="to-2d"]')!;
   const sync3dBtn = root.querySelector<HTMLButtonElement>('[data-action="sync-3d"]')!;
 
+  editSysBtn.addEventListener("click", () => {
+    const burgId = controller.getState().activeSystemBurgId;
+    if (burgId !== null) void Controllers.AstralSystemEditor.open(burgId);
+  });
+  sysToPlanetBtn.addEventListener("click", () => {
+    const state = controller.getState();
+    if (state.world) controller.returnToPlanet();
+    else if (state.system?.homeworldId) void controller.openBody(state.system.homeworldId);
+  });
+  backSectorBtn.addEventListener("click", () => {
+    void controller.returnToSector();
+  });
   to2dBtn.addEventListener("click", () => {
     const next = controller.getState().mode === "globe3d" ? "map2d" : "globe3d";
     void controller.setMode(next);
@@ -119,9 +204,24 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
   });
 
   const sync = (state: ShellState) => {
-    const disabled = !state.world || state.generating;
+    const scale = state.viewLevel;
+    sectorPanel.hidden = scale !== "sector";
+    systemPanel.hidden = scale !== "system";
+    planetPanel.hidden = scale !== "planet";
+
+    const sectorDisabled = !state.hasSector || state.generating;
+    root.querySelectorAll<HTMLButtonElement>("[data-sector-editor]").forEach(btn => {
+      btn.disabled = sectorDisabled;
+    });
+
+    editSysBtn.disabled = state.activeSystemBurgId === null || state.generating;
+    sysToPlanetBtn.disabled = (!state.world && !state.system?.homeworldId) || state.generating;
+    backSectorBtn.hidden = !state.hasSector;
+    backSectorBtn.disabled = state.generating;
+
+    const planetDisabled = !state.world || state.generating;
     root.querySelectorAll<HTMLButtonElement>("[data-editor]").forEach(btn => {
-      btn.disabled = disabled;
+      btn.disabled = planetDisabled;
     });
     to2dBtn.textContent = state.mode === "globe3d" ? "Edit in 2D Map" : "Return to 3D Globe";
     sync3dBtn.hidden = state.mode !== "globe3d";

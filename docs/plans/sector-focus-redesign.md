@@ -1,6 +1,6 @@
 # Plan — Sector-First Redesign (`Sector ▸ System ▸ World`)
 
-Updated: 2026-12-04. **Status: Phases 1–3 shipped (Sector layers/currents, System astrophysics controls & planet-type overrides, Sector-first boot & 3-tier transitions); Phase 4 next.**
+Updated: 2026-12-04. **Status: Phases 1–4 shipped (Sector layers/currents, System astrophysics controls & planet-type overrides, Sector-first boot & 3-tier transitions, Scale Bar / Inspector Card & context-aware drawer menus); Phase 5 next.**
 
 ## 1. Goal
 
@@ -88,9 +88,10 @@ Every generated FMG feature on the Sector chart maps to an astrophysical role ma
 - Updated `src/shell/boot.ts` to boot onto `await astralShell.generateSector()`.
 - Added end-to-end shell flow tests in `src/shell/shell-mount.test.ts`.
 
-### Phase 4 — Scale Bar, Star System Inspector Card & Dynamic Menus
-- Update `src/shell/shell-mount.ts` with the `Sector ▸ System ▸ World` drawer scale bar, 3-tier breadcrumb, Star System Inspector Card on single-click, double-click to enter 3D System, and System Editor dialog hooks (`#systemView3d`, `.systemPlanetView`).
-- Refactor `create-tab.ts`, `layers-tab.ts`, `editors-tab.ts`, and `src/shell/styles/` into context-sensitive panels for `Sector`, `System`, and `World`.
+### Phase 4 — Scale Bar, Star System Inspector Card & Dynamic Menus — **shipped**
+- Added [scalebar.css](file:///src/shell/styles/scalebar.css) and extended [inspector.css](file:///src/shell/styles/inspector.css) and [shell.css](file:///src/shell/shell.css).
+- Updated [shell-mount.ts](file:///src/shell/shell-mount.ts), [viewbox-events.ts](file:///src/ui/map/viewbox-events.ts), and [astral-system-editor.ts](file:///src/controllers/astral-system-editor.ts) with the `Sector ▸ System ▸ World` scale bar, 3-tier breadcrumb (`Back to Sector` + `Zoom out / Return to planet`), Star System Inspector Card on single-click, double-click to enter 3D System, and System Editor transition hooks (`#systemView3d`, `.systemPlanetView`).
+- Refactored [create-tab.ts](file:///src/shell/tabs/create-tab.ts), [layers-tab.ts](file:///src/shell/tabs/layers-tab.ts), and [editors-tab.ts](file:///src/shell/tabs/editors-tab.ts) into context-sensitive panels for `Sector`, `System`, and `World` (including curated Sector Shapes, pixel distance scaling, Star Systems filter list, Force Habitable, Planet Count, Orbit Spacing, per-planet Orbit AU slider, Planet Type switcher, and `Focus on 1 World`).
 
 ### Phase 5 — Verification, Tests & Documentation Polish
 - Expand `src/shell/shell-mount.test.ts` for Sector boot, scale switching, System controls, Planet Type switching, and `Focus on 1 World`.

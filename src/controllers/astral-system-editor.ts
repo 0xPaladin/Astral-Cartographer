@@ -567,6 +567,12 @@ function ensureSolarSystem(): void {
 }
 
 async function openSystemOrrery(): Promise<void> {
+  if (typeof document !== "undefined" && document.body.classList.contains("astral-shell-active")) {
+    const burgId = getSelectedId();
+    Dialog.close("astralSystemEditor");
+    document.dispatchEvent(new CustomEvent("astral:system-enter", { detail: { burgId } }));
+    return;
+  }
   ensureSolarSystem();
   // the orrery sits on the restored FMG profile: the star chart layers do not follow us down
   if (isAstralView()) await Controllers.AstralMode.exit();
@@ -581,6 +587,13 @@ async function viewPlanetInFmg(event: Event): Promise<void> {
   const bodyId =
     button.dataset?.body ?? (button.dataset?.planet !== undefined ? `planet-${button.dataset.planet}` : undefined);
   if (!bodyId) return;
+
+  if (typeof document !== "undefined" && document.body.classList.contains("astral-shell-active")) {
+    const burgId = getSelectedId();
+    Dialog.close("astralSystemEditor");
+    document.dispatchEvent(new CustomEvent("astral:system-planet", { detail: { burgId, bodyId } }));
+    return;
+  }
 
   ensureSolarSystem();
   if (isAstralView()) await Controllers.AstralMode.exit(); // the flat map needs the FMG profile

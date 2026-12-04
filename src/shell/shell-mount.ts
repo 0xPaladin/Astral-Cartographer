@@ -2,7 +2,9 @@ import type { SystemPick } from "@/bridge/globe-stage";
 import { archetypeLabel } from "@/bridge/system/system-look";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
+import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import "./shell.css";
 import {
@@ -10,7 +12,8 @@ import {
   astralShell,
   type InspectedPick,
   type ShellState,
-  type ShellTabId
+  type ShellTabId,
+  type ViewScaleLevel
 } from "./shell-state";
 import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
@@ -60,6 +63,46 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
       ${moons ? `<span class="astral-inspector__key">Moons</span><span>${moons}</span>` : ""}
     </div>
     ${actions}
+  `;
+}
+
+function formatSystemBurgInspectorHtml(burgId: number): string {
+  if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return "";
+  const burg = pack.burgs[burgId]!;
+  const { class: starClass, name: starClassName } = starClassFor(burg);
+  const stateObj = pack.states?.[burg.state ?? 0];
+  const empireName = stateObj?.fullName || stateObj?.name || "Independent";
+  const provinceId = pack.cells?.province?.[burg.cell];
+  const sectorObj = provinceId ? pack.provinces?.[provinceId] : undefined;
+  const sectorName = sectorObj?.fullName || sectorObj?.name || "";
+  const cultureName = pack.cultures?.[burg.culture ?? 0]?.name || "Unknown";
+
+  const features: string[] = [];
+  if (burg.capital) features.push("Core World");
+  if (burg.port) features.push("Shipyard");
+  if (burg.citadel) features.push("Bastion");
+  if (burg.walls) features.push("Shielding");
+  if (burg.plaza) features.push("Civic Core");
+  if (burg.temple) features.push("Shrine");
+  if (burg.shanty) features.push("Drift");
+  if (burg.spaceGate) features.push("Space Gate");
+  if (burg.waystation === 1) features.push("Waystation");
+  else if (burg.waystation === 2) features.push("Derelict Waystation");
+
+  return /* html */ `
+    <div class="astral-caption">Star System · ${escapeHtml(starClass)}-class ${escapeHtml(starClassName)}</div>
+    <div class="astral-inspector__title">${escapeHtml(burg.name ?? `System ${burgId}`)}</div>
+    <div class="astral-inspector__grid">
+      <span class="astral-inspector__key">Empire</span><span>${escapeHtml(empireName)}</span>
+      ${sectorName ? `<span class="astral-inspector__key">Sector</span><span>${escapeHtml(sectorName)}</span>` : ""}
+      <span class="astral-inspector__key">People</span><span>${escapeHtml(cultureName)}</span>
+      <span class="astral-inspector__key">Population</span><span>${si(peopleOf(burg))}</span>
+      ${features.length ? `<span class="astral-inspector__key">Facilities</span><span>${escapeHtml(features.join(", "))}</span>` : ""}
+    </div>
+    <div class="astral-row">
+      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-enter-system="${burgId}">Enter 3D System</button>
+      <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
+    </div>
   `;
 }
 
@@ -147,6 +190,13 @@ export function mountAstralShell(
     >▸</button>
 
     <aside id="astral-drawer" class="astral-panel astral-drawer" aria-label="World controls">
+      <div class="astral-scalebar" role="navigation" aria-label="Scale level">
+        <button type="button" class="astral-btn astral-btn--ghost astral-scalebar__step" data-scale="sector">Sector</button>
+        <span class="astral-scalebar__sep" aria-hidden="true">▸</span>
+        <button type="button" class="astral-btn astral-btn--ghost astral-scalebar__step" data-scale="system">System</button>
+        <span class="astral-scalebar__sep" aria-hidden="true">▸</span>
+        <button type="button" class="astral-btn astral-btn--ghost astral-scalebar__step" data-scale="planet">World</button>
+      </div>
       <nav class="astral-tabs" role="tablist">
         <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="create">Create</button>
         <button type="button" class="astral-btn astral-btn--ghost astral-tabs__tab" role="tab" data-tab="layers">Display</button>
@@ -174,6 +224,7 @@ export function mountAstralShell(
       <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
       <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
       <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
+      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="sector-return" hidden>◀ Back to Sector</button>
     </div>
 
     <div class="astral-modal" hidden>
@@ -231,6 +282,7 @@ export function mountAstralShell(
   const breadcrumbWhereEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-where"]')!;
   const breadcrumbNameEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-name"]')!;
   const breadcrumbActionEl = root.querySelector<HTMLButtonElement>('[data-action="system-return"]')!;
+  const breadcrumbSectorEl = root.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!;
   const modalEl = root.querySelector<HTMLElement>(".astral-modal")!;
   const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
   const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
@@ -248,6 +300,12 @@ export function mountAstralShell(
     controller.setDrawerOpen(false);
   });
 
+  root.querySelectorAll<HTMLButtonElement>("[data-scale]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      void controller.setScale(btn.dataset.scale as ViewScaleLevel);
+    });
+  });
+
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
     btn.addEventListener("click", () => {
       controller.setTab(btn.dataset.tab as ShellTabId);
@@ -262,12 +320,32 @@ export function mountAstralShell(
 
   root.querySelector<HTMLButtonElement>('[data-action="system-return"]')?.addEventListener("click", () => {
     const state = controller.getState();
-    if (state.viewLevel === "system") controller.returnToPlanet();
-    else if (state.system) void controller.openBody(state.system.homeworldId);
+    if (state.viewLevel === "system") {
+      if (state.world) controller.returnToPlanet();
+      else if (state.system?.homeworldId) void controller.openBody(state.system.homeworldId);
+    } else if (state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId) {
+      void controller.openBody(state.system.homeworldId);
+    } else if (state.system || state.world) {
+      void controller.zoomToSystem();
+    }
+  });
+
+  breadcrumbSectorEl.addEventListener("click", () => {
+    void controller.returnToSector();
   });
 
   inspectorEl.addEventListener("click", event => {
     const target = event.target as HTMLElement;
+    const enterSys = target.closest<HTMLButtonElement>("[data-enter-system]");
+    if (enterSys?.dataset.enterSystem) {
+      void controller.enterSystemFromSector(Number(enterSys.dataset.enterSystem));
+      return;
+    }
+    const editSys = target.closest<HTMLButtonElement>("[data-edit-system]");
+    if (editSys?.dataset.editSystem) {
+      void Controllers.AstralSystemEditor.open(Number(editSys.dataset.editSystem));
+      return;
+    }
     const open = target.closest<HTMLButtonElement>("[data-open-body]");
     if (open?.dataset.openBody) {
       void controller.openBody(open.dataset.openBody);
@@ -316,9 +394,56 @@ export function mountAstralShell(
   };
   document.addEventListener("keyup", onKeyUp);
 
+  const onSystemSelect = (event: Event) => {
+    const detail = (event as CustomEvent<{ burgId?: number | null }>).detail;
+    controller.setSelectedSystemBurg(detail?.burgId ?? null);
+  };
+  const onSystemEnter = (event: Event) => {
+    const burgId = (event as CustomEvent<{ burgId?: number }>).detail?.burgId;
+    if (typeof burgId === "number" && Number.isInteger(burgId)) {
+      void controller.enterSystemFromSector(burgId);
+    }
+  };
+  const onSystemPlanet = (event: Event) => {
+    const detail = (event as CustomEvent<{ burgId?: number; bodyId?: string }>).detail;
+    if (typeof detail?.burgId !== "number" || !Number.isInteger(detail.burgId)) return;
+    void controller.enterSystemFromSector(detail.burgId).then(() => {
+      if (detail.bodyId && controller.getState().activeBodyId !== detail.bodyId) {
+        return controller.openBody(detail.bodyId);
+      }
+      return undefined;
+    });
+  };
+  document.addEventListener("astral:system-select", onSystemSelect);
+  document.addEventListener("astral:system-enter", onSystemEnter);
+  document.addEventListener("astral:system-planet", onSystemPlanet);
+
   const sync = (state: ShellState) => {
     drawerEl.hidden = !state.drawerOpen;
     triggerBtn.hidden = state.drawerOpen;
+
+    root.querySelectorAll<HTMLButtonElement>("[data-scale]").forEach(btn => {
+      const scale = btn.dataset.scale as ViewScaleLevel;
+      const active = state.viewLevel === scale;
+      btn.classList.toggle("astral-scalebar__step--active", active);
+      btn.setAttribute("aria-current", active ? "step" : "false");
+      if (state.generating) {
+        btn.disabled = true;
+      } else if (scale === "system") {
+        const canEnterSystem =
+          state.viewLevel !== "sector"
+            ? Boolean(state.system || state.world)
+            : state.selectedSystemBurgId !== null || state.activeSystemBurgId !== null;
+        btn.disabled = !canEnterSystem;
+        btn.title = canEnterSystem ? "View 3D Solar System" : "Select a star system on the Sector map first";
+      } else if (scale === "planet") {
+        btn.disabled = state.viewLevel === "system" && !state.world && !state.system?.homeworldId;
+        btn.title = "View Planetary World";
+      } else {
+        btn.disabled = false;
+        btn.title = "View 2D Star Sector";
+      }
+    });
 
     root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
       const isActive = btn.dataset.tab === state.activeTab;
@@ -338,14 +463,32 @@ export function mountAstralShell(
 
     const inSystem = state.viewLevel === "system" && Boolean(state.system);
     const offHome =
-      !inSystem && Boolean(state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId);
-    breadcrumbEl.hidden = !inSystem && !offHome;
-    if (!breadcrumbEl.hidden && state.system) {
-      const activeId = state.activeBodyId ?? state.system.homeworldId;
-      const active = state.system.bodies.find(body => body.id === activeId);
-      breadcrumbWhereEl.textContent = inSystem ? "Solar System" : "World";
-      breadcrumbNameEl.textContent = active?.name ?? "";
-      breadcrumbActionEl.textContent = inSystem ? "◀ Return to planet" : "◀ Homeworld";
+      state.viewLevel === "planet" &&
+      Boolean(state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId);
+    const inSectorPlanet = state.viewLevel === "planet" && state.hasSector;
+    breadcrumbEl.hidden = !inSystem && !offHome && !inSectorPlanet;
+    if (!breadcrumbEl.hidden) {
+      const activeId = state.activeBodyId ?? state.system?.homeworldId;
+      const active = activeId ? state.system?.bodies.find(body => body.id === activeId) : undefined;
+      if (inSystem && state.system) {
+        breadcrumbWhereEl.textContent = "System";
+        breadcrumbNameEl.textContent = state.system.name ?? active?.name ?? "Solar System";
+        breadcrumbActionEl.hidden = !state.world && !state.system.homeworldId;
+        breadcrumbActionEl.textContent = state.world ? "◀ Return to planet" : "◀ Open Homeworld";
+      } else {
+        breadcrumbWhereEl.textContent = active?.kind === "moon" ? "Moon" : "World";
+        breadcrumbNameEl.textContent = active?.name ?? state.spec.seed;
+        if (offHome) {
+          breadcrumbActionEl.hidden = false;
+          breadcrumbActionEl.textContent = "◀ Homeworld";
+        } else if (state.system) {
+          breadcrumbActionEl.hidden = false;
+          breadcrumbActionEl.textContent = "Zoom out to System";
+        } else {
+          breadcrumbActionEl.hidden = true;
+        }
+      }
+      breadcrumbSectorEl.hidden = !state.hasSector;
     }
 
     const selectedBody = state.selectedBodyId
@@ -357,6 +500,10 @@ export function mountAstralShell(
     if (pick) {
       inspectorEl.hidden = false;
       inspectorEl.innerHTML = formatInspectorHtml(pick, controller);
+    } else if (state.viewLevel === "sector" && state.selectedSystemBurgId !== null) {
+      const systemHtml = formatSystemBurgInspectorHtml(state.selectedSystemBurgId);
+      inspectorEl.hidden = !systemHtml;
+      inspectorEl.innerHTML = systemHtml;
     } else {
       inspectorEl.hidden = true;
     }
@@ -386,6 +533,9 @@ export function mountAstralShell(
       unregisterPersistence();
       unsubscribe();
       document.removeEventListener("keyup", onKeyUp);
+      document.removeEventListener("astral:system-select", onSystemSelect);
+      document.removeEventListener("astral:system-enter", onSystemEnter);
+      document.removeEventListener("astral:system-planet", onSystemPlanet);
       bridge?.dispose();
       root.remove();
       document.body.classList.remove("astral-shell-active");

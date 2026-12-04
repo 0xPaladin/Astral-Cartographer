@@ -824,4 +824,87 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.dispose();
   });
+
+  it("renders scale bar, star system inspector card, 3-tier breadcrumb, and context-sensitive menus", async () => {
+    const generateSectorMap = vi.fn(async req => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = {
+        cells: { province: [1], religion: [1] },
+        cultures: [{ i: 0 }, { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }],
+        states: [{ i: 0 }, { i: 1, name: "Sol", form: "Republic", fullName: "Sol Republic", color: "#38bdf8" }],
+        provinces: [{ i: 0 }, { i: 1, name: "Core", fullName: "Core Sector" }],
+        religions: [{ i: 0 }, { i: 1, name: "Starlight", form: "Organized" }],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 }
+        ]
+      } as never;
+      options.map.seed = req.seed;
+    });
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      generateSkin: vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateSector("Sector-UI");
+
+    const scaleSector = mounted.root.querySelector<HTMLButtonElement>('[data-scale="sector"]')!;
+    const scaleSystem = mounted.root.querySelector<HTMLButtonElement>('[data-scale="system"]')!;
+    const scalePlanet = mounted.root.querySelector<HTMLButtonElement>('[data-scale="planet"]')!;
+    expect(scaleSector.classList.contains("astral-scalebar__step--active")).toBe(true);
+    expect(scaleSystem.disabled).toBe(true);
+
+    // Sector panel visible on Create, Display, and Editors; Planet/System hidden
+    const createSector = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="sector"]')!;
+    const createPlanet = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="planet"]')!;
+    expect(createSector.hidden).toBe(false);
+    expect(createPlanet.hidden).toBe(true);
+
+    // Star systems searchable list populates in Display tab
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    expect(mounted.root.querySelector('[data-role="sector-systems"]')!.textContent).toContain("Altair");
+
+    // Selecting a star system enables System scale and opens Star System Inspector Card
+    document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: 1 } }));
+    expect(scaleSystem.disabled).toBe(false);
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain("Altair");
+    expect(inspector.textContent).toContain("Sol Republic");
+    expect(inspector.textContent).toContain("Core Sector");
+    expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
+
+    // Clicking "Enter 3D System" switches to System scale and reveals System menus & 3-tier breadcrumb
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
+    inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
+
+    expect(scaleSystem.classList.contains("astral-scalebar__step--active")).toBe(true);
+    const createSystem = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="system"]')!;
+    expect(createSystem.hidden).toBe(false);
+    expect(createSector.hidden).toBe(true);
+
+    const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+    expect(breadcrumb.hidden).toBe(false);
+    expect(breadcrumb.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!.hidden).toBe(false);
+
+    // Planet Type selector swaps between Orogen V2 and Skin controls in World view
+    scalePlanet.click();
+    expect(controller.getState().viewLevel).toBe("planet");
+    const planetSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="planetType"]')!;
+    planetSelect.value = "martian";
+    planetSelect.dispatchEvent(new Event("change"));
+    expect(controller.getState().planetType).toBe("martian");
+    expect(mounted.root.querySelector<HTMLElement>('[data-role="orogen-fields"]')!.hidden).toBe(true);
+    expect(mounted.root.querySelector<HTMLElement>('[data-role="skin-fields"]')!.hidden).toBe(false);
+
+    // Clicking Back to Sector in breadcrumb returns to Sector scale
+    breadcrumb.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!.click();
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("sector"));
+    expect(breadcrumb.hidden).toBe(true);
+
+    mounted.dispose();
+  });
 });
