@@ -1,5 +1,9 @@
-import type { System } from "@/model/physical/astral-system/system";
+import type { Planet } from "@/model/physical/astral-system/planet";
+import type { StarSummary } from "@/model/physical/astral-system/stars";
+import { recomputePlanetOrbit, type System } from "@/model/physical/astral-system/system";
+import { resolveArchetype } from "@/model/physical/planetary-profile";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
+import type { PlanetaryArchetype } from "@/types/planetary";
 import type { OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
@@ -11,6 +15,11 @@ export interface SystemModel {
   systemSeed: string;
   starClass?: string;
   name?: string;
+  forceHabitable?: boolean;
+  planetCount?: number;
+  orbitScale?: number;
+  orbitOverrides?: Record<string, number>;
+  bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodies: CelestialBody[];
   star: System["star"] | null;
   homeworldId: string;
@@ -22,25 +31,123 @@ export interface AdoptSystemOptions {
   systemSeed?: string;
   starClass?: string;
   name?: string;
+  forceHabitable?: boolean;
+  planetCount?: number;
+  orbitScale?: number;
+  orbitOverrides?: Record<string, number>;
+  bodyArchetypes?: Record<string, PlanetaryArchetype>;
+}
+
+function applyOrbitToBodies(
+  bodies: CelestialBody[],
+  star: StarSummary | null,
+  bodyId: string,
+  orbitAU: number,
+  bodyArchetypes?: Record<string, PlanetaryArchetype>
+): number | null {
+  if (!star) return null;
+  const index = bodies.findIndex(entry => entry.id === bodyId && entry.kind === "planet");
+  if (index < 0) return null;
+  const current = bodies[index]!;
+  const astro = structuredClone(current.astro) as Planet;
+  recomputePlanetOrbit(astro, star, orbitAU);
+  const subtype = astro.subtype;
+  const isGiant = current.archetype === "gas_giant" || subtype === "Neptune-like";
+  bodies[index] = {
+    ...current,
+    astro,
+    archetype: bodyArchetypes?.[bodyId] ?? (isGiant ? current.archetype : resolveArchetype(astro)),
+    orbit: {
+      ...current.orbit,
+      semiMajorAxisAU: astro.orbit,
+      periodDays: astro.periodDays ?? current.orbit.periodDays
+    }
+  };
+  for (let i = 0; i < bodies.length; i += 1) {
+    const moonBody = bodies[i]!;
+    if (moonBody.kind !== "moon" || moonBody.parentId !== bodyId) continue;
+    const moonAstro = astro.moons[moonBody.astro.i];
+    if (!moonAstro) continue;
+    bodies[i] = {
+      ...moonBody,
+      astro: moonAstro,
+      archetype: bodyArchetypes?.[moonBody.id] ?? resolveArchetype(moonAstro)
+    };
+  }
+  return astro.orbit;
 }
 
 /** Build the catalog around the active planet, pinning it as the homeworld. */
 export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptions = {}): SystemModel {
   const systemSeed = options.systemSeed?.trim() || homeworldSurface.spec.seed;
+  const forceHabitable = options.forceHabitable ?? true;
   SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
     primaryType: options.starClass,
-    systemName: options.name
+    systemName: options.name,
+    forceHabitable,
+    planetCount: options.planetCount,
+    orbitScale: options.orbitScale
   });
-  const homeworldId = SolarSystem.homeworldId ?? SolarSystem.bodies.find(body => body.colonizable)?.id;
-  if (!homeworldId) throw new Error(`System ${systemSeed} has no homeworld`);
+  const bodies = [...SolarSystem.bodies];
+  const star = SolarSystem.star;
+  const orbitOverrides = options.orbitOverrides ? { ...options.orbitOverrides } : undefined;
+  if (orbitOverrides) {
+    for (const [bodyId, orbitAU] of Object.entries(orbitOverrides)) {
+      const applied = applyOrbitToBodies(bodies, star, bodyId, orbitAU, options.bodyArchetypes);
+      if (applied !== null) orbitOverrides[bodyId] = applied;
+    }
+  }
+  const bodyArchetypes = options.bodyArchetypes ? { ...options.bodyArchetypes } : undefined;
+  if (bodyArchetypes) {
+    for (let i = 0; i < bodies.length; i += 1) {
+      const entry = bodies[i]!;
+      const override = bodyArchetypes[entry.id];
+      if (override && isLandable(entry)) bodies[i] = { ...entry, archetype: override };
+    }
+  }
+  const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
   return {
     systemSeed,
     starClass: options.starClass,
     name: options.name,
-    bodies: [...SolarSystem.bodies],
-    star: SolarSystem.star,
+    forceHabitable,
+    ...(options.planetCount !== undefined ? { planetCount: options.planetCount } : {}),
+    ...(options.orbitScale !== undefined ? { orbitScale: options.orbitScale } : {}),
+    ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
+    ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
+    bodies,
+    star,
     homeworldId,
     homeworldSurface
+  };
+}
+
+/** Update a planet's semi-major axis (AU) in the system model, recomputing insolation, period, and HI. */
+export function updateModelOrbit(model: SystemModel, bodyId: string, orbitAU: number): SystemModel {
+  const bodies = [...model.bodies];
+  const applied = applyOrbitToBodies(bodies, model.star, bodyId, orbitAU, model.bodyArchetypes);
+  if (applied === null) return model;
+  return {
+    ...model,
+    bodies,
+    orbitOverrides: { ...model.orbitOverrides, [bodyId]: applied }
+  };
+}
+
+/** Override a landable body's surface archetype in the system model (e.g. terran <-> martian/lunar). */
+export function updateModelBodyArchetype(
+  model: SystemModel,
+  bodyId: string,
+  archetype: PlanetaryArchetype
+): SystemModel {
+  const index = model.bodies.findIndex(entry => entry.id === bodyId);
+  if (index < 0 || !isLandable(model.bodies[index]!)) return model;
+  const bodies = [...model.bodies];
+  bodies[index] = { ...bodies[index]!, archetype };
+  return {
+    ...model,
+    bodies,
+    bodyArchetypes: { ...model.bodyArchetypes, [bodyId]: archetype }
   };
 }
 
@@ -51,9 +158,9 @@ export function isLandable(body: CelestialBody): boolean {
 }
 
 /**
- * The recipe a body's surface opens with. The pinned homeworld keeps its own surface; a terran
- * body gets an Orogen world from its astrophysics; any other rocky body a cratered skin, or — when
- * asked to terraform — an Earth-like Orogen world. Giants have none.
+ * The recipe a body's surface opens with. The pinned homeworld keeps its own surface unless its
+ * archetype was overridden; a terran body gets an Orogen world from its astrophysics; any other
+ * rocky body a cratered skin, or — when asked to terraform — an Earth-like Orogen world.
  */
 export function surfaceForBody(
   model: SystemModel,
@@ -62,18 +169,25 @@ export function surfaceForBody(
   mode: "native" | "terraform" = "native"
 ): Surface | null {
   if (!isLandable(body)) return null;
-  if (body.id === model.homeworldId) return model.homeworldSurface;
+  const archetype = model.bodyArchetypes?.[body.id] ?? body.archetype;
+  if (body.id === model.homeworldId && mode === "native") {
+    const matchesHome =
+      archetype === "terran"
+        ? model.homeworldSurface.kind === "orogen"
+        : model.homeworldSurface.kind === "skin" && model.homeworldSurface.spec.archetype === archetype;
+    if (matchesHome) return model.homeworldSurface;
+  }
   const spectral = model.star?.primary.spectral;
   const parent = body.parentId ? model.bodies.find(entry => entry.id === body.parentId) : null;
   const yearLengthDays = (parent ?? body).orbit.periodDays ?? 365.25;
   if (mode === "terraform") {
     return { kind: "orogen", spec: terraformBodySpec(model.systemSeed, body, quality, yearLengthDays) };
   }
-  if (body.archetype === "terran") {
+  if (archetype === "terran") {
     return { kind: "orogen", spec: bodySpec(model.systemSeed, body, quality, spectral, yearLengthDays) };
   }
   return {
     kind: "skin",
-    spec: defaultSkinSpec(body.archetype as SkinArchetype, `${model.systemSeed}/${body.id}`, body.astro)
+    spec: defaultSkinSpec(archetype as SkinArchetype, `${model.systemSeed}/${body.id}`, body.astro)
   };
 }

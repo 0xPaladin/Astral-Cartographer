@@ -4,7 +4,7 @@ import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
-import { adoptSystem, isLandable, surfaceForBody } from "./system-model";
+import { adoptSystem, isLandable, surfaceForBody, updateModelBodyArchetype, updateModelOrbit } from "./system-model";
 
 function makeBody(archetype: PlanetaryArchetype | "gas_giant", extra: Partial<CelestialBody> = {}): CelestialBody {
   const planet = {
@@ -94,5 +94,34 @@ describe("system-model", () => {
     const model = adoptSystem({ kind: "orogen", spec: createDefaultOrogenSpec("n") });
     expect(isLandable(neptune)).toBe(false);
     expect(surfaceForBody(model, neptune, "preview")).toBeNull();
+  });
+
+  it("supports forceHabitable=false, planetCount, orbitScale, orbit overrides, and planet type overrides", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysOpts-1") };
+    const model = adoptSystem(homeworld, {
+      forceHabitable: false,
+      planetCount: 4,
+      orbitScale: 1.5
+    });
+    expect(model.bodies.filter(b => b.kind === "planet")).toHaveLength(4);
+    expect(model.forceHabitable).toBe(false);
+    expect(model.planetCount).toBe(4);
+    expect(model.orbitScale).toBe(1.5);
+
+    const moved = updateModelOrbit(model, "planet-0", 2.5);
+    const movedPlanet = moved.bodies.find(b => b.id === "planet-0")!;
+    expect(movedPlanet.orbit.semiMajorAxisAU).toBe(2.5);
+    expect(moved.orbitOverrides?.["planet-0"]).toBe(2.5);
+
+    const retyped = updateModelBodyArchetype(moved, moved.homeworldId, "martian");
+    const home = retyped.bodies.find(b => b.id === retyped.homeworldId)!;
+    expect(home.archetype).toBe("martian");
+    const overriddenSurface = surfaceForBody(retyped, home, "preview");
+    expect(overriddenSurface?.kind).toBe("skin");
+    if (overriddenSurface?.kind === "skin") expect(overriddenSurface.spec.archetype).toBe("martian");
+
+    const zero = adoptSystem(homeworld, { forceHabitable: false, planetCount: 0 });
+    expect(zero.bodies).toHaveLength(0);
+    expect(zero.homeworldId).toBe("");
   });
 });

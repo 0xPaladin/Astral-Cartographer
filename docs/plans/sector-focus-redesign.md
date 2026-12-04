@@ -1,6 +1,6 @@
 # Plan — Sector-First Redesign (`Sector ▸ System ▸ World`)
 
-Updated: 2026-12-04. **Status: Phase 1 shipped (Gravity Shoals, Nebulae, and Hyperspace Currents layers/styles); Phase 2 next.**
+Updated: 2026-12-04. **Status: Phases 1–2 shipped (Sector layers/currents + System astrophysics controls, orbit editing, and planet-type overrides); Phase 3 next.**
 
 ## 1. Goal
 
@@ -77,10 +77,10 @@ Every generated FMG feature on the Sector chart maps to an astrophysical role ma
 - Styled `rivers` (`regular`, `lava`, `frozen`, `dry`) in `public/styles/astral.json` and `public/styles/astralSchematic.json` as luminous hyperspace slipstream currents.
 - Updated `src/data/astral-layers.test.ts` and `docs/wiki/Astral-Cartographer.md`.
 
-### Phase 2 — System Astrophysics Controls (`planetCount`, `orbitScale`, Per-Planet Orbit, `forceHabitable`) & Planet Type Overrides
-- Extend `src/model/physical/astral-system/system.ts` with `planetCount`, `orbitScale`, and `recomputeBodyOrbit()`.
-- Thread `forceHabitable`, `planetCount`, `orbitScale`, `orbitOverrides`, and `bodyArchetypes` through `src/bridge/system/system-model.ts`, `src/model/system/solar-system.ts`, and `src/bridge/world-persistence.ts`.
-- Add unit tests in `system.test.ts` and `system-model.test.ts`.
+### Phase 2 — System Astrophysics Controls (`planetCount`, `orbitScale`, Per-Planet Orbit, `forceHabitable`) & Planet Type Overrides — **shipped**
+- Extended `src/model/physical/astral-system/system.ts` with `planetCount` (`0–12`), `orbitScale` (`0.25–4`), and `recomputePlanetOrbit()`.
+- Threaded `forceHabitable`, `planetCount`, `orbitScale`, `orbitOverrides`, and `bodyArchetypes` through `src/bridge/system/system-model.ts` (`updateModelOrbit`, `updateModelBodyArchetype`, and archetype-aware `surfaceForBody`), `src/model/system/solar-system.ts`, `src/bridge/system/system-layer.ts` (0-planet star-only support), `src/bridge/world-persistence.ts`, and `src/shell/shell-state.ts`.
+- Added unit tests in `system.test.ts`, `system-model.test.ts`, and `world-persistence.test.ts`.
 
 ### Phase 3 — Sector-First Boot, 3-Tier Transitions & `SystemOriginContext` Binding
 - Extend `OrogenGenerationPipeline` (`src/bridge/orogen-pipeline.ts`) to accept optional `originContext` and `bodyAstro`, calling `seedPlanetaryCultures` and `applySystemPolityContext`.

@@ -95,6 +95,19 @@ interface ParkedWorld {
   center: [lonDeg: number, latDeg: number];
 }
 
+function systemOptionsFromRecord(record: AstralSystemRecord) {
+  return {
+    systemSeed: record.systemSeed,
+    starClass: record.starClass,
+    name: record.name,
+    forceHabitable: record.forceHabitable,
+    planetCount: record.planetCount,
+    orbitScale: record.orbitScale,
+    orbitOverrides: record.orbitOverrides,
+    bodyArchetypes: record.bodyArchetypes
+  };
+}
+
 function pickCiv(state: ShellState): CivState {
   return {
     civCultures: state.civCultures,
@@ -558,11 +571,7 @@ export class AstralShellController {
             : null;
         const homeSurface = record.homeworld?.surface ?? current;
         if (homeSurface) {
-          const model = adoptSystem(homeSurface, {
-            systemSeed: record.systemSeed,
-            starClass: record.starClass,
-            name: record.name
-          });
+          const model = adoptSystem(homeSurface, systemOptionsFromRecord(record));
           const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
             ? record.activeBodyId
             : model.homeworldId;
@@ -954,7 +963,16 @@ export class AstralShellController {
   }
 
   /** Rebuild the star and its siblings around the pinned planet; the planet itself never changes. */
-  async rerollSystem(patch: { systemSeed?: string; starClass?: string; name?: string } = {}): Promise<void> {
+  async rerollSystem(
+    patch: {
+      systemSeed?: string;
+      starClass?: string;
+      name?: string;
+      forceHabitable?: boolean;
+      planetCount?: number;
+      orbitScale?: number;
+    } = {}
+  ): Promise<void> {
     if (this.state.generating || !this.state.world) return;
     let model = this.state.system;
     if (model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
@@ -970,7 +988,10 @@ export class AstralShellController {
     const next = adoptSystem(model?.homeworldSurface ?? current, {
       systemSeed: patch.systemSeed?.trim() || model?.systemSeed || world.spec.seed,
       starClass: patch.starClass ?? model?.starClass,
-      name: patch.name ?? model?.name
+      name: patch.name ?? model?.name,
+      forceHabitable: patch.forceHabitable ?? model?.forceHabitable,
+      planetCount: patch.planetCount ?? model?.planetCount,
+      orbitScale: patch.orbitScale ?? model?.orbitScale
     });
     this.parked.clear();
     // the catalog changes with the seed: imported chunks and recipes belong to the old one
@@ -1153,11 +1174,7 @@ export class AstralShellController {
     try {
       const sector = parseSectorFile(await gunzipText(file));
       const record = sector.system;
-      const model = adoptSystem(this.sectorHomeSurface(sector), {
-        systemSeed: record.systemSeed,
-        starClass: record.starClass,
-        name: record.name
-      });
+      const model = adoptSystem(this.sectorHomeSurface(sector), systemOptionsFromRecord(record));
       if (record.homeworld && record.homeworld.bodyId !== model.homeworldId) {
         throw new Error("The sector file's homeworld does not match its system seed");
       }
@@ -1342,6 +1359,15 @@ export class AstralShellController {
       systemSeed: model.systemSeed,
       ...(model.starClass !== undefined ? { starClass: model.starClass } : {}),
       ...(model.name !== undefined ? { name: model.name } : {}),
+      ...(model.forceHabitable !== undefined ? { forceHabitable: model.forceHabitable } : {}),
+      ...(model.planetCount !== undefined ? { planetCount: model.planetCount } : {}),
+      ...(model.orbitScale !== undefined ? { orbitScale: model.orbitScale } : {}),
+      ...(model.orbitOverrides && Object.keys(model.orbitOverrides).length
+        ? { orbitOverrides: model.orbitOverrides }
+        : {}),
+      ...(model.bodyArchetypes && Object.keys(model.bodyArchetypes).length
+        ? { bodyArchetypes: model.bodyArchetypes }
+        : {}),
       activeBodyId,
       ...(activeBodyId !== model.homeworldId
         ? { homeworld: { bodyId: model.homeworldId, surface: model.homeworldSurface } }

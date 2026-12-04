@@ -211,6 +211,28 @@ describe("world-persistence", () => {
     unregister();
   });
 
+  it("round-trips custom system generation options, orbit overrides, and body archetypes", async () => {
+    const world = makeStubWorld("sys-custom", 0);
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      system: {
+        systemSeed: "sys-custom",
+        starClass: "K",
+        forceHabitable: false,
+        planetCount: 4,
+        orbitScale: 1.6,
+        orbitOverrides: { "planet-0": 2.25 },
+        bodyArchetypes: { "planet-0": "martian" },
+        activeBodyId: "planet-0"
+      }
+    });
+    const parsed = parseAstralRecord(serializeAstralEnvelope(envelope))!;
+    expect(parsed.system?.forceHabitable).toBe(false);
+    expect(parsed.system?.planetCount).toBe(4);
+    expect(parsed.system?.orbitScale).toBe(1.6);
+    expect(parsed.system?.orbitOverrides).toEqual({ "planet-0": 2.25 });
+    expect(parsed.system?.bodyArchetypes).toEqual({ "planet-0": "martian" });
+  });
+
   it("supports custom provider registration cleanup", () => {
     const unregister = registerAstralPersistenceProvider({
       getEnvelope: () => null,

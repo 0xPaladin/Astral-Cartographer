@@ -169,9 +169,20 @@ export class SystemLayer {
     this.model = model;
     this.activeBodyId = activeBodyId;
 
+    this.buildStar(model, starSceneRadius(model.star?.primary.mass ?? 1));
+    this.buildAnnotations(model);
+
     const active =
       model.bodies.find(body => body.id === activeBodyId) ?? model.bodies.find(body => body.kind === "planet");
-    if (!active) return;
+    if (!active) {
+      this.anchorRadius = 0;
+      this.anchorEccentricity = 0;
+      this.anchorPeriodDays = undefined;
+      this.anchorAngle = 0;
+      this.applyTime();
+      this.aimLights(0);
+      return;
+    }
     const parent = active.parentId ? (model.bodies.find(body => body.id === active.parentId) ?? null) : null;
     const anchor = parent ?? active;
 
@@ -181,8 +192,6 @@ export class SystemLayer {
     const offset = starOffsetForAnchor(this.anchorRadius, this.anchorEccentricity);
     this.anchorAngle = Math.atan2(-offset.z, -offset.x);
 
-    this.buildStar(model, starSceneRadius(model.star?.primary.mass ?? 1));
-    this.buildAnnotations(model);
     this.buildOrbits(model, parent ? new Set([parent.id]) : new Set());
     this.buildBodies(model, active, parent);
     this.buildMoons(model, active);

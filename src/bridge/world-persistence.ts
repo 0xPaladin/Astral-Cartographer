@@ -72,6 +72,13 @@ export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
   starClass: z.string().optional(),
   name: z.string().optional(),
+  forceHabitable: z.boolean().optional(),
+  planetCount: z.number().int().min(0).max(12).optional(),
+  orbitScale: z.number().min(0.25).max(4).optional(),
+  orbitOverrides: z.record(z.string(), z.number().positive()).optional(),
+  bodyArchetypes: z
+    .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
+    .optional(),
   activeBodyId: z.string(),
   /** the pinned planet, when the active body is not it */
   homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional(),
