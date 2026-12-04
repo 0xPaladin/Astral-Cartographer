@@ -368,6 +368,10 @@ export class GlobeStage {
     this.systemLayer.flyOut();
   }
 
+  focusSystemBody(bodyId: string): void {
+    this.systemLayer.focusBody(bodyId);
+  }
+
   returnToPlanet(): void {
     this.systemLayer.flyIn();
   }
@@ -968,6 +972,7 @@ export class GlobeStage {
   private pickAtClientOrBody(clientX: number, clientY: number): HoverPick {
     const body = this.systemLayer.pick(clientX, clientY);
     if (body) return { kind: "body", body, clientX, clientY };
+    if (this.systemLayer.isInSystemTier()) return null;
     return this.world ? this.pickAtClient(clientX, clientY) : null;
   }
 

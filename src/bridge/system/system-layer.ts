@@ -48,6 +48,8 @@ interface Flight {
   to: THREE.Quaternion;
   fromDistance: number;
   toDistance: number;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
   started: number;
   duration: number;
 }
@@ -110,6 +112,8 @@ export class SystemLayer {
   private lastReport = 0;
   private readonly onTime?: (years: number) => void;
   private flight: Flight | null = null;
+  private focusBodyId: string | null = null;
+  private currentSystemMix = 0;
   private home: { direction: THREE.Vector3; distance: number } | null = null;
   private autoRotateBeforeFlight = false;
   private disposed = false;
@@ -122,6 +126,21 @@ export class SystemLayer {
 
   private readonly onWheel = (event: WheelEvent): void => {
     if (!this.model) return;
+    if (this.focusBodyId && this.focusBodyId !== this.activeBodyId) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const target = this.globeView.controls.target;
+      const offset = this.globeView.camera.position.clone().sub(target);
+      const dist = offset.length();
+      const px = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 800 : 1);
+      const factor = Math.exp(Math.max(-200, Math.min(200, px)) * SYSTEM_SCALE.wheelFar);
+      const nextDist = Math.max(2.2, Math.min(SYSTEM_SCALE.maxDistance, dist * factor));
+      if (offset.lengthSq() < 1e-8) offset.set(0, 0.3, 1);
+      offset.setLength(nextDist);
+      this.globeView.camera.position.copy(target).add(offset);
+      this.globeView.zoomTo = this.globeView.camera.position.length();
+      return;
+    }
     if (this.globeView.camera.position.length() <= SYSTEM_SCALE.vendorMaxDistance) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -164,10 +183,18 @@ export class SystemLayer {
     return this.model !== null;
   }
 
+  /** True when the camera is zoomed out far enough for the solar system view to be active. */
+  isInSystemTier(): boolean {
+    return this.model !== null && this.currentSystemMix >= 0.5;
+  }
+
   setModel(model: SystemModel, activeBodyId: string = model.homeworldId): void {
     this.clearContent();
     this.model = model;
     this.activeBodyId = activeBodyId;
+    this.focusBodyId = null;
+    this.flight = null;
+    this.globeView.controls.target.set(0, 0, 0);
 
     this.buildStar(model, starSceneRadius(model.star?.primary.mass ?? 1));
     this.buildAnnotations(model);
@@ -205,6 +232,9 @@ export class SystemLayer {
     this.clearContent();
     this.model = null;
     this.activeBodyId = null;
+    this.focusBodyId = null;
+    this.currentSystemMix = 0;
+    this.globeView.controls.target.set(0, 0, 0);
     if (this.sun) {
       this.sun.position.copy(this.sunHome);
       this.sunTarget?.position.set(0, 0, 0);
@@ -251,9 +281,17 @@ export class SystemLayer {
     this.root.updateMatrixWorld(true);
     this.ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, this.globeView.camera);
-    const targets = [...(inSystem ? this.bodyGroup.children : []), ...(inMoons ? this.moonGroup.children : [])];
+    const targets: THREE.Object3D[] = [
+      ...(inSystem ? this.bodyGroup.children : []),
+      ...(inMoons ? this.moonGroup.children : [])
+    ];
+    if (this.currentSystemMix >= 0.5 && this.activeBodyId) targets.push(this.globeView.globe);
     const hit = this.raycaster.intersectObjects(targets, false)[0];
-    const bodyId = hit?.object.userData.bodyId as string | undefined;
+    if (!hit) return null;
+    if (hit.object === this.globeView.globe && this.activeBodyId) {
+      return this.model.bodies.find(body => body.id === this.activeBodyId) ?? null;
+    }
+    const bodyId = hit.object.userData.bodyId as string | undefined;
     return bodyId ? (this.model.bodies.find(body => body.id === bodyId) ?? null) : null;
   }
 
@@ -289,23 +327,61 @@ export class SystemLayer {
     const parent = active?.parentId ? model.bodies.find(body => body.id === active.parentId) : null;
     const anchor = parent ?? active;
     if (!anchor) return;
+    this.focusBodyId = null;
     this.captureHome(this.globeView.camera.position.length() <= SYSTEM_SCALE.tierIn);
     const target = framingDirection([this.starWorld.x, this.starWorld.y, this.starWorld.z]);
     this.startFlight(new THREE.Vector3(target[0], target[1], target[2]), framingDistance(anchor.orbit.semiMajorAxisAU));
   }
 
   flyIn(): void {
+    this.focusBodyId = null;
+    const offset = this.globeView.camera.position.clone().sub(this.globeView.controls.target);
     const home = this.home ?? {
-      direction: this.globeView.camera.position.clone().normalize(),
+      direction: (offset.lengthSq() > 1e-8 ? offset : new THREE.Vector3(0, 0.3, 1)).normalize(),
       distance: SYSTEM_SCALE.homeDistance
     };
     this.startFlight(home.direction, home.distance);
   }
 
+  /** Fly the system camera to frame a body without generating or opening its surface. */
+  focusBody(bodyId: string): void {
+    if (!this.model) return;
+    const body = this.model.bodies.find(entry => entry.id === bodyId);
+    if (!body) return;
+    const renderBodyId =
+      this.bodyMeshes.has(body.id) || body.id === this.activeBodyId ? body.id : (body.parentId ?? body.id);
+    this.focusBodyId = renderBodyId;
+
+    this.root.updateMatrixWorld(true);
+    const toTarget = this.bodyTargetPosition(renderBodyId);
+    const bodyRadius = bodySceneRadius(bodyRadiusEarth(body));
+    const desiredDistance =
+      renderBodyId === this.activeBodyId
+        ? Math.max(SYSTEM_SCALE.tierOut, bodyRadius * 9)
+        : body.kind === "moon" && this.bodyMeshes.has(body.id)
+          ? Math.max(3.5, bodyRadius * 6)
+          : Math.max(6.0, bodyRadius * 6.5);
+
+    const camera = this.globeView.camera;
+    const currentTarget = this.globeView.controls.target;
+    const toCamFromTarget = camera.position.clone().sub(toTarget);
+    const direction =
+      toCamFromTarget.lengthSq() > 0.25
+        ? toCamFromTarget.normalize()
+        : camera.position.clone().sub(currentTarget).normalize();
+    if (direction.lengthSq() < 1e-6) {
+      const [fx, fy, fz] = framingDirection([this.starWorld.x, this.starWorld.y, this.starWorld.z]);
+      direction.set(fx, fy, fz);
+    }
+    direction.y = Math.max(direction.y, 0.26);
+    direction.normalize();
+
+    this.startFlight(direction, desiredDistance, toTarget);
+  }
+
   /** Per frame, before the vendor renders: the clock, tiers, lights, labels, the flight. */
   update(): void {
     if (!this.model || this.disposed) return;
-    if (this.flight) this.stepFlight();
 
     const now = performance.now();
     if (this.motion) {
@@ -319,9 +395,29 @@ export class SystemLayer {
     this.lastTick = now;
     this.applyTime();
 
+    if (this.flight) {
+      if (this.focusBodyId) this.flight.toTarget.copy(this.bodyTargetPosition(this.focusBodyId));
+      this.stepFlight();
+    } else if (this.focusBodyId && this.focusBodyId !== this.activeBodyId) {
+      const nextTarget = this.bodyTargetPosition(this.focusBodyId);
+      const delta = nextTarget.sub(this.globeView.controls.target);
+      if (delta.lengthSq() > 1e-10) {
+        this.globeView.controls.target.add(delta);
+        this.globeView.camera.position.add(delta);
+        this.globeView.zoomTo = this.globeView.camera.position.length();
+      }
+    }
+
+    const focusedBody = this.focusBodyId ? this.model.bodies.find(body => body.id === this.focusBodyId) : undefined;
+    const focusingOtherPlanet = Boolean(
+      focusedBody && focusedBody.id !== this.activeBodyId && focusedBody.kind === "planet"
+    );
+    const focusingMoon = Boolean(focusedBody && focusedBody.kind === "moon");
     const distance = this.globeView.camera.position.length();
-    const mix = systemTierMix(distance);
-    const moonMix = moonTierMix(distance);
+    const targetDistance = this.globeView.camera.position.distanceTo(this.globeView.controls.target);
+    const mix = focusingOtherPlanet ? 1 : systemTierMix(distance);
+    const moonMix = focusingMoon ? 1 : moonTierMix(focusingOtherPlanet ? targetDistance : distance);
+    this.currentSystemMix = mix;
     this.root.visible = mix > 0.001 || moonMix > 0.001;
     this.frame.visible = mix > 0.001;
     this.starGroup.visible = mix > 0.004;
@@ -647,15 +743,27 @@ export class SystemLayer {
 
   // ── camera flight ───────────────────────────────────────────────────────────
 
+  private bodyTargetPosition(bodyId: string | null, out = new THREE.Vector3()): THREE.Vector3 {
+    if (!bodyId || bodyId === this.activeBodyId) return out.set(0, 0, 0);
+    const mesh = this.bodyMeshes.get(bodyId);
+    if (!mesh) return out.set(0, 0, 0);
+    this.root.updateMatrixWorld(true);
+    return mesh.getWorldPosition(out);
+  }
+
   private captureHome(force = false): void {
     if (this.home && !force) return;
     const position = this.globeView.camera.position;
     this.home = { direction: position.clone().normalize(), distance: position.length() };
   }
 
-  private startFlight(direction: THREE.Vector3, distance: number): void {
+  private startFlight(direction: THREE.Vector3, distance: number, toTarget = new THREE.Vector3()): void {
     const camera = this.globeView.camera;
-    const fromDirection = camera.position.clone().normalize();
+    const fromTarget = this.globeView.controls.target.clone();
+    const fromOffset = camera.position.clone().sub(fromTarget);
+    const fromDistance = Math.max(1.4, fromOffset.length());
+    const fromDirection =
+      fromOffset.lengthSq() > 1e-8 ? fromOffset.normalize() : new THREE.Vector3(0, 0.3, 1).normalize();
     const from = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), fromDirection);
     const to = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
     this.autoRotateBeforeFlight = this.globeView.controls.autoRotate;
@@ -663,8 +771,10 @@ export class SystemLayer {
     this.flight = {
       from,
       to,
-      fromDistance: Math.max(1.4, camera.position.length()),
+      fromDistance,
       toDistance: distance,
+      fromTarget,
+      toTarget: toTarget.clone(),
       started: performance.now(),
       duration: SYSTEM_SCALE.flightMs
     };
@@ -680,8 +790,10 @@ export class SystemLayer {
     const distance = Math.exp(
       Math.log(flight.fromDistance) + (Math.log(flight.toDistance) - Math.log(flight.fromDistance)) * eased
     );
-    this.globeView.camera.position.copy(direction).multiplyScalar(distance);
-    this.globeView.zoomTo = distance;
+    const target = flight.fromTarget.clone().lerp(flight.toTarget, eased);
+    this.globeView.controls.target.copy(target);
+    this.globeView.camera.position.copy(target).addScaledVector(direction, distance);
+    this.globeView.zoomTo = this.globeView.camera.position.length();
     if (t >= 1) {
       this.flight = null;
       this.globeView.controls.autoRotate = this.autoRotateBeforeFlight;

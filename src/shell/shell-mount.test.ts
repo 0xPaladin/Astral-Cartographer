@@ -1142,4 +1142,94 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.dispose();
   });
+
+  it("shows the centered planet card on system entry and flies to clicked siblings without generating them until Open world", async () => {
+    const generateSectorMap = vi.fn(async () => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = {
+        cells: { province: [1], religion: [1] },
+        cultures: [{ i: 0 }, { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }],
+        states: [{ i: 0 }, { i: 1, name: "Sol", form: "Republic", fullName: "Sol Republic", color: "#38bdf8" }],
+        provinces: [{ i: 0 }, { i: 1, name: "Core", fullName: "Core Sector" }],
+        religions: [{ i: 0 }, { i: 1, name: "Starlight", form: "Organized" }],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 }
+        ]
+      } as never;
+    });
+    const generatePlanet = vi.fn(async spec => makeFakeWorld(spec.seed));
+    const generateSkin = vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData);
+    const runFullPipeline = vi.fn(async () => {});
+
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet,
+      generateSkin,
+      runFullPipeline,
+      runCivPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    const globeStage = {
+      setClouds: vi.fn(),
+      setAutoRotate: vi.fn(),
+      setOverlayOptions: vi.fn(),
+      setSystem: vi.fn(),
+      flyToSystem: vi.fn(),
+      focusSystemBody: vi.fn(),
+      landOnBody: vi.fn(),
+      clearSystem: vi.fn(),
+      setSystemMotion: vi.fn()
+    };
+    controller.attachViewportBridge({
+      clearWorld: vi.fn(),
+      setWorld: vi.fn(),
+      refreshFmgLayers: vi.fn(async () => {}),
+      setMode: vi.fn(async () => {}),
+      getGlobeStage: () => globeStage
+    } as never);
+
+    await controller.generateSector("Orrery-UI-1");
+    await controller.enterSystemFromSector(1);
+
+    const model = controller.getState().system!;
+    const homeworld = model.bodies.find(body => body.id === model.homeworldId)!;
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(controller.getState().selectedBodyId).toBe(homeworld.id);
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain(homeworld.name);
+    expect(inspector.querySelector<HTMLButtonElement>(`[data-open-body="${homeworld.id}"]`)).not.toBeNull();
+    expect(generatePlanet).not.toHaveBeenCalled();
+
+    const sibling = model.bodies.find(body => body.id !== homeworld.id && isLandable(body))!;
+    expect(sibling).toBeTruthy();
+
+    // Clicking another world flies to it and shows its info card without generating.
+    const rowBtn = mounted.root.querySelector<HTMLButtonElement>(
+      `[data-role="system-bodies"] [data-body-id="${sibling.id}"]`
+    )!;
+    rowBtn.click();
+    expect(globeStage.focusSystemBody).toHaveBeenCalledWith(sibling.id);
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(controller.getState().selectedBodyId).toBe(sibling.id);
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain(sibling.name);
+    expect(generatePlanet).not.toHaveBeenCalled();
+    expect(generateSkin).not.toHaveBeenCalled();
+    expect(runFullPipeline).not.toHaveBeenCalled();
+
+    // Hovering off onto empty space does not wipe out the focused world's card, and clicking Open world generates it.
+    controller.setInspectedPick(null);
+    const openBtn = inspector.querySelector<HTMLButtonElement>(`[data-open-body="${sibling.id}"]`)!;
+    expect(openBtn).not.toBeNull();
+    openBtn.click();
+
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("planet"));
+    expect(controller.getState().activeBodyId).toBe(sibling.id);
+    expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(1);
+
+    mounted.dispose();
+  });
 });

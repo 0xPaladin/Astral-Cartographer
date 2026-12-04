@@ -969,7 +969,11 @@ export class AstralShellController {
     const model = this.ensureSystem();
     if (!model) return;
     this.viewportBridge?.getGlobeStage().flyToSystem();
-    this.update({ viewLevel: "system" });
+    this.update({
+      viewLevel: "system",
+      selectedBodyId: this.state.activeBodyId || model.homeworldId || null,
+      inspectedPick: null
+    });
   }
 
   returnToPlanet(): void {
@@ -1374,7 +1378,7 @@ export class AstralShellController {
         selectedSystemBurgId: burgId,
         viewLevel: "system",
         mode: "globe3d",
-        selectedBodyId: null,
+        selectedBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
         inspectedPick: null,
         systemForceHabitable: parkedSession.model.forceHabitable ?? true,
         systemPlanetCount: parkedSession.model.planetCount ?? null,
@@ -1453,7 +1457,7 @@ export class AstralShellController {
       systemOrbitScale: 1,
       viewLevel: "system",
       mode: "globe3d",
-      selectedBodyId: null,
+      selectedBodyId: activeBodyId || null,
       inspectedPick: null,
       generating: false,
       progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
@@ -1628,6 +1632,16 @@ export class AstralShellController {
 
   setSelectedBody(bodyId: string | null): void {
     this.update({ selectedBodyId: bodyId });
+  }
+
+  /** Select a body in the 3D System Orrery, show its card, and fly the camera to it without generating it. */
+  focusBody(bodyId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const body = model.bodies.find(entry => entry.id === bodyId);
+    if (!body) return;
+    this.update({ selectedBodyId: body.id, inspectedPick: null });
+    this.viewportBridge?.getGlobeStage().focusSystemBody(body.id);
   }
 
   async sync2dToGlobe(): Promise<void> {

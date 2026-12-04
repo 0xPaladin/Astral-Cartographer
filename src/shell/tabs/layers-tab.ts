@@ -446,8 +446,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   bodyList.addEventListener("click", event => {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-body-id]");
     if (!row?.dataset.bodyId) return;
-    controller.setInspectedPick(null);
-    void controller.openBody(row.dataset.bodyId);
+    controller.focusBody(row.dataset.bodyId);
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-fmg-layer]").forEach(btn => {
