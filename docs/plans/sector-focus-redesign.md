@@ -1,6 +1,6 @@
 # Plan — Sector-First Redesign (`Sector ▸ System ▸ World`)
 
-Updated: 2026-12-04. **Status: Phases 1–2 shipped (Sector layers/currents + System astrophysics controls, orbit editing, and planet-type overrides); Phase 3 next.**
+Updated: 2026-12-04. **Status: Phases 1–3 shipped (Sector layers/currents, System astrophysics controls & planet-type overrides, Sector-first boot & 3-tier transitions); Phase 4 next.**
 
 ## 1. Goal
 
@@ -82,10 +82,11 @@ Every generated FMG feature on the Sector chart maps to an astrophysical role ma
 - Threaded `forceHabitable`, `planetCount`, `orbitScale`, `orbitOverrides`, and `bodyArchetypes` through `src/bridge/system/system-model.ts` (`updateModelOrbit`, `updateModelBodyArchetype`, and archetype-aware `surfaceForBody`), `src/model/system/solar-system.ts`, `src/bridge/system/system-layer.ts` (0-planet star-only support), `src/bridge/world-persistence.ts`, and `src/shell/shell-state.ts`.
 - Added unit tests in `system.test.ts`, `system-model.test.ts`, and `world-persistence.test.ts`.
 
-### Phase 3 — Sector-First Boot, 3-Tier Transitions & `SystemOriginContext` Binding
-- Extend `OrogenGenerationPipeline` (`src/bridge/orogen-pipeline.ts`) to accept optional `originContext` and `bodyAstro`, calling `seedPlanetaryCultures` and `applySystemPolityContext`.
-- Expand `AstralShellController` (`src/shell/shell-state.ts`) `viewLevel` to `"sector" | "system" | "planet"` (default `"sector"`, `"map2d"`, `civCultureSet: "astralTrek"`), implementing `generateSector()`, `enterSystemFromSector(burgId)`, `returnToSector()`, `focusOnSingleWorld()`, system orbit/count/habitable controls, and `setPlanetType()`.
-- Update `src/shell/boot.ts` to boot on `await astralShell.generateSector()`.
+### Phase 3 — Sector-First Boot, 3-Tier Transitions & `SystemOriginContext` Binding — **shipped**
+- Extended `OrogenGenerationPipeline` (`src/bridge/orogen-pipeline.ts`) to accept optional `originContext`, `bodyAstro`, and `bodyName`, seeding sector cultures (`seedPlanetaryCultures`) and binding colonial administrations (`applySystemPolityContext`) on sector-opened worlds while keeping manual `CivilizationRegenPipeline` runs free to override.
+- Expanded `AstralShellController` (`src/shell/shell-state.ts`) `viewLevel` to `"sector" | "system" | "planet"` (default `"sector"`, `"map2d"`, `civCultureSet: "astralTrek"`, `sectorShape: "oldWorld"`), implementing `generateSector()`, `enterSystemFromSector(burgId)`, `returnToSector()`, `focusOnSingleWorld()`, `setScale()`, `updateSectorOptions()`, `setSectorPreset()`, `setSectorStylePreset()`, `updateSystemGenOptions()`, `setBodyOrbitAU()`, `setPlanetType()`, and `updateSkinOptions()`.
+- Updated `src/shell/boot.ts` to boot onto `await astralShell.generateSector()`.
+- Added end-to-end shell flow tests in `src/shell/shell-mount.test.ts`.
 
 ### Phase 4 — Scale Bar, Star System Inspector Card & Dynamic Menus
 - Update `src/shell/shell-mount.ts` with the `Sector ▸ System ▸ World` drawer scale bar, 3-tier breadcrumb, Star System Inspector Card on single-click, double-click to enter 3D System, and System Editor dialog hooks (`#systemView3d`, `.systemPlanetView`).

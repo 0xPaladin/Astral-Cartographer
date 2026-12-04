@@ -17,11 +17,19 @@ import {
   type OrogenTerrainDetail,
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
-import type { SkinSpec } from "@/bridge/skin/skin-spec";
+import { defaultSkinSpec, type SkinArchetype, type SkinSpec } from "@/bridge/skin/skin-spec";
 import { parseSectorFile, type SectorFile, type SectorWorldSnapshot } from "@/bridge/system/sector-file";
 import type { SystemToggles } from "@/bridge/system/system-layer";
 import { paintWorldCanvas } from "@/bridge/system/system-look";
-import { adoptSystem, isLandable, type SystemModel, surfaceForBody } from "@/bridge/system/system-model";
+import {
+  adoptSystem,
+  isLandable,
+  type SystemModel,
+  surfaceForBody,
+  updateModelBodyArchetype,
+  updateModelOrbit
+} from "@/bridge/system/system-model";
+import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
 import type { PlanetWorldData, SkinWorldData, Surface } from "@/bridge/world-data";
@@ -35,17 +43,23 @@ import {
   registerAstralPersistenceProvider,
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
+import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
-import { preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
+import { isCoreOrCapital, starClassFor } from "@/model/physical/astral-naming";
+import type { Moon, Planet } from "@/model/physical/astral-system/planet";
+import { Styles } from "@/model/styles/styles";
+import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
+import { SolarSystem } from "@/model/system/solar-system";
 import { Hatches } from "@/renderers/hatches";
-import { type LayerId, Layers } from "@/renderers/layers";
+import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
-import { setLivingWorld } from "@/renderers/view-mode";
+import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
+import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
@@ -56,9 +70,38 @@ import { notify } from "@/utils/notices";
 import { formatBytes } from "@/utils/number-utils";
 
 export type ShellTabId = "create" | "layers" | "editors";
+export type ViewScaleLevel = "sector" | "system" | "planet";
+export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious";
+export type SectorStylePresetId = "astral" | "astralSchematic";
+
+export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: string }> = {
+  lowIsland: { label: "Core Cluster", template: "lowIsland" },
+  pangea: { label: "Supercluster Sheet", template: "pangea" },
+  isthmus: { label: "Stellar Filament", template: "isthmus" },
+  oldWorld: { label: "Twin Arms", template: "oldWorld" },
+  fractious: { label: "Shattered Drift", template: "fractious" }
+};
 
 /** The point or sibling the inspector is showing. */
 export type InspectedPick = GlobePickResult | SystemPick;
+
+/** Parked 2D star sector map while visiting a system or standalone planet. */
+interface ParkedSector {
+  grid: GridGraph;
+  pack: PackedGraph;
+  options: OptionsData;
+  styles: StylesData;
+  layers?: LayersState;
+  seed: string;
+}
+
+/** Parked system session per sector burg, preserving visited bodies across sector trips. */
+interface ParkedSystemSession {
+  model: SystemModel;
+  activeBodyId: string;
+  parked: Map<string, ParkedWorld>;
+  originContext?: SystemOriginContext;
+}
 
 /** The civ settings a parked body keeps while another body is open. */
 type CivState = Pick<
@@ -256,13 +299,32 @@ export interface ShellState {
   system: SystemModel | null;
   /** the body whose world is open; null before a system exists */
   activeBodyId: string | null;
-  viewLevel: "planet" | "system";
+  viewLevel: ViewScaleLevel;
   selectedBodyId: string | null;
   survey: { done: number; total: number } | null;
   systemToggles: SystemToggles;
   /** the system clock: years since the system's epoch */
   systemTime: number;
   systemMotion: boolean;
+  /** system generation options */
+  systemForceHabitable: boolean;
+  systemPlanetCount: number | null;
+  systemOrbitScale: number;
+  /** sector generation & presentation state */
+  sectorSeed: string;
+  sectorShape: SectorShapeId;
+  sectorMapWidth: number;
+  sectorMapHeight: number;
+  sectorPixelDistance: number;
+  sectorPreset: string;
+  sectorStylePreset: SectorStylePresetId;
+  hasSector: boolean;
+  selectedSystemBurgId: number | null;
+  activeSystemBurgId: number | null;
+  /** planet creation type and skin parameters */
+  planetType: PlanetaryArchetype;
+  skinCratering: number;
+  skinLiquids: number;
   /** the bodies pinned into the sector file; each is exported as a full snapshot */
   pinned: string[];
   /** the bodies whose world no longer matches its generated/saved fingerprint */
@@ -289,14 +351,30 @@ export interface ShellState {
   livingWorld: boolean;
 }
 
+export interface SectorGenerationRequest {
+  seed: string;
+  width: number;
+  height: number;
+  shape: SectorShapeId;
+  preset: string;
+  stylePreset: SectorStylePresetId;
+}
+
+export interface PipelineRunContext {
+  originContext?: SystemOriginContext;
+  bodyAstro?: Planet | Moon;
+  bodyName?: string;
+}
+
 export interface ShellControllerDeps {
   generatePlanet?: (
     spec: OrogenSpec,
     opts: { onProgress?: (progress: OrogenProgress) => void }
   ) => Promise<OrogenWorldData>;
   generateSkin?: (spec: SkinSpec, opts: { onProgress?: (progress: OrogenProgress) => void }) => Promise<SkinWorldData>;
-  runFullPipeline?: (world: PlanetWorldData, civSeed?: string) => Promise<void>;
+  runFullPipeline?: (world: PlanetWorldData, civSeed?: string, context?: PipelineRunContext) => Promise<void>;
   runCivPipeline?: (world: PlanetWorldData, civSeed: string) => Promise<void>;
+  generateSectorMap?: (req: SectorGenerationRequest) => Promise<void>;
   /** a saved `.map` for the ambient world; injected in tests */
   serializeMap?: () => string;
   /** unpack one pinned world's `.map` chunk into the live map; injected in tests */
@@ -343,6 +421,12 @@ export class AstralShellController {
   private preserveSectorOnRestore = false;
   /** set while the keep/discard guard resumes the requested body */
   private skipLeaveGuard = false;
+  /** parked 2D star sector map while exploring a system or standalone planet */
+  private sectorPark: ParkedSector | null = null;
+  /** per-burg parked system sessions so revisiting a sector star restores its planets */
+  private readonly systemParks = new Map<number, ParkedSystemSession>();
+  /** sector polity/culture/religion context bound to worlds opened from a star system */
+  private activeOriginContext: SystemOriginContext | undefined;
   private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
     serializeMap?: () => string;
   };
@@ -365,13 +449,40 @@ export class AstralShellController {
         }),
       runFullPipeline:
         deps.runFullPipeline ??
-        (async (world, civSeed) => {
-          await OrogenGenerationPipeline.run({ world, civSeed });
+        (async (world, civSeed, context) => {
+          await OrogenGenerationPipeline.run({ world, civSeed, ...context });
         }),
       runCivPipeline:
         deps.runCivPipeline ??
         (async (world, civSeed) => {
           await CivilizationRegenPipeline.run({ world, civSeed });
+        }),
+      generateSectorMap:
+        deps.generateSectorMap ??
+        (async req => {
+          if (typeof document === "undefined" || !document.getElementById("map")) return;
+          const [{ generate }, { Controllers }, { StylePresetsService }, { fitMapToScreen }] = await Promise.all([
+            import("@/app/lifecycle"),
+            import("@/controllers"),
+            import("@/services/style-presets"),
+            import("@/ui/map/canvas")
+          ]);
+          const { isAstralView } = await import("@/renderers/view-mode");
+          if (isAstralView()) await Controllers.AstralMode.exit();
+          await generate({ seed: req.seed, width: req.width, height: req.height });
+          await Controllers.AstralMode.enter();
+          if (req.stylePreset !== "astral") {
+            const loaded = await StylePresetsService.load(req.stylePreset);
+            if (!loaded.error) {
+              Controllers.StylePresetsEditor.applyPreset(loaded.styles);
+              options.map.style.preset = req.stylePreset;
+              Options.persist();
+            }
+          }
+          const presetLayers = ASTRAL_PRESETS[req.preset]?.layers;
+          if (presetLayers) Layers.set(presetLayers);
+          else Layers.drawAll();
+          fitMapToScreen();
         }),
       serializeMap: deps.serializeMap,
       loadSectorChunk:
@@ -394,7 +505,7 @@ export class AstralShellController {
       preset: "earthlike",
       spec: defaultSpec,
       painter: { ...DEFAULT_PAINTER_OPTIONS },
-      mode: "globe3d",
+      mode: "map2d",
       cloudsEnabled: true,
       autoRotate: false,
       overlayOpacity: 0.78,
@@ -405,12 +516,28 @@ export class AstralShellController {
       inspectedPick: null,
       system: null,
       activeBodyId: null,
-      viewLevel: "planet",
+      viewLevel: "sector",
       selectedBodyId: null,
       survey: null,
       systemToggles: { orbits: true, labels: true, habitableZone: true, snowLine: true, moons: true },
       systemTime: 0,
       systemMotion: false,
+      systemForceHabitable: true,
+      systemPlanetCount: null,
+      systemOrbitScale: 1,
+      sectorSeed: "Sector-1",
+      sectorShape: "oldWorld",
+      sectorMapWidth: 1280,
+      sectorMapHeight: 800,
+      sectorPixelDistance: 3,
+      sectorPreset: ASTRAL_DEFAULT_PRESET,
+      sectorStylePreset: "astral",
+      hasSector: false,
+      selectedSystemBurgId: null,
+      activeSystemBurgId: null,
+      planetType: "terran",
+      skinCratering: 0.45,
+      skinLiquids: 0.2,
       pinned: [],
       dirty: [],
       leaveGuard: null,
@@ -418,7 +545,7 @@ export class AstralShellController {
       civCultures: 12,
       civStates: 20,
       civReligions: 7,
-      civCultureSet: "world",
+      civCultureSet: "astralTrek",
       civDensity: 5,
       civFreeBurgs: 0,
       civProvincesRatio: 20,
@@ -557,6 +684,8 @@ export class AstralShellController {
 
       this.update({
         world,
+        viewLevel: "planet",
+        planetType: world.kind === "skin" ? world.spec.archetype : "terran",
         generating: false,
         progress: { stage: "done", pct: 100, label: "World restored" }
       });
@@ -910,7 +1039,7 @@ export class AstralShellController {
         }
         // A hostile skin is an outpost, not a world: upstream's HI-scaled colonial limits.
         if (surface.kind === "skin" && typeof options !== "undefined") {
-          preparePlanetaryGenerationConfig(options, body.astro);
+          preparePlanetaryGenerationConfig(options, body.astro, this.activeOriginContext);
         }
         const world =
           surface.kind === "skin"
@@ -919,7 +1048,15 @@ export class AstralShellController {
         this.update({ progress: { stage: "fmg", pct: 94, label: "Generating civilizations & RPG world..." } });
         const civSeed = recipe?.civSeed ?? this.civSeeds.get(surface.spec.seed);
         await this.runWithDomSync(async () => {
-          await this.deps.runFullPipeline(world, civSeed);
+          if (this.activeOriginContext) {
+            await this.deps.runFullPipeline(world, civSeed, {
+              originContext: this.activeOriginContext,
+              bodyAstro: body.astro,
+              bodyName: body.name
+            });
+          } else {
+            await this.deps.runFullPipeline(world, civSeed);
+          }
         });
         this.viewportBridge?.setWorld(world, this.state.painter);
         await this.viewportBridge?.refreshFmgLayers();
@@ -935,6 +1072,7 @@ export class AstralShellController {
       this.update({
         activeBodyId: bodyId,
         viewLevel: "planet",
+        planetType: body.archetype === "gas_giant" ? "terran" : body.archetype,
         selectedBodyId: null,
         generating: false,
         progress: { stage: "done", pct: 100, label: "World ready" },
@@ -969,11 +1107,12 @@ export class AstralShellController {
       starClass?: string;
       name?: string;
       forceHabitable?: boolean;
-      planetCount?: number;
+      planetCount?: number | null;
       orbitScale?: number;
     } = {}
   ): Promise<void> {
     if (this.state.generating || !this.state.world) return;
+    const stayInSystem = this.state.viewLevel === "system";
     let model = this.state.system;
     if (model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
       // reroll discards parked siblings anyway: do not block on a modified one
@@ -985,30 +1124,476 @@ export class AstralShellController {
     if (!world) return;
     const current: Surface =
       world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+    const planetCount = patch.planetCount === null ? undefined : (patch.planetCount ?? model?.planetCount);
+    const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
+    const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
     const next = adoptSystem(model?.homeworldSurface ?? current, {
       systemSeed: patch.systemSeed?.trim() || model?.systemSeed || world.spec.seed,
       starClass: patch.starClass ?? model?.starClass,
       name: patch.name ?? model?.name,
-      forceHabitable: patch.forceHabitable ?? model?.forceHabitable,
-      planetCount: patch.planetCount ?? model?.planetCount,
-      orbitScale: patch.orbitScale ?? model?.orbitScale
+      forceHabitable,
+      planetCount,
+      orbitScale
     });
     this.parked.clear();
     // the catalog changes with the seed: imported chunks and recipes belong to the old one
     this.sectorChunks.clear();
     this.sectorRecipes.clear();
     this.pinnedIntent = this.state.pinned.filter(bodyId => bodyId === next.homeworldId);
-    if (model) this.parkCurrent(next.homeworldId);
+    if (model && next.homeworldId) this.parkCurrent(next.homeworldId);
     this.update({
       system: next,
-      activeBodyId: next.homeworldId,
-      viewLevel: "planet",
+      activeBodyId: next.homeworldId || null,
+      viewLevel: stayInSystem ? "system" : "planet",
+      systemForceHabitable: forceHabitable,
+      systemPlanetCount: planetCount ?? null,
+      systemOrbitScale: orbitScale,
       selectedBodyId: null,
       pinned: [...this.pinnedIntent],
       dirty: this.state.dirty.filter(bodyId => bodyId === next.homeworldId),
       survey: null
     });
     this.viewportBridge?.getGlobeStage().setSystem(next, next.homeworldId);
+  }
+
+  updateSystemGenOptions(patch: { forceHabitable?: boolean; planetCount?: number | null; orbitScale?: number }): void {
+    this.update({
+      ...(patch.forceHabitable !== undefined ? { systemForceHabitable: patch.forceHabitable } : {}),
+      ...(patch.planetCount !== undefined ? { systemPlanetCount: patch.planetCount } : {}),
+      ...(patch.orbitScale !== undefined ? { systemOrbitScale: patch.orbitScale } : {})
+    });
+  }
+
+  /** Adjust a planet's semi-major axis (AU), updating Kepler period, insolation, HI, and the 3D scene. */
+  setBodyOrbitAU(bodyId: string, orbitAU: number): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelOrbit(model, bodyId, orbitAU);
+    if (next === model) return;
+    this.update({ system: next });
+    const activeId = this.state.activeBodyId ?? next.homeworldId;
+    this.viewportBridge?.getGlobeStage().setSystem(next, activeId);
+  }
+
+  setPlanetType(planetType: PlanetaryArchetype): void {
+    this.update({ planetType });
+  }
+
+  updateSkinOptions(patch: { cratering?: number; liquids?: number }): void {
+    this.update({
+      ...(patch.cratering !== undefined ? { skinCratering: Math.max(0, Math.min(1, patch.cratering)) } : {}),
+      ...(patch.liquids !== undefined ? { skinLiquids: Math.max(0, Math.min(1, patch.liquids)) } : {})
+    });
+  }
+
+  updateSectorOptions(patch: {
+    seed?: string;
+    shape?: SectorShapeId;
+    mapWidth?: number;
+    mapHeight?: number;
+    pixelDistance?: number;
+  }): void {
+    this.update({
+      ...(patch.seed !== undefined ? { sectorSeed: patch.seed } : {}),
+      ...(patch.shape !== undefined ? { sectorShape: patch.shape } : {}),
+      ...(patch.mapWidth !== undefined ? { sectorMapWidth: Math.max(240, Math.round(patch.mapWidth)) } : {}),
+      ...(patch.mapHeight !== undefined ? { sectorMapHeight: Math.max(135, Math.round(patch.mapHeight)) } : {}),
+      ...(patch.pixelDistance !== undefined
+        ? { sectorPixelDistance: Math.max(0.01, Math.min(20, patch.pixelDistance)) }
+        : {})
+    });
+    if (patch.pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
+      options.map.units.distance.scale = Math.max(0.01, Math.min(20, patch.pixelDistance));
+      if (this.state.viewLevel === "sector" && typeof Layers !== "undefined") Layers.draw("scaleBar");
+    }
+  }
+
+  randomizeSectorSeed(): string {
+    const seed = `Sector-${Math.floor(100000 + Math.random() * 900000)}`;
+    this.update({ sectorSeed: seed });
+    return seed;
+  }
+
+  setSelectedSystemBurg(burgId: number | null): void {
+    this.update({ selectedSystemBurgId: burgId });
+  }
+
+  async setSectorPreset(preset: string): Promise<void> {
+    this.update({ sectorPreset: preset });
+    if (this.state.viewLevel !== "sector") return;
+    const layers = ASTRAL_PRESETS[preset]?.layers;
+    if (layers && typeof Layers !== "undefined") Layers.set(layers);
+  }
+
+  async setSectorStylePreset(stylePreset: SectorStylePresetId): Promise<void> {
+    this.update({ sectorStylePreset: stylePreset });
+    if (this.state.viewLevel !== "sector" || typeof document === "undefined") return;
+    const [{ Controllers }, { StylePresetsService }] = await Promise.all([
+      import("@/controllers"),
+      import("@/services/style-presets")
+    ]);
+    const loaded = await StylePresetsService.load(stylePreset);
+    if (!loaded.error) {
+      Controllers.StylePresetsEditor.applyPreset(loaded.styles);
+      options.map.style.preset = stylePreset;
+      Options.persist();
+      Layers.drawAll();
+    }
+  }
+
+  /** Generate a new 2D Astral Star Sector chart (the default boot scale). */
+  async generateSector(seedOverride?: string): Promise<boolean> {
+    if (this.state.generating) return false;
+    const seed = seedOverride?.trim() || this.state.sectorSeed.trim() || "Sector-1";
+    this.resetSystemState();
+    this.systemParks.clear();
+    this.activeOriginContext = undefined;
+    this.sectorPark = null;
+
+    this.viewportBridge?.clearWorld();
+    if (this.state.mode !== "map2d") {
+      this.update({ mode: "map2d" });
+      await this.viewportBridge?.setMode("map2d");
+    }
+
+    if (typeof options !== "undefined" && options?.generation) {
+      this.applyCivOptionsToFmg();
+      options.generation.template = SECTOR_SHAPES[this.state.sectorShape].template;
+      options.generation.graph.width = this.state.sectorMapWidth;
+      options.generation.graph.height = this.state.sectorMapHeight;
+      options.map.units.distance.scale = this.state.sectorPixelDistance;
+    }
+
+    this.update({
+      sectorSeed: seed,
+      viewLevel: "sector",
+      mode: "map2d",
+      world: null,
+      activeSystemBurgId: null,
+      selectedSystemBurgId: null,
+      inspectedPick: null,
+      generating: true,
+      error: null,
+      progress: { stage: "sector", pct: 20, label: "Generating star sector..." }
+    });
+
+    try {
+      await this.deps.generateSectorMap({
+        seed,
+        width: this.state.sectorMapWidth,
+        height: this.state.sectorMapHeight,
+        shape: this.state.sectorShape,
+        preset: this.state.sectorPreset,
+        stylePreset: this.state.sectorStylePreset
+      });
+      setAstralView(true);
+      this.captureSectorPark();
+      this.update({
+        hasSector: true,
+        generating: false,
+        progress: { stage: "done", pct: 100, label: "Sector ready" }
+      });
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+      return false;
+    }
+  }
+
+  /** Enter a star system from the 2D Sector chart, mounting its 3D Solar System Orrery. */
+  async enterSystemFromSector(burgId: number): Promise<void> {
+    if (this.state.generating) return;
+    if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return;
+
+    const burg = pack.burgs[burgId]!;
+    if (this.state.viewLevel === "sector") this.captureSectorPark();
+
+    const parkedSession = this.systemParks.get(burgId);
+    if (parkedSession) {
+      this.parked.clear();
+      for (const [key, value] of parkedSession.parked) this.parked.set(key, value);
+      this.activeOriginContext = parkedSession.originContext;
+      const parkedWorld = [...this.parked.values()].find(entry => entry.bodyId === parkedSession.activeBodyId);
+      setAstralView(false);
+      await this.setHaloSafe(false);
+      if (this.state.mode !== "globe3d") {
+        this.update({ mode: "globe3d" });
+        await this.viewportBridge?.setMode("globe3d");
+      }
+      if (parkedWorld) this.restoreParked(parkedWorld);
+      this.viewportBridge?.getGlobeStage().setSystem(parkedSession.model, parkedSession.activeBodyId);
+      this.viewportBridge?.getGlobeStage().flyToSystem();
+      this.update({
+        system: parkedSession.model,
+        activeBodyId: parkedSession.activeBodyId,
+        activeSystemBurgId: burgId,
+        selectedSystemBurgId: burgId,
+        viewLevel: "system",
+        mode: "globe3d",
+        selectedBodyId: null,
+        inspectedPick: null,
+        systemForceHabitable: parkedSession.model.forceHabitable ?? true,
+        systemPlanetCount: parkedSession.model.planetCount ?? null,
+        systemOrbitScale: parkedSession.model.orbitScale ?? 1
+      });
+      return;
+    }
+
+    const originContext = extractSystemOriginContext(pack, burgId);
+    const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
+    const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
+    const forceHabitable = isCoreOrCapital(burg);
+    const starClass = forceHabitable ? undefined : starClassFor(burg).class;
+    const systemName = burg.name || undefined;
+
+    SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
+      primaryType: starClass,
+      systemName,
+      forceHabitable
+    });
+    const anchorBody = SolarSystem.homeworld ?? SolarSystem.bodies.find(body => isLandable(body)) ?? null;
+    const homeworldSurface: Surface =
+      !anchorBody || anchorBody.archetype === "terran"
+        ? {
+            kind: "orogen",
+            spec: anchorBody
+              ? bodySpec(
+                  systemSeed,
+                  anchorBody,
+                  this.state.spec.quality,
+                  SolarSystem.star?.primary.spectral,
+                  anchorBody.orbit.periodDays
+                )
+              : createDefaultOrogenSpec(systemSeed, {
+                  quality: this.state.spec.quality,
+                  terrainDetail: this.state.spec.terrainDetail
+                })
+          }
+        : {
+            kind: "skin",
+            spec: defaultSkinSpec(
+              anchorBody.archetype as SkinArchetype,
+              `${systemSeed}/${anchorBody.id}`,
+              anchorBody.astro
+            )
+          };
+
+    const model = adoptSystem(homeworldSurface, {
+      systemSeed,
+      starClass,
+      name: systemName,
+      forceHabitable
+    });
+
+    this.resetSystemState();
+    this.activeOriginContext = originContext;
+    setAstralView(false);
+    await this.setHaloSafe(false);
+    if (this.state.mode !== "globe3d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
+
+    this.update({
+      generating: true,
+      error: null,
+      progress: { stage: "starting", pct: 1, label: `Charting ${systemName ?? "system"}...` }
+    });
+
+    try {
+      let world: PlanetWorldData | null = null;
+      if (anchorBody && isLandable(anchorBody)) {
+        if (homeworldSurface.kind === "skin" && typeof options !== "undefined") {
+          preparePlanetaryGenerationConfig(options, anchorBody.astro, originContext);
+        } else {
+          this.applyCivOptionsToFmg();
+        }
+        world =
+          homeworldSurface.kind === "skin"
+            ? await this.deps.generateSkin(homeworldSurface.spec, { onProgress: progress => this.update({ progress }) })
+            : await this.deps.generatePlanet(homeworldSurface.spec, {
+                onProgress: progress => this.update({ progress })
+              });
+        this.update({ progress: { stage: "fmg", pct: 94, label: "Generating planetary civilizations..." } });
+        await this.runWithDomSync(async () => {
+          if (originContext) {
+            await this.deps.runFullPipeline(world!, undefined, {
+              originContext,
+              bodyAstro: anchorBody.astro,
+              bodyName: anchorBody.name
+            });
+          } else {
+            await this.deps.runFullPipeline(world!);
+          }
+        });
+        this.viewportBridge?.setWorld(world, this.state.painter);
+        await this.viewportBridge?.refreshFmgLayers();
+        this.attachJournal(world, undefined, { base: "recipe" });
+        this.markBaseline(world);
+      }
+
+      const activeBodyId = anchorBody?.id ?? model.homeworldId;
+      this.update({
+        world,
+        ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
+        planetType: (anchorBody?.archetype === "gas_giant" ? "terran" : anchorBody?.archetype) ?? "terran",
+        system: model,
+        activeBodyId: activeBodyId || null,
+        activeSystemBurgId: burgId,
+        selectedSystemBurgId: burgId,
+        systemForceHabitable: forceHabitable,
+        systemPlanetCount: null,
+        systemOrbitScale: 1,
+        viewLevel: "system",
+        mode: "globe3d",
+        selectedBodyId: null,
+        inspectedPick: null,
+        generating: false,
+        progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
+      });
+
+      const stage = this.viewportBridge?.getGlobeStage();
+      if (stage) {
+        stage.setSystem(model, activeBodyId);
+        stage.flyToSystem();
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        this.update({ generating: false, progress: null });
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      this.update({ generating: false, error: message, progress: null });
+    }
+  }
+
+  /** Return to the 2D Star Sector chart, parking the active system session if any. */
+  async returnToSector(): Promise<void> {
+    if (this.state.generating) return;
+    if (this.state.viewLevel === "sector") return;
+
+    if (this.state.activeSystemBurgId !== null && this.state.system) {
+      const activeId = this.state.activeBodyId ?? this.state.system.homeworldId;
+      if (activeId && this.state.world) this.parkCurrent(activeId);
+      this.systemParks.set(this.state.activeSystemBurgId, {
+        model: this.state.system,
+        activeBodyId: activeId,
+        parked: new Map(this.parked),
+        originContext: this.activeOriginContext
+      });
+    }
+
+    if (!this.sectorPark) {
+      await this.generateSector();
+      return;
+    }
+
+    const park = this.sectorPark;
+    this.viewportBridge?.getGlobeStage().clearSystem();
+    this.viewportBridge?.clearWorld();
+    if (this.state.mode !== "map2d") {
+      this.update({ mode: "map2d" });
+      await this.viewportBridge?.setMode("map2d");
+    }
+
+    const hasDom = typeof document !== "undefined" && Boolean(document.getElementById("map"));
+    if (hasDom) {
+      resetZoom(0);
+      undraw();
+    }
+    globalThis.grid = park.grid;
+    globalThis.pack = park.pack;
+    globalThis.options = park.options;
+    globalThis.styles = park.styles;
+    setAstralView(true);
+    await this.setHaloSafe(true);
+    if (hasDom) {
+      Styles.set(park.styles);
+      Styles.writeAll();
+      if (park.layers && typeof Layers !== "undefined") Layers.restore(park.layers);
+      applyGraphSize();
+      Hatches.sync();
+      Layers.drawAll();
+      fitMapToScreen();
+      invokeActiveZooming();
+    }
+
+    this.update({
+      viewLevel: "sector",
+      mode: "map2d",
+      world: null,
+      system: null,
+      activeBodyId: null,
+      selectedBodyId: null,
+      inspectedPick: null,
+      hasSector: true
+    });
+  }
+
+  /** Jump directly to a standalone 3D Orogen V2 planet workflow, bypassing or parking the sector. */
+  async focusOnSingleWorld(): Promise<void> {
+    if (this.state.generating) return;
+    if (this.state.viewLevel === "sector" && typeof pack !== "undefined" && pack?.burgs?.length) {
+      this.captureSectorPark();
+    }
+    this.activeOriginContext = undefined;
+    setAstralView(false);
+    await this.setHaloSafe(false);
+    this.update({
+      viewLevel: "planet",
+      mode: "globe3d",
+      activeSystemBurgId: null,
+      planetType: "terran",
+      inspectedPick: null
+    });
+    await this.viewportBridge?.setMode("globe3d");
+    await this.generateWorld();
+  }
+
+  /** Navigate directly via the drawer scale bar (`Sector ▸ System ▸ World`). */
+  async setScale(target: ViewScaleLevel): Promise<void> {
+    if (target === this.state.viewLevel || this.state.generating) return;
+    if (target === "sector") {
+      await this.returnToSector();
+      return;
+    }
+    if (target === "system") {
+      if (this.state.viewLevel === "sector") {
+        if (this.state.selectedSystemBurgId !== null) {
+          await this.enterSystemFromSector(this.state.selectedSystemBurgId);
+        } else if (this.state.activeSystemBurgId !== null) {
+          await this.enterSystemFromSector(this.state.activeSystemBurgId);
+        }
+        return;
+      }
+      await this.zoomToSystem();
+      return;
+    }
+    if (this.state.viewLevel === "system") {
+      if (this.state.world) this.returnToPlanet();
+      else if (this.state.system?.homeworldId) await this.openBody(this.state.system.homeworldId);
+      return;
+    }
+    await this.focusOnSingleWorld();
+  }
+
+  private captureSectorPark(): void {
+    if (typeof grid === "undefined" || typeof pack === "undefined" || typeof options === "undefined") return;
+    this.sectorPark = {
+      grid: globalThis.grid,
+      pack: globalThis.pack,
+      options: structuredClone(options),
+      styles: structuredClone(globalThis.styles ?? ({} as StylesData)),
+      layers: typeof Layers !== "undefined" ? Layers.state : undefined,
+      seed: options.map?.seed || this.state.sectorSeed
+    };
+  }
+
+  private async setHaloSafe(on: boolean): Promise<void> {
+    if (typeof document === "undefined") return;
+    const { setHaloOwnedByBorders } = await import("@/renderers/performance");
+    setHaloOwnedByBorders(on);
   }
 
   setSystemToggle(patch: Partial<SystemToggles>): void {
@@ -1046,36 +1631,79 @@ export class AstralShellController {
     await this.viewportBridge?.refreshFmgLayers();
   }
 
-  async generateWorld(seedOverride?: string): Promise<OrogenWorldData | null> {
+  async generateWorld(seedOverride?: string): Promise<PlanetWorldData | null> {
     if (this.state.generating) return null;
 
-    this.resetSystemState();
+    const keepSystem = Boolean(this.state.system && this.state.activeBodyId && seedOverride === undefined);
+    if (!keepSystem) this.resetSystemState();
     if (seedOverride !== undefined) {
       this.updateSpec({ seed: seedOverride });
     }
 
+    setAstralView(false);
+    await this.setHaloSafe(false);
+    if (this.state.mode !== "globe3d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
+
     this.applyCivOptionsToFmg();
     this.update({
+      viewLevel: "planet",
+      mode: "globe3d",
       generating: true,
       error: null,
       progress: { stage: "starting", pct: 1, label: "Loading Engine" }
     });
 
     try {
-      const world = await this.deps.generatePlanet(this.state.spec, {
-        onProgress: progress => this.update({ progress })
-      });
+      const planetType = this.state.planetType;
+      const world: PlanetWorldData =
+        planetType === "terran"
+          ? await this.deps.generatePlanet(this.state.spec, {
+              onProgress: progress => this.update({ progress })
+            })
+          : await this.deps.generateSkin(
+              {
+                ...defaultSkinSpec(planetType as SkinArchetype, this.state.spec.seed),
+                cratering: this.state.skinCratering,
+                liquids: this.state.skinLiquids
+              },
+              { onProgress: progress => this.update({ progress }) }
+            );
 
       this.update({ progress: { stage: "fmg", pct: 94, label: "Generating civilizations & RPG world..." } });
+      const activeBody = keepSystem
+        ? this.state.system?.bodies.find(body => body.id === this.state.activeBodyId)
+        : undefined;
       await this.runWithDomSync(async () => {
-        await this.deps.runFullPipeline(world);
+        if (keepSystem && this.activeOriginContext) {
+          await this.deps.runFullPipeline(world, undefined, {
+            originContext: this.activeOriginContext,
+            bodyAstro: activeBody?.astro,
+            bodyName: activeBody?.name
+          });
+        } else {
+          await this.deps.runFullPipeline(world);
+        }
       });
 
       this.viewportBridge?.setWorld(world, this.state.painter);
       await this.viewportBridge?.refreshFmgLayers();
 
+      let nextSystem = this.state.system;
+      if (keepSystem && nextSystem && this.state.activeBodyId) {
+        nextSystem = updateModelBodyArchetype(nextSystem, this.state.activeBodyId, planetType);
+        if (this.state.activeBodyId === nextSystem.homeworldId) {
+          nextSystem = { ...nextSystem, homeworldSurface: surfaceOf(world) };
+        }
+        this.viewportBridge?.getGlobeStage().setSystem(nextSystem, this.state.activeBodyId);
+      }
+
       this.update({
         world,
+        system: nextSystem,
+        viewLevel: "planet",
         generating: false,
         progress: { stage: "done", pct: 100, label: "World ready" }
       });
@@ -1651,11 +2279,16 @@ export class AstralShellController {
       world: parked.world,
       painter: parked.painter,
       spec: parked.spec,
+      planetType: parked.world.kind === "skin" ? parked.world.spec.archetype : "terran",
       ...parked.civ
     });
     this.viewportBridge?.setWorld(parked.world, parked.painter);
     if (!this.baselines.has(parked.world.spec.seed)) this.markBaseline(parked.world);
-    if (hasDom) this.syncDomAfterWorld();
+    if (hasDom) {
+      Styles.set(parked.styles);
+      Styles.writeAll();
+      this.syncDomAfterWorld();
+    }
     void this.viewportBridge?.refreshFmgLayers();
   }
 

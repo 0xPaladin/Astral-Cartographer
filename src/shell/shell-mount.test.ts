@@ -109,11 +109,13 @@ describe("AstralShell 3-tab UI & controller", () => {
     document.body.className = "";
   });
 
-  it("defaults to globe3d mode and opens/collapses like FMG's menu", () => {
+  it("defaults to sector-first map2d mode and opens/collapses like FMG's menu", () => {
     const controller = new AstralShellController();
     const mounted = mountAstralShell(controller, { attachWebGL: false });
 
-    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().viewLevel).toBe("sector");
+    expect(controller.getState().mode).toBe("map2d");
+    expect(controller.getState().civCultureSet).toBe("astralTrek");
     const drawer = mounted.root.querySelector<HTMLElement>("#astral-drawer")!;
     const trigger = mounted.root.querySelector<HTMLButtonElement>("#astral-drawer-trigger")!;
     const hideBtn = mounted.root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
@@ -731,6 +733,94 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(options.generation.burgs.limit).toBeLessThanOrEqual(12);
     expect(options.generation.religions.limit).toBe(0);
     expect(options.generation.provinces.ratio).toBe(100);
+
+    mounted.dispose();
+  });
+
+  it("generates a sector, drills into a system with SystemOriginContext, returns to sector, and supports Focus on 1 World", async () => {
+    const runFullPipeline = vi.fn(async () => {});
+    const generateSectorMap = vi.fn(async req => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = {
+        cells: { province: [1], religion: [1] },
+        cultures: [
+          { i: 0, name: "Wildlands" },
+          { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }
+        ],
+        states: [
+          { i: 0, name: "Neutrals" },
+          { i: 1, name: "Sol", form: "Republic", color: "#38bdf8" }
+        ],
+        provinces: [
+          { i: 0, name: "" },
+          { i: 1, name: "Core", fullName: "Core Sector" }
+        ],
+        religions: [
+          { i: 0, name: "None" },
+          { i: 1, name: "Starlight", form: "Organized" }
+        ],
+        burgs: [
+          { i: 0 },
+          { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 }
+        ]
+      } as never;
+      options.map.seed = req.seed;
+    });
+    const generatePlanet = vi.fn(async spec => makeFakeWorld(spec.seed));
+    const generateSkin = vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData);
+
+    const controller = new AstralShellController({
+      generateSectorMap,
+      generatePlanet,
+      generateSkin,
+      runFullPipeline
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    const ok = await controller.generateSector("Sector-42");
+    expect(ok).toBe(true);
+    expect(generateSectorMap).toHaveBeenCalledWith(
+      expect.objectContaining({ seed: "Sector-42", shape: "oldWorld", stylePreset: "astral" })
+    );
+    expect(controller.getState().viewLevel).toBe("sector");
+    expect(controller.getState().hasSector).toBe(true);
+
+    // Entering a sector star system binds its SystemOriginContext and mounts the 3D System Orrery.
+    await controller.enterSystemFromSector(1);
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().activeSystemBurgId).toBe(1);
+    expect(runFullPipeline).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      expect.objectContaining({
+        originContext: expect.objectContaining({ burgId: 1, burgName: "Altair" })
+      })
+    );
+
+    // Adjusting an orbit updates the system model live.
+    const targetPlanet = controller.getState().system!.bodies.find(body => body.kind === "planet")!;
+    controller.setBodyOrbitAU(targetPlanet.id, 3.25);
+    expect(controller.getState().system!.bodies.find(b => b.id === targetPlanet.id)!.orbit.semiMajorAxisAU).toBe(3.25);
+
+    // Returning to sector restores the parked sector map.
+    await controller.returnToSector();
+    expect(controller.getState().viewLevel).toBe("sector");
+    expect(controller.getState().mode).toBe("map2d");
+    expect(pack.burgs[1]!.name).toBe("Altair");
+
+    // Re-entering the parked system restores it without regenerating.
+    const callsBeforeReentry = generatePlanet.mock.calls.length + generateSkin.mock.calls.length;
+    await controller.enterSystemFromSector(1);
+    expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(callsBeforeReentry);
+
+    // Switching planet type on a single world runs the matching generator.
+    await controller.focusOnSingleWorld();
+    expect(controller.getState().viewLevel).toBe("planet");
+    expect(controller.getState().mode).toBe("globe3d");
+    controller.setPlanetType("martian");
+    await controller.generateWorld();
+    expect(generateSkin).toHaveBeenCalled();
 
     mounted.dispose();
   });
