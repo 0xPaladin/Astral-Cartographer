@@ -1,7 +1,7 @@
 name: Benchmark
 on:
   pull_request:
-    branches: [master]
+    branches: [main]
     # the app's own code; see docs/architecture/benchmark.md
     paths:
       - "src/**"
@@ -47,7 +47,7 @@ jobs:
         run: npx playwright install-deps chromium
       - name: Compare against the commit the change branched from
         shell: bash # with pipefail, so a broken run still fails through tee
-        run: node scripts/benchmark.mjs --base origin/${{ github.base_ref || 'master' }} | tee benchmark.md
+        run: node scripts/benchmark.mjs --base origin/${{ github.base_ref || 'main' }} | tee benchmark.md
       - name: Comment the report on the pull request
         # a fork's token is read-only, so its report stays in the job summary
         if: github.event.pull_request.head.repo.full_name == github.repository

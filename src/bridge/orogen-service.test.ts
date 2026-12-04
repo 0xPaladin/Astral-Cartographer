@@ -9,7 +9,9 @@ import {
   normalizeOrogenSpec,
   type OrogenProgress,
   type OrogenSpec,
-  type OrogenWorldData
+  type OrogenWorldData,
+  simulationParams,
+  terrainParams
 } from "./orogen-spec";
 import { defaultSkinSpec, hashSkinSpec, type SkinSpec } from "./skin/skin-spec";
 import type { PlanetWorldData, SkinWorldData } from "./world-data";
@@ -29,12 +31,25 @@ describe("orogen-spec", () => {
     const spec = createDefaultOrogenSpec("AstralTest");
     expect(spec.seed).toBe("AstralTest");
     expect(spec.quality).toBe("fast");
+    expect(spec.terrainDetail).toBe("fast");
     expect(spec.plates.count).toBe(80);
     expect(spec.climate.precipScale).toBe(1);
     expect(spec.antimeridianLon).toBe("auto");
 
     expect(() => normalizeOrogenSpec({ plates: { count: 2 } })).toThrow();
     expect(() => normalizeOrogenSpec({ antimeridianLon: 180 })).toThrow();
+  });
+
+  it("keeps simulation and terrain detail independent", () => {
+    expect(simulationParams("fast").meshCells).toBe(40000);
+    expect(terrainParams("fast").terrainCells).toBe(160000);
+    expect(terrainParams("high").terrainCells).toBe(640000);
+    expect(terrainParams("high").rasterWidth).toBe(4096);
+
+    const crisp = createDefaultOrogenSpec("split", { quality: "preview", terrainDetail: "high" });
+    expect(crisp.quality).toBe("preview");
+    expect(crisp.terrainDetail).toBe("high");
+    expect(hashOrogenSpec(normalizeOrogenSpec({ ...crisp, terrainDetail: "fast" }))).not.toBe(hashOrogenSpec(crisp));
   });
 
   it("hashes physical inputs deterministically and ignores seam longitude", () => {
@@ -67,6 +82,7 @@ describe("orogen-runner and OrogenService", () => {
   }, async () => {
     const spec = createDefaultOrogenSpec("determinism-seed", {
       quality: "preview",
+      terrainDetail: "preview",
       plates: { count: 24, continents: 3, landCoverage: 0.35 }
     });
 
@@ -131,7 +147,7 @@ describe("orogen-runner and OrogenService", () => {
     } as unknown as OrogenCache;
 
     const service = new OrogenService(memoryCache);
-    const spec = createDefaultOrogenSpec("cache-seed", { quality: "preview" });
+    const spec = createDefaultOrogenSpec("cache-seed", { quality: "preview", terrainDetail: "preview" });
 
     const created = await service.generate(spec);
     expect(memoryCache.set).toHaveBeenCalledTimes(1);

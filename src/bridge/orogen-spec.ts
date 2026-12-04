@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { fnv1aHex } from "./hash";
 
-export const OROGEN_ENGINE_VERSION = 1;
+// Bump whenever generation output changes: the cache key includes this.
+export const OROGEN_ENGINE_VERSION = 4;
 /** W/m² at Earth's orbit; the default the Orogen patch uses when a spec sets no solar constant. */
 export const EARTH_SOLAR_CONSTANT_WM2 = 1361;
 /** Earth's axial tilt, Orogen's default. */
@@ -9,6 +10,9 @@ export const EARTH_TILT_DEG = 23.44;
 
 export const OrogenQualitySchema = z.enum(["preview", "fast", "balanced", "high"]);
 export type OrogenQuality = z.infer<typeof OrogenQualitySchema>;
+
+export const OrogenTerrainDetailSchema = z.enum(["preview", "fast", "balanced", "high"]);
+export type OrogenTerrainDetail = z.infer<typeof OrogenTerrainDetailSchema>;
 
 export const OrogenPlatesSpecSchema = z.object({
   count: z.number().int().min(4).max(120).default(80),
@@ -44,6 +48,7 @@ export const OrogenClimateSpecSchema = z.object({
 export const OrogenSpecSchema = z.object({
   seed: z.string().trim().min(1).default("424242"),
   quality: OrogenQualitySchema.default("fast"),
+  terrainDetail: OrogenTerrainDetailSchema.default("fast"),
   plates: OrogenPlatesSpecSchema.default(() => OrogenPlatesSpecSchema.parse({})),
   sculpt: OrogenSculptSpecSchema.default(() => OrogenSculptSpecSchema.parse({})),
   climate: OrogenClimateSpecSchema.default(() => OrogenClimateSpecSchema.parse({})),
@@ -52,26 +57,44 @@ export const OrogenSpecSchema = z.object({
 
 export type OrogenSpec = z.infer<typeof OrogenSpecSchema>;
 
-export interface OrogenQualityParams {
+/** Simulation lattice: the plate history the finished planet is carved from. */
+export interface OrogenSimulationParams {
   meshCells: number;
+}
+
+/** Finish lattice: the terrain mesh and raster the finished planet is drawn from. */
+export interface OrogenTerrainParams {
+  terrainCells: number;
   rasterWidth: number;
 }
 
-const QUALITY_TABLE: Record<OrogenQuality, OrogenQualityParams> = {
-  preview: { meshCells: 10000, rasterWidth: 512 },
-  fast: { meshCells: 40000, rasterWidth: 1024 },
-  balanced: { meshCells: 100000, rasterWidth: 2048 },
-  high: { meshCells: 204000, rasterWidth: 4096 }
+const SIMULATION_TABLE: Record<OrogenQuality, OrogenSimulationParams> = {
+  preview: { meshCells: 10000 },
+  fast: { meshCells: 40000 },
+  balanced: { meshCells: 100000 },
+  high: { meshCells: 204000 }
 };
 
-export function qualityParams(quality: OrogenQuality): OrogenQualityParams {
-  return QUALITY_TABLE[quality];
+const TERRAIN_TABLE: Record<OrogenTerrainDetail, OrogenTerrainParams> = {
+  preview: { terrainCells: 40000, rasterWidth: 512 },
+  fast: { terrainCells: 160000, rasterWidth: 2048 },
+  balanced: { terrainCells: 320000, rasterWidth: 2048 },
+  high: { terrainCells: 640000, rasterWidth: 4096 }
+};
+
+export function simulationParams(quality: OrogenQuality): OrogenSimulationParams {
+  return SIMULATION_TABLE[quality];
+}
+
+export function terrainParams(detail: OrogenTerrainDetail): OrogenTerrainParams {
+  return TERRAIN_TABLE[detail];
 }
 
 export function createDefaultOrogenSpec(
   seed = "424242",
   overrides?: {
     quality?: OrogenQuality;
+    terrainDetail?: OrogenTerrainDetail;
     plates?: Partial<OrogenSpec["plates"]>;
     sculpt?: Partial<OrogenSpec["sculpt"]>;
     climate?: Partial<OrogenSpec["climate"]>;
@@ -97,6 +120,7 @@ export function hashOrogenSpec(spec: OrogenSpec): string {
     v: OROGEN_ENGINE_VERSION,
     seed: spec.seed,
     quality: spec.quality,
+    terrainDetail: spec.terrainDetail,
     plates: spec.plates,
     sculpt: spec.sculpt,
     climate: spec.climate

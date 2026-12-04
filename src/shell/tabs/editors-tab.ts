@@ -18,8 +18,6 @@ const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "burgs", label: "Burgs", open: () => Controllers.BurgsOverview.open() },
       { id: "diplomacy", label: "Diplomacy", open: () => Controllers.DiplomacyOverview.open() },
       { id: "military", label: "Military", open: () => Controllers.MilitaryOverview.open() },
-      { id: "wrap", label: "Wrap Tool", requires2d: true, open: () => Controllers.WrapTool.open() },
-      { id: "world", label: "World Config", open: () => Controllers.WorldConfigurator.open() },
       { id: "units", label: "Units & Scale", open: () => Controllers.UnitsEditor.open() }
     ]
   },
@@ -43,7 +41,6 @@ const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "characters", label: "Characters", open: () => Controllers.CharactersEditor.open() },
       { id: "factions", label: "Factions", open: () => Controllers.FactionsEditor.open() },
       { id: "living", label: "Living World", open: () => Controllers.LivingPlanEditor.open() },
-      { id: "schemes", label: "Villain Schemes", open: () => Controllers.SchemesOverview.open() },
       { id: "journeys", label: "Journeys", open: () => Controllers.JourneysOverview.open() },
       { id: "notes", label: "Notes", open: () => Controllers.NotesEditor.open() },
       { id: "legends", label: "Legends", open: () => Controllers.LegendsOverview.open() }
@@ -52,7 +49,6 @@ const EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
   {
     title: "Style & Annotations",
     items: [
-      { id: "style", label: "Style Editor", open: () => Controllers.StyleEditor.open() },
       { id: "labels", label: "Labels", open: () => Controllers.LabelsOverview.open() },
       { id: "emblems", label: "Emblems", open: () => Controllers.EmblemsEditor.openDefault() },
       { id: "measurers", label: "Rulers", requires2d: true, open: () => Controllers.MeasurersEditor.open() },

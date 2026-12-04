@@ -2,17 +2,11 @@ import { KOPPEN_CLASSES } from "@orogen/v2/js/climate/koppen.js";
 import { MOD_WORDS, SOIL_WORDS } from "@orogen/v2/js/farming/farming.js";
 import { DEPOSITS } from "@orogen/v2/js/geology/deposits.js";
 import { ROCK_INFO } from "@orogen/v2/js/geology/rocks.js";
-import { mean } from "d3";
 import { Goods } from "@/model/economy/goods-generator";
 import { isWater } from "@/utils/height-utils";
+import { samplerFor } from "./orogen-sampler";
 import type { PlanetWorldData } from "./world-data";
-import {
-  clampLatDeg,
-  fmgPointToLonLat,
-  sampleEquirectBilinear,
-  sampleEquirectNearest,
-  wrapLonDeg
-} from "./world-projection";
+import { clampLatDeg, sampleEquirectBilinear, sampleEquirectNearest, wrapLonDeg } from "./world-projection";
 
 const DEPOSIT_TO_FMG_GOOD: Record<string, string> = {
   porphyry: "Copper",
@@ -161,8 +155,12 @@ export function applyOrogenFarming(world: PlanetWorldData): void {
 
   const { cells, biomes } = pack;
   const n = cells.i.length;
-  const { width, height } = options.map.graph;
-  const meanArea = mean(cells.area) || 1;
+  const sampler = samplerFor(world);
+  let meanRealArea = 0;
+  for (let cellId = 0; cellId < n; cellId++) {
+    meanRealArea += (cells.area[cellId] ?? 0) * sampler.areaFactorAtY(cells.p[cellId]![1]);
+  }
+  meanRealArea = meanRealArea / n || 1;
 
   for (let cellId = 0; cellId < n; cellId++) {
     if (isWater(cellId, pack)) {
@@ -177,16 +175,16 @@ export function applyOrogenFarming(world: PlanetWorldData): void {
       continue;
     }
 
-    const [px, py] = cells.p[cellId];
-    const [lonDeg, latDeg] = fmgPointToLonLat(px, py, width, height, world.antimeridianLon);
+    // The pack split inherits its grid cell's sample, so farming agrees with the cell's height.
+    const sample = sampler.gridSample(cells.g[cellId] ?? cellId);
 
-    const rainFarm = sampleEquirectBilinear(farming.rain, farming.w, farming.h, lonDeg, latDeg) / 255;
-    const warmFarm = sampleEquirectBilinear(farming.warm, farming.w, farming.h, lonDeg, latDeg) / 255;
-    const floodFarm = sampleEquirectBilinear(farming.flood, farming.w, farming.h, lonDeg, latDeg) / 255;
-    const canalFarm = sampleEquirectBilinear(farming.canal, farming.w, farming.h, lonDeg, latDeg) / 255;
-    const soilFert = sampleEquirectBilinear(farming.soil, farming.w, farming.h, lonDeg, latDeg) / 255;
-    const pasture = sampleEquirectBilinear(farming.pasture, farming.w, farming.h, lonDeg, latDeg) / 255;
-    const slope = sampleEquirectBilinear(farming.slope, farming.w, farming.h, lonDeg, latDeg) / 255;
+    const rainFarm = sampler.bilinear(farming.rain, farming.w, farming.h, sample) / 255;
+    const warmFarm = sampler.bilinear(farming.warm, farming.w, farming.h, sample) / 255;
+    const floodFarm = sampler.bilinear(farming.flood, farming.w, farming.h, sample) / 255;
+    const canalFarm = sampler.bilinear(farming.canal, farming.w, farming.h, sample) / 255;
+    const soilFert = sampler.bilinear(farming.soil, farming.w, farming.h, sample) / 255;
+    const pasture = sampler.bilinear(farming.pasture, farming.w, farming.h, sample) / 255;
+    const slope = sampler.bilinear(farming.slope, farming.w, farming.h, sample) / 255;
 
     // Best agricultural potential combining rain-fed crops, irrigation/floodplains, and pastoral land.
     const cropPotential = Math.max(rainFarm, Math.min(1, warmFarm * Math.max(floodFarm, canalFarm)));
@@ -194,8 +192,9 @@ export function applyOrogenFarming(world: PlanetWorldData): void {
     const orogenSuitability = Math.round(agScore * 42);
 
     const blended = Math.max(1, Math.round(cells.s[cellId] * 0.55 + orogenSuitability * 0.75));
+    const realArea = (cells.area[cellId] ?? 0) * sampler.areaFactorAtY(cells.p[cellId]![1]);
     cells.s[cellId] = blended;
-    cells.pop[cellId] = (blended * cells.area[cellId]) / meanArea;
+    cells.pop[cellId] = (blended * realArea) / meanRealArea;
   }
 }
 
@@ -215,7 +214,7 @@ export function applyOrogenDeposits(world: PlanetWorldData): void {
   const lookup = new DepositGridLookup(deposits);
   const { cells, biomes } = pack;
   const n = cells.i.length;
-  const { width, height } = options.map.graph;
+  const sampler = samplerFor(world);
 
   if (!cells.good || cells.good.length !== n) {
     cells.good = new Uint16Array(n);
@@ -225,9 +224,8 @@ export function applyOrogenDeposits(world: PlanetWorldData): void {
     if (isWater(cellId, pack)) continue;
     if (cells.biome[cellId] === 11 && biomes[11]?.habitability === 0) continue;
 
-    const [px, py] = cells.p[cellId];
-    const [lonDeg, latDeg] = fmgPointToLonLat(px, py, width, height, world.antimeridianLon);
-    const hits = lookup.sampleDeposits(lonDeg, latDeg, 0.35);
+    const sample = sampler.gridSample(cells.g[cellId] ?? cellId);
+    const hits = lookup.sampleDeposits(sample.lonDeg, sample.latDeg, 0.35);
     if (!hits.length) continue;
 
     let bestGoodId = 0;

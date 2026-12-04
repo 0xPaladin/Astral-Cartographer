@@ -63,8 +63,6 @@ function translateShell(): void {
   // the first-visit hint stays until the options are first opened; pinned, it hides every map tip
   if (tooltip && !localStorage.getItem(ARROW_TIP_KEY))
     tooltip.dataset.main = t("Click the arrow button for options. Zoom in to see the map in details");
-  const loading = findEl("loading-text")?.firstChild;
-  if (loading) loading.textContent = t("Loading").toUpperCase();
 }
 
 /** Keep the next unpinned map request in step with the browser window. */

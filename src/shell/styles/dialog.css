@@ -1,0 +1,36 @@
+/* AC dialog chrome: token overrides for the shared Dialog component while the shell is mounted.
+   The chrome's structure, dragging and resizing stay in src/ui/dialog; only the --dialog-* tokens
+   are themed here, per the contract in src/ui/dialog/dialog.css. Opaque body and titlebar. */
+
+body.astral-shell-active .dialog-window {
+  --dialog-bg: var(--ac-bg-solid);
+  --dialog-border: var(--ac-border);
+  --dialog-fg: var(--ac-text);
+  --dialog-link: var(--ac-accent);
+  --dialog-radius: var(--ac-radius-md);
+  --dialog-shadow: var(--ac-shadow);
+  --dialog-font: var(--ac-font);
+  --dialog-titlebar-bg: var(--ac-well);
+  --dialog-titlebar-border: var(--ac-border);
+  --dialog-titlebar-fg: var(--ac-text);
+  --dialog-titlebar-button-border: var(--ac-border);
+  --dialog-titlebar-button-active: var(--ac-accent);
+  --dialog-buttonpane-border: var(--ac-border);
+  --dialog-button-bg: var(--ac-well);
+  --dialog-button-fg: var(--ac-text);
+  --dialog-button-border: var(--ac-border);
+  --dialog-button-active: var(--ac-accent);
+  --dialog-pressed-bg: var(--ac-accent-tint-strong);
+  --dialog-pressed-border: var(--ac-accent);
+  --dialog-pressed-shadow: rgba(0, 0, 0, 0.5);
+  --dialog-range-track: var(--ac-border);
+  --dialog-range-thumb: var(--ac-accent);
+  --dialog-range-thumb-border: var(--ac-well);
+  --dialog-scrollbar: var(--ac-border);
+  --dialog-scrollbar-hover: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-overlay {
+  --dialog-overlay: rgba(2, 6, 23, 0.55);
+  --dialog-overlay-opacity: 1;
+}

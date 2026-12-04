@@ -2,6 +2,7 @@ import { quadtree } from "d3";
 import { Goods } from "@/model/economy/goods-generator";
 import { Routes } from "@/model/economy/routes-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import { getMixedColor, getRandomColor, requireColor } from "@/utils/color-utils";
 import { FlatQueue } from "@/utils/flat-queue";
 import { isWater } from "@/utils/height-utils";
@@ -11,6 +12,9 @@ import { each, gauss, ra, rand, rw } from "@/utils/probability-utils";
 import { requireCode, requireName, requireOneOf, requireOrigins } from "@/utils/validation-utils";
 import { Names } from "./names-generator";
 import { Population } from "./population-generator";
+
+/** Some editor tests use a partial pack without heights; treat that as land. */
+const isWaterCell = (cellId: number): boolean => Boolean(pack.cells.h && isWater(cellId, pack));
 
 export interface Religion extends NamedReligion {
   i: number;
@@ -740,7 +744,7 @@ class ReligionsModule {
     }
 
     function getCandidateCells(): number[] {
-      const validBurgs = pack.burgs.filter(b => b.i && !b.removed);
+      const validBurgs = pack.burgs.filter(b => b.i && !b.removed && isSurfaceBurg(b));
 
       if (validBurgs.length >= requiredReligionsNumber)
         return validBurgs.sort((a, b) => b.population! - a.population!).map(burg => burg.cell);
@@ -957,6 +961,7 @@ class ReligionsModule {
     const organizedIds = new Set(organizedReligions.map(religion => religion.i));
     const boundaryCells = new Map<number, number[]>();
     for (const cellId of pack.cells.i) {
+      if (isWaterCell(cellId)) continue;
       const religionId = religionIds[cellId];
       if (!organizedIds.has(religionId)) continue;
       if (!pack.cells.c[cellId].some(neighborId => religionIds[neighborId] !== religionId)) continue;
@@ -1092,6 +1097,7 @@ class ReligionsModule {
       const { culture, expansion, expansionism } = religion;
 
       cells.c[cellId].forEach(nextCell => {
+        if (isWaterCell(nextCell)) return;
         if (expansion === "culture" && culture !== cells.culture[nextCell]) return;
         if (expansion === "state" && state !== cells.state[nextCell]) return;
         if (religionsMap.get(religionIds[nextCell])?.lock) return;
@@ -1140,6 +1146,7 @@ class ReligionsModule {
       const religion = religionsMap.get(r)!;
 
       for (const nextCell of cells.c[cellId]) {
+        if (isWaterCell(nextCell)) continue;
         if (religionsMap.get(religionIds[nextCell])?.lock) continue;
 
         const religionCost = religionIds[nextCell] === baseReligionId ? 0 : 2000;
@@ -1243,6 +1250,7 @@ class ReligionsModule {
         religionIds[cellId] = oldId;
         continue;
       }
+      if (isWaterCell(cellId)) continue;
       const cultureId = cells.culture[cellId];
       religionIds[cellId] = cultureToReligionMap.get(cultureId) || 0;
     }
@@ -1255,12 +1263,12 @@ class ReligionsModule {
     pack.religions.forEach(r => {
       if (!r.i) return;
       // move religion center if it's not within religion area after expansion
-      if (cells.religion[r.center] === r.i) return; // in area
-      const firstCell = cells.i.find(i => cells.religion[i] === r.i);
+      if (cells.religion[r.center] === r.i && !isWaterCell(r.center)) return; // in area on land
+      const firstCell = cells.i.find(i => cells.religion[i] === r.i && !isWaterCell(i));
       const cultureHome = pack.cultures[r.culture]?.center;
       if (firstCell)
         r.center = firstCell; // move center, otherwise it's an extinct religion
-      else if (r.type === "Folk" && cultureHome) r.center = cultureHome; // reset extinct culture centers
+      else if (r.type === "Folk" && cultureHome && !isWaterCell(cultureHome)) r.center = cultureHome; // reset extinct culture centers
     });
   }
 

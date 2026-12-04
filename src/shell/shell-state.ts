@@ -14,6 +14,7 @@ import {
   type OrogenProgress,
   type OrogenQuality,
   type OrogenSpec,
+  type OrogenTerrainDetail,
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
 import type { SkinSpec } from "@/bridge/skin/skin-spec";
@@ -370,6 +371,7 @@ export class AstralShellController {
 
     const defaultSpec = createDefaultOrogenSpec("Astral-1", {
       quality: "fast",
+      terrainDetail: "fast",
       plates: WORLD_PRESETS.earthlike.plates
     });
 
@@ -654,6 +656,7 @@ export class AstralShellController {
   updateSpec(patch: {
     seed?: string;
     quality?: OrogenQuality;
+    terrainDetail?: OrogenTerrainDetail;
     plates?: Partial<OrogenSpec["plates"]>;
     sculpt?: Partial<OrogenSpec["sculpt"]>;
     climate?: Partial<OrogenSpec["climate"]>;
@@ -663,6 +666,7 @@ export class AstralShellController {
         ...this.state.spec,
         ...(patch.seed !== undefined ? { seed: patch.seed } : {}),
         ...(patch.quality !== undefined ? { quality: patch.quality } : {}),
+        ...(patch.terrainDetail !== undefined ? { terrainDetail: patch.terrainDetail } : {}),
         plates: { ...this.state.spec.plates, ...patch.plates },
         sculpt: { ...this.state.spec.sculpt, ...patch.sculpt },
         climate: { ...this.state.spec.climate, ...patch.climate }
@@ -1033,7 +1037,7 @@ export class AstralShellController {
     this.update({
       generating: true,
       error: null,
-      progress: { stage: "starting", pct: 1, label: "Initializing planet engine..." }
+      progress: { stage: "starting", pct: 1, label: "Loading Engine" }
     });
 
     try {

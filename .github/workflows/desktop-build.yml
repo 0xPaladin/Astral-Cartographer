@@ -1,17 +1,17 @@
 name: Build desktop app
 
 on:
-  # A new VERSION on master is tagged and released: a patch (1.154.2) is published right away,
+  # A new VERSION on main is tagged and released: a patch (1.154.2) is published right away,
   # a minor (1.155.0) is left as a draft to write the notes for and publish by hand.
   # Pushing a tag by hand (v1.150) builds it and attaches the installers to its release
   push:
-    branches: [master]
+    branches: [main]
     paths: ["src/services/versioning.ts"] # not evaluated for tag pushes
     tags: ["v[0-9]*"]
 
   # Cheap guard: make sure the desktop app still compiles when its own files change
   pull_request:
-    branches: [master]
+    branches: [main]
     paths:
       - "electron/**"
       - "electron-builder.yml"

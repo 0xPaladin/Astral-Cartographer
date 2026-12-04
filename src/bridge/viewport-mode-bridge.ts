@@ -1,7 +1,16 @@
-import { zoomTo } from "@/ui/map/zoom";
+import { viewport } from "@/renderers/viewport/viewport";
+import { onViewportChange, zoomTo } from "@/ui/map/zoom";
 import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
 import { GlobeStage } from "./globe-stage";
+import {
+  detailAvailable,
+  detailPaintedLayer,
+  detailPayloadOf,
+  type OrogenDetailPayload,
+  OrogenDetailService,
+  paintDetailWindow
+} from "./orogen-detail";
 import {
   blitEquirectRotated,
   DEFAULT_PAINTER_OPTIONS,
@@ -10,6 +19,7 @@ import {
   paintOrogenPhysicalCanvas
 } from "./orogen-layer-painter";
 import type { PlanetWorldData } from "./world-data";
+import { isSkinWorld } from "./world-data";
 import { fmgPointToLonLat, lonLatToFmgPoint } from "./world-projection";
 
 export type WorldViewportMode = "globe3d" | "map2d";
@@ -42,6 +52,12 @@ export class ViewportModeBridge {
   private world: PlanetWorldData | null = null;
   private painterOpts: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS };
   private backdropDataUrl: string | null = null;
+  private detailService: OrogenDetailService | null = null;
+  private detailPayload: OrogenDetailPayload | null = null;
+  private sharpCanvas: HTMLCanvasElement | null = null;
+  private sharpAbort: AbortController | null = null;
+  private sharpTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly unsubscribeViewport: () => void;
 
   constructor(opts: ViewportModeBridgeOptions) {
     this.mapSvg = opts.mapSvg ?? findEl<SVGSVGElement>("map") ?? null;
@@ -63,6 +79,7 @@ export class ViewportModeBridge {
       onSystemTime: opts.onSystemTime
     });
 
+    this.unsubscribeViewport = onViewportChange(() => this.schedule2dSharp());
     this.applyVisibility();
   }
 
@@ -78,15 +95,21 @@ export class ViewportModeBridge {
     this.world = world;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
     this.backdropDataUrl = null;
+    this.hideSharp();
+    this.detailPayload = !isSkinWorld(world) && detailAvailable(world) ? detailPayloadOf(world) : null;
+    this.configureCanvasSize(world.raster.w);
     this.globeStage.setWorld(world, this.painterOpts);
     if (this.mode === "map2d") {
       this.sync2dBackdrop();
+      this.schedule2dSharp();
     }
   }
 
   clearWorld(): void {
     this.world = null;
     this.backdropDataUrl = null;
+    this.detailPayload = null;
+    this.abortSharp();
     this.globeStage.clearWorld();
     if (!this.mapSvg) return;
     this.mapSvg.querySelector(`#${BACKDROP_GROUP_ID}`)?.remove();
@@ -111,6 +134,7 @@ export class ViewportModeBridge {
     this.globeStage.updatePhysicalOptions(this.painterOpts);
     if (this.mode === "map2d") {
       this.sync2dBackdrop();
+      this.schedule2dSharp();
     }
   }
 
@@ -132,9 +156,11 @@ export class ViewportModeBridge {
     this.mode = next;
     this.applyVisibility();
 
+    if (next === "globe3d") this.hideSharp();
     if (this.world) {
       if (prev === "globe3d" && next === "map2d") {
         this.sync2dBackdrop();
+        this.schedule2dSharp();
         this.focus2dFromGlobeCamera();
       } else if (prev === "map2d" && next === "globe3d") {
         this.focusGlobeFrom2dCenter();
@@ -176,7 +202,7 @@ export class ViewportModeBridge {
       viewbox.insertBefore(group, viewbox.firstChild);
     }
 
-    let img = group.querySelector<SVGImageElement>("image");
+    let img = group.querySelector<SVGImageElement>("image:not([data-sharp])");
     if (!img) {
       img = document.createElementNS(SVG_NS, "image");
       img.setAttribute("preserveAspectRatio", "none");
@@ -206,7 +232,122 @@ export class ViewportModeBridge {
     }
   }
 
+  private configureCanvasSize(width: number): void {
+    const next = Math.max(1024, Math.min(4096, Math.round(width)));
+    for (const canvas of [this.rawCanvas, this.shiftedCanvas]) {
+      if (canvas.width === next) continue;
+      canvas.width = next;
+      canvas.height = next >> 1;
+    }
+  }
+
+  private schedule2dSharp(): void {
+    if (this.mode !== "map2d" || !this.world) return;
+    if (this.sharpTimer !== null) clearTimeout(this.sharpTimer);
+    this.sharpTimer = setTimeout(() => {
+      this.sharpTimer = null;
+      void this.refresh2dSharp();
+    }, 240);
+  }
+
+  private async refresh2dSharp(): Promise<void> {
+    const world = this.world;
+    const payload = this.detailPayload;
+    if (!world || !payload || this.mode !== "map2d" || !this.mapSvg || !detailPaintedLayer(this.painterOpts)) {
+      this.hideSharp();
+      return;
+    }
+
+    const { width: mapW, height: mapH } = options.map.graph;
+    const scale = viewport.scale || 1;
+    const viewW = viewport.width || mapW;
+    const viewH = viewport.height || mapH;
+    const left = Math.max(0, Math.min(mapW, -viewport.x / scale));
+    const top = Math.max(0, Math.min(mapH, -viewport.y / scale));
+    const right = Math.max(0, Math.min(mapW, (viewW - viewport.x) / scale));
+    const bottom = Math.max(0, Math.min(mapH, (viewH - viewport.y) / scale));
+    const rectW = right - left;
+    const rectH = bottom - top;
+    if (rectW <= 0 || rectH <= 0 || rectW > mapW * 0.55) {
+      this.hideSharp();
+      return;
+    }
+
+    const dpr = Math.min(typeof devicePixelRatio === "number" ? devicePixelRatio : 1, 2);
+    const maxPixels = 4_000_000;
+    const cap = Math.floor(Math.sqrt(maxPixels * (rectW / rectH)));
+    const outW = Math.max(256, Math.min(4096, cap, Math.ceil(rectW * scale * dpr)));
+    const W = Math.max(2, (Math.round((outW * mapW) / rectW) >> 1) << 1);
+    const H = W >> 1;
+    const shift = orogenToFmgShiftFraction(world.antimeridianLon);
+    const win = {
+      W,
+      x0: Math.round(((left / mapW + shift) % 1) * W),
+      y0: Math.round((top / mapH) * H),
+      w: Math.max(2, Math.round((rectW / mapW) * W)),
+      h: Math.max(2, Math.round((rectH / mapH) * H))
+    };
+
+    this.sharpAbort?.abort();
+    const controller = new AbortController();
+    this.sharpAbort = controller;
+    if (!this.detailService) this.detailService = new OrogenDetailService();
+    const service = this.detailService;
+
+    try {
+      const pixels = await service.window(payload, payload.seed, win, controller.signal);
+      if (controller.signal.aborted || this.world !== world || this.mode !== "map2d") return;
+      if (!this.sharpCanvas) this.sharpCanvas = document.createElement("canvas");
+      const canvas = this.sharpCanvas;
+      paintDetailWindow(canvas, pixels, win, payload, this.painterOpts);
+      this.showSharpImage(canvas, left, top, rectW, rectH);
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") console.error(error);
+    }
+  }
+
+  private showSharpImage(canvas: HTMLCanvasElement, x: number, y: number, width: number, height: number): void {
+    if (!this.mapSvg) return;
+    const viewbox = this.mapSvg.querySelector("#viewbox");
+    if (!viewbox) return;
+    let group = this.mapSvg.querySelector<SVGGElement>(`#${BACKDROP_GROUP_ID}`);
+    if (!group) {
+      group = document.createElementNS(SVG_NS, "g");
+      group.id = BACKDROP_GROUP_ID;
+      viewbox.insertBefore(group, viewbox.firstChild);
+    }
+    let img = group.querySelector<SVGImageElement>("image[data-sharp]");
+    if (!img) {
+      img = document.createElementNS(SVG_NS, "image");
+      img.setAttribute("data-sharp", "1");
+      img.setAttribute("preserveAspectRatio", "none");
+      group.appendChild(img);
+    }
+    img.setAttribute("x", String(x));
+    img.setAttribute("y", String(y));
+    img.setAttribute("width", String(width));
+    img.setAttribute("height", String(height));
+    img.setAttribute("href", canvas.toDataURL("image/png"));
+  }
+
+  private hideSharp(): void {
+    this.abortSharp();
+    this.mapSvg?.querySelector(`#${BACKDROP_GROUP_ID} image[data-sharp]`)?.remove();
+  }
+
+  private abortSharp(): void {
+    if (this.sharpTimer !== null) {
+      clearTimeout(this.sharpTimer);
+      this.sharpTimer = null;
+    }
+    this.sharpAbort?.abort();
+    this.sharpAbort = null;
+  }
+
   dispose(): void {
+    this.unsubscribeViewport();
+    this.abortSharp();
+    this.detailService?.terminate();
     this.globeStage.dispose();
   }
 

@@ -151,14 +151,11 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           </select>
         </div>
 
-        <div class="astral-chip-grid" data-group="physical">
+        <div class="astral-chip-grid">
           ${PHYSICAL_LAYERS.map(
             layer =>
               `<button type="button" class="astral-btn astral-chip" data-phys="${layer.id}">${layer.label}</button>`
           ).join("")}
-        </div>
-
-        <div class="astral-chip-grid">
           <button type="button" class="astral-btn astral-chip" data-toggle="shaded">Hillshade Relief</button>
           <button type="button" class="astral-btn astral-chip" data-toggle="clouds">Satellite Clouds (3D)</button>
           <button type="button" class="astral-btn astral-chip" data-toggle="rotate">Auto-Rotate Globe</button>

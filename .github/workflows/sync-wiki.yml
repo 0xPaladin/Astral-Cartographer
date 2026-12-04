@@ -2,7 +2,7 @@ name: Sync wiki
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - "docs/wiki/**"
       - "scripts/sync-wiki.js"

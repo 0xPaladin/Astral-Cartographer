@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
 import { KOPPEN_CLASSES } from "@orogen/v2/js/climate/koppen.js";
+import { getPointsNumber } from "@/data/graph-density";
 import { MapIntegrity } from "@/model/map-integrity";
 import { mapKoppenToFmgBiome } from "./biome-bridge";
 import { CivilizationRegenPipeline, OrogenGenerationPipeline } from "./orogen-pipeline";
@@ -9,6 +10,7 @@ import { createDefaultOrogenSpec, type OrogenWorldData } from "./orogen-spec";
 import { inspectOrogenPoint } from "./resource-bridge";
 import { runSkinGeneration } from "./skin/skin-generator";
 import { defaultSkinSpec } from "./skin/skin-spec";
+import { configureGlobeGraphOptions } from "./world-hydrator";
 import { fmgPointToLonLat, lonLatToFmgPoint, orogenElevationToFmgHeight } from "./world-projection";
 
 describe("world-projection & biome-bridge", () => {
@@ -61,6 +63,23 @@ function assertIntegrityAllowsOnlySeamRoutes(mapWidth: number): void {
   for (const violation of violations) {
     // Isolated island burgs may lack routes on FMG's native generator (same exclusion as real-map.testing.ts).
     if (violation.rule === "burg-routes") continue;
+    if (violation.rule === "journey-steps") {
+      for (const idStr of violation.examples) {
+        const journey = pack.journeys.find(j => j.i === Number(idStr));
+        expect(journey).toBeTruthy();
+        for (const segment of journey!.segments) {
+          for (let k = 1; k < segment.points.length; k++) {
+            const [x0, , c0] = segment.points[k - 1]!;
+            const [x1, , c1] = segment.points[k]!;
+            const isNeighbor = c0 === c1 || pack.cells.c[c0]?.includes(c1);
+            if (!isNeighbor) {
+              expect(Math.abs(x1 - x0)).toBeGreaterThan(mapWidth * 0.5);
+            }
+          }
+        }
+      }
+      continue;
+    }
     expect(violation.rule).toBe("route-steps");
     for (const idStr of violation.examples) {
       const route = pack.routes.find(r => r.i === Number(idStr));
@@ -85,10 +104,22 @@ describe("OrogenGenerationPipeline end-to-end", () => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
     const spec = createDefaultOrogenSpec("big-world-test", {
       quality: "preview",
+      terrainDetail: "preview",
       plates: { count: 32, continents: 4, landCoverage: 0.35 }
     });
     world = await runOrogenGeneration(spec);
   }, 60000);
+
+  it("takes the FMG cell count from the # Cells density request", () => {
+    const previous = options.generation.graph.density;
+    try {
+      options.generation.graph.density = 7;
+      configureGlobeGraphOptions(world);
+      expect(options.map.graph.points).toBe(getPointsNumber(7));
+    } finally {
+      options.generation.graph.density = previous;
+    }
+  });
 
   it("hydrates a 360-degree FMG world with valid rivers, biomes, resources, civilizations, and zero integrity violations", {
     timeout: 60000
@@ -127,7 +158,9 @@ describe("OrogenGenerationPipeline end-to-end", () => {
 
     // Verify Orogen cell inspection at a populated burg
     const sampleBurg = livingBurgs[0]!;
-    const [bx, by] = pack.cells.p[sampleBurg.cell];
+    // Inspect at the grid point the packed cell inherited, the same sample hydration used.
+    const sampleCell = pack.cells.g[sampleBurg.cell] ?? sampleBurg.cell;
+    const [bx, by] = grid.points[sampleCell]!;
     const [lon, lat] = fmgPointToLonLat(bx, by, 1200, 600, world.antimeridianLon);
     const info = inspectOrogenPoint(world, lon, lat);
     expect(info.koppenCode).not.toBe("Ocean");
