@@ -123,11 +123,11 @@ export class GlobeStage {
   private readonly container: HTMLElement;
   private readonly glCanvas: HTMLCanvasElement;
   private readonly pinsLayer: HTMLDivElement;
-  private readonly baseCanvas: HTMLCanvasElement;
-  private readonly seaMaskCanvas: HTMLCanvasElement;
-  private readonly overlayCanvas: HTMLCanvasElement;
+  private baseCanvas: HTMLCanvasElement;
+  private seaMaskCanvas: HTMLCanvasElement;
+  private overlayCanvas: HTMLCanvasElement;
   private readonly globeView: GlobeView;
-  private readonly overlayTexture: THREE.CanvasTexture;
+  private overlayTexture: THREE.CanvasTexture;
   private readonly overlayMaterial: THREE.MeshBasicMaterial;
   private readonly overlayMesh: THREE.Mesh;
 
@@ -205,12 +205,7 @@ export class GlobeStage {
     this.globeView.setSmooth(true);
     this.globeView.controls.autoRotateSpeed = 0.45;
 
-    this.overlayTexture = new THREE.CanvasTexture(this.overlayCanvas);
-    this.overlayTexture.colorSpace = THREE.SRGBColorSpace;
-    this.overlayTexture.wrapS = THREE.RepeatWrapping;
-    this.overlayTexture.minFilter = THREE.LinearMipmapLinearFilter;
-    this.overlayTexture.magFilter = THREE.LinearFilter;
-    this.overlayTexture.anisotropy = Math.min(8, this.globeView.renderer.capabilities.getMaxAnisotropy());
+    this.overlayTexture = this.createOverlayTexture(this.overlayCanvas);
 
     this.overlayMaterial = new THREE.MeshBasicMaterial({
       map: this.overlayTexture,
@@ -698,16 +693,44 @@ export class GlobeStage {
     };
   }
 
+  private createOverlayTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = Math.min(8, this.globeView.renderer.capabilities.getMaxAnisotropy());
+    return texture;
+  }
+
   private resizeTexture(width: number): void {
     const gpuMax = this.globeView.renderer.capabilities.maxTextureSize || 4096;
     const max = Math.max(1024, Math.min(this.maxTextureWidth, gpuMax));
     const next = Math.max(1024, Math.min(max, Math.round(width)));
     if (this.baseCanvas.width === next) return;
-    for (const canvas of [this.baseCanvas, this.seaMaskCanvas, this.overlayCanvas]) {
-      canvas.width = next;
-      canvas.height = next >> 1;
-    }
-    this.overlayTexture.needsUpdate = true;
+    const nextH = next >> 1;
+
+    // Replace canvases rather than resizing in place so Three.js allocates fresh CanvasTextures at the new size.
+    const nextBase = document.createElement("canvas");
+    nextBase.width = next;
+    nextBase.height = nextH;
+    this.baseCanvas = nextBase;
+    this.globeView.setSource(nextBase);
+
+    const nextSea = document.createElement("canvas");
+    nextSea.width = next;
+    nextSea.height = nextH;
+    this.seaMaskCanvas = nextSea;
+
+    const nextOverlay = document.createElement("canvas");
+    nextOverlay.width = next;
+    nextOverlay.height = nextH;
+    this.overlayCanvas = nextOverlay;
+    this.overlayTexture.dispose();
+    this.overlayTexture = this.createOverlayTexture(nextOverlay);
+    this.overlayMaterial.map = this.overlayTexture;
+    this.overlayMaterial.needsUpdate = true;
+
     this.globeView.textureChanged();
   }
 
@@ -824,6 +847,7 @@ export class GlobeStage {
   }
 
   private paintActivePreview(world: PlanetWorldData): void {
+    this.resizeTexture(world.raster.w);
     if (isSkinWorld(world)) {
       paintOrogenPhysicalCanvas(world, this.baseCanvas, this.painterOpts, this.seaMaskCanvas);
       this.globeView.setSeaMask(null);
