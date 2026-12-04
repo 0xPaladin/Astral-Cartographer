@@ -4,8 +4,9 @@ import type { LayerButton } from "./layer-labels";
 
 export const ASTRAL_LAYER_TOGGLES = new Map<LayerId, LayerButton>([
   ["starDensity", { label: "<u>P</u>opulation", shortcut: "KeyP" }],
-  ["dustDensity", { label: "Dust D<u>e</u>nsity", shortcut: "KeyE" }],
+  ["dustDensity", { label: "G<u>r</u>avity Shoals", shortcut: "KeyR" }],
   ["lakes", { label: "<u>N</u>ebulae", shortcut: "KeyN" }],
+  ["rivers", { label: "<u>C</u>urrents", shortcut: "KeyC" }],
   ["systems", { label: "S<u>y</u>stems", shortcut: "KeyY" }],
   ["states", { label: "<u>E</u>mpires" }],
   ["provinces", { label: "<u>S</u>ectors", shortcut: "KeyS" }],

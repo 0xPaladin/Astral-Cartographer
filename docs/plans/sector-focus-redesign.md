@@ -1,0 +1,96 @@
+# Plan — Sector-First Redesign (`Sector ▸ System ▸ World`)
+
+Updated: 2026-12-04. **Status: Phase 1 shipped (Gravity Shoals, Nebulae, and Hyperspace Currents layers/styles); Phase 2 next.**
+
+## 1. Goal
+
+Shift **Astral Cartographer** from booting onto a single 3D Orogen planet to booting onto a **2D Star Sector Chart** styled with the `astral` preset, organized around a three-level scale hierarchy:
+
+`Sector` (2D star chart) ▸ `System` (3D Solar System orrery) ▸ `Planet / Moon` (3D Globe ↔ 2D Map)
+
+- **Context-driven menus:** `Create`, `Display`, and `Editors` tabs dynamically adapt to whichever scale (`sector`, `system`, or `planet`) the user is viewing, driven by a persistent `Sector ▸ System ▸ World` scale bar at the top of the drawer.
+- **Orogen V2 preserved for Earthlike worlds:** Entering an Earthlike (`terran`) or terraformed world runs Orogen V2's tectonic, climate, geology, and fine-detail LOD pipeline on a 3D Globe.
+- **Single-world escape hatch:** Users who want to focus on one standalone Orogen V2 planet can jump directly to `World` from the scale bar or the **Focus on 1 World** button in the Sector `Create` tab.
+
+---
+
+## 2. Sector Lore & Terrain Mapping
+
+Every generated FMG feature on the Sector chart maps to an astrophysical role matching FMG's pathfinding, settlement, and border generation:
+
+| FMG Data | Sector Layer / Concept | Visual & Mechanical Role |
+| :--- | :--- | :--- |
+| Ocean (`h < 20`) | **Deep Void** | Starfield abyss outside the navigable sector dust sheet |
+| Land (`h >= 20`) | **Sector Dust Sheet** | Star-bearing interstellar medium shaped by the 5 Sector Topologies |
+| Mountains (`h >= 70`, `dustDensity`) | **Gravity Shoals** | Mass-shadow ridges that force Hyperlanes to detour (`1×–3×` cost), divide Empire borders, and shed Hyperspace Currents |
+| Rivers (`rivers`) | **Hyperspace Currents** | Natural FTL slipstream currents flowing from Gravity Shoals into Nebulae and the Void; star systems cluster at confluences |
+| Lakes (`lakes`) | **Nebulae** | Ionized gas basins where Hyperspace Currents pool and Shipyard (`port`) systems ring the perimeter |
+| Burgs (`systems`) | **Star Systems** | Class-colored stars (`O/B/A/F/G/K/M`) with Shipyards, Bastions, Shielding, Civic Cores, Shrines, and Drifts |
+| Routes & Networks | **Hyperlanes & Networks** | Constructed trade lanes, wormhole gates, and relay meshes |
+| States & Provinces | **Empires & Sectors** | Interstellar polities (`AstralTrek` default) and administrative subsectors |
+
+---
+
+## 3. Dynamic Menu Design
+
+### A. `Create` Tab (`src/shell/tabs/create-tab.ts`)
+
+1. **`Sector` Scale (Default on Boot):**
+   - **Sector Seed** + randomize (`🎲`)
+   - **Sector Shape** (curated 5 heightmap templates):
+     - `Core Cluster` (`lowIsland`)
+     - `Supercluster Sheet` (`pangea`)
+     - `Stellar Filament` (`isthmus`)
+     - `Twin Arms` (`oldWorld`)
+     - `Shattered Drift` (`fractious`)
+   - **Sector Size (`W × H`)**: `mapWidth` × `mapHeight` + reset to viewport
+   - **Pixel Distance (`ly / px`)**: `0.01 – 20` slider + number input (`options.map.units.distance.scale`)
+   - **Sector Civilizations**: `# Cells`, `Culture Set` (default **`AstralTrek`**, with `Grimdark`, `Verse`, `All-world`, etc.), `Species / Cultures`, `Empires` (`states`), `Independent Systems` (`freeBurgs`), `Galactic Sectors %` (`provincesRatio`), `Creeds` (`religions`), `Size Variety`, `Star Systems` (`burgs`), `Living Sector` toggle
+   - **Actions:** **`Generate Sector`** (primary) and **`Focus on 1 World`**
+2. **`System` Scale:**
+   - **System Name**, **System Seed** + `🎲`, **Primary Star Class** (`Auto`, `M`, `K`, `G`, `F`, `A`, `B`)
+   - **Force Habitable** toggle (guarantees at least one `HI 1` Earth-like world when enabled)
+   - **Planet Count** (`Auto` or `0 – 12`)
+   - **Orbit Spacing** (`0.4×` Compact ↔ `1.0×` Standard Titius–Bode ↔ `2.5×` Wide)
+   - **Selected Planet Orbit (`AU`)**: per-planet AU control that recalculates Kepler period, insolation, temperature, `HI`, and 3D orbit ring
+   - **Actions:** **`Reroll System`** and **`Open Homeworld`**
+3. **`World` Scale (`Planet / Moon`):**
+   - **Planet Type** switcher: `Earth-like (Orogen V2)` (`terran`), `Martian` (`martian`), `Lunar` (`lunar`), `Icy Moon` (`icy_moon`), `Titan / Hydrocarbon` (`titan`), `Volcanic` (`volcanic`)
+   - *When `Earth-like (Orogen V2)`*: Seed, World Preset (`Earth-like`, `Continents`, `Pangaea`, `Archipelago`, `Ocean World`), Detail, Tectonic Plates, Continents, Variety, Irregularity, Roughness, Land Coverage, Global Temp Forcing, Precipitation Scale
+   - *When a non-terran Skin*: Seed, Cratering Density (`0–1`), Surface Liquids / Ice (`0–1`)
+   - **Civilization (FMG):** Seeded from the sector star system's `SystemOriginContext` on first open from a sector, with full overrides and **`Regenerate Civilization Only`**
+
+### B. `Display` & `Editors` Tabs (`layers-tab.ts`, `editors-tab.ts`)
+
+- **`Sector`:** Chart Presets (`Astral chart`, `Empires`, `Systems and lanes`, `Gravity Shoals`, `Survey scan`), Base Style (`Astral`, `Astral Schematic`), Sector Layer chips (`Systems`, `Empires`, `Sectors`, `Borders`, `Hyperlanes`, `Currents`, `Networks`, `Population`, `Gravity Shoals`, `Nebulae`, `Anomalies`, `Cargo`, `Markets`, `Trade`, `Zones`, `Labels`, `Sensor Grid`, `Scale Bar`), searchable **Star Systems** list, `Save Sector` / `Load Sector`, and sector-aligned editors.
+- **`System`:** `◀ Back to Sector`, `Return to Planet`, Orrery toggles (`Orbits`, `Labels`, `Habitable Zone`, `Snow Line`, `Moons`, `Orbital Motion`), `Time (years)`, AU readout, **System Bodies** list, `System Editor`, and `Save Sector` / `Load Sector`.
+- **`World`:** `3D Globe | 2D Map`, `Zoom out to System`, `◀ Back to Sector`, Orogen Physical layers & palettes / Skin options, FMG Overlays & Opacity, and planetary editors (`Edit in 2D Map`, `Sync 2D → 3D`).
+
+---
+
+## 4. Phased Implementation
+
+### Phase 1 — Sector Terrain Layers & Hyperspace Currents Styling — **shipped**
+- Updated `src/data/astral-layer-labels.ts` & `src/data/astral-layers.ts`:
+  - Renamed `dustDensity` button (`G<u>r</u>avity Shoals`, `KeyR`) & preset label to **Gravity Shoals**.
+  - Added `rivers` (**Currents**, `KeyC`) to `ASTRAL_LAYER_TOGGLES` and included `rivers` in `Systems and lanes`.
+- Styled `rivers` (`regular`, `lava`, `frozen`, `dry`) in `public/styles/astral.json` and `public/styles/astralSchematic.json` as luminous hyperspace slipstream currents.
+- Updated `src/data/astral-layers.test.ts` and `docs/wiki/Astral-Cartographer.md`.
+
+### Phase 2 — System Astrophysics Controls (`planetCount`, `orbitScale`, Per-Planet Orbit, `forceHabitable`) & Planet Type Overrides
+- Extend `src/model/physical/astral-system/system.ts` with `planetCount`, `orbitScale`, and `recomputeBodyOrbit()`.
+- Thread `forceHabitable`, `planetCount`, `orbitScale`, `orbitOverrides`, and `bodyArchetypes` through `src/bridge/system/system-model.ts`, `src/model/system/solar-system.ts`, and `src/bridge/world-persistence.ts`.
+- Add unit tests in `system.test.ts` and `system-model.test.ts`.
+
+### Phase 3 — Sector-First Boot, 3-Tier Transitions & `SystemOriginContext` Binding
+- Extend `OrogenGenerationPipeline` (`src/bridge/orogen-pipeline.ts`) to accept optional `originContext` and `bodyAstro`, calling `seedPlanetaryCultures` and `applySystemPolityContext`.
+- Expand `AstralShellController` (`src/shell/shell-state.ts`) `viewLevel` to `"sector" | "system" | "planet"` (default `"sector"`, `"map2d"`, `civCultureSet: "astralTrek"`), implementing `generateSector()`, `enterSystemFromSector(burgId)`, `returnToSector()`, `focusOnSingleWorld()`, system orbit/count/habitable controls, and `setPlanetType()`.
+- Update `src/shell/boot.ts` to boot on `await astralShell.generateSector()`.
+
+### Phase 4 — Scale Bar, Star System Inspector Card & Dynamic Menus
+- Update `src/shell/shell-mount.ts` with the `Sector ▸ System ▸ World` drawer scale bar, 3-tier breadcrumb, Star System Inspector Card on single-click, double-click to enter 3D System, and System Editor dialog hooks (`#systemView3d`, `.systemPlanetView`).
+- Refactor `create-tab.ts`, `layers-tab.ts`, `editors-tab.ts`, and `src/shell/styles/` into context-sensitive panels for `Sector`, `System`, and `World`.
+
+### Phase 5 — Verification, Tests & Documentation Polish
+- Expand `src/shell/shell-mount.test.ts` for Sector boot, scale switching, System controls, Planet Type switching, and `Focus on 1 World`.
+- Update `README.md`, `docs/wiki/Astral-Cartographer.md`, and `docs/wiki/Orogen-Globe.md`.

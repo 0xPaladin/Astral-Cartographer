@@ -11,8 +11,8 @@
 | Fantasy Map Generator | Astral Cartographer |
 |---|---|
 | Landmass & coastlines | Sector dust, starfields, and void rifts |
-| Elevation & mountains | Star density, nebulae, and stellar hazards |
-| Rivers & routes | Hyperspace lanes, trade corridors, and warp gates |
+| Elevation & mountains | Star density, Gravity Shoals (`dustDensity`), and Nebulae (`lakes`) |
+| Rivers & routes | Hyperspace Currents (`rivers`), hyperlanes, trade corridors, and warp gates |
 | Burgs | **Star systems** |
 | States & polities | Interstellar empires, federations, and syndicates |
 | Cultures & religions | Species, civilizations, and philosophical creeds |
@@ -318,11 +318,13 @@ Entering Astral view swaps `options.map.military.units`, polity tactical rosters
 ## The Astral view
 
 _Options_ → _Layers_ → **View mode** → **Astral** turns the map into a star chart of one chosen
-sector. The fantasy layer buttons are replaced by the Astral list — Sector Dust, Nebulae, Star
-Density, Systems, Empires, Sectors, Borders, Hyperlanes, Networks, Anomalies and Labels — and the map takes the
-Astral style: the void becomes deep space, the land becomes a starry dust sheet, nebulae and a
-stellar-density heatmap appear, and every burg is drawn as a class-coloured star. There is no
-galactic core or spiral arm. Leaving the mode restores the previous layers and style.
+sector. The fantasy layer buttons are replaced by the Astral list — Population (`starDensity`),
+Gravity Shoals (`dustDensity`), Nebulae (`lakes`), Hyperspace Currents (`rivers`), Systems, Empires,
+Sectors, Borders, Hyperlanes, Networks, Cargo, Markets, Trade, Anomalies, Labels, Sensor Grid and
+Scale Bar — and the map takes the Astral style: the void becomes deep space, the land becomes a
+starry dust sheet, Gravity Shoals highlight mass-shadow ridges, Nebulae glow in interior basins,
+Hyperspace Currents trace natural slipstreams, and every burg is drawn as a class-coloured star.
+There is no galactic core or spiral arm. Leaving the mode restores the previous layers and style.
 
 The full design is in [`docs/plans/astral-ui-overhaul.md`](../plans/astral-ui-overhaul.md).
 
@@ -342,10 +344,11 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
 - **Shipped (Phase 5)**: Polish and docs — the e2e coverage, the one-per-session "apply Astral
   naming" hint, the second `astralSchematic` blueprint preset, and the wiki and merge
   checklist. The design is in [`docs/plans/astral-ui-overhaul.md`](../plans/astral-ui-overhaul.md).
-- **Shipped (terrain layers)**: the terrain reads — Dust Density, Composition, Core–Rim (Remnants removed).
-  The design is in [`docs/plans/astral-terrain-layers.md`](../plans/astral-terrain-layers.md).
-- **Removed (currents)**: the rivers are not drawn in Astral — the currents re-read was dropped on
-  2026-10-26 so the chart reads as a chart, not a river map.
+- **Shipped (terrain layers)**: the terrain reads — Gravity Shoals (`dustDensity`), Nebulae (`lakes`),
+  and Hyperspace Currents (`rivers` restyled as luminous slipstream flows in `astral.json` and
+  `astralSchematic.json`, exposed in `ASTRAL_LAYER_TOGGLES` and `Systems and lanes`).
+  See [`docs/plans/sector-focus-redesign.md`](../plans/sector-focus-redesign.md) and
+  [`docs/plans/astral-terrain-layers.md`](../plans/astral-terrain-layers.md).
 - **Shipped (system dialog)**: clicking a star opens the System Editor — the burg read as a system,
   edited in the astral vocabulary, every write a burg write. The design is in
   [`docs/plans/astral-system-dialog.md`](../plans/astral-system-dialog.md).
