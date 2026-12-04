@@ -13,7 +13,7 @@ import type { MilitaryUnit } from "@/types/military";
 import { nth } from "@/utils/language-utils";
 import { minmax, rn, si } from "@/utils/number-utils";
 import { gauss, ra, rand } from "@/utils/probability-utils";
-import { findAllInQuadtree } from "@/utils/quadtree";
+import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
 import { ASTRAL_FLEET_UNIT_NAMES, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
@@ -531,7 +531,16 @@ class MilitaryModule {
 
   private raise(states: State[]): void {
     const drafts = this.draft(states);
-    for (const state of states) state.military = this.form(drafts.get(state.i)!, state);
+    const portByProvince = new Map<number, number>();
+    if (pack.burgs && pack.cells.province && pack.cells.haven) {
+      for (const b of pack.burgs) {
+        if (!b?.i || b.removed || !b.port) continue;
+        const provId = pack.cells.province[b.cell];
+        const haven = pack.cells.haven[b.cell];
+        if (provId && haven && !portByProvince.has(provId)) portByProvince.set(provId, haven);
+      }
+    }
+    for (const state of states) state.military = this.form(drafts.get(state.i)!, state, [], portByProvince);
   }
 
   /** Runs a change of a state's regiments' troops: those on their default emblem follow it, those it empties are disbanded */
@@ -726,8 +735,9 @@ class MilitaryModule {
     });
 
     const getType = (cell: number) => {
-      if ([1, 2, 3, 4].includes(cells.biome[cell])) return "nomadic";
-      if ([7, 8, 9, 12].includes(cells.biome[cell])) return "wetland";
+      const b = cells.biome[cell];
+      if (b >= 1 && b <= 4) return "nomadic";
+      if (b === 7 || b === 8 || b === 9 || b === 12) return "wetland";
       if (cells.h[cell] >= 70) return "highland";
       return "generic";
     };
@@ -944,7 +954,12 @@ class MilitaryModule {
   }
 
   /** Merges a state's platoons into regiments, numbered and named after the `existing` ones */
-  private form(platoons: Platoon[], s: State, existing: Regiment[] = []): Regiment[] {
+  private form(
+    platoons: Platoon[],
+    s: State,
+    existing: Regiment[] = [],
+    portByProvince?: Map<number, number>
+  ): Regiment[] {
     if (!platoons.length) return [];
     const expected = 6 * options.map.units.population.scale; // expected regiment size
     const first = Math.max(-1, ...existing.map(({ i }) => i)) + 1;
@@ -974,12 +989,31 @@ class MilitaryModule {
     const regiments: Regiment[] = [];
     for (const provId of sortedProvIds) {
       const provPlatoons = byProvince.get(provId) ?? [];
-      regiments.push(...this.createRegimentsForProvince(provPlatoons, s, provId, first + regiments.length, expected));
+      regiments.push(
+        ...this.createRegimentsForProvince(provPlatoons, s, provId, first + regiments.length, expected, portByProvince)
+      );
     }
 
+    const roster = options.map.military.units;
+    const allRegiments = existing.length ? [...existing, ...regiments] : regiments;
+    const countByGroup = new Map<string, number>();
+    for (const reg of existing) {
+      const pId = reg.province ?? cells.province?.[reg.cell] ?? 0;
+      const key = `${reg.n}|${pId}`;
+      countByGroup.set(key, (countByGroup.get(key) ?? 0) + 1);
+    }
     for (const regiment of regiments) {
-      regiment.name = this.getName(regiment, [...existing, ...regiments]);
-      regiment.icon = this.getEmblem(regiment);
+      const pId = regiment.province ?? cells.province?.[regiment.cell] ?? 0;
+      const key = `${regiment.n}|${pId}`;
+      const existingBefore = existing.length
+        ? allRegiments.filter(
+            reg =>
+              reg.n === regiment.n && (reg.province ?? cells.province?.[reg.cell] ?? 0) === pId && reg.i < regiment.i
+          ).length
+        : (countByGroup.get(key) ?? 0);
+      if (!existing.length) countByGroup.set(key, existingBefore + 1);
+      regiment.name = this.formatName(regiment, pId, existingBefore + 1);
+      regiment.icon = this.getEmblem(regiment, roster);
       this.generateNote(regiment, s);
     }
     return regiments;
@@ -990,7 +1024,8 @@ class MilitaryModule {
     s: State,
     provId: number,
     first: number,
-    expected: number
+    expected: number,
+    portByProvince?: Map<number, number>
   ): Regiment[] {
     const { cells } = pack;
     const { p } = cells;
@@ -1024,13 +1059,8 @@ class MilitaryModule {
       }
       if (node.t > expected) return;
       const r = (expected - node.t) / (node.s ? 40 : 20); // search radius
-      const candidates = findAllInQuadtree(node.x, node.y, r, tree);
-      for (const c of candidates) {
-        if (c.t < expected && mergeable(node, c)) {
-          merge(node, c);
-          break;
-        }
-      }
+      const match = findFirstInQuadtree(node.x, node.y, r, tree, c => c.t < expected && mergeable(node, c));
+      if (match) merge(node, match);
     });
 
     // parse regiments data
@@ -1084,10 +1114,14 @@ class MilitaryModule {
       } else {
         let havenCell = provBurg?.port && cells.haven?.[provBurg.cell] ? cells.haven[provBurg.cell] : 0;
         if (!havenCell && provId && pack.burgs) {
-          const portBurg = pack.burgs.find(
-            b => b?.i && !b.removed && cells.province?.[b.cell] === provId && b.port && cells.haven?.[b.cell]
-          );
-          if (portBurg) havenCell = cells.haven[portBurg.cell];
+          if (portByProvince) {
+            havenCell = portByProvince.get(provId) ?? 0;
+          } else {
+            const portBurg = pack.burgs.find(
+              b => b?.i && !b.removed && cells.province?.[b.cell] === provId && b.port && cells.haven?.[b.cell]
+            );
+            if (portBurg) havenCell = cells.haven[portBurg.cell];
+          }
         }
         if (havenCell && u.fleet) {
           regCell = havenCell;
@@ -1241,17 +1275,21 @@ class MilitaryModule {
   }
 
   getName(r: Regiment, regiments: Regiment[]) {
+    const provId = r.province ?? pack.cells.province?.[r.cell] ?? 0;
+    const rank =
+      regiments.filter(
+        reg => reg.n === r.n && (reg.province ?? pack.cells.province?.[reg.cell] ?? 0) === provId && reg.i < r.i
+      ).length + 1;
+    return this.formatName(r, provId, rank);
+  }
+
+  private formatName(r: Regiment, provId: number, rank: number): string {
     const cells = pack.cells;
-    const provId = r.province ?? cells.province?.[r.cell] ?? 0;
     const prov = provId && pack.provinces ? pack.provinces[provId] : undefined;
     const proper = prov
       ? prov.name
       : pack.states?.[r.state]?.name || (cells.burg?.[r.cell] && pack.burgs?.[cells.burg[r.cell]]?.name) || null;
-    const number = nth(
-      regiments.filter(
-        reg => reg.n === r.n && (reg.province ?? cells.province?.[reg.cell] ?? 0) === provId && reg.i < r.i
-      ).length + 1
-    );
+    const number = nth(rank);
     let form = r.n ? "Fleet" : "Regiment";
     if (isAstralMilitaryUnits(options.map.military?.units)) {
       if (r.n) {

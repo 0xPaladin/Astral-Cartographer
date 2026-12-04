@@ -44,7 +44,7 @@ import {
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
-import { getPointsNumber } from "@/data/graph-density";
+import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
@@ -564,7 +564,7 @@ export class AstralShellController {
       civStates: 20,
       civReligions: 7,
       civCultureSet: "astralTrek",
-      civDensity: 5,
+      civDensity: DEFAULT_DENSITY,
       civFreeBurgs: 0,
       civProvincesRatio: 20,
       civSizeVariety: 4,
