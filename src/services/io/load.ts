@@ -44,6 +44,7 @@ import { rn } from "@/utils/number-utils";
 import { safeParseJSON } from "@/utils/string-utils";
 import { FIRST_SNAPSHOT_RECORD, HISTORY_RECORD, parseHistory } from "./epochs-format";
 import { normalizeCultureBases, parseNameBases } from "./name-bases-format";
+import { decodeCells } from "./record-encoding";
 
 /** Load the most recent browser save, quick or auto */
 async function quickLoad(): Promise<void> {
@@ -346,11 +347,11 @@ async function parseLoadedData(
     Grid.rebuildGraph(grid);
     GraphOverride.clear(); // the loaded world replaces the previous one
     HeightmapGenerator.clearData(); // the generator must not pin the replaced grid
-    grid.cells.h = Uint8Array.from(data[7].split(","), Number);
-    grid.cells.prec = Uint8Array.from(data[8].split(","), Number);
-    grid.cells.f = Uint16Array.from(data[9].split(","), Number);
-    grid.cells.t = Int8Array.from(data[10].split(","), Number);
-    grid.cells.temp = Int8Array.from(data[11].split(","), Number);
+    grid.cells.h = decodeCells(data[7], "u8");
+    grid.cells.prec = decodeCells(data[8], "u8");
+    grid.cells.f = decodeCells(data[9], "u16");
+    grid.cells.t = decodeCells(data[10], "i8");
+    grid.cells.temp = decodeCells(data[11], "i8");
     Pack.generate();
     Features.markupPack();
     if (data[3]?.startsWith("[")) {
@@ -381,31 +382,27 @@ async function parseLoadedData(
     pack.markers = data[35] ? JSON.parse(data[35]) : [];
     pack.routes = data[37] ? JSON.parse(data[37]) : [];
     pack.zones = data[38] ? JSON.parse(data[38]) : [];
-    pack.cells.biome = Uint8Array.from(data[16].split(","), Number);
-    pack.cells.burg = Uint16Array.from(data[17].split(","), Number);
-    pack.cells.conf = Uint16Array.from(data[18].split(","), Number);
-    pack.cells.culture = Uint16Array.from(data[19].split(","), Number);
-    pack.cells.fl = Uint16Array.from(data[20].split(","), Number);
-    pack.cells.pop = Float32Array.from(data[21].split(","), Number);
-    pack.cells.r = Uint16Array.from(data[22].split(","), Number);
+    pack.cells.biome = decodeCells(data[16], "u8");
+    pack.cells.burg = decodeCells(data[17], "u16");
+    pack.cells.conf = decodeCells(data[18], "u16");
+    pack.cells.culture = decodeCells(data[19], "u16");
+    pack.cells.fl = decodeCells(data[20], "u16");
+    pack.cells.pop = decodeCells(data[21], "f32");
+    pack.cells.r = decodeCells(data[22], "u16");
     // data[23] had deprecated cells.road
-    pack.cells.s = Int16Array.from(data[24].split(","), Number); // old files hold wrapped negatives, which wrap back
-    pack.cells.state = Uint16Array.from(data[25].split(","), Number);
-    pack.cells.religion = data[26]
-      ? Uint16Array.from(data[26].split(","), Number)
-      : new Uint16Array(pack.cells.i.length);
-    pack.cells.province = data[27]
-      ? Uint16Array.from(data[27].split(","), Number)
-      : new Uint16Array(pack.cells.i.length);
+    pack.cells.s = decodeCells(data[24], "i16"); // old files hold wrapped negatives, which wrap back
+    pack.cells.state = decodeCells(data[25], "u16");
+    pack.cells.religion = data[26] ? decodeCells(data[26], "u16") : new Uint16Array(pack.cells.i.length);
+    pack.cells.province = data[27] ? decodeCells(data[27], "u16") : new Uint16Array(pack.cells.i.length);
     // data[28] had deprecated cells.crossroad
     // data[33] had deprecated rulers, now replaced by pack.measurers
     pack.cells.routes = data[36] ? JSON.parse(data[36]) : {};
     pack.ice = data[39] ? JSON.parse(data[39]) : [];
-    pack.cells.good = data[40] ? Uint16Array.from(data[40].split(","), Number) : new Uint16Array(pack.cells.i.length);
+    pack.cells.good = data[40] ? decodeCells(data[40], "u16") : new Uint16Array(pack.cells.i.length);
     if (data[41]) options.map.goods = JSON.parse(data[41]); // older maps keep goods outside the settings
     pack.markets = data[42] ? JSON.parse(data[42]) : [];
     pack.deals = data[43] ? JSON.parse(data[43]) : [];
-    pack.cells.market = data[44] ? Uint16Array.from(data[44].split(","), Number) : new Uint16Array(pack.cells.i.length);
+    pack.cells.market = data[44] ? decodeCells(data[44], "u16") : new Uint16Array(pack.cells.i.length);
     // legacy fork saves carried the epochs chronicle or factions in records 53/54; shift them past
     // upstream's prosperity/development records so every historical layout lands on the unified one
     if (data[53]?.trim().startsWith("{"))
@@ -413,8 +410,8 @@ async function parseLoadedData(
     else if (data[54]?.trim().startsWith("{"))
       data.splice(54, 0, "", "", ""); // history@54, snapshots@55+, no factions yet
     else if (data[54]?.trim().startsWith("[")) data.splice(54, 0, "", ""); // factions@54, history@55, snapshots@56+
-    if (data[54]) pack.cells.prosperity = Uint8Array.from(data[54].split(","), Number); // auto-update adds it to older maps
-    if (data[55]) pack.cells.development = Uint8Array.from(data[55].split(","), Number); // auto-update adds it to older maps
+    if (data[54]) pack.cells.prosperity = decodeCells(data[54], "u8"); // auto-update adds it to older maps
+    if (data[55]) pack.cells.development = decodeCells(data[55], "u8"); // auto-update adds it to older maps
     pack.measurers = data[46] ? JSON.parse(data[46]) : [];
     pack.addedLabels = data[47] ? JSON.parse(data[47]) : [];
     pack.relief = data[49] ? JSON.parse(data[49]) : [];

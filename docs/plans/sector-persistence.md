@@ -1,8 +1,8 @@
 # Sector persistence
 
-Updated: 2026-12-03. **Status: slices 1–4 shipped** (recipes, pins, single compressed sector
-export, import with lazy chunk unpacking, dirty detection with a keep/discard guard, and the edit
-journal with replay). Binary cell arrays and the determinism audit are next.
+Updated: 2026-12-03. **Status: slices 1–5 shipped** (recipes, pins, single compressed sector
+export, import with lazy chunk unpacking, dirty detection with a keep/discard guard, the edit
+journal with replay, and binary cell records in the `.map` chunks). The determinism audit is next.
 
 ## 1. The problem
 
@@ -145,11 +145,9 @@ imported chunk. The 1000 unopened systems still cost nothing.
 
 A pinned world is a full snapshot, so a user who pins 500 worlds still writes ~100 MB. That is
 accepted because pinning is explicit. The journal keeps the common text edits off the snapshot
-path; the next slices bound what remains:
+path, and binary cell records shrink each snapshot; the remaining slice bounds replay risk:
 
-1. **Binary cell arrays** — drop the deprecated SVG record and store arrays as base64 binary;
-   another 2–4× before gzip.
-2. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
+1. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
    (authored, not reproducible). Everything else must be proven deterministic before recipes are
    trusted to rebuild silently; the hash guard is what turns a silent difference into a visible
    one.
@@ -241,5 +239,24 @@ path; the next slices bound what remains:
 - Tests: recording/replay, suspended windows, snapshot bases, resume after parking, saving a
   journal-backed world without a snapshot, leaving it without the guard, and replaying a journal
   when an imported recipe is rebuilt.
-- Tests: the guard fires on a real pack edit, Cancel dismisses it, Keep pins the world and resumes
-  the travel, and the list shows the modified body.
+
+## 11. What shipped in slice 5
+
+- **Binary cell records.** `src/services/io/record-encoding.ts` writes dense cell arrays as
+  `b64:<kind>:<base64>` (u8, u16, i8, i16, f32) and reads the legacy comma form unchanged. The
+  prefix is self-describing, so a slot decoded with the wrong kind fails loudly rather than
+  producing garbage.
+- **Every per-cell record converted:** heights, precipitation, fertility, temperature and its
+  variation; biome, burg, conf, culture, feature land, population, river, salinity, state,
+  religion, province, good, market, prosperity and development.
+- **The deprecated SVG record is now empty.** Saving no longer clones the live SVG, clears relief
+  icons, or serializes a multi-megabyte snapshot that no current map reads. Legacy maps keep their
+  SVG for auto-update.
+- **Compatibility:** old maps load through the comma fallback; new maps require this build or
+  later. The save format stays self-delimiting (`\r\n`) and the Astral record line is unchanged.
+- **Effect:** the per-cell share of a `.map` shrinks (base64 is 1.33 bytes per byte, versus several
+  characters per number) and the SVG’s share disappears entirely, before the sector’s gzip. Sector
+  chunks wrote through `Save.prepareMapData` inherit this automatically.
+- Tests: codec round trips for every kind (including negatives and float precision), legacy comma
+  input, wrong-kind rejection, a size comparison on 10k cells, and a saved-record test that checks
+  every converted slot's tag and decodes the records the loader will read.
