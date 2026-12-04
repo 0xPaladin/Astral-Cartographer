@@ -514,7 +514,8 @@ visual pass still needs a browser.
   under an envelope override, so its file carries its own surface, civ settings and the way home;
   the active world's data is restored afterwards. **Load Sector** adopts the manifest, unpacks a
   pinned world's exact snapshot when it is first opened, and rebuilds an unpinned one from its
-  recipe. Growth follows what the user authored, not what they visited. Design and backlog:
+  recipe. Growth follows what the user authored, not what they visited. A world whose content
+  changed is marked **Modified**, and leaving it unpinned asks Keep / Discard. Design and backlog:
   [sector-persistence.md](sector-persistence.md).
 
 **Also shipped — the next Orogen patch increments:** `rotationPeriodHours` and `yearLengthDays`

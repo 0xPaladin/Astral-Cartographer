@@ -88,3 +88,8 @@
   border-color: var(--ac-accent);
   color: var(--ac-accent);
 }
+
+.astral-body-list__badge--dirty {
+  border-color: var(--ac-warning);
+  color: var(--ac-warning);
+}

@@ -187,6 +187,18 @@ export function mountAstralShell(
         </div>
       </div>
     </div>
+
+    <div class="astral-modal" data-role="leave-guard" hidden>
+      <div class="astral-panel astral-modal__box">
+        <span class="astral-modal__step">Keep changes to <span data-role="leave-name"></span>?</span>
+        <p class="astral-modal__text">This world changed since it was generated. <strong>Keep</strong> pins a snapshot for the next sector save; <strong>Discard</strong> leaves the saved file unchanged.</p>
+        <div class="astral-modal__actions">
+          <button type="button" class="astral-btn astral-btn--primary" data-role="leave-keep">Keep &amp; continue</button>
+          <button type="button" class="astral-btn" data-role="leave-discard">Discard &amp; continue</button>
+          <button type="button" class="astral-btn astral-btn--ghost" data-role="leave-cancel">Cancel</button>
+        </div>
+      </div>
+    </div>
   `;
 
   host.appendChild(root);
@@ -223,6 +235,8 @@ export function mountAstralShell(
   const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
   const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
   const modalFillEl = root.querySelector<HTMLElement>('[data-role="progress-fill"]')!;
+  const leaveGuardEl = root.querySelector<HTMLElement>('[data-role="leave-guard"]')!;
+  const leaveNameEl = root.querySelector<HTMLElement>('[data-role="leave-name"]')!;
 
   triggerBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -266,6 +280,16 @@ export function mountAstralShell(
     if (pin?.dataset.pinBody) controller.togglePin(pin.dataset.pinBody);
   });
 
+  root.querySelector<HTMLButtonElement>('[data-role="leave-keep"]')!.addEventListener("click", () => {
+    controller.resolveLeave(true);
+  });
+  root.querySelector<HTMLButtonElement>('[data-role="leave-discard"]')!.addEventListener("click", () => {
+    controller.resolveLeave(false);
+  });
+  root.querySelector<HTMLButtonElement>('[data-role="leave-cancel"]')!.addEventListener("click", () => {
+    controller.cancelLeave();
+  });
+
   root.querySelector<HTMLButtonElement>('[data-io="save"]')?.addEventListener("click", () => {
     void import("@/app/chrome/io-panes").then(m => m.showSavePane());
   });
@@ -286,7 +310,8 @@ export function mountAstralShell(
       event.preventDefault();
       controller.toggleDrawer();
     } else if (event.code === "Escape") {
-      controller.setDrawerOpen(false);
+      if (controller.getState().leaveGuard) controller.cancelLeave();
+      else controller.setDrawerOpen(false);
     }
   };
   document.addEventListener("keyup", onKeyUp);
@@ -345,6 +370,9 @@ export function mountAstralShell(
     } else {
       modalEl.hidden = true;
     }
+
+    leaveGuardEl.hidden = !state.leaveGuard;
+    if (state.leaveGuard) leaveNameEl.textContent = state.leaveGuard.name;
   };
 
   const unsubscribe = controller.subscribe(sync);

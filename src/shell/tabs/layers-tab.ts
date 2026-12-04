@@ -73,6 +73,7 @@ function renderSystemBodies(state: ShellState): string {
         (state.inspectedPick?.kind === "body" && state.inspectedPick.body.id === body.id);
       const home = body.id === model.homeworldId;
       const pinned = state.pinned.includes(body.id);
+      const dirty = state.dirty.includes(body.id);
       const moons =
         body.astro.kind === "planet" && body.astro.moons.length ? ` · ${body.astro.moons.length} moons` : "";
       const surfaceBadge = home ? "Homeworld" : isLandable(body) ? "" : "No surface";
@@ -85,6 +86,7 @@ function renderSystemBodies(state: ShellState): string {
           </span>
           <span class="astral-body-list__badges">
             ${surfaceBadge ? `<span class="astral-body-list__badge">${surfaceBadge}</span>` : ""}
+            ${dirty ? `<span class="astral-body-list__badge astral-body-list__badge--dirty">Modified</span>` : ""}
             ${pinned ? `<span class="astral-body-list__badge astral-body-list__badge--pin">Pinned</span>` : ""}
           </span>
         </button>
@@ -347,17 +349,26 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     });
     motionChip.classList.toggle("astral-chip--active", state.systemMotion);
     motionChip.disabled = !state.system;
-    sectorButton.disabled = !state.system || !state.world || state.generating || state.pinned.length === 0;
+    sectorButton.disabled =
+      !state.system || !state.world || state.generating || (state.pinned.length === 0 && state.dirty.length === 0);
     importButton.disabled = state.generating;
-    sectorButton.title = state.pinned.length ? "" : "Pin a world to include it in the sector file";
+    sectorButton.title =
+      state.pinned.length || state.dirty.length ? "" : "Pin a world to include it in the sector file";
     sectorReportEl.hidden = !state.system;
     if (state.system) {
       const saved = state.sectorExport;
-      sectorReportEl.textContent = saved
-        ? `Pinned ${saved.pinned} · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}`
-        : state.pinned.length
-          ? `Pinned ${state.pinned.length} · ${state.pinned.length === 1 ? "world saves" : "worlds save"} as a full snapshot`
-          : "Pin worlds to save them into the sector file";
+      const modified = state.dirty.length ? ` · ${state.dirty.length} modified` : "";
+      if (saved) {
+        sectorReportEl.textContent = `Pinned ${saved.pinned} · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}${modified}`;
+      } else if (state.pinned.length) {
+        sectorReportEl.textContent = `Pinned ${state.pinned.length} · ${
+          state.pinned.length === 1 ? "world saves" : "worlds save"
+        } as a full snapshot${modified}`;
+      } else if (state.dirty.length) {
+        sectorReportEl.textContent = `${state.dirty.length} modified · Save Sector includes the open world`;
+      } else {
+        sectorReportEl.textContent = "Pin worlds to save them into the sector file";
+      }
     }
     timeRange.disabled = !state.system;
     timeNumber.disabled = !state.system;
@@ -381,7 +392,9 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           state.system.systemSeed,
           state.activeBodyId,
           state.selectedBodyId,
-          state.inspectedPick?.kind === "body" ? state.inspectedPick.body.id : ""
+          state.inspectedPick?.kind === "body" ? state.inspectedPick.body.id : "",
+          state.pinned.join(","),
+          state.dirty.join(",")
         ].join("|")
       : "";
     if (signature !== bodyListSignature) {

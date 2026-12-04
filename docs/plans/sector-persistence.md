@@ -1,8 +1,8 @@
 # Sector persistence
 
-Updated: 2026-12-03. **Status: slices 1–2 shipped** (recipes, pins, single compressed sector
-export, and import with lazy chunk unpacking). Dirty detection, the edit journal and binary cell
-arrays are next.
+Updated: 2026-12-03. **Status: slices 1–3 shipped** (recipes, pins, single compressed sector
+export, import with lazy chunk unpacking, and dirty detection with a keep/discard guard). The edit
+journal, binary cell arrays and the determinism audit are next.
 
 ## 1. The problem
 
@@ -100,6 +100,11 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
 - **Save Sector** is enabled only when at least one world is pinned; its caption reports the pin
   count and, after a save, `uncompressed → compressed` (via `formatBytes`). **Load Sector** sits
   next to it and opens a `.sector.gz` (or plain JSON) file.
+- A **Modified** badge marks a world whose content changed since it was generated or last written,
+  and the caption appends `· N modified`. Leaving a modified **unpinned** world raises
+  Keep / Discard / Cancel: Keep pins it for the next save, Discard accepts the session state
+  without saving, Cancel stays. **Save Sector** is enabled for modified worlds too and pins the
+  open one before writing, so it is never silently omitted.
 - The state carries `pinned: string[]` and `sectorExport` (worlds, pinned, bytes, compressed).
 
 ## 5.1 Import
@@ -126,14 +131,12 @@ imported chunk. The 1000 unopened systems still cost nothing.
 A pinned world is a full snapshot, so a user who pins 500 worlds still writes ~100 MB. That is
 accepted for now because pinning is explicit and rare. The next slices bound it:
 
-1. **Dirty detection** — baseline fingerprint after generation; when leaving a world, show
-   "save / discard" if it differs. Cuts accidental snapshots.
-2. **Edit journal** — model classes already own edits (`Burgs.rename`, `States.recolor`, …), so a
+1. **Edit journal** — model classes already own edits (`Burgs.rename`, `States.recolor`, …), so a
    journal of `(entity, method, args)` replays on rebuild. Heights, coastlines and imports stay
    snapshot-sized, so a journal world can still escalate to a pin.
-3. **Binary cell arrays** — drop the deprecated SVG record and store arrays as base64 binary;
+2. **Binary cell arrays** — drop the deprecated SVG record and store arrays as base64 binary;
    another 2–4× before gzip.
-4. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
+3. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
    (authored, not reproducible). Everything else must be proven deterministic before recipes are
    trusted to rebuild silently; the hash guard is what turns a silent difference into a visible
    one.
@@ -171,3 +174,25 @@ accepted for now because pinning is explicit and rare. The next slices bound it:
 - Tests: the schema (valid, newer, malformed, duplicate snapshots), gzip/gunzip and plain
   passthrough, import that unpacks the active chunk and keeps an unopened sibling chunk intact, and
   a recipe rebuild that applies the stored civ options and seed then re-saves.
+
+## 9. What shipped in slice 3
+
+- **Baseline.** A world's `worldFingerprint` is remembered when it is generated, rebuilt, unpacked
+  or restored. The baseline is keyed by surface seed, so a terraform variant has its own.
+- **Dirty.** A world is dirty when its live fingerprint differs from that baseline. The controller
+  computes it only at the moments that matter — leaving a world, exporting — never per frame.
+- **Leave guard.** Opening another body while the current world is dirty and unpinned raises
+  **Keep changes?**:
+  - **Keep & continue** pins the departing world (its snapshot goes in on the next **Save
+    Sector**) and resumes the travel;
+  - **Discard & continue** accepts the session state, moves the baseline and leaves the saved file
+    unchanged;
+  - **Cancel** stays on the world.
+- **Badges and report.** The body list shows **Modified** beside **Pinned**, and the sector caption
+  appends `· N modified`.
+- **Saving clears it.** A successful **Save Sector** sets each written chunk's hash as the new
+  baseline and drops those bodies from the dirty list; unopened imported chunks keep their stored
+  hash. An explicit save also pins the open world first if it is modified, so the button never
+  silently omits the world you are on.
+- Tests: the guard fires on a real pack edit, Cancel dismisses it, Keep pins the world and resumes
+  the travel, and the list shows the modified body.

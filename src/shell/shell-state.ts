@@ -222,6 +222,10 @@ export interface ShellState {
   systemMotion: boolean;
   /** the bodies pinned into the sector file; each is exported as a full snapshot */
   pinned: string[];
+  /** the bodies whose world no longer matches its generated/saved fingerprint */
+  dirty: string[];
+  /** a modified, unpinned world about to be replaced: the UI asks keep or discard */
+  leaveGuard: LeaveGuard | null;
   /** the last sector export, for the size report */
   sectorExport: SectorExport | null;
   civCultures: number;
@@ -264,6 +268,14 @@ export interface SectorExport {
   compressed: number;
 }
 
+/** A modified world that is about to be replaced by opening another one. */
+export interface LeaveGuard {
+  bodyId: string;
+  name: string;
+  targetBodyId: string;
+  terraform: boolean;
+}
+
 const DEFAULT_FMG_OVERLAY_LAYERS: LayerId[] = ["states", "borders", "routes", "burgIcons", "labels", "markers"];
 
 export class AstralShellController {
@@ -274,6 +286,8 @@ export class AstralShellController {
   private readonly parked = new Map<string, ParkedWorld>();
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
   private readonly civSeeds = new Map<string, string>();
+  /** the fingerprint each world had when it was generated or last written */
+  private readonly baselines = new Map<string, string>();
   /** pinned `.map` chunks from a loaded sector, unpacked when their world is opened */
   private sectorChunks = new Map<string, SectorWorldSnapshot>();
   /** the manifest's recipes, used to rebuild worlds that have no snapshot */
@@ -282,6 +296,8 @@ export class AstralShellController {
   private pinnedIntent: string[] = [];
   /** a chunk load must keep the current sector's parks, pins and seeds */
   private preserveSectorOnRestore = false;
+  /** set while the keep/discard guard resumes the requested body */
+  private skipLeaveGuard = false;
   private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
     serializeMap?: () => string;
   };
@@ -289,6 +305,9 @@ export class AstralShellController {
   private readonly scheduleOverlayRefresh = debounce(() => {
     void this.viewportBridge?.refreshFmgLayers();
   }, 120);
+
+  /** layer writes are the cheapest signal that the open world's content changed */
+  private readonly scheduleDirtyRefresh = debounce(() => this.refreshDirtyState(), 350);
 
   constructor(deps: ShellControllerDeps = {}) {
     this.deps = {
@@ -346,6 +365,8 @@ export class AstralShellController {
       systemTime: 0,
       systemMotion: false,
       pinned: [],
+      dirty: [],
+      leaveGuard: null,
       sectorExport: null,
       civCultures: 12,
       civStates: 20,
@@ -491,6 +512,7 @@ export class AstralShellController {
         generating: false,
         progress: { stage: "done", pct: 100, label: "World restored" }
       });
+      this.markBaseline(world);
 
       const record = envelope.system;
       if (record) {
@@ -520,7 +542,8 @@ export class AstralShellController {
             system: model,
             activeBodyId,
             viewLevel: "planet",
-            pinned: this.preserveSectorOnRestore ? [...this.pinnedIntent] : pinned
+            pinned: this.preserveSectorOnRestore ? [...this.pinnedIntent] : pinned,
+            dirty: this.state.dirty.filter(id => id !== activeBodyId)
           });
           this.viewportBridge?.getGlobeStage().setSystem(model, activeBodyId);
         }
@@ -557,6 +580,7 @@ export class AstralShellController {
       this.unsubscribeLayers = Layers.subscribe(() => {
         if (this.state.world && !this.state.generating) {
           this.scheduleOverlayRefresh();
+          this.scheduleDirtyRefresh();
         }
       });
     }
@@ -568,6 +592,8 @@ export class AstralShellController {
 
   setTab(tab: ShellTabId): void {
     this.update({ activeTab: tab, drawerOpen: true });
+    // the Display tab shows the Modified badge and the Save Sector state
+    if (tab === "layers") this.refreshDirtyState();
   }
 
   setDrawerOpen(open: boolean): void {
@@ -753,16 +779,33 @@ export class AstralShellController {
    * map, and re-anchor the system around it. Gas and ice giants are refused with a tip.
    */
   async openBody(bodyId: string, settings: { terraform?: boolean } = {}): Promise<void> {
+    const skipGuard = this.skipLeaveGuard;
+    this.skipLeaveGuard = false;
     const model = this.state.system ?? this.ensureSystem();
     if (!model || this.state.generating) return;
     const body = model.bodies.find(entry => entry.id === bodyId);
     if (!body) return;
-    this.update({ selectedBodyId: bodyId, inspectedPick: null });
     if (!isLandable(body)) {
+      this.update({ selectedBodyId: bodyId, inspectedPick: null });
       notify(`${body.name} has no solid surface to land on`, "warn", 3500);
       return;
     }
     if (bodyId === this.state.activeBodyId) return;
+
+    const currentId = this.state.activeBodyId ?? model.homeworldId;
+    if (!skipGuard && currentId !== bodyId && this.currentWorldIsDirty() && !this.state.pinned.includes(currentId)) {
+      const current = model.bodies.find(entry => entry.id === currentId);
+      this.update({
+        leaveGuard: {
+          bodyId: currentId,
+          name: current?.name ?? "This world",
+          targetBodyId: bodyId,
+          terraform: Boolean(settings.terraform)
+        }
+      });
+      return;
+    }
+    this.update({ selectedBodyId: bodyId, inspectedPick: null });
 
     const surface: Surface | null =
       bodyId === model.homeworldId
@@ -793,6 +836,8 @@ export class AstralShellController {
         }
         // the chunk's own header has no recipe list; keep the sector's pins
         this.update({ pinned: [...this.pinnedIntent] });
+        if (this.state.world) this.markBaseline(this.state.world);
+        this.clearDirty(bodyId);
       } else {
         // an imported unpinned world rebuilds from its recipe: same settings and civ seed
         const recipe = this.sectorRecipes.get(bodyId);
@@ -814,6 +859,8 @@ export class AstralShellController {
         this.viewportBridge?.setWorld(world, this.state.painter);
         await this.viewportBridge?.refreshFmgLayers();
         this.update({ world, ...(surface.kind === "orogen" ? { spec: surface.spec } : {}) });
+        this.markBaseline(world);
+        this.clearDirty(bodyId);
       }
 
       this.update({
@@ -851,6 +898,8 @@ export class AstralShellController {
     if (this.state.generating || !this.state.world) return;
     let model = this.state.system;
     if (model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
+      // reroll discards parked siblings anyway: do not block on a modified one
+      this.skipLeaveGuard = true;
       await this.openBody(model.homeworldId);
       model = this.state.system;
     }
@@ -875,6 +924,7 @@ export class AstralShellController {
       viewLevel: "planet",
       selectedBodyId: null,
       pinned: [...this.pinnedIntent],
+      dirty: this.state.dirty.filter(bodyId => bodyId === next.homeworldId),
       survey: null
     });
     this.viewportBridge?.getGlobeStage().setSystem(next, next.homeworldId);
@@ -948,6 +998,7 @@ export class AstralShellController {
         generating: false,
         progress: { stage: "done", pct: 100, label: "World ready" }
       });
+      this.markBaseline(world);
       return world;
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
@@ -990,6 +1041,36 @@ export class AstralShellController {
     this.update({ pinned: [...this.pinnedIntent] });
   }
 
+  /** Re-check the open world for unsaved changes; the Display tab calls this when it opens. */
+  refreshDirtyState(): void {
+    const bodyId = this.state.activeBodyId ?? this.state.system?.homeworldId;
+    if (bodyId && this.state.world) this.refreshDirty(bodyId);
+  }
+
+  /** Keep a modified world (pin it) or accept the session state, then open the requested body. */
+  resolveLeave(keep: boolean): void {
+    const guard = this.state.leaveGuard;
+    if (!guard) return;
+    this.update({ leaveGuard: null });
+    if (keep) {
+      if (!this.state.pinned.includes(guard.bodyId)) {
+        this.pinnedIntent = [...this.state.pinned, guard.bodyId];
+        this.update({ pinned: [...this.pinnedIntent] });
+        notify(`${guard.name} pinned: Save Sector keeps its snapshot`, "info", 4000);
+      }
+    } else {
+      const world = this.state.world;
+      if (world) this.baselines.set(world.spec.seed, this.fingerprintOf(world));
+      this.clearDirty(guard.bodyId);
+    }
+    this.skipLeaveGuard = true;
+    void this.openBody(guard.targetBodyId, { terraform: guard.terraform });
+  }
+
+  cancelLeave(): void {
+    if (this.state.leaveGuard) this.update({ leaveGuard: null });
+  }
+
   /**
    * Load a `.sector.gz`: adopt its manifest, keep its recipes, and open the active world —
    * a pinned chunk exactly, or a recipe rebuild when it was not pinned.
@@ -1021,6 +1102,7 @@ export class AstralShellController {
         : model.homeworldId;
 
       this.resetSystemState();
+      this.baselines.clear();
       this.viewportBridge?.clearWorld();
       this.sectorChunks = new Map(sector.worlds.map(entry => [entry.bodyId, entry]));
       this.sectorRecipes = new Map((record.worlds ?? []).map(recipe => [recipe.bodyId, recipe]));
@@ -1062,6 +1144,12 @@ export class AstralShellController {
   }
 
   async exportSector(): Promise<void> {
+    // an explicit save includes the open world even if the user edited it without leaving
+    const activeId = this.state.activeBodyId ?? this.state.system?.homeworldId;
+    if (activeId && this.state.world && this.currentWorldIsDirty() && !this.state.pinned.includes(activeId)) {
+      this.pinnedIntent = [...this.state.pinned, activeId];
+      this.update({ pinned: [...this.pinnedIntent] });
+    }
     const built = await this.buildSectorFile();
     if (!built) {
       notify("No system to save", "warn", 3000);
@@ -1082,6 +1170,14 @@ export class AstralShellController {
         compressed: blob.size
       }
     });
+    // the written chunks are the new baselines: those worlds are no longer modified
+    const savedBodies = new Set(built.file.worlds.map(snapshot => snapshot.bodyId));
+    for (const snapshot of built.file.worlds) {
+      this.baselines.set(snapshot.surface.spec.seed, snapshot.hash);
+    }
+    if (savedBodies.size) {
+      this.update({ dirty: this.state.dirty.filter(id => !savedBodies.has(id)) });
+    }
     notify(
       `Sector saved: ${built.file.worlds.length} pinned ${built.file.worlds.length === 1 ? "world" : "worlds"} · ${formatBytes(blob.size)}${
         missing ? ` · ${missing} pinned without a snapshot` : ""
@@ -1320,6 +1416,7 @@ export class AstralShellController {
   private parkCurrent(bodyId: string): void {
     const world = this.state.world;
     if (!world) return;
+    this.refreshDirty(bodyId);
     this.parked.set(world.spec.seed, {
       bodyId,
       world,
@@ -1332,6 +1429,50 @@ export class AstralShellController {
       civ: pickCiv(this.state),
       center: this.viewportBridge?.getGlobeStage().getCenterLonLat() ?? [0, 0]
     });
+  }
+
+  private fingerprintOf(world: PlanetWorldData | SkinWorldData): string {
+    return worldFingerprint({
+      world,
+      civSeed: this.civSeeds.get(world.spec.seed) ?? world.spec.seed,
+      grid: globalThis.grid,
+      pack: globalThis.pack
+    });
+  }
+
+  /** Remember the state a world was generated or last saved in. */
+  private markBaseline(world: PlanetWorldData | SkinWorldData): void {
+    this.baselines.set(world.spec.seed, this.fingerprintOf(world));
+  }
+
+  private clearDirty(bodyId: string): void {
+    if (this.state.dirty.includes(bodyId)) {
+      this.update({ dirty: this.state.dirty.filter(id => id !== bodyId) });
+    }
+  }
+
+  /** Recompute the departing world's badge before its data is parked. */
+  private refreshDirty(bodyId: string): void {
+    const world = this.state.world;
+    if (!world) return;
+    if (!this.baselines.has(world.spec.seed)) {
+      this.markBaseline(world);
+      return;
+    }
+    const dirty = this.fingerprintOf(world) !== this.baselines.get(world.spec.seed);
+    const known = this.state.dirty.includes(bodyId);
+    if (dirty === known) return;
+    this.update({
+      dirty: dirty ? [...this.state.dirty, bodyId] : this.state.dirty.filter(id => id !== bodyId)
+    });
+  }
+
+  /** Whether the open world differs from its baseline; no state change. */
+  private currentWorldIsDirty(): boolean {
+    const world = this.state.world;
+    if (!world) return false;
+    const baseline = this.baselines.get(world.spec.seed);
+    return Boolean(baseline && this.fingerprintOf(world) !== baseline);
   }
 
   /** Put a parked body's world back: its map data, its surface, and its view. */
@@ -1353,6 +1494,7 @@ export class AstralShellController {
       ...parked.civ
     });
     this.viewportBridge?.setWorld(parked.world, parked.painter);
+    if (!this.baselines.has(parked.world.spec.seed)) this.markBaseline(parked.world);
     if (hasDom) this.syncDomAfterWorld();
     void this.viewportBridge?.refreshFmgLayers();
   }
@@ -1369,10 +1511,12 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().clearSystem();
     this.parked.clear();
     this.civSeeds.clear();
+    this.baselines.clear();
     this.sectorChunks.clear();
     this.sectorRecipes.clear();
     this.pinnedIntent = [];
     this.preserveSectorOnRestore = false;
+    this.skipLeaveGuard = false;
     this.update({
       system: null,
       activeBodyId: null,
@@ -1382,6 +1526,8 @@ export class AstralShellController {
       systemTime: 0,
       systemMotion: false,
       pinned: [],
+      dirty: [],
+      leaveGuard: null,
       sectorExport: null
     });
     this.viewportBridge?.getGlobeStage().setSystemMotion(false);

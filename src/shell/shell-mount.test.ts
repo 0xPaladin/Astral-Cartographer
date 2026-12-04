@@ -548,6 +548,50 @@ describe("AstralShell 3-tab UI & controller", () => {
     mounted.dispose();
   });
 
+  it("guards a modified unpinned world before leaving it", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Dirty-1");
+    expect(controller.getState().dirty).toEqual([]);
+    await controller.zoomToSystem();
+
+    const model = controller.getState().system!;
+    const sibling = model.bodies.find(body => body.id !== model.homeworldId && isLandable(body));
+    expect(sibling).toBeTruthy();
+
+    // A real edit to the world data, then an attempt to travel away.
+    globalThis.pack = {
+      ...globalThis.pack,
+      cells: { pop: [10, 20, 30], state: [1, 1, 1], culture: [1, 1, 1], province: [0, 1, 1], religion: [1, 1, 1] }
+    } as never;
+    controller.refreshDirtyState();
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+    expect(mounted.root.querySelector('[data-role="system-bodies"]')!.textContent).toContain("Modified");
+    const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
+    expect(sectorButton.disabled).toBe(false);
+
+    await controller.openBody(sibling!.id);
+
+    expect(controller.getState().activeBodyId).toBe(model.homeworldId);
+    expect(controller.getState().leaveGuard).not.toBeNull();
+    const guardEl = mounted.root.querySelector<HTMLElement>('[data-role="leave-guard"]')!;
+    expect(guardEl.hidden).toBe(false);
+
+    // Cancel keeps the world; keep pins it, then the travel resumes.
+    controller.cancelLeave();
+    expect(controller.getState().leaveGuard).toBeNull();
+    await controller.openBody(sibling!.id);
+    controller.resolveLeave(true);
+    await vi.waitFor(() => expect(controller.getState().activeBodyId).toBe(sibling!.id));
+    expect(controller.getState().pinned).toContain(model.homeworldId);
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+
+    mounted.dispose();
+  });
+
   it("rerolls the star and siblings without touching the pinned planet", async () => {
     const homeWorld = makeFakeWorld("Reroll-Home");
     const controller = new AstralShellController({

@@ -35,3 +35,16 @@
   background: var(--ac-gradient-accent);
   transition: width var(--ac-transition) ease;
 }
+
+.astral-modal__text {
+  margin: 0;
+  color: var(--ac-muted);
+  font-size: var(--ac-text-sm);
+  line-height: 1.5;
+}
+
+.astral-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+}
