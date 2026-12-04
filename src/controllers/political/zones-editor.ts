@@ -1,4 +1,5 @@
 import { select, sum } from "d3";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import type { Zone } from "@/model/political/zones-generator";
 import { Zones } from "@/model/political/zones-generator";
@@ -369,6 +370,7 @@ function openPaintEditor(): void {
 }
 
 function applyZonePaint(zones: readonly Zone[], changes: ReadonlyMap<number, readonly number[]>): void {
+  if (changes.size) editJournal.markUnjournaled();
   const cellsByZone = new Map(zones.map(zone => [zone.i, new Set(zone.cells)]));
   for (const [cell, zoneIds] of changes) {
     for (const cells of cellsByZone.values()) cells.delete(cell);

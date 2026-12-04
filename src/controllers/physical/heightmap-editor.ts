@@ -15,6 +15,7 @@ import {
 } from "d3";
 import RgbQuant from "rgbquant";
 import { refreshSubtabs } from "@/app/chrome/options-panel";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { placeImage } from "@/controllers/physical/image-placement";
 import { heightmapTemplates } from "@/data/heightmap-templates";
@@ -519,6 +520,7 @@ async function finalizeHeightmap(): Promise<void> {
     tip(mode === "risk" ? sentences(failed, t("The map is unchanged")) : failed, false, "error", 6000);
   }
   riskBaseHeights = null;
+  editJournal.markUnjournaled();
 
   select<SVGElement, unknown>("#viewbox").selectAll("#heights").remove();
   removeDrainage();

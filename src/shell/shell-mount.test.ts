@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
+import { editJournal } from "@/bridge/edit-journal";
 import type { GlobePickResult } from "@/bridge/globe-stage";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
 import { adoptSystem, isLandable, surfaceForBody } from "@/bridge/system/system-model";
 import { engineVersions } from "@/bridge/system/world-recipe";
 import type { SkinWorldData } from "@/bridge/world-data";
 import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
+import { Biomes } from "@/model/physical/biomes-generator";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
 
@@ -548,6 +550,92 @@ describe("AstralShell 3-tab UI & controller", () => {
     mounted.dispose();
   });
 
+  it("saves journal-backed edits as a recipe without a snapshot", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Journal-Save");
+    await controller.zoomToSystem();
+    const model = controller.getState().system!;
+    const sibling = model.bodies.find(body => body.id !== model.homeworldId && isLandable(body));
+    expect(sibling).toBeTruthy();
+
+    globalThis.pack = {
+      biomes: [
+        { i: 0, name: "Marine" },
+        { i: 1, name: "Forest", color: "#00ff00", habitability: 50, development: 0 }
+      ]
+    } as never;
+    Biomes.rename(1, "Jungle");
+    controller.refreshDirtyState();
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+
+    const built = await controller.buildSectorFile();
+    expect(built!.file.worlds).toEqual([]); // a recipe, no full snapshot
+    const recipe = built!.file.system.worlds!.find(entry => entry.bodyId === model.homeworldId)!;
+    expect(recipe.journal).toEqual([{ model: "Biomes", method: "rename", args: [1, "Jungle"] }]);
+    expect(recipe.unjournaled).toBeUndefined();
+
+    // A journal-backed world can be left without the snapshot guard.
+    await controller.openBody(sibling!.id);
+    expect(controller.getState().leaveGuard).toBeNull();
+    expect(controller.getState().activeBodyId).toBe(sibling!.id);
+
+    mounted.dispose();
+  });
+
+  it("replays a journal when rebuilding a recipe on import", async () => {
+    const spec = createDefaultOrogenSpec("Journal-Replay", { quality: "fast" });
+    const surface = { kind: "orogen" as const, spec };
+    const model = adoptSystem(surface, { systemSeed: "Journal-Replay" });
+    const sector = {
+      schemaVersion: 1 as const,
+      exportedAt: new Date().toISOString(),
+      system: {
+        systemSeed: "Journal-Replay",
+        activeBodyId: model.homeworldId,
+        worlds: [
+          {
+            bodyId: model.homeworldId,
+            surface,
+            civSeed: "civ-journal",
+            civ: CIV_OPTIONS,
+            engine: engineVersions(),
+            hash: "journal-hash",
+            journal: [{ model: "Biomes" as const, method: "rename", args: [1, "Jungle"] }]
+          }
+        ],
+        pinned: []
+      },
+      worlds: []
+    };
+    const runFullPipeline = vi.fn(async () => {
+      globalThis.pack = {
+        biomes: [
+          { i: 0, name: "Marine" },
+          { i: 1, name: "Forest", color: "#00ff00", habitability: 50, development: 0 }
+        ]
+      } as never;
+    });
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async requested => makeFakeWorld(requested.seed)),
+      runFullPipeline,
+      serializeMap: () => "map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.importSector(new Blob([JSON.stringify(sector)]));
+
+    expect(pack.biomes[1]!.name).toBe("Jungle");
+    expect(controller.getState().world).not.toBeNull();
+    expect(controller.getState().dirty).toEqual([]);
+    expect(editJournal.canRebuild(spec.seed)).toBe(true);
+
+    mounted.dispose();
+  });
+
   it("guards a modified unpinned world before leaving it", async () => {
     const controller = new AstralShellController({
       generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
@@ -567,6 +655,7 @@ describe("AstralShell 3-tab UI & controller", () => {
       ...globalThis.pack,
       cells: { pop: [10, 20, 30], state: [1, 1, 1], culture: [1, 1, 1], province: [0, 1, 1], religion: [1, 1, 1] }
     } as never;
+    // the direct pack write is not a journaled edit: the dirty check must escalate it
     controller.refreshDirtyState();
     expect(controller.getState().dirty).toContain(model.homeworldId);
     expect(mounted.root.querySelector('[data-role="system-bodies"]')!.textContent).toContain("Modified");

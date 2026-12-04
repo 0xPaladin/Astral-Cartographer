@@ -1,8 +1,8 @@
 # Sector persistence
 
-Updated: 2026-12-03. **Status: slices 1–3 shipped** (recipes, pins, single compressed sector
-export, import with lazy chunk unpacking, and dirty detection with a keep/discard guard). The edit
-journal, binary cell arrays and the determinism audit are next.
+Updated: 2026-12-03. **Status: slices 1–4 shipped** (recipes, pins, single compressed sector
+export, import with lazy chunk unpacking, dirty detection with a keep/discard guard, and the edit
+journal with replay). Binary cell arrays and the determinism audit are next.
 
 ## 1. The problem
 
@@ -27,7 +27,7 @@ So the file must grow with **what the user authored**, not with **what they visi
 | --- | --- | --- | --- |
 | **Recipe** | surface spec, `civSeed`, civ/generation options, engine versions, content hash | ~1–2 KB | always saved, every opened world |
 | **Derived** | Orogen world, FMG grid/pack, history | 1–2 MB | never saved; rebuilt from the recipe |
-| **Authored** | renames, recolours, notes, added burgs/states, heightmap strokes, reroll salts, generated marker HTML, simulation outcomes | bytes → MBs | saved only when the world is pinned |
+| **Authored** | renames, recolours, ownership, biome/zone/routes edits (replayed from a journal); heightmap strokes, cell painting, added entities, notes (snapshot only) | bytes → MBs | journal always; full snapshot only when needed or pinned |
 
 The generated world is already deterministic from its spec — that is the cache key — and the AC
 pipeline seeds `Math.random` with `Alea(civSeed ?? world.spec.seed)`. What was missing was storing
@@ -39,14 +39,16 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
 
 ## 3. Decisions
 
-- **Pin and snapshot first.** No edit journal yet. A pin is the explicit signal that a world is
-  worth its full size, and it is easy to explain and to undo.
+- **Snapshot for exactness; journal for cheap edits.** A pin is the explicit signal that a world is
+  worth its full size and is **always exact**. The journal (slice 4) carries the validated model
+  edits — renames, recolours, ownership — so a world edited only through them is saved as a recipe
+  and replayed on rebuild. Terrain and created entities still need a snapshot.
 - **A pin forces a snapshot.** Pinned worlds are stored as complete `.map` strings, never as
-  recipes, so they are **always exact** — no dependence on generator versions or on replay.
+  recipes, so they never depend on replay.
 - **One compressed sector file**, not N `.map` downloads and not a folder. `CompressionStream`
   gzip is built into the platform, so there is no dependency and no zip writer.
-- **Recipes always, snapshots only when pinned.** An unpinned world that was only visited comes
-  back by rebuilding; its recipe is still in the manifest so a later slice can offer that.
+- **Recipes always, snapshots only when needed.** An unpinned world that was only visited comes
+  back by rebuilding; its recipe and journal are in the manifest.
 - `.map` remains the single-world interchange format. The sector is a container around it.
 
 ## 4. The file
@@ -70,7 +72,11 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
         "civSeed": "Sector-1/planet-3:1733…",
         "civ": { "cultures": 12, "states": 20, … },
         "engine": { "map": 1, "orogen": 1, "skin": 1 },
-        "hash": "9f2c…"
+        "hash": "9f2c…",
+        "journal": [                  // replayable model edits (optional)
+          { "model": "Burgs", "method": "rename", "args": [7, "Haven"] }
+        ],
+        "unjournaled": true           // set when a snapshot is required instead
       }
     ],
     "pinned": ["planet-0", "planet-3"]
@@ -87,7 +93,12 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
   the parked world's ambient globals and an envelope override. It restores through the existing
   single-world load path.
 - `hash` is `worldFingerprint`: entity names/owners plus an evenly sampled slice of the cell
-  arrays (~256 samples per array). It is a cheap guard for a recipe rebuild, not a byte digest.
+  arrays (~256 samples per array). It is the dirty baseline and a cheap guard for a recipe
+  rebuild, not a byte digest.
+- `journal` is the ordered list of validated model edits made to this world; `unjournaled` means
+  the base cannot be reproduced from the recipe (a snapshot was loaded, or terrain/entities were
+  painted). A journal is replayed after a recipe rebuild in order; an entry that no longer applies
+  is skipped.
 - `engine.map` is `MAP_ENGINE_VERSION`, bumped when generation changes in a way that rebuilds a
   world differently; it is deliberately not the app version (docs-only releases must not
   invalidate worlds).
@@ -97,14 +108,15 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
 - **Pin to sector / Unpin** on a body card. Only a world that is open, parked, or carried as a
   sector chunk can be pinned, because a pin is a snapshot. Gas and ice giants have no pin.
 - A **Pinned** badge on the body list row.
-- **Save Sector** is enabled only when at least one world is pinned; its caption reports the pin
-  count and, after a save, `uncompressed → compressed` (via `formatBytes`). **Load Sector** sits
+- **Save Sector** is enabled when at least one world is pinned or modified; its caption reports the
+  pin count and, after a save, `uncompressed → compressed` (via `formatBytes`). **Load Sector** sits
   next to it and opens a `.sector.gz` (or plain JSON) file.
 - A **Modified** badge marks a world whose content changed since it was generated or last written,
   and the caption appends `· N modified`. Leaving a modified **unpinned** world raises
-  Keep / Discard / Cancel: Keep pins it for the next save, Discard accepts the session state
-  without saving, Cancel stays. **Save Sector** is enabled for modified worlds too and pins the
-  open one before writing, so it is never silently omitted.
+  Keep / Discard / Cancel only when it cannot be replayed from its journal: Keep pins it for the
+  next save, Discard accepts the session state without saving, Cancel stays. Journal-backed edits
+  leave silently and are written as a recipe. **Save Sector** pins the open world first only when
+  its edits are not journal-backed, so it is never silently omitted.
 - The state carries `pinned: string[]` and `sectorExport` (worlds, pinned, bytes, compressed).
 
 ## 5.1 Import
@@ -116,11 +128,14 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
 2. Chunks are held in `sectorChunks`; recipes in `sectorRecipes`; pins in `pinnedIntent`.
 3. The active body opens:
    - **pinned** → its `.map` chunk is unpacked through the normal loader, so the world is exact;
-   - **unpinned** → it is rebuilt from its recipe with the stored `civSeed` and civ options.
+   - **unpinned** → it is rebuilt from its recipe with the stored `civSeed` and civ options, then
+     its journal is replayed in order.
 
 Chunks unpack **lazily**: opening a pinned sibling later loads its chunk only then. A
 `preserveSectorOnRestore` flag keeps the imported parks, pins and seeds while the chunk's own
-header is adopted (each chunk carries only its way home, not the manifest).
+header is adopted (each chunk carries only its way home, not the manifest). A trusted recipe
+(the journal is complete and the base is a recipe) keeps the journal attached after a chunk load,
+so new edits continue the same chain; an untrusted one becomes a snapshot base and escalates.
 
 Re-saving an imported sector is lossless: a pinned world that was opened this session is
 re-serialized from its live state; one that was not is written back byte-for-byte from its
@@ -129,14 +144,12 @@ imported chunk. The 1000 unopened systems still cost nothing.
 ## 6. Growth that is still unbounded
 
 A pinned world is a full snapshot, so a user who pins 500 worlds still writes ~100 MB. That is
-accepted for now because pinning is explicit and rare. The next slices bound it:
+accepted because pinning is explicit. The journal keeps the common text edits off the snapshot
+path; the next slices bound what remains:
 
-1. **Edit journal** — model classes already own edits (`Burgs.rename`, `States.recolor`, …), so a
-   journal of `(entity, method, args)` replays on rebuild. Heights, coastlines and imports stay
-   snapshot-sized, so a journal world can still escalate to a pin.
-2. **Binary cell arrays** — drop the deprecated SVG record and store arrays as base64 binary;
+1. **Binary cell arrays** — drop the deprecated SVG record and store arrays as base64 binary;
    another 2–4× before gzip.
-3. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
+2. **Determinism audit** — culture rerolls and first-read generated markers use `Date.now` salts
    (authored, not reproducible). Everything else must be proven deterministic before recipes are
    trusted to rebuild silently; the hash guard is what turns a silent difference into a visible
    one.
@@ -190,9 +203,43 @@ accepted for now because pinning is explicit and rare. The next slices bound it:
   - **Cancel** stays on the world.
 - **Badges and report.** The body list shows **Modified** beside **Pinned**, and the sector caption
   appends `· N modified`.
-- **Saving clears it.** A successful **Save Sector** sets each written chunk's hash as the new
-  baseline and drops those bodies from the dirty list; unopened imported chunks keep their stored
-  hash. An explicit save also pins the open world first if it is modified, so the button never
-  silently omits the world you are on.
+- **Saving clears it.** A successful **Save Sector** sets each written chunk's and recipe's hash as
+  the new baseline and drops those bodies from the dirty list; unopened imported chunks keep their
+  stored hash. An explicit save pins the open world first only when its edits are not journal-backed,
+  so the button never silently omits the world you are on.
+
+## 10. What shipped in slice 4
+
+- **Journal layer.** `src/bridge/edit-journal.ts` wraps the validated setters of States, Provinces,
+  Burgs, Cultures, Religions, Biomes, Zones, Routes, Features, Markers and AddedLabels once. While a
+  world is attached, each successful outermost call is stored as
+  `{ model, method, args }`; nested calls record only once. Only primitive arguments are accepted.
+- **Persistence.** `WorldRecipeSchema` gained `journal` and `unjournaled`; every recipe the shell
+  writes carries the journal of its world. `buildSystemWorlds` also keeps the manifest's recipes for
+  imported worlds that were not opened this session.
+- **Replay.** A recipe rebuild runs the pipeline with the stored civ seed and options, then replays
+  the journal in order inside a suspended recorder; entries for an entity removed earlier are
+  skipped. The baseline is taken after replay.
+- **Policy.** A dirty world whose base is a recipe and whose journal is complete is rebuildable:
+  leaving it raises no snapshot guard, and **Save Sector** writes it as a recipe instead of pinning
+  it. A world whose base came from a chunk or a plain `.map`, or that was marked `unjournaled`,
+  still escalates to a snapshot (Keep or an automatic pin on save).
+- **Raster escalation.** Heightmap finalize, coastline changes, biome/state/province/culture/
+  religion/zone painting, label edits and entity creation (`add`) call `markUnjournaled()`; their
+  worlds are snapshot-only. This is the intended boundary from the plan: heights, coasts and
+  created entities stay snapshot-sized.
+- **Coverage guard.** Dirty detection compares both the content fingerprint and the journal
+  revision. A fingerprint change with no journal revision means an edit came from outside the
+  validated setters, so the journal is marked unjournaled and escalates to a snapshot
+  automatically; this catches unhooked direct writes. The fingerprint now also covers notes,
+  biomes, provinces, religions, zones, routes, features and added labels, so those edits are
+  visible even when their editor is not journaled.
+- **Known limit.** A direct write made in the same window as a journaled edit can hide behind the
+  revision change. The journal is a best-effort record of editor actions, not a proxy over the
+  whole pack; the dirty baseline and snapshot fallback cover the rest. The determinism audit
+  (next) is what makes replay verification strict.
+- Tests: recording/replay, suspended windows, snapshot bases, resume after parking, saving a
+  journal-backed world without a snapshot, leaving it without the guard, and replaying a journal
+  when an imported recipe is rebuilt.
 - Tests: the guard fires on a real pack edit, Cancel dismisses it, Keep pins the world and resumes
   the travel, and the list shows the modified body.

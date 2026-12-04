@@ -66,5 +66,11 @@ describe("world recipes", () => {
       hash: worldFingerprint({ world: fakeWorld("Recipe-3"), civSeed: "civ-3" })
     };
     expect(WorldRecipeSchema.parse(recipe)).toEqual(recipe);
+    const withJournal = {
+      ...recipe,
+      journal: [{ model: "Biomes" as const, method: "rename", args: [1, "Jungle"] }],
+      unjournaled: false
+    };
+    expect(WorldRecipeSchema.parse(withJournal)).toEqual(withJournal);
   });
 });

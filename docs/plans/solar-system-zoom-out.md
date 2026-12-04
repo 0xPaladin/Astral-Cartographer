@@ -515,7 +515,8 @@ visual pass still needs a browser.
   the active world's data is restored afterwards. **Load Sector** adopts the manifest, unpacks a
   pinned world's exact snapshot when it is first opened, and rebuilds an unpinned one from its
   recipe. Growth follows what the user authored, not what they visited. A world whose content
-  changed is marked **Modified**, and leaving it unpinned asks Keep / Discard. Design and backlog:
+  changed is marked **Modified**; validated model edits replay from its recipe's journal, while
+  terrain and created entities ask Keep / Discard and need a snapshot. Design and backlog:
   [sector-persistence.md](sector-persistence.md).
 
 **Also shipped — the next Orogen patch increments:** `rotationPeriodHours` and `yearLengthDays`

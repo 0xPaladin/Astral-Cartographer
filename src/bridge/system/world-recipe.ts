@@ -6,6 +6,7 @@ import { OROGEN_ENGINE_VERSION } from "../orogen-spec";
 import { SKIN_ENGINE_VERSION } from "../skin/skin-spec";
 import type { PlanetWorldData } from "../world-data";
 import { SurfaceSchema } from "../world-data";
+import { EditJournalEntrySchema } from "./edit-journal-schema";
 
 /** Bump when the FMG generation changes in a way that rebuilds a world differently. */
 export const MAP_ENGINE_VERSION = 1;
@@ -46,7 +47,11 @@ export const WorldRecipeSchema = z.object({
     orogen: z.number().int(),
     skin: z.number().int()
   }),
-  hash: z.string().min(1)
+  hash: z.string().min(1),
+  /** validated model edits to replay after a recipe rebuild; absent when there are none */
+  journal: z.array(EditJournalEntrySchema).optional(),
+  /** a terrain/cell edit or a snapshot base: this world needs a full `.map`, not a recipe */
+  unjournaled: z.boolean().optional()
 });
 export type WorldRecipe = z.infer<typeof WorldRecipeSchema>;
 
@@ -92,14 +97,77 @@ export function worldFingerprint(input: {
 
   const burgs = (pack?.burgs ?? [])
     .filter(burg => burg?.i)
-    .map(burg => [burg.i, burg.name, burg.population, burg.state, burg.culture, burg.capital, burg.removed ? 1 : 0]);
+    .map(burg => [
+      burg.i,
+      burg.name,
+      burg.population,
+      burg.state,
+      burg.culture,
+      burg.capital,
+      burg.removed ? 1 : 0,
+      (burg as { note?: string }).note ?? ""
+    ]);
   const states = (input.pack?.states ?? [])
     .filter(state => state?.i)
-    .map(state => [state.i, state.name, state.fullName, state.color, state.form, state.removed ? 1 : 0]);
+    .map(state => [
+      state.i,
+      state.name,
+      state.fullName,
+      state.color,
+      state.form,
+      state.removed ? 1 : 0,
+      (state as { note?: string }).note ?? ""
+    ]);
   const cultures = (input.pack?.cultures ?? [])
     .filter(culture => culture?.i)
-    .map(culture => [culture.i, culture.name, culture.base, culture.color, culture.removed ? 1 : 0]);
-  const markers = (input.pack?.markers ?? []).map(marker => [marker.i, marker.name, marker.type ?? "", marker.cell]);
+    .map(culture => [
+      culture.i,
+      culture.name,
+      culture.base,
+      culture.color,
+      culture.removed ? 1 : 0,
+      (culture as { note?: string }).note ?? ""
+    ]);
+  const markers = (input.pack?.markers ?? []).map(marker => [
+    marker.i,
+    marker.name,
+    marker.type ?? "",
+    marker.cell,
+    (marker as { note?: string }).note ?? ""
+  ]);
+  const provinces = (input.pack?.provinces ?? [])
+    .filter(province => province?.i)
+    .map(province => [
+      province.i,
+      province.name,
+      province.fullName,
+      province.color,
+      province.state,
+      province.removed ? 1 : 0,
+      (province as { note?: string }).note ?? ""
+    ]);
+  const religions = (input.pack?.religions ?? [])
+    .filter(religion => religion?.i)
+    .map(religion => [
+      religion.i,
+      religion.name,
+      religion.type,
+      religion.form,
+      religion.color,
+      religion.removed ? 1 : 0,
+      (religion as { note?: string }).note ?? ""
+    ]);
+  const biomes = (input.pack?.biomes ?? []).map(biome => [
+    biome.i,
+    biome.name,
+    biome.color,
+    biome.habitability,
+    biome.development
+  ]);
+  const zones = (input.pack?.zones ?? []).map(zone => [zone.i, zone.name, zone.type, zone.color, zone.hidden ? 1 : 0]);
+  const routes = (input.pack?.routes ?? []).map(route => [route.i, route.name, route.group]);
+  const features = (input.pack?.features ?? []).map(feature => [feature.i, feature.name, feature.group]);
+  const labels = (input.pack?.addedLabels ?? []).map(label => [label.i, label.label?.text, label.x, label.y]);
 
   return fnv1aHex(
     JSON.stringify({
@@ -109,6 +177,13 @@ export function worldFingerprint(input: {
       states,
       cultures,
       markers,
+      provinces,
+      religions,
+      biomes,
+      zones,
+      routes,
+      features,
+      labels,
       cells: [
         sample(cells?.pop),
         sample(cells?.state),

@@ -1,3 +1,4 @@
+import { editJournal } from "@/bridge/edit-journal";
 import { extractAstralEnvelopeFromMapLines, notifyLoadedAstralEnvelope } from "@/bridge/world-persistence";
 import { Controllers } from "@/controllers";
 import { assignStateRoster } from "@/data/roster-content";
@@ -304,6 +305,7 @@ async function parseLoadedData(
   mapVersion: string | null,
   opts: { quiet?: boolean } = {}
 ): Promise<void> {
+  editJournal.detach();
   let isLogGroupOpen = false;
   const { cleanLines: data, astral } = extractAstralEnvelopeFromMapLines(rawData);
 

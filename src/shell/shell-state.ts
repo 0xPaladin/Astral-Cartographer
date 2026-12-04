@@ -1,3 +1,4 @@
+import { editJournal, installEditJournal } from "@/bridge/edit-journal";
 import type { GlobePickResult, SystemPick } from "@/bridge/globe-stage";
 import {
   DEFAULT_PAINTER_OPTIONS,
@@ -288,6 +289,8 @@ export class AstralShellController {
   private readonly civSeeds = new Map<string, string>();
   /** the fingerprint each world had when it was generated or last written */
   private readonly baselines = new Map<string, string>();
+  /** the journal revision each world had at the same moment */
+  private readonly baselineRevisions = new Map<string, number>();
   /** pinned `.map` chunks from a loaded sector, unpacked when their world is opened */
   private sectorChunks = new Map<string, SectorWorldSnapshot>();
   /** the manifest's recipes, used to rebuild worlds that have no snapshot */
@@ -310,6 +313,7 @@ export class AstralShellController {
   private readonly scheduleDirtyRefresh = debounce(() => this.refreshDirtyState(), 350);
 
   constructor(deps: ShellControllerDeps = {}) {
+    installEditJournal();
     this.deps = {
       generatePlanet: deps.generatePlanet ?? ((spec, opts) => orogenService.generate(spec, opts)),
       generateSkin:
@@ -455,6 +459,7 @@ export class AstralShellController {
 
   async restoreFromPersistence(envelope: AstralPersistenceEnvelope): Promise<PlanetWorldData | null> {
     if (!this.preserveSectorOnRestore) this.resetSystemState();
+    editJournal.detach();
     const painter: OrogenPainterOptions = { ...DEFAULT_PAINTER_OPTIONS, ...envelope.painter };
     const cloudsEnabled = envelope.cloudsEnabled ?? this.state.cloudsEnabled;
     const overlayOpacity = envelope.overlayOpacity ?? this.state.overlayOpacity;
@@ -512,9 +517,9 @@ export class AstralShellController {
         generating: false,
         progress: { stage: "done", pct: 100, label: "World restored" }
       });
-      this.markBaseline(world);
 
       const record = envelope.system;
+      let activeRecipe: WorldRecipe | undefined;
       if (record) {
         const current: Surface | null = envelope.orogenSpec
           ? { kind: "orogen", spec: envelope.orogenSpec }
@@ -531,6 +536,7 @@ export class AstralShellController {
           const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
             ? record.activeBodyId
             : model.homeworldId;
+          activeRecipe = record.worlds?.find(recipe => recipe.bodyId === activeBodyId);
           for (const recipe of record.worlds ?? []) this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
           if (record.worlds?.length) {
             this.sectorRecipes = new Map(record.worlds.map(recipe => [recipe.bodyId, recipe]));
@@ -548,6 +554,8 @@ export class AstralShellController {
           this.viewportBridge?.getGlobeStage().setSystem(model, activeBodyId);
         }
       }
+      this.attachJournal(world, activeRecipe, { base: activeRecipe ? "recipe" : "snapshot" });
+      this.markBaseline(world);
       return world;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -793,7 +801,13 @@ export class AstralShellController {
     if (bodyId === this.state.activeBodyId) return;
 
     const currentId = this.state.activeBodyId ?? model.homeworldId;
-    if (!skipGuard && currentId !== bodyId && this.currentWorldIsDirty() && !this.state.pinned.includes(currentId)) {
+    if (
+      !skipGuard &&
+      currentId !== bodyId &&
+      this.currentWorldIsDirty() &&
+      !this.state.pinned.includes(currentId) &&
+      !this.currentWorldCanRebuild()
+    ) {
       const current = model.bodies.find(entry => entry.id === currentId);
       this.update({
         leaveGuard: {
@@ -814,6 +828,7 @@ export class AstralShellController {
     if (!surface) return;
 
     this.parkCurrent(this.state.activeBodyId ?? model.homeworldId);
+    editJournal.detach();
     this.update({
       generating: true,
       error: null,
@@ -836,7 +851,11 @@ export class AstralShellController {
         }
         // the chunk's own header has no recipe list; keep the sector's pins
         this.update({ pinned: [...this.pinnedIntent] });
-        if (this.state.world) this.markBaseline(this.state.world);
+        if (this.state.world) {
+          const recipe = this.sectorRecipes.get(bodyId);
+          this.attachJournal(this.state.world, recipe, { base: recipe ? "recipe" : "snapshot" });
+          this.markBaseline(this.state.world);
+        }
         this.clearDirty(bodyId);
       } else {
         // an imported unpinned world rebuilds from its recipe: same settings and civ seed
@@ -859,6 +878,10 @@ export class AstralShellController {
         this.viewportBridge?.setWorld(world, this.state.painter);
         await this.viewportBridge?.refreshFmgLayers();
         this.update({ world, ...(surface.kind === "orogen" ? { spec: surface.spec } : {}) });
+        this.attachJournal(world, recipe, { base: "recipe", replay: true });
+        if (recipe?.unjournaled) {
+          notify(`${body.name} rebuilt from its recipe: snapshot-only edits are not in this world`, "warn", 4500);
+        }
         this.markBaseline(world);
         this.clearDirty(bodyId);
       }
@@ -998,6 +1021,7 @@ export class AstralShellController {
         generating: false,
         progress: { stage: "done", pct: 100, label: "World ready" }
       });
+      this.attachJournal(world, undefined, { base: "recipe" });
       this.markBaseline(world);
       return world;
     } catch (error) {
@@ -1060,7 +1084,10 @@ export class AstralShellController {
       }
     } else {
       const world = this.state.world;
-      if (world) this.baselines.set(world.spec.seed, this.fingerprintOf(world));
+      if (world) {
+        this.baselines.set(world.spec.seed, this.fingerprintOf(world));
+        this.baselineRevisions.set(world.spec.seed, editJournal.revision(world.spec.seed));
+      }
       this.clearDirty(guard.bodyId);
     }
     this.skipLeaveGuard = true;
@@ -1103,6 +1130,7 @@ export class AstralShellController {
 
       this.resetSystemState();
       this.baselines.clear();
+      this.baselineRevisions.clear();
       this.viewportBridge?.clearWorld();
       this.sectorChunks = new Map(sector.worlds.map(entry => [entry.bodyId, entry]));
       this.sectorRecipes = new Map((record.worlds ?? []).map(recipe => [recipe.bodyId, recipe]));
@@ -1144,9 +1172,15 @@ export class AstralShellController {
   }
 
   async exportSector(): Promise<void> {
-    // an explicit save includes the open world even if the user edited it without leaving
+    // an explicit save includes an open world that cannot be rebuilt from its recipe
     const activeId = this.state.activeBodyId ?? this.state.system?.homeworldId;
-    if (activeId && this.state.world && this.currentWorldIsDirty() && !this.state.pinned.includes(activeId)) {
+    if (
+      activeId &&
+      this.state.world &&
+      this.currentWorldIsDirty() &&
+      !this.state.pinned.includes(activeId) &&
+      !this.currentWorldCanRebuild()
+    ) {
       this.pinnedIntent = [...this.state.pinned, activeId];
       this.update({ pinned: [...this.pinnedIntent] });
     }
@@ -1155,8 +1189,9 @@ export class AstralShellController {
       notify("No system to save", "warn", 3000);
       return;
     }
-    if (!built.file.worlds.length) {
-      notify("Pin a world to save it into the sector", "warn", 4000);
+    const recipeCount = built.file.system.worlds?.length ?? 0;
+    if (!built.file.worlds.length && !recipeCount) {
+      notify("Open or pin a world to save the sector", "warn", 4000);
       return;
     }
     const blob = await gzipText(built.text);
@@ -1170,18 +1205,26 @@ export class AstralShellController {
         compressed: blob.size
       }
     });
-    // the written chunks are the new baselines: those worlds are no longer modified
+    // the written recipes and chunks are the new baselines: those worlds are no longer modified
     const savedBodies = new Set(built.file.worlds.map(snapshot => snapshot.bodyId));
     for (const snapshot of built.file.worlds) {
       this.baselines.set(snapshot.surface.spec.seed, snapshot.hash);
+      this.baselineRevisions.set(snapshot.surface.spec.seed, editJournal.revision(snapshot.surface.spec.seed));
+    }
+    for (const recipe of built.file.system.worlds ?? []) {
+      this.baselines.set(recipe.surface.spec.seed, recipe.hash);
+      this.baselineRevisions.set(recipe.surface.spec.seed, editJournal.revision(recipe.surface.spec.seed));
+      if (this.state.dirty.includes(recipe.bodyId) && editJournal.canRebuild(recipe.surface.spec.seed)) {
+        savedBodies.add(recipe.bodyId);
+      }
     }
     if (savedBodies.size) {
       this.update({ dirty: this.state.dirty.filter(id => !savedBodies.has(id)) });
     }
     notify(
-      `Sector saved: ${built.file.worlds.length} pinned ${built.file.worlds.length === 1 ? "world" : "worlds"} · ${formatBytes(blob.size)}${
-        missing ? ` · ${missing} pinned without a snapshot` : ""
-      }`,
+      `Sector saved: ${recipeCount} recipe ${recipeCount === 1 ? "world" : "worlds"}${
+        built.file.worlds.length ? ` · ${built.file.worlds.length} snapshots` : ""
+      } · ${formatBytes(blob.size)}${missing ? ` · ${missing} pinned without a snapshot` : ""}`,
       "success",
       4500
     );
@@ -1289,19 +1332,52 @@ export class AstralShellController {
       seen.add(key);
       recipes.push(this.withParkedGlobals(parked, () => this.recipeFor(parked.bodyId, parked.world, parked.civ)));
     }
+    // keep the manifest's recipes for imported worlds that have not been opened this session
+    for (const [bodyId, recipe] of this.sectorRecipes) {
+      if (!model.bodies.some(body => body.id === bodyId)) continue;
+      const key = `${bodyId}|${recipe.surface.spec.seed}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      recipes.push(recipe);
+    }
     return recipes;
   }
 
   private recipeFor(bodyId: string, world: PlanetWorldData | SkinWorldData, civ: CivState): WorldRecipe {
     const civSeed = this.civSeeds.get(world.spec.seed) ?? world.spec.seed;
+    const journal = editJournal.snapshot(world.spec.seed);
     return {
       bodyId,
       surface: surfaceOf(world),
       civSeed,
       civ: civOptionsOf(civ),
       engine: engineVersions(),
-      hash: worldFingerprint({ world, civSeed, grid: globalThis.grid, pack: globalThis.pack })
+      hash: worldFingerprint({ world, civSeed, grid: globalThis.grid, pack: globalThis.pack }),
+      ...(journal?.entries.length ? { journal: journal.entries } : {}),
+      ...(journal?.unjournaled ? { unjournaled: true } : {})
     };
+  }
+
+  /**
+   * Bind the journal to a world. A recipe rebuild replays its stored edits; a chunk or a plain
+   * `.map` is a snapshot base and cannot be reproduced from the recipe alone.
+   */
+  private attachJournal(
+    world: PlanetWorldData | SkinWorldData,
+    recipe: WorldRecipe | undefined,
+    options: { base: "recipe" | "snapshot"; replay?: boolean }
+  ): void {
+    const trusted = recipe ? !recipe.unjournaled : true;
+    const base = trusted ? options.base : "snapshot";
+    const entries = trusted ? (recipe?.journal ?? []) : [];
+    if (options.replay && base === "recipe" && entries.length) {
+      editJournal.suspend(() => editJournal.replay(entries));
+    }
+    editJournal.attach(world.spec.seed, {
+      base,
+      entries,
+      unjournaled: base === "snapshot" || Boolean(recipe?.unjournaled)
+    });
   }
 
   private parkedForBody(bodyId: string): ParkedWorld | null {
@@ -1443,6 +1519,13 @@ export class AstralShellController {
   /** Remember the state a world was generated or last saved in. */
   private markBaseline(world: PlanetWorldData | SkinWorldData): void {
     this.baselines.set(world.spec.seed, this.fingerprintOf(world));
+    this.baselineRevisions.set(world.spec.seed, editJournal.revision(world.spec.seed));
+  }
+
+  /** A journaled or explicitly unjournaled change since the baseline, even if the hash misses it. */
+  private revisionChanged(world: PlanetWorldData | SkinWorldData): boolean {
+    const baseline = this.baselineRevisions.get(world.spec.seed);
+    return baseline !== undefined && editJournal.revision(world.spec.seed) !== baseline;
   }
 
   private clearDirty(bodyId: string): void {
@@ -1459,7 +1542,10 @@ export class AstralShellController {
       this.markBaseline(world);
       return;
     }
-    const dirty = this.fingerprintOf(world) !== this.baselines.get(world.spec.seed);
+    const hashChanged = this.fingerprintOf(world) !== this.baselines.get(world.spec.seed);
+    // content changed without a journal entry: it cannot be replayed, so escalate to a snapshot
+    if (hashChanged && !this.revisionChanged(world)) editJournal.markUnjournaled();
+    const dirty = hashChanged || this.revisionChanged(world);
     const known = this.state.dirty.includes(bodyId);
     if (dirty === known) return;
     this.update({
@@ -1467,12 +1553,20 @@ export class AstralShellController {
     });
   }
 
-  /** Whether the open world differs from its baseline; no state change. */
+  /** Whether the open world differs from its baseline; no state change beyond the escalation. */
   private currentWorldIsDirty(): boolean {
     const world = this.state.world;
     if (!world) return false;
     const baseline = this.baselines.get(world.spec.seed);
-    return Boolean(baseline && this.fingerprintOf(world) !== baseline);
+    const hashChanged = Boolean(baseline && this.fingerprintOf(world) !== baseline);
+    if (hashChanged && !this.revisionChanged(world)) editJournal.markUnjournaled();
+    return hashChanged || this.revisionChanged(world);
+  }
+
+  /** Whether the open world's edits can be rebuilt from its recipe and journal alone. */
+  private currentWorldCanRebuild(): boolean {
+    const world = this.state.world;
+    return Boolean(world && editJournal.canRebuild(world.spec.seed));
   }
 
   /** Put a parked body's world back: its map data, its surface, and its view. */
@@ -1487,6 +1581,7 @@ export class AstralShellController {
     globalThis.options = parked.options;
     globalThis.styles = parked.styles;
     setActiveOrogenWorld(parked.world);
+    editJournal.resume(parked.world.spec.seed);
     this.update({
       world: parked.world,
       painter: parked.painter,
@@ -1505,6 +1600,7 @@ export class AstralShellController {
   }
 
   private resetSystemState(): void {
+    editJournal.reset();
     if (!this.state.system && this.state.viewLevel === "planet" && !this.state.survey && !this.state.activeBodyId) {
       return;
     }
@@ -1512,6 +1608,7 @@ export class AstralShellController {
     this.parked.clear();
     this.civSeeds.clear();
     this.baselines.clear();
+    this.baselineRevisions.clear();
     this.sectorChunks.clear();
     this.sectorRecipes.clear();
     this.pinnedIntent = [];

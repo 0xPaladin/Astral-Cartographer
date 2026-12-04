@@ -1,4 +1,5 @@
 import { easeSinIn, select, sum, transition } from "d3";
+import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { ReliefPoolEditor } from "@/controllers/physical/relief/relief-pool-editor";
 import { fitReliefArt, poolPreviewHtml } from "@/controllers/physical/relief/relief-previews";
@@ -530,6 +531,7 @@ function openPaintEditor(): void {
 function applyBiomesChange(changes: ReadonlyMap<number, number>): void {
   for (const [biome, cells] of groupByValue(changes)) Biomes.setCells(biome, cells);
   if (changes.size) {
+    editJournal.markUnjournaled();
     Layers.draw("biomes");
     if (findEl(dialogId)) refreshBiomesEditor();
   }
