@@ -408,7 +408,7 @@ export function mountAstralShell(
     const detail = (event as CustomEvent<{ burgId?: number; bodyId?: string }>).detail;
     if (typeof detail?.burgId !== "number" || !Number.isInteger(detail.burgId)) return;
     void controller.enterSystemFromSector(detail.burgId).then(() => {
-      if (detail.bodyId && controller.getState().activeBodyId !== detail.bodyId) {
+      if (detail.bodyId && (!controller.getState().world || controller.getState().activeBodyId !== detail.bodyId)) {
         return controller.openBody(detail.bodyId);
       }
       return undefined;

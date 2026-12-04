@@ -536,8 +536,10 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     backSectorBtn.hidden = !state.hasSector;
     backSectorBtn.disabled = state.generating;
     openSysEditorBtn.hidden = state.activeSystemBurgId === null;
-    zoomButton.textContent = scale === "system" ? "Return to planet" : "Zoom out to system";
-    zoomButton.disabled = !state.world || state.generating;
+    zoomButton.textContent =
+      scale === "system" ? (state.world ? "Return to planet" : "Open world") : "Zoom out to system";
+    zoomButton.disabled =
+      (scale === "system" ? !state.world && !state.system?.homeworldId : !state.world) || state.generating;
     root.querySelectorAll<HTMLButtonElement>("[data-system-toggle]").forEach(btn => {
       const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone" | "snowLine" | "moons";
       btn.classList.toggle("astral-chip--active", state.systemToggles[key]);

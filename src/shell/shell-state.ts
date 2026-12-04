@@ -70,6 +70,8 @@ import { gunzipText, gzipText } from "@/utils/gzip";
 import { notify } from "@/utils/notices";
 import { formatBytes } from "@/utils/number-utils";
 
+const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", "high"];
+
 export type ShellTabId = "create" | "layers" | "editors";
 export type ViewScaleLevel = "sector" | "system" | "planet";
 export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious";
@@ -503,8 +505,8 @@ export class AstralShellController {
     };
 
     const defaultSpec = createDefaultOrogenSpec("Astral-1", {
-      quality: "fast",
-      terrainDetail: "fast",
+      quality: "preview",
+      terrainDetail: "preview",
       plates: WORLD_PRESETS.earthlike.plates
     });
 
@@ -929,7 +931,15 @@ export class AstralShellController {
 
   async setMode(mode: WorldViewportMode): Promise<void> {
     if (this.state.mode === mode) return;
-    if (mode === "map2d" && this.state.viewLevel === "system") this.returnToPlanet();
+    if (mode === "map2d" && this.state.viewLevel === "system") {
+      if (!this.state.world) {
+        const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
+        if (target) await this.openBody(target);
+        if (!this.state.world) return;
+      } else {
+        this.returnToPlanet();
+      }
+    }
     this.update({ mode });
     await this.viewportBridge?.setMode(mode);
   }
@@ -958,6 +968,11 @@ export class AstralShellController {
 
   returnToPlanet(): void {
     if (this.state.viewLevel !== "system") return;
+    if (!this.state.world) {
+      const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
+      if (target) void this.openBody(target);
+      return;
+    }
     this.viewportBridge?.getGlobeStage().returnToPlanet();
     this.update({ viewLevel: "planet", selectedBodyId: null });
   }
@@ -978,11 +993,15 @@ export class AstralShellController {
       notify(`${body.name} has no solid surface to land on`, "warn", 3500);
       return;
     }
-    if (bodyId === this.state.activeBodyId) return;
+    if (bodyId === this.state.activeBodyId && this.state.world) {
+      if (this.state.viewLevel === "system") this.returnToPlanet();
+      return;
+    }
 
     const currentId = this.state.activeBodyId ?? model.homeworldId;
     if (
       !skipGuard &&
+      this.state.world &&
       currentId !== bodyId &&
       this.currentWorldIsDirty() &&
       !this.state.pinned.includes(currentId) &&
@@ -1121,24 +1140,27 @@ export class AstralShellController {
       orbitScale?: number;
     } = {}
   ): Promise<void> {
-    if (this.state.generating || !this.state.world) return;
+    if (this.state.generating || (!this.state.world && !this.state.system)) return;
     const stayInSystem = this.state.viewLevel === "system";
     let model = this.state.system;
-    if (model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
+    if (this.state.world && model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
       // reroll discards parked siblings anyway: do not block on a modified one
       this.skipLeaveGuard = true;
       await this.openBody(model.homeworldId);
       model = this.state.system;
     }
     const world = this.state.world;
-    if (!world) return;
-    const current: Surface =
-      world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+    const current: Surface | undefined = world
+      ? world.kind === "skin"
+        ? { kind: "skin", spec: world.spec }
+        : { kind: "orogen", spec: world.spec }
+      : model?.homeworldSurface;
+    if (!current) return;
     const planetCount = patch.planetCount === null ? undefined : (patch.planetCount ?? model?.planetCount);
     const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
     const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
     const next = adoptSystem(model?.homeworldSurface ?? current, {
-      systemSeed: patch.systemSeed?.trim() || model?.systemSeed || world.spec.seed,
+      systemSeed: patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed,
       starClass: patch.starClass ?? model?.starClass,
       name: patch.name ?? model?.name,
       forceHabitable,
@@ -1335,9 +1357,11 @@ export class AstralShellController {
         await this.viewportBridge?.setMode("globe3d");
       }
       if (parkedWorld) this.restoreParked(parkedWorld);
+      else this.viewportBridge?.clearWorld();
       this.viewportBridge?.getGlobeStage().setSystem(parkedSession.model, parkedSession.activeBodyId);
       this.viewportBridge?.getGlobeStage().flyToSystem();
       this.update({
+        ...(parkedWorld ? {} : { world: null }),
         system: parkedSession.model,
         activeBodyId: parkedSession.activeBodyId,
         activeSystemBurgId: burgId,
@@ -1374,13 +1398,13 @@ export class AstralShellController {
               ? bodySpec(
                   systemSeed,
                   anchorBody,
-                  this.state.spec.quality,
+                  "preview",
                   SolarSystem.star?.primary.spectral,
                   anchorBody.orbit.periodDays
                 )
               : createDefaultOrogenSpec(systemSeed, {
-                  quality: this.state.spec.quality,
-                  terrainDetail: this.state.spec.terrainDetail
+                  quality: "preview",
+                  terrainDetail: "preview"
                 })
           }
         : {
@@ -1400,6 +1424,7 @@ export class AstralShellController {
     });
 
     this.resetSystemState();
+    this.viewportBridge?.clearWorld();
     this.activeOriginContext = originContext;
     setAstralView(false);
     await this.setHaloSafe(false);
@@ -1408,76 +1433,30 @@ export class AstralShellController {
       await this.viewportBridge?.setMode("globe3d");
     }
 
+    const activeBodyId = anchorBody?.id ?? model.homeworldId;
     this.update({
-      generating: true,
-      error: null,
-      progress: { stage: "starting", pct: 1, label: `Charting ${systemName ?? "system"}...` }
+      world: null,
+      ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
+      planetType: (anchorBody?.archetype === "gas_giant" ? "terran" : anchorBody?.archetype) ?? "terran",
+      system: model,
+      activeBodyId: activeBodyId || null,
+      activeSystemBurgId: burgId,
+      selectedSystemBurgId: burgId,
+      systemForceHabitable: forceHabitable,
+      systemPlanetCount: null,
+      systemOrbitScale: 1,
+      viewLevel: "system",
+      mode: "globe3d",
+      selectedBodyId: null,
+      inspectedPick: null,
+      generating: false,
+      progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
     });
 
-    try {
-      let world: PlanetWorldData | null = null;
-      if (anchorBody && isLandable(anchorBody)) {
-        if (homeworldSurface.kind === "skin" && typeof options !== "undefined") {
-          preparePlanetaryGenerationConfig(options, anchorBody.astro, originContext);
-        } else {
-          this.applyCivOptionsToFmg();
-        }
-        world =
-          homeworldSurface.kind === "skin"
-            ? await this.deps.generateSkin(homeworldSurface.spec, { onProgress: progress => this.update({ progress }) })
-            : await this.deps.generatePlanet(homeworldSurface.spec, {
-                onProgress: progress => this.update({ progress })
-              });
-        this.update({ progress: { stage: "fmg", pct: 94, label: "Generating planetary civilizations..." } });
-        await this.runWithDomSync(async () => {
-          if (originContext) {
-            await this.deps.runFullPipeline(world!, undefined, {
-              originContext,
-              bodyAstro: anchorBody.astro,
-              bodyName: anchorBody.name
-            });
-          } else {
-            await this.deps.runFullPipeline(world!);
-          }
-        });
-        this.viewportBridge?.setWorld(world, this.state.painter);
-        await this.viewportBridge?.refreshFmgLayers();
-        this.attachJournal(world, undefined, { base: "recipe" });
-        this.markBaseline(world);
-      }
-
-      const activeBodyId = anchorBody?.id ?? model.homeworldId;
-      this.update({
-        world,
-        ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
-        planetType: (anchorBody?.archetype === "gas_giant" ? "terran" : anchorBody?.archetype) ?? "terran",
-        system: model,
-        activeBodyId: activeBodyId || null,
-        activeSystemBurgId: burgId,
-        selectedSystemBurgId: burgId,
-        systemForceHabitable: forceHabitable,
-        systemPlanetCount: null,
-        systemOrbitScale: 1,
-        viewLevel: "system",
-        mode: "globe3d",
-        selectedBodyId: null,
-        inspectedPick: null,
-        generating: false,
-        progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
-      });
-
-      const stage = this.viewportBridge?.getGlobeStage();
-      if (stage) {
-        stage.setSystem(model, activeBodyId);
-        stage.flyToSystem();
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        this.update({ generating: false, progress: null });
-        return;
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      this.update({ generating: false, error: message, progress: null });
+    const stage = this.viewportBridge?.getGlobeStage();
+    if (stage) {
+      stage.setSystem(model, activeBodyId);
+      stage.flyToSystem();
     }
   }
 
@@ -1582,8 +1561,15 @@ export class AstralShellController {
       return;
     }
     if (this.state.viewLevel === "system") {
-      if (this.state.world) this.returnToPlanet();
-      else if (this.state.system?.homeworldId) await this.openBody(this.state.system.homeworldId);
+      const targetId = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
+      const target = targetId ? this.state.system?.bodies.find(b => b.id === targetId) : undefined;
+      if (this.state.world && (!target || target.id === this.state.activeBodyId)) {
+        this.returnToPlanet();
+      } else if (target && isLandable(target)) {
+        await this.openBody(target.id);
+      } else if (this.state.system?.homeworldId) {
+        await this.openBody(this.state.system.homeworldId);
+      }
       return;
     }
     await this.focusOnSingleWorld();
@@ -1640,6 +1626,24 @@ export class AstralShellController {
 
   async sync2dToGlobe(): Promise<void> {
     await this.viewportBridge?.refreshFmgLayers();
+  }
+
+  nextUpscaleTier(
+    quality: OrogenQuality = this.state.spec.quality,
+    terrainDetail: OrogenTerrainDetail = this.state.spec.terrainDetail
+  ): OrogenQuality | null {
+    const idx = Math.min(QUALITY_TIERS.indexOf(quality), QUALITY_TIERS.indexOf(terrainDetail));
+    if (idx < 0 || idx >= QUALITY_TIERS.length - 1) return null;
+    return QUALITY_TIERS[idx + 1] ?? null;
+  }
+
+  /** Re-bake the current Earth-like world at a higher Orogen resolution, keeping seed, plates, and system context. */
+  async upscaleWorld(target?: OrogenQuality): Promise<PlanetWorldData | null> {
+    if (this.state.generating || this.state.planetType !== "terran") return null;
+    const nextTier = target ?? this.nextUpscaleTier();
+    if (!nextTier) return null;
+    this.updateSpec({ quality: nextTier, terrainDetail: nextTier });
+    return this.generateWorld();
   }
 
   async generateWorld(seedOverride?: string): Promise<PlanetWorldData | null> {

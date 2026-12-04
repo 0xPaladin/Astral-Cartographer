@@ -12,8 +12,15 @@ import {
   type WorldPresetId
 } from "../shell-state";
 
-const QUALITY_ORDER: OrogenQuality[] = ["fast", "balanced", "high"];
-const TERRAIN_ORDER: OrogenTerrainDetail[] = ["fast", "balanced", "high"];
+const QUALITY_ORDER: OrogenQuality[] = ["preview", "fast", "balanced", "high"];
+const TERRAIN_ORDER: OrogenTerrainDetail[] = ["preview", "fast", "balanced", "high"];
+
+const UPSCALE_LABELS: Record<OrogenQuality, string> = {
+  preview: "Preview (10k)",
+  fast: "Upscale → Fast (40k)",
+  balanced: "Upscale → Balanced (100k)",
+  high: "Upscale → High (204k)"
+};
 
 const PLANET_TYPES: Array<{ id: PlanetaryArchetype; label: string }> = [
   { id: "terran", label: "Earth-like (Orogen V2)" },
@@ -161,12 +168,12 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
             </div>
             <div class="astral-field">
               <label class="astral-field__label">World Detail</label>
-              <input type="range" class="astral-range" data-bind="quality" min="0" max="2" step="1" />
+              <input type="range" class="astral-range" data-bind="quality" min="0" max="3" step="1" />
               <input type="number" class="astral-number" data-number="quality" readonly aria-label="Simulation cells" />
             </div>
             <div class="astral-field">
               <label class="astral-field__label">Terrain Detail</label>
-              <input type="range" class="astral-range" data-bind="terrainDetail" min="0" max="2" step="1" />
+              <input type="range" class="astral-range" data-bind="terrainDetail" min="0" max="3" step="1" />
               <input
                 type="number"
                 class="astral-number"
@@ -313,6 +320,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     </div>
 
     <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="generate-world" hidden>Generate World</button>
+    <button type="button" class="astral-btn astral-btn--block" data-action="upscale-world" hidden>Upscale → Fast (40k)</button>
     <div class="astral-alert astral-alert--error" data-role="error" hidden></div>
   `;
 
@@ -508,6 +516,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const terrainCells = el<HTMLInputElement>('[data-number="terrainDetail"]');
   const cultureSetSelect = el<HTMLSelectElement>('[data-bind="cultureSet"]');
   const genBtn = el<HTMLButtonElement>('[data-action="generate-world"]');
+  const upscaleBtn = el<HTMLButtonElement>('[data-action="upscale-world"]');
   const regenCivBtn = el<HTMLButtonElement>('[data-action="regen-civ"]');
   const livingBtn = el<HTMLButtonElement>('[data-action="toggle-living"]');
 
@@ -583,6 +592,9 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   genBtn.addEventListener("click", () => {
     void controller.generateWorld();
   });
+  upscaleBtn.addEventListener("click", () => {
+    void controller.upscaleWorld();
+  });
   regenCivBtn.addEventListener("click", () => {
     void controller.regenerateCivilization();
   });
@@ -627,7 +639,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     const s = controller.getState();
     const targetId = s.selectedBodyId ?? s.system?.homeworldId;
     const target = targetId ? s.system?.bodies.find(b => b.id === targetId) : undefined;
-    if (target && isLandable(target) && target.id !== s.activeBodyId) {
+    if (target && isLandable(target) && (target.id !== s.activeBodyId || !s.world)) {
       void controller.openBody(target.id);
     } else if (s.world) {
       controller.returnToPlanet();
@@ -702,6 +714,10 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     orogenFields.hidden = !isTerran;
     skinFields.hidden = isTerran;
     worldGenTitle.textContent = isTerran ? "Planet Generation (Orogen V2)" : "Planetary Surface (Skin)";
+    const nextUpscale = controller.nextUpscaleTier(state.spec.quality, state.spec.terrainDetail);
+    upscaleBtn.hidden = scale !== "planet" || !isTerran;
+    upscaleBtn.disabled = state.generating || !state.world || !nextUpscale;
+    upscaleBtn.textContent = nextUpscale ? UPSCALE_LABELS[nextUpscale] : "Max Detail (High 204k)";
 
     presetSelect.value = state.preset;
     detailRange.value = String(QUALITY_ORDER.indexOf(state.spec.quality));
@@ -746,7 +762,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       orbitAuLabel.textContent = `Orbit (AU) — ${orbitBody.name}`;
       syncOrbitSlider(state);
     }
-    rerollBtn.disabled = state.generating || !state.world;
+    rerollBtn.disabled = state.generating || (!state.world && !state.system);
     openWorldBtn.disabled = state.generating || (!state.world && !state.system?.homeworldId);
 
     const errorBox = el('[data-role="error"]');

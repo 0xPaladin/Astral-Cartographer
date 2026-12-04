@@ -28,7 +28,7 @@ import { DEFAULT_PAINTER_OPTIONS, type OrogenPainterOptions, paintOrogenPhysical
 import { orogenService } from "./orogen-service";
 import { inspectOrogenPoint, type OrogenCellInspection } from "./resource-bridge";
 import { SystemLayer } from "./system/system-layer";
-import { paintWorldCanvas } from "./system/system-look";
+import { bodySwatchColor, paintWorldCanvas } from "./system/system-look";
 import { isLandable, type SystemModel, surfaceForBody } from "./system/system-model";
 import { SYSTEM_SCALE, systemTierMix } from "./system/system-scale";
 import type { PlanetWorldData } from "./world-data";
@@ -150,6 +150,7 @@ export class GlobeStage {
   private detailLayers: OrogenTileLayers | null = null;
   private detailPayload: OrogenDetailPayload | null = null;
   private detailWantedAt = 0;
+  private previewedActiveKey: string | null = null;
 
   private readonly onHover?: (pick: HoverPick) => void;
   private readonly onClick?: (pick: HoverPick) => void;
@@ -268,6 +269,7 @@ export class GlobeStage {
   setWorld(world: PlanetWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
     this.clearSystem();
     this.world = world;
+    this.previewedActiveKey = null;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
     this.resizeTexture(world.raster.w);
     this.resetDetail();
@@ -278,6 +280,7 @@ export class GlobeStage {
 
   clearWorld(): void {
     this.world = null;
+    this.previewedActiveKey = null;
     this.detailPayload = null;
     this.detailTiles?.reset(null, 0);
     this.detailLayers?.clear();
@@ -325,6 +328,10 @@ export class GlobeStage {
     this.systemLayer.setModel(model, activeBodyId);
     if (textures) {
       for (const [bodyId, canvas] of textures) this.systemLayer.setBodyTexture(bodyId, canvas);
+    }
+    if (this.world === null) {
+      const activeBody = model.bodies.find(body => body.id === activeBodyId);
+      if (activeBody && !this.previewedActiveKey) this.paintPlaceholderSphere(activeBody);
     }
     void this.loadPreviews(model);
     this.globeView.textureChanged();
@@ -806,29 +813,62 @@ export class GlobeStage {
     return this.systemModel ? systemTierMix(this.globeView.camera.position.length()) : 0;
   }
 
-  /** Bake each sibling's surface in the background, swapping textures in as they arrive. */
+  private paintPlaceholderSphere(body: CelestialBody): void {
+    const ctx = this.baseCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = bodySwatchColor(body);
+    ctx.fillRect(0, 0, this.baseCanvas.width, this.baseCanvas.height);
+    this.globeView.setSeaMask(null);
+    this.globeView.textureChanged();
+    this.globeView.render();
+  }
+
+  private paintActivePreview(world: PlanetWorldData): void {
+    if (isSkinWorld(world)) {
+      paintOrogenPhysicalCanvas(world, this.baseCanvas, this.painterOpts, this.seaMaskCanvas);
+      this.globeView.setSeaMask(null);
+    } else {
+      const { glinting } = paintOrogenPhysicalCanvas(world, this.baseCanvas, this.painterOpts, this.seaMaskCanvas);
+      this.globeView.setSeaMask(glinting ? this.seaMaskCanvas : null);
+      if (glinting) this.globeView.seaMaskChanged();
+    }
+    this.globeView.textureChanged();
+    this.globeView.render();
+  }
+
+  /** Bake each sibling's surface (and the lazy anchor's preview if unbuilt) in the background. */
   private async loadPreviews(model: SystemModel): Promise<void> {
-    const targets = model.bodies.filter(
+    const activeBody =
+      this.world === null && this.activeBodyId ? model.bodies.find(body => body.id === this.activeBodyId) : undefined;
+    const activeNeedsPreview = Boolean(activeBody && isLandable(activeBody) && !this.previewedActiveKey);
+    const siblings = model.bodies.filter(
       body =>
         body.kind === "planet" &&
         body.id !== this.activeBodyId &&
         isLandable(body) &&
         !this.systemLayer.hasTexture(body.id)
     );
+    const targets = activeNeedsPreview && activeBody ? [activeBody, ...siblings] : siblings;
     let done = 0;
     this.onSurveyProgress?.(0, targets.length);
     for (const body of targets) {
       if (this.systemModel !== model) return;
+      const isActiveAnchor = this.world === null && body.id === this.activeBodyId;
       const surface = surfaceForBody(model, body, "preview");
       if (surface) {
         try {
           const world =
             surface.kind === "skin"
-              ? await orogenService.generateSkin(surface.spec, { priority: "background", skipCache: true })
-              : await orogenService.generate(surface.spec, { priority: "background", skipCache: true });
+              ? await orogenService.generateSkin(surface.spec, { priority: "background", skipCache: !isActiveAnchor })
+              : await orogenService.generate(surface.spec, { priority: "background", skipCache: !isActiveAnchor });
           if (this.systemModel !== model) return;
-          this.systemLayer.setBodyTexture(body.id, paintWorldCanvas(world, 512));
-          this.globeView.textureChanged();
+          if (isActiveAnchor && this.world === null) {
+            this.previewedActiveKey = surface.spec.seed;
+            this.paintActivePreview(world);
+          } else if (body.id !== this.activeBodyId) {
+            this.systemLayer.setBodyTexture(body.id, paintWorldCanvas(world, 512));
+            this.globeView.textureChanged();
+          }
         } catch (error) {
           if (!(error instanceof DOMException && error.name === "AbortError")) {
             log.warn("System preview failed", error);

@@ -787,11 +787,25 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().viewLevel).toBe("sector");
     expect(controller.getState().hasSector).toBe(true);
 
-    // Entering a sector star system binds its SystemOriginContext and mounts the 3D System Orrery.
+    // Entering a sector star system mounts the 3D System Orrery lazily without blocking on world/civ baking.
     await controller.enterSystemFromSector(1);
     expect(controller.getState().viewLevel).toBe("system");
     expect(controller.getState().mode).toBe("globe3d");
     expect(controller.getState().activeSystemBurgId).toBe(1);
+    expect(controller.getState().world).toBeNull();
+    expect(controller.getState().spec.quality).toBe("preview");
+    expect(controller.getState().spec.terrainDetail).toBe("preview");
+    expect(generatePlanet).not.toHaveBeenCalled();
+    expect(runFullPipeline).not.toHaveBeenCalled();
+
+    // Opening the anchor planet bakes it at preview detail with SystemOriginContext bound.
+    const homeworldId = controller.getState().system!.homeworldId;
+    await controller.openBody(homeworldId);
+    expect(controller.getState().viewLevel).toBe("planet");
+    expect(generatePlanet).toHaveBeenCalledWith(
+      expect.objectContaining({ quality: "preview", terrainDetail: "preview" }),
+      expect.anything()
+    );
     expect(runFullPipeline).toHaveBeenCalledWith(
       expect.anything(),
       undefined,
@@ -800,21 +814,42 @@ describe("AstralShell 3-tab UI & controller", () => {
       })
     );
 
-    // Adjusting an orbit updates the system model live.
-    const targetPlanet = controller.getState().system!.bodies.find(body => body.kind === "planet")!;
-    controller.setBodyOrbitAU(targetPlanet.id, 3.25);
-    expect(controller.getState().system!.bodies.find(b => b.id === targetPlanet.id)!.orbit.semiMajorAxisAU).toBe(3.25);
+    // Upscaling steps preview -> fast -> balanced -> high while keeping the system and origin context.
+    const callsBeforeUpscale = generatePlanet.mock.calls.length;
+    const upscaleBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="upscale-world"]')!;
+    expect(upscaleBtn.hidden).toBe(false);
+    expect(upscaleBtn.textContent).toContain("Fast");
+    upscaleBtn.click();
+    await vi.waitFor(() => expect(generatePlanet.mock.calls.length).toBe(callsBeforeUpscale + 1));
+    await vi.waitFor(() => expect(controller.getState().generating).toBe(false));
+    expect(controller.getState().spec.quality).toBe("fast");
+    expect(controller.getState().spec.terrainDetail).toBe("fast");
+    expect(generatePlanet).toHaveBeenLastCalledWith(
+      expect.objectContaining({ quality: "fast", terrainDetail: "fast" }),
+      expect.anything()
+    );
+    expect(runFullPipeline).toHaveBeenLastCalledWith(
+      expect.anything(),
+      undefined,
+      expect.objectContaining({
+        originContext: expect.objectContaining({ burgId: 1, burgName: "Altair" })
+      })
+    );
 
-    // Returning to sector restores the parked sector map.
+    // Returning to sector and re-entering restores the parked system without regenerating.
     await controller.returnToSector();
     expect(controller.getState().viewLevel).toBe("sector");
     expect(controller.getState().mode).toBe("map2d");
     expect(pack.burgs[1]!.name).toBe("Altair");
 
-    // Re-entering the parked system restores it without regenerating.
     const callsBeforeReentry = generatePlanet.mock.calls.length + generateSkin.mock.calls.length;
     await controller.enterSystemFromSector(1);
     expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(callsBeforeReentry);
+
+    // Adjusting an orbit updates the system model live.
+    const targetPlanet = controller.getState().system!.bodies.find(body => body.kind === "planet")!;
+    controller.setBodyOrbitAU(targetPlanet.id, 3.25);
+    expect(controller.getState().system!.bodies.find(b => b.id === targetPlanet.id)!.orbit.semiMajorAxisAU).toBe(3.25);
 
     // Switching planet type on a single world runs the matching generator.
     await controller.focusOnSingleWorld();
@@ -914,9 +949,9 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(breadcrumb.hidden).toBe(false);
     expect(breadcrumb.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!.hidden).toBe(false);
 
-    // Planet Type selector swaps between Orogen V2 and Skin controls in World view
+    // Planet Type selector swaps between Orogen V2 and Skin controls in World view (lazily opening the body)
     scalePlanet.click();
-    expect(controller.getState().viewLevel).toBe("planet");
+    await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("planet"));
     const planetSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="planetType"]')!;
     planetSelect.value = "martian";
     planetSelect.dispatchEvent(new Event("change"));
