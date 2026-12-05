@@ -94,7 +94,7 @@ class PopulationModule {
     return pack.burgs.filter(burg => burg?.i && !burg.removed && test(burg)).map(burg => burg.i);
   }
 
-  /** Set an area's population in people: its cells' rural population scales to `rural`, its burgs' to `urban`; an area with none spreads it evenly */
+  /** Set an area's population in people: its cells' rural population scales to `rural`, its burgs' to `urban` */
   setArea(cellIds: number[], burgIds: number[], rural: number, urban: number): void {
     for (const [label, value] of [
       ["rural", rural],
@@ -103,17 +103,27 @@ class PopulationModule {
       if (typeof value !== "number" || !(value >= 0 && Number.isFinite(value)))
         throw new Error(`The ${label} population must be a non-negative number`);
     }
-    if (rural && !cellIds.length) throw new Error("The area has no land cells to hold a rural population");
-    if (urban && !burgIds.length) throw new Error("The area has no burgs to hold an urban population");
+    const { scale, urbanization } = options.map.units.population;
+    this.setAreaPoints(cellIds, burgIds, rural / scale, urban / scale / urbanization.rate);
+  }
+
+  /** Set an area's population in points, for a scale that already converted people itself */
+  setAreaPoints(cellIds: number[], burgIds: number[], ruralPoints: number, urbanPoints: number): void {
+    for (const [label, value] of [
+      ["rural", ruralPoints],
+      ["urban", urbanPoints]
+    ] as const) {
+      if (typeof value !== "number" || !(value >= 0 && Number.isFinite(value)))
+        throw new Error(`The ${label} population must be a non-negative number`);
+    }
+    if (ruralPoints && !cellIds.length) throw new Error("The area has no land cells to hold a rural population");
+    if (urbanPoints && !burgIds.length) throw new Error("The area has no burgs to hold an urban population");
 
     const { cells, burgs } = pack;
-    const { scale, urbanization } = options.map.units.population;
-    const ruralPoints = rural / scale;
     const ruralNow = sum(cellIds, cell => cells.pop[cell]);
     for (const cell of cellIds)
       cells.pop[cell] = ruralNow ? cells.pop[cell] * (ruralPoints / ruralNow) : ruralPoints / cellIds.length;
 
-    const urbanPoints = urban / scale / urbanization.rate;
     const urbanNow = sum(burgIds, burg => burgs[burg].population ?? 0);
     for (const burg of burgIds) {
       burgs[burg].population = rn(

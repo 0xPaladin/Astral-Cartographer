@@ -12,6 +12,7 @@ import { Pack } from "@/model/graph/pack-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Burgs } from "@/model/political/burgs-generator";
 import { FateSheets } from "@/model/political/fate-sheets";
+import { statePopulationSummary } from "@/model/political/population-summary";
 import { Stability } from "@/model/political/stability";
 import { STATE_FORMS, type State, States } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
@@ -159,11 +160,7 @@ const columns: EditorColumn<State>[] = [
     key: "population",
     label: t("Population"),
     width: "6em",
-    sortBy: s =>
-      rn(
-        (s.rural || 0) * options.map.units.population.scale +
-          (s.urban || 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate
-      )
+    sortBy: s => statePopulationSummary(s).total
   },
   {
     key: "treasury",
@@ -351,6 +348,7 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("States Editor"),
+    width: "fit-content",
     resizable: false,
     position,
     onClose: closeStatesEditor
@@ -514,22 +512,20 @@ function renderStatesPage(view: TableView<State>): void {
   let totalBurgs = 0;
   for (const s of view.all) {
     totalArea += getArea(s.area || 0);
-    const rural = (s.rural || 0) * options.map.units.population.scale;
-    const urban = (s.urban || 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate;
-    totalPopulation += rn(rural + urban);
+    totalPopulation += statePopulationSummary(s).total;
     totalBurgs += s.burgs || 0;
   }
 
   let lines = "";
   for (const s of view.rows) {
     const area = getArea(s.area || 0);
-    const rural = (s.rural || 0) * options.map.units.population.scale;
-    const urban = (s.urban || 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate;
-    const population = rn(rural + urban);
+    const summary = statePopulationSummary(s);
+    const { total: population, rural, urban } = summary;
     const populationTip = sentences(
       `${t("Total population")}: ${si(population)}`,
-      `${t("Rural population")}: ${si(rural)}`,
-      `${t("Urban population")}: ${si(urban)}`,
+      ...(summary.bySystems
+        ? [`${t("Systems")}: ${summary.systems}`]
+        : [`${t("Rural population")}: ${si(rural)}`, `${t("Urban population")}: ${si(urban)}`]),
       t("Click to edit")
     );
     const focused = select("#deftemp").select(`#fog #focusState${s.i}`).size();
@@ -1025,24 +1021,21 @@ function renderNameEditor(): void {
 
 function changePopulation(stateId: number): void {
   const state = pack.states[stateId];
-  if (!state.cells) {
+  const summary = statePopulationSummary(state);
+  if (!state.cells && !summary.systems) {
     tip(t("No cells, cannot change population"), false, "error");
     return;
   }
 
-  const rural = rn((state.rural || 0) * options.map.units.population.scale);
-  const urban = rn(
-    (state.urban || 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate
-  );
-  const total = rural + urban;
+  const { total, rural, urban, bySystems } = summary;
   const format = (n: number) => Number(n).toLocaleString();
 
   Dialog.message({
     message: /* html */ `<div>
-    <i>${t("Change population of all cells assigned to the state")}</i>
+    <i>${bySystems ? t("Change population of all systems in the state") : t("Change population of all cells assigned to the state")}</i>
     <div style="margin: 0.5em 0">
-      ${t("Rural")}: <input type="number" min="0" step="1" id="ruralPop" value=${rural} style="width:6em" />
-      ${t("Urban")}: <input type="number" min="0" step="1" id="urbanPop" value=${urban} style="width:6em" />
+      ${t("Rural")}: <input type="number" min="0" step="1" id="ruralPop" value=${rural} style="width:6em" ${bySystems ? "disabled" : ""} />
+      ${bySystems ? t("Systems") : t("Urban")}: <input type="number" min="0" step="1" id="urbanPop" value=${urban} style="width:6em" />
     </div>
     <div>${t("Total population")}: ${format(total)} ⇒ <span id="totalPop">${format(total)}</span>
       (<span id="totalPopPerc">100</span>%)
@@ -1289,10 +1282,9 @@ function showStatesChart(): void {
     const state = d.data.fullName;
 
     const area = `${getArea(d.data.area!)} ${getAreaUnit()}`;
-    const rural = rn(d.data.rural! * options.map.units.population.scale);
-    const urban = rn(
-      d.data.urban! * options.map.units.population.scale * options.map.units.population.urbanization.rate
-    );
+    const summary = statePopulationSummary(d.data);
+    const rural = summary.rural;
+    const urban = summary.urban;
 
     const option = ensureEl<HTMLSelectElement>("statesTreeType").value;
     const value =
@@ -1625,13 +1617,11 @@ function mergeStates(statesToMerge: number[], rulingStateId: number, asProvinces
 }
 
 function downloadStatesCsv(): void {
-  const { scale, urbanization } = options.map.units.population;
   const headers = [...CSV_COLUMNS, ...STATE_FIGURES].map(column =>
     column === "Area" ? `Area ${getAreaUnit("2")}` : column
   );
   const rows = statesTable.view().all.map(s => {
-    const rural = Math.round((s.rural || 0) * scale);
-    const urban = Math.round((s.urban || 0) * scale * urbanization.rate);
+    const { total, rural, urban } = statePopulationSummary(s);
     const neighbors = (s.neighbors || []).filter(n => n && !pack.states[n]?.removed);
     return [
       s.i,
@@ -1647,7 +1637,7 @@ function downloadStatesCsv(): void {
       s.cells || 0,
       s.burgs || 0,
       getArea(s.area || 0),
-      rural + urban,
+      total,
       rural,
       urban,
       s.i ? (s.provinces || []).filter(p => !pack.provinces[p]?.removed).length : "",
@@ -1669,7 +1659,6 @@ function downloadStatesCsv(): void {
 
 /** Update existing states from a CSV in the export format; blank cells and derived columns are skipped */
 async function uploadStatesCsv(text: string): Promise<void> {
-  const { scale, urbanization } = options.map.units.population;
   const find = (id: number) => (pack.states[id]?.removed ? undefined : pack.states[id]);
   const updated = await Controllers.CsvUpload.update(
     text,
@@ -1753,10 +1742,8 @@ async function uploadStatesCsv(text: string): Promise<void> {
             throw new Error(t("Neutral lands have no government"));
           });
       }
-      row.population(
-        [Math.round((state.rural || 0) * scale), Math.round((state.urban || 0) * scale * urbanization.rate)],
-        (rural, urban) => States.setPopulation(id, rural, urban)
-      );
+      const { rural, urban } = statePopulationSummary(state);
+      row.population([rural, urban], (rural, urban) => States.setPopulation(id, rural, urban));
     }
   );
   if (!updated) return;

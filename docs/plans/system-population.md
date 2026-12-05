@@ -57,6 +57,11 @@ maximum size.
   - `systemPointsForPeople(people)` — the inverse for editing
 - `isCoreOrCapital` compares the setting's `corePoints` for sci-fi maps and keeps the fantasy
   `10,000`-people threshold when no system scale is present.
+- `src/model/political/population-summary.ts` aggregates a state's or province's systems:
+  with a system scale the total is the sum of its burgs' `peopleOf`, and the change-population
+  dialog scales those burgs' points to the target total. Fantasy keeps its rural/urban units.
+- The Units Editor hides the fantasy **1 population point** row when a system scale is active;
+  the system value comes from the setting pack, not the map's fantasy multiplier.
 - The System Editor still edits the underlying points: it shows `peopleOf` and writes back through
   `systemPointsForPeople` + `Burgs.setPopulationPoints`.
 - The fantasy economy, armies, kingdom sheets and Living World keep using the map's population

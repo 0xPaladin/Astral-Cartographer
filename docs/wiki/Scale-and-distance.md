@@ -18,6 +18,7 @@ The only button at the bottom of the Units Editor restores the default unit sett
 
 Here you can select the unit your maps are going to use. You can select from:
 
+- Light year (ly). The default, and the scale Astral maps are read in
 - Mile (mi). This is a land mile
 - Kilometer (km)
 - League (lg) this is a land league. Like all units, it will be used in all distances in the map, Whether sea or land

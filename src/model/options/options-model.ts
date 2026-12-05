@@ -81,7 +81,7 @@ class OptionsModel {
           history: { mode: "archaeologist", span: 1000, realms: 2, density: 1, echoes: true, ruins: 3, renames: false }
         },
         units: {
-          distance: { unit: isImperial() ? "mi" : "km", scale: 3 },
+          distance: { unit: "ly", scale: 3 },
           area: { unit: "square" },
           height: { unit: isImperial() ? "ft" : "m", exponent: 2 },
           temperature: { unit: locale() === "en-US" ? "°F" : "°C" },

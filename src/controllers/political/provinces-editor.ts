@@ -14,6 +14,7 @@ import { Accounts } from "@/model/economy/accounts";
 import { Corruption } from "@/model/economy/corruption";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
+import { provincePopulationSummary } from "@/model/political/population-summary";
 import type { Province } from "@/model/political/provinces-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
@@ -111,11 +112,7 @@ function renderEconomyCells(province: Province): string {
       <div data-tip="${sentences(EconomyTerms.stability(), t("Click to open the stability overview"))}" class="provinceStability pointer" data-col="stability">${rn(stability.stability * 100)}%</div>`;
 }
 
-const getProvincePopulation = (province: Province) =>
-  rn(
-    province.rural! * options.map.units.population.scale +
-      province.urban! * options.map.units.population.scale * options.map.units.population.urbanization.rate
-  );
+const getProvincePopulation = (province: Province) => provincePopulationSummary(province).total;
 
 const columns: EditorColumn<Province>[] = [
   { key: "color", width: "1.2em", permanent: true },
@@ -513,13 +510,13 @@ function renderProvincesPage(view: TableView<Province>): void {
   const lines = view.rows
     .map(p => {
       const area = getProvinceArea(p);
-      const rural = p.rural! * options.map.units.population.scale;
-      const urban = p.urban! * options.map.units.population.scale * options.map.units.population.urbanization.rate;
-      const population = getProvincePopulation(p);
+      const summary = provincePopulationSummary(p);
+      const { total: population, rural, urban } = summary;
       const populationTip = sentences(
         `${t("Total population")}: ${si(population)}`,
-        `${t("Rural population")}: ${si(rural)}`,
-        `${t("Urban population")}: ${si(urban)}`
+        ...(summary.bySystems
+          ? [`${t("Systems")}: ${summary.systems}`]
+          : [`${t("Rural population")}: ${si(rural)}`, `${t("Urban population")}: ${si(urban)}`])
       );
       const stateName = pack.states[p.state].name;
       const separable = p.burg && p.burg !== pack.states[p.state].capital;
@@ -714,18 +711,18 @@ function updateStatesPostRelease(oldStates: number[], newStates: number[]): void
 function changePopulation(province: number): void {
   const p = pack.provinces[province];
   const cells = pack.cells.i.filter(i => pack.cells.province[i] === province);
-  if (!cells.length) {
+  const summary = provincePopulationSummary(p);
+  if (!cells.length && !summary.systems) {
     tip(t("No cells, cannot change population"), false, "error");
     return;
   }
-  const rural = rn(p.rural! * options.map.units.population.scale);
-  const urban = rn(p.urban! * options.map.units.population.scale * options.map.units.population.urbanization.rate);
-  const total = rural + urban;
+  const { total, rural, urban, bySystems } = summary;
+  const canEditUrban = bySystems ? summary.systems > 0 : Boolean(p.burgs?.length);
   const l = (n: number): string => Number(n).toLocaleString();
 
   Dialog.message({
-    message: /* html */ ` ${t("Rural")}: <input type="number" min="0" step="1" id="ruralPop" value=${rural} style="width:6em" /> ${t("Urban")}:
-    <input type="number" min="0" step="1" id="urbanPop" value=${urban} style="width:6em" ${p.burgs!.length ? "" : "disabled"} />
+    message: /* html */ ` ${t("Rural")}: <input type="number" min="0" step="1" id="ruralPop" value=${rural} style="width:6em" ${bySystems ? "disabled" : ""} /> ${bySystems ? t("Systems") : t("Urban")}:
+    <input type="number" min="0" step="1" id="urbanPop" value=${urban} style="width:6em" ${canEditUrban ? "" : "disabled"} />
     <p>${t("Total population")}: ${l(total)} ⇒ <span id="totalPop">${l(total)}</span> (<span id="totalPopPerc">100</span>%)</p>`,
     title: t("Change province population"),
     width: "24em",
@@ -1082,10 +1079,9 @@ function showChart(): void {
     const state = pack.states[d.data.state!].fullName;
 
     const area = `${getArea(d.data.area!)} ${getAreaUnit()}`;
-    const rural = rn(d.data.rural! * options.map.units.population.scale);
-    const urban = rn(
-      d.data.urban! * options.map.units.population.scale * options.map.units.population.urbanization.rate
-    );
+    const summary = provincePopulationSummary(d.data);
+    const rural = summary.rural;
+    const urban = summary.urban;
 
     const typeValue = ensureEl<HTMLSelectElement>("provincesTreeType").value;
     const value =
@@ -1321,24 +1317,26 @@ function recolorProvinces(): void {
 function downloadProvincesData(): void {
   const unit =
     options.map.units.area.unit === "square" ? `${options.map.units.distance.unit}2` : options.map.units.area.unit;
-  const { scale, urbanization } = options.map.units.population;
   const headers = [...CSV_COLUMNS, ...PROVINCE_FIGURES].map(column => (column === "Area" ? `Area ${unit}` : column));
-  const rows = getProvincesData().map(province => [
-    province.i,
-    province.name,
-    province.fullName,
-    province.formName,
-    pack.states[province.state].name,
-    province.color,
-    province.burg ? pack.burgs[province.burg].name : "",
-    getProvinceArea(province),
-    getProvincePopulation(province),
-    Math.round(province.rural! * scale),
-    Math.round(province.urban! * scale * urbanization.rate),
-    province.burgs!.length,
-    Tags.format(province.tags),
-    ...getProvinceFigures(province.i)
-  ]);
+  const rows = getProvincesData().map(province => {
+    const summary = provincePopulationSummary(province);
+    return [
+      province.i,
+      province.name,
+      province.fullName,
+      province.formName,
+      pack.states[province.state].name,
+      province.color,
+      province.burg ? pack.burgs[province.burg].name : "",
+      getProvinceArea(province),
+      summary.total,
+      summary.rural,
+      summary.urban,
+      province.burgs!.length,
+      Tags.format(province.tags),
+      ...getProvinceFigures(province.i)
+    ];
+  });
   Csv.download("Provinces", headers, rows);
 }
 
@@ -1548,7 +1546,6 @@ function updateLockStatus(provinceId: number, classList: DOMTokenList): void {
 
 /** Update existing provinces from a CSV in the export format */
 async function uploadProvincesCsv(text: string): Promise<void> {
-  const { scale, urbanization } = options.map.units.population;
   const find = (id: number) => {
     const province = pack.provinces[id];
     return id && province && !province.removed ? province : undefined;
@@ -1577,10 +1574,8 @@ async function uploadProvincesCsv(text: string): Promise<void> {
         pack.burgs[province.burg]?.name
       );
       row.assign("Tags", tags => Tags.set(province, tags), Tags.format(province.tags));
-      row.population(
-        [(province.rural ?? 0) * scale, (province.urban ?? 0) * scale * urbanization.rate],
-        (rural, urban) => Provinces.setPopulation(id, rural, urban)
-      );
+      const { rural, urban } = provincePopulationSummary(province);
+      row.population([rural, urban], (rural, urban) => Provinces.setPopulation(id, rural, urban));
     }
   );
   if (!updated) return;

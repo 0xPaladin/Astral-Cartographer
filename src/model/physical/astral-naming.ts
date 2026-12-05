@@ -59,20 +59,20 @@ export function isCapital(burg: { i: number; capital?: number; state?: number })
  * people scale.
  */
 export function isCoreOrCapital(burg: { i: number; population?: number; capital?: number; state?: number }): boolean {
-  const system = settingPopulation();
+  const system = systemPopulationScale();
   const core = system ? (burg.population ?? 0) >= system.corePoints : peopleOf(burg) >= CORE_POPULATION;
   return core || isCapital(burg);
 }
 
 /** The active setting's system-population scale, or undefined for the fantasy units. */
-function settingPopulation() {
+export function systemPopulationScale() {
   const setting = typeof options === "undefined" ? undefined : options.generation?.setting;
   return getSettingPack(setting).systemPopulation;
 }
 
 /** System people from FMG population points, through the setting's scale. */
 export function systemPeopleFor(points: number): number {
-  const system = settingPopulation();
+  const system = systemPopulationScale();
   if (system) return Math.round(system.peopleAtOne * Math.max(0, points) ** system.exponent);
   const popUnits = typeof options === "undefined" ? undefined : options?.map?.units?.population;
   const scale = popUnits?.scale ?? 1000;
@@ -80,15 +80,42 @@ export function systemPeopleFor(points: number): number {
   return Math.round(Math.max(0, points) * scale * rate);
 }
 
+/** Rural people from FMG rural points: fantasy units only; a system scale has no rural count. */
+export function ruralPeopleFor(points: number): number {
+  if (systemPopulationScale()) return 0;
+  const scale = (typeof options === "undefined" ? undefined : options?.map?.units?.population?.scale) ?? 1000;
+  return Math.round(Math.max(0, points) * scale);
+}
+
 /** FMG population points from system people, the inverse of systemPeopleFor. */
 export function systemPointsForPeople(people: number): number {
-  const system = settingPopulation();
+  const system = systemPopulationScale();
   const count = Math.max(0, people);
   if (system) return (count / system.peopleAtOne) ** (1 / system.exponent);
   const popUnits = typeof options === "undefined" ? undefined : options?.map?.units?.population;
   const scale = popUnits?.scale ?? 1000;
   const rate = popUnits?.urbanization?.rate ?? 1;
   return count / scale / rate;
+}
+
+/** System people living in a state's burgs. */
+export function stateSystemPeople(stateId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  return pack.burgs.reduce(
+    (total, burg) => (burg?.i && !burg.removed && burg.state === stateId ? total + peopleOf(burg) : total),
+    0
+  );
+}
+
+/** System people living in the burgs on a province's cells. */
+export function provinceSystemPeople(provinceId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  const provinces = pack.cells?.province;
+  return pack.burgs.reduce(
+    (total, burg) =>
+      burg?.i && !burg.removed && provinces?.[burg.cell] === provinceId ? total + peopleOf(burg) : total,
+    0
+  );
 }
 
 /**

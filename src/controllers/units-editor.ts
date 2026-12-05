@@ -3,6 +3,7 @@
 import { updateGridSizeReadout } from "@/controllers/style/controls";
 import { Options } from "@/model/options/options-model";
 import { Pins } from "@/model/options/pins";
+import { systemPopulationScale } from "@/model/physical/astral-naming";
 import { Temperature } from "@/model/physical/temperature-generator";
 import { Layers } from "@/renderers/layers";
 import { LegendBoxes } from "@/renderers/legend-boxes";
@@ -24,7 +25,8 @@ const TEMPLATE = /* html */ `
       <div data-tip="${t("Select a distance unit or provide a custom name")}">
         <label>${t("Distance unit")}:</label>
         <select id="distanceUnitInput">
-          <option value="mi" selected>${t("Mile (mi)")}</option>
+          <option value="ly" selected>${t("Light year (ly)")}</option>
+          <option value="mi">${t("Mile (mi)")}</option>
           <option value="km">${t("Kilometer (km)")}</option>
           <option value="lg">${t("League (lg)")}</option>
           <option value="vr">${t("Versta (vr)")}</option>
@@ -111,7 +113,7 @@ const TEMPLATE = /* html */ `
         <span class="icon-male"></span>
         <label>${t("Population")}:</label>
       </div>
-      <div data-tip="${t("Set how many people are in one population point")}">
+      <div id="populationRateRow" data-tip="${t("Set how many people are in one population point")}">
         <slider-input
           id="populationRateInput"
          
@@ -205,6 +207,9 @@ function fillInputs(): void {
   applyOption(ensureEl("moneyUnit"), options.map.units.money.unit);
 
   for (const key of UNIT_KEYS) inputFor(key).value = String(unitValue(key));
+
+  // a sci-fi setting derives system people from its own scale, so the fantasy multiplier does not apply
+  ensureEl("populationRateRow").style.display = systemPopulationScale() ? "none" : "";
 }
 
 /**

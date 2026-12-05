@@ -119,6 +119,7 @@ describe("StatesEditor", () => {
     const tagsCol = header?.querySelector('[data-col="tags"]');
     expect(tagsCol).not.toBeNull();
     expect(header?.querySelector('[data-col="stash"]')).not.toBeNull();
+    expect(header?.querySelector("#statesEditorColumnsButton")).not.toBeNull();
 
     const rows = document.querySelectorAll("#statesBodySection .states");
     expect(rows).toHaveLength(3); // Neutrals + 2 states

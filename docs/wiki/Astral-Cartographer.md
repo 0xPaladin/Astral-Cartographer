@@ -96,7 +96,7 @@ FMG's burg population is a **population point**, not a head count. In Astral, ea
 | Verse | 5,000,000 | 96.8M | 591M | 13.1B |
 | Grimdark | 3,000,000 | 58.1M | 354M | 7.88B |
 
-Fantasy keeps the map's population units. The System Editor shows the setting's system people and writes back to the underlying points; the economy, armies and kingdom sheets keep the fantasy point scale. The design is in [system-population.md](../plans/system-population.md).
+Fantasy keeps the map's population units. States and provinces sum the system people of their burgs; with a system scale the rural cells add no separate count, and the change-population dialog scales the systems themselves. The System Editor shows the setting's system people and writes back to the underlying points; the economy, armies and kingdom sheets keep the fantasy point scale. The Units Editor hides the fantasy **1 population point** row when a setting supplies a system scale. The design is in [system-population.md](../plans/system-population.md).
 
 The installations become the system's own: a port is a **shipyard**, a citadel a **bastion**, a plaza a **civic core**, a shanty a **drift**, a temple a **shrine**, walls are **shielding**.
 

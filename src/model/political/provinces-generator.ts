@@ -2,7 +2,9 @@ import Alea from "alea";
 import { max } from "d3";
 import type { Label } from "@/model/annotations/labels-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import { systemPopulationScale } from "@/model/physical/astral-naming";
 import { Emblems } from "@/model/political/emblems-generator";
+import { scaleBurgsToPeople } from "@/model/political/population-summary";
 import { Names } from "@/model/society/names-generator";
 import { Population } from "@/model/society/population-generator";
 import type { Emblem } from "@/types/emblems";
@@ -499,13 +501,20 @@ class ProvinceModule {
   /** Set a province's rural and urban population, in people: its cells and burgs scale to the totals */
   setPopulation(provinceId: number, rural: number, urban: number): void {
     this.living(provinceId);
-    const { cells } = pack;
-    Population.setArea(
-      Population.landCells(cell => cells.province[cell] === provinceId),
-      Population.burgIds(burg => cells.province[burg.cell] === provinceId),
-      rural,
-      urban
-    );
+    const { cells, burgs } = pack;
+    if (systemPopulationScale()) {
+      scaleBurgsToPeople(
+        burgs.filter(burg => burg?.i && !burg.removed && cells.province[burg.cell] === provinceId),
+        urban
+      );
+    } else {
+      Population.setArea(
+        Population.landCells(cell => cells.province[cell] === provinceId),
+        Population.burgIds(burg => cells.province[burg.cell] === provinceId),
+        rural,
+        urban
+      );
+    }
     States.collectStatistics();
   }
 
