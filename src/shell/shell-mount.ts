@@ -1,10 +1,13 @@
 import type { SystemPick } from "@/bridge/globe-stage";
 import { archetypeLabel } from "@/bridge/system/system-look";
+import type { SystemModel } from "@/bridge/system/system-model";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
+import { getSettingDevelopment, getSettingEras, getSettingPack } from "@/data/settings";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
 import { buildDossier, dossierSalt, keepDossier, keptDossier, rerollDossier } from "@/model/story/dossier";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { BodySettlementRole, BodySociety, ResolvedSystemRegime } from "@/model/system/system-society";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import "./shell.css";
@@ -27,6 +30,70 @@ export interface MountedShell {
   dispose: () => void;
 }
 
+const ROLE_LABELS: Record<BodySettlementRole, string> = {
+  cradle: "Cradle World",
+  colony_multi: "Major Colony",
+  charter: "Charter Frontier",
+  native_romantic: "Planetary Romance",
+  outpost: "Outpost",
+  ruins: "Shattered Ruins"
+};
+
+const REGIME_LABELS: Record<ResolvedSystemRegime, string> = {
+  nearFuture: "Near-Future",
+  swordAndPlanet: "Sword & Planet",
+  sectorColony: "Sector Imperial",
+  shattered: "Shattered"
+};
+
+function formatBodySocietyHtml(system: SystemModel, bodySociety: BodySociety): string {
+  const society = system.society;
+  if (!society) return "";
+  const cultureMap = new Map(society.cultures.map(c => [c.id, c]));
+  const bodyMap = new Map(system.bodies.map(b => [b.id, b.name]));
+
+  const cultureItems = bodySociety.cultures.slice(0, 3).map(share => {
+    const rec = cultureMap.get(share.cultureId);
+    if (!rec) return "";
+    const parent = rec.parentCultureId ? cultureMap.get(rec.parentCultureId) : undefined;
+    const lineage = parent ? ` (from ${parent.name})` : "";
+    const floorTag = rec.belowFloor ? " [low-tech]" : "";
+    return `${rec.name}${lineage}${floorTag}`;
+  });
+  const extraCultures = bodySociety.cultures.length > 3 ? ` +${bodySociety.cultures.length - 3}` : "";
+  const culturesText = cultureItems.filter(Boolean).join(", ") + extraCultures || "None";
+
+  const polityItems = bodySociety.polities.slice(0, 3).map(p => {
+    const patron = p.patronBodyId ? bodyMap.get(p.patronBodyId) : undefined;
+    return patron ? `${p.name} (${patron})` : p.name;
+  });
+  const extraPolities = bodySociety.polities.length > 3 ? ` +${bodySociety.polities.length - 3}` : "";
+  const politiesText =
+    polityItems.length > 0
+      ? polityItems.join(", ") + extraPolities
+      : bodySociety.targetStates > 0
+        ? `${bodySociety.targetStates} local polities`
+        : "Unclaimed frontier";
+
+  const pack = getSettingPack(society.settingId);
+  const eras = getSettingEras(society.settingId);
+  const band = getSettingDevelopment(society.settingId);
+  const eraRange =
+    eras.length > 1 ? `${eras[0]!.name} → ${eras[eras.length - 1]!.name}` : (eras[0]?.name ?? pack.label);
+  const bandText = band ? `${eraRange} (${band.min}–${band.max})` : eraRange;
+
+  return /* html */ `
+    <div class="astral-inspector__dossier" data-role="body-society">
+      <div class="astral-caption">${escapeHtml(ROLE_LABELS[bodySociety.role])} · ${escapeHtml(REGIME_LABELS[society.regime])}</div>
+      <div class="astral-inspector__grid">
+        <span class="astral-inspector__key">Cultures</span><span>${escapeHtml(culturesText)}</span>
+        <span class="astral-inspector__key">Polities</span><span>${escapeHtml(politiesText)}</span>
+        <span class="astral-inspector__key">Dev Band</span><span>${escapeHtml(bandText)}</span>
+      </div>
+    </div>
+  `;
+}
+
 function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellController): string {
   const astro = body.astro;
   const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
@@ -36,6 +103,9 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
       : `moon of ${body.parentId ?? "a planet"}`;
   const moons = astro.kind === "planet" ? astro.moons.length : 0;
   const giant = body.archetype === "gas_giant" || (astro.kind === "planet" && astro.subtype === "Neptune-like");
+  const system = controller.getState().system;
+  const bodySociety = !giant && system?.society ? system.society.bodies[body.id] : undefined;
+  const societyHtml = system && bodySociety ? formatBodySocietyHtml(system, bodySociety) : "";
   const pinned = controller.isPinned(body.id);
   const canPin = controller.canPinBody(body.id);
   const pinAction = giant
@@ -64,6 +134,7 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
       <span class="astral-inspector__key">Habitability</span><span>HI ${astro.HI} — ${astro.description}</span>
       ${moons ? `<span class="astral-inspector__key">Moons</span><span>${moons}</span>` : ""}
     </div>
+    ${societyHtml}
     ${actions}
   `;
 }

@@ -1309,11 +1309,19 @@ export class AstralShellController {
   }
 
   /** Update the active system's culture regime or habitability boost and recompute its society live. */
-  setSystemSocietyOptions(patch: { cultureRegime?: SystemCultureRegime; habitabilityBoost?: boolean | null }): void {
-    this.updateSystemGenOptions(patch);
+  setSystemSocietyOptions(patch: {
+    societySeed?: string;
+    cultureRegime?: SystemCultureRegime;
+    habitabilityBoost?: boolean | null;
+  }): void {
+    this.updateSystemGenOptions({
+      ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.habitabilityBoost !== undefined ? { habitabilityBoost: patch.habitabilityBoost } : {})
+    });
     const model = this.state.system;
     if (!model || this.state.generating) return;
     const next = updateModelSociety(model, {
+      ...(patch.societySeed !== undefined ? { societySeed: patch.societySeed } : {}),
       ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
       ...(patch.habitabilityBoost !== undefined
         ? { habitabilityBoost: patch.habitabilityBoost === null ? undefined : patch.habitabilityBoost }
@@ -1322,6 +1330,14 @@ export class AstralShellController {
     const activeBodyId = this.state.activeBodyId ?? next.homeworldId;
     this.update({ system: next });
     this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
+  }
+
+  /** Re-synthesize cultures and polities for the active system without regenerating its orbits or planets. */
+  rerollSystemSociety(): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const societySeed = `${model.systemSeed}/rev/${Math.floor(100000 + Math.random() * 900000)}`;
+    this.setSystemSocietyOptions({ societySeed });
   }
 
   /** Adjust a planet's semi-major axis (AU), updating Kepler period, insolation, HI, and the 3D scene. */

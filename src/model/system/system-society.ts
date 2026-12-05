@@ -72,6 +72,7 @@ export interface SystemSociety {
 
 export interface SystemSocietyInput {
   systemSeed: string;
+  societySeed?: string;
   bodies: CelestialBody[];
   homeworldId: string;
   regime?: SystemCultureRegime;
@@ -523,7 +524,9 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const habitabilityBoost = input.habitabilityBoost ?? regime === "swordAndPlanet";
   const effectiveBodies = applyHabitabilityBoost(input.bodies, input.systemSeed, habitabilityBoost);
 
-  const rng = createRng(`${input.systemSeed}/society/${regime}/${habitabilityBoost ? "boost" : "raw"}`);
+  const rng = createRng(
+    `${input.societySeed || input.systemSeed}/society/${regime}/${habitabilityBoost ? "boost" : "raw"}`
+  );
   const cradle =
     effectiveBodies.find(b => b.id === input.homeworldId && isSurfaceBody(b)) ??
     effectiveBodies.find(b => isSurfaceBody(b) && b.archetype === "terran") ??

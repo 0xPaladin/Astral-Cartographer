@@ -1362,4 +1362,51 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.dispose();
   });
+
+  it("wires system culture controls and renders body society on the planet inspector card", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => makeFakeWorld("UI-Soc-Home")),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("UI-Soc-Home");
+    await controller.zoomToSystem();
+    expect(controller.getState().viewLevel).toBe("system");
+
+    const regimeSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="systemCultureRegime"]')!;
+    const boostBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-habitability-boost"]')!;
+    const rerollSocBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-reroll-society"]')!;
+    const summaryEl = mounted.root.querySelector<HTMLElement>('[data-role="system-society-summary"]')!;
+
+    expect(summaryEl.textContent).toContain("Near-Future Colonies");
+
+    regimeSelect.value = "swordAndPlanet";
+    regimeSelect.dispatchEvent(new Event("change"));
+    expect(controller.getState().system?.society?.regime).toBe("swordAndPlanet");
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(boostBtn.classList.contains("astral-chip--active")).toBe(true);
+    expect(summaryEl.textContent).toContain("Sword & Planet");
+
+    const beforeIds = controller.getState().system!.bodies.map(b => b.id);
+    const beforeSeed = controller.getState().system!.societySeed;
+    rerollSocBtn.click();
+    expect(controller.getState().system!.societySeed).not.toBe(beforeSeed);
+    expect(controller.getState().system!.bodies.map(b => b.id)).toEqual(beforeIds);
+
+    boostBtn.click();
+    expect(controller.getState().system?.society?.habitabilityBoost).toBe(false);
+    expect(boostBtn.classList.contains("astral-chip--active")).toBe(false);
+
+    const sibling = controller
+      .getState()
+      .system!.bodies.find(body => body.id !== controller.getState().system!.homeworldId && isLandable(body))!;
+    controller.focusBody(sibling.id);
+    const bodySocCard = mounted.root.querySelector<HTMLElement>('[data-role="body-society"]')!;
+    expect(bodySocCard).not.toBeNull();
+    expect(bodySocCard.textContent).toContain("Sword & Planet");
+    expect(bodySocCard.textContent).toContain("Dev Band");
+
+    mounted.dispose();
+  });
 });

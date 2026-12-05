@@ -15,6 +15,7 @@ import { bodySpec, terraformBodySpec } from "./system-spec";
 export interface SystemModel {
   /** the user's system seed; the astro port reads `${systemSeed}/astral/system` */
   systemSeed: string;
+  societySeed?: string;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -37,6 +38,7 @@ export interface SystemModel {
 
 export interface AdoptSystemOptions {
   systemSeed?: string;
+  societySeed?: string;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -96,6 +98,7 @@ function rebuildModelSociety(
   opts: Pick<
     SystemModel,
     | "systemSeed"
+    | "societySeed"
     | "cultureRegime"
     | "habitabilityBoost"
     | "sectorSetting"
@@ -106,6 +109,7 @@ function rebuildModelSociety(
 ): { bodies: CelestialBody[]; society: SystemSociety } {
   const society = generateSystemSociety({
     systemSeed: opts.systemSeed,
+    societySeed: opts.societySeed,
     bodies,
     homeworldId,
     regime: opts.cultureRegime,
@@ -152,6 +156,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
   const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, homeworldId, {
     systemSeed,
+    societySeed: options.societySeed,
     cultureRegime: options.cultureRegime,
     habitabilityBoost: options.habitabilityBoost,
     sectorSetting: options.sectorSetting,
@@ -161,6 +166,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   });
   return {
     systemSeed,
+    ...(options.societySeed !== undefined ? { societySeed: options.societySeed } : {}),
     starClass: options.starClass,
     name: options.name,
     forceHabitable,
@@ -185,6 +191,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
 export function updateModelSociety(
   model: SystemModel,
   patch: {
+    societySeed?: string;
     cultureRegime?: SystemCultureRegime;
     habitabilityBoost?: boolean;
     sectorSetting?: string;
@@ -193,6 +200,7 @@ export function updateModelSociety(
 ): SystemModel {
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
+    societySeed: "societySeed" in patch ? patch.societySeed : model.societySeed,
     starClass: model.starClass,
     name: model.name,
     forceHabitable: model.forceHabitable,
