@@ -110,4 +110,33 @@ describe("sector files", () => {
       parseSectorFile(JSON.stringify({ ...current, systems: [current.systems[0], current.systems[0]] }))
     ).toThrow();
   });
+
+  it("round-trips cultureRegime and habitabilityBoost in v2 and v1 sector files", () => {
+    const withSociety: SectorFile = {
+      ...current,
+      systems: [
+        {
+          ...current.systems[0]!,
+          options: {
+            ...current.systems[0]!.options,
+            cultureRegime: "swordAndPlanet",
+            habitabilityBoost: true
+          }
+        }
+      ]
+    };
+    expect(parseSectorFile(JSON.stringify(withSociety))).toEqual(withSociety);
+
+    const legacyWithSociety = {
+      ...legacy,
+      system: {
+        ...legacy.system,
+        cultureRegime: "nearFuture" as const,
+        habitabilityBoost: false
+      }
+    };
+    const parsedLegacy = parseSectorFile(JSON.stringify(legacyWithSociety));
+    expect(parsedLegacy.systems[0]!.options.cultureRegime).toBe("nearFuture");
+    expect(parsedLegacy.systems[0]!.options.habitabilityBoost).toBe(false);
+  });
 });

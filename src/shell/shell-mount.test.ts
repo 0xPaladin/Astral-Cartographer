@@ -1322,4 +1322,44 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.dispose();
   });
+
+  it("updates system society live and passes bodySociety when opening a world", async () => {
+    const fakePlanet = makeFakeWorld("Soc-Earth");
+    const fakeSkin = {
+      kind: "skin",
+      spec: { archetype: "martian", seed: "Soc-Mars", labels: [], cratering: 0.45, liquids: 0.2 },
+      albedo: { width: 1, height: 1, data: new Uint8ClampedArray(4) }
+    } as unknown as SkinWorldData;
+    const runFullPipeline = vi.fn(async () => {});
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => fakePlanet),
+      generateSkin: vi.fn(async () => fakeSkin),
+      runFullPipeline
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Soc-Earth");
+    const system = controller.ensureSystem();
+    expect(system?.society?.regime).toBe("nearFuture");
+
+    controller.setSystemSocietyOptions({ cultureRegime: "swordAndPlanet" });
+    const updated = controller.getState().system!;
+    expect(updated.society?.regime).toBe("swordAndPlanet");
+    expect(updated.society?.habitabilityBoost).toBe(true);
+
+    const sibling = updated.bodies.find(body => body.id !== updated.homeworldId && isLandable(body))!;
+    expect(sibling).toBeTruthy();
+    await controller.openBody(sibling.id);
+
+    expect(runFullPipeline).toHaveBeenLastCalledWith(
+      expect.anything(),
+      undefined,
+      expect.objectContaining({
+        systemSociety: updated.society,
+        bodySociety: updated.society!.bodies[sibling.id]
+      })
+    );
+
+    mounted.dispose();
+  });
 });

@@ -4,7 +4,14 @@ import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
-import { adoptSystem, isLandable, surfaceForBody, updateModelBodyArchetype, updateModelOrbit } from "./system-model";
+import {
+  adoptSystem,
+  isLandable,
+  surfaceForBody,
+  updateModelBodyArchetype,
+  updateModelOrbit,
+  updateModelSociety
+} from "./system-model";
 
 function makeBody(archetype: PlanetaryArchetype | "gas_giant", extra: Partial<CelestialBody> = {}): CelestialBody {
   const planet = {
@@ -123,5 +130,22 @@ describe("system-model", () => {
     const zero = adoptSystem(homeworld, { forceHabitable: false, planetCount: 0 });
     expect(zero.bodies).toHaveLength(0);
     expect(zero.homeworldId).toBe("");
+  });
+
+  it("attaches SystemSociety and rebuilds effective bodies when switching culture regime", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysSociety-1") };
+    const model = adoptSystem(homeworld, { cultureRegime: "nearFuture" });
+    expect(model.society?.regime).toBe("nearFuture");
+    expect(model.society?.settingId).toBe("nearFuture");
+    expect(model.society?.bodies[model.homeworldId]?.role).toBe("cradle");
+
+    const romantic = updateModelSociety(model, { cultureRegime: "swordAndPlanet" });
+    expect(romantic.society?.regime).toBe("swordAndPlanet");
+    expect(romantic.society?.settingId).toBe("swordAndPlanet");
+    expect(romantic.society?.habitabilityBoost).toBe(true);
+    const boosted = romantic.bodies.filter(body => isLandable(body) && body.astro.HI <= 2);
+    expect(boosted.length).toBeGreaterThanOrEqual(
+      model.bodies.filter(body => isLandable(body) && body.astro.HI <= 2).length
+    );
   });
 });

@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { NEAR_FUTURE_ERAS, SWORD_AND_PLANET_ERAS } from "@/data/development";
 import { Options } from "@/model/options/options-model";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { Province } from "@/model/political/provinces-generator";
 import type { State } from "@/model/political/states-generator";
 import type { Culture } from "@/model/society/cultures-generator";
 import type { Religion } from "@/model/society/religions-generator";
+import { SolarSystem } from "@/model/system/solar-system";
+import { generateSystemSociety } from "@/model/system/system-society";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { SystemOriginContext } from "@/types/planetary";
 import {
@@ -180,5 +183,69 @@ describe("planetary-polity module", () => {
     expect(testPack.religions[1].code).toBe("SF");
     expect(testPack.cells.religion[1]).toBe(1);
     expect(testPack.cells.religion[2]).toBe(1);
+  });
+
+  it("configures, seeds, and binds BodySociety for Sword & Planet and Near-Future regimes", () => {
+    SolarSystem.initFromPreset();
+    const nearFuture = generateSystemSociety({
+      systemSeed: "Sol-NF",
+      bodies: SolarSystem.bodies,
+      homeworldId: SolarSystem.homeworldId ?? "earth",
+      regime: "nearFuture",
+      isSolPreset: true
+    });
+    const marsId = SolarSystem.bodies.find(b => b.archetype === "martian")!.id;
+    const nfMars = nearFuture.bodies[marsId]!;
+    const nfConfig = structuredClone(options);
+    preparePlanetaryGenerationConfig(nfConfig, { HI: nfMars.effectiveHI, kind: "planet" } as Planet, undefined, {
+      bodySociety: nfMars,
+      systemSociety: nearFuture
+    });
+    expect(nfConfig.generation.setting).toBe("nearFuture");
+    expect(nfConfig.generation.cultures.set).toBe("world");
+    expect(nfConfig.map.eras).toEqual(NEAR_FUTURE_ERAS);
+    expect(nfConfig.generation.states.limit).toBe(nfMars.targetStates);
+
+    const barsoom = generateSystemSociety({
+      systemSeed: "Sol-Barsoom",
+      bodies: SolarSystem.bodies,
+      homeworldId: SolarSystem.homeworldId ?? "earth",
+      regime: "swordAndPlanet"
+    });
+    const marsBody = barsoom.bodies[marsId]!;
+    const spConfig = structuredClone(options);
+    preparePlanetaryGenerationConfig(spConfig, { HI: marsBody.effectiveHI, kind: "planet" } as Planet, undefined, {
+      bodySociety: marsBody,
+      systemSociety: barsoom
+    });
+    expect(spConfig.generation.setting).toBe("swordAndPlanet");
+    expect(spConfig.generation.cultures.set).toBe("antique");
+    expect(spConfig.map.eras).toEqual(SWORD_AND_PLANET_ERAS);
+    expect(spConfig.generation.states.freeBurgs).toBe(1);
+    expect(spConfig.generation.states.limit).toBe(marsBody.targetStates);
+
+    const testPack = {} as PackedGraph;
+    seedPlanetaryCultures(testPack, undefined, { bodySociety: marsBody, systemSociety: barsoom });
+    expect(testPack.cultures.length).toBe(1 + marsBody.cultures.length);
+    expect(testPack.cultures[1].lock).toBe(true);
+    expect(testPack.cultures[1].development).toBeLessThanOrEqual(38);
+
+    const boundPack = {
+      cultures: structuredClone(testPack.cultures),
+      states: [
+        { i: 0, name: "Neutrals" },
+        { i: 1, name: "Random 1", type: "Generic", capital: 1, color: "#111111" },
+        { i: 2, name: "Random 2", type: "Generic", capital: 2, color: "#222222" }
+      ],
+      burgs: [null, { i: 1, name: "Helium", cell: 10 }, { i: 2, name: "Zodanga", cell: 20 }],
+      provinces: [{ i: 0 }, { i: 1, name: "Red Wastes" }]
+    } as unknown as PackedGraph;
+    applySystemPolityContext(boundPack, { name: "Mars" } as unknown as Planet, undefined, {
+      bodySociety: marsBody,
+      systemSociety: barsoom
+    });
+    expect(boundPack.states[1].name).toBe(marsBody.polities[0]!.name);
+    expect(boundPack.states[1].formName).toBe("Principality");
+    expect(boundPack.states[2].name).toBe(marsBody.polities[1]!.name);
   });
 });

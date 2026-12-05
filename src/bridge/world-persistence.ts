@@ -79,6 +79,8 @@ export const AstralSystemRecordSchema = z.object({
   bodyArchetypes: z
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
+  cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
+  habitabilityBoost: z.boolean().optional(),
   activeBodyId: z.string(),
   /** the pinned planet, when the active body is not it */
   homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional(),
