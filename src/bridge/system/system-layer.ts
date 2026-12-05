@@ -16,7 +16,6 @@ import {
   framingDirection,
   framingDistance,
   moonNeighbourhoodRadius,
-  moonTierMix,
   orbitAngle,
   orbitPoint,
   orbitSceneRadius,
@@ -85,13 +84,16 @@ export class SystemLayer {
   private readonly moonGroup = new THREE.Group();
   private readonly labels = new Map<string, LabelRecord>();
   private readonly bodyMeshes = new Map<string, THREE.Mesh>();
+  private readonly planetMeshes = new Map<string, THREE.Mesh>();
   private readonly orbitMaterials: Array<{ material: THREE.Material; base: number }> = [];
   private readonly disposables: Array<() => void> = [];
+  private readonly moonDisposables: Array<() => void> = [];
   private readonly labelHost: HTMLDivElement;
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly proj = new THREE.Vector3();
   private readonly starWorld = new THREE.Vector3();
+  private readonly origin = new THREE.Vector3();
 
   private model: SystemModel | null = null;
   private activeBodyId: string | null = null;
@@ -113,6 +115,9 @@ export class SystemLayer {
   private readonly onTime?: (years: number) => void;
   private flight: Flight | null = null;
   private focusBodyId: string | null = null;
+  private focusedPlanetId: string | null = null;
+  private focusDistance: number = SYSTEM_SCALE.tierOut;
+  private moonHostId: string | null = null;
   private currentSystemMix = 0;
   private home: { direction: THREE.Vector3; distance: number } | null = null;
   private autoRotateBeforeFlight = false;
@@ -126,7 +131,7 @@ export class SystemLayer {
 
   private readonly onWheel = (event: WheelEvent): void => {
     if (!this.model) return;
-    if (this.focusBodyId && this.focusBodyId !== this.activeBodyId) {
+    if (this.focusedPlanetId !== null || this.focusBodyId !== null) {
       event.preventDefault();
       event.stopImmediatePropagation();
       const target = this.globeView.controls.target;
@@ -137,8 +142,24 @@ export class SystemLayer {
       const nextDist = Math.max(2.2, Math.min(SYSTEM_SCALE.maxDistance, dist * factor));
       if (offset.lengthSq() < 1e-8) offset.set(0, 0.3, 1);
       offset.setLength(nextDist);
+
+      const fadeStart = Math.max(this.focusDistance * 1.35, 10);
+      const fadeEnd = Math.max(this.focusDistance * 2.2, 18);
+      if (factor > 1 && nextDist > fadeStart && target.lengthSq() > 1e-8) {
+        const pull = Math.min(1, Math.max(0, (nextDist - dist) / Math.max(1, fadeEnd - dist)));
+        target.multiplyScalar(1 - pull);
+      }
+
       this.globeView.camera.position.copy(target).add(offset);
       this.globeView.zoomTo = this.globeView.camera.position.length();
+
+      if (nextDist >= fadeEnd) {
+        this.focusBodyId = null;
+        this.focusedPlanetId = null;
+        this.clearMoonsContent();
+        this.globeView.controls.target.set(0, 0, 0);
+        this.globeView.zoomTo = this.globeView.camera.position.length();
+      }
       return;
     }
     if (this.globeView.camera.position.length() <= SYSTEM_SCALE.vendorMaxDistance) return;
@@ -193,7 +214,10 @@ export class SystemLayer {
     this.model = model;
     this.activeBodyId = activeBodyId;
     this.focusBodyId = null;
+    this.focusedPlanetId = null;
+    this.moonHostId = null;
     this.flight = null;
+    this.globeView.globe.visible = true;
     this.globeView.controls.target.set(0, 0, 0);
 
     this.buildStar(model, starSceneRadius(model.star?.primary.mass ?? 1));
@@ -221,7 +245,7 @@ export class SystemLayer {
 
     this.buildOrbits(model, parent ? new Set([parent.id]) : new Set());
     this.buildBodies(model, active, parent);
-    this.buildMoons(model, active);
+    this.moonGroup.visible = false;
 
     this.applyTime();
     this.aimLights(0);
@@ -233,7 +257,10 @@ export class SystemLayer {
     this.model = null;
     this.activeBodyId = null;
     this.focusBodyId = null;
+    this.focusedPlanetId = null;
+    this.moonHostId = null;
     this.currentSystemMix = 0;
+    this.globeView.globe.visible = true;
     this.globeView.controls.target.set(0, 0, 0);
     if (this.sun) {
       this.sun.position.copy(this.sunHome);
@@ -245,10 +272,10 @@ export class SystemLayer {
 
   setToggles(patch: Partial<SystemToggles>): void {
     this.toggles = { ...this.toggles, ...patch };
-    this.orbitGroup.visible = this.toggles.orbits;
-    if (this.habitableZone) this.habitableZone.visible = this.toggles.habitableZone;
-    if (this.snowLine) this.snowLine.visible = this.toggles.snowLine;
-    this.moonGroup.visible = this.toggles.moons;
+    this.orbitGroup.visible = this.toggles.orbits && this.focusedPlanetId === null;
+    if (this.habitableZone) this.habitableZone.visible = this.toggles.habitableZone && this.focusedPlanetId === null;
+    if (this.snowLine) this.snowLine.visible = this.toggles.snowLine && this.focusedPlanetId === null;
+    this.moonGroup.visible = this.toggles.moons && Boolean(this.focusedPlanetId && this.moons.length);
     for (const label of this.labels.values()) {
       if (!this.toggles.labels) label.element.style.display = "none";
     }
@@ -282,10 +309,12 @@ export class SystemLayer {
     this.ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, this.globeView.camera);
     const targets: THREE.Object3D[] = [
-      ...(inSystem ? this.bodyGroup.children : []),
-      ...(inMoons ? this.moonGroup.children : [])
+      ...(inSystem ? this.bodyGroup.children.filter(obj => obj.visible) : []),
+      ...(inMoons ? this.moonGroup.children.filter(obj => obj.visible && Boolean(obj.userData.bodyId)) : [])
     ];
-    if (this.currentSystemMix >= 0.5 && this.activeBodyId) targets.push(this.globeView.globe);
+    if (this.currentSystemMix >= 0.5 && this.activeBodyId && this.globeView.globe.visible) {
+      targets.push(this.globeView.globe);
+    }
     const hit = this.raycaster.intersectObjects(targets, false)[0];
     if (!hit) return null;
     if (hit.object === this.globeView.globe && this.activeBodyId) {
@@ -328,6 +357,10 @@ export class SystemLayer {
     const anchor = parent ?? active;
     if (!anchor) return;
     this.focusBodyId = null;
+    this.focusedPlanetId = null;
+    this.clearMoonsContent();
+    this.globeView.globe.visible = true;
+    for (const mesh of this.planetMeshes.values()) mesh.visible = true;
     this.captureHome(this.globeView.camera.position.length() <= SYSTEM_SCALE.tierIn);
     const target = framingDirection([this.starWorld.x, this.starWorld.y, this.starWorld.z]);
     this.startFlight(new THREE.Vector3(target[0], target[1], target[2]), framingDistance(anchor.orbit.semiMajorAxisAU));
@@ -335,6 +368,10 @@ export class SystemLayer {
 
   flyIn(): void {
     this.focusBodyId = null;
+    this.focusedPlanetId = null;
+    this.clearMoonsContent();
+    this.globeView.globe.visible = true;
+    for (const mesh of this.planetMeshes.values()) mesh.visible = true;
     const offset = this.globeView.camera.position.clone().sub(this.globeView.controls.target);
     const home = this.home ?? {
       direction: (offset.lengthSq() > 1e-8 ? offset : new THREE.Vector3(0, 0.3, 1)).normalize(),
@@ -343,24 +380,29 @@ export class SystemLayer {
     this.startFlight(home.direction, home.distance);
   }
 
-  /** Fly the system camera to frame a body without generating or opening its surface. */
+  /** Fly to frame a selected world, reveal only its moons + the sun, and hide all other worlds. */
   focusBody(bodyId: string): void {
     if (!this.model) return;
     const body = this.model.bodies.find(entry => entry.id === bodyId);
     if (!body) return;
-    const renderBodyId =
-      this.bodyMeshes.has(body.id) || body.id === this.activeBodyId ? body.id : (body.parentId ?? body.id);
-    this.focusBodyId = renderBodyId;
+    const hostPlanet =
+      body.kind === "planet"
+        ? body
+        : ((body.parentId ? this.model.bodies.find(entry => entry.id === body.parentId) : undefined) ?? body);
+
+    this.focusedPlanetId = hostPlanet.id;
+    this.focusBodyId = body.id;
+    this.ensureMoonsFor(hostPlanet);
+    this.applyTime();
 
     this.root.updateMatrixWorld(true);
-    const toTarget = this.bodyTargetPosition(renderBodyId);
+    const toTarget = this.bodyTargetPosition(body.id);
     const bodyRadius = bodySceneRadius(bodyRadiusEarth(body));
+    const hostMoons = hostPlanet.astro.kind === "planet" ? hostPlanet.astro.moons : [];
+    const maxMoonOrbit = hostMoons.length > 0 ? moonNeighbourhoodRadius(hostMoons.length - 1) : 0;
     const desiredDistance =
-      renderBodyId === this.activeBodyId
-        ? Math.max(SYSTEM_SCALE.tierOut, bodyRadius * 9)
-        : body.kind === "moon" && this.bodyMeshes.has(body.id)
-          ? Math.max(3.5, bodyRadius * 6)
-          : Math.max(6.0, bodyRadius * 6.5);
+      body.kind === "moon" ? Math.max(3.5, bodyRadius * 6) : Math.max(7.5, bodyRadius * 6.5, maxMoonOrbit * 2.0);
+    this.focusDistance = desiredDistance;
 
     const camera = this.globeView.camera;
     const currentTarget = this.globeView.controls.target;
@@ -408,40 +450,62 @@ export class SystemLayer {
       }
     }
 
-    const focusedBody = this.focusBodyId ? this.model.bodies.find(body => body.id === this.focusBodyId) : undefined;
-    const focusingOtherPlanet = Boolean(
-      focusedBody && focusedBody.id !== this.activeBodyId && focusedBody.kind === "planet"
-    );
-    const focusingMoon = Boolean(focusedBody && focusedBody.kind === "moon");
-    const distance = this.globeView.camera.position.length();
-    const targetDistance = this.globeView.camera.position.distanceTo(this.globeView.controls.target);
-    const mix = focusingOtherPlanet ? 1 : systemTierMix(distance);
-    const moonMix = focusingMoon ? 1 : moonTierMix(focusingOtherPlanet ? targetDistance : distance);
+    let mix = 0;
+    let othersMix = 0;
+    let moonMix = 0;
+
+    if (this.focusedPlanetId === null) {
+      const distance = this.globeView.camera.position.length();
+      mix = systemTierMix(distance);
+      othersMix = mix;
+      moonMix = 0;
+      this.globeView.globe.visible = true;
+      for (const mesh of this.planetMeshes.values()) mesh.visible = true;
+    } else {
+      const targetDistance = this.globeView.camera.position.distanceTo(this.globeView.controls.target);
+      const fadeStart = Math.max(this.focusDistance * 1.35, 10);
+      const fadeEnd = Math.max(this.focusDistance * 2.2, 18);
+      const rawFade = this.flight
+        ? 0
+        : Math.max(0, Math.min(1, (targetDistance - fadeStart) / Math.max(0.01, fadeEnd - fadeStart)));
+      const fade = rawFade * rawFade * (3 - 2 * rawFade);
+      mix = 1;
+      othersMix = fade;
+      moonMix = this.moons.length ? 1 - fade : 0;
+
+      const activeBody = this.activeBodyId ? this.model.bodies.find(body => body.id === this.activeBodyId) : undefined;
+      this.globeView.globe.visible =
+        this.focusedPlanetId === this.activeBodyId || activeBody?.parentId === this.focusedPlanetId || othersMix > 0.15;
+      for (const [id, mesh] of this.planetMeshes) {
+        mesh.visible = id === this.focusedPlanetId || othersMix > 0.15;
+      }
+    }
+
     this.currentSystemMix = mix;
     this.root.visible = mix > 0.001 || moonMix > 0.001;
     this.frame.visible = mix > 0.001;
     this.starGroup.visible = mix > 0.004;
     this.bodyGroup.visible = mix > 0.02;
-    this.orbitGroup.visible = this.toggles.orbits && mix > 0.01;
+    this.orbitGroup.visible = this.toggles.orbits && othersMix > 0.01;
     this.moonGroup.visible = this.toggles.moons && moonMix > 0.02;
 
     for (const orbit of this.orbitMaterials) {
-      (orbit.material as THREE.LineBasicMaterial).opacity = orbit.base * mix;
+      (orbit.material as THREE.LineBasicMaterial).opacity = orbit.base * othersMix;
     }
     if (this.habitableZone) {
-      (this.habitableZone.material as THREE.MeshBasicMaterial).opacity = 0.05 * mix;
-      this.habitableZone.visible = this.toggles.habitableZone && mix > 0.01;
+      (this.habitableZone.material as THREE.MeshBasicMaterial).opacity = 0.05 * othersMix;
+      this.habitableZone.visible = this.toggles.habitableZone && othersMix > 0.01;
     }
     if (this.snowLine) {
-      (this.snowLine.material as THREE.MeshBasicMaterial).opacity = 0.03 * mix;
-      this.snowLine.visible = this.toggles.snowLine && mix > 0.01;
+      (this.snowLine.material as THREE.MeshBasicMaterial).opacity = 0.03 * othersMix;
+      this.snowLine.visible = this.toggles.snowLine && othersMix > 0.01;
     }
     if (this.starLight) {
       this.starLight.intensity = 2.4 * mix;
       this.starLight.visible = mix > 0.01;
     }
     this.aimLights(mix);
-    this.updateLabels(mix, moonMix);
+    this.updateLabels(mix, othersMix, moonMix);
   }
 
   dispose(): void {
@@ -572,6 +636,7 @@ export class SystemLayer {
     mesh.userData.bodyId = body.id;
     this.bodyGroup.add(mesh);
     this.bodyMeshes.set(body.id, mesh);
+    this.planetMeshes.set(body.id, mesh);
     this.track(mesh);
     if (isGiant) this.giants.push(mesh);
 
@@ -583,11 +648,18 @@ export class SystemLayer {
     this.addLabel(body.id, body.name, mesh, "system", bodySwatchColor(body));
   }
 
+  private ensureMoonsFor(hostPlanet: CelestialBody): void {
+    if (!this.model || this.moonHostId === hostPlanet.id) return;
+    this.clearMoonsContent();
+    this.moonHostId = hostPlanet.id;
+    this.buildMoons(this.model, hostPlanet);
+  }
+
   private buildMoons(model: SystemModel, active: CelestialBody): void {
     const moons = active.astro.kind === "planet" ? active.astro.moons : [];
     moons.forEach((moon, index) => {
       const catalog = model.bodies.find(body => body.id === `${active.id}-moon-${index}`);
-      if (!catalog) return;
+      if (!catalog || catalog.id === this.activeBodyId) return;
       const radius = moonNeighbourhoodRadius(index);
       const mesh = new THREE.Mesh(
         new THREE.SphereGeometry(bodySceneRadius(bodyRadiusEarth(catalog)) * 0.85, 32, 24),
@@ -600,7 +672,7 @@ export class SystemLayer {
       mesh.userData.bodyId = catalog.id;
       this.moonGroup.add(mesh);
       this.bodyMeshes.set(catalog.id, mesh);
-      this.track(mesh);
+      this.track(mesh, this.moonDisposables);
 
       const ring = new THREE.LineLoop(
         new THREE.BufferGeometry().setFromPoints(
@@ -612,7 +684,7 @@ export class SystemLayer {
         new THREE.LineBasicMaterial({ color: 0x7f9fc4, transparent: true, opacity: 0.18, depthWrite: false })
       );
       this.moonGroup.add(ring);
-      this.track(ring);
+      this.track(ring, this.moonDisposables);
 
       this.moons.push({
         mesh,
@@ -690,6 +762,7 @@ export class SystemLayer {
       const point = orbitPoint(moon.radius, moon.eccentricity, orbitAngle(moon.angle0, moon.periodDays, this.time));
       moon.mesh.position.set(point.x, 0, point.z);
     }
+    this.moonGroup.position.copy(this.focusedPlanetId ? this.bodyTargetPosition(this.focusedPlanetId) : this.origin);
     for (const giant of this.giants) {
       const material = giant.material as THREE.ShaderMaterial;
       const uniform = material.uniforms?.starPosition as { value: THREE.Vector3 } | undefined;
@@ -697,15 +770,16 @@ export class SystemLayer {
     }
   }
 
-  private updateLabels(systemMix: number, moonMix: number): void {
+  private updateLabels(systemMix: number, othersMix: number, moonMix: number): void {
     const canvas = this.globeView.canvas;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
     const camera = this.globeView.camera;
     camera.updateMatrixWorld();
-    for (const label of this.labels.values()) {
-      const mix = label.band === "moon" ? moonMix : systemMix;
+    for (const [id, label] of this.labels.entries()) {
+      const mix =
+        label.band === "moon" ? moonMix : id === "star" || id === this.focusedPlanetId ? systemMix : othersMix;
       if (!this.toggles.labels || mix < 0.06) {
         label.element.style.display = "none";
         continue;
@@ -802,13 +876,31 @@ export class SystemLayer {
 
   // ── teardown ────────────────────────────────────────────────────────────────
 
+  private clearMoonsContent(): void {
+    this.moonHostId = null;
+    for (const [id, label] of this.labels.entries()) {
+      if (label.band !== "moon") continue;
+      label.element.remove();
+      this.labels.delete(id);
+    }
+    for (const moon of this.moons) {
+      const bodyId = moon.mesh.userData.bodyId as string | undefined;
+      if (bodyId) this.bodyMeshes.delete(bodyId);
+    }
+    this.moons = [];
+    while (this.moonGroup.children.length) this.moonGroup.remove(this.moonGroup.children[0]!);
+    for (const dispose of this.moonDisposables.splice(0)) dispose();
+  }
+
   private clearContent(): void {
     for (const label of this.labels.values()) label.element.remove();
     this.labels.clear();
     this.bodyMeshes.clear();
+    this.planetMeshes.clear();
     this.bodies = [];
     this.moons = [];
     this.giants = [];
+    this.moonHostId = null;
     this.orbitMaterials.length = 0;
     this.habitableZone = null;
     this.snowLine = null;
@@ -820,11 +912,12 @@ export class SystemLayer {
     for (const group of [this.starGroup, this.orbitGroup, this.annotationGroup, this.bodyGroup, this.moonGroup]) {
       while (group.children.length) group.remove(group.children[0]!);
     }
+    for (const dispose of this.moonDisposables.splice(0)) dispose();
     for (const dispose of this.disposables.splice(0)) dispose();
   }
 
-  private track(object: THREE.Object3D): void {
-    this.disposables.push(() => {
+  private track(object: THREE.Object3D, bucket: Array<() => void> = this.disposables): void {
+    bucket.push(() => {
       const mesh = object as THREE.Mesh;
       mesh.geometry?.dispose();
       const material = mesh.material as THREE.Material | THREE.Material[] | undefined;

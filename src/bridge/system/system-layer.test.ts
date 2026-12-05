@@ -1,0 +1,160 @@
+// @vitest-environment jsdom
+import * as THREE from "three";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createDefaultOrogenSpec } from "../orogen-spec";
+import { SystemLayer } from "./system-layer";
+import { adoptSystem } from "./system-model";
+
+function makeFakeGlobeView(container: HTMLElement) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
+  camera.position.set(0, 0.9, 3.32);
+  const sun = new THREE.DirectionalLight(0xffffff, 1);
+  camera.add(sun, sun.target);
+  scene.add(camera);
+  scene.add(new THREE.AmbientLight(0xffffff, 3.5));
+
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial());
+  scene.add(globe);
+
+  const canvas = document.createElement("canvas");
+  canvas.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+  Object.defineProperty(canvas, "clientWidth", { value: 800 });
+  Object.defineProperty(canvas, "clientHeight", { value: 600 });
+  container.appendChild(canvas);
+
+  return {
+    canvas,
+    scene,
+    camera,
+    globe,
+    zoomTo: 3.32,
+    controls: {
+      enabled: true,
+      enableDamping: true,
+      autoRotate: false,
+      autoRotateSpeed: 0.25,
+      minDistance: 1.4,
+      maxDistance: 130,
+      target: new THREE.Vector3(),
+      update: () => false
+    },
+    zoomBy(k: number) {
+      this.zoomTo = Math.max(this.controls.minDistance, Math.min(this.controls.maxDistance, this.zoomTo * k));
+    }
+  };
+}
+
+describe("SystemLayer orrery visibility & zoom behavior", () => {
+  beforeAll(() => {
+    HTMLCanvasElement.prototype.getContext = vi.fn(
+      () =>
+        ({
+          createRadialGradient: () => ({ addColorStop: () => {} }),
+          createLinearGradient: () => ({ addColorStop: () => {} }),
+          fillRect: () => {},
+          clearRect: () => {},
+          drawImage: () => {},
+          beginPath: () => {},
+          arc: () => {},
+          fill: () => {},
+          stroke: () => {},
+          fillStyle: "",
+          strokeStyle: "",
+          lineWidth: 1
+        }) as unknown as CanvasRenderingContext2D
+    ) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  });
+
+  function findModelWithMultiMoonPlanet() {
+    for (let i = 0; i < 40; i++) {
+      const model = adoptSystem({
+        kind: "orogen",
+        spec: createDefaultOrogenSpec(`orrery-vis-${i}`)
+      });
+      const withMoons = model.bodies.find(
+        b => b.kind === "planet" && b.id !== model.homeworldId && b.astro.kind === "planet" && b.astro.moons.length > 0
+      );
+      const otherPlanet = model.bodies.find(
+        b => b.kind === "planet" && b.id !== model.homeworldId && b.id !== withMoons?.id
+      );
+      if (withMoons && otherPlanet) return { model, withMoons, otherPlanet };
+    }
+    throw new Error("No multi-planet system with moons found");
+  }
+
+  it("hides moons on entry, isolates selected planet + sun + its moons, and restores system on wheel zoom-out", () => {
+    const container = document.createElement("div");
+    const globeView = makeFakeGlobeView(container);
+    const layer = new SystemLayer(globeView as never, { container });
+    const { model, withMoons, otherPlanet } = findModelWithMultiMoonPlanet();
+
+    layer.setModel(model, model.homeworldId);
+    layer.flyOut();
+    // Complete fly-out to full system distance
+    globeView.camera.position.set(0, 12, 50);
+    (layer as unknown as { flight: unknown }).flight = null;
+    layer.update();
+
+    const priv = layer as unknown as {
+      moonGroup: THREE.Group;
+      starGroup: THREE.Group;
+      bodyGroup: THREE.Group;
+      orbitGroup: THREE.Group;
+      planetMeshes: Map<string, THREE.Mesh>;
+    };
+
+    // 1. Entry view: Sun + all planets + orbits visible, moons hidden
+    expect(priv.starGroup.visible).toBe(true);
+    expect(priv.bodyGroup.visible).toBe(true);
+    expect(priv.orbitGroup.visible).toBe(true);
+    expect(priv.moonGroup.visible).toBe(false);
+    expect(globeView.globe.visible).toBe(true);
+    expect(priv.planetMeshes.get(withMoons.id)?.visible).toBe(true);
+    expect(priv.planetMeshes.get(otherPlanet.id)?.visible).toBe(true);
+
+    // 2. Selecting a planet reveals its moons, keeps the sun, and hides every other planet
+    layer.focusBody(withMoons.id);
+    layer.update();
+
+    expect(priv.starGroup.visible).toBe(true);
+    expect(priv.orbitGroup.visible).toBe(false);
+    expect(priv.moonGroup.visible).toBe(true);
+    expect(priv.moonGroup.children.length).toBeGreaterThan(0);
+    expect(priv.planetMeshes.get(withMoons.id)?.visible).toBe(true);
+    expect(priv.planetMeshes.get(otherPlanet.id)?.visible).toBe(false);
+    expect(globeView.globe.visible).toBe(false);
+
+    // Hidden planets cannot be picked while focused
+    (layer as unknown as { flight: unknown }).flight = null;
+    const hiddenWorldPos = new THREE.Vector3();
+    priv.planetMeshes.get(otherPlanet.id)!.getWorldPosition(hiddenWorldPos);
+    globeView.camera.updateMatrixWorld();
+    const projected = hiddenWorldPos.clone().project(globeView.camera);
+    const hit = layer.pick((projected.x * 0.5 + 0.5) * 800, (-projected.y * 0.5 + 0.5) * 600);
+    expect(hit?.id).not.toBe(otherPlanet.id);
+
+    // 3. Zooming out via wheel makes moons disappear and the rest of the system reappear
+    const distBefore = globeView.camera.position.distanceTo(globeView.controls.target);
+    globeView.camera.position
+      .copy(globeView.controls.target)
+      .addScaledVector(
+        globeView.camera.position.clone().sub(globeView.controls.target).normalize(),
+        Math.max(distBefore, 10)
+      );
+    for (let i = 0; i < 20; i++) {
+      container.dispatchEvent(new WheelEvent("wheel", { deltaY: 200, bubbles: true, cancelable: true }));
+    }
+    layer.update();
+
+    expect(priv.moonGroup.visible).toBe(false);
+    expect(priv.starGroup.visible).toBe(true);
+    expect(priv.orbitGroup.visible).toBe(true);
+    expect(globeView.globe.visible).toBe(true);
+    expect(priv.planetMeshes.get(withMoons.id)?.visible).toBe(true);
+    expect(priv.planetMeshes.get(otherPlanet.id)?.visible).toBe(true);
+
+    layer.dispose();
+  });
+});
