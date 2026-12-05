@@ -24,7 +24,7 @@ export function getRouteGroupCarriage(group: string): number {
 }
 
 /** A search over the route network; states are `cell * 2`, plus 1 when arriving by water */
-type RouteSearch = { cost: Float64Array; prevCell: Int32Array; prevState: Int32Array };
+type RouteSearch = { cost: Float64Array; prevCell: Int32Array; prevState: Int32Array; touched?: number[] };
 
 /** The network as flat arrays: each cell's links from `offsets[cell]`, with their cost and mode */
 type RouteGraph = {
@@ -42,10 +42,19 @@ export class TradeRoutesModule {
   /** Cheapest travel from a cell; with an end cell, stops there and returns its state, else -1 */
   search(startCell: number, endCell = -1, graph = this.buildGraph(), search = this.createSearch()) {
     const { offsets, targets, costs, water, isPort, switchCost, landingCost } = graph;
-    const { cost, prevCell, prevState } = search;
-    cost.fill(Infinity);
-    cost[startCell * 2] = 0;
-    cost[startCell * 2 + 1] = 0;
+    const { cost, prevCell, prevState, touched } = search;
+    if (touched) {
+      for (let i = 0; i < touched.length; i++) cost[touched[i]] = Infinity;
+      touched.length = 0;
+    } else {
+      cost.fill(Infinity);
+    }
+    const setCost = (state: number, val: number) => {
+      if (touched && cost[state] === Infinity) touched.push(state);
+      cost[state] = val;
+    };
+    setCost(startCell * 2, 0);
+    setCost(startCell * 2 + 1, 0);
     const queue = new FlatQueue();
 
     const visit = (from: number, fromState: number, link: number, baseCost: number) => {
@@ -54,7 +63,7 @@ export class TradeRoutesModule {
       const total = baseCost + costs[link] + (switching ? (isPort[from] ? switchCost : landingCost) : 0);
       const state = targets[link] * 2 + (isWater ? 1 : 0);
       if (total >= cost[state]) return;
-      cost[state] = total;
+      setCost(state, total);
       prevCell[state] = from;
       prevState[state] = fromState;
       queue.push(state, total);
@@ -97,7 +106,12 @@ export class TradeRoutesModule {
 
   createSearch(): RouteSearch {
     const states = pack.cells.h.length * 2;
-    return { cost: new Float64Array(states), prevCell: new Int32Array(states), prevState: new Int32Array(states) };
+    return {
+      cost: new Float64Array(states).fill(Infinity),
+      prevCell: new Int32Array(states),
+      prevState: new Int32Array(states),
+      touched: []
+    };
   }
 
   /** Each route link's travel cost: its length multiplied by its group's carriage multiplier */

@@ -65,15 +65,26 @@ export type GenerationConfig = {
   height?: number;
   points?: number;
   jitter?: number;
+  /** Applied immediately after `Options.randomize()` so callers can enforce explicit settings without mutating pins */
+  applyOverrides?: () => void;
 };
 
 /** Generate a whole new world */
 export async function generate(config?: GenerationConfig): Promise<void> {
   try {
-    const { seed: precreatedSeed, graph: precreatedGraph, width, height, points, jitter } = config || {};
+    const {
+      seed: precreatedSeed,
+      graph: precreatedGraph,
+      width,
+      height,
+      points,
+      jitter,
+      applyOverrides
+    } = config || {};
     Options.setGraphSize(width, height);
     setSeed(precreatedSeed);
     Options.randomize();
+    applyOverrides?.();
     Icons.syncCustom(); // the carried-over custom icons, and the stored ones at startup
     if (precreatedGraph) {
       // the map is built on the given graph, whatever the settings ask for meanwhile

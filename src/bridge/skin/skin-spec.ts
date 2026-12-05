@@ -2,7 +2,7 @@ import { z } from "zod";
 import { fnv1aHex } from "../hash";
 
 /** Engine generation for the cratered skins; bump when a change alters their look. */
-export const SKIN_ENGINE_VERSION = 1;
+export const SKIN_ENGINE_VERSION = 2;
 
 export const SkinArchetypeSchema = z.enum(["lunar", "martian", "icy_moon", "titan", "volcanic"]);
 export type SkinArchetype = z.infer<typeof SkinArchetypeSchema>;

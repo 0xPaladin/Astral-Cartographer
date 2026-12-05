@@ -27,7 +27,7 @@ import {
   type SectorWorldSnapshot
 } from "@/bridge/system/sector-file";
 import type { SystemToggles } from "@/bridge/system/system-layer";
-import { paintWorldCanvas } from "@/bridge/system/system-look";
+import { paintWorldCanvas, worldPalette } from "@/bridge/system/system-look";
 import {
   adoptSystem,
   isLandable,
@@ -39,7 +39,7 @@ import {
 import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
-import type { PlanetWorldData, SkinWorldData, Surface } from "@/bridge/world-data";
+import { isSkinWorld, type PlanetWorldData, type SkinWorldData, type Surface } from "@/bridge/world-data";
 import { setActiveOrogenWorld } from "@/bridge/world-hydrator";
 import {
   type AstralPersistenceEnvelope,
@@ -51,6 +51,7 @@ import {
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
+import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { getSettingPack } from "@/data/settings";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
@@ -76,6 +77,8 @@ import { downloadFile } from "@/utils/file-utils";
 import { gunzipText, gzipText } from "@/utils/gzip";
 import { notify } from "@/utils/notices";
 import { formatBytes } from "@/utils/number-utils";
+
+const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", "high"];
 
 export type ShellTabId = "create" | "layers" | "editors";
 export type ViewScaleLevel = "sector" | "system" | "planet";
@@ -339,6 +342,7 @@ export interface ShellState {
   sectorMapWidth: number;
   sectorMapHeight: number;
   sectorPixelDistance: number;
+  sectorStellarDensity: number;
   sectorPreset: string;
   sectorStylePreset: SectorStylePresetId;
   hasSector: boolean;
@@ -381,6 +385,8 @@ export interface SectorGenerationRequest {
   width: number;
   height: number;
   shape: SectorShapeId;
+  pixelDistance: number;
+  stellarDensity: number;
   preset: string;
   stylePreset: SectorStylePresetId;
 }
@@ -501,9 +507,20 @@ export class AstralShellController {
             import("@/services/style-presets"),
             import("@/ui/map/canvas")
           ]);
-          const { isAstralView } = await import("@/renderers/view-mode");
-          if (isAstralView()) await Controllers.AstralMode.exit();
-          await generate({ seed: req.seed, width: req.width, height: req.height });
+          const { isAstralView, setAstralView: setAstralFlag } = await import("@/renderers/view-mode");
+          if (isAstralView()) {
+            if (typeof grid !== "undefined" && grid?.cells) await Controllers.AstralMode.exit();
+            else {
+              setAstralFlag(false);
+              options.map.astral = false;
+            }
+          }
+          await generate({
+            seed: req.seed,
+            width: req.width,
+            height: req.height,
+            applyOverrides: () => this.applySectorOptionsToFmg(req)
+          });
           await Controllers.AstralMode.enter();
           if (req.stylePreset !== "astral") {
             const loaded = await StylePresetsService.load(req.stylePreset);
@@ -528,8 +545,8 @@ export class AstralShellController {
     };
 
     const defaultSpec = createDefaultOrogenSpec("Astral-1", {
-      quality: "fast",
-      terrainDetail: "fast",
+      quality: "preview",
+      terrainDetail: "preview",
       plates: WORLD_PRESETS.earthlike.plates
     });
 
@@ -564,6 +581,7 @@ export class AstralShellController {
       sectorMapWidth: 1280,
       sectorMapHeight: 800,
       sectorPixelDistance: 3,
+      sectorStellarDensity: 100,
       sectorPreset: ASTRAL_DEFAULT_PRESET,
       sectorStylePreset: "astral",
       hasSector: false,
@@ -581,7 +599,7 @@ export class AstralShellController {
       civReligions: 7,
       civCultureSet: "astralTrek",
       civSetting: "astralTrek",
-      civDensity: 5,
+      civDensity: DEFAULT_DENSITY,
       civFreeBurgs: 0,
       civProvincesRatio: 20,
       civSizeVariety: 4,
@@ -965,7 +983,15 @@ export class AstralShellController {
 
   async setMode(mode: WorldViewportMode): Promise<void> {
     if (this.state.mode === mode) return;
-    if (mode === "map2d" && this.state.viewLevel === "system") this.returnToPlanet();
+    if (mode === "map2d" && this.state.viewLevel === "system") {
+      if (!this.state.world) {
+        const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
+        if (target) await this.openBody(target);
+        if (!this.state.world) return;
+      } else {
+        this.returnToPlanet();
+      }
+    }
     this.update({ mode });
     await this.viewportBridge?.setMode(mode);
   }
@@ -989,11 +1015,20 @@ export class AstralShellController {
     const model = this.ensureSystem();
     if (!model) return;
     this.viewportBridge?.getGlobeStage().flyToSystem();
-    this.update({ viewLevel: "system" });
+    this.update({
+      viewLevel: "system",
+      selectedBodyId: this.state.activeBodyId || model.homeworldId || null,
+      inspectedPick: null
+    });
   }
 
   returnToPlanet(): void {
     if (this.state.viewLevel !== "system") return;
+    if (!this.state.world) {
+      const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
+      if (target) void this.openBody(target);
+      return;
+    }
     this.viewportBridge?.getGlobeStage().returnToPlanet();
     this.update({ viewLevel: "planet", selectedBodyId: null });
   }
@@ -1014,11 +1049,15 @@ export class AstralShellController {
       notify(`${body.name} has no solid surface to land on`, "warn", 3500);
       return;
     }
-    if (bodyId === this.state.activeBodyId) return;
+    if (bodyId === this.state.activeBodyId && this.state.world) {
+      if (this.state.viewLevel === "system") this.returnToPlanet();
+      return;
+    }
 
     const currentId = this.state.activeBodyId ?? model.homeworldId;
     if (
       !skipGuard &&
+      this.state.world &&
       currentId !== bodyId &&
       this.currentWorldIsDirty() &&
       !this.state.pinned.includes(currentId) &&
@@ -1104,9 +1143,14 @@ export class AstralShellController {
             await this.deps.runFullPipeline(world, civSeed);
           }
         });
-        this.viewportBridge?.setWorld(world, this.state.painter);
+        const nextPainter = this.defaultPainterFor(world);
+        this.viewportBridge?.setWorld(world, nextPainter);
         await this.viewportBridge?.refreshFmgLayers();
-        this.update({ world, ...(surface.kind === "orogen" ? { spec: surface.spec } : {}) });
+        this.update({
+          world,
+          painter: nextPainter,
+          ...(surface.kind === "orogen" ? { spec: surface.spec } : {})
+        });
         this.attachJournal(world, recipe, { base: "recipe", replay: true });
         if (recipe?.unjournaled) {
           notify(`${body.name} rebuilt from its recipe: snapshot-only edits are not in this world`, "warn", 4500);
@@ -1157,24 +1201,27 @@ export class AstralShellController {
       orbitScale?: number;
     } = {}
   ): Promise<void> {
-    if (this.state.generating || !this.state.world) return;
+    if (this.state.generating || (!this.state.world && !this.state.system)) return;
     const stayInSystem = this.state.viewLevel === "system";
     let model = this.state.system;
-    if (model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
+    if (this.state.world && model && (this.state.activeBodyId ?? model.homeworldId) !== model.homeworldId) {
       // reroll discards parked siblings anyway: do not block on a modified one
       this.skipLeaveGuard = true;
       await this.openBody(model.homeworldId);
       model = this.state.system;
     }
     const world = this.state.world;
-    if (!world) return;
-    const current: Surface =
-      world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
+    const current: Surface | undefined = world
+      ? world.kind === "skin"
+        ? { kind: "skin", spec: world.spec }
+        : { kind: "orogen", spec: world.spec }
+      : model?.homeworldSurface;
+    if (!current) return;
     const planetCount = patch.planetCount === null ? undefined : (patch.planetCount ?? model?.planetCount);
     const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
     const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
     const next = adoptSystem(model?.homeworldSurface ?? current, {
-      systemSeed: patch.systemSeed?.trim() || model?.systemSeed || world.spec.seed,
+      systemSeed: patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed,
       starClass: patch.starClass ?? model?.starClass,
       name: patch.name ?? model?.name,
       forceHabitable,
@@ -1238,6 +1285,7 @@ export class AstralShellController {
     mapWidth?: number;
     mapHeight?: number;
     pixelDistance?: number;
+    stellarDensity?: number;
   }): void {
     this.update({
       ...(patch.seed !== undefined ? { sectorSeed: patch.seed } : {}),
@@ -1246,11 +1294,17 @@ export class AstralShellController {
       ...(patch.mapHeight !== undefined ? { sectorMapHeight: Math.max(135, Math.round(patch.mapHeight)) } : {}),
       ...(patch.pixelDistance !== undefined
         ? { sectorPixelDistance: Math.max(0.01, Math.min(20, patch.pixelDistance)) }
+        : {}),
+      ...(patch.stellarDensity !== undefined
+        ? { sectorStellarDensity: Math.max(0, Math.min(500, Math.round(patch.stellarDensity))) }
         : {})
     });
     if (patch.pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
       options.map.units.distance.scale = Math.max(0.01, Math.min(20, patch.pixelDistance));
       if (this.state.viewLevel === "sector" && typeof Layers !== "undefined") Layers.draw("scaleBar");
+    }
+    if (patch.stellarDensity !== undefined && typeof options !== "undefined" && options?.map?.climate) {
+      options.map.climate.precipitation = Math.max(0, Math.min(500, Math.round(patch.stellarDensity)));
     }
   }
 
@@ -1303,13 +1357,17 @@ export class AstralShellController {
     // the chart is 2D: hide the globe even if the bridge was never told the shell's mode
     await this.viewportBridge?.setMode("map2d");
 
-    if (typeof options !== "undefined" && options?.generation) {
-      this.applyCivOptionsToFmg();
-      options.generation.template = SECTOR_SHAPES[this.state.sectorShape].template;
-      options.generation.graph.width = this.state.sectorMapWidth;
-      options.generation.graph.height = this.state.sectorMapHeight;
-      options.map.units.distance.scale = this.state.sectorPixelDistance;
-    }
+    const req: SectorGenerationRequest = {
+      seed,
+      width: this.state.sectorMapWidth,
+      height: this.state.sectorMapHeight,
+      shape: this.state.sectorShape,
+      pixelDistance: this.state.sectorPixelDistance,
+      stellarDensity: this.state.sectorStellarDensity,
+      preset: this.state.sectorPreset,
+      stylePreset: this.state.sectorStylePreset
+    };
+    this.applySectorOptionsToFmg(req);
 
     this.update({
       sectorSeed: seed,
@@ -1325,14 +1383,7 @@ export class AstralShellController {
     });
 
     try {
-      await this.deps.generateSectorMap({
-        seed,
-        width: this.state.sectorMapWidth,
-        height: this.state.sectorMapHeight,
-        shape: this.state.sectorShape,
-        preset: this.state.sectorPreset,
-        stylePreset: this.state.sectorStylePreset
-      });
+      await this.deps.generateSectorMap(req);
       setAstralView(true);
       this.captureSectorPark();
       this.update({
@@ -1369,16 +1420,18 @@ export class AstralShellController {
         await this.viewportBridge?.setMode("globe3d");
       }
       if (parkedWorld) this.restoreParked(parkedWorld);
+      else this.viewportBridge?.clearWorld();
       this.viewportBridge?.getGlobeStage().setSystem(parkedSession.model, parkedSession.activeBodyId);
       this.viewportBridge?.getGlobeStage().flyToSystem();
       this.update({
+        ...(parkedWorld ? {} : { world: null }),
         system: parkedSession.model,
         activeBodyId: parkedSession.activeBodyId,
         activeSystemBurgId: burgId,
         selectedSystemBurgId: burgId,
         viewLevel: "system",
         mode: "globe3d",
-        selectedBodyId: null,
+        selectedBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
         inspectedPick: null,
         pinned: [...parkedSession.pinned],
         systemForceHabitable: parkedSession.model.forceHabitable ?? true,
@@ -1412,13 +1465,13 @@ export class AstralShellController {
               ? bodySpec(
                   systemSeed,
                   anchorBody,
-                  this.state.spec.quality,
+                  "preview",
                   SolarSystem.star?.primary.spectral,
                   anchorBody.orbit.periodDays
                 )
               : createDefaultOrogenSpec(systemSeed, {
-                  quality: this.state.spec.quality,
-                  terrainDetail: this.state.spec.terrainDetail
+                  quality: "preview",
+                  terrainDetail: "preview"
                 })
           }
         : {
@@ -1443,6 +1496,7 @@ export class AstralShellController {
 
     this.resetSystemState();
     this.pinnedIntent = [...(this.pinnedBySystem.get(systemSeed) ?? [])];
+    this.viewportBridge?.clearWorld();
     this.activeOriginContext = originContext;
     setAstralView(false);
     await this.setHaloSafe(false);
@@ -1451,77 +1505,31 @@ export class AstralShellController {
       await this.viewportBridge?.setMode("globe3d");
     }
 
+    const activeBodyId = anchorBody?.id ?? model.homeworldId;
     this.update({
-      generating: true,
-      error: null,
-      progress: { stage: "starting", pct: 1, label: `Charting ${systemName ?? "system"}...` }
+      world: null,
+      ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
+      planetType: (anchorBody?.archetype === "gas_giant" ? "terran" : anchorBody?.archetype) ?? "terran",
+      system: model,
+      activeBodyId: activeBodyId || null,
+      activeSystemBurgId: burgId,
+      selectedSystemBurgId: burgId,
+      systemForceHabitable: forceHabitable,
+      systemPlanetCount: null,
+      systemOrbitScale: 1,
+      pinned: [...this.pinnedIntent],
+      viewLevel: "system",
+      mode: "globe3d",
+      selectedBodyId: activeBodyId || null,
+      inspectedPick: null,
+      generating: false,
+      progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
     });
 
-    try {
-      let world: PlanetWorldData | null = null;
-      if (anchorBody && isLandable(anchorBody)) {
-        if (homeworldSurface.kind === "skin" && typeof options !== "undefined") {
-          preparePlanetaryGenerationConfig(options, anchorBody.astro, originContext);
-        } else {
-          this.applyCivOptionsToFmg();
-        }
-        world =
-          homeworldSurface.kind === "skin"
-            ? await this.deps.generateSkin(homeworldSurface.spec, { onProgress: progress => this.update({ progress }) })
-            : await this.deps.generatePlanet(homeworldSurface.spec, {
-                onProgress: progress => this.update({ progress })
-              });
-        this.update({ progress: { stage: "fmg", pct: 94, label: "Generating planetary civilizations..." } });
-        await this.runWithDomSync(async () => {
-          if (originContext) {
-            await this.deps.runFullPipeline(world!, undefined, {
-              originContext,
-              bodyAstro: anchorBody.astro,
-              bodyName: anchorBody.name
-            });
-          } else {
-            await this.deps.runFullPipeline(world!);
-          }
-        });
-        this.viewportBridge?.setWorld(world, this.state.painter);
-        await this.viewportBridge?.refreshFmgLayers();
-        this.attachJournal(world, undefined, { base: "recipe" });
-        this.markBaseline(world);
-      }
-
-      const activeBodyId = anchorBody?.id ?? model.homeworldId;
-      this.update({
-        world,
-        ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
-        planetType: (anchorBody?.archetype === "gas_giant" ? "terran" : anchorBody?.archetype) ?? "terran",
-        system: model,
-        activeBodyId: activeBodyId || null,
-        activeSystemBurgId: burgId,
-        selectedSystemBurgId: burgId,
-        systemForceHabitable: forceHabitable,
-        systemPlanetCount: model.planetCount ?? null,
-        systemOrbitScale: model.orbitScale ?? 1,
-        pinned: [...this.pinnedIntent],
-        viewLevel: "system",
-        mode: "globe3d",
-        selectedBodyId: null,
-        inspectedPick: null,
-        generating: false,
-        progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
-      });
-
-      const stage = this.viewportBridge?.getGlobeStage();
-      if (stage) {
-        stage.setSystem(model, activeBodyId);
-        stage.flyToSystem();
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        this.update({ generating: false, progress: null });
-        return;
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      this.update({ generating: false, error: message, progress: null });
+    const stage = this.viewportBridge?.getGlobeStage();
+    if (stage) {
+      stage.setSystem(model, activeBodyId);
+      stage.flyToSystem();
     }
   }
 
@@ -1627,8 +1635,15 @@ export class AstralShellController {
       return;
     }
     if (this.state.viewLevel === "system") {
-      if (this.state.world) this.returnToPlanet();
-      else if (this.state.system?.homeworldId) await this.openBody(this.state.system.homeworldId);
+      const targetId = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
+      const target = targetId ? this.state.system?.bodies.find(b => b.id === targetId) : undefined;
+      if (this.state.world && (!target || target.id === this.state.activeBodyId)) {
+        this.returnToPlanet();
+      } else if (target && isLandable(target)) {
+        await this.openBody(target.id);
+      } else if (this.state.system?.homeworldId) {
+        await this.openBody(this.state.system.homeworldId);
+      }
       return;
     }
     await this.focusOnSingleWorld();
@@ -1683,8 +1698,36 @@ export class AstralShellController {
     this.update({ selectedBodyId: bodyId });
   }
 
+  /** Select a body in the 3D System Orrery, show its card, and fly the camera to it without generating it. */
+  focusBody(bodyId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const body = model.bodies.find(entry => entry.id === bodyId);
+    if (!body) return;
+    this.update({ selectedBodyId: body.id, inspectedPick: null });
+    this.viewportBridge?.getGlobeStage().focusSystemBody(body.id);
+  }
+
   async sync2dToGlobe(): Promise<void> {
     await this.viewportBridge?.refreshFmgLayers();
+  }
+
+  nextUpscaleTier(
+    quality: OrogenQuality = this.state.spec.quality,
+    terrainDetail: OrogenTerrainDetail = this.state.spec.terrainDetail
+  ): OrogenQuality | null {
+    const idx = Math.min(QUALITY_TIERS.indexOf(quality), QUALITY_TIERS.indexOf(terrainDetail));
+    if (idx < 0 || idx >= QUALITY_TIERS.length - 1) return null;
+    return QUALITY_TIERS[idx + 1] ?? null;
+  }
+
+  /** Re-bake the current Earth-like world at a higher Orogen resolution, keeping seed, plates, and system context. */
+  async upscaleWorld(target?: OrogenQuality): Promise<PlanetWorldData | null> {
+    if (this.state.generating || this.state.planetType !== "terran") return null;
+    const nextTier = target ?? this.nextUpscaleTier();
+    if (!nextTier) return null;
+    this.updateSpec({ quality: nextTier, terrainDetail: nextTier });
+    return this.generateWorld();
   }
 
   async generateWorld(seedOverride?: string): Promise<PlanetWorldData | null> {
@@ -1744,7 +1787,8 @@ export class AstralShellController {
         }
       });
 
-      this.viewportBridge?.setWorld(world, this.state.painter);
+      const nextPainter = this.defaultPainterFor(world);
+      this.viewportBridge?.setWorld(world, nextPainter);
       await this.viewportBridge?.refreshFmgLayers();
 
       let nextSystem = this.state.system;
@@ -1758,6 +1802,7 @@ export class AstralShellController {
 
       this.update({
         world,
+        painter: nextPainter,
         system: nextSystem,
         viewLevel: "planet",
         generating: false,
@@ -2358,6 +2403,42 @@ export class AstralShellController {
       const message = error instanceof Error ? error.message : String(error);
       this.update({ generating: false, error: message, progress: null });
     }
+  }
+
+  private applySectorOptionsToFmg(
+    req?: Pick<SectorGenerationRequest, "shape" | "width" | "height" | "pixelDistance" | "stellarDensity">
+  ): void {
+    if (typeof options === "undefined" || !options?.generation) return;
+    this.applyCivOptionsToFmg();
+    const shape = req?.shape ?? this.state.sectorShape;
+    const width = req?.width ?? this.state.sectorMapWidth;
+    const height = req?.height ?? this.state.sectorMapHeight;
+    const pixelDistance = req?.pixelDistance ?? this.state.sectorPixelDistance;
+    const stellarDensity = req?.stellarDensity ?? this.state.sectorStellarDensity;
+    options.generation.template = SECTOR_SHAPES[shape].template;
+    options.generation.graph.width = width;
+    options.generation.graph.height = height;
+    // Pin sector placement to Tropical latitudes (~29.7°N..29.7°S) so climate/biomes favor habitable worlds.
+    options.generation.geography = { mapSize: 33, latitude: 50, longitude: 50 };
+    options.map.extents = "tropical";
+    options.map.units.distance.scale = pixelDistance;
+    options.map.climate.precipitation = stellarDensity;
+    options.map.graph.width = width;
+    options.map.graph.height = height;
+    options.map.graph.points = getPointsNumber(options.generation.graph.density);
+    Options.capCultures();
+    options.map.cultures.set = options.generation.cultures.set;
+  }
+
+  private defaultPainterFor(world: PlanetWorldData): OrogenPainterOptions {
+    if (isSkinWorld(world)) {
+      return { ...this.state.painter, layer: "terrain", palette: worldPalette(world) };
+    }
+    const skinPalettes = new Set<OrogenPaletteId>(["grey", "arid", "frozen", "alien", "volcanic"]);
+    if (skinPalettes.has(this.state.painter.palette)) {
+      return { ...this.state.painter, palette: DEFAULT_PAINTER_OPTIONS.palette };
+    }
+    return this.state.painter;
   }
 
   private applyCivOptionsToFmg(): void {

@@ -280,4 +280,18 @@ describe("AstralMode automatic transition and reversal", () => {
     expect(pack.markers[0].note).toBe(originalMarker1Note);
     expect(pack.markers[0].icon).toBe(originalMarker1Icon);
   });
+
+  it("exits safely before a map grid exists (e.g. reload after astral session)", async () => {
+    options.map.astral = true;
+    AstralMode.hydrate();
+    expect(isAstralView()).toBe(true);
+
+    globalThis.grid = {} as unknown as typeof grid;
+    mocks.drawAll.mockClear();
+
+    await expect(AstralMode.exit()).resolves.toBeUndefined();
+    expect(isAstralView()).toBe(false);
+    expect(options.map.astral).toBe(false);
+    expect(mocks.drawAll).not.toHaveBeenCalled();
+  });
 });

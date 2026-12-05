@@ -51,8 +51,7 @@
       #map {
         position: absolute;
       }
-      /* the pre-app loading stage: dark and quiet until the shell mounts; the shell's
-         progress modal ("Loading Engine") takes over from there */
+      /* Pre-app shader star stage: covers the screen until boot and initial map load complete */
       #loading {
         position: fixed;
         inset: 0;
@@ -60,14 +59,33 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #0e1626;
+        background: radial-gradient(circle at 50% 48%, #0b1428 0%, #050912 46%, #02040a 100%);
         color: #94a3b8;
         font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.12em;
         text-transform: uppercase;
         pointer-events: none;
+      }
+      #loading-star {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #loading-status {
+        position: absolute;
+        left: 50%;
+        bottom: 10vh;
+        transform: translateX(-50%);
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(10, 16, 30, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        backdrop-filter: blur(8px);
+        white-space: nowrap;
       }
       #mapOverlay > span {
         animation: 3s infinite both blink;
@@ -268,7 +286,275 @@
         <rect id="scaleBarBack" data-group="back"></rect>
       </g>
     </svg>
-    <div id="loading">Loading Engine</div>
+    <div id="loading">
+      <canvas id="loading-star" aria-hidden="true"></canvas>
+      <div id="loading-status">
+        <span id="loading-label">Loading Engine</span>
+      </div>
+    </div>
+    <script>
+      (() => {
+        const host = document.getElementById("loading");
+        const canvas = document.getElementById("loading-star");
+        if (!host || !canvas || typeof canvas.getContext !== "function") return;
+        const gl = canvas.getContext("webgl2", { antialias: true, alpha: false }) || canvas.getContext("webgl", { antialias: true, alpha: false });
+        if (!gl) return;
+
+        const palettes = [
+          // O: blue supergiant
+          [[0.88, 0.94, 1.0], [0.46, 0.7, 1.0], [0.16, 0.36, 0.88]],
+          // B: blue-white
+          [[0.94, 0.97, 1.0], [0.64, 0.82, 1.0], [0.24, 0.48, 0.92]],
+          // A: luminous white-cyan
+          [[1.0, 1.0, 1.0], [0.8, 0.9, 1.0], [0.44, 0.66, 0.96]],
+          // F: warm cream
+          [[1.0, 0.98, 0.9], [1.0, 0.88, 0.64], [0.92, 0.58, 0.24]],
+          // G: solar gold
+          [[1.0, 0.97, 0.82], [1.0, 0.78, 0.32], [0.88, 0.36, 0.08]],
+          // K: amber orange
+          [[1.0, 0.9, 0.68], [0.98, 0.56, 0.18], [0.76, 0.2, 0.05]],
+          // M: crimson dwarf
+          [[1.0, 0.78, 0.54], [0.94, 0.34, 0.14], [0.58, 0.08, 0.04]]
+        ];
+        const star = palettes[Math.floor(Math.random() * palettes.length)];
+        const seed = Math.random() * 100.0;
+        const driftScale = 0.85 + Math.random() * 0.4;
+
+        const vsSource = `
+          attribute vec2 aPos;
+          void main() {
+            gl_Position = vec4(aPos, 0.0, 1.0);
+          }
+        `;
+        const fsSource = `
+          precision highp float;
+          uniform vec2 uRes;
+          uniform float uTime;
+          uniform float uSeed;
+          uniform float uDrift;
+          uniform vec3 uCore;
+          uniform vec3 uMid;
+          uniform vec3 uEdge;
+
+          vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+          float mod289(float x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+          vec4 permute(vec4 x) { return mod289(((x * 34.0) + 10.0) * x); }
+          float permute(float x) { return mod289(((x * 34.0) + 10.0) * x); }
+          vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+          float taylorInvSqrt(float r) { return 1.79284291400159 - 0.85373472095314 * r; }
+          vec4 grad4(float j, vec4 ip) {
+            const vec4 ones = vec4(1.0, 1.0, 1.0, -1.0);
+            vec4 p, s;
+            p.xyz = floor(fract(vec3(j) * ip.xyz) * 7.0) * ip.z - 1.0;
+            p.w = 1.5 - dot(abs(p.xyz), ones.xyz);
+            s = vec4(lessThan(p, vec4(0.0)));
+            p.xyz = p.xyz + (s.xyz * 2.0 - 1.0) * s.www;
+            return p;
+          }
+          float snoise(vec4 v) {
+            const float F4 = 0.309016994374947451;
+            const vec4 C = vec4(0.138196601125011, 0.276393202250021, 0.414589803375032, -0.447213595499958);
+            vec4 i = floor(v + dot(v, vec4(F4)));
+            vec4 x0 = v - i + dot(i, C.xxxx);
+            vec4 i0;
+            vec3 isX = step(x0.yzw, x0.xxx);
+            vec3 isYZ = step(x0.zww, x0.yyz);
+            i0.x = isX.x + isX.y + isX.z;
+            i0.yzw = 1.0 - isX;
+            i0.y += isYZ.x + isYZ.y;
+            i0.zw += 1.0 - isYZ.xy;
+            i0.z += isYZ.z;
+            i0.w += 1.0 - isYZ.z;
+            vec4 i3 = clamp(i0, 0.0, 1.0);
+            vec4 i2 = clamp(i0 - 1.0, 0.0, 1.0);
+            vec4 i1 = clamp(i0 - 2.0, 0.0, 1.0);
+            vec4 x1 = x0 - i1 + C.xxxx;
+            vec4 x2 = x0 - i2 + C.yyyy;
+            vec4 x3 = x0 - i3 + C.zzzz;
+            vec4 x4 = x0 + C.wwww;
+            i = mod289(i);
+            float j0 = permute(permute(permute(permute(i.w) + i.z) + i.y) + i.x);
+            vec4 j1 = permute(permute(permute(permute(
+              i.w + vec4(i1.w, i2.w, i3.w, 1.0))
+              + i.z + vec4(i1.z, i2.z, i3.z, 1.0))
+              + i.y + vec4(i1.y, i2.y, i3.y, 1.0))
+              + i.x + vec4(i1.x, i2.x, i3.x, 1.0));
+            vec4 ip = vec4(1.0 / 294.0, 1.0 / 49.0, 1.0 / 7.0, 0.0);
+            vec4 p0 = grad4(j0, ip);
+            vec4 p1 = grad4(j1.x, ip);
+            vec4 p2 = grad4(j1.y, ip);
+            vec4 p3 = grad4(j1.z, ip);
+            vec4 p4 = grad4(j1.w, ip);
+            vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+            p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+            p4 *= taylorInvSqrt(dot(p4, p4));
+            vec3 m0 = max(0.6 - vec3(dot(x0, x0), dot(x1, x1), dot(x2, x2)), 0.0);
+            vec2 m1 = max(0.6 - vec2(dot(x3, x3), dot(x4, x4)), 0.0);
+            m0 = m0 * m0; m1 = m1 * m1;
+            return 49.0 * (dot(m0 * m0, vec3(dot(p0, x0), dot(p1, x1), dot(p2, x2)))
+              + dot(m1 * m1, vec2(dot(p3, x3), dot(p4, x4))));
+          }
+
+          float fbm(vec4 p) {
+            float sum = 0.0;
+            float amp = 0.5;
+            for (int i = 0; i < 4; i++) {
+              sum += amp * (snoise(p) * 0.5 + 0.5);
+              p *= 2.04;
+              amp *= 0.5;
+            }
+            return sum;
+          }
+
+          float starHash(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+
+          void main() {
+            float scale = min(uRes.x, uRes.y);
+            vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / max(scale, 1.0);
+            float radius = 0.22;
+            float r2 = dot(uv, uv);
+            float d = sqrt(r2);
+
+            // Deep space backdrop + subtle field stars
+            vec3 bg = vec3(0.012, 0.02, 0.042);
+            vec2 grid = floor(gl_FragCoord.xy * 0.18);
+            vec2 f = fract(gl_FragCoord.xy * 0.18) - 0.5;
+            float h = starHash(grid);
+            if (h > 0.992) {
+              float tw = 0.65 + 0.35 * sin(uTime * 1.6 + h * 120.0);
+              float dotGlow = smoothstep(0.32, 0.0, length(f));
+              bg += vec3(0.75, 0.85, 1.0) * dotGlow * tw * 0.45;
+            }
+
+            // Corona & chromosphere around limb
+            float coronaDist = max(0.0, d - radius);
+            float rayAngle = atan(uv.y, uv.x);
+            float flare = fbm(vec4(cos(rayAngle) * 2.2, sin(rayAngle) * 2.2, uSeed, uTime * 0.14 * uDrift));
+            float innerGlow = exp(-coronaDist * 22.0) * (0.75 + 0.4 * flare);
+            float outerGlow = exp(-coronaDist * 5.8) * (0.38 + 0.22 * flare);
+            vec3 col = bg + uEdge * outerGlow + mix(uMid, uCore, 0.4) * innerGlow * 0.65;
+
+            // Analytic sphere surface with shifting 4D simplex granulation
+            if (d < radius) {
+              vec2 p2 = uv / radius;
+              float z = sqrt(max(0.0, 1.0 - dot(p2, p2)));
+              vec3 n = vec3(p2, z);
+
+              float rot = uTime * 0.035 * uDrift + uSeed;
+              float cr = cos(rot), sr = sin(rot);
+              vec3 spin = vec3(n.x * cr - n.z * sr, n.y, n.x * sr + n.z * cr);
+              vec3 offset = vec3(uSeed * 0.37, uSeed * 0.71, uSeed * 0.19);
+              float t = uTime * 0.09 * uDrift;
+
+              float warp = fbm(vec4(spin * 2.4 + offset, t * 0.8));
+              float granules = fbm(vec4(spin * 4.8 + warp * 1.1 + offset, t));
+              float spots = fbm(vec4(spin * 1.8 - offset, t * 0.55));
+              float filaments = 1.0 - abs(snoise(vec4(spin * 6.2 + warp * 0.8 + offset, t * 1.3)));
+              filaments = pow(clamp(filaments, 0.0, 1.0), 3.0);
+
+              float activity = clamp(granules * 0.78 + filaments * 0.35 - smoothstep(0.6, 0.78, spots) * 0.36, 0.0, 1.2);
+              float limb = pow(z, 0.48);
+
+              vec3 surface = mix(uEdge, uMid, smoothstep(0.12, 0.72, activity));
+              surface = mix(surface, uCore, smoothstep(0.58, 1.05, activity) * (0.45 + 0.55 * limb));
+              surface = mix(uEdge * 0.68, surface, 0.3 + 0.7 * limb);
+
+              float edgeSoft = smoothstep(radius, radius - (2.0 / max(scale, 1.0)), d);
+              col = mix(col, surface, edgeSoft);
+            }
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `;
+
+        const compile = (type, src) => {
+          const s = gl.createShader(type);
+          if (!s) return null;
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            gl.deleteShader(s);
+            return null;
+          }
+          return s;
+        };
+
+        const vs = compile(gl.VERTEX_SHADER, vsSource);
+        const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+        if (!vs || !fs) return;
+        const prog = gl.createProgram();
+        if (!prog) return;
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+        const aPos = gl.getAttribLocation(prog, "aPos");
+        const uRes = gl.getUniformLocation(prog, "uRes");
+        const uTime = gl.getUniformLocation(prog, "uTime");
+        const uSeed = gl.getUniformLocation(prog, "uSeed");
+        const uDrift = gl.getUniformLocation(prog, "uDrift");
+        const uCore = gl.getUniformLocation(prog, "uCore");
+        const uMid = gl.getUniformLocation(prog, "uMid");
+        const uEdge = gl.getUniformLocation(prog, "uEdge");
+
+        gl.useProgram(prog);
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+        gl.uniform1f(uSeed, seed);
+        gl.uniform1f(uDrift, driftScale);
+        gl.uniform3fv(uCore, star[0]);
+        gl.uniform3fv(uMid, star[1]);
+        gl.uniform3fv(uEdge, star[2]);
+
+        const resize = () => {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+          const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          gl.viewport(0, 0, w, h);
+          gl.uniform2f(uRes, w, h);
+        };
+
+        let lost = false;
+        let raf = 0;
+        const start = performance.now();
+        canvas.addEventListener("webglcontextlost", e => {
+          e.preventDefault();
+          lost = true;
+          cancelAnimationFrame(raf);
+        });
+
+        resize();
+        gl.uniform1f(uTime, 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        const frame = now => {
+          if (lost || host.dataset.done === "1") return;
+          const style = getComputedStyle(host);
+          if (style.display === "none" || parseFloat(style.opacity) <= 0.01) {
+            raf = requestAnimationFrame(frame);
+            return;
+          }
+          resize();
+          gl.uniform1f(uTime, (now - start) * 0.001);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          raf = requestAnimationFrame(frame);
+        };
+        raf = requestAnimationFrame(frame);
+      })();
+    </script>
     <div id="optionsContainer" style="opacity: 0">
       <div id="collapsible">
         <button

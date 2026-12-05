@@ -515,26 +515,15 @@ function alignJoin(points: Point[], anchorIndices: number[], [dx, dy]: Point): v
   anchorIndices[anchorIndices.length - 1]++;
 }
 
-function cornerCos(a: Point, b: Point, c: Point): number {
-  const ax = a[0] - b[0];
-  const ay = a[1] - b[1];
-  const cx = c[0] - b[0];
-  const cy = c[1] - b[1];
-  const la = Math.hypot(ax, ay);
-  const lc = Math.hypot(cx, cy);
+function cornerCosCoords(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+  const vx = ax - bx;
+  const vy = ay - by;
+  const wx = cx - bx;
+  const wy = cy - by;
+  const la = Math.hypot(vx, vy);
+  const lc = Math.hypot(wx, wy);
   if (la === 0 || lc === 0) return -1;
-  return (ax * cx + ay * cy) / (la * lc);
-}
-
-function reflectAcrossLine(m: Point, P: Point, Q: Point): Point {
-  const dx = Q[0] - P[0];
-  const dy = Q[1] - P[1];
-  const len2 = dx * dx + dy * dy;
-  if (len2 === 0) return [m[0], m[1]];
-  const t = ((m[0] - P[0]) * dx + (m[1] - P[1]) * dy) / len2;
-  const footX = P[0] + t * dx;
-  const footY = P[1] + t * dy;
-  return [2 * footX - m[0], 2 * footY - m[1]];
+  return (vx * wx + vy * wy) / (la * lc);
 }
 
 function relaxAcuteAngles(points: Point[], anchorIndices: number[]): void {
@@ -556,16 +545,14 @@ function relaxAcuteAngles(points: Point[], anchorIndices: number[]): void {
     if (isAnchor[i]) last = i;
   }
 
-  // Penalty for an acute corner at vertex i
-  const acuteCost = (pos: (k: number) => Point, i: number): number => {
-    if (i <= 0 || i >= n - 1) return 0; // endpoints have no corner
-    const cos = cornerCos(pos(i - 1), pos(i), pos(i + 1));
-    return Math.max(cos, 0);
-  };
+  const snapX = new Float64Array(n);
+  const snapY = new Float64Array(n);
 
   for (let iter = 0; iter < RELAX_ITERATIONS; iter++) {
-    const snapshot = points.map(p => [p[0], p[1]] as Point);
-    const at = (k: number) => snapshot[k];
+    for (let i = 0; i < n; i++) {
+      snapX[i] = points[i][0];
+      snapY[i] = points[i][1];
+    }
     let flippedAny = false;
 
     for (let i = 1; i < n - 1; i++) {
@@ -574,16 +561,41 @@ function relaxAcuteAngles(points: Point[], anchorIndices: number[]): void {
       const q = nextAnchor[i];
       if (p < 0 || q < 0) continue;
 
-      const flipped = reflectAcrossLine(snapshot[i], snapshot[p], snapshot[q]);
-      const withFlip = (k: number) => (k === i ? flipped : snapshot[k]);
+      const px = snapX[p];
+      const py = snapY[p];
+      const dx = snapX[q] - px;
+      const dy = snapY[q] - py;
+      const len2 = dx * dx + dy * dy;
+      const mx = snapX[i];
+      const my = snapY[i];
+      let fx = mx;
+      let fy = my;
+      if (len2 !== 0) {
+        const t = ((mx - px) * dx + (my - py) * dy) / len2;
+        fx = 2 * (px + t * dx) - mx;
+        fy = 2 * (py + t * dy) - my;
+      }
 
       // Score the three corners this point participates in (at i-1, i, i+1) before and after the flip.
-      const before = acuteCost(at, i - 1) + acuteCost(at, i) + acuteCost(at, i + 1);
-      const after = acuteCost(withFlip, i - 1) + acuteCost(withFlip, i) + acuteCost(withFlip, i + 1);
+      const beforeLeft =
+        i - 1 > 0 ? Math.max(cornerCosCoords(snapX[i - 2], snapY[i - 2], snapX[i - 1], snapY[i - 1], mx, my), 0) : 0;
+      const beforeMid = Math.max(cornerCosCoords(snapX[i - 1], snapY[i - 1], mx, my, snapX[i + 1], snapY[i + 1]), 0);
+      const beforeRight =
+        i + 1 < n - 1
+          ? Math.max(cornerCosCoords(mx, my, snapX[i + 1], snapY[i + 1], snapX[i + 2], snapY[i + 2]), 0)
+          : 0;
 
-      if (after < before - 1e-6) {
-        points[i][0] = flipped[0];
-        points[i][1] = flipped[1];
+      const afterLeft =
+        i - 1 > 0 ? Math.max(cornerCosCoords(snapX[i - 2], snapY[i - 2], snapX[i - 1], snapY[i - 1], fx, fy), 0) : 0;
+      const afterMid = Math.max(cornerCosCoords(snapX[i - 1], snapY[i - 1], fx, fy, snapX[i + 1], snapY[i + 1]), 0);
+      const afterRight =
+        i + 1 < n - 1
+          ? Math.max(cornerCosCoords(fx, fy, snapX[i + 1], snapY[i + 1], snapX[i + 2], snapY[i + 2]), 0)
+          : 0;
+
+      if (afterLeft + afterMid + afterRight < beforeLeft + beforeMid + beforeRight - 1e-6) {
+        points[i][0] = fx;
+        points[i][1] = fy;
         flippedAny = true;
       }
     }

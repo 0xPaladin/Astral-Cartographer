@@ -10,19 +10,16 @@ interface Quad<T> {
   y1: number;
 }
 
-/**
- * Searches a quadtree for all data points within a given radius
- * Based on https://bl.ocks.org/lwthatcher/b41479725e0ff2277c7ac90df2de2b5e
- * @param x - the x coordinate of the search center
- * @param y - the y coordinate of the search center
- * @param radius - the search radius
- * @param tree - the d3 quadtree to search
- * @returns the data points within the radius, closest quadrants first
- */
-export const findAllInQuadtree = <T>(x: number, y: number, radius: number, tree: Quadtree<T>): T[] => {
+function visitQuadtree<T>(
+  x: number,
+  y: number,
+  radius: number,
+  tree: Quadtree<T>,
+  onPoint: (data: T) => boolean
+): void {
   const root = tree.root();
   const extent = tree.extent();
-  if (!root || !extent) return [];
+  if (!root || !extent) return;
 
   const getX = tree.x();
   const getY = tree.y();
@@ -37,8 +34,7 @@ export const findAllInQuadtree = <T>(x: number, y: number, radius: number, tree:
   const y3 = y + radius;
   const radius2 = radius * radius;
 
-  const result: T[] = [];
-  const isInternalNode = <T>(node: QuadtreeNode<T>): node is QuadtreeInternalNode<T> => node.length !== undefined;
+  const isInternalNode = <U>(node: QuadtreeNode<U>): node is QuadtreeInternalNode<U> => node.length !== undefined;
 
   let quad = quads.pop();
   while (quad) {
@@ -76,7 +72,7 @@ export const findAllInQuadtree = <T>(x: number, y: number, radius: number, tree:
       if (dx * dx + dy * dy < radius2) {
         let leaf: QuadtreeLeaf<T> | undefined = node;
         while (leaf) {
-          result.push(leaf.data);
+          if (onPoint(leaf.data)) return;
           leaf = leaf.next;
         }
       }
@@ -84,6 +80,39 @@ export const findAllInQuadtree = <T>(x: number, y: number, radius: number, tree:
 
     quad = quads.pop();
   }
+}
 
+/**
+ * Searches a quadtree for all data points within a given radius
+ * Based on https://bl.ocks.org/lwthatcher/b41479725e0ff2277c7ac90df2de2b5e
+ * @param x - the x coordinate of the search center
+ * @param y - the y coordinate of the search center
+ * @param radius - the search radius
+ * @param tree - the d3 quadtree to search
+ * @returns the data points within the radius, closest quadrants first
+ */
+export const findAllInQuadtree = <T>(x: number, y: number, radius: number, tree: Quadtree<T>): T[] => {
+  const result: T[] = [];
+  visitQuadtree(x, y, radius, tree, data => {
+    result.push(data);
+    return false;
+  });
   return result;
+};
+
+/** Returns the first data point within `radius` matching `predicate`, in closest-quadrant traversal order. */
+export const findFirstInQuadtree = <T>(
+  x: number,
+  y: number,
+  radius: number,
+  tree: Quadtree<T>,
+  predicate: (data: T) => boolean
+): T | undefined => {
+  let match: T | undefined;
+  visitQuadtree(x, y, radius, tree, data => {
+    if (!predicate(data)) return false;
+    match = data;
+    return true;
+  });
+  return match;
 };
