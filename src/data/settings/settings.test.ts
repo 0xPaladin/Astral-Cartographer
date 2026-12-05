@@ -14,7 +14,8 @@ import {
   getSettingPack,
   resolveDossier,
   resolveTerms,
-  SETTING_PACKS
+  SETTING_PACKS,
+  SYSTEM_SETTING_PACKS
 } from "./index";
 
 describe("setting packs", () => {
@@ -107,7 +108,7 @@ describe("setting packs", () => {
   });
 
   it("gives every sci-fi setting a valid development band and a real era ladder", () => {
-    for (const pack of Object.values(SETTING_PACKS)) {
+    for (const pack of [...Object.values(SETTING_PACKS), ...Object.values(SYSTEM_SETTING_PACKS)]) {
       const band = pack.development;
       if (!band) {
         expect(pack.sciFi).toBe(false);
@@ -123,6 +124,10 @@ describe("setting packs", () => {
         expect(band.feral.max).toBeLessThan(band.min);
       }
     }
+
+    expect(getSettingPack("nearFuture").id).toBe("nearFuture");
+    expect(getSettingPack("swordAndPlanet").id).toBe("swordAndPlanet");
+    expect(getSettingEras("swordAndPlanet").map(era => era.name)).toContain("Canal Dynasties");
 
     expect(getSettingDevelopment("fantasy")).toBeUndefined();
     expect(getSettingEras("astralTrek")).toEqual([...ASTRAL_ERAS]);

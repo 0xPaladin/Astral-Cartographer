@@ -7,6 +7,8 @@ import { CORE_VOCABULARY } from "./core-sci-fi";
 import { CORE_DOSSIER, type DossierTables } from "./dossier";
 import { FANTASY_PACK } from "./fantasy";
 import { GRIMDARK_PACK } from "./grimdark";
+import { NEAR_FUTURE_PACK } from "./near-future";
+import { SWORD_AND_PLANET_PACK } from "./sword-and-planet";
 import type { SettingDevelopment, SettingPack, Vocabulary } from "./types";
 import { VERSE_PACK } from "./verse";
 
@@ -22,9 +24,15 @@ export const SETTING_PACKS: Record<string, SettingPack> = {
   [VERSE_PACK.id]: VERSE_PACK
 };
 
+/** Additional packs scoped to standalone/system-level generation without altering the sector list. */
+export const SYSTEM_SETTING_PACKS: Record<string, SettingPack> = {
+  [NEAR_FUTURE_PACK.id]: NEAR_FUTURE_PACK,
+  [SWORD_AND_PLANET_PACK.id]: SWORD_AND_PLANET_PACK
+};
+
 /** The pack a setting id resolves to; an unknown id keeps the app default. */
 export function getSettingPack(id: string | undefined): SettingPack {
-  return (id && SETTING_PACKS[id]) || FANTASY_PACK;
+  return (id && (SETTING_PACKS[id] ?? SYSTEM_SETTING_PACKS[id])) || FANTASY_PACK;
 }
 
 /** The setting's development envelope; absent for fantasy and unconfigured packs. */

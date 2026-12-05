@@ -45,6 +45,28 @@ export const ASTRAL_ERAS: readonly Era[] = [
   { level: 97, name: "Singularity Architect (TL6)" }
 ];
 
+/** Near-future solar system era ladder: orbital industrialization through deep-system fusion */
+export const NEAR_FUTURE_ERAS: readonly Era[] = [
+  { level: 1, name: "Pre-Industrial" },
+  { level: 18, name: "Early Industrial" },
+  { level: 30, name: "Atomic & Early Space" },
+  { level: 42, name: "Cislunar & Orbital" },
+  { level: 54, name: "Interplanetary Fusion" },
+  { level: 68, name: "Deep-System Synthesis" },
+  { level: 82, name: "Transhuman Core" }
+];
+
+/** Planetary-romance / Sword & Planet era ladder: canal dynasties, radium skiffs, precursor citadels */
+export const SWORD_AND_PLANET_ERAS: readonly Era[] = [
+  { level: 1, name: "Wasteland Tribes" },
+  { level: 8, name: "Drying-Sea Clans" },
+  { level: 16, name: "Bronze & Red Steel" },
+  { level: 24, name: "Canal Dynasties" },
+  { level: 32, name: "Radium & Sky-Barge" },
+  { level: 44, name: "Precursor Citadel" },
+  { level: 65, name: "Starfarer Relics" }
+];
+
 export const DEFAULT_DEVELOPMENT = 33; // a culture's level when none is set: Commercial Revolution
 export const WILDLANDS_DEVELOPMENT = 3; // foragers
 export const POST_SCARCITY_DEVELOPMENT = 90; // matter-from-energy threshold (TL5+)
