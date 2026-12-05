@@ -20,7 +20,7 @@ import {
 import { defaultSkinSpec, type SkinArchetype, type SkinSpec } from "@/bridge/skin/skin-spec";
 import { parseSectorFile, type SectorFile, type SectorWorldSnapshot } from "@/bridge/system/sector-file";
 import type { SystemToggles } from "@/bridge/system/system-layer";
-import { paintWorldCanvas } from "@/bridge/system/system-look";
+import { paintWorldCanvas, worldPalette } from "@/bridge/system/system-look";
 import {
   adoptSystem,
   isLandable,
@@ -32,7 +32,7 @@ import {
 import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
 import type { ViewportModeBridge, WorldViewportMode } from "@/bridge/viewport-mode-bridge";
-import type { PlanetWorldData, SkinWorldData, Surface } from "@/bridge/world-data";
+import { isSkinWorld, type PlanetWorldData, type SkinWorldData, type Surface } from "@/bridge/world-data";
 import { setActiveOrogenWorld } from "@/bridge/world-hydrator";
 import {
   type AstralPersistenceEnvelope,
@@ -1097,9 +1097,14 @@ export class AstralShellController {
             await this.deps.runFullPipeline(world, civSeed);
           }
         });
-        this.viewportBridge?.setWorld(world, this.state.painter);
+        const nextPainter = this.defaultPainterFor(world);
+        this.viewportBridge?.setWorld(world, nextPainter);
         await this.viewportBridge?.refreshFmgLayers();
-        this.update({ world, ...(surface.kind === "orogen" ? { spec: surface.spec } : {}) });
+        this.update({
+          world,
+          painter: nextPainter,
+          ...(surface.kind === "orogen" ? { spec: surface.spec } : {})
+        });
         this.attachJournal(world, recipe, { base: "recipe", replay: true });
         if (recipe?.unjournaled) {
           notify(`${body.name} rebuilt from its recipe: snapshot-only edits are not in this world`, "warn", 4500);
@@ -1723,7 +1728,8 @@ export class AstralShellController {
         }
       });
 
-      this.viewportBridge?.setWorld(world, this.state.painter);
+      const nextPainter = this.defaultPainterFor(world);
+      this.viewportBridge?.setWorld(world, nextPainter);
       await this.viewportBridge?.refreshFmgLayers();
 
       let nextSystem = this.state.system;
@@ -1737,6 +1743,7 @@ export class AstralShellController {
 
       this.update({
         world,
+        painter: nextPainter,
         system: nextSystem,
         viewLevel: "planet",
         generating: false,
@@ -2187,6 +2194,17 @@ export class AstralShellController {
     options.map.graph.points = getPointsNumber(options.generation.graph.density);
     Options.capCultures();
     options.map.cultures.set = options.generation.cultures.set;
+  }
+
+  private defaultPainterFor(world: PlanetWorldData): OrogenPainterOptions {
+    if (isSkinWorld(world)) {
+      return { ...this.state.painter, layer: "terrain", palette: worldPalette(world) };
+    }
+    const skinPalettes = new Set<OrogenPaletteId>(["grey", "arid", "frozen", "alien", "volcanic"]);
+    if (skinPalettes.has(this.state.painter.palette)) {
+      return { ...this.state.painter, palette: DEFAULT_PAINTER_OPTIONS.palette };
+    }
+    return this.state.painter;
   }
 
   private applyCivOptionsToFmg(): void {

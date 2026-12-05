@@ -28,7 +28,7 @@ import { DEFAULT_PAINTER_OPTIONS, type OrogenPainterOptions, paintOrogenPhysical
 import { orogenService } from "./orogen-service";
 import { inspectOrogenPoint, type OrogenCellInspection } from "./resource-bridge";
 import { SystemLayer } from "./system/system-layer";
-import { bodySwatchColor, paintWorldCanvas } from "./system/system-look";
+import { bodySwatchColor, paintWorldCanvas, worldPalette } from "./system/system-look";
 import { isLandable, type SystemModel, surfaceForBody } from "./system/system-model";
 import { SYSTEM_SCALE, systemTierMix } from "./system/system-scale";
 import type { PlanetWorldData } from "./world-data";
@@ -853,7 +853,12 @@ export class GlobeStage {
   private paintActivePreview(world: PlanetWorldData): void {
     this.resizeTexture(world.raster.w);
     if (isSkinWorld(world)) {
-      paintOrogenPhysicalCanvas(world, this.baseCanvas, this.painterOpts, this.seaMaskCanvas);
+      paintOrogenPhysicalCanvas(
+        world,
+        this.baseCanvas,
+        { ...this.painterOpts, palette: worldPalette(world) },
+        this.seaMaskCanvas
+      );
       this.globeView.setSeaMask(null);
     } else {
       const { glinting } = paintOrogenPhysicalCanvas(world, this.baseCanvas, this.painterOpts, this.seaMaskCanvas);
