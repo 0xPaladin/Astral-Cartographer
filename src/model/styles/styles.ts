@@ -1,6 +1,7 @@
 // The style store: the record every layer reads, and the SVG projection written from it
 import { type LayerId, Layers } from "@/renderers/layers";
 import { NODE_KEYS, type StyleElement, type StylesData } from "@/types/styles";
+import { assetUrl } from "@/utils/asset-url";
 import { getPath } from "@/utils/object-utils";
 import { parseSections, type TemplateLookup } from "@/utils/schema-utils";
 import defaultStyles from "./default-styles.json";
@@ -102,6 +103,7 @@ class StylesStore {
     if (!element || !name) return;
     const value = node == null ? undefined : (node as Record<string, unknown>)[name];
     if (value === null || value === undefined) element.removeAttribute(name);
+    else if (name === "href" || name === "xlink:href") element.setAttribute(name, assetUrl(value));
     else element.setAttribute(name, String(value));
   }
 
@@ -112,6 +114,7 @@ class StylesStore {
       if (key === "attrs") {
         for (const [name, v] of Object.entries(value as object)) {
           if (v === null || v === undefined) el.removeAttribute(name);
+          else if (name === "href" || name === "xlink:href") el.setAttribute(name, assetUrl(v));
           else el.setAttribute(name, String(v));
         }
         continue;

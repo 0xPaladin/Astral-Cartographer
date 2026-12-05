@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Grid } from "@/model/graph/grid-generator";
 import defaults from "@/model/styles/default-styles.json";
+import { assetUrl } from "@/utils/asset-url";
 import { drawOcean } from "./draw-ocean";
 
 beforeEach(() => {
@@ -45,6 +46,16 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("ocean pattern", () => {
+  test("resolves the preset image against the app base", () => {
+    styles.ocean.groups.pattern.attrs.href = "./images/textures/starfield.png";
+    drawOcean();
+    expect(document.querySelector("#oceanicPattern")?.getAttribute("href")).toBe(
+      assetUrl("./images/textures/starfield.png")
+    );
+  });
+});
 
 describe("coastal band rendering", () => {
   test("keeps the ocean pattern intact and uses transparent shading between the outlines", () => {

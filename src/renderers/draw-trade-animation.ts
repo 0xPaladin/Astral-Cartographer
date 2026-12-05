@@ -1,14 +1,15 @@
 import { curveCatmullRom, easeLinear, line, select } from "d3";
 import type { Point } from "@/model/graph/voronoi";
 import type { Deal } from "@/types/economy";
+import { assetUrl } from "@/utils/asset-url";
 import { ensureEl } from "@/utils/node-utils";
 import { minmax } from "@/utils/number-utils";
 
 const lineGen = line<Point>().curve(curveCatmullRom.alpha(0.1));
 
 const MARKER_SYMBOLS = {
-  water: { id: "trade-marker-water", src: "./images/markers/ship.svg" },
-  land: { id: "trade-marker-land", src: "./images/markers/wagon.svg" }
+  water: { id: "trade-marker-water", src: assetUrl("./images/markers/ship.svg") },
+  land: { id: "trade-marker-land", src: assetUrl("./images/markers/wagon.svg") }
 } as const;
 
 let symbolsReady: Promise<void> | null = null;

@@ -12,6 +12,7 @@ import type { StyleElement, StyleSelection } from "@/types/styles";
 import { Dialog } from "@/ui/dialog/dialog";
 
 import { tip } from "@/ui/tooltips";
+import { assetUrl } from "@/utils/asset-url";
 import { toHEX } from "@/utils/color-utils";
 import { link } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
@@ -280,7 +281,7 @@ export class PresetSelector {
       const screenshot = document.createElement("img");
       screenshot.alt = "";
       screenshot.addEventListener("error", () => screenshot.replaceWith("custom"));
-      screenshot.src = `./images/style-presets/${name}.avif?v=${VERSION}`;
+      screenshot.src = assetUrl(`./images/style-presets/${name}.avif?v=${VERSION}`);
       image.append(screenshot);
     } else {
       image.textContent = "custom";
