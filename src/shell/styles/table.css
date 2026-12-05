@@ -9,6 +9,12 @@ body.astral-shell-active .dialog-window .editorDialog .table {
   border: 1px solid var(--ac-border);
   border-radius: var(--ac-radius-sm);
   background: var(--ac-raised);
+  overflow-x: auto;
+}
+
+/* a table wider than the window scrolls sideways instead of hiding its last columns */
+body.astral-shell-active .dialog-window .editorDialog {
+  overflow-x: auto;
 }
 
 /* header */

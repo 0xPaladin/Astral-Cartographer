@@ -2,6 +2,7 @@ import { isMobile } from "@/utils/environment";
 import { t } from "@/utils/i18n";
 import { findEl } from "@/utils/node-utils";
 import { capitalize } from "@/utils/string-utils";
+import { Dialog } from "./dialog";
 import { dialogState } from "./state";
 
 const EDITOR_PAGE_SIZE = 100;
@@ -390,14 +391,18 @@ export function initColumnVisibility({
 }: {
   dialogId: string;
   columns: EditorColumn[];
-  onUpdate: VoidFunction;
+  onUpdate?: VoidFunction;
 }): void {
+  // marks a shared table dialog: the window sizes to its columns instead of a fixed width
+  findEl(dialogId)?.setAttribute("data-editor-table", "");
   dialogColumnsRegistry.set(dialogId, { columns, modeHidden: new Set() });
   applyColumnVisibility(dialogId, effectiveHidden(dialogId));
+  Dialog.update(dialogId, { width: "fit-content" }); // an already-open dialog; a no-op before open
 
   const onChange = () => {
     applyColumnVisibility(dialogId, effectiveHidden(dialogId));
-    onUpdate();
+    Dialog.update(dialogId, { width: "fit-content" });
+    onUpdate?.();
   };
   bindColumnsPicker({ dialogId, columns, onChange });
   dialogState.onReset(dialogId, "columns", onChange);

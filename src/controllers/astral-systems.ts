@@ -113,7 +113,6 @@ function open(): void {
   Dialog.open(dialogId, {
     title: t("Star Systems"),
     onClose: closeStarSystems,
-    width: "fit-content",
     position
   });
 }
@@ -154,7 +153,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("astralRefresh").addEventListener("click", refreshSystems);

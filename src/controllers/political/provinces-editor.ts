@@ -238,7 +238,6 @@ function open(): void {
 
   Dialog.open("provincesEditor", {
     title: t("Provinces Editor"),
-    width: "fit-content",
     onClose: closeProvincesEditor,
     position
   });
@@ -334,7 +333,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
   applyLineHighlighting("provincesEditor", ({ cellId }) => pack.cells.province[cellId]);
 

@@ -91,7 +91,6 @@ function open(): void {
 
   Dialog.open("marketsOverview", {
     title: t("Markets Overview"),
-    width: "auto",
     onClose: closeMarketsOverview,
     position
   });
@@ -124,7 +123,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("marketsOverviewRefresh").addEventListener("click", marketsTable.refresh);

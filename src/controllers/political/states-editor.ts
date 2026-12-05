@@ -348,7 +348,6 @@ function open(): void {
 
   Dialog.open(dialogId, {
     title: t("States Editor"),
-    width: "fit-content",
     resizable: false,
     position,
     onClose: closeStatesEditor
@@ -414,7 +413,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position })
+    onUpdate: () => Dialog.update(dialogId, { position })
   });
 
   ensureEl("statesSearch").addEventListener("input", onSearchInput);

@@ -124,7 +124,7 @@ class DialogManager {
     if ("resizable" in options) this.#renderResizeHandles(instance);
     if (options.className) instance.window.classList.add(options.className);
     this.#size(instance);
-    if ("position" in options) this.#place(instance);
+    if ("position" in options || "width" in options || "height" in options) this.#place(instance);
     if ("fullscreen" in options) this.#setFullscreen(instance, Boolean(options.fullscreen));
   }
 
@@ -478,7 +478,10 @@ class DialogManager {
   #size({ window: element, content, options }: Instance): void {
     const { width, height = "auto", minWidth = 150, minHeight, maxHeight } = options;
     Object.assign(content.style, { width: "auto", minHeight: "0", maxHeight: "none", height: "0" });
-    const finalWidth = typeof width === "number" && minWidth > width ? minWidth : width;
+    // a table dialog's columns decide its width; an explicit size still wins
+    const fitted = content.hasAttribute("data-editor-table") && (width === undefined || width === "auto");
+    const sizedWidth = fitted ? "fit-content" : width;
+    const finalWidth = typeof sizedWidth === "number" && minWidth > sizedWidth ? minWidth : sizedWidth;
     element.style.height = "auto";
     element.style.width = typeof finalWidth === "number" ? `${finalWidth}px` : (finalWidth ?? "");
 
