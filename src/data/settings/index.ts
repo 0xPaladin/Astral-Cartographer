@@ -10,7 +10,7 @@ import type { SettingPack, Vocabulary } from "./types";
 import { VERSE_PACK } from "./verse";
 
 export type { DossierOverrides, DossierSlot, DossierTables } from "./dossier";
-export type { SettingPack, Vocabulary };
+export type { SettingPack, SystemPopulationScale, Vocabulary } from "./types";
 
 export const SETTING_PACKS: Record<string, SettingPack> = {
   [FANTASY_PACK.id]: FANTASY_PACK,

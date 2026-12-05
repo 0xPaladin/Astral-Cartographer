@@ -69,7 +69,7 @@ The words are picked by a hash of the name, so a polity keeps its word between r
 
 A burg is a star system: a star with a class, a population, and the installations that make it what it is. The class is not a ladder rung but a **roll**: seeded by the map and the burg, drawn from the standard spectral distribution, so a system keeps its star across opens, edits and save/load.
 
-- **Under 10 000 people** the roll is the standard astro distribution — a red-dwarf galaxy, with the comfortable stars behind it and the exotic ones rare:
+- **Below the core threshold** the roll is the standard astro distribution — a red-dwarf galaxy, with the comfortable stars behind it and the exotic ones rare:
 
 | Class | Star | Chance |
 |---|---|---|
@@ -80,9 +80,23 @@ A burg is a star system: a star with a class, a population, and the installation
 | A | white star — hot and brilliant | 0.6% |
 | B | blue giant — spectacular, and short-lived | 0.13% |
 
-- **At 10 000 and above** the roll narrows to the habitable band, and the busy worlds sit on the comfortable stars: **G 45%, K 30%, F 25%**.
+- **At or above the core threshold** the roll narrows to the habitable band, and the busy worlds sit on the comfortable stars: **G 45%, K 30%, F 25%**.
 
-Every reading of a burg — the chart marker, the tooltip, the editor, the generated readout — asks the same seeded question, so they can never disagree. A population edit within a band changes nothing; crossing the 10 000 threshold rerolls the star.
+Every reading of a burg — the chart marker, the tooltip, the editor, the generated readout — asks the same seeded question, so they can never disagree. A population edit within a band changes nothing; crossing the threshold rerolls the star. The threshold is **10 population points** on fantasy maps (10,000 people at the default units), and each Astral setting sets its own point threshold: 10 for Astral Trek, 8 for Imperium, Relay and Verse, 6 for Grimdark.
+
+### System population
+
+FMG's burg population is a **population point**, not a head count. In Astral, each sci-fi setting maps points to system people with `peopleAtOne × points²`, so outposts stay small while core worlds reach billions:
+
+| Setting | People at 1 point | Median system | 90th percentile | Largest |
+| :--- | ---: | ---: | ---: | ---: |
+| Astral Trek | 1,000,000 | 19.4M | 118M | 2.63B |
+| Astral Imperium | 2,000,000 | 38.7M | 236M | 5.25B |
+| Astral Relay | 500,000 | 9.7M | 59M | 1.31B |
+| Verse | 5,000,000 | 96.8M | 591M | 13.1B |
+| Grimdark | 3,000,000 | 58.1M | 354M | 7.88B |
+
+Fantasy keeps the map's population units. The System Editor shows the setting's system people and writes back to the underlying points; the economy, armies and kingdom sheets keep the fantasy point scale. The design is in [system-population.md](../plans/system-population.md).
 
 The installations become the system's own: a port is a **shipyard**, a citadel a **bastion**, a plaza a **civic core**, a shanty a **drift**, a temple a **shrine**, walls are **shielding**.
 

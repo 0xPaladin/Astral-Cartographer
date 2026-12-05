@@ -69,6 +69,31 @@ describe("setting packs", () => {
     expect(resolveDossier("astralRelay").worldTypes.trade).toBe("relay hub");
   });
 
+  it("gives every sci-fi setting its own system-population scale", () => {
+    expect(getSettingPack("astralTrek").systemPopulation).toEqual({
+      peopleAtOne: 1_000_000,
+      exponent: 2,
+      corePoints: 10
+    });
+    expect(getSettingPack("astralImperium").systemPopulation).toEqual({
+      peopleAtOne: 2_000_000,
+      exponent: 2,
+      corePoints: 8
+    });
+    expect(getSettingPack("astralRelay").systemPopulation).toEqual({
+      peopleAtOne: 500_000,
+      exponent: 2,
+      corePoints: 8
+    });
+    expect(getSettingPack("verse").systemPopulation).toEqual({ peopleAtOne: 5_000_000, exponent: 2, corePoints: 8 });
+    expect(getSettingPack("grimdark").systemPopulation).toEqual({
+      peopleAtOne: 3_000_000,
+      exponent: 2,
+      corePoints: 6
+    });
+    expect(getSettingPack("fantasy").systemPopulation).toBeUndefined();
+  });
+
   it("applies each pack's goods renames to the generic catalogue", () => {
     const renameFor = (setting: string) => {
       vi.stubGlobal("options", { generation: { setting } });

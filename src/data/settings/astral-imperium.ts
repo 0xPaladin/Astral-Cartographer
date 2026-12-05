@@ -137,5 +137,6 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
         "A new subsector needs a garrison, and {system} has not got one."
       ]
     }
-  }
+  },
+  systemPopulation: { peopleAtOne: 2_000_000, exponent: 2, corePoints: 8 }
 };

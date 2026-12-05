@@ -1563,6 +1563,14 @@ class BurgModule {
     Pack.markChanged();
   }
 
+  /** Set a burg's population in FMG points, for the Astral system editor's scaled readout */
+  setPopulationPoints(burgId: number, points: number): void {
+    const burg = this.living(burgId);
+    if (!Number.isFinite(points) || points < 0) throw new Error("The population must be a non-negative number");
+    burg.population = rn(points, 4);
+    Pack.markChanged();
+  }
+
   /** Move a burg to an existing burg group */
   setGroup(burgId: number, group: string): void {
     const names = options.map.burgs.groups.filter(({ removed }) => !removed).map(({ name }) => name);

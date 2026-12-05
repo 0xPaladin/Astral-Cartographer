@@ -10,5 +10,6 @@ export const ASTRAL_TREK_PACK: SettingPack = {
   vocabulary: {},
   goods: {},
   commodityFor: {},
-  dossier: {}
+  dossier: {},
+  systemPopulation: { peopleAtOne: 1_000_000, exponent: 2, corePoints: 10 }
 };

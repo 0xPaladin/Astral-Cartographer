@@ -13,5 +13,6 @@ export const GRIMDARK_PACK: SettingPack = {
   },
   goods: {},
   commodityFor: {},
-  dossier: {}
+  dossier: {},
+  systemPopulation: { peopleAtOne: 3_000_000, exponent: 2, corePoints: 6 }
 };

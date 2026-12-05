@@ -141,5 +141,6 @@ export const ASTRAL_RELAY_PACK: SettingPack = {
         "Every courier in the {sector} passes through {system}, and every one is logged."
       ]
     }
-  }
+  },
+  systemPopulation: { peopleAtOne: 500_000, exponent: 2, corePoints: 8 }
 };

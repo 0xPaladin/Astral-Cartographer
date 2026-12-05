@@ -9,8 +9,9 @@ describe("star sizes", () => {
   });
 
   it("clamps at both ends of the ladder", () => {
-    expect(starRadiusEm(1)).toBe(starRadiusEm(2_000));
-    expect(starRadiusEm(10_000_000)).toBe(starRadiusEm(100_000_000));
+    expect(starRadiusEm(1)).toBe(starRadiusEm(9_000));
+    expect(starRadiusEm(10_000_000)).toBeLessThan(starRadiusEm(100_000_000));
+    expect(starRadiusEm(10_000_000_000)).toBe(starRadiusEm(100_000_000_000));
   });
 });
 

@@ -238,5 +238,6 @@ export const VERSE_PACK: SettingPack = {
       trade: "waystation hub",
       wilderness: "unclaimed world"
     }
-  }
+  },
+  systemPopulation: { peopleAtOne: 5_000_000, exponent: 2, corePoints: 8 }
 };

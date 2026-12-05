@@ -5,7 +5,7 @@
 import { select } from "d3";
 import { Controllers } from "@/controllers";
 import { Markets } from "@/model/economy/markets-generator";
-import { isCoreOrCapital, peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import { isCoreOrCapital, peopleOf, starClassFor, systemPointsForPeople } from "@/model/physical/astral-naming";
 import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-system";
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -447,7 +447,7 @@ function changePeople(this: HTMLSelectElement): void {
 
 function changePopulation(): void {
   const people = ensureEl<HTMLInputElement>("systemPopulation").valueAsNumber;
-  if (Number.isFinite(people) && people >= 0) Burgs.setPopulation(getSelectedId(), people);
+  if (Number.isFinite(people) && people >= 0) Burgs.setPopulationPoints(getSelectedId(), systemPointsForPeople(people));
   updateSystemValues(); // the class readout and the star follow the people
   Layers.draw("systems");
 }

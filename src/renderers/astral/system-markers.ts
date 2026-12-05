@@ -11,8 +11,8 @@ export const STAR_CLASSES = ["G", "F", "K", "A", "B", "M"] as const;
 export type StarClassId = (typeof STAR_CLASSES)[number];
 
 const RADIUS_EM: [min: number, max: number] = [0.35, 0.8]; // star radius in em of the class font
-const DIM_POP = 2_000; // the M threshold: dimmer worlds all draw the smallest star
-const BRIGHT_POP = 10_000_000; // worlds from here up all draw the largest star
+const DIM_POP = 10_000; // the M threshold: worlds below this all draw the smallest star
+const BRIGHT_POP = 10_000_000_000; // worlds from here up all draw the largest star
 
 /** Accent geometry, in em of the class font */
 export const CAPITAL_GAP_EM = 0.4; // ring gap around the star

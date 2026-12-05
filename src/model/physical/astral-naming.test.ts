@@ -7,10 +7,12 @@ import {
   isAstralMap,
   isCapital,
   isCoreOrCapital,
+  peopleOf,
   pickFor,
   polityWordFor,
   sectorWordFor,
   starClassFor,
+  systemPointsForPeople,
   systemTip,
   systemTraits,
   toSystem
@@ -192,6 +194,35 @@ describe("the star classes", () => {
       "shielding"
     ]);
     expect(systemTraits({})).toEqual([]);
+  });
+});
+
+describe("system population", () => {
+  const setSetting = (setting: string) => {
+    (options as unknown as { generation?: { setting: string } }).generation = { setting };
+  };
+
+  it("scales population points by the setting and inverts the scale", () => {
+    setSetting("astralTrek");
+    expect(peopleOf({ population: 4 })).toBe(16_000_000);
+    expect(systemPointsForPeople(16_000_000)).toBeCloseTo(4, 6);
+
+    setSetting("verse");
+    expect(peopleOf({ population: 4 })).toBe(80_000_000);
+    expect(systemPointsForPeople(80_000_000)).toBeCloseTo(4, 6);
+
+    setSetting("fantasy");
+    expect(peopleOf({ population: 4 })).toBe(400); // the fixture's 1000 scale × 0.1 rate
+  });
+
+  it("uses the setting's core threshold in population points", () => {
+    setSetting("astralTrek");
+    expect(isCoreOrCapital({ i: 3, population: 10 })).toBe(true);
+    expect(isCoreOrCapital({ i: 3, population: 9.9 })).toBe(false);
+
+    setSetting("grimdark");
+    expect(isCoreOrCapital({ i: 3, population: 6 })).toBe(true);
+    expect(isCoreOrCapital({ i: 3, population: 5.9 })).toBe(false);
   });
 });
 
