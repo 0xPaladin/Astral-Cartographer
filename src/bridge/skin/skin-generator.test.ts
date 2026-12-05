@@ -63,6 +63,19 @@ describe("skin-generator", () => {
     expect(Math.max(...fmgHeights(world))).toBeGreaterThanOrEqual(68);
   });
 
+  it("blends the martian dichotomy smoothly across the equator without a step cliff", () => {
+    const world = runSkinGeneration(spec({ archetype: "martian", cratering: 0 }), { rasterWidth: 256 });
+    const midY = world.raster.h >> 1;
+    const diffs: number[] = [];
+    for (let x = 0; x < world.raster.w; x++) {
+      const north = world.raster.heightM[(midY - 1) * world.raster.w + x]!;
+      const south = world.raster.heightM[midY * world.raster.w + x]!;
+      diffs.push(Math.abs(north - south));
+    }
+    diffs.sort((a, b) => a - b);
+    expect(diffs[diffs.length >> 1]!).toBeLessThan(300);
+  });
+
   it("floods only the polar ground on titan", () => {
     const world = runSkinGeneration(spec({ archetype: "titan", liquids: 0.3 }), { rasterWidth: 128 });
     let wet = 0;

@@ -73,7 +73,8 @@ type GoodBook = {
   buyRanks: Int32Array;
   revision: number; // bumped on every change to a market's row of the good
 };
-type RunIndex = { books: GoodBook[]; positions: number[] }; // books by good id, positions by market id
+type DemandOfferEntry = { good: Good; share: number; coveragePairs: [number, number][] };
+type RunIndex = { books: GoodBook[]; positions: number[]; demandByCategory: DemandOfferEntry[][] }; // books by good id, positions by market id
 
 type TradeCosts = { taxPerUnit: number; tariffPerUnit: number };
 type TradePair = { taxRate: number; tariffs: TariffRate[] }; // tariffs by good
@@ -177,8 +178,20 @@ export class TradeModule {
       }
     }
 
+    const demandByCategory: DemandOfferEntry[][] = DEMAND_PRIORITY.map(category =>
+      options.map.goods
+        .filter(good => good.demandCoverage?.[category])
+        .map(good => ({
+          good,
+          share: good.demandCoverage![category]!,
+          coveragePairs: Object.entries(good.demandCoverage!)
+            .map(([other, val]) => [DEMAND_PRIORITY.indexOf(other as DemandCategory), val || 0] as [number, number])
+            .filter(([idx, val]) => idx >= 0 && val > 0)
+        }))
+    );
+
     // the rows are only changed in place for the rest of the run, and fees are paid at dawn
-    const run: RunIndex = { books: [], positions: [] };
+    const run: RunIndex = { books: [], positions: [], demandByCategory };
     pack.markets.forEach((market, at) => {
       run.positions[market.i] = at;
     });
@@ -349,19 +362,30 @@ export class TradeModule {
     if (budget <= 0.01) return;
     DEMAND_PRIORITY.forEach((category, categoryIndex) => {
       let money = budget * WANT_SHARES[category];
-      const room = (good: Good) =>
-        (day.ruralPeople * DEMAND_TARGET_FACTORS[category] * WANT_LIMITS[category] -
-          (day.covered[categoryIndex] || 0)) /
-        good.demandCoverage![category]!;
-      const offers = options.map.goods
-        .filter(good => good.demandCoverage?.[category])
-        .map(good => ({
-          good,
-          price: this.customerBuyPrice(market, this.getMarketGood(market, good).price)
-        }));
-      const purchase = (good: Good, spend: number) => {
-        const wanted = Math.min(market.goods[good.i].stock, room(good));
-        const atOpen = Math.min(wanted, spend / this.customerBuyPrice(market, market.goods[good.i].price));
+      const baseLimit = day.ruralPeople * DEMAND_TARGET_FACTORS[category] * WANT_LIMITS[category];
+      const categoryEntries =
+        this.run?.demandByCategory[categoryIndex] ??
+        options.map.goods
+          .filter(good => good.demandCoverage?.[category])
+          .map(good => ({
+            good,
+            share: good.demandCoverage![category]!,
+            coveragePairs: Object.entries(good.demandCoverage!)
+              .map(([other, val]) => [DEMAND_PRIORITY.indexOf(other as DemandCategory), val || 0] as [number, number])
+              .filter(([idx, val]) => idx >= 0 && val > 0)
+          }));
+      if (!categoryEntries.length) return;
+      const offers = categoryEntries.map(entry => ({
+        good: entry.good,
+        share: entry.share,
+        coveragePairs: entry.coveragePairs,
+        price: this.customerBuyPrice(market, this.getMarketGood(market, entry.good).price)
+      }));
+      const purchase = (good: Good, share: number, coveragePairs: [number, number][], spend: number) => {
+        const room = (baseLimit - (day.covered[categoryIndex] || 0)) / share;
+        const row = market.goods[good.i];
+        const wanted = Math.min(row.stock, room);
+        const atOpen = Math.min(wanted, spend / this.customerBuyPrice(market, row.price));
         // the smaller lot moves the price less, so it stays within the spend
         const units = Math.min(atOpen, spend / this.customerBuyPrice(market, this.getLotPrice(market, good, atOpen)));
         if (spend <= 0.01 || units < 0.01) return;
@@ -371,9 +395,9 @@ export class TradeModule {
         day.cash -= cost;
         day.spent += cost;
         day.bought[good.i] = (day.bought[good.i] || 0) + units;
-        for (const [other, share] of Object.entries(good.demandCoverage!)) {
-          const i = DEMAND_PRIORITY.indexOf(other as DemandCategory);
-          day.covered[i] = (day.covered[i] || 0) + units * (share || 0);
+        for (let k = 0; k < coveragePairs.length; k++) {
+          const [idx, pairShare] = coveragePairs[k];
+          day.covered[idx] = (day.covered[idx] || 0) + units * pairShare;
         }
         const margin = units * lot * Markets.getMarginRate(market);
         this.payMarginAmount(market, margin);
@@ -381,19 +405,22 @@ export class TradeModule {
         this.takeStock(market, good, units, lot);
       };
       // goods out of stock turn them away, which is demand too
-      const shares = getVarietyShares(offers.map(({ good, price }) => price / good.demandCoverage![category]!));
+      const shares = getVarietyShares(offers.map(({ share, price }) => price / share));
       const total = money;
-      offers.forEach(({ good, price }, k) => {
+      offers.forEach(({ good, share, coveragePairs, price }, k) => {
         const spend = Math.min(money, total * shares[k]);
-        if (market.goods[good.i].stock > 0.01) purchase(good, spend);
-        else this.signalShortage(market, good, Math.min(spend / price, room(good)));
+        if (market.goods[good.i].stock > 0.01) purchase(good, share, coveragePairs, spend);
+        else {
+          const room = (baseLimit - (day.covered[categoryIndex] || 0)) / share;
+          this.signalShortage(market, good, Math.min(spend / price, room));
+        }
       });
       const stocked = offers
         .filter(({ good }) => market.goods[good.i].stock > 0.01)
-        .sort((a, b) => a.price / a.good.demandCoverage![category]! - b.price / b.good.demandCoverage![category]!);
-      for (const { good } of stocked) {
+        .sort((a, b) => a.price / a.share - b.price / b.share);
+      for (const { good, share, coveragePairs } of stocked) {
         if (money <= 0.01) break;
-        purchase(good, money);
+        purchase(good, share, coveragePairs, money);
       }
     });
   }

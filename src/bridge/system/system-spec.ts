@@ -43,6 +43,7 @@ export function bodySpec(
     : Math.round(createRng(`${seed}/rotation`).range(18, 30) * 10) / 10;
   return createDefaultOrogenSpec(seed, {
     quality,
+    terrainDetail: quality,
     plates: { landCoverage: clamp(1 - hydro / 100, 0.08, 0.92) },
     climate: {
       greenhouseWm2: clamp(ATMOSPHERE_GREENHOUSE_WM2[astro.atmosphere] ?? 0, -30, 30),
@@ -66,6 +67,7 @@ export function terraformBodySpec(
   const rng = createRng(`${seed}/terraform`);
   return createDefaultOrogenSpec(seed, {
     quality,
+    terrainDetail: quality,
     plates: { landCoverage: rng.range(0.22, 0.38) },
     climate: {
       greenhouseWm2: rng.range(-4, 6),

@@ -52,6 +52,7 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
 
   return /* html */ `
     <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${body.kind === "moon" ? "Moon" : "Planet"}</div>
+    <div class="astral-inspector__title">${escapeHtml(body.name)}</div>
     <div class="astral-inspector__grid astral-inspector__grid--body">
       <span class="astral-inspector__key">Orbit</span><span>${orbit}</span>
       <span class="astral-inspector__key">Radius</span><span>${radiusKm ? `${Math.round(radiusKm).toLocaleString()} km` : "—"}</span>
@@ -161,9 +162,11 @@ export function mountAstralShell(
       onHover: pick => controller.setInspectedPick(pick),
       onClick: pick => {
         if (pick?.kind === "body") {
-          controller.setInspectedPick(pick);
-          void controller.openBody(pick.body.id);
+          controller.focusBody(pick.body.id);
           return;
+        }
+        if (controller.getState().viewLevel === "system" && !pick) {
+          controller.setSelectedBody(null);
         }
         controller.setInspectedPick(pick);
       },
@@ -408,7 +411,7 @@ export function mountAstralShell(
     const detail = (event as CustomEvent<{ burgId?: number; bodyId?: string }>).detail;
     if (typeof detail?.burgId !== "number" || !Number.isInteger(detail.burgId)) return;
     void controller.enterSystemFromSector(detail.burgId).then(() => {
-      if (detail.bodyId && controller.getState().activeBodyId !== detail.bodyId) {
+      if (detail.bodyId && (!controller.getState().world || controller.getState().activeBodyId !== detail.bodyId)) {
         return controller.openBody(detail.bodyId);
       }
       return undefined;
@@ -538,7 +541,7 @@ export function mountAstralShell(
       document.removeEventListener("astral:system-planet", onSystemPlanet);
       bridge?.dispose();
       root.remove();
-      document.body.classList.remove("astral-shell-active");
+      document.body.classList.remove("astral-shell-active", "astral-boot-loading", "astral-boot-fading");
     }
   };
 }

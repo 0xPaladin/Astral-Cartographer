@@ -28,7 +28,7 @@ import { DEFAULT_PAINTER_OPTIONS, type OrogenPainterOptions, paintOrogenPhysical
 import { orogenService } from "./orogen-service";
 import { inspectOrogenPoint, type OrogenCellInspection } from "./resource-bridge";
 import { SystemLayer } from "./system/system-layer";
-import { paintWorldCanvas } from "./system/system-look";
+import { bodySwatchColor, paintWorldCanvas, worldPalette } from "./system/system-look";
 import { isLandable, type SystemModel, surfaceForBody } from "./system/system-model";
 import { SYSTEM_SCALE, systemTierMix } from "./system/system-scale";
 import type { PlanetWorldData } from "./world-data";
@@ -123,11 +123,11 @@ export class GlobeStage {
   private readonly container: HTMLElement;
   private readonly glCanvas: HTMLCanvasElement;
   private readonly pinsLayer: HTMLDivElement;
-  private readonly baseCanvas: HTMLCanvasElement;
-  private readonly seaMaskCanvas: HTMLCanvasElement;
-  private readonly overlayCanvas: HTMLCanvasElement;
+  private baseCanvas: HTMLCanvasElement;
+  private seaMaskCanvas: HTMLCanvasElement;
+  private overlayCanvas: HTMLCanvasElement;
   private readonly globeView: GlobeView;
-  private readonly overlayTexture: THREE.CanvasTexture;
+  private overlayTexture: THREE.CanvasTexture;
   private readonly overlayMaterial: THREE.MeshBasicMaterial;
   private readonly overlayMesh: THREE.Mesh;
 
@@ -150,6 +150,7 @@ export class GlobeStage {
   private detailLayers: OrogenTileLayers | null = null;
   private detailPayload: OrogenDetailPayload | null = null;
   private detailWantedAt = 0;
+  private previewedActiveKey: string | null = null;
 
   private readonly onHover?: (pick: HoverPick) => void;
   private readonly onClick?: (pick: HoverPick) => void;
@@ -204,12 +205,7 @@ export class GlobeStage {
     this.globeView.setSmooth(true);
     this.globeView.controls.autoRotateSpeed = 0.45;
 
-    this.overlayTexture = new THREE.CanvasTexture(this.overlayCanvas);
-    this.overlayTexture.colorSpace = THREE.SRGBColorSpace;
-    this.overlayTexture.wrapS = THREE.RepeatWrapping;
-    this.overlayTexture.minFilter = THREE.LinearMipmapLinearFilter;
-    this.overlayTexture.magFilter = THREE.LinearFilter;
-    this.overlayTexture.anisotropy = Math.min(8, this.globeView.renderer.capabilities.getMaxAnisotropy());
+    this.overlayTexture = this.createOverlayTexture(this.overlayCanvas);
 
     this.overlayMaterial = new THREE.MeshBasicMaterial({
       map: this.overlayTexture,
@@ -268,6 +264,7 @@ export class GlobeStage {
   setWorld(world: PlanetWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
     this.clearSystem();
     this.world = world;
+    this.previewedActiveKey = null;
     if (painterOpts) this.painterOpts = { ...this.painterOpts, ...painterOpts };
     this.resizeTexture(world.raster.w);
     this.resetDetail();
@@ -278,6 +275,7 @@ export class GlobeStage {
 
   clearWorld(): void {
     this.world = null;
+    this.previewedActiveKey = null;
     this.detailPayload = null;
     this.detailTiles?.reset(null, 0);
     this.detailLayers?.clear();
@@ -326,6 +324,10 @@ export class GlobeStage {
     if (textures) {
       for (const [bodyId, canvas] of textures) this.systemLayer.setBodyTexture(bodyId, canvas);
     }
+    if (this.world === null) {
+      const activeBody = model.bodies.find(body => body.id === activeBodyId);
+      if (activeBody && !this.previewedActiveKey) this.paintPlaceholderSphere(activeBody);
+    }
     void this.loadPreviews(model);
     this.globeView.textureChanged();
   }
@@ -364,6 +366,10 @@ export class GlobeStage {
 
   flyToSystem(): void {
     this.systemLayer.flyOut();
+  }
+
+  focusSystemBody(bodyId: string): void {
+    this.systemLayer.focusBody(bodyId);
   }
 
   returnToPlanet(): void {
@@ -691,16 +697,44 @@ export class GlobeStage {
     };
   }
 
+  private createOverlayTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = Math.min(8, this.globeView.renderer.capabilities.getMaxAnisotropy());
+    return texture;
+  }
+
   private resizeTexture(width: number): void {
     const gpuMax = this.globeView.renderer.capabilities.maxTextureSize || 4096;
     const max = Math.max(1024, Math.min(this.maxTextureWidth, gpuMax));
     const next = Math.max(1024, Math.min(max, Math.round(width)));
     if (this.baseCanvas.width === next) return;
-    for (const canvas of [this.baseCanvas, this.seaMaskCanvas, this.overlayCanvas]) {
-      canvas.width = next;
-      canvas.height = next >> 1;
-    }
-    this.overlayTexture.needsUpdate = true;
+    const nextH = next >> 1;
+
+    // Replace canvases rather than resizing in place so Three.js allocates fresh CanvasTextures at the new size.
+    const nextBase = document.createElement("canvas");
+    nextBase.width = next;
+    nextBase.height = nextH;
+    this.baseCanvas = nextBase;
+    this.globeView.setSource(nextBase);
+
+    const nextSea = document.createElement("canvas");
+    nextSea.width = next;
+    nextSea.height = nextH;
+    this.seaMaskCanvas = nextSea;
+
+    const nextOverlay = document.createElement("canvas");
+    nextOverlay.width = next;
+    nextOverlay.height = nextH;
+    this.overlayCanvas = nextOverlay;
+    this.overlayTexture.dispose();
+    this.overlayTexture = this.createOverlayTexture(nextOverlay);
+    this.overlayMaterial.map = this.overlayTexture;
+    this.overlayMaterial.needsUpdate = true;
+
     this.globeView.textureChanged();
   }
 
@@ -806,29 +840,68 @@ export class GlobeStage {
     return this.systemModel ? systemTierMix(this.globeView.camera.position.length()) : 0;
   }
 
-  /** Bake each sibling's surface in the background, swapping textures in as they arrive. */
+  private paintPlaceholderSphere(body: CelestialBody): void {
+    const ctx = this.baseCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = bodySwatchColor(body);
+    ctx.fillRect(0, 0, this.baseCanvas.width, this.baseCanvas.height);
+    this.globeView.setSeaMask(null);
+    this.globeView.textureChanged();
+    this.globeView.render();
+  }
+
+  private paintActivePreview(world: PlanetWorldData): void {
+    this.resizeTexture(world.raster.w);
+    if (isSkinWorld(world)) {
+      paintOrogenPhysicalCanvas(
+        world,
+        this.baseCanvas,
+        { ...this.painterOpts, palette: worldPalette(world) },
+        this.seaMaskCanvas
+      );
+      this.globeView.setSeaMask(null);
+    } else {
+      const { glinting } = paintOrogenPhysicalCanvas(world, this.baseCanvas, this.painterOpts, this.seaMaskCanvas);
+      this.globeView.setSeaMask(glinting ? this.seaMaskCanvas : null);
+      if (glinting) this.globeView.seaMaskChanged();
+    }
+    this.globeView.textureChanged();
+    this.globeView.render();
+  }
+
+  /** Bake each sibling's surface (and the lazy anchor's preview if unbuilt) in the background. */
   private async loadPreviews(model: SystemModel): Promise<void> {
-    const targets = model.bodies.filter(
+    const activeBody =
+      this.world === null && this.activeBodyId ? model.bodies.find(body => body.id === this.activeBodyId) : undefined;
+    const activeNeedsPreview = Boolean(activeBody && isLandable(activeBody) && !this.previewedActiveKey);
+    const siblings = model.bodies.filter(
       body =>
         body.kind === "planet" &&
         body.id !== this.activeBodyId &&
         isLandable(body) &&
         !this.systemLayer.hasTexture(body.id)
     );
+    const targets = activeNeedsPreview && activeBody ? [activeBody, ...siblings] : siblings;
     let done = 0;
     this.onSurveyProgress?.(0, targets.length);
     for (const body of targets) {
       if (this.systemModel !== model) return;
+      const isActiveAnchor = this.world === null && body.id === this.activeBodyId;
       const surface = surfaceForBody(model, body, "preview");
       if (surface) {
         try {
           const world =
             surface.kind === "skin"
-              ? await orogenService.generateSkin(surface.spec, { priority: "background", skipCache: true })
-              : await orogenService.generate(surface.spec, { priority: "background", skipCache: true });
+              ? await orogenService.generateSkin(surface.spec, { priority: "background", skipCache: !isActiveAnchor })
+              : await orogenService.generate(surface.spec, { priority: "background", skipCache: !isActiveAnchor });
           if (this.systemModel !== model) return;
-          this.systemLayer.setBodyTexture(body.id, paintWorldCanvas(world, 512));
-          this.globeView.textureChanged();
+          if (isActiveAnchor && this.world === null) {
+            this.previewedActiveKey = surface.spec.seed;
+            this.paintActivePreview(world);
+          } else if (body.id !== this.activeBodyId) {
+            this.systemLayer.setBodyTexture(body.id, paintWorldCanvas(world, 512));
+            this.globeView.textureChanged();
+          }
         } catch (error) {
           if (!(error instanceof DOMException && error.name === "AbortError")) {
             log.warn("System preview failed", error);
@@ -904,6 +977,7 @@ export class GlobeStage {
   private pickAtClientOrBody(clientX: number, clientY: number): HoverPick {
     const body = this.systemLayer.pick(clientX, clientY);
     if (body) return { kind: "body", body, clientX, clientY };
+    if (this.systemLayer.isInSystemTier()) return null;
     return this.world ? this.pickAtClient(clientX, clientY) : null;
   }
 

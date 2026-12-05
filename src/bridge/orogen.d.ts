@@ -532,6 +532,7 @@ declare module "@orogen/v2/js/app/globe-view.js" {
       autoRotateSpeed: number;
       minDistance: number;
       maxDistance: number;
+      target: THREE.Vector3;
       update(): boolean;
     };
     constructor(glCanvas: HTMLCanvasElement, mapCanvas: HTMLCanvasElement, opts?: { space?: boolean });

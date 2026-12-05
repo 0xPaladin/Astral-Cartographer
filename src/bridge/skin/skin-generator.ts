@@ -116,9 +116,13 @@ function paintBase(g: Grid, archetype: SkinArchetype, noiseSeed: number): void {
         case "lunar":
           base = 1300 + relief * 1500;
           break;
-        case "martian":
-          base = (sl < 0 ? 900 : -1600) + relief * 500;
+        case "martian": {
+          // Mars-like northern lowlands vs. southern highlands, blended across a gently warped boundary.
+          const boundary = sl + relief * 0.28;
+          const highland = 1 - smooth(clamp((boundary + 0.35) / 0.7, 0, 1));
+          base = 100 + highland * 2200 + relief * 650;
           break;
+        }
         case "icy_moon":
           base = 120 + relief * 60;
           break;
