@@ -1,3 +1,4 @@
+import type { Era } from "@/data/development";
 import type { Commodity } from "@/types/kingdom";
 import type { DossierOverrides } from "./dossier";
 
@@ -38,6 +39,26 @@ export interface SystemPopulationScale {
   corePoints: number;
 }
 
+/**
+ * A setting's plausible development band: the genre envelope around its cultures.
+ * The band constrains generated cultures and settled land; `feral` is the separate,
+ * deliberately low-tech band for unclaimed and primitive worlds.
+ */
+export interface SettingDevelopment {
+  /** the lowest level a normal, settled culture gets */
+  min: number;
+  /** the highest level a culture gets */
+  max: number;
+  /** a new or unspecified culture's level */
+  baseline: number;
+  /** random variation around the baseline, in points */
+  spread?: number;
+  /** the band for unclaimed and deliberately primitive worlds */
+  feral?: { min: number; max: number };
+  /** the era ladder this setting reads in; absent uses the setting's default */
+  eras?: Era[];
+}
+
 /** A setting: which content a sector draws from and what everything reads as. */
 export interface SettingPack {
   id: string;
@@ -57,4 +78,6 @@ export interface SettingPack {
   dossier: DossierOverrides;
   /** the setting's system-population scale; absent keeps the map's fantasy population units */
   systemPopulation?: SystemPopulationScale;
+  /** the setting's development envelope; absent keeps the map's 1–100 fantasy scale */
+  development?: SettingDevelopment;
 }

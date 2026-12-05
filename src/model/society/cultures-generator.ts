@@ -1,7 +1,8 @@
 import { max, quadtree, range } from "d3";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { type Alignment, rollAlignment, rollValues, traitsRng } from "@/data/culture-traits";
-import { DEFAULT_DEVELOPMENT } from "@/data/development";
+import { clampDevelopment, DEFAULT_DEVELOPMENT } from "@/data/development";
+import { getSettingDevelopment } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Emblems } from "@/model/political/emblems-generator";
@@ -62,6 +63,16 @@ function getNameDevelopment(name: string): number {
   return 15 + ((hash >>> 0) % 28);
 }
 
+type DevelopmentBand = NonNullable<ReturnType<typeof getSettingDevelopment>>;
+
+/** A random culture's level inside the setting's band: hashed, so it draws no random numbers */
+function getBandDevelopment(name: string, band: DevelopmentBand): number {
+  const spread = band.spread ?? 12;
+  let hash = 2166136261;
+  for (let i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 16777619);
+  return clampDevelopment(band.baseline + ((hash >>> 0) % (spread * 2 + 1)) - spread, band.min, band.max);
+}
+
 class CulturesGenerator {
   cells!: PackedGraph["cells"];
   private developmentByName: Map<string, number> | null = null;
@@ -81,14 +92,19 @@ class CulturesGenerator {
           if (culture.development !== undefined) this.developmentByName.set(culture.name, culture.development);
       }
     }
-    return this.developmentByName.get(name);
+    const level = this.developmentByName.get(name);
+    const band = getSettingDevelopment(options.generation?.setting);
+    return level === undefined || !band ? level : clampDevelopment(level, band.min, band.max);
   }
 
   /** Every listed culture carries a development level: an explicit one, or a deterministic level by name */
   getDefault(count: number = 0, set: string = options.map.cultures.set): Omit<Culture, "i" | "type">[] {
+    const band = getSettingDevelopment(options.generation?.setting);
     return this.getDefaultSet(count, set).map(culture => ({
       ...culture,
-      development: culture.development ?? getNameDevelopment(culture.name)
+      development: band
+        ? clampDevelopment(culture.development ?? getBandDevelopment(culture.name, band), band.min, band.max)
+        : (culture.development ?? getNameDevelopment(culture.name))
     }));
   }
 
@@ -1527,10 +1543,17 @@ class CulturesGenerator {
     }
 
     if (set === "random") {
+      const band = getSettingDevelopment(options.generation?.setting);
       return range(count).map(() => {
         const base = ra(Names.nameBases);
         const name = Names.getBaseShort(base.id);
-        return { name, development: getNameDevelopment(name), base: base.id, odd: 1, shield: this.getRandomShield() };
+        return {
+          name,
+          development: band ? getBandDevelopment(name, band) : getNameDevelopment(name),
+          base: base.id,
+          odd: 1,
+          shield: this.getRandomShield()
+        };
       });
     }
 
@@ -2024,6 +2047,8 @@ class CulturesGenerator {
     const code = abbreviate(name, pack.cultures.map(c => c.code) as string[]);
     const i = pack.cultures.length;
     const color = getRandomColor();
+    const band = getSettingDevelopment(options.generation?.setting);
+    if (development !== undefined && band) development = clampDevelopment(development, band.min, band.max);
 
     const newCulture: Culture = {
       name,

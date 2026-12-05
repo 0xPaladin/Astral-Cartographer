@@ -38,9 +38,9 @@ export const ASTRAL_ERAS: readonly Era[] = [
   { level: 24, name: "Early Industrial (TL2)" },
   { level: 34, name: "Fission & Orbital (TL3)" },
   { level: 44, name: "Interplanetary (TL3+)" },
-  { level: 54, name: "Interstellar Postech (TL4)" },
-  { level: 66, name: "Advanced Postech (TL4+)" },
-  { level: 78, name: "Galactic Pretech (TL5)" },
+  { level: 54, name: "Interstellar (TL4)" },
+  { level: 66, name: "Advanced Interstellar (TL4+)" },
+  { level: 78, name: "Galactic (TL5)" },
   { level: 90, name: "Post-Scarcity Transhuman (TL5+)" },
   { level: 97, name: "Singularity Architect (TL6)" }
 ];
@@ -49,6 +49,21 @@ export const DEFAULT_DEVELOPMENT = 33; // a culture's level when none is set: Co
 export const WILDLANDS_DEVELOPMENT = 3; // foragers
 export const POST_SCARCITY_DEVELOPMENT = 90; // matter-from-energy threshold (TL5+)
 export const ANCIENT_SUPPRESSED_CAP = 32; // TL2 ceiling enforced on Ancient-subjugated panhumans
+
+/** The astral ladder before the SWN-specific tier names were replaced; used to migrate saved maps */
+export const LEGACY_ASTRAL_ERAS: readonly Era[] = [
+  { level: 1, name: "Neolithic (TL0)" },
+  { level: 6, name: "Feudal Agrarian (TL1)" },
+  { level: 15, name: "Late Feudal (TL1+)" },
+  { level: 24, name: "Early Industrial (TL2)" },
+  { level: 34, name: "Fission & Orbital (TL3)" },
+  { level: 44, name: "Interplanetary (TL3+)" },
+  { level: 54, name: "Interstellar Postech (TL4)" },
+  { level: 66, name: "Advanced Postech (TL4+)" },
+  { level: 78, name: "Galactic Pretech (TL5)" },
+  { level: 90, name: "Post-Scarcity Transhuman (TL5+)" },
+  { level: 97, name: "Singularity Architect (TL6)" }
+];
 
 /** How a way of life adds to its culture's development */
 export const CULTURE_TYPE_DEVELOPMENT: Record<CultureType, number> = {
@@ -60,3 +75,17 @@ export const CULTURE_TYPE_DEVELOPMENT: Record<CultureType, number> = {
   Nomadic: -3,
   Hunting: -4
 };
+
+/** Whether two era ladders are the same list (level and name); a missing list counts as the reference */
+export function isSameEraList(eras: readonly Era[] | undefined, reference: readonly Era[]): boolean {
+  if (!eras?.length) return true;
+  return (
+    eras.length === reference.length &&
+    eras.every((era, i) => era.level === reference[i].level && era.name === reference[i].name)
+  );
+}
+
+/** A development level as a whole number inside the given band */
+export function clampDevelopment(level: number, min = 1, max = 100): number {
+  return Math.max(min, Math.min(max, Math.round(level)));
+}

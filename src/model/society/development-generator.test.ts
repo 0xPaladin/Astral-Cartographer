@@ -45,6 +45,29 @@ it("leaves water undeveloped", () => {
   expect(pack.cells.development![6]).toBe(0);
 });
 
+it("clamps settled land to the setting's culture band and wildlands to its feral band", () => {
+  options.generation.setting = "astralTrek";
+  stubMap();
+  pack.cultures[1].development = 44;
+  pack.cells.culture[0] = 0; // wildlands
+  Development.generate();
+  const development = Array.from(pack.cells.development!);
+  expect(development.slice(0, 1).every(level => level >= 3 && level <= 30)).toBe(true);
+  expect(development.slice(1, 6).every(level => level >= 44 && level <= 100)).toBe(true);
+});
+
+it("keeps a culture deliberately set below the setting floor", () => {
+  options.generation.setting = "astralTrek";
+  stubMap();
+  pack.cultures[1].development = 20;
+  Development.generate();
+  expect(
+    Array.from(pack.cells.development!)
+      .slice(1, 6)
+      .every(level => level < 44)
+  ).toBe(true);
+});
+
 it("names the era a level falls in", () => {
   expect(Development.getEra(1)).toBe("Paleolithic");
   expect(Development.getEra(35)).toBe("Commercial Revolution");

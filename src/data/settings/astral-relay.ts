@@ -142,5 +142,6 @@ export const ASTRAL_RELAY_PACK: SettingPack = {
       ]
     }
   },
-  systemPopulation: { peopleAtOne: 500_000, exponent: 2, corePoints: 8 }
+  systemPopulation: { peopleAtOne: 500_000, exponent: 2, corePoints: 8 },
+  development: { min: 44, max: 96, baseline: 72, spread: 12, feral: { min: 3, max: 30 } }
 };

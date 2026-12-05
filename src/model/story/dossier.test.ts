@@ -76,7 +76,7 @@ beforeEach(() => {
       goods: [GOOD, RICH_GOOD],
       eras: [
         { level: 1, name: "Neolithic (TL0)" },
-        { level: 34, name: "Interstellar Postech (TL4)" }
+        { level: 34, name: "Interstellar (TL4)" }
       ],
       units: { population: { scale: 1000, urbanization: { rate: 0.1 } } }
     },

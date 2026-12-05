@@ -1,6 +1,7 @@
 // All app configuration options, options.map saved to `.map` file as settings; docs/architecture/configuration.md
 
 import { CULTURE_SETS } from "@/data/culture-sets";
+import { ASTRAL_ERAS, isSameEraList, LEGACY_ASTRAL_ERAS } from "@/data/development";
 import { clearEntityMultipliers } from "@/data/goods";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { heightmapTemplates } from "@/data/heightmap-templates";
@@ -400,6 +401,7 @@ class OptionsModel {
     if (!map.military.units.length) map.military.units = defaults.military.units;
     if (!map.transports.length) map.transports = defaults.transports;
     if (!map.eras.length) map.eras = defaults.eras;
+    if (isSameEraList(map.eras, LEGACY_ASTRAL_ERAS)) map.eras = ASTRAL_ERAS.map(era => ({ ...era }));
 
     Burgs.ensureDefaultGroup(map.burgs.groups);
     Labels.restoreMissingTypes(map.labels.groups);

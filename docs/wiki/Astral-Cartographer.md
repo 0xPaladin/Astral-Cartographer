@@ -112,7 +112,7 @@ The optional **Astral Goods** catalogue swaps the standard fantasy goods table f
 
 ### Sci-Fi Development Spread & Post-Scarcity Regimes
 
-Entering **Astral** view automatically swaps `options.map.eras` to the 11-tier Tech Level scale (`TL0 Neolithic` at `1` through `TL5 Galactic Pretech` at `78`, `TL5+ Post-Scarcity Transhuman` at `90`, and `TL6 Singularity Architect` at `97`) and applies a node-based interstellar development spread (`Development.generateAstral()`). Leaving Astral view restores the previous eras, culture baselines, and development map.
+Entering **Astral** view automatically swaps `options.map.eras` to the 11-tier Tech Level scale (`TL0 Neolithic` at `1` through `TL5 Galactic` at `78`, `TL5+ Post-Scarcity Transhuman` at `90`, and `TL6 Singularity Architect` at `97`) and applies a node-based interstellar development spread (`Development.generateAstral()`). Leaving Astral view restores the previous eras, culture baselines, and development map.
 
 - **Post-Scarcity & Havens (`VRARC`, `VRSOL`, `VRACN`, `VRELY`, `VRCEL`, `TRKSY`, `TRKCO`)**: Celestial and transhuman cultures anchor at `90–100` (`TL5+ / TL6`), uplifting secondary systems and Haven enclaves with a high technological floor (`80–98`) and `2×` seasonal Living World uplift for liberated worlds.
 - **Verse Ancient Bimodal Suppression (`VRHEG`, `VRMIG`, `VRHUI`, `VRGRY`)**: Primary Ancient systems stand at `TL5` (`78–92`), managed Thrall hubs at `TL4` (`54–65`), and subjugated panhuman worlds follow the canonical suppression distribution (`20% TL0`, `70% TL1`, `10% TL2`), with rural subject cells capped at `TL2` (`32`) during Living World diffusion.

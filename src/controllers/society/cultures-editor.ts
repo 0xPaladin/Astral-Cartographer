@@ -13,6 +13,7 @@ import {
 import { CULTURE_TYPES } from "@/data/culture-types";
 import { DEFAULT_DEVELOPMENT } from "@/data/development";
 import { SHIELD_LABELS } from "@/data/id-labels";
+import { getSettingDevelopment } from "@/data/settings";
 import { cultureTypeLabel, virtueLabel } from "@/data/settings/terms";
 import { Pack } from "@/model/graph/pack-generator";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -71,9 +72,11 @@ function renderDevelopmentCell(culture: Culture): string {
     if (average === undefined) return `<div class="placeholder" data-col="development"></div>`;
     return `<div data-tip="${sentences(...tips)}" data-col="development">${rn(average)}</div>`;
   }
+  const band = getSettingDevelopment(options.generation?.setting);
   const tip = sentences(
     t("Development at the culture's center, 1–100"),
     ...tips,
+    band ? t("This setting's band: {{min}}–{{max}}", { min: band.min, max: band.max }) : "",
     t("Regenerate development in the Development Editor to apply")
   );
   return `<div data-col="development">

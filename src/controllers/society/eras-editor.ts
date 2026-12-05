@@ -1,5 +1,6 @@
 import { Controllers } from "@/controllers";
 import type { Era } from "@/data/development";
+import { getSettingDevelopment, getSettingEras } from "@/data/settings";
 import { Options } from "@/model/options/options-model";
 import { Development } from "@/model/society/development-generator";
 import { getEraColor } from "@/renderers/overlays/development-overlay";
@@ -92,7 +93,9 @@ function confirmRestore(): void {
     message: t("Restore the default era names? Your names will be lost"),
     confirm: t("Restore"),
     onConfirm: () => {
-      options.map.eras = isAstralView() ? Development.getAstralEras() : Development.getDefaultEras();
+      const settingId = options.generation?.setting;
+      options.map.eras =
+        isAstralView() && !getSettingDevelopment(settingId) ? Development.getAstralEras() : getSettingEras(settingId);
       saved();
       renderEras();
     }

@@ -198,9 +198,9 @@ export const ERA_LABELS: Record<string, string> = {
   "Early Industrial (TL2)": t("Early Industrial (TL2)"),
   "Fission & Orbital (TL3)": t("Fission & Orbital (TL3)"),
   "Interplanetary (TL3+)": t("Interplanetary (TL3+)"),
-  "Interstellar Postech (TL4)": t("Interstellar Postech (TL4)"),
-  "Advanced Postech (TL4+)": t("Advanced Postech (TL4+)"),
-  "Galactic Pretech (TL5)": t("Galactic Pretech (TL5)"),
+  "Interstellar (TL4)": t("Interstellar (TL4)"),
+  "Advanced Interstellar (TL4+)": t("Advanced Interstellar (TL4+)"),
+  "Galactic (TL5)": t("Galactic (TL5)"),
   "Post-Scarcity Transhuman (TL5+)": t("Post-Scarcity Transhuman (TL5+)"),
   "Singularity Architect (TL6)": t("Singularity Architect (TL6)")
 };

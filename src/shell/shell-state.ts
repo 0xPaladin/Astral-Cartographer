@@ -51,8 +51,9 @@ import {
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
+import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
-import { getSettingPack } from "@/data/settings";
+import { getSettingEras, getSettingPack } from "@/data/settings";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
@@ -2447,6 +2448,14 @@ export class AstralShellController {
     generation.cultures.limit = this.state.civCultures;
     generation.cultures.set = this.state.civCultureSet;
     generation.setting = this.state.civSetting;
+    const settingEras = getSettingEras(this.state.civSetting);
+    if (
+      !options.map.eras?.length ||
+      isSameEraList(options.map.eras, DEFAULT_ERAS) ||
+      isSameEraList(options.map.eras, ASTRAL_ERAS)
+    ) {
+      options.map.eras = settingEras;
+    }
     generation.cultures.sizeVariety = this.state.civSizeVariety;
     generation.graph.density = this.state.civDensity;
     generation.states.limit = this.state.civStates;

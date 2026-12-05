@@ -40,6 +40,12 @@ Most maps get a medieval world with a few leaders that field artillery and print
 
 A culture's [type](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Culture-types) moves its level a little: naval peoples are 3 points ahead, river peoples 2 and lake peoples 1; highlanders are 2 behind, nomads 3 and hunters 4. Unclaimed wildlands stand at 3 as foragers.
 
+## Sci-fi settings
+
+A sci-fi setting sets a development band for its cultures: Astral Trek 44–100, the Imperium 34–96, the Relay 44–96, Verse 54–100 and Grimdark 24–90. Generated and random cultures are clamped to it, so a far-future setting does not start at the Industrial Revolution. Unclaimed and deliberately primitive worlds use a separate, lower feral band (3–30 in Astral Trek). You can still type a lower level for one culture in the Cultures editor as an intentional exception; the land keeps it until you regenerate development.
+
+Sci-fi settings also use the astral era ladder (Neolithic TL0 through Singularity TL6), so level 70 reads as Advanced Interstellar rather than Industrial Revolution.
+
 ## Across the land
 
 Every cell starts at its people's level, and development stays with them: an advanced neighbor softens the border a little, but orcs next to elves stay orcs. Knowledge does not spread across the map.

@@ -1,3 +1,4 @@
+import { ASTRAL_ERAS, clampDevelopment, DEFAULT_DEVELOPMENT, DEFAULT_ERAS, type Era } from "@/data/development";
 import type { Good } from "@/types/economy";
 import { ASTRAL_IMPERIUM_PACK } from "./astral-imperium";
 import { ASTRAL_RELAY_PACK } from "./astral-relay";
@@ -6,11 +7,11 @@ import { CORE_VOCABULARY } from "./core-sci-fi";
 import { CORE_DOSSIER, type DossierTables } from "./dossier";
 import { FANTASY_PACK } from "./fantasy";
 import { GRIMDARK_PACK } from "./grimdark";
-import type { SettingPack, Vocabulary } from "./types";
+import type { SettingDevelopment, SettingPack, Vocabulary } from "./types";
 import { VERSE_PACK } from "./verse";
 
 export type { DossierOverrides, DossierSlot, DossierTables } from "./dossier";
-export type { SettingPack, SystemPopulationScale, Vocabulary } from "./types";
+export type { SettingDevelopment, SettingPack, SystemPopulationScale, Vocabulary } from "./types";
 
 export const SETTING_PACKS: Record<string, SettingPack> = {
   [FANTASY_PACK.id]: FANTASY_PACK,
@@ -24,6 +25,35 @@ export const SETTING_PACKS: Record<string, SettingPack> = {
 /** The pack a setting id resolves to; an unknown id keeps the app default. */
 export function getSettingPack(id: string | undefined): SettingPack {
   return (id && SETTING_PACKS[id]) || FANTASY_PACK;
+}
+
+/** The setting's development envelope; absent for fantasy and unconfigured packs. */
+export function getSettingDevelopment(id: string | undefined): SettingDevelopment | undefined {
+  return getSettingPack(id).development;
+}
+
+/** The era ladder a setting reads in: its own, else the sci-fi or fantasy default. */
+export function getSettingEras(id: string | undefined): Era[] {
+  const pack = getSettingPack(id);
+  return (pack.development?.eras ?? (pack.sciFi ? ASTRAL_ERAS : DEFAULT_ERAS)).map(era => ({ ...era }));
+}
+
+/** A level clamped to the setting's normal culture band; no band keeps the fantasy 1–100. */
+export function clampToSettingDevelopment(id: string | undefined, level: number): number {
+  const band = getSettingDevelopment(id);
+  return clampDevelopment(level, band?.min ?? 1, band?.max ?? 100);
+}
+
+/** A level clamped to the setting's feral band; no band keeps the given fallback. */
+export function clampToFeralDevelopment(id: string | undefined, level: number, fallbackMax = 100): number {
+  const feral = getSettingDevelopment(id)?.feral;
+  return clampDevelopment(level, feral?.min ?? 1, feral?.max ?? fallbackMax);
+}
+
+/** A new/unspecified culture's level for the setting, clamped to its band. */
+export function getSettingBaseline(id: string | undefined): number {
+  const band = getSettingDevelopment(id);
+  return clampDevelopment(band?.baseline ?? DEFAULT_DEVELOPMENT, band?.min ?? 1, band?.max ?? 100);
 }
 
 /** The display terms a setting resolves to: the pack's words over the shared sci-fi core. */

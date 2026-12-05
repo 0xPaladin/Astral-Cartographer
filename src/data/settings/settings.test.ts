@@ -1,9 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { ASTRAL_GOODS_DATA } from "@/data/astral-goods";
 import { CULTURE_SETS } from "@/data/culture-sets";
+import { ASTRAL_ERAS, DEFAULT_ERAS } from "@/data/development";
 import { ASTRAL_BASE_IDS } from "@/data/name-bases";
 import { CORE_VOCABULARY } from "./core-sci-fi";
-import { applySettingGoods, getSettingPack, resolveDossier, resolveTerms, SETTING_PACKS } from "./index";
+import {
+  applySettingGoods,
+  clampToFeralDevelopment,
+  clampToSettingDevelopment,
+  getSettingBaseline,
+  getSettingDevelopment,
+  getSettingEras,
+  getSettingPack,
+  resolveDossier,
+  resolveTerms,
+  SETTING_PACKS
+} from "./index";
 
 describe("setting packs", () => {
   it("keeps ids unique and points every pack at real content", () => {
@@ -92,6 +104,40 @@ describe("setting packs", () => {
       corePoints: 6
     });
     expect(getSettingPack("fantasy").systemPopulation).toBeUndefined();
+  });
+
+  it("gives every sci-fi setting a valid development band and a real era ladder", () => {
+    for (const pack of Object.values(SETTING_PACKS)) {
+      const band = pack.development;
+      if (!band) {
+        expect(pack.sciFi).toBe(false);
+        continue;
+      }
+      expect(band.min).toBeGreaterThanOrEqual(1);
+      expect(band.min).toBeLessThanOrEqual(band.baseline);
+      expect(band.baseline).toBeLessThanOrEqual(band.max);
+      expect(band.max).toBeLessThanOrEqual(100);
+      if (band.feral) {
+        expect(band.feral.min).toBeGreaterThanOrEqual(0);
+        expect(band.feral.min).toBeLessThan(band.feral.max);
+        expect(band.feral.max).toBeLessThan(band.min);
+      }
+    }
+
+    expect(getSettingDevelopment("fantasy")).toBeUndefined();
+    expect(getSettingEras("astralTrek")).toEqual([...ASTRAL_ERAS]);
+    expect(getSettingEras("fantasy")).toEqual([...DEFAULT_ERAS]);
+    expect(getSettingEras("astralTrek").map(era => era.name)).toContain("Interstellar (TL4)");
+  });
+
+  it("clamps a level to the setting's culture and feral bands", () => {
+    expect(clampToSettingDevelopment("astralTrek", 20)).toBe(44);
+    expect(clampToSettingDevelopment("astralTrek", 120)).toBe(100);
+    expect(clampToSettingDevelopment("fantasy", 20)).toBe(20);
+    expect(clampToFeralDevelopment("astralTrek", 90)).toBe(30);
+    expect(clampToFeralDevelopment("fantasy", 90)).toBe(90);
+    expect(getSettingBaseline("astralTrek")).toBe(72);
+    expect(getSettingBaseline("fantasy")).toBe(33);
   });
 
   it("applies each pack's goods renames to the generic catalogue", () => {

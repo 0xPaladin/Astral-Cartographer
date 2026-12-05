@@ -29,6 +29,23 @@ it("uses the requested culture set when regenerating an existing map", () => {
   expect(names.includes("Quenian")).toBe(true);
 });
 
+it("clamps generated culture levels to the setting's development band", () => {
+  options = Options.getDefaultOptions();
+  vi.stubGlobal("pack", { cells: { s: [], t: [], h: [] } });
+  vi.stubGlobal("grid", { cells: { temp: [] } });
+
+  options.generation.setting = "astralTrek";
+  options.map.cultures.set = "european";
+  const astral = Cultures.getDefault();
+  expect(astral.length).toBeGreaterThan(0);
+  expect(astral.every(culture => (culture.development ?? 0) >= 44 && (culture.development ?? 0) <= 100)).toBe(true);
+  expect(astral.find(culture => culture.name === "Norse")?.development).toBe(44);
+
+  options.generation.setting = "fantasy";
+  const fantasy = Cultures.getDefault();
+  expect(fantasy.find(culture => culture.name === "Norse")?.development).toBe(30);
+});
+
 it("sets ancestry on highFantasy and darkFantasy cultures and allows setting ancestry", () => {
   options = Options.getDefaultOptions();
   const cells = { i: Array.from({ length: 500 }, (_, i) => i), s: Array(500).fill(1), h: [], t: [] };
