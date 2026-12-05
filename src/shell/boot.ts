@@ -30,11 +30,26 @@ export async function bootAstral(): Promise<void> {
   applyDefaultViewboxEvents();
 
   if (warnIfServerless()) return;
-  hideLoading();
+  document.body.classList.add("astral-boot-loading");
 
   mountAstralShell(astralShell);
   initiateAutosave();
 
-  // Boot onto the 2D Star Sector chart with the astral style preset; Orogen V2 bakes on demand.
-  await astralShell.generateSector();
+  // Let the browser paint at least one shader star frame before synchronous generation runs.
+  await new Promise<void>(resolve =>
+    typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => resolve()) : resolve()
+  );
+
+  // Boot onto the 2D Star Sector chart; only reveal the map once generation and rendering finish.
+  try {
+    await astralShell.generateSector();
+  } finally {
+    document.body.classList.add("astral-boot-fading");
+    document.body.classList.remove("astral-boot-loading");
+    hideLoading(450);
+    setTimeout(() => {
+      document.body.classList.remove("astral-boot-fading");
+      document.getElementById("loading")?.setAttribute("data-done", "1");
+    }, 480);
+  }
 }

@@ -24,11 +24,29 @@
 @import "./styles/table.css";
 @import "./styles/form.css";
 
-/* The legacy FMG options panel and loader stay in index.html: hide them while the shell is mounted */
+/* Keep the shader star loading stage visible above the map/controls until the boot map is fully loaded */
 body.astral-shell-active #optionsTrigger,
-body.astral-shell-active #options,
-body.astral-shell-active #loading {
+body.astral-shell-active #options {
   display: none !important;
+}
+
+body.astral-shell-active #loading {
+  z-index: 35;
+}
+
+body.astral-shell-active:not(.astral-boot-loading):not(.astral-boot-fading) #loading {
+  display: none !important;
+}
+
+body.astral-boot-loading #loading-status,
+body.astral-boot-fading #loading-status {
+  display: none;
+}
+
+body.astral-boot-loading .astral-modal {
+  background: transparent;
+  align-items: end;
+  padding-bottom: 10vh;
 }
 
 .astral-viewport {

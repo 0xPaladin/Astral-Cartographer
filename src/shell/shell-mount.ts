@@ -541,7 +541,7 @@ export function mountAstralShell(
       document.removeEventListener("astral:system-planet", onSystemPlanet);
       bridge?.dispose();
       root.remove();
-      document.body.classList.remove("astral-shell-active");
+      document.body.classList.remove("astral-shell-active", "astral-boot-loading", "astral-boot-fading");
     }
   };
 }
