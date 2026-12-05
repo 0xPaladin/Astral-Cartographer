@@ -1125,6 +1125,14 @@ class CulturesGenerator {
           sort: (i: number) => n(i),
           shield: "kite"
         },
+        {
+          name: "Celestial Accord (Celestial)",
+          development: 92,
+          base: "VRCEL",
+          odd: 0.7,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
+          shield: "dovetail"
+        },
 
         // Ancients: the seven great powers and their thrall empires
         {

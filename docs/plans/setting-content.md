@@ -272,7 +272,7 @@ All original names. Labels were reviewed and kept.
 
 | Pack id | Label | Source register | Culture set | Name bases | Distinct vocabulary |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `verse` profile | Verse | Stellaris-like / local Verse corpus | reuses Verse's 25 | reuses Verse's 14 | Havens, the Accord, esoteric roles, faction registers |
+| `verse` profile | Verse | Baroque science-fantasy (local Verse corpus) | reuses Verse's 26 | reuses Verse's 14 | Havens, the Accord, esoteric roles, faction registers |
 | `astralImperium` | Astral Imperium | Traveller-like | new, 10 | `Imperium Core`, `Imperium Marches`, `Imperium Noble` | noble ranks, subsector words, warrant/charter wording |
 | `astralRelay` | Astral Relay | Mass Effect-like | new, 8 | `Relay Core`, `Relay Species`, `Relay Frontier` | Biotics for the magic capital and skill, relay and citadel terms |
 
@@ -281,11 +281,11 @@ All original names. Labels were reviewed and kept.
   `isAstralMap`, the astral development regime and the Astral view all recognise it without another
   hardcoded list.
 - The Verse profile follows the local `AstrumAurumPub/worldbuilding/Verse` corpus: the Celestials
-  (Archilects, Archons, Elysians, Solari, Guardians), the seven Ancients, the independents (including
-  Ikaryans and Shadowsteel Clans) and the thralls (Cthyre, Shoggoth) make 25 cultures on the same 14
-  name bases. Its vocabulary speaks of Havens, the Accord, esoteric circuitry and Wardens; its goods
-  register is immortality, VI and fabricator renames; its dossier uses "throne world", "garden
-  world", "managed world", "feral world" and precursor/frontier hooks.
+  (Archilects, Archons, Elysians, Solari, Guardians, Celestial Accord), the seven Ancients, the
+  independents (including Ikaryans and Shadowsteel Clans) and the thralls (Cthyre, Shoggoth) make 26
+  cultures on the same 14 name bases. Its vocabulary speaks of Havens, the Accord, esoteric circuitry
+  and Wardens; its goods register is immortality, VI and fabricator renames; its dossier uses
+  "throne world", "garden world", "managed world", "feral world" and precursor/frontier hooks.
 - Astral Imperium has 10 cultures across `IMPCO`, `IMPMR` and `IMPNB`: High Imperial, Marchwarden,
   Noble House, Naval Caste, Client World, Chartered Company, Void Born, Synthetic Retainer, Psionic
   Order and Frontier Settler. Its name-base `provinces` groups speak in subsectors, domains, marches

@@ -15,7 +15,7 @@ A culture set is the pool of cultures a map can draw from. It is picked in the _
 | Astral Imperium | 10                   | 10           |
 | Astral Relay    | 8                    | 8            |
 | Grimdark        | 8                    | 8            |
-| Verse           | 25                   | 25           |
+| Verse           | 26                   | 26           |
 | RPG Fantasy  | 44                   | 24           |
 | Random       | generated on the fly | 100          |
 
@@ -253,7 +253,7 @@ The dark-fantasy register, industrial and cold: darklings, foundrymen, and the m
 
 ### Verse
 
-The Verse is a baroque science-fantasy galaxy: transhuman Celestials, Lovecraftian Ancients, panhuman thralls and the independent powers caught between them. Twenty-five cultures across four tiers. The Celestials carry the setting's Christian ethical undercurrent — grace, mercy, sacrifice, free will, the strong serving the weak — never stated outright. The four campaign crucibles are **Junction**, the **Cage**, the **Anvil** and the **Maw**.
+The Verse is a baroque science-fantasy galaxy: transhuman Celestials, Lovecraftian Ancients, panhuman thralls and the independent powers caught between them. Twenty-six cultures across four tiers. The Celestials carry the setting's Christian ethical undercurrent — grace, mercy, sacrifice, free will, the strong serving the weak — never stated outright. The four campaign crucibles are **Junction**, the **Cage**, the **Anvil** and the **Maw**.
 
 **Celestials**
 
@@ -261,7 +261,8 @@ The Verse is a baroque science-fantasy galaxy: transhuman Celestials, Lovecrafti
 - Archons (Celestial): Living-statue warrior-priests of aurumite and stone, bound by the oath *I will not stand by*. Namesbase: Verse Archon.
 - Elysians (Celestial): Elemental-featured nomads, revelers and wandering heroes of the seasonal courts. Namesbase: Verse Elysian.
 - Solari (Celestial): Perfected panhumans, riddle-speakers and keepers of the Accord's quiet wisdom. Namesbase: Verse Solari.
-- Guardians (Celestial): The Solari-founded police and first responders of the Havens, hunters of Ancient cells and precursor ruins. Namesbase: Verse Guardian.
+- Guardians (Celestial): The Solari-founded police and first responders of the Havens, hunters of Ancient cells and precursor ruins. Namesbase: Verse Accord.
+- Celestial Accord (Celestial): The loose multi-species Accord itself — its conclaves, sentinel orders, concordat fleets and shield-worlds. Namesbase: Verse Accord.
 
 **Ancients**
 

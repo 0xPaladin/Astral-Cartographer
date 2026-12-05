@@ -1009,7 +1009,7 @@ export function getDefaultNameBases(): NameBase[] {
       }
     },
     {
-      name: "Verse Guardian",
+      name: "Verse Accord",
       id: "VRCEL",
       i: 55,
       min: 5,

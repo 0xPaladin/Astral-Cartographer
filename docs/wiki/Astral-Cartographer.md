@@ -27,7 +27,7 @@
 - **Astral Imperium**: `Imperium Core`, `Imperium Marches`, `Imperium Noble`
 - **Astral Relay**: `Relay Core`, `Relay Species`, `Relay Frontier`
 - **Grimdark**: `Grimdark Core`, `Grimdark Gothic`, `Grimdark Iron`, `Grimdark Machine`
-- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Guardian`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`, `Verse The One`
+- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Accord`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`, `Verse The One`
 
 Each base provides rich pools of star system designations, planetary bodies, and polity names.
 
@@ -37,7 +37,7 @@ Five dedicated science-fiction culture sets available directly from the Cultures
 - **Astral Imperium** (`astralImperium`): High Imperial core worlds, marchwardens, noble houses, naval castes and client worlds (10 cultures).
 - **Astral Relay** (`astralRelay`): Citadel assembly, relay wardens, biotic adepts, species legions, drift fleets and synthetic consensus (8 cultures).
 - **Grimdark** (`grimdark`): Feudal hive-worlds, gothic crusaders, iron legions, and machine cults (8 cultures).
-- **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, panhuman independents and thralls (25 cultures).
+- **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, panhuman independents and thralls (26 cultures).
 
 Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All five sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
 
