@@ -3,9 +3,11 @@ import Alea from "alea";
 import { Controllers } from "@/controllers";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
 import { ANOMALY_DIVIDER, astralLegend, MARKER_READINGS } from "@/data/astral-markers";
-import { ASTRAL_ERAS, DEFAULT_ERAS, type Era } from "@/data/development";
+import { ASTRAL_CULTURE_SETS } from "@/data/culture-sets";
+import { ASTRAL_ERAS, clampDevelopment, DEFAULT_ERAS, type Era, isSameEraList } from "@/data/development";
 import { isAstralBase } from "@/data/name-bases";
 import { assignAstralStateRoster } from "@/data/roster-content";
+import { getSettingDevelopment, getSettingEras } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
 import { Production } from "@/model/economy/production-generator";
 import { Icons } from "@/model/icons";
@@ -72,14 +74,6 @@ const ASTRAL_BASE_DEVELOPMENT: Record<string, number> = {
   GRMIR: 58,
   GRMGO: 44
 };
-
-function isDefaultEraList(eras: readonly Era[] | undefined, reference: readonly Era[]): boolean {
-  if (!eras?.length) return true;
-  return (
-    eras.length === reference.length &&
-    eras.every((e, i) => e.level === reference[i].level && e.name === reference[i].name)
-  );
-}
 
 const ASTRAL_NAME_BASES = [
   "TRKCO",
@@ -231,17 +225,26 @@ function applyAstralNames(): void {
 
 function applyAstralDevelopment(): void {
   if (!pack?.cells) return;
-  if (isDefaultEraList(options.map.eras, DEFAULT_ERAS)) {
-    options.map.eras = Development.getAstralEras();
+  const settingId = options.generation?.setting;
+  const band = getSettingDevelopment(settingId);
+  // Astral view is a sci-fi lens even on a fantasy setting, so it falls back to the astral ladder
+  const settingEras = band ? getSettingEras(settingId) : Development.getAstralEras();
+  if (
+    isSameEraList(options.map.eras, DEFAULT_ERAS) ||
+    isSameEraList(options.map.eras, ASTRAL_ERAS) ||
+    isSameEraList(options.map.eras, settingEras)
+  ) {
+    options.map.eras = settingEras;
   }
-  const astralSet = ["astralTrek", "grimdark", "verse"].includes(options.map.cultures?.set ?? "");
-  if (!astralSet && pack.cultures) {
+
+  const astralSet = (ASTRAL_CULTURE_SETS as readonly string[]).includes(options.map.cultures?.set ?? "");
+  if (pack.cultures) {
+    // a non-astral set entering Astral is remapped to a space-faring base; an astral set keeps its own levels
     for (const culture of pack.cultures) {
       if (!culture?.i || culture.removed) continue;
-      if ((culture.development ?? 0) < 48) {
-        const baseId = getAstralBaseForCulture(culture.i);
-        culture.development = ASTRAL_BASE_DEVELOPMENT[baseId] ?? 64;
-      }
+      let level = culture.development ?? 0;
+      if (!astralSet && level < 48) level = ASTRAL_BASE_DEVELOPMENT[getAstralBaseForCulture(culture.i)] ?? 64;
+      if (!astralSet) culture.development = band ? clampDevelopment(level, band.min, band.max) : level;
     }
   }
   Development.generateAstral();
@@ -345,7 +348,10 @@ function reverseAstralState(previous: Profile | null): void {
 
   if (previous?.eras) {
     options.map.eras = structuredClone(previous.eras);
-  } else if (isDefaultEraList(options.map.eras, ASTRAL_ERAS)) {
+  } else if (
+    isSameEraList(options.map.eras, ASTRAL_ERAS) ||
+    isSameEraList(options.map.eras, getSettingEras(options.generation?.setting))
+  ) {
     options.map.eras = Development.getDefaultEras();
   }
 

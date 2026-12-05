@@ -1,6 +1,7 @@
 import { curveBasisClosed, line } from "d3";
 import { Grid } from "@/model/graph/grid-generator";
 import { Ocean } from "@/model/physical/ocean-generator";
+import { assetUrl } from "@/utils/asset-url";
 import { log } from "@/utils/logger";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
@@ -21,7 +22,7 @@ function drawOceanBase(): void {
     const tile = createSvgEl("pattern", { id: "oceanic", width: "100", height: "100", patternUnits: "userSpaceOnUse" });
     const image = createSvgEl("image", { id: "oceanicPattern", "data-group": "pattern", width: "100", height: "100" });
     for (const [name, value] of Object.entries(styles.ocean.groups.pattern.attrs)) {
-      if (value !== null) image.setAttribute(name, String(value));
+      if (value !== null) image.setAttribute(name, name === "href" ? assetUrl(value) : String(value));
     }
     tile.append(image);
     pattern.prepend(tile);

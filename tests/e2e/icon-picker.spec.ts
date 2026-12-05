@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 const MAP_URL = "/?seed=test-seed&width=1280&height=720";

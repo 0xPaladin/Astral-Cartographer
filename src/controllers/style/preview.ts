@@ -3,6 +3,7 @@
 import { FILTER_LABELS } from "@/data/id-labels";
 import { Icons } from "@/model/icons";
 import { HeightmapColorSchemes } from "@/renderers/heightmap/heightmap-color-schemes";
+import { assetUrl } from "@/utils/asset-url";
 import { t } from "@/utils/i18n";
 import { findEl } from "@/utils/node-utils";
 
@@ -260,7 +261,7 @@ function ramp(scheme: string): HTMLElement {
 function thumbnail(href: string): HTMLElement {
   const span = document.createElement("span");
   span.className = "tex";
-  span.style.backgroundImage = `url("${href.replaceAll('"', "")}")`;
+  span.style.backgroundImage = `url("${assetUrl(href).replaceAll('"', "")}")`;
   span.dataset.tip = href.split("/").pop() ?? href;
   return span;
 }

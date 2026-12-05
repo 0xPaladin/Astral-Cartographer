@@ -2,6 +2,7 @@
 // The invariants `options` exists to guarantee, and what a `.map` file carries of it.
 // See docs/architecture/configuration.md#invariants
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LEGACY_ASTRAL_ERAS } from "@/data/development";
 import { getPointsNumber, POINTS_BY_DENSITY } from "@/data/graph-density";
 import { log } from "@/utils/logger";
 import { Options } from "./options-model";
@@ -274,6 +275,12 @@ describe("the definition sets carry to the next map", () => {
     load(savedFile(map => delete (map as Partial<MapData>).eras));
     expect(options.map.eras).toEqual(defaults().eras);
     expect(warn.mock.calls.flat().join()).not.toContain("eras");
+  });
+
+  it("renames the legacy astral era ladder on load", () => {
+    load(savedFile(map => (map.eras = LEGACY_ASTRAL_ERAS.map(era => ({ ...era })))));
+    expect(options.map.eras.find(era => era.level === 54)?.name).toBe("Interstellar (TL4)");
+    expect(options.map.eras.find(era => era.level === 78)?.name).toBe("Galactic (TL5)");
   });
 
   it("never leaves a set empty: the module that owns it answers for what it must hold", () => {

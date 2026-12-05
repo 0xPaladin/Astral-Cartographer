@@ -15,8 +15,19 @@ const PILLAGED_OUTPUT = 0.25; // pillaged land loses most of its commercial outp
 
 // Living World Builder improvements boost the goods their land grows (docs/plans/upstream-economy-alignment.md §3.1)
 const IMPROVEMENT_GOODS: Record<string, readonly string[]> = {
-  farm: ["Grain", "Wine", "Olives", "Dates", "Hemp", "Sugar", "Tea", "Tobacco", "Metawheat", "Drugs, Raw Materials"],
-  pasture: ["Cattle", "Wool", "Horses", "Camels", "Cheese", "Leather", "Livestock, Common", "Livestock, Gengineered"],
+  farm: [
+    "Grain",
+    "Wine",
+    "Olives",
+    "Dates",
+    "Hemp",
+    "Sugar",
+    "Tea",
+    "Tobacco",
+    "Grain, Engineered",
+    "Drugs, Raw Materials"
+  ],
+  pasture: ["Cattle", "Wool", "Horses", "Camels", "Cheese", "Leather", "Livestock, Common", "Livestock, Engineered"],
   mine: [
     "Iron",
     "Copper",
@@ -30,9 +41,9 @@ const IMPROVEMENT_GOODS: Record<string, readonly string[]> = {
     "Metal Ingots, Common",
     "Metal Ingots, Rare Alloys",
     "Exotic Jewels",
-    "Pretech Junk"
+    "Relic Tech, Salvage"
   ],
-  quarry: ["Stone", "Marble", "Clay", "White sand", "Colonial Materials", "Postech Building Material"],
+  quarry: ["Stone", "Marble", "Clay", "White sand", "Colonial Materials", "Composite Building Material"],
   plantation: [
     "Silk",
     "Spices",
@@ -45,9 +56,9 @@ const IMPROVEMENT_GOODS: Record<string, readonly string[]> = {
     "Olives",
     "Drugs, Raw Materials"
   ],
-  camp: ["Game", "Furs", "Ivory", "Honey", "Amber", "Livestock, Luxury Pets", "Pretech Junk"],
+  camp: ["Game", "Furs", "Ivory", "Honey", "Amber", "Livestock, Luxury Pets", "Relic Tech, Salvage"],
   lumber_mill: ["Wood", "Mahogany", "Tar", "Colonial Materials"],
-  fishing_boats: ["Fish", "Pearls", "Blubber", "Livestock, Gengineered"]
+  fishing_boats: ["Fish", "Pearls", "Blubber", "Livestock, Engineered"]
 };
 const IMPROVEMENT_BOOST: Record<string, number> = {
   farm: 0.35,

@@ -370,9 +370,9 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().spec.seed).toContain("/terraformed");
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
 
-    // Pinning is what puts a world into the sector file.
+    // Saving always includes the chart and the systems' recipes; pinning adds full snapshots.
     const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
-    expect(sectorButton.disabled).toBe(true);
+    expect(sectorButton.disabled).toBe(false);
 
     // The body card's pin button pins the world that is open now.
     const inspectorSibling = model.bodies.find(body => body.id === sibling!.id)!;
@@ -397,11 +397,12 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(built!.filename.endsWith(".sector.gz")).toBe(true);
     expect(built!.file.worlds.length).toBe(2);
     expect(built!.file.worlds.every(entry => entry.map === "fake-map")).toBe(true);
-    expect(built!.file.system.activeBodyId).toBe(sibling!.id);
-    expect(built!.file.system.homeworld?.bodyId).toBe(model.homeworldId);
-    expect(built!.file.system.pinned).toEqual([sibling!.id, model.homeworldId]);
-    expect(built!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
-    const recipe = built!.file.system.worlds!.find(entry => entry.surface.spec.seed.includes("/terraformed"))!;
+    const system = built!.file.systems[0]!;
+    expect(system.options.activeBodyId).toBe(sibling!.id);
+    expect(system.homeworld?.bodyId).toBe(model.homeworldId);
+    expect(system.pinned).toEqual([sibling!.id, model.homeworldId]);
+    expect(system.recipes.length).toBeGreaterThanOrEqual(3);
+    const recipe = system.recipes.find(entry => entry.surface.spec.seed.includes("/terraformed"))!;
     expect(recipe.bodyId).toBe(sibling!.id);
     expect(recipe.civSeed).toBe(recipe.surface.spec.seed);
     expect(recipe.hash).toMatch(/^[0-9a-f]+$/);
@@ -413,7 +414,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.isPinned(model.homeworldId)).toBe(false);
     const again = await controller.buildSectorFile();
     expect(again!.file.worlds.map(entry => entry.bodyId)).toEqual([sibling!.id]);
-    expect(again!.file.system.worlds!.length).toBeGreaterThanOrEqual(3);
+    expect(again!.file.systems[0]!.recipes.length).toBeGreaterThanOrEqual(3);
 
     mounted.dispose();
   });
@@ -497,7 +498,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     // Saving again keeps the unopened sibling's chunk byte-for-byte.
     const saved = await controller.buildSectorFile();
     expect(saved!.file.worlds.map(entry => entry.map)).toEqual(["fresh-home", "chunk-sibling"]);
-    expect(saved!.file.system.pinned).toEqual([homeworldId, sibling!.id]);
+    expect(saved!.file.systems[0]!.pinned).toEqual([homeworldId, sibling!.id]);
 
     mounted.dispose();
   });
@@ -549,7 +550,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     controller.togglePin(model.homeworldId);
     const saved = await controller.buildSectorFile();
     expect(saved!.file.worlds[0]!.map).toBe("rebuilt-map");
-    expect(saved!.file.system.worlds![0]!.civSeed).toBe("civ-recipe");
+    expect(saved!.file.systems[0]!.recipes[0]!.civSeed).toBe("civ-recipe");
 
     mounted.dispose();
   });
@@ -578,7 +579,7 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     const built = await controller.buildSectorFile();
     expect(built!.file.worlds).toEqual([]); // a recipe, no full snapshot
-    const recipe = built!.file.system.worlds!.find(entry => entry.bodyId === model.homeworldId)!;
+    const recipe = built!.file.systems[0]!.recipes.find(entry => entry.bodyId === model.homeworldId)!;
     expect(recipe.journal).toEqual([{ model: "Biomes", method: "rename", args: [1, "Jungle"] }]);
     expect(recipe.unjournaled).toBeUndefined();
 
@@ -588,6 +589,82 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
 
     mounted.dispose();
+  });
+
+  it("threads the setting through options, culture set and recipes", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    controller.updateCivilizationOptions({ setting: "grimdark" });
+    expect(controller.getState().civSetting).toBe("grimdark");
+    expect(controller.getState().civCultureSet).toBe("grimdark");
+
+    const settingSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="setting"]')!;
+    expect(settingSelect).not.toBeNull();
+    expect([...settingSelect.options].some(option => option.value === "grimdark")).toBe(true);
+
+    await controller.generateWorld("Setting-Recipe");
+    expect(options.generation.setting).toBe("grimdark");
+    await controller.zoomToSystem();
+    const built = await controller.buildSectorFile();
+    const recipe = built!.file.systems[0]!.recipes[0]!;
+    expect(recipe.generation?.setting).toBe("grimdark");
+    expect(recipe.civ.setting).toBe("grimdark");
+
+    mounted.dispose();
+  });
+
+  it("saves a sheet or note edit as authored recipe data without a snapshot", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Authored-Save");
+    await controller.zoomToSystem();
+    const model = controller.getState().system!;
+
+    globalThis.pack.states = [{ i: 0 }, { i: 1, name: "Aeloria" }] as never;
+    (globalThis.pack.states![1] as { kingdom?: unknown }).kingdom = { name: "Aeloria", turn: 3 };
+    controller.refreshDirtyState();
+    expect(controller.getState().dirty).toContain(model.homeworldId);
+
+    const built = await controller.buildSectorFile();
+    const recipe = built!.file.systems[0]!.recipes[0]!;
+    expect(recipe.authored?.states).toEqual([{ id: 1, kingdom: { name: "Aeloria", turn: 3 } }]);
+    expect(recipe.unjournaled).toBeUndefined();
+
+    mounted.dispose();
+  });
+
+  it("saves and restores the chart with the sector file", async () => {
+    const generateSectorMap = vi.fn(async () => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = { cells: { province: [0], religion: [0] }, burgs: [{ i: 0 }], states: [{ i: 0 }] } as never;
+    });
+    const controller = new AstralShellController({ generateSectorMap, serializeMap: () => "1|chart-map" });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateSector("Sector-Chart");
+
+    const built = await controller.buildSectorFile();
+    expect(built!.file.chart).toEqual({ seed: "Sector-Chart", map: "1|chart-map" });
+    expect(built!.file.systems).toEqual([]);
+    mounted.dispose();
+
+    const loadSectorChunk = vi.fn(async () => {});
+    const restoring = new AstralShellController({ loadSectorChunk, serializeMap: () => "1|chart-map" });
+    const restored = mountAstralShell(restoring, { attachWebGL: false });
+    await restoring.importSector(new Blob([JSON.stringify(built!.file)]));
+
+    expect(loadSectorChunk).toHaveBeenCalledWith("1|chart-map");
+    expect(restoring.getState().viewLevel).toBe("sector");
+    expect(restoring.getState().hasSector).toBe(true);
+    expect(restoring.getState().sectorSeed).toBe("Sector-Chart");
+
+    restored.dispose();
   });
 
   it("replays a journal when rebuilding a recipe on import", async () => {
@@ -933,7 +1010,20 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Altair");
     expect(inspector.textContent).toContain("Sol Republic");
     expect(inspector.textContent).toContain("Core Sector");
+    expect(inspector.textContent).toContain("Dossier");
+    expect(inspector.textContent).toContain("Terran");
+    expect(inspector.textContent).toContain("Pressure");
     expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
+
+    // The dossier drafts from the chart and only writes to the note on Keep
+    const burg = pack.burgs[1]!;
+    expect(burg.note).toBeUndefined();
+    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="keep"]')!.click();
+    expect(burg.note).toContain("<strong>Dossier</strong>");
+    expect(burg.note).toContain("<hr>");
+    const kept = burg.note;
+    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="reroll"]')!.click();
+    expect(burg.note).not.toBe(kept);
 
     // Clicking "Enter 3D System" switches to System scale and reveals System menus & 3-tier breadcrumb
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
@@ -1229,6 +1319,139 @@ describe("AstralShell 3-tab UI & controller", () => {
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("planet"));
     expect(controller.getState().activeBodyId).toBe(sibling.id);
     expect(generatePlanet.mock.calls.length + generateSkin.mock.calls.length).toBe(1);
+
+    mounted.dispose();
+  });
+
+  it("updates system society live and passes bodySociety when opening a world", async () => {
+    const fakePlanet = makeFakeWorld("Soc-Earth");
+    const fakeSkin = {
+      kind: "skin",
+      spec: { archetype: "martian", seed: "Soc-Mars", labels: [], cratering: 0.45, liquids: 0.2 },
+      albedo: { width: 1, height: 1, data: new Uint8ClampedArray(4) }
+    } as unknown as SkinWorldData;
+    const runFullPipeline = vi.fn(async () => {});
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => fakePlanet),
+      generateSkin: vi.fn(async () => fakeSkin),
+      runFullPipeline
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Soc-Earth");
+    const system = controller.ensureSystem();
+    expect(system?.society?.regime).toBe("nearFuture");
+
+    controller.setSystemSocietyOptions({ cultureRegime: "swordAndPlanet" });
+    const updated = controller.getState().system!;
+    expect(updated.society?.regime).toBe("swordAndPlanet");
+    expect(updated.society?.habitabilityBoost).toBe(true);
+
+    const sibling = updated.bodies.find(body => body.id !== updated.homeworldId && isLandable(body))!;
+    expect(sibling).toBeTruthy();
+    await controller.openBody(sibling.id);
+
+    expect(runFullPipeline).toHaveBeenLastCalledWith(
+      expect.anything(),
+      undefined,
+      expect.objectContaining({
+        systemSociety: updated.society,
+        bodySociety: updated.society!.bodies[sibling.id]
+      })
+    );
+
+    mounted.dispose();
+  });
+
+  it("wires system culture controls and renders body society on the planet inspector card", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => makeFakeWorld("UI-Soc-Home")),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("UI-Soc-Home");
+    await controller.zoomToSystem();
+    expect(controller.getState().viewLevel).toBe("system");
+
+    const regimeSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="systemCultureRegime"]')!;
+    const boostBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-habitability-boost"]')!;
+    const rerollSocBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-reroll-society"]')!;
+    const summaryEl = mounted.root.querySelector<HTMLElement>('[data-role="system-society-summary"]')!;
+
+    expect(summaryEl.textContent).toContain("Near-Future Colonies");
+
+    regimeSelect.value = "swordAndPlanet";
+    regimeSelect.dispatchEvent(new Event("change"));
+    expect(controller.getState().system?.society?.regime).toBe("swordAndPlanet");
+    expect(controller.getState().viewLevel).toBe("system");
+    expect(boostBtn.classList.contains("astral-chip--active")).toBe(true);
+    expect(summaryEl.textContent).toContain("Sword & Planet");
+
+    const beforeIds = controller.getState().system!.bodies.map(b => b.id);
+    const beforeSeed = controller.getState().system!.societySeed;
+    rerollSocBtn.click();
+    expect(controller.getState().system!.societySeed).not.toBe(beforeSeed);
+    expect(controller.getState().system!.bodies.map(b => b.id)).toEqual(beforeIds);
+
+    boostBtn.click();
+    expect(controller.getState().system?.society?.habitabilityBoost).toBe(false);
+    expect(boostBtn.classList.contains("astral-chip--active")).toBe(false);
+
+    const sibling = controller
+      .getState()
+      .system!.bodies.find(body => body.id !== controller.getState().system!.homeworldId && isLandable(body))!;
+    controller.focusBody(sibling.id);
+    const bodySocCard = mounted.root.querySelector<HTMLElement>('[data-role="body-society"]')!;
+    expect(bodySocCard).not.toBeNull();
+    expect(bodySocCard.textContent).toContain("Sword & Planet");
+    expect(bodySocCard.textContent).toContain("Dev Band");
+
+    mounted.dispose();
+  });
+
+  it("persists societySeed, regime, and habitabilityBoost across envelopes and unpinned sector rebuilds", async () => {
+    const runFullPipeline = vi.fn(async () => {});
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline,
+      serializeMap: () => "saved-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Persist-Soc");
+    controller.ensureSystem();
+    controller.setSystemSocietyOptions({ cultureRegime: "swordAndPlanet", habitabilityBoost: true });
+    controller.rerollSystemSociety();
+
+    const originalSystem = controller.getState().system!;
+    const savedSeed = originalSystem.societySeed!;
+    const envelope = controller.getPersistenceEnvelope()!;
+    expect(envelope.system?.cultureRegime).toBe("swordAndPlanet");
+    expect(envelope.system?.habitabilityBoost).toBe(true);
+    expect(envelope.system?.societySeed).toBe(savedSeed);
+
+    await controller.clearOrogenWorld();
+    await controller.restoreFromPersistence(envelope);
+    const restored = controller.getState().system!;
+    expect(restored.cultureRegime).toBe("swordAndPlanet");
+    expect(restored.habitabilityBoost).toBe(true);
+    expect(restored.societySeed).toBe(savedSeed);
+    expect(restored.society?.cultures.map(c => c.name)).toEqual(originalSystem.society!.cultures.map(c => c.name));
+
+    const savedSector = await controller.buildSectorFile();
+    expect(savedSector!.file.systems[0]!.options.societySeed).toBe(savedSeed);
+    await controller.clearOrogenWorld();
+    await controller.importSector(new Blob([JSON.stringify(savedSector!.file)]));
+    expect(controller.getState().system?.societySeed).toBe(savedSeed);
+    expect(runFullPipeline).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        systemSociety: expect.objectContaining({ regime: "swordAndPlanet" }),
+        bodySociety: expect.anything()
+      })
+    );
 
     mounted.dispose();
   });

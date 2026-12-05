@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // software WebGL (SwiftShader) requires an explicit opt-in in recent Chromium. Overriding

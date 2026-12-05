@@ -2,6 +2,7 @@
 // and clamps out-of-range shifts instead of emitting invalid negative sizes.
 import { beforeEach, expect, test } from "vitest";
 import "@/model/options/options-defaults"; // sets the default options
+import { assetUrl } from "@/utils/asset-url";
 import "@/model/styles/styles";
 import { drawTexture } from "./draw-texture";
 
@@ -16,7 +17,7 @@ test("drawTexture builds the image from the store", () => {
   styles.texture.options = { href: "./t.jpg", x: 10, y: 20 };
   drawTexture(layer);
   const image = document.querySelector("#texture image")!;
-  expect(image.getAttribute("href")).toBe("./t.jpg");
+  expect(image.getAttribute("href")).toBe(assetUrl("./t.jpg"));
   expect(image.getAttribute("x")).toBe("10");
   expect(image.getAttribute("width")).toBe("790");
 });

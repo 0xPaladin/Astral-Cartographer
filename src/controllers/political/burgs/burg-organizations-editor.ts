@@ -10,6 +10,7 @@ import {
   PF_ROOMS_CATALOG,
   PF_TEAMS_CATALOG
 } from "@/data/pathfinder-downtime";
+import { buildingName, capitalLabel, managerName, organizationName, roomName, teamName } from "@/data/settings/terms";
 import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
 import { FateSheets } from "@/model/political/fate-sheets";
@@ -39,13 +40,7 @@ import { errorText } from "@/utils/string-utils";
 
 const DIALOG_ID = "burgOrganizationsDialog";
 const CAPITAL_TYPES: readonly DowntimeCapitalType[] = ["gp", "goods", "influence", "labor", "magic"];
-const CAPITAL_SHORT: Record<DowntimeCapitalType, string> = {
-  gp: "gp",
-  goods: "Goods",
-  influence: "Inf",
-  labor: "Labor",
-  magic: "Magic"
-};
+const capitalShort = (type: DowntimeCapitalType): string => capitalLabel(type);
 const TEAMS = Object.values(PF_TEAMS_CATALOG);
 const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
@@ -291,15 +286,15 @@ function renderSummary(burg: Burg): string {
 
 function renderPool(pool: DowntimeCapitalPool): string {
   return CAPITAL_TYPES.filter(type => pool[type] !== 0)
-    .map(type => `${pool[type]} ${CAPITAL_SHORT[type]}`)
+    .map(type => `${pool[type]} ${capitalShort(type)}`)
     .join(", ");
 }
 
 function renderOrgQuick(): string {
   const templateOptions = ORGANIZATIONS.map(
     organization =>
-      `<option value="${organization.id}">${escapeHtml(organization.name)} · ${organization.createCost.gp} gp · ${organization.teams
-        .map(recipe => `${recipe.count}× ${getPfTeam(recipe.teamId)?.name ?? recipe.teamId}`)
+      `<option value="${organization.id}">${escapeHtml(organizationName(organization.id, organization.name))} · ${organization.createCost.gp} gp · ${organization.teams
+        .map(recipe => `${recipe.count}× ${teamName(recipe.teamId, getPfTeam(recipe.teamId)?.name ?? recipe.teamId)}`)
         .join(", ")}</option>`
   ).join("");
 
@@ -393,7 +388,7 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
   ].join("");
   const teamRows = organization.teams.map(team => renderTeamRow(organization, team, breakdown)).join("");
   const teamOptions = TEAMS.map(
-    team => `<option value="${team.id}">${escapeHtml(team.name)} (+${team.earningsBonus})</option>`
+    team => `<option value="${team.id}">${escapeHtml(teamName(team.id, team.name))} (+${team.earningsBonus})</option>`
   ).join("");
   const collapsed = collapsedOrganizations.has(organization.id);
   const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
@@ -415,7 +410,7 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
         <select class="boOrgParent" data-org="${organization.id}" data-tip="${t("Parent organization")}">${parentOptions}</select>
       </div>
       <div class="boOrgMeta">
-        <span class="boMuted">${escapeHtml(template?.name ?? t("Custom organization"))}</span>
+        <span class="boMuted">${escapeHtml(template ? organizationName(template.id, template.name) : t("Custom organization"))}</span>
         <span class="boBadge" data-tip="${t("Headcount")}">${breakdown.headcount} ${t("people")} <i class="icon-user"></i></span>
       </div>
       <div class="boOrgActions">
@@ -459,7 +454,7 @@ function renderOrganizationTreasury(organization: BurgOrganization): string {
   const treasury = organization.treasury ?? zeroCost();
   const fields = CAPITAL_TYPES.map(
     type =>
-      `<label>${CAPITAL_SHORT[type]} <input type="number" class="boOrgTreasury" data-org="${organization.id}" data-resource="${type}" value="${treasury[type]}" step="1" /></label>`
+      `<label>${capitalShort(type)} <input type="number" class="boOrgTreasury" data-org="${organization.id}" data-resource="${type}" value="${treasury[type]}" step="1" /></label>`
   ).join("");
   return `<div class="boTreasuryRow"><strong>${t("Treasury")}:</strong>${fields}</div>`;
 }
@@ -574,7 +569,7 @@ function managerOptions(selectedId?: string): string {
     `<option value="">${t("None")}</option>`,
     ...MANAGERS.map(
       manager =>
-        `<option value="${manager.id}" ${selectedId === manager.id ? "selected" : ""}>${escapeHtml(manager.name)} (${manager.wageGp} gp/day)</option>`
+        `<option value="${manager.id}" ${selectedId === manager.id ? "selected" : ""}>${escapeHtml(managerName(manager.id, manager.name))} (${manager.wageGp} gp/day)</option>`
     )
   ].join("");
 }
@@ -583,7 +578,8 @@ function managerAddOptions(): string {
   return [
     `<option value="">${t("Select manager")}</option>`,
     ...MANAGERS.map(
-      manager => `<option value="${manager.id}">${escapeHtml(manager.name)} (${manager.wageGp} gp/day)</option>`
+      manager =>
+        `<option value="${manager.id}">${escapeHtml(managerName(manager.id, manager.name))} (${manager.wageGp} gp/day)</option>`
     )
   ].join("");
 }
@@ -606,7 +602,7 @@ function renderIncomeRow(
     if (type === "gp") continue;
     const total = 10 + modifiers[type];
     const points = total >= 20 ? Math.floor(total / 10) : 0;
-    if (points) take10.push(`${points} ${CAPITAL_SHORT[type]}`);
+    if (points) take10.push(`${points} ${capitalShort(type)}`);
   }
   return `<tr><td>${source}</td><td>${formatModifiers(modifiers)}</td><td>${take10.length ? take10.join(" · ") : "—"}</td></tr>`;
 }
@@ -625,7 +621,7 @@ function renderTeamRow(
   const capitalOptions = [
     ...definition.earningsTypes.map(
       type =>
-        `<option value="${type}" ${!team.private && team.targetCapital === type ? "selected" : ""}>${CAPITAL_SHORT[type]}</option>`
+        `<option value="${type}" ${!team.private && team.targetCapital === type ? "selected" : ""}>${capitalShort(type)}</option>`
     ),
     `<option value="private" ${team.private ? "selected" : ""}>${t("Private")}</option>`
   ].join("");
@@ -633,13 +629,13 @@ function renderTeamRow(
     .map(targetId => {
       const target = getPfTeam(targetId);
       if (!target) return "";
-      return `<option value="${target.id}">${escapeHtml(target.name)} (${deltaLabel(definition, target)})</option>`;
+      return `<option value="${target.id}">${escapeHtml(teamName(target.id, target.name))} (${deltaLabel(definition, target)})</option>`;
     })
     .join("");
   const level = definition.maxLevel ? `${definition.minLevel}–${definition.maxLevel}` : String(definition.minLevel);
 
   return `<tr data-team="${team.id}">
-    <td>${escapeHtml(team.customName?.trim() || definition.name)}</td>
+    <td>${escapeHtml(team.customName?.trim() || teamName(team.teamId, definition.name))}</td>
     <td>${definition.sizePeople} / ${t("Lv")} ${level}</td>
     <td><select class="boTeamCapital" data-org="${organization.id}" data-team="${team.id}">${capitalOptions}</select></td>
     <td>${effective}</td>
@@ -655,7 +651,7 @@ function renderBuildingQuick(): string {
     buildings
       .map(
         building =>
-          `<option value="${building.id}">${escapeHtml(building.name)} · ${building.referenceCost.gp} gp · ${building.rooms.reduce((sum, room) => sum + room.count, 0)} ${t("rooms")}</option>`
+          `<option value="${building.id}">${escapeHtml(buildingName(building.id, building.name))} · ${building.referenceCost.gp} gp · ${building.rooms.reduce((sum, room) => sum + room.count, 0)} ${t("rooms")}</option>`
       )
       .join("");
   const structures = BUILDINGS.filter(building => !building.vehicleKind);
@@ -667,7 +663,10 @@ function renderBuildingQuick(): string {
     caravans.length ? `<optgroup label="${t("Caravans")}">${buildingOptions(caravans)}</optgroup>` : ""
   ].join("");
   const organizationOptions = (state()?.organizations ?? [])
-    .map(organization => `<option value="${organization.id}">${escapeHtml(organization.name)}</option>`)
+    .map(
+      organization =>
+        `<option value="${organization.id}">${escapeHtml(organizationName(organization.id, organization.name))}</option>`
+    )
     .join("");
 
   return `<div class="boQuick">
@@ -702,7 +701,7 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
   const roomRows = building.rooms.map(room => renderRoomRow(building, room, breakdown.contributions)).join("");
   const roomOptions = ROOMS.map(
     room =>
-      `<option value="${room.id}">${escapeHtml(room.name)}${room.earningsBonus ? ` (+${room.earningsBonus})` : ""}</option>`
+      `<option value="${room.id}">${escapeHtml(roomName(room.id, room.name))}${room.earningsBonus ? ` (+${room.earningsBonus})` : ""}</option>`
   ).join("");
   const area = buildingArea(building);
   const collapsed = collapsedBuildings.has(building.id);
@@ -738,7 +737,7 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
       <div class="boBuildingMeta">
         ${vehicleBadge}
         ${vehicleStatus}
-        <span class="boMuted">${escapeHtml(template?.name ?? t("Custom building"))}</span>
+        <span class="boMuted">${escapeHtml(template ? buildingName(template.id, template.name) : t("Custom building"))}</span>
         ${linked}
       </div>
       <div class="boBuildingActions">
@@ -788,7 +787,7 @@ function renderRoomRow(
     ...(definition.earningsTypes.length
       ? definition.earningsTypes.map(
           type =>
-            `<option value="${type}" ${!room.private && room.targetCapital === type ? "selected" : ""}>${CAPITAL_SHORT[type]}</option>`
+            `<option value="${type}" ${!room.private && room.targetCapital === type ? "selected" : ""}>${capitalShort(type)}</option>`
         )
       : [`<option value="">${t("None")}</option>`]),
     `<option value="private" ${room.private ? "selected" : ""}>${t("Private")}</option>`
@@ -797,12 +796,12 @@ function renderRoomRow(
     .map(targetId => {
       const target = getPfRoom(targetId);
       if (!target) return "";
-      return `<option value="${target.id}">${escapeHtml(target.name)} (${deltaLabel(definition, target)})</option>`;
+      return `<option value="${target.id}">${escapeHtml(roomName(target.id, target.name))} (${deltaLabel(definition, target)})</option>`;
     })
     .join("");
 
   return `<tr data-room="${room.id}">
-    <td>${escapeHtml(room.customName?.trim() || definition.name)}</td>
+    <td>${escapeHtml(room.customName?.trim() || roomName(room.roomId, definition.name))}</td>
     <td>${escapeHtml(definition.capacity ?? "—")}</td>
     <td><select class="boRoomCapital" data-building="${building.id}" data-room="${room.id}">${capitalOptions}</select></td>
     <td>
@@ -1208,7 +1207,7 @@ function formatGp(value: number): string {
 
 function formatModifiers(modifiers: DowntimeCapitalPool): string {
   const parts = CAPITAL_TYPES.filter(type => modifiers[type] !== 0).map(
-    type => `+${modifiers[type]} ${CAPITAL_SHORT[type]}`
+    type => `+${modifiers[type]} ${capitalShort(type)}`
   );
   return parts.length ? parts.join(", ") : "—";
 }

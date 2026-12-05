@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import "@/model/physical/relief-generator"; // the models own the icon set definitions the chip resolves ids against
 import "@/model/political/burgs-generator";
 import "@/model/economy/goods-generator";
+import { assetUrl } from "@/utils/asset-url";
 import { cardPreview, type PreviewValues, sampleColor } from "./preview";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -125,7 +126,7 @@ test("a colour scheme, a texture and an icon each get their own preview", () => 
 
   const [texture] = preview({ options: { href: "./images/textures/marble-big.jpg" } });
   expect(texture.className).toBe("tex");
-  expect(texture.getAttribute("style")).toContain('url("./images/textures/marble-big.jpg")');
+  expect(texture.getAttribute("style")).toContain(`url("${assetUrl("./images/textures/marble-big.jpg")}")`);
 
   const [icon] = preview({ attrs: { fill: "#fff", stroke: "#000" }, options: { icon: "ports-anchor" } });
   expect(icon.className).toBe("icon");

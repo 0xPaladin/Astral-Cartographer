@@ -18,7 +18,14 @@ import {
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
 import { defaultSkinSpec, type SkinArchetype, type SkinSpec } from "@/bridge/skin/skin-spec";
-import { parseSectorFile, type SectorFile, type SectorWorldSnapshot } from "@/bridge/system/sector-file";
+import { applyAuthored, authoredKey, captureAuthored } from "@/bridge/system/authored-state";
+import {
+  parseSectorFile,
+  type SectorChart,
+  type SectorFile,
+  type SectorSystem,
+  type SectorWorldSnapshot
+} from "@/bridge/system/sector-file";
 import type { SystemToggles } from "@/bridge/system/system-layer";
 import { paintWorldCanvas, worldPalette } from "@/bridge/system/system-look";
 import {
@@ -27,7 +34,8 @@ import {
   type SystemModel,
   surfaceForBody,
   updateModelBodyArchetype,
-  updateModelOrbit
+  updateModelOrbit,
+  updateModelSociety
 } from "@/bridge/system/system-model";
 import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
@@ -44,7 +52,9 @@ import {
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
+import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
+import { getSettingEras, getSettingPack } from "@/data/settings";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
@@ -54,6 +64,7 @@ import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
+import type { BodySociety, SystemCultureRegime, SystemSociety } from "@/model/system/system-society";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -88,6 +99,16 @@ export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: str
 /** The point or sibling the inspector is showing. */
 export type InspectedPick = GlobePickResult | SystemPick;
 
+/** A recipe or snapshot belongs to one system: body ids repeat across systems. */
+const sectorKey = (systemKey: string, bodyId: string): string => `${systemKey}\u0000${bodyId}`;
+
+/** The chart is saved as a plain `.map`: a world's Astral envelope must not ride on it. */
+const stripEnvelope = (map: string): string =>
+  map
+    .split(/\r?\n/)
+    .filter(line => !line.startsWith("__ASTRAL_OROGEN_V1__:"))
+    .join("\r\n");
+
 /** Parked 2D star sector map while visiting a system or standalone planet. */
 interface ParkedSector {
   grid: GridGraph;
@@ -104,6 +125,7 @@ interface ParkedSystemSession {
   activeBodyId: string;
   parked: Map<string, ParkedWorld>;
   originContext?: SystemOriginContext;
+  pinned: string[];
 }
 
 /** The civ settings a parked body keeps while another body is open. */
@@ -113,6 +135,7 @@ type CivState = Pick<
   | "civStates"
   | "civReligions"
   | "civCultureSet"
+  | "civSetting"
   | "civDensity"
   | "civFreeBurgs"
   | "civProvincesRatio"
@@ -144,13 +167,16 @@ interface ParkedWorld {
 function systemOptionsFromRecord(record: AstralSystemRecord) {
   return {
     systemSeed: record.systemSeed,
+    societySeed: record.societySeed,
     starClass: record.starClass,
     name: record.name,
     forceHabitable: record.forceHabitable,
     planetCount: record.planetCount,
     orbitScale: record.orbitScale,
     orbitOverrides: record.orbitOverrides,
-    bodyArchetypes: record.bodyArchetypes
+    bodyArchetypes: record.bodyArchetypes,
+    cultureRegime: record.cultureRegime,
+    habitabilityBoost: record.habitabilityBoost
   };
 }
 
@@ -160,6 +186,7 @@ function pickCiv(state: ShellState): CivState {
     civStates: state.civStates,
     civReligions: state.civReligions,
     civCultureSet: state.civCultureSet,
+    civSetting: state.civSetting,
     civDensity: state.civDensity,
     civFreeBurgs: state.civFreeBurgs,
     civProvincesRatio: state.civProvincesRatio,
@@ -187,6 +214,7 @@ function civOptionsOf(civ: CivState): CivOptions {
     states: civ.civStates,
     religions: civ.civReligions,
     cultureSet: civ.civCultureSet,
+    setting: civ.civSetting,
     density: civ.civDensity,
     freeBurgs: civ.civFreeBurgs,
     provincesRatio: civ.civProvincesRatio,
@@ -237,6 +265,7 @@ function civStateFromOptions(civ: CivOptions): Partial<ShellState> {
     civStates: civ.states,
     civReligions: civ.religions,
     civCultureSet: civ.cultureSet,
+    civSetting: civ.setting,
     civDensity: civ.density,
     civFreeBurgs: civ.freeBurgs,
     civProvincesRatio: civ.provincesRatio,
@@ -313,6 +342,8 @@ export interface ShellState {
   systemForceHabitable: boolean;
   systemPlanetCount: number | null;
   systemOrbitScale: number;
+  systemCultureRegime: SystemCultureRegime;
+  systemHabitabilityBoost: boolean | null;
   /** sector generation & presentation state */
   sectorSeed: string;
   sectorShape: SectorShapeId;
@@ -341,6 +372,8 @@ export interface ShellState {
   civStates: number;
   civReligions: number;
   civCultureSet: string;
+  /** which setting pack names the rules and goods */
+  civSetting: string;
   civDensity: number;
   civFreeBurgs: number;
   civProvincesRatio: number;
@@ -368,6 +401,8 @@ export interface SectorGenerationRequest {
 
 export interface PipelineRunContext {
   originContext?: SystemOriginContext;
+  systemSociety?: SystemSociety;
+  bodySociety?: BodySociety;
   bodyAstro?: Planet | Moon;
   bodyName?: string;
 }
@@ -379,7 +414,7 @@ export interface ShellControllerDeps {
   ) => Promise<OrogenWorldData>;
   generateSkin?: (spec: SkinSpec, opts: { onProgress?: (progress: OrogenProgress) => void }) => Promise<SkinWorldData>;
   runFullPipeline?: (world: PlanetWorldData, civSeed?: string, context?: PipelineRunContext) => Promise<void>;
-  runCivPipeline?: (world: PlanetWorldData, civSeed: string) => Promise<void>;
+  runCivPipeline?: (world: PlanetWorldData, civSeed: string, context?: PipelineRunContext) => Promise<void>;
   generateSectorMap?: (req: SectorGenerationRequest) => Promise<void>;
   /** a saved `.map` for the ambient world; injected in tests */
   serializeMap?: () => string;
@@ -389,6 +424,7 @@ export interface ShellControllerDeps {
 
 /** What a sector export cost, for the size report. */
 export interface SectorExport {
+  systems: number;
   worlds: number;
   pinned: number;
   bytes: number;
@@ -419,6 +455,14 @@ export class AstralShellController {
   private readonly baselineRevisions = new Map<string, number>();
   /** pinned `.map` chunks from a loaded sector, unpacked when their world is opened */
   private sectorChunks = new Map<string, SectorWorldSnapshot>();
+  /** systems restored from a sector file, kept until the session opens them */
+  private importedSystems = new Map<string, SectorSystem>();
+  /** pins per system key, restored with the file and kept while the session visits other systems */
+  private pinnedBySystem = new Map<string, string[]>();
+  /** the authored (RPG sheet and note) text each world's baseline was taken with */
+  private readonly authoredBaselines = new Map<string, string>();
+  /** the authored text of the worlds in the file being written, applied once the download succeeds */
+  private readonly pendingAuthoredBaselines = new Map<string, string>();
   /** the manifest's recipes, used to rebuild worlds that have no snapshot */
   private sectorRecipes = new Map<string, WorldRecipe>();
   /** pins restored from a sector, reapplied after a chunk load adopts its own header */
@@ -460,8 +504,8 @@ export class AstralShellController {
         }),
       runCivPipeline:
         deps.runCivPipeline ??
-        (async (world, civSeed) => {
-          await CivilizationRegenPipeline.run({ world, civSeed });
+        (async (world, civSeed, context) => {
+          await CivilizationRegenPipeline.run({ world, civSeed, ...context });
         }),
       generateSectorMap:
         deps.generateSectorMap ??
@@ -542,6 +586,8 @@ export class AstralShellController {
       systemForceHabitable: true,
       systemPlanetCount: null,
       systemOrbitScale: 1,
+      systemCultureRegime: "auto",
+      systemHabitabilityBoost: null,
       sectorSeed: "Sector-1",
       sectorShape: "oldWorld",
       sectorMapWidth: 1280,
@@ -564,6 +610,7 @@ export class AstralShellController {
       civStates: 20,
       civReligions: 7,
       civCultureSet: "astralTrek",
+      civSetting: "astralTrek",
       civDensity: DEFAULT_DENSITY,
       civFreeBurgs: 0,
       civProvincesRatio: 20,
@@ -623,6 +670,7 @@ export class AstralShellController {
       civStates: this.state.civStates,
       civReligions: this.state.civReligions,
       civCultureSet: this.state.civCultureSet,
+      civSetting: this.state.civSetting,
       civDensity: this.state.civDensity,
       civFreeBurgs: this.state.civFreeBurgs,
       civProvincesRatio: this.state.civProvincesRatio,
@@ -661,6 +709,7 @@ export class AstralShellController {
       ...(envelope.civStates !== undefined ? { civStates: envelope.civStates } : {}),
       ...(envelope.civReligions !== undefined ? { civReligions: envelope.civReligions } : {}),
       ...(envelope.civCultureSet !== undefined ? { civCultureSet: envelope.civCultureSet } : {}),
+      ...(envelope.civSetting !== undefined ? { civSetting: envelope.civSetting } : {}),
       ...(envelope.civDensity !== undefined ? { civDensity: envelope.civDensity } : {}),
       ...(envelope.civFreeBurgs !== undefined ? { civFreeBurgs: envelope.civFreeBurgs } : {}),
       ...(envelope.civProvincesRatio !== undefined ? { civProvincesRatio: envelope.civProvincesRatio } : {}),
@@ -718,14 +767,20 @@ export class AstralShellController {
             : null;
         const homeSurface = record.homeworld?.surface ?? current;
         if (homeSurface) {
-          const model = adoptSystem(homeSurface, systemOptionsFromRecord(record));
+          const model = adoptSystem(homeSurface, {
+            ...systemOptionsFromRecord(record),
+            sectorSetting: this.state.civSetting,
+            originContext: this.activeOriginContext
+          });
           const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
             ? record.activeBodyId
             : model.homeworldId;
           activeRecipe = record.worlds?.find(recipe => recipe.bodyId === activeBodyId);
           for (const recipe of record.worlds ?? []) this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
           if (record.worlds?.length) {
-            this.sectorRecipes = new Map(record.worlds.map(recipe => [recipe.bodyId, recipe]));
+            this.sectorRecipes = new Map(
+              record.worlds.map(recipe => [sectorKey(record.systemSeed, recipe.bodyId), recipe])
+            );
           }
           const pinned = (record.pinned ?? []).filter(bodyId => model.bodies.some(body => body.id === bodyId));
           // a preserved chunk load must not overwrite the sector's pins with its header's empty list
@@ -734,6 +789,8 @@ export class AstralShellController {
             system: model,
             activeBodyId,
             viewLevel: "planet",
+            ...(record.cultureRegime !== undefined ? { systemCultureRegime: record.cultureRegime } : {}),
+            ...(record.habitabilityBoost !== undefined ? { systemHabitabilityBoost: record.habitabilityBoost } : {}),
             pinned: this.preserveSectorOnRestore ? [...this.pinnedIntent] : pinned,
             dirty: this.state.dirty.filter(id => id !== activeBodyId)
           });
@@ -835,6 +892,7 @@ export class AstralShellController {
     states?: number;
     religions?: number;
     cultureSet?: string;
+    setting?: string;
     density?: number;
     freeBurgs?: number;
     provincesRatio?: number;
@@ -853,6 +911,12 @@ export class AstralShellController {
       ...(patch.states !== undefined ? { civStates: patch.states } : {}),
       ...(patch.religions !== undefined ? { civReligions: patch.religions } : {}),
       ...(patch.cultureSet !== undefined ? { civCultureSet: patch.cultureSet } : {}),
+      ...(patch.setting !== undefined
+        ? {
+            civSetting: patch.setting,
+            civCultureSet: getSettingPack(patch.setting).cultureSet ?? this.state.civCultureSet
+          }
+        : {}),
       ...(patch.density !== undefined ? { civDensity: patch.density } : {}),
       ...(patch.freeBurgs !== undefined ? { civFreeBurgs: patch.freeBurgs } : {}),
       ...(patch.provincesRatio !== undefined ? { civProvincesRatio: patch.provincesRatio } : {}),
@@ -957,7 +1021,12 @@ export class AstralShellController {
     if (!world) return null;
     const surface: Surface =
       world.kind === "skin" ? { kind: "skin", spec: world.spec } : { kind: "orogen", spec: world.spec };
-    const model = adoptSystem(surface);
+    const model = adoptSystem(surface, {
+      sectorSetting: this.state.civSetting,
+      originContext: this.activeOriginContext,
+      cultureRegime: this.state.systemCultureRegime,
+      ...(this.state.systemHabitabilityBoost !== null ? { habitabilityBoost: this.state.systemHabitabilityBoost } : {})
+    });
     this.update({ system: model, activeBodyId: model.homeworldId });
     this.viewportBridge?.getGlobeStage().setSystem(model);
     return model;
@@ -1047,7 +1116,7 @@ export class AstralShellController {
     try {
       // this session's own state wins over the imported chunk
       const parked = this.parked.get(surface.spec.seed);
-      const chunk = this.sectorChunks.get(bodyId);
+      const chunk = this.sectorChunks.get(sectorKey(model.systemSeed, bodyId));
       if (parked && parked.bodyId === bodyId) {
         this.restoreParked(parked);
       } else if (chunk) {
@@ -1061,14 +1130,14 @@ export class AstralShellController {
         // the chunk's own header has no recipe list; keep the sector's pins
         this.update({ pinned: [...this.pinnedIntent] });
         if (this.state.world) {
-          const recipe = this.sectorRecipes.get(bodyId);
+          const recipe = this.sectorRecipes.get(sectorKey(model.systemSeed, bodyId));
           this.attachJournal(this.state.world, recipe, { base: recipe ? "recipe" : "snapshot" });
           this.markBaseline(this.state.world);
         }
         this.clearDirty(bodyId);
       } else {
         // an imported unpinned world rebuilds from its recipe: same settings and civ seed
-        const recipe = this.sectorRecipes.get(bodyId);
+        const recipe = this.sectorRecipes.get(sectorKey(model.systemSeed, bodyId));
         if (recipe) this.update(civStateFromOptions(recipe.civ));
         this.applyCivOptionsToFmg();
         if (recipe?.settings) applyMapSettings(recipe.settings);
@@ -1076,9 +1145,22 @@ export class AstralShellController {
           // the snapshot wins over whatever the session's generation panel says now
           Object.assign(options.generation, structuredClone(recipe.generation));
         }
-        // A hostile skin is an outpost, not a world: upstream's HI-scaled colonial limits.
-        if (surface.kind === "skin" && typeof options !== "undefined") {
-          preparePlanetaryGenerationConfig(options, body.astro, this.activeOriginContext);
+        const systemSociety = model.society;
+        const bodySociety = systemSociety?.bodies[bodyId];
+        const hasAuthoredSystemSociety = Boolean(
+          this.activeOriginContext ||
+            model.cultureRegime !== undefined ||
+            model.habitabilityBoost !== undefined ||
+            model.societySeed !== undefined
+        );
+        const useBodySociety = Boolean(bodySociety && (!recipe || hasAuthoredSystemSociety));
+        if (!recipe?.generation && (useBodySociety || surface.kind === "skin") && typeof options !== "undefined") {
+          preparePlanetaryGenerationConfig(
+            options,
+            body.astro,
+            this.activeOriginContext,
+            useBodySociety ? { bodySociety, systemSociety } : undefined
+          );
         }
         const world =
           surface.kind === "skin"
@@ -1087,9 +1169,10 @@ export class AstralShellController {
         this.update({ progress: { stage: "fmg", pct: 94, label: "Generating civilizations & RPG world..." } });
         const civSeed = recipe?.civSeed ?? this.civSeeds.get(surface.spec.seed);
         await this.runWithDomSync(async () => {
-          if (this.activeOriginContext) {
+          if (this.activeOriginContext || useBodySociety) {
             await this.deps.runFullPipeline(world, civSeed, {
-              originContext: this.activeOriginContext,
+              ...(this.activeOriginContext ? { originContext: this.activeOriginContext } : {}),
+              ...(useBodySociety ? { systemSociety, bodySociety } : {}),
               bodyAstro: body.astro,
               bodyName: body.name
             });
@@ -1153,6 +1236,8 @@ export class AstralShellController {
       forceHabitable?: boolean;
       planetCount?: number | null;
       orbitScale?: number;
+      cultureRegime?: SystemCultureRegime;
+      habitabilityBoost?: boolean | null;
     } = {}
   ): Promise<void> {
     if (this.state.generating || (!this.state.world && !this.state.system)) return;
@@ -1174,13 +1259,22 @@ export class AstralShellController {
     const planetCount = patch.planetCount === null ? undefined : (patch.planetCount ?? model?.planetCount);
     const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
     const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
+    const cultureRegime = patch.cultureRegime ?? model?.cultureRegime ?? this.state.systemCultureRegime;
+    const habitabilityBoost =
+      patch.habitabilityBoost === null
+        ? undefined
+        : (patch.habitabilityBoost ?? model?.habitabilityBoost ?? this.state.systemHabitabilityBoost ?? undefined);
     const next = adoptSystem(model?.homeworldSurface ?? current, {
       systemSeed: patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed,
       starClass: patch.starClass ?? model?.starClass,
       name: patch.name ?? model?.name,
       forceHabitable,
       planetCount,
-      orbitScale
+      orbitScale,
+      cultureRegime,
+      ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
+      sectorSetting: this.state.civSetting,
+      originContext: this.activeOriginContext
     });
     this.parked.clear();
     // the catalog changes with the seed: imported chunks and recipes belong to the old one
@@ -1195,6 +1289,8 @@ export class AstralShellController {
       systemForceHabitable: forceHabitable,
       systemPlanetCount: planetCount ?? null,
       systemOrbitScale: orbitScale,
+      systemCultureRegime: cultureRegime,
+      systemHabitabilityBoost: habitabilityBoost ?? null,
       selectedBodyId: null,
       pinned: [...this.pinnedIntent],
       dirty: this.state.dirty.filter(bodyId => bodyId === next.homeworldId),
@@ -1203,12 +1299,52 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().setSystem(next, next.homeworldId);
   }
 
-  updateSystemGenOptions(patch: { forceHabitable?: boolean; planetCount?: number | null; orbitScale?: number }): void {
+  updateSystemGenOptions(patch: {
+    forceHabitable?: boolean;
+    planetCount?: number | null;
+    orbitScale?: number;
+    cultureRegime?: SystemCultureRegime;
+    habitabilityBoost?: boolean | null;
+  }): void {
     this.update({
       ...(patch.forceHabitable !== undefined ? { systemForceHabitable: patch.forceHabitable } : {}),
       ...(patch.planetCount !== undefined ? { systemPlanetCount: patch.planetCount } : {}),
-      ...(patch.orbitScale !== undefined ? { systemOrbitScale: patch.orbitScale } : {})
+      ...(patch.orbitScale !== undefined ? { systemOrbitScale: patch.orbitScale } : {}),
+      ...(patch.cultureRegime !== undefined ? { systemCultureRegime: patch.cultureRegime } : {}),
+      ...(patch.habitabilityBoost !== undefined ? { systemHabitabilityBoost: patch.habitabilityBoost } : {})
     });
+  }
+
+  /** Update the active system's culture regime or habitability boost and recompute its society live. */
+  setSystemSocietyOptions(patch: {
+    societySeed?: string;
+    cultureRegime?: SystemCultureRegime;
+    habitabilityBoost?: boolean | null;
+  }): void {
+    this.updateSystemGenOptions({
+      ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.habitabilityBoost !== undefined ? { habitabilityBoost: patch.habitabilityBoost } : {})
+    });
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelSociety(model, {
+      ...(patch.societySeed !== undefined ? { societySeed: patch.societySeed } : {}),
+      ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.habitabilityBoost !== undefined
+        ? { habitabilityBoost: patch.habitabilityBoost === null ? undefined : patch.habitabilityBoost }
+        : {})
+    });
+    const activeBodyId = this.state.activeBodyId ?? next.homeworldId;
+    this.update({ system: next });
+    this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
+  }
+
+  /** Re-synthesize cultures and polities for the active system without regenerating its orbits or planets. */
+  rerollSystemSociety(): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const societySeed = `${model.systemSeed}/rev/${Math.floor(100000 + Math.random() * 900000)}`;
+    this.setSystemSocietyOptions({ societySeed });
   }
 
   /** Adjust a planet's semi-major axis (AU), updating Kepler period, insolation, HI, and the 3D scene. */
@@ -1301,6 +1437,8 @@ export class AstralShellController {
     const seed = seedOverride?.trim() || this.state.sectorSeed.trim() || "Sector-1";
     this.resetSystemState();
     this.systemParks.clear();
+    this.importedSystems.clear();
+    this.pinnedBySystem.clear();
     this.activeOriginContext = undefined;
     this.sectorPark = null;
 
@@ -1385,6 +1523,7 @@ export class AstralShellController {
         mode: "globe3d",
         selectedBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
         inspectedPick: null,
+        pinned: [...parkedSession.pinned],
         systemForceHabitable: parkedSession.model.forceHabitable ?? true,
         systemPlanetCount: parkedSession.model.planetCount ?? null,
         systemOrbitScale: parkedSession.model.orbitScale ?? 1
@@ -1395,14 +1534,17 @@ export class AstralShellController {
     const originContext = extractSystemOriginContext(pack, burgId);
     const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
     const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
-    const forceHabitable = isCoreOrCapital(burg);
-    const starClass = forceHabitable ? undefined : starClassFor(burg).class;
-    const systemName = burg.name || undefined;
+    const saved = this.importedSystems.get(systemSeed);
+    const forceHabitable = saved?.options.forceHabitable ?? isCoreOrCapital(burg);
+    const starClass = saved?.options.starClass ?? (forceHabitable ? undefined : starClassFor(burg).class);
+    const systemName = saved?.name ?? burg.name ?? undefined;
 
     SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
       primaryType: starClass,
       systemName,
-      forceHabitable
+      forceHabitable,
+      ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
+      ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {})
     });
     const anchorBody = SolarSystem.homeworld ?? SolarSystem.bodies.find(body => isLandable(body)) ?? null;
     const homeworldSurface: Surface =
@@ -1431,14 +1573,28 @@ export class AstralShellController {
             )
           };
 
+    const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const habitabilityBoost =
+      saved?.options.habitabilityBoost ??
+      (this.state.systemHabitabilityBoost !== null ? this.state.systemHabitabilityBoost : undefined);
     const model = adoptSystem(homeworldSurface, {
       systemSeed,
       starClass,
       name: systemName,
-      forceHabitable
+      forceHabitable,
+      cultureRegime,
+      ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
+      sectorSetting: this.state.civSetting,
+      originContext,
+      ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
+      ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
+      ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
+      ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
+      ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {})
     });
 
     this.resetSystemState();
+    this.pinnedIntent = [...(this.pinnedBySystem.get(systemSeed) ?? [])];
     this.viewportBridge?.clearWorld();
     this.activeOriginContext = originContext;
     setAstralView(false);
@@ -1449,17 +1605,21 @@ export class AstralShellController {
     }
 
     const activeBodyId = anchorBody?.id ?? model.homeworldId;
+    const effectiveAnchor = model.bodies.find(body => body.id === activeBodyId) ?? anchorBody;
     this.update({
       world: null,
       ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
-      planetType: (anchorBody?.archetype === "gas_giant" ? "terran" : anchorBody?.archetype) ?? "terran",
+      planetType: (effectiveAnchor?.archetype === "gas_giant" ? "terran" : effectiveAnchor?.archetype) ?? "terran",
       system: model,
       activeBodyId: activeBodyId || null,
       activeSystemBurgId: burgId,
       selectedSystemBurgId: burgId,
       systemForceHabitable: forceHabitable,
-      systemPlanetCount: null,
-      systemOrbitScale: 1,
+      systemPlanetCount: saved?.options.planetCount ?? null,
+      systemOrbitScale: saved?.options.orbitScale ?? 1,
+      systemCultureRegime: cultureRegime,
+      systemHabitabilityBoost: habitabilityBoost ?? null,
+      pinned: [...this.pinnedIntent],
       viewLevel: "system",
       mode: "globe3d",
       selectedBodyId: activeBodyId || null,
@@ -1487,7 +1647,8 @@ export class AstralShellController {
         model: this.state.system,
         activeBodyId: activeId,
         parked: new Map(this.parked),
-        originContext: this.activeOriginContext
+        originContext: this.activeOriginContext,
+        pinned: [...this.state.pinned]
       });
     }
 
@@ -1716,10 +1877,20 @@ export class AstralShellController {
       const activeBody = keepSystem
         ? this.state.system?.bodies.find(body => body.id === this.state.activeBodyId)
         : undefined;
+      const systemSociety = keepSystem ? this.state.system?.society : undefined;
+      const bodySociety =
+        keepSystem && this.state.activeBodyId ? systemSociety?.bodies[this.state.activeBodyId] : undefined;
+      if (keepSystem && bodySociety && typeof options !== "undefined" && activeBody) {
+        preparePlanetaryGenerationConfig(options, activeBody.astro, this.activeOriginContext, {
+          bodySociety,
+          systemSociety
+        });
+      }
       await this.runWithDomSync(async () => {
-        if (keepSystem && this.activeOriginContext) {
+        if (keepSystem && (this.activeOriginContext || bodySociety)) {
           await this.deps.runFullPipeline(world, undefined, {
-            originContext: this.activeOriginContext,
+            ...(this.activeOriginContext ? { originContext: this.activeOriginContext } : {}),
+            ...(bodySociety ? { systemSociety, bodySociety } : {}),
             bodyAstro: activeBody?.astro,
             bodyName: activeBody?.name
           });
@@ -1827,8 +1998,8 @@ export class AstralShellController {
   }
 
   /**
-   * Load a `.sector.gz`: adopt its manifest, keep its recipes, and open the active world —
-   * a pinned chunk exactly, or a recipe rebuild when it was not pinned.
+   * Load a `.sector.gz`: restore the chart when it carries one, adopt every system's recipes and
+   * pins, and (for an old single-system file) open its active world.
    */
   async importSector(file: Blob): Promise<void> {
     if (this.state.generating) {
@@ -1843,29 +2014,71 @@ export class AstralShellController {
 
     try {
       const sector = parseSectorFile(await gunzipText(file));
-      const record = sector.system;
-      const model = adoptSystem(this.sectorHomeSurface(sector), systemOptionsFromRecord(record));
-      if (record.homeworld && record.homeworld.bodyId !== model.homeworldId) {
-        throw new Error("The sector file's homeworld does not match its system seed");
-      }
-      const activeBodyId = model.bodies.some(body => body.id === record.activeBodyId)
-        ? record.activeBodyId
-        : model.homeworldId;
-
       this.resetSystemState();
+      this.systemParks.clear();
       this.baselines.clear();
       this.baselineRevisions.clear();
+      this.authoredBaselines.clear();
       this.viewportBridge?.clearWorld();
-      this.sectorChunks = new Map(sector.worlds.map(entry => [entry.bodyId, entry]));
-      this.sectorRecipes = new Map((record.worlds ?? []).map(recipe => [recipe.bodyId, recipe]));
-      this.pinnedIntent = (record.pinned ?? []).filter(bodyId => model.bodies.some(body => body.id === bodyId));
-      for (const recipe of record.worlds ?? []) this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
+      this.installSectorCaches(sector);
 
+      if (sector.chart) {
+        // the chart is a plain `.map`; loading it clears the caches, so install them again after
+        await this.deps.loadSectorChunk(sector.chart.map);
+        this.installSectorCaches(sector);
+        this.captureSectorPark();
+        setAstralView(options.map.astral === true);
+        this.update({
+          sectorSeed: sector.chart.seed,
+          hasSector: true,
+          viewLevel: "sector",
+          mode: "map2d",
+          world: null,
+          system: null,
+          activeBodyId: null,
+          activeSystemBurgId: null,
+          selectedSystemBurgId: null,
+          selectedBodyId: null,
+          inspectedPick: null,
+          generating: false,
+          pinned: [],
+          dirty: [],
+          leaveGuard: null,
+          sectorExport: null,
+          progress: { stage: "done", pct: 100, label: "Sector loaded" }
+        });
+        notify(`Sector loaded: ${sector.systems.length} systems · chart restored`, "success", 4000);
+        return;
+      }
+
+      // an old file has no chart: open its single system's active world as before
+      const first = sector.systems[0];
+      if (!first) throw new Error("The sector file has no system");
+      const model = adoptSystem(this.sectorHomeSurface(first), {
+        systemSeed: first.key,
+        ...first.options,
+        ...(first.name ? { name: first.name } : {}),
+        sectorSetting: this.state.civSetting
+      });
+      if (first.homeworld && first.homeworld.bodyId !== model.homeworldId) {
+        throw new Error("The sector file's homeworld does not match its system seed");
+      }
+      const activeBodyId =
+        first.options.activeBodyId && model.bodies.some(body => body.id === first.options.activeBodyId)
+          ? first.options.activeBodyId
+          : model.homeworldId;
+
+      this.pinnedIntent = [...first.pinned];
       this.update({
         world: null,
         system: model,
         activeBodyId: null,
         viewLevel: "planet",
+        systemForceHabitable: model.forceHabitable ?? true,
+        systemPlanetCount: model.planetCount ?? null,
+        systemOrbitScale: model.orbitScale ?? 1,
+        systemCultureRegime: model.cultureRegime ?? "auto",
+        systemHabitabilityBoost: model.habitabilityBoost ?? null,
         selectedBodyId: null,
         inspectedPick: null,
         generating: false,
@@ -1884,14 +2097,31 @@ export class AstralShellController {
     }
   }
 
-  /** The surface the manifest's homeworld rebuilds from, whichever field carries it. */
-  private sectorHomeSurface(sector: SectorFile): Surface {
-    const record = sector.system;
-    if (record.homeworld) return record.homeworld.surface;
-    const active = sector.worlds.find(entry => entry.bodyId === record.activeBodyId);
-    if (active) return active.surface;
-    const recipe = record.worlds?.find(entry => entry.bodyId === record.activeBodyId) ?? record.worlds?.[0];
+  /** Hold a parsed file's systems, recipes, chunks and pins for this session. */
+  private installSectorCaches(sector: SectorFile): void {
+    this.importedSystems = new Map(sector.systems.map(system => [system.key, system]));
+    this.pinnedBySystem = new Map(sector.systems.map(system => [system.key, [...system.pinned]]));
+    this.sectorRecipes = new Map();
+    this.sectorChunks = new Map();
+    for (const system of sector.systems) {
+      for (const recipe of system.recipes) {
+        this.sectorRecipes.set(sectorKey(system.key, recipe.bodyId), recipe);
+        this.civSeeds.set(recipe.surface.spec.seed, recipe.civSeed);
+      }
+    }
+    for (const world of sector.worlds) this.sectorChunks.set(sectorKey(world.systemKey, world.bodyId), world);
+    const active = sector.systems.find(system => system.options.activeBodyId);
+    this.pinnedIntent = [...(active?.pinned ?? [])];
+  }
+
+  /** The surface a legacy file's single system rebuilds from. */
+  private sectorHomeSurface(system: SectorSystem): Surface {
+    if (system.homeworld) return system.homeworld.surface;
+    const recipe = system.recipes.find(entry => entry.bodyId === system.options.activeBodyId) ?? system.recipes[0];
     if (recipe) return recipe.surface;
+    const prefix = `${system.key}\u0000`;
+    const chunk = [...this.sectorChunks.entries()].find(([key]) => key.startsWith(prefix))?.[1];
+    if (chunk) return chunk.surface;
     throw new Error("The sector file has no world surface to rebuild from");
   }
 
@@ -1908,116 +2138,236 @@ export class AstralShellController {
       this.pinnedIntent = [...this.state.pinned, activeId];
       this.update({ pinned: [...this.pinnedIntent] });
     }
+    if (this.state.system) this.update({ pinned: [...this.pinnedIntent] });
     const built = await this.buildSectorFile();
     if (!built) {
-      notify("No system to save", "warn", 3000);
+      notify("Generate or open a sector before saving", "warn", 3000);
       return;
     }
-    const recipeCount = built.file.system.worlds?.length ?? 0;
-    if (!built.file.worlds.length && !recipeCount) {
-      notify("Open or pin a world to save the sector", "warn", 4000);
-      return;
-    }
+    const recipeCount = built.file.systems.reduce((count, system) => count + system.recipes.length, 0);
+    const pinnedCount = built.file.systems.reduce((count, system) => count + system.pinned.length, 0);
     const blob = await gzipText(built.text);
-    const missing = this.state.pinned.length - built.file.worlds.length;
+    const missing = pinnedCount - built.file.worlds.length;
     downloadFile(blob, built.filename, "application/gzip");
     this.update({
       sectorExport: {
+        systems: built.file.systems.length,
         worlds: built.file.worlds.length,
-        pinned: built.file.system.pinned?.length ?? 0,
+        pinned: pinnedCount,
         bytes: new TextEncoder().encode(built.text).length,
         compressed: blob.size
       }
     });
     // the written recipes and chunks are the new baselines: those worlds are no longer modified
     const savedBodies = new Set(built.file.worlds.map(snapshot => snapshot.bodyId));
+    for (const [seed, authored] of this.pendingAuthoredBaselines) this.authoredBaselines.set(seed, authored);
     for (const snapshot of built.file.worlds) {
       this.baselines.set(snapshot.surface.spec.seed, snapshot.hash);
       this.baselineRevisions.set(snapshot.surface.spec.seed, editJournal.revision(snapshot.surface.spec.seed));
     }
-    for (const recipe of built.file.system.worlds ?? []) {
-      this.baselines.set(recipe.surface.spec.seed, recipe.hash);
-      this.baselineRevisions.set(recipe.surface.spec.seed, editJournal.revision(recipe.surface.spec.seed));
-      if (this.state.dirty.includes(recipe.bodyId) && editJournal.canRebuild(recipe.surface.spec.seed)) {
-        savedBodies.add(recipe.bodyId);
+    for (const system of built.file.systems) {
+      for (const recipe of system.recipes) {
+        this.baselines.set(recipe.surface.spec.seed, recipe.hash);
+        this.baselineRevisions.set(recipe.surface.spec.seed, editJournal.revision(recipe.surface.spec.seed));
+        if (this.state.dirty.includes(recipe.bodyId) && editJournal.canRebuild(recipe.surface.spec.seed)) {
+          savedBodies.add(recipe.bodyId);
+        }
       }
     }
     if (savedBodies.size) {
       this.update({ dirty: this.state.dirty.filter(id => !savedBodies.has(id)) });
     }
     notify(
-      `Sector saved: ${recipeCount} recipe ${recipeCount === 1 ? "world" : "worlds"}${
-        built.file.worlds.length ? ` · ${built.file.worlds.length} snapshots` : ""
-      } · ${formatBytes(blob.size)}${missing ? ` · ${missing} pinned without a snapshot` : ""}`,
+      `Sector saved: ${built.file.systems.length} systems · ${recipeCount} recipe ${
+        recipeCount === 1 ? "world" : "worlds"
+      }${built.file.worlds.length ? ` · ${built.file.worlds.length} snapshots` : ""} · ${formatBytes(blob.size)}${
+        missing ? ` · ${missing} pinned without a snapshot` : ""
+      }`,
       "success",
       4500
     );
   }
 
   /**
-   * The sector file: a manifest with every opened world's recipe plus a full `.map` snapshot for
-   * each pinned world only. Untouched worlds rebuild from their recipe, so the file grows with what
-   * the user authored, not with what they visited.
+   * The sector file: the chart itself plus every visited system's recipes and pinned snapshots.
+   * The file grows with what the user authored, not with what they visited.
    */
   async buildSectorFile(): Promise<{ filename: string; file: SectorFile; text: string } | null> {
     const model = this.state.system;
     const activeId = this.state.activeBodyId ?? model?.homeworldId;
-    if (!model || !activeId || !this.state.world) return null;
+    if (activeId && this.state.world) this.parkCurrent(activeId);
 
-    this.parkCurrent(activeId);
     const serialize = this.deps.serializeMap ?? (await import("@/services/io/save")).Save.prepareMapData;
-    const recipes = this.buildSystemWorlds(model, activeId);
-    const pinned = this.state.pinned.filter(bodyId => model.bodies.some(body => body.id === bodyId));
-    const worlds: SectorWorldSnapshot[] = [];
+    const chart = this.buildChartRecord(serialize);
+    const systems = this.buildSectorSystems(model && activeId ? { model, activeId } : null);
+    if (!chart && !systems.length) return null;
 
-    for (const bodyId of pinned) {
-      const parked = this.parkedForBody(bodyId);
-      const stored = this.sectorChunks.get(bodyId);
-      const body = model.bodies.find(entry => entry.id === bodyId);
-      if (!body) continue;
-      if (!parked) {
-        // an imported chunk that has not been opened this session stays exactly as it came in
-        if (stored) worlds.push(stored);
-        continue;
+    this.pendingAuthoredBaselines.clear();
+    for (const system of systems) {
+      for (const recipe of system.recipes) {
+        this.pendingAuthoredBaselines.set(recipe.surface.spec.seed, authoredKey(recipe.authored));
       }
-      const surface = surfaceOf(parked.world);
-      const extras: EnvelopeExtras = {
-        painter: parked.painter,
-        mode: this.state.mode,
-        ...parked.civ,
-        // the manifest is authoritative; a chunk carries only the way home
-        system: this.buildSystemRecord(model, bodyId)
-      };
-      const envelope =
-        surface.kind === "skin"
-          ? buildEnvelopeFromSkin(surface.spec, extras)
-          : buildEnvelopeFromSpec({ ...surface.spec, antimeridianLon: parked.world.antimeridianLon }, extras);
-      const map = this.withParkedGlobals(parked, () => withEnvelopeOverride(envelope, serialize));
-      worlds.push({
-        bodyId,
-        name: parked.world.spec.seed.includes("/terraformed") ? `${body.name} (terraformed)` : body.name,
-        surface,
-        hash: this.withParkedGlobals(parked, () =>
-          worldFingerprint({
-            world: parked.world,
-            civSeed: this.civSeeds.get(parked.world.spec.seed) ?? parked.world.spec.seed,
-            grid: globalThis.grid,
-            pack: globalThis.pack
-          })
-        ),
-        map
-      });
     }
 
-    const savedPinned = pinned.filter(bodyId => worlds.some(world => world.bodyId === bodyId));
+    const worlds: SectorWorldSnapshot[] = [];
+    for (const system of systems) {
+      const session = [...this.systemParks.values()].find(entry => entry.model.systemSeed === system.key);
+      const systemModel = model?.systemSeed === system.key ? model : session?.model;
+      if (!systemModel) continue;
+
+      for (const bodyId of system.pinned) {
+        const body = systemModel.bodies.find(entry => entry.id === bodyId);
+        if (!body) continue;
+        const parked =
+          systemModel === model
+            ? this.parkedForBody(bodyId)
+            : [...(session?.parked.values() ?? [])].find(entry => entry.bodyId === bodyId);
+        const stored = this.sectorChunks.get(sectorKey(system.key, bodyId));
+        if (!parked) {
+          // an imported chunk that has not been opened this session stays exactly as it came in
+          if (stored) worlds.push({ ...stored, systemKey: system.key });
+          continue;
+        }
+        const surface = surfaceOf(parked.world);
+        const extras: EnvelopeExtras = {
+          painter: parked.painter,
+          mode: this.state.mode,
+          ...parked.civ,
+          // the manifest is authoritative; a chunk carries only the way home
+          system: this.buildSystemRecord(systemModel, bodyId)
+        };
+        const envelope =
+          surface.kind === "skin"
+            ? buildEnvelopeFromSkin(surface.spec, extras)
+            : buildEnvelopeFromSpec({ ...surface.spec, antimeridianLon: parked.world.antimeridianLon }, extras);
+        const map = this.withParkedGlobals(parked, () => withEnvelopeOverride(envelope, serialize));
+        this.pendingAuthoredBaselines.set(parked.world.spec.seed, authoredKey(captureAuthored(parked.pack)));
+        worlds.push({
+          systemKey: system.key,
+          bodyId,
+          name: parked.world.spec.seed.includes("/terraformed") ? `${body.name} (terraformed)` : body.name,
+          surface,
+          hash: this.withParkedGlobals(parked, () =>
+            worldFingerprint({
+              world: parked.world,
+              civSeed: this.civSeeds.get(parked.world.spec.seed) ?? parked.world.spec.seed,
+              grid: globalThis.grid,
+              pack: globalThis.pack
+            })
+          ),
+          map
+        });
+      }
+    }
+
     const file: SectorFile = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportedAt: new Date().toISOString(),
-      system: this.buildSystemRecord(model, activeId, { recipes, pinned: savedPinned }),
+      ...(chart ? { chart } : {}),
+      systems,
       worlds
     };
-    const filename = `sector-${model.systemSeed.replace(/[^a-z0-9_-]+/gi, "-")}.sector.gz`;
+    const seed = chart?.seed ?? this.state.sectorSeed;
+    const filename = `sector-${seed.replace(/[^a-z0-9_-]+/gi, "-")}.sector.gz`;
     return { filename, file, text: JSON.stringify(file) };
+  }
+
+  /** The chart's own `.map`, written from the parked chart globals and stripped of a world envelope. */
+  private buildChartRecord(serialize: () => string): SectorChart | undefined {
+    const park = this.sectorPark;
+    // a standalone world (Focus on 1 World) has no chart to save
+    if (!park && this.state.viewLevel !== "sector") return undefined;
+    const seed = park?.seed || (typeof options !== "undefined" ? options.map.seed : "") || this.state.sectorSeed;
+    if (!seed) return undefined;
+    const map = park ? this.withSectorGlobals(park, () => stripEnvelope(serialize())) : stripEnvelope(serialize());
+    return map.includes("|") ? { seed, map } : undefined;
+  }
+
+  private buildSectorSystems(active: { model: SystemModel; activeId: string } | null): SectorSystem[] {
+    const systems = new Map(this.importedSystems);
+
+    const save = (
+      model: SystemModel,
+      burgId: number | undefined,
+      recipes: WorldRecipe[],
+      pinned: string[],
+      activeBodyId: string
+    ) => {
+      const existing = systems.get(model.systemSeed);
+      systems.set(model.systemSeed, {
+        key: model.systemSeed,
+        ...(burgId ? { burgId } : {}),
+        ...(model.name ? { name: model.name } : {}),
+        options: {
+          ...(model.starClass !== undefined ? { starClass: model.starClass } : {}),
+          ...(model.forceHabitable !== undefined ? { forceHabitable: model.forceHabitable } : {}),
+          ...(model.planetCount !== undefined ? { planetCount: model.planetCount } : {}),
+          ...(model.orbitScale !== undefined ? { orbitScale: model.orbitScale } : {}),
+          ...(model.orbitOverrides ? { orbitOverrides: model.orbitOverrides } : {}),
+          ...(model.bodyArchetypes ? { bodyArchetypes: model.bodyArchetypes } : {}),
+          ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+          ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
+          ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
+          activeBodyId
+        },
+        homeworld: existing?.homeworld ?? { bodyId: model.homeworldId, surface: model.homeworldSurface },
+        recipes,
+        pinned
+      });
+    };
+
+    if (active) {
+      save(
+        active.model,
+        this.state.activeSystemBurgId ?? undefined,
+        this.buildSystemWorlds(active.model, active.activeId),
+        [...this.state.pinned],
+        active.activeId
+      );
+    }
+    for (const [burgId, session] of this.systemParks) {
+      if (active && session.model.systemSeed === active.model.systemSeed) continue;
+      save(session.model, burgId, this.buildSessionWorlds(session), [...session.pinned], session.activeBodyId);
+    }
+    return [...systems.values()];
+  }
+
+  /** The recipes of a system parked before this save: its parked worlds plus any it has not opened. */
+  private buildSessionWorlds(session: ParkedSystemSession): WorldRecipe[] {
+    const recipes = new Map<string, WorldRecipe>();
+    for (const parked of session.parked.values()) {
+      const recipe = this.withParkedGlobals(parked, () => this.recipeFor(parked.bodyId, parked.world, parked.civ));
+      recipes.set(`${parked.bodyId}|${parked.world.spec.seed}`, recipe);
+    }
+    const prefix = `${session.model.systemSeed}\u0000`;
+    for (const [key, recipe] of this.sectorRecipes) {
+      if (!key.startsWith(prefix)) continue;
+      const seen = `${recipe.bodyId}|${recipe.surface.spec.seed}`;
+      if (!recipes.has(seen)) recipes.set(seen, recipe);
+    }
+    return [...recipes.values()];
+  }
+
+  /** Run a serialization with the parked sector chart's ambient map data in place, then put ours back. */
+  private withSectorGlobals<T>(park: ParkedSector, run: () => T): T {
+    const previous = {
+      grid: globalThis.grid,
+      pack: globalThis.pack,
+      options: globalThis.options,
+      styles: globalThis.styles
+    };
+    globalThis.grid = park.grid;
+    globalThis.pack = park.pack;
+    globalThis.options = park.options;
+    globalThis.styles = park.styles;
+    try {
+      return run();
+    } finally {
+      globalThis.grid = previous.grid;
+      globalThis.pack = previous.pack;
+      globalThis.options = previous.options;
+      globalThis.styles = previous.styles;
+    }
   }
 
   private buildSystemRecord(
@@ -2038,6 +2388,9 @@ export class AstralShellController {
       ...(model.bodyArchetypes && Object.keys(model.bodyArchetypes).length
         ? { bodyArchetypes: model.bodyArchetypes }
         : {}),
+      ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+      ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
+      ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
       activeBodyId,
       ...(activeBodyId !== model.homeworldId
         ? { homeworld: { bodyId: model.homeworldId, surface: model.homeworldSurface } }
@@ -2066,11 +2419,13 @@ export class AstralShellController {
       recipes.push(this.withParkedGlobals(parked, () => this.recipeFor(parked.bodyId, parked.world, parked.civ)));
     }
     // keep the manifest's recipes for imported worlds that have not been opened this session
-    for (const [bodyId, recipe] of this.sectorRecipes) {
-      if (!model.bodies.some(body => body.id === bodyId)) continue;
-      const key = `${bodyId}|${recipe.surface.spec.seed}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+    const prefix = `${model.systemSeed}\u0000`;
+    for (const [key, recipe] of this.sectorRecipes) {
+      if (!key.startsWith(prefix)) continue;
+      if (!model.bodies.some(body => body.id === recipe.bodyId)) continue;
+      const seenKey = `${recipe.bodyId}|${recipe.surface.spec.seed}`;
+      if (seen.has(seenKey)) continue;
+      seen.add(seenKey);
       recipes.push(recipe);
     }
     return recipes;
@@ -2088,6 +2443,7 @@ export class AstralShellController {
       hash: worldFingerprint({ world, civSeed, grid: globalThis.grid, pack: globalThis.pack }),
       generation: structuredClone(options.generation) as Record<string, unknown>,
       settings: mapSettingsSnapshot(),
+      authored: captureAuthored(globalThis.pack),
       ...(journal?.entries.length ? { journal: journal.entries } : {}),
       ...(journal?.unjournaled ? { unjournaled: true } : {})
     };
@@ -2105,8 +2461,10 @@ export class AstralShellController {
     const trusted = recipe ? !recipe.unjournaled : true;
     const base = trusted ? options.base : "snapshot";
     const entries = trusted ? (recipe?.journal ?? []) : [];
-    if (options.replay && base === "recipe" && entries.length) {
-      editJournal.suspend(() => editJournal.replay(entries));
+    if (options.replay && base === "recipe") {
+      if (entries.length) editJournal.suspend(() => editJournal.replay(entries));
+      // sheets and notes are data, not replayable setter calls: put them back after the base is built
+      applyAuthored(globalThis.pack, recipe?.authored);
     }
     editJournal.attach(world.spec.seed, {
       base,
@@ -2156,8 +2514,30 @@ export class AstralShellController {
     });
 
     try {
+      const systemSociety = this.state.system?.society;
+      const bodySociety =
+        this.state.system && this.state.activeBodyId ? systemSociety?.bodies[this.state.activeBodyId] : undefined;
+      const activeBody =
+        this.state.system && this.state.activeBodyId
+          ? this.state.system.bodies.find(body => body.id === this.state.activeBodyId)
+          : undefined;
+      if (bodySociety && activeBody && typeof options !== "undefined") {
+        preparePlanetaryGenerationConfig(options, activeBody.astro, this.activeOriginContext, {
+          bodySociety,
+          systemSociety
+        });
+      }
       await this.runWithDomSync(async () => {
-        await this.deps.runCivPipeline(world, seed);
+        if (this.activeOriginContext || bodySociety) {
+          await this.deps.runCivPipeline(world, seed, {
+            ...(this.activeOriginContext ? { originContext: this.activeOriginContext } : {}),
+            ...(bodySociety ? { systemSociety, bodySociety } : {}),
+            bodyAstro: activeBody?.astro,
+            bodyName: activeBody?.name
+          });
+        } else {
+          await this.deps.runCivPipeline(world, seed);
+        }
       });
       this.civSeeds.set(world.spec.seed, seed);
       await this.viewportBridge?.refreshFmgLayers();
@@ -2212,6 +2592,15 @@ export class AstralShellController {
     const generation = options.generation;
     generation.cultures.limit = this.state.civCultures;
     generation.cultures.set = this.state.civCultureSet;
+    generation.setting = this.state.civSetting;
+    const settingEras = getSettingEras(this.state.civSetting);
+    if (
+      !options.map.eras?.length ||
+      isSameEraList(options.map.eras, DEFAULT_ERAS) ||
+      isSameEraList(options.map.eras, ASTRAL_ERAS)
+    ) {
+      options.map.eras = settingEras;
+    }
     generation.cultures.sizeVariety = this.state.civSizeVariety;
     generation.graph.density = this.state.civDensity;
     generation.states.limit = this.state.civStates;
@@ -2291,6 +2680,13 @@ export class AstralShellController {
   private markBaseline(world: PlanetWorldData | SkinWorldData): void {
     this.baselines.set(world.spec.seed, this.fingerprintOf(world));
     this.baselineRevisions.set(world.spec.seed, editJournal.revision(world.spec.seed));
+    this.authoredBaselines.set(world.spec.seed, authoredKey(captureAuthored(globalThis.pack)));
+  }
+
+  /** Sheets and notes ride in the recipe, so a change to them alone still rebuilds exactly. */
+  private authoredChanged(world: PlanetWorldData | SkinWorldData): boolean {
+    const baseline = this.authoredBaselines.get(world.spec.seed);
+    return baseline !== undefined && authoredKey(captureAuthored(globalThis.pack)) !== baseline;
   }
 
   /** A journaled or explicitly unjournaled change since the baseline, even if the hash misses it. */
@@ -2315,7 +2711,8 @@ export class AstralShellController {
     }
     const hashChanged = this.fingerprintOf(world) !== this.baselines.get(world.spec.seed);
     // content changed without a journal entry: it cannot be replayed, so escalate to a snapshot
-    if (hashChanged && !this.revisionChanged(world)) editJournal.markUnjournaled();
+    // (authored sheets and notes are the exception: the recipe carries them)
+    if (hashChanged && !this.revisionChanged(world) && !this.authoredChanged(world)) editJournal.markUnjournaled();
     const dirty = hashChanged || this.revisionChanged(world);
     const known = this.state.dirty.includes(bodyId);
     if (dirty === known) return;
@@ -2330,7 +2727,7 @@ export class AstralShellController {
     if (!world) return false;
     const baseline = this.baselines.get(world.spec.seed);
     const hashChanged = Boolean(baseline && this.fingerprintOf(world) !== baseline);
-    if (hashChanged && !this.revisionChanged(world)) editJournal.markUnjournaled();
+    if (hashChanged && !this.revisionChanged(world) && !this.authoredChanged(world)) editJournal.markUnjournaled();
     return hashChanged || this.revisionChanged(world);
   }
 
@@ -2385,6 +2782,7 @@ export class AstralShellController {
     this.civSeeds.clear();
     this.baselines.clear();
     this.baselineRevisions.clear();
+    this.authoredBaselines.clear();
     this.sectorChunks.clear();
     this.sectorRecipes.clear();
     this.pinnedIntent = [];

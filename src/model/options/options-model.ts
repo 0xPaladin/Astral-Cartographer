@@ -1,6 +1,7 @@
 // All app configuration options, options.map saved to `.map` file as settings; docs/architecture/configuration.md
 
 import { CULTURE_SETS } from "@/data/culture-sets";
+import { ASTRAL_ERAS, isSameEraList, LEGACY_ASTRAL_ERAS } from "@/data/development";
 import { clearEntityMultipliers } from "@/data/goods";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { heightmapTemplates } from "@/data/heightmap-templates";
@@ -81,7 +82,7 @@ class OptionsModel {
           history: { mode: "archaeologist", span: 1000, realms: 2, density: 1, echoes: true, ruins: 3, renames: false }
         },
         units: {
-          distance: { unit: isImperial() ? "mi" : "km", scale: 3 },
+          distance: { unit: "ly", scale: 3 },
           area: { unit: "square" },
           height: { unit: isImperial() ? "ft" : "m", exponent: 2 },
           temperature: { unit: locale() === "en-US" ? "°F" : "°C" },
@@ -125,6 +126,7 @@ class OptionsModel {
         graph: { width: 1280, height: 800, density: DEFAULT_DENSITY, sampling: "square", jitter: DEFAULT_JITTER },
         geography: { mapSize: null, latitude: null, longitude: null },
         template: "",
+        setting: "fantasy",
         resolveDepressionsSteps: 250,
         lakeElevationLimit: 20,
         cultures: { limit: 12, set: "world", sizeVariety: 4, growthRate: 1, traits: true },
@@ -399,6 +401,7 @@ class OptionsModel {
     if (!map.military.units.length) map.military.units = defaults.military.units;
     if (!map.transports.length) map.transports = defaults.transports;
     if (!map.eras.length) map.eras = defaults.eras;
+    if (isSameEraList(map.eras, LEGACY_ASTRAL_ERAS)) map.eras = ASTRAL_ERAS.map(era => ({ ...era }));
 
     Burgs.ensureDefaultGroup(map.burgs.groups);
     Labels.restoreMissingTypes(map.labels.groups);

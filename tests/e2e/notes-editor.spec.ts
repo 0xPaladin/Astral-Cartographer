@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // Notes live on the entity they describe, so a note is read back off pack rather than off a side table

@@ -1,3 +1,4 @@
+import { getSettingEras, getSettingPack } from "@/data/settings";
 import type { OptionsData } from "@/model/options/options-schema";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Emblems } from "@/model/political/emblems-generator";
@@ -6,8 +7,32 @@ import type { Culture } from "@/model/society/cultures-generator";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
+import type { BodySociety, SystemCultureRecord, SystemPolityRecord, SystemSociety } from "./system-society";
 
 type CelestialBody = Planet | Moon;
+
+export interface PlanetarySocietyContext {
+  bodySociety?: BodySociety;
+  systemSociety?: SystemSociety;
+}
+
+const WILDLANDS_CULTURE = {
+  i: 0,
+  name: "Wildlands",
+  base: "ENGLI",
+  origins: [null],
+  shield: "round",
+  type: "Generic",
+  tags: []
+} as unknown as Culture;
+
+const POLITY_FORM_LABELS: Record<SystemPolityRecord["kind"], string> = {
+  nation: "Commonwealth",
+  house: "Principality",
+  charter: "Charter",
+  freehold: "Freehold",
+  syndicate: "Syndicate"
+};
 
 /** Extract sector polity, culture, province and religion context from a parent star system burg */
 export function extractSystemOriginContext(pack: PackedGraph, burgId: number): SystemOriginContext | undefined {
@@ -50,12 +75,48 @@ export function extractSystemOriginContext(pack: PackedGraph, burgId: number): S
   };
 }
 
-/** Pre-configure generation options to bind to sector culture, limit states, and prioritize provinces */
+/** Pre-configure generation options to bind to system society or sector culture context. */
 export function preparePlanetaryGenerationConfig(
   config: OptionsData,
   body: CelestialBody,
-  originContext?: SystemOriginContext
+  originContext?: SystemOriginContext,
+  societyContext?: PlanetarySocietyContext
 ): void {
+  const { bodySociety, systemSociety } = societyContext ?? {};
+  if (bodySociety) {
+    if (systemSociety?.settingId) {
+      const settingPack = getSettingPack(systemSociety.settingId);
+      config.generation.setting = settingPack.id;
+      if (settingPack.cultureSet) {
+        config.generation.cultures.set = settingPack.cultureSet;
+        config.map.cultures.set = settingPack.cultureSet;
+      }
+      config.map.eras = getSettingEras(settingPack.id);
+    }
+
+    if (bodySociety.role === "ruins" || bodySociety.effectiveHI >= 5) {
+      config.generation.cultures.limit = bodySociety.role === "ruins" ? 0 : bodySociety.cultures.length;
+      config.generation.states.limit = 0;
+      config.generation.burgs.limit = 0;
+      config.generation.religions.limit = 0;
+      config.generation.provinces.ratio = 100;
+      return;
+    }
+
+    config.generation.cultures.limit = Math.max(1, bodySociety.cultures.length);
+    config.generation.states.limit = bodySociety.targetStates;
+    config.generation.burgs.limit = bodySociety.targetBurgs;
+    config.generation.states.freeBurgs = bodySociety.role === "native_romantic" ? 1 : 0;
+    config.generation.states.growthRate =
+      bodySociety.role === "cradle" ? 3.0 : bodySociety.role === "native_romantic" ? 2.4 : 1.6;
+    config.generation.provinces.ratio = bodySociety.targetStates > 3 ? 25 : 100;
+    config.generation.religions.limit =
+      bodySociety.role === "cradle" || bodySociety.role === "native_romantic"
+        ? Math.max(2, Math.min(config.generation.religions.limit || 4, Math.ceil(bodySociety.cultures.length * 0.75)))
+        : 0;
+    return;
+  }
+
   const culturesCount = originContext?.minorityCultures?.length ? 1 + originContext.minorityCultures.length : 1;
   config.generation.cultures.limit = culturesCount;
 
@@ -78,20 +139,56 @@ export function preparePlanetaryGenerationConfig(
   config.generation.religions.limit = 0;
 }
 
+function buildSeededCulture(record: SystemCultureRecord, index: number, share: number, dialectNote?: string): Culture {
+  return {
+    i: index,
+    lock: true,
+    name: record.name,
+    base: record.base,
+    shield: record.shield || "round",
+    color: record.color || getSectorColor("#4a86e8", index - 1),
+    type: record.type || "Generic",
+    ancestry: record.ancestry,
+    alignment: record.alignment,
+    values: [...record.values],
+    development: record.development,
+    code: record.name.slice(0, 3).toUpperCase(),
+    origins: [0],
+    expansionism: Math.max(0.6, +(share * 2.2).toFixed(1)),
+    tags: dialectNote ? [dialectNote] : []
+  } as Culture;
+}
+
 /** Pre-seed locked cultures on pack before generation pipeline runs */
-export function seedPlanetaryCultures(pack: PackedGraph, originContext?: SystemOriginContext): void {
+export function seedPlanetaryCultures(
+  pack: PackedGraph,
+  originContext?: SystemOriginContext,
+  societyContext?: PlanetarySocietyContext
+): void {
+  const { bodySociety, systemSociety } = societyContext ?? {};
+  if (bodySociety) {
+    const cultures: Culture[] = [{ ...WILDLANDS_CULTURE, origins: [null], tags: [] } as Culture];
+    if (bodySociety.role === "ruins" || !bodySociety.cultures.length) {
+      pack.cultures = cultures;
+      return;
+    }
+
+    const byId = new Map((systemSociety?.cultures ?? []).map(c => [c.id, c]));
+    for (const share of bodySociety.cultures) {
+      const record = byId.get(share.cultureId);
+      if (!record) continue;
+      cultures.push(buildSeededCulture(record, cultures.length, share.share, record.dialectNote));
+    }
+    if (cultures.length > 1) {
+      pack.cultures = cultures;
+      return;
+    }
+  }
+
   if (!originContext?.culture) return;
   const primary = originContext.culture;
   const cultures: Culture[] = [
-    {
-      i: 0,
-      name: "Wildlands",
-      base: "ENGLI",
-      origins: [null],
-      shield: "round",
-      type: "Generic",
-      tags: []
-    } as Culture,
+    { ...WILDLANDS_CULTURE, origins: [null], tags: [] } as Culture,
     {
       i: 1,
       lock: true,
@@ -133,12 +230,67 @@ export function seedPlanetaryCultures(pack: PackedGraph, originContext?: SystemO
   pack.cultures = cultures;
 }
 
-/** Post-process generated world to bind states to sector polity, elevate provinces and bind religion */
+/** Post-process generated world to bind states to system society / sector polity, elevate provinces and bind religion */
 export function applySystemPolityContext(
   pack: PackedGraph,
   body: CelestialBody,
-  originContext?: SystemOriginContext
+  originContext?: SystemOriginContext,
+  societyContext?: PlanetarySocietyContext
 ): void {
+  const { bodySociety, systemSociety } = societyContext ?? {};
+  if (bodySociety) {
+    const byId = new Map((systemSociety?.cultures ?? []).map(c => [c.id, c]));
+    const assigned = bodySociety.cultures.map(s => byId.get(s.cultureId)).filter(Boolean) as SystemCultureRecord[];
+    for (let idx = 0; idx < assigned.length; idx += 1) {
+      const target = pack.cultures?.[idx + 1];
+      const rec = assigned[idx]!;
+      if (!target || target.removed) continue;
+      target.name = rec.name;
+      target.base = rec.base;
+      target.shield = rec.shield || target.shield;
+      target.color = rec.color || target.color;
+      target.ancestry = rec.ancestry;
+      target.alignment = rec.alignment;
+      target.values = [...rec.values];
+      target.development = rec.development;
+    }
+
+    const charterStateIndices: number[] = [];
+    if (pack.states && pack.states.length > 1) {
+      const polities = bodySociety.polities;
+      for (let idx = 0; idx < polities.length && idx + 1 < pack.states.length; idx += 1) {
+        const state = pack.states[idx + 1];
+        const polity = polities[idx]!;
+        if (!state || state.removed) continue;
+        state.name = polity.name;
+        state.formName = POLITY_FORM_LABELS[polity.kind];
+        state.fullName =
+          originContext?.state && polity.kind === "charter"
+            ? `${originContext.state.name} - ${polity.name}`
+            : polity.name;
+        state.color = polity.color || state.color;
+        if (originContext?.state?.coa && polity.kind === "charter") {
+          state.coa = Emblems.generate(originContext.state.coa, 0.8, null, state.type);
+        }
+        if (polity.kind === "charter" && originContext?.state) charterStateIndices.push(state.i);
+      }
+      for (const a of charterStateIndices) {
+        for (const b of charterStateIndices) {
+          if (a !== b && pack.states[a]?.diplomacy) pack.states[a]!.diplomacy[b] = "Ally";
+        }
+      }
+    }
+
+    if (pack.provinces && pack.provinces.length <= 1 && pack.burgs?.filter(b => b?.i && !b.removed).length >= 2) {
+      Provinces.generate();
+    }
+
+    if (originContext?.religion && bodySociety.role !== "cradle" && bodySociety.role !== "native_romantic") {
+      bindSectorReligion(pack, originContext.religion);
+    }
+    return;
+  }
+
   if (!originContext) return;
 
   if (originContext.culture && pack.cultures?.[1]) {
@@ -202,28 +354,30 @@ export function applySystemPolityContext(
     Provinces.generate();
   }
 
-  if (originContext.religion && pack.religions && pack.religions.length > 1) {
-    const rel1 = pack.religions[1];
-    if (rel1 && !rel1.removed) {
-      rel1.name = originContext.religion.name;
-      rel1.type = originContext.religion.type || "Organized";
-      rel1.form = originContext.religion.form || rel1.form;
-      rel1.deity = originContext.religion.deity || rel1.deity;
-      rel1.color = originContext.religion.color || rel1.color;
-      rel1.code = originContext.religion.code || rel1.code;
-      rel1.expansion = "global";
-      rel1.origins = [0];
-    }
-    if (pack.cells?.religion) {
-      for (let cellId = 0; cellId < pack.cells.i.length; cellId++) {
-        if (
-          pack.cells.h[cellId] >= 20 &&
-          pack.cells.culture[cellId] &&
-          (!pack.cells.religion[cellId] || pack.cells.religion[cellId] === 0)
-        ) {
-          pack.cells.religion[cellId] = 1;
-        }
-      }
+  if (originContext.religion) bindSectorReligion(pack, originContext.religion);
+}
+
+function bindSectorReligion(pack: PackedGraph, religion: NonNullable<SystemOriginContext["religion"]>): void {
+  if (!pack.religions || pack.religions.length <= 1) return;
+  const rel1 = pack.religions[1];
+  if (rel1 && !rel1.removed) {
+    rel1.name = religion.name;
+    rel1.type = religion.type || "Organized";
+    rel1.form = religion.form || rel1.form;
+    rel1.deity = religion.deity || rel1.deity;
+    rel1.color = religion.color || rel1.color;
+    rel1.code = religion.code || rel1.code;
+    rel1.expansion = "global";
+    rel1.origins = [0];
+  }
+  if (!pack.cells?.religion) return;
+  for (let cellId = 0; cellId < pack.cells.i.length; cellId++) {
+    if (
+      pack.cells.h[cellId] >= 20 &&
+      pack.cells.culture[cellId] &&
+      (!pack.cells.religion[cellId] || pack.cells.religion[cellId] === 0)
+    ) {
+      pack.cells.religion[cellId] = 1;
     }
   }
 }

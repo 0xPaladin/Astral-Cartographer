@@ -54,6 +54,23 @@ describe("BurgOrganizationsEditor", () => {
     expect(dialog().querySelector(".boPanels")).not.toBeNull();
   });
 
+  it("relabels capitals and catalog names under the active setting", () => {
+    vi.stubGlobal("options", {
+      app: { mode: null },
+      generation: { setting: "astralTrek" },
+      map: { units: { money: { unit: "credit" } } }
+    });
+    open();
+    setValue("#boNewOrgName", "Conclave", "input");
+    setValue("#boNewOrgTemplate", "cabal");
+    click('[data-action="create-org"]');
+
+    expect(dialog().textContent).toContain("Credits");
+    expect(dialog().textContent).toContain("Psion");
+    expect(dialog().textContent).toContain("Apprentice"); // generic names stay
+    expect(dialog().textContent).not.toContain("Mage");
+  });
+
   it("creates an organization from a template without an HQ selector", () => {
     open();
     expect(dialog().querySelector("#boNewOrgHq")).toBeNull();
@@ -317,7 +334,7 @@ describe("BurgOrganizationsEditor", () => {
     const teamsRow = dialog().querySelector<HTMLElement>(
       `.boCard[data-org="${organization.id}"] .boIncomeCard tbody tr`
     )!;
-    expect(teamsRow.children[2].textContent).toContain("2 Inf");
+    expect(teamsRow.children[2].textContent).toContain("2 influence");
 
     setValue(`.boOrgTreasury[data-resource="gp"]`, "12");
     expect(organization.treasury?.gp).toBe(12);

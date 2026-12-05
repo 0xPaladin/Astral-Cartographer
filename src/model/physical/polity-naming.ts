@@ -1,18 +1,19 @@
 // Group reading and word picking for polities (states) and provinces across Astral and RPG Fantasy.
 
+import { ASTRAL_CULTURE_SETS } from "@/data/culture-sets";
 import { Provinces } from "@/model/political/provinces-generator";
 import { States } from "@/model/political/states-generator";
 import { Names } from "@/model/society/names-generator";
 
 /** The culture sets that speak in the star-map register */
-export const ASTRAL_SETS = ["astralTrek", "grimdark", "verse"];
+export const ASTRAL_SETS = ASTRAL_CULTURE_SETS;
 
 /** The culture sets that speak in the RPG fantasy register */
 export const RPG_SETS = ["rpgFantasy"];
 
 /** Is the map drawn from one of the Astral culture sets? */
 export function isAstralMap(): boolean {
-  return (ASTRAL_SETS as string[]).includes(options.map.cultures.set);
+  return (ASTRAL_SETS as readonly string[]).includes(options.map.cultures.set);
 }
 
 /** Is the map drawn from the RPG Fantasy culture set? */

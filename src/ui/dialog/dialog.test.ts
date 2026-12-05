@@ -38,6 +38,31 @@ describe("Dialog", () => {
     expect(Dialog.isOpen("test")).toBe(true);
   });
 
+  it("sizes a table dialog to its columns and keeps an explicit width", () => {
+    const content = addContent("editor");
+    content.setAttribute("data-editor-table", "");
+    Dialog.open("editor");
+    expect(windowOf("editor").style.width).toBe("fit-content");
+
+    Dialog.update("editor", { width: 300 });
+    expect(windowOf("editor").style.width).toBe("300px");
+
+    Dialog.update("editor", { width: "auto" });
+    expect(windowOf("editor").style.width).toBe("fit-content");
+  });
+
+  it("marks a table dialog so its window sizes to the columns", async () => {
+    addContent("editor", `<div class="table"><div id="editorHeader" class="header"></div></div>`);
+    Dialog.open("editor");
+    expect(windowOf("editor").style.width).toBe("");
+
+    const { initColumnVisibility } = await import("./table");
+    initColumnVisibility({ dialogId: "editor", columns: [{ key: "name", label: "Name" }] });
+
+    expect(document.getElementById("editor")!.hasAttribute("data-editor-table")).toBe(true);
+    expect(windowOf("editor").style.width).toBe("fit-content");
+  });
+
   it("updates an open dialog instead of creating a second window", () => {
     addContent("test");
     Dialog.open("test", { title: "First", resizable: true });

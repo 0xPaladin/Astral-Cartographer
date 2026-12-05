@@ -67,7 +67,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     ],
     astralGoods: [
       { name: "Colonial Materials", units: 6 },
-      { name: "Metawheat", units: 4 }
+      { name: "Grain, Engineered", units: 4 }
     ],
     effect: { line: { label: "Granary", value: 2 } },
     affinity: { civic: 1, pious: 0.5 }
@@ -87,7 +87,7 @@ export const PROJECTS: readonly ProjectDef[] = [
       { name: "Clay", units: 5 }
     ],
     astralGoods: [
-      { name: "Postech Building Material", units: 6 },
+      { name: "Composite Building Material", units: 6 },
       { name: "Colonial Materials", units: 4 }
     ],
     effect: { line: { label: "Aqueduct", value: 3 } },
@@ -108,7 +108,7 @@ export const PROJECTS: readonly ProjectDef[] = [
       { name: "Stone", units: 6 }
     ],
     astralGoods: [
-      { name: "Postech Building Material", units: 5 },
+      { name: "Composite Building Material", units: 5 },
       { name: "Colonial Materials", units: 5 }
     ],
     effect: { line: { label: "Royal roads", value: 2 }, route: true },
@@ -159,7 +159,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     seasons: 2,
     treasury: 90,
     goods: [{ name: "Stone", units: 5 }],
-    astralGoods: [{ name: "Postech Building Material", units: 4 }],
+    astralGoods: [{ name: "Composite Building Material", units: 4 }],
     effect: { line: { label: "Courthouse", value: 1 }, corruption: 2 },
     affinity: { civic: 1.2, pious: 0.3 }
   },
@@ -178,7 +178,7 @@ export const PROJECTS: readonly ProjectDef[] = [
       { name: "Stone", units: 5 }
     ],
     astralGoods: [
-      { name: "Postech Building Material", units: 6 },
+      { name: "Composite Building Material", units: 6 },
       { name: "Metal Ingots, Common", units: 5 }
     ],
     needsCoast: true,
@@ -196,7 +196,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     seasons: 2,
     treasury: 90,
     goods: [{ name: "Stone", units: 6 }],
-    astralGoods: [{ name: "Postech Building Material", units: 5 }],
+    astralGoods: [{ name: "Composite Building Material", units: 5 }],
     effect: { burgFlag: "walls" },
     affinity: { martial: 1.4, cruel: 0.3 }
   },
@@ -216,7 +216,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     ],
     astralGoods: [
       { name: "Exotic Jewels", units: 2 },
-      { name: "Postech Building Material", units: 4 }
+      { name: "Composite Building Material", units: 4 }
     ],
     effect: { line: { label: "Temple works", value: 2 }, burgFlag: "temple" },
     affinity: { pious: 1.5 }

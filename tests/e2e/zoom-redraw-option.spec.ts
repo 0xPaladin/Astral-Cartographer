@@ -1,4 +1,4 @@
-import {expect, test, type Page} from "@playwright/test";
+import {expect, test, type Page} from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // real wheel input on purpose: programmatic setMapZoom dispatches "end" with the frame still

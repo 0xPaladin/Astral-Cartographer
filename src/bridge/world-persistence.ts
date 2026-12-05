@@ -79,6 +79,9 @@ export const AstralSystemRecordSchema = z.object({
   bodyArchetypes: z
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
+  cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
+  habitabilityBoost: z.boolean().optional(),
+  societySeed: z.string().min(1).optional(),
   activeBodyId: z.string(),
   /** the pinned planet, when the active body is not it */
   homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional(),
@@ -102,6 +105,7 @@ export const AstralPersistenceEnvelopeSchema = z
     civStates: z.number().int().min(0).optional(),
     civReligions: z.number().int().min(0).optional(),
     civCultureSet: z.string().optional(),
+    civSetting: z.string().optional(),
     civDensity: z.number().int().optional(),
     civFreeBurgs: z.number().optional(),
     civProvincesRatio: z.number().optional(),
@@ -136,6 +140,7 @@ export type EnvelopeExtras = Partial<{
   civStates: number;
   civReligions: number;
   civCultureSet: string;
+  civSetting: string;
   civDensity: number;
   civFreeBurgs: number;
   civProvincesRatio: number;

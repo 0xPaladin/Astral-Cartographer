@@ -1,4 +1,5 @@
 import type { Layer } from "@/renderers/layers";
+import { assetUrl } from "@/utils/asset-url";
 
 export function drawTexture(layer: Layer): void {
   const element = layer.getEl();
@@ -6,5 +7,5 @@ export function drawTexture(layer: Layer): void {
   if (!href) return void element.replaceChildren();
 
   element.innerHTML = /* html */ `<image preserveAspectRatio="xMidYMid slice"
-    x="${x}" y="${y}" width="${Math.max(options.map.graph.width - x, 0)}" height="${Math.max(options.map.graph.height - y, 0)}" href="${href}"></image>`;
+    x="${x}" y="${y}" width="${Math.max(options.map.graph.width - x, 0)}" height="${Math.max(options.map.graph.height - y, 0)}" href="${assetUrl(href)}"></image>`;
 }

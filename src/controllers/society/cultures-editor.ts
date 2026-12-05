@@ -12,7 +12,9 @@ import {
 } from "@/data/culture-traits";
 import { CULTURE_TYPES } from "@/data/culture-types";
 import { DEFAULT_DEVELOPMENT } from "@/data/development";
-import { CULTURE_TYPE_LABELS, SHIELD_LABELS } from "@/data/id-labels";
+import { SHIELD_LABELS } from "@/data/id-labels";
+import { getSettingDevelopment } from "@/data/settings";
+import { cultureTypeLabel, virtueLabel } from "@/data/settings/terms";
 import { Pack } from "@/model/graph/pack-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
@@ -70,9 +72,11 @@ function renderDevelopmentCell(culture: Culture): string {
     if (average === undefined) return `<div class="placeholder" data-col="development"></div>`;
     return `<div data-tip="${sentences(...tips)}" data-col="development">${rn(average)}</div>`;
   }
+  const band = getSettingDevelopment(options.generation?.setting);
   const tip = sentences(
     t("Development at the culture's center, 1–100"),
     ...tips,
+    band ? t("This setting's band: {{min}}–{{max}}", { min: band.min, max: band.max }) : "",
     t("Regenerate development in the Development Editor to apply")
   );
   return `<div data-col="development">
@@ -629,7 +633,7 @@ function getValuesCell(culture: Culture): string {
   if (!values.length)
     return /* html */ `<div data-col="values" class="cultureTraitsEmpty" style="display: flex; align-items: center; gap: 0.25em;">${regen}<span>—</span></div>`;
 
-  const text = escapeHtml(valuesText(values));
+  const text = escapeHtml(valuesText(values.map(virtueLabel)));
   const rendered = values.length === 1 ? `<b>${text}</b>` : text;
   const hint = values.length === 1 ? "The value this culture holds above all others" : "The values this culture prizes";
   return /* html */ `<div data-col="values" data-tip="${hint}" style="display: flex; align-items: center; gap: 0.25em;">${regen}<span class="cultureValues" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${rendered}</span></div>`;
@@ -637,8 +641,8 @@ function getValuesCell(culture: Culture): string {
 
 function getTypeOptions(type: string): string {
   let options = "";
-  CULTURE_TYPES.forEach(t => {
-    options += `<option ${type === t ? "selected" : ""} value="${t}">${CULTURE_TYPE_LABELS[t] ?? t}</option>`;
+  CULTURE_TYPES.forEach(id => {
+    options += `<option ${type === id ? "selected" : ""} value="${id}">${cultureTypeLabel(id)}</option>`;
   });
   return options;
 }
@@ -1075,7 +1079,7 @@ async function showHierarchy(): Promise<void> {
       (urban ?? 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate;
     const populationText =
       population > 0 ? t("{{- population}} people", { population: si(rn(population)) }) : t("Extinct");
-    return sentences(t("{{- culture}} culture", { culture: name }), CULTURE_TYPE_LABELS[type] ?? type, populationText);
+    return sentences(t("{{- culture}} culture", { culture: name }), cultureTypeLabel(type), populationText);
   };
 
   const getShape = ({ type, shadow }: Culture & { shadow?: boolean }) => {

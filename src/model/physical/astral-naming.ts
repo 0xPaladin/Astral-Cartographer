@@ -1,6 +1,7 @@
 // The Astral mapping: FMG's world read as a star map. Polities, sectors and star systems.
 // The content (the name bases and their groups) lives in src/data/name-bases.ts; this module
 // only reads it and applies it. See docs/wiki/Astral-Cartographer.md
+import { getSettingPack } from "@/data/settings";
 import { createRng } from "./astral-system/rng";
 import { generateStar, SPECTRAL_TABLE } from "./astral-system/stars";
 import { pickWeighted } from "./astral-system/util";
@@ -34,18 +35,9 @@ const CLASS_NAMES: Record<string, string> = {
   M: "red dwarf"
 };
 
-/** From this population up, the roll narrows to the habitable F/G/K band */
+/** From this population up, the fantasy roll narrows to the habitable F/G/K band */
 const CORE_POPULATION = 10_000;
 
-/**
- * The star's class, rolled from the standard astro spectral distribution.
- *
- * The roll is seeded by the map seed and the burg id, so a system keeps its star across opens,
- * edits and save/load. Below the core population the roll is the standard distribution - a
- * red-dwarf galaxy with the exotic stars rare; at or above it, the roll narrows to the habitable
- * F/G/K pick. Crossing the threshold rerolls the star; an edit within a band changes nothing.
- * The chart styles no O group, so the fringe roll is the table minus O.
- */
 /**
  * Whether a burg is a capital: state capital (burg.capital or state.capital)
  * or province capital (province.burg).
@@ -62,10 +54,68 @@ export function isCapital(burg: { i: number; capital?: number; state?: number })
 
 /**
  * Whether a burg is considered a core world or a capital (state or province).
- * Core worlds have population >= 10,000; capitals are polities' seats of government.
+ * Core worlds sit at or above the setting's population-point threshold; capitals are polities'
+ * seats of government. The threshold is in points, so star classes do not move with the setting's
+ * people scale.
  */
 export function isCoreOrCapital(burg: { i: number; population?: number; capital?: number; state?: number }): boolean {
-  return peopleOf(burg) >= CORE_POPULATION || isCapital(burg);
+  const system = systemPopulationScale();
+  const core = system ? (burg.population ?? 0) >= system.corePoints : peopleOf(burg) >= CORE_POPULATION;
+  return core || isCapital(burg);
+}
+
+/** The active setting's system-population scale, or undefined for the fantasy units. */
+export function systemPopulationScale() {
+  const setting = typeof options === "undefined" ? undefined : options.generation?.setting;
+  return getSettingPack(setting).systemPopulation;
+}
+
+/** System people from FMG population points, through the setting's scale. */
+export function systemPeopleFor(points: number): number {
+  const system = systemPopulationScale();
+  if (system) return Math.round(system.peopleAtOne * Math.max(0, points) ** system.exponent);
+  const popUnits = typeof options === "undefined" ? undefined : options?.map?.units?.population;
+  const scale = popUnits?.scale ?? 1000;
+  const rate = popUnits?.urbanization?.rate ?? 1;
+  return Math.round(Math.max(0, points) * scale * rate);
+}
+
+/** Rural people from FMG rural points: fantasy units only; a system scale has no rural count. */
+export function ruralPeopleFor(points: number): number {
+  if (systemPopulationScale()) return 0;
+  const scale = (typeof options === "undefined" ? undefined : options?.map?.units?.population?.scale) ?? 1000;
+  return Math.round(Math.max(0, points) * scale);
+}
+
+/** FMG population points from system people, the inverse of systemPeopleFor. */
+export function systemPointsForPeople(people: number): number {
+  const system = systemPopulationScale();
+  const count = Math.max(0, people);
+  if (system) return (count / system.peopleAtOne) ** (1 / system.exponent);
+  const popUnits = typeof options === "undefined" ? undefined : options?.map?.units?.population;
+  const scale = popUnits?.scale ?? 1000;
+  const rate = popUnits?.urbanization?.rate ?? 1;
+  return count / scale / rate;
+}
+
+/** System people living in a state's burgs. */
+export function stateSystemPeople(stateId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  return pack.burgs.reduce(
+    (total, burg) => (burg?.i && !burg.removed && burg.state === stateId ? total + peopleOf(burg) : total),
+    0
+  );
+}
+
+/** System people living in the burgs on a province's cells. */
+export function provinceSystemPeople(provinceId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  const provinces = pack.cells?.province;
+  return pack.burgs.reduce(
+    (total, burg) =>
+      burg?.i && !burg.removed && provinces?.[burg.cell] === provinceId ? total + peopleOf(burg) : total,
+    0
+  );
 }
 
 /**
@@ -98,10 +148,7 @@ export function starClassFor(burg: { i: number; population?: number; capital?: n
 
 /** How many people live in a system, in people */
 export function peopleOf(burg: { population?: number }): number {
-  const popUnits = options?.map?.units?.population;
-  const scale = popUnits?.scale ?? 1000;
-  const rate = popUnits?.urbanization?.rate ?? 0.1;
-  return Math.round((burg.population ?? 0) * scale * rate);
+  return systemPeopleFor(burg.population ?? 0);
 }
 
 /** The installations, in FMG's words and in ours */

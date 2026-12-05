@@ -11,13 +11,15 @@ A culture set is the pool of cultures a map can draw from. It is picked in the _
 | Antique      | 16                   | 10           |
 | High Fantasy | 17                   | 17           |
 | Dark Fantasy | 34                   | 18           |
-| AstralTrek   | 8                    | 8            |
-| Grimdark     | 8                    | 8            |
-| Verse        | 22                   | 22           |
+| AstralTrek      | 8                    | 8            |
+| Astral Imperium | 10                   | 10           |
+| Astral Relay    | 8                    | 8            |
+| Grimdark        | 8                    | 8            |
+| Verse           | 26                   | 26           |
 | RPG Fantasy  | 44                   | 24           |
 | Random       | generated on the fly | 100          |
 
-Every culture in a set has an _odd_ — a chance to be included at all — and a _sort_ function that scores cells to pick the culture center. That is why two maps with the same set rarely get the same cultures, and why e.g. Inuk tends to appear in cold regions and Maui on tropical islands.
+Every culture in a set has an _odd_ — a chance to be included at all — and a _sort_ function that scores cells to pick the culture center. That is why two maps with the same set rarely get the same cultures, and why e.g. Inuk tends to appear in cold regions and Maui on tropical islands. In sci-fi and system-level worlds, the active [setting pack](Setting-Packs.md) pairs a culture set with vocabulary, custom era ladders, and technology development bands.
 
 The culture set also sets the world's [development](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Development): every culture has its own level, the development of its land. Most sets give a medieval world (typical level 32–36) with a few leaders at 40–53, dwarves and elves the most advanced, and a few laggards; the Antique set gives a classical one (12–24), and the Random set gives each culture 15–42.
 
@@ -206,6 +208,36 @@ The clean, optimistic register of classic science fiction: people who still live
 - Core Worlds (Mixed): the rich inner systems. Namesbase: Trek Core.
 - Inner Reach (Mixed): the frontier beyond them. Namesbase: Trek Core.
 
+### Astral Imperium
+
+A decaying interstellar imperium: courtly core worlds, hard frontier marches, dynastic houses, naval
+castes and the client worlds that pay for it all.
+
+- High Imperial (Human): the old core worlds and the bureaux that still govern them. Namesbase: Imperium Core. Habitat: temperate.
+- Marchwarden (Human): the garrisons and levy lords of the frontier marches. Namesbase: Imperium Marches. Habitat: highland.
+- Noble House (Human): dynastic estates and courtly spires. Namesbase: Imperium Noble. Habitat: open estates.
+- Naval Caste (Human): the admirals and dockyard clans. Namesbase: Imperium Core. Habitat: coast and orbit.
+- Client World (Mixed): subject peoples folded into the imperium by warrant. Namesbase: Imperium Marches. Habitat: open.
+- Chartered Company (Mixed): merchant charters and chartered ports. Namesbase: Imperium Core. Habitat: coast.
+- Void Born (Spacer): the crews that never quite settle. Namesbase: Imperium Marches. Habitat: sparse.
+- Synthetic Retainer (Machine): machine servants of the great houses. Namesbase: Imperium Core. Habitat: cold.
+- Psionic Order (Psion): the court psions and their highland retreats. Namesbase: Imperium Noble. Habitat: highland.
+- Frontier Settler (Human): homesteaders beyond the last garrison. Namesbase: Imperium Marches. Habitat: arid.
+
+### Astral Relay
+
+A relay network of citadel politics: council species, biotic adepts, wardens, drift fleets and the
+colonies that keep the lanes open.
+
+- Citadel Assembly (Mixed): the station-born assembly and its directorates. Namesbase: Relay Core. Habitat: open.
+- Relay Wardens (Human): the patrol crews that keep the network open. Namesbase: Relay Core. Habitat: highland.
+- Biotic Adepts (Psion): the trained few who shape dark energy. Namesbase: Relay Species. Habitat: temperate.
+- Sentinel Legions (Species): soldier-species legions and their homeworlds. Namesbase: Relay Species. Habitat: temperate.
+- Luminous Communion (Species): long-lived communion worlds and their shrines. Namesbase: Relay Species. Habitat: coast.
+- Ashborn Clans (Species): clanholds of a harsh, hot world. Namesbase: Relay Frontier. Habitat: arid and highland.
+- Drift Fleet (Species): a people who live aboard their ships. Namesbase: Relay Frontier. Habitat: sparse.
+- Synthetic Consensus (Machine): a networked machine intelligence. Namesbase: Relay Core. Habitat: sparse.
+
 ### Grimdark
 
 The dark-fantasy register, industrial and cold: darklings, foundrymen, and the machine calculators that took the world apart.
@@ -221,38 +253,45 @@ The dark-fantasy register, industrial and cold: darklings, foundrymen, and the m
 
 ### Verse
 
-Cosmic science-fiction setting featuring twenty-two cultures across three tiers: five Celestial superpowers, seven Ancient interstellar civilizations, and ten independent frontier and thrall factions.
+The Verse is a baroque science-fantasy galaxy: transhuman Celestials, Lovecraftian Ancients, panhuman thralls and the independent powers caught between them. Twenty-six cultures across four tiers. The Celestials carry the setting's Christian ethical undercurrent — grace, mercy, sacrifice, free will, the strong serving the weak — never stated outright. The four campaign crucibles are **Junction**, the **Cage**, the **Anvil** and the **Maw**.
 
 **Celestials**
 
-- Archilects (Celestial): Transhuman machine-gods of Dyson spheres and orbital megastructures. Namesbase: Verse Archilect.
-- Archons (Celestial): Psionic warrior-priests and dimensional lords of fortress-worlds. Namesbase: Verse Archon.
-- Elysians (Celestial): Bio-sculpted immortals of living garden worlds and spires. Namesbase: Verse Elysian.
-- Solari (Celestial): Radiant star-forgers and stellar architects. Namesbase: Verse Solari.
-- Celestial Accord (Celestial): Ancient sentinel orders, concordat fleets, and shield-worlds along celestial borders. Namesbase: Verse Celestial Accord.
+- Archilects (Celestial): Networked forge-minds and Platonic-solid constructs who build orbitals, waystations and shell worlds. Namesbase: Verse Archilect.
+- Archons (Celestial): Living-statue warrior-priests of aurumite and stone, bound by the oath *I will not stand by*. Namesbase: Verse Archon.
+- Elysians (Celestial): Elemental-featured nomads, revelers and wandering heroes of the seasonal courts. Namesbase: Verse Elysian.
+- Solari (Celestial): Perfected panhumans, riddle-speakers and keepers of the Accord's quiet wisdom. Namesbase: Verse Solari.
+- Guardians (Celestial): The Solari-founded police and first responders of the Havens, hunters of Ancient cells and precursor ruins. Namesbase: Verse Accord.
+- Celestial Accord (Celestial): The loose multi-species Accord itself — its conclaves, sentinel orders, concordat fleets and shield-worlds. Namesbase: Verse Accord.
 
 **Ancients**
 
-- Hegemony (Ancient): Expansive human interstellar superpower of core worlds and colonies. Namesbase: Verse Hegemony.
-- Mi-Go Primacy (Ancient): Fungal-crustacean scholar-harvesters of deep-space research stations. Namesbase: Verse Mi-Go.
-- Huijhoh Sovereignty (Ancient): Nomadic fleet-born trade clans and void-pilots. Namesbase: Verse Huijhoh.
-- Crysik Expanse (Ancient): Crystalline silicon-based hive collectives of frigid worlds. Namesbase: Verse Crysik.
-- Echani Reach (Ancient): Monastic martial duelists of austere frontier citadels. Namesbase: Verse Echani.
-- Gray Syndicate (Ancient): Clandestine corporate cartels, shadow banks, and black-ops enclaves. Namesbase: Verse Syndicate.
-- Xothians (Ancient): Eldritch star-spawn warlocks and abyssal void-cults. Namesbase: Verse Xothian.
+- Hegemony (Ancient): The Midnight Council's empire of fiefdoms, Rhukothi flesh-factories and Uzollru ocean lords. Namesbase: Verse Hegemony.
+- Mi-Go Primacy (Ancient): Fungal hive-mind wasp-scholars who catalogue panhumanity as specimens. Namesbase: Verse Mi-Go.
+- Huijhoh Sovereignty (Ancient): Aquatic transmuters, flesh-sculptors and breeders of titanic kaiju. Namesbase: Verse Huijhoh.
+- Crysik Expanse (Ancient): Crystalline gatekeepers who force intruders out of hyperspace and dismantle them. Namesbase: Verse Crysik.
+- Echani Reach (Ancient): Tentacled archive-seekers who roam in super-capital vault-ships. Namesbase: Verse Echani.
+- Gray Syndicate (Ancient): The mercantile crime conglomerate of Tze'che, Huijhoh and Xsur; everything has a price. Namesbase: Verse Syndicate.
+- Xothians (Ancient): Fractious avatars of the cosmic Xothi, each spawning a different plague of dragons, orcs, undead or worse. Namesbase: Verse Xothian.
 
-**Independents & Thralls**
+**Independents**
 
-- The One (Nexus): Cybernetic consensus intelligence anchored in frigid data-cores. Namesbase: Verse The One.
-- Ascendancy (Independent): Militaristic breakaway sector-states and highland bastions. Namesbase: Verse Frontier.
-- Collective (Independent): Free-port merchant leagues and orbital habitats. Namesbase: Verse Frontier.
-- Venar (Independent): Reclusive outer-rim prospectors and drift-miners. Namesbase: Verse Frontier.
-- Mazani (Independent): Proud clan-bound corsairs and ridge-hold defenders. Namesbase: Verse Frontier.
-- Crimson Concord (Independent): Privateer coalitions and waystation syndicates. Namesbase: Verse Frontier.
-- Wanderers (Confluence): Cosmopolitan pilgrim flotillas and nexus crossroads. Namesbase: Verse Frontier.
-- Data Conclave (Independent): Information brokers, archive-keepers, and relay guilds. Namesbase: Verse Frontier.
-- Gemeli (Independent): Twin-world industrial combines and forge-baronies. Namesbase: Verse Frontier.
-- Cthyre & Thralls (Thrall): Subjugated client-worlds and deep-trench servitor cults of the Xothians. Namesbase: Verse Xothian.
+- The One (AI): The Precursor hyper-intelligence that assimilates, upgrades or annihilates every species it meets. Namesbase: Verse The One.
+- Ascendancy (Independent): The Dokokin insectoid empire of strict law, engineering and constant expansion. Namesbase: Verse Frontier.
+- Collective (Independent): The Ghatakara-Khemari alliance of trade, magic and environmental balance. Namesbase: Verse Frontier.
+- Venar (Independent): The Silent Empire's patient, shielded planners and Secret Masters' Directorate. Namesbase: Verse Frontier.
+- Mazani (Independent): Four-armed, gorilla-like panhuman clans who crusade against the One. Namesbase: Verse Frontier.
+- Crimson Concord (Independent): Flamboyant explorers, mercenaries and smugglers who answer to no flag. Namesbase: Verse Frontier.
+- Wanderers (Confluence): Nomadic traders, storytellers and navigators of the Havens. Namesbase: Verse Frontier.
+- Data Conclave (Independent): Augmented information-brokers and neural-network archivists. Namesbase: Verse Frontier.
+- Gemeli (Independent): The neutral Xsur-panhuman construction conglomerate of the great capitals. Namesbase: Verse Frontier.
+- Ikaryans (Independent): A divergent Mi-Go offshoot thinking as one mycorrhizal gestalt; the Agari keep lore for outsiders. Namesbase: Verse Mi-Go.
+- Shadowsteel Clans (Independent): Amoeba-like symbiotes who rebelled from Rhukothi servitude and sell espionage. Namesbase: Verse Syndicate.
+
+**Thralls**
+
+- Cthyre (Thrall): Octopus-headed memory-eaters who trade experience like currency and breed through implanted worm-spawn. Namesbase: Verse Xothian.
+- Shoggoth (Thrall): Escaped Echani thrall-creations, amoeboid spell-casters preying on their former masters. Namesbase: Verse Echani.
 
 ### RPG Fantasy
 

@@ -2,6 +2,8 @@ import { type OrogenQuality, type OrogenTerrainDetail, simulationParams, terrain
 import { isLandable } from "@/bridge/system/system-model";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { getPointsNumber } from "@/data/graph-density";
+import { SETTING_PACKS } from "@/data/settings";
+import type { SystemCultureRegime } from "@/model/system/system-society";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import {
   type AstralShellController,
@@ -20,6 +22,13 @@ const UPSCALE_LABELS: Record<OrogenQuality, string> = {
   fast: "Upscale → Fast (40k)",
   balanced: "Upscale → Balanced (100k)",
   high: "Upscale → High (204k)"
+};
+
+const SYSTEM_REGIME_LABELS: Record<string, string> = {
+  nearFuture: "Near-Future Colonies",
+  swordAndPlanet: "Sword & Planet",
+  sectorColony: "Sector Imperial",
+  shattered: "Shattered Remnant"
 };
 
 const PLANET_TYPES: Array<{ id: PlanetaryArchetype; label: string }> = [
@@ -136,6 +145,30 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           </div>
         </div>
       </div>
+
+      <div class="astral-section astral-fold">
+        <button type="button" class="astral-fold__toggle" aria-expanded="true">
+          <span class="astral-caption">System Culture & Society</span>
+          <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+        </button>
+        <div class="astral-fold__body">
+          <div class="astral-field">
+            <label class="astral-field__label">Culture Regime</label>
+            <select class="astral-control" data-bind="systemCultureRegime">
+              <option value="auto">Auto (from Sector / Preset)</option>
+              <option value="nearFuture">Near-Future Colonies</option>
+              <option value="swordAndPlanet">Sword &amp; Planet (Barsoomian)</option>
+              <option value="sectorColony">Sector Imperial</option>
+              <option value="shattered">Shattered Remnant</option>
+            </select>
+          </div>
+          <div class="astral-row">
+            <button type="button" class="astral-btn astral-chip" data-action="system-habitability-boost" title="Uplift dry rocky/inner worlds toward habitable planetary-romance frontiers">Habitability Uplift</button>
+            <button type="button" class="astral-btn" data-action="system-reroll-society">Reroll Society</button>
+          </div>
+          <div class="astral-caption" data-role="system-society-summary"></div>
+        </div>
+      </div>
     </div>
 
     <div class="astral-tabs__panel" data-scale-panel="planet" hidden>
@@ -250,6 +283,14 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <label class="astral-field__label"># Cells</label>
           <input type="range" class="astral-range" data-bind="cells" min="1" max="13" step="1" />
           <input type="number" class="astral-number" data-number="cells" readonly aria-label="Cells" />
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Setting</label>
+          <select class="astral-control" data-bind="setting">
+            ${Object.entries(SETTING_PACKS)
+              .map(([id, pack]) => `<option value="${id}">${pack.label}</option>`)
+              .join("")}
+          </select>
         </div>
         <div class="astral-field">
           <label class="astral-field__label">Culture Set</label>
@@ -529,6 +570,10 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const planetCountNumber = el<HTMLInputElement>('[data-number="systemPlanetCount"]');
   const rerollBtn = el<HTMLButtonElement>('[data-action="system-reroll"]');
   const openWorldBtn = el<HTMLButtonElement>('[data-action="system-open-world"]');
+  const cultureRegimeSelect = el<HTMLSelectElement>('[data-bind="systemCultureRegime"]');
+  const habitabilityBoostBtn = el<HTMLButtonElement>('[data-action="system-habitability-boost"]');
+  const rerollSocietyBtn = el<HTMLButtonElement>('[data-action="system-reroll-society"]');
+  const societySummaryEl = el<HTMLElement>('[data-role="system-society-summary"]');
 
   sectorSeedInput.addEventListener("change", () => {
     const val = sectorSeedInput.value.trim();
@@ -589,6 +634,10 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   cultureSetSelect.addEventListener("change", () => {
     controller.updateCivilizationOptions({ cultureSet: cultureSetSelect.value });
   });
+  const settingSelect = el<HTMLSelectElement>('[data-bind="setting"]');
+  settingSelect.addEventListener("change", () => {
+    controller.updateCivilizationOptions({ setting: settingSelect.value });
+  });
   genBtn.addEventListener("click", () => {
     void controller.generateWorld();
   });
@@ -632,8 +681,24 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       name: systemNameInput.value.trim() || undefined,
       forceHabitable: s.systemForceHabitable,
       planetCount: s.systemPlanetCount,
-      orbitScale: s.systemOrbitScale
+      orbitScale: s.systemOrbitScale,
+      cultureRegime: s.systemCultureRegime,
+      habitabilityBoost: s.systemHabitabilityBoost
     });
+  });
+  cultureRegimeSelect.addEventListener("change", () => {
+    controller.setSystemSocietyOptions({
+      cultureRegime: cultureRegimeSelect.value as SystemCultureRegime
+    });
+  });
+  habitabilityBoostBtn.addEventListener("click", () => {
+    const s = controller.getState();
+    const current =
+      s.system?.society?.habitabilityBoost ?? s.systemHabitabilityBoost ?? s.systemCultureRegime === "swordAndPlanet";
+    controller.setSystemSocietyOptions({ habitabilityBoost: !current });
+  });
+  rerollSocietyBtn.addEventListener("click", () => {
+    controller.rerollSystemSociety();
   });
   openWorldBtn.addEventListener("click", () => {
     const s = controller.getState();
@@ -727,6 +792,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     cellsRange.value = String(state.civDensity);
     cellsCount.value = String(getPointsNumber(state.civDensity));
     cultureSetSelect.value = state.civCultureSet;
+    settingSelect.value = state.civSetting;
     for (const syncSlider of syncSliders) syncSlider(state);
 
     const realmOn: Record<string, boolean> = {
@@ -764,6 +830,23 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     }
     rerollBtn.disabled = state.generating || (!state.world && !state.system);
     openWorldBtn.disabled = state.generating || (!state.world && !state.system?.homeworldId);
+
+    const activeRegimeChoice = state.system?.cultureRegime ?? state.systemCultureRegime;
+    cultureRegimeSelect.value = activeRegimeChoice;
+    const boostOn =
+      state.system?.society?.habitabilityBoost ??
+      state.systemHabitabilityBoost ??
+      activeRegimeChoice === "swordAndPlanet";
+    habitabilityBoostBtn.classList.toggle("astral-chip--active", Boolean(boostOn));
+    rerollSocietyBtn.disabled = state.generating || !state.system;
+    const soc = state.system?.society;
+    if (soc) {
+      const habitableCount = state.system!.bodies.filter(b => isLandable(b) && b.astro.HI <= 2).length;
+      const cradleName = state.system!.bodies.find(b => b.id === soc.cradleBodyId)?.name ?? soc.cradleBodyId;
+      societySummaryEl.textContent = `${SYSTEM_REGIME_LABELS[soc.regime] ?? soc.regime} · Cradle: ${cradleName} · ${habitableCount} habitable · ${soc.cultures.length} cultures`;
+    } else {
+      societySummaryEl.textContent = "Society synthesizes automatically when entering a system.";
+    }
 
     const errorBox = el('[data-role="error"]');
     if (state.error) {

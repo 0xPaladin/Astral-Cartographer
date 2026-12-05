@@ -14,11 +14,20 @@ import {
   KINGDOM_FEATS,
   KINGDOM_SKILLS,
   LEADERSHIP_ROLES,
-  SKILL_LABELS,
   TERRAIN_RP_COST
 } from "@/data/kingmaker";
 import { ACTIVITIES } from "@/data/kingmaker-activities";
 import { EVENTS } from "@/data/kingmaker-events";
+import {
+  activityName,
+  charterName,
+  commodityLabel,
+  eventName,
+  governmentName,
+  heartlandName,
+  roleName,
+  skillName
+} from "@/data/settings/terms";
 import { FateSheets } from "@/model/political/fate-sheets";
 import {
   type ActivityAttempt,
@@ -620,19 +629,19 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
     ${identitySelect(
       "charter",
       "Charter",
-      (Object.keys(CHARTERS) as CharterId[]).map(id => [id, CHARTERS[id].name]),
+      (Object.keys(CHARTERS) as CharterId[]).map(id => [id, charterName(id, CHARTERS[id].name)]),
       sheet.charter ?? "open"
     )}
     ${identitySelect(
       "government",
       "Government",
-      (Object.keys(GOVERNMENTS) as GovernmentId[]).map(id => [id, GOVERNMENTS[id].name]),
+      (Object.keys(GOVERNMENTS) as GovernmentId[]).map(id => [id, governmentName(id, GOVERNMENTS[id].name)]),
       sheet.government ?? "feudalism"
     )}
     ${identitySelect(
       "heartland",
       "Heartland",
-      (Object.keys(HEARTLANDS) as HeartlandId[]).map(id => [id, HEARTLANDS[id].name]),
+      (Object.keys(HEARTLANDS) as HeartlandId[]).map(id => [id, heartlandName(id, HEARTLANDS[id].name)]),
       sheet.heartland ?? "plain"
     )}
     ${identitySelect(
@@ -681,7 +690,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
     .map(role => {
       const leader = sheet.leaders[role];
       const roleDef = LEADERSHIP_ROLES[role];
-      return `<tr><td>${roleDef.name}</td><td>${t(ABILITY_LABELS[roleDef.ability])}</td><td>${
+      return `<tr><td>${roleName(role, roleDef.name)}</td><td>${t(ABILITY_LABELS[roleDef.ability])}</td><td>${
         leader?.invested ? "✓" : "—"
       }</td><td>${escapeHtml(leader?.name || "—")}</td></tr>`;
     })
@@ -692,7 +701,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
     .map(commodity => {
       const entry = income.commodities[commodity];
       return `<tr>
-        <td>${t(COMMODITY_LABELS[commodity])}</td>
+        <td>${t(commodityLabel(commodity))}</td>
         <td>${entry.perTurn}</td>
         <td class="ksMuted">${entry.potential}</td>
         <td><input class="ksNumber ksNumberInput" data-field="commodity" data-commodity="${commodity}" type="number" min="0" step="1" value="${sheet.commodities[commodity]}" /></td>
@@ -732,7 +741,7 @@ function renderOverview(sheet: KingdomSheetData, state: State): string {
       const rank = sheet.proficiencies[skill];
       const mod = Kingdom.skillModifier(sheet, skill);
       return `<tr>
-        <td>${t(SKILL_LABELS[skill])}</td>
+        <td>${t(skillName(skill))}</td>
         <td>${t(ABILITY_LABELS[KINGDOM_SKILLS[skill].ability])}</td>
         <td><select class="ksRankSelect" data-skill="${skill}">
           <option value="untrained" ${rank ? "" : "selected"}>${t("Untrained")}</option>
@@ -828,7 +837,7 @@ function renderTerritory(sheet: KingdomSheetData, state: State): string {
       const deposits = (province.deposits ?? [])
         .map(deposit => {
           if (deposit.commodity === "food") return `${t("Food")} (${t("farmland")})`;
-          const label = t(COMMODITY_LABELS[deposit.commodity as Commodity] ?? deposit.commodity);
+          const label = t(commodityLabel(deposit.commodity as Commodity));
           return `${label} ×${provinceYield(province, deposit.commodity)}`;
         })
         .join(", ");
@@ -863,7 +872,7 @@ function renderTerritory(sheet: KingdomSheetData, state: State): string {
 function improvementLabel(tag: string): string {
   if (tag.startsWith("workSite")) {
     const commodity = tag.includes(":") ? (tag.split(":")[1] as Commodity) : undefined;
-    return commodity ? `${t("Work Site")} (${t(COMMODITY_LABELS[commodity])})` : t("Work Site");
+    return commodity ? `${t("Work Site")} (${t(commodityLabel(commodity))})` : t("Work Site");
   }
   const labels: Record<string, string> = {
     farmland: "Farmland",
@@ -952,7 +961,7 @@ function renderTurn(sheet: KingdomSheetData, state: State): string {
     .map(commodity => {
       const entry = projection.commodities[commodity];
       return `<tr>
-        <td>${t(COMMODITY_LABELS[commodity])}</td>
+        <td>${t(commodityLabel(commodity))}</td>
         <td>${entry.current}</td>
         <td class="ksMuted">+${entry.perTurn}</td>
         <td>${entry.projected} <span class="ksMuted">/ ${entry.storage}</span></td>
@@ -1047,7 +1056,7 @@ function renderActivityPhase(stateId: number): string {
           activity =>
             `<button data-activity="${activity.id}" data-tip="${escapeHtml(
               activity.skillNote ?? activity.dc
-            )}">${escapeHtml(activity.name)}</button>`
+            )}">${escapeHtml(activityName(activity.id, activity.name))}</button>`
         )
         .join("");
       return `<div class="ksCardTitle" style="margin-top:.4em">${t(group.title)} <span class="ksMuted">${t(
@@ -1066,8 +1075,7 @@ function renderRunner(stateId: number): string {
   if (!activity) return "";
   const skillOptions = activity.skills
     .map(
-      skill =>
-        `<option value="${skill}" ${runner!.skill === skill ? "selected" : ""}>${t(SKILL_LABELS[skill])}</option>`
+      skill => `<option value="${skill}" ${runner!.skill === skill ? "selected" : ""}>${t(skillName(skill))}</option>`
     )
     .join("");
   const provinces = territoryOf(stateId);
@@ -1084,7 +1092,7 @@ function renderRunner(stateId: number): string {
     .map(
       deposit =>
         `<option value="${deposit.commodity}" ${runner!.commodity === deposit.commodity ? "selected" : ""}>${t(
-          COMMODITY_LABELS[deposit.commodity as Commodity]
+          commodityLabel(deposit.commodity as Commodity)
         )}</option>`
     )
     .join("");
@@ -1100,7 +1108,7 @@ function renderRunner(stateId: number): string {
     : "";
   const error = runnerError ? `<div class="ksOutcome ksWarn">${escapeHtml(runnerError)}</div>` : "";
   return `<div class="ksOutcomeWrap">
-    <div class="ksCardTitle" style="margin-top:.5em">${escapeHtml(activity.name)}</div>
+    <div class="ksCardTitle" style="margin-top:.5em">${escapeHtml(activityName(activity.id, activity.name))}</div>
     <p class="ksMuted">${t("DC: {{dc}}", { dc: activity.dc })}${activity.requirements ? ` · ${escapeHtml(activity.requirements)}` : ""}</p>
     <div class="ksButtons">
       <label>${t("Skill")}<select data-runner="skill">${skillOptions}</select></label>
@@ -1130,8 +1138,8 @@ function renderEvents(sheet: KingdomSheetData, state: State): string {
         })})</span></div>
         <p class="ksMuted">${t("DC {{dc}} · Skill {{skill}} · Leader {{leader}}", {
           dc,
-          skill: t(SKILL_LABELS[current.skill]),
-          leader: LEADERSHIP_ROLES[current.leader].name
+          skill: t(skillName(current.skill)),
+          leader: roleName(current.leader, LEADERSHIP_ROLES[current.leader].name)
         })}</p>
         <div class="ksButtons">${modePicker(current.id)}<button data-event-resolve="${current.id}">${t(
           "Resolve event"
@@ -1151,9 +1159,9 @@ function renderEvents(sheet: KingdomSheetData, state: State): string {
       const event = EVENTS.find(candidate => candidate.id === entry.id);
       if (!event) return "";
       return `<tr>
-        <td>${escapeHtml(event.name)}</td>
+        <td>${escapeHtml(eventName(event.id, event.name))}</td>
         <td>${entry.sinceTurn}</td>
-        <td>${t(SKILL_LABELS[event.skill])}</td>
+        <td>${t(skillName(event.skill))}</td>
         <td class="ksMuted">${escapeHtml(event.resolution ?? "—")}</td>
         <td>${modePicker(event.id)}<button data-event-resolve="${event.id}">${t(
           "Resolve"
@@ -1162,10 +1170,12 @@ function renderEvents(sheet: KingdomSheetData, state: State): string {
     })
     .join("");
 
-  const pickerOptions = EVENTS.map(event => `<option value="${event.id}">${escapeHtml(event.name)}</option>`).join("");
+  const pickerOptions = EVENTS.map(
+    event => `<option value="${event.id}">${escapeHtml(eventName(event.id, event.name))}</option>`
+  ).join("");
   const referenceRows = EVENTS.map(
     event =>
-      `<tr><td>${escapeHtml(event.name)}</td><td>${event.modifier >= 0 ? "+" : ""}${event.modifier}</td><td class="ksMuted">${event.traits.join(
+      `<tr><td>${escapeHtml(eventName(event.id, event.name))}</td><td>${event.modifier >= 0 ? "+" : ""}${event.modifier}</td><td class="ksMuted">${event.traits.join(
         ", "
       )}</td></tr>`
   ).join("");
@@ -1213,5 +1223,5 @@ function resolutionCard(resolution: EventResolution | null): string {
     resolution.mode === "random"
       ? ""
       : ` · <span class="ksMuted">${t("GM {{mode}}", { mode: resolution.mode })}</span>`;
-  return `<div class="ksOutcome"><div class="ksMuted">${t("Resolution")}</div><b>${escapeHtml(resolution.event.name)}</b> — <b>${resolution.check.degree.toUpperCase()}</b> (${resolution.check.total} vs ${resolution.check.dc})${mode}<br/>${escapeHtml(resolution.text)}${resolution.applied.length ? `<br/><span class="ksMuted">${t("Applied: {{list}}", { list: resolution.applied.join(", ") })}</span>` : ""}${resolution.continuous ? `<br/><span class="ksMuted">${t("Continuous event")}</span>` : ""}</div>`;
+  return `<div class="ksOutcome"><div class="ksMuted">${t("Resolution")}</div><b>${escapeHtml(eventName(resolution.event.id, resolution.event.name))}</b> — <b>${resolution.check.degree.toUpperCase()}</b> (${resolution.check.total} vs ${resolution.check.dc})${mode}<br/>${escapeHtml(resolution.text)}${resolution.applied.length ? `<br/><span class="ksMuted">${t("Applied: {{list}}", { list: resolution.applied.join(", ") })}</span>` : ""}${resolution.continuous ? `<br/><span class="ksMuted">${t("Continuous event")}</span>` : ""}</div>`;
 }

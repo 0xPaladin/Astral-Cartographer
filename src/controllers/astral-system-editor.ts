@@ -5,11 +5,12 @@
 import { select } from "d3";
 import { Controllers } from "@/controllers";
 import { Markets } from "@/model/economy/markets-generator";
-import { isCoreOrCapital, peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import { isCoreOrCapital, peopleOf, starClassFor, systemPointsForPeople } from "@/model/physical/astral-naming";
 import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-system";
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Names } from "@/model/society/names-generator";
+import { buildDossier, dossierSalt, keepDossier, rerollDossier } from "@/model/story/dossier";
 import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
@@ -138,6 +139,19 @@ function renderDialog(): void {
         </div>
       </div>
       <div
+        id="astralSystemDossier"
+        style="margin-top: 0.3em; padding: 0.35em 0.4em 0.2em; border-top: 1px solid rgba(0, 0, 0, 0.08); font-size: 0.9em"
+      >
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em">
+          <span style="font-weight: bold">Dossier</span>
+          <span style="display: inline-flex; gap: 0.35em">
+            <button id="systemDossierReroll" data-tip="Generate a new dossier from this system's chart facts">Reroll</button>
+            <button id="systemDossierKeep" data-tip="Keep this dossier in the system's notes, above your own note">Keep</button>
+          </span>
+        </div>
+        <div id="systemDossierBody"></div>
+      </div>
+      <div
         id="astralSystemReadout"
         style="margin-top: 0.3em; padding: 0.35em 0.4em 0.15em; border-top: 1px solid rgba(0, 0, 0, 0.08); font-size: 0.9em"
       >
@@ -208,6 +222,8 @@ function renderDialog(): void {
   ensureEl("astralSystemBody")
     .querySelectorAll<HTMLElement>(".burgFeature")
     .forEach(el => void el.addEventListener("click", toggleFeature));
+  ensureEl("systemDossierReroll").addEventListener("click", rerollDossierReading);
+  ensureEl("systemDossierKeep").addEventListener("click", keepDossierReading);
   ensureEl("systemSpaceGate").addEventListener("click", openPrecursorNote);
   ensureEl("systemWaystationActive").addEventListener("click", openPrecursorNote);
   ensureEl("systemWaystationDerelict").addEventListener("click", openPrecursorNote);
@@ -268,6 +284,7 @@ function updateSystemValues(): void {
   updateStar();
   updateLockIcon();
   renderSystemDetails(systemDetailsFor(burg));
+  renderDossier();
 }
 
 /** The star preview: the marker exactly as the systems layer draws it, from the same shape code */
@@ -384,6 +401,25 @@ function renderSystemDetails(details: SystemDetails): void {
     : `<tr><td colspan="10" style="${CELL_STYLE}; opacity: 0.7">No planets detected</td></tr>`;
 }
 
+/** The current reading, rebuilt from the chart; nothing is stored until Keep. */
+function renderDossier(): void {
+  const dossier = buildDossier(getSelectedId(), dossierSalt(getSelectedId()));
+  ensureEl("systemDossierBody").innerHTML = dossier
+    ? dossier.html
+    : `<p style="opacity: 0.7">No dossier: this system is removed or the chart is empty.</p>`;
+}
+
+function rerollDossierReading(): void {
+  rerollDossier(getSelectedId());
+  renderDossier();
+}
+
+function keepDossierReading(): void {
+  if (!keepDossier(getSelectedId())) return;
+  renderDossier();
+  tip("Dossier kept in the system's notes", true, "success", 4000);
+}
+
 function changeName(): void {
   const value = ensureEl<HTMLInputElement>("systemName").value;
   if (!value.trim()) return;
@@ -411,7 +447,7 @@ function changePeople(this: HTMLSelectElement): void {
 
 function changePopulation(): void {
   const people = ensureEl<HTMLInputElement>("systemPopulation").valueAsNumber;
-  if (Number.isFinite(people) && people >= 0) Burgs.setPopulation(getSelectedId(), people);
+  if (Number.isFinite(people) && people >= 0) Burgs.setPopulationPoints(getSelectedId(), systemPointsForPeople(people));
   updateSystemValues(); // the class readout and the star follow the people
   Layers.draw("systems");
 }

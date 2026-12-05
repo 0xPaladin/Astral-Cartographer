@@ -136,6 +136,9 @@ full snapshot.
     "systemSeed": "Sector-1",
     "starClass": "G",
     "name": "…",
+    "cultureRegime": "swordAndPlanet",
+    "habitabilityBoost": true,
+    "societySeed": "Sector-1/rev/441892",
     "activeBodyId": "planet-3",
     "homeworld": { "bodyId": "planet-0", "surface": {…} },
     "pinned": ["planet-0", "planet-3"],
@@ -160,13 +163,18 @@ full snapshot.
 ```
 
 - **`worlds`** is one recipe per opened world; it contains no world data.
-- **`forceHabitable`**, **`planetCount`**, **`orbitScale`**, **`orbitOverrides`**, and **`bodyArchetypes`** (optional fields on `system`) persist custom star-system generation counts/spacing, per-planet `AU` overrides, and user-selected planet archetypes across `.map` and `.sector.gz` reloads.
+- **`forceHabitable`**, **`planetCount`**, **`orbitScale`**, **`orbitOverrides`**, **`bodyArchetypes`**, **`cultureRegime`**, **`habitabilityBoost`**, and **`societySeed`** (optional fields on `system`) persist custom star-system generation counts/spacing, per-planet `AU` overrides, user-selected planet archetypes, system-culture regimes, Barsoomian habitability uplift, and society reroll seeds across `.map` and `.sector.gz` reloads. All remain optional so plain `.map` saves stay unaffected.
 - **`generation`** and **`settings`** are the generation inputs captured at save time. A rebuild
   applies them after the session's civ fields, so the saved world wins over whatever the panels say
   now. Presentation-only settings stay out.
 - **`journal`** is an ordered list of validated model edits (`States`, `Provinces`, `Burgs`,
   `Cultures`, `Religions`, `Biomes`, `Zones`, `Routes`, `Features`, `Markers`, `AddedLabels`) with
   primitive arguments. Replay runs after the pipeline.
+- **`authored`** carries the hand-written RPG sheets (`state.kingdom`, `state.fateKingdom`,
+  `burg.downtime`, `burg.fate`, `burg.kingdom`) and entity notes. Sheets are data, not replayable
+  setter calls: a rebuild puts them back after the journal replay, and editing one still rebuilds
+  exactly, so it never forces a snapshot. It is part of the fingerprint, so such an edit marks the
+  world modified.
 - **`unjournaled: true`** means the base cannot be reproduced from the recipe alone (a snapshot base
   or terrain/cell edits); pin the world instead.
 - **`engine`** records the map/Orogen/skin generation versions. A build that changes generation can
@@ -175,34 +183,54 @@ full snapshot.
 ## 5. Sector file
 
 **Save Sector** writes `sector-<seed>.sector.gz`, gzipped JSON validated by
-`src/bridge/system/sector-file.ts`:
+`src/bridge/system/sector-file.ts`. Version 2 is the whole sector: the chart, every visited system
+and every pinned world. Version 1 files (one system) still load.
 
 ```jsonc
 {
-  "schemaVersion": 1,
-  "exportedAt": "2026-12-03T…",
-  "system": { /* the Astral system record above */ },
-  "worlds": [
+  "schemaVersion": 2,
+  "exportedAt": "2026-12-04T…",
+  "chart": { "seed": "Sector-1", "map": "1|…full .map text…" },
+  "systems": [
     {
-      "bodyId": "planet-0",
-      "name": "…",
-      "surface": {…},
-      "hash": "…",
-      "map": "__ASTRAL_OROGEN_V1__:{…}\r\n…full .map text…"
+      "key": "Sector-1/astral/system/12",
+      "burgId": 12,
+      "name": "Gant",
+      "options": {
+        "starClass": "G",
+        "planetCount": 5,
+        "cultureRegime": "nearFuture",
+        "habitabilityBoost": false,
+        "societySeed": "Sector-1/rev/441892",
+        "activeBodyId": "planet-0"
+      },
+      "homeworld": { "bodyId": "planet-0", "surface": {…} },
+      "recipes": [ /* one WorldRecipe per opened world, as above */ ],
+      "pinned": ["planet-3"]
     }
+  ],
+  "worlds": [
+    { "systemKey": "Sector-1/astral/system/12", "bodyId": "planet-3", "name": "…", "surface": {…}, "hash": "…", "map": "…full .map text…" }
   ]
 }
 ```
 
-- The **manifest** (`system`) is authoritative for recipes and pins.
-- `worlds` holds a full `.map` string only for **pinned** worlds; each chunk has its own Astral
-  header with the way home, not a copy of the recipe list.
-- A pinned world is always exact. An unpinned world is rebuilt from its recipe, its generation and
-  map settings, and its journal.
-- **Load Sector** accepts `.sector.gz` (gzip) or plain JSON, unpacks a pinned chunk lazily when its
-  body is opened, and replays recipes for the rest.
-- Re-saving an imported sector keeps unopened pinned chunks byte-for-byte and preserves the
-  manifest's recipes.
+- **`chart`** is the GM's main workspace as a plain `.map`: the empires, systems, hyperlanes,
+  networks, labels and every RPG sheet and note attached to them. It is always saved, so edits made
+  on the chart cannot be lost. A standalone world opened via **Focus on 1 World** has no chart.
+- **`systems`** is one entry per visited system, keyed by the system seed. Each carries the
+  generation options (star class, planet count, orbit spacing and overrides, planet archetypes,
+  `cultureRegime`, `habitabilityBoost`, `societySeed`), the recipes of the worlds opened in it, and
+  its pinned bodies. Systems that were imported and never opened this session are written back
+  unchanged, and unpinned worlds rebuild from their recipe with the restored `SystemSociety` context.
+- **`worlds`** holds a full `.map` only for pinned worlds; each snapshot names its system so body
+  ids (`planet-3`) cannot collide across systems.
+- **Load Sector** accepts `.sector.gz` (gzip) or plain JSON. With a `chart`, it restores the chart and
+  stays on the sector view; an old v1 file opens its single system's active world as before. Pinned
+  chunks are unpacked lazily when their body is opened, and unpinned worlds rebuild from their
+  recipe, generation/settings snapshot, journal and authored sheets.
+- Re-saving an imported sector keeps unopened pinned chunks byte-for-byte and preserves systems that
+  were never visited.
 
 ## 6. Compatibility
 

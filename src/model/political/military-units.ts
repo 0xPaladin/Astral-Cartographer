@@ -104,7 +104,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "melee",
       separate: 0,
-      goods: ["Small Arms, Projectile", "Small Arms, Energy", "Small Arms, Pretech"]
+      goods: ["Small Arms, Projectile", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
       icon: "🔫",
@@ -115,7 +115,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "ranged",
       separate: 0,
-      goods: ["Small Arms, Projectile", "Small Arms, Energy", "Small Arms, Pretech"]
+      goods: ["Small Arms, Projectile", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
       icon: "🛸",
@@ -137,7 +137,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 35,
       type: "machinery",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Small Arms, Pretech", "Esoteric Circuitry & VI Cores"]
+      goods: ["Parts, Starship Maintenance", "Small Arms, Advanced", "Exotic Circuitry & AI Cores"]
     },
     {
       icon: "🪐",
@@ -148,7 +148,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 90,
       type: "armored",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Esoteric Circuitry & VI Cores", "Matter Compiler Matrix"]
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Matter Compiler Matrix"]
     },
     {
       icon: "🚀",
@@ -159,7 +159,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 75,
       type: "naval",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Esoteric Circuitry & VI Cores", "Fusion Plants"]
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"]
     }
   ];
   const goodId = (name: string) => ASTRAL_GOODS_DATA.findIndex(good => good.name === name) + 1;

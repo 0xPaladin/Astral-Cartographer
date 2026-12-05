@@ -1,17 +1,20 @@
+import { ASTRAL_CULTURE_SETS } from "@/data/culture-sets";
 import {
   ASTRAL_ERAS,
   CULTURE_TYPE_DEVELOPMENT,
+  clampDevelopment,
   DEFAULT_DEVELOPMENT,
   DEFAULT_ERAS,
   type Era,
   POST_SCARCITY_DEVELOPMENT,
   WILDLANDS_DEVELOPMENT
 } from "@/data/development";
+import { getSettingDevelopment } from "@/data/settings";
 import type { Culture } from "./cultures-generator";
 
 export type AstralTechRegime = "postScarcity" | "ancientBimodal" | "xothianScourge" | "standardSciFi";
 
-const ASTRAL_CULTURE_SETS = new Set(["astralTrek", "grimdark", "verse"]);
+const ASTRAL_CULTURE_SET_IDS = new Set<string>(ASTRAL_CULTURE_SETS);
 const POST_SCARCITY_BASES = new Set(["VRARC", "VRACN", "VRELY", "VRSOL", "VRCEL", "TRKSY"]);
 const ANCIENT_BIMODAL_BASES = new Set(["VRHEG", "VRMIG", "VRHUI", "VRGRY"]);
 
@@ -47,7 +50,7 @@ class DevelopmentGenerator {
   }
 
   isAstralMode(): boolean {
-    return options?.map?.astral === true || ASTRAL_CULTURE_SETS.has(options?.map?.cultures?.set ?? "");
+    return options?.map?.astral === true || ASTRAL_CULTURE_SET_IDS.has(options?.map?.cultures?.set ?? "");
   }
 
   /** Make development again from the cultures and land; custom levels are lost */
@@ -71,10 +74,18 @@ class DevelopmentGenerator {
     const smooth = this.smooth(field);
 
     const development = new Uint8Array(n);
+    const band = getSettingDevelopment(options.generation?.setting);
+    // a culture deliberately set below the setting floor is an author override, not a generation default
+    const belowFloor = cultures.map(culture =>
+      Boolean(band && culture?.development !== undefined && culture.development < band.min)
+    );
     for (let cell = 0; cell < n; cell++) {
       if (cells.h[cell] < 20 || (!cells.pop[cell] && !cells.burg[cell])) continue; // no people, no development
       const least = cells.burg[cell] ? MIN_BURG : 1;
-      development[cell] = Math.max(least, Math.min(100, Math.round(smooth[cell] + noise(cell))));
+      const feral = !cells.culture?.[cell];
+      const min = feral ? (band?.feral?.min ?? 1) : belowFloor[cells.culture[cell]] ? 1 : (band?.min ?? 1);
+      const max = feral ? (band?.feral?.max ?? 100) : (band?.max ?? 100);
+      development[cell] = clampDevelopment(Math.max(least, smooth[cell] + noise(cell)), min, max);
     }
     cells.development = development;
   }
@@ -84,6 +95,9 @@ class DevelopmentGenerator {
     const { cells, cultures, burgs, states, biomes } = pack;
     const n = cells.i.length;
     const development = new Uint8Array(n);
+    const min = new Uint8Array(n).fill(1);
+    const max = new Uint8Array(n).fill(100);
+    const band = getSettingDevelopment(options.generation?.setting);
     const seedPrefix = `${options?.map?.seed ?? ""}/astral/dev`;
     const roll = (tag: string, id: number): number => hashString(`${seedPrefix}/${tag}/${id}`);
 
@@ -107,11 +121,18 @@ class DevelopmentGenerator {
         else if (frac < 0.9) level = 35 + (h % 14);
         else if (frac < 0.98) level = 54 + (h % 11);
         else level = 68 + (h % 17);
-        development[cell] = Math.max(burg ? MIN_BURG : 1, Math.min(100, level));
+        min[cell] = band?.feral?.min ?? 1;
+        max[cell] = band?.feral?.max ?? 100;
+        development[cell] = clampDevelopment(Math.max(burg ? MIN_BURG : 1, level), min[cell], max[cell]);
         continue;
       }
 
       const regime = classifyAstralRegime(culture);
+      const belowFloor = band && culture.development !== undefined && culture.development < band.min;
+      if (regime === "standardSciFi" || regime === "postScarcity") {
+        min[cell] = belowFloor ? 1 : (band?.min ?? 1);
+        max[cell] = band?.max ?? 100;
+      }
       const baseDev = this.ofCulture(culture);
       const isCap = Boolean(burg && (burg.capital || state?.capital === burg.i));
       const isCore = Boolean(burg && (isCap || (burg.population ?? 0) >= 100));
@@ -152,7 +173,7 @@ class DevelopmentGenerator {
       }
 
       const least = burg ? MIN_BURG : 1;
-      development[cell] = Math.max(least, Math.min(100, Math.round(level)));
+      development[cell] = clampDevelopment(Math.max(least, level), min[cell], max[cell]);
     }
 
     // Light neighbor smoothing among populated cells so hubs radiate into surrounding sectors.
@@ -162,7 +183,7 @@ class DevelopmentGenerator {
       const neighbors = (cells.c?.[cell] ?? []).filter(nb => development[nb] > 0);
       if (!neighbors.length) continue;
       const avg = neighbors.reduce((s, nb) => s + development[nb], 0) / neighbors.length;
-      smoothed[cell] = Math.max(1, Math.min(100, Math.round(development[cell] * 0.75 + avg * 0.25)));
+      smoothed[cell] = clampDevelopment(development[cell] * 0.75 + avg * 0.25, min[cell], max[cell]);
     }
     cells.development = smoothed;
   }

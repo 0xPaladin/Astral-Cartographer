@@ -84,7 +84,6 @@ function open(): void {
   networksTable.reset();
   Dialog.open(dialogId, {
     title: t("Networks"),
-    width: "fit-content",
     position: listPosition,
     onClose: () => Dialog.destroy(dialogId)
   });
@@ -110,7 +109,7 @@ function renderDialog(): void {
   initColumnVisibility({
     dialogId,
     columns,
-    onUpdate: () => Dialog.update(dialogId, { width: "fit-content", position: listPosition })
+    onUpdate: () => Dialog.update(dialogId, { position: listPosition })
   });
   ensureEl("networksRefresh").addEventListener("click", refreshList);
   ensureEl("networksCreate").addEventListener("click", () => openEditor());

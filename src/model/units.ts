@@ -178,7 +178,8 @@ const KM_IN_DISTANCE_UNIT: Record<string, number> = {
   lg: 4.828032, // land league: 3 miles
   vr: 1.0668, // versta
   nmi: 1.852,
-  nlg: 5.556 // nautical league: 3 nautical miles
+  nlg: 5.556, // nautical league: 3 nautical miles
+  ly: 9.4607e12 // light year
 };
 
 /** A tenth of the map's diagonal in map units: a distance measure that scales with the map */

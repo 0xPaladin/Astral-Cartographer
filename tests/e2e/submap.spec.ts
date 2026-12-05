@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { countMaps, waitForMap, waitForNextMap } from "./wait-for-map";
 
 type Rect = { x: number; y: number; width: number; height: number };

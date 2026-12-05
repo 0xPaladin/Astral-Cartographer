@@ -7,6 +7,7 @@ import {
   CHARTERS,
   DEFAULT_INVESTED,
   FORM_TO_GOVERNMENT,
+  GOOD_TAG_COMMODITY,
   GOVERNMENTS,
   HEARTLANDS,
   HOSTILE_MARKER_TYPES,
@@ -18,6 +19,7 @@ import {
   STRUCTURE_MARKER_TYPES,
   settlementTypeByPopulation
 } from "@/data/kingmaker";
+import { getSettingPack } from "@/data/settings";
 import { Accounts } from "@/model/economy/accounts";
 import { Corruption } from "@/model/economy/corruption";
 import { Goods } from "@/model/economy/goods-generator";
@@ -86,12 +88,21 @@ function markerFeature(type: string): { feature: string; label: string } | null 
   return null;
 }
 
-function commodityOfGood(goodName: string, tags: string[]): HexCommodity | Commodity | null {
+/** Exported for tests and the assistant: the kingdom commodity a map good feeds, if any. */
+export function commodityForGood(goodName: string, tags: string[]): HexCommodity | Commodity | null {
+  const pack = getSettingPack(typeof options === "undefined" ? undefined : options.generation?.setting);
+  const renamed = pack.commodityFor[goodName.toLowerCase()];
+  if (renamed) return renamed;
   const raw = RAW_GOOD_COMMODITY[goodName.toLowerCase()];
   if (raw) return raw;
-  if (tags.includes("food")) return "food";
-  if (tags.includes("luxury")) return "luxuries";
+  for (const tag of Object.keys(GOOD_TAG_COMMODITY)) {
+    if (tags.includes(tag)) return GOOD_TAG_COMMODITY[tag];
+  }
   return null;
+}
+
+function commodityOfGood(goodName: string, tags: string[]): HexCommodity | Commodity | null {
+  return commodityForGood(goodName, tags);
 }
 
 interface ProvinceScan {

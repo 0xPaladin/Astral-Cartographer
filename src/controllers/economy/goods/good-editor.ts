@@ -1,6 +1,7 @@
 import { Controllers } from "@/controllers";
 import { CULTURE_TYPES } from "@/data/culture-types";
-import { CULTURE_TYPE_LABELS, DEMAND_CATEGORY_LABELS } from "@/data/id-labels";
+import { DEMAND_CATEGORY_LABELS } from "@/data/id-labels";
+import { cultureTypeLabel } from "@/data/settings/terms";
 import { DEMAND_CATEGORY_ICONS, DEMAND_PRIORITY } from "@/model/economy/demand";
 import { DEFAULT_CARRIAGE, DEFAULT_CLUSTERING, Goods } from "@/model/economy/goods-generator";
 import { Icons } from "@/model/icons";
@@ -561,7 +562,7 @@ const MULTIPLIER_LABELS: Record<MultiplierDimKey, string> = {
 };
 
 function getMultiplierEntityName(dim: MultiplierDimKey, id: string): string {
-  if (dim === "cultureType") return CULTURE_TYPE_LABELS[id] ?? id;
+  if (dim === "cultureType") return cultureTypeLabel(id);
   if (dim === "culture") return pack.cultures[+id]?.name ?? `Culture ${id}`;
   if (dim === "state") return pack.states[+id]?.name ?? `State ${id}`;
   if (dim === "religion") return pack.religions[+id]?.name ?? `Religion ${id}`;
@@ -581,7 +582,7 @@ function openMultiplierPopup(
 
   switch (dim) {
     case "cultureType":
-      entities = CULTURE_TYPES.map(ct => ({ id: ct, name: CULTURE_TYPE_LABELS[ct] ?? ct }));
+      entities = CULTURE_TYPES.map(ct => ({ id: ct, name: cultureTypeLabel(ct) }));
       label = MULTIPLIER_LABELS.cultureType;
       break;
     case "culture":

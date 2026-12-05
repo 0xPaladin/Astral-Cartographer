@@ -65,7 +65,10 @@ describe("StylePresets.load", () => {
     const preset = { map: {} };
     fetchMock.mockResolvedValue({ ok: true, json: async () => preset });
     expect(await StylePresetsService.load("ink")).toEqual({ name: "ink", styles: preset });
-    expect(fetchMock.mock.calls[0][0]).toMatch(/^\.\/styles\/ink\.json\?v=/);
+    // anchored to the app base, not the page path: a preset opened under another path must still load
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).not.toMatch(/^\.\//);
+    expect(url).toContain("/styles/ink.json?v=");
   });
 
   test("a failed fetch falls back to the default with one console.error and the error message", async () => {

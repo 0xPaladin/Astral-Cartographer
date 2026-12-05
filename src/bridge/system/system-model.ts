@@ -2,8 +2,10 @@ import type { Planet } from "@/model/physical/astral-system/planet";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import { recomputePlanetOrbit, type System } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
-import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
-import type { PlanetaryArchetype } from "@/types/planetary";
+import type { CelestialBody } from "@/model/system/solar-system";
+import { SolarSystem } from "@/model/system/solar-system";
+import { generateSystemSociety, type SystemCultureRegime, type SystemSociety } from "@/model/system/system-society";
+import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import type { OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
@@ -13,6 +15,7 @@ import { bodySpec, terraformBodySpec } from "./system-spec";
 export interface SystemModel {
   /** the user's system seed; the astro port reads `${systemSeed}/astral/system` */
   systemSeed: string;
+  societySeed?: string;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -20,6 +23,12 @@ export interface SystemModel {
   orbitScale?: number;
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
+  cultureRegime?: SystemCultureRegime;
+  habitabilityBoost?: boolean;
+  sectorSetting?: string;
+  originContext?: SystemOriginContext;
+  isSolPreset?: boolean;
+  society?: SystemSociety;
   bodies: CelestialBody[];
   star: System["star"] | null;
   homeworldId: string;
@@ -29,6 +38,7 @@ export interface SystemModel {
 
 export interface AdoptSystemOptions {
   systemSeed?: string;
+  societySeed?: string;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -36,6 +46,11 @@ export interface AdoptSystemOptions {
   orbitScale?: number;
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
+  cultureRegime?: SystemCultureRegime;
+  habitabilityBoost?: boolean;
+  sectorSetting?: string;
+  originContext?: SystemOriginContext;
+  isSolPreset?: boolean;
 }
 
 function applyOrbitToBodies(
@@ -77,6 +92,39 @@ function applyOrbitToBodies(
   return astro.orbit;
 }
 
+function rebuildModelSociety(
+  bodies: CelestialBody[],
+  homeworldId: string,
+  opts: Pick<
+    SystemModel,
+    | "systemSeed"
+    | "societySeed"
+    | "cultureRegime"
+    | "habitabilityBoost"
+    | "sectorSetting"
+    | "originContext"
+    | "isSolPreset"
+    | "bodyArchetypes"
+  >
+): { bodies: CelestialBody[]; society: SystemSociety } {
+  const society = generateSystemSociety({
+    systemSeed: opts.systemSeed,
+    societySeed: opts.societySeed,
+    bodies,
+    homeworldId,
+    regime: opts.cultureRegime,
+    habitabilityBoost: opts.habitabilityBoost,
+    sectorSetting: opts.sectorSetting,
+    originContext: opts.originContext,
+    isSolPreset: opts.isSolPreset
+  });
+  const effectiveBodies = society.effectiveBodies.map(entry => {
+    const manualArchetype = opts.bodyArchetypes?.[entry.id];
+    return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
+  });
+  return { bodies: effectiveBodies, society };
+}
+
 /** Build the catalog around the active planet, pinning it as the homeworld. */
 export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptions = {}): SystemModel {
   const systemSeed = options.systemSeed?.trim() || homeworldSurface.spec.seed;
@@ -106,8 +154,19 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     }
   }
   const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
+  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, homeworldId, {
+    systemSeed,
+    societySeed: options.societySeed,
+    cultureRegime: options.cultureRegime,
+    habitabilityBoost: options.habitabilityBoost,
+    sectorSetting: options.sectorSetting,
+    originContext: options.originContext,
+    isSolPreset: options.isSolPreset,
+    bodyArchetypes
+  });
   return {
     systemSeed,
+    ...(options.societySeed !== undefined ? { societySeed: options.societySeed } : {}),
     starClass: options.starClass,
     name: options.name,
     forceHabitable,
@@ -115,11 +174,46 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.orbitScale !== undefined ? { orbitScale: options.orbitScale } : {}),
     ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
-    bodies,
+    ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
+    ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
+    ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
+    ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
+    ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
+    society,
+    bodies: effectiveBodies,
     star,
     homeworldId,
     homeworldSurface
   };
+}
+
+/** Rebuild the system's society layer when regime or habitability boost options change. */
+export function updateModelSociety(
+  model: SystemModel,
+  patch: {
+    societySeed?: string;
+    cultureRegime?: SystemCultureRegime;
+    habitabilityBoost?: boolean;
+    sectorSetting?: string;
+    originContext?: SystemOriginContext;
+  }
+): SystemModel {
+  return adoptSystem(model.homeworldSurface, {
+    systemSeed: model.systemSeed,
+    societySeed: "societySeed" in patch ? patch.societySeed : model.societySeed,
+    starClass: model.starClass,
+    name: model.name,
+    forceHabitable: model.forceHabitable,
+    planetCount: model.planetCount,
+    orbitScale: model.orbitScale,
+    orbitOverrides: model.orbitOverrides,
+    bodyArchetypes: model.bodyArchetypes,
+    cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
+    habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
+    sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
+    originContext: "originContext" in patch ? patch.originContext : model.originContext,
+    isSolPreset: model.isSolPreset
+  });
 }
 
 /** Update a planet's semi-major axis (AU) in the system model, recomputing insolation, period, and HI. */
@@ -127,9 +221,11 @@ export function updateModelOrbit(model: SystemModel, bodyId: string, orbitAU: nu
   const bodies = [...model.bodies];
   const applied = applyOrbitToBodies(bodies, model.star, bodyId, orbitAU, model.bodyArchetypes);
   if (applied === null) return model;
+  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, model.homeworldId, model);
   return {
     ...model,
-    bodies,
+    bodies: effectiveBodies,
+    society,
     orbitOverrides: { ...model.orbitOverrides, [bodyId]: applied }
   };
 }
@@ -144,10 +240,16 @@ export function updateModelBodyArchetype(
   if (index < 0 || !isLandable(model.bodies[index]!)) return model;
   const bodies = [...model.bodies];
   bodies[index] = { ...bodies[index]!, archetype };
+  const bodyArchetypes = { ...model.bodyArchetypes, [bodyId]: archetype };
+  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, model.homeworldId, {
+    ...model,
+    bodyArchetypes
+  });
   return {
     ...model,
-    bodies,
-    bodyArchetypes: { ...model.bodyArchetypes, [bodyId]: archetype }
+    bodies: effectiveBodies,
+    society,
+    bodyArchetypes
   };
 }
 

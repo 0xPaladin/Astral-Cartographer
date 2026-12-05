@@ -8,8 +8,10 @@ import { assignStateRoster } from "@/data/roster-content";
 import type { Label } from "@/model/annotations/labels-generator";
 import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import { systemPopulationScale } from "@/model/physical/astral-naming";
 import type { Feature } from "@/model/physical/features-generator";
 import { Emblems } from "@/model/political/emblems-generator";
+import { scaleBurgsToPeople } from "@/model/political/population-summary";
 import { Names } from "@/model/society/names-generator";
 import { Population } from "@/model/society/population-generator";
 import { Tags } from "@/model/tags";
@@ -1638,13 +1640,20 @@ class StatesModule {
   /** Set a state's rural and urban population, in people: its cells and burgs scale to the totals */
   setPopulation(stateId: number, rural: number, urban: number): void {
     this.living(stateId);
-    const { cells } = pack;
-    Population.setArea(
-      Population.landCells(cell => cells.state[cell] === stateId),
-      Population.burgIds(burg => burg.state === stateId),
-      rural,
-      urban
-    );
+    const { cells, burgs } = pack;
+    if (systemPopulationScale()) {
+      scaleBurgsToPeople(
+        burgs.filter(burg => burg?.i && !burg.removed && burg.state === stateId),
+        urban
+      );
+    } else {
+      Population.setArea(
+        Population.landCells(cell => cells.state[cell] === stateId),
+        Population.burgIds(burg => burg.state === stateId),
+        rural,
+        urban
+      );
+    }
     this.collectStatistics();
   }
 

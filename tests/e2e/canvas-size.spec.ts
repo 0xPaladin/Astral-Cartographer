@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./fixtures";
 import { countMaps, waitForMap, waitForNextMap } from "./wait-for-map";
 
 // The canvas size is the extent the Voronoi graph was built on, so it is fixed for the life of a map.

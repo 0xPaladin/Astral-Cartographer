@@ -10,6 +10,7 @@ import {
   getDefaultMilitaryUnits,
   isAstralMilitaryUnits
 } from "@/model/political/military-units";
+import { statePopulationSummary } from "@/model/political/population-summary";
 import type { State } from "@/model/political/states-generator";
 import { stateEmblemIcon } from "@/renderers/draw-emblems";
 import { goodBadge } from "@/renderers/draw-goods";
@@ -305,7 +306,7 @@ function getMilitaryData(): MilitaryRow[] {
       }
 
       const points = (state.rural || 0) + (state.urban || 0) * options.map.units.population.urbanization.rate;
-      const population = rn(points * options.map.units.population.scale);
+      const population = statePopulationSummary(state).total;
       const total = (state.military || []).reduce((sum, r) => sum + (r.a || 0), 0);
       return {
         state,

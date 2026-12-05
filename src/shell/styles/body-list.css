@@ -93,3 +93,8 @@
   border-color: var(--ac-warning);
   color: var(--ac-warning);
 }
+
+.astral-body-list__badge--hook {
+  border-color: var(--ac-accent-2);
+  color: var(--ac-accent-2);
+}

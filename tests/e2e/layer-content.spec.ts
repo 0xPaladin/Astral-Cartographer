@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { waitForMap } from "./wait-for-map";
 
 // Emblems and ice both clear their rendered content when hidden and rebuild it from world state when shown.

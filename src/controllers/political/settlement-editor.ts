@@ -4,6 +4,7 @@
 
 import { COMMODITY_LABELS, MILESTONES, SETTLEMENT_TYPES, SKILL_LABELS } from "@/data/kingmaker";
 import { STRUCTURES, type StructureDef } from "@/data/kingmaker-structures";
+import { structureName } from "@/data/settings/terms";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Kingdom, type SettlementActionResult, type SettlementGrowthResult } from "@/model/political/kingdom";
 import {
@@ -321,7 +322,8 @@ function renderInfoCard(): string {
     )}</p></div>`;
   }
   const def = info === "empty" || info === "rubble" ? undefined : STRUCTURES.find(candidate => candidate.id === info);
-  const title = info === "empty" ? t("Empty lot") : info === "rubble" ? t("Rubble") : (def?.name ?? t("Info"));
+  const title =
+    info === "empty" ? t("Empty lot") : info === "rubble" ? t("Rubble") : structureName(info, def?.name ?? t("Info"));
   return `<div class="seCard seInfoCard"><div class="seInfoTitle">${escapeHtml(title)}</div>${renderStructureInfo(
     info
   )}</div>`;
@@ -536,7 +538,7 @@ function groupOptions(defs: StructureDef[], selectedId?: string): string {
           .map(
             def =>
               `<option value="${def.id}" ${def.id === selectedId ? "selected" : ""}>${escapeHtml(
-                t("{{name}} (lvl {{level}})", { name: def.name, level: def.level })
+                t("{{name}} (lvl {{level}})", { name: structureName(def.id, def.name), level: def.level })
               )}</option>`
           )
           .join("")}</optgroup>`

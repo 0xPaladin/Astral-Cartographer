@@ -60,6 +60,23 @@ Each predefined culture carries its own `development` in `Cultures.getDefault`, 
 - **No level**: a culture without one counts as 33 (`DEFAULT_DEVELOPMENT`), the Commercial Revolution. Wildlands (culture 0) are 3 (`WILDLANDS_DEVELOPMENT`), foragers.
 - **Type offset** (`CULTURE_TYPE_DEVELOPMENT`), applied when the field is made, not stored: Naval +3, River +2, Lake +1, Generic 0, Highland −2, Nomadic −3, Hunting −4.
 
+## Setting envelope
+
+A setting may declare a development band in `SettingPack.development`: `min`/`max` for normal settled cultures, a `baseline` and `spread` for random or unspecified cultures, a separate `feral` band for unclaimed and deliberately primitive worlds, and an optional `eras` ladder. The band is the genre contract; the culture level is the civilization's place inside it.
+
+| Setting         | Culture band | Feral band | Era ladder |
+| --------------- | ------------ | ---------- | ---------- |
+| Fantasy         | none (1–100) | —          | historical |
+| Astral Trek     | 44–100       | 3–30       | astral     |
+| Astral Imperium | 34–96        | 3–24       | astral     |
+| Astral Relay    | 44–96        | 3–30       | astral     |
+| Verse           | 54–100       | 3–34       | astral     |
+| Grimdark        | 24–90        | 3–20       | astral     |
+
+- **Generation** clamps predefined and random culture levels to the band (`Cultures.getDefault`); a random set is centered on `baseline ± spread`. `Development.generate` and `generateAstral` clamp settled cells to the band and wildlands/feral cells to `feral`. The `ancientBimodal` and `xothianScourge` regimes keep their own deliberate low-tech bands.
+- **Author override**: `Cultures.setDevelopment` and the Development brush still accept 1–100. A culture set below the floor is an intentional exception: the cell field keeps its low level instead of raising it. Regenerating the culture set re-applies the band.
+- **Era ladder**: `getSettingEras` returns the pack's `eras`, else the sci-fi `ASTRAL_ERAS` or the fantasy `DEFAULT_ERAS`. The shell applies it before generation and when entering Astral view; entering Astral on a fantasy map still uses the astral ladder.
+
 ## The field
 
 `Development.generate()` writes `pack.cells.development`, a `Uint8Array` of 1–100 on peopled cells (`isPeopled`: land with rural people or a burg) and 0 elsewhere; the steps below work over all land, so empty land still carries the field between peoples. It runs in `O(n)`.

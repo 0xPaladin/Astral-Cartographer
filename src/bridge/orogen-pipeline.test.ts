@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
 import { KOPPEN_CLASSES } from "@orogen/v2/js/climate/koppen.js";
+import { SWORD_AND_PLANET_ERAS } from "@/data/development";
 import { getPointsNumber } from "@/data/graph-density";
 import { MapIntegrity } from "@/model/map-integrity";
+import { SolarSystem } from "@/model/system/solar-system";
+import { generateSystemSociety } from "@/model/system/system-society";
 import { mapKoppenToFmgBiome } from "./biome-bridge";
 import { CivilizationRegenPipeline, OrogenGenerationPipeline } from "./orogen-pipeline";
 import { runOrogenGeneration } from "./orogen-runner";
@@ -196,5 +199,47 @@ describe("OrogenGenerationPipeline on a skin world", () => {
     expect(pack.biomes[13]?.name).toBeTruthy();
     expect([...new Set(pack.cells.biome)].some(id => id >= 13)).toBe(true);
     expect(pack.rivers.length).toBe(0);
+  });
+
+  it("seeds BodySociety cultures and Sword & Planet setting through OrogenGenerationPipeline", {
+    timeout: 90000
+  }, async () => {
+    SolarSystem.initFromPreset();
+    const society = generateSystemSociety({
+      systemSeed: "Sol-Barsoom-Pipe",
+      bodies: SolarSystem.bodies,
+      homeworldId: SolarSystem.homeworldId ?? "earth",
+      regime: "swordAndPlanet"
+    });
+    const marsBody = society.effectiveBodies.find(b => b.archetype === "martian")!;
+    const marsSociety = society.bodies[marsBody.id]!;
+    const marsSkin = runSkinGeneration(
+      defaultSkinSpec("martian", "barsoom-mars-skin", { tempC: "14", atmosphere: "Breathable", hydrographics: 15 }),
+      { rasterWidth: 256 }
+    );
+
+    await OrogenGenerationPipeline.run({
+      world: marsSkin,
+      width: 600,
+      height: 300,
+      points: 2000,
+      systemSociety: society,
+      bodySociety: marsSociety,
+      bodyAstro: marsBody.astro,
+      bodyName: marsBody.name
+    });
+
+    expect(options.generation.setting).toBe("swordAndPlanet");
+    expect(options.map.eras).toEqual(SWORD_AND_PLANET_ERAS);
+    const livingCultures = pack.cultures.filter(c => c?.i && !c.removed);
+    const expectedNames = marsSociety.cultures.map(s => society.cultures.find(c => c.id === s.cultureId)!.name);
+    expect(livingCultures.map(c => c.name)).toEqual(expectedNames);
+    for (const c of livingCultures) {
+      expect(c.development).toBeGreaterThanOrEqual(14);
+      expect(c.development).toBeLessThanOrEqual(38);
+    }
+    const livingStates = pack.states.filter(s => s?.i && !s.removed);
+    expect(livingStates.length).toBeGreaterThanOrEqual(1);
+    expect(livingStates[0]!.name).toBe(marsSociety.polities[0]!.name);
   });
 });

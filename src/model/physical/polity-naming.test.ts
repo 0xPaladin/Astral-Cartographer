@@ -63,6 +63,11 @@ describe("polity naming", () => {
     expect(isAstralMap()).toBe(true);
     expect(isRpgMap()).toBe(false);
 
+    options.map.cultures.set = "astralImperium";
+    expect(isAstralMap()).toBe(true);
+    options.map.cultures.set = "astralRelay";
+    expect(isAstralMap()).toBe(true);
+
     options.map.cultures.set = "world";
     expect(isAstralMap()).toBe(false);
     expect(isRpgMap()).toBe(false);

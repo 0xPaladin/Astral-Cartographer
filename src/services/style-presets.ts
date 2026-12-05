@@ -87,7 +87,8 @@ function parse(json: unknown): StylesData | undefined {
 async function fetchSystem(name: string): Promise<unknown> {
   // the default preset ships in the bundle (src/model/styles/default-styles.json)
   if (name === "default") return Styles.defaults;
-  const response = await fetch(`./styles/${name}.json?v=${VERSION}`);
+  const base = import.meta.env.BASE_URL ?? "/";
+  const response = await fetch(`${base}styles/${name}.json?v=${VERSION}`);
   if (!response.ok) throw new Error(`Style preset ${name} is not available (${response.status})`);
   return await response.json();
 }

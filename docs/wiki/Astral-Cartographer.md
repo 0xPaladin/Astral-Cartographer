@@ -22,20 +22,33 @@
 ## Integrated Content
 
 ### Name Bases
-20 science-fiction name bases built directly into core data (`src/data/name-bases.ts`):
+28 science-fiction name bases built directly into core data (`src/data/name-bases.ts`):
 - **AstralTrek**: `Trek Core`, `Trek Terran`, `Trek Continental`, `Trek Synthetic`
+- **Astral Imperium**: `Imperium Core`, `Imperium Marches`, `Imperium Noble`
+- **Astral Relay**: `Relay Core`, `Relay Species`, `Relay Frontier`
 - **Grimdark**: `Grimdark Core`, `Grimdark Gothic`, `Grimdark Iron`, `Grimdark Machine`
-- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`
+- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Accord`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`, `Verse The One`
 
 Each base provides rich pools of star system designations, planetary bodies, and polity names.
 
 ### Culture Sets
-Three dedicated culture sets available directly from the Cultures generator dropdown:
+Five dedicated science-fiction culture sets available directly from the Cultures generator dropdown:
 - **AstralTrek** (`astralTrek`): Space-opera civilizations, high-tech federations, and exploratory fleets (8 cultures).
+- **Astral Imperium** (`astralImperium`): High Imperial core worlds, marchwardens, noble houses, naval castes and client worlds (10 cultures).
+- **Astral Relay** (`astralRelay`): Citadel assembly, relay wardens, biotic adepts, species legions, drift fleets and synthetic consensus (8 cultures).
 - **Grimdark** (`grimdark`): Feudal hive-worlds, gothic crusaders, iron legions, and machine cults (8 cultures).
-- **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, and independent frontier factions (22 cultures).
+- **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, panhuman independents and thralls (26 cultures).
 
-Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All three sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
+Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All five sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
+
+### Setting Packs
+
+The Create panel's **Setting** select changes the fiction around the rules:
+Astral Trek (the default), Astral Imperium, Astral Relay, Verse, Grimdark, and the catalog-default
+Fantasy, alongside the system-level **Near-Future Colonies** and **Sword & Planet** packs used by
+3D star systems. Every pack supplies display vocabulary (skills, ranks, structures, charters, virtues),
+goods renames, kingdom commodity overrides, dossier words, population scaling, and development bands
+with custom era ladders. See [Setting packs](Setting-Packs.md) for the complete specification.
 
 ## The mapping — polities, sectors and star systems
 
@@ -55,7 +68,7 @@ The words are picked by a hash of the name, so a polity keeps its word between r
 
 A burg is a star system: a star with a class, a population, and the installations that make it what it is. The class is not a ladder rung but a **roll**: seeded by the map and the burg, drawn from the standard spectral distribution, so a system keeps its star across opens, edits and save/load.
 
-- **Under 10 000 people** the roll is the standard astro distribution — a red-dwarf galaxy, with the comfortable stars behind it and the exotic ones rare:
+- **Below the core threshold** the roll is the standard astro distribution — a red-dwarf galaxy, with the comfortable stars behind it and the exotic ones rare:
 
 | Class | Star | Chance |
 |---|---|---|
@@ -66,9 +79,23 @@ A burg is a star system: a star with a class, a population, and the installation
 | A | white star — hot and brilliant | 0.6% |
 | B | blue giant — spectacular, and short-lived | 0.13% |
 
-- **At 10 000 and above** the roll narrows to the habitable band, and the busy worlds sit on the comfortable stars: **G 45%, K 30%, F 25%**.
+- **At or above the core threshold** the roll narrows to the habitable band, and the busy worlds sit on the comfortable stars: **G 45%, K 30%, F 25%**.
 
-Every reading of a burg — the chart marker, the tooltip, the editor, the generated readout — asks the same seeded question, so they can never disagree. A population edit within a band changes nothing; crossing the 10 000 threshold rerolls the star.
+Every reading of a burg — the chart marker, the tooltip, the editor, the generated readout — asks the same seeded question, so they can never disagree. A population edit within a band changes nothing; crossing the threshold rerolls the star. The threshold is **10 population points** on fantasy maps (10,000 people at the default units), and each Astral setting sets its own point threshold: 10 for Astral Trek, 8 for Imperium, Relay and Verse, 6 for Grimdark.
+
+### System population
+
+FMG's burg population is a **population point**, not a head count. In Astral, each sci-fi setting maps points to system people with `peopleAtOne × points²`, so outposts stay small while core worlds reach billions:
+
+| Setting | People at 1 point | Median system | 90th percentile | Largest |
+| :--- | ---: | ---: | ---: | ---: |
+| Astral Trek | 1,000,000 | 19.4M | 118M | 2.63B |
+| Astral Imperium | 2,000,000 | 38.7M | 236M | 5.25B |
+| Astral Relay | 500,000 | 9.7M | 59M | 1.31B |
+| Verse | 5,000,000 | 96.8M | 591M | 13.1B |
+| Grimdark | 3,000,000 | 58.1M | 354M | 7.88B |
+
+Fantasy keeps the map's population units. States and provinces sum the system people of their burgs; with a system scale the rural cells add no separate count, and the change-population dialog scales the systems themselves. The System Editor shows the setting's system people and writes back to the underlying points; the economy, armies and kingdom sheets keep the fantasy point scale. The Units Editor hides the fantasy **1 population point** row when a setting supplies a system scale. The design is in [system-population.md](../plans/system-population.md).
 
 The installations become the system's own: a port is a **shipyard**, a citadel a **bastion**, a plaza a **civic core**, a shanty a **drift**, a temple a **shrine**, walls are **shielding**.
 
@@ -77,14 +104,14 @@ The installations become the system's own: a port is a **shipyard**, a citadel a
 The optional **Astral Goods** catalogue swaps the standard fantasy goods table for 36 sci-fi & post-scarcity commodities while running 100% on the stock FMG + Living World economy (`Goods`, `Output`, `Markets`, `Production`, `Trade`, `Accounts`, `Prosperity`, and Public Works):
 
 - **Sci-Fi & Post-Scarcity Currency**: Entering Astral view switches `options.map.units.money.unit` from `uncia` (`🟡`) to **`credit`** (`⚡`) for standard interstellar maps or **`exajoule`** (`💠`) when the map is predominantly post-scarcity (with `credit`, `energy credit`, `exajoule`, and `quantum` selectable in the Units Editor). Economy tooltips (`EconomyTerms`), Living World news, and UI badges follow the active money unit.
-- **36 Calibrated Commodities (`1–24` Scale)**: Measured in metric tons (`ton`) on the same `1–24` value scale as stock FMG (`Metawheat` `1` up to `Matter Compiler Matrix` / `Esoteric Circuitry & VI Cores` / `Ghoul Immortality Tech` `24`), keeping `MAX_DEPOSIT_VALUE`, `Military.UPKEEP_COST`, `Prosperity`, and Living World project costs in 1:1 mathematical alignment. Includes primary output across both terrestrial biomes (`1–12`) and planetary exo-biomes (`13–27`).
+- **36 Calibrated Commodities (`1–24` Scale)**: Measured in metric tons (`ton`) on the same `1–24` value scale as stock FMG (`Grain, Engineered` `1` up to `Matter Compiler` / `Exotic Circuitry & AI Cores` / `Longevity Treatment` `24`), keeping `MAX_DEPOSIT_VALUE`, `Military.UPKEEP_COST`, `Prosperity`, and Living World project costs in 1:1 mathematical alignment. Includes primary output across both terrestrial biomes (`1–12`) and planetary exo-biomes (`13–27`).
 - **Tech-Level Gating & Real Deal-Driven Post-Scarcity**: Commodities are gated by `TL1`–`TL5+` development thresholds (`6`, `24`, `34`, `54`, `78`, `90`). Post-scarcity systems (`development >= 90`) use VI/compiler automation in `Production` and manufacture `Matter Compiler Matrix` and `Esoteric Circuitry & VI Cores` to satisfy consumer `Prosperity` and `Military.getEquipped` organically through real `pack.deals` rather than hardcoded overrides.
 - **Astral Public Works & Improvements**: All 13 Living World `PROJECTS`, `province.improvement` primary boosts (`Output`), and `forge`/`armory` manufacturing boosts (`Production`) map natively to Astral goods (`Biosilo & Hydroponics Array`, `Hyperlane Relay & Transit Corridor`, `Orbital Starport Berths`, `Planetary Defense & Shield Grid`, `Orbital Fleet Anchorage`, etc.), and post-scarcity fiscal policy (`living-fiscal.ts`) drifts toward low corruption and low poll levies.
 - **On-demand & View Mode Toggle**: Entering Astral view switches to the Astral Goods catalogue and currency (and exiting restores the previous fantasy catalogue and unit), and the Goods Editor includes a toggle button to switch catalogues on demand without breaking map serialization.
 
 ### Sci-Fi Development Spread & Post-Scarcity Regimes
 
-Entering **Astral** view automatically swaps `options.map.eras` to the 11-tier Tech Level scale (`TL0 Neolithic` at `1` through `TL5 Galactic Pretech` at `78`, `TL5+ Post-Scarcity Transhuman` at `90`, and `TL6 Singularity Architect` at `97`) and applies a node-based interstellar development spread (`Development.generateAstral()`). Leaving Astral view restores the previous eras, culture baselines, and development map.
+Entering **Astral** view automatically swaps `options.map.eras` to the 11-tier Tech Level scale (`TL0 Neolithic` at `1` through `TL5 Galactic` at `78`, `TL5+ Post-Scarcity Transhuman` at `90`, and `TL6 Singularity Architect` at `97`) and applies a node-based interstellar development spread (`Development.generateAstral()`). Leaving Astral view restores the previous eras, culture baselines, and development map.
 
 - **Post-Scarcity & Havens (`VRARC`, `VRSOL`, `VRACN`, `VRELY`, `VRCEL`, `TRKSY`, `TRKCO`)**: Celestial and transhuman cultures anchor at `90–100` (`TL5+ / TL6`), uplifting secondary systems and Haven enclaves with a high technological floor (`80–98`) and `2×` seasonal Living World uplift for liberated worlds.
 - **Verse Ancient Bimodal Suppression (`VRHEG`, `VRMIG`, `VRHUI`, `VRGRY`)**: Primary Ancient systems stand at `TL5` (`78–92`), managed Thrall hubs at `TL4` (`54–65`), and subjugated panhuman worlds follow the canonical suppression distribution (`20% TL0`, `70% TL1`, `10% TL2`), with rural subject cells capped at `TL2` (`32`) during Living World diffusion.
@@ -103,9 +130,19 @@ bastion, shielding, civic core, shrine, drift — make it an empire's capital, m
 from the chart. In the Astral view it is the only dialog a system has; the Burg Editor stays where
 it belongs, in Standard view. Every write is a burg write, so the world stays one world.
 
+#### The Dossier
+
+Every system drafts a short readout from its own chart facts — star, population and tech band,
+facilities, empire, people and values, creed, anomalies and lanes. It prints as a paragraph, three
+facts (Empire, People, Pressure) and one hook chosen from the facts: a border, a rich deposit under an
+unstable ruler, an anomaly in reach, an independent world beside an empire, a dead-end lane or a
+junction, a shipyard without a bastion, a creed at odds with its rulers, a technology gap, or a newly
+claimed province. **Reroll** draws another reading; **Keep** writes it into the system's note above a
+divider, leaving your own note below. The Star Systems list shows each system's hook as a badge.
+
 #### What the dialog shows
 
-Below the form, two tables present the system's generated astronomy.
+Below the form, the dossier drafts the system and two tables present its generated astronomy.
 
 **Star** — one row per star: the primary first, then any companions, each with its spectral class
 and luminosity class (`G V` reads as a main-sequence yellow dwarf; companions, which the source
@@ -230,15 +267,15 @@ map distance scale (`options.map.units.distance.scale`) is computed from the phy
 ($\text{scale} = \frac{\pi R_{\text{km}}}{\text{kmPerUnit} \cdot \text{graph.height}}$). Distances in
 miles or kilometers across the globe match the true physical dimensions of the planet or moon.
 
-**Sector polity, culture & religion binding.** Materializing a world from a star system extracts
-its `SystemOriginContext` from the sector map (burg, culture, state, province, and religion):
-- **Cultures**: The sector burg's primary culture is locked into `pack.cultures[1]`—preserving its
-  linguistic name base, shield, ancestry, alignment, and values—and expanded to cover the globe.
-- **States & Provinces**: Rather than generating random fantasy states, planetary states are limited
-  by habitability (`0` on uninhabitable bodies, `1` on outposts/moons, `1–3` on core worlds) and
-  structured as colonial administrations/directorates of the overarching sector polity. **Provinces are
-  generated at 100% coverage**, serving as the primary political divisions of the planetary surface.
-- **Religion**: The sector star system's religion is bound as the dominant planetary faith.
+**Sector polity, culture & religion binding.** When entering a star system from the 2D sector chart, `SystemOriginContext` (burg, primary and minority cultures, state, province, and religion) seeds the system's cradle and colonial hierarchies:
+- **Cultures**: The sector burg's primary culture seeds `pack.cultures[1]`—preserving its linguistic name base, shield, ancestry, alignment, and values—while off-world colonies synthesize derived branches linked via `parentCultureId` / `origins`.
+- **States & Provinces**: Planetary state limits scale by habitability and regime (`0` on barren/ruined bodies, `1` on outposts/moons, chartered factions on colonies, or multi-state dynastic houses in `swordAndPlanet`), with **100% province coverage** on colonial administrations.
+- **Religion**: On colonial worlds (`colony_multi`, `charter`, `outpost`), the sector star system's religion binds as the dominant planetary faith.
+
+**System-level culture synthesis & regimes (`SystemSociety`).** Adopting any star system computes a deterministic multi-body `SystemSociety` (`src/model/system/system-society.ts`) across all landable worlds in `< 5 ms`, controlled live in **Create → System Culture & Society** (`Culture Regime`, `Habitability Uplift`, `Reroll Society`) and previewed on every world's `#astral-inspector` card:
+- **Regimes**: `auto` (derives `nearFuture` standalone/Sol, `sectorColony` from sectors, or `swordAndPlanet` / `shattered` on `grimdark` fringe worlds), `nearFuture`, `swordAndPlanet`, `sectorColony`, and `shattered`.
+- **Synthesized off-world cultures**: Off-world colonies and native branches synthesize distinct names, traits (`alignment` / `values`), lineages (`parentCultureId`), and `development` levels (honoring `belowFloor` low-tech overrides) rather than cloning one parent culture verbatim across every rock.
+- **Habitability uplift & persistence**: `swordAndPlanet` (or toggling **Habitability Uplift**) warms inner/mid rocky worlds to habitable `HI 1–2` while leaving dry Mars-like bodies in the `martian` archetype; `cultureRegime`, `habitabilityBoost`, and `societySeed` persist across `.map` envelopes and `.sector.gz` exports so reopened pinned and unpinned worlds keep the exact society shown in the orrery.
 
 **What the orrery draws.** The star, the planets, their orbit lines and rings; moons stay in the
 readout table and out of the 3D scene, keeping the system view readable at compressed orbital
@@ -370,6 +407,11 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   **Planet Type** switcher (`terran` Orogen V2 + 5 procedural skins), **Focus on 1 World**, and
   context-sensitive `Create`, `Display`, and `Editors` drawer panels. The design is in
   [`docs/plans/sector-focus-redesign.md`](../plans/sector-focus-redesign.md).
+- **Shipped (system-level culture & polity generation)**: `SystemSociety` (`nearFuture`,
+  `swordAndPlanet`, `sectorColony`, `shattered`), `NEAR_FUTURE_PACK` and `SWORD_AND_PLANET_PACK` in
+  [Setting packs](Setting-Packs.md), Barsoomian habitability uplift preserving `martian` worlds,
+  off-world culture synthesis with `belowFloor` tech preservation, live **System Culture & Society**
+  Create controls, planet inspector Society cards, and `.map` / `.sector.gz` persistence.
 
 ---
 *For upstream merge tracking, see [MERGING.md](../../MERGING.md).*

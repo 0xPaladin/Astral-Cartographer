@@ -1,7 +1,8 @@
 import { schemeTableau10 } from "d3";
 import { ENTITY_TYPES, type EntityRef, isEntityType, MapEntities, RECORD_TYPES } from "@/model/map-entities";
+import { statePopulationSummary } from "@/model/political/population-summary";
 import type { State } from "@/model/political/states-generator";
-import { formatPrice, getArea, getAreaUnit, getPeople } from "@/model/units";
+import { formatPrice, getArea, getAreaUnit } from "@/model/units";
 import { goodBadge } from "@/renderers/draw-goods";
 import { EmblemRenderer } from "@/renderers/emblems/renderer";
 import type { ChartRow, Widget } from "@/services/assistant/chats";
@@ -177,7 +178,7 @@ function cardHtml(widget: Of<"card">, live: boolean): string {
       live
     );
 
-  const people = getPeople(state.rural, state.urban);
+  const people = statePopulationSummary(state).total;
   const capital = pack.burgs[state.capital];
   const religion = capital ? pack.cells.religion?.[capital.cell] : undefined;
   const facts: [string, string][] = [

@@ -1797,7 +1797,10 @@ export function inferRosterForCulture(
   }
 
   // 0. Sci-Fi & Verse factions (check before fantasy archetypes so Orkoid/Aeldari/Celestial Accord map cleanly)
-  if (matches(/(archilect|archon|elysian|solari|celestial accord|vulcan|aeldari)/i) && rosters.verseCelestialBase) {
+  if (
+    matches(/(archilect|archon|elysian|solari|guardian|celestial accord|vulcan|aeldari)/i) &&
+    rosters.verseCelestialBase
+  ) {
     return "verseCelestialBase";
   }
   if (matches(/(hegemony|fleshforger|\bechani\b|drukhari|orion)/i) && rosters.verseHegemonyBase) {
@@ -1973,6 +1976,10 @@ export function assignAstralStateRoster(
     VRCEL: "verseCelestialBase",
     VRHEG: "verseHegemonyBase",
     VRTEC: "verseTechnocratBase",
+    VRMIG: "verseTechnocratBase",
+    VRECH: "verseTechnocratBase",
+    VRGRY: "verseTechnocratBase",
+    VRONE: "verseTechnocratBase",
     VRXOT: "verseXothianBase",
     VRIMP: "scifiImperialBase",
     WHIMP: "scifiImperialBase",

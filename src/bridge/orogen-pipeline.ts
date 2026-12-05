@@ -31,7 +31,12 @@ import { Religions } from "@/model/society/religions-generator";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
 import { Markers } from "@/model/story/markers-generator";
 import { Schemes } from "@/model/story/schemes-generator";
-import { applySystemPolityContext, seedPlanetaryCultures } from "@/model/system/planetary-polity";
+import {
+  applySystemPolityContext,
+  preparePlanetaryGenerationConfig,
+  seedPlanetaryCultures
+} from "@/model/system/planetary-polity";
+import type { BodySociety, SystemSociety } from "@/model/system/system-society";
 import type { GridGraph } from "@/types/grid-graph";
 import type { SystemOriginContext } from "@/types/planetary";
 import { applyOrogenBiomesAndIce } from "./biome-bridge";
@@ -49,6 +54,8 @@ export interface OrogenGenerationContext {
   points?: number;
   civSeed?: string;
   originContext?: SystemOriginContext;
+  systemSociety?: SystemSociety;
+  bodySociety?: BodySociety;
   bodyAstro?: Planet | Moon;
   bodyName?: string;
 }
@@ -69,8 +76,14 @@ const civilizationSteps = [
   { id: "orogenFarming", run: ({ world }) => applyOrogenFarming(world) },
   {
     id: "seedSectorCultures",
-    run: ({ originContext }) => {
-      if (originContext) seedPlanetaryCultures(globalThis.pack, originContext);
+    run: ({ originContext, systemSociety, bodySociety, bodyAstro }) => {
+      if (bodySociety && typeof options !== "undefined") {
+        const astro = (bodyAstro ?? { HI: bodySociety.effectiveHI }) as Planet | Moon;
+        preparePlanetaryGenerationConfig(options, astro, originContext, { bodySociety, systemSociety });
+      }
+      if (originContext || bodySociety) {
+        seedPlanetaryCultures(globalThis.pack, originContext, { bodySociety, systemSociety });
+      }
     }
   },
   { id: "cultures", run: () => Cultures.generate() },
@@ -87,10 +100,13 @@ const civilizationSteps = [
   { id: "provinces", run: () => Provinces.generate() },
   {
     id: "applySectorPolity",
-    run: ({ originContext, bodyAstro, bodyName, world }) => {
-      if (!originContext) return;
+    run: ({ originContext, systemSociety, bodySociety, bodyAstro, bodyName, world }) => {
+      if (!originContext && !bodySociety) return;
       const astro = { ...(bodyAstro ?? { HI: 1 }), ...(bodyName ? { name: bodyName } : { name: world.spec.seed }) };
-      applySystemPolityContext(globalThis.pack, astro as Planet | Moon, originContext);
+      applySystemPolityContext(globalThis.pack, astro as Planet | Moon, originContext, {
+        bodySociety,
+        systemSociety
+      });
     }
   },
   { id: "provincePoles", run: () => Provinces.getPoles() },

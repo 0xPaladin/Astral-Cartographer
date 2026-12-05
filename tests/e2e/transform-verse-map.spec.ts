@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import path from "path";
 import fs from "fs";
 import { countMaps, waitForMap, waitForNextMap } from "./wait-for-map";
