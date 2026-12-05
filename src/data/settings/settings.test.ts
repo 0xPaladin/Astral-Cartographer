@@ -53,8 +53,12 @@ describe("setting packs", () => {
 
   it("resolves the Verse, Imperium and Relay registers", () => {
     expect(resolveTerms("verse").roles.ruler).toBe("Sovereign");
-    expect(resolveTerms("verse").governments.thaumocracy).toBe("Psionic Directorate");
-    expect(resolveDossier("verse").worldTypes.capital).toBe("ecumenopolis");
+    expect(resolveTerms("verse").roles.general).toBe("Archon");
+    expect(resolveTerms("verse").skills.magic).toBe("Esoteric");
+    expect(resolveTerms("verse").capitals.magic).toBe("Essence");
+    expect(resolveTerms("verse").governments.thaumocracy).toBe("Esoteric Directorate");
+    expect(resolveDossier("verse").worldTypes.capital).toBe("throne world");
+    expect(resolveDossier("verse").hookLabels.border).toBe("Frontier");
 
     expect(resolveTerms("astralImperium").roles.ruler).toBe("Sovereign");
     expect(resolveTerms("astralImperium").capitals.influence).toBe("Patronage");
@@ -72,7 +76,7 @@ describe("setting packs", () => {
       return goods.map(good => good.name);
     };
     try {
-      expect(renameFor("verse")).toContain("Ghoul Immortality Tech");
+      expect(renameFor("verse")).toContain("Immortality Treatment");
       expect(renameFor("verse")).toContain("Esoteric Circuitry & VI Cores");
       expect(renameFor("astralImperium")).toContain("Regenerative Treatment");
       expect(renameFor("astralRelay")).toContain("Gene-Mod Treatment");

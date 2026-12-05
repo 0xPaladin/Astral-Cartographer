@@ -208,9 +208,9 @@ Make the catalogue setting-neutral and mark it so detection no longer depends on
 - Added semantic tags the commodity map reads: `structural` (Composite Building Material, Colonial
   Materials and Supplies), `component` (the five Parts and Tools goods). `luxury`, `agricultural`,
   `livestock`, `mineral`, `cultural` already existed.
-- A pack may restore its own register through `goods` renames (Verse puts its Ghoul and VI names
-  back — shipped in `SETTING_GOODS`, applied by `Goods.switchToAstralGoods()`) and may add goods in
-  a later slice.
+- A pack may restore its own register through `goods` renames (Verse puts its immortality and VI
+  names back through its pack's `goods` map, applied by `Goods.switchToAstralGoods()`) and may add
+  goods in a later slice.
 - Existing maps are unaffected: they carry their own catalogue, and a recipe's `settings` snapshot
   restores the goods it was built with.
 - **Review point:** resolved — `Slaves` shipped as Indentured Labor.
@@ -272,7 +272,7 @@ All original names. Labels were reviewed and kept.
 
 | Pack id | Label | Source register | Culture set | Name bases | Distinct vocabulary |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `verse` profile | Verse | Stellaris-like | reuses Verse's 22 | reuses Verse's 14 | empire adjectives, procedural species names |
+| `verse` profile | Verse | Stellaris-like / local Verse corpus | reuses Verse's 25 | reuses Verse's 14 | Havens, the Accord, esoteric roles, faction registers |
 | `astralImperium` | Astral Imperium | Traveller-like | new, 10 | `Imperium Core`, `Imperium Marches`, `Imperium Noble` | noble ranks, subsector words, warrant/charter wording |
 | `astralRelay` | Astral Relay | Mass Effect-like | new, 8 | `Relay Core`, `Relay Species`, `Relay Frontier` | Biotics for the magic capital and skill, relay and citadel terms |
 
@@ -280,9 +280,12 @@ All original names. Labels were reviewed and kept.
   callbacks, and a place in `ASTRAL_CULTURE_SETS`, so the schema enum, the Create and Options selects,
   `isAstralMap`, the astral development regime and the Astral view all recognise it without another
   hardcoded list.
-- The Verse profile reuses the existing 22-culture set and its 14 name bases; it adds the Verse
-  vocabulary (mandates, domains, psionic roles), keeps its Ghoul/VI goods register, and gives the
-  dossier its Stellaris-like world words ("ecumenopolis", "agri-world", "vassal world").
+- The Verse profile follows the local `AstrumAurumPub/worldbuilding/Verse` corpus: the Celestials
+  (Archilects, Archons, Elysians, Solari, Guardians), the seven Ancients, the independents (including
+  Ikaryans and Shadowsteel Clans) and the thralls (Cthyre, Shoggoth) make 25 cultures on the same 14
+  name bases. Its vocabulary speaks of Havens, the Accord, esoteric circuitry and Wardens; its goods
+  register is immortality, VI and fabricator renames; its dossier uses "throne world", "garden
+  world", "managed world", "feral world" and precursor/frontier hooks.
 - Astral Imperium has 10 cultures across `IMPCO`, `IMPMR` and `IMPNB`: High Imperial, Marchwarden,
   Noble House, Naval Caste, Client World, Chartered Company, Void Born, Synthetic Retainer, Psionic
   Order and Frontier Settler. Its name-base `provinces` groups speak in subsectors, domains, marches

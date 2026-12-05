@@ -132,6 +132,9 @@ describe("Phase 1: State Roster Binding", () => {
       expect(inferRosterForCulture("Celestial Accord", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
         "verseCelestialBase"
       );
+      expect(inferRosterForCulture("Guardians (Celestial)", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
+        "verseCelestialBase"
+      );
       expect(inferRosterForCulture("Hegemony", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe("verseHegemonyBase");
       expect(inferRosterForCulture("Mechanicus", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
         "verseTechnocratBase"
@@ -146,7 +149,11 @@ describe("Phase 1: State Roster Binding", () => {
         { i: 2, base: "VRHEG", type: "Generic" },
         { i: 3, base: "VRTEC", type: "Generic" },
         { i: 4, base: "VRXOT", type: "Generic" },
-        { i: 5, base: "ENGLI", type: "Naval" }
+        { i: 5, base: "ENGLI", type: "Naval" },
+        { i: 6, base: "VRMIG", type: "Generic" },
+        { i: 7, base: "VRECH", type: "Generic" },
+        { i: 8, base: "VRGRY", type: "Generic" },
+        { i: 9, base: "VRONE", type: "Generic" }
       ] as any;
 
       const celRoster = assignAstralStateRoster({ culture: 1, type: "Generic" }, cultures);
@@ -156,6 +163,10 @@ describe("Phase 1: State Roster Binding", () => {
       expect(assignAstralStateRoster({ culture: 2, type: "Generic" }, cultures)).toBe("verseHegemonyBase");
       expect(assignAstralStateRoster({ culture: 3, type: "Generic" }, cultures)).toBe("verseTechnocratBase");
       expect(assignAstralStateRoster({ culture: 4, type: "Generic" }, cultures)).toBe("verseXothianBase");
+      expect(assignAstralStateRoster({ culture: 6, type: "Generic" }, cultures)).toBe("verseTechnocratBase");
+      expect(assignAstralStateRoster({ culture: 7, type: "Generic" }, cultures)).toBe("verseTechnocratBase");
+      expect(assignAstralStateRoster({ culture: 8, type: "Generic" }, cultures)).toBe("verseTechnocratBase");
+      expect(assignAstralStateRoster({ culture: 9, type: "Generic" }, cultures)).toBe("verseTechnocratBase");
       expect(assignAstralStateRoster({ culture: 5, rosterId: "empireBase", type: "Naval" }, cultures)).toBe(
         "scifiImperialBase"
       );

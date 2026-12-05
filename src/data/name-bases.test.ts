@@ -13,7 +13,7 @@ const ASTRAL_SETS = {
     "Verse Archon",
     "Verse Elysian",
     "Verse Solari",
-    "Verse Celestial Accord",
+    "Verse Guardian",
     "Verse Hegemony",
     "Verse Mi-Go",
     "Verse Huijhoh",
@@ -372,7 +372,7 @@ describe("Astral culture sets", () => {
     astralImperium: 10,
     astralRelay: 8,
     grimdark: 8,
-    verse: 22
+    verse: 25
   };
 
   for (const [setId, baseNames] of Object.entries(ASTRAL_SETS)) {

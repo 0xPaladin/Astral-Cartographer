@@ -32,7 +32,7 @@ export const CORE_DOSSIER: DossierTables = {
   slots: {
     place: [
       "The {starClass}-class {starName} at {system} is a {worldType} of {population} people with {techBand}, holding {facilities} in the {sector}.",
-      "{system} turns around a {starClass} {starName}: a {worldType} of {population} with {techBand}, its {facilities} the only lights in the {sector}.",
+      "{system} turns around a {starClass} {starName}: a {worldType} of {population} with {techBand}, and {facilities} to its name.",
       "A {starClass} {starName} lights {system}, a {worldType} of {population} with {techBand} and {facilities} to its name."
     ],
     people: [

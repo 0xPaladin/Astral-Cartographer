@@ -1084,7 +1084,7 @@ class CulturesGenerator {
 
     if (set === "verse") {
       return [
-        // Celestials
+        // Celestials: four transhuman powers and the Guardians they founded
         {
           name: "Archilects (Celestial)",
           development: 98,
@@ -1118,15 +1118,15 @@ class CulturesGenerator {
           shield: "boeotian"
         },
         {
-          name: "Celestial Accord (Celestial)",
+          name: "Guardians (Celestial)",
           development: 92,
           base: "VRCEL",
           odd: 0.75,
-          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
+          sort: (i: number) => n(i),
           shield: "kite"
         },
 
-        // Ancients
+        // Ancients: the seven great powers and their thrall empires
         {
           name: "Hegemony (Ancient)",
           development: 84,
@@ -1186,7 +1186,7 @@ class CulturesGenerator {
 
         // Independents & Thralls
         {
-          name: "The One (Nexus)",
+          name: "The One (AI)",
           development: 90,
           base: "VRONE",
           odd: 0.8,
@@ -1195,7 +1195,7 @@ class CulturesGenerator {
         },
         {
           name: "Ascendancy (Independent)",
-          development: 70,
+          development: 66,
           base: "VRFRN",
           odd: 0.85,
           sort: (i: number) => n(i) + h[i],
@@ -1203,7 +1203,7 @@ class CulturesGenerator {
         },
         {
           name: "Collective (Independent)",
-          development: 68,
+          development: 64,
           base: "VRFRN",
           odd: 0.85,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
@@ -1211,7 +1211,7 @@ class CulturesGenerator {
         },
         {
           name: "Venar (Independent)",
-          development: 74,
+          development: 66,
           base: "VRFRN",
           odd: 0.75,
           sort: (i: number) => 1 / (n(i) + 1),
@@ -1219,7 +1219,7 @@ class CulturesGenerator {
         },
         {
           name: "Mazani (Independent)",
-          development: 60,
+          development: 58,
           base: "VRFRN",
           odd: 0.7,
           sort: (i: number) => n(i) + h[i],
@@ -1227,7 +1227,7 @@ class CulturesGenerator {
         },
         {
           name: "Crimson Concord (Independent)",
-          development: 58,
+          development: 56,
           base: "VRFRN",
           odd: 0.75,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
@@ -1235,7 +1235,7 @@ class CulturesGenerator {
         },
         {
           name: "Wanderers (Confluence)",
-          development: 56,
+          development: 54,
           base: "VRFRN",
           odd: 0.7,
           sort: (i: number) => n(i),
@@ -1243,7 +1243,7 @@ class CulturesGenerator {
         },
         {
           name: "Data Conclave (Independent)",
-          development: 74,
+          development: 64,
           base: "VRFRN",
           odd: 0.6,
           sort: (i: number) => n(i),
@@ -1258,12 +1258,36 @@ class CulturesGenerator {
           shield: "ironHills"
         },
         {
-          name: "Cthyre & Thralls (Thrall)",
+          name: "Ikaryans (Independent)",
+          development: 78,
+          base: "VRMIG",
+          odd: 0.6,
+          sort: (i: number) => n(i) / bd(i, [6, 7, 8, 9], 10),
+          shield: "diamond"
+        },
+        {
+          name: "Shadowsteel Clans (Independent)",
+          development: 58,
+          base: "VRGRY",
+          odd: 0.65,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "targe"
+        },
+        {
+          name: "Cthyre (Thrall)",
           development: 56,
           base: "VRXOT",
           odd: 0.65,
           sort: (i: number) => n(i) / td(i, 20) + (sMax - h[i]),
           shield: "moriaOrc"
+        },
+        {
+          name: "Shoggoth (Thrall)",
+          development: 56,
+          base: "VRECH",
+          odd: 0.55,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "urukHai"
         }
       ];
     }

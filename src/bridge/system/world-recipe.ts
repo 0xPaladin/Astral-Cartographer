@@ -10,7 +10,7 @@ import { AuthoredStateSchema, captureAuthored } from "./authored-state";
 import { EditJournalEntrySchema } from "./edit-journal-schema";
 
 /** Bump when the FMG generation changes in a way that rebuilds a world differently. */
-export const MAP_ENGINE_VERSION = 1;
+export const MAP_ENGINE_VERSION = 2; // 2: the Verse culture set was revised to the local canon
 
 /** The generation settings a parked or opened world was built with (the shell's civ fields). */
 export const CivOptionsSchema = z.object({

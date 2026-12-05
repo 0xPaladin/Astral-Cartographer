@@ -27,7 +27,7 @@
 - **Astral Imperium**: `Imperium Core`, `Imperium Marches`, `Imperium Noble`
 - **Astral Relay**: `Relay Core`, `Relay Species`, `Relay Frontier`
 - **Grimdark**: `Grimdark Core`, `Grimdark Gothic`, `Grimdark Iron`, `Grimdark Machine`
-- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Celestial Accord`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`, `Verse The One`
+- **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Guardian`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`, `Verse The One`
 
 Each base provides rich pools of star system designations, planetary bodies, and polity names.
 
@@ -37,7 +37,7 @@ Five dedicated science-fiction culture sets available directly from the Cultures
 - **Astral Imperium** (`astralImperium`): High Imperial core worlds, marchwardens, noble houses, naval castes and client worlds (10 cultures).
 - **Astral Relay** (`astralRelay`): Citadel assembly, relay wardens, biotic adepts, species legions, drift fleets and synthetic consensus (8 cultures).
 - **Grimdark** (`grimdark`): Feudal hive-worlds, gothic crusaders, iron legions, and machine cults (8 cultures).
-- **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, and independent frontier factions (22 cultures).
+- **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, panhuman independents and thralls (25 cultures).
 
 Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All five sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
 
@@ -48,8 +48,8 @@ Astral Trek (the default), Astral Imperium, Astral Relay, Verse, Grimdark and th
 Fantasy. A pack supplies display vocabulary (skills, ranks, structures, charters, virtues), goods
 renames, the kingdom commodity overrides, and the dossier's world words and hooks. Astral Imperium
 speaks in warrants, subsector capitals and noble houses; Astral Relay makes the magic capital and
-skill **Biotics** and reads structures as citadel, relay and conduit terms; Verse restores its Ghoul
-and VI goods register and its ecumenopolis/agri-world dossier words.
+skill **Biotics** and reads structures as citadel, relay and conduit terms; Verse restores its
+immortality and VI goods register and its throne-world, garden-world and precursor dossier words.
 
 ## The mapping — polities, sectors and star systems
 
