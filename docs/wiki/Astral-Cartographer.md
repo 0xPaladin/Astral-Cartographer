@@ -43,13 +43,12 @@ Each set generates distinct cultures with habitat scoring callbacks mapped to st
 
 ### Setting Packs
 
-The Create panel's **Setting** select changes the fiction around the rules without changing the rules:
-Astral Trek (the default), Astral Imperium, Astral Relay, Verse, Grimdark and the catalog-default
-Fantasy. A pack supplies display vocabulary (skills, ranks, structures, charters, virtues), goods
-renames, the kingdom commodity overrides, and the dossier's world words and hooks. Astral Imperium
-speaks in warrants, subsector capitals and noble houses; Astral Relay makes the magic capital and
-skill **Biotics** and reads structures as citadel, relay and conduit terms; Verse restores its
-immortality and VI goods register and its throne-world, garden-world and precursor dossier words.
+The Create panel's **Setting** select changes the fiction around the rules:
+Astral Trek (the default), Astral Imperium, Astral Relay, Verse, Grimdark, and the catalog-default
+Fantasy, alongside the system-level **Near-Future Colonies** and **Sword & Planet** packs used by
+3D star systems. Every pack supplies display vocabulary (skills, ranks, structures, charters, virtues),
+goods renames, kingdom commodity overrides, dossier words, population scaling, and development bands
+with custom era ladders. See [Setting packs](Setting-Packs.md) for the complete specification.
 
 ## The mapping — polities, sectors and star systems
 
@@ -268,15 +267,15 @@ map distance scale (`options.map.units.distance.scale`) is computed from the phy
 ($\text{scale} = \frac{\pi R_{\text{km}}}{\text{kmPerUnit} \cdot \text{graph.height}}$). Distances in
 miles or kilometers across the globe match the true physical dimensions of the planet or moon.
 
-**Sector polity, culture & religion binding.** Materializing a world from a star system extracts
-its `SystemOriginContext` from the sector map (burg, culture, state, province, and religion):
-- **Cultures**: The sector burg's primary culture is locked into `pack.cultures[1]`—preserving its
-  linguistic name base, shield, ancestry, alignment, and values—and expanded to cover the globe.
-- **States & Provinces**: Rather than generating random fantasy states, planetary states are limited
-  by habitability (`0` on uninhabitable bodies, `1` on outposts/moons, `1–3` on core worlds) and
-  structured as colonial administrations/directorates of the overarching sector polity. **Provinces are
-  generated at 100% coverage**, serving as the primary political divisions of the planetary surface.
-- **Religion**: The sector star system's religion is bound as the dominant planetary faith.
+**Sector polity, culture & religion binding.** When entering a star system from the 2D sector chart, `SystemOriginContext` (burg, primary and minority cultures, state, province, and religion) seeds the system's cradle and colonial hierarchies:
+- **Cultures**: The sector burg's primary culture seeds `pack.cultures[1]`—preserving its linguistic name base, shield, ancestry, alignment, and values—while off-world colonies synthesize derived branches linked via `parentCultureId` / `origins`.
+- **States & Provinces**: Planetary state limits scale by habitability and regime (`0` on barren/ruined bodies, `1` on outposts/moons, chartered factions on colonies, or multi-state dynastic houses in `swordAndPlanet`), with **100% province coverage** on colonial administrations.
+- **Religion**: On colonial worlds (`colony_multi`, `charter`, `outpost`), the sector star system's religion binds as the dominant planetary faith.
+
+**System-level culture synthesis & regimes (`SystemSociety`).** Adopting any star system computes a deterministic multi-body `SystemSociety` (`src/model/system/system-society.ts`) across all landable worlds in `< 5 ms`, controlled live in **Create → System Culture & Society** (`Culture Regime`, `Habitability Uplift`, `Reroll Society`) and previewed on every world's `#astral-inspector` card:
+- **Regimes**: `auto` (derives `nearFuture` standalone/Sol, `sectorColony` from sectors, or `swordAndPlanet` / `shattered` on `grimdark` fringe worlds), `nearFuture`, `swordAndPlanet`, `sectorColony`, and `shattered`.
+- **Synthesized off-world cultures**: Off-world colonies and native branches synthesize distinct names, traits (`alignment` / `values`), lineages (`parentCultureId`), and `development` levels (honoring `belowFloor` low-tech overrides) rather than cloning one parent culture verbatim across every rock.
+- **Habitability uplift & persistence**: `swordAndPlanet` (or toggling **Habitability Uplift**) warms inner/mid rocky worlds to habitable `HI 1–2` while leaving dry Mars-like bodies in the `martian` archetype; `cultureRegime`, `habitabilityBoost`, and `societySeed` persist across `.map` envelopes and `.sector.gz` exports so reopened pinned and unpinned worlds keep the exact society shown in the orrery.
 
 **What the orrery draws.** The star, the planets, their orbit lines and rings; moons stay in the
 readout table and out of the 3D scene, keeping the system view readable at compressed orbital
@@ -408,6 +407,11 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   **Planet Type** switcher (`terran` Orogen V2 + 5 procedural skins), **Focus on 1 World**, and
   context-sensitive `Create`, `Display`, and `Editors` drawer panels. The design is in
   [`docs/plans/sector-focus-redesign.md`](../plans/sector-focus-redesign.md).
+- **Shipped (system-level culture & polity generation)**: `SystemSociety` (`nearFuture`,
+  `swordAndPlanet`, `sectorColony`, `shattered`), `NEAR_FUTURE_PACK` and `SWORD_AND_PLANET_PACK` in
+  [Setting packs](Setting-Packs.md), Barsoomian habitability uplift preserving `martian` worlds,
+  off-world culture synthesis with `belowFloor` tech preservation, live **System Culture & Society**
+  Create controls, planet inspector Society cards, and `.map` / `.sector.gz` persistence.
 
 ---
 *For upstream merge tracking, see [MERGING.md](../../MERGING.md).*

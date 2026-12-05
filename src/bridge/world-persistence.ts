@@ -81,6 +81,7 @@ export const AstralSystemRecordSchema = z.object({
     .optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
   habitabilityBoost: z.boolean().optional(),
+  societySeed: z.string().min(1).optional(),
   activeBodyId: z.string(),
   /** the pinned planet, when the active body is not it */
   homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional(),

@@ -69,6 +69,7 @@ To report a problem or propose a feature, see [Reporting bugs and suggesting ide
 [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World) ·
 [Battle Engine](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Battle-Engine) ·
 [Astral Cartographer](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Astral-Cartographer) ·
+[Setting packs](Setting-Packs.md) ·
 [Non-land burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Non-land-burgs) ·
 [Mobile burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Mobile-burgs) ·
 [History](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/History) ·

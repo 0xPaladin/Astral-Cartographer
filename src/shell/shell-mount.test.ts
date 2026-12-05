@@ -1409,4 +1409,50 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.dispose();
   });
+
+  it("persists societySeed, regime, and habitabilityBoost across envelopes and unpinned sector rebuilds", async () => {
+    const runFullPipeline = vi.fn(async () => {});
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline,
+      serializeMap: () => "saved-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Persist-Soc");
+    controller.ensureSystem();
+    controller.setSystemSocietyOptions({ cultureRegime: "swordAndPlanet", habitabilityBoost: true });
+    controller.rerollSystemSociety();
+
+    const originalSystem = controller.getState().system!;
+    const savedSeed = originalSystem.societySeed!;
+    const envelope = controller.getPersistenceEnvelope()!;
+    expect(envelope.system?.cultureRegime).toBe("swordAndPlanet");
+    expect(envelope.system?.habitabilityBoost).toBe(true);
+    expect(envelope.system?.societySeed).toBe(savedSeed);
+
+    await controller.clearOrogenWorld();
+    await controller.restoreFromPersistence(envelope);
+    const restored = controller.getState().system!;
+    expect(restored.cultureRegime).toBe("swordAndPlanet");
+    expect(restored.habitabilityBoost).toBe(true);
+    expect(restored.societySeed).toBe(savedSeed);
+    expect(restored.society?.cultures.map(c => c.name)).toEqual(originalSystem.society!.cultures.map(c => c.name));
+
+    const savedSector = await controller.buildSectorFile();
+    expect(savedSector!.file.systems[0]!.options.societySeed).toBe(savedSeed);
+    await controller.clearOrogenWorld();
+    await controller.importSector(new Blob([JSON.stringify(savedSector!.file)]));
+    expect(controller.getState().system?.societySeed).toBe(savedSeed);
+    expect(runFullPipeline).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        systemSociety: expect.objectContaining({ regime: "swordAndPlanet" }),
+        bodySociety: expect.anything()
+      })
+    );
+
+    mounted.dispose();
+  });
 });

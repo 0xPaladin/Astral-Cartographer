@@ -136,6 +136,9 @@ full snapshot.
     "systemSeed": "Sector-1",
     "starClass": "G",
     "name": "…",
+    "cultureRegime": "swordAndPlanet",
+    "habitabilityBoost": true,
+    "societySeed": "Sector-1/rev/441892",
     "activeBodyId": "planet-3",
     "homeworld": { "bodyId": "planet-0", "surface": {…} },
     "pinned": ["planet-0", "planet-3"],
@@ -160,7 +163,7 @@ full snapshot.
 ```
 
 - **`worlds`** is one recipe per opened world; it contains no world data.
-- **`forceHabitable`**, **`planetCount`**, **`orbitScale`**, **`orbitOverrides`**, and **`bodyArchetypes`** (optional fields on `system`) persist custom star-system generation counts/spacing, per-planet `AU` overrides, and user-selected planet archetypes across `.map` and `.sector.gz` reloads.
+- **`forceHabitable`**, **`planetCount`**, **`orbitScale`**, **`orbitOverrides`**, **`bodyArchetypes`**, **`cultureRegime`**, **`habitabilityBoost`**, and **`societySeed`** (optional fields on `system`) persist custom star-system generation counts/spacing, per-planet `AU` overrides, user-selected planet archetypes, system-culture regimes, Barsoomian habitability uplift, and society reroll seeds across `.map` and `.sector.gz` reloads. All remain optional so plain `.map` saves stay unaffected.
 - **`generation`** and **`settings`** are the generation inputs captured at save time. A rebuild
   applies them after the session's civ fields, so the saved world wins over whatever the panels say
   now. Presentation-only settings stay out.
@@ -193,7 +196,14 @@ and every pinned world. Version 1 files (one system) still load.
       "key": "Sector-1/astral/system/12",
       "burgId": 12,
       "name": "Gant",
-      "options": { "starClass": "G", "planetCount": 5, "activeBodyId": "planet-0" },
+      "options": {
+        "starClass": "G",
+        "planetCount": 5,
+        "cultureRegime": "nearFuture",
+        "habitabilityBoost": false,
+        "societySeed": "Sector-1/rev/441892",
+        "activeBodyId": "planet-0"
+      },
       "homeworld": { "bodyId": "planet-0", "surface": {…} },
       "recipes": [ /* one WorldRecipe per opened world, as above */ ],
       "pinned": ["planet-3"]
@@ -209,9 +219,10 @@ and every pinned world. Version 1 files (one system) still load.
   networks, labels and every RPG sheet and note attached to them. It is always saved, so edits made
   on the chart cannot be lost. A standalone world opened via **Focus on 1 World** has no chart.
 - **`systems`** is one entry per visited system, keyed by the system seed. Each carries the
-  generation options (star class, planet count, orbit spacing and overrides, planet archetypes), the
-  recipes of the worlds opened in it, and its pinned bodies. Systems that were imported and never
-  opened this session are written back unchanged.
+  generation options (star class, planet count, orbit spacing and overrides, planet archetypes,
+  `cultureRegime`, `habitabilityBoost`, `societySeed`), the recipes of the worlds opened in it, and
+  its pinned bodies. Systems that were imported and never opened this session are written back
+  unchanged, and unpinned worlds rebuild from their recipe with the restored `SystemSociety` context.
 - **`worlds`** holds a full `.map` only for pinned worlds; each snapshot names its system so body
   ids (`planet-3`) cannot collide across systems.
 - **Load Sector** accepts `.sector.gz` (gzip) or plain JSON. With a `chart`, it restores the chart and

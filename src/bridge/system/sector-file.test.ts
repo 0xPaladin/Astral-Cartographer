@@ -111,7 +111,7 @@ describe("sector files", () => {
     ).toThrow();
   });
 
-  it("round-trips cultureRegime and habitabilityBoost in v2 and v1 sector files", () => {
+  it("round-trips cultureRegime, habitabilityBoost, and societySeed in v2 and v1 sector files", () => {
     const withSociety: SectorFile = {
       ...current,
       systems: [
@@ -120,7 +120,8 @@ describe("sector files", () => {
           options: {
             ...current.systems[0]!.options,
             cultureRegime: "swordAndPlanet",
-            habitabilityBoost: true
+            habitabilityBoost: true,
+            societySeed: "Sector-1/rev/991122"
           }
         }
       ]
@@ -132,11 +133,13 @@ describe("sector files", () => {
       system: {
         ...legacy.system,
         cultureRegime: "nearFuture" as const,
-        habitabilityBoost: false
+        habitabilityBoost: false,
+        societySeed: "Sector-1/rev/445566"
       }
     };
     const parsedLegacy = parseSectorFile(JSON.stringify(legacyWithSociety));
     expect(parsedLegacy.systems[0]!.options.cultureRegime).toBe("nearFuture");
     expect(parsedLegacy.systems[0]!.options.habitabilityBoost).toBe(false);
+    expect(parsedLegacy.systems[0]!.options.societySeed).toBe("Sector-1/rev/445566");
   });
 });

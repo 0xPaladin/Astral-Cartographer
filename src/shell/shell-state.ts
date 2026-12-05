@@ -167,6 +167,7 @@ interface ParkedWorld {
 function systemOptionsFromRecord(record: AstralSystemRecord) {
   return {
     systemSeed: record.systemSeed,
+    societySeed: record.societySeed,
     starClass: record.starClass,
     name: record.name,
     forceHabitable: record.forceHabitable,
@@ -413,7 +414,7 @@ export interface ShellControllerDeps {
   ) => Promise<OrogenWorldData>;
   generateSkin?: (spec: SkinSpec, opts: { onProgress?: (progress: OrogenProgress) => void }) => Promise<SkinWorldData>;
   runFullPipeline?: (world: PlanetWorldData, civSeed?: string, context?: PipelineRunContext) => Promise<void>;
-  runCivPipeline?: (world: PlanetWorldData, civSeed: string) => Promise<void>;
+  runCivPipeline?: (world: PlanetWorldData, civSeed: string, context?: PipelineRunContext) => Promise<void>;
   generateSectorMap?: (req: SectorGenerationRequest) => Promise<void>;
   /** a saved `.map` for the ambient world; injected in tests */
   serializeMap?: () => string;
@@ -503,8 +504,8 @@ export class AstralShellController {
         }),
       runCivPipeline:
         deps.runCivPipeline ??
-        (async (world, civSeed) => {
-          await CivilizationRegenPipeline.run({ world, civSeed });
+        (async (world, civSeed, context) => {
+          await CivilizationRegenPipeline.run({ world, civSeed, ...context });
         }),
       generateSectorMap:
         deps.generateSectorMap ??
@@ -1146,7 +1147,13 @@ export class AstralShellController {
         }
         const systemSociety = model.society;
         const bodySociety = systemSociety?.bodies[bodyId];
-        const useBodySociety = Boolean(bodySociety && !recipe);
+        const hasAuthoredSystemSociety = Boolean(
+          this.activeOriginContext ||
+            model.cultureRegime !== undefined ||
+            model.habitabilityBoost !== undefined ||
+            model.societySeed !== undefined
+        );
+        const useBodySociety = Boolean(bodySociety && (!recipe || hasAuthoredSystemSociety));
         if (!recipe?.generation && (useBodySociety || surface.kind === "skin") && typeof options !== "undefined") {
           preparePlanetaryGenerationConfig(
             options,
@@ -1582,7 +1589,8 @@ export class AstralShellController {
       ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
       ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
-      ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {})
+      ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
+      ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {})
     });
 
     this.resetSystemState();
@@ -1607,8 +1615,8 @@ export class AstralShellController {
       activeSystemBurgId: burgId,
       selectedSystemBurgId: burgId,
       systemForceHabitable: forceHabitable,
-      systemPlanetCount: null,
-      systemOrbitScale: 1,
+      systemPlanetCount: saved?.options.planetCount ?? null,
+      systemOrbitScale: saved?.options.orbitScale ?? 1,
       systemCultureRegime: cultureRegime,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       pinned: [...this.pinnedIntent],
@@ -2066,6 +2074,11 @@ export class AstralShellController {
         system: model,
         activeBodyId: null,
         viewLevel: "planet",
+        systemForceHabitable: model.forceHabitable ?? true,
+        systemPlanetCount: model.planetCount ?? null,
+        systemOrbitScale: model.orbitScale ?? 1,
+        systemCultureRegime: model.cultureRegime ?? "auto",
+        systemHabitabilityBoost: model.habitabilityBoost ?? null,
         selectedBodyId: null,
         inspectedPick: null,
         generating: false,
@@ -2294,6 +2307,7 @@ export class AstralShellController {
           ...(model.bodyArchetypes ? { bodyArchetypes: model.bodyArchetypes } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
           ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
+          ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
           activeBodyId
         },
         homeworld: existing?.homeworld ?? { bodyId: model.homeworldId, surface: model.homeworldSurface },
@@ -2376,6 +2390,7 @@ export class AstralShellController {
         : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
       ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
+      ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
       activeBodyId,
       ...(activeBodyId !== model.homeworldId
         ? { homeworld: { bodyId: model.homeworldId, surface: model.homeworldSurface } }
@@ -2499,8 +2514,30 @@ export class AstralShellController {
     });
 
     try {
+      const systemSociety = this.state.system?.society;
+      const bodySociety =
+        this.state.system && this.state.activeBodyId ? systemSociety?.bodies[this.state.activeBodyId] : undefined;
+      const activeBody =
+        this.state.system && this.state.activeBodyId
+          ? this.state.system.bodies.find(body => body.id === this.state.activeBodyId)
+          : undefined;
+      if (bodySociety && activeBody && typeof options !== "undefined") {
+        preparePlanetaryGenerationConfig(options, activeBody.astro, this.activeOriginContext, {
+          bodySociety,
+          systemSociety
+        });
+      }
       await this.runWithDomSync(async () => {
-        await this.deps.runCivPipeline(world, seed);
+        if (this.activeOriginContext || bodySociety) {
+          await this.deps.runCivPipeline(world, seed, {
+            ...(this.activeOriginContext ? { originContext: this.activeOriginContext } : {}),
+            ...(bodySociety ? { systemSociety, bodySociety } : {}),
+            bodyAstro: activeBody?.astro,
+            bodyName: activeBody?.name
+          });
+        } else {
+          await this.deps.runCivPipeline(world, seed);
+        }
       });
       this.civSeeds.set(world.spec.seed, seed);
       await this.viewportBridge?.refreshFmgLayers();
