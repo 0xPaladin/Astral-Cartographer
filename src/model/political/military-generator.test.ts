@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Military } from "@/model/political/military-generator";
+import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   getAstralMilitaryUnits,
   getDefaultMilitaryUnits,
@@ -204,5 +204,19 @@ describe("Astral military units and generator", () => {
     expect(regiments.length).toBe(1);
     expect(regiments[0]!.a).toBe(expectedTotal);
     expect(regiments[0]!.composition?.militia?.militia).toBe(expectedTotal);
+  });
+});
+
+describe("Military.getTotal", () => {
+  const total = (a: number, n = 0) => Military.getTotal({ a, n } as Regiment);
+
+  it("labels the map with whole men, never the fractional headcount", () => {
+    for (const value of [0.501, 2.1, 2.772, 8.33, 63.785, 788.1]) {
+      expect(Number.isInteger(total(value))).toBe(true);
+    }
+    expect(total(0.501)).toBe(1);
+    expect(total(63.785)).toBe(64);
+    expect(total(1000.2)).toBe(1001);
+    expect(total(100000.2)).toBe("100K");
   });
 });
