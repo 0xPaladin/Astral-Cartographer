@@ -107,7 +107,7 @@ export const Controllers = createRegistry(
     StyleEditor: () => import("@/controllers/style").then(m => m.StyleEditor),
     StylePresetsEditor: () => import("@/controllers/style/style-preset").then(m => m.StylePreset),
     SubmapTool: () => import("@/controllers/graph/submap-tool").then(m => m.SubmapTool),
-    TacticalSpike: () => import("@/controllers/political/battle/tactical-spike").then(m => m.TacticalSpike),
+    TacticalBattle: () => import("@/controllers/political/battle/tactical-battle").then(m => m.TacticalBattle),
     TemperatureGraph: () => import("@/controllers/physical/temperature-graph").then(m => m.TemperatureGraph),
     TradeAnimationEditor: () =>
       import("@/controllers/economy/trade/trade-animation-editor").then(m => m.TradeAnimationEditor),

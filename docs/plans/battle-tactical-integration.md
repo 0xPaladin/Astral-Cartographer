@@ -1,6 +1,6 @@
 # Plan — Watched Tactical Battles on the Lanchester Core
 
-Updated: 2026-12-06. **Status: Phases 0–3 shipped (engine, tests, renderers, adapter). Phases 4–8 planned.**
+Updated: 2026-12-06. **Status: Phases 0–4 shipped (engine, tests, renderers, adapter, viewer). Phases 5–8 planned.**
 
 Source of truth for the port: `azgaar/master` at `v1.161.0` (commit `3b2435b7`, plus the
 post-release fixes through `2f7c7742`). This fork's last upstream sync is `74136292`
@@ -312,7 +312,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 6. Acceptance: a full battle can be resolved headlessly and written back to a `BattleSession`;
    `finalizeBattle` produces `BattleOutcome` with the tactical winner.
 
-### Phase 4 — Watched viewer (core)
+### Phase 4 — Watched viewer (core) — **shipped**
 
 1. `TacticalBattle.open(session, { onFinish })`:
    - build the field and `Battles.create`;
@@ -494,7 +494,8 @@ Verification: `npx tsc --noEmit` clean, `npm run lint` clean, `npm run build` gr
 `tactical-smoke.test.ts` builds battalions and advances a tick.
 
 To try it: generate a map, open a regiment's **Attack foreign regiment**, pick a defender, then
-click **👁 Watch (dev)** in the battle dialog. Phase 1 is the remaining engine test port.
+click **👁 Watch battle** in the battle dialog. (The Phase 0 **Watch (dev)** spike was replaced by
+this viewer in Phase 4.) Phase 1 is the remaining engine test port.
 
 ---
 
@@ -568,3 +569,26 @@ applies a flat 30% loser penalty. The harness records the baseline rather than f
 
 Verification: `npx vitest run src/model/battle src/model/political/battle src/renderers/battle` —
 **19 files, 191 tests passed**; `npx tsc --noEmit` and `npm run lint` clean.
+
+---
+
+## 17. Phase 4 completion record (shipped)
+
+Added `src/controllers/political/battle/tactical-battle.ts`:
+
+- Opens from the existing battle dialog with **👁 Watch battle**.
+- Builds the tactical setup through the Phase 3 adapter and plans the generals.
+- Renders with `BattleSceneView`, `BattleOverlayView` and `BattleCamera`.
+- Play/pause, step, step-back (replays from the stored setup), speed select, live troops,
+  losses, captured, morale, phase, tactic, clock, log and result.
+- **Finish battle** calls `onFinish(battle)`; closing calls `onCancel`.
+- On finish the battle dialog runs `applyTacticalResult` → `finalizeBattle(..., resolved)` →
+  the existing `applyResults` path, so the map and regiments get the tactical outcome.
+
+Removed the Phase 0 `tactical-spike.ts` and its `Controllers.TacticalSpike` entry; the real viewer
+replaced the debug SVG. `battle-screen.ts` no longer imports the spike.
+
+Verification: `npx vitest run src/model/battle src/model/political/battle src/renderers/battle` —
+**19 files, 191 tests passed**; `npx tsc --noEmit`, `npm run lint` and `npm run build` clean.
+The viewer is DOM-heavy, so the Playwright/browser suite was not run (repo rule); it needs a manual
+check in the dev server.
