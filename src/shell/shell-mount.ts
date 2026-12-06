@@ -64,8 +64,8 @@ function formatBodySocietyHtml(system: SystemModel, bodySociety: BodySociety): s
   const culturesText = cultureItems.filter(Boolean).join(", ") + extraCultures || "None";
 
   const polityItems = bodySociety.polities.slice(0, 3).map(p => {
-    const patron = p.patronBodyId ? bodyMap.get(p.patronBodyId) : undefined;
-    return patron ? `${p.name} (${patron})` : p.name;
+    const origin = p.originBodyId !== bodySociety.bodyId ? bodyMap.get(p.originBodyId) : undefined;
+    return origin ? `${p.name} (${origin})` : p.name;
   });
   const extraPolities = bodySociety.polities.length > 3 ? ` +${bodySociety.polities.length - 3}` : "";
   const politiesText =

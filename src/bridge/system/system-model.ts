@@ -4,6 +4,7 @@ import { recomputePlanetOrbit, type System } from "@/model/physical/astral-syste
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
+import { generateSystemRoutes, type SystemRoute } from "@/model/system/system-routes";
 import { generateSystemSociety, type SystemCultureRegime, type SystemSociety } from "@/model/system/system-society";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import type { OrogenQuality } from "../orogen-spec";
@@ -29,6 +30,8 @@ export interface SystemModel {
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
   society?: SystemSociety;
+  /** the delta-V lanes between settled planets; derived from the society, never saved */
+  routes: SystemRoute[];
   bodies: CelestialBody[];
   star: System["star"] | null;
   homeworldId: string;
@@ -94,6 +97,7 @@ function applyOrbitToBodies(
 
 function rebuildModelSociety(
   bodies: CelestialBody[],
+  star: SystemModel["star"],
   homeworldId: string,
   opts: Pick<
     SystemModel,
@@ -106,7 +110,7 @@ function rebuildModelSociety(
     | "isSolPreset"
     | "bodyArchetypes"
   >
-): { bodies: CelestialBody[]; society: SystemSociety } {
+): { bodies: CelestialBody[]; society: SystemSociety; routes: SystemRoute[] } {
   const society = generateSystemSociety({
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
@@ -122,7 +126,7 @@ function rebuildModelSociety(
     const manualArchetype = opts.bodyArchetypes?.[entry.id];
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
   });
-  return { bodies: effectiveBodies, society };
+  return { bodies: effectiveBodies, society, routes: generateSystemRoutes(effectiveBodies, society, star) };
 }
 
 /** Build the catalog around the active planet, pinning it as the homeworld. */
@@ -154,7 +158,11 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     }
   }
   const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
-  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, homeworldId, {
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, star, homeworldId, {
     systemSeed,
     societySeed: options.societySeed,
     cultureRegime: options.cultureRegime,
@@ -180,6 +188,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
     society,
+    routes,
     bodies: effectiveBodies,
     star,
     homeworldId,
@@ -221,11 +230,16 @@ export function updateModelOrbit(model: SystemModel, bodyId: string, orbitAU: nu
   const bodies = [...model.bodies];
   const applied = applyOrbitToBodies(bodies, model.star, bodyId, orbitAU, model.bodyArchetypes);
   if (applied === null) return model;
-  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, model.homeworldId, model);
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, model.star, model.homeworldId, model);
   return {
     ...model,
     bodies: effectiveBodies,
     society,
+    routes,
     orbitOverrides: { ...model.orbitOverrides, [bodyId]: applied }
   };
 }
@@ -241,7 +255,11 @@ export function updateModelBodyArchetype(
   const bodies = [...model.bodies];
   bodies[index] = { ...bodies[index]!, archetype };
   const bodyArchetypes = { ...model.bodyArchetypes, [bodyId]: archetype };
-  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, model.homeworldId, {
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, model.star, model.homeworldId, {
     ...model,
     bodyArchetypes
   });
@@ -249,6 +267,7 @@ export function updateModelBodyArchetype(
     ...model,
     bodies: effectiveBodies,
     society,
+    routes,
     bodyArchetypes
   };
 }

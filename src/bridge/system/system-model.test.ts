@@ -148,4 +148,26 @@ describe("system-model", () => {
       model.bodies.filter(body => isLandable(body) && body.astro.HI <= 2).length
     );
   });
+
+  it("derives delta-V lanes over the settled planets and rebuilds them with the society", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysRoutes-1") };
+    const model = adoptSystem(homeworld, { cultureRegime: "nearFuture" });
+    const settled = (candidate: typeof model) =>
+      new Set(
+        candidate.bodies
+          .filter(body => body.kind === "planet" && (candidate.society?.bodies[body.id]?.polities.length ?? 0) > 0)
+          .map(body => body.id)
+      );
+
+    expect(model.routes.every(route => settled(model).has(route.fromBodyId))).toBe(true);
+    expect(model.routes.every(route => settled(model).has(route.toBodyId))).toBe(true);
+    expect(model.routes.every(route => route.deltaVMs > 0)).toBe(true);
+
+    const rebuilt = updateModelSociety(model, { societySeed: "SysRoutes-1b" });
+    expect(rebuilt.routes.length).toBeGreaterThan(0);
+    for (const route of rebuilt.routes) {
+      expect(settled(rebuilt).has(route.fromBodyId)).toBe(true);
+      expect(settled(rebuilt).has(route.toBodyId)).toBe(true);
+    }
+  });
 });

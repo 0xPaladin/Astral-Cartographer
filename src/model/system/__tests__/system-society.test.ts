@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { getSettingDevelopment } from "@/data/settings";
+import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import { applyHabitabilityBoost, generateSystemSociety, resolveSystemRegime } from "@/model/system/system-society";
 import type { SystemOriginContext } from "@/types/planetary";
+
+function fakeWorld(id: string, orbitAU: number, hi: number): CelestialBody {
+  return {
+    id,
+    name: id,
+    kind: "planet",
+    parentId: null,
+    archetype: "terran",
+    astro: { kind: "planet", HI: hi },
+    orbit: { semiMajorAxisAU: orbitAU, eccentricity: 0.01, angleRad: 0, periodDays: 365.25 * orbitAU ** 1.5 },
+    colonizable: true,
+    materialized: false
+  } as unknown as CelestialBody;
+}
 
 describe("SystemSociety generator (Phase 1)", () => {
   it("resolves auto regimes from preset, sector setting, and origin context", () => {
@@ -50,7 +65,7 @@ describe("SystemSociety generator (Phase 1)", () => {
     const mars = society.bodies.mars!;
     expect(mars.role).toBe("charter");
     expect(mars.targetStates).toBeGreaterThanOrEqual(2);
-    expect(mars.polities.some(p => p.patronBodyId === "earth")).toBe(true);
+    expect(mars.polities.some(p => p.originBodyId === "earth")).toBe(true);
 
     const marsSynth = society.cultures.find(c => c.homeBodyId === "mars");
     expect(marsSynth).toBeTruthy();
@@ -148,5 +163,79 @@ describe("SystemSociety generator (Phase 1)", () => {
         originContext
       })
     );
+  });
+
+  it("splits every world into polity shares with an unclaimed remainder", () => {
+    SolarSystem.initFromPreset();
+    const society = generateSystemSociety({
+      systemSeed: "shares-1",
+      bodies: SolarSystem.bodies,
+      homeworldId: SolarSystem.homeworldId ?? "earth",
+      regime: "nearFuture",
+      isSolPreset: true
+    });
+
+    expect(society.cores).toEqual(["earth"]);
+    const earth = society.bodies.earth!;
+    const earthClaimed = earth.polities.reduce((sum, p) => sum + p.share, 0);
+    expect(earthClaimed).toBeGreaterThan(0.55);
+    expect(earthClaimed).toBeLessThan(0.95);
+    expect(earth.polities[0]!.originBodyId).toBe("earth");
+    expect(earth.cultures.reduce((sum, c) => sum + c.share, 0)).toBeCloseTo(1, 2);
+    const offWorld = society.cultures.filter(c => c.homeBodyId !== "earth");
+    expect(offWorld.length).toBeGreaterThan(0);
+    expect(offWorld.every(c => c.coParentCultureId && c.coParentCultureId !== c.parentCultureId)).toBe(true);
+
+    const mars = society.bodies.mars!;
+    const marsClaimed = mars.polities.reduce((sum, p) => sum + p.share, 0);
+    expect(marsClaimed).toBeGreaterThan(0.15);
+    expect(marsClaimed).toBeLessThan(0.5);
+
+    for (const body of Object.values(society.bodies)) {
+      const claimed = body.polities.reduce((sum, p) => sum + p.share, 0);
+      expect(claimed).toBeLessThanOrEqual(1.001);
+      expect(body.polities.every(p => p.share > 0 && p.share <= 1)).toBe(true);
+      if (body.cultures.length) {
+        expect(body.cultures.reduce((sum, c) => sum + c.share, 0)).toBeCloseTo(1, 2);
+      }
+    }
+  });
+
+  it("lets supplied polity shares drive the split", () => {
+    SolarSystem.initFromPreset();
+    const society = generateSystemSociety({
+      systemSeed: "shares-2",
+      bodies: SolarSystem.bodies,
+      homeworldId: "earth",
+      regime: "nearFuture",
+      isSolPreset: true,
+      polityShares: { earth: { "sys-cult-0": 0.55 } }
+    });
+    const earth = society.bodies.earth!;
+    expect(earth.polities[0]!.share).toBe(0.55);
+    expect(earth.cultures.reduce((sum, c) => sum + c.share, 0)).toBeCloseTo(1, 2);
+  });
+
+  it("weights colony charters by each power's share of its own world", () => {
+    const worlds = Array.from({ length: 8 }, (_, idx) => fakeWorld(`c${idx}`, 0.8 + idx * 0.7, 2));
+    let dominant = 0;
+    let minor = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const society = generateSystemSociety({
+        systemSeed: `weights-${seed}`,
+        bodies: worlds,
+        homeworldId: "c0",
+        regime: "nearFuture",
+        polityShares: { c0: { "sys-cult-0": 0.7, "sys-cult-1": 0.05 } }
+      });
+      for (const body of Object.values(society.bodies)) {
+        for (const polity of body.polities) {
+          if (polity.kind !== "charter") continue;
+          if (polity.cultureId === "sys-cult-0") dominant++;
+          if (polity.cultureId === "sys-cult-1") minor++;
+        }
+      }
+    }
+    expect(dominant).toBeGreaterThan(minor * 2);
   });
 });
