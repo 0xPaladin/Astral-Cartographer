@@ -782,8 +782,10 @@ class MilitaryModule {
         const perc = +unit.rural;
         if (Number.isNaN(perc) || perc <= 0 || !draft.modifiers[unit.name]) continue;
         if (!passUnitLimits(unit, biome, state, culture, religion)) continue;
+        const isFleet = unit.type === "naval" || (astralMode && ASTRAL_FLEET_UNIT_NAMES.has(unit.name));
         if (astralMode) {
           if (!isAstralUnitAllowed(unit, cellDev, false, false)) continue;
+          if (isFleet) continue; // Astral fleets form at capitals and ports, not in rural space
         } else if (unit.type === "naval" && !cells.haven[i]) {
           continue; // only near-ocean cells create naval units in standard mode
         }
@@ -802,7 +804,6 @@ class MilitaryModule {
         let n = 0;
 
         // place naval/fleet units to sea or orbital anchorage
-        const isFleet = unit.type === "naval" || (astralMode && ASTRAL_FLEET_UNIT_NAMES.has(unit.name));
         if (isFleet) {
           const haven = cells.haven[i];
           if (unit.type === "naval" && haven) [x, y] = p[haven];
@@ -861,8 +862,10 @@ class MilitaryModule {
         const perc = +unit.urban;
         if (Number.isNaN(perc) || perc <= 0 || !draft.modifiers[unit.name]) continue;
         if (!passUnitLimits(unit, biome, state, culture!, religion)) continue;
+        const isFleet = unit.type === "naval" || (astralMode && ASTRAL_FLEET_UNIT_NAMES.has(unit.name));
         if (astralMode) {
           if (!isAstralUnitAllowed(unit, cellDev, true, Boolean(b.capital || b.port))) continue;
+          if (isFleet && !(b.capital || b.port)) continue; // Astral fleets form at capitals and ports
         } else if (unit.type === "naval" && (!b.port || !cells.haven[b.cell])) {
           continue; // only ports create naval units in standard mode
         }
@@ -881,7 +884,6 @@ class MilitaryModule {
         let n = 0;
 
         // place naval/fleet units to sea or orbital anchorage
-        const isFleet = unit.type === "naval" || (astralMode && ASTRAL_FLEET_UNIT_NAMES.has(unit.name));
         if (isFleet) {
           const haven = cells.haven[b.cell];
           if (unit.type === "naval" && haven) [x, y] = p[haven];
@@ -1029,7 +1031,8 @@ class MilitaryModule {
   ): Regiment[] {
     const { cells } = pack;
     const { p } = cells;
-    const mergeable = (n0: { s: number; u: string }, n1: { s: number; u: string }) => (!n0.s && !n1.s) || n0.u === n1.u; // check if regiments can be merged
+    const mergeable = (n0: { n: number; s: number; u: string }, n1: { n: number; s: number; u: string }) =>
+      n0.n === n1.n && ((!n0.s && !n1.s) || n0.u === n1.u); // merge only within the same domain: land with land, fleets with fleets
     if (!nodes.length) return [];
     nodes.sort((a, b) => a.a - b.a); // form regiments starting from cells with fewest troops
     const tree = quadtree(
@@ -1062,6 +1065,17 @@ class MilitaryModule {
       const match = findFirstInQuadtree(node.x, node.y, r, tree, c => c.t < expected && mergeable(node, c));
       if (match) merge(node, match);
     });
+
+    // Astral fleets are one stack per province: separate fleet units would otherwise form one stack each
+    if (isAstralMilitaryUnits(options.map.military.units)) {
+      const fleet = nodes.find(node => node.n && node.t);
+      if (fleet) {
+        for (const node of nodes) {
+          if (node === fleet || !node.n || !node.t) continue;
+          merge(node, fleet);
+        }
+      }
+    }
 
     // parse regiments data
     const unitTypes = this.getUnitTypes();
