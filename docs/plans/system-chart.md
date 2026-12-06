@@ -258,23 +258,25 @@ likewise from `cells.culture`. Every other world reads `society.bodies[id]`, and
 `society.belts`. The controller makes the choice because it knows the parked worlds; the bridge only
 draws.
 
-### 5.7 Layout (D7)
+### 5.7 Layout (D7) — **shipped, reworked to an axis strip**
 
-Shipped in Phase 3, tuned against Sol and a few seeds; the belt annulus arrives with §5.4.
+Shipped in Phase 3 as a radial fan, reworked on visual review into a **log-distance strip**:
 
-- Orbits use the orrery's log curve, `orbitSceneRadius`, so both views share one geometry.
-- Planet $i$ by orbit order sits at angle $i \cdot 360°/n$ from a fixed start, which keeps every pair
-  at least 30° apart for the twelve-planet maximum.
-- **Moons** sit on a leader line from their planet, pointing away from the star, in orbit order. A
-  moon with a polity gets its own disc and rings; the others collapse into a count beside the
-  planet.
+- The worlds run along one **axis** at their compressed orbit distances (`orbitSceneRadius`, the
+  orrery's log curve — log scale for planet spacing), alternating sides of the axis so rings and
+  labels never collide. The layout takes the viewport's **orientation**: wider than tall, the axis
+  runs **left-to-right with the sun half off the left edge**; taller than wide, it runs **bottom-up
+  with the sun half off the bottom edge**. A window resize that flips the shape re-lays the chart.
+- **Moons** stack further out on their parent's side of the axis, in orbit order. A moon with a
+  polity gets its own disc and rings; the others collapse into a count beside the planet.
 - **Rings:** claims outer and thick, cultures inner and thin, a dark gap between arcs, strokes held
   at a constant width by `vector-effect: non-scaling-stroke`. The unclaimed remainder is a faint
-  outline arc, so the ring still closes; a world without a polity wears no ring. A belt wears its
-  claims as arcs along its own annulus.
-- **Star, zones, scale:** the star at the centre in its spectral colour, the habitable zone and the
-  snow line from the orrery's formulas, AU ticks along one ray.
-- **Labels:** world and belt names only. Polity names live in the legend and in tooltips.
+  outline arc, so the ring still closes; a world without a polity wears no ring.
+- **Star:** at the axis origin, which the initial fit places half off-screen; the habitable zone and
+  the snow line are translucent **bands along the axis**, AU ruler ticks and labels sit below it,
+  and belt bands run along it too.
+- **Labels:** world and belt names only, pushed to each world's own side of the axis. Polity names
+  live in the legend and in tooltips.
 
 ### 5.8 The other layers
 
@@ -360,7 +362,7 @@ the same seed gives the same routes.
 them; weights decide who wins a contested world over many seeds; `one` reproduces Phase 1; the
 option round-trips through envelope and sector file.
 
-### Phase 3 — The chart stage: worlds, rings, moons, mode — **shipped**
+### Phase 3 — The chart stage: worlds, rings, moons, mode — **shipped** (layout reworked to the axis strip after visual review)
 
 **Files:** new `src/bridge/system/system-chart-stage.ts` and
 `src/bridge/system/system-chart-layout.ts`, `src/bridge/viewport-mode-bridge.ts`,

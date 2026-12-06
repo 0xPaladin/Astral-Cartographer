@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { generateSystemRoutes } from "@/model/system/system-routes";
-import { generateSystemSociety } from "@/model/system/system-society";
+import {
+  generateSystemSociety as generateSocietyForRoutes,
+  generateSystemSociety
+} from "@/model/system/system-society";
 import type { PackedGraph } from "@/types/packed-graph";
 import {
   buildChartLayout,
-  chartAngle,
   chartOrbitRadius,
   claimsFromPack,
   DEFAULT_CHART_TOGGLES,
@@ -46,13 +48,14 @@ function moon(id: string, parentId: string, orbitAU: number): CelestialBody {
   } as unknown as CelestialBody;
 }
 
-function model(bodies: CelestialBody[], coreWorlds?: "one" | "several"): SystemModel {
+function model(bodies: CelestialBody[], coreWorlds?: "one" | "several", belts?: unknown[]): SystemModel {
   const society = generateSystemSociety({
     systemSeed: "chart-test",
     bodies,
     homeworldId: bodies[0]!.id,
     regime: "nearFuture",
-    ...(coreWorlds ? { coreWorlds } : {})
+    ...(coreWorlds ? { coreWorlds } : {}),
+    ...(belts ? { belts: belts as never } : {})
   });
   return {
     bodies: society.effectiveBodies,
@@ -64,29 +67,40 @@ function model(bodies: CelestialBody[], coreWorlds?: "one" | "several"): SystemM
 }
 
 describe("system chart layout", () => {
-  it("spreads planets evenly and never reads their live orbital angle", () => {
+  it("runs worlds along the axis by log distance, alternating sides, whatever their live angle", () => {
     const bodies = [planet("p0", 1), planet("p1", 2), planet("p2", 4), planet("p3", 8)];
-    const layout = buildChartLayout(model(bodies), new Map());
+    const layout = buildChartLayout(model(bodies), new Map(), "horizontal");
+    expect(layout.orientation).toBe("horizontal");
     expect(layout.worlds.map(w => w.bodyId)).toEqual(["p0", "p1", "p2", "p3"]);
 
-    const angles = layout.worlds.map(w => Math.atan2(w.y, w.x));
-    const gaps = angles.slice(1).map((angle, idx) => ((angle - angles[idx]! + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    for (const gap of gaps) expect(Math.abs(gap)).toBeCloseTo(Math.PI / 2, 5);
+    const alongs = layout.worlds.map(w => w.along);
+    for (const [idx, along] of alongs.slice(1).entries()) {
+      expect(along).toBeGreaterThan(alongs[idx]!);
+      expect(along).toBeCloseTo(chartOrbitRadius([1, 2, 4, 8][idx + 1]!), 5);
+    }
+    for (const [idx, world] of layout.worlds.entries()) {
+      expect(world.side).toBe(idx % 2 === 0 ? 1 : -1);
+      expect(world.y).toBe(world.side * 2.9);
+    }
 
     const shifted = model(bodies.map((body, idx) => planet(body.id, body.orbit.semiMajorAxisAU, 1, idx * 1.1)));
-    const moved = buildChartLayout(shifted, new Map());
+    const moved = buildChartLayout(shifted, new Map(), "horizontal");
     expect(moved.worlds.map(w => [w.x, w.y])).toEqual(layout.worlds.map(w => [w.x, w.y]));
   });
 
-  it("sits inner worlds on smaller rings than outer ones", () => {
+  it("flips the axis between horizontal and vertical without moving along it", () => {
     const bodies = [planet("p0", 1), planet("p1", 2), planet("p2", 4)];
-    const layout = buildChartLayout(model(bodies), new Map());
-    const radii = layout.worlds.map(w => Math.hypot(w.x, w.y));
-    for (const [idx, radius] of radii.slice(1).entries()) {
-      expect(radius).toBeGreaterThan(radii[idx]!);
+    const horizontal = buildChartLayout(model(bodies), new Map(), "horizontal");
+    const vertical = buildChartLayout(model(bodies), new Map(), "vertical");
+    expect(vertical.orientation).toBe("vertical");
+    for (const [idx, world] of vertical.worlds.entries()) {
+      const flat = horizontal.worlds[idx]!;
+      expect(world.along).toBe(flat.along);
+      expect(world.y).toBe(-flat.along);
+      expect(world.x).toBe(flat.side * 2.9);
     }
-    expect(radii[1]! / radii[0]!).toBeCloseTo(chartOrbitRadius(2) / chartOrbitRadius(1), 5);
-    expect(chartAngle(0, 4)).toBeCloseTo(-Math.PI / 2, 8);
+    // vertical runs bottom-up: the sun at the origin, worlds climbing to negative y
+    for (const world of vertical.worlds) expect(world.y).toBeLessThan(0);
   });
 
   it("draws the plan's claims and a mapped world's real states instead", () => {
@@ -99,11 +113,10 @@ describe("system chart layout", () => {
       coreWorlds: "one"
     });
     const planModel = { bodies, society, star, homeworldId: "p0", name: "T" } as unknown as SystemModel;
-    const layout = buildChartLayout(planModel, new Map());
+    const layout = buildChartLayout(planModel, new Map(), "horizontal");
     const home = layout.worlds[0]!;
-    const planShares = home.claims.map(claim => claim.share);
     expect(home.claims.length).toBe(society.bodies.p0!.polities.length);
-    expect(planShares.reduce((sum, share) => sum + share, 0)).toBeLessThanOrEqual(1.001);
+    expect(home.claims.reduce((sum, claim) => sum + claim.share, 0)).toBeLessThanOrEqual(1.001);
     expect(home.mapped).toBe(false);
 
     const pack = {
@@ -120,7 +133,7 @@ describe("system chart layout", () => {
     expect(claims[0]).toMatchObject({ name: "Arcadia", color: "#112233", kind: "Governorate" });
     expect(claims[0]!.share).toBeCloseTo(4 / 8, 5);
 
-    const mappedLayout = buildChartLayout(planModel, new Map([["p0", pack]]));
+    const mappedLayout = buildChartLayout(planModel, new Map([["p0", pack]]), "horizontal");
     expect(mappedLayout.worlds[0]!.mapped).toBe(true);
     expect(mappedLayout.worlds[0]!.claims[0]!.name).toBe("Arcadia");
     expect(mappedLayout.worlds[1]!.mapped).toBe(false);
@@ -133,14 +146,15 @@ describe("system chart layout", () => {
       moon("p0-moon-1", "p0", 0.08),
       moon("p0-moon-2", "p0", 0.11)
     ];
-    const layout = buildChartLayout(model(bodies), new Map());
+    const layout = buildChartLayout(model(bodies), new Map(), "horizontal");
     const parent = layout.worlds[0]!;
     const claimed = layout.moons;
     const collapsed = layout.moonCounts.reduce((sum, entry) => sum + entry.count, 0);
     expect(claimed.length + collapsed).toBe(3);
-    for (const moon of claimed) {
-      expect(moon.bodyId.startsWith("p0-moon-")).toBe(true);
-      expect(Math.hypot(moon.x - parent.x, moon.y - parent.y)).toBeGreaterThan(0);
+    for (const moonDisc of claimed) {
+      expect(moonDisc.bodyId.startsWith("p0-moon-")).toBe(true);
+      // moons stack on the parent's side of the axis
+      expect(Math.sign(moonDisc.y - 0)).toBe(parent.side);
     }
   });
 
@@ -164,14 +178,15 @@ describe("system chart layout", () => {
     });
     const layout = buildChartLayout(
       { bodies: society.effectiveBodies, society, star, homeworldId: "t0" } as unknown as SystemModel,
-      new Map()
+      new Map(),
+      "horizontal"
     );
 
-    const foreignHoldings: Array<{ bodyId: string; cultureId: string; origin: string }> = [];
+    const foreignHoldings: Array<{ bodyId: string; origin: string }> = [];
     for (const body of Object.values(society.bodies)) {
       for (const polity of body.polities) {
         if (polity.originBodyId !== body.bodyId && society.cores.includes(polity.originBodyId)) {
-          foreignHoldings.push({ bodyId: body.bodyId, cultureId: polity.cultureId, origin: polity.originBodyId });
+          foreignHoldings.push({ bodyId: body.bodyId, origin: polity.originBodyId });
         }
       }
     }
@@ -181,13 +196,8 @@ describe("system chart layout", () => {
     expect(patronage.length).toBe(foreignHoldings.length);
     const worldById = new Map(layout.worlds.map(world => [world.bodyId, world]));
     for (const holding of foreignHoldings) {
-      const tie =
-        patronage.find(tie => tie.to.x !== 0 || tie.to.y !== 0) &&
-        patronage.find(
-          tie =>
-            Math.hypot(tie.to.x - worldById.get(holding.bodyId)!.x, tie.to.y - worldById.get(holding.bodyId)!.y) < 4
-        );
-      expect(tie).toBeTruthy();
+      const holdingWorld = worldById.get(holding.bodyId)!;
+      expect(patronage.some(tie => Math.hypot(tie.to.x - holdingWorld.x, tie.to.y - holdingWorld.y) < 4)).toBe(true);
       const origin = worldById.get(holding.origin)!;
       expect(patronage.some(tie => Math.hypot(tie.from.x - origin.x, tie.from.y - origin.y) < 4)).toBe(true);
     }
@@ -204,12 +214,12 @@ describe("system chart layout", () => {
     });
     const layout = buildChartLayout(
       { bodies: society.effectiveBodies, society, star, homeworldId: "l0" } as unknown as SystemModel,
-      new Map()
+      new Map(),
+      "horizontal"
     );
     const lineage = layout.ties.filter(tie => tie.kind === "lineage");
     const offWorld = society.cultures.filter(cult => cult.homeBodyId !== "l0");
     expect(offWorld.length).toBeGreaterThan(0);
-    // every one-parent off-world culture draws one tie; blended ones draw two
     const expected = offWorld.reduce(
       (sum, cult) => sum + (cult.parentCultureId ? 1 : 0) + (cult.coParentCultureId ? 1 : 0),
       0
@@ -218,9 +228,9 @@ describe("system chart layout", () => {
     for (const tie of lineage) expect(tie.color).toBeTruthy();
   });
 
-  it("lays lanes over the engine's routes, bowed away from the star", () => {
+  it("lays lanes over the engine's routes, bowed off the axis", () => {
     const bodies = [planet("r0", 1), planet("r1", 1.8), planet("r2", 4.5)];
-    const society = generateSystemSociety({
+    const society = generateSocietyForRoutes({
       systemSeed: "ties-3",
       bodies,
       homeworldId: "r0",
@@ -235,15 +245,13 @@ describe("system chart layout", () => {
       routes: generateSystemRoutes(society.effectiveBodies, society, star)
     } as unknown as SystemModel;
     expect(model.routes!.length).toBeGreaterThan(0);
-    const layout = buildChartLayout(model, new Map());
+    const layout = buildChartLayout(model, new Map(), "horizontal");
 
     expect(layout.lanes.map(lane => lane.id)).toEqual(model.routes!.map(route => route.id));
-    const byId = new Map(layout.worlds.map(world => [world.bodyId, world]));
     for (const lane of layout.lanes) {
       const mid = { x: (lane.from.x + lane.to.x) / 2, y: (lane.from.y + lane.to.y) / 2 };
-      expect(Math.hypot(lane.ctrl.x, lane.ctrl.y)).toBeGreaterThan(Math.hypot(mid.x, mid.y));
-      expect(byId.get(lane.fromBodyId)).toBeTruthy();
-      expect(byId.get(lane.toBodyId)).toBeTruthy();
+      // the bow leaves the axis
+      expect(Math.abs(lane.ctrl.y)).toBeGreaterThan(Math.abs(mid.y));
     }
   });
 
@@ -258,7 +266,8 @@ describe("system chart layout", () => {
     });
     const layout = buildChartLayout(
       { bodies: society.effectiveBodies, society, star, homeworldId: "g0" } as unknown as SystemModel,
-      new Map()
+      new Map(),
+      "horizontal"
     );
 
     const seated = society.cultures.filter(cult => society.cores.includes(cult.homeBodyId));
@@ -279,7 +288,7 @@ describe("system chart layout", () => {
     expect(cultureIds.size).toBe(layout.legend.length);
   });
 
-  it("draws belts as annuli with claims, and lists belt holdings in the legend", () => {
+  it("draws belts as axis bands with claims, and lists belt holdings in the legend", () => {
     const worlds = Array.from({ length: 5 }, (_, idx) => planet(`b${idx}`, 0.9 + idx * 0.7, 1));
     const belts = [{ id: "belt-0", name: "Test Belt", innerAU: 2.1, outerAU: 3.1 }];
     const society = generateSystemSociety({
@@ -297,17 +306,22 @@ describe("system chart layout", () => {
       homeworldId: "b0",
       belts
     } as unknown as SystemModel;
-    const layout = buildChartLayout(model, new Map());
+    const layout = buildChartLayout(model, new Map(), "horizontal");
 
     expect(layout.belts).toHaveLength(1);
     const belt = layout.belts[0]!;
     expect(belt.name).toBe("Test Belt");
-    expect(belt.outer).toBeGreaterThan(belt.inner);
-    expect(belt.outer).toBeCloseTo(chartOrbitRadius(3.1), 5);
+    expect(belt.end).toBeGreaterThan(belt.start);
+    expect(belt.start).toBeCloseTo(chartOrbitRadius(2.1), 5);
+    expect(belt.end).toBeCloseTo(chartOrbitRadius(3.1), 5);
     const claimed = belt.claims.reduce((sum, claim) => sum + claim.share, 0);
     expect(claimed).toBeLessThanOrEqual(1.001);
+    for (const [idx, claim] of belt.claims.entries()) {
+      if (idx === 0) expect(claim.from).toBeCloseTo(belt.start, 4);
+      else expect(claim.from).toBeCloseTo(belt.claims[idx - 1]!.to, 4);
+    }
+    if (belt.claims.length) expect(belt.claims[belt.claims.length - 1]!.to).toBeCloseTo(belt.end, 4);
 
-    // the legend carries belt syndicates as holdings of the powers that back them
     const beltHoldings = layout.legend.flatMap(entry => entry.holdings.filter(h => h.bodyId === belt.id));
     expect(beltHoldings.length).toBe(society.belts["belt-0"]!.polities.length);
     for (const holding of beltHoldings) expect(holding.name).toBe("Test Belt");

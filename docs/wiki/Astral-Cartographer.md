@@ -421,12 +421,15 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   each patron's own arc to the holding, dotted lineage ties from every parent culture (two for a
   blended colony), delta-V lanes with Δv, transit and launch-window readouts that highlight around
   the selected world, and a legend of the major powers with their seats and holdings. **Phase 5**
-  rolls asteroid belts — dotted annuli in the widest orbit gaps or past the snow line, never over a
-  planet's orbit — with belt syndicates claiming slices, listed in the legend; Sol's Main Belt is
-  split around Ceres. **Phase 6** adds hand-placed **portals**: an `Add portal` button starts a
-  two-click placement, each portal draws as a straight amber chord with gate diamonds above the
-  lanes, its inspector row renames or removes it, and portals persist in `.map` envelopes and
-  `.sector.gz` exports (orphans drop when a reroll removes their worlds). The design is
+  rolls asteroid belts — bands along the axis in the widest orbit gaps or past the snow line, never
+  over a planet's orbit — with belt syndicates claiming slices, listed in the legend; Sol's Main
+  Belt is split around Ceres. **Phase 6** adds hand-placed **portals**: an `Add portal` button
+  starts a two-click placement, each portal draws as a straight amber chord with gate diamonds above
+  the lanes, its inspector row renames or removes it, and portals persist in `.map` envelopes and
+  `.sector.gz` exports (orphans drop when a reroll removes their worlds). The chart's layout is a
+  **log-distance strip**: worlds run left-to-right (sun half off the left edge) or bottom-up (sun
+  half off the bottom) with the viewport's shape, alternating sides of the axis, on the same log
+  curve as the orrery. The design is
   in [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---

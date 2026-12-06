@@ -1,6 +1,9 @@
 import type { PackedGraph } from "@/types/packed-graph";
+import type { ChartOrientation } from "./system-chart-layout";
 import {
+  axisPoint,
   buildChartLayout,
+  CHART_AXIS_HALF,
   type ChartLayout,
   type ChartToggles,
   type ChartWorld,
@@ -54,6 +57,9 @@ export class SystemChartStage {
   private readonly tip: HTMLDivElement;
   private readonly legend: HTMLDivElement;
   private layout: ChartLayout | null = null;
+  private model: SystemModel | null = null;
+  private packs: Map<string, PackedGraph> = new Map();
+  private orientation: ChartOrientation = "horizontal";
   private toggles: ChartToggles = { ...DEFAULT_CHART_TOGGLES };
   private selectedId: string | null = null;
   private selectedPortalId: string | null = null;
@@ -110,12 +116,29 @@ export class SystemChartStage {
     });
     window.addEventListener("pointermove", this.onPointerMove);
     window.addEventListener("pointerup", this.onPointerUp);
+    window.addEventListener("resize", this.onResize);
     this.root.style.display = "none";
   }
 
   setModel(model: SystemModel, packs: Map<string, PackedGraph> = new Map()): void {
-    this.layout = buildChartLayout(model, packs);
+    this.model = model;
+    this.packs = packs;
+    this.relayout();
+  }
+
+  /** Re-run the layout when the viewport's shape flips the axis between horizontal and vertical. */
+  private relayout(): void {
+    if (!this.model) return;
+    this.orientation = this.detectOrientation();
+    this.layout = buildChartLayout(this.model, this.packs, this.orientation);
     this.render();
+  }
+
+  private detectOrientation(): ChartOrientation {
+    const width = this.container.clientWidth || 0;
+    const height = this.container.clientHeight || 0;
+    if (!width || !height) return this.orientation;
+    return width >= height ? "horizontal" : "vertical";
   }
 
   setToggles(toggles: ChartToggles): void {
@@ -164,9 +187,18 @@ export class SystemChartStage {
   fit(): void {
     const width = this.container.clientWidth || 0;
     const height = this.container.clientHeight || 0;
-    const span = (this.layout?.maxRadius ?? 40) * 2.3;
-    const k = width && height ? Math.min(width, height) / span : 1;
-    this.view = { x: width / 2, y: height / 2, k: k > 0 ? k : 1 };
+    if (!width || !height) return;
+    const maxD = this.layout?.maxD ?? 40;
+    const sunR = this.layout?.star.radius ?? 2;
+    if (this.orientation === "horizontal") {
+      // the sun sits half off the left edge and the axis runs to the right
+      const k = Math.min((width * 0.8) / (maxD + 6), (height * 0.42) / 12);
+      this.view = { x: -k * sunR * 0.5, y: height / 2, k: k > 0 ? k : 1 };
+    } else {
+      // bottom-up: the sun sits half off the bottom edge and the axis climbs
+      const k = Math.min((height * 0.8) / (maxD + 6), (width * 0.42) / 12);
+      this.view = { x: width / 2, y: height + k * sunR * 0.5, k: k > 0 ? k : 1 };
+    }
     this.fitted = true;
     this.applyView();
   }
@@ -174,6 +206,7 @@ export class SystemChartStage {
   dispose(): void {
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerup", this.onPointerUp);
+    window.removeEventListener("resize", this.onResize);
     this.root.remove();
   }
 
@@ -184,69 +217,61 @@ export class SystemChartStage {
     if (!layout) return;
     for (const group of this.layers.values()) group.replaceChildren();
 
+    const horizontal = layout.orientation === "horizontal";
+
     if (this.toggles.zones && layout.zones) {
-      const band = this.circle("zone", (layout.zones.inner + layout.zones.outer) / 2, {
-        stroke: "#38f8b0",
-        strokeWidth: layout.zones.outer - layout.zones.inner,
-        opacity: 0.1
-      });
-      const snow = this.circle("zone", layout.zones.snow, { stroke: "#8fd3ff", strokeWidth: 0.25, opacity: 0.22 });
+      const band = this.axisBand(layout.zones.habitableStart, layout.zones.habitableEnd, "#38f8b0", 0.09);
+      const snow = this.axisLine(layout.zones.snow, "#8fd3ff", 2, 0.3);
       this.layers.get("zones")?.append(band, snow);
     }
 
     if (this.toggles.orbits) {
-      const seen = new Set<string>();
+      // the axis itself, each world's mark on it, and AU ruler ticks
+      const axis = document.createElementNS(SVG_NS, "line");
+      if (horizontal) {
+        axis.setAttribute("x1", "0");
+        axis.setAttribute("x2", layout.maxD.toFixed(2));
+        axis.setAttribute("y1", "0");
+        axis.setAttribute("y2", "0");
+      } else {
+        axis.setAttribute("y1", "0");
+        axis.setAttribute("y2", (-layout.maxD).toFixed(2));
+        axis.setAttribute("x1", "0");
+        axis.setAttribute("x2", "0");
+      }
+      axis.setAttribute("stroke", "#2e3d5c");
+      axis.setAttribute("stroke-width", "1.5");
+      axis.setAttribute("vector-effect", "non-scaling-stroke");
+      this.layers.get("orbits")?.append(axis);
       for (const world of layout.worlds) {
-        const radius = Math.hypot(world.x, world.y).toFixed(2);
-        if (seen.has(radius)) continue;
-        seen.add(radius);
-        this.layers
-          .get("orbits")
-          ?.append(this.circle("orbit", Number(radius), { stroke: "#3d4d6b", strokeWidth: 1, opacity: 1 }));
+        this.layers.get("orbits")?.append(this.axisLine(world.along, "#3d4d6b", 1, 1, 1.8));
       }
       for (const tick of layout.auTicks) {
-        const line = document.createElementNS(SVG_NS, "line");
-        line.setAttribute("x1", tick.at.toFixed(2));
-        line.setAttribute("y1", "-1.2");
-        line.setAttribute("x2", tick.at.toFixed(2));
-        line.setAttribute("y2", "1.2");
-        line.setAttribute("stroke", "#5b6d8f");
-        line.setAttribute("vector-effect", "non-scaling-stroke");
-        const label = this.text(tick.at + 0.4, 2.6, tick.label, "#8ea2c4", "start");
-        this.layers.get("orbits")?.append(line, label);
+        this.layers.get("orbits")?.append(this.axisLine(tick.at, "#5b6d8f", 1, 1, 1.4));
+        const labelAt = horizontal ? { x: tick.at, y: 5.4 } : { x: 5.4, y: -tick.at };
+        this.layers.get("orbits")?.append(this.text(labelAt.x, labelAt.y, tick.label, "#8ea2c4", "middle"));
       }
     }
 
     for (const belt of layout.belts) {
-      const mid = (belt.inner + belt.outer) / 2;
-      const width = belt.outer - belt.inner;
       const group = document.createElementNS(SVG_NS, "g");
       group.dataset.chartBelt = belt.id;
-      const band = document.createElementNS(SVG_NS, "circle");
-      band.setAttribute("r", mid.toFixed(2));
-      band.setAttribute("fill", "none");
-      band.setAttribute("stroke", "#6b7d9e");
-      band.setAttribute("stroke-width", width.toFixed(2));
-      band.setAttribute("stroke-dasharray", width.toFixed(2));
-      band.setAttribute("opacity", "0.16");
+      const band = this.axisBand(belt.start, belt.end, "#6b7d9e", 0.16);
+      band.setAttribute("rx", "1.4");
       group.append(band);
       if (this.toggles.claims) {
-        let angle = -Math.PI / 2;
         for (const claim of belt.claims) {
-          const path = document.createElementNS(SVG_NS, "path");
-          path.setAttribute("d", ringArc(0, 0, mid, angle, claim.share * Math.PI * 2));
-          path.setAttribute("fill", "none");
-          path.setAttribute("stroke", claim.color);
-          path.setAttribute("stroke-width", (width * 0.7).toFixed(2));
-          path.setAttribute("opacity", "0.7");
+          const segment = this.axisBand(claim.from, claim.to, claim.color, 0.7);
           const title = document.createElementNS(SVG_NS, "title");
           title.textContent = `${belt.name} — ${claim.name} ${Math.round(claim.share * 100)}%`;
-          path.append(title);
-          group.append(path);
-          angle += claim.share * Math.PI * 2;
+          segment.append(title);
+          group.append(segment);
         }
       }
-      group.append(this.text(mid * Math.SQRT1_2, -mid * Math.SQRT1_2 + 1.6, belt.name, "#8ea2c4", "middle"));
+      const labelAt = horizontal
+        ? { x: (belt.start + belt.end) / 2, y: -6.2 }
+        : { x: -6.2, y: -(belt.start + belt.end) / 2 };
+      group.append(this.text(labelAt.x, labelAt.y, belt.name, "#8ea2c4", "middle"));
       this.layers.get("belts")?.append(group);
     }
 
@@ -374,7 +399,7 @@ export class SystemChartStage {
 
     const worlds = [...layout.worlds, ...layout.moons];
     for (const world of worlds) {
-      const group = this.worldGroup(world);
+      const group = this.worldGroup(world, horizontal);
       this.layers.get("claims")?.append(group.claims);
       this.layers.get("cultures")?.append(group.cultures);
       this.layers.get("worlds")?.append(group.disc);
@@ -407,10 +432,11 @@ export class SystemChartStage {
     glow.setAttribute("fill", layout.star.color);
     glow.setAttribute("opacity", "0.16");
     this.layers.get("worlds")?.prepend(glow, star);
+    const starLabel = axisPoint(layout.orientation, layout.star.radius + 1.4, layout.star.radius + 2.6, 1);
     this.layers
       .get("labels")
       ?.append(
-        this.text(layout.star.radius + 1, 0.4, `${layout.star.name} · ${layout.star.spectral}`, "#f1f5f9", "start")
+        this.text(starLabel.x, starLabel.y, `${layout.star.name} · ${layout.star.spectral}`, "#f1f5f9", "middle")
       );
 
     this.renderLegend(layout);
@@ -436,7 +462,10 @@ export class SystemChartStage {
       .join("");
   }
 
-  private worldGroup(world: ChartWorld): {
+  private worldGroup(
+    world: ChartWorld,
+    horizontal: boolean
+  ): {
     claims: SVGGElement;
     cultures: SVGGElement;
     disc: SVGGElement;
@@ -536,31 +565,59 @@ export class SystemChartStage {
       this.tip.hidden = true;
     });
 
-    const outward = Math.atan2(world.y, world.x);
-    const labelRadius = world.kind === "moon" ? world.radius + 0.9 : world.radius + 1.3;
-    const label = this.text(
-      world.x + labelRadius * Math.cos(outward),
-      world.y + labelRadius * Math.sin(outward),
-      world.name,
-      "#dbe4f3",
-      Math.cos(outward) >= 0 ? "start" : "end"
-    );
+    const labelOffset = world.radius + (world.kind === "moon" ? 1 : 1.7);
+    const labelAt = horizontal
+      ? { x: world.x, y: world.y + world.side * labelOffset }
+      : { x: world.x + world.side * labelOffset, y: world.y + world.side * 0.35 };
+    const label = this.text(labelAt.x, labelAt.y, world.name, "#dbe4f3", "middle");
     return { claims, cultures, disc, label };
   }
 
-  private circle(
-    layer: string,
-    radius: number,
-    attrs: { stroke: string; strokeWidth: number; opacity: number }
-  ): SVGCircleElement {
-    const circle = document.createElementNS(SVG_NS, "circle");
-    circle.dataset.chartLayer = layer;
-    circle.setAttribute("r", radius.toFixed(2));
-    circle.setAttribute("fill", "none");
-    circle.setAttribute("stroke", attrs.stroke);
-    circle.setAttribute("stroke-width", attrs.strokeWidth.toFixed(2));
-    circle.setAttribute("opacity", attrs.opacity.toFixed(2));
-    return circle;
+  private axisBand(from: number, to: number, fill: string, opacity: number): SVGRectElement {
+    const horizontal = this.layout?.orientation !== "vertical";
+    const rect = document.createElementNS(SVG_NS, "rect");
+    const half = CHART_AXIS_HALF;
+    if (horizontal) {
+      rect.setAttribute("x", Math.min(from, to).toFixed(2));
+      rect.setAttribute("y", (-half).toFixed(2));
+      rect.setAttribute("width", Math.max(0.6, Math.abs(to - from)).toFixed(2));
+      rect.setAttribute("height", (half * 2).toFixed(2));
+    } else {
+      rect.setAttribute("x", (-half).toFixed(2));
+      rect.setAttribute("y", (-Math.max(from, to)).toFixed(2));
+      rect.setAttribute("width", (half * 2).toFixed(2));
+      rect.setAttribute("height", Math.max(0.6, Math.abs(to - from)).toFixed(2));
+    }
+    rect.setAttribute("fill", fill);
+    rect.setAttribute("opacity", opacity.toFixed(2));
+    return rect;
+  }
+
+  private axisLine(
+    at: number,
+    stroke: string,
+    strokeWidth: number,
+    opacity: number,
+    half = CHART_AXIS_HALF
+  ): SVGLineElement {
+    const horizontal = this.layout?.orientation !== "vertical";
+    const line = document.createElementNS(SVG_NS, "line");
+    if (horizontal) {
+      line.setAttribute("x1", at.toFixed(2));
+      line.setAttribute("x2", at.toFixed(2));
+      line.setAttribute("y1", (-half).toFixed(2));
+      line.setAttribute("y2", half.toFixed(2));
+    } else {
+      line.setAttribute("y1", (-at).toFixed(2));
+      line.setAttribute("y2", (-at).toFixed(2));
+      line.setAttribute("x1", (-half).toFixed(2));
+      line.setAttribute("x2", half.toFixed(2));
+    }
+    line.setAttribute("stroke", stroke);
+    line.setAttribute("stroke-width", strokeWidth.toFixed(2));
+    line.setAttribute("opacity", opacity.toFixed(2));
+    line.setAttribute("vector-effect", "non-scaling-stroke");
+    return line;
   }
 
   private text(
@@ -624,6 +681,12 @@ export class SystemChartStage {
     this.view.x = this.dragFrom.viewX + (event.clientX - this.dragFrom.x);
     this.view.y = this.dragFrom.viewY + (event.clientY - this.dragFrom.y);
     this.applyView();
+  };
+
+  private readonly onResize = (): void => {
+    const orientation = this.detectOrientation();
+    if (orientation !== this.orientation) this.relayout();
+    this.fit();
   };
 
   private readonly onPointerUp = (): void => {

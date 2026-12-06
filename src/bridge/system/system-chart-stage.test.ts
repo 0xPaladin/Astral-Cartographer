@@ -69,7 +69,7 @@ describe("SystemChartStage", () => {
     stage.dispose();
   });
 
-  it("renders belts as groups with claim arcs when claims are on", () => {
+  it("renders belts as groups with claim segments when claims are on", () => {
     const container = document.createElement("div");
     const stage = new SystemChartStage({ container });
     const bodies = [planet("p0", 1), planet("p1", 5.2)];
@@ -92,12 +92,14 @@ describe("SystemChartStage", () => {
 
     const group = container.querySelector<SVGGElement>("[data-chart-belt='belt-0']");
     expect(group).toBeTruthy();
-    // the dotted annulus band is there regardless of the claims toggle
-    expect(group!.querySelector("circle")).toBeTruthy();
+    // the band along the axis is there regardless of the claims toggle
+    expect(group!.querySelector("rect")).toBeTruthy();
 
+    const expectedSegments = 1 + society.belts["belt-0"]!.polities.length;
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: false });
-    expect(group!.querySelectorAll("path").length).toBe(0);
+    expect(group!.querySelectorAll("rect").length).toBe(1); // the band alone
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: true });
+    expect(group!.querySelectorAll("rect").length).toBe(expectedSegments);
     stage.dispose();
   });
 
