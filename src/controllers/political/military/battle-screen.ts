@@ -1,4 +1,5 @@
 import { select, sum } from "d3";
+import { TacticalSpike } from "@/controllers/political/battle/tactical-spike";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import {
@@ -353,6 +354,11 @@ function renderDialog(): void {
         <button id="battleWiki" data-tip="Open Battle Simulation Tutorial" class="icon-info"></button>
       </div>
       <div style="display: flex; gap: 8px;">
+        ${
+          TacticalSpike.enabled
+            ? `<button id="battleTacticalSpike" data-tip="Phase 0 tactical field spike" class="btn" style="padding: 4px 12px;">👁 Watch (dev)</button>`
+            : ""
+        }
         <button id="battleStepRound" data-tip="Fight next turn-by-turn round" class="btn" style="padding: 4px 12px; font-weight: bold;">
           ⚔️ Next Round
         </button>
@@ -383,6 +389,11 @@ function renderDialog(): void {
   applySortingByHeader("battleScreen", "regimentSelectorHeader");
 
   // Wiring event listeners
+  if (TacticalSpike.enabled)
+    ensureEl("battleTacticalSpike").addEventListener("click", () => {
+      if (!activeBattle) return;
+      TacticalSpike.open(activeBattle.attackers[0].regiment, activeBattle.defenders[0].regiment);
+    });
   ensureEl("battleStepRound").addEventListener("click", () => stepRound());
   ensureEl("battleAutoResolve").addEventListener("click", () => autoResolve());
   ensureEl("battleApply").addEventListener("click", () => applyResults());

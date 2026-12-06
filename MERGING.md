@@ -44,6 +44,15 @@ git fetch upstream && git merge upstream/master
 - **`src/app/map-commands.ts`**: `MAP_COMMANDS` published on `window`.
 - *Conflict resolution strategy*: reconcile imports and registry additions; the battle engine is now part of the core model and follows the normal layering.
 
+### Tactical battles (Phase 0)
+
+- **`src/model/political/battle/**`**: new port of upstream's tactical engine (v1.161.0). `battle.ts` uses the fork's `BattleUnit` (`battle-unit.ts`) instead of `@/types/military`; `battle-site.ts` is ported with a culture-name fallback where upstream imports semantic names. `replay.ts` and `battle-site`'s `Names.getCulture` are deliberately not ported yet.
+- **`src/data/battle-options.ts`**: new — upstream battle settings.
+- **`src/model/political/military-units.ts`**: `FOOT_SPEED`, `UnitTraits` and `getUnitPower` appended; existing units and `power` untouched.
+- **`src/controllers/political/battle/tactical-spike.ts`**: new — Phase 0 debug viewer, registered as `Controllers.TacticalSpike`.
+- **`src/controllers/political/military/battle-screen.ts`**: dev-only **Watch (dev)** button behind `TacticalSpike.enabled`.
+- *Conflict resolution strategy*: the engine files are fork-owned ports. Keep the `BattleUnit` import and the `battle-site` shim on rebase; upstream's controller, `battle-site.ts` names import and `replay.ts` stay out until their dependencies are adopted.
+
 ### Phase A: Astral Cartographer Content in Core (Bases + Culture Sets)
 
 - **`src/data/name-bases.ts`**

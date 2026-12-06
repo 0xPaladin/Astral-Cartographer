@@ -5,6 +5,26 @@ import type { MilitaryUnit } from "@/types/military";
 
 export const ASTRAL_FLEET_UNIT_NAMES = new Set(["strike_wings", "cruiser_squadrons", "capital_ships", "void_fleets"]);
 
+export const FOOT_SPEED = 4.3; // km/h of troops on foot: 1.2 m/s
+const RANGE_POWER = 680; // metres of range that double the power
+
+export interface UnitTraits {
+  attack: number;
+  defense: number;
+  speed: number;
+  range: number;
+  morale: number;
+}
+
+/** Military power of a unit: its upkeep and its weight in a state's forces */
+export function getUnitPower(unit: UnitTraits): number {
+  const strength = (unit.attack + unit.defense) / 2;
+  const speed = Math.sqrt((unit.speed + FOOT_SPEED) / (FOOT_SPEED * 2));
+  const range = 1 + Math.max(unit.range, 0) / RANGE_POWER;
+  const morale = Math.max(unit.morale, 0);
+  return strength * speed * range * morale || 0;
+}
+
 export function getDefaultMilitaryUnits(): MilitaryUnit[] {
   const units = [
     {
