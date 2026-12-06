@@ -1,6 +1,6 @@
 # Plan — Watched Tactical Battles on the Lanchester Core
 
-Updated: 2026-12-05. **Status: Phase 0 shipped (engine port + spike). Phases 1–8 planned.**
+Updated: 2026-12-06. **Status: Phases 0–1 shipped (engine + tests). Phases 2–8 planned.**
 
 Source of truth for the port: `azgaar/master` at `v1.161.0` (commit `3b2435b7`, plus the
 post-release fixes through `2f7c7742`). This fork's last upstream sync is `74136292`
@@ -237,6 +237,7 @@ fork-owned viewer instead; port the export/replay pieces in Phase 7 if wanted.
 | File | Responsibility |
 |---|---|
 | `src/model/political/battle/battle-unit.ts` | `BattleUnit`: the engine's unit shape (traits + category), decoupled from stock `MilitaryUnit` |
+| `src/model/political/battle/test-units.ts` | stock units with tactical traits, for the ported engine tests |
 | `src/model/battle/tactical/mapping.ts` | `UnitType → MilitaryUnit` traits, category→kind, matchup lookup |
 | `src/model/battle/tactical/adapter.ts` | `toTacticalSetup(session)`, `applyTacticalResult(battle, session)`, `runTacticalHeadless(setup)` |
 | `src/model/battle/tactical/type.ts` | `defineBattleType(attacker, defender, cell)` + empty/map field selection, adapted from upstream's controller |
@@ -279,7 +280,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 4. Acceptance: `tsc` clean; selecting two regiments and running the spike shows a battlefield with
    unit names and counts; no console errors; no change to normal gameplay.
 
-### Phase 1 — Engine port
+### Phase 1 — Engine port — **shipped**
 
 1. Port the remaining engine tests; adapt fixtures to the new `MilitaryUnit` traits.
 2. Exclude `battle-site.ts` and `replay.ts`; add TODO markers for Phase 7.
@@ -492,3 +493,23 @@ Verification: `npx tsc --noEmit` clean, `npm run lint` clean, `npm run build` gr
 
 To try it: generate a map, open a regiment's **Attack foreign regiment**, pick a defender, then
 click **👁 Watch (dev)** in the battle dialog. Phase 1 is the remaining engine test port.
+
+---
+
+## 14. Phase 1 completion record (shipped)
+
+Ported 12 upstream engine test files under `src/model/political/battle/`: `battle`, `battlefield`,
+`battlefield.scenarios`, `cliffs`, `formations`, `keyframes`, `movement`, `pathfinding`, `tactics`,
+`time`, `battle-scale` and `battle-site`.
+
+Adaptations:
+
+- Fixtures use `BattleUnit`, not stock `MilitaryUnit`. Added `test-units.ts`, which wraps the fork's
+  `getDefaultMilitaryUnits()` with the upstream tactical traits.
+- `battle-site.test.ts` runs against the fork's `battle-site.ts` shim (culture-name fallback).
+- `replay.test.ts` is not ported; `replay.ts` still waits on the Chronicle events/dates modules
+  (Phase 7). A TODO marks it in `battle.ts`.
+
+Verification: `npx vitest run src/model/political/battle` — **12 files, 160 tests passed**;
+`vitest --config vitest.scenarios.config.ts battlefield.scenarios` — **2 tests passed**;
+`npx tsc --noEmit` and `npm run lint` clean.

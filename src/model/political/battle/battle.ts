@@ -1,3 +1,4 @@
+// Phase 7 TODO: upstream `replay.ts` is not ported; it needs the Chronicle events/dates modules.
 import { sum } from "d3";
 import { type BattleSettings, DEFAULT_BATTLE_SETTINGS, MAX_FORTUNE } from "@/data/battle-options";
 import { getUnitPower } from "@/model/political/military-units";

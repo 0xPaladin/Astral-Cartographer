@@ -12,4 +12,10 @@ export interface BattleUnit {
   morale: number;
   /** Roster category, used by the matchup table once magic lands. */
   category?: UnitCategory;
+  /** Display/raising fields carried by stock military units; the engine does not read them. */
+  icon?: string;
+  rural?: number;
+  urban?: number;
+  separate?: number;
+  power?: number;
 }
