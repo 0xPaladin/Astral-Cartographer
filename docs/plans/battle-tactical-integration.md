@@ -1,6 +1,6 @@
 # Plan — Watched Tactical Battles on the Lanchester Core
 
-Updated: 2026-12-06. **Status: Phases 0–1 shipped (engine + tests). Phases 2–8 planned.**
+Updated: 2026-12-06. **Status: Phases 0–2 shipped (engine, tests, renderers). Phases 3–8 planned.**
 
 Source of truth for the port: `azgaar/master` at `v1.161.0` (commit `3b2435b7`, plus the
 post-release fixes through `2f7c7742`). This fork's last upstream sync is `74136292`
@@ -216,6 +216,8 @@ fork-owned viewer instead; port the export/replay pieces in Phase 7 if wanted.
 | `src/types/military.ts` | not touched in Phase 0; the engine uses the fork's `BattleUnit` (`src/model/political/battle/battle-unit.ts`) |
 | `src/model/political/military-units.ts` | fill the new traits in `getDefaultMilitaryUnits()` and `getAstralMilitaryUnits()`; keep `power` for existing callers |
 | `src/model/units.ts` | add `LengthUnit`, `getLengthUnits`, `getLengthUnit`, `formatLength`, `getSpeedUnit` (from upstream) |
+| `src/utils/path-utils.ts` | add `walkLine` (from upstream) |
+| `src/utils/logger.ts`, `src/app/chrome/advanced-options.ts` | add the `battle` diagnostics mode and its Advanced options row |
 | `src/types/gifenc.d.ts` | only if GIF export lands (Phase 7) |
 | `scripts/battle-diagrams.mjs` | optional docs tooling |
 
@@ -287,7 +289,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 3. Run `npx vitest run src/model/political/battle`.
 4. Acceptance: all ported engine tests pass; `npm run lint`; `npx tsc --noEmit`.
 
-### Phase 2 — Renderer port
+### Phase 2 — Renderer port — **shipped**
 
 1. Port the 10 renderer sources and their tests.
 2. Add `getRegimentStep` / `regimentTransform` only if the viewer needs them; otherwise leave
@@ -513,3 +515,26 @@ Adaptations:
 Verification: `npx vitest run src/model/political/battle` — **12 files, 160 tests passed**;
 `vitest --config vitest.scenarios.config.ts battlefield.scenarios` — **2 tests passed**;
 `npx tsc --noEmit` and `npm run lint` clean.
+
+---
+
+## 15. Phase 2 completion record (shipped)
+
+Ported the 10 battle renderer sources under `src/renderers/battle/`: `battle-camera`,
+`draw-battle-burg`, `draw-battle-cliffs`, `draw-battle-debug`, `draw-battle-ground`,
+`draw-battle-light`, `draw-battle-overlay`, `draw-battle-relief`, `draw-battle-scene` and
+`draw-battle-weather`, plus their 3 test files.
+
+Supporting stock-file additions:
+
+- `src/data/id-labels.ts` — battle type, weather, period, condition, order, tactic, outcome,
+  status and action labels.
+- `src/model/units.ts` — `LengthUnit`, `getLengthUnits`, `getLengthUnit`, `formatLength`,
+  `getSpeedUnit`.
+- `src/utils/path-utils.ts` — `walkLine`.
+- `src/utils/logger.ts` + `src/app/chrome/advanced-options.ts` — the `battle` diagnostics mode.
+
+`draw-military.ts` is untouched; the viewer will call only `moveRegiment`.
+
+Verification: `npx vitest run src/model/political/battle src/renderers/battle` — **15 files,
+179 tests passed**; `npx tsc --noEmit` and `npm run lint` clean.
