@@ -258,25 +258,27 @@ likewise from `cells.culture`. Every other world reads `society.bodies[id]`, and
 `society.belts`. The controller makes the choice because it knows the parked worlds; the bridge only
 draws.
 
-### 5.7 Layout (D7) — **shipped, reworked to an axis strip**
+### 5.7 Layout (D7) — **shipped; reworked twice on visual review** (radial fan → log axis → flex strip)
 
-Shipped in Phase 3 as a radial fan, reworked on visual review into a **log-distance strip**:
+The chart is a **flex strip** of slots along the sun:
 
-- The worlds run along one **axis** at their compressed orbit distances (`orbitSceneRadius`, the
-  orrery's log curve — log scale for planet spacing), alternating sides of the axis so rings and
-  labels never collide. The layout takes the viewport's **orientation**: wider than tall, the axis
-  runs **left-to-right with the sun half off the left edge**; taller than wide, it runs **bottom-up
-  with the sun half off the bottom edge**. A window resize that flips the shape re-lays the chart.
-- **Moons** stack further out on their parent's side of the axis, in orbit order. A moon with a
-  polity gets its own disc and rings; the others collapse into a count beside the planet.
-- **Rings:** claims outer and thick, cultures inner and thin, a dark gap between arcs, strokes held
-  at a constant width by `vector-effect: non-scaling-stroke`. The unclaimed remainder is a faint
-  outline arc, so the ring still closes; a world without a polity wears no ring.
-- **Star:** at the axis origin, which the initial fit places half off-screen; the habitable zone and
-  the snow line are translucent **bands along the axis**, AU ruler ticks and labels sit below it,
-  and belt bands run along it too.
-- **Labels:** world and belt names only, pushed to each world's own side of the axis. Polity names
-  live in the legend and in tooltips.
+- **Flex slots with set padding.** Every item — a world, a belt band, or the reserved habitable
+  band — sits in an equal-width slot (`SLOT_WIDTH`, `SLOT_GAP` between them), ordered by orbit
+  distance. Spacing no longer pretends to be to scale; the **slot captions along the bottom or
+  side edge designate the distance** ("1.52 AU", "2.10–3.40 AU", "Habitable 0.95–1.37 AU").
+- **Orientation** follows the viewport: wider than tall, the strip is a **row running left-to-right
+  with the sun half off the left edge**; taller than wide, it is a **column running bottom-up with
+  the sun half off the bottom edge**. A resize that flips the shape re-lays the chart.
+- **The habitable band has its own slot** — tinted green with its AU range captioned — unless a
+  world already sits in the zone, in which case that world's slot carries the habitable tint and
+  no separate band is reserved. Belt bands are grey slots with syndicate claims as
+  proportional-width segments, captioned with their AU range, drawn under the claims toggle.
+- **Moons** are smaller (fixed `MOON_RADIUS`) and live in their **own sub-row above their planet**
+  (sub-column beside it on a vertical strip), in orbit order, up to five drawn — the rest collapse
+  into an overflow badge at the row's end.
+- **Worlds** keep their claim/culture rings around the disc, the unclaimed remainder as a faint
+  outline arc; the sun sits at the strip's origin in its spectral colour with its label.
+- **Ties, lanes and portals** bow off the strip's centre line between their endpoints.
 
 ### 5.8 The other layers
 

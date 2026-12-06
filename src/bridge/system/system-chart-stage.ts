@@ -1,9 +1,7 @@
 import type { PackedGraph } from "@/types/packed-graph";
 import type { ChartOrientation } from "./system-chart-layout";
 import {
-  axisPoint,
   buildChartLayout,
-  CHART_AXIS_HALF,
   type ChartLayout,
   type ChartToggles,
   type ChartWorld,
@@ -188,15 +186,16 @@ export class SystemChartStage {
     const width = this.container.clientWidth || 0;
     const height = this.container.clientHeight || 0;
     if (!width || !height) return;
-    const maxD = this.layout?.maxD ?? 40;
+    const span = this.layout?.span ?? 60;
     const sunR = this.layout?.star.radius ?? 2;
+    const stripHalf = this.layout?.stripHalf ?? 8;
     if (this.orientation === "horizontal") {
-      // the sun sits half off the left edge and the axis runs to the right
-      const k = Math.min((width * 0.8) / (maxD + 6), (height * 0.42) / 12);
+      // the sun sits half off the left edge and the strip runs to the right
+      const k = Math.min((width * 0.9) / (span + 2), (height * 0.42) / (stripHalf * 2 + 6));
       this.view = { x: -k * sunR * 0.5, y: height / 2, k: k > 0 ? k : 1 };
     } else {
-      // bottom-up: the sun sits half off the bottom edge and the axis climbs
-      const k = Math.min((height * 0.8) / (maxD + 6), (width * 0.42) / 12);
+      // bottom-up: the sun sits half off the bottom edge and the strip climbs
+      const k = Math.min((height * 0.9) / (span + 2), (width * 0.42) / (stripHalf * 2 + 6));
       this.view = { x: width / 2, y: height + k * sunR * 0.5, k: k > 0 ? k : 1 };
     }
     this.fitted = true;
@@ -219,59 +218,73 @@ export class SystemChartStage {
 
     const horizontal = layout.orientation === "horizontal";
 
-    if (this.toggles.zones && layout.zones) {
-      const band = this.axisBand(layout.zones.habitableStart, layout.zones.habitableEnd, "#38f8b0", 0.09);
-      const snow = this.axisLine(layout.zones.snow, "#8fd3ff", 2, 0.3);
-      this.layers.get("zones")?.append(band, snow);
+    if (this.toggles.zones) {
+      // tinted slot bands: the habitable band and the belts each have their own, unless a world sits in them
+      for (const slot of layout.slots) {
+        if (!slot.tint) continue;
+        const tint = document.createElementNS(SVG_NS, "rect");
+        tint.dataset.chartSlot = slot.id;
+        if (horizontal) {
+          tint.setAttribute("x", slot.start.toFixed(2));
+          tint.setAttribute("y", (-layout.stripHalf).toFixed(2));
+          tint.setAttribute("width", slot.width.toFixed(2));
+          tint.setAttribute("height", (layout.stripHalf * 2).toFixed(2));
+        } else {
+          tint.setAttribute("x", (-layout.stripHalf).toFixed(2));
+          tint.setAttribute("y", (-slot.start - slot.width).toFixed(2));
+          tint.setAttribute("width", (layout.stripHalf * 2).toFixed(2));
+          tint.setAttribute("height", slot.width.toFixed(2));
+        }
+        tint.setAttribute("fill", slot.tint);
+        tint.setAttribute("opacity", slot.kind === "habitable" ? "0.12" : "0.16");
+        tint.setAttribute("rx", "1.4");
+        const title = document.createElementNS(SVG_NS, "title");
+        title.textContent = slot.caption;
+        tint.append(title);
+        this.layers.get("zones")?.append(tint);
+      }
     }
 
     if (this.toggles.orbits) {
-      // the axis itself, each world's mark on it, and AU ruler ticks
-      const axis = document.createElementNS(SVG_NS, "line");
-      if (horizontal) {
-        axis.setAttribute("x1", "0");
-        axis.setAttribute("x2", layout.maxD.toFixed(2));
-        axis.setAttribute("y1", "0");
-        axis.setAttribute("y2", "0");
-      } else {
-        axis.setAttribute("y1", "0");
-        axis.setAttribute("y2", (-layout.maxD).toFixed(2));
-        axis.setAttribute("x1", "0");
-        axis.setAttribute("x2", "0");
-      }
-      axis.setAttribute("stroke", "#2e3d5c");
-      axis.setAttribute("stroke-width", "1.5");
-      axis.setAttribute("vector-effect", "non-scaling-stroke");
-      this.layers.get("orbits")?.append(axis);
-      for (const world of layout.worlds) {
-        this.layers.get("orbits")?.append(this.axisLine(world.along, "#3d4d6b", 1, 1, 1.8));
-      }
-      for (const tick of layout.auTicks) {
-        this.layers.get("orbits")?.append(this.axisLine(tick.at, "#5b6d8f", 1, 1, 1.4));
-        const labelAt = horizontal ? { x: tick.at, y: 5.4 } : { x: 5.4, y: -tick.at };
-        this.layers.get("orbits")?.append(this.text(labelAt.x, labelAt.y, tick.label, "#8ea2c4", "middle"));
+      // the distance captions along the bottom or side edge
+      for (const slot of layout.slots) {
+        const captionAt = horizontal
+          ? { x: slot.start + slot.width / 2, y: layout.stripHalf + 2.6 }
+          : { x: layout.stripHalf + 2.6, y: -(slot.start + slot.width / 2) };
+        this.layers.get("orbits")?.append(this.text(captionAt.x, captionAt.y, slot.caption, "#8ea2c4", "middle"));
       }
     }
 
-    for (const belt of layout.belts) {
+    for (const belt of layout.slots.filter(slot => slot.kind === "belt")) {
       const group = document.createElementNS(SVG_NS, "g");
       group.dataset.chartBelt = belt.id;
-      const band = this.axisBand(belt.start, belt.end, "#6b7d9e", 0.16);
-      band.setAttribute("rx", "1.4");
-      group.append(band);
       if (this.toggles.claims) {
-        for (const claim of belt.claims) {
-          const segment = this.axisBand(claim.from, claim.to, claim.color, 0.7);
+        for (const claim of belt.claims ?? []) {
+          const segment = document.createElementNS(SVG_NS, "rect");
+          const height = layout.stripHalf * 1.1;
+          if (horizontal) {
+            segment.setAttribute("x", (belt.start + claim.from * belt.width).toFixed(2));
+            segment.setAttribute("y", (-height / 2).toFixed(2));
+            segment.setAttribute("width", ((claim.to - claim.from) * belt.width).toFixed(2));
+            segment.setAttribute("height", height.toFixed(2));
+          } else {
+            segment.setAttribute("x", (-height / 2).toFixed(2));
+            segment.setAttribute("y", (-(belt.start + claim.to * belt.width)).toFixed(2));
+            segment.setAttribute("width", height.toFixed(2));
+            segment.setAttribute("height", ((claim.to - claim.from) * belt.width).toFixed(2));
+          }
+          segment.setAttribute("fill", claim.color);
+          segment.setAttribute("opacity", "0.7");
           const title = document.createElementNS(SVG_NS, "title");
-          title.textContent = `${belt.name} — ${claim.name} ${Math.round(claim.share * 100)}%`;
+          title.textContent = `${belt.caption} — ${claim.name} ${Math.round((claim.to - claim.from) * 100)}%`;
           segment.append(title);
           group.append(segment);
         }
       }
       const labelAt = horizontal
-        ? { x: (belt.start + belt.end) / 2, y: -6.2 }
-        : { x: -6.2, y: -(belt.start + belt.end) / 2 };
-      group.append(this.text(labelAt.x, labelAt.y, belt.name, "#8ea2c4", "middle"));
+        ? { x: belt.start + belt.width / 2, y: -layout.stripHalf - 1.4 }
+        : { x: -layout.stripHalf - 1.4, y: -(belt.start + belt.width / 2) };
+      group.append(this.text(labelAt.x, labelAt.y, belt.caption, "#8ea2c4", "middle"));
       this.layers.get("belts")?.append(group);
     }
 
@@ -432,7 +445,10 @@ export class SystemChartStage {
     glow.setAttribute("fill", layout.star.color);
     glow.setAttribute("opacity", "0.16");
     this.layers.get("worlds")?.prepend(glow, star);
-    const starLabel = axisPoint(layout.orientation, layout.star.radius + 1.4, layout.star.radius + 2.6, 1);
+    const starLabel =
+      layout.orientation === "horizontal"
+        ? { x: layout.star.radius + 1.4, y: layout.star.radius + 2.6 }
+        : { x: layout.star.radius + 2.6, y: -layout.star.radius - 1.4 };
     this.layers
       .get("labels")
       ?.append(
@@ -565,59 +581,12 @@ export class SystemChartStage {
       this.tip.hidden = true;
     });
 
-    const labelOffset = world.radius + (world.kind === "moon" ? 1 : 1.7);
+    const labelOffset = world.radius + (world.kind === "moon" ? 1 : 1.6);
     const labelAt = horizontal
-      ? { x: world.x, y: world.y + world.side * labelOffset }
-      : { x: world.x + world.side * labelOffset, y: world.y + world.side * 0.35 };
+      ? { x: world.x, y: world.y + labelOffset }
+      : { x: world.x + labelOffset + 0.6, y: world.y };
     const label = this.text(labelAt.x, labelAt.y, world.name, "#dbe4f3", "middle");
     return { claims, cultures, disc, label };
-  }
-
-  private axisBand(from: number, to: number, fill: string, opacity: number): SVGRectElement {
-    const horizontal = this.layout?.orientation !== "vertical";
-    const rect = document.createElementNS(SVG_NS, "rect");
-    const half = CHART_AXIS_HALF;
-    if (horizontal) {
-      rect.setAttribute("x", Math.min(from, to).toFixed(2));
-      rect.setAttribute("y", (-half).toFixed(2));
-      rect.setAttribute("width", Math.max(0.6, Math.abs(to - from)).toFixed(2));
-      rect.setAttribute("height", (half * 2).toFixed(2));
-    } else {
-      rect.setAttribute("x", (-half).toFixed(2));
-      rect.setAttribute("y", (-Math.max(from, to)).toFixed(2));
-      rect.setAttribute("width", (half * 2).toFixed(2));
-      rect.setAttribute("height", Math.max(0.6, Math.abs(to - from)).toFixed(2));
-    }
-    rect.setAttribute("fill", fill);
-    rect.setAttribute("opacity", opacity.toFixed(2));
-    return rect;
-  }
-
-  private axisLine(
-    at: number,
-    stroke: string,
-    strokeWidth: number,
-    opacity: number,
-    half = CHART_AXIS_HALF
-  ): SVGLineElement {
-    const horizontal = this.layout?.orientation !== "vertical";
-    const line = document.createElementNS(SVG_NS, "line");
-    if (horizontal) {
-      line.setAttribute("x1", at.toFixed(2));
-      line.setAttribute("x2", at.toFixed(2));
-      line.setAttribute("y1", (-half).toFixed(2));
-      line.setAttribute("y2", half.toFixed(2));
-    } else {
-      line.setAttribute("y1", (-at).toFixed(2));
-      line.setAttribute("y2", (-at).toFixed(2));
-      line.setAttribute("x1", (-half).toFixed(2));
-      line.setAttribute("x2", half.toFixed(2));
-    }
-    line.setAttribute("stroke", stroke);
-    line.setAttribute("stroke-width", strokeWidth.toFixed(2));
-    line.setAttribute("opacity", opacity.toFixed(2));
-    line.setAttribute("vector-effect", "non-scaling-stroke");
-    return line;
   }
 
   private text(

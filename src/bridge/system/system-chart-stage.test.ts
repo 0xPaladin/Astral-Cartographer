@@ -69,7 +69,7 @@ describe("SystemChartStage", () => {
     stage.dispose();
   });
 
-  it("renders belts as groups with claim segments when claims are on", () => {
+  it("renders belts as slot bands with claim segments when claims are on", () => {
     const container = document.createElement("div");
     const stage = new SystemChartStage({ container });
     const bodies = [planet("p0", 1), planet("p1", 5.2)];
@@ -90,14 +90,15 @@ describe("SystemChartStage", () => {
     } as unknown as SystemModel;
     stage.setModel(model, new Map());
 
+    const slotBand = container.querySelector<SVGRectElement>("[data-chart-slot='belt-0']");
+    expect(slotBand).toBeTruthy(); // the tinted band lives in the zones layer
     const group = container.querySelector<SVGGElement>("[data-chart-belt='belt-0']");
     expect(group).toBeTruthy();
-    // the band along the axis is there regardless of the claims toggle
-    expect(group!.querySelector("rect")).toBeTruthy();
 
-    const expectedSegments = 1 + society.belts["belt-0"]!.polities.length;
+    const expectedSegments = society.belts["belt-0"]!.polities.length;
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: false });
-    expect(group!.querySelectorAll("rect").length).toBe(1); // the band alone
+    expect(group!.querySelectorAll("rect").length).toBe(0); // segments off, band stays
+    expect(slotBand).toBeTruthy();
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: true });
     expect(group!.querySelectorAll("rect").length).toBe(expectedSegments);
     stage.dispose();

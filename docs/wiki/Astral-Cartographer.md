@@ -415,21 +415,21 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   Create controls, planet inspector Society cards, and `.map` / `.sector.gz` persistence.
 - **Shipped (system chart)**: the **`3D Orrery | 2D Chart`** toggle at system scale and the layered
   2D System Chart (`system-chart-layout.ts` + `system-chart-stage.ts`) — claim and culture rings
-  split by each polity's share of a world's land, moons on leader lines with unclaimed ones
-  collapsed into a count, orbits and zones on the orrery's log curve, a fixed-spread layout, and
+  split by each polity's share of a world's land, moons in smaller sub-rows with unclaimed ones
+  collapsed into a count, a flex-slot layout with distance captions, and
   real-map claims the moment a world is open or pinned. **Phase 4** adds dashed patronage ties from
   each patron's own arc to the holding, dotted lineage ties from every parent culture (two for a
   blended colony), delta-V lanes with Δv, transit and launch-window readouts that highlight around
   the selected world, and a legend of the major powers with their seats and holdings. **Phase 5**
-  rolls asteroid belts — bands along the axis in the widest orbit gaps or past the snow line, never
-  over a planet's orbit — with belt syndicates claiming slices, listed in the legend; Sol's Main
-  Belt is split around Ceres. **Phase 6** adds hand-placed **portals**: an `Add portal` button
+  rolls asteroid belts — grey band slots in orbit order, never over a planet's orbit — with belt
+  syndicates claiming proportional segments, listed in the legend; Sol's Main Belt is split around
+  Ceres. **Phase 6** adds hand-placed **portals**: an `Add portal` button
   starts a two-click placement, each portal draws as a straight amber chord with gate diamonds above
   the lanes, its inspector row renames or removes it, and portals persist in `.map` envelopes and
   `.sector.gz` exports (orphans drop when a reroll removes their worlds). The chart's layout is a
-  **log-distance strip**: worlds run left-to-right (sun half off the left edge) or bottom-up (sun
-  half off the bottom) with the viewport's shape, alternating sides of the axis, on the same log
-  curve as the orrery. The design is
+  **flex strip**: evenly padded slots ordered by orbit distance, running left-to-right (sun half off
+  the left edge) or bottom-up (sun half off the bottom) with the viewport's shape, the habitable
+  band tinted in its own slot unless a world sits in it. The design is
   in [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---
