@@ -1409,6 +1409,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().system?.society?.habitabilityBoost).toBe(false);
     expect(boostBtn.classList.contains("astral-chip--active")).toBe(false);
 
+    await controller.setMode("chart2d");
+    expect(controller.getState().mode).toBe("chart2d");
+    await controller.setMode("globe3d");
+    expect(controller.getState().mode).toBe("globe3d");
+
     const sibling = controller
       .getState()
       .system!.bodies.find(body => body.id !== controller.getState().system!.homeworldId && isLandable(body))!;
@@ -1417,6 +1422,43 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(bodySocCard).not.toBeNull();
     expect(bodySocCard.textContent).toContain("Sword & Planet");
     expect(bodySocCard.textContent).toContain("Dev Band");
+
+    mounted.dispose();
+  });
+
+  it("uses the 2D chart only at system scale and leaves it on every way out", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => makeFakeWorld("Chart-Mode-1")),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Chart-Mode-1");
+    // the chart is a system-scale mode: a planet-scale request is ignored
+    await controller.setMode("chart2d");
+    expect(controller.getState().mode).toBe("globe3d");
+
+    await controller.zoomToSystem();
+    await controller.setMode("chart2d");
+    expect(controller.getState().mode).toBe("chart2d");
+    // older builds must still read the save: the envelope never carries the chart mode
+    expect(controller.getPersistenceEnvelope()?.mode).not.toBe("chart2d");
+
+    // opening a world leaves the chart
+    const home = controller.getState().system!.homeworldId;
+    const sibling =
+      controller.getState().system!.bodies.find(body => body.id !== home && isLandable(body)) ??
+      controller.getState().system!.bodies.find(body => body.id === home)!;
+    await controller.openBody(sibling.id);
+    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().viewLevel).toBe("planet");
+
+    // so does returning to the planet
+    await controller.zoomToSystem();
+    await controller.setMode("chart2d");
+    controller.returnToPlanet();
+    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().viewLevel).toBe("planet");
 
     mounted.dispose();
   });

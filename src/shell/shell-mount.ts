@@ -255,6 +255,7 @@ export function mountAstralShell(
         }
         controller.setInspectedPick(pick);
       },
+      onChartSelect: bodyId => controller.setSelectedBody(bodyId),
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
       onSystemTime: years => controller.syncSystemTime(years),
       onModeChange: () => {

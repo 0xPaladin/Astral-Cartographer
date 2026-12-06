@@ -1,4 +1,5 @@
 import type { OrogenPaletteId, OrogenPhysicalLayer, OrogenSeason } from "@/bridge/orogen-layer-painter";
+import type { ChartToggles } from "@/bridge/system/system-chart-layout";
 import { archetypeLabel, bodySwatchColor } from "@/bridge/system/system-look";
 import { isLandable } from "@/bridge/system/system-model";
 import { ASTRAL_LAYER_TOGGLES } from "@/data/astral-layer-labels";
@@ -229,6 +230,21 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="map2d">2D Map</button>
     </div>
 
+    <div class="astral-field" data-role="chart-controls" hidden>
+      <label class="astral-field__label">System Chart</label>
+      <div class="astral-chip-grid">
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="claims">Claims</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="cultures">Cultures</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="moons">Moons</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="orbits">Orbits</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="zones">Zones</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="labels">Labels</button>
+      </div>
+      <div class="astral-row">
+        <button type="button" class="astral-btn astral-btn--block" data-action="chart-fit">Fit chart</button>
+      </div>
+    </div>
+
     <div class="astral-section astral-fold" data-role="system-section" hidden>
       <button type="button" class="astral-fold__toggle" aria-expanded="true">
         <span class="astral-caption">Solar System</span>
@@ -239,6 +255,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           <button type="button" class="astral-btn" data-action="back-to-sector" hidden>◀ Back to Sector</button>
           <button type="button" class="astral-btn astral-btn--block" data-action="system-zoom">Zoom out to system</button>
         </div>
+        <div data-role="orrery-controls">
         <div class="astral-chip-grid" data-group="system">
           <button type="button" class="astral-btn astral-chip" data-system-toggle="orbits">Orbits</button>
           <button type="button" class="astral-btn astral-chip" data-system-toggle="labels">Labels</button>
@@ -251,6 +268,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           <label class="astral-field__label">Time (years)</label>
           <input type="range" class="astral-range" data-bind="systemTime" min="0" max="100" step="0.5" />
           <input type="number" class="astral-number" data-number="systemTime" min="0" max="100" step="0.5" />
+        </div>
         </div>
         <div class="astral-caption" data-role="system-annotations" hidden></div>
         <div class="astral-caption" data-role="survey" hidden></div>
@@ -466,6 +484,16 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     sectorFile.click();
   });
 
+  root.querySelectorAll<HTMLButtonElement>("[data-chart-toggle]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.chartToggle as keyof ChartToggles;
+      controller.setChartToggle({ [key]: !controller.getState().chartToggles[key] });
+    });
+  });
+  root.querySelector<HTMLButtonElement>('[data-action="chart-fit"]')?.addEventListener("click", () => {
+    controller.fitChart();
+  });
+
   const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
   bodyList.addEventListener("click", event => {
     const row = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-body-id]");
@@ -507,6 +535,8 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   const planetPanel = root.querySelector<HTMLElement>('[data-scale-panel="planet"]')!;
   const systemSection = root.querySelector<HTMLElement>('[data-role="system-section"]')!;
   const viewportModeBar = root.querySelector<HTMLElement>('[data-role="viewport-mode-bar"]')!;
+  const chartControls = root.querySelector<HTMLElement>('[data-role="chart-controls"]')!;
+  const orreryControls = root.querySelector<HTMLElement>('[data-role="orrery-controls"]')!;
   const orogenLayerRow = root.querySelector<HTMLElement>('[data-role="orogen-layer-row"]')!;
   const orogenLayerGrid = root.querySelector<HTMLElement>('[data-role="orogen-layer-grid"]')!;
   const physSectionTitle = root.querySelector<HTMLElement>('[data-role="phys-section-title"]')!;
@@ -523,10 +553,27 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
 
   const sync = (state: ShellState) => {
     const scale = state.viewLevel;
+    const chartMode = scale === "system" && state.mode === "chart2d";
     sectorPanel.hidden = scale !== "sector";
     planetPanel.hidden = scale !== "planet";
-    viewportModeBar.hidden = scale !== "planet";
+    viewportModeBar.hidden = scale === "sector";
     systemSection.hidden = scale === "sector";
+    chartControls.hidden = !chartMode;
+    orreryControls.hidden = chartMode;
+
+    const modeButtons = [...viewportModeBar.querySelectorAll<HTMLButtonElement>("[data-mode]")];
+    const secondary = modeButtons.find(btn => btn.dataset.mode === "map2d" || btn.dataset.mode === "chart2d");
+    if (secondary) {
+      secondary.dataset.mode = scale === "system" ? "chart2d" : "map2d";
+      secondary.textContent = scale === "system" ? "2D Chart" : "2D Map";
+    }
+    const primary = modeButtons.find(btn => btn.dataset.mode === "globe3d");
+    if (primary) primary.textContent = scale === "system" ? "3D Orrery" : "3D Globe";
+
+    root.querySelectorAll<HTMLButtonElement>("[data-chart-toggle]").forEach(btn => {
+      const key = btn.dataset.chartToggle as keyof ChartToggles;
+      btn.classList.toggle("astral-chip--active", state.chartToggles[key]);
+    });
 
     root.querySelectorAll<HTMLButtonElement>("[data-sector-preset]").forEach(btn => {
       btn.classList.toggle("astral-chip--active", btn.dataset.sectorPreset === state.sectorPreset);

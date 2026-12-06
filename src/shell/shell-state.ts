@@ -26,6 +26,8 @@ import {
   type SectorSystem,
   type SectorWorldSnapshot
 } from "@/bridge/system/sector-file";
+import { type ChartToggles, DEFAULT_CHART_TOGGLES } from "@/bridge/system/system-chart-layout";
+import type { SystemChartStage } from "@/bridge/system/system-chart-stage";
 import type { SystemToggles } from "@/bridge/system/system-layer";
 import { paintWorldCanvas, worldPalette } from "@/bridge/system/system-look";
 import {
@@ -320,6 +322,7 @@ export interface ShellState {
   spec: OrogenSpec;
   painter: OrogenPainterOptions;
   mode: WorldViewportMode;
+  chartToggles: ChartToggles;
   cloudsEnabled: boolean;
   autoRotate: boolean;
   overlayOpacity: number;
@@ -449,6 +452,7 @@ export class AstralShellController {
   private viewportBridge: ViewportModeBridge | null = null;
   private unsubscribeLayers: (() => void) | null = null;
   private readonly parked = new Map<string, ParkedWorld>();
+  private lastChartSync: { model: SystemModel | null; mode: WorldViewportMode } | null = null;
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
   private readonly civSeeds = new Map<string, string>();
   /** the fingerprint each world had when it was generated or last written */
@@ -583,6 +587,7 @@ export class AstralShellController {
       selectedBodyId: null,
       survey: null,
       systemToggles: { orbits: true, labels: true, habitableZone: true, snowLine: true, moons: true },
+      chartToggles: { ...DEFAULT_CHART_TOGGLES },
       systemTime: 0,
       systemMotion: false,
       systemForceHabitable: true,
@@ -666,7 +671,7 @@ export class AstralShellController {
         : undefined;
     const extras: EnvelopeExtras = {
       painter: this.state.painter,
-      mode: this.state.mode,
+      mode: this.state.mode === "chart2d" ? "globe3d" : this.state.mode,
       cloudsEnabled: this.state.cloudsEnabled,
       overlayOpacity: this.state.overlayOpacity,
       civCultures: this.state.civCultures,
@@ -1005,6 +1010,19 @@ export class AstralShellController {
 
   async setMode(mode: WorldViewportMode): Promise<void> {
     if (this.state.mode === mode) return;
+    if (mode === "chart2d") {
+      // the chart is a system-scale view: ignored anywhere else
+      if (this.state.viewLevel !== "system" || !this.state.system || this.state.generating) return;
+      this.update({ mode });
+      await this.viewportBridge?.setMode(mode);
+      return;
+    }
+    if (this.state.mode === "chart2d") {
+      // leaving the chart always returns to the orrery; no world is needed
+      this.update({ mode });
+      await this.viewportBridge?.setMode(mode);
+      return;
+    }
     if (mode === "map2d" && this.state.viewLevel === "system") {
       if (!this.state.world) {
         const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
@@ -1052,6 +1070,10 @@ export class AstralShellController {
 
   returnToPlanet(): void {
     if (this.state.viewLevel !== "system") return;
+    if (this.state.mode === "chart2d") {
+      this.update({ mode: "globe3d" });
+      void this.viewportBridge?.setMode("globe3d");
+    }
     if (!this.state.world) {
       const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
       if (target) void this.openBody(target);
@@ -1068,6 +1090,10 @@ export class AstralShellController {
   async openBody(bodyId: string, settings: { terraform?: boolean } = {}): Promise<void> {
     const skipGuard = this.skipLeaveGuard;
     this.skipLeaveGuard = false;
+    if (this.state.mode === "chart2d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
     const model = this.state.system ?? this.ensureSystem();
     if (!model || this.state.generating) return;
     const body = model.bodies.find(entry => entry.id === bodyId);
@@ -1656,6 +1682,10 @@ export class AstralShellController {
   async returnToSector(): Promise<void> {
     if (this.state.generating) return;
     if (this.state.viewLevel === "sector") return;
+    if (this.state.mode === "chart2d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
 
     if (this.state.activeSystemBurgId !== null && this.state.system) {
       const activeId = this.state.activeBodyId ?? this.state.system.homeworldId;
@@ -1809,6 +1839,44 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().setSystemMotion(on);
   }
 
+  setChartToggle(patch: Partial<ChartToggles>): void {
+    const chartToggles = { ...this.state.chartToggles, ...patch };
+    this.update({ chartToggles });
+    this.chartStage()?.setToggles(chartToggles);
+  }
+
+  fitChart(): void {
+    this.chartStage()?.fit();
+  }
+
+  /** The chart stage, when the bridge provides one; test bridges may not. */
+  private chartStage(): SystemChartStage | undefined {
+    const bridge = this.viewportBridge as { getChartStage?: () => SystemChartStage | undefined } | null | undefined;
+    return bridge && typeof bridge.getChartStage === "function" ? bridge.getChartStage() : undefined;
+  }
+
+  /** Feed the chart stage the current model and the real maps that are loaded right now. */
+  private syncChart(): void {
+    const stage = this.chartStage();
+    if (!stage) return;
+    const model = this.state.system;
+    if (this.lastChartSync?.model !== model || this.lastChartSync?.mode !== this.state.mode) {
+      this.lastChartSync = { model, mode: this.state.mode };
+      if (model) stage.setModel(model, this.loadedWorldPacks());
+    }
+    stage.setSelection(this.state.selectedBodyId);
+  }
+
+  /** The real maps loaded right now: the active world's ambient pack and every parked world. */
+  private loadedWorldPacks(): Map<string, PackedGraph> {
+    const packs = new Map<string, PackedGraph>();
+    if (this.state.world && this.state.activeBodyId && typeof pack !== "undefined" && pack?.cells) {
+      packs.set(this.state.activeBodyId, pack);
+    }
+    for (const [bodyId, parked] of this.parked) packs.set(bodyId, parked.pack);
+    return packs;
+  }
+
   setSurveyProgress(done: number, total: number): void {
     this.update({ survey: total > 0 ? { done, total } : null });
   }
@@ -1824,6 +1892,7 @@ export class AstralShellController {
     const body = model.bodies.find(entry => entry.id === bodyId);
     if (!body) return;
     this.update({ selectedBodyId: body.id, inspectedPick: null });
+    if (this.state.mode === "chart2d") return; // the chart selects; nothing flies
     this.viewportBridge?.getGlobeStage().focusSystemBody(body.id);
   }
 
@@ -2249,7 +2318,7 @@ export class AstralShellController {
         const surface = surfaceOf(parked.world);
         const extras: EnvelopeExtras = {
           painter: parked.painter,
-          mode: this.state.mode,
+          mode: this.state.mode === "chart2d" ? "globe3d" : this.state.mode,
           ...parked.civ,
           // the manifest is authoritative; a chunk carries only the way home
           system: this.buildSystemRecord(systemModel, bodyId)
@@ -2789,6 +2858,7 @@ export class AstralShellController {
 
   private update(patch: Partial<ShellState>): void {
     this.state = { ...this.state, ...patch };
+    this.syncChart();
     this.emit();
   }
 

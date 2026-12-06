@@ -1,8 +1,8 @@
 # Plan — System Chart: a 2D political map of a star system
 
-Updated: 2026-12-05. **Status: Phases 1–2 shipped (engine foundations, several core worlds); Phases 3–7
-pending.** The rules still marked *proposed* — §5.4 belts, §5.7 layout — need a yes or are waiting on their
-phase.
+Updated: 2026-12-05. **Status: Phases 1–3 shipped (engine foundations, several core worlds, the chart
+stage); Phases 4–7 pending.** The rules still marked *proposed* — §5.4 belts — need a yes or are waiting on
+their phase.
 Inputs: [solar-system-zoom-out.md](solar-system-zoom-out.md) (the orrery),
 [sector-focus-redesign.md](sector-focus-redesign.md) (the scale bar and the Display tab),
 [solar-system-colonization.md](solar-system-colonization.md) §7.3 (interplanetary routes, never
@@ -256,7 +256,7 @@ draws.
 
 ### 5.7 Layout (D7)
 
-*Proposed* starting rules, to be tuned in the browser.
+Shipped in Phase 3, tuned against Sol and a few seeds; the belt annulus arrives with §5.4.
 
 - Orbits use the orrery's log curve, `orbitSceneRadius`, so both views share one geometry.
 - Planet $i$ by orbit order sits at angle $i \cdot 360°/n$ from a fixed start, which keeps every pair
@@ -274,13 +274,13 @@ draws.
 
 ### 5.8 The other layers
 
-| Layer | Drawn as |
-| --- | --- |
-| Patronage | Dashed tie from the patron's arc on its origin world to the holding's arc, an arrow at the holding end, in the patron's colour |
-| Lineage | Dotted tie from each parent culture's arc to its child's, in the parent's colour |
-| Lanes | Curved arc between the two worlds, thicker where cheaper, in a neutral colour; Δv, transit and window on hover. Lanes touching the selected world are highlighted and the rest faint |
-| Portals | Straight chord with a gate glyph at each end, above the lanes |
-| Legend | The major polities: swatch, name, seat world, share there, holdings elsewhere |
+| Layer | Drawn as | Ships in |
+| --- | --- | --- |
+| Patronage | Dashed tie from the patron's arc on its origin world to the holding's arc, an arrow at the holding end, in the patron's colour | Phase 4 |
+| Lineage | Dotted tie from each parent culture's arc to its child's, in the parent's colour | Phase 4 |
+| Lanes | Curved arc between the two worlds, thicker where cheaper, in a neutral colour; Δv, transit and window on hover. Lanes touching the selected world are highlighted and the rest faint | Phase 4 |
+| Portals | Straight chord with a gate glyph at each end, above the lanes | Phase 6 |
+| Legend | The major polities: swatch, name, seat world, share there, holdings elsewhere | Phase 4 |
 
 Ties run arc to arc because there are at most a handful of major polities, and the arc says which
 one. On a mapped world, whose arcs are real states, a tie ends at the nearest point of the ring. A
@@ -350,7 +350,7 @@ the same seed gives the same routes.
 them; weights decide who wins a contested world over many seeds; `one` reproduces Phase 1; the
 option round-trips through envelope and sector file.
 
-### Phase 3 — The chart stage: worlds, rings, moons, mode
+### Phase 3 — The chart stage: worlds, rings, moons, mode — **shipped**
 
 **Files:** new `src/bridge/system/system-chart-stage.ts` and
 `src/bridge/system/system-chart-layout.ts`, `src/bridge/viewport-mode-bridge.ts`,

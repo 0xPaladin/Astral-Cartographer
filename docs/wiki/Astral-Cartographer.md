@@ -220,7 +220,7 @@ world.
 The studio boots directly into a three-level scale hierarchy navigated from the top-of-drawer **`Sector ▸ System ▸ World`** scale bar and the floating bottom breadcrumb:
 
 1. **Sector View (Default)** — the 2D Astral star chart styled with `Astral` (`astral.json`) and `AstralTrek` default cultures. Configure `Sector Seed`, one of five Sector Topologies (`Core Cluster` / `lowIsland`, `Supercluster Sheet` / `pangea`, `Stellar Filament` / `isthmus`, `Twin Arms` / `oldWorld`, `Shattered Drift` / `fractious`), map pixel size, and `ly / px` scale, or click **Focus on 1 World** to jump directly to a standalone Orogen V2 planet.
-2. **System View** — the 3D solar system orrery. Single-click a star on the chart to open its **Star System Inspector Card** (**Enter 3D System** + **System Editor**), or double-click a star / click a row in Display's searchable **Star Systems** list to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
+2. **System View** — the 3D solar system orrery, with a **`3D Orrery | 2D Chart`** toggle. The **2D System Chart** is the system's political map: claim and culture rings split around every world, moons on leader lines, orbits, the habitable zone and the snow line on the same log scale as the orrery, and a hover tooltip of who holds what. Single-click a star on the chart to open its **Star System Inspector Card** (**Enter 3D System** + **System Editor**), or double-click a star / click a row in Display's searchable **Star Systems** list to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
 3. **World View (`Planet / Moon`)** — switch **Planet Type** between `Earth-like (Orogen V2)` and five procedural skins (`Martian`, `Lunar`, `Icy Moon`, `Titan`, `Volcanic`), toggle `3D Globe | 2D Map`, and edit civilizations bound from the host star system's `SystemOriginContext`.
 
 In `?legacy=1` mode, FMG's classic top bar exposes **Astral** / **Standard**, **Back to Sector**, **Back to System**, and `FMG.SolarSystem.returnToOrigin()`.
@@ -413,6 +413,12 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   [Setting packs](Setting-Packs.md), Barsoomian habitability uplift preserving `martian` worlds,
   off-world culture synthesis with `belowFloor` tech preservation, live **System Culture & Society**
   Create controls, planet inspector Society cards, and `.map` / `.sector.gz` persistence.
+- **Shipped (system chart)**: the **`3D Orrery | 2D Chart`** toggle at system scale and the layered
+  2D System Chart (`system-chart-layout.ts` + `system-chart-stage.ts`) — claim and culture rings
+  split by each polity's share of a world's land, moons on leader lines with unclaimed ones
+  collapsed into a count, orbits and zones on the orrery's log curve, a fixed-spread layout, and
+  real-map claims the moment a world is open or pinned. The design is in
+  [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---
 *For upstream merge tracking, see [MERGING.md](../../MERGING.md).*
