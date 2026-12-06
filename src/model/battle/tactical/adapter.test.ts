@@ -39,6 +39,14 @@ describe("tactical adapter", () => {
     expect(setup.units.find(unit => unit.name === "archers")).toMatchObject({ type: "ranged", range: 140 });
   });
 
+  it("uses an abstract field for a sector-scale battle", () => {
+    const { attackers, defenders } = armies();
+    const session = makeSession(attackers, defenders, { walls: 2 });
+    const setup = toTacticalSetup(session, { astral: true, settings: FAST });
+    expect(setup.type).toBe("field");
+    expect(setup.field.open).toBe("sky");
+  });
+
   it("resolves headlessly, writes losses back and finalizes with the tactical winner", () => {
     const { attackers, defenders } = armies();
     const session = makeSession(attackers, defenders);

@@ -245,6 +245,7 @@ function watchBattle(): void {
     name: b.name,
     place: b.place,
     populationScale: options.map.units.population.scale,
+    astral: options.map.astral === true,
     seed: Math.floor(Math.random() * 2 ** 31),
     onFinish: battle => {
       applyTacticalResult(battle, b.session);

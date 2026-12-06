@@ -585,10 +585,17 @@ Added `src/controllers/political/battle/tactical-battle.ts`:
 - On finish the battle dialog runs `applyTacticalResult` → `finalizeBattle(..., resolved)` →
   the existing `applyResults` path, so the map and regiments get the tactical outcome.
 
+Sector-scale fix: `options.map.astral` sends the tactical setup to an **abstract sky field**
+(`createEmpty("sky")`) instead of the map ground. The sector chart is measured in light-years per
+pixel, so `Battlefields.build()` cannot read it at metre scale; its route smoothing tried to
+subdivide a segment across trillions of metres and froze the browser. `Battlefields.smooth()` now
+also caps subdivision at 2,000 steps for any pathological map scale.
+
 Removed the Phase 0 `tactical-spike.ts` and its `Controllers.TacticalSpike` entry; the real viewer
 replaced the debug SVG. `battle-screen.ts` no longer imports the spike.
 
 Verification: `npx vitest run src/model/battle src/model/political/battle src/renderers/battle` —
-**19 files, 191 tests passed**; `npx tsc --noEmit`, `npm run lint` and `npm run build` clean.
-The viewer is DOM-heavy, so the Playwright/browser suite was not run (repo rule); it needs a manual
-check in the dev server.
+**19 files, 193 tests passed**; `npx tsc --noEmit`, `npm run lint` and `npm run build` clean.
+A temporary Playwright probe opened the viewer in ~200 ms, advanced by Step to tick 2 and by Play
+to tick 12, and took a screenshot; it did not freeze. The probe scripts and screenshot were removed
+after the check. The permanent Playwright suite was not run.

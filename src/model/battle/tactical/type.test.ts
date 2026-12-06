@@ -13,9 +13,14 @@ describe("tactical battle type", () => {
     expect(defineBattleType({ assault: true, modifiers: modifiers() })).toBe("siege");
   });
 
-  it("gives naval and air battles an empty field and everything else the map ground", () => {
+  it("gives naval and air battles an empty field", () => {
     expect(createField("naval", 0, 0)).toMatchObject({ open: "sea" });
     expect(createField("air", 0, 0)).toMatchObject({ open: "sky" });
     expect(Battlefields.createEmpty("sea").open).toBe("sea");
+  });
+
+  it("uses an abstract sky field for a sector-scale map", () => {
+    expect(defineBattleType({ assault: false, modifiers: modifiers({ walls: 3 }) }, { astral: true })).toBe("field");
+    expect(createField("field", 0, 0, { astral: true }).open).toBe("sky");
   });
 });

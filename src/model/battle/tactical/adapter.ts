@@ -26,6 +26,8 @@ export interface TacticalOptions {
   stability?: number;
   name?: string;
   place?: string | null;
+  /** Use an abstract field: the sector chart is not a metre-scale battlefield. */
+  astral?: boolean;
 }
 
 const troopsOf = (units: ArmyUnit[]): Record<string, number> => {
@@ -49,7 +51,7 @@ const toBattleRegiment = (side: BattleSide, units: ArmyUnit[], options: Tactical
 
 /** The fork's battle session as the tactical engine's setup; it does not mutate either side. */
 export function toTacticalSetup(session: BattleSession, options: TacticalOptions = {}): BattleSetup {
-  const type = options.type ?? defineBattleType(session);
+  const type = options.type ?? defineBattleType(session, { astral: options.astral });
   const x = options.x ?? 0;
   const y = options.y ?? 0;
   const units = toBattleUnits(session.unitTypes, [
@@ -65,7 +67,7 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
     y,
     cell: session.cell,
     axis: options.axis ?? 0,
-    field: options.field ?? createField(type, x, y),
+    field: options.field ?? createField(type, x, y, { astral: options.astral }),
     units,
     populationScale: options.populationScale ?? 1000,
     settings: { ...DEFAULT_BATTLE_SETTINGS, ...options.settings },

@@ -165,6 +165,7 @@ export const DRY_LAKE = LAKE_SUBTYPES.indexOf("dry") + 1;
 const HIDING_BIOMES = [5, 6, 7, 8, 9, WETLAND]; // forests and wetland
 
 const VIEW_MARGIN = 0.2; // of the field's width, lines are kept beyond its edge
+const MAX_SMOOTH_STEPS = 2000; // a map-scale guard: a segment far longer than the field cannot be sampled at metre steps
 
 // how a road is led over the ground
 const EASY = 0.08; // rise over run a road takes in its stride: one twice as steep costs five times the way
@@ -530,8 +531,6 @@ class BattlefieldModule {
         }
       }
     }
-
-    // features onto the grid: a road cuts the wood and bridges the river where it crosses it; thin ones mark the nodes they touch
     nodes.forEach((node, i) => {
       if (field.burgs.some(b => Math.hypot(b.x - node[0], b.y - node[1]) < b.radius)) {
         field.burg[i] = 1;
@@ -1498,7 +1497,9 @@ class BattlefieldModule {
         const xs = [sx, cx1, cx2, x];
         const ys = [sy, cy1, cy2, y];
         const outside = Math.max(...xs) < x0 || Math.min(...xs) > x1 || Math.max(...ys) < y0 || Math.min(...ys) > y1;
-        const steps = outside ? 1 : Math.max(Math.ceil(Math.hypot(x - sx, y - sy) / step), 1);
+        const steps = outside
+          ? 1
+          : Math.min(Math.max(Math.ceil(Math.hypot(x - sx, y - sy) / step), 1), MAX_SMOOTH_STEPS);
         for (let k = 1; k <= steps; k++) {
           const t = k / steps;
           const s = 1 - t;
