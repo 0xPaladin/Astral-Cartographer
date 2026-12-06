@@ -20,7 +20,7 @@ export interface ChartToggles {
 export const DEFAULT_CHART_TOGGLES: ChartToggles = {
   claims: true,
   cultures: false,
-  patronage: false,
+  patronage: true,
   lineage: false,
   lanes: true,
   portals: false,
@@ -40,6 +40,8 @@ export interface ChartShare {
 export interface ChartClaim extends ChartShare {
   kind: string;
   originBodyId?: string;
+  /** the bloc whose polity this arc is, so patron ties can find the patron's own arc */
+  cultureId: string;
 }
 
 /** One drawn world: a planet or a claimed moon, at its fixed-spread chart position. */
@@ -63,6 +65,42 @@ export interface ChartMoonCount {
   count: number;
 }
 
+/** A dependency or descent tie between two worlds' rings. */
+export interface ChartTie {
+  id: string;
+  kind: "patronage" | "lineage";
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  /** bow control point, pulled away from the star so ties clear the rings */
+  ctrl: { x: number; y: number };
+  color: string;
+  tip: string;
+}
+
+/** A delta-V lane between two settled worlds, curved away from the star. */
+export interface ChartLane {
+  id: string;
+  kind: "trunk" | "feeder";
+  fromBodyId: string;
+  toBodyId: string;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  ctrl: { x: number; y: number };
+  deltaVMs: number;
+  transferDays: number;
+  synodicDays: number;
+}
+
+/** One major power for the chart legend: its seat and every holding elsewhere. */
+export interface ChartLegendEntry {
+  cultureId: string;
+  name: string;
+  color: string;
+  seat: string;
+  seatShare: number;
+  holdings: Array<{ bodyId: string; name: string; share: number; kind: string }>;
+}
+
 export interface ChartLayout {
   star: { name: string; spectral: string; color: string; radius: number };
   /** habitable-zone band and snow line, scene units; null without a star luminosity */
@@ -71,6 +109,9 @@ export interface ChartLayout {
   worlds: ChartWorld[];
   moons: ChartWorld[];
   moonCounts: ChartMoonCount[];
+  ties: ChartTie[];
+  lanes: ChartLane[];
+  legend: ChartLegendEntry[];
   maxRadius: number;
 }
 
@@ -119,6 +160,7 @@ export function claimsFromPack(pack: PackedGraph): ChartClaim[] {
   return [...areas.entries()]
     .map(([id, area]) => ({
       id: `state-${id}`,
+      cultureId: `state-${id}`,
       name: states[id]?.name ?? `State ${id}`,
       color: states[id]?.color ?? "#94a3b8",
       share: area / land,
@@ -158,6 +200,7 @@ function planShares(model: SystemModel, bodyId: string): { claims: ChartClaim[];
   const byId = new Map((society?.cultures ?? []).map(cult => [cult.id, cult]));
   const claims: ChartClaim[] = (body?.polities ?? []).map(polity => ({
     id: polity.id,
+    cultureId: polity.cultureId,
     name: polity.name,
     color: polity.color,
     share: polity.share,
@@ -202,6 +245,167 @@ function chartWorldFor(
     claims,
     cultures
   };
+}
+
+/** The mid angle of one arc on a world's ring, in the same accumulation order the stage draws. */
+function arcMidAngle(
+  world: ChartWorld,
+  id: string,
+  ring: "claims" | "cultures",
+  match: (entry: { id: string }) => boolean = entry => entry.id === id
+): number | null {
+  const list = ring === "claims" ? world.claims : world.cultures;
+  let angle = -Math.PI / 2;
+  for (const entry of list) {
+    const sweep = entry.share * Math.PI * 2;
+    if (match(entry)) return angle + sweep / 2;
+    angle += sweep;
+  }
+  return null;
+}
+
+function ringPoint(world: ChartWorld, radius: number, angle: number): { x: number; y: number } {
+  return { x: world.x + radius * Math.cos(angle), y: world.y + radius * Math.sin(angle) };
+}
+
+/** Patronage: one tie per holding back to the patron's arc on its own world. */
+function buildTies(worlds: ChartWorld[]): ChartTie[] {
+  const ties: ChartTie[] = [];
+  const byId = new Map(worlds.map(world => [world.bodyId, world]));
+  for (const world of worlds) {
+    for (const claim of world.claims) {
+      if (!claim.originBodyId || claim.originBodyId === world.bodyId) continue;
+      const origin = byId.get(claim.originBodyId);
+      if (!origin) continue;
+      const ringRadius = world.radius + 0.55;
+      const toAngle =
+        arcMidAngle(world, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
+      const fromAngle =
+        arcMidAngle(origin, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
+      const from = ringPoint(origin, origin.radius + 0.55, fromAngle);
+      const to = ringPoint(world, ringRadius, toAngle);
+      const bow = Math.hypot(to.x - from.x, to.y - from.y) * 0.22;
+      const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+      const len = Math.hypot(mid.x, mid.y) || 1;
+      ties.push({
+        id: `tie-patron-${world.bodyId}-${claim.id}`,
+        kind: "patronage",
+        from,
+        to,
+        ctrl: { x: mid.x + (mid.x / len) * bow, y: mid.y + (mid.y / len) * bow },
+        color: claim.color,
+        tip: `${claim.name} — chartered from ${origin.name}`
+      });
+    }
+  }
+  return ties;
+}
+
+/** Lineage: one dotted tie per parent culture, from the parent's arc to its child's. */
+function buildLineage(worlds: ChartWorld[], model: SystemModel): ChartTie[] {
+  const ties: ChartTie[] = [];
+  const byId = new Map(worlds.map(world => [world.bodyId, world]));
+  const cultureById = new Map((model.society?.cultures ?? []).map(cult => [cult.id, cult]));
+  for (const culture of model.society?.cultures ?? []) {
+    const childWorld = byId.get(culture.homeBodyId);
+    if (!childWorld) continue;
+    const parents = [culture.parentCultureId, culture.coParentCultureId].filter((id): id is string => Boolean(id));
+    for (const parentId of parents) {
+      const parent = cultureById.get(parentId);
+      if (!parent || parent.homeBodyId === culture.homeBodyId) continue;
+      const parentWorld = byId.get(parent.homeBodyId);
+      if (!parentWorld) continue;
+      const childRadius = childWorld.radius + 0.18;
+      const parentRadius = parentWorld.radius + 0.18;
+      const childAngle =
+        arcMidAngle(childWorld, culture.id, "cultures") ??
+        Math.atan2(childWorld.y - parentWorld.y, childWorld.x - parentWorld.x);
+      const parentAngle =
+        arcMidAngle(parentWorld, parentId, "cultures") ??
+        Math.atan2(parentWorld.y - childWorld.y, parentWorld.x - childWorld.x);
+      const from = ringPoint(parentWorld, parentRadius, parentAngle);
+      const to = ringPoint(childWorld, childRadius, childAngle);
+      const bow = Math.hypot(to.x - from.x, to.y - from.y) * 0.22;
+      const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+      const len = Math.hypot(mid.x, mid.y) || 1;
+      ties.push({
+        id: `tie-lineage-${culture.id}-${parentId}`,
+        kind: "lineage",
+        from,
+        to,
+        ctrl: { x: mid.x + (mid.x / len) * bow, y: mid.y + (mid.y / len) * bow },
+        color: parent.color,
+        tip: culture.dialectNote ?? `${culture.name} — diverged from ${parent.name}`
+      });
+    }
+  }
+  return ties;
+}
+
+/** Delta-V lanes between the settled worlds, curved away from the star. */
+function buildLanes(model: SystemModel, worlds: ChartWorld[]): ChartLane[] {
+  const byId = new Map(worlds.map(world => [world.bodyId, world]));
+  const lanes: ChartLane[] = [];
+  for (const route of model.routes ?? []) {
+    const from = byId.get(route.fromBodyId);
+    const to = byId.get(route.toBodyId);
+    if (!from || !to || from === to) continue;
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const len = Math.hypot(mid.x, mid.y) || 1;
+    const bow = Math.hypot(to.x - from.x, to.y - from.y) * 0.16;
+    lanes.push({
+      id: route.id,
+      kind: route.kind,
+      fromBodyId: route.fromBodyId,
+      toBodyId: route.toBodyId,
+      from: { x: from.x, y: from.y },
+      to: { x: to.x, y: to.y },
+      ctrl: { x: mid.x + (mid.x / len) * bow, y: mid.y + (mid.y / len) * bow },
+      deltaVMs: route.deltaVMs,
+      transferDays: route.transferDays,
+      synodicDays: route.synodicDays
+    });
+  }
+  return lanes;
+}
+
+/** The major powers: their seat, their share of it, and every holding elsewhere. */
+function buildLegend(model: SystemModel): ChartLegendEntry[] {
+  const society = model.society;
+  if (!society) return [];
+  const bodyName = (bodyId: string) => model.bodies.find(body => body.id === bodyId)?.name ?? bodyId;
+  const entries: ChartLegendEntry[] = [];
+  for (const culture of society.cultures) {
+    // the legend lists the major powers seated on core worlds, not local freeholders
+    if (!society.cores.includes(culture.homeBodyId)) continue;
+    const seat = society.bodies[culture.homeBodyId];
+    if (!seat) continue;
+    const seatPolity = seat.polities.find(polity => polity.cultureId === culture.id);
+    if (!seatPolity) continue;
+    const holdings: ChartLegendEntry["holdings"] = [];
+    for (const body of Object.values(society.bodies)) {
+      if (body.bodyId === culture.homeBodyId) continue;
+      for (const polity of body.polities) {
+        if (polity.cultureId === culture.id) {
+          holdings.push({
+            bodyId: body.bodyId,
+            name: bodyName(body.bodyId),
+            share: polity.share,
+            kind: polity.kind
+          });
+        }
+      }
+    }
+    entries.push({
+      cultureId: culture.id,
+      name: seatPolity.name,
+      color: seatPolity.color,
+      seat: bodyName(culture.homeBodyId),
+      seatShare: seatPolity.share,
+      holdings: holdings.sort((a, b) => b.share - a.share)
+    });
+  }
+  return entries.sort((a, b) => b.seatShare - a.seatShare);
 }
 
 /** The chart's fixed-spread layout: orbits on the orrery's log curve, positions independent of the clock. */
@@ -287,6 +491,7 @@ export function buildChartLayout(model: SystemModel, packs: Map<string, PackedGr
 
   const maxOrbit = worlds.reduce((max, world) => Math.max(max, Math.hypot(world.x, world.y)), star.radius);
   const maxRadius = Math.max(maxOrbit, zones?.snow ?? 0, zones?.outer ?? 0) + 6;
+  const allWorlds = [...worlds, ...moons];
 
   return {
     star,
@@ -298,6 +503,9 @@ export function buildChartLayout(model: SystemModel, packs: Map<string, PackedGr
     worlds,
     moons,
     moonCounts: collapsed,
+    ties: [...buildTies(allWorlds), ...buildLineage(allWorlds, model)],
+    lanes: buildLanes(model, worlds),
+    legend: buildLegend(model),
     maxRadius
   };
 }

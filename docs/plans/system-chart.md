@@ -1,8 +1,8 @@
 # Plan — System Chart: a 2D political map of a star system
 
-Updated: 2026-12-05. **Status: Phases 1–3 shipped (engine foundations, several core worlds, the chart
-stage); Phases 4–7 pending.** The rules still marked *proposed* — §5.4 belts — need a yes or are waiting on
-their phase.
+Updated: 2026-12-05. **Status: Phases 1–4 shipped (engine, several core worlds, the chart stage, ties
+and lanes); Phases 5–7 pending.** The rules still marked *proposed* — §5.4 belts — need a yes or are waiting
+on their phase.
 Inputs: [solar-system-zoom-out.md](solar-system-zoom-out.md) (the orrery),
 [sector-focus-redesign.md](sector-focus-redesign.md) (the scale bar and the Display tab),
 [solar-system-colonization.md](solar-system-colonization.md) §7.3 (interplanetary routes, never
@@ -276,11 +276,17 @@ Shipped in Phase 3, tuned against Sol and a few seeds; the belt annulus arrives 
 
 | Layer | Drawn as | Ships in |
 | --- | --- | --- |
-| Patronage | Dashed tie from the patron's arc on its origin world to the holding's arc, an arrow at the holding end, in the patron's colour | Phase 4 |
-| Lineage | Dotted tie from each parent culture's arc to its child's, in the parent's colour | Phase 4 |
-| Lanes | Curved arc between the two worlds, thicker where cheaper, in a neutral colour; Δv, transit and window on hover. Lanes touching the selected world are highlighted and the rest faint | Phase 4 |
+| Patronage | Dashed tie from the patron's arc on its origin world to the holding's arc, an arrow at the holding end, in the patron's colour | **Phase 4 shipped** |
+| Lineage | Dotted tie from each parent culture's arc to its child's, in the parent's colour | **Phase 4 shipped** |
+| Lanes | Curved arc between the two worlds, thicker where cheaper, in a neutral colour; Δv, transit and window on hover. Lanes touching the selected world are highlighted and the rest faint | **Phase 4 shipped** |
 | Portals | Straight chord with a gate glyph at each end, above the lanes | Phase 6 |
-| Legend | The major polities: swatch, name, seat world, share there, holdings elsewhere | Phase 4 |
+| Legend | The major polities: swatch, name, seat world, share there, holdings elsewhere | **Phase 4 shipped** |
+
+Shipped: ties run arc to arc — the patron's arc on its own world to the holding's arc — and fall back
+to the nearest ring point on a mapped world. A blended culture draws two lineage ties, one per parent.
+The lanes follow `SystemModel.routes` one to one and bow away from the star; the legend lists every
+major power seated on a core with its share there and its holdings, and shows while the claims ring
+is on. Phase 4 |
 
 Ties run arc to arc because there are at most a handful of major polities, and the arc says which
 one. On a mapped world, whose arcs are real states, a tie ends at the nearest point of the ring. A
@@ -364,7 +370,7 @@ option round-trips through envelope and sector file.
 the resolver's shares; a mapped world shows its real states; a several-core system reads the same
 as a one-core one; positions do not depend on `orbit.angleRad`.
 
-### Phase 4 — Ties, lanes, legend
+### Phase 4 — Ties, lanes, legend — **shipped**
 
 **Files:** the chart stage and layout, `src/shell/tabs/layers-tab.ts`.
 

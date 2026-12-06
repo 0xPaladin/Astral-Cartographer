@@ -235,6 +235,9 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       <div class="astral-chip-grid">
         <button type="button" class="astral-btn astral-chip" data-chart-toggle="claims">Claims</button>
         <button type="button" class="astral-btn astral-chip" data-chart-toggle="cultures">Cultures</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="patronage">Patronage</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="lineage">Lineage</button>
+        <button type="button" class="astral-btn astral-chip" data-chart-toggle="lanes">Lanes</button>
         <button type="button" class="astral-btn astral-chip" data-chart-toggle="moons">Moons</button>
         <button type="button" class="astral-btn astral-chip" data-chart-toggle="orbits">Orbits</button>
         <button type="button" class="astral-btn astral-chip" data-chart-toggle="zones">Zones</button>

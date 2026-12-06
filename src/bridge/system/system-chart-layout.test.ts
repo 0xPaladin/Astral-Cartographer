@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { generateSystemRoutes } from "@/model/system/system-routes";
 import { generateSystemSociety } from "@/model/system/system-society";
 import type { PackedGraph } from "@/types/packed-graph";
 import {
@@ -150,5 +151,131 @@ describe("system chart layout", () => {
     const full = ringArc(0, 0, 10, 0, Math.PI * 2);
     expect(full.match(/A 10\.00 10\.00/g)?.length).toBe(2);
     expect(DEFAULT_CHART_TOGGLES.claims).toBe(true);
+  });
+
+  it("ties every foreign holding back to its patron's own world", () => {
+    const worlds = Array.from({ length: 6 }, (_, idx) => planet(`t${idx}`, 0.9 + idx * 0.7, 1));
+    const society = generateSystemSociety({
+      systemSeed: "ties-1",
+      bodies: worlds,
+      homeworldId: "t0",
+      regime: "nearFuture",
+      coreWorlds: "several"
+    });
+    const layout = buildChartLayout(
+      { bodies: society.effectiveBodies, society, star, homeworldId: "t0" } as unknown as SystemModel,
+      new Map()
+    );
+
+    const foreignHoldings: Array<{ bodyId: string; cultureId: string; origin: string }> = [];
+    for (const body of Object.values(society.bodies)) {
+      for (const polity of body.polities) {
+        if (polity.originBodyId !== body.bodyId && society.cores.includes(polity.originBodyId)) {
+          foreignHoldings.push({ bodyId: body.bodyId, cultureId: polity.cultureId, origin: polity.originBodyId });
+        }
+      }
+    }
+    expect(foreignHoldings.length).toBeGreaterThan(0);
+
+    const patronage = layout.ties.filter(tie => tie.kind === "patronage");
+    expect(patronage.length).toBe(foreignHoldings.length);
+    const worldById = new Map(layout.worlds.map(world => [world.bodyId, world]));
+    for (const holding of foreignHoldings) {
+      const tie =
+        patronage.find(tie => tie.to.x !== 0 || tie.to.y !== 0) &&
+        patronage.find(
+          tie =>
+            Math.hypot(tie.to.x - worldById.get(holding.bodyId)!.x, tie.to.y - worldById.get(holding.bodyId)!.y) < 4
+        );
+      expect(tie).toBeTruthy();
+      const origin = worldById.get(holding.origin)!;
+      expect(patronage.some(tie => Math.hypot(tie.from.x - origin.x, tie.from.y - origin.y) < 4)).toBe(true);
+    }
+  });
+
+  it("draws lineage ties from each parent's world, two for a blended culture", () => {
+    const bodies = [planet("l0", 1), planet("l1", 2), planet("l2", 4)];
+    const society = generateSystemSociety({
+      systemSeed: "ties-2",
+      bodies,
+      homeworldId: "l0",
+      regime: "nearFuture",
+      coreWorlds: "one"
+    });
+    const layout = buildChartLayout(
+      { bodies: society.effectiveBodies, society, star, homeworldId: "l0" } as unknown as SystemModel,
+      new Map()
+    );
+    const lineage = layout.ties.filter(tie => tie.kind === "lineage");
+    const offWorld = society.cultures.filter(cult => cult.homeBodyId !== "l0");
+    expect(offWorld.length).toBeGreaterThan(0);
+    // every one-parent off-world culture draws one tie; blended ones draw two
+    const expected = offWorld.reduce(
+      (sum, cult) => sum + (cult.parentCultureId ? 1 : 0) + (cult.coParentCultureId ? 1 : 0),
+      0
+    );
+    expect(lineage.length).toBe(expected);
+    for (const tie of lineage) expect(tie.color).toBeTruthy();
+  });
+
+  it("lays lanes over the engine's routes, bowed away from the star", () => {
+    const bodies = [planet("r0", 1), planet("r1", 1.8), planet("r2", 4.5)];
+    const society = generateSystemSociety({
+      systemSeed: "ties-3",
+      bodies,
+      homeworldId: "r0",
+      regime: "nearFuture",
+      coreWorlds: "one"
+    });
+    const model = {
+      bodies: society.effectiveBodies,
+      society,
+      star,
+      homeworldId: "r0",
+      routes: generateSystemRoutes(society.effectiveBodies, society, star)
+    } as unknown as SystemModel;
+    expect(model.routes!.length).toBeGreaterThan(0);
+    const layout = buildChartLayout(model, new Map());
+
+    expect(layout.lanes.map(lane => lane.id)).toEqual(model.routes!.map(route => route.id));
+    const byId = new Map(layout.worlds.map(world => [world.bodyId, world]));
+    for (const lane of layout.lanes) {
+      const mid = { x: (lane.from.x + lane.to.x) / 2, y: (lane.from.y + lane.to.y) / 2 };
+      expect(Math.hypot(lane.ctrl.x, lane.ctrl.y)).toBeGreaterThan(Math.hypot(mid.x, mid.y));
+      expect(byId.get(lane.fromBodyId)).toBeTruthy();
+      expect(byId.get(lane.toBodyId)).toBeTruthy();
+    }
+  });
+
+  it("lists each major power with its seat share and holdings", () => {
+    const worlds = Array.from({ length: 6 }, (_, idx) => planet(`g${idx}`, 0.9 + idx * 0.7, 1));
+    const society = generateSystemSociety({
+      systemSeed: "ties-4",
+      bodies: worlds,
+      homeworldId: "g0",
+      regime: "nearFuture",
+      coreWorlds: "several"
+    });
+    const layout = buildChartLayout(
+      { bodies: society.effectiveBodies, society, star, homeworldId: "g0" } as unknown as SystemModel,
+      new Map()
+    );
+
+    const seated = society.cultures.filter(cult => society.cores.includes(cult.homeBodyId));
+    expect(layout.legend.length).toBe(seated.length);
+    for (const entry of layout.legend) {
+      const seatCulture = seated.find(cult => cult.id === entry.cultureId)!;
+      const seat = society.bodies[seatCulture.homeBodyId]!;
+      expect(society.cores).toContain(seatCulture.homeBodyId);
+      expect(seat.polities.find(p => p.cultureId === entry.cultureId)!.share).toBeCloseTo(entry.seatShare, 4);
+      for (const holding of entry.holdings) {
+        const holdingBody = society.bodies[holding.bodyId]!;
+        expect(holdingBody.polities.some(p => p.cultureId === entry.cultureId && p.share === holding.share)).toBe(true);
+        // a holding may sit on another core (a contested charter), never on the power's own seat
+        expect(holding.bodyId).not.toBe(seatCulture.homeBodyId);
+      }
+    }
+    const cultureIds = new Set(layout.legend.map(entry => entry.cultureId));
+    expect(cultureIds.size).toBe(layout.legend.length);
   });
 });

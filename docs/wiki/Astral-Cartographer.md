@@ -417,8 +417,11 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   2D System Chart (`system-chart-layout.ts` + `system-chart-stage.ts`) — claim and culture rings
   split by each polity's share of a world's land, moons on leader lines with unclaimed ones
   collapsed into a count, orbits and zones on the orrery's log curve, a fixed-spread layout, and
-  real-map claims the moment a world is open or pinned. The design is in
-  [`docs/plans/system-chart.md`](../plans/system-chart.md).
+  real-map claims the moment a world is open or pinned. **Phase 4** adds dashed patronage ties from
+  each patron's own arc to the holding, dotted lineage ties from every parent culture (two for a
+  blended colony), delta-V lanes with Δv, transit and launch-window readouts that highlight around
+  the selected world, and a legend of the major powers with their seats and holdings. The design is
+  in [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---
 *For upstream merge tracking, see [MERGING.md](../../MERGING.md).*

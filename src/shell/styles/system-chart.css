@@ -45,3 +45,45 @@
   z-index: 3;
   background: rgba(11, 18, 32, 0.85);
 }
+
+.astral-chart__legend {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 3;
+  max-width: 340px;
+  max-height: 40%;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: var(--ac-radius-sm, 6px);
+  background: rgba(11, 18, 32, 0.88);
+  color: #dbe4f3;
+  font-size: 11.5px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.astral-chart__legend-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.astral-chart__legend-swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.8);
+  transform: translateY(1px);
+}
+
+.astral-chart__legend-row strong {
+  color: #f1f5f9;
+  letter-spacing: 0.02em;
+}
+
+.astral-chart__legend-holdings {
+  color: #93a5c4;
+}

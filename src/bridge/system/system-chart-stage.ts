@@ -10,7 +10,7 @@ import {
 import type { SystemModel } from "./system-model";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const LAYERS = ["zones", "orbits", "lanes", "claims", "cultures", "moons", "worlds", "labels"] as const;
+const LAYERS = ["zones", "orbits", "ties", "lanes", "claims", "cultures", "moons", "worlds", "labels"] as const;
 type LayerId = (typeof LAYERS)[number];
 
 export interface SystemChartStageOptions {
@@ -31,6 +31,7 @@ export class SystemChartStage {
   private readonly viewport: SVGGElement;
   private readonly layers = new Map<LayerId, SVGGElement>();
   private readonly tip: HTMLDivElement;
+  private readonly legend: HTMLDivElement;
   private layout: ChartLayout | null = null;
   private toggles: ChartToggles = { ...DEFAULT_CHART_TOGGLES };
   private selectedId: string | null = null;
@@ -60,6 +61,9 @@ export class SystemChartStage {
     this.tip.className = "astral-chart__tip";
     this.tip.hidden = true;
 
+    this.legend = document.createElement("div");
+    this.legend.className = "astral-chart__legend";
+
     const fit = document.createElement("button");
     fit.type = "button";
     fit.className = "astral-btn astral-btn--ghost astral-chart__fit";
@@ -69,7 +73,7 @@ export class SystemChartStage {
       this.fit();
     });
 
-    this.root.append(this.svg, this.tip, fit);
+    this.root.append(this.svg, this.tip, this.legend, fit);
     this.container.appendChild(this.root);
 
     this.svg.addEventListener("wheel", event => this.onWheel(event), { passive: false });
@@ -156,6 +160,63 @@ export class SystemChartStage {
       }
     }
 
+    for (const tie of layout.ties) {
+      if (tie.kind === "patronage" && !this.toggles.patronage) continue;
+      if (tie.kind === "lineage" && !this.toggles.lineage) continue;
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute(
+        "d",
+        `M ${tie.from.x.toFixed(2)} ${tie.from.y.toFixed(2)} Q ${tie.ctrl.x.toFixed(2)} ${tie.ctrl.y.toFixed(2)} ${tie.to.x.toFixed(2)} ${tie.to.y.toFixed(2)}`
+      );
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", tie.color);
+      path.setAttribute("stroke-width", tie.kind === "patronage" ? "1.6" : "1.3");
+      path.setAttribute("stroke-dasharray", tie.kind === "patronage" ? "7 5" : "2 5");
+      path.setAttribute("opacity", "0.6");
+      path.setAttribute("vector-effect", "non-scaling-stroke");
+      const title = document.createElementNS(SVG_NS, "title");
+      title.textContent = tie.tip;
+      // an arrowhead at the holding end, along the curve's arrival direction
+      const arrival = Math.atan2(tie.to.y - tie.ctrl.y, tie.to.x - tie.ctrl.x);
+      const size = 0.7;
+      const head = document.createElementNS(SVG_NS, "polygon");
+      head.setAttribute(
+        "points",
+        [
+          [tie.to.x, tie.to.y],
+          [tie.to.x - size * Math.cos(arrival - 0.45), tie.to.y - size * Math.sin(arrival - 0.45)],
+          [tie.to.x - size * Math.cos(arrival + 0.45), tie.to.y - size * Math.sin(arrival + 0.45)]
+        ]
+          .map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`)
+          .join(" ")
+      );
+      head.setAttribute("fill", tie.color);
+      head.setAttribute("opacity", "0.75");
+      const tieGroup = document.createElementNS(SVG_NS, "g");
+      tieGroup.append(title, path, head);
+      this.layers.get("ties")?.append(tieGroup);
+    }
+
+    for (const lane of layout.lanes) {
+      if (!this.toggles.lanes) continue;
+      const touchesSelected =
+        this.selectedId && (lane.fromBodyId === this.selectedId || lane.toBodyId === this.selectedId);
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute(
+        "d",
+        `M ${lane.from.x.toFixed(2)} ${lane.from.y.toFixed(2)} Q ${lane.ctrl.x.toFixed(2)} ${lane.ctrl.y.toFixed(2)} ${lane.to.x.toFixed(2)} ${lane.to.y.toFixed(2)}`
+      );
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", lane.kind === "trunk" ? "#c7d6ee" : "#9db4d8");
+      path.setAttribute("stroke-width", lane.kind === "trunk" ? "2.6" : "1.6");
+      path.setAttribute("opacity", this.selectedId ? (touchesSelected ? "0.95" : "0.28") : "0.6");
+      path.setAttribute("vector-effect", "non-scaling-stroke");
+      const title = document.createElementNS(SVG_NS, "title");
+      title.textContent = `${lane.kind === "trunk" ? "Trunk lane" : "Feeder lane"} · Δv ${(lane.deltaVMs / 1000).toFixed(1)} km/s · transit ${lane.transferDays} d · window every ${lane.synodicDays} d`;
+      path.append(title);
+      this.layers.get("lanes")?.append(path);
+    }
+
     const worlds = [...layout.worlds, ...layout.moons];
     for (const world of worlds) {
       const group = this.worldGroup(world);
@@ -197,7 +258,27 @@ export class SystemChartStage {
         this.text(layout.star.radius + 1, 0.4, `${layout.star.name} · ${layout.star.spectral}`, "#f1f5f9", "start")
       );
 
+    this.renderLegend(layout);
     this.applyView();
+  }
+
+  private renderLegend(layout: ChartLayout): void {
+    if (!this.toggles.claims || !layout.legend.length) {
+      this.legend.hidden = true;
+      return;
+    }
+    this.legend.hidden = false;
+    this.legend.innerHTML = layout.legend
+      .map(entry => {
+        const holdings = entry.holdings
+          .slice(0, 4)
+          .map(holding => `${escapeHtml(holding.name)} ${Math.round(holding.share * 100)}%`)
+          .join(", ");
+        const extra = entry.holdings.length > 4 ? ` +${entry.holdings.length - 4}` : "";
+        const holdingText = entry.holdings.length ? ` · ${holdings}${extra}` : "";
+        return `<div class="astral-chart__legend-row"><span class="astral-chart__legend-swatch" style="background:${escapeHtml(entry.color)}"></span><span><strong>${escapeHtml(entry.name)}</strong> — ${escapeHtml(entry.seat)} ${Math.round(entry.seatShare * 100)}%${holdingText}</span></div>`;
+      })
+      .join("");
   }
 
   private worldGroup(world: ChartWorld): {
