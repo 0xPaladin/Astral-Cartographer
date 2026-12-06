@@ -1,6 +1,6 @@
 # Plan — Watched Tactical Battles on the Lanchester Core
 
-Updated: 2026-12-06. **Status: Phases 0–2 shipped (engine, tests, renderers). Phases 3–8 planned.**
+Updated: 2026-12-06. **Status: Phases 0–3 shipped (engine, tests, renderers, adapter). Phases 4–8 planned.**
 
 Source of truth for the port: `azgaar/master` at `v1.161.0` (commit `3b2435b7`, plus the
 post-release fixes through `2f7c7742`). This fork's last upstream sync is `74136292`
@@ -297,7 +297,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 3. Acceptance: a fixed battlefield renders in a jsdom test or a manual dev check; no dependency on
    layers, names or events.
 
-### Phase 3 — Adapter + headless parity
+### Phase 3 — Adapter + headless parity — **shipped**
 
 1. Implement `mapping.ts`, `type.ts`, `adapter.ts`.
 2. Implement `runTacticalHeadless`: `Battles.create` → `Battles.plan` → loop `Battles.tick` until
@@ -538,3 +538,33 @@ Supporting stock-file additions:
 
 Verification: `npx vitest run src/model/political/battle src/renderers/battle` — **15 files,
 179 tests passed**; `npx tsc --noEmit` and `npm run lint` clean.
+
+---
+
+## 16. Phase 3 completion record (shipped)
+
+Implemented under `src/model/battle/tactical/`:
+
+- `mapping.ts` — roster `UnitType` → `BattleUnit`, category → tactical kind, missile → metres.
+- `type.ts` — `defineBattleType` and the empty/map field selection.
+- `adapter.ts` — `toTacticalSetup`, `runTacticalHeadless`, `applyTacticalResult`,
+  `tacticalResult`.
+- `test-fixtures.ts` — synthetic sessions and unit tables for the adapter and parity tests.
+
+`finalizeBattle()` gained an optional `BattleResultOverride` (`winner`, `rounds`, `resolved`).
+With `resolved: true` it skips the auto-resolve loser penalty, so tactical losses are not applied
+twice.
+
+Parity harness baseline (20 seeds each, no gating yet):
+
+| Scenario | Winner agreement | Lanchester attacker wins | Tactical attacker wins | Avg loss-share gap |
+|---|---:|---:|---:|---:|
+| Mirror (infantry + archers both sides) | 50% | 20/20 | 10/20 | 0.83 |
+| Cavalry counter (attackers have no horse) | 0% | 0/20 | 20/20 | 0.77 |
+
+The split is expected at this stage: `MATCHUP` and magic are not injected into the tactical engine
+until Phase 6, and the tactical engine lets routed troops survive while the Lanchester resolver
+applies a flat 30% loser penalty. The harness records the baseline rather than failing on it.
+
+Verification: `npx vitest run src/model/battle src/model/political/battle src/renderers/battle` —
+**19 files, 191 tests passed**; `npx tsc --noEmit` and `npm run lint` clean.
