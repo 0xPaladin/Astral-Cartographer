@@ -64,7 +64,7 @@ import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
-import type { BodySociety, SystemCultureRegime, SystemSociety } from "@/model/system/system-society";
+import type { BodySociety, CoreWorldsOption, SystemCultureRegime, SystemSociety } from "@/model/system/system-society";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -176,6 +176,7 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     orbitOverrides: record.orbitOverrides,
     bodyArchetypes: record.bodyArchetypes,
     cultureRegime: record.cultureRegime,
+    coreWorlds: record.coreWorlds,
     habitabilityBoost: record.habitabilityBoost
   };
 }
@@ -343,6 +344,7 @@ export interface ShellState {
   systemPlanetCount: number | null;
   systemOrbitScale: number;
   systemCultureRegime: SystemCultureRegime;
+  systemCoreWorlds: CoreWorldsOption;
   systemHabitabilityBoost: boolean | null;
   /** sector generation & presentation state */
   sectorSeed: string;
@@ -587,6 +589,7 @@ export class AstralShellController {
       systemPlanetCount: null,
       systemOrbitScale: 1,
       systemCultureRegime: "auto",
+      systemCoreWorlds: "auto",
       systemHabitabilityBoost: null,
       sectorSeed: "Sector-1",
       sectorShape: "oldWorld",
@@ -790,6 +793,7 @@ export class AstralShellController {
             activeBodyId,
             viewLevel: "planet",
             ...(record.cultureRegime !== undefined ? { systemCultureRegime: record.cultureRegime } : {}),
+            ...(record.coreWorlds !== undefined ? { systemCoreWorlds: record.coreWorlds } : {}),
             ...(record.habitabilityBoost !== undefined ? { systemHabitabilityBoost: record.habitabilityBoost } : {}),
             pinned: this.preserveSectorOnRestore ? [...this.pinnedIntent] : pinned,
             dirty: this.state.dirty.filter(id => id !== activeBodyId)
@@ -1025,6 +1029,7 @@ export class AstralShellController {
       sectorSetting: this.state.civSetting,
       originContext: this.activeOriginContext,
       cultureRegime: this.state.systemCultureRegime,
+      coreWorlds: this.state.systemCoreWorlds,
       ...(this.state.systemHabitabilityBoost !== null ? { habitabilityBoost: this.state.systemHabitabilityBoost } : {})
     });
     this.update({ system: model, activeBodyId: model.homeworldId });
@@ -1237,6 +1242,7 @@ export class AstralShellController {
       planetCount?: number | null;
       orbitScale?: number;
       cultureRegime?: SystemCultureRegime;
+      coreWorlds?: CoreWorldsOption;
       habitabilityBoost?: boolean | null;
     } = {}
   ): Promise<void> {
@@ -1260,6 +1266,7 @@ export class AstralShellController {
     const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
     const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
     const cultureRegime = patch.cultureRegime ?? model?.cultureRegime ?? this.state.systemCultureRegime;
+    const coreWorlds = patch.coreWorlds ?? model?.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =
       patch.habitabilityBoost === null
         ? undefined
@@ -1272,6 +1279,7 @@ export class AstralShellController {
       planetCount,
       orbitScale,
       cultureRegime,
+      coreWorlds,
       ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
       sectorSetting: this.state.civSetting,
       originContext: this.activeOriginContext
@@ -1290,6 +1298,7 @@ export class AstralShellController {
       systemPlanetCount: planetCount ?? null,
       systemOrbitScale: orbitScale,
       systemCultureRegime: cultureRegime,
+      systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       selectedBodyId: null,
       pinned: [...this.pinnedIntent],
@@ -1304,6 +1313,7 @@ export class AstralShellController {
     planetCount?: number | null;
     orbitScale?: number;
     cultureRegime?: SystemCultureRegime;
+    coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean | null;
   }): void {
     this.update({
@@ -1311,18 +1321,21 @@ export class AstralShellController {
       ...(patch.planetCount !== undefined ? { systemPlanetCount: patch.planetCount } : {}),
       ...(patch.orbitScale !== undefined ? { systemOrbitScale: patch.orbitScale } : {}),
       ...(patch.cultureRegime !== undefined ? { systemCultureRegime: patch.cultureRegime } : {}),
+      ...(patch.coreWorlds !== undefined ? { systemCoreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined ? { systemHabitabilityBoost: patch.habitabilityBoost } : {})
     });
   }
 
-  /** Update the active system's culture regime or habitability boost and recompute its society live. */
+  /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */
   setSystemSocietyOptions(patch: {
     societySeed?: string;
     cultureRegime?: SystemCultureRegime;
+    coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean | null;
   }): void {
     this.updateSystemGenOptions({
       ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.coreWorlds !== undefined ? { coreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined ? { habitabilityBoost: patch.habitabilityBoost } : {})
     });
     const model = this.state.system;
@@ -1330,6 +1343,7 @@ export class AstralShellController {
     const next = updateModelSociety(model, {
       ...(patch.societySeed !== undefined ? { societySeed: patch.societySeed } : {}),
       ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.coreWorlds !== undefined ? { coreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined
         ? { habitabilityBoost: patch.habitabilityBoost === null ? undefined : patch.habitabilityBoost }
         : {})
@@ -1574,6 +1588,7 @@ export class AstralShellController {
           };
 
     const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =
       saved?.options.habitabilityBoost ??
       (this.state.systemHabitabilityBoost !== null ? this.state.systemHabitabilityBoost : undefined);
@@ -1583,6 +1598,7 @@ export class AstralShellController {
       name: systemName,
       forceHabitable,
       cultureRegime,
+      coreWorlds,
       ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
       sectorSetting: this.state.civSetting,
       originContext,
@@ -1618,6 +1634,7 @@ export class AstralShellController {
       systemPlanetCount: saved?.options.planetCount ?? null,
       systemOrbitScale: saved?.options.orbitScale ?? 1,
       systemCultureRegime: cultureRegime,
+      systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       pinned: [...this.pinnedIntent],
       viewLevel: "system",
@@ -2078,6 +2095,7 @@ export class AstralShellController {
         systemPlanetCount: model.planetCount ?? null,
         systemOrbitScale: model.orbitScale ?? 1,
         systemCultureRegime: model.cultureRegime ?? "auto",
+        systemCoreWorlds: model.coreWorlds ?? "auto",
         systemHabitabilityBoost: model.habitabilityBoost ?? null,
         selectedBodyId: null,
         inspectedPick: null,
@@ -2306,6 +2324,7 @@ export class AstralShellController {
           ...(model.orbitOverrides ? { orbitOverrides: model.orbitOverrides } : {}),
           ...(model.bodyArchetypes ? { bodyArchetypes: model.bodyArchetypes } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+          ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
           ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
           ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
           activeBodyId
@@ -2389,6 +2408,7 @@ export class AstralShellController {
         ? { bodyArchetypes: model.bodyArchetypes }
         : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+      ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
       ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
       ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
       activeBodyId,

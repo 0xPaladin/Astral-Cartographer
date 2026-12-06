@@ -3,7 +3,7 @@ import { isLandable } from "@/bridge/system/system-model";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { getPointsNumber } from "@/data/graph-density";
 import { SETTING_PACKS } from "@/data/settings";
-import type { SystemCultureRegime } from "@/model/system/system-society";
+import type { CoreWorldsOption, SystemCultureRegime } from "@/model/system/system-society";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import {
   type AstralShellController,
@@ -162,10 +162,19 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
               <option value="shattered">Shattered Remnant</option>
             </select>
           </div>
+          <div class="astral-field">
+            <label class="astral-field__label">Core Worlds</label>
+            <div class="astral-segmented astral-segmented--fill">
+              <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-system-core="one">One</button>
+              <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-system-core="several">Several</button>
+              <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-system-core="auto">Auto</button>
+            </div>
+          </div>
           <div class="astral-row">
             <button type="button" class="astral-btn astral-chip" data-action="system-habitability-boost" title="Uplift dry rocky/inner worlds toward habitable planetary-romance frontiers">Habitability Uplift</button>
             <button type="button" class="astral-btn" data-action="system-reroll-society">Reroll Society</button>
           </div>
+          <div class="astral-caption" data-role="system-cores-summary"></div>
           <div class="astral-caption" data-role="system-society-summary"></div>
         </div>
       </div>
@@ -571,6 +580,8 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const rerollBtn = el<HTMLButtonElement>('[data-action="system-reroll"]');
   const openWorldBtn = el<HTMLButtonElement>('[data-action="system-open-world"]');
   const cultureRegimeSelect = el<HTMLSelectElement>('[data-bind="systemCultureRegime"]');
+  const coreWorldsBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-system-core]"));
+  const coresSummaryEl = el<HTMLElement>('[data-role="system-cores-summary"]');
   const habitabilityBoostBtn = el<HTMLButtonElement>('[data-action="system-habitability-boost"]');
   const rerollSocietyBtn = el<HTMLButtonElement>('[data-action="system-reroll-society"]');
   const societySummaryEl = el<HTMLElement>('[data-role="system-society-summary"]');
@@ -691,6 +702,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       cultureRegime: cultureRegimeSelect.value as SystemCultureRegime
     });
   });
+  for (const btn of coreWorldsBtns) {
+    btn.addEventListener("click", () => {
+      controller.setSystemSocietyOptions({ coreWorlds: btn.dataset.systemCore as CoreWorldsOption });
+    });
+  }
   habitabilityBoostBtn.addEventListener("click", () => {
     const s = controller.getState();
     const current =
@@ -833,6 +849,19 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
 
     const activeRegimeChoice = state.system?.cultureRegime ?? state.systemCultureRegime;
     cultureRegimeSelect.value = activeRegimeChoice;
+    const activeCoreChoice = state.system?.coreWorlds ?? state.systemCoreWorlds;
+    for (const btn of coreWorldsBtns) {
+      btn.classList.toggle("astral-segmented__option--active", btn.dataset.systemCore === activeCoreChoice);
+      btn.disabled = state.generating || !state.system;
+    }
+    const cores = state.system?.society?.cores;
+    if (cores?.length) {
+      const names = cores.map(id => state.system!.bodies.find(body => body.id === id)?.name ?? id);
+      coresSummaryEl.hidden = false;
+      coresSummaryEl.textContent = `${names.length} ${names.length === 1 ? "core" : "cores"}: ${names.join(" · ")}`;
+    } else {
+      coresSummaryEl.hidden = true;
+    }
     const boostOn =
       state.system?.society?.habitabilityBoost ??
       state.systemHabitabilityBoost ??

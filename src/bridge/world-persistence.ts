@@ -80,6 +80,7 @@ export const AstralSystemRecordSchema = z.object({
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
+  coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),
   societySeed: z.string().min(1).optional(),
   activeBodyId: z.string(),

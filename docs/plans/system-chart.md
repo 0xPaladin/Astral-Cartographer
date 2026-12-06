@@ -1,8 +1,8 @@
 # Plan — System Chart: a 2D political map of a star system
 
-Updated: 2026-12-05. **Status: Phase 1 shipped (engine foundations); Phases 2–7 pending.** The rules
-still marked *proposed* — §5.1's several-core bullets, §5.4 belts, §5.7 layout — need a yes or are
-waiting on their phase.
+Updated: 2026-12-05. **Status: Phases 1–2 shipped (engine foundations, several core worlds); Phases 3–7
+pending.** The rules still marked *proposed* — §5.4 belts, §5.7 layout — need a yes or are waiting on their
+phase.
 Inputs: [solar-system-zoom-out.md](solar-system-zoom-out.md) (the orrery),
 [sector-focus-redesign.md](sector-focus-redesign.md) (the scale bar and the Display tab),
 [solar-system-colonization.md](solar-system-colonization.md) §7.3 (interplanetary routes, never
@@ -118,27 +118,27 @@ world whose nation owns the holding, and the patron polity is that culture's nat
 world. One shape serves both models, so nothing downstream needs to know which one generated the
 society.
 
-The one-core rule shipped in Phase 1 with these ranges as starting points; the bullets marked
-*Phase 2* arrive with multi-core ownership.
+The rule shipped across Phases 1–2 with these ranges as starting points.
 
-- **Cores.** *Phase 2.* `auto` resolves to several when the system has two or more landable worlds
-  at HI ≤ 2 and no sector origin context; `swordAndPlanet` is always several (every lifted world is
-  a core); `sectorColony` and the Sol preset are always one, because the sector binds the cradle.
-  The cradle stays the first core and keeps its `SystemOriginContext` binding. Phase 1 ships one
-  core: `cores = [cradle]`.
-- **Natives.** *Phase 2 across cores.* Each core hosts one to three native polities; the root budget
-  spreads across the cores. On each core the dominant native takes 30–50% of the land and the other
-  natives split the rest of a 60–90% claimed total by decreasing random weights. The remainder is
-  unclaimed. The per-core split shipped in Phase 1.
-- **Weight.** A polity's weight is its share of the world it sits on. Shipped.
-- **Holdings.** *Phase 2 for possessions and contested cores.* Every non-core world draws its owners
-  from the core polities by weight — shipped as weighted charters in Phase 1. A single owner taking
-  most of a settled world makes it a `possession`; several owners sharing it make charters; a world
-  may also keep a local freehold (35–60% of its claimed total) with its own synthesized culture,
-  which on a possession usually descends from the ruler. The freehold share and the `possession`
-  kind shipped in Phase 1; possessions themselves wait for several cores.
-- **Contested cores.** *Phase 2.* A core world may also hold a foreign share, drawn with a low
-  probability.
+- **Cores.** Shipped. `auto` resolves to several when the system has two or more landable worlds at
+  HI ≤ 2 and no sector origin context; `swordAndPlanet` is several whenever two or more lifted
+  worlds exist; `sectorColony` and the Sol preset are always one, because the sector binds the
+  cradle. An explicit `one` / `several` wins over all of that. Several cores means two or three,
+  in orbit order with the cradle first, and it keeps its `SystemOriginContext` binding. A
+  sector-bound or remnant system with several cores seeds each further core with an offshoot
+  native power descended from the cradle's people.
+- **Natives.** Shipped. Each core hosts one to three native polities; the root budget spreads
+  across the cores. On each core the dominant native takes 30–50% of the land and the other natives
+  split the rest of a 60–90% claimed total by decreasing random weights. The remainder is
+  unclaimed. A lone core keeps the whole native budget.
+- **Weight.** A polity's weight is its final share of the world it sits on, supplied shares
+  included. Shipped.
+- **Holdings.** Shipped. Every non-core world draws its owners from the core polities by weight.
+  A lone owner makes the world a `possession` and usually rules its culture too (75%); several
+  owners share it as charters with a local freehold (35–60% of the claimed total) whose culture
+  descends from its parent. Charter frontiers (HI 3) keep one to two charters and no freehold.
+- **Contested cores.** Shipped. One core in four holds a foreign charter, carved out of the
+  natives' land, drawn by the foreigners' own weights.
 - **Moons.** Each moon is its own world and draws like any other, so two moons of one giant can
   answer to different capitals. Shipped.
 - **Claimed total by world.** Welcoming worlds are mostly claimed, hostile ones mostly not: major
@@ -336,7 +336,7 @@ leaves land unclaimed; supplied shares are used as given; across many seeds a la
 sponsors more often than a small one; the Sol Δv table holds; the routes are a tree plus trunks and
 the same seed gives the same routes.
 
-### Phase 2 — Engine: several core worlds (D11)
+### Phase 2 — Engine: several core worlds (D11) — **shipped**
 
 **Files:** `src/model/system/system-society.ts` and tests, `src/bridge/system/system-model.ts`,
 `src/bridge/world-persistence.ts`, `src/bridge/system/sector-file.ts`,

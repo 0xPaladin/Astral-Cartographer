@@ -1394,6 +1394,17 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().system!.societySeed).not.toBe(beforeSeed);
     expect(controller.getState().system!.bodies.map(b => b.id)).toEqual(beforeIds);
 
+    const coreBtns = [...mounted.root.querySelectorAll<HTMLButtonElement>("[data-system-core]")];
+    expect(coreBtns.length).toBe(3);
+    coreBtns.find(btn => btn.dataset.systemCore === "several")!.click();
+    expect(controller.getState().system?.coreWorlds).toBe("several");
+    expect(controller.getState().systemCoreWorlds).toBe("several");
+    expect(controller.getState().system?.society?.cores.length).toBeGreaterThanOrEqual(1);
+    const coresSummary = mounted.root.querySelector<HTMLElement>('[data-role="system-cores-summary"]');
+    expect(coresSummary?.textContent).toContain("core");
+    coreBtns.find(btn => btn.dataset.systemCore === "one")!.click();
+    expect(controller.getState().system?.society?.cores.length).toBe(1);
+
     boostBtn.click();
     expect(controller.getState().system?.society?.habitabilityBoost).toBe(false);
     expect(boostBtn.classList.contains("astral-chip--active")).toBe(false);
@@ -1421,13 +1432,18 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     await controller.generateWorld("Persist-Soc");
     controller.ensureSystem();
-    controller.setSystemSocietyOptions({ cultureRegime: "swordAndPlanet", habitabilityBoost: true });
+    controller.setSystemSocietyOptions({
+      cultureRegime: "swordAndPlanet",
+      coreWorlds: "several",
+      habitabilityBoost: true
+    });
     controller.rerollSystemSociety();
 
     const originalSystem = controller.getState().system!;
     const savedSeed = originalSystem.societySeed!;
     const envelope = controller.getPersistenceEnvelope()!;
     expect(envelope.system?.cultureRegime).toBe("swordAndPlanet");
+    expect(envelope.system?.coreWorlds).toBe("several");
     expect(envelope.system?.habitabilityBoost).toBe(true);
     expect(envelope.system?.societySeed).toBe(savedSeed);
 
@@ -1435,15 +1451,19 @@ describe("AstralShell 3-tab UI & controller", () => {
     await controller.restoreFromPersistence(envelope);
     const restored = controller.getState().system!;
     expect(restored.cultureRegime).toBe("swordAndPlanet");
+    expect(restored.coreWorlds).toBe("several");
+    expect(controller.getState().systemCoreWorlds).toBe("several");
     expect(restored.habitabilityBoost).toBe(true);
     expect(restored.societySeed).toBe(savedSeed);
     expect(restored.society?.cultures.map(c => c.name)).toEqual(originalSystem.society!.cultures.map(c => c.name));
 
     const savedSector = await controller.buildSectorFile();
     expect(savedSector!.file.systems[0]!.options.societySeed).toBe(savedSeed);
+    expect(savedSector!.file.systems[0]!.options.coreWorlds).toBe("several");
     await controller.clearOrogenWorld();
     await controller.importSector(new Blob([JSON.stringify(savedSector!.file)]));
     expect(controller.getState().system?.societySeed).toBe(savedSeed);
+    expect(controller.getState().systemCoreWorlds).toBe("several");
     expect(runFullPipeline).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.anything(),

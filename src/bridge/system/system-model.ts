@@ -5,7 +5,12 @@ import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import { generateSystemRoutes, type SystemRoute } from "@/model/system/system-routes";
-import { generateSystemSociety, type SystemCultureRegime, type SystemSociety } from "@/model/system/system-society";
+import {
+  type CoreWorldsOption,
+  generateSystemSociety,
+  type SystemCultureRegime,
+  type SystemSociety
+} from "@/model/system/system-society";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import type { OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, type SkinArchetype } from "../skin/skin-spec";
@@ -25,6 +30,7 @@ export interface SystemModel {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   cultureRegime?: SystemCultureRegime;
+  coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
   sectorSetting?: string;
   originContext?: SystemOriginContext;
@@ -50,6 +56,7 @@ export interface AdoptSystemOptions {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   cultureRegime?: SystemCultureRegime;
+  coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
   sectorSetting?: string;
   originContext?: SystemOriginContext;
@@ -104,6 +111,7 @@ function rebuildModelSociety(
     | "systemSeed"
     | "societySeed"
     | "cultureRegime"
+    | "coreWorlds"
     | "habitabilityBoost"
     | "sectorSetting"
     | "originContext"
@@ -117,6 +125,7 @@ function rebuildModelSociety(
     bodies,
     homeworldId,
     regime: opts.cultureRegime,
+    coreWorlds: opts.coreWorlds,
     habitabilityBoost: opts.habitabilityBoost,
     sectorSetting: opts.sectorSetting,
     originContext: opts.originContext,
@@ -166,6 +175,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     systemSeed,
     societySeed: options.societySeed,
     cultureRegime: options.cultureRegime,
+    coreWorlds: options.coreWorlds,
     habitabilityBoost: options.habitabilityBoost,
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
@@ -183,6 +193,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
+    ...(options.coreWorlds !== undefined ? { coreWorlds: options.coreWorlds } : {}),
     ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
@@ -196,12 +207,13 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   };
 }
 
-/** Rebuild the system's society layer when regime or habitability boost options change. */
+/** Rebuild the system's society layer when regime, core worlds, or habitability options change. */
 export function updateModelSociety(
   model: SystemModel,
   patch: {
     societySeed?: string;
     cultureRegime?: SystemCultureRegime;
+    coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean;
     sectorSetting?: string;
     originContext?: SystemOriginContext;
@@ -218,6 +230,7 @@ export function updateModelSociety(
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
+    coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
     sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
     originContext: "originContext" in patch ? patch.originContext : model.originContext,

@@ -21,7 +21,13 @@ function planet(id: string, orbitAU: number, hi = 1): CelestialBody {
 }
 
 function society(bodies: CelestialBody[]) {
-  return generateSystemSociety({ systemSeed: "routes-test", bodies, homeworldId: bodies[0]!.id, regime: "nearFuture" });
+  return generateSystemSociety({
+    systemSeed: "routes-test",
+    bodies,
+    homeworldId: bodies[0]!.id,
+    regime: "nearFuture",
+    coreWorlds: "one"
+  });
 }
 
 const connects = (route: { fromBodyId: string; toBodyId: string }, a: string, b: string) =>
