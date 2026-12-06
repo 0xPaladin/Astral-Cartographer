@@ -101,6 +101,15 @@ export interface ChartLegendEntry {
   holdings: Array<{ bodyId: string; name: string; share: number; kind: string }>;
 }
 
+/** An asteroid belt on the chart: a dotted annulus with claim arcs along it. */
+export interface ChartBelt {
+  id: string;
+  name: string;
+  inner: number;
+  outer: number;
+  claims: ChartClaim[];
+}
+
 export interface ChartLayout {
   star: { name: string; spectral: string; color: string; radius: number };
   /** habitable-zone band and snow line, scene units; null without a star luminosity */
@@ -109,6 +118,7 @@ export interface ChartLayout {
   worlds: ChartWorld[];
   moons: ChartWorld[];
   moonCounts: ChartMoonCount[];
+  belts: ChartBelt[];
   ties: ChartTie[];
   lanes: ChartLane[];
   legend: ChartLegendEntry[];
@@ -373,7 +383,8 @@ function buildLanes(model: SystemModel, worlds: ChartWorld[]): ChartLane[] {
 function buildLegend(model: SystemModel): ChartLegendEntry[] {
   const society = model.society;
   if (!society) return [];
-  const bodyName = (bodyId: string) => model.bodies.find(body => body.id === bodyId)?.name ?? bodyId;
+  const beltName = (beltId: string) => model.belts?.find(belt => belt.id === beltId)?.name ?? beltId;
+  const bodyName = (bodyId: string) => model.bodies.find(body => body.id === bodyId)?.name ?? beltName(bodyId);
   const entries: ChartLegendEntry[] = [];
   for (const culture of society.cultures) {
     // the legend lists the major powers seated on core worlds, not local freeholders
@@ -390,6 +401,18 @@ function buildLegend(model: SystemModel): ChartLegendEntry[] {
           holdings.push({
             bodyId: body.bodyId,
             name: bodyName(body.bodyId),
+            share: polity.share,
+            kind: polity.kind
+          });
+        }
+      }
+    }
+    for (const belt of Object.values(society.belts ?? {})) {
+      for (const polity of belt.polities) {
+        if (polity.cultureId === culture.id) {
+          holdings.push({
+            bodyId: belt.beltId,
+            name: beltName(belt.beltId),
             share: polity.share,
             kind: polity.kind
           });
@@ -490,7 +513,31 @@ export function buildChartLayout(model: SystemModel, packs: Map<string, PackedGr
     });
 
   const maxOrbit = worlds.reduce((max, world) => Math.max(max, Math.hypot(world.x, world.y)), star.radius);
-  const maxRadius = Math.max(maxOrbit, zones?.snow ?? 0, zones?.outer ?? 0) + 6;
+  const chartBelts: ChartBelt[] = (model.belts ?? []).map(belt => {
+    const cultureById = new Map((model.society?.cultures ?? []).map(cult => [cult.id, cult]));
+    const claims: ChartClaim[] = (model.society?.belts?.[belt.id]?.polities ?? [])
+      .map(polity => {
+        const culture = cultureById.get(polity.cultureId);
+        return {
+          id: polity.id,
+          cultureId: polity.cultureId,
+          name: culture?.name ?? polity.name,
+          color: polity.color,
+          share: polity.share,
+          kind: polity.kind,
+          originBodyId: polity.originBodyId
+        };
+      })
+      .sort((a, b) => b.share - a.share);
+    return {
+      id: belt.id,
+      name: belt.name,
+      inner: chartOrbitRadius(belt.innerAU),
+      outer: chartOrbitRadius(belt.outerAU),
+      claims
+    };
+  });
+  const maxRadius = Math.max(maxOrbit, zones?.snow ?? 0, zones?.outer ?? 0, ...chartBelts.map(belt => belt.outer)) + 6;
   const allWorlds = [...worlds, ...moons];
 
   return {
@@ -503,6 +550,7 @@ export function buildChartLayout(model: SystemModel, packs: Map<string, PackedGr
     worlds,
     moons,
     moonCounts: collapsed,
+    belts: chartBelts,
     ties: [...buildTies(allWorlds), ...buildLineage(allWorlds, model)],
     lanes: buildLanes(model, worlds),
     legend: buildLegend(model),

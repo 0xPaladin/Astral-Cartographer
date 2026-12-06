@@ -3,6 +3,7 @@ import { rollAlignment, rollValues } from "@/data/culture-traits";
 import type { CultureType } from "@/data/culture-types";
 import { clampDevelopment } from "@/data/development";
 import { getSettingDevelopment, getSettingPack } from "@/data/settings";
+import type { Belt } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
@@ -67,6 +68,12 @@ export interface BodySociety {
   summary: string;
 }
 
+/** Who holds slices of an asteroid belt: at most a syndicate or two, backed by the major powers. */
+export interface BeltSociety {
+  beltId: string;
+  polities: SystemPolityRecord[];
+}
+
 export interface SystemSociety {
   seed: string;
   requestedRegime: SystemCultureRegime;
@@ -76,6 +83,8 @@ export interface SystemSociety {
   cradleBodyId: string;
   /** the worlds that host major polities, in orbit order; the first is the cradle */
   cores: string[];
+  /** asteroid-belt syndicates by belt id: mostly wild, at most a syndicate or two */
+  belts: Record<string, BeltSociety>;
   cultures: SystemCultureRecord[];
   bodies: Record<string, BodySociety>;
   effectiveBodies: CelestialBody[];
@@ -92,6 +101,8 @@ export interface SystemSocietyInput {
   coreWorlds?: CoreWorldsOption;
   /** claimed-land shares by body id and polity culture id; anything missing is generated */
   polityShares?: Record<string, Record<string, number>>;
+  /** the system's asteroid belts, rolled with the seed */
+  belts?: Belt[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
@@ -761,6 +772,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   for (const polities of corePolities.values()) {
     for (const polity of polities) coreWeights.set(polity.cultureId, polity.share);
   }
+  const rootWeights = rootCultures.map(cult => coreWeights.get(cult.id) ?? 0);
 
   for (const body of effectiveBodies) {
     if (!isSurfaceBody(body)) {
@@ -813,7 +825,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     }
 
     // Off-world body: assign role by habitability & regime, synthesize diverged culture(s)
-    const weights = rootCultures.map(cult => coreWeights.get(cult.id) ?? 0);
+    const weights = rootWeights;
     const role: BodySettlementRole =
       regime === "swordAndPlanet" && hi <= 3
         ? "native_romantic"
@@ -970,6 +982,28 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     };
   }
 
+  // Asteroid belts: mostly wild, with at most a syndicate or two backed by the major powers.
+  const belts: Record<string, BeltSociety> = {};
+  for (const belt of input.belts ?? []) {
+    const claimedTotal = rng.range(0.05, 0.35);
+    const count = rng.int(0, 2);
+    const sponsors =
+      count > 0 ? drawWeightedWithout(rootCultures, rootWeights, Math.min(count, rootCultures.length), rng) : [];
+    const sponsorSum = sponsors.reduce((sum, cult) => sum + (coreWeights.get(cult.id) ?? 0), 0) || 1;
+    belts[belt.id] = {
+      beltId: belt.id,
+      polities: sponsors.map((cult, idx) => ({
+        id: `pol-${belt.id}-${idx}`,
+        name: `${belt.name} ${rng.choice(OUTPOST_SUFFIXES)}`,
+        kind: "syndicate",
+        cultureId: cult.id,
+        originBodyId: cult.homeBodyId,
+        share: round4(((coreWeights.get(cult.id) ?? 0) / sponsorSum) * claimedTotal),
+        color: cult.color
+      }))
+    };
+  }
+
   return {
     seed: input.systemSeed,
     requestedRegime: input.regime ?? "auto",
@@ -978,6 +1012,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     habitabilityBoost,
     cradleBodyId,
     cores,
+    belts,
     cultures,
     bodies,
     effectiveBodies

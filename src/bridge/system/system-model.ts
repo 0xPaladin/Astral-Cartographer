@@ -38,6 +38,8 @@ export interface SystemModel {
   society?: SystemSociety;
   /** the delta-V lanes between settled planets; derived from the society, never saved */
   routes: SystemRoute[];
+  /** the system's asteroid belts, rolled with the seed; scenery, never bodies */
+  belts: System["belts"];
   bodies: CelestialBody[];
   star: System["star"] | null;
   homeworldId: string;
@@ -113,6 +115,7 @@ function rebuildModelSociety(
     | "cultureRegime"
     | "coreWorlds"
     | "habitabilityBoost"
+    | "belts"
     | "sectorSetting"
     | "originContext"
     | "isSolPreset"
@@ -127,6 +130,7 @@ function rebuildModelSociety(
     regime: opts.cultureRegime,
     coreWorlds: opts.coreWorlds,
     habitabilityBoost: opts.habitabilityBoost,
+    belts: opts.belts,
     sectorSetting: opts.sectorSetting,
     originContext: opts.originContext,
     isSolPreset: opts.isSolPreset
@@ -151,6 +155,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   });
   const bodies = [...SolarSystem.bodies];
   const star = SolarSystem.star;
+  const belts = SolarSystem.belts;
   const orbitOverrides = options.orbitOverrides ? { ...options.orbitOverrides } : undefined;
   if (orbitOverrides) {
     for (const [bodyId, orbitAU] of Object.entries(orbitOverrides)) {
@@ -177,6 +182,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     cultureRegime: options.cultureRegime,
     coreWorlds: options.coreWorlds,
     habitabilityBoost: options.habitabilityBoost,
+    belts,
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
     isSolPreset: options.isSolPreset,
@@ -200,6 +206,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
     society,
     routes,
+    belts,
     bodies: effectiveBodies,
     star,
     homeworldId,

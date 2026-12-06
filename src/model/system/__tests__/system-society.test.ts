@@ -245,6 +245,38 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(dominant).toBeGreaterThan(minor * 2);
   });
 
+  it("rolls asteroid-belt syndicates weighted by the major powers", () => {
+    SolarSystem.initFromPreset();
+    const belts = SolarSystem.belts;
+    expect(belts.length).toBeGreaterThanOrEqual(2);
+    let syndicates = 0;
+    let empty = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const society = generateSystemSociety({
+        systemSeed: `belts-${seed}`,
+        bodies: SolarSystem.bodies,
+        homeworldId: "earth",
+        regime: "nearFuture",
+        isSolPreset: true,
+        belts
+      });
+      for (const belt of Object.values(society.belts)) {
+        expect(belt.polities.length).toBeLessThanOrEqual(2);
+        expect(belt.polities.every(p => p.kind === "syndicate")).toBe(true);
+        expect(belt.polities.reduce((sum, p) => sum + p.share, 0)).toBeLessThanOrEqual(0.4);
+        for (const polity of belt.polities) {
+          const presetBelt = belts.find(entry => entry.id === belt.beltId)!;
+          expect(polity.name.startsWith(presetBelt.name)).toBe(true);
+          expect(society.cores).toContain(polity.originBodyId);
+        }
+        syndicates += belt.polities.length;
+        if (belt.polities.length === 0) empty++;
+      }
+    }
+    expect(syndicates).toBeGreaterThan(0);
+    expect(empty).toBeGreaterThan(0);
+  });
+
   it("resolves the Core Worlds choice from the regime, context, and habitable count", () => {
     const opts = { habitableCount: 3, hasOriginContext: false };
     expect(resolveCoreWorlds("several", "nearFuture", opts)).toBe("several");

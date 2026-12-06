@@ -420,7 +420,10 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   real-map claims the moment a world is open or pinned. **Phase 4** adds dashed patronage ties from
   each patron's own arc to the holding, dotted lineage ties from every parent culture (two for a
   blended colony), delta-V lanes with Δv, transit and launch-window readouts that highlight around
-  the selected world, and a legend of the major powers with their seats and holdings. The design is
+  the selected world, and a legend of the major powers with their seats and holdings. **Phase 5**
+  rolls asteroid belts — dotted annuli in the widest orbit gaps or past the snow line, never over a
+  planet's orbit — with belt syndicates claiming slices, listed in the legend; Sol's Main Belt is
+  split around Ceres. The design is
   in [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---

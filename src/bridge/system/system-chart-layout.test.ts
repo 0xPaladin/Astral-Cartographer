@@ -278,4 +278,38 @@ describe("system chart layout", () => {
     const cultureIds = new Set(layout.legend.map(entry => entry.cultureId));
     expect(cultureIds.size).toBe(layout.legend.length);
   });
+
+  it("draws belts as annuli with claims, and lists belt holdings in the legend", () => {
+    const worlds = Array.from({ length: 5 }, (_, idx) => planet(`b${idx}`, 0.9 + idx * 0.7, 1));
+    const belts = [{ id: "belt-0", name: "Test Belt", innerAU: 2.1, outerAU: 3.1 }];
+    const society = generateSystemSociety({
+      systemSeed: "belt-chart",
+      bodies: worlds,
+      homeworldId: "b0",
+      regime: "nearFuture",
+      coreWorlds: "one",
+      belts
+    });
+    const model = {
+      bodies: society.effectiveBodies,
+      society,
+      star,
+      homeworldId: "b0",
+      belts
+    } as unknown as SystemModel;
+    const layout = buildChartLayout(model, new Map());
+
+    expect(layout.belts).toHaveLength(1);
+    const belt = layout.belts[0]!;
+    expect(belt.name).toBe("Test Belt");
+    expect(belt.outer).toBeGreaterThan(belt.inner);
+    expect(belt.outer).toBeCloseTo(chartOrbitRadius(3.1), 5);
+    const claimed = belt.claims.reduce((sum, claim) => sum + claim.share, 0);
+    expect(claimed).toBeLessThanOrEqual(1.001);
+
+    // the legend carries belt syndicates as holdings of the powers that back them
+    const beltHoldings = layout.legend.flatMap(entry => entry.holdings.filter(h => h.bodyId === belt.id));
+    expect(beltHoldings.length).toBe(society.belts["belt-0"]!.polities.length);
+    for (const holding of beltHoldings) expect(holding.name).toBe("Test Belt");
+  });
 });

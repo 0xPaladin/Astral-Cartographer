@@ -1,8 +1,7 @@
 # Plan — System Chart: a 2D political map of a star system
 
-Updated: 2026-12-05. **Status: Phases 1–4 shipped (engine, several core worlds, the chart stage, ties
-and lanes); Phases 5–7 pending.** The rules still marked *proposed* — §5.4 belts — need a yes or are waiting
-on their phase.
+Updated: 2026-12-05. **Status: Phases 1–5 shipped (engine, several core worlds, the chart stage, ties
+and lanes, asteroid belts); Phases 6–7 pending.**
 Inputs: [solar-system-zoom-out.md](solar-system-zoom-out.md) (the orrery),
 [sector-focus-redesign.md](sector-focus-redesign.md) (the scale bar and the Display tab),
 [solar-system-colonization.md](solar-system-colonization.md) §7.3 (interplanetary routes, never
@@ -192,18 +191,20 @@ export interface SystemRoute {
   window is the synodic period of the two orbits. For Sol this gives Earth→Mars 5.6 km/s and
   Earth→Jupiter 14.4 km/s.
 
-### 5.4 Engine: asteroid belts (D12)
+### 5.4 Engine: asteroid belts (D12) — **shipped**
 
-*Proposed.*
-
-- **Astro.** `generateSystem` rolls zero to two belts: annuli `[innerAU, outerAU]` placed in the
-  widest orbit gaps, or just outside the snow line, deterministic from the system seed and named
-  from the system designation. The Sol preset gains its Main Belt. A belt is not a body: no surface,
-  never landable, absent from `SolarSystem.bodies`.
-- **Society.** `SystemSociety.belts: Record<string, BeltSociety>` carries claims (shares) and at
-  most a syndicate or two drawn by weight, in the `syndicate` kind the engine already has.
-- **Chart.** A dotted annulus between the two radii with claim arcs along it; the legend lists belt
-  holdings like world holdings.
+- **Astro.** `generateSystem` rolls zero to two belts: annuli `[innerAU, outerAU]` placed in orbit
+  gaps of 1.45× or wider, or just outside the snow line, deterministic from the system seed and
+  named from the system designation (or the star's name). A belt's band never covers a planet's
+  orbit. The Sol preset carries the Main Belt split around Ceres: an `Inner Main Belt` (2.06–2.5 AU)
+  and an `Outer Main Belt` (2.98–4.7 AU). A belt is not a body: no surface, never landable, absent
+  from `SolarSystem.bodies`.
+- **Society.** `SystemSociety.belts: Record<string, BeltSociety>` carries at most a syndicate or two
+  per belt, drawn by the major powers' weights (their core-world shares): `kind: "syndicate"`,
+  `originBodyId` at the backing power's seat, named after the belt ("Main Belt Guild"), claiming
+  5–35% of the belt. Many belts roll wild.
+- **Chart.** A dotted annulus between the two radii with claim arcs along it (under the claims
+  toggle); the legend lists belt syndicates as holdings of the powers that back them.
 
 ### 5.5 Engine: portals (D5)
 
@@ -380,7 +381,7 @@ as a one-core one; positions do not depend on `orbit.angleRad`.
 **Acceptance:** every holding has a patron tie back to its origin world; a two-parent culture has
 two lineage ties; the lanes match the engine's list; the legend's holdings match the rings.
 
-### Phase 5 — Asteroid belts (D12)
+### Phase 5 — Asteroid belts (D12) — **shipped**
 
 **Files:** `src/model/physical/astral-system/` (belts in the roll and the Sol preset),
 `src/model/system/system-society.ts`, `src/bridge/system/system-model.ts`, the chart stage and

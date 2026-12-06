@@ -10,7 +10,18 @@ import {
 import type { SystemModel } from "./system-model";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const LAYERS = ["zones", "orbits", "ties", "lanes", "claims", "cultures", "moons", "worlds", "labels"] as const;
+const LAYERS = [
+  "zones",
+  "orbits",
+  "belts",
+  "ties",
+  "lanes",
+  "claims",
+  "cultures",
+  "moons",
+  "worlds",
+  "labels"
+] as const;
 type LayerId = (typeof LAYERS)[number];
 
 export interface SystemChartStageOptions {
@@ -158,6 +169,39 @@ export class SystemChartStage {
         const label = this.text(tick.at + 0.4, 2.6, tick.label, "#8ea2c4", "start");
         this.layers.get("orbits")?.append(line, label);
       }
+    }
+
+    for (const belt of layout.belts) {
+      const mid = (belt.inner + belt.outer) / 2;
+      const width = belt.outer - belt.inner;
+      const group = document.createElementNS(SVG_NS, "g");
+      group.dataset.chartBelt = belt.id;
+      const band = document.createElementNS(SVG_NS, "circle");
+      band.setAttribute("r", mid.toFixed(2));
+      band.setAttribute("fill", "none");
+      band.setAttribute("stroke", "#6b7d9e");
+      band.setAttribute("stroke-width", width.toFixed(2));
+      band.setAttribute("stroke-dasharray", width.toFixed(2));
+      band.setAttribute("opacity", "0.16");
+      group.append(band);
+      if (this.toggles.claims) {
+        let angle = -Math.PI / 2;
+        for (const claim of belt.claims) {
+          const path = document.createElementNS(SVG_NS, "path");
+          path.setAttribute("d", ringArc(0, 0, mid, angle, claim.share * Math.PI * 2));
+          path.setAttribute("fill", "none");
+          path.setAttribute("stroke", claim.color);
+          path.setAttribute("stroke-width", (width * 0.7).toFixed(2));
+          path.setAttribute("opacity", "0.7");
+          const title = document.createElementNS(SVG_NS, "title");
+          title.textContent = `${belt.name} — ${claim.name} ${Math.round(claim.share * 100)}%`;
+          path.append(title);
+          group.append(path);
+          angle += claim.share * Math.PI * 2;
+        }
+      }
+      group.append(this.text(mid * Math.SQRT1_2, -mid * Math.SQRT1_2 + 1.6, belt.name, "#8ea2c4", "middle"));
+      this.layers.get("belts")?.append(group);
     }
 
     for (const tie of layout.ties) {

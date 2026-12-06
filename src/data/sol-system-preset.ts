@@ -4,7 +4,9 @@
 // regolith even though the generic resolveArchetype() climate rules alone would classify some
 // of these bodies differently. Surface materialization reads the pinned archetype for the
 // heightmap template and the astro readouts for climate.
+
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
+import type { Belt } from "@/model/physical/astral-system/system";
 import type { PlanetaryArchetype } from "@/types/planetary";
 
 export interface SolPresetBody {
@@ -39,6 +41,7 @@ export interface SolPreset {
   name: string;
   star: { name: string; spectral: string };
   bodies: SolPresetBody[];
+  belts: Belt[];
 }
 
 const SOLAR = "sol";
@@ -412,6 +415,11 @@ export const SOL_SYSTEM_PRESET: SolPreset = {
         g: "0.01"
       }
     }
+  ],
+  // Ceres sits inside the historical Main Belt, so the preset splits the belt around it
+  belts: [
+    { id: "inner-belt", name: "Inner Main Belt", innerAU: 2.06, outerAU: 2.5 },
+    { id: "outer-belt", name: "Outer Main Belt", innerAU: 2.98, outerAU: 4.7 }
   ]
 };
 

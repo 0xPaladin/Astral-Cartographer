@@ -69,6 +69,38 @@ describe("SystemChartStage", () => {
     stage.dispose();
   });
 
+  it("renders belts as groups with claim arcs when claims are on", () => {
+    const container = document.createElement("div");
+    const stage = new SystemChartStage({ container });
+    const bodies = [planet("p0", 1), planet("p1", 5.2)];
+    const society = generateSystemSociety({
+      systemSeed: "stage-belts",
+      bodies,
+      homeworldId: "p0",
+      regime: "nearFuture",
+      coreWorlds: "one",
+      belts: [{ id: "belt-0", name: "Test Belt", innerAU: 2.2, outerAU: 3.4 }]
+    });
+    const model = {
+      bodies: society.effectiveBodies,
+      society,
+      star,
+      homeworldId: "p0",
+      belts: [{ id: "belt-0", name: "Test Belt", innerAU: 2.2, outerAU: 3.4 }]
+    } as unknown as SystemModel;
+    stage.setModel(model, new Map());
+
+    const group = container.querySelector<SVGGElement>("[data-chart-belt='belt-0']");
+    expect(group).toBeTruthy();
+    // the dotted annulus band is there regardless of the claims toggle
+    expect(group!.querySelector("circle")).toBeTruthy();
+
+    stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: false });
+    expect(group!.querySelectorAll("path").length).toBe(0);
+    stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: true });
+    stage.dispose();
+  });
+
   it("reports clicks through onSelect", () => {
     const onSelect = vi.fn();
     const container = document.createElement("div");
