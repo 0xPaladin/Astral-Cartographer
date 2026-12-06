@@ -170,4 +170,20 @@ describe("system-model", () => {
       expect(settled(rebuilt).has(route.toBodyId)).toBe(true);
     }
   });
+
+  it("keeps hand-placed portals whose worlds exist and drops the orphans", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysPortals-1") };
+    const model = adoptSystem(homeworld, { forceHabitable: true, planetCount: 4 });
+    const ids = model.bodies.filter(body => body.kind === "planet").map(body => body.id);
+    const portals = [
+      { id: "portal-ok", fromBodyId: ids[0]!, toBodyId: ids[1]! },
+      { id: "portal-self", fromBodyId: ids[0]!, toBodyId: ids[0]! },
+      { id: "portal-orphan", fromBodyId: ids[0]!, toBodyId: "planet-99" }
+    ];
+    const next = adoptSystem(homeworld, { forceHabitable: true, planetCount: 4, portals });
+    expect(next.portals).toEqual([{ id: "portal-ok", fromBodyId: ids[0]!, toBodyId: ids[1]! }]);
+
+    const shrunk = adoptSystem(homeworld, { forceHabitable: true, planetCount: 1, portals });
+    expect(shrunk.portals).toEqual([]);
+  });
 });

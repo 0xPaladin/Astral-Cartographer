@@ -1426,6 +1426,52 @@ describe("AstralShell 3-tab UI & controller", () => {
     mounted.dispose();
   });
 
+  it("adds, renames, and removes chart portals and persists them in the envelope and sector file", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {}),
+      serializeMap: () => "saved-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Portal-1");
+    controller.ensureSystem();
+    const ids = controller
+      .getState()
+      .system!.bodies.filter(body => body.kind === "planet")
+      .map(body => body.id);
+    controller.addPortal(ids[0]!, ids[1]!);
+    expect(controller.getState().system!.portals).toHaveLength(1);
+    controller.addPortal(ids[1]!, ids[0]!); // the same pair reversed: ignored
+    expect(controller.getState().system!.portals).toHaveLength(1);
+
+    const portalId = controller.getState().system!.portals[0]!.id;
+    controller.setSelectedPortal(portalId);
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.textContent).toContain("Portal");
+    const nameInput = inspector.querySelector<HTMLInputElement>("[data-portal-name]")!;
+    nameInput.value = "The Shortcut";
+    inspector.querySelector<HTMLButtonElement>("[data-portal-action='rename']")!.click();
+    expect(controller.getState().system!.portals[0]!.name).toBe("The Shortcut");
+    inspector.querySelector<HTMLButtonElement>("[data-portal-action='remove']")!.click();
+    expect(controller.getState().system!.portals).toHaveLength(0);
+    expect(controller.getState().selectedPortalId).toBeNull();
+
+    controller.addPortal(ids[0]!, ids[1]!);
+    const envelope = controller.getPersistenceEnvelope()!;
+    const savedPortal = controller.getState().system!.portals[0]!;
+    expect(envelope.system?.portals).toEqual([
+      { id: savedPortal.id, fromBodyId: savedPortal.fromBodyId, toBodyId: savedPortal.toBodyId }
+    ]);
+    const saved = await controller.buildSectorFile();
+    expect(saved!.file.systems[0]!.options.portals?.length).toBe(1);
+    await controller.clearOrogenWorld();
+    await controller.importSector(new Blob([JSON.stringify(saved!.file)]));
+    expect(controller.getState().system!.portals.length).toBe(1);
+
+    mounted.dispose();
+  });
+
   it("uses the 2D chart only at system scale and leaves it on every way out", async () => {
     const controller = new AstralShellController({
       generatePlanet: vi.fn(async () => makeFakeWorld("Chart-Mode-1")),

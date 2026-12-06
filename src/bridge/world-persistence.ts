@@ -83,6 +83,17 @@ export const AstralSystemRecordSchema = z.object({
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),
   societySeed: z.string().min(1).optional(),
+  /** hand-placed portal chords on the system chart, keyed by stable body ids */
+  portals: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        fromBodyId: z.string().min(1),
+        toBodyId: z.string().min(1),
+        name: z.string().optional()
+      })
+    )
+    .optional(),
   activeBodyId: z.string(),
   /** the pinned planet, when the active body is not it */
   homeworld: z.object({ bodyId: z.string(), surface: SurfaceSchema }).optional(),

@@ -17,6 +17,14 @@ import { defaultSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
 import { bodySpec, terraformBodySpec } from "./system-spec";
 
+/** A hand-placed direct link between two worlds; user data, saved with the system. */
+export interface SystemPortal {
+  id: string;
+  fromBodyId: string;
+  toBodyId: string;
+  name?: string;
+}
+
 /** The generated system around the planet the session is on. */
 export interface SystemModel {
   /** the user's system seed; the astro port reads `${systemSeed}/astral/system` */
@@ -40,6 +48,8 @@ export interface SystemModel {
   routes: SystemRoute[];
   /** the system's asteroid belts, rolled with the seed; scenery, never bodies */
   belts: System["belts"];
+  /** the user's hand-placed portals; the only chart data that is saved */
+  portals: SystemPortal[];
   bodies: CelestialBody[];
   star: System["star"] | null;
   homeworldId: string;
@@ -60,9 +70,16 @@ export interface AdoptSystemOptions {
   cultureRegime?: SystemCultureRegime;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
+  /** hand-placed portals; any whose worlds no longer exist are dropped on adopt */
+  portals?: SystemPortal[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
+}
+
+/** Replace a system's hand-placed portals; pure, so the shell just swaps the model. */
+export function updateModelPortals(model: SystemModel, portals: SystemPortal[]): SystemModel {
+  return { ...model, portals };
 }
 
 function applyOrbitToBodies(
@@ -172,6 +189,11 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     }
   }
   const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
+  // body ids are stable across rerolls, so surviving portals keep their worlds; orphans drop
+  const known = new Set(bodies.map(body => body.id));
+  const portals = (options.portals ?? []).filter(
+    portal => known.has(portal.fromBodyId) && known.has(portal.toBodyId) && portal.fromBodyId !== portal.toBodyId
+  );
   const {
     bodies: effectiveBodies,
     society,
@@ -204,6 +226,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
+    portals,
     society,
     routes,
     belts,

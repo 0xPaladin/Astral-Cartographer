@@ -256,6 +256,9 @@ export function mountAstralShell(
         controller.setInspectedPick(pick);
       },
       onChartSelect: bodyId => controller.setSelectedBody(bodyId),
+      onPortalCreate: (fromBodyId, toBodyId) => controller.addPortal(fromBodyId, toBodyId),
+      onPortalClick: portalId => controller.setSelectedPortal(portalId),
+      onBackground: () => controller.clearChartSelection(),
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
       onSystemTime: years => controller.syncSystemTime(years),
       onModeChange: () => {
@@ -425,6 +428,17 @@ export function mountAstralShell(
 
   inspectorEl.addEventListener("click", event => {
     const target = event.target as HTMLElement;
+    const portalAction = target.closest<HTMLButtonElement>("[data-portal-action]");
+    if (portalAction?.dataset.portalAction && portalAction.dataset.portalId) {
+      const portalId = portalAction.dataset.portalId;
+      if (portalAction.dataset.portalAction === "remove") {
+        controller.removePortal(portalId);
+        return;
+      }
+      const nameInput = inspectorEl.querySelector<HTMLInputElement>("[data-portal-name]");
+      controller.renamePortal(portalId, nameInput?.value ?? "");
+      return;
+    }
     const dossierAction = target.closest<HTMLButtonElement>("[data-dossier-action]");
     if (dossierAction?.dataset.dossierAction && dossierAction.dataset.dossierBurg) {
       const burgId = Number(dossierAction.dataset.dossierBurg);
@@ -594,7 +608,29 @@ export function mountAstralShell(
     const pick: InspectedPick | null =
       state.inspectedPick ??
       (selectedBody ? ({ kind: "body", body: selectedBody, clientX: 0, clientY: 0 } as SystemPick) : null);
-    if (pick) {
+    const portal = state.selectedPortalId
+      ? state.system?.portals.find(entry => entry.id === state.selectedPortalId)
+      : undefined;
+    if (portal && state.system) {
+      inspectorEl.hidden = false;
+      const fromName = state.system.bodies.find(body => body.id === portal.fromBodyId)?.name ?? portal.fromBodyId;
+      const toName = state.system.bodies.find(body => body.id === portal.toBodyId)?.name ?? portal.toBodyId;
+      inspectorEl.innerHTML = `
+        <div class="astral-caption">Portal</div>
+        <div class="astral-inspector__title">${escapeHtml(portal.name ?? `${fromName} ↔ ${toName}`)}</div>
+        <div class="astral-inspector__grid">
+          <span class="astral-inspector__key">From</span><span>${escapeHtml(fromName)}</span>
+          <span class="astral-inspector__key">To</span><span>${escapeHtml(toName)}</span>
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Name</label>
+          <input type="text" class="astral-control" data-portal-name value="${escapeHtml(portal.name ?? "")}" placeholder="Portal name..." />
+        </div>
+        <div class="astral-row">
+          <button type="button" class="astral-btn astral-btn--primary" data-portal-action="rename" data-portal-id="${portal.id}">Rename</button>
+          <button type="button" class="astral-btn" data-portal-action="remove" data-portal-id="${portal.id}">Remove</button>
+        </div>`;
+    } else if (pick) {
       inspectorEl.hidden = false;
       inspectorEl.innerHTML = formatInspectorHtml(pick, controller);
     } else if (state.viewLevel === "sector" && state.selectedSystemBurgId !== null) {

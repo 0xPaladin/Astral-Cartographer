@@ -423,7 +423,10 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   the selected world, and a legend of the major powers with their seats and holdings. **Phase 5**
   rolls asteroid belts — dotted annuli in the widest orbit gaps or past the snow line, never over a
   planet's orbit — with belt syndicates claiming slices, listed in the legend; Sol's Main Belt is
-  split around Ceres. The design is
+  split around Ceres. **Phase 6** adds hand-placed **portals**: an `Add portal` button starts a
+  two-click placement, each portal draws as a straight amber chord with gate diamonds above the
+  lanes, its inspector row renames or removes it, and portals persist in `.map` envelopes and
+  `.sector.gz` exports (orphans drop when a reroll removes their worlds). The design is
   in [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---

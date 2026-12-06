@@ -244,6 +244,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
         <button type="button" class="astral-btn astral-chip" data-chart-toggle="labels">Labels</button>
       </div>
       <div class="astral-row">
+        <button type="button" class="astral-btn astral-chip" data-action="portal-add" title="Click two worlds to link them with a portal">Add portal</button>
         <button type="button" class="astral-btn astral-btn--block" data-action="chart-fit">Fit chart</button>
       </div>
     </div>
@@ -496,6 +497,10 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   root.querySelector<HTMLButtonElement>('[data-action="chart-fit"]')?.addEventListener("click", () => {
     controller.fitChart();
   });
+  const portalAddBtn = root.querySelector<HTMLButtonElement>('[data-action="portal-add"]')!;
+  portalAddBtn.addEventListener("click", () => {
+    controller.setPortalPlacing(!controller.getState().portalPlacing);
+  });
 
   const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
   bodyList.addEventListener("click", event => {
@@ -577,6 +582,11 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       const key = btn.dataset.chartToggle as keyof ChartToggles;
       btn.classList.toggle("astral-chip--active", state.chartToggles[key]);
     });
+    portalAddBtn.classList.toggle("astral-chip--active", state.portalPlacing);
+    portalAddBtn.disabled = state.generating || !state.system;
+    portalAddBtn.title = state.portalPlacing
+      ? "Placing: click two worlds (click again to cancel)"
+      : "Click two worlds to link them with a portal";
 
     root.querySelectorAll<HTMLButtonElement>("[data-sector-preset]").forEach(btn => {
       btn.classList.toggle("astral-chip--active", btn.dataset.sectorPreset === state.sectorPreset);

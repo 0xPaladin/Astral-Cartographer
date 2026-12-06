@@ -16,6 +16,7 @@ const LAYERS = [
   "belts",
   "ties",
   "lanes",
+  "portals",
   "claims",
   "cultures",
   "moons",
@@ -28,6 +29,12 @@ export interface SystemChartStageOptions {
   container: HTMLElement;
   /** a click on a world: the shell selects it and opens its inspector card */
   onSelect?: (bodyId: string) => void;
+  /** two world clicks in placement mode create a portal */
+  onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
+  /** a click on a portal chord opens its inspector row */
+  onPortalClick?: (portalId: string) => void;
+  /** a click on empty chart space clears the selection */
+  onBackground?: () => void;
 }
 
 /**
@@ -37,6 +44,9 @@ export interface SystemChartStageOptions {
 export class SystemChartStage {
   private readonly container: HTMLElement;
   private readonly onSelect?: (bodyId: string) => void;
+  private readonly onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
+  private readonly onPortalClick?: (portalId: string) => void;
+  private readonly onBackground?: () => void;
   private readonly root: HTMLElement;
   private readonly svg: SVGSVGElement;
   private readonly viewport: SVGGElement;
@@ -46,6 +56,9 @@ export class SystemChartStage {
   private layout: ChartLayout | null = null;
   private toggles: ChartToggles = { ...DEFAULT_CHART_TOGGLES };
   private selectedId: string | null = null;
+  private selectedPortalId: string | null = null;
+  private placing = false;
+  private pendingFrom: string | null = null;
   private view = { x: 0, y: 0, k: 1 };
   private fitted = false;
   private dragFrom: { x: number; y: number; viewX: number; viewY: number } | null = null;
@@ -53,6 +66,9 @@ export class SystemChartStage {
   constructor(options: SystemChartStageOptions) {
     this.container = options.container;
     this.onSelect = options.onSelect;
+    this.onPortalCreate = options.onPortalCreate;
+    this.onPortalClick = options.onPortalClick;
+    this.onBackground = options.onBackground;
 
     this.root = document.createElement("div");
     this.root.className = "astral-chart";
@@ -89,6 +105,9 @@ export class SystemChartStage {
 
     this.svg.addEventListener("wheel", event => this.onWheel(event), { passive: false });
     this.svg.addEventListener("pointerdown", event => this.onPointerDown(event));
+    this.svg.addEventListener("click", event => {
+      if (event.target === this.svg) this.onBackground?.();
+    });
     window.addEventListener("pointermove", this.onPointerMove);
     window.addEventListener("pointerup", this.onPointerUp);
     this.root.style.display = "none";
@@ -108,6 +127,33 @@ export class SystemChartStage {
     if (this.selectedId === bodyId) return;
     this.selectedId = bodyId;
     this.render();
+  }
+
+  setSelectedPortal(portalId: string | null): void {
+    if (this.selectedPortalId === portalId) return;
+    this.selectedPortalId = portalId;
+    this.render();
+  }
+
+  /** Two-click portal placement: the next two world clicks call onPortalCreate. */
+  setPlacing(on: boolean): void {
+    if (this.placing === on) return;
+    this.placing = on;
+    this.pendingFrom = null;
+    this.svg.style.cursor = on ? "crosshair" : "";
+    this.render();
+  }
+
+  private handlePlacementClick(bodyId: string): void {
+    if (!this.pendingFrom) {
+      this.pendingFrom = bodyId;
+      this.render();
+      return;
+    }
+    if (this.pendingFrom === bodyId) return;
+    const from = this.pendingFrom;
+    this.pendingFrom = null;
+    this.onPortalCreate?.(from, bodyId);
   }
 
   setVisible(visible: boolean): void {
@@ -259,6 +305,71 @@ export class SystemChartStage {
       title.textContent = `${lane.kind === "trunk" ? "Trunk lane" : "Feeder lane"} · Δv ${(lane.deltaVMs / 1000).toFixed(1)} km/s · transit ${lane.transferDays} d · window every ${lane.synodicDays} d`;
       path.append(title);
       this.layers.get("lanes")?.append(path);
+    }
+
+    if (this.toggles.portals) {
+      for (const portal of layout.portals) {
+        const selected = this.selectedPortalId === portal.id;
+        const group = document.createElementNS(SVG_NS, "g");
+        group.dataset.chartPortal = portal.id;
+        const hit = document.createElementNS(SVG_NS, "line");
+        hit.setAttribute("x1", portal.from.x.toFixed(2));
+        hit.setAttribute("y1", portal.from.y.toFixed(2));
+        hit.setAttribute("x2", portal.to.x.toFixed(2));
+        hit.setAttribute("y2", portal.to.y.toFixed(2));
+        hit.setAttribute("stroke", "transparent");
+        hit.setAttribute("stroke-width", "10");
+        const chord = document.createElementNS(SVG_NS, "line");
+        chord.setAttribute("x1", portal.from.x.toFixed(2));
+        chord.setAttribute("y1", portal.from.y.toFixed(2));
+        chord.setAttribute("x2", portal.to.x.toFixed(2));
+        chord.setAttribute("y2", portal.to.y.toFixed(2));
+        chord.setAttribute("stroke", selected ? "#ffe08a" : "#f5c96b");
+        chord.setAttribute("stroke-width", selected ? "3.2" : "2.2");
+        chord.setAttribute("stroke-dasharray", "5 4");
+        chord.setAttribute("opacity", selected ? "1" : "0.85");
+        chord.setAttribute("vector-effect", "non-scaling-stroke");
+        chord.style.pointerEvents = "none";
+        const title = document.createElementNS(SVG_NS, "title");
+        title.textContent = `Portal${portal.name ? `: ${portal.name}` : ""} — click to edit`;
+        group.append(hit, chord, title);
+        for (const end of [portal.from, portal.to]) {
+          const gate = document.createElementNS(SVG_NS, "rect");
+          gate.setAttribute("x", (end.x - 0.55).toFixed(2));
+          gate.setAttribute("y", (end.y - 0.55).toFixed(2));
+          gate.setAttribute("width", "1.1");
+          gate.setAttribute("height", "1.1");
+          gate.setAttribute("transform", `rotate(45 ${end.x.toFixed(2)} ${end.y.toFixed(2)})`);
+          gate.setAttribute("fill", "#f5c96b");
+          gate.setAttribute("stroke", "#10192b");
+          gate.setAttribute("stroke-width", "1");
+          gate.setAttribute("vector-effect", "non-scaling-stroke");
+          gate.style.pointerEvents = "none";
+          group.append(gate);
+        }
+        group.style.cursor = "pointer";
+        group.addEventListener("click", event => {
+          event.stopPropagation();
+          this.onPortalClick?.(portal.id);
+        });
+        this.layers.get("portals")?.append(group);
+      }
+    }
+
+    if (this.placing && this.pendingFrom) {
+      const pending = [...layout.worlds, ...layout.moons].find(world => world.bodyId === this.pendingFrom);
+      if (pending) {
+        const ring = document.createElementNS(SVG_NS, "circle");
+        ring.setAttribute("cx", pending.x.toFixed(2));
+        ring.setAttribute("cy", pending.y.toFixed(2));
+        ring.setAttribute("r", (pending.radius + 1.4).toFixed(2));
+        ring.setAttribute("fill", "none");
+        ring.setAttribute("stroke", "#f5c96b");
+        ring.setAttribute("stroke-width", "1.6");
+        ring.setAttribute("stroke-dasharray", "3 3");
+        ring.setAttribute("vector-effect", "non-scaling-stroke");
+        this.layers.get("portals")?.append(ring);
+      }
     }
 
     const worlds = [...layout.worlds, ...layout.moons];
@@ -413,6 +524,10 @@ export class SystemChartStage {
     }
     disc.addEventListener("click", event => {
       event.stopPropagation();
+      if (this.placing) {
+        this.handlePlacementClick(world.bodyId);
+        return;
+      }
       this.onSelect?.(world.bodyId);
     });
     disc.addEventListener("pointerenter", event => this.showTip(world, event));

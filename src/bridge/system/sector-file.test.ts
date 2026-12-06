@@ -111,7 +111,7 @@ describe("sector files", () => {
     ).toThrow();
   });
 
-  it("round-trips cultureRegime, coreWorlds, habitabilityBoost, and societySeed in v2 and v1 sector files", () => {
+  it("round-trips cultureRegime, coreWorlds, habitabilityBoost, societySeed, and portals in v2 and v1 sector files", () => {
     const withSociety: SectorFile = {
       ...current,
       systems: [
@@ -122,7 +122,8 @@ describe("sector files", () => {
             cultureRegime: "swordAndPlanet",
             coreWorlds: "several",
             habitabilityBoost: true,
-            societySeed: "Sector-1/rev/991122"
+            societySeed: "Sector-1/rev/991122",
+            portals: [{ id: "portal-1", fromBodyId: "planet-0", toBodyId: "planet-2", name: "Shortcut" }]
           }
         }
       ]
@@ -136,7 +137,8 @@ describe("sector files", () => {
         cultureRegime: "nearFuture" as const,
         coreWorlds: "one" as const,
         habitabilityBoost: false,
-        societySeed: "Sector-1/rev/445566"
+        societySeed: "Sector-1/rev/445566",
+        portals: [{ id: "portal-9", fromBodyId: "planet-0", toBodyId: "planet-1" }]
       }
     };
     const parsedLegacy = parseSectorFile(JSON.stringify(legacyWithSociety));
@@ -144,5 +146,8 @@ describe("sector files", () => {
     expect(parsedLegacy.systems[0]!.options.coreWorlds).toBe("one");
     expect(parsedLegacy.systems[0]!.options.habitabilityBoost).toBe(false);
     expect(parsedLegacy.systems[0]!.options.societySeed).toBe("Sector-1/rev/445566");
+    expect(parsedLegacy.systems[0]!.options.portals).toEqual([
+      { id: "portal-9", fromBodyId: "planet-0", toBodyId: "planet-1" }
+    ]);
   });
 });

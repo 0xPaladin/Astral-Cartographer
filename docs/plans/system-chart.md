@@ -1,7 +1,7 @@
 # Plan — System Chart: a 2D political map of a star system
 
-Updated: 2026-12-05. **Status: Phases 1–5 shipped (engine, several core worlds, the chart stage, ties
-and lanes, asteroid belts); Phases 6–7 pending.**
+Updated: 2026-12-05. **Status: Phases 1–6 shipped (engine, several core worlds, the chart stage, ties
+and lanes, asteroid belts, hand-placed portals); Phase 7 polish pending.**
 Inputs: [solar-system-zoom-out.md](solar-system-zoom-out.md) (the orrery),
 [sector-focus-redesign.md](sector-focus-redesign.md) (the scale bar and the Display tab),
 [solar-system-colonization.md](solar-system-colonization.md) §7.3 (interplanetary routes, never
@@ -206,12 +206,15 @@ export interface SystemRoute {
 - **Chart.** A dotted annulus between the two radii with claim arcs along it (under the claims
   toggle); the legend lists belt syndicates as holdings of the powers that back them.
 
-### 5.5 Engine: portals (D5)
+### 5.5 Engine: portals (D5) — **shipped**
 
-Hand-placed, so they are user data and are saved. `portals?: Array<{ id, from, to, name? }>` joins
-`AstralSystemRecordSchema` and the sector file's `SystemOptionsSchema`, like `orbitOverrides`. Body
-ids are stable across rerolls (`planet-2`); a portal whose body no longer exists is dropped when the
-system is adopted.
+Hand-placed, so they are user data and are saved. `portals?: Array<{ id, fromBodyId, toBodyId, name? }>`
+joins `AstralSystemRecordSchema` and the sector file's `SystemOptionsSchema`, like `orbitOverrides`.
+Body ids are stable across rerolls (`planet-2`); a portal whose body no longer exists is dropped when
+the system is adopted. The chart draws each portal as a straight amber chord with a gate diamond at
+each end, above the lanes; **Add portal** starts a two-click placement (origin world, then
+destination), a click on a chord opens an inspector row with rename and remove, and a click on empty
+chart space clears the selection. Duplicate pairs and self-links are refused.
 
 ### 5.6 The chart model (D6)
 
@@ -392,7 +395,7 @@ layout (+ tests).
 **Acceptance:** belts are deterministic per seed and never landable; belt claims sum to at most 1;
 the Sol preset shows its Main Belt with claims.
 
-### Phase 6 — Hand-placed portals (D5)
+### Phase 6 — Hand-placed portals (D5) — **shipped**
 
 **Files:** `src/bridge/world-persistence.ts`, `src/bridge/system/sector-file.ts`,
 `src/bridge/system/system-model.ts`, `src/shell/shell-state.ts`, `src/shell/shell-mount.ts`,

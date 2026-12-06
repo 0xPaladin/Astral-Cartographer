@@ -23,7 +23,7 @@ export const DEFAULT_CHART_TOGGLES: ChartToggles = {
   patronage: true,
   lineage: false,
   lanes: true,
-  portals: false,
+  portals: true,
   moons: true,
   orbits: true,
   zones: true,
@@ -110,6 +110,16 @@ export interface ChartBelt {
   claims: ChartClaim[];
 }
 
+/** A hand-placed portal chord between two worlds. */
+export interface ChartPortal {
+  id: string;
+  name: string;
+  fromBodyId: string;
+  toBodyId: string;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+}
+
 export interface ChartLayout {
   star: { name: string; spectral: string; color: string; radius: number };
   /** habitable-zone band and snow line, scene units; null without a star luminosity */
@@ -119,6 +129,7 @@ export interface ChartLayout {
   moons: ChartWorld[];
   moonCounts: ChartMoonCount[];
   belts: ChartBelt[];
+  portals: ChartPortal[];
   ties: ChartTie[];
   lanes: ChartLane[];
   legend: ChartLegendEntry[];
@@ -539,6 +550,22 @@ export function buildChartLayout(model: SystemModel, packs: Map<string, PackedGr
   });
   const maxRadius = Math.max(maxOrbit, zones?.snow ?? 0, zones?.outer ?? 0, ...chartBelts.map(belt => belt.outer)) + 6;
   const allWorlds = [...worlds, ...moons];
+  const worldById = new Map(allWorlds.map(world => [world.bodyId, world]));
+  const portals: ChartPortal[] = (model.portals ?? [])
+    .map(portal => {
+      const from = worldById.get(portal.fromBodyId);
+      const to = worldById.get(portal.toBodyId);
+      if (!from || !to) return null;
+      return {
+        id: portal.id,
+        name: portal.name ?? `${from.name} ↔ ${to.name}`,
+        fromBodyId: portal.fromBodyId,
+        toBodyId: portal.toBodyId,
+        from: { x: from.x, y: from.y },
+        to: { x: to.x, y: to.y }
+      };
+    })
+    .filter((portal): portal is ChartPortal => portal !== null);
 
   return {
     star,
@@ -551,6 +578,7 @@ export function buildChartLayout(model: SystemModel, packs: Map<string, PackedGr
     moons,
     moonCounts: collapsed,
     belts: chartBelts,
+    portals,
     ties: [...buildTies(allWorlds), ...buildLineage(allWorlds, model)],
     lanes: buildLanes(model, worlds),
     legend: buildLegend(model),

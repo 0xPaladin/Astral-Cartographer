@@ -112,4 +112,52 @@ describe("SystemChartStage", () => {
     expect(onSelect).toHaveBeenCalledWith("p1");
     stage.dispose();
   });
+
+  it("renders hand-placed portals with chords, and reports placement and clicks", () => {
+    const onPortalCreate = vi.fn();
+    const onPortalClick = vi.fn();
+    const onBackground = vi.fn();
+    const container = document.createElement("div");
+    const stage = new SystemChartStage({ container, onPortalCreate, onPortalClick, onBackground });
+    const society = generateSystemSociety({
+      systemSeed: "stage-portals",
+      bodies: [planet("p0", 1), planet("p1", 3)],
+      homeworldId: "p0",
+      regime: "nearFuture",
+      coreWorlds: "one"
+    });
+    const model = {
+      bodies: society.effectiveBodies,
+      society,
+      star,
+      homeworldId: "p0",
+      portals: [{ id: "portal-1", fromBodyId: "p0", toBodyId: "p1", name: "Shortcut" }]
+    } as unknown as SystemModel;
+    stage.setModel(model, new Map());
+
+    const group = container.querySelector<SVGGElement>("[data-chart-portal='portal-1']");
+    expect(group).toBeTruthy();
+    expect(group!.querySelectorAll("rect").length).toBe(2); // a gate diamond at each end
+
+    group!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onPortalClick).toHaveBeenCalledWith("portal-1");
+
+    // two world clicks in placement mode create a portal
+    stage.setPlacing(true);
+    container
+      .querySelector<SVGGElement>("[data-chart-world='p0']")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onPortalCreate).not.toHaveBeenCalled();
+    container
+      .querySelector<SVGGElement>("[data-chart-world='p1']")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onPortalCreate).toHaveBeenCalledWith("p0", "p1");
+
+    // a click on empty chart space clears the selection
+    container
+      .querySelector<SVGSVGElement>(".astral-chart__svg")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: false }));
+    expect(onBackground).toHaveBeenCalled();
+    stage.dispose();
+  });
 });

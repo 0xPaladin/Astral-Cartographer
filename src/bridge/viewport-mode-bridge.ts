@@ -32,6 +32,9 @@ export interface ViewportModeBridgeOptions {
   onHover?: ConstructorParameters<typeof GlobeStage>[0]["onHover"];
   onClick?: ConstructorParameters<typeof GlobeStage>[0]["onClick"];
   onChartSelect?: (bodyId: string) => void;
+  onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
+  onPortalClick?: (portalId: string) => void;
+  onBackground?: () => void;
   onSurveyProgress?: ConstructorParameters<typeof GlobeStage>[0]["onSurveyProgress"];
   onSystemTime?: ConstructorParameters<typeof GlobeStage>[0]["onSystemTime"];
 }
@@ -82,7 +85,13 @@ export class ViewportModeBridge {
       onSurveyProgress: opts.onSurveyProgress,
       onSystemTime: opts.onSystemTime
     });
-    this.chartStage = new SystemChartStage({ container: opts.globeContainer, onSelect: opts.onChartSelect });
+    this.chartStage = new SystemChartStage({
+      container: opts.globeContainer,
+      onSelect: opts.onChartSelect,
+      onPortalCreate: opts.onPortalCreate,
+      onPortalClick: opts.onPortalClick,
+      onBackground: opts.onBackground
+    });
 
     this.unsubscribeViewport = onViewportChange(() => this.schedule2dSharp());
     this.applyVisibility();

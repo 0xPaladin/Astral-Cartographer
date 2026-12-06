@@ -140,6 +140,7 @@ full snapshot.
     "coreWorlds": "several",
     "habitabilityBoost": true,
     "societySeed": "Sector-1/rev/441892",
+    "portals": [{ "id": "portal-1", "fromBodyId": "planet-0", "toBodyId": "planet-3", "name": "The Shortcut" }],
     "activeBodyId": "planet-3",
     "homeworld": { "bodyId": "planet-0", "surface": {…} },
     "pinned": ["planet-0", "planet-3"],
@@ -164,7 +165,7 @@ full snapshot.
 ```
 
 - **`worlds`** is one recipe per opened world; it contains no world data.
-- **`forceHabitable`**, **`planetCount`**, **`orbitScale`**, **`orbitOverrides`**, **`bodyArchetypes`**, **`cultureRegime`**, **`coreWorlds`**, **`habitabilityBoost`**, and **`societySeed`** (optional fields on `system`) persist custom star-system generation counts/spacing, per-planet `AU` overrides, user-selected planet archetypes, system-culture regimes, the one/several core-worlds split, Barsoomian habitability uplift, and society reroll seeds across `.map` and `.sector.gz` reloads. All remain optional so plain `.map` saves stay unaffected.
+- **`forceHabitable`**, **`planetCount`**, **`orbitScale`**, **`orbitOverrides`**, **`bodyArchetypes`**, **`cultureRegime`**, **`coreWorlds`**, **`habitabilityBoost`**, **`societySeed`**, and **`portals`** (optional fields on `system`) persist custom star-system generation counts/spacing, per-planet `AU` overrides, user-selected planet archetypes, system-culture regimes, the one/several core-worlds split, Barsoomian habitability uplift, society reroll seeds, and hand-placed portal chords across `.map` and `.sector.gz` reloads. All remain optional so plain `.map` saves stay unaffected; portals whose worlds a reroll removed are dropped on load.
 - **`generation`** and **`settings`** are the generation inputs captured at save time. A rebuild
   applies them after the session's civ fields, so the saved world wins over whatever the panels say
   now. Presentation-only settings stay out.
