@@ -83,6 +83,10 @@ function bodyOptionsHtml(model: SystemModel, selectedId: string): string {
     .join("");
 }
 
+function lockCellHtml(locked: boolean | undefined): string {
+  return `<span data-col="lock" data-tip="Lock (pin for save)" class="icon-lock${locked ? "" : "-open"} pointer"></span>`;
+}
+
 function subscribeDialogLifecycle(
   controller: AstralShellController,
   dialogId: string,
@@ -92,6 +96,10 @@ function subscribeDialogLifecycle(
 ): () => void {
   const unsub = controller.subscribe(state => {
     if (suppressRef.active) return;
+    if (!document.getElementById(dialogId)) {
+      unsub();
+      return;
+    }
     if (!state.system) {
       Dialog.close(dialogId);
       return;
@@ -178,6 +186,7 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     width: "4.5em",
     sortBy: r => r.claims
   },
+  { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
 
@@ -254,6 +263,7 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
         ).join("")}</select>
         <input data-col="development" class="cultureDev" type="number" min="0" max="100" step="1" value="${Math.round(culture.development)}" />
         <div data-col="claims" class="cultureClaims pointer" data-tip="Click to edit claims for this culture">${claims}</div>
+        ${lockCellHtml(culture.lock)}
         <span data-col="remove" data-tip="Remove culture" class="icon-trash-empty pointer${canDelete ? "" : " placeholder"}"></span>
       </div>`;
     }
@@ -350,6 +360,9 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
       });
     } else if (target.classList.contains("cultureClaims")) {
       openCultureClaimsEditor(controller, id);
+    } else if (target.dataset.col === "lock") {
+      const culture = controller.getState().system?.society?.cultures.find(c => c.id === id);
+      if (culture) updateCulture(id, { lock: !culture.lock }, false);
     } else if (target.classList.contains("icon-trash-empty")) {
       const cultures = controller.getState().system?.society?.cultures;
       if (!cultures || cultures.length <= 1) return;
@@ -446,6 +459,7 @@ const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
     defaultSort: "desc",
     sortBy: r => r.polity.share
   },
+  { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
 
@@ -502,6 +516,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
           kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
         ).join("")}</select>
         <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${Math.round(p.share * 100)}" />
+        ${lockCellHtml(p.lock)}
         <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
       </div>`;
     }
@@ -605,8 +620,12 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     const id = row?.dataset.id;
     const scope = row?.dataset.scope as "body" | "belt" | undefined;
     const targetId = row?.dataset.target;
-    if (!id || !scope || !targetId || !target.classList.contains("icon-trash-empty")) return;
-    mutate(scope, targetId, list => list.filter(p => p.id !== id), false);
+    if (!id || !scope || !targetId) return;
+    if (target.dataset.col === "lock") {
+      mutate(scope, targetId, list => list.map(p => (p.id === id ? { ...p, lock: !p.lock } : p)), false);
+    } else if (target.classList.contains("icon-trash-empty")) {
+      mutate(scope, targetId, list => list.filter(p => p.id !== id), false);
+    }
   });
 
   ensureEl("sysCultClaimsSearch").addEventListener("input", event => {
@@ -717,6 +736,7 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
     defaultSort: "desc",
     sortBy: r => r.polity.share
   },
+  { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
 
@@ -829,6 +849,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
           )
           .join("")}</select>
         <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${pct}" />
+        ${lockCellHtml(p.lock)}
         <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
       </div>`;
     }
@@ -975,8 +996,12 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     const id = row?.dataset.id;
     const scope = row?.dataset.scope as "body" | "belt" | undefined;
     const targetId = row?.dataset.target;
-    if (!id || !scope || !targetId || !target.classList.contains("icon-trash-empty")) return;
-    mutatePolities(scope, targetId, list => list.filter(p => p.id !== id), false);
+    if (!id || !scope || !targetId) return;
+    if (target.dataset.col === "lock") {
+      mutatePolities(scope, targetId, list => list.map(p => (p.id === id ? { ...p, lock: !p.lock } : p)), false);
+    } else if (target.classList.contains("icon-trash-empty")) {
+      mutatePolities(scope, targetId, list => list.filter(p => p.id !== id), false);
+    }
   });
 
   ensureEl("sysPolitiesSearch").addEventListener("input", event => {
@@ -1095,6 +1120,7 @@ const routeColumns: EditorColumn<SystemRouteRow>[] = [
     hidden: true,
     sortBy: r => r.route.synodicDays
   },
+  { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
 
@@ -1139,6 +1165,7 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
         <div data-col="deltaV">${route.deltaVMs}</div>
         <div data-col="transfer">${route.transferDays} d</div>
         <div data-col="synodic">${route.synodicDays} d</div>
+        ${lockCellHtml(route.lock)}
         <span data-col="remove" data-tip="Remove route" class="icon-trash-empty pointer"></span>
       </div>`;
     }
@@ -1215,8 +1242,12 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
     const target = event.target as HTMLElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     const model = controller.getState().system;
-    if (!id || !model || !target.classList.contains("icon-trash-empty")) return;
-    controller.setSystemRoutes(model.routes.filter(r => r.id !== id));
+    if (!id || !model) return;
+    if (target.dataset.col === "lock") {
+      controller.setSystemRoutes(model.routes.map(r => (r.id === id ? { ...r, lock: !r.lock } : r)));
+    } else if (target.classList.contains("icon-trash-empty")) {
+      controller.setSystemRoutes(model.routes.filter(r => r.id !== id));
+    }
   });
 
   ensureEl("sysRoutesSearch").addEventListener("input", event => {
@@ -1310,6 +1341,7 @@ const portalColumns: EditorColumn<SystemPortalRow>[] = [
     sortType: "alpha"
   },
   { key: "locate", width: "1.1em" },
+  { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
 
@@ -1358,6 +1390,7 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
         <select data-col="from" class="portalFrom">${bodyOptionsHtml(model, portal.fromBodyId)}</select>
         <select data-col="to" class="portalTo">${bodyOptionsHtml(model, portal.toBodyId)}</select>
         <span data-col="locate" data-tip="Inspect portal" class="icon-dot-circled pointer"></span>
+        ${lockCellHtml(portal.lock)}
         <span data-col="remove" data-tip="Remove portal" class="icon-trash-empty pointer"></span>
       </div>`;
     }
@@ -1419,7 +1452,10 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
     if (target.classList.contains("icon-dot-circled")) controller.setSelectedPortal(id);
-    else if (target.classList.contains("icon-trash-empty")) controller.removePortal(id);
+    else if (target.dataset.col === "lock") {
+      const portal = controller.getState().system?.portals.find(p => p.id === id);
+      if (portal) controller.updatePortal(id, { lock: !portal.lock });
+    } else if (target.classList.contains("icon-trash-empty")) controller.removePortal(id);
   });
 
   ensureEl("sysPortalsSearch").addEventListener("input", event => {
@@ -1440,7 +1476,7 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
           p => (p.fromBodyId === a && p.toBodyId === b) || (p.fromBodyId === b && p.toBodyId === a)
         );
         if (!duplicate) {
-          controller.addPortal(a, b);
+          controller.addPortal(a, b, { lock: false });
           return;
         }
       }
@@ -1525,7 +1561,8 @@ const planetColumns: EditorColumn<CelestialRow>[] = [
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "locate", width: "1.1em" }
+  { key: "locate", width: "1.1em" },
+  { key: "lock", width: "1.4em", permanent: true }
 ];
 
 const moonsDialogId = "systemMoonsEditor" as const;
@@ -1544,10 +1581,11 @@ const moonColumns: EditorColumn<CelestialRow>[] = [
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "locate", width: "1.1em" }
+  { key: "locate", width: "1.1em" },
+  { key: "lock", width: "1.4em", permanent: true }
 ];
 
-function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon"): string {
+function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: boolean): string {
   const b = row.body;
   const archetypeCell =
     b.archetype === "gas_giant"
@@ -1578,6 +1616,7 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon"): string 
     <div data-col="gravity">${escapeHtml(b.astro.g)}</div>
     <div data-col="temp">${escapeHtml(b.astro.tempC)}°C</div>
     <span data-col="locate" data-tip="Focus body" class="icon-dot-circled pointer"></span>
+    ${lockCellHtml(locked)}
   </div>`;
 }
 
@@ -1621,8 +1660,13 @@ function bindCelestialTableEvents(
   bodyEl.addEventListener("click", event => {
     const target = event.target as HTMLElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
-    if (!id || !target.classList.contains("icon-dot-circled")) return;
-    controller.focusBody(id);
+    if (!id) return;
+    if (target.classList.contains("icon-dot-circled")) {
+      controller.focusBody(id);
+    } else if (target.dataset.col === "lock") {
+      const locked = Boolean(controller.getState().system?.bodyOverrides?.[id]?.lock);
+      patchBody(id, { lock: !locked }, false);
+    }
   });
 }
 
@@ -1648,8 +1692,12 @@ export function openSystemPlanetsEditor(controller: AstralShellController): void
 
   const renderRows = (view: TableView<CelestialRow>) => {
     const body = ensureEl("sysPlanetsBody");
+    const overrides = controller.getState().system?.bodyOverrides;
     clearTableRows(body);
-    body.insertAdjacentHTML("beforeend", view.rows.map(r => renderCelestialRow(r, "planet")).join(""));
+    body.insertAdjacentHTML(
+      "beforeend",
+      view.rows.map(r => renderCelestialRow(r, "planet", Boolean(overrides?.[r.body.id]?.lock))).join("")
+    );
     ensureEl("sysPlanetsCount").textContent = String(view.all.length);
     renderEditorPagination(ensureEl("sysPlanetsFooter"), view, page => table.goto(page));
   };
@@ -1738,8 +1786,12 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
 
   const renderRows = (view: TableView<CelestialRow>) => {
     const body = ensureEl("sysMoonsBody");
+    const overrides = controller.getState().system?.bodyOverrides;
     clearTableRows(body);
-    body.insertAdjacentHTML("beforeend", view.rows.map(r => renderCelestialRow(r, "moon")).join(""));
+    body.insertAdjacentHTML(
+      "beforeend",
+      view.rows.map(r => renderCelestialRow(r, "moon", Boolean(overrides?.[r.body.id]?.lock))).join("")
+    );
     ensureEl("sysMoonsCount").textContent = String(view.all.length);
     renderEditorPagination(ensureEl("sysMoonsFooter"), view, page => table.goto(page));
   };

@@ -46,7 +46,6 @@ export class SystemChartStage {
   private readonly viewport: SVGGElement;
   private readonly layers = new Map<LayerId, SVGGElement>();
   private readonly tip: HTMLDivElement;
-  private readonly legend: HTMLDivElement;
   private layout: ChartLayout | null = null;
   private model: SystemModel | null = null;
   private packs: Map<string, PackedGraph> = new Map();
@@ -89,9 +88,6 @@ export class SystemChartStage {
     this.tip.className = "astral-chart__tip";
     this.tip.hidden = true;
 
-    this.legend = document.createElement("div");
-    this.legend.className = "astral-chart__legend";
-
     const fit = document.createElement("button");
     fit.type = "button";
     fit.className = "astral-btn astral-btn--ghost astral-chart__fit";
@@ -101,7 +97,7 @@ export class SystemChartStage {
       this.fit();
     });
 
-    this.root.append(this.svg, this.tip, this.legend, fit);
+    this.root.append(this.svg, this.tip, fit);
     this.container.appendChild(this.root);
 
     this.svg.addEventListener("wheel", event => this.onWheel(event), { passive: false });
@@ -419,27 +415,7 @@ export class SystemChartStage {
         );
     }
 
-    this.renderLegend(layout);
     this.applyView();
-  }
-
-  private renderLegend(layout: ChartLayout): void {
-    if (!this.toggles.claims || !layout.legend.length) {
-      this.legend.hidden = true;
-      return;
-    }
-    this.legend.hidden = false;
-    this.legend.innerHTML = layout.legend
-      .map(entry => {
-        const holdings = entry.holdings
-          .slice(0, 4)
-          .map(holding => `${escapeHtml(holding.name)} ${Math.round(holding.share * 100)}%`)
-          .join(", ");
-        const extra = entry.holdings.length > 4 ? ` +${entry.holdings.length - 4}` : "";
-        const holdingText = entry.holdings.length ? ` · ${holdings}${extra}` : "";
-        return `<div class="astral-chart__legend-row"><span class="astral-chart__legend-swatch" style="background:${escapeHtml(entry.color)}"></span><span><strong>${escapeHtml(entry.name)}</strong> — ${escapeHtml(entry.seat)} ${Math.round(entry.seatShare * 100)}%${holdingText}</span></div>`;
-      })
-      .join("");
   }
 
   private worldGroup(

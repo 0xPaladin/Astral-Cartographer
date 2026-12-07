@@ -34,6 +34,7 @@ export interface SystemCultureRecord {
   coParentCultureId?: string;
   homeBodyId: string;
   dialectNote?: string;
+  lock?: boolean;
 }
 
 export type SystemPolityKind = "nation" | "house" | "charter" | "freehold" | "syndicate" | "possession";
@@ -48,6 +49,7 @@ export interface SystemPolityRecord {
   /** the share of the world's land this polity claims, 0..1; the rest is unclaimed */
   share: number;
   color: string;
+  lock?: boolean;
 }
 
 export interface BodyCultureShare {

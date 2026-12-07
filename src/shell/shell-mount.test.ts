@@ -293,7 +293,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().selectedBodyId).toBe(firstBody.id);
     const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
     expect(inspector.hidden).toBe(false);
-    expect(inspector.textContent).toContain("Habitability");
+    expect(inspector.textContent).toContain("HI ");
 
     const claimsChip = layers.querySelector<HTMLButtonElement>('[data-chart-toggle="claims"]')!;
     expect(claimsChip.classList.contains("astral-chip--active")).toBe(true);
@@ -855,11 +855,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().spec.terrainDetail).toBe("preview");
     expect(generatePlanet).not.toHaveBeenCalled();
     expect(runFullPipeline).not.toHaveBeenCalled();
-    // the sector + polity line moves from FMG's bottom banner into the footer
-    expect(controller.getState().systemBanner).toBe("Core Sector, Sol");
-    const banner = mounted.root.querySelector<HTMLElement>('[data-role="breadcrumb-banner"]')!;
-    expect(banner.hidden).toBe(false);
-    expect(banner.textContent).toBe("Core Sector, Sol");
+    // the empire, sector, system line moves into the top-center one-line breadcrumb
+    expect(controller.getState().systemBanner).toBe("Sol, Core Sector");
+    const breadcrumbEl = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+    expect(breadcrumbEl.hidden).toBe(false);
+    expect(breadcrumbEl.textContent).toContain("Sol, Core Sector, Altair");
 
     // Opening the anchor planet bakes it at preview detail with SystemOriginContext bound.
     const homeworldId = controller.getState().system!.homeworldId;
@@ -1446,10 +1446,24 @@ describe("AstralShell 3-tab UI & controller", () => {
       .getState()
       .system!.bodies.find(body => body.id !== controller.getState().system!.homeworldId && isLandable(body))!;
     controller.focusBody(sibling.id);
-    const bodySocCard = mounted.root.querySelector<HTMLElement>('[data-role="body-society"]')!;
-    expect(bodySocCard).not.toBeNull();
-    expect(bodySocCard.textContent).toContain("Sword & Planet");
-    expect(bodySocCard.textContent).toContain("Dev Band");
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.textContent).toContain(sibling.name);
+    expect(inspector.textContent).toContain("Edit World");
+    const polities = controller.getState().system!.society!.bodies[sibling.id]?.polities ?? [];
+    const bodySocCard = mounted.root.querySelector<HTMLElement>('[data-role="body-society"]');
+    if (polities.length > 0) {
+      expect(bodySocCard).not.toBeNull();
+      expect(bodySocCard!.textContent).toContain(polities[0]!.name);
+    } else {
+      expect(bodySocCard).toBeNull();
+    }
+
+    const moon = controller.getState().system!.bodies.find(body => body.kind === "moon");
+    if (moon) {
+      controller.focusBody(moon.id);
+      expect(inspector.textContent).toContain("km");
+      expect(inspector.textContent).not.toContain("AU");
+    }
 
     mounted.dispose();
   });
@@ -1489,7 +1503,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     const envelope = controller.getPersistenceEnvelope()!;
     const savedPortal = controller.getState().system!.portals[0]!;
     expect(envelope.system?.portals).toEqual([
-      { id: savedPortal.id, fromBodyId: savedPortal.fromBodyId, toBodyId: savedPortal.toBodyId }
+      { id: savedPortal.id, fromBodyId: savedPortal.fromBodyId, toBodyId: savedPortal.toBodyId, lock: true }
     ]);
     const saved = await controller.buildSectorFile();
     expect(saved!.file.systems[0]!.options.portals?.length).toBe(1);
@@ -1635,10 +1649,12 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().system?.society?.cultures.find(c => c.id === editedCultId)?.name).toBe(
       "Edited Martians"
     );
+    expect(firstCultRow.querySelector('[data-col="lock"]')).not.toBeNull();
     // Clicking Claims opens the per-culture claims sub-dialog and adjusts share %
     firstCultRow.querySelector<HTMLElement>(".cultureClaims")!.click();
     const cultClaimsDialog = document.getElementById("systemCultureClaimsEditor")!;
     expect(cultClaimsDialog).not.toBeNull();
+    expect(cultClaimsDialog.querySelector('.table > .states [data-col="lock"]')).not.toBeNull();
     const shareInput = cultClaimsDialog.querySelector<HTMLInputElement>('.table > .states input[data-col="share"]');
     if (shareInput) {
       shareInput.value = "42";
@@ -1654,7 +1670,8 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(patronSelect).not.toBeNull();
     const offworldOpts = [...patronSelect.options].filter(o => o.value !== "");
     expect(offworldOpts.some(o => /\(.+\)/.test(o.textContent ?? "") || o.textContent!.length > 0)).toBe(true);
-    const firstPolInput = polDialog.querySelector<HTMLInputElement>('.table > .states input[data-col="name"]')!;
+    const firstPolRow = polDialog.querySelector<HTMLElement>(".table > .states")!;
+    const firstPolInput = firstPolRow.querySelector<HTMLInputElement>('input[data-col="name"]')!;
     firstPolInput.value = "Edited Directorate";
     firstPolInput.dispatchEvent(new Event("input", { bubbles: true }));
     expect(
@@ -1662,6 +1679,7 @@ describe("AstralShell 3-tab UI & controller", () => {
         b.polities.some(p => p.name === "Edited Directorate")
       )
     ).toBe(true);
+    expect(firstPolRow.querySelector('[data-col="lock"]')).not.toBeNull();
 
     // 3. Planets editor
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="planets"]')!.click();
@@ -1674,6 +1692,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     planetNameInput.value = "Renamed World";
     planetNameInput.dispatchEvent(new Event("input", { bubbles: true }));
     expect(controller.getState().system?.bodies.find(b => b.id === editedPlanetId)?.name).toBe("Renamed World");
+    expect(planetRow.querySelector('[data-col="lock"]')).not.toBeNull();
 
     // 4. Moons editor (planet filter below Search)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="moons"]')!.click();
@@ -1683,6 +1702,9 @@ describe("AstralShell 3-tab UI & controller", () => {
     const moonsFilterLabels = [...moonsDialog.querySelectorAll("#sysMoonsFilters > label")];
     expect(moonsFilterLabels[0]?.textContent).toContain("Search");
     expect(moonsFilterLabels[1]?.textContent).toContain("Planet");
+    if (moonsDialog.querySelector(".table > .states")) {
+      expect(moonsDialog.querySelector('.table > .states [data-col="lock"]')).not.toBeNull();
+    }
 
     // 5. Routes editor (FMG table-based dialog)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="routes"]')!.click();
@@ -1701,11 +1723,39 @@ describe("AstralShell 3-tab UI & controller", () => {
     document.getElementById("sysPortalsAdd")!.click();
     expect(controller.getState().system?.portals.length).toBe(1);
 
-    // Envelope persistence round-trip preserves all edits
+    // Unlocked edits are NOT persisted (FMG lock/pin model)
+    const unlockedEnv = controller.getPersistenceEnvelope()!;
+    expect(unlockedEnv.system?.societyOverride).toBeUndefined();
+    expect(unlockedEnv.system?.bodyOverrides).toBeUndefined();
+    expect(unlockedEnv.system?.routesOverride).toBeUndefined();
+    expect(unlockedEnv.system?.portals).toBeUndefined();
+
+    // Lock edited rows across each table so they persist
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="cultures"]')!.click();
+    document
+      .querySelector<HTMLElement>(
+        `#systemCulturesEditor .table > .states[data-id="${editedCultId}"] [data-col="lock"]`
+      )!
+      .click();
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="planets"]')!.click();
+    document
+      .querySelector<HTMLElement>(
+        `#systemPlanetsEditor .table > .states[data-id="${editedPlanetId}"] [data-col="lock"]`
+      )!
+      .click();
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="routes"]')!.click();
+    const addedRouteId = controller.getState().system!.routes.at(-1)!.id;
+    document
+      .querySelector<HTMLElement>(`#systemRoutesEditor .table > .states[data-id="${addedRouteId}"] [data-col="lock"]`)!
+      .click();
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="portals"]')!.click();
+    document.querySelector<HTMLElement>('#systemPortalsEditor .table > .states [data-col="lock"]')!.click();
+
+    // Envelope persistence round-trip preserves locked edits
     const env = controller.getPersistenceEnvelope()!;
     expect(env.system?.societyOverride?.cultures.find(c => c.id === editedCultId)?.name).toBe("Edited Martians");
     expect(env.system?.bodyOverrides?.[editedPlanetId]?.name).toBe("Renamed World");
-    expect(env.system?.routesOverride?.length).toBe(beforeRoutes + 1);
+    expect(env.system?.routesOverride?.some(r => r.id === addedRouteId)).toBe(true);
     expect(env.system?.portals?.length).toBe(1);
 
     await controller.clearOrogenWorld();
@@ -1715,7 +1765,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     );
     expect(controller.getState().system?.bodies.find(b => b.id === editedPlanetId)?.name).toBe("Renamed World");
     expect(controller.getState().system?.portals.length).toBe(1);
-    expect(controller.getState().system?.routesOverride?.length).toBe(beforeRoutes + 1);
+    expect(controller.getState().system?.routes.some(r => r.id === addedRouteId)).toBe(true);
 
     mounted.dispose();
   });

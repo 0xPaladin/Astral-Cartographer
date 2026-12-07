@@ -82,7 +82,8 @@ const SystemCultureRecordSchema = z.object({
   parentCultureId: z.string().optional(),
   coParentCultureId: z.string().optional(),
   homeBodyId: z.string().min(1),
-  dialectNote: z.string().optional()
+  dialectNote: z.string().optional(),
+  lock: z.boolean().optional()
 });
 
 const SystemPolityRecordSchema = z.object({
@@ -92,7 +93,8 @@ const SystemPolityRecordSchema = z.object({
   cultureId: z.string().min(1),
   originBodyId: z.string().min(1),
   share: z.number().min(0).max(1),
-  color: z.string().min(1)
+  color: z.string().min(1),
+  lock: z.boolean().optional()
 });
 
 const BodySocietySchema = z.object({
@@ -134,7 +136,8 @@ const SystemRouteSchema = z.object({
   kind: z.enum(["trunk", "feeder"]),
   deltaVMs: z.number().nonnegative(),
   transferDays: z.number().nonnegative(),
-  synodicDays: z.number().nonnegative()
+  synodicDays: z.number().nonnegative(),
+  lock: z.boolean().optional()
 });
 
 const BodyParamOverrideSchema = z.object({
@@ -146,7 +149,8 @@ const BodyParamOverrideSchema = z.object({
   density: z.number().positive().optional(),
   hydrographics: z.number().min(0).max(100).optional(),
   atmosphere: z.string().optional(),
-  HI: z.number().int().min(1).max(6).optional()
+  HI: z.number().int().min(1).max(6).optional(),
+  lock: z.boolean().optional()
 });
 
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
@@ -176,7 +180,8 @@ export const AstralSystemRecordSchema = z.object({
         id: z.string().min(1),
         fromBodyId: z.string().min(1),
         toBodyId: z.string().min(1),
-        name: z.string().optional()
+        name: z.string().optional(),
+        lock: z.boolean().optional()
       })
     )
     .optional(),

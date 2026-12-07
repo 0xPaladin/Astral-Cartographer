@@ -14,6 +14,7 @@ export interface SystemRoute {
   transferDays: number;
   /** how often the launch window recurs, days */
   synodicDays: number;
+  lock?: boolean;
 }
 
 const GM_SUN = 1.32712440018e20; // m^3/s^2

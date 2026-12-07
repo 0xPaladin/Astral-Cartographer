@@ -30,6 +30,7 @@ export interface SystemPortal {
   fromBodyId: string;
   toBodyId: string;
   name?: string;
+  lock?: boolean;
 }
 
 /** Hand-authored overrides for cultures, polities/claims, and belt syndicates; saved when edited. */
@@ -52,6 +53,7 @@ export interface BodyParamOverride {
   hydrographics?: number;
   atmosphere?: string;
   HI?: number;
+  lock?: boolean;
 }
 
 /** The generated system around the planet the session is on. */
@@ -183,28 +185,65 @@ function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
   };
 }
 
+function mergeById<T extends { id: string }>(base: readonly T[], locked: readonly T[]): T[] {
+  const byId = new Map(locked.map(item => [item.id, item]));
+  const merged = base.map(item => byId.get(item.id) ?? item);
+  const seen = new Set(base.map(item => item.id));
+  for (const item of locked) {
+    if (!seen.has(item.id)) merged.push(item);
+  }
+  return merged;
+}
+
 function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverride): SystemSociety {
   const knownBodies = new Set(base.effectiveBodies.map(b => b.id));
-  const knownCultures = new Set(override.cultures.map(c => c.id));
-  const cultures = override.cultures.length ? override.cultures : base.cultures;
+  const lockedOnlyCultures = override.cultures.length > 0 && override.cultures.every(c => c.lock);
+  const cultures = override.cultures.length
+    ? lockedOnlyCultures
+      ? mergeById(base.cultures, override.cultures)
+      : override.cultures
+    : base.cultures;
+  const knownCultures = new Set(cultures.map(c => c.id));
   const fallbackCultureId = cultures[0]?.id;
   const bodies: Record<string, BodySociety> = {};
   for (const bodyId of Object.keys(base.bodies)) {
     const custom = override.bodies[bodyId];
-    const source = custom ?? base.bodies[bodyId]!;
+    const baseBody = base.bodies[bodyId]!;
+    if (!custom) {
+      bodies[bodyId] = {
+        ...baseBody,
+        cultures: baseBody.cultures.filter(entry => knownCultures.has(entry.cultureId)),
+        polities: baseBody.polities.filter(entry => knownCultures.has(entry.cultureId))
+      };
+      continue;
+    }
+    const lockedOnlyPolities = custom.polities.length > 0 && custom.polities.every(p => p.lock);
+    const rawPolities = lockedOnlyPolities ? mergeById(baseBody.polities, custom.polities) : custom.polities;
+    const polities = rawPolities.filter(entry => knownCultures.has(entry.cultureId));
     bodies[bodyId] = {
-      ...source,
-      cultures: source.cultures.filter(entry => knownCultures.has(entry.cultureId)),
-      polities: source.polities.filter(entry => knownCultures.has(entry.cultureId))
+      ...custom,
+      polities,
+      cultures: lockedOnlyPolities
+        ? syncBodyCulturesFromPolities({ ...custom, polities }, cultures, base.cradleBodyId)
+        : custom.cultures.filter(entry => knownCultures.has(entry.cultureId))
     };
   }
   const belts: Record<string, BeltSociety> = {};
   for (const beltId of Object.keys(base.belts)) {
     const custom = override.belts[beltId];
-    const source = custom ?? base.belts[beltId]!;
+    const baseBelt = base.belts[beltId]!;
+    if (!custom) {
+      belts[beltId] = {
+        ...baseBelt,
+        polities: baseBelt.polities.filter(entry => knownCultures.has(entry.cultureId))
+      };
+      continue;
+    }
+    const lockedOnlyPolities = custom.polities.length > 0 && custom.polities.every(p => p.lock);
+    const rawPolities = lockedOnlyPolities ? mergeById(baseBelt.polities, custom.polities) : custom.polities;
     belts[beltId] = {
-      ...source,
-      polities: source.polities.filter(entry => knownCultures.has(entry.cultureId))
+      ...custom,
+      polities: rawPolities.filter(entry => knownCultures.has(entry.cultureId))
     };
   }
   const cores = override.cores.filter(id => knownBodies.has(id));
@@ -321,9 +360,17 @@ function rebuildModelSociety(
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
   });
   const known = new Set(effectiveBodies.map(b => b.id));
-  const routes = opts.routesOverride
-    ? opts.routesOverride.filter(r => r.fromBodyId !== r.toBodyId && known.has(r.fromBodyId) && known.has(r.toBodyId))
-    : generateSystemRoutes(effectiveBodies, society, star);
+  const generatedRoutes = generateSystemRoutes(effectiveBodies, society, star);
+  let routes: SystemRoute[];
+  if (opts.routesOverride) {
+    const valid = opts.routesOverride.filter(
+      r => r.fromBodyId !== r.toBodyId && known.has(r.fromBodyId) && known.has(r.toBodyId)
+    );
+    const lockedOnly = valid.length > 0 && valid.every(r => r.lock);
+    routes = lockedOnly ? mergeById(generatedRoutes, valid) : valid;
+  } else {
+    routes = generatedRoutes;
+  }
   return { bodies: effectiveBodies, society, routes };
 }
 
@@ -414,6 +461,55 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   };
 }
 
+export function persistedSystemOverrides(model: SystemModel): {
+  orbitOverrides?: Record<string, number>;
+  bodyArchetypes?: Record<string, PlanetaryArchetype>;
+  bodyOverrides?: Record<string, BodyParamOverride>;
+  societyOverride?: SystemSocietyOverride;
+  routesOverride?: SystemRoute[];
+  portals: SystemPortal[];
+} {
+  const bodyOverrides: Record<string, BodyParamOverride> = {};
+  for (const [id, ov] of Object.entries(model.bodyOverrides ?? {})) {
+    if (ov.lock) bodyOverrides[id] = ov;
+  }
+  const bodyArchetypes: Record<string, PlanetaryArchetype> = {};
+  for (const [id, arch] of Object.entries(model.bodyArchetypes ?? {})) {
+    if (model.bodyOverrides?.[id]?.lock) bodyArchetypes[id] = arch;
+  }
+  const orbitOverrides: Record<string, number> = {};
+  for (const [id, au] of Object.entries(model.orbitOverrides ?? {})) {
+    if (model.bodyOverrides?.[id]?.lock || !model.bodyOverrides?.[id]) orbitOverrides[id] = au;
+  }
+  let societyOverride: SystemSocietyOverride | undefined;
+  if (model.societyOverride) {
+    const cultures = model.societyOverride.cultures.filter(c => c.lock);
+    const bodies: Record<string, BodySociety> = {};
+    for (const [id, body] of Object.entries(model.societyOverride.bodies)) {
+      const polities = body.polities.filter(p => p.lock);
+      if (polities.length > 0) bodies[id] = { ...body, polities };
+    }
+    const belts: Record<string, BeltSociety> = {};
+    for (const [id, belt] of Object.entries(model.societyOverride.belts)) {
+      const polities = belt.polities.filter(p => p.lock);
+      if (polities.length > 0) belts[id] = { ...belt, polities };
+    }
+    if (cultures.length || Object.keys(bodies).length || Object.keys(belts).length) {
+      societyOverride = { ...model.societyOverride, cultures, bodies, belts };
+    }
+  }
+  const lockedRoutes = model.routesOverride?.filter(r => r.lock) ?? [];
+  const portals = model.portals.filter(p => p.lock);
+  return {
+    ...(Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
+    ...(Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
+    ...(Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
+    ...(societyOverride ? { societyOverride } : {}),
+    ...(lockedRoutes.length ? { routesOverride: lockedRoutes } : {}),
+    portals
+  };
+}
+
 /** Rebuild the system's society layer when regime, core worlds, or habitability options change. */
 export function updateModelSociety(
   model: SystemModel,
@@ -427,6 +523,7 @@ export function updateModelSociety(
     originContext?: SystemOriginContext;
   }
 ): SystemModel {
+  const locked = persistedSystemOverrides(model);
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
     societySeed: "societySeed" in patch ? patch.societySeed : model.societySeed,
@@ -445,6 +542,7 @@ export function updateModelSociety(
     sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
     originContext: "originContext" in patch ? patch.originContext : model.originContext,
     isSolPreset: model.isSolPreset,
+    ...(locked.societyOverride ? { societyOverride: locked.societyOverride } : {}),
     ...(model.portals.length ? { portals: model.portals } : {}),
     ...(model.routesOverride ? { routesOverride: model.routesOverride } : {})
   });
