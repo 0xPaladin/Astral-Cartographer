@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-1 shipped; Phases 2-9 planned.**
+Updated: 2026-12-07. Status: **Phases 0-2 shipped; Phases 3-9 planned.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -629,3 +629,29 @@ browser generator harness, and Phase 0 kept the live path untouched.
 
 Gate: `npx vitest run src/model/society/names` — **6 files, 35 tests passed**;
 `npx tsc --noEmit` and `npm run lint` clean; build green.
+
+---
+
+## Phase 2 completion record (shipped)
+
+- The catalogue now lists and loads **82 shipped bases**: 80 classic modules
+  generated from the pre-1.160 fork data plus the upstream English and
+  Ruthenian modules already ported in Phase 0.
+- Each classic module keeps the old corpus as `places.names`, the old
+  `min`/`max` as `length`, the old doubled-letter set as a `SoundRules`
+  doubles rule, and the old `groups` unchanged. `m` is dropped.
+- `src/data/name-bases/index.ts` holds the slug list, display names,
+  `BASE_ID_ALIASES` for all 82 five-letter ids, `slugForLegacyId`, and the
+  `import.meta.glob` loader.
+- Ported `src/controllers/society/namesbase-file.ts`: JSON first, legacy
+  `name|min|max|doubled|m|names` lines accepted, `merge` and `withoutShipped`
+  included. It uses `NameBases.stored()` rather than reading options directly.
+- The new `Names` class gained the deprecated facade shims (`nameBases`,
+  `getNameBase`, `reindex`, `clearChains`, `updateChain`).
+- `NameBases` still stores edited/custom bases in `options.map.nameBases`
+  through a local cast; Phase 7 adds the real options schema field.
+
+Gate: `npx vitest run src/model/society/names src/controllers/society/namesbase-file.test.ts`
+— **9 files, 47 tests passed**; the wider name + battle set — **38 files,
+572 tests passed**; `npx tsc --noEmit`, `npm run lint` and `npm run build`
+clean.

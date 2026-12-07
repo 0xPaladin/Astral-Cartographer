@@ -31,6 +31,11 @@ class NameBasesCatalog {
     return [...Array.from(this.shipped.keys(), id => this.entry(id)), ...own];
   }
 
+  /** The edited and custom bases the map stores */
+  stored(): NameBase[] {
+    return storedBases();
+  }
+
   /** A base of the classic make: a length range, a corpus and the letters allowed to stand twice in a row */
   compose(id: string, name: string, [min, max]: [number, number], names: string[], doubled = ""): NameBase {
     const length: [number, number] = [Number.isFinite(min) ? min : 5, Number.isFinite(max) ? max : 12];
@@ -276,7 +281,8 @@ class NameBasesCatalog {
   /** Swap all edited and custom bases for others; a culture whose base is gone takes the first one */
   replace(bases: NameBase[]): void {
     (options.map as NameBaseMap).nameBases = bases;
-    for (const culture of pack.cultures ?? []) culture.base = this.entry(culture.base).id;
+    const cultures = typeof pack === "undefined" ? [] : (pack.cultures ?? []);
+    for (const culture of cultures) culture.base = this.entry(culture.base).id;
   }
 }
 

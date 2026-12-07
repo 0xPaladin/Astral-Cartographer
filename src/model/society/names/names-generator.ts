@@ -132,6 +132,27 @@ class NamesGenerator {
     return this.getBase(id, min, max, true);
   }
 
+  /** Deprecated: the catalogue owns the list now */
+  get nameBases() {
+    return NameBases.all;
+  }
+
+  /** Deprecated: the catalogue owns the list now */
+  getNameBase(id: string) {
+    return NameBases.find(id);
+  }
+
+  /** Deprecated: positions are no longer derived */
+  reindex(): void {}
+
+  /** Deprecated: chains are built on demand */
+  clearChains(): void {}
+
+  /** Deprecated: chains are built on demand */
+  updateChain(id: string): void {
+    void id;
+  }
+
   /** The start of a place name, without the ending that makes it a town: what a people is called */
   getStem(id: string): string {
     for (let attempt = 0; ; attempt++) {
