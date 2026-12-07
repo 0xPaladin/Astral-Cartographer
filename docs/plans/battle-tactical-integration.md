@@ -1,6 +1,6 @@
 # Plan — Watched Tactical Battles on the Lanchester Core
 
-Updated: 2026-12-07. **Status: Phases 0–5 shipped (engine, tests, renderers, adapter, viewer, orders). Phases 6–8 planned.**
+Updated: 2026-12-07. **Status: Phases 0–6 shipped (engine, tests, renderers, adapter, viewer, orders, magic). Phases 7–8 planned.**
 
 Source of truth for the port: `azgaar/master` at `v1.161.0` (commit `3b2435b7`, plus the
 post-release fixes through `2f7c7742`). This fork's last upstream sync is `74136292`
@@ -344,7 +344,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 4. Acceptance: an order visibly changes the battle; interventions appear in the log; step-back
    replays the intervention script consistently.
 
-### Phase 6 — Magic and matchup
+### Phase 6 — Magic and matchup — **shipped**
 
 1. Add `magic` to `Battle` / `BattleSetup` and initialize zeros in `Battles.create`.
 2. Patch `Battles.fight()` for `ward`, `hex`, `category` matchup; `steady()` for `terror`;
@@ -625,3 +625,27 @@ showed `task`), a side order selected, step/step-back moved 1 → 2 → 1, and p
 Verification: `npx tsc --noEmit`, `npm run lint`, `npm run build` clean;
 `npx vitest run src/model/battle src/model/political/battle src/renderers/battle` — **19 files,
 193 tests passed**.
+
+---
+
+## 19. Phase 6 completion record (shipped)
+
+The tactical engine now reads the fork's magic and matchup rules:
+
+- `Battle` / `BattleSetup` carry `magic: Record<Side, SideMagic>`; `Battles.create` defaults it to
+  zeros, so all existing battles are unchanged.
+- `fight()` applies **ward** (incoming blows), **hex** (outgoing blows), **category `MATCHUP`**, and
+  **arcane siege** (less wall cover). **Terror** adds morale loss; **resist** damps hex, terror and
+  arcane siege.
+- `startRound()` applies **heal** at the start of each round, distributed across the side's wounded.
+- `toTacticalSetup()` fills magic with `aggregateSideMagic()` over the session's rosters and the
+  ruleset caps; `UnitType.category` was already on `BattleUnit`.
+- `getWallCover()` exposes the arcane-siege wall maths for testing.
+
+Tests: `magic.test.ts` covers ward, hex, resist, heal, terror, category matchup, arcane wall cover,
+report labels and cap clamping. The Lanchester/tactical parity baseline improved for the
+cavalry-counter case (35% agreement, up from 0%) once `MATCHUP` reached the tactical engine; the
+remaining gap is the different rout/casualty model, not missing magic.
+
+Verification: `npx vitest run src/model/battle src/model/political/battle src/renderers/battle` —
+**20 files, 202 tests passed**; `npx tsc --noEmit`, `npm run lint` and `npm run build` clean.

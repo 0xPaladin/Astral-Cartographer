@@ -1,7 +1,13 @@
 import { type BattleSettings, DEFAULT_BATTLE_SETTINGS } from "@/data/battle-options";
-import type { BattleResultOverride, BattleSession, BattleSide } from "@/model/battle/battle";
+import {
+  aggregateSideMagic,
+  type BattleResultOverride,
+  type BattleSession,
+  type BattleSide
+} from "@/model/battle/battle";
 import {
   type Battle,
+  type BattleMagic,
   type BattleRegiment,
   type BattleSetup,
   Battles,
@@ -28,6 +34,8 @@ export interface TacticalOptions {
   place?: string | null;
   /** Use an abstract field: the sector chart is not a metre-scale battlefield. */
   astral?: boolean;
+  /** Override the magic aggregated from the session's rosters. */
+  magic?: BattleMagic;
 }
 
 const troopsOf = (units: ArmyUnit[]): Record<string, number> => {
@@ -58,6 +66,12 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
     ...session.attackerUnits.map(unit => unit.type),
     ...session.defenderUnits.map(unit => unit.type)
   ]);
+  const magic =
+    options.magic ??
+    ({
+      attackers: aggregateSideMagic(session.attackerUnits, session.unitTypes, session.config.battle.magic),
+      defenders: aggregateSideMagic(session.defenderUnits, session.unitTypes, session.config.battle.magic)
+    } satisfies BattleMagic);
 
   return {
     type,
@@ -69,6 +83,7 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
     axis: options.axis ?? 0,
     field: options.field ?? createField(type, x, y, { astral: options.astral }),
     units,
+    magic,
     populationScale: options.populationScale ?? 1000,
     settings: { ...DEFAULT_BATTLE_SETTINGS, ...options.settings },
     seed: options.seed ?? 0,

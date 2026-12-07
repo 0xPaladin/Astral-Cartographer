@@ -1,6 +1,8 @@
 // Phase 7 TODO: upstream `replay.ts` is not ported; it needs the Chronicle events/dates modules.
 import { sum } from "d3";
 import { type BattleSettings, DEFAULT_BATTLE_SETTINGS, MAX_FORTUNE } from "@/data/battle-options";
+import { MATCHUP } from "@/data/roster-content";
+import type { SideMagic } from "@/model/battle/battle";
 import { getUnitPower } from "@/model/political/military-units";
 import type { Point } from "@/types/global";
 import { Battalions, type Kind, type Sense } from "./battalion";
@@ -68,6 +70,17 @@ const PUSH = 0.25; // battalion fronts a battalion is pushed aside in a tick at 
 
 const HIGH_GROUND = 20; // metres the defenders' ground above the attackers' turns the attack its way in full
 const AXIS_SHIFTS = [-0.3, 0, 0.3]; // across the field, in shares of its reach: where the sides' ground is looked at
+const TERROR_MORALE = 8; // extra morale a point of terror takes a tick
+const MAX_ARCANE_WALLS = 3; // wall tiers arcane siege can cancel
+
+export type BattleMagic = Record<Side, SideMagic>;
+
+const EMPTY_MAGIC: SideMagic = { ward: 0, hex: 0, heal: 0, terror: 0, arcaneSiege: 0, resist: 0 };
+const emptyMagic = (): BattleMagic => ({ attackers: { ...EMPTY_MAGIC }, defenders: { ...EMPTY_MAGIC } });
+
+/** Cover from without the walls, lessened by arcane siege; no less than open ground. */
+export const getWallCover = (arcane: number): number =>
+  1 / Math.max(1, WALLS - Math.min(Math.max(arcane, 0), MAX_ARCANE_WALLS));
 
 export type BattalionStatus = "ready" | "routed" | "surrendered" | "fled" | "destroyed";
 export type BattalionAction = "hold" | "move" | "shoot" | "fight" | "flee" | "build";
@@ -328,6 +341,7 @@ export interface Battle {
   field: Battlefield;
   scene: Battlefield | null; // the field's ground and more round it, for the drawing: the field is cut from its middle, and changes to it are copied in
   units: BattleUnit[];
+  magic: BattleMagic;
   populationScale: number; // men in a population point
   battalionSize: number; // men in a full battalion, the same for both sides
   attackers: BattleSide;
@@ -369,6 +383,7 @@ interface Rehearsal {
 export interface BattleSetup
   extends Pick<Battle, "type" | "name" | "place" | "x" | "y" | "cell" | "axis" | "field" | "units" | "populationScale">,
     Partial<Pick<Battle, "settings" | "seed" | "weather" | "mud" | "ice" | "heat" | "hour" | "latitude">> {
+  magic?: BattleMagic;
   attackers: BattleRegiment[];
   defenders: BattleRegiment[];
 }
@@ -448,6 +463,7 @@ class BattleModule {
       latitude: 45,
       scene: null,
       ...rest,
+      magic: setup.magic ?? emptyMagic(),
       settings: { ...DEFAULT_BATTLE_SETTINGS, ...settings },
       approach: setup.axis,
       battalionSize: 0,
@@ -884,6 +900,7 @@ class BattleModule {
     const raised = Works.raiseWorks(battle); // what was finished last round stands now
     if (battle.round) {
       this.steady(battle);
+      this.heal(battle);
       this.updatePower(battle);
     }
 
@@ -1226,14 +1243,23 @@ class BattleModule {
       const from = Battlefields.terrainAt(battle.field, battalion.x, battalion.y);
       const to = Battlefields.terrainAt(battle.field, target.x, target.y);
       const shot = battalion.action === "shoot";
+      const ownMagic = battle.magic[battalion.side];
+      const enemyMagic = battle.magic[target.side];
+      const hex = ownMagic.hex * (1 - enemyMagic.resist);
+      const ward = enemyMagic.ward;
+      const arcane = ownMagic.arcaneSiege * (1 - enemyMagic.resist);
       let power =
         this.getPower(battle, battalion, battalion.stats.attack) *
         this.getImpetus(battle, battalion, target) *
-        Movement.getFooting(battle, battalion, from);
+        Movement.getFooting(battle, battalion, from) *
+        this.getMatchup(battle, battalion, target) *
+        (1 + Math.min(Math.max(hex, 0), 0.9)) *
+        (1 - Math.min(Math.max(ward, 0), 0.9));
       // cover takes its share of the losses: walls from without, woods and houses from shots
       const besieging = to.walled > 0 && from.walled !== to.walled;
+      const wallCover = besieging ? getWallCover(arcane) : 1;
       const cover =
-        (besieging ? 1 / WALLS : shot && (to.wood || to.burg) ? COVER : 1) *
+        (besieging ? wallCover : shot && (to.wood || to.burg) ? COVER : 1) *
         Works.getShelter(battle, battalion, target);
 
       if (shot) power *= SKIES[battle.weather].shot * (battalion.stats.range ? 1 : THROWN.strength);
@@ -1262,7 +1288,9 @@ class BattleModule {
       const died = Math.min(Math.floor(battalion.harm), battalion.troops);
       battalion.harm -= died;
       battalion.troops -= died;
-      const shaken = share * MORALE_LOSS + 1 / ROUND_TICKS + (pressed.get(id) ?? 0);
+      const causedBy = BattleRules.enemyOf(battalion.side);
+      const terror = battle.magic[causedBy].terror * (1 - battle.magic[battalion.side].resist);
+      const shaken = share * MORALE_LOSS + 1 / ROUND_TICKS + (pressed.get(id) ?? 0) + terror * TERROR_MORALE;
       battalion.morale = Math.max(battalion.morale - shaken / battalion.stats.steadiness, 0);
       if (share) battle.lastLoss = battle.tick;
       battalion.hit = true;
@@ -1280,6 +1308,32 @@ class BattleModule {
       }
     }
     this.shake(battle, lost, 6); // once all losses are in: no order among them
+  }
+
+  /** The roster category matchup of a striker against its target; 1 for units without a category. */
+  private getMatchup(battle: Battle, attacker: Battalion, target: Battalion): number {
+    const own = battle.units.find(unit => unit.name === attacker.unit)?.category;
+    const foe = battle.units.find(unit => unit.name === target.unit)?.category;
+    return own && foe ? MATCHUP[own][foe] : 1;
+  }
+
+  /** Magic restores the wounded at the start of a round, by their share of the troops still standing. */
+  private heal(battle: Battle): void {
+    for (const side of SIDES) {
+      const heal = battle.magic[side].heal;
+      if (heal <= 0) continue;
+      const wounded = battle.battalions.filter(
+        battalion =>
+          battalion.side === side &&
+          (battalion.status === "ready" || battalion.status === "routed") &&
+          battalion.troops < battalion.initial
+      );
+      const total = sum(wounded, battalion => battalion.troops);
+      if (!total) continue;
+      for (const battalion of wounded) {
+        battalion.troops = Math.min(battalion.initial, battalion.troops + (heal * battalion.troops) / total);
+      }
+    }
   }
 
   /** Battalions spend energy by what they do and win it back at rest; slopes and mud tire by taking longer */
