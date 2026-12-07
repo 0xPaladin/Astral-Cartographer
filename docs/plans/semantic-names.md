@@ -1,0 +1,552 @@
+# Plan — Semantic names and JSON name bases (FMG 1.160)
+
+Updated: 2026-12-07. Status: **planned**.
+
+Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
+work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
+`ee4c4aeb`. This branch, `semantic-names`, is cut from `origin/main` at
+`1fbc5819` (PR #12 merged).
+
+This plan ports the whole of FMG 1.160's semantic names system and its JSON name
+bases into Astral Cartographer. It supersedes [namebase-ids.md](namebase-ids.md)
+and adopts upstream's slug identity; the fork's five-letter ids become
+migration-only aliases.
+
+## Why
+
+The fork still uses the pre-1.160 model:
+
+- one 1,930-line `src/data/name-bases.ts` with 82 bases (`id`, `name`, `i`, `min`,
+  `max`, `d`, `m`, `b`, optional `groups`);
+- a Markov generator in `src/model/society/names-generator.ts` that only makes
+  sounds, not meanings;
+- hardcoded state suffixes (`getState`) keyed by base id;
+- bases saved positionally in `.map` slot 31 as `id|name|min|max|d|m|names`;
+- `.txt` download/upload, edited in one flat dialog.
+
+Upstream 1.160 replaces all of that:
+
+- a name has a **meaning** (`birch` + `town`) and a name base **renders** it
+  (`Birkton`, `Berezin`);
+- bases carry `places`, `waters`, `people`, `rules`, `grammar`, `lexicon`,
+  `patterns`, and are shipped one file per base under `src/data/name-bases/`;
+- bases are downloaded/uploaded as `.json`; old `.txt` files still load;
+- bases, names and UI are edited in a Name Editor, a Namesbases Overview and a
+  four-tab Namesbase Editor;
+- edited and custom bases live in `options.map.nameBases`, shipped ones are
+  loaded on demand;
+- burgs, states, provinces, rivers, lakes and islands store `meaning` beside
+  `name`.
+
+This is a large feature (upstream: ~77k lines changed, 62k of it base data), so
+it is split into independent phases with a green gate after each one.
+
+## Scope
+
+**In scope**
+
+- `src/types/names.ts`, `src/data/name-concepts.ts`, `name-patterns.ts`,
+  `name-rules.ts`, and the 80 shipped upstream bases.
+- `src/model/society/names/**`: notation, sound rules, corpora, catalogue,
+  lexicon, meanings, appropriation, sites, toponyms, names.
+- Generation wiring for burgs, states, provinces, rivers, lakes, islands, seas
+  and the map name.
+- Name Editor, Namesbases Overview, Namesbase Editor, Cultures/Burgs/States/
+  Provinces/Rivers/Lakes/Features editor hooks.
+- JSON name-base import/export, legacy `.txt` import, on-demand loading.
+- `options.map.nameBases` and `options.map.names.mode`.
+- `.map` migration, `meaning` persistence, JSON export.
+- Docs, tests, merge notes.
+
+**Out of scope**
+
+- Upstream 1.161+ changes (keep the port pinned to `v1.160.0`).
+- Rewriting the Astral or RPG base corpora into full lexicons. They ship as
+  classic bases with `groups`; semantic rendering falls back to coined forms.
+- Route, marker, religion and label names with meanings: upstream 1.160 leaves
+  them as proper names, and so do we.
+- Renaming anything already on an old map. Loading never coins meanings.
+
+## Current state
+
+| Area | Fork now | Upstream 1.160 |
+| --- | --- | --- |
+| Bases | 82 in one TS file | 80 in `src/data/name-bases/*.ts` |
+| Identity | `^[A-Z]{5}$` in `culture.base` | slug file id in `culture.base` |
+| Generator | Markov only | semantic rendering, with Markov fallback |
+| Base fields | `min/max/d/m/b/groups` | `length/places/waters/people/rules/grammar/lexicon/patterns/settled/caps` |
+| Edited bases | `.map` slot 31 | `options.map.nameBases` |
+| File format | `.txt` rows | `.json`, legacy `.txt` accepted |
+| Meanings | none | `meaning` on burg/state/province/river/lake/island |
+| Editors | one flat dialog | overview + four-tab editor + Name Editor |
+
+This plan adopts the upstream column, including slug identity. The fork's extra
+39 bases are 28 Astral and 11 RPG Fantasy; they become slug bases with no
+lexicon and a fork-only `groups` extension.
+
+## Decisions
+
+### D1 — Adopt upstream slug ids
+
+`culture.base` becomes the upstream slug (`german`, `trek-core`,
+`verse-archilect`), matching 1.160. The fork's five-letter ids (`GERMA`,
+`TRKCO`, ...) survive only in `LEGACY_BASE_IDS`, a one-time migration map. No
+new code reads a five-letter id after Phase 7.
+
+Consequences:
+
+- `ASTRAL_BASE_IDS`, `POST_SCARCITY_BASES`, `ANCIENT_BIMODAL_BASES`,
+  `ASTRAL_NAME_BASES`, the RPG id list and `development-generator.ts` move to
+  slugs.
+- `FANTASY_BASE_IDS` disappears with `getState`.
+- Culture sets, tests and fixtures reference slugs.
+- Old maps are migrated on load: numeric position -> parsed base -> slug;
+  five-letter id -> `LEGACY_BASE_IDS`; unknown -> first base.
+
+This deliberately reverses [namebase-ids.md](namebase-ids.md). The fork has no
+released maps to protect, and the alias table below is the migration contract.
+
+### D2 — One module per base, file name = slug
+
+`src/data/name-bases/german.ts` exports `german`, etc., exactly as upstream.
+`readNameBase(id)` uses `import.meta.glob("./*.ts")` with `./${id}.ts`.
+Upstream modules are copied unchanged; fork-only bases get their slug as the
+file name. `groups` stays a fork extension. No header rewrite is needed, which
+keeps future upstream merges mechanical.
+
+### D3 — Persistence follows upstream
+
+- Edited and custom bases live in `options.map.nameBases`; a shipped base left
+  untouched is stored as `{ id }` (the slug) and reloaded from its module.
+- Slot 31 is read for legacy maps and written empty from now on.
+- `options.map.names.mode` is `semantic | chain | pick`, default `semantic`.
+- `meaning` is stored on the entity, not in a side table.
+- No new `.map` slot; settings already travel as JSON.
+
+### D4 — Content
+
+- The 80 upstream bases replace the 43 stock ones under their upstream ids:
+  `welsh`, `sindarin`, `dovahzul` and `orc` replace `CELTI`, `ELVEN`, `DRACO`
+  and `ORCIS`.
+- The 28 Astral bases and the 7 fork-only RPG bases are added to the 80
+  upstream bases. Halfling, Infernal, Celestial and Robotic use the upstream
+  `halfling`, `infernal`, `celestial` and `robotic`; Gnome is new as `gnome`;
+  the fork-only RPG slugs are `fey`, `grave`, `merfolk`, `beastfolk`,
+  `elemental`, `eldritch`, `tribal`.
+- Stock culture sets are replaced with the 1.160 lists (new cultures, Slovan ->
+  Rucian) and all sets reference slugs. Astral and RPG branches are kept.
+- The Astral and RPG bases remain **classic** (corpus + rules) until someone
+  writes their lexicons. Semantic mode still works through coined forms.
+
+### D5 — Engine seam
+
+Keep `Names` as the public facade. New code lives in
+`src/model/society/names/**`; `Names` delegates to `NameBases` and `Toponyms` so
+the ~100 existing call sites can be migrated in small batches. The old
+`Names.nameBases` array, `reindex`, `clearChains` and `updateChain` become
+deprecated shims and are removed in Phase 7, once nothing writes slot 31.
+
+### D6 — Naming order
+
+Follow upstream's order:
+
+1. rivers and lakes;
+2. capital burgs (states are named after them);
+3. states, after expansion;
+4. other burgs, after their group is known (`Burgs.specify`);
+5. provinces and colonies;
+6. islands and seas with features;
+7. the map name.
+
+The fork's `Burgs.generate` names every burg early today; that block moves to
+`specify`, and the capital-only pass is added.
+
+## Target architecture
+
+| Module | Responsibility |
+| --- | --- |
+| `src/types/names.ts` | `NameBase`, `WrittenNameBase`, `Meaning`, `Named`, `Corpus`, `SoundRule`, `Grammar`, `Template`, `Pattern`, `Token` |
+| `src/data/name-concepts.ts` | 400-concept vocabulary, fit tags, weights |
+| `src/data/name-patterns.ts` | ten patterns, slots, gloss, default templates |
+| `src/data/name-rules.ts` | shared sound rules, nearest letters, shared lexicon |
+| `src/data/name-bases/<slug>.ts` | one shipped base each |
+| `src/data/name-bases/index.ts` | id list, `NAME_BASES`, `readNameBase` |
+| `src/model/society/names/name-base-schema.ts` | zod schema for a JSON base |
+| `src/model/society/names/notation.ts` | written form <-> data |
+| `src/model/society/names/sound-rules.ts` | rule selection and application |
+| `src/model/society/names/corpora.ts` | chains, cuts, familiarity |
+| `src/model/society/names/name-bases.ts` | catalogue, load, inherit, edit, save |
+| `src/model/society/names/lexicon.ts` | forms and templates |
+| `src/model/society/names/meanings.ts` | render, gloss, read/write |
+| `src/model/society/names/appropriation.ts` | respell foreign roots |
+| `src/model/society/names/sites.ts` | read the map into site tags |
+| `src/model/society/names/toponyms-generator.ts` | pick and coin meanings |
+| `src/model/society/names/names-generator.ts` | proper names off corpora |
+| `src/controllers/society/namesbase-file.ts` | JSON file format/parse/merge |
+| `src/controllers/society/namesbases-overview.ts` | list, add, download, upload, restore |
+| `src/controllers/society/namesbase-editor.ts` | four-tab editor |
+| `src/controllers/society/name-editor.ts` | name + meaning + base preview |
+| `src/controllers/society/named-places.ts` | the model map for every named place |
+
+The fork already has `zod`, Vite `import.meta.glob`, `safeParseJSON`,
+`capitalize`, `ra`, `seeded`, `log`, `t`, and the map fields the engine reads
+(`cells.s`, `cells.good`, `cells.conf`, `burg.group`, `burg.port`,
+`burg.citadel`, `burg.walls`, `burg.temple`, `culture.type`).
+
+## Migration: fork id -> upstream slug
+
+`LEGACY_BASE_IDS` is the one-time map from the old five-letter ids to the
+upstream slugs. Stock and fantasy bases take their upstream file id; fork-only
+bases take the slug below. It lives in `src/data/name-bases/index.ts` and is read
+only by the legacy loader.
+
+### Stock and fantasy bases (43)
+
+| Fork id | Slug | Name |
+| --- | --- | --- |
+| `GERMA` | `german` | German |
+| `ENGLI` | `english` | English |
+| `FRENC` | `french` | French |
+| `ITALI` | `italian` | Italian |
+| `CASTI` | `castillian` | Castillian |
+| `RUTHE` | `ruthenian` | Ruthenian |
+| `NORDI` | `nordic` | Nordic |
+| `GREEK` | `greek` | Greek |
+| `ROMAN` | `roman` | Roman |
+| `FINNI` | `finnic` | Finnic |
+| `KOREA` | `korean` | Korean |
+| `CHINE` | `chinese` | Chinese |
+| `JAPAN` | `japanese` | Japanese |
+| `PORTU` | `portuguese` | Portuguese |
+| `NAHUA` | `nahuatl` | Nahuatl |
+| `HUNGA` | `hungarian` | Hungarian |
+| `TURKI` | `turkish` | Turkish |
+| `AMAZI` | `amazigh` | Amazigh |
+| `ARABI` | `arabic` | Arabic |
+| `INUIT` | `inuit` | Inuit |
+| `BASQU` | `basque` | Basque |
+| `NIGER` | `nigerian` | Nigerian |
+| `CELTI` | `welsh` | Welsh |
+| `MESOP` | `mesopotamian` | Mesopotamian |
+| `IRANI` | `iranian` | Iranian |
+| `HAWAI` | `hawaiian` | Hawaiian |
+| `KARNA` | `karnataka` | Karnataka |
+| `QUECH` | `quechua` | Quechua |
+| `SWAHI` | `swahili` | Swahili |
+| `VIETN` | `vietnamese` | Vietnamese |
+| `CANTO` | `cantonese` | Cantonese |
+| `MONGO` | `mongolian` | Mongolian |
+| `HUMAN` | `human-generic` | Human Generic |
+| `ELVEN` | `sindarin` | Sindarin |
+| `DARKE` | `dark-elven` | Dark Elven |
+| `DWARV` | `dwarven` | Dwarven |
+| `GOBLI` | `goblin` | Goblin |
+| `ORCIS` | `orc` | Orc |
+| `GIANT` | `giant` | Giant |
+| `DRACO` | `dovahzul` | Dovahzul |
+| `ARACH` | `arachnid` | Arachnid |
+| `SERPE` | `serpents` | Serpents |
+| `LEVAN` | `levantine` | Levantine |
+
+### Astral bases (28)
+
+| Fork id | Slug | Name |
+| --- | --- | --- |
+| `TRKCO` | `trek-core` | Trek Core |
+| `TRKTE` | `trek-terran` | Trek Terran |
+| `TRKCN` | `trek-continental` | Trek Continental |
+| `TRKSY` | `trek-synthetic` | Trek Synthetic |
+| `GRMCO` | `grimdark-core` | Grimdark Core |
+| `GRMGO` | `grimdark-gothic` | Grimdark Gothic |
+| `GRMIR` | `grimdark-iron` | Grimdark Iron |
+| `GRMCH` | `grimdark-machine` | Grimdark Machine |
+| `VRARC` | `verse-archilect` | Verse Archilect |
+| `VRACN` | `verse-archon` | Verse Archon |
+| `VRELY` | `verse-elysian` | Verse Elysian |
+| `VRSOL` | `verse-solari` | Verse Solari |
+| `VRCEL` | `verse-accord` | Verse Accord |
+| `VRHEG` | `verse-hegemony` | Verse Hegemony |
+| `VRMIG` | `verse-mi-go` | Verse Mi-Go |
+| `VRHUI` | `verse-huijhoh` | Verse Huijhoh |
+| `VRCRY` | `verse-crysik` | Verse Crysik |
+| `VRECH` | `verse-echani` | Verse Echani |
+| `VRGRY` | `verse-syndicate` | Verse Syndicate |
+| `VRXOT` | `verse-xothian` | Verse Xothian |
+| `VRFRN` | `verse-frontier` | Verse Frontier |
+| `VRONE` | `verse-the-one` | Verse The One |
+| `IMPCO` | `imperium-core` | Imperium Core |
+| `IMPMR` | `imperium-marches` | Imperium Marches |
+| `IMPNB` | `imperium-noble` | Imperium Noble |
+| `RLYCO` | `relay-core` | Relay Core |
+| `RLYSP` | `relay-species` | Relay Species |
+| `RLYFR` | `relay-frontier` | Relay Frontier |
+
+### RPG bases (11)
+
+| Fork id | Slug | Name |
+| --- | --- | --- |
+| `HALFL` | `halfling` | Halfling |
+| `FEYFO` | `fey` | Fey |
+| `INFER` | `infernal` | Infernal |
+| `CELES` | `celestial` | Celestial |
+| `GRAVE` | `grave` | Grave |
+| `MERFO` | `merfolk` | Merfolk |
+| `BEAST` | `beastfolk` | Beastfolk |
+| `ELEME` | `elemental` | Elemental |
+| `CONST` | `robotic` | Robotic |
+| `ELDRI` | `eldritch` | Eldritch |
+| `TRIBA` | `tribal` | Tribal |
+
+All other upstream bases are new and keep their file id (`armenian`, `dothraki`,
+...). User bases with a derived five-letter id are migrated by
+`NameBases.uniqueId(name, taken)`.
+
+## Phases
+
+### Phase 0 — Baseline, decisions, spike (S)
+
+- Pin `v1.160.0`/`f124e03c`; record the ported file list in this plan.
+- Snapshot a current map per culture set (names and `Names` call sites).
+- Confirm D1-D6 (resolved: slugs, full content, lexicons later); record the
+  migration table above.
+- Spike only: load one upstream base module and render `new, town` in English
+  and Ruthenian, without touching the live generator.
+
+Gate: `npx tsc --noEmit`, existing battle/name tests green, spike output
+matches upstream.
+
+### Phase 1 — Vocabulary, patterns, rules, types (M)
+
+- Port `types/names.ts`, `data/name-concepts.ts`, `data/name-patterns.ts`,
+  `data/name-rules.ts`.
+- Port `name-base-schema.ts`, `notation.ts`, `sound-rules.ts`, `corpora.ts`
+  with their tests.
+- Adapt imports to the fork (`capitalize`, `ra`, `seeded`, `safeParseJSON`).
+
+Gate: notation, sound-rule and corpora tests pass; one upstream `.json` parses.
+
+### Phase 2 — Catalogue and JSON (M)
+
+- Port `name-bases.ts`: `NAME_BASES`, `entry`, `find`, `resolve`, `load`,
+  `loadUsed`, `loadAll`, `rulesOf`, `peopleOf`, `watersOf`, `capitalize`,
+  `uniqueId`, `compose`, `isChanged`, `asShipped`, `sea`.
+- Port `namesbase-file.ts`: `format`, `parse`, `merge`, `withoutShipped`; JSON
+  first, legacy `.txt` accepted.
+- Add `readNameBase` with the slug file convention; add `LEGACY_BASE_IDS`.
+- Convert the 82 fork bases to classic modules with a one-time script; delete
+  the script. `b` becomes `places.names`, `d` becomes a doubles sound rule,
+  `min/max` become `length`, `groups` is kept, `m` is dropped, and each base
+  takes its slug from the migration table.
+- Add the `Names` facade shims.
+
+Gate: all shipped bases load; JSON round-trip; legacy `.txt` upload; tests.
+
+### Phase 3 — Meanings, lexicon and rendering (L)
+
+- Port `meanings.ts`, `lexicon.ts`, `appropriation.ts`, `sites.ts`,
+  `toponyms-generator.ts`, `names-generator.ts`.
+- Add `Meaning`/`Named` to the `Burg`, `State`, `Province`, `River` and
+  `Feature` types.
+- Adapt `Sites` to the fork's `Goods.get`, `cells.conf`, `burg.group`,
+  `culture.type` and `options.map.graph`.
+- Implement `Toponyms` for burg, river, lake, island, sea, state, province and
+  map.
+
+Gate: unit and scenario tests; "birch town" renders in English/Ruthenian;
+headless generation has no DOM dependency.
+
+### Phase 4 — Generation wiring (L)
+
+- Burgs: capitals named in `generate`; the rest in `specify` after grouping;
+  add `setName`, `regenerateName`, `regenerateNames`.
+- States: named after expansion with `Toponyms.land`; delete the `getState`
+  suffix table and its id checks.
+- Provinces: burg-named or land; colonies `new` + root.
+- Rivers, lakes and islands named before burgs; seas named in Human Generic.
+- Labels, overviews, assistant and CSV read the stored name instead of
+  regenerating it.
+- Deprecate `Names.reindex`, `clearChains`, `updateChain` and the old array;
+  remove them in Phase 7 once nothing writes slot 31.
+
+Gate: generate every culture set; unique names; no lost `meaning`; performance
+recorded against the pre-port baseline.
+
+### Phase 5 — Name Editor and base editors (L)
+
+- Port `name-editor.ts` and `named-places.ts`.
+- Port `namesbases-overview.ts` and rewrite `namesbase-editor.ts` with the
+  Names, Lexicon, Patterns and Rules tabs and live examples.
+- Wire the pencils in the burg, state, province, river, lake and feature
+  editors and overviews.
+- Add the state/province full-name dialog.
+- Replace `NameBase.i` sorting with `NameBases.sorted` in the Cultures editor
+  and remove the derived index.
+- Add Options -> Names mode.
+- Add the CSV `Meaning` column and the assistant `setMeaning`.
+
+Gate: editor tests; one targeted Playwright run when requested.
+
+### Phase 6 — Content and culture sets (L)
+
+- Copy the 80 upstream base modules unchanged; their file ids are the slugs.
+- Merge upstream Halfling/Infernal/Celestial/Robotic into `halfling`,
+  `infernal`, `celestial` and `robotic`; add Gnome as `gnome`; keep the other
+  fork-only RPG bases under their slugs.
+- Add all 28 Astral bases under their slugs; keep `groups`.
+- Replace stock culture-set branches with 1.160 (new cultures, Slovan ->
+  Rucian) and reference slugs; keep the Astral/RPG branches.
+- Update `name-bases.test.ts` expectations (base count, slugs, no derived
+  index) while keeping the "all Astral bases ship" and "groups complete" rules.
+
+Gate: every `culture.base` exists, every base loads, every set generates, Astral
+and RPG naming still work.
+
+### Phase 7 — Persistence and migration (M)
+
+- Add `options.map.nameBases` and `options.map.names.mode` to the schema,
+  defaults and legacy normalisation.
+- Save: changed/custom bases only; slot 31 empty.
+- Load: parse slot 31 into classic bases, merge into options, normalise culture
+  bases, `await NameBases.loadUsed()`.
+- Auto-update: a version gate for maps with slot 31 and no
+  `options.map.nameBases`; map five-letter ids to slugs through
+  `LEGACY_BASE_IDS`; convert `.txt` imports.
+- Export JSON: `NameBases.loaded()`.
+
+Gate: fixtures from 1.154, 1.155, 1.158 and 1.160 load; save/load round-trips
+custom bases and meanings; no culture loses its corpus.
+
+### Phase 8 — Docs, merge hygiene, rollout (S/M)
+
+- Adapt `docs/domain/semantic-names.md` and `docs/wiki/Names.md`.
+- Add the fork update note with the 1.160 behaviour and old-map guarantees.
+- Update `data-model.md` (`meaning`, `nameBases`, `names.mode`),
+  `namebase-ids.md` (mark superseded; `.txt` deprecated), `MERGING.md`,
+  `README.md`, `docs/wiki/Changelog.md`.
+- Rollout switch is `options.map.names.mode`; old maps keep their names and can
+  choose Generated. No separate build flag.
+- Full verification.
+
+Gate: `tsc`, lint, build, semantic-name tests, save/load fixtures; Playwright
+only on request.
+
+### Phase 9 — Astral and RPG lexicons (optional, L)
+
+- Write lexicons/patterns/people for the 28 Astral and fork-only RPG bases, or
+  document that they stay classic.
+- Until then, semantic mode coins forms from their corpora, which is valid but
+  not meaningful.
+
+## Migration matrix
+
+| Input | Behaviour |
+| --- | --- |
+| Slot 31 absent | shipped bases by slug |
+| 6-column `.txt`/slot row | classic base, slug from the default at that position or `NameBases.uniqueId(name, taken)` |
+| 7-column row with five-letter id | classic base, id mapped through `LEGACY_BASE_IDS` |
+| Numeric `culture.base` | position -> parsed list -> slug |
+| Five-letter `culture.base` | `LEGACY_BASE_IDS`, else first base |
+| Slug `culture.base` | kept |
+| Unknown slug | first base, warning |
+| Custom base with no `places` | dropped with a warning, as upstream |
+| Duplicate import id | re-derived via `uniqueId`, never overwritten |
+| Edited shipped base | stored in full in `options.map.nameBases` |
+| Unedited shipped base | stored as `{ id }` slug |
+| Old map with no `meaning` | a `proper` meaning of its culture's base on first edit |
+| Renamed base | slug unchanged, references intact |
+| Upstream `.json` import | slug kept, `extends` kept, `groups` kept |
+
+## Fork-specific integration
+
+- **Astral/RPG `groups`**: keep `groups?: { polities?: string[]; provinces?: string[] }`
+  on `NameBase` and in the JSON schema. `polity-naming.ts` and
+  `astral-naming.ts` keep reading it. This is the only fork-only base field.
+- **Hardcoded ids**: `ASTRAL_BASE_IDS`, `POST_SCARCITY_BASES`,
+  `ANCIENT_BIMODAL_BASES`, `ASTRAL_NAME_BASES`, the RPG id list and
+  `development-generator.ts` move to slugs (`trek-core`, `verse-archilect`,
+  ...). `FANTASY_BASE_IDS` disappears with `getState`. Add a test that every
+  slug in those sets exists.
+- **Economy/Living World**: names are already stored; the new `meaning` field
+  must survive `Burgs.specify`, regeneration, capture and living-world ticks.
+  Add it to any clone/repair path that copies a burg or state.
+- **Labels**: labels keep using the stored name. The old `Names.getState` path
+  for province labels is replaced by the province's name.
+- **Battle**: no change. Battlefield markers already use `Names.getCulture`;
+  the new `Names.getCulture` keeps its signature.
+- **Assistant/CSV**: the `Meaning` column is optional; a name with no meaning
+  is `proper`, so existing CSV flows change only when they opt in.
+
+## Tests
+
+Port, adapting fixtures to the fork:
+
+- `notation.test.ts`, `sound-rules.test.ts`, `corpora.test.ts`,
+  `meanings.test.ts`, `appropriation.test.ts`, `names-generator.test.ts`,
+  `toponyms-generator.test.ts`, `toponyms-generator.scenarios.test.ts`,
+  `namesbase-editor.test.ts`, `namesbase-file.test.ts`.
+
+Add:
+
+- `semantic-names.migration.test.ts`: slot 31, five-letter -> slug,
+  `.txt` import, custom bases, duplicate ids.
+- `semantic-names.astral.test.ts`: all 28 Astral bases load, `groups` survive,
+  polity/sector naming works.
+- `semantic-names.culture-sets.test.ts`: every `culture.base` in every set
+  exists; every base renders a sample burg and land.
+- `semantic-names.persistence.test.ts`: save/load round-trip of a shipped
+  `{ id }`, an edited base and a meaning.
+
+Update:
+
+- `name-bases.test.ts` (counts, slugs, no derived index).
+- `names-generator.test.ts` (new API and facade).
+- `name-bases-format.test.ts` (legacy only).
+- `cultures-generator.test.ts`, `burgs-generator.test.ts`,
+  `states/provinces` tests that assert names or bases.
+- Save/load and export tests.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| 62k lines of base data and a 77k-line upstream diff | Pin to `v1.160.0`, copy data unchanged, review only the headers and `extends` |
+| Id migration breaks saved maps | `LEGACY_BASE_IDS` maps every five-letter id; fixtures from every fork version; unknown ids fall back |
+| Two id systems in one codebase | Slugs are the only stored id after Phase 7; `LEGACY_BASE_IDS` is read only by the legacy loader and tested |
+| Meaning and name overwrite each other | Store them apart, never re-render silently; tests for rename/regenerate/CSV |
+| Astral/RPG bases have no lexicon | Coined-form fallback; document it; Phase 9 optional |
+| Base files inflate the initial bundle | `import.meta.glob` lazy chunks; `loadUsed` only loads what the map uses |
+| Generation order changes old maps | Loading never renames; old names stay; only new names use the new order |
+| The fork's economy/living clones drop `meaning` | Add it to every clone/repair path and test a living tick |
+| Upstream 1.161+ drift | Keep `MERGING.md` touch points and re-pin deliberately |
+
+## Docs
+
+- New `docs/domain/semantic-names.md` (adapted from upstream).
+- New `docs/wiki/Names.md` (adapted from upstream).
+- New update note under `docs/updates/<version>/` for the fork release.
+- `docs/architecture/data-model.md`: `meaning`, `nameBases`, `names.mode`.
+- `docs/plans/namebase-ids.md`: new ids, JSON replaces `.txt`.
+- `MERGING.md`: base modules, catalog, editors, generation wiring.
+- `docs/wiki/Culture-sets.md`: the 1.160 culture lists and renames.
+- `README.md` and `docs/wiki/Changelog.md`: semantic names, JSON bases, Name
+  Editor.
+- `docs/wiki/Advanced-options.md`: Names mode if it stays in Options.
+
+## Order of work
+
+1. Phase 0-2: the engine and data model, behind the facade. Small reviewable
+   commits.
+2. Phase 3-4: meanings and generation. The behaviour change; keep the old
+   generator available through the `chain` mode.
+3. Phase 5-6: UI and content. Large but mostly mechanical.
+4. Phase 7-8: persistence, migration and docs.
+5. Phase 9 only if the Astral/RPG voices are wanted now.
+
+Sizes: 0 S, 1 M, 2 M, 3 L, 4 L, 5 L, 6 L, 7 M, 8 M, 9 optional L.
+
+## Resolved
+
+- **Identity**: adopt upstream slugs; migrate five-letter ids through
+  `LEGACY_BASE_IDS`. The fork has no released maps, so there is no user impact.
+- **Content**: import the full 1.160 base and culture-set content.
+- **Lexicons**: later (Phase 9 optional); Astral/RPG stay classic for now.
