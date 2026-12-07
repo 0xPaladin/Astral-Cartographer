@@ -14,7 +14,7 @@ Current version of the Fantasy Map Generator is the latest `master` branch. You 
 
 **Astral Cartographer fork**
 - Names: places are named from a meaning that fits the site, and each culture's name base renders it in its own language.
-- Names: the Name Editor edits a name, its meaning and how another base would say it; the Namesbase Editor edits 115 bases in four tabs.
+- Names: the Name Editor edits a name, its meaning and how another base would say it; the Namesbase Editor edits 117 bases in four tabs.
 - Names: bases download and upload as `.json`; old `.txt` files still load; edited and custom bases are saved with the map.
 - Names: `Options → Names` can use semantic, generated or picked names; old maps keep their names and migrate their bases on load.
 - Battle: **Watch battle** opens a tactical field with generals, tactics, orders, morale, weather and step-back; **Auto-resolve** keeps the Lanchester round simulator.

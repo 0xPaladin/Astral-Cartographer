@@ -1,4 +1,4 @@
-> **Astral Cartographer fork.** The generator uses the FMG 1.160 semantic-name system. It ships 115 bases: the 80 upstream bases, 28 Astral bases and 7 RPG-only bases. Astral and RPG-only bases keep their classic corpora and `groups` until their lexicons are written. Bases are saved in the map settings as JSON under slugs; `.txt` namebase files still load.
+> **Astral Cartographer fork.** The generator uses the FMG 1.160 semantic-name system. It ships 117 bases: the 80 upstream bases, 30 Astral bases and 7 RPG-only bases. The Verse roots (Accord, Ancient, Xothian, Thrall) and their first children write semantic lexicons; the other Astral and RPG-only bases keep their corpora and `groups`. Bases are saved in the map settings as JSON under slugs; `.txt` namebase files still load.
 
 Every burg, state, province, river, lake and island gets a name in the language of its culture. This page explains how those names are made, what you can do with them in the interface, and how to create or change the name bases that define each language.
 

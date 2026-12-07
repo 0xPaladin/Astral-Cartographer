@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-8 shipped; Phase 9 optional.**
+Updated: 2026-12-07. Status: **Phases 0-8 shipped; Phase 9 Verse pilot shipped.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -61,8 +61,9 @@ it is split into independent phases with a green gate after each one.
 **Out of scope**
 
 - Upstream 1.161+ changes (keep the port pinned to `v1.160.0`).
-- Rewriting the Astral or RPG base corpora into full lexicons. They ship as
-  classic bases with `groups`; semantic rendering falls back to coined forms.
+- Rewriting every Astral or RPG base into a full lexicon. They start as classic
+  bases with `groups`; the Verse pilot covers its roots and first children, and
+  the remaining voices are Phase 9 follow-up.
 - Route, marker, religion and label names with meanings: upstream 1.160 leaves
   them as proper names, and so do we.
 - Renaming anything already on an old map. Loading never coins meanings.
@@ -135,8 +136,9 @@ keeps future upstream merges mechanical.
   `elemental`, `eldritch`, `tribal`.
 - Stock culture sets are replaced with the 1.160 lists (new cultures, Slovan ->
   Rucian) and all sets reference slugs. Astral and RPG branches are kept.
-- The Astral and RPG bases remain **classic** (corpus + rules) until someone
-  writes their lexicons. Semantic mode still works through coined forms.
+- The Astral and RPG bases start **classic** (corpus + rules). Phase 9 adds
+  semantic roots and children to the Verse first; semantic mode still works
+  through coined forms for the rest.
 
 ### D5 — Engine seam
 
@@ -438,12 +440,32 @@ custom bases and meanings; no culture loses its corpus.
 Gate: `tsc`, lint, build, semantic-name tests, save/load fixtures; Playwright
 only on request.
 
-### Phase 9 — Astral and RPG lexicons (optional, L)
+### Phase 9 - Astral and RPG lexicons (L)
 
-- Write lexicons/patterns/people for the 28 Astral and fork-only RPG bases, or
-  document that they stay classic.
-- Until then, semantic mode coins forms from their corpora, which is valid but
-  not meaningful.
+Verse first, because it has the strongest internal structure:
+
+- **Celestial root** `verse-accord`: the Havens, Accord and Guardians share a
+  lexicon; `verse-archilect`, `verse-archon`, `verse-elysian` and
+  `verse-solari` extend it and override their own vocabulary. The Archilect is
+  a machine leaf, never the Celestial parent.
+- **Ancient root** `verse-ancient`: the seven cold dominions share vault,
+  assize, mandate and fleshwork words; `verse-hegemony`, `verse-syndicate`,
+  `verse-echani`, `verse-crysik`, `verse-mi-go`, `verse-huijhoh` and
+  `verse-the-one` extend it.
+- **Primal root** `verse-xothian`: the broods, their lairs and plagues. Aspect
+  children (Tiamat, Gruumsh, Apocrys, Maglubiyet, Orcus, Dagon, Wendigo,
+  Nurgle) come later if their cultures are added.
+- **Thrall root** `verse-thrall`: the servitor peoples, their warrens and
+  hidden holds; Cthyre and Shoggoth name from it.
+- Each root writes at least two-thirds of the place concepts so the engine
+  treats it as fluent; children override 20-50 forms and inherit the rest
+  through `extends`. Keep every base's existing corpus and `groups`.
+- RPG and the remaining Astral voices (Trek, Grimdark, Imperium, Relay, RPG
+  Fantasy) follow once the Verse pattern is settled, or stay classic if their
+  corpora read better that way.
+
+Until a base has a lexicon, semantic mode coins forms from its corpus, which is
+valid but not meaningful.
 
 ## Migration matrix
 
@@ -521,7 +543,7 @@ Update:
 | Id migration breaks saved maps | `LEGACY_BASE_IDS` maps every five-letter id; fixtures from every fork version; unknown ids fall back |
 | Two id systems in one codebase | Slugs are the only stored id after Phase 7; `LEGACY_BASE_IDS` is read only by the legacy loader and tested |
 | Meaning and name overwrite each other | Store them apart, never re-render silently; tests for rename/regenerate/CSV |
-| Astral/RPG bases have no lexicon | Coined-form fallback; document it; Phase 9 optional |
+| Astral/RPG bases have no lexicon | Coined-form fallback; the Verse pilot gives the roots and first children lexicons; document the rest |
 | Base files inflate the initial bundle | `import.meta.glob` lazy chunks; `loadUsed` only loads what the map uses |
 | Generation order changes old maps | Loading never renames; old names stay; only new names use the new order |
 | The fork's economy/living clones drop `meaning` | Add it to every clone/repair path and test a living tick |
@@ -548,9 +570,10 @@ Update:
    generator available through the `chain` mode.
 3. Phase 5-6: UI and content. Large but mostly mechanical.
 4. Phase 7-8: persistence, migration and docs.
-5. Phase 9 only if the Astral/RPG voices are wanted now.
+5. Phase 9 in follow-ups: the rest of the Verse children, Xothian aspects and
+   then the other Astral/RPG voices.
 
-Sizes: 0 S, 1 M, 2 M, 3 L, 4 L, 5 L, 6 L, 7 M, 8 M, 9 optional L.
+Sizes: 0 S, 1 M, 2 M, 3 L, 4 L, 5 L, 6 L, 7 M, 8 M, 9 L.
 
 ## Resolved
 
@@ -826,3 +849,33 @@ request was made for it.
 and the old `src/model/society/names-generator.ts` remain only for
 non-semantic callers; neither backs save, load, export or generation of new
 semantic names.
+---
+
+## Phase 9 completion record: Verse pilot (shipped)
+
+- Added `verse-accord` (Celestial root), `verse-ancient` (Ancient root) and
+  `verse-thrall` (Ancient thrall root); rewrote `verse-xothian` as the third
+  Ancient root. The catalogue is now **117 bases**: 80 upstream, 30 Astral and
+  7 RPG-only.
+- `verse-archilect` extends `verse-accord` and overrides machine geometry;
+  `verse-hegemony` extends `verse-ancient` and overrides Midnight Council
+  words. The Archilect is a leaf, not the Celestial parent.
+- Every root writes all 111 place concepts, so each is fluent; children
+  override 20-50 forms and inherit the rest. Each base keeps its corpus,
+  `rules`, `groups` and length.
+- Cthyre and Shoggoth now name from `verse-thrall`; the verse set still has 26
+  cultures.
+- `verse-lexicons.test.ts` checks that every pilot base writes known concepts,
+  renders every pattern without leaked marks, is deterministic, and that each
+  root is fluent. The legacy `src/data/name-bases.test.ts` accepts the two new
+  Verse roots for the verse set.
+
+Gate: pilot lexicon tests - **18 passed**; name suite - **295 passed**; wider
+editor/name/assistant/battle set - **129 files, 2166 tests passed**; 14-set
+scenario suite - **19 passed**; `npx tsc --noEmit`, `npm run lint` and
+`npm run build` clean. Playwright was not rerun; no request was made for it.
+
+**Follow-up**: write `verse-archon`, `verse-elysian`, `verse-solari`,
+`verse-syndicate`, `verse-echani`, `verse-crysik`, `verse-mi-go`,
+`verse-huijhoh`, `verse-the-one`, then the Xothian aspect children and the
+other Astral/RPG voices.

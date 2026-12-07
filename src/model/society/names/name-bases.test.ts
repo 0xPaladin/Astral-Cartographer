@@ -7,9 +7,9 @@ beforeAll(async () => {
 });
 
 describe("the name base catalogue", () => {
-  it("lists and loads all 115 shipped bases", () => {
-    expect(NAME_BASES).toHaveLength(115);
-    expect(NameBases.loaded()).toHaveLength(115);
+  it("lists and loads all 117 shipped bases", () => {
+    expect(NAME_BASES).toHaveLength(117);
+    expect(NameBases.loaded()).toHaveLength(117);
   });
 
   it("maps every pre-1.160 id to a shipped slug", () => {

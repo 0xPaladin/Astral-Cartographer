@@ -411,6 +411,8 @@ describe("Astral culture sets", () => {
         const allowedIds = baseNames
           .map(name => allBases.find(base => base.name === name)?.id)
           .map(id => (id ? (BASE_ID_ALIASES[id] ?? id) : id));
+        // the semantic Verse roots live only in the new catalogue
+        if (setId === "verse") allowedIds.push("verse-ancient", "verse-thrall");
 
         for (const culture of cultures) {
           expect(allowedIds).toContain(culture.base);

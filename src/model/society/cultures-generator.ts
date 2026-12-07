@@ -1497,7 +1497,7 @@ class CulturesGenerator {
         {
           name: "Cthyre (Thrall)",
           development: 56,
-          base: "verse-xothian",
+          base: "verse-thrall",
           odd: 0.65,
           sort: (i: number) => n(i) / td(i, 20) + (sMax - h[i]),
           shield: "moriaOrc"
@@ -1505,7 +1505,7 @@ class CulturesGenerator {
         {
           name: "Shoggoth (Thrall)",
           development: 56,
-          base: "verse-echani",
+          base: "verse-thrall",
           odd: 0.55,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "urukHai"

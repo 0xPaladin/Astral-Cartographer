@@ -254,10 +254,11 @@ on load.
   vocabulary, ten patterns and shared sound rules.
 - **`src/model/society/names/**`** (new): notation, sound rules, corpora, catalogue, lexicon,
   meanings, appropriation, sites, toponyms, the proper-name generator and the JSON file format.
-- **`src/data/name-bases/index.ts`**: `NAME_BASES` (115 bases), display names, `BASE_ID_ALIASES`
+- **`src/data/name-bases/index.ts`**: `NAME_BASES` (117 bases), display names, `BASE_ID_ALIASES`
   for the 82 old five-letter ids, `readNameBase` and `import.meta.glob` loading.
-- **`src/data/name-bases/<slug>.ts`** (new): 80 upstream bases, 28 Astral bases and 7 fork-only
-  RPG bases. Astral/RPG keep `groups` and classic corpora.
+- **`src/data/name-bases/<slug>.ts`** (new): 80 upstream bases, 30 Astral bases and 7 fork-only
+  RPG bases. The Verse roots and their first children write lexicons; the rest keep `groups` and
+  classic corpora.
 - **`src/controllers/society/name-editor.ts`**, **`named-places.ts`**, **`namesbases-overview.ts`**,
   **`namesbase-editor.ts`**, **`namesbase-analysis.ts`**, **`namesbase-file.ts`**: Name Editor,
   renaming across models, overview, four-tab editor and file I/O.
