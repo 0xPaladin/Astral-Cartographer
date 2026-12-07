@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Military } from "@/model/political/military-generator";
+import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   getAstralMilitaryUnits,
   getDefaultMilitaryUnits,
@@ -204,5 +204,61 @@ describe("Astral military units and generator", () => {
     expect(regiments.length).toBe(1);
     expect(regiments[0]!.a).toBe(expectedTotal);
     expect(regiments[0]!.composition?.militia?.militia).toBe(expectedTotal);
+  });
+
+  it("keeps one fleet stack per province, separate from land", () => {
+    setupAstralPack(85);
+    const state = pack.states[1]!;
+    const platoons = [
+      { cell: 1, a: 100, t: 100, x: 20, y: 20, u: "militia", n: 0, s: 0, type: "melee", unitName: "militia" },
+      { cell: 2, a: 200, t: 200, x: 30, y: 30, u: "militia", n: 0, s: 0, type: "melee", unitName: "militia" },
+      { cell: 1, a: 10, t: 10, x: 20, y: 20, u: "cavalry", n: 1, s: 1, type: "mounted", unitName: "strike_wings" },
+      {
+        cell: 2,
+        a: 20,
+        t: 20,
+        x: 30,
+        y: 30,
+        u: "artillery",
+        n: 1,
+        s: 1,
+        type: "machinery",
+        unitName: "cruiser_squadrons"
+      },
+      { cell: 3, a: 30, t: 30, x: 40, y: 40, u: "fleet", n: 1, s: 1, type: "naval", unitName: "void_fleets" }
+    ];
+    const regiments = (
+      Military as unknown as {
+        createRegimentsForProvince: (
+          nodes: typeof platoons,
+          s: typeof state,
+          provId: number,
+          first: number,
+          expected: number
+        ) => Array<{ a: number; n: number; u: Record<string, number> }>;
+      }
+    ).createRegimentsForProvince(platoons, state, 0, 0, 6000);
+
+    const fleets = regiments.filter(regiment => regiment.n);
+    const land = regiments.filter(regiment => !regiment.n);
+    expect(fleets).toHaveLength(1);
+    expect(fleets[0]!.a).toBe(60);
+    expect(Object.keys(fleets[0]!.u).sort()).toEqual(["artillery", "cavalry", "fleet"]);
+    expect(land).toHaveLength(1);
+    expect(land[0]!.a).toBe(300);
+  });
+});
+
+describe("Military.getTotal", () => {
+  const total = (a: number, n = 0) => Military.getTotal({ a, n } as Regiment);
+
+  it("labels the map with whole men, never the fractional headcount", () => {
+    for (const value of [0.501, 2.1, 2.772, 8.33, 63.785, 788.1]) {
+      expect(Number.isInteger(total(value))).toBe(true);
+    }
+    expect(total(0.501)).toBe(1);
+    expect(total(63.785)).toBe(64);
+    expect(total(1000.2)).toBe(1001);
+    expect(total(100000.2)).toBe("100K");
   });
 });

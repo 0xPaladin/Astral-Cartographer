@@ -1,3 +1,26 @@
+> **This fork has two battle modes.**
+>
+> - **Auto-resolve** uses the combined-arms Lanchester model in
+>   [Battle-Engine.md](Battle-Engine.md): rosters, `MATCHUP`, magic, sieges and the round-by-round
+>   table described below. It is the fast path for every seasonal AI battle.
+> - **Watch battle** opens the ported tactical field: generals pick tactics, troops deploy, and you
+>   can pause, step, step back, select battalions and give orders. It reads the same rosters,
+>   `MATCHUP` and magic. See [Battle-Engine.md](Battle-Engine.md#watched-battles).
+>
+> Sector-scale battles use an abstract orbital field because the star chart is measured in
+> light-years.
+
+## Choosing a battle
+
+Select a regiment, click **Attack foreign regiment**, then pick the defender. The battle dialog
+offers **👁 Watch battle** and **Auto-resolve**. **Watch battle** opens the tactical screen; **Finish
+battle** applies its result to the regiments and adds the battlefield marker through the same path
+as auto-resolve.
+
+The phase tables below are the legacy stock simulator reference. The fork's auto-resolve follows
+the Lanchester rules in [Battle-Engine.md](Battle-Engine.md); the tactical screen shows the live
+phase, tactic and orders from `src/model/political/battle/battle-rules.ts`.
+
 **Battle Simulator** allows you to simulate battles between two or more regiments. It works based on units power parameter that can be set in the [Military units editor](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Military-Forces#military-units-editor).
 
 To start a battle select a regiment, click on the _Attack foreign regiment_ button and then click on another regiment to attack it. You cannot attack regiments of the same state as the selected regiment or regiments without any forces. It does not matter where attacked regiment is located and whether it's reachable or not - attacker regiment will be moved straight to the selected one.

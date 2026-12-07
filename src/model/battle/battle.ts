@@ -541,8 +541,23 @@ export function stepBattleRound(
   return log;
 }
 
-export function finalizeBattle(session: BattleSession, prng: () => number): BattleOutcome {
-  if (session.status === "active") {
+/** A battle already resolved elsewhere: the tactical engine's winner, rounds and losses. */
+export interface BattleResultOverride {
+  winner: "attacker" | "defender";
+  rounds?: number;
+  /** The losses are already in the session's units: do not apply the auto-resolve loser penalty. */
+  resolved?: boolean;
+}
+
+export function finalizeBattle(
+  session: BattleSession,
+  prng: () => number,
+  override?: BattleResultOverride
+): BattleOutcome {
+  if (override) {
+    session.status = override.winner === "attacker" ? "attacker_won" : "defender_won";
+    if (override.rounds !== undefined) session.round = override.rounds;
+  } else if (session.status === "active") {
     const aFrac =
       sidePower(session.attackerUnits, session.attackerMult, session.unitTypes) /
       Math.max(1e-9, session.attackerInit.power);
@@ -554,7 +569,9 @@ export function finalizeBattle(session: BattleSession, prng: () => number): Batt
 
   const winner: "attacker" | "defender" = session.status === "attacker_won" ? "attacker" : "defender";
 
-  if (session.withdrawnSide) {
+  if (override?.resolved) {
+    // the tactical engine already applied its losses
+  } else if (session.withdrawnSide) {
     const loserUnits = session.withdrawnSide === "attacker" ? session.attackerUnits : session.defenderUnits;
     const opponentOrder =
       session.withdrawnSide === "attacker"

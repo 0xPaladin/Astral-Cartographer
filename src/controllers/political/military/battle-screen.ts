@@ -1,4 +1,5 @@
 import { select, sum } from "d3";
+import { TacticalBattle } from "@/controllers/political/battle/tactical-battle";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import {
@@ -12,6 +13,7 @@ import {
   initBattleSession,
   stepBattleRound
 } from "@/model/battle/battle";
+import { applyTacticalResult, tacticalResult } from "@/model/battle/tactical/adapter";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { fromBattleUnitsMen, toBattleUnitsMen } from "@/model/physical/living-armies";
@@ -30,6 +32,9 @@ import { Dialog } from "@/ui/dialog/dialog";
 import { applySortingByHeader } from "@/ui/dialog/sorting";
 import { tip } from "@/ui/tooltips";
 import { capitalize, ensureEl, escapeHtml, last, wiki } from "@/utils";
+
+/** Rollout switch: player battles can be watched; seasonal AI always auto-resolves. */
+const WATCHED_BATTLES = true;
 
 interface RegimentEntry {
   regiment: Regiment;
@@ -234,6 +239,28 @@ function rebuildSession(): void {
   renderHistory();
 }
 
+function watchBattle(): void {
+  if (!activeBattle) return;
+  const b = activeBattle;
+  TacticalBattle.open(b.session, {
+    x: b.x,
+    y: b.y,
+    name: b.name,
+    place: b.place,
+    populationScale: options.map.units.population.scale,
+    astral: options.map.astral === true,
+    seed: Math.floor(Math.random() * 2 ** 31),
+    onFinish: battle => {
+      applyTacticalResult(battle, b.session);
+      b.finalOutcome = finalizeBattle(b.session, Math.random, tacticalResult(battle));
+      syncSessionToEntries("attackers");
+      syncSessionToEntries("defenders");
+      applyResults();
+    },
+    onCancel: cancelResults
+  });
+}
+
 function renderDialog(): void {
   document.getElementById("battleScreen")?.remove();
   document.getElementById("regimentSelectorScreen")?.remove();
@@ -353,6 +380,7 @@ function renderDialog(): void {
         <button id="battleWiki" data-tip="Open Battle Simulation Tutorial" class="icon-info"></button>
       </div>
       <div style="display: flex; gap: 8px;">
+        ${WATCHED_BATTLES ? `<button id="battleWatch" data-tip="Fight this battle on the tactical field" class="btn" style="padding: 4px 12px;">👁 Watch battle</button>` : ""}
         <button id="battleStepRound" data-tip="Fight next turn-by-turn round" class="btn" style="padding: 4px 12px; font-weight: bold;">
           ⚔️ Next Round
         </button>
@@ -383,6 +411,7 @@ function renderDialog(): void {
   applySortingByHeader("battleScreen", "regimentSelectorHeader");
 
   // Wiring event listeners
+  if (WATCHED_BATTLES) ensureEl("battleWatch").addEventListener("click", watchBattle);
   ensureEl("battleStepRound").addEventListener("click", () => stepRound());
   ensureEl("battleAutoResolve").addEventListener("click", () => autoResolve());
   ensureEl("battleApply").addEventListener("click", () => applyResults());

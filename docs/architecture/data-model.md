@@ -309,6 +309,33 @@ States (countries) data is stored as an array of objects with strict element ord
 - `units`: `ArmyBlock[]` - optional. Living World army composition: `{ type: rosterUnitId, hp: 0..1, exp: 0..9 }`. `u` and `a` mirror the blocks as nominal men
 - `note`: `string` - optional. The user's note (legend) about the regiment, as html. Removed with it
 
+## Battles
+
+Battles are **runtime-only**: neither the auto-resolve session nor the tactical battle is saved to
+the `.map` or `.sector.gz`. Only their outcome is written back to regiments and, for an applied
+battle, to a battlefield marker.
+
+- `BattleSession` (`src/model/battle/battle.ts`) — the auto-resolve session: `attacker`/`defender`
+  `BattleSide`s, working `ArmyUnit[]`, initial power/men, `BattleModifiers`, magic and round
+  `history`.
+- `Battle` (`src/model/political/battle/battle.ts`) — the tactical battle: field, battalions,
+  generals, magic, log, interventions, result.
+- `BattleUnit` (`battle-unit.ts`) — the tactical unit shape: `name`, `type`, `crew`,
+  `attack`, `defense`, `speed`, `range`, `morale`, optional `category` and display fields. It is
+  mapped from roster `UnitType` by `src/model/battle/tactical/mapping.ts`; the stock `MilitaryUnit`
+  and save records are untouched.
+- `BattleMagic` — `Record<"attackers" | "defenders", SideMagic>` with `ward`, `hex`, `heal`,
+  `terror`, `arcaneSiege`, `resist`; zeros unless the rosters provide powers.
+- `BattleOutcome` / `BattleSideReport` / `BattleSummary` (`src/model/battle/events.ts`) — the common
+  report produced by `finalizeBattle`, whether the battle was auto-resolved or watched.
+- `Intervention` — a recorded user change (`task`, `order`, `tactic`, `weather`, `morale`, `dig`,
+  `type`, `move`, `turn`, `withdraw`, `add`, `die`); the watched screen keeps a script for
+  step-back.
+
+The tactical engine is in `src/model/political/battle/`; the renderer is `src/renderers/battle/`;
+the watched screen is `src/controllers/political/battle/tactical-battle.ts`. See
+[domain/battles.md](../domain/battles.md) and [Battle Engine](https://github.com/0xPaladin/Astral-Cartographer/wiki/Battle-Engine).
+
 ## Factions
 
 Non-territorial organizations stored as an array of objects with strict element order. Element 0 is reserved and unused. If a faction is removed, the element is not removed; instead `removed: true` is set. Factions draw daily upstream revenue from host markets, burgs, provinces, and states (`living-faction-economy.ts`), with derived daily `prosperity`, `stability`, and per-bucket `provision` calculated on demand. See the [Factions wiki](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Factions).
