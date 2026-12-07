@@ -145,6 +145,27 @@ describe("system chart layout", () => {
     expect(subArea).toBeLessThanOrEqual(parentArea * 1.01);
   });
 
+  it("places single moons and gas-giant moons well clear of the host planet disc", () => {
+    const soloBodies = [planet("p0", 1), planet("p1", 2), moon("p0-moon-0", "p0", 0.05)];
+    const soloLayout = buildChartLayout(model(soloBodies), new Map(), "horizontal", WIDTH, HEIGHT);
+    const soloPlanet = soloLayout.worlds.find(w => w.bodyId === "p0")!;
+    const soloMoon = soloLayout.moons.find(w => w.bodyId === "p0-moon-0")!;
+    expect(Math.hypot(soloMoon.x - soloPlanet.x, soloMoon.y - soloPlanet.y)).toBeGreaterThan(
+      soloPlanet.radius + soloMoon.radius
+    );
+
+    const crowdedBodies = [
+      planet("g0", 1),
+      planet("g1", 3),
+      ...Array.from({ length: 9 }, (_, i) => moon(`g0-moon-${i}`, "g0", 0.05 + i * 0.01))
+    ];
+    const crowdedLayout = buildChartLayout(model(crowdedBodies), new Map(), "horizontal", WIDTH, HEIGHT);
+    const giant = crowdedLayout.worlds.find(w => w.bodyId === "g0")!;
+    for (const m of crowdedLayout.moons) {
+      expect(Math.hypot(m.x - giant.x, m.y - giant.y)).toBeGreaterThan(giant.radius + m.radius);
+    }
+  });
+
   it("gives belts their own cells with claims, listed in the legend", () => {
     const worlds = Array.from({ length: 4 }, (_, idx) => planet(`b${idx}`, 0.9 + idx * 1.9, 1));
     const belts = [{ id: "belt-0", name: "Test Belt", innerAU: 2.1, outerAU: 3.1 }];

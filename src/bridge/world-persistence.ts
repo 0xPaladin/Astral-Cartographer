@@ -137,6 +137,18 @@ const SystemRouteSchema = z.object({
   synodicDays: z.number().nonnegative()
 });
 
+const BodyParamOverrideSchema = z.object({
+  name: z.string().optional(),
+  archetype: z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]).optional(),
+  orbitAU: z.number().positive().optional(),
+  eccentricity: z.number().min(0).max(0.9).optional(),
+  radius: z.number().positive().optional(),
+  density: z.number().positive().optional(),
+  hydrographics: z.number().min(0).max(100).optional(),
+  atmosphere: z.string().optional(),
+  HI: z.number().int().min(1).max(6).optional()
+});
+
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
@@ -149,6 +161,7 @@ export const AstralSystemRecordSchema = z.object({
   bodyArchetypes: z
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
+  bodyOverrides: z.record(z.string(), BodyParamOverrideSchema).optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),

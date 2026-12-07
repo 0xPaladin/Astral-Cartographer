@@ -1,3 +1,4 @@
+import { HI as computeHabitability } from "@/model/physical/astral-system/astrophysics";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import { recomputePlanetOrbit, type System } from "@/model/physical/astral-system/system";
@@ -39,6 +40,19 @@ export interface SystemSocietyOverride {
   belts: Record<string, BeltSociety>;
 }
 
+/** Fine-grained per-body parameter overrides edited in the Planet / Moon table editors. */
+export interface BodyParamOverride {
+  name?: string;
+  archetype?: PlanetaryArchetype;
+  orbitAU?: number;
+  eccentricity?: number;
+  radius?: number;
+  density?: number;
+  hydrographics?: number;
+  atmosphere?: string;
+  HI?: number;
+}
+
 /** The generated system around the planet the session is on. */
 export interface SystemModel {
   /** the user's system seed; the astro port reads `${systemSeed}/astral/system` */
@@ -51,6 +65,7 @@ export interface SystemModel {
   orbitScale?: number;
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
+  bodyOverrides?: Record<string, BodyParamOverride>;
   cultureRegime?: SystemCultureRegime;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
@@ -85,6 +100,7 @@ export interface AdoptSystemOptions {
   orbitScale?: number;
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
+  bodyOverrides?: Record<string, BodyParamOverride>;
   cultureRegime?: SystemCultureRegime;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
@@ -201,6 +217,66 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
   };
 }
 
+const KNOWN_ATMOSPHERES = new Set(["Breathable", "Filterable", "Inert", "Corrosive", "Toxic", "Trace", "Crushing"]);
+
+function applyBodyParamOverrides(
+  bodies: CelestialBody[],
+  star: StarSummary | null,
+  bodyOverrides?: Record<string, BodyParamOverride>,
+  bodyArchetypes?: Record<string, PlanetaryArchetype>
+): void {
+  if (!bodyOverrides) return;
+  for (let i = 0; i < bodies.length; i += 1) {
+    const entry = bodies[i]!;
+    const ov = bodyOverrides[entry.id];
+    if (!ov) continue;
+    if (entry.kind === "planet" && ov.orbitAU !== undefined) {
+      applyOrbitToBodies(bodies, star, entry.id, ov.orbitAU, bodyArchetypes);
+    }
+    const current = bodies[i]!;
+    const astro = structuredClone(current.astro);
+    let recomputePhys = false;
+    if (current.kind === "moon" && ov.orbitAU !== undefined) {
+      astro.orbit = Math.max(0.1, ov.orbitAU);
+    }
+    if (ov.eccentricity !== undefined) astro.eccentricity = Math.min(0.9, Math.max(0, ov.eccentricity));
+    if (ov.radius !== undefined) {
+      astro.radius = Math.max(50, ov.radius);
+      recomputePhys = true;
+    }
+    if (ov.density !== undefined) {
+      astro.density = Math.max(0.1, ov.density);
+      recomputePhys = true;
+    }
+    if (ov.hydrographics !== undefined) {
+      astro.hydrographics = Math.min(100, Math.max(0, ov.hydrographics));
+      recomputePhys = true;
+    }
+    if (ov.atmosphere !== undefined && KNOWN_ATMOSPHERES.has(ov.atmosphere)) {
+      astro.atmosphere = ov.atmosphere;
+      recomputePhys = true;
+    }
+    if (recomputePhys || ov.orbitAU !== undefined) {
+      const atm = KNOWN_ATMOSPHERES.has(astro.atmosphere) ? astro.atmosphere : "Trace";
+      const hab = computeHabitability(astro.insolation, astro.radius, astro.density, astro.hydrographics, atm);
+      Object.assign(astro, hab);
+    }
+    if (ov.HI !== undefined) astro.HI = Math.min(6, Math.max(1, Math.round(ov.HI)));
+    const nextOrbit = {
+      ...current.orbit,
+      ...(current.kind === "moon" && ov.orbitAU !== undefined ? { semiMajorAxisAU: astro.orbit } : {}),
+      ...(ov.eccentricity !== undefined ? { eccentricity: astro.eccentricity } : {})
+    };
+    bodies[i] = {
+      ...current,
+      name: ov.name?.trim() || current.name,
+      archetype: ov.archetype && isLandable(current) ? ov.archetype : current.archetype,
+      astro,
+      orbit: nextOrbit
+    };
+  }
+}
+
 function rebuildModelSociety(
   bodies: CelestialBody[],
   star: SystemModel["star"],
@@ -275,6 +351,8 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
       if (override && isLandable(entry)) bodies[i] = { ...entry, archetype: override };
     }
   }
+  const bodyOverrides = options.bodyOverrides ? structuredClone(options.bodyOverrides) : undefined;
+  applyBodyParamOverrides(bodies, star, bodyOverrides, bodyArchetypes);
   const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
   // body ids are stable across rerolls, so surviving portals keep their worlds; orphans drop
   const known = new Set(bodies.map(body => body.id));
@@ -309,6 +387,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.orbitScale !== undefined ? { orbitScale: options.orbitScale } : {}),
     ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
+    ...(bodyOverrides && Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
     ...(options.coreWorlds !== undefined ? { coreWorlds: options.coreWorlds } : {}),
     ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
@@ -350,6 +429,7 @@ export function updateModelSociety(
     orbitScale: model.orbitScale,
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
+    bodyOverrides: model.bodyOverrides,
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
     coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
@@ -550,6 +630,36 @@ export function updateModelBodyArchetype(
     society,
     routes,
     bodyArchetypes
+  };
+}
+
+/** Update fine-grained physical/orbital parameters for one planet or moon and rebuild society/routes cleanly. */
+export function updateModelBodyParams(model: SystemModel, bodyId: string, patch: BodyParamOverride): SystemModel {
+  if (!model.bodies.some(b => b.id === bodyId)) return model;
+  const bodyOverrides: Record<string, BodyParamOverride> = {
+    ...model.bodyOverrides,
+    [bodyId]: { ...model.bodyOverrides?.[bodyId], ...patch }
+  };
+  const bodyArchetypes = patch.archetype
+    ? { ...model.bodyArchetypes, [bodyId]: patch.archetype }
+    : model.bodyArchetypes;
+  const bodies = model.bodies.map(b => ({ ...b, astro: structuredClone(b.astro), orbit: { ...b.orbit } }));
+  applyBodyParamOverrides(bodies, model.star, { [bodyId]: bodyOverrides[bodyId]! }, bodyArchetypes);
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, model.star, model.homeworldId, {
+    ...model,
+    bodyArchetypes
+  });
+  return {
+    ...model,
+    bodies: effectiveBodies,
+    society,
+    routes,
+    bodyOverrides,
+    ...(bodyArchetypes ? { bodyArchetypes } : {})
   };
 }
 

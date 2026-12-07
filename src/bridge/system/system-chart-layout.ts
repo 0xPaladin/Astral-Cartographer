@@ -489,6 +489,42 @@ function polygonArea(polygon: Polygon): number {
   return Math.abs(area) / 2;
 }
 
+/** Distance from an interior point to the polygon boundary along `angle`. */
+function rayDistanceInPolygon(origin: Point, angle: number, polygon: Polygon): number {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  let best = Infinity;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const denom = dx * ey - dy * ex;
+    if (Math.abs(denom) < 1e-9) continue;
+    const vx = a.x - origin.x;
+    const vy = a.y - origin.y;
+    const t = (vx * ey - vy * ex) / denom;
+    const u = (vx * dy - vy * dx) / denom;
+    if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t < best) best = t;
+  }
+  return Number.isFinite(best) ? best : 0;
+}
+
+/** Pick the angle from `centroid` with the most room to `polygon`'s boundary (for single-moon placement). */
+function roomiestDirection(centroid: Point, polygon: Polygon, fallbackAngle: number): number {
+  let bestAngle = fallbackAngle;
+  let bestDist = -1;
+  for (let step = 0; step < 12; step++) {
+    const angle = fallbackAngle + (step / 12) * Math.PI * 2;
+    const dist = rayDistanceInPolygon(centroid, angle, polygon);
+    if (dist > bestDist) {
+      bestDist = dist;
+      bestAngle = angle;
+    }
+  }
+  return bestAngle;
+}
+
 const NEUTRAL_FILL = "#141d2e";
 /**
  * The chart's layout: a voronoi treemap that fills the viewport. One roughly-equal cell per
@@ -602,15 +638,28 @@ export function buildChartLayout(
       const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
       const moonCells: ChartCell["moonCells"] = [];
       const moonWorlds: ChartWorld[] = [];
-      const subSeeds = claimedChildren.map((_, idx) => {
-        const angle = (idx / claimedChildren.length) * Math.PI * 2 + cellRng.range(-0.3, 0.3);
-        const reach = Math.min(polygonArea(polygon) ** 0.5 * 0.24, 3.2);
-        return {
-          x: centroid.x + Math.cos(angle) * reach * (0.5 + cellRng.next() * 0.5),
-          y: centroid.y + Math.sin(angle) * reach * (0.5 + cellRng.next() * 0.5)
-        };
-      });
-      if (subSeeds.length) {
+      if (claimedChildren.length) {
+        const baseAngle = roomiestDirection(centroid, polygon, cellRng.range(0, Math.PI * 2));
+        const ringReach = Math.max(radius + 20, 28);
+        const subSeeds: Point[] =
+          claimedChildren.length === 1
+            ? [
+                {
+                  x: centroid.x + Math.cos(baseAngle) * ringReach,
+                  y: centroid.y + Math.sin(baseAngle) * ringReach
+                },
+                {
+                  x: centroid.x - Math.cos(baseAngle) * 12,
+                  y: centroid.y - Math.sin(baseAngle) * 12
+                }
+              ]
+            : claimedChildren.map((_, idx) => {
+                const angle = baseAngle + (idx / claimedChildren.length) * Math.PI * 2;
+                return {
+                  x: centroid.x + Math.cos(angle) * ringReach,
+                  y: centroid.y + Math.sin(angle) * ringReach
+                };
+              });
         const subDelaunay = Delaunay.from(
           subSeeds,
           seed => seed.x,
@@ -625,10 +674,26 @@ export function buildChartLayout(
             polygon
           );
           if (clipped.length < 3) return;
-          const subCentroid = polygonCentroid(clipped);
+          const cellCentroid = polygonCentroid(clipped);
           const subRadius = Math.max(6, Math.min(18, Math.sqrt(polygonArea(clipped) / Math.PI) * 0.32));
-          const moon = chartWorldFor(child, model, packs, subRadius, subCentroid.x, subCentroid.y, false);
-          moonCells.push({ polygon: clipped, centroid: subCentroid, world: moon });
+          const dx = cellCentroid.x - centroid.x;
+          const dy = cellCentroid.y - centroid.y;
+          const rawDist = Math.hypot(dx, dy);
+          const dirAngle =
+            rawDist > 1 ? Math.atan2(dy, dx) : baseAngle + (idx / Math.max(1, claimedChildren.length)) * Math.PI * 2;
+          const minClearance = radius + 22 + subRadius;
+          const maxRay = rayDistanceInPolygon(centroid, dirAngle, clipped);
+          const placedDist =
+            rawDist < minClearance ? Math.min(minClearance, Math.max(rawDist, maxRay * 0.78)) : rawDist;
+          const moonPos =
+            placedDist > rawDist + 0.5
+              ? {
+                  x: centroid.x + Math.cos(dirAngle) * placedDist,
+                  y: centroid.y + Math.sin(dirAngle) * placedDist
+                }
+              : cellCentroid;
+          const moon = chartWorldFor(child, model, packs, subRadius, moonPos.x, moonPos.y, false);
+          moonCells.push({ polygon: clipped, centroid: moonPos, world: moon });
           moonWorlds.push(moon);
         });
       }

@@ -32,11 +32,13 @@ import type { SystemToggles } from "@/bridge/system/system-layer";
 import { paintWorldCanvas, worldPalette } from "@/bridge/system/system-look";
 import {
   adoptSystem,
+  type BodyParamOverride,
   isLandable,
   type SystemModel,
   type SystemPortal,
   surfaceForBody,
   updateModelBodyArchetype,
+  updateModelBodyParams,
   updateModelOrbit,
   updateModelPortals,
   updateModelRoutes,
@@ -191,6 +193,7 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     orbitScale: record.orbitScale,
     orbitOverrides: record.orbitOverrides,
     bodyArchetypes: record.bodyArchetypes,
+    bodyOverrides: record.bodyOverrides,
     cultureRegime: record.cultureRegime,
     coreWorlds: record.coreWorlds,
     societyOverride: record.societyOverride,
@@ -1682,6 +1685,7 @@ export class AstralShellController {
       ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
       ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
+      ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
       ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
       ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
       ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
@@ -2067,6 +2071,17 @@ export class AstralShellController {
       ),
       selectedPortalId: null
     });
+  }
+
+  /** Apply fine-grained physical/orbital parameter edits to one planet or moon in the active system. */
+  setSystemBodyParams(bodyId: string, patch: BodyParamOverride): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelBodyParams(model, bodyId, patch);
+    if (next === model) return;
+    const activeBodyId = this.state.activeBodyId ?? next.homeworldId;
+    this.update({ system: next });
+    this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
   }
 
   /** Apply authored culture edits to the active system and redraw the chart/inspector. */
@@ -2590,6 +2605,7 @@ export class AstralShellController {
           ...(model.orbitScale !== undefined ? { orbitScale: model.orbitScale } : {}),
           ...(model.orbitOverrides ? { orbitOverrides: model.orbitOverrides } : {}),
           ...(model.bodyArchetypes ? { bodyArchetypes: model.bodyArchetypes } : {}),
+          ...(model.bodyOverrides ? { bodyOverrides: model.bodyOverrides } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
           ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
           ...(model.societyOverride !== undefined ? { societyOverride: model.societyOverride } : {}),
@@ -2677,6 +2693,7 @@ export class AstralShellController {
       ...(model.bodyArchetypes && Object.keys(model.bodyArchetypes).length
         ? { bodyArchetypes: model.bodyArchetypes }
         : {}),
+      ...(model.bodyOverrides && Object.keys(model.bodyOverrides).length ? { bodyOverrides: model.bodyOverrides } : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
       ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
       ...(model.societyOverride !== undefined ? { societyOverride: model.societyOverride } : {}),

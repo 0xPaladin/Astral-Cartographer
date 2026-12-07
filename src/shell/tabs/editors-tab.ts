@@ -3,6 +3,8 @@ import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
 import {
   openSystemCulturesEditor,
+  openSystemMoonsEditor,
+  openSystemPlanetsEditor,
   openSystemPolitiesEditor,
   openSystemPortalsEditor,
   openSystemRoutesEditor
@@ -140,6 +142,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
       <div class="astral-section">
         <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="edit-active-system">Open System Editor</button>
         <div class="astral-chip-grid">
+          <button type="button" class="astral-btn astral-chip" data-system-editor="planets">Planets</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="moons">Moons</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="routes">Routes</button>
@@ -194,6 +198,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     if (burgId !== null) void Controllers.AstralSystemEditor.open(burgId);
   });
   const systemEditorOpeners: Record<string, (c: AstralShellController) => void> = {
+    planets: openSystemPlanetsEditor,
+    moons: openSystemMoonsEditor,
     cultures: openSystemCulturesEditor,
     polities: openSystemPolitiesEditor,
     routes: openSystemRoutesEditor,

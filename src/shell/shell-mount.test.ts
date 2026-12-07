@@ -1637,7 +1637,10 @@ describe("AstralShell 3-tab UI & controller", () => {
     const polDialog = document.getElementById("systemPolitiesEditor")!;
     expect(polDialog).not.toBeNull();
     expect(polDialog.classList.contains("editorDialog")).toBe(true);
-    expect(polDialog.querySelector('.table > .states select[data-col="patron"]')).not.toBeNull();
+    const patronSelect = polDialog.querySelector<HTMLSelectElement>('.table > .states select[data-col="patron"]')!;
+    expect(patronSelect).not.toBeNull();
+    const offworldOpts = [...patronSelect.options].filter(o => o.value !== "");
+    expect(offworldOpts.some(o => /\(.+\)/.test(o.textContent ?? "") || o.textContent!.length > 0)).toBe(true);
     const firstPolInput = polDialog.querySelector<HTMLInputElement>('.table > .states input[data-col="name"]')!;
     firstPolInput.value = "Edited Directorate";
     firstPolInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1647,7 +1650,28 @@ describe("AstralShell 3-tab UI & controller", () => {
       )
     ).toBe(true);
 
-    // 3. Routes editor (FMG table-based dialog)
+    // 3. Planets editor
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="planets"]')!.click();
+    const planetsDialog = document.getElementById("systemPlanetsEditor")!;
+    expect(planetsDialog).not.toBeNull();
+    expect(planetsDialog.classList.contains("editorDialog")).toBe(true);
+    const planetRow = planetsDialog.querySelector<HTMLElement>(".table > .states")!;
+    const editedPlanetId = planetRow.dataset.id!;
+    const planetNameInput = planetRow.querySelector<HTMLInputElement>('input[data-col="name"]')!;
+    planetNameInput.value = "Renamed World";
+    planetNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system?.bodies.find(b => b.id === editedPlanetId)?.name).toBe("Renamed World");
+
+    // 4. Moons editor (planet filter below Search)
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="moons"]')!.click();
+    const moonsDialog = document.getElementById("systemMoonsEditor")!;
+    expect(moonsDialog).not.toBeNull();
+    expect(moonsDialog.classList.contains("editorDialog")).toBe(true);
+    const moonsFilterLabels = [...moonsDialog.querySelectorAll("#sysMoonsFilters > label")];
+    expect(moonsFilterLabels[0]?.textContent).toContain("Search");
+    expect(moonsFilterLabels[1]?.textContent).toContain("Planet");
+
+    // 5. Routes editor (FMG table-based dialog)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="routes"]')!.click();
     const routesDialog = document.getElementById("systemRoutesEditor")!;
     expect(routesDialog).not.toBeNull();
@@ -1656,7 +1680,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     document.getElementById("sysRoutesAdd")!.click();
     expect(controller.getState().system?.routesOverride?.length).toBe(beforeRoutes + 1);
 
-    // 4. Portals editor (FMG table-based dialog)
+    // 6. Portals editor (FMG table-based dialog)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="portals"]')!.click();
     const portalsDialog = document.getElementById("systemPortalsEditor")!;
     expect(portalsDialog).not.toBeNull();
@@ -1667,6 +1691,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     // Envelope persistence round-trip preserves all edits
     const env = controller.getPersistenceEnvelope()!;
     expect(env.system?.societyOverride?.cultures.find(c => c.id === editedCultId)?.name).toBe("Edited Martians");
+    expect(env.system?.bodyOverrides?.[editedPlanetId]?.name).toBe("Renamed World");
     expect(env.system?.routesOverride?.length).toBe(beforeRoutes + 1);
     expect(env.system?.portals?.length).toBe(1);
 
@@ -1675,6 +1700,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().system?.society?.cultures.find(c => c.id === editedCultId)?.name).toBe(
       "Edited Martians"
     );
+    expect(controller.getState().system?.bodies.find(b => b.id === editedPlanetId)?.name).toBe("Renamed World");
     expect(controller.getState().system?.portals.length).toBe(1);
     expect(controller.getState().system?.routesOverride?.length).toBe(beforeRoutes + 1);
 
