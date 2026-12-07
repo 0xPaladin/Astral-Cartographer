@@ -6,6 +6,7 @@ import type { OrogenPaletteId } from "../orogen-layer-painter";
 import { paintOrogenPhysicalCanvas } from "../orogen-layer-painter";
 import type { SkinArchetype } from "../skin/skin-spec";
 import type { PlanetWorldData } from "../world-data";
+import { type GasGiantVariant, paintGasGiantDisc } from "./gas-giant-material";
 
 const SKIN_PALETTES: Record<SkinArchetype, OrogenPaletteId> = {
   lunar: "grey",
@@ -58,6 +59,118 @@ export function paintWorldCanvas(world: PlanetWorldData, width = 512): HTMLCanva
   return canvas;
 }
 
+/** Canonical facing longitude for a world's orthographic disc (continent side for Orogen). */
+export function worldCenterLonDeg(world: PlanetWorldData): number {
+  if (world.kind === "orogen") {
+    return ((((world.antimeridianLon + 360) % 360) + 360) % 360) - 180;
+  }
+  return (((world.numericSeed % 360) + 360) % 360) - 180;
+}
+
+/** Project a 2:1 equirectangular canvas onto a square orthographic hemisphere disc. */
+export function projectEquirectToOrthographic(
+  src: HTMLCanvasElement,
+  size = 128,
+  options: { centerLonDeg?: number; tiltDeg?: number } = {}
+): HTMLCanvasElement {
+  const dst = document.createElement("canvas");
+  dst.width = size;
+  dst.height = size;
+  const srcCtx = src.getContext("2d");
+  const dstCtx = dst.getContext("2d");
+  if (!srcCtx || !dstCtx || !src.width || !src.height) return dst;
+
+  const srcW = src.width;
+  const srcH = src.height;
+  const srcData = srcCtx.getImageData(0, 0, srcW, srcH).data;
+  const dstImage = dstCtx.createImageData(size, size);
+  const out = dstImage.data;
+
+  const lon0 = ((options.centerLonDeg ?? 0) * Math.PI) / 180;
+  const lat0 = ((options.tiltDeg ?? 12) * Math.PI) / 180;
+  const cosB = Math.cos(lat0);
+  const sinB = Math.sin(lat0);
+
+  for (let py = 0; py < size; py++) {
+    const ny = 1 - ((py + 0.5) / size) * 2;
+    for (let px = 0; px < size; px++) {
+      const nx = ((px + 0.5) / size) * 2 - 1;
+      const dist = Math.hypot(nx, ny);
+      const alpha = Math.max(0, Math.min(1, (1 - dist) * (size * 0.5) + 0.5));
+      if (alpha <= 0) continue;
+
+      const sx = dist > 1 ? nx / dist : nx;
+      const sy = dist > 1 ? ny / dist : ny;
+      const sz = Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy));
+
+      const vx = sz * cosB - sy * sinB;
+      const vy = sx;
+      const vz = sz * sinB + sy * cosB;
+
+      const lat = Math.asin(Math.max(-1, Math.min(1, vz)));
+      const lon = lon0 + Math.atan2(vy, vx);
+      const u = (((lon / (2 * Math.PI) + 0.5) % 1) + 1) % 1;
+      const v = Math.max(0, Math.min(1, 0.5 - lat / Math.PI));
+
+      const fx = u * srcW - 0.5;
+      const fy = v * srcH - 0.5;
+      const x0 = ((Math.floor(fx) % srcW) + srcW) % srcW;
+      const x1 = (x0 + 1) % srcW;
+      const y0 = Math.max(0, Math.min(srcH - 1, Math.floor(fy)));
+      const y1 = Math.max(0, Math.min(srcH - 1, y0 + 1));
+      const tx = fx - Math.floor(fx);
+      const ty = fy - Math.floor(fy);
+
+      const i00 = 4 * (y0 * srcW + x0);
+      const i10 = 4 * (y0 * srcW + x1);
+      const i01 = 4 * (y1 * srcW + x0);
+      const i11 = 4 * (y1 * srcW + x1);
+      const w00 = (1 - tx) * (1 - ty);
+      const w10 = tx * (1 - ty);
+      const w01 = (1 - tx) * ty;
+      const w11 = tx * ty;
+
+      const o = 4 * (py * size + px);
+      out[o] = Math.round(srcData[i00]! * w00 + srcData[i10]! * w10 + srcData[i01]! * w01 + srcData[i11]! * w11);
+      out[o + 1] = Math.round(
+        srcData[i00 + 1]! * w00 + srcData[i10 + 1]! * w10 + srcData[i01 + 1]! * w01 + srcData[i11 + 1]! * w11
+      );
+      out[o + 2] = Math.round(
+        srcData[i00 + 2]! * w00 + srcData[i10 + 2]! * w10 + srcData[i01 + 2]! * w01 + srcData[i11 + 2]! * w11
+      );
+      out[o + 3] = Math.round(255 * alpha);
+    }
+  }
+  dstCtx.putImageData(dstImage, 0, 0);
+  return dst;
+}
+
+/** Paint a world directly as an orthographic hemisphere disc for the 2D chart. */
+export function paintWorldDiscCanvas(world: PlanetWorldData, size = 128): HTMLCanvasElement {
+  const equirect = paintWorldCanvas(world, Math.max(256, size * 2));
+  return projectEquirectToOrthographic(equirect, size, { centerLonDeg: worldCenterLonDeg(world), tiltDeg: 12 });
+}
+
+/** Encode a painted canvas as a PNG data URL when a 2D canvas context is available. */
+export function canvasToPngDataUrl(canvas: HTMLCanvasElement): string | null {
+  try {
+    if (!canvas.getContext("2d")) return null;
+    const url = canvas.toDataURL("image/png");
+    return url.startsWith("data:image/png") ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isGiantBody(body: CelestialBody): boolean {
+  return body.archetype === "gas_giant" || (body.astro.kind === "planet" && body.astro.subtype === "Neptune-like");
+}
+
+export function gasGiantVariantFor(body: CelestialBody): GasGiantVariant {
+  return body.astro.kind === "planet" && body.astro.subtype === "Neptune-like" ? "ice" : "giant";
+}
+
+export { paintGasGiantDisc };
 /** Mix a #hex colour toward white (amount > 0) or black (amount < 0), for disc shading. */
 export function shadeColor(hex: string, amount: number): string {
   const raw = hex.trim().replace("#", "");

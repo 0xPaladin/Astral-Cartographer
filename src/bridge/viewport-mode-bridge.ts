@@ -2,7 +2,7 @@ import { viewport } from "@/renderers/viewport/viewport";
 import { onViewportChange, zoomTo } from "@/ui/map/zoom";
 import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
-import { GlobeStage } from "./globe-stage";
+import { GlobeStage, type GlobeStageOptions } from "./globe-stage";
 import {
   detailAvailable,
   detailPaintedLayer,
@@ -35,8 +35,9 @@ export interface ViewportModeBridgeOptions {
   onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
   onPortalClick?: (portalId: string) => void;
   onBackground?: () => void;
-  onSurveyProgress?: ConstructorParameters<typeof GlobeStage>[0]["onSurveyProgress"];
-  onSystemTime?: ConstructorParameters<typeof GlobeStage>[0]["onSystemTime"];
+  onSurveyProgress?: GlobeStageOptions["onSurveyProgress"];
+  onBodyPreview?: GlobeStageOptions["onBodyPreview"];
+  onSystemTime?: GlobeStageOptions["onSystemTime"];
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -83,6 +84,7 @@ export class ViewportModeBridge {
       onHover: opts.onHover,
       onClick: opts.onClick,
       onSurveyProgress: opts.onSurveyProgress,
+      onBodyPreview: opts.onBodyPreview,
       onSystemTime: opts.onSystemTime
     });
     this.chartStage = new SystemChartStage({

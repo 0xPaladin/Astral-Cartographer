@@ -18,9 +18,10 @@ import {
   type SystemSociety
 } from "@/model/system/system-society";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
-import type { OrogenQuality } from "../orogen-spec";
-import { defaultSkinSpec, type SkinArchetype } from "../skin/skin-spec";
+import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
+import { defaultSkinSpec, hashSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
+import { isGiantBody } from "./system-look";
 import { bodySpec, terraformBodySpec } from "./system-spec";
 
 /** A hand-placed direct link between two worlds; user data, saved with the system. */
@@ -673,8 +674,12 @@ export function updateModelBodyParams(model: SystemModel, bodyId: string, patch:
 
 /** Gas and ice giants cannot be landed on: the shader shows them, nothing opens them. */
 export function isLandable(body: CelestialBody): boolean {
-  const subtype = body.astro.kind === "planet" ? body.astro.subtype : undefined;
-  return body.colonizable && body.archetype !== "gas_giant" && subtype !== "Neptune-like";
+  return body.colonizable && !isGiantBody(body);
+}
+
+/** Stable surface recipe key for caching lo-res previews across parameter/archetype edits. */
+export function surfacePreviewKey(surface: Surface): string {
+  return surface.kind === "skin" ? hashSkinSpec(surface.spec) : hashOrogenSpec(surface.spec);
 }
 
 /**

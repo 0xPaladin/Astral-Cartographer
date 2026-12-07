@@ -1719,4 +1719,111 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.dispose();
   });
+
+  it("delivers shared terrain-only previews to the 2D chart and invalidates when body archetype changes", async () => {
+    const controller = new AstralShellController({
+      generateSectorMap: vi.fn(async () => {
+        globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+        globalThis.pack = {
+          cells: { province: [1], religion: [1] },
+          cultures: [{ i: 0 }, { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }],
+          states: [{ i: 0 }, { i: 1, name: "Sol", form: "Republic", fullName: "Sol Republic", color: "#38bdf8" }],
+          provinces: [{ i: 0 }, { i: 1, name: "Core", fullName: "Core Sector" }],
+          religions: [{ i: 0 }, { i: 1, name: "Starlight", form: "Organized" }],
+          burgs: [
+            { i: 0 },
+            {
+              i: 1,
+              name: "Altair",
+              cell: 0,
+              x: 100,
+              y: 100,
+              population: 250,
+              capital: 1,
+              state: 1,
+              culture: 1,
+              port: 1
+            }
+          ]
+        } as never;
+      }),
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      generateSkin: vi.fn(async (spec: { seed: string }) => makeFakeWorld(spec.seed) as unknown as SkinWorldData),
+      runFullPipeline: vi.fn(async () => {}),
+      runCivPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    const setThumbnails = vi.fn();
+    controller.attachViewportBridge({
+      clearWorld: vi.fn(),
+      setWorld: vi.fn(),
+      refreshFmgLayers: vi.fn(async () => {}),
+      setMode: vi.fn(async () => {}),
+      getGlobeStage: () => ({
+        setClouds: vi.fn(),
+        setAutoRotate: vi.fn(),
+        setOverlayOptions: vi.fn(),
+        setSystem: vi.fn(),
+        flyToSystem: vi.fn(),
+        focusSystemBody: vi.fn(),
+        landOnBody: vi.fn(),
+        clearSystem: vi.fn(),
+        setSystemMotion: vi.fn()
+      }),
+      getChartStage: () => ({
+        setModel: vi.fn(),
+        setThumbnails,
+        setSelection: vi.fn(),
+        setSelectedPortal: vi.fn(),
+        setPlacing: vi.fn(),
+        setToggles: vi.fn(),
+        fit: vi.fn()
+      })
+    } as never);
+
+    await controller.generateSector("Chart-Preview-1");
+    await controller.enterSystemFromSector(1, { mode: "chart2d" });
+
+    const model = controller.getState().system!;
+    const target = model.bodies.find(b => b.kind === "planet" && b.archetype !== "gas_giant")!;
+    const surface = surfaceForBody(model, target, "preview")!;
+    const key = surface.kind === "skin" ? surface.spec.archetype : surface.spec.seed;
+    expect(key).toBeTruthy();
+
+    // Stub a 2D canvas context so orthographic projection + PNG encoding succeed in jsdom.
+    const fakeImg = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          createImageData: fakeImg,
+          getImageData: (_x: number, _y: number, w: number, h: number) => fakeImg(w, h),
+          putImageData: () => {}
+        }) as unknown as CanvasRenderingContext2D
+    );
+    const toUrlSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockReturnValue("data:image/png;base64,PREVIEW");
+
+    try {
+      const { surfacePreviewKey } = await import("@/bridge/system/system-model");
+      const equirect = document.createElement("canvas");
+      equirect.width = 64;
+      equirect.height = 32;
+      controller.setBodyPreview(model.systemSeed, target.id, equirect, 0, surfacePreviewKey(surface));
+
+      const latestThumbs = setThumbnails.mock.calls.at(-1)?.[0] as Map<string, string>;
+      expect(latestThumbs.get(target.id)).toBe("data:image/png;base64,PREVIEW");
+
+      // Changing the body's archetype invalidates the stale preview on the chart.
+      const nextArchetype = target.archetype === "terran" ? "lunar" : "terran";
+      controller.setSystemBodyParams(target.id, { archetype: nextArchetype });
+      const afterEditThumbs = setThumbnails.mock.calls.at(-1)?.[0] as Map<string, string>;
+      expect(afterEditThumbs.has(target.id)).toBe(false);
+    } finally {
+      getCtxSpy.mockRestore();
+      toUrlSpy.mockRestore();
+    }
+
+    mounted.dispose();
+  });
 });

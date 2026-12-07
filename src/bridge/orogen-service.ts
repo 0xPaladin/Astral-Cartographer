@@ -1,5 +1,5 @@
 import { OrogenCache } from "./orogen-cache";
-import { runOrogenGeneration } from "./orogen-runner";
+import { runOrogenGeneration, runOrogenTerrain } from "./orogen-runner";
 import {
   hashOrogenSpec,
   normalizeOrogenSpec,
@@ -18,11 +18,14 @@ export interface OrogenGenerateOptions {
   signal?: AbortSignal;
   /** interactive owns the worker; background waits and is preempted by interactive */
   priority?: "interactive" | "background";
+  /** override output raster width (e.g. 256 for fast previews) */
+  rasterWidth?: number;
 }
 
 type WorldRequest =
   | { kind: "orogen"; spec: OrogenSpec; cacheKey: string }
-  | { kind: "skin"; spec: SkinSpec; cacheKey: string };
+  | { kind: "terrain"; spec: OrogenSpec; cacheKey: string; rasterWidth?: number }
+  | { kind: "skin"; spec: SkinSpec; cacheKey: string; rasterWidth?: number };
 
 interface PendingJob {
   id: number;
@@ -43,7 +46,11 @@ export interface OrogenServiceRunners {
     spec: OrogenSpec,
     options: { onProgress?: (p: OrogenProgress) => void; signal?: AbortSignal }
   ) => Promise<OrogenWorldData>;
-  skin?: (spec: SkinSpec) => SkinWorldData | Promise<SkinWorldData>;
+  terrain?: (
+    spec: OrogenSpec,
+    options: { onProgress?: (p: OrogenProgress) => void; signal?: AbortSignal; rasterWidth?: number }
+  ) => Promise<OrogenWorldData>;
+  skin?: (spec: SkinSpec, options?: { rasterWidth?: number }) => SkinWorldData | Promise<SkinWorldData>;
 }
 
 function createAbortError(message = "Orogen generation cancelled"): DOMException {
@@ -81,7 +88,8 @@ export class OrogenService {
     this.cache = cache;
     this.runners = {
       orogen: runners.orogen ?? ((spec, opts) => runOrogenGeneration(spec, opts)),
-      skin: runners.skin ?? (spec => runSkinGeneration(spec))
+      terrain: runners.terrain ?? ((spec, opts) => runOrogenTerrain(spec, opts)),
+      skin: runners.skin ?? ((spec, opts) => runSkinGeneration(spec, opts))
     };
   }
 
@@ -142,24 +150,53 @@ export class OrogenService {
     }
   }
 
-  async generateSkin(rawSpec: unknown = {}, options: OrogenGenerateOptions = {}): Promise<SkinWorldData> {
-    const spec = normalizeSkinSpec(rawSpec);
-    const cacheKey = hashSkinSpec(spec);
+  /** Fast terrain-only pass (no climate, rivers, geology, or finish); never overwrites the full-world cache. */
+  async generateTerrain(rawSpec: unknown = {}, options: OrogenGenerateOptions = {}): Promise<OrogenWorldData> {
+    const spec = normalizeOrogenSpec(rawSpec);
+    const cacheKey = hashOrogenSpec(spec);
 
     if (!options.skipCache) {
       const cached = await this.cache.get(cacheKey);
-      if (cached?.kind === "skin") return cached;
+      if (options.signal?.aborted) throw createAbortError();
+      if (cached?.kind === "orogen") return applyResolvedAntimeridian(cached, spec);
     }
 
-    const request: WorldRequest = { kind: "skin", spec, cacheKey };
+    const request: WorldRequest = { kind: "terrain", spec, cacheKey, rasterWidth: options.rasterWidth };
+    const effectiveOpts = { ...options, skipCache: true };
     if (this.priorityOf(options) === "background") {
-      return (await this.enqueue(request, options)) as SkinWorldData;
+      return (await this.enqueue(request, effectiveOpts)) as OrogenWorldData;
     }
 
     this.interactive++;
     try {
       this.cancelActive();
-      return (await this.execute(request, options)) as SkinWorldData;
+      return (await this.execute(request, effectiveOpts)) as OrogenWorldData;
+    } finally {
+      this.interactive--;
+      void this.drain();
+    }
+  }
+
+  async generateSkin(rawSpec: unknown = {}, options: OrogenGenerateOptions = {}): Promise<SkinWorldData> {
+    const spec = normalizeSkinSpec(rawSpec);
+    const cacheKey = hashSkinSpec(spec);
+    const isPreviewWidth = options.rasterWidth !== undefined && options.rasterWidth !== 1024;
+
+    if (!options.skipCache && !isPreviewWidth) {
+      const cached = await this.cache.get(cacheKey);
+      if (cached?.kind === "skin") return cached;
+    }
+
+    const request: WorldRequest = { kind: "skin", spec, cacheKey, rasterWidth: options.rasterWidth };
+    const effectiveOpts = isPreviewWidth ? { ...options, skipCache: true } : options;
+    if (this.priorityOf(options) === "background") {
+      return (await this.enqueue(request, effectiveOpts)) as SkinWorldData;
+    }
+
+    this.interactive++;
+    try {
+      this.cancelActive();
+      return (await this.execute(request, effectiveOpts)) as SkinWorldData;
     } finally {
       this.interactive--;
       void this.drain();
@@ -200,13 +237,22 @@ export class OrogenService {
     if (options.signal?.aborted) throw createAbortError();
 
     const resolved =
-      request.kind === "orogen" ? applyResolvedAntimeridian(world as OrogenWorldData, request.spec) : world;
-    if (!options.skipCache) await this.cache.set(request.cacheKey, resolved);
+      request.kind === "orogen" || request.kind === "terrain"
+        ? applyResolvedAntimeridian(world as OrogenWorldData, request.spec)
+        : world;
+    if (!options.skipCache && request.kind !== "terrain") await this.cache.set(request.cacheKey, resolved);
     return resolved;
   }
 
   private async runInProcess(request: WorldRequest, options: OrogenGenerateOptions): Promise<PlanetWorldData> {
-    if (request.kind === "skin") return await this.runners.skin(request.spec);
+    if (request.kind === "skin") return await this.runners.skin(request.spec, { rasterWidth: request.rasterWidth });
+    if (request.kind === "terrain") {
+      return await this.runners.terrain(request.spec, {
+        onProgress: options.onProgress,
+        signal: options.signal,
+        rasterWidth: request.rasterWidth
+      });
+    }
     return await this.runners.orogen(request.spec, { onProgress: options.onProgress, signal: options.signal });
   }
 
@@ -240,8 +286,10 @@ export class OrogenService {
 
       const message: OrogenWorkerRequest =
         request.kind === "skin"
-          ? { type: "skin", id, spec: request.spec }
-          : { type: "generate", id, spec: request.spec };
+          ? { type: "skin", id, spec: request.spec, rasterWidth: request.rasterWidth }
+          : request.kind === "terrain"
+            ? { type: "terrain", id, spec: request.spec, rasterWidth: request.rasterWidth }
+            : { type: "generate", id, spec: request.spec };
       worker.postMessage(message);
     });
   }

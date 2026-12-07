@@ -7,7 +7,9 @@ import {
   bodySwatchColor,
   createGlowTexture,
   createRingTexture,
+  gasGiantVariantFor,
   hasRings,
+  isGiantBody,
   starColor
 } from "./system-look";
 import type { SystemModel } from "./system-model";
@@ -84,6 +86,7 @@ export class SystemLayer {
   private readonly moonGroup = new THREE.Group();
   private readonly labels = new Map<string, LabelRecord>();
   private readonly bodyMeshes = new Map<string, THREE.Mesh>();
+  private readonly bodyTextures = new Map<string, HTMLCanvasElement>();
   private readonly planetMeshes = new Map<string, THREE.Mesh>();
   private readonly orbitMaterials: Array<{ material: THREE.Material; base: number }> = [];
   private readonly disposables: Array<() => void> = [];
@@ -326,8 +329,12 @@ export class SystemLayer {
 
   /** Swap in a baked preview texture (the placeholder colour stays for un-surveyed bodies). */
   setBodyTexture(bodyId: string, canvas: HTMLCanvasElement): void {
+    this.bodyTextures.set(bodyId, canvas);
     const mesh = this.bodyMeshes.get(bodyId);
-    if (!mesh) return;
+    if (mesh) this.applyCanvasTexture(mesh, canvas);
+  }
+
+  private applyCanvasTexture(mesh: THREE.Mesh, canvas: HTMLCanvasElement): void {
     const material = mesh.material as THREE.MeshPhongMaterial;
     if (!("map" in material)) return;
     material.map?.dispose();
@@ -341,7 +348,7 @@ export class SystemLayer {
   /** Whether a sibling already wears a baked surface (the active body and giants never do). */
   hasTexture(bodyId: string): boolean {
     const mesh = this.bodyMeshes.get(bodyId);
-    return Boolean(mesh && (mesh.material as THREE.MeshPhongMaterial).map);
+    return this.bodyTextures.has(bodyId) || Boolean(mesh && (mesh.material as THREE.MeshPhongMaterial).map);
   }
 
   /** Forget the captured home view: the next fly-in lands along the current direction. */
@@ -618,12 +625,11 @@ export class SystemLayer {
   private buildBody(body: CelestialBody, position: THREE.Vector3): void {
     const radius = bodySceneRadius(bodyRadiusEarth(body));
     const geometry = new THREE.SphereGeometry(radius, 48, 32);
-    const isGiant =
-      body.archetype === "gas_giant" || (body.astro.kind === "planet" && body.astro.subtype === "Neptune-like");
+    const isGiant = isGiantBody(body);
     const material = isGiant
       ? createGasGiantMaterial({
           bodyId: body.id,
-          variant: body.astro.kind === "planet" && body.astro.subtype === "Neptune-like" ? "ice" : "giant",
+          variant: gasGiantVariantFor(body),
           starPosition: this.starWorld
         })
       : new THREE.MeshPhongMaterial({
@@ -632,6 +638,10 @@ export class SystemLayer {
           specular: new THREE.Color(0x111111)
         });
     const mesh = new THREE.Mesh(geometry, material);
+    if (!isGiant) {
+      const baked = this.bodyTextures.get(body.id);
+      if (baked) this.applyCanvasTexture(mesh, baked);
+    }
     mesh.position.copy(position);
     mesh.userData.bodyId = body.id;
     this.bodyGroup.add(mesh);
@@ -670,6 +680,8 @@ export class SystemLayer {
         })
       );
       mesh.userData.bodyId = catalog.id;
+      const baked = this.bodyTextures.get(catalog.id);
+      if (baked) this.applyCanvasTexture(mesh, baked);
       this.moonGroup.add(mesh);
       this.bodyMeshes.set(catalog.id, mesh);
       this.track(mesh, this.moonDisposables);
@@ -896,6 +908,7 @@ export class SystemLayer {
     for (const label of this.labels.values()) label.element.remove();
     this.labels.clear();
     this.bodyMeshes.clear();
+    this.bodyTextures.clear();
     this.planetMeshes.clear();
     this.bodies = [];
     this.moons = [];

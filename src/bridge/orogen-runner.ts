@@ -5,7 +5,7 @@ import { makeRng } from "@orogen/js/rng.js";
 import { buildSphere, setDelaunator } from "@orogen/js/sphere-mesh.js";
 import { seedOf } from "@orogen/v2/js/core/seed.js";
 import { climateTransfers } from "@orogen/v2/js/evolution/climate-fields.js";
-import { FARM_KEYS, finishPlanet, finishRaster, STAGES } from "@orogen/v2/js/finish/finish.js";
+import { FARM_KEYS, finishPlanet, finishRaster, oceanMask, STAGES } from "@orogen/v2/js/finish/finish.js";
 import { FINISH } from "@orogen/v2/js/finish/finish-config.js";
 import { DRIVER_FIELDS, driverWidth } from "@orogen/v2/js/finish/finish-drivers.js";
 import { finishConfigOf, finishOverrides } from "@orogen/v2/js/present/knobs.js";
@@ -89,25 +89,56 @@ function stageProgressOffset(stage: string): number {
   return acc;
 }
 
-/**
- * Execute Orogen's fast Present-Day + Finish pipeline for a validated OrogenSpec.
- * Runs cleanly inside both Web Workers and Node/Vitest environments.
- */
-export async function runOrogenGeneration(
-  rawSpec: OrogenSpec | unknown,
+function emptySeasonalGrid(): OrogenClimateData["T"] {
+  return { year: new Float32Array(0), jan: new Float32Array(0), jul: new Float32Array(0) };
+}
+
+function emptyOrogenClimate(): OrogenClimateData {
+  return {
+    grid: { w: 0, h: 0 },
+    T: emptySeasonalGrid(),
+    Tsea: emptySeasonalGrid(),
+    P: emptySeasonalGrid(),
+    slp: emptySeasonalGrid(),
+    u: emptySeasonalGrid(),
+    v: emptySeasonalGrid(),
+    currentU: emptySeasonalGrid(),
+    currentV: emptySeasonalGrid(),
+    sea: new Uint8Array(0),
+    sstAnom: emptySeasonalGrid(),
+    ice: new Uint8Array(0),
+    seaIce: emptySeasonalGrid(),
+    upwelling: emptySeasonalGrid(),
+    orographic: new Float32Array(0),
+    orographicSeasons: { jan: new Float32Array(0), jul: new Float32Array(0) },
+    iceSheet: new Float32Array(0),
+    snow: emptySeasonalGrid(),
+    itcz: emptySeasonalGrid(),
+    raster: null
+  };
+}
+
+function emptyOrogenRivers(): OrogenRiversData {
+  return {
+    start: new Int32Array(0),
+    lat: new Float32Array(0),
+    lon: new Float32Array(0),
+    q: new Float32Array(0),
+    season: new Float32Array(0)
+  };
+}
+
+function buildPresentCrust(
+  spec: OrogenSpec,
   options: {
+    keepFinishSurface: boolean;
     onProgress?: (progress: OrogenProgress) => void;
     signal?: AbortSignal;
-  } = {}
-): Promise<OrogenWorldData> {
-  const { onProgress, signal } = options;
-  const spec = normalizeOrogenSpec(rawSpec);
-  const cacheKey = hashOrogenSpec(spec);
+  }
+) {
+  const { keepFinishSurface, onProgress, signal } = options;
   const numericSeed = seedOf(spec.seed);
   const { meshCells } = simulationParams(spec.quality);
-  const { terrainCells, rasterWidth } = terrainParams(spec.terrainDetail);
-  const tStart = performance.now();
-
   const report = (stage: string, pct: number, label: string) => {
     onProgress?.({ stage, pct: Math.max(0, Math.min(100, Math.round(pct))), label });
   };
@@ -115,14 +146,6 @@ export async function runOrogenGeneration(
   checkAborted(signal);
   report("sphere", 2, "Building planetary mesh...");
   const { mesh, r_xyz } = buildSphere(meshCells, spec.plates.irregularity, makeRng(numericSeed));
-  const finishMesh = terrainMesh(terrainCells);
-  const finishGenMesh = {
-    numRegions: finishMesh.numCells,
-    adjOffset: finishMesh.adjOffset,
-    adjList: finishMesh.adjList
-  };
-  const finishRxyz = toGenerateFrame(finishMesh.xyz);
-  const finishTerrain = presentTerrainMesh(finishGenMesh, finishRxyz);
 
   checkAborted(signal);
   report("plates", 8, "Generating tectonic plates...");
@@ -202,11 +225,99 @@ export async function runOrogenGeneration(
     regionLand,
     regionCell,
     regionPlate,
-    finish: finishConfigOf(knobs),
+    finish: keepFinishSurface ? finishConfigOf(knobs) : null,
     unedited: { P: plates, pieceLand: Uint8Array.from(pieceLand) }
   });
 
+  return { numericSeed, mesh, r_xyz, layout, world, knobs, report };
+}
+
+/**
+ * Fast terrain-only Orogen pass: runs tectonic plates and Present crust synthesis, then stops
+ * before finishPlanet (no climate, rivers, geology, or farming) and rasterizes lo-res terrain.
+ */
+export async function runOrogenTerrain(
+  rawSpec: OrogenSpec | unknown,
+  options: {
+    onProgress?: (progress: OrogenProgress) => void;
+    signal?: AbortSignal;
+    rasterWidth?: number;
+  } = {}
+): Promise<OrogenWorldData> {
+  const { onProgress, signal, rasterWidth = 256 } = options;
+  const spec = normalizeOrogenSpec(rawSpec);
+  const cacheKey = hashOrogenSpec(spec);
+  const tStart = performance.now();
+  const { numericSeed, mesh, r_xyz, world, report } = buildPresentCrust(spec, {
+    keepFinishSurface: false,
+    onProgress,
+    signal
+  });
+
   checkAborted(signal);
+  report("terrain:raster", 80, "Rasterizing terrain...");
+  const tMesh = presentTerrainMesh(mesh, r_xyz);
+  const ocean = oceanMask(tMesh, world.heightKm);
+  const raster = finishRaster(tMesh, world.heightKm, ocean, rasterWidth) as unknown as OrogenRasterData;
+  const shade = hillshade(tMesh, world.heightKm);
+  const antimeridianLon =
+    spec.antimeridianLon === "auto" ? findBestAntimeridianLon(raster.ocean, raster.w, raster.h) : spec.antimeridianLon;
+
+  report("done", 100, "Terrain ready");
+  return {
+    kind: "orogen",
+    cacheKey,
+    spec,
+    numericSeed,
+    antimeridianLon,
+    mesh: {
+      numCells: tMesh.numCells,
+      xyz: tMesh.xyz,
+      adjOffset: tMesh.adjOffset,
+      adjList: tMesh.adjList
+    },
+    heightKm: world.heightKm,
+    shade,
+    raster,
+    rivers: emptyOrogenRivers(),
+    climate: emptyOrogenClimate(),
+    stats: { terrainOnly: true },
+    timingsMs: { total: Math.round(performance.now() - tStart) }
+  };
+}
+
+/**
+ * Execute Orogen's fast Present-Day + Finish pipeline for a validated OrogenSpec.
+ * Runs cleanly inside both Web Workers and Node/Vitest environments.
+ */
+export async function runOrogenGeneration(
+  rawSpec: OrogenSpec | unknown,
+  options: {
+    onProgress?: (progress: OrogenProgress) => void;
+    signal?: AbortSignal;
+  } = {}
+): Promise<OrogenWorldData> {
+  const { onProgress, signal } = options;
+  const spec = normalizeOrogenSpec(rawSpec);
+  const cacheKey = hashOrogenSpec(spec);
+  const { terrainCells, rasterWidth } = terrainParams(spec.terrainDetail);
+  const tStart = performance.now();
+
+  const { numericSeed, layout, world, knobs, report } = buildPresentCrust(spec, {
+    keepFinishSurface: true,
+    onProgress,
+    signal
+  });
+
+  checkAborted(signal);
+  const finishMesh = terrainMesh(terrainCells);
+  const finishGenMesh = {
+    numRegions: finishMesh.numCells,
+    adjOffset: finishMesh.adjOffset,
+    adjList: finishMesh.adjList
+  };
+  const finishRxyz = toGenerateFrame(finishMesh.xyz);
+  const finishTerrain = presentTerrainMesh(finishGenMesh, finishRxyz);
   const sim = layout.sim;
   const frame = finishFrame(world.frame, world.belts.record);
   const terrainOverrides = presentTerrainOverrides({ knobs });

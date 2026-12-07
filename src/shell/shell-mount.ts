@@ -277,6 +277,8 @@ export function mountAstralShell(
       onPortalClick: portalId => controller.setSelectedPortal(portalId),
       onBackground: () => controller.clearChartSelection(),
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
+      onBodyPreview: (systemSeed, bodyId, canvas, centerLonDeg, previewKey) =>
+        controller.setBodyPreview(systemSeed, bodyId, canvas, centerLonDeg, previewKey),
       onSystemTime: years => controller.syncSystemTime(years),
       onModeChange: () => {
         // Keep shell state aligned if another trigger changes mode

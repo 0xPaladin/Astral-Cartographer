@@ -29,7 +29,16 @@ import {
 import { type ChartToggles, DEFAULT_CHART_TOGGLES } from "@/bridge/system/system-chart-layout";
 import type { SystemChartStage } from "@/bridge/system/system-chart-stage";
 import type { SystemToggles } from "@/bridge/system/system-layer";
-import { paintWorldCanvas, worldPalette } from "@/bridge/system/system-look";
+import {
+  canvasToPngDataUrl,
+  gasGiantVariantFor,
+  isGiantBody,
+  paintGasGiantDisc,
+  paintWorldCanvas,
+  paintWorldDiscCanvas,
+  projectEquirectToOrthographic,
+  worldPalette
+} from "@/bridge/system/system-look";
 import {
   adoptSystem,
   type BodyParamOverride,
@@ -37,6 +46,7 @@ import {
   type SystemModel,
   type SystemPortal,
   surfaceForBody,
+  surfacePreviewKey,
   updateModelBodyArchetype,
   updateModelBodyParams,
   updateModelOrbit,
@@ -490,6 +500,10 @@ export class AstralShellController {
   private lastChartSync: { model: SystemModel | null; mode: WorldViewportMode; mappedKeys: string } | null = null;
   /** painted chart thumbnails keyed by bodyId; rebuilt when a world's data object is replaced */
   private readonly thumbnailCache = new Map<string, { world: PlanetWorldData; url: string }>();
+  /** painted orthographic thumbnails from fast background terrain previews */
+  private readonly bodyPreviews = new Map<string, { key: string; url: string }>();
+  /** painted turbulent-band orthographic thumbnails for gas and ice giants */
+  private readonly giantThumbnailCache = new Map<string, string>();
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
   private readonly civSeeds = new Map<string, string>();
   /** the fingerprint each world had when it was generated or last written */
@@ -1956,14 +1970,35 @@ export class AstralShellController {
       if (model) stage.setModel(model, packs);
     }
     // painted on demand and cached; the stage re-renders only when a thumbnail actually changed
-    stage.setThumbnails(this.loadedWorldThumbnails(packs));
+    stage.setThumbnails(this.chartThumbnails(model, packs));
     stage.setSelection(this.state.selectedBodyId);
     stage.setSelectedPortal(this.state.selectedPortalId);
     stage.setPlacing(this.state.portalPlacing);
   }
 
-  /** Painted surface snapshots for the chart's mapped worlds: the active world plus every park. */
-  private loadedWorldThumbnails(packs: Map<string, PackedGraph>): Map<string, string> {
+  /** Receive a baked 2:1 equirectangular preview from the 3D survey and project its orthographic disc for the 2D chart. */
+  setBodyPreview(
+    systemSeed: string,
+    bodyId: string,
+    equirectCanvas: HTMLCanvasElement,
+    centerLonDeg: number,
+    previewKey: string
+  ): void {
+    const disc = projectEquirectToOrthographic(equirectCanvas, 128, { centerLonDeg, tiltDeg: 12 });
+    const url = canvasToPngDataUrl(disc);
+    if (!url) return;
+    const key = sectorKey(systemSeed, bodyId);
+    this.bodyPreviews.delete(key);
+    this.bodyPreviews.set(key, { key: previewKey, url });
+    if (this.bodyPreviews.size > 96) {
+      const oldest = this.bodyPreviews.keys().next().value;
+      if (oldest !== undefined) this.bodyPreviews.delete(oldest);
+    }
+    if (this.state.system?.systemSeed === systemSeed) this.syncChart();
+  }
+
+  /** Painted orthographic disc thumbnails for the chart: mapped worlds, gas/ice giants, and terrain-only previews. */
+  private chartThumbnails(model: SystemModel | null, packs: Map<string, PackedGraph>): Map<string, string> {
     const worlds = new Map<string, PlanetWorldData>();
     if (this.state.world && this.state.activeBodyId) worlds.set(this.state.activeBodyId, this.state.world);
     for (const parked of this.parked.values()) worlds.set(parked.bodyId, parked.world);
@@ -1972,19 +2007,40 @@ export class AstralShellController {
     for (const [bodyId, world] of worlds) {
       if (!packs.has(bodyId)) continue;
       const cached = this.thumbnailCache.get(bodyId);
-      let url = cached?.world === world ? cached.url : undefined;
+      let url: string | null | undefined = cached?.world === world ? cached.url : undefined;
       if (!url) {
-        try {
-          url = paintWorldCanvas(world, 128).toDataURL("image/png");
-        } catch {
-          continue; // no 2D canvas in this DOM (unit tests); the swatch disc stands in
-        }
+        url = canvasToPngDataUrl(paintWorldDiscCanvas(world, 128));
+        if (!url) continue; // no 2D canvas in this DOM (unit tests); the swatch disc stands in
         this.thumbnailCache.set(bodyId, { world, url });
       }
       thumbnails.set(bodyId, url);
     }
     for (const bodyId of this.thumbnailCache.keys()) {
       if (!thumbnails.has(bodyId)) this.thumbnailCache.delete(bodyId);
+    }
+
+    if (model) {
+      for (const body of model.bodies) {
+        if (thumbnails.has(body.id)) continue;
+        if (isGiantBody(body)) {
+          const variant = gasGiantVariantFor(body);
+          const cacheKey = `${body.id}:${variant}`;
+          let url: string | null | undefined = this.giantThumbnailCache.get(cacheKey);
+          if (!url) {
+            url = canvasToPngDataUrl(paintGasGiantDisc(body.id, variant, 128));
+            if (url) this.giantThumbnailCache.set(cacheKey, url);
+          }
+          if (url) thumbnails.set(body.id, url);
+          continue;
+        }
+        if (!isLandable(body)) continue;
+        const preview = this.bodyPreviews.get(sectorKey(model.systemSeed, body.id));
+        if (!preview) continue;
+        const surface = surfaceForBody(model, body, "preview");
+        if (surface && surfacePreviewKey(surface) === preview.key) {
+          thumbnails.set(body.id, preview.url);
+        }
+      }
     }
     return thumbnails;
   }
