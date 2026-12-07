@@ -313,10 +313,13 @@ export function mountAstralShell(
     <section id="astral-inspector" class="astral-panel astral-inspector" hidden></section>
 
     <div id="astral-breadcrumb" class="astral-breadcrumb" hidden>
-      <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
-      <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
-      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
-      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="sector-return" hidden>◀ Back to Sector</button>
+      <span class="astral-breadcrumb__banner" data-role="breadcrumb-banner" hidden></span>
+      <div class="astral-breadcrumb__row">
+        <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
+        <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
+        <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
+        <button type="button" class="astral-btn astral-breadcrumb__action" data-action="sector-return" hidden>◀ Back to Sector</button>
+      </div>
     </div>
 
     <div class="astral-modal" hidden>
@@ -371,6 +374,7 @@ export function mountAstralShell(
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
   const inspectorEl = root.querySelector<HTMLElement>("#astral-inspector")!;
   const breadcrumbEl = root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+  const breadcrumbBannerEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-banner"]')!;
   const breadcrumbWhereEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-where"]')!;
   const breadcrumbNameEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-name"]')!;
   const breadcrumbActionEl = root.querySelector<HTMLButtonElement>('[data-action="system-return"]')!;
@@ -578,6 +582,8 @@ export function mountAstralShell(
       Boolean(state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId);
     const inSectorPlanet = state.viewLevel === "planet" && state.hasSector;
     breadcrumbEl.hidden = !inSystem && !offHome && !inSectorPlanet;
+    breadcrumbBannerEl.hidden = !state.systemBanner;
+    if (state.systemBanner) breadcrumbBannerEl.textContent = state.systemBanner;
     if (!breadcrumbEl.hidden) {
       const activeId = state.activeBodyId ?? state.system?.homeworldId;
       const active = activeId ? state.system?.bodies.find(body => body.id === activeId) : undefined;

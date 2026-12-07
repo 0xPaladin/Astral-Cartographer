@@ -322,6 +322,10 @@ tie may end on a belt's annulus.
   is bound to `#viewbox`, so the stage keeps its own placement state.
 - **Styles.** One new component stylesheet, `src/shell/styles/system-chart.css` (`.astral-chart`), on
   tokens, per `src/shell/AGENTS.md`.
+- **Chrome placement.** The legend sits top-right (the menu drawer owns the top-left corner). FMG's
+  bottom `#tooltip` banner is cleared on entering the system tier; the sector + polity line
+  (province/state full names) moves into the breadcrumb footer as a top line above the
+  `System <name>` row, and is cleared again on returning to the sector.
 
 ### 5.10 What the orrery sees of it
 

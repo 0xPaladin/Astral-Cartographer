@@ -874,6 +874,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().spec.terrainDetail).toBe("preview");
     expect(generatePlanet).not.toHaveBeenCalled();
     expect(runFullPipeline).not.toHaveBeenCalled();
+    // the sector + polity line moves from FMG's bottom banner into the footer
+    expect(controller.getState().systemBanner).toBe("Core Sector, Sol");
+    const banner = mounted.root.querySelector<HTMLElement>('[data-role="breadcrumb-banner"]')!;
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toBe("Core Sector, Sol");
 
     // Opening the anchor planet bakes it at preview detail with SystemOriginContext bound.
     const homeworldId = controller.getState().system!.homeworldId;

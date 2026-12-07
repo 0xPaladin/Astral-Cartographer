@@ -79,6 +79,7 @@ import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary"
 import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
+import { clearMainTip } from "@/ui/tooltips";
 import { debounce } from "@/utils/common-utils";
 import { downloadFile } from "@/utils/file-utils";
 import { gunzipText, gzipText } from "@/utils/gzip";
@@ -184,6 +185,13 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     portals: record.portals,
     habitabilityBoost: record.habitabilityBoost
   };
+}
+
+/** The sector + dominant-polity line the FMG map shows in its bottom tooltip, kept for the footer. */
+function sectorBannerLine(context: SystemOriginContext | undefined, fallbackName = ""): string {
+  const sector = context?.province?.fullName || context?.province?.name || "";
+  const polity = context?.state?.fullName || context?.state?.name || "";
+  return [sector, polity].filter(Boolean).join(", ") || fallbackName;
 }
 
 function pickCiv(state: ShellState): CivState {
@@ -339,6 +347,8 @@ export interface ShellState {
   /** the body whose world is open; null before a system exists */
   activeBodyId: string | null;
   viewLevel: ViewScaleLevel;
+  /** the sector + dominant-polity line shown above the breadcrumb buttons */
+  systemBanner: string;
   selectedBodyId: string | null;
   /** the hand-placed portal whose inspector row is open */
   selectedPortalId: string | null;
@@ -591,6 +601,7 @@ export class AstralShellController {
       system: null,
       activeBodyId: null,
       viewLevel: "sector",
+      systemBanner: "",
       selectedBodyId: null,
       selectedPortalId: null,
       portalPlacing: false,
@@ -1070,8 +1081,11 @@ export class AstralShellController {
     const model = this.ensureSystem();
     if (!model) return;
     this.viewportBridge?.getGlobeStage().flyToSystem();
+    clearMainTip(); // the planet map's bottom banner does not belong to the system view
+    const mapName = typeof options !== "undefined" ? options?.map?.lore?.name : undefined;
     this.update({
       viewLevel: "system",
+      systemBanner: this.state.systemBanner || sectorBannerLine(this.activeOriginContext, mapName ?? ""),
       selectedBodyId: this.state.activeBodyId || model.homeworldId || null,
       inspectedPick: null
     });
@@ -1520,6 +1534,7 @@ export class AstralShellController {
       activeSystemBurgId: null,
       selectedSystemBurgId: null,
       inspectedPick: null,
+      systemBanner: "",
       generating: true,
       error: null,
       progress: { stage: "sector", pct: 20, label: "Generating star sector..." }
@@ -1566,6 +1581,7 @@ export class AstralShellController {
       else this.viewportBridge?.clearWorld();
       this.viewportBridge?.getGlobeStage().setSystem(parkedSession.model, parkedSession.activeBodyId);
       this.viewportBridge?.getGlobeStage().flyToSystem();
+      clearMainTip(); // the sector map's bottom banner does not belong to the system view
       this.update({
         ...(parkedWorld ? {} : { world: null }),
         system: parkedSession.model,
@@ -1574,6 +1590,7 @@ export class AstralShellController {
         selectedSystemBurgId: burgId,
         viewLevel: "system",
         mode: "globe3d",
+        systemBanner: sectorBannerLine(parkedSession.originContext),
         selectedBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
         selectedPortalId: null,
         portalPlacing: false,
@@ -1681,6 +1698,7 @@ export class AstralShellController {
       pinned: [...this.pinnedIntent],
       viewLevel: "system",
       mode: "globe3d",
+      systemBanner: sectorBannerLine(originContext),
       selectedBodyId: activeBodyId || null,
       selectedPortalId: null,
       portalPlacing: false,
@@ -1694,6 +1712,7 @@ export class AstralShellController {
       stage.setSystem(model, activeBodyId);
       stage.flyToSystem();
     }
+    clearMainTip(); // the sector map's bottom banner does not belong to the system view
   }
 
   /** Return to the 2D Star Sector chart, parking the active system session if any. */
@@ -1758,6 +1777,7 @@ export class AstralShellController {
       activeBodyId: null,
       selectedBodyId: null,
       inspectedPick: null,
+      systemBanner: "",
       hasSector: true
     });
   }
@@ -2216,6 +2236,7 @@ export class AstralShellController {
           selectedSystemBurgId: null,
           selectedBodyId: null,
           inspectedPick: null,
+          systemBanner: "",
           generating: false,
           pinned: [],
           dirty: [],
