@@ -282,8 +282,6 @@ export function mountAstralShell(
       <div class="astral-breadcrumb__row">
         <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
         <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
-        <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
-        <button type="button" class="astral-btn astral-breadcrumb__action" data-action="sector-return" hidden>◀ Back to Sector</button>
       </div>
     </div>
 
@@ -341,8 +339,6 @@ export function mountAstralShell(
   const breadcrumbEl = root.querySelector<HTMLElement>("#astral-breadcrumb")!;
   const breadcrumbWhereEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-where"]')!;
   const breadcrumbNameEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-name"]')!;
-  const breadcrumbActionEl = root.querySelector<HTMLButtonElement>('[data-action="system-return"]')!;
-  const breadcrumbSectorEl = root.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!;
   const modalEl = root.querySelector<HTMLElement>(".astral-modal")!;
   const modalStepEl = root.querySelector<HTMLElement>('[data-role="progress-step"]')!;
   const modalPctEl = root.querySelector<HTMLElement>('[data-role="progress-pct"]')!;
@@ -376,22 +372,6 @@ export function mountAstralShell(
     btn.addEventListener("click", () => {
       void controller.setMode(btn.dataset.mode as "globe3d" | "map2d");
     });
-  });
-
-  root.querySelector<HTMLButtonElement>('[data-action="system-return"]')?.addEventListener("click", () => {
-    const state = controller.getState();
-    if (state.viewLevel === "system") {
-      if (state.world) controller.returnToPlanet();
-      else if (state.system?.homeworldId) void controller.openBody(state.system.homeworldId);
-    } else if (state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId) {
-      void controller.openBody(state.system.homeworldId);
-    } else if (state.system || state.world) {
-      void controller.zoomToSystem();
-    }
-  });
-
-  breadcrumbSectorEl.addEventListener("click", () => {
-    void controller.returnToSector();
   });
 
   inspectorEl.addEventListener("click", event => {
@@ -569,22 +549,10 @@ export function mountAstralShell(
         const sysName = state.system.name ?? active?.name ?? "Solar System";
         breadcrumbWhereEl.textContent = "System";
         breadcrumbNameEl.textContent = [state.systemBanner, sysName].filter(Boolean).join(", ");
-        breadcrumbActionEl.hidden = !state.world && !state.system.homeworldId;
-        breadcrumbActionEl.textContent = state.world ? "◀ Return to planet" : "◀ Open Homeworld";
       } else {
         breadcrumbWhereEl.textContent = active?.kind === "moon" ? "Moon" : "World";
         breadcrumbNameEl.textContent = [state.systemBanner, active?.name ?? state.spec.seed].filter(Boolean).join(", ");
-        if (offHome) {
-          breadcrumbActionEl.hidden = false;
-          breadcrumbActionEl.textContent = "◀ Homeworld";
-        } else if (state.system) {
-          breadcrumbActionEl.hidden = false;
-          breadcrumbActionEl.textContent = "Zoom out to System";
-        } else {
-          breadcrumbActionEl.hidden = true;
-        }
       }
-      breadcrumbSectorEl.hidden = !state.hasSector;
     }
 
     const selectedBody = state.selectedBodyId

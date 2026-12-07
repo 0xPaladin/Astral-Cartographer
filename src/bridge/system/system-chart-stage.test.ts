@@ -93,6 +93,36 @@ describe("SystemChartStage", () => {
     const slotBand = container.querySelector<SVGPathElement>("[data-chart-belt='belt-0']");
     expect(slotBand).toBeTruthy(); // the belt's tinted cell territory
 
+    const regions = container.querySelectorAll<SVGPathElement>("[data-chart-belt-region^='belt-0-reg-']");
+    expect(regions.length).toBeGreaterThanOrEqual(2);
+    expect(regions.length).toBeLessThanOrEqual(5);
+    regions.forEach(reg => {
+      const regId = reg.dataset.chartBeltRegion!;
+      const asteroids = container.querySelectorAll<SVGPolygonElement>(`[data-chart-asteroid^='${regId}-ast-']`);
+      expect(asteroids.length).toBeGreaterThanOrEqual(2);
+      expect(asteroids.length).toBeLessThanOrEqual(5);
+      asteroids.forEach(ast => {
+        const pts = (ast.getAttribute("points") ?? "")
+          .trim()
+          .split(/\s+/)
+          .map(pair => pair.split(",").map(Number) as [number, number]);
+        expect(pts.length).toBeGreaterThanOrEqual(5);
+        // Verify convexity: all cross products of consecutive edges share the same sign.
+        let sign = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i]!;
+          const b = pts[(i + 1) % pts.length]!;
+          const c = pts[(i + 2) % pts.length]!;
+          const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+          if (Math.abs(cross) > 1e-6) {
+            const s = Math.sign(cross);
+            if (sign === 0) sign = s;
+            else expect(s).toBe(sign);
+          }
+        }
+      });
+    });
+
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: false });
     expect(container.querySelector<SVGPathElement>("[data-chart-belt='belt-0']")!.getAttribute("fill")).toBe("#141d2e"); // neutral when claims are off
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: true });

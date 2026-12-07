@@ -236,9 +236,51 @@ export class SystemChartStage {
       const cellName = cell.world?.name ?? cell.belt?.name ?? cell.id;
       title.textContent = cell.habitable ? `${cellName} — habitable` : cellName;
       path.dataset.chartCell = cell.id;
-      if (cell.kind === "belt") path.dataset.chartBelt = cell.id;
-      path.append(title);
-      this.layers.get("cells")?.append(path);
+      if (cell.kind === "belt") {
+        path.dataset.chartBelt = cell.id;
+        path.append(title);
+        this.layers.get("cells")?.append(path);
+        for (const region of cell.belt?.regions ?? []) {
+          const regPath = document.createElementNS(SVG_NS, "path");
+          regPath.setAttribute(
+            "d",
+            `M ${region.polygon.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ")} Z`
+          );
+          regPath.dataset.chartBeltRegion = region.id;
+          regPath.setAttribute("fill", fillByClaim ? region.fill : NEUTRAL_FILL);
+          regPath.setAttribute("fill-opacity", fillByClaim ? "0.26" : "0.18");
+          regPath.setAttribute("stroke", "#3d4d6b");
+          regPath.setAttribute("stroke-width", "1");
+          regPath.setAttribute("stroke-dasharray", "4 3");
+          regPath.setAttribute("vector-effect", "non-scaling-stroke");
+          this.layers.get("cells")?.append(regPath);
+
+          for (const asteroid of region.asteroids) {
+            const astPath = document.createElementNS(SVG_NS, "polygon");
+            astPath.setAttribute(
+              "points",
+              asteroid.polygon.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ")
+            );
+            astPath.dataset.chartAsteroid = asteroid.id;
+            astPath.setAttribute("fill", asteroid.shade);
+            astPath.setAttribute("stroke", "#1e293b");
+            astPath.setAttribute("stroke-width", "1.1");
+            astPath.setAttribute("vector-effect", "non-scaling-stroke");
+            const astTitle = document.createElementNS(SVG_NS, "title");
+            astTitle.textContent = cellName;
+            astPath.append(astTitle);
+            this.layers.get("worlds")?.append(astPath);
+          }
+        }
+        if (this.toggles.labels && cell.belt) {
+          this.layers
+            .get("labels")
+            ?.append(this.text(cell.centroid.x, cell.centroid.y, cell.belt.name, "#94a3b8", "middle"));
+        }
+      } else {
+        path.append(title);
+        this.layers.get("cells")?.append(path);
+      }
 
       // claimed moon sub-territories
       if (this.toggles.moons) {

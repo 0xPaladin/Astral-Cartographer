@@ -50,6 +50,22 @@ export interface ChartClaim extends ChartShare {
 type Point = { x: number; y: number };
 type Polygon = Point[];
 
+export interface ChartBeltAsteroid {
+  id: string;
+  polygon: Polygon;
+  center: Point;
+  radius: number;
+  shade: string;
+}
+
+export interface ChartBeltRegion {
+  id: string;
+  polygon: Polygon;
+  centroid: Point;
+  fill: string;
+  asteroids: ChartBeltAsteroid[];
+}
+
 /** One territory of the voronoi treemap: a world's cell, a belt band, or a moon's sub-cell. */
 export interface ChartCell {
   id: string;
@@ -61,7 +77,7 @@ export interface ChartCell {
   /** a world cell whose orbit sits inside the habitable zone (green outline on the chart) */
   habitable: boolean;
   world?: ChartWorld;
-  belt?: { name: string; claims: ChartClaim[] };
+  belt?: { name: string; claims: ChartClaim[]; regions: ChartBeltRegion[] };
   /** claimed moons, each in its own sub-cell of this cell */
   moonCells: Array<{ polygon: Polygon; centroid: Point; world: ChartWorld }>;
 }
@@ -525,6 +541,178 @@ function roomiestDirection(centroid: Point, polygon: Polygon, fallbackAngle: num
   return bestAngle;
 }
 
+function pointInPolygon(point: Point, polygon: Polygon): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i]!;
+    const b = polygon[j]!;
+    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Valtr's algorithm: generate a random convex polygon with `n` vertices around `center`. */
+export function randomConvexPolygon(
+  n: number,
+  center: Point,
+  radius: number,
+  rng: ReturnType<typeof createRng>
+): Polygon {
+  const count = Math.max(3, n);
+  const xs = Array.from({ length: count }, () => rng.range(0, 1)).sort((a, b) => a - b);
+  const ys = Array.from({ length: count }, () => rng.range(0, 1)).sort((a, b) => a - b);
+  const minX = xs[0]!;
+  const maxX = xs[count - 1]!;
+  const minY = ys[0]!;
+  const maxY = ys[count - 1]!;
+
+  const xVec: number[] = [];
+  const yVec: number[] = [];
+  let lastTopX = minX;
+  let lastBotX = minX;
+  let lastTopY = minY;
+  let lastBotY = minY;
+  for (let i = 1; i < count - 1; i++) {
+    const x = xs[i]!;
+    if (rng.next() < 0.5) {
+      xVec.push(x - lastTopX);
+      lastTopX = x;
+    } else {
+      xVec.push(lastBotX - x);
+      lastBotX = x;
+    }
+    const y = ys[i]!;
+    if (rng.next() < 0.5) {
+      yVec.push(y - lastTopY);
+      lastTopY = y;
+    } else {
+      yVec.push(lastBotY - y);
+      lastBotY = y;
+    }
+  }
+  xVec.push(maxX - lastTopX, lastBotX - maxX);
+  yVec.push(maxY - lastTopY, lastBotY - maxY);
+
+  for (let i = yVec.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    const tmp = yVec[i]!;
+    yVec[i] = yVec[j]!;
+    yVec[j] = tmp;
+  }
+
+  const vectors = xVec
+    .map((dx, i) => ({ dx, dy: yVec[i]! }))
+    .sort((a, b) => Math.atan2(a.dy, a.dx) - Math.atan2(b.dy, b.dx));
+  const raw: Polygon = [];
+  let px = 0;
+  let py = 0;
+  for (const v of vectors) {
+    raw.push({ x: px, y: py });
+    px += v.dx;
+    py += v.dy;
+  }
+
+  const meanX = raw.reduce((s, p) => s + p.x, 0) / raw.length;
+  const meanY = raw.reduce((s, p) => s + p.y, 0) / raw.length;
+  const maxDist = Math.max(1e-6, ...raw.map(p => Math.hypot(p.x - meanX, p.y - meanY)));
+  const scale = radius / maxDist;
+  return raw.map(p => ({
+    x: center.x + (p.x - meanX) * scale,
+    y: center.y + (p.y - meanY) * scale
+  }));
+}
+
+const ASTEROID_SHADES = ["#64748b", "#71717a", "#78716c", "#57534e", "#6b7280"] as const;
+
+function buildBeltRegions(
+  beltId: string,
+  polygon: Polygon,
+  centroid: Point,
+  claims: ChartClaim[],
+  width: number,
+  height: number,
+  rng: ReturnType<typeof createRng>
+): ChartBeltRegion[] {
+  const regionCount = rng.int(2, 5);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const pt of polygon) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+
+  let seeds: Point[] = [];
+  for (let tries = 0; tries < regionCount * 40 && seeds.length < regionCount; tries++) {
+    const candidate = { x: rng.range(minX, maxX), y: rng.range(minY, maxY) };
+    if (pointInPolygon(candidate, polygon)) seeds.push(candidate);
+  }
+  while (seeds.length < regionCount) {
+    const angle = (seeds.length / regionCount) * Math.PI * 2;
+    const dist = rayDistanceInPolygon(centroid, angle, polygon) * 0.4;
+    seeds.push({ x: centroid.x + Math.cos(angle) * dist, y: centroid.y + Math.sin(angle) * dist });
+  }
+
+  const voronoiClip = (pts: Point[]): Polygon[] => {
+    const v = Delaunay.from(
+      pts,
+      p => p.x,
+      p => p.y
+    ).voronoi([0, 0, width, height]);
+    return pts
+      .map((_, i) => v.cellPolygon(i))
+      .filter((raw): raw is [number, number][] => Boolean(raw && raw.length >= 3))
+      .map(raw =>
+        clipConvexPolygon(
+          raw.map(([x, y]) => ({ x, y })),
+          polygon
+        )
+      )
+      .filter(poly => poly.length >= 3);
+  };
+
+  // One Lloyd relaxation step keeps belt regions evenly proportioned.
+  const relaxed = voronoiClip(seeds);
+  if (relaxed.length >= 2) seeds = relaxed.map(polygonCentroid);
+  const regionPolys = voronoiClip(seeds);
+
+  return regionPolys.map((regPoly, regIdx) => {
+    const regCentroid = polygonCentroid(regPoly);
+    const regRadius = Math.sqrt(polygonArea(regPoly) / Math.PI);
+    const asteroidCount = rng.int(2, 5);
+    const baseAngle = rng.range(0, Math.PI * 2);
+    const asteroids: ChartBeltAsteroid[] = [];
+    for (let astIdx = 0; astIdx < asteroidCount; astIdx++) {
+      const angle = baseAngle + (astIdx / asteroidCount) * Math.PI * 2 + rng.range(-0.28, 0.28);
+      const maxRay = rayDistanceInPolygon(regCentroid, angle, regPoly);
+      const dist = maxRay * rng.range(0.24, 0.56);
+      const center = { x: regCentroid.x + Math.cos(angle) * dist, y: regCentroid.y + Math.sin(angle) * dist };
+      const clearance = Math.min(maxRay - dist, dist + maxRay * 0.2) * 0.72;
+      const radius = Math.max(4.5, Math.min(14, Math.min(regRadius * rng.range(0.14, 0.26), Math.max(5, clearance))));
+      asteroids.push({
+        id: `${beltId}-reg-${regIdx}-ast-${astIdx}`,
+        polygon: randomConvexPolygon(rng.int(5, 8), center, radius, rng),
+        center,
+        radius,
+        shade: ASTEROID_SHADES[(regIdx + astIdx) % ASTEROID_SHADES.length]!
+      });
+    }
+    const claim = claims.length ? claims[regIdx % claims.length] : undefined;
+    return {
+      id: `${beltId}-reg-${regIdx}`,
+      polygon: regPoly,
+      centroid: regCentroid,
+      fill: claim ? claim.color : "#232e44",
+      asteroids
+    };
+  });
+}
+
 const NEUTRAL_FILL = "#141d2e";
 /**
  * The chart's layout: a voronoi treemap that fills the viewport. One roughly-equal cell per
@@ -716,6 +904,17 @@ export function buildChartLayout(
     } else if (item.belt) {
       const claims = model.society?.belts?.[item.belt.id]?.polities ?? [];
       const cultureById = new Map((model.society?.cultures ?? []).map(cult => [cult.id, cult]));
+      const chartClaims: ChartClaim[] = claims.map(polity => ({
+        id: polity.id,
+        cultureId: polity.cultureId,
+        name: cultureById.get(polity.cultureId)?.name ?? polity.name,
+        color: polity.color,
+        share: polity.share,
+        kind: polity.kind,
+        originBodyId: polity.originBodyId
+      }));
+      const beltRng = createRng(`${model.society?.seed ?? "chart"}-${item.belt.id}-regions`);
+      const regions = buildBeltRegions(item.belt.id, polygon, centroid, chartClaims, width, height, beltRng);
       cells.push({
         id: item.belt.id,
         kind: "belt",
@@ -726,15 +925,8 @@ export function buildChartLayout(
         moonCells: [],
         belt: {
           name: item.belt.name,
-          claims: claims.map(polity => ({
-            id: polity.id,
-            cultureId: polity.cultureId,
-            name: cultureById.get(polity.cultureId)?.name ?? polity.name,
-            color: polity.color,
-            share: polity.share,
-            kind: polity.kind,
-            originBodyId: polity.originBodyId
-          }))
+          claims: chartClaims,
+          regions
         }
       });
     }

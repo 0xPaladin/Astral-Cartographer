@@ -279,7 +279,8 @@ describe("AstralShell 3-tab UI & controller", () => {
     await controller.zoomToSystem();
     expect(controller.getState().viewLevel).toBe("system");
     expect(breadcrumb.hidden).toBe(false);
-    expect(breadcrumb.textContent).toContain("Return to planet");
+    expect(breadcrumb.querySelector('[data-action="system-return"]')).toBeNull();
+    expect(breadcrumb.querySelector('[data-action="sector-return"]')).toBeNull();
     expect(annotations.hidden).toBe(false);
     expect(annotations.textContent).toContain("snow line");
     expect(annotations.textContent).toContain("AU");
@@ -300,7 +301,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     claimsChip.click();
     expect(controller.getState().chartToggles.claims).toBe(false);
 
-    breadcrumb.querySelector<HTMLButtonElement>('[data-action="system-return"]')!.click();
+    controller.returnToPlanet();
     expect(controller.getState().viewLevel).toBe("planet");
     expect(breadcrumb.hidden).toBe(true);
 
@@ -345,10 +346,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().viewLevel).toBe("planet");
     const generatedBefore = generatePlanet.mock.calls.length + generateSkin.mock.calls.length;
 
-    // The breadcrumb now leads home.
+    // The breadcrumb shows the sibling world without return buttons.
     const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
     expect(breadcrumb.hidden).toBe(false);
-    expect(breadcrumb.textContent).toContain("Homeworld");
+    expect(breadcrumb.textContent).toContain(sibling!.name);
+    expect(breadcrumb.querySelector('[data-action="system-return"]')).toBeNull();
 
     await controller.openBody(model.homeworldId);
     expect(controller.getState().activeBodyId).toBe(model.homeworldId);
@@ -1042,7 +1044,7 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
     expect(breadcrumb.hidden).toBe(false);
-    expect(breadcrumb.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!.hidden).toBe(false);
+    expect(breadcrumb.querySelector('[data-action="sector-return"]')).toBeNull();
 
     // Planet Type selector swaps between Orogen V2 and Skin controls in World view (lazily opening the body)
     scalePlanet.click();
@@ -1054,8 +1056,8 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(mounted.root.querySelector<HTMLElement>('[data-role="orogen-fields"]')!.hidden).toBe(true);
     expect(mounted.root.querySelector<HTMLElement>('[data-role="skin-fields"]')!.hidden).toBe(false);
 
-    // Clicking Back to Sector in breadcrumb returns to Sector scale
-    breadcrumb.querySelector<HTMLButtonElement>('[data-action="sector-return"]')!.click();
+    // Clicking Sector in scalebar returns to Sector scale
+    scaleSector.click();
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("sector"));
     expect(breadcrumb.hidden).toBe(true);
 
