@@ -258,27 +258,28 @@ likewise from `cells.culture`. Every other world reads `society.bodies[id]`, and
 `society.belts`. The controller makes the choice because it knows the parked worlds; the bridge only
 draws.
 
-### 5.7 Layout (D7) — **shipped; reworked twice on visual review** (radial fan → log axis → flex strip)
+### 5.7 Layout (D7) — **shipped; final form is a voronoi treemap** (radial fan → log axis → flex strip → voronoi)
 
-The chart is a **flex strip** of slots along the sun:
+The chart is a **voronoi treemap that fills the viewport**:
 
-- **Flex slots with set padding.** Every item — a world, a belt band, or the reserved habitable
-  band — sits in an equal-width slot (`SLOT_WIDTH`, `SLOT_GAP` between them), ordered by orbit
-  distance. Spacing no longer pretends to be to scale; the **slot captions along the bottom or
-  side edge designate the distance** ("1.52 AU", "2.10–3.40 AU", "Habitable 0.95–1.37 AU").
-- **Orientation** follows the viewport: wider than tall, the strip is a **row running left-to-right
-  with the sun half off the left edge**; taller than wide, it is a **column running bottom-up with
-  the sun half off the bottom edge**. A resize that flips the shape re-lays the chart.
-- **The habitable band has its own slot** — tinted green with its AU range captioned — unless a
-  world already sits in the zone, in which case that world's slot carries the habitable tint and
-  no separate band is reserved. Belt bands are grey slots with syndicate claims as
-  proportional-width segments, captioned with their AU range, drawn under the claims toggle.
-- **Moons** are smaller (fixed `MOON_RADIUS`) and live in their **own sub-row above their planet**
-  (sub-column beside it on a vertical strip), in orbit order, up to five drawn — the rest collapse
-  into an overflow badge at the row's end.
-- **Worlds** keep their claim/culture rings around the disc, the unclaimed remainder as a faint
-  outline arc; the sun sits at the strip's origin in its spectral colour with its label.
-- **Ties, lanes and portals** bow off the strip's centre line between their endpoints.
+- **One roughly-equal cell per world or belt**, scattered across the page. Deterministic seed
+  scatter from the system seed (`.../chart-layout/WxH`), clipped to the viewport, then four Lloyd
+  relaxations so each seed sits at its cell centroid. Built on `d3.Delaunay` from the existing d3
+  bundle — no new dependency.
+- **Rank, not scale.** The cells nearest the sun's edge take the innermost orbits: items are
+  ordered by their `anchorAU` (planet orbit / belt inner edge) and assigned to cells ordered by
+  centroid distance from the sun's anchor. The sun sits half off the left edge (horizontal) or
+  bottom edge (vertical); a resize that changes the aspect re-lays the treemap.
+- **Choropleth.** Each cell is tinted with its dominant claimant's colour — the FMG political-map
+  feel — with the exact claim shares still shown in the ring around the world disc, and neutral
+  dark fill for unclaimed space (toggle under Claims).
+- **Moon subdivision.** A planet's claimed moons subdivide its cell into smaller sub-cells (sub-
+  voronoi intersected with the parent polygon via convex clipping), each with the moon's disc at
+  its centroid; unclaimed moons collapse into a count badge.
+- **Belts** get their own grey cells with claims tooltip-listed and legend-listed like worlds.
+  **Habitable worlds** carry a green outline on their cell (Zones toggle) — no empty cell is
+  reserved for the habitable zone.
+- **Ties, lanes, portals** bow between cell centroids; labels sit under each disc.
 
 ### 5.8 The other layers
 
@@ -364,7 +365,7 @@ the same seed gives the same routes.
 them; weights decide who wins a contested world over many seeds; `one` reproduces Phase 1; the
 option round-trips through envelope and sector file.
 
-### Phase 3 — The chart stage: worlds, rings, moons, mode — **shipped** (layout reworked to the axis strip after visual review)
+### Phase 3 — The chart stage: worlds, rings, moons, mode — **shipped** (layout reworked twice on visual review; final form is the voronoi treemap of §5.7)
 
 **Files:** new `src/bridge/system/system-chart-stage.ts` and
 `src/bridge/system/system-chart-layout.ts`, `src/bridge/viewport-mode-bridge.ts`,

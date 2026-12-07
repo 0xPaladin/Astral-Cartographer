@@ -1,5 +1,7 @@
+import { Delaunay } from "d3";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PackedGraph } from "@/types/packed-graph";
+import { createRng } from "@/utils/rng";
 import { bodyRadiusEarth, bodySwatchColor, starColor } from "./system-look";
 import type { SystemModel } from "./system-model";
 import { bodySceneRadius } from "./system-scale";
@@ -42,11 +44,30 @@ export interface ChartShare {
 export interface ChartClaim extends ChartShare {
   kind: string;
   originBodyId?: string;
-  /** the bloc whose polity this arc is, so patron ties can find the patron's own arc */
+  /** the bloc whose polity this territory belongs to */
   cultureId: string;
 }
 
-/** One drawn world: a planet or a claimed moon, centred in its flex slot. */
+type Point = { x: number; y: number };
+type Polygon = Point[];
+
+/** One territory of the voronoi treemap: a world's cell, a belt band, or a moon's sub-cell. */
+export interface ChartCell {
+  id: string;
+  kind: "world" | "belt";
+  polygon: Polygon;
+  centroid: Point;
+  /** the choropleth fill: the dominant claimant's colour, or neutral for unclaimed space */
+  fill: string;
+  /** a world cell whose orbit sits inside the habitable zone (green outline on the chart) */
+  habitable: boolean;
+  world?: ChartWorld;
+  belt?: { name: string; claims: ChartClaim[] };
+  /** claimed moons, each in its own sub-cell of this cell */
+  moonCells: Array<{ polygon: Polygon; centroid: Point; world: ChartWorld }>;
+}
+
+/** One drawn world: a planet or a claimed moon, centred in its cell. */
 export interface ChartWorld {
   bodyId: string;
   name: string;
@@ -61,39 +82,22 @@ export interface ChartWorld {
   cultures: ChartShare[];
 }
 
-export interface ChartMoonCount {
-  x: number;
-  y: number;
-  count: number;
-}
-
-/** A belt band slot along the strip: claims are proportional segments of the slot width. */
-export interface ChartBelt {
-  id: string;
-  name: string;
-  start: number;
-  width: number;
-  claims: Array<ChartClaim & { from: number; to: number }>;
-}
-
-/** A hand-placed portal chord between two worlds. */
 export interface ChartPortal {
   id: string;
   name: string;
   fromBodyId: string;
   toBodyId: string;
-  from: { x: number; y: number };
-  to: { x: number; y: number };
+  from: Point;
+  to: Point;
 }
 
 /** A dependency or descent tie between two worlds. */
 export interface ChartTie {
   id: string;
   kind: "patronage" | "lineage";
-  from: { x: number; y: number };
-  to: { x: number; y: number };
-  /** bow control point, pushed to the from-world's side of the strip */
-  ctrl: { x: number; y: number };
+  from: Point;
+  to: Point;
+  ctrl: Point;
   color: string;
   tip: string;
 }
@@ -104,9 +108,9 @@ export interface ChartLane {
   kind: "trunk" | "feeder";
   fromBodyId: string;
   toBodyId: string;
-  from: { x: number; y: number };
-  to: { x: number; y: number };
-  ctrl: { x: number; y: number };
+  from: Point;
+  to: Point;
+  ctrl: Point;
   deltaVMs: number;
   transferDays: number;
   synodicDays: number;
@@ -122,28 +126,12 @@ export interface ChartLegendEntry {
   holdings: Array<{ bodyId: string; name: string; share: number; kind: string }>;
 }
 
-/** A flex slot on the strip: a world's space, a belt band, or the reserved habitable band. */
-export interface ChartSlot {
-  id: string;
-  kind: "world" | "belt" | "habitable";
-  start: number;
-  width: number;
-  caption: string;
-  /** backdrop tint while the slot's own toggle is on */
-  tint?: string;
-  /** belt claims as fractions of the slot width */
-  claims?: Array<{ color: string; name: string; from: number; to: number }>;
-}
-
 export interface ChartLayout {
-  /** how the strip runs: horizontal is left-to-right with the sun at the left, vertical is bottom-up */
+  /** which edge the sun sits half off: left on a horizontal strip, bottom on a vertical one */
   orientation: ChartOrientation;
   star: { name: string; spectral: string; color: string; radius: number; x: number; y: number };
-  /** the strip's total along-axis extent, from the sun's centre to the last slot's edge */
-  span: number;
-  /** how far the strip reaches across the axis, one side */
-  stripHalf: number;
-  slots: ChartSlot[];
+  /** the voronoi treemap: one territory per world and belt, moon sub-cells nested inside */
+  cells: ChartCell[];
   worlds: ChartWorld[];
   moons: ChartWorld[];
   moonCounts: ChartMoonCount[];
@@ -153,14 +141,11 @@ export interface ChartLayout {
   legend: ChartLegendEntry[];
 }
 
-const SLOT_WIDTH = 10.5;
-const SLOT_GAP = 1.6;
-const STRIP_HALF = 8;
-const MOON_RADIUS = 0.5;
-const MOON_GAP = 0.6;
-const MAX_MOONS_DRAWN = 5;
-const AU_TICKS = [0.1, 0.5, 1, 2, 5, 10, 20, 40, 60];
-void AU_TICKS;
+export interface ChartMoonCount {
+  x: number;
+  y: number;
+  count: number;
+}
 
 /** An SVG arc for one claim ring around a world disc; a full sweep becomes two arcs. */
 export function ringArc(cx: number, cy: number, radius: number, startAngle: number, sweep: number): string {
@@ -294,20 +279,19 @@ function arcMidAngle(world: ChartWorld, id: string, ring: "claims" | "cultures")
   return null;
 }
 
-function ringPoint(world: ChartWorld, radius: number, angle: number): { x: number; y: number } {
+function ringPoint(world: ChartWorld, radius: number, angle: number): Point {
   return { x: world.x + radius * Math.cos(angle), y: world.y + radius * Math.sin(angle) };
 }
 
-function bowControl(from: { x: number; y: number }, to: { x: number; y: number }, orientation: ChartOrientation) {
+/** Bow control point for a quadratic link: pulled off the strip's centre line. */
+function bowControl(from: Point, to: Point): Point {
   const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-  const bow = Math.hypot(to.x - from.x, to.y - from.y) * 0.22;
-  // bows always leave the strip's main line: downward on a horizontal strip, leftward on a vertical one
-  const normal = orientation === "horizontal" ? { x: 0, y: 1 } : { x: -1, y: 0 };
-  return { x: mid.x + normal.x * bow, y: mid.y + normal.y * bow };
+  const bow = Math.hypot(to.x - from.x, to.y - from.y) * 0.2;
+  return { x: mid.x + bow, y: mid.y - bow * 0.6 };
 }
 
 /** Patronage: one tie per holding back to the patron's own world. */
-function buildTies(worlds: ChartWorld[], orientation: ChartOrientation): ChartTie[] {
+function buildTies(worlds: ChartWorld[]): ChartTie[] {
   const ties: ChartTie[] = [];
   const byId = new Map(worlds.map(world => [world.bodyId, world]));
   for (const world of worlds) {
@@ -327,7 +311,7 @@ function buildTies(worlds: ChartWorld[], orientation: ChartOrientation): ChartTi
         kind: "patronage",
         from,
         to,
-        ctrl: bowControl(from, to, orientation),
+        ctrl: bowControl(from, to),
         color: claim.color,
         tip: `${claim.name} — chartered from ${origin.name}`
       });
@@ -337,7 +321,7 @@ function buildTies(worlds: ChartWorld[], orientation: ChartOrientation): ChartTi
 }
 
 /** Lineage: one dotted tie per parent culture, from the parent's world to its child's. */
-function buildLineage(worlds: ChartWorld[], model: SystemModel, orientation: ChartOrientation): ChartTie[] {
+function buildLineage(worlds: ChartWorld[], model: SystemModel): ChartTie[] {
   const ties: ChartTie[] = [];
   const byId = new Map(worlds.map(world => [world.bodyId, world]));
   const cultureById = new Map((model.society?.cultures ?? []).map(cult => [cult.id, cult]));
@@ -363,7 +347,7 @@ function buildLineage(worlds: ChartWorld[], model: SystemModel, orientation: Cha
         kind: "lineage",
         from,
         to,
-        ctrl: bowControl(from, to, orientation),
+        ctrl: bowControl(from, to),
         color: parent.color,
         tip: culture.dialectNote ?? `${culture.name} — diverged from ${parent.name}`
       });
@@ -373,7 +357,7 @@ function buildLineage(worlds: ChartWorld[], model: SystemModel, orientation: Cha
 }
 
 /** Delta-V lanes between the settled worlds. */
-function buildLanes(model: SystemModel, worlds: ChartWorld[], orientation: ChartOrientation): ChartLane[] {
+function buildLanes(model: SystemModel, worlds: ChartWorld[]): ChartLane[] {
   const byId = new Map(worlds.map(world => [world.bodyId, world]));
   const lanes: ChartLane[] = [];
   for (const route of model.routes ?? []) {
@@ -387,7 +371,7 @@ function buildLanes(model: SystemModel, worlds: ChartWorld[], orientation: Chart
       toBodyId: route.toBodyId,
       from: { x: from.x, y: from.y },
       to: { x: to.x, y: to.y },
-      ctrl: bowControl(from, to, orientation),
+      ctrl: bowControl(from, to),
       deltaVMs: route.deltaVMs,
       transferDays: route.transferDays,
       synodicDays: route.synodicDays
@@ -401,7 +385,7 @@ function buildLegend(model: SystemModel): ChartLegendEntry[] {
   const society = model.society;
   if (!society) return [];
   const beltName = (beltId: string) => model.belts?.find(belt => belt.id === beltId)?.name ?? beltId;
-  const bodyName = (bodyId: string) => model.bodies.find(body => body.id === bodyId)?.name ?? beltName(bodyId);
+  const bodyName = (bodyId: string) => model.bodies.find(body => body.id === bodyId)?.name ?? bodyId;
   const entries: ChartLegendEntry[] = [];
   for (const culture of society.cultures) {
     // the legend lists the major powers seated on core worlds, not local freeholders
@@ -415,24 +399,14 @@ function buildLegend(model: SystemModel): ChartLegendEntry[] {
       if (body.bodyId === culture.homeBodyId) continue;
       for (const polity of body.polities) {
         if (polity.cultureId === culture.id) {
-          holdings.push({
-            bodyId: body.bodyId,
-            name: bodyName(body.bodyId),
-            share: polity.share,
-            kind: polity.kind
-          });
+          holdings.push({ bodyId: body.bodyId, name: bodyName(body.bodyId), share: polity.share, kind: polity.kind });
         }
       }
     }
     for (const belt of Object.values(society.belts ?? {})) {
       for (const polity of belt.polities) {
         if (polity.cultureId === culture.id) {
-          holdings.push({
-            bodyId: belt.beltId,
-            name: beltName(belt.beltId),
-            share: polity.share,
-            kind: polity.kind
-          });
+          holdings.push({ bodyId: belt.beltId, name: beltName(belt.beltId), share: polity.share, kind: polity.kind });
         }
       }
     }
@@ -448,170 +422,237 @@ function buildLegend(model: SystemModel): ChartLegendEntry[] {
   return entries.sort((a, b) => b.seatShare - a.seatShare);
 }
 
+/** Clip a convex subject polygon to a convex clip polygon (Sutherland–Hodgman). */
+export function clipConvexPolygon(subject: Polygon, clip: Polygon): Polygon {
+  let output = subject;
+  for (let edge = 0; edge < clip.length; edge++) {
+    const a = clip[edge]!;
+    const b = clip[(edge + 1) % clip.length]!;
+    const input = output;
+    output = [];
+    if (!input.length) break;
+    const side = (p: Point) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    for (let i = 0; i < input.length; i++) {
+      const current = input[i]!;
+      const next = input[(i + 1) % input.length]!;
+      const currentSide = side(current);
+      const nextSide = side(next);
+      if (currentSide >= 0) output.push(current);
+      if ((currentSide >= 0 && nextSide < 0) || (currentSide < 0 && nextSide >= 0)) {
+        const t = currentSide / (currentSide - nextSide);
+        output.push({
+          x: current.x + (next.x - current.x) * t,
+          y: current.y + (next.y - current.y) * t
+        });
+      }
+    }
+  }
+  return output;
+}
+
+function polygonCentroid(polygon: Polygon): { x: number; y: number } {
+  let area = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    const cross = a.x * b.y - b.x * a.y;
+    area += cross;
+    cx += (a.x + b.x) * cross;
+    cy += (a.y + b.y) * cross;
+  }
+  if (Math.abs(area) < 1e-9) {
+    const sum = polygon.reduce((sum, p) => ({ x: sum.x + p.x, y: sum.y + p.y }), { x: 0, y: 0 });
+    return { x: sum.x / polygon.length, y: sum.y / polygon.length };
+  }
+  return { x: cx / (3 * area), y: cy / (3 * area) };
+}
+
+function polygonArea(polygon: Polygon): number {
+  let area = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    area += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(area) / 2;
+}
+
+const NEUTRAL_FILL = "#141d2e";
 /**
- * The chart's layout: a flex strip. The worlds sit in evenly padded slots ordered by orbit
- * distance, moons in their own smaller sub-row beside their planet, belts and the habitable band
- * as their own slots, and the slot captions along the bottom or side edge give each distance.
+ * The chart's layout: a voronoi treemap that fills the viewport. One roughly-equal cell per
+ * world or belt, scattered across the page; worlds ordered into cells by orbit rank (the cell
+ * nearest the sun takes the innermost orbit); a planet's claimed moons subdivide its cell into
+ * smaller sub-cells. The choropleth fill shows who holds each territory.
  */
 export function buildChartLayout(
   model: SystemModel,
   packs: Map<string, PackedGraph> = new Map(),
-  orientation: ChartOrientation = "horizontal"
+  orientation: ChartOrientation = "horizontal",
+  width = 1200,
+  height = 700
 ): ChartLayout {
   const primary = model.star?.primary;
-  const sunRadius = primary ? Math.min(2.6, 1.4 * Math.sqrt(primary.mass)) : 1.6;
+  const sunRadius = primary ? Math.min(3, 1.5 * Math.sqrt(primary.mass)) : 1.8;
+  const anchor = orientation === "horizontal" ? { x: 0, y: height / 2 } : { x: width / 2, y: height };
   const star = {
     name: model.name ?? primary?.name ?? "Primary",
     spectral: primary?.spectral ?? "G",
     color: starColor(primary?.spectral),
     radius: sunRadius,
-    x: 0,
-    y: 0
+    x: anchor.x,
+    y: anchor.y
   };
   const luminosity = primary?.luminosity;
-  const hzInner = luminosity ? 0.95 * Math.sqrt(luminosity) : 0;
-  const hzOuter = luminosity ? 1.37 * Math.sqrt(luminosity) : 0;
+  const hzInner = luminosity ? 0.95 * Math.sqrt(luminosity) : Infinity;
+  const hzOuter = luminosity ? 1.37 * Math.sqrt(luminosity) : -Infinity;
 
   const planets = model.bodies
     .filter(body => body.kind === "planet")
     .sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU);
+  const belts = model.belts ?? [];
 
-  // flex items ordered by orbit distance: the worlds and belts, plus a reserved habitable band
-  // slot when no planet already occupies that range
-  type Item = {
-    anchorAU: number;
-    kind: "world" | "belt" | "habitable";
-    body?: CelestialBody;
-    belt?: (typeof model.belts)[number];
-  };
-  const items: Item[] = planets.map(body => ({ anchorAU: body.orbit.semiMajorAxisAU, kind: "world" as const, body }));
-  for (const belt of model.belts ?? []) items.push({ anchorAU: belt.innerAU, kind: "belt" as const, belt });
-  const hzPlanet = planets.find(body => body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter);
-  if (luminosity && !hzPlanet && hzOuter > 0) {
-    items.push({ anchorAU: hzInner, kind: "habitable" as const });
+  // deterministic seed scatter, then Lloyd relaxation so cells come out roughly equal
+  const rng = createRng(`${model.systemSeed}/chart-layout/${width}x${height}`);
+  const sites: Point[] = [
+    ...planets.map(() => ({ x: rng.range(width * 0.16, width * 0.96), y: rng.range(height * 0.12, height * 0.88) })),
+    ...belts.map(() => ({ x: rng.range(width * 0.16, width * 0.96), y: rng.range(height * 0.12, height * 0.88) }))
+  ];
+  for (let iteration = 0; iteration < 4 && sites.length; iteration++) {
+    const relax = Delaunay.from(
+      sites,
+      site => site.x,
+      site => site.y
+    ).voronoi([0, 0, width, height]);
+    for (const [idx, site] of sites.entries()) {
+      const cell = relax.cellPolygon(idx);
+      if (!cell || cell.length < 3) continue;
+      const centroid = polygonCentroid(cell.map(([x, y]) => ({ x, y })));
+      site.x = centroid.x;
+      site.y = centroid.y;
+    }
   }
-  items.sort((a, b) => a.anchorAU - b.anchorAU);
 
-  // flex placement: fixed slot widths, fixed gap, starting just past the half-off-screen sun
-  const slots: ChartSlot[] = [];
+  // rank, not scale: the cells nearest the sun's anchor take the innermost orbits
+  const items = [
+    ...planets.map(body => ({ anchorAU: body.orbit.semiMajorAxisAU, kind: "world" as const, body, belt: undefined })),
+    ...belts.map(belt => ({ anchorAU: belt.innerAU, kind: "belt" as const, body: undefined, belt }))
+  ].sort((a, b) => a.anchorAU - b.anchorAU);
+  const voronoi = Delaunay.from(
+    sites,
+    site => site.x,
+    site => site.y
+  ).voronoi([0, 0, width, height]);
+  const cellOrder = sites
+    .map((site, idx) => {
+      const polygon = (voronoi.cellPolygon(idx) ?? []).map(([x, y]) => ({ x, y }));
+      return {
+        idx,
+        distance: Math.hypot(site.x - anchor.x, site.y - anchor.y),
+        polygon
+      };
+    })
+    .sort((a, b) => a.distance - b.distance);
+
+  const cells: ChartCell[] = [];
   const worlds: ChartWorld[] = [];
-  const slotCenter = new Map<string, number>();
-  let cursor = sunRadius + 3;
-  for (const item of items) {
+  const moons: ChartWorld[] = [];
+  const moonCounts: ChartMoonCount[] = [];
+  const cellRng = createRng(`${model.systemSeed}/chart-cells`);
+
+  for (const [rank, item] of items.entries()) {
+    const ordered = cellOrder[rank];
+    if (!ordered || ordered.polygon.length < 3) continue;
+    const polygon = ordered.polygon;
+    const centroid = polygonCentroid(polygon);
+
     if (item.kind === "world" && item.body) {
       const body = item.body;
       const radius = bodySceneRadius(bodyRadiusEarth(body));
-      const center = cursor + SLOT_WIDTH / 2;
-      const world = chartWorldFor(
-        body,
-        model,
-        packs,
-        radius,
-        orientation === "horizontal" ? center : 0,
-        orientation === "horizontal" ? 0 : -center,
-        model.society?.cores.includes(body.id) ?? body.id === model.homeworldId
-      );
-      const inHz = luminosity ? body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter : false;
-      const au = body.orbit.semiMajorAxisAU;
-      slots.push({
-        id: body.id,
-        kind: "world",
-        start: cursor,
-        width: SLOT_WIDTH,
-        caption: `${au < 10 ? au.toFixed(2) : au.toFixed(1)} AU`,
-        ...(inHz ? { tint: "#38f8b0" } : {})
+      const world = chartWorldFor(body, model, packs, radius, centroid.x, centroid.y, societyHasCore(model, body.id));
+      const dominant = [...world.claims].sort((a, b) => b.share - a.share)[0];
+      const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
+
+      // claimed moons subdivide the cell; each gets its own sub-cell
+      const children = model.bodies.filter(child => child.kind === "moon" && child.parentId === body.id);
+      const claimedChildren = children.filter(child => {
+        const pack = packs.get(child.id);
+        return pack ? claimsFromPack(pack).length > 0 : planShares(model, child.id).claims.length > 0;
       });
-      worlds.push(world);
-      slotCenter.set(body.id, center);
-    } else if (item.kind === "belt" && item.belt) {
-      const belt = item.belt;
-      const width = 9;
-      const center = cursor + width / 2;
-      const cultureById = new Map((model.society?.cultures ?? []).map(cult => [cult.id, cult]));
-      const span = belt.outerAU - belt.innerAU || 1;
-      let segCursor = 0;
-      const claims = (model.society?.belts?.[belt.id]?.polities ?? []).map(polity => {
-        const from = segCursor;
-        const to = segCursor + polity.share / span;
-        segCursor = to;
+      const moonCells: ChartCell["moonCells"] = [];
+      const moonWorlds: ChartWorld[] = [];
+      const subSeeds = claimedChildren.map((_, idx) => {
+        const angle = (idx / claimedChildren.length) * Math.PI * 2 + cellRng.range(-0.3, 0.3);
+        const reach = Math.min(polygonArea(polygon) ** 0.5 * 0.24, 3.2);
         return {
-          color: polity.color,
-          name: cultureById.get(polity.cultureId)?.name ?? polity.name,
-          from,
-          to
+          x: centroid.x + Math.cos(angle) * reach * (0.5 + cellRng.next() * 0.5),
+          y: centroid.y + Math.sin(angle) * reach * (0.5 + cellRng.next() * 0.5)
         };
       });
-      slots.push({
-        id: belt.id,
+      if (subSeeds.length) {
+        const subDelaunay = Delaunay.from(
+          subSeeds,
+          seed => seed.x,
+          seed => seed.y
+        );
+        const subVoronoi = subDelaunay.voronoi([0, 0, width, height]);
+        claimedChildren.forEach((child, idx) => {
+          const raw = subVoronoi.cellPolygon(idx);
+          if (!raw || raw.length < 3) return;
+          const clipped = clipConvexPolygon(
+            raw.map(([x, y]) => ({ x, y })),
+            polygon
+          );
+          if (clipped.length < 3) return;
+          const subCentroid = polygonCentroid(clipped);
+          const subRadius = Math.max(0.35, Math.min(0.85, Math.sqrt(polygonArea(clipped) / Math.PI)));
+          const moon = chartWorldFor(child, model, packs, subRadius, subCentroid.x, subCentroid.y, false);
+          moonCells.push({ polygon: clipped, centroid: subCentroid, world: moon });
+          moonWorlds.push(moon);
+        });
+      }
+      const unclaimed = children.length - claimedChildren.length;
+      if (unclaimed > 0) {
+        moonCounts.push({ x: centroid.x, y: centroid.y + radius + 2.6, count: unclaimed });
+      }
+
+      cells.push({
+        id: body.id,
+        kind: "world",
+        polygon,
+        centroid,
+        fill: dominant ? dominant.color : NEUTRAL_FILL,
+        habitable,
+        world,
+        moonCells
+      });
+      worlds.push(world);
+      moons.push(...moonWorlds);
+    } else if (item.belt) {
+      const claims = model.society?.belts?.[item.belt.id]?.polities ?? [];
+      const cultureById = new Map((model.society?.cultures ?? []).map(cult => [cult.id, cult]));
+      cells.push({
+        id: item.belt.id,
         kind: "belt",
-        start: cursor,
-        width,
-        caption: `${belt.innerAU < 10 ? belt.innerAU.toFixed(2) : belt.innerAU.toFixed(1)}–${belt.outerAU < 10 ? belt.outerAU.toFixed(2) : belt.outerAU.toFixed(1)} AU`,
-        tint: "#6b7d9e",
-        claims
+        polygon,
+        centroid,
+        fill: "#232e44",
+        habitable: false,
+        moonCells: [],
+        belt: {
+          name: item.belt.name,
+          claims: claims.map(polity => ({
+            id: polity.id,
+            cultureId: polity.cultureId,
+            name: cultureById.get(polity.cultureId)?.name ?? polity.name,
+            color: polity.color,
+            share: polity.share,
+            kind: polity.kind,
+            originBodyId: polity.originBodyId
+          }))
+        }
       });
-      slotCenter.set(belt.id, center);
-    } else {
-      const width = 8;
-      const center = cursor + width / 2;
-      slots.push({
-        id: "habitable",
-        kind: "habitable",
-        start: cursor,
-        width,
-        caption: `Habitable ${hzInner < 10 ? hzInner.toFixed(2) : hzInner.toFixed(1)}–${hzOuter < 10 ? hzOuter.toFixed(2) : hzOuter.toFixed(1)} AU`,
-        tint: "#38f8b0"
-      });
-      slotCenter.set("habitable", center);
-    }
-    cursor += slots[slots.length - 1]!.width + SLOT_GAP;
-  }
-  const span = cursor - SLOT_GAP + 2;
-
-  const place = (along: number, across: number) =>
-    orientation === "horizontal" ? { x: along, y: across } : { x: across, y: -along };
-
-  // each world disc centres in its slot; its name sits below (horizontal) or beside (vertical)
-  for (const world of worlds) {
-    const center = slotCenter.get(world.bodyId)!;
-    const spot = place(center, 0);
-    world.x = spot.x;
-    world.y = spot.y;
-  }
-
-  // moons: their own smaller sub-row/column beside their planet, in orbit order; the rest
-  // collapse into an overflow badge at the row's end
-  const moons: ChartWorld[] = [];
-  const moonCounts: ChartMoonCount[] = [];
-  const moonsOfParent = (parentId: string) =>
-    model.bodies.filter(body => body.kind === "moon" && body.parentId === parentId);
-  for (const parent of worlds) {
-    const children = moonsOfParent(parent.bodyId).sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU);
-    if (!children.length) continue;
-    const claimedChildren = children.filter(body => {
-      const pack = packs.get(body.id);
-      return pack ? claimsFromPack(pack).length > 0 : planShares(model, body.id).claims.length > 0;
-    });
-    if (!claimedChildren.length) continue;
-
-    const drawn = claimedChildren.slice(0, MAX_MOONS_DRAWN);
-    drawn.forEach((body, idx) => {
-      const offset = idx * (MOON_RADIUS * 2 + MOON_GAP);
-      const spot =
-        orientation === "horizontal"
-          ? { x: parent.x - (SLOT_WIDTH / 2 - 1) + offset, y: parent.y - (parent.radius + 1.9) }
-          : { x: parent.x - (parent.radius + 1.9), y: parent.y - (SLOT_WIDTH / 2 - 1) + offset };
-      moons.push(chartWorldFor(body, model, packs, MOON_RADIUS, spot.x, spot.y, false));
-    });
-
-    const overflow = children.length - drawn.length;
-    if (overflow > 0) {
-      const badgeAlong = SLOT_WIDTH / 2 - 1 + drawn.length * (MOON_RADIUS * 2 + MOON_GAP) + 0.8;
-      const spot =
-        orientation === "horizontal"
-          ? { x: parent.x - (SLOT_WIDTH / 2 - 1) + badgeAlong - 0.5, y: parent.y - (parent.radius + 1.9) }
-          : { x: parent.x - (parent.radius + 1.9), y: parent.y - (SLOT_WIDTH / 2 - 1) + badgeAlong - 0.5 };
-      moonCounts.push({ ...spot, count: overflow });
     }
   }
 
@@ -635,18 +676,17 @@ export function buildChartLayout(
   return {
     orientation,
     star,
-    span,
-    stripHalf: STRIP_HALF,
-    slots,
+    cells,
     worlds,
     moons,
     moonCounts,
     portals,
-    ties: [
-      ...buildTies([...worlds, ...moons], orientation),
-      ...buildLineage([...worlds, ...moons], model, orientation)
-    ],
-    lanes: buildLanes(model, worlds, orientation),
+    ties: [...buildTies([...worlds, ...moons]), ...buildLineage([...worlds, ...moons], model)],
+    lanes: buildLanes(model, worlds),
     legend: buildLegend(model)
   };
+}
+
+function societyHasCore(model: SystemModel, bodyId: string): boolean {
+  return model.society?.cores.includes(bodyId) ?? model.homeworldId === bodyId;
 }

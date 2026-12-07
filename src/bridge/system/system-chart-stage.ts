@@ -11,19 +11,9 @@ import {
 import type { SystemModel } from "./system-model";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const LAYERS = [
-  "zones",
-  "orbits",
-  "belts",
-  "ties",
-  "lanes",
-  "portals",
-  "claims",
-  "cultures",
-  "moons",
-  "worlds",
-  "labels"
-] as const;
+const NEUTRAL_FILL = "#141d2e";
+
+const LAYERS = ["cells", "ties", "lanes", "portals", "claims", "cultures", "moons", "worlds", "labels"] as const;
 type LayerId = (typeof LAYERS)[number];
 
 export interface SystemChartStageOptions {
@@ -124,11 +114,17 @@ export class SystemChartStage {
     this.relayout();
   }
 
-  /** Re-run the layout when the viewport's shape flips the axis between horizontal and vertical. */
+  /** Re-run the layout: cell shapes follow the viewport's size and aspect. */
   private relayout(): void {
     if (!this.model) return;
     this.orientation = this.detectOrientation();
-    this.layout = buildChartLayout(this.model, this.packs, this.orientation);
+    this.layout = buildChartLayout(
+      this.model,
+      this.packs,
+      this.orientation,
+      this.container.clientWidth || 1200,
+      this.container.clientHeight || 700
+    );
     this.render();
   }
 
@@ -183,21 +179,8 @@ export class SystemChartStage {
   }
 
   fit(): void {
-    const width = this.container.clientWidth || 0;
-    const height = this.container.clientHeight || 0;
-    if (!width || !height) return;
-    const span = this.layout?.span ?? 60;
-    const sunR = this.layout?.star.radius ?? 2;
-    const stripHalf = this.layout?.stripHalf ?? 8;
-    if (this.orientation === "horizontal") {
-      // the sun sits half off the left edge and the strip runs to the right
-      const k = Math.min((width * 0.9) / (span + 2), (height * 0.42) / (stripHalf * 2 + 6));
-      this.view = { x: -k * sunR * 0.5, y: height / 2, k: k > 0 ? k : 1 };
-    } else {
-      // bottom-up: the sun sits half off the bottom edge and the strip climbs
-      const k = Math.min((height * 0.9) / (span + 2), (width * 0.42) / (stripHalf * 2 + 6));
-      this.view = { x: width / 2, y: height + k * sunR * 0.5, k: k > 0 ? k : 1 };
-    }
+    // the layout fills the viewport: reset to identity; zoom and pan stay available
+    this.view = { x: 0, y: 0, k: 1 };
     this.fitted = true;
     this.applyView();
   }
@@ -218,74 +201,47 @@ export class SystemChartStage {
 
     const horizontal = layout.orientation === "horizontal";
 
-    if (this.toggles.zones) {
-      // tinted slot bands: the habitable band and the belts each have their own, unless a world sits in them
-      for (const slot of layout.slots) {
-        if (!slot.tint) continue;
-        const tint = document.createElementNS(SVG_NS, "rect");
-        tint.dataset.chartSlot = slot.id;
-        if (horizontal) {
-          tint.setAttribute("x", slot.start.toFixed(2));
-          tint.setAttribute("y", (-layout.stripHalf).toFixed(2));
-          tint.setAttribute("width", slot.width.toFixed(2));
-          tint.setAttribute("height", (layout.stripHalf * 2).toFixed(2));
-        } else {
-          tint.setAttribute("x", (-layout.stripHalf).toFixed(2));
-          tint.setAttribute("y", (-slot.start - slot.width).toFixed(2));
-          tint.setAttribute("width", (layout.stripHalf * 2).toFixed(2));
-          tint.setAttribute("height", slot.width.toFixed(2));
-        }
-        tint.setAttribute("fill", slot.tint);
-        tint.setAttribute("opacity", slot.kind === "habitable" ? "0.12" : "0.16");
-        tint.setAttribute("rx", "1.4");
-        const title = document.createElementNS(SVG_NS, "title");
-        title.textContent = slot.caption;
-        tint.append(title);
-        this.layers.get("zones")?.append(tint);
+    // the voronoi treemap: one tinted territory per world or belt, moon sub-cells nested inside
+    for (const cell of layout.cells) {
+      const path = document.createElementNS(SVG_NS, "path");
+      const points = cell.polygon.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ");
+      path.setAttribute("d", `M ${points} Z`);
+      const fillByClaim = this.toggles.claims;
+      path.setAttribute("fill", fillByClaim ? cell.fill : NEUTRAL_FILL);
+      path.setAttribute("fill-opacity", fillByClaim ? "0.42" : "0.6");
+      path.setAttribute("stroke", "#2e3d5c");
+      path.setAttribute("stroke-width", "1");
+      path.setAttribute("vector-effect", "non-scaling-stroke");
+      if (this.toggles.zones && cell.habitable) {
+        path.setAttribute("stroke", "#38f8b0");
+        path.setAttribute("stroke-width", "2.4");
+        path.setAttribute("opacity", "0.85");
       }
-    }
+      const title = document.createElementNS(SVG_NS, "title");
+      const cellName = cell.world?.name ?? cell.belt?.name ?? cell.id;
+      title.textContent = cell.habitable ? `${cellName} — habitable` : cellName;
+      path.dataset.chartCell = cell.id;
+      if (cell.kind === "belt") path.dataset.chartBelt = cell.id;
+      path.append(title);
+      this.layers.get("cells")?.append(path);
 
-    if (this.toggles.orbits) {
-      // the distance captions along the bottom or side edge
-      for (const slot of layout.slots) {
-        const captionAt = horizontal
-          ? { x: slot.start + slot.width / 2, y: layout.stripHalf + 2.6 }
-          : { x: layout.stripHalf + 2.6, y: -(slot.start + slot.width / 2) };
-        this.layers.get("orbits")?.append(this.text(captionAt.x, captionAt.y, slot.caption, "#8ea2c4", "middle"));
+      // claimed moon sub-territories
+      for (const sub of cell.moonCells) {
+        const subPath = document.createElementNS(SVG_NS, "path");
+        subPath.setAttribute(
+          "d",
+          `M ${sub.polygon.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ")} Z`
+        );
+        subPath.setAttribute("fill", sub.world.color);
+        subPath.setAttribute("fill-opacity", "0.35");
+        subPath.setAttribute("stroke", "#3d4d6b");
+        subPath.setAttribute("stroke-width", "1");
+        subPath.setAttribute("vector-effect", "non-scaling-stroke");
+        const subTitle = document.createElementNS(SVG_NS, "title");
+        subTitle.textContent = sub.world.name;
+        subPath.append(subTitle);
+        this.layers.get("cells")?.append(subPath);
       }
-    }
-
-    for (const belt of layout.slots.filter(slot => slot.kind === "belt")) {
-      const group = document.createElementNS(SVG_NS, "g");
-      group.dataset.chartBelt = belt.id;
-      if (this.toggles.claims) {
-        for (const claim of belt.claims ?? []) {
-          const segment = document.createElementNS(SVG_NS, "rect");
-          const height = layout.stripHalf * 1.1;
-          if (horizontal) {
-            segment.setAttribute("x", (belt.start + claim.from * belt.width).toFixed(2));
-            segment.setAttribute("y", (-height / 2).toFixed(2));
-            segment.setAttribute("width", ((claim.to - claim.from) * belt.width).toFixed(2));
-            segment.setAttribute("height", height.toFixed(2));
-          } else {
-            segment.setAttribute("x", (-height / 2).toFixed(2));
-            segment.setAttribute("y", (-(belt.start + claim.to * belt.width)).toFixed(2));
-            segment.setAttribute("width", height.toFixed(2));
-            segment.setAttribute("height", ((claim.to - claim.from) * belt.width).toFixed(2));
-          }
-          segment.setAttribute("fill", claim.color);
-          segment.setAttribute("opacity", "0.7");
-          const title = document.createElementNS(SVG_NS, "title");
-          title.textContent = `${belt.caption} — ${claim.name} ${Math.round((claim.to - claim.from) * 100)}%`;
-          segment.append(title);
-          group.append(segment);
-        }
-      }
-      const labelAt = horizontal
-        ? { x: belt.start + belt.width / 2, y: -layout.stripHalf - 1.4 }
-        : { x: -layout.stripHalf - 1.4, y: -(belt.start + belt.width / 2) };
-      group.append(this.text(labelAt.x, labelAt.y, belt.caption, "#8ea2c4", "middle"));
-      this.layers.get("belts")?.append(group);
     }
 
     for (const tie of layout.ties) {

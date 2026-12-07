@@ -90,17 +90,13 @@ describe("SystemChartStage", () => {
     } as unknown as SystemModel;
     stage.setModel(model, new Map());
 
-    const slotBand = container.querySelector<SVGRectElement>("[data-chart-slot='belt-0']");
-    expect(slotBand).toBeTruthy(); // the tinted band lives in the zones layer
-    const group = container.querySelector<SVGGElement>("[data-chart-belt='belt-0']");
-    expect(group).toBeTruthy();
+    const slotBand = container.querySelector<SVGPathElement>("[data-chart-belt='belt-0']");
+    expect(slotBand).toBeTruthy(); // the belt's tinted cell territory
 
-    const expectedSegments = society.belts["belt-0"]!.polities.length;
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: false });
-    expect(group!.querySelectorAll("rect").length).toBe(0); // segments off, band stays
-    expect(slotBand).toBeTruthy();
+    expect(container.querySelector<SVGPathElement>("[data-chart-belt='belt-0']")!.getAttribute("fill")).toBe("#141d2e"); // neutral when claims are off
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: true });
-    expect(group!.querySelectorAll("rect").length).toBe(expectedSegments);
+    expect(container.querySelector<SVGPathElement>("[data-chart-belt='belt-0']")!.getAttribute("fill")).toBe("#232e44"); // the belt's own grey
     stage.dispose();
   });
 
