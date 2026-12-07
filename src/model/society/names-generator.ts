@@ -1,4 +1,5 @@
 ﻿import { getDefaultNameBases, type NameBase } from "@/data/name-bases";
+import { BASE_ID_ALIASES } from "@/data/name-bases/index";
 import { last } from "@/utils/array-utils";
 import { sentences, t } from "@/utils/i18n";
 import { isVowel } from "@/utils/language-utils";
@@ -11,6 +12,11 @@ import { P, ra } from "@/utils/probability-utils";
 type MarkovChain = string[][] & Record<string, string[]>;
 
 const SYLLABIC = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** A culture now stores the upstream slug; the old Markov list still keys bases by five letters */
+const LEGACY_ID_BY_SLUG: Record<string, string> = Object.fromEntries(
+  Object.entries(BASE_ID_ALIASES).map(([id, slug]) => [slug, id])
+);
 
 /** The fantasy bases (Elven through Serpents) that take state names without a suffix */
 
@@ -65,7 +71,9 @@ class NamesGenerator {
 
   /** One base by its stable id */
   getNameBase(id: string): NameBase | undefined {
-    return this.nameBases.find(base => base.id === id);
+    return (
+      this.nameBases.find(base => base.id === id) ?? this.nameBases.find(base => base.id === LEGACY_ID_BY_SLUG[id])
+    );
   }
 
   /** Refresh the derived array positions after the list is mutated */

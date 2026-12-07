@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-5 shipped; Phases 6-9 planned.**
+Updated: 2026-12-07. Status: **Phases 0-6 shipped; Phases 7-9 planned.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -744,3 +744,28 @@ wider editor, name, assistant and battle set - **109 files, 1670 tests
 passed**; the 14-set scenario suite - **19 tests passed**; `npx tsc --noEmit`,
 `npm run lint` and `npm run build` clean. Playwright was not run; no request
 was made for it.
+
+---
+
+## Phase 6 completion record (shipped)
+
+- Copied the 80 upstream base modules unchanged; their file names are the
+  slugs. The four overlapping RPG bases use the upstream `halfling`,
+  `infernal`, `celestial` and `robotic`; `gnome` is new. The 28 Astral and 7
+  fork-only RPG bases remain, with their `groups`.
+- The catalogue now lists **115 bases**: 80 upstream + 28 Astral + 7
+  fork-only RPG. `BASE_ID_ALIASES` keeps the 82 old five-letter ids for
+  loading old maps and tests.
+- Replaced the stock culture-set branches with the 1.160 lists (new cultures,
+  Slovan -> Rucian, new bases) and kept the Astral/RPG branches. All 115 base
+  references used by the sets resolve to a shipped base.
+- `CULTURE_SETS` maxima follow 1.160 (`european`, `oriental` and
+  `highFantasy` at 21).
+- The old Markov `Names` now maps slugs back to its five-letter list, so
+  non-semantic callers and the Astral polity naming keep working while the
+  semantic engine reads the upstream data.
+
+Gate: every `culture.base` resolves; all 115 bases load; all 14 sets generate
+with meanings and unique burg names. Wider editor/name/assistant/battle set -
+**110 files, 1898 tests passed**; 14-set scenario suite - **19 tests passed**;
+`npx tsc --noEmit`, `npm run lint` and `npm run build` clean.

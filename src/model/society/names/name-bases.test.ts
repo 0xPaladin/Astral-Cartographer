@@ -7,9 +7,9 @@ beforeAll(async () => {
 });
 
 describe("the name base catalogue", () => {
-  it("lists and loads all 82 shipped bases", () => {
-    expect(NAME_BASES).toHaveLength(82);
-    expect(NameBases.loaded()).toHaveLength(82);
+  it("lists and loads all 115 shipped bases", () => {
+    expect(NAME_BASES).toHaveLength(115);
+    expect(NameBases.loaded()).toHaveLength(115);
   });
 
   it("maps every pre-1.160 id to a shipped slug", () => {
@@ -31,7 +31,7 @@ describe("the name base catalogue", () => {
   });
 
   it("reads the rules of a classic base", () => {
-    const base = NameBases.find("german")!;
+    const base = NameBases.find("trek-core")!;
     expect(NameBases.rulesOf(base).length).toBeGreaterThan(0);
     expect(NameBases.peopleOf(base)).toBeUndefined();
     expect(NameBases.watersOf(base)).toBeUndefined();
