@@ -145,8 +145,6 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           <button type="button" class="astral-btn astral-chip" data-system-editor="routes">Routes</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="portals">Portals</button>
         </div>
-        <button type="button" class="astral-btn astral-btn--block" data-action="system-to-planet">Return to Planet to Edit Map</button>
-        <button type="button" class="astral-btn astral-btn--block" data-action="editors-back-sector" hidden>◀ Back to Sector</button>
       </div>
     </div>
 
@@ -188,8 +186,6 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
   const systemPanel = root.querySelector<HTMLElement>('[data-scale-panel="system"]')!;
   const planetPanel = root.querySelector<HTMLElement>('[data-scale-panel="planet"]')!;
   const editSysBtn = root.querySelector<HTMLButtonElement>('[data-action="edit-active-system"]')!;
-  const sysToPlanetBtn = root.querySelector<HTMLButtonElement>('[data-action="system-to-planet"]')!;
-  const backSectorBtn = root.querySelector<HTMLButtonElement>('[data-action="editors-back-sector"]')!;
   const to2dBtn = root.querySelector<HTMLButtonElement>('[data-action="to-2d"]')!;
   const sync3dBtn = root.querySelector<HTMLButtonElement>('[data-action="sync-3d"]')!;
 
@@ -208,14 +204,6 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
       const key = btn.dataset.systemEditor ?? "";
       systemEditorOpeners[key]?.(controller);
     });
-  });
-  sysToPlanetBtn.addEventListener("click", () => {
-    const state = controller.getState();
-    if (state.world) controller.returnToPlanet();
-    else if (state.system?.homeworldId) void controller.openBody(state.system.homeworldId);
-  });
-  backSectorBtn.addEventListener("click", () => {
-    void controller.returnToSector();
   });
   to2dBtn.addEventListener("click", () => {
     const next = controller.getState().mode === "globe3d" ? "map2d" : "globe3d";
@@ -241,9 +229,6 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
       const needsSociety = btn.dataset.systemEditor === "cultures" || btn.dataset.systemEditor === "polities";
       btn.disabled = !state.system || state.generating || (needsSociety && !state.system.society);
     });
-    sysToPlanetBtn.disabled = (!state.world && !state.system?.homeworldId) || state.generating;
-    backSectorBtn.hidden = !state.hasSector;
-    backSectorBtn.disabled = state.generating;
 
     const planetDisabled = !state.world || state.generating;
     root.querySelectorAll<HTMLButtonElement>("[data-editor]").forEach(btn => {

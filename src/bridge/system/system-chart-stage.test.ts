@@ -199,4 +199,33 @@ describe("SystemChartStage", () => {
     expect(onBackground).toHaveBeenCalled();
     stage.dispose();
   });
+
+  it("toggles labels, orbits (AU), and uninhabited moons (☽ count) on the chart", () => {
+    const container = document.createElement("div");
+    const stage = new SystemChartStage({ container });
+    const moon = {
+      id: "m0",
+      parentId: "p0",
+      name: "Luna",
+      kind: "moon" as const,
+      colonizable: true,
+      archetype: "lunar" as const,
+      orbit: { semiMajorAxisAU: 1, periodDays: 27 },
+      astro: { i: 0, HI: 6 }
+    };
+    const host = { ...planet("p0", 1.25), name: "Solis" };
+    stage.setModel({ bodies: [host, moon], star, homeworldId: "p0", portals: [] } as unknown as SystemModel, new Map());
+
+    const texts = () => [...container.querySelectorAll("text")].map(el => el.textContent ?? "");
+    expect(texts()).toContain("Solis");
+    expect(texts()).toContain("1.25 AU");
+    expect(texts()).toContain("☽ 1");
+
+    stage.setToggles({ ...DEFAULT_CHART_TOGGLES, labels: false, orbits: false, moons: false });
+    expect(texts()).not.toContain("Solis");
+    expect(texts()).not.toContain("1.25 AU");
+    expect(texts()).not.toContain("☽ 1");
+
+    stage.dispose();
+  });
 });

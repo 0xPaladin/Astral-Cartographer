@@ -102,6 +102,7 @@ const culturesDialogId = "systemCulturesEditor" as const;
 interface SystemCultureRow {
   culture: SystemCultureRecord;
   homeName: string;
+  lineageText: string;
   claims: number;
 }
 
@@ -120,6 +121,13 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     label: "Homeworld",
     width: "8em",
     sortBy: r => r.homeName,
+    sortType: "alpha"
+  },
+  {
+    key: "lineage",
+    label: "Lineage",
+    width: "8.5em",
+    sortBy: r => r.lineageText,
     sortType: "alpha"
   },
   {
@@ -164,6 +172,7 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
     const society = model?.society;
     if (!model || !society) return [];
     const names = bodyNameMap(model);
+    const cultNames = new Map(society.cultures.map(c => [c.id, c.name]));
     const claimCounts = new Map<string, number>();
     for (const body of Object.values(society.bodies)) {
       for (const polity of body.polities)
@@ -175,14 +184,20 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
     }
     const query = filterState.search.trim().toLowerCase();
     return society.cultures
-      .map(culture => ({
-        culture,
-        homeName: names.get(culture.homeBodyId) ?? culture.homeBodyId,
-        claims: claimCounts.get(culture.id) ?? 0
-      }))
+      .map(culture => {
+        const p1 = culture.parentCultureId ? cultNames.get(culture.parentCultureId) : undefined;
+        const p2 = culture.coParentCultureId ? cultNames.get(culture.coParentCultureId) : undefined;
+        const lineageText = p1 ? (p2 ? `${p1} + ${p2}` : p1) : "Root";
+        return {
+          culture,
+          homeName: names.get(culture.homeBodyId) ?? culture.homeBodyId,
+          lineageText,
+          claims: claimCounts.get(culture.id) ?? 0
+        };
+      })
       .filter(row => {
         if (!query) return true;
-        return `${row.culture.name} ${row.homeName} ${row.culture.type} ${row.culture.alignment}`
+        return `${row.culture.name} ${row.homeName} ${row.lineageText} ${row.culture.type} ${row.culture.alignment}`
           .toLowerCase()
           .includes(query);
       });
@@ -196,10 +211,20 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
     const canDelete = model.society.cultures.length > 1;
     let lines = "";
     for (const { culture, homeName, claims } of view.rows) {
+      const lineageOptions = [
+        `<option value=""${!culture.parentCultureId ? " selected" : ""}>Root</option>`,
+        ...model.society.cultures
+          .filter(other => other.id !== culture.id)
+          .map(
+            other =>
+              `<option value="${escapeHtml(other.id)}"${other.id === culture.parentCultureId ? " selected" : ""}>${escapeHtml(other.name)}</option>`
+          )
+      ].join("");
       lines += /* html */ `<div class="states" data-id="${escapeHtml(culture.id)}">
         <fill-box fill="${escapeHtml(culture.color)}" data-col="color" data-tip="Click to change color"></fill-box>
         <input data-col="name" class="cultureName" data-tip="Culture name" value="${escapeHtml(culture.name)}" />
         <select data-col="home" class="cultureHome" data-tip="Home world (${escapeHtml(homeName)})">${bodyOptionsHtml(model, culture.homeBodyId)}</select>
+        <select data-col="lineage" class="cultureLineage" data-tip="Parent culture lineage">${lineageOptions}</select>
         <select data-col="type" class="cultureType">${CULTURE_TYPES.map(
           type => `<option value="${type}"${type === culture.type ? " selected" : ""}>${type}</option>`
         ).join("")}</select>
@@ -207,7 +232,7 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
           al => `<option value="${al}"${al === culture.alignment ? " selected" : ""}>${al}</option>`
         ).join("")}</select>
         <input data-col="development" class="cultureDev" type="number" min="0" max="100" step="1" value="${Math.round(culture.development)}" />
-        <div data-col="claims">${claims}</div>
+        <div data-col="claims" class="cultureClaims pointer" data-tip="Click to edit claims for this culture">${claims}</div>
         <span data-col="remove" data-tip="Remove culture" class="icon-trash-empty pointer${canDelete ? "" : " placeholder"}"></span>
       </div>`;
     }
@@ -279,7 +304,16 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
     if (target.dataset.col === "home") updateCulture(id, { homeBodyId: target.value }, false);
-    else if (target.dataset.col === "type") updateCulture(id, { type: target.value as CultureType }, false);
+    else if (target.dataset.col === "lineage") {
+      updateCulture(
+        id,
+        {
+          parentCultureId: target.value || undefined,
+          coParentCultureId: undefined
+        },
+        false
+      );
+    } else if (target.dataset.col === "type") updateCulture(id, { type: target.value as CultureType }, false);
     else if (target.dataset.col === "alignment") updateCulture(id, { alignment: target.value as Alignment }, false);
   });
   bodyEl.addEventListener("click", event => {
@@ -293,6 +327,8 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
         box.fill = nextFill;
         updateCulture(id, { color: nextFill }, true);
       });
+    } else if (target.classList.contains("cultureClaims")) {
+      openCultureClaimsEditor(controller, id);
     } else if (target.classList.contains("icon-trash-empty")) {
       const cultures = controller.getState().system?.society?.cultures;
       if (!cultures || cultures.length <= 1) return;
@@ -345,6 +381,261 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
 }
 
 // ============================================================================
+// Culture Claims Sub-Dialog (opened by clicking Claims count in Cultures Editor)
+// ============================================================================
+
+const cultureClaimsDialogId = "systemCultureClaimsEditor" as const;
+
+interface CultureClaimRow {
+  id: string;
+  scope: "body" | "belt";
+  targetId: string;
+  targetName: string;
+  polity: SystemPolityRecord;
+}
+
+const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
+  { key: "color", width: "1.2em", permanent: true },
+  {
+    key: "name",
+    label: "Polity",
+    width: "10.5em",
+    permanent: true,
+    sortBy: r => r.polity.name,
+    sortType: "alpha"
+  },
+  {
+    key: "target",
+    label: "World / Belt",
+    width: "8.5em",
+    sortBy: r => r.targetName,
+    sortType: "alpha"
+  },
+  {
+    key: "kind",
+    label: "Kind",
+    width: "6.5em",
+    sortBy: r => r.polity.kind,
+    sortType: "alpha"
+  },
+  {
+    key: "share",
+    label: "Share %",
+    width: "5em",
+    defaultSort: "desc",
+    sortBy: r => r.polity.share
+  },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+/** Open the FMG table-based claims editor filtered to a single culture, with live share % editing. */
+export function openCultureClaimsEditor(controller: AstralShellController, cultureId: string): void {
+  const initialSociety = controller.getState().system?.society;
+  const initialCulture = initialSociety?.cultures.find(c => c.id === cultureId);
+  if (!initialCulture) return;
+  const filterState = dialogState.get(cultureClaimsDialogId, "filters", () => ({ search: "" }));
+  Dialog.closeAll(`#${culturesDialogId}, #${cultureClaimsDialogId}, .stable`);
+
+  const suppressRef = { active: false };
+  const getRows = (): CultureClaimRow[] => {
+    const model = controller.getState().system;
+    const society = model?.society;
+    if (!model || !society) return [];
+    const bodyNames = bodyNameMap(model);
+    const beltNames = new Map(model.belts.map(b => [b.id, b.name]));
+    const rows: CultureClaimRow[] = [];
+    for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
+      const targetName = bodyNames.get(bodyId) ?? bodyId;
+      for (const polity of bodySoc.polities) {
+        if (polity.cultureId === cultureId) {
+          rows.push({ id: polity.id, scope: "body", targetId: bodyId, targetName, polity });
+        }
+      }
+    }
+    for (const [beltId, beltSoc] of Object.entries(society.belts)) {
+      const targetName = `${beltNames.get(beltId) ?? beltId} (Belt)`;
+      for (const polity of beltSoc.polities) {
+        if (polity.cultureId === cultureId) {
+          rows.push({ id: polity.id, scope: "belt", targetId: beltId, targetName, polity });
+        }
+      }
+    }
+    const query = filterState.search.trim().toLowerCase();
+    return rows.filter(row => {
+      if (!query) return true;
+      return `${row.polity.name} ${row.targetName} ${row.polity.kind}`.toLowerCase().includes(query);
+    });
+  };
+
+  const renderRows = (view: TableView<CultureClaimRow>) => {
+    const body = ensureEl("sysCultClaimsBody");
+    clearTableRows(body);
+    let lines = "";
+    for (const row of view.rows) {
+      const p = row.polity;
+      lines += /* html */ `<div class="states" data-id="${escapeHtml(p.id)}" data-scope="${row.scope}" data-target="${escapeHtml(row.targetId)}">
+        <fill-box fill="${escapeHtml(p.color)}" data-col="color" disabled></fill-box>
+        <input data-col="name" class="polityName" value="${escapeHtml(p.name)}" />
+        <div data-col="target">${escapeHtml(row.targetName)}</div>
+        <select data-col="kind" class="polityKind">${POLITY_KINDS.map(
+          kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
+        ).join("")}</select>
+        <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${Math.round(p.share * 100)}" />
+        <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
+      </div>`;
+    }
+    body.insertAdjacentHTML("beforeend", lines);
+
+    const footer = ensureEl("sysCultClaimsFooter");
+    const avgShare = view.all.length
+      ? Math.round((view.all.reduce((s, r) => s + r.polity.share, 0) / view.all.length) * 100)
+      : 0;
+    ensureEl("sysCultClaimsCount").textContent = String(view.all.length);
+    ensureEl("sysCultClaimsAvgShare").textContent = `${avgShare}%`;
+    renderEditorPagination(footer, view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<CultureClaimRow>({
+    dialogId: cultureClaimsDialogId,
+    getData: () => sortDataByColumns(cultureClaimsDialogId, getRows(), cultureClaimColumns),
+    onUpdate: renderRows
+  });
+
+  Dialog.destroy(cultureClaimsDialogId);
+  const html = /* html */ `<div id="${cultureClaimsDialogId}" class="dialog stable editorDialog">
+    <div id="sysCultClaimsBody" class="table">${renderEditorHeader({ dialogId: cultureClaimsDialogId, columns: cultureClaimColumns })}</div>
+    <div id="sysCultClaimsFilters" class="editorFilters">
+      <label for="sysCultClaimsSearch">Search: <input id="sysCultClaimsSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysCultClaimsFooter" class="totalLine">
+      <div style="margin-left: 5px">Claims:&nbsp;<span id="sysCultClaimsCount">0</span></div>
+      <div style="margin-left: 12px" data-col="share">Avg share:&nbsp;<span id="sysCultClaimsAvgShare">0%</span></div>
+    </div>
+    <div id="sysCultClaimsBottom" class="editorToolbar">
+      <button id="sysCultClaimsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysCultClaimsAdd" data-tip="Add claim for this culture" class="icon-plus"></button>
+    </div>
+  </div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl<HTMLInputElement>("sysCultClaimsSearch").value = filterState.search;
+
+  bindColumnSorting(cultureClaimsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: cultureClaimsDialogId,
+    columns: cultureClaimColumns,
+    onUpdate: () =>
+      Dialog.update(cultureClaimsDialogId, { position: { my: "left top", at: "left+10 top+10", of: window } })
+  });
+
+  const mutate = (
+    scope: "body" | "belt",
+    targetId: string,
+    fn: (list: SystemPolityRecord[]) => SystemPolityRecord[],
+    keepFocus: boolean
+  ) => {
+    const society = controller.getState().system?.society;
+    if (!society) return;
+    const apply = () => {
+      if (scope === "body") {
+        const cur = society.bodies[targetId];
+        if (!cur) return;
+        controller.setSystemPolities({ bodies: { [targetId]: { ...cur, polities: fn(cur.polities) } } });
+      } else {
+        const cur = society.belts[targetId] ?? { beltId: targetId, polities: [] };
+        controller.setSystemPolities({ belts: { [targetId]: { beltId: targetId, polities: fn(cur.polities) } } });
+      }
+    };
+    if (keepFocus) withSuppressed(suppressRef, apply);
+    else apply();
+  };
+
+  const bodyEl = ensureEl("sysCultClaimsBody");
+  bodyEl.addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    const row = target.closest<HTMLElement>(".states");
+    const id = row?.dataset.id;
+    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const targetId = row?.dataset.target;
+    if (!id || !scope || !targetId) return;
+    if (target.dataset.col === "name") {
+      mutate(scope, targetId, list => list.map(p => (p.id === id ? { ...p, name: target.value } : p)), true);
+    } else if (target.dataset.col === "share" && Number.isFinite(target.valueAsNumber)) {
+      const share = Math.min(1, Math.max(0.01, Math.round(target.valueAsNumber) / 100));
+      mutate(scope, targetId, list => list.map(p => (p.id === id ? { ...p, share } : p)), true);
+    }
+  });
+  bodyEl.addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const row = target.closest<HTMLElement>(".states");
+    const id = row?.dataset.id;
+    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const targetId = row?.dataset.target;
+    if (!id || !scope || !targetId || target.dataset.col !== "kind") return;
+    mutate(
+      scope,
+      targetId,
+      list => list.map(p => (p.id === id ? { ...p, kind: target.value as SystemPolityKind } : p)),
+      false
+    );
+  });
+  bodyEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>(".states");
+    const id = row?.dataset.id;
+    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const targetId = row?.dataset.target;
+    if (!id || !scope || !targetId || !target.classList.contains("icon-trash-empty")) return;
+    mutate(scope, targetId, list => list.filter(p => p.id !== id), false);
+  });
+
+  ensureEl("sysCultClaimsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(cultureClaimsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysCultClaimsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysCultClaimsAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    const cult = model?.society?.cultures.find(c => c.id === cultureId);
+    if (!model || !cult) return;
+    const targetBody =
+      model.bodies.find(
+        b => isLandable(b) && !(model.society?.bodies[b.id]?.polities ?? []).some(p => p.cultureId === cultureId)
+      ) ??
+      model.bodies.find(b => isLandable(b)) ??
+      model.bodies[0];
+    if (!targetBody) return;
+    mutate(
+      "body",
+      targetBody.id,
+      list => [
+        ...list,
+        {
+          id: `pol-${targetBody.id}-${Date.now().toString(36)}`,
+          name: `${cult.name} Charter`,
+          kind: "charter",
+          cultureId: cult.id,
+          originBodyId: cult.homeBodyId,
+          share: 0.2,
+          color: cult.color
+        }
+      ],
+      false
+    );
+  });
+
+  table.reset();
+  const onClose = subscribeDialogLifecycle(controller, cultureClaimsDialogId, suppressRef, () => table.refresh());
+  Dialog.open(cultureClaimsDialogId, {
+    title: `${initialCulture.name} — Claims`,
+    width: "fit-content",
+    resizable: false,
+    position: { my: "left top", at: "left+10 top+10", of: window },
+    onClose
+  });
+}
+
+// ============================================================================
 // System Polities & Claims Editor
 // ============================================================================
 
@@ -356,6 +647,7 @@ interface PolityClaimRow {
   targetId: string;
   targetName: string;
   cultureName: string;
+  patronName: string;
   polity: SystemPolityRecord;
 }
 
@@ -381,6 +673,13 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
     label: "Kind",
     width: "7em",
     sortBy: r => r.polity.kind,
+    sortType: "alpha"
+  },
+  {
+    key: "patron",
+    label: "Charter (Patron)",
+    width: "8.5em",
+    sortBy: r => r.patronName,
     sortType: "alpha"
   },
   {
@@ -434,12 +733,15 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
       const targetName = bodyNames.get(bodyId) ?? bodyId;
       for (const polity of bodySoc.polities) {
+        const isNative = polity.kind === "nation" || polity.originBodyId === bodyId || !polity.originBodyId;
+        const patronName = isNative ? "none" : (bodyNames.get(polity.originBodyId) ?? polity.originBodyId);
         rows.push({
           id: polity.id,
           scope: "body",
           targetId: bodyId,
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
+          patronName,
           polity
         });
       }
@@ -447,12 +749,15 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     for (const [beltId, beltSoc] of Object.entries(society.belts)) {
       const targetName = `${beltNames.get(beltId) ?? beltId} (Belt)`;
       for (const polity of beltSoc.polities) {
+        const isNative = polity.kind === "nation" || polity.originBodyId === beltId || !polity.originBodyId;
+        const patronName = isNative ? "none" : (bodyNames.get(polity.originBodyId) ?? polity.originBodyId);
         rows.push({
           id: polity.id,
           scope: "belt",
           targetId: beltId,
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
+          patronName,
           polity
         });
       }
@@ -462,19 +767,32 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     return rows.filter(row => {
       if (filterState.target !== "all" && `${row.scope}:${row.targetId}` !== filterState.target) return false;
       if (!query) return true;
-      return `${row.polity.name} ${row.targetName} ${row.polity.kind} ${row.cultureName}`.toLowerCase().includes(query);
+      return `${row.polity.name} ${row.targetName} ${row.polity.kind} ${row.patronName} ${row.cultureName}`
+        .toLowerCase()
+        .includes(query);
     });
   };
 
   const renderRows = (view: TableView<PolityClaimRow>) => {
     const body = ensureEl("sysPolitiesBody");
-    const society = controller.getState().system?.society;
+    const model = controller.getState().system;
+    const society = model?.society;
     clearTableRows(body);
-    if (!society) return;
+    if (!model || !society) return;
     let lines = "";
     for (const row of view.rows) {
       const p = row.polity;
       const pct = Math.round(p.share * 100);
+      const isNative = p.kind === "nation" || p.originBodyId === row.targetId || !p.originBodyId;
+      const patronOptions = [
+        `<option value=""${isNative ? " selected" : ""}>none</option>`,
+        ...model.bodies
+          .filter(b => b.id !== row.targetId)
+          .map(
+            b =>
+              `<option value="${escapeHtml(b.id)}"${!isNative && p.originBodyId === b.id ? " selected" : ""}>${escapeHtml(b.name)}</option>`
+          )
+      ].join("");
       lines += /* html */ `<div class="states" data-id="${escapeHtml(p.id)}" data-scope="${row.scope}" data-target="${escapeHtml(row.targetId)}">
         <fill-box fill="${escapeHtml(p.color)}" data-col="color" disabled></fill-box>
         <input data-col="name" class="polityName" value="${escapeHtml(p.name)}" />
@@ -482,6 +800,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
         <select data-col="kind" class="polityKind">${POLITY_KINDS.map(
           kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
         ).join("")}</select>
+        <select data-col="patron" class="polityPatron">${patronOptions}</select>
         <select data-col="culture" class="polityCulture">${society.cultures
           .map(
             c =>
@@ -584,10 +903,35 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId) return;
     if (target.dataset.col === "kind") {
+      const nextKind = target.value as SystemPolityKind;
       mutatePolities(
         scope,
         targetId,
-        list => list.map(p => (p.id === id ? { ...p, kind: target.value as SystemPolityKind } : p)),
+        list =>
+          list.map(p =>
+            p.id === id
+              ? {
+                  ...p,
+                  kind: nextKind,
+                  ...(nextKind === "nation" ? { originBodyId: targetId } : {})
+                }
+              : p
+          ),
+        false
+      );
+    } else if (target.dataset.col === "patron") {
+      mutatePolities(
+        scope,
+        targetId,
+        list =>
+          list.map(p =>
+            p.id === id
+              ? {
+                  ...p,
+                  originBodyId: target.value || targetId
+                }
+              : p
+          ),
         false
       );
     } else if (target.dataset.col === "culture") {

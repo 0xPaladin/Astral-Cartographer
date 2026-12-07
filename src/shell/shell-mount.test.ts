@@ -1599,18 +1599,21 @@ describe("AstralShell 3-tab UI & controller", () => {
     const createSys = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="system"]')!;
     expect(createSys.firstElementChild?.getAttribute("data-role")).toBe("system-society-summary");
 
-    // Editors tab has no Solar System info text and has Open System Editor + Cultures / Polities / Routes / Portals.
+    // Editors tab has no Solar System info text or Return to Planet / Back to Sector, and has Open System Editor + 4 editors.
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="editors"]')!.click();
     const editorsSys = mounted.root.querySelector<HTMLElement>('[data-panel="editors"] [data-scale-panel="system"]')!;
     expect(editorsSys.textContent).not.toContain("Solar System Tools");
+    expect(editorsSys.querySelector('[data-action="system-to-planet"]')).toBeNull();
+    expect(editorsSys.querySelector('[data-action="editors-back-sector"]')).toBeNull();
     expect(editorsSys.firstElementChild?.firstElementChild?.getAttribute("data-action")).toBe("edit-active-system");
 
-    // 1. Cultures editor (FMG table-based dialog)
+    // 1. Cultures editor (FMG table-based dialog with lineage + clickable claims popup)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="cultures"]')!.click();
     const cultDialog = document.getElementById("systemCulturesEditor")!;
     expect(cultDialog).not.toBeNull();
     expect(cultDialog.classList.contains("editorDialog")).toBe(true);
     expect(cultDialog.querySelector(".table > .header")).not.toBeNull();
+    expect(cultDialog.querySelector('.table > .header [data-col="lineage"]')).not.toBeNull();
     const firstCultRow = cultDialog.querySelector<HTMLElement>(".table > .states")!;
     const editedCultId = firstCultRow.dataset.id!;
     const firstCultInput = firstCultRow.querySelector<HTMLInputElement>('input[data-col="name"]')!;
@@ -1619,12 +1622,22 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().system?.society?.cultures.find(c => c.id === editedCultId)?.name).toBe(
       "Edited Martians"
     );
+    // Clicking Claims opens the per-culture claims sub-dialog and adjusts share %
+    firstCultRow.querySelector<HTMLElement>(".cultureClaims")!.click();
+    const cultClaimsDialog = document.getElementById("systemCultureClaimsEditor")!;
+    expect(cultClaimsDialog).not.toBeNull();
+    const shareInput = cultClaimsDialog.querySelector<HTMLInputElement>('.table > .states input[data-col="share"]');
+    if (shareInput) {
+      shareInput.value = "42";
+      shareInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
 
-    // 2. Polities & Claims editor (FMG table-based dialog)
+    // 2. Polities & Claims editor (FMG table-based dialog with Charter (Patron) column)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="polities"]')!.click();
     const polDialog = document.getElementById("systemPolitiesEditor")!;
     expect(polDialog).not.toBeNull();
     expect(polDialog.classList.contains("editorDialog")).toBe(true);
+    expect(polDialog.querySelector('.table > .states select[data-col="patron"]')).not.toBeNull();
     const firstPolInput = polDialog.querySelector<HTMLInputElement>('.table > .states input[data-col="name"]')!;
     firstPolInput.value = "Edited Directorate";
     firstPolInput.dispatchEvent(new Event("input", { bubbles: true }));

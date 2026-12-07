@@ -81,6 +81,8 @@ export interface ChartWorld {
   ringed: boolean;
   mapped: boolean;
   isCore: boolean;
+  orbitAU: number;
+  unclaimedMoons: number;
   claims: ChartClaim[];
   cultures: ChartShare[];
 }
@@ -251,7 +253,8 @@ function chartWorldFor(
   radius: number,
   x: number,
   y: number,
-  isCore: boolean
+  isCore: boolean,
+  unclaimedMoons = 0
 ): ChartWorld {
   const pack = packs.get(body.id);
   const plan = planShares(model, body.id);
@@ -267,6 +270,8 @@ function chartWorldFor(
     ringed: hasRings(body),
     mapped: Boolean(pack),
     isCore,
+    orbitAU: body.orbit.semiMajorAxisAU,
+    unclaimedMoons,
     claims: pack ? claimsFromPack(pack) : plan.claims,
     cultures: pack ? culturesFromPack(pack) : plan.cultures
   };
@@ -304,12 +309,12 @@ function buildTies(worlds: ChartWorld[]): ChartTie[] {
       if (!claim.originBodyId || claim.originBodyId === world.bodyId) continue;
       const origin = byId.get(claim.originBodyId);
       if (!origin) continue;
-      const ringRadius = world.radius + 8;
+      const ringRadius = world.radius + 12.5;
       const toAngle =
         arcMidAngle(world, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
       const fromAngle =
         arcMidAngle(origin, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
-      const from = ringPoint(origin, origin.radius + 8, fromAngle);
+      const from = ringPoint(origin, origin.radius + 12.5, fromAngle);
       const to = ringPoint(world, ringRadius, toAngle);
       ties.push({
         id: `tie-patron-${world.bodyId}-${claim.id}`,
@@ -576,16 +581,25 @@ export function buildChartLayout(
       const body = item.body;
       // discs size to their territory: a fixed fraction of the cell's incircle
       const radius = Math.max(14, Math.min(46, Math.sqrt(polygonArea(polygon) / Math.PI) * 0.2));
-      const world = chartWorldFor(body, model, packs, radius, centroid.x, centroid.y, societyHasCore(model, body.id));
-      const dominant = [...world.claims].sort((a, b) => b.share - a.share)[0];
-      const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
-
       // claimed moons subdivide the cell; each gets its own sub-cell
       const children = model.bodies.filter(child => child.kind === "moon" && child.parentId === body.id);
       const claimedChildren = children.filter(child => {
         const pack = packs.get(child.id);
         return pack ? claimsFromPack(pack).length > 0 : planShares(model, child.id).claims.length > 0;
       });
+      const unclaimed = children.length - claimedChildren.length;
+      const world = chartWorldFor(
+        body,
+        model,
+        packs,
+        radius,
+        centroid.x,
+        centroid.y,
+        societyHasCore(model, body.id),
+        unclaimed
+      );
+      const dominant = [...world.claims].sort((a, b) => b.share - a.share)[0];
+      const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
       const moonCells: ChartCell["moonCells"] = [];
       const moonWorlds: ChartWorld[] = [];
       const subSeeds = claimedChildren.map((_, idx) => {
@@ -618,9 +632,8 @@ export function buildChartLayout(
           moonWorlds.push(moon);
         });
       }
-      const unclaimed = children.length - claimedChildren.length;
       if (unclaimed > 0) {
-        moonCounts.push({ x: centroid.x, y: centroid.y + radius + 26, count: unclaimed });
+        moonCounts.push({ x: centroid.x, y: centroid.y + radius + 36, count: unclaimed });
       }
 
       cells.push({

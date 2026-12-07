@@ -245,21 +245,23 @@ export class SystemChartStage {
       this.layers.get("cells")?.append(path);
 
       // claimed moon sub-territories
-      for (const sub of cell.moonCells) {
-        const subPath = document.createElementNS(SVG_NS, "path");
-        subPath.setAttribute(
-          "d",
-          `M ${sub.polygon.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ")} Z`
-        );
-        subPath.setAttribute("fill", sub.world.color);
-        subPath.setAttribute("fill-opacity", "0.35");
-        subPath.setAttribute("stroke", "#3d4d6b");
-        subPath.setAttribute("stroke-width", "1");
-        subPath.setAttribute("vector-effect", "non-scaling-stroke");
-        const subTitle = document.createElementNS(SVG_NS, "title");
-        subTitle.textContent = sub.world.name;
-        subPath.append(subTitle);
-        this.layers.get("cells")?.append(subPath);
+      if (this.toggles.moons) {
+        for (const sub of cell.moonCells) {
+          const subPath = document.createElementNS(SVG_NS, "path");
+          subPath.setAttribute(
+            "d",
+            `M ${sub.polygon.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ")} Z`
+          );
+          subPath.setAttribute("fill", sub.world.color);
+          subPath.setAttribute("fill-opacity", "0.35");
+          subPath.setAttribute("stroke", "#3d4d6b");
+          subPath.setAttribute("stroke-width", "1");
+          subPath.setAttribute("vector-effect", "non-scaling-stroke");
+          const subTitle = document.createElementNS(SVG_NS, "title");
+          subTitle.textContent = sub.world.name;
+          subPath.append(subTitle);
+          this.layers.get("cells")?.append(subPath);
+        }
       }
     }
 
@@ -375,7 +377,7 @@ export class SystemChartStage {
         const ring = document.createElementNS(SVG_NS, "circle");
         ring.setAttribute("cx", pending.x.toFixed(2));
         ring.setAttribute("cy", pending.y.toFixed(2));
-        ring.setAttribute("r", (pending.radius + 12).toFixed(2));
+        ring.setAttribute("r", (pending.radius + 19).toFixed(2));
         ring.setAttribute("fill", "none");
         ring.setAttribute("stroke", "#f5c96b");
         ring.setAttribute("stroke-width", "2.5");
@@ -385,19 +387,15 @@ export class SystemChartStage {
       }
     }
 
-    const worlds = [...layout.worlds, ...layout.moons];
+    const worlds = this.toggles.moons ? [...layout.worlds, ...layout.moons] : layout.worlds;
     for (const world of worlds) {
       const group = this.worldGroup(world, horizontal);
       this.layers.get("claims")?.append(group.claims);
       this.layers.get("cultures")?.append(group.cultures);
       this.layers.get("worlds")?.append(group.disc);
-      this.layers.get("labels")?.append(group.label);
-    }
-
-    if (this.toggles.moons) {
-      // unclaimed-moon overflow badges sit at the end of each sub-row
-      for (const count of layout.moonCounts) {
-        this.layers.get("moons")?.append(this.text(count.x, count.y, `+${count.count}`, "#8ea2c4", "middle"));
+      if (this.toggles.labels) this.layers.get("labels")?.append(group.label);
+      for (const sub of group.subLabels) {
+        this.layers.get(sub.layer)?.append(sub.node);
       }
     }
 
@@ -413,11 +411,13 @@ export class SystemChartStage {
       layout.orientation === "horizontal"
         ? { x: layout.star.radius + 14, y: layout.star.radius + 26 }
         : { x: layout.star.radius + 26, y: -layout.star.radius - 14 };
-    this.layers
-      .get("labels")
-      ?.append(
-        this.text(starLabel.x, starLabel.y, `${layout.star.name} · ${layout.star.spectral}`, "#f1f5f9", "middle")
-      );
+    if (this.toggles.labels) {
+      this.layers
+        .get("labels")
+        ?.append(
+          this.text(starLabel.x, starLabel.y, `${layout.star.name} · ${layout.star.spectral}`, "#f1f5f9", "middle")
+        );
+    }
 
     this.renderLegend(layout);
     this.applyView();
@@ -450,6 +450,7 @@ export class SystemChartStage {
     cultures: SVGGElement;
     disc: SVGGElement;
     label: SVGTextElement;
+    subLabels: Array<{ layer: "labels" | "moons"; node: SVGTextElement }>;
   } {
     const claims = document.createElementNS(SVG_NS, "g");
     const cultures = document.createElementNS(SVG_NS, "g");
@@ -461,10 +462,10 @@ export class SystemChartStage {
     if (this.toggles.claims) {
       for (const claim of world.claims) {
         const path = document.createElementNS(SVG_NS, "path");
-        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 7, angle, claim.share * Math.PI * 2));
+        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 12.5, angle, claim.share * Math.PI * 2));
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", claim.color);
-        path.setAttribute("stroke-width", "4.5");
+        path.setAttribute("stroke-width", "6.5");
         path.setAttribute("vector-effect", "non-scaling-stroke");
         path.dataset.chartClaim = claim.name;
         claims.append(path);
@@ -474,10 +475,10 @@ export class SystemChartStage {
       if (rest > 0.002) {
         // the unclaimed remainder closes the ring as a faint outline arc
         const path = document.createElementNS(SVG_NS, "path");
-        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 7, angle, rest * Math.PI * 2));
+        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 12.5, angle, rest * Math.PI * 2));
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", "#3d4d6b");
-        path.setAttribute("stroke-width", "4.5");
+        path.setAttribute("stroke-width", "6.5");
         path.setAttribute("opacity", "0.55");
         path.setAttribute("vector-effect", "non-scaling-stroke");
         claims.append(path);
@@ -488,14 +489,11 @@ export class SystemChartStage {
       let cultureAngle = -Math.PI / 2;
       for (const culture of world.cultures) {
         const path = document.createElementNS(SVG_NS, "path");
-        path.setAttribute(
-          "d",
-          ringArc(world.x, world.y, world.radius + 2.5, cultureAngle, culture.share * Math.PI * 2)
-        );
+        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 5, cultureAngle, culture.share * Math.PI * 2));
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", culture.color);
-        path.setAttribute("stroke-width", "2.5");
-        path.setAttribute("opacity", "0.9");
+        path.setAttribute("stroke-width", "4");
+        path.setAttribute("opacity", "0.92");
         path.setAttribute("vector-effect", "non-scaling-stroke");
         cultures.append(path);
         cultureAngle += culture.share * Math.PI * 2;
@@ -510,7 +508,7 @@ export class SystemChartStage {
       const outline = document.createElementNS(SVG_NS, "circle");
       outline.setAttribute("cx", world.x.toFixed(2));
       outline.setAttribute("cy", world.y.toFixed(2));
-      outline.setAttribute("r", (world.radius + 10).toFixed(2));
+      outline.setAttribute("r", (world.radius + 18).toFixed(2));
       outline.setAttribute("fill", "none");
       outline.setAttribute("stroke", "#f8fafc");
       outline.setAttribute("stroke-width", "2");
@@ -541,12 +539,25 @@ export class SystemChartStage {
       this.tip.hidden = true;
     });
 
-    const labelOffset = world.radius + (world.kind === "moon" ? 10 : 15);
+    const labelOffset = world.radius + (world.kind === "moon" ? 16 : 23);
     const labelAt = horizontal
       ? { x: world.x, y: world.y + labelOffset }
       : { x: world.x + labelOffset + 6, y: world.y };
     const label = this.text(labelAt.x, labelAt.y, world.name, "#dbe4f3", "middle");
-    return { claims, cultures, disc, label };
+    const subLabels: Array<{ layer: "labels" | "moons"; node: SVGTextElement }> = [];
+    let subY = labelAt.y + (this.toggles.labels ? 13 : 0);
+    if (this.toggles.orbits && world.kind === "planet") {
+      const auText = `${world.orbitAU < 10 ? world.orbitAU.toFixed(2) : world.orbitAU.toFixed(1)} AU`;
+      subLabels.push({ layer: "labels", node: this.text(labelAt.x, subY, auText, "#94a3b8", "middle") });
+      subY += 13;
+    }
+    if (this.toggles.moons && world.unclaimedMoons > 0) {
+      subLabels.push({
+        layer: "moons",
+        node: this.text(labelAt.x, subY, `☽ ${world.unclaimedMoons}`, "#8ea2c4", "middle")
+      });
+    }
+    return { claims, cultures, disc, label, subLabels };
   }
 
   /** Unit vector pointing from the star to a world: the disc's highlight faces it. */
