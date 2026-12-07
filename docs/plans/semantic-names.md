@@ -411,6 +411,8 @@ and RPG naming still work.
 - Auto-update: a version gate for maps with slot 31 and no
   `options.map.nameBases`; map five-letter ids to slugs through
   `LEGACY_BASE_IDS`; convert `.txt` imports.
+- Remove the old monolith `src/data/name-bases.ts`, `BASE_ID_PATTERN` and
+  `deriveBaseId` once the alias map and the new loader are in place.
 - Export JSON: `NameBases.loaded()`.
 
 Gate: fixtures from 1.154, 1.155, 1.158 and 1.160 load; save/load round-trips
