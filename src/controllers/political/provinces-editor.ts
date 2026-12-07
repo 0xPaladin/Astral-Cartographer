@@ -20,7 +20,8 @@ import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import type { State } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
-import { Names } from "@/model/society/names-generator";
+import { NameBases } from "@/model/society/names/name-bases";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Tags } from "@/model/tags";
 import { getArea, getAreaUnit } from "@/model/units";
 import { redrawEmblem, redrawEmblems, removeEmblem } from "@/renderers/draw-emblems";
@@ -62,7 +63,7 @@ import { isLand } from "@/utils/height-utils";
 import { sentences, t } from "@/utils/i18n";
 import { applyOption, ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
-import { rand } from "@/utils/probability-utils";
+
 import { errorText } from "@/utils/string-utils";
 
 const dialogId = "provincesEditor" as const;
@@ -402,11 +403,8 @@ function refreshProvincesEditor(): void {
 }
 
 function regenerateProvinceNames(): void {
-  for (const province of getProvincesData()) {
-    if (province.lock) continue;
-    const culture = pack.cells.culture[province.center];
-    Provinces.rename(province.i, Names.getState(Names.getCultureShort(culture), culture));
-  }
+  const provinces = getProvincesData().filter(province => !province.lock);
+  Provinces.regenerateNames(provinces);
 
   provincesTable.refresh();
   Layers.draw("labels");
@@ -941,13 +939,13 @@ function closeProvinceNameEditor(): void {
 function regenerateShortNameCulture(): void {
   const province = +ensureEl("provinceNameEditor").dataset.province!;
   const culture = pack.cells.culture[pack.provinces[province].center];
-  const name = Names.getState(Names.getCultureShort(culture), culture);
+  const name = Toponyms.land(culture).name;
   ensureEl<HTMLInputElement>("provinceNameEditorShort").value = name;
 }
 
 function regenerateShortNameRandom(): void {
-  const base = Names.nameBases[rand(Names.nameBases.length - 1)].id;
-  const name = Names.getState(Names.getBase(base), undefined as unknown as number, base);
+  const base = NameBases.random();
+  const name = Toponyms.land(base.id).name;
   ensureEl<HTMLInputElement>("provinceNameEditorShort").value = name;
 }
 

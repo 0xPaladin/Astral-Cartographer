@@ -27,6 +27,7 @@ import { Military, type Regiment, syncRegimentTotals } from "@/model/political/m
 import type { Province } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import { noFinance, type State } from "@/model/political/states-generator";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Names } from "@/model/society/names-generator";
 import type { Marker } from "@/model/story/markers-generator";
 import { createRuinContent } from "@/model/story/ruin-marker";
@@ -1192,7 +1193,7 @@ function spawnEmergentState(opts: {
 
   const culture =
     capital.culture ?? pack.cells.culture?.[capital.cell] ?? oldOwner?.culture ?? pack.states[1]?.culture ?? 0;
-  const baseName = Names.getState(capital.name ?? Names.getCulture(culture), culture);
+  const { name: baseName } = Toponyms.state(capital, culture);
   const fullName = opts.stateForm ? `${opts.stateForm} of ${capital.name ?? baseName}` : baseName;
 
   const { content } = currentContent();

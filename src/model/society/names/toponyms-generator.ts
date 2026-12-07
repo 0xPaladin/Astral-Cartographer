@@ -1,4 +1,4 @@
-// Gives burgs, lands and waters a meaning that fits their place: the "semantic" half of semantic names
+﻿// Gives burgs, lands and waters a meaning that fits their place: the "semantic" half of semantic names
 
 import { group } from "d3";
 import {
@@ -202,7 +202,7 @@ class ToponymsGenerator {
     province: {
       list: () => pack.provinces,
       find: id => pack.provinces[id],
-      culture: id => pack.cells.culture[pack.provinces[id].center],
+      culture: id => pack.cells?.culture?.[pack.provinces[id]?.center],
       taken: () => this.landNames(),
       coin: (_, baseId) => this.land(baseId),
       proper: (_, baseId) => this.land(baseId).name
@@ -210,7 +210,7 @@ class ToponymsGenerator {
     river: {
       list: () => pack.rivers,
       find: id => pack.rivers.find(({ i }) => i === id),
-      culture: id => pack.cells.culture[pack.rivers.find(({ i }) => i === id)!.mouth],
+      culture: id => pack.cells?.culture?.[pack.rivers.find(({ i }) => i === id)?.mouth ?? 0],
       taken: () => new Set(pack.rivers.map(({ name }) => name)),
       coin: (id, baseId) => this.river(pack.rivers.find(({ i }) => i === id)!, { baseId }),
       proper: (_, baseId) => Names.getWater(baseId)
@@ -286,12 +286,15 @@ class ToponymsGenerator {
 
   /** A meaning that fits a burg's place and group, and its name in the culture's base or in the base given.
    * A burg with no group yet takes a name that says nothing of its size */
-  burg(burg: Burg, { burgs = pack.burgs, taken = this.burgNames(burgs), baseId }: BurgOptions = {}): Coined {
-    const base = NameBases.resolve(baseId ?? pack.cultures[burg.culture!].base);
+  burg(burg: Burg, { burgs = pack.burgs ?? [], taken = this.burgNames(burgs), baseId }: BurgOptions = {}): Coined {
+    const culture = burg.culture ?? 0;
+    const base = NameBases.resolve(baseId ?? pack.cultures?.[culture]?.base ?? "");
     const mode = plainMode();
     const generated = () => (burg.capital ? Names.getBaseShort(base.id) : Names.getBase(base.id));
+    const hasSite = this.hasMap();
     if (mode === "chain") return proper(generated, base, taken);
     if (mode === "pick" || base.places.mode === "pick") return this.pickBurg(base, taken);
+    if (!hasSite) return proper(generated, base, taken);
     const site = this.getSite(burg);
     const landmark = Sites.pickConcept("landmark", site, base, 3); // what the place stands out for
     const water = this.getWater(burg, site, base);
@@ -514,25 +517,25 @@ class ToponymsGenerator {
   /** A meaning for a land, such as a province named after no burg, and its name in a culture's base or the base
    * given, which repeats none of those taken and no burg's */
   land(cultureOrBase: number | string, taken = this.landNames(), size: LandSize = "small"): Coined {
-    const baseId = typeof cultureOrBase === "number" ? pack.cultures[cultureOrBase].base : cultureOrBase;
-    const base = NameBases.resolve(baseId);
+    const baseId = typeof cultureOrBase === "number" ? pack.cultures?.[cultureOrBase]?.base : cultureOrBase;
+    const base = NameBases.resolve(baseId ?? "");
     const has = (name?: string) => {
       if (taken.has(name)) return true;
-      for (const burg of pack.burgs) if (burg.name === name && !burg.removed) return true;
+      for (const burg of pack.burgs ?? []) if (burg.name === name && !burg.removed) return true;
       return false;
     };
     return this.coinLand(base, { has }, {}, () => this.getLandRoot(base), { size });
   }
 
   /** The names of the lands there are, states and provinces */
-  landNames(provinces: Province[] = pack.provinces): Set<string | undefined> {
+  landNames(provinces: Province[] = pack.provinces ?? []): Set<string | undefined> {
     return new Set([...this.stateNames(), ...provinces.filter(p => p.i && !p.removed).map(({ name }) => name)]);
   }
 
   /** A colony's meaning after the land it was settled from, as in New Oswinfall, and its name in a culture's base.
    * Nothing when the name is too long to keep "new" */
   colonyOf(root: string, cultureId: number, after?: PlaceRef): Coined | undefined {
-    const baseId = pack.cultures[cultureId].base;
+    const baseId = pack.cultures?.[cultureId]?.base ?? "";
     const meaning = withAfter({ pattern: "relative", tokens: ["new", `~${root}`], origin: baseId }, after);
     const { name, whole } = Meanings.compose(meaning, baseId);
     return whole ? { name, meaning } : undefined;
@@ -570,9 +573,9 @@ class ToponymsGenerator {
 
   /** The base a thing's name is said in; nothing for what has no meaning */
   baseOf(ref: EntityRef): string | undefined {
-    if (ref.type === "feature" && pack.features[ref.id]?.type === "ocean") return NameBases.sea;
+    if (ref.type === "feature" && pack.features?.[ref.id]?.type === "ocean") return NameBases.sea;
     const culture = this.cultureOf(ref);
-    return culture === undefined ? undefined : pack.cultures[culture]?.base;
+    return culture === undefined ? undefined : pack.cultures?.[culture]?.base;
   }
 
   /** The culture in whose tongue a feature is named: on a lake's shore, on an island's first cell */
@@ -624,8 +627,14 @@ class ToponymsGenerator {
     return { name: Meanings.render(meaning, baseId), meaning };
   }
 
+  /** A meaning for an island, a lake or a sea, in the culture's base on its shore or first cell */
+  feature(feature: Feature, baseId?: string): Coined {
+    if (feature.type === "ocean") return this.sea(feature, baseId);
+    return feature.type === "lake" ? this.lake(feature, { baseId }) : this.island(feature, { baseId });
+  }
+
   /** A meaning for a lake and its name in the base of the culture on its shore, or in the base given */
-  private lake(lake: Feature, { taken = this.featureNames(), baseId }: PlaceOptions = {}): Coined {
+  lake(lake: Feature, { taken = this.featureNames(), baseId }: PlaceOptions = {}): Coined {
     const { base, site } = this.getGround(lake.shoreline?.[0] || lake.firstCell, baseId);
     const mode = plainMode();
     if (mode) return proper(() => Names.getWater(base.id, mode), base, taken);
@@ -645,7 +654,7 @@ class ToponymsGenerator {
 
   /** A meaning for an island and its name in the base of the culture on its first cell: an island of some kind or
    * of someone's. A continent is named as a land */
-  private island(island: Feature, { taken = this.featureNames(), baseId }: PlaceOptions = {}): Coined {
+  island(island: Feature, { taken = this.featureNames(), baseId }: PlaceOptions = {}): Coined {
     const { base, site } = this.getGround(island.firstCell, baseId);
     const mode = plainMode();
     if (mode) return proper(() => (mode === "pick" ? ra(base.places.names) : Names.getBase(base.id)), base, taken);
@@ -661,10 +670,16 @@ class ToponymsGenerator {
 
   /** What a cell offers a name, and the base to say it in: the one given, or that of the culture at a cell */
   private getGround(cell: number, baseId?: string, namedAt = cell): { base: NameBase; site: Site } {
-    const culture = pack.cells.culture[namedAt] ?? 0;
-    const [x, y] = pack.cells.p[cell];
-    const base = NameBases.resolve(baseId ?? pack.cultures[culture]?.base);
-    return { base, site: Sites.read({ cell, x, y, culture }) };
+    const culture = pack.cells?.culture?.[namedAt] ?? 0;
+    const [x, y] = pack.cells?.p?.[cell] ?? [0, 0];
+    const base = NameBases.resolve(baseId ?? pack.cultures?.[culture]?.base ?? "");
+    return { base, site: this.hasMap() ? Sites.read({ cell, x, y, culture }) : {} };
+  }
+
+  /** Whether the pack holds what a site is read from: a partial pack names without one */
+  private hasMap(): boolean {
+    const { cells } = pack;
+    return Boolean(cells?.t && cells.f && cells.h && cells.biome && cells.c && cells.p && options.map?.graph);
   }
 
   /** The first of the meanings drawn whose name may be taken */
@@ -725,7 +740,7 @@ class ToponymsGenerator {
   }
 
   private stateNames(): Set<string | undefined> {
-    return new Set(pack.states.filter(state => !state.removed).map(state => state.name));
+    return new Set((pack.states ?? []).filter(state => !state.removed).map(state => state.name));
   }
 
   private burgNames(burgs: Burg[]): Set<string | undefined> {
@@ -793,7 +808,7 @@ class ToponymsGenerator {
 
   // what a burg's place offers a name, its size by its group
   private getSite(burg: Place & Pick<Burg, "group">): Site {
-    return Sites.read(burg, this.getSettlement(burg));
+    return this.hasMap() ? Sites.read(burg, this.getSettlement(burg)) : {};
   }
 
   /** Draw a pattern by the base's weights; with a share, proper names take what the share leaves */

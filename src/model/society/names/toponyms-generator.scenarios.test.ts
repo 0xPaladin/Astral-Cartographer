@@ -6,7 +6,7 @@ import { Sites } from "./sites";
 import { Toponyms } from "./toponyms-generator";
 
 beforeAll(async () => {
-  await NameBases.load(["english", "ruthenian"]);
+  await NameBases.loadAll();
   options.generation.cultures.set = "world";
   await generateMap({ seed: "semantic-names-sites", points: 2000 });
 });
@@ -22,6 +22,26 @@ describe("semantic names on a real map", () => {
     const { name, meaning } = Toponyms.burg(burg, { baseId: "english", taken: new Set() });
     expect(name).toMatch(/^\p{Lu}/u);
     expect(Meanings.render(meaning, "english")).toBe(name);
+  });
+
+  it("gives every burg, state and river a meaning", () => {
+    for (const burg of living(pack.burgs)) {
+      expect(burg.name, `burg ${burg.i}`).toBeTruthy();
+      expect(burg.meaning, `burg ${burg.i}`).toBeDefined();
+    }
+    for (const state of living(pack.states)) {
+      expect(state.name, `state ${state.i}`).toBeTruthy();
+      expect(state.meaning, `state ${state.i}`).toBeDefined();
+    }
+    for (const river of pack.rivers) {
+      expect(river.name, `river ${river.i}`).toBeTruthy();
+      expect(river.meaning, `river ${river.i}`).toBeDefined();
+    }
+  });
+
+  it("repeats no burg name", () => {
+    const names = living(pack.burgs).map(burg => burg.name);
+    expect(names.length - new Set(names).size).toBe(0);
   });
 
   it("coins a land and a water name", () => {

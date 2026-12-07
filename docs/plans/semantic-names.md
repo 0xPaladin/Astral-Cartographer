@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-3 shipped; Phases 4-9 planned.**
+Updated: 2026-12-07. Status: **Phases 0-4 shipped; Phases 5-9 planned.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -677,3 +677,37 @@ clean.
 Gate: names + file format — **10 files, 54 tests passed**; wider name + battle
 set — **39 files, 579 tests passed**; scenario test — **3 tests passed**;
 `npx tsc --noEmit`, `npm run lint` and `npm run build` clean.
+
+---
+
+## Phase 4 completion record (shipped)
+
+- **Burgs**: capitals named in `generate`, the rest in `specify` after their
+  groups; `add` names immediately; `setName`, `regenerateName` and
+  `regenerateNames` set the meaning too.
+- **States**: created with an empty name, named after expansion by
+  `nameStates` at their land size; `add` and `rename`/`setName` carry meanings;
+  the old `getState` suffix table is gone.
+- **Provinces**: named after their burg or as a land, colonies use
+  `Toponyms.colonyOf`; `regenerateNames`/`setName` set meanings; the editor's
+  regenerate action uses it.
+- **Rivers**: named when created and in `specify`; `rename`/`setName` carry
+  meanings; the old `getName` is now a small culture-name helper.
+- **Features**: `defineNames` uses `Toponyms.feature` for lakes, islands and
+  seas; `rename`/`setName` carry meanings.
+- **Religions**: `Toponyms.nameOf` names a burg on demand, before `specify`.
+- **Labels and overviews** read the stored name; the Burgs overview regenerates
+  through `Burgs.regenerateName`; the States/Provinces editors regenerate
+  through `Toponyms.land`.
+- `NameBases` resolves the old five-letter ids through `slugForLegacyId` until
+  Phase 6 migrates the content, and falls back to a small base for partial
+  test packs. `boot()` loads all shipped bases.
+- The river and lake editors' random-name buttons still use the old Markov
+  helper; Phase 5's Name Editor replaces them.
+
+Gate: all **14 culture sets** generated at 1000 points — **19 scenario tests
+passed**, every burg/state/river has a name and meaning, and no burg name
+repeats. Wider name + battle set — **80 files, 1161 tests passed**;
+`npx tsc --noEmit`, `npm run lint` and `npm run build` clean. The 14-set
+scenario run took **10.7 s wall / 5.1 s test time**, about 0.35 s a map; no
+pre-port baseline was recorded, so this is the reference for later phases.

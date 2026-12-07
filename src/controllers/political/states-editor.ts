@@ -16,7 +16,8 @@ import { statePopulationSummary } from "@/model/political/population-summary";
 import { Stability } from "@/model/political/stability";
 import { STATE_FORMS, type State, States } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
-import { Names } from "@/model/society/names-generator";
+import { NameBases } from "@/model/society/names/name-bases";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Tags } from "@/model/tags";
 import { formatPrice, getArea, getAreaUnit, getMoneySymbol } from "@/model/units";
 import { redrawEmblem, removeEmblem } from "@/renderers/draw-emblems";
@@ -62,7 +63,7 @@ import { sentences, t } from "@/utils/i18n";
 import { getAdjective } from "@/utils/language-utils";
 import { applyOption, ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
-import { rand } from "@/utils/probability-utils";
+
 import { capitalize, errorText, escapeHtml } from "@/utils/string-utils";
 
 const dialogId = "statesEditor" as const;
@@ -898,13 +899,13 @@ function editStateName(state: number): void {
   function regenerateShortNameCulture() {
     const state = +ensureEl("stateNameEditor").dataset.state!;
     const culture = pack.states[state].culture;
-    const name = Names.getState(Names.getCultureShort(culture), culture);
+    const name = Toponyms.land(culture).name;
     ensureEl<HTMLInputElement>("stateNameEditorShort").value = name;
   }
 
   function regenerateShortNameRandom() {
-    const base = Names.nameBases[rand(Names.nameBases.length - 1)].id;
-    const name = Names.getState(Names.getBase(base), undefined as unknown as number, base);
+    const base = NameBases.random();
+    const name = Toponyms.land(base.id).name;
     ensureEl<HTMLInputElement>("stateNameEditorShort").value = name;
   }
 

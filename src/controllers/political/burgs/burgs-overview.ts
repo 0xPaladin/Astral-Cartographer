@@ -4,7 +4,6 @@ import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
 import type { Burg, BurgRealm } from "@/model/political/burgs-generator";
 import { Burgs, getBurgRealm, isSurfaceBurg } from "@/model/political/burgs-generator";
-import { Names } from "@/model/society/names-generator";
 import { Tags } from "@/model/tags";
 import { convertTemperature, getHeight, getMoneySymbol, getTemperatureLikeness } from "@/model/units";
 import { removeEmblem } from "@/renderers/draw-emblems";
@@ -692,7 +691,7 @@ function regenerateNames(): void {
   // regenerate across the full filtered set (all pages), not just the visible page
   for (const b of getFilteredBurgs()) {
     if (b.lock) continue;
-    b.name = Names.getCulture(b.culture!);
+    Burgs.regenerateName(b.i);
   }
 
   burgsTable.refresh();

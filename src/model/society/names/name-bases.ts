@@ -1,7 +1,7 @@
 // The name bases a map can name in: the shipped ones, loaded as they are needed, and the user's own and edited ones,
 // and what each holds of its own or of the bases it extends
 
-import { NAME_BASES, readNameBase } from "@/data/name-bases/index";
+import { NAME_BASES, readNameBase, slugForLegacyId } from "@/data/name-bases/index";
 import type { Corpus, NameBase, NameBaseEntry, SoundRule } from "@/types/names";
 import { log } from "@/utils/logger";
 import { ra } from "@/utils/probability-utils";
@@ -10,6 +10,15 @@ import { purposeOf, RULE_PURPOSES, SoundRules } from "./sound-rules";
 
 const NO_RULES: readonly SoundRule[] = [];
 const NO_WORDS: readonly string[] = [];
+
+/** A base for a partial pack or a test that loaded none: production loads the shipped bases at boot */
+const FALLBACK: NameBase = {
+  id: "english",
+  name: "English",
+  length: [4, 10],
+  places: { names: ["Aften", "Burg", "Caster", "Dun", "Ford", "Ham", "Wick"] },
+  rules: [SoundRules.doublesRule()]
+};
 
 /** The map options the catalog stores edited and custom bases in; Phase 7 adds it to the schema */
 type NameBaseMap = typeof options.map & { nameBases?: NameBase[] };
@@ -56,22 +65,26 @@ class NameBasesCatalog {
 
   /** Whether there is a base of an id, loaded or not */
   has(id: string): boolean {
-    return this.shipped.has(id) || Boolean(this.own(id));
+    const slug = slugForLegacyId(id);
+    return this.shipped.has(slug) || Boolean(this.own(slug));
   }
 
   // an edited or custom base
   private own(id: string): NameBase | undefined {
-    return storedBases().find(base => base.id === id);
+    const slug = slugForLegacyId(id);
+    return storedBases().find(base => base.id === slug);
   }
 
   /** The base of an id, loaded or not; the first one where there is none */
   entry(id: string): NameBaseEntry {
-    return this.own(id) ?? this.shipped.get(id) ?? this.entry(NAME_BASES[0].id);
+    const slug = slugForLegacyId(id);
+    return this.own(slug) ?? this.shipped.get(slug) ?? this.entry(NAME_BASES[0].id);
   }
 
   /** A loaded base by id */
   find(id: string): NameBase | undefined {
-    const base = this.own(id) ?? this.shipped.get(id);
+    const slug = slugForLegacyId(id);
+    const base = this.own(slug) ?? this.shipped.get(slug);
     return base?.places && base;
   }
 
@@ -80,8 +93,7 @@ class NameBasesCatalog {
     const base = this.entry(id);
     if (base.places) return base;
     const [any] = this.loaded();
-    if (!any) throw new Error("No name base is loaded");
-    return any;
+    return any ?? FALLBACK;
   }
 
   /** The bases loaded so far: at least those the map's cultures use, all of them after `loadAll` */

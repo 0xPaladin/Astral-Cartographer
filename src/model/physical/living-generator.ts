@@ -128,6 +128,7 @@ import type { Province } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import { noFinance, type State, States } from "@/model/political/states-generator";
 import { type AstralTechRegime, classifyAstralRegime, Development } from "@/model/society/development-generator";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Names } from "@/model/society/names-generator";
 import { Schemes } from "@/model/story/schemes-generator";
 import { getMoneyUnit } from "@/model/units";
@@ -8037,7 +8038,6 @@ class LivingModel {
     }
     relations[i] = "x";
 
-    const seedName = province?.name ?? burg.name ?? Names.getCulture(culture);
     const usedColors = new Set(pack.states.filter(s => s?.i && !s.removed && s.color).map(s => s.color));
     let color = getRandomColor();
     for (let attempt = 0; attempt < 12 && (color === oldOwner.color || usedColors.has(color)); attempt++) {
@@ -8046,7 +8046,7 @@ class LivingModel {
 
     pack.states.push({
       i,
-      name: Names.getState(seedName, culture),
+      ...Toponyms.state(burg, culture),
       diplomacy: relations,
       provinces: province ? [province.i] : [],
       color,
