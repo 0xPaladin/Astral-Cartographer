@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-8 shipped; Phase 9 Verse pilot shipped.**
+Updated: 2026-12-07. Status: **Phases 0-9 shipped.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -851,31 +851,41 @@ non-semantic callers; neither backs save, load, export or generation of new
 semantic names.
 ---
 
-## Phase 9 completion record: Verse pilot (shipped)
+## Phase 9 completion record (shipped)
 
-- Added `verse-accord` (Celestial root), `verse-ancient` (Ancient root) and
-  `verse-thrall` (Ancient thrall root); rewrote `verse-xothian` as the third
-  Ancient root. The catalogue is now **117 bases**: 80 upstream, 30 Astral and
-  7 RPG-only.
-- `verse-archilect` extends `verse-accord` and overrides machine geometry;
-  `verse-hegemony` extends `verse-ancient` and overrides Midnight Council
-  words. The Archilect is a leaf, not the Celestial parent.
-- Every root writes all 111 place concepts, so each is fluent; children
-  override 20-50 forms and inherit the rest. Each base keeps its corpus,
-  `rules`, `groups` and length.
-- Cthyre and Shoggoth now name from `verse-thrall`; the verse set still has 26
-  cultures.
-- `verse-lexicons.test.ts` checks that every pilot base writes known concepts,
-  renders every pattern without leaked marks, is deterministic, and that each
-  root is fluent. The legacy `src/data/name-bases.test.ts` accepts the two new
-  Verse roots for the verse set.
+- The catalogue is now **125 bases**: 80 upstream, 38 Astral and 7 RPG-only.
+  Every Astral and RPG-only base writes a semantic lexicon.
+- **Verse (16)**: `verse-accord` is the Celestial root; `verse-ancient`,
+  `verse-thrall` and `verse-xothian` are the three Ancient roots. `verse-archilect`,
+  `verse-archon`, `verse-elysian` and `verse-solari` extend Accord;
+  `verse-hegemony`, `verse-syndicate`, `verse-echani`, `verse-crysik`,
+  `verse-mi-go`, `verse-huijhoh` and `verse-the-one` extend Ancient.
+  `verse-frontier` is standalone for the TL4 independents.
+- **Xothian aspects (8)**: `tiamat`, `gruumsh`, `apocrys`, `maglubiyet`,
+  `orcus`, `dagon`, `wendigo` and `nurgle` extend `verse-xothian`. The verse
+  set still has 26 cultures; the aspect bases are ready for optional cultures.
+- **Trek (4)**: `trek-core` is the root; `trek-terran`,
+  `trek-continental` and `trek-synthetic` override.
+- **Grimdark (4)**: `grimdark-core` is the root; `grimdark-gothic`,
+  `grimdark-iron` and `grimdark-machine` override.
+- **Imperium (3)**: `imperium-core` is the root; `imperium-marches` and
+  `imperium-noble` override.
+- **Relay (3)**: `relay-core` is the root; `relay-species` and
+  `relay-frontier` override.
+- **RPG (7)**: `fey`, `grave`, `merfolk`, `beastfolk`, `elemental`,
+  `eldritch` and `tribal` are standalone roots.
+- Every root writes at least 74 of the 111 place concepts, so each is fluent.
+  Children override 20-50 forms and inherit the rest through `extends`. Each
+  base keeps its corpus, `rules`, `groups` and length.
+- `verse-lexicons.test.ts` now covers all 45 new semantic bases: known
+  concepts, every pattern rendering without leaked marks, determinism, root
+  fluency and every `extends` link. The catalogue and facade tests expect 125.
 
-Gate: pilot lexicon tests - **18 passed**; name suite - **295 passed**; wider
-editor/name/assistant/battle set - **129 files, 2166 tests passed**; 14-set
+Gate: lexicon suite - **109 passed**; name suite - **386 passed**; wider
+editor/name/assistant/battle set - **129 files, 2257 tests passed**; 14-set
 scenario suite - **19 passed**; `npx tsc --noEmit`, `npm run lint` and
 `npm run build` clean. Playwright was not rerun; no request was made for it.
 
-**Follow-up**: write `verse-archon`, `verse-elysian`, `verse-solari`,
-`verse-syndicate`, `verse-echani`, `verse-crysik`, `verse-mi-go`,
-`verse-huijhoh`, `verse-the-one`, then the Xothian aspect children and the
-other Astral/RPG voices.
+**Follow-up**: add optional cultures for the Xothian aspect bases; add
+`waters` corpora to the Astral roots; and keep the remaining old Markov
+callers on the compatibility list until the cleanup pass.

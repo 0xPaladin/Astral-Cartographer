@@ -131,6 +131,60 @@ export const trekSynthetic: WrittenNameBase = {
       "Core"
     ]
   },
+  extends: "trek-core",
+  lexicon: `
+# settlements
+city: node 4, core 3, array 3, prime 3, cache 2
+town: node 4, relay 3, bit 3, cache 2
+village: node 3, cell 2, unit 2
+hamlet: node 2, unit 2
+
+# places
+home: core 3, node 2
+hall: core 3, consensus 2
+field: grid 4, array 3, matrix 2
+tower: array 4, relay 3, spire 2
+gate: gate 3, portal 2, airlock 2
+
+# modifiers
+new: neo 4, prime 4, nova 3
+old: first 3, last 3
+black: null 3, void 3
+white: glass 2, silver 2
+grey: chrome 3, silver 2
+blue: azure 2
+bright: clear 3
+cold: cryo 4
+iron: iron 3, steel 3
+crystal: crystal 2
+star: astra 3, star 2
+fire: plasma 3
+true: true 3
+swift: swift 3
+sharp: sharp 3
+hard: hard 3
+strong: strong 3
+clear: clear 3
+
+# lands
+land: matrix 4, grid 3, node 2, sector 2
+realm: network 2, matrix 2
+march: sector 2, grid 2
+domain: matrix 2, node 2
+reach: grid 3, network 2
+crown: core 2
+folk: cluster 2
+coast: edge 2
+isles: arrays 2
+`,
+  settled: 0.5,
+  patterns: {
+    "modifier-generic": { weight: 38, templates: "{modifier} {generic} 5, {modifier}{generic} 5" },
+    compound: { weight: 32, templates: "{modifier}{generic} 6, {modifier} {generic} 4" },
+    "root-land": { weight: 10, templates: "{root} {generic} 5, {root}{generic} 5" },
+    "generic-of": { weight: 5, templates: "{generic} of {root} 8, {root} {generic} 2" },
+    "owner-generic": { weight: 2, female: 0.5, templates: "{root} {generic} 8, {root}'s {generic} 2" }
+  },
   rules: [{ match: "([^srlm])\\1+", replace: "$1" }],
   groups: {
     polities: [

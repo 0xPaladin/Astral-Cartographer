@@ -12,11 +12,67 @@ const PILOT = [
   "verse-ancient",
   "verse-xothian",
   "verse-thrall",
+  "verse-frontier",
   "verse-archilect",
-  "verse-hegemony"
+  "verse-archon",
+  "verse-elysian",
+  "verse-solari",
+  "verse-hegemony",
+  "verse-syndicate",
+  "verse-echani",
+  "verse-crysik",
+  "verse-mi-go",
+  "verse-huijhoh",
+  "verse-the-one",
+  "tiamat",
+  "gruumsh",
+  "apocrys",
+  "maglubiyet",
+  "orcus",
+  "dagon",
+  "wendigo",
+  "nurgle",
+  "trek-core",
+  "trek-terran",
+  "trek-continental",
+  "trek-synthetic",
+  "grimdark-core",
+  "grimdark-gothic",
+  "grimdark-iron",
+  "grimdark-machine",
+  "imperium-core",
+  "imperium-marches",
+  "imperium-noble",
+  "relay-core",
+  "relay-species",
+  "relay-frontier",
+  "fey",
+  "grave",
+  "merfolk",
+  "beastfolk",
+  "elemental",
+  "eldritch",
+  "tribal"
 ] as const;
 
-const ROOTS = ["verse-accord", "verse-ancient", "verse-xothian", "verse-thrall"] as const;
+const ROOTS = [
+  "verse-accord",
+  "verse-ancient",
+  "verse-xothian",
+  "verse-thrall",
+  "verse-frontier",
+  "trek-core",
+  "grimdark-core",
+  "imperium-core",
+  "relay-core",
+  "fey",
+  "grave",
+  "merfolk",
+  "beastfolk",
+  "elemental",
+  "eldritch",
+  "tribal"
+] as const;
 
 beforeAll(async () => {
   await NameBases.loadAll();
@@ -49,10 +105,59 @@ describe.each(ROOTS)("%s root", id => {
 });
 
 describe("verse lineage", () => {
-  it("puts the pilot children under their roots", () => {
-    expect(NameBases.find("verse-archilect")?.extends).toBe("verse-accord");
-    expect(NameBases.find("verse-hegemony")?.extends).toBe("verse-ancient");
-    expect(NameBases.find("verse-thrall")?.extends).toBeUndefined();
+  const CHILDREN: Record<string, string> = {
+    "verse-archilect": "verse-accord",
+    "verse-archon": "verse-accord",
+    "verse-elysian": "verse-accord",
+    "verse-solari": "verse-accord",
+    "verse-hegemony": "verse-ancient",
+    "verse-syndicate": "verse-ancient",
+    "verse-echani": "verse-ancient",
+    "verse-crysik": "verse-ancient",
+    "verse-mi-go": "verse-ancient",
+    "verse-huijhoh": "verse-ancient",
+    "verse-the-one": "verse-ancient",
+    tiamat: "verse-xothian",
+    gruumsh: "verse-xothian",
+    apocrys: "verse-xothian",
+    maglubiyet: "verse-xothian",
+    orcus: "verse-xothian",
+    dagon: "verse-xothian",
+    wendigo: "verse-xothian",
+    nurgle: "verse-xothian",
+    "trek-terran": "trek-core",
+    "trek-continental": "trek-core",
+    "trek-synthetic": "trek-core",
+    "grimdark-gothic": "grimdark-core",
+    "grimdark-iron": "grimdark-core",
+    "grimdark-machine": "grimdark-core",
+    "imperium-marches": "imperium-core",
+    "imperium-noble": "imperium-core",
+    "relay-species": "relay-core",
+    "relay-frontier": "relay-core"
+  };
+
+  it("resolves every child to its root", () => {
+    for (const [child, parent] of Object.entries(CHILDREN)) {
+      expect(NameBases.find(child)?.extends, child).toBe(parent);
+      expect(NameBases.find(parent), parent).toBeDefined();
+    }
+  });
+
+  it("keeps the standalone roots standalone", () => {
+    for (const id of [
+      "verse-thrall",
+      "verse-frontier",
+      "fey",
+      "grave",
+      "merfolk",
+      "beastfolk",
+      "elemental",
+      "eldritch",
+      "tribal"
+    ]) {
+      expect(NameBases.find(id)?.extends, id).toBeUndefined();
+    }
   });
 
   it("inherits an Accord word the Archilect does not write", () => {

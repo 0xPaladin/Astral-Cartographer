@@ -1,6 +1,6 @@
 # Semantic names
 
-> **Astral Cartographer fork.** This page follows upstream FMG v1.160.0. The fork ships the 80 upstream bases, 30 Astral bases and 7 RPG-only bases (117 in all); the classic Astral and RPG-only bases keep their corpora and `groups`, while the Verse roots (Accord, Ancient, Xothian, Thrall) and their first children write semantic lexicons. Bases are saved in `options.map.nameBases` under slugs, and `.map` slot 31 is now legacy only. The user guide is [Names](../wiki/Names.md).
+> **Astral Cartographer fork.** This page follows upstream FMG v1.160.0. The fork ships the 80 upstream bases, 38 Astral bases and 7 RPG-only bases (125 in all). Every Astral and RPG-only base writes a semantic lexicon, including the Verse roots (Accord, Ancient, Xothian, Thrall), their children, the Xothian aspects, Trek, Grimdark, Imperium, Relay and the RPG voices. Bases are saved in `options.map.nameBases` under slugs, and `.map` slot 31 is now legacy only. The user guide is [Names](../wiki/Names.md).
 
 A burg, state, province, river or lake is named in two steps. First the generator decides what the name **means**, such as "birch town" or "Eadric's farm", from what the map holds at that place. Then the culture's name base **says it its own way**: Birkton in English, Berezin in Ruthenian. The first result is stored as `meaning`, the second as `name`.
 

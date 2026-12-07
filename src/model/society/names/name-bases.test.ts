@@ -7,9 +7,9 @@ beforeAll(async () => {
 });
 
 describe("the name base catalogue", () => {
-  it("lists and loads all 117 shipped bases", () => {
-    expect(NAME_BASES).toHaveLength(117);
-    expect(NameBases.loaded()).toHaveLength(117);
+  it("lists and loads all 125 shipped bases", () => {
+    expect(NAME_BASES).toHaveLength(125);
+    expect(NameBases.loaded()).toHaveLength(125);
   });
 
   it("maps every pre-1.160 id to a shipped slug", () => {
@@ -30,10 +30,10 @@ describe("the name base catalogue", () => {
     expect(NameBases.uniqueId("Custom", ["custom"])).toBe("custom-2");
   });
 
-  it("reads the rules of a classic base", () => {
+  it("reads the rules and people of a base", () => {
     const base = NameBases.find("trek-core")!;
     expect(NameBases.rulesOf(base).length).toBeGreaterThan(0);
-    expect(NameBases.peopleOf(base)).toBeUndefined();
+    expect(NameBases.peopleOf(base)).toBeDefined();
     expect(NameBases.watersOf(base)).toBeUndefined();
   });
 });
