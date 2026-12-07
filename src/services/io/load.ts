@@ -13,7 +13,7 @@ import { mapHistory, registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import { Features } from "@/model/physical/features-generator";
 import { HeightmapGenerator } from "@/model/physical/heightmap-generator";
-import { Names } from "@/model/society/names-generator";
+import { NameBases } from "@/model/society/names/name-bases";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
 import { Styles } from "@/model/styles/styles";
 import { applyVignetteOptions } from "@/renderers/draw-vignette";
@@ -43,7 +43,6 @@ import { ensureEl } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
 import { safeParseJSON } from "@/utils/string-utils";
 import { FIRST_SNAPSHOT_RECORD, HISTORY_RECORD, parseHistory } from "./epochs-format";
-import { normalizeCultureBases, parseNameBases } from "./name-bases-format";
 import { decodeCells } from "./record-encoding";
 
 /** Load the most recent browser save, quick or auto */
@@ -427,15 +426,9 @@ async function parseLoadedData(
       }
     );
 
-    // slot 31: id|name|min|max|d|m|names; legacy maps carry no id column
-    Names.nameBases = parseNameBases(data[31]);
-    Names.reindex();
-    Names.clearChains();
-
-    // cultures stored a base position before ids; map it through the loaded list
-    normalizeCultureBases(pack.cultures, Names.nameBases);
-
+    // slot 31 is a legacy record: auto-update moves it into options.map.nameBases
     await autoUpdate?.resolveVersionConflicts(mapVersion!, data);
+    await NameBases.loadUsed();
 
     Hatches.sync();
 

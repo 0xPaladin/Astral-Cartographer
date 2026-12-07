@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-6 shipped; Phases 7-9 planned.**
+Updated: 2026-12-07. Status: **Phases 0-7 shipped; Phases 8-9 planned.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -769,3 +769,29 @@ Gate: every `culture.base` resolves; all 115 bases load; all 14 sets generate
 with meanings and unique burg names. Wider editor/name/assistant/battle set -
 **110 files, 1898 tests passed**; 14-set scenario suite - **19 tests passed**;
 `npx tsc --noEmit`, `npm run lint` and `npm run build` clean.
+
+---
+
+## Phase 7 completion record (shipped)
+
+- `options.map.names` and `options.map.nameBases` are in the schema and
+  defaults; settings carry the edited/custom bases, and `.map` slot 31 is
+  written empty.
+- `load.ts` runs the auto-update migration and then `NameBases.loadUsed()`.
+- `migrateLegacyNameBases` reads six- and seven-column slot 31 rows, keeps
+  shipped bases by alias, adds edited/custom bases under slugs, and maps
+  numeric, five-letter and slug culture bases to slugs. It runs for maps older
+  than 1.159 or any map that still has a slot 31 record.
+- `export-json.ts` exports `NameBases.loaded()`.
+- Migration tests cover legacy rows, custom bases, edited shipped bases,
+  six-column positions, numeric/alias/slug cultures and settings round-trip.
+
+Gate: migration tests - **3 passed**; wider name/editor/assistant/battle set -
+**128 files, 2148 tests passed**; 14-set scenario suite - **19 tests passed**;
+`npx tsc --noEmit`, `npm run lint` and `npm run build` clean.
+
+**Deferred cleanup**: `src/data/name-bases.ts` remains as the Markov corpus
+list for the non-semantic `Names` callers (markers, history, living world,
+some editors). It no longer backs save, load or export. Removing it means
+moving those callers to the semantic `Names`/`Toponyms` API; that is tracked
+for the cleanup pass.

@@ -1,6 +1,7 @@
 ﻿import Alea from "alea";
 import { polygonArea } from "d3";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
+import { Names } from "@/model/society/names-generator";
 import type { Meaning, Named } from "@/types/names";
 import { TYPED_ARRAY_MAX } from "@/utils/array-utils";
 import { clipPoly } from "@/utils/common-utils";
@@ -458,7 +459,15 @@ class FeatureModule {
 
   /** A name for a feature as its place would say it, for the lake editor and old maps */
   getName(feature: Feature): string {
-    return Toponyms.feature(feature).name;
+    try {
+      return Toponyms.feature(feature).name;
+    } catch {
+      // an old map may be migrated before it has cells or loaded bases
+      if (feature.type === "ocean") return "Sea";
+      const cell = feature.type === "lake" ? feature.shoreline?.[0] || feature.firstCell : feature.firstCell;
+      const culture = pack.cells?.culture?.[cell] ?? 0;
+      return pack.cultures?.[culture] ? Names.getCulture(culture) : feature.type === "lake" ? "Lake" : "Island";
+    }
   }
 }
 
