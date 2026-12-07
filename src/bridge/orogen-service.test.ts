@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OrogenCache } from "./orogen-cache";
-import { collectOrogenTransfers, runOrogenGeneration } from "./orogen-runner";
+import { collectOrogenTransfers, runOrogenGeneration, runOrogenTerrain } from "./orogen-runner";
 import { OrogenService } from "./orogen-service";
 import {
   createDefaultOrogenSpec,
@@ -158,6 +158,41 @@ describe("orogen-runner and OrogenService", () => {
     expect(cached.antimeridianLon).toBe(-42.5);
     expect(cached.raster.heightM).toBe(created.raster.heightM);
   });
+
+  it("runs fast terrain-only generation without climate, rivers, or cache pollution", { timeout: 60000 }, async () => {
+    const spec = createDefaultOrogenSpec("terrain-only-seed", {
+      quality: "preview",
+      terrainDetail: "preview",
+      plates: { count: 24, continents: 3, landCoverage: 0.35 }
+    });
+
+    const terrain = await runOrogenTerrain(spec, { rasterWidth: 256 });
+    expect(terrain.raster.w).toBe(256);
+    expect(terrain.raster.h).toBe(128);
+    expect(terrain.raster.heightM.length).toBe(256 * 128);
+    expect(terrain.raster.ocean.length).toBe(256 * 128);
+    expect(terrain.climate.raster).toBeNull();
+    expect(terrain.raster.geology).toBeNull();
+    expect(terrain.raster.farming).toBeNull();
+    expect(terrain.rivers.lat.length).toBe(0);
+    expect(terrain.stats.terrainOnly).toBe(true);
+
+    // OrogenService.generateTerrain must not write terrain-only payloads into the full-world cache.
+    const cache = memoryCache();
+    const fullRunner = vi.fn(async (s: OrogenSpec) => stubOrogenWorld(s));
+    const service = new OrogenService(cache, { orogen: fullRunner });
+    const preview = await service.generateTerrain(spec, { priority: "background", rasterWidth: 256 });
+    expect(preview.stats.terrainOnly).toBe(true);
+    expect(cache.set).not.toHaveBeenCalled();
+
+    await service.generate(spec);
+    expect(fullRunner).toHaveBeenCalledTimes(1);
+    expect(cache.set).toHaveBeenCalledTimes(1);
+
+    // Subsequent terrain preview reuses the cached full world when present.
+    const fromFullCache = await service.generateTerrain(spec);
+    expect(fromFullCache.stats.terrainOnly).toBeUndefined();
+  });
 });
 
 function stubSkinWorld(spec: SkinSpec): SkinWorldData {
@@ -273,5 +308,17 @@ describe("OrogenService background queue", () => {
     expect(skin).toHaveBeenCalledTimes(1);
     expect(cached.kind).toBe("skin");
     expect(cache.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips full-world cache when generating lo-res skin previews", async () => {
+    const cache = memoryCache();
+    const skin = vi.fn(async (spec: SkinSpec) => stubSkinWorld(spec));
+    const service = new OrogenService(cache, { skin });
+    const spec = defaultSkinSpec("lunar", "lores-skin");
+
+    await service.generateSkin(spec, { priority: "background", rasterWidth: 256 });
+    expect(skin).toHaveBeenCalledWith(spec, { rasterWidth: 256 });
+    expect(cache.get).not.toHaveBeenCalled();
+    expect(cache.set).not.toHaveBeenCalled();
   });
 });

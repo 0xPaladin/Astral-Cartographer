@@ -29,6 +29,32 @@
   font-weight: 700;
 }
 
+.astral-inspector__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+}
+
+.astral-inspector__line {
+  font-size: var(--ac-text-sm);
+  color: var(--ac-text);
+  line-height: 1.4;
+}
+
+.astral-inspector__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+.astral-inspector__polity {
+  white-space: nowrap;
+}
+
 /* Dossier: the seeded reading, its three facts and one hook */
 .astral-inspector__dossier {
   display: flex;

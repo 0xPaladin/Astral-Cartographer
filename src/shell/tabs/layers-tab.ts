@@ -1,7 +1,5 @@
 import type { OrogenPaletteId, OrogenPhysicalLayer, OrogenSeason } from "@/bridge/orogen-layer-painter";
 import type { ChartToggles } from "@/bridge/system/system-chart-layout";
-import { archetypeLabel, bodySwatchColor } from "@/bridge/system/system-look";
-import { isLandable } from "@/bridge/system/system-model";
 import { ASTRAL_LAYER_TOGGLES } from "@/data/astral-layer-labels";
 import { ASTRAL_PRESETS } from "@/data/astral-layers";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
@@ -123,40 +121,6 @@ function renderSectorSystems(search: string, state: ShellState): string {
     .join("");
 }
 
-function renderSystemBodies(state: ShellState): string {
-  const model = state.system!;
-  const bodies = model.bodies
-    .filter(body => body.kind === "planet" || body.id === model.homeworldId)
-    .sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU);
-  return bodies
-    .map(body => {
-      const active =
-        body.id === state.selectedBodyId ||
-        (state.inspectedPick?.kind === "body" && state.inspectedPick.body.id === body.id);
-      const home = body.id === model.homeworldId;
-      const pinned = state.pinned.includes(body.id);
-      const dirty = state.dirty.includes(body.id);
-      const moons =
-        body.astro.kind === "planet" && body.astro.moons.length ? ` · ${body.astro.moons.length} moons` : "";
-      const surfaceBadge = home ? "Homeworld" : isLandable(body) ? "" : "No surface";
-      return /* html */ `<li>
-        <button type="button" class="astral-body-list__row${active ? " astral-body-list__row--active" : ""}" data-body-id="${body.id}">
-          <span class="astral-body-list__swatch" style="background:${bodySwatchColor(body)}"></span>
-          <span class="astral-body-list__text">
-            <span class="astral-body-list__name">${escapeHtml(body.name)}</span>
-            <span class="astral-body-list__meta">${escapeHtml(archetypeLabel(body))} · HI ${body.astro.HI}${moons}</span>
-          </span>
-          <span class="astral-body-list__badges">
-            ${surfaceBadge ? `<span class="astral-body-list__badge">${surfaceBadge}</span>` : ""}
-            ${dirty ? `<span class="astral-body-list__badge astral-body-list__badge--dirty">Modified</span>` : ""}
-            ${pinned ? `<span class="astral-body-list__badge astral-body-list__badge--pin">Pinned</span>` : ""}
-          </span>
-        </button>
-      </li>`;
-    })
-    .join("");
-}
-
 export function createLayersTab(controller: AstralShellController): TabPanelHandle {
   const root = document.createElement("div");
   root.className = "astral-tabs__panel";
@@ -222,68 +186,34 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="sector-chart-save">Save Sector</button>
           <button type="button" class="astral-btn" data-action="sector-chart-load">Load Sector</button>
         </div>
+        <input type="file" accept=".sector,.gz,.json,application/gzip,application/json" data-role="sector-file" hidden />
       </div>
     </div>
+
+    <div class="astral-caption" data-role="system-annotations" hidden></div>
 
     <div class="astral-segmented astral-segmented--fill" data-role="viewport-mode-bar" role="group" aria-label="Viewport mode" hidden>
       <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="globe3d">3D Globe</button>
       <button type="button" class="astral-btn astral-btn--ghost astral-segmented__option" data-mode="map2d">2D Map</button>
     </div>
 
-    <div class="astral-field" data-role="chart-controls" hidden>
-      <label class="astral-field__label">System Chart</label>
-      <div class="astral-chip-grid">
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="claims">Claims</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="cultures">Cultures</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="patronage">Patronage</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="lineage">Lineage</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="lanes">Lanes</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="moons">Moons</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="orbits">Orbits</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="zones">Zones</button>
-        <button type="button" class="astral-btn astral-chip" data-chart-toggle="labels">Labels</button>
-      </div>
-      <div class="astral-row">
-        <button type="button" class="astral-btn astral-chip" data-action="portal-add" title="Click two worlds to link them with a portal">Add portal</button>
-        <button type="button" class="astral-btn astral-btn--block" data-action="chart-fit">Fit chart</button>
-      </div>
-    </div>
-
-    <div class="astral-section astral-fold" data-role="system-section" hidden>
+    <div class="astral-section astral-fold" data-role="chart-controls" hidden>
       <button type="button" class="astral-fold__toggle" aria-expanded="true">
-        <span class="astral-caption">Solar System</span>
+        <span class="astral-caption">System Display</span>
         <span class="astral-fold__chevron" aria-hidden="true">▾</span>
       </button>
       <div class="astral-fold__body">
-        <div class="astral-row">
-          <button type="button" class="astral-btn" data-action="back-to-sector" hidden>◀ Back to Sector</button>
-          <button type="button" class="astral-btn astral-btn--block" data-action="system-zoom">Zoom out to system</button>
+        <div class="astral-chip-grid astral-chip-grid--3">
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="claims">Claims</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="cultures">Cultures</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="patronage">Patronage</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="lineage">Lineage</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="lanes">Lanes</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="moons">Moons</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="orbits">Orbits</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="zones">Zones</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="labels">Labels</button>
         </div>
-        <div data-role="orrery-controls">
-        <div class="astral-chip-grid" data-group="system">
-          <button type="button" class="astral-btn astral-chip" data-system-toggle="orbits">Orbits</button>
-          <button type="button" class="astral-btn astral-chip" data-system-toggle="labels">Labels</button>
-          <button type="button" class="astral-btn astral-chip" data-system-toggle="habitableZone">Habitable Zone</button>
-          <button type="button" class="astral-btn astral-chip" data-system-toggle="snowLine">Snow Line</button>
-          <button type="button" class="astral-btn astral-chip" data-system-toggle="moons">Moons</button>
-          <button type="button" class="astral-btn astral-chip" data-system-action="motion">Orbital Motion</button>
-        </div>
-        <div class="astral-field">
-          <label class="astral-field__label">Time (years)</label>
-          <input type="range" class="astral-range" data-bind="systemTime" min="0" max="100" step="0.5" />
-          <input type="number" class="astral-number" data-number="systemTime" min="0" max="100" step="0.5" />
-        </div>
-        </div>
-        <div class="astral-caption" data-role="system-annotations" hidden></div>
-        <div class="astral-caption" data-role="survey" hidden></div>
-        <ul class="astral-body-list" data-role="system-bodies" hidden></ul>
-        <button type="button" class="astral-btn" data-action="open-system-editor" hidden>System Editor</button>
-        <div class="astral-caption" data-role="sector-report" hidden></div>
-        <div class="astral-row">
-          <button type="button" class="astral-btn astral-btn--block" data-action="system-sector">Save Sector</button>
-          <button type="button" class="astral-btn" data-action="system-import">Load Sector</button>
-        </div>
-        <input type="file" accept=".sector,.gz,.json,application/gzip,application/json" data-role="sector-file" hidden />
       </div>
     </div>
 
@@ -420,58 +350,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     controller.setPalette(paletteSelect.value as OrogenPaletteId);
   });
 
-  const backSectorBtn = root.querySelector<HTMLButtonElement>('[data-action="back-to-sector"]')!;
-  backSectorBtn.addEventListener("click", () => {
-    void controller.returnToSector();
-  });
-
-  const zoomButton = root.querySelector<HTMLButtonElement>('[data-action="system-zoom"]')!;
-  zoomButton.addEventListener("click", () => {
-    if (controller.getState().viewLevel === "system") controller.returnToPlanet();
-    else void controller.zoomToSystem();
-  });
-
-  const openSysEditorBtn = root.querySelector<HTMLButtonElement>('[data-action="open-system-editor"]')!;
-  openSysEditorBtn.addEventListener("click", () => {
-    const burgId = controller.getState().activeSystemBurgId;
-    if (burgId !== null) {
-      void import("@/controllers").then(({ Controllers }) => Controllers.AstralSystemEditor.open(burgId));
-    }
-  });
-
-  root.querySelectorAll<HTMLButtonElement>("[data-system-toggle]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone" | "snowLine" | "moons";
-      const toggles = controller.getState().systemToggles;
-      controller.setSystemToggle({ [key]: !toggles[key] });
-    });
-  });
-
-  const timeRange = root.querySelector<HTMLInputElement>('[data-bind="systemTime"]')!;
-  const timeNumber = root.querySelector<HTMLInputElement>('[data-number="systemTime"]')!;
-  timeRange.addEventListener("input", () => {
-    timeNumber.value = timeRange.value;
-    controller.setSystemTime(Number(timeRange.value));
-  });
-  timeNumber.addEventListener("input", () => {
-    const value = timeNumber.valueAsNumber;
-    if (!Number.isFinite(value)) return;
-    const clamped = Math.min(100, Math.max(0, value));
-    timeRange.value = String(clamped);
-    controller.setSystemTime(clamped);
-  });
-  root.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!.addEventListener("click", () => {
-    controller.setSystemMotion(!controller.getState().systemMotion);
-  });
-  const bundleButton = root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
-  bundleButton.addEventListener("click", () => {
-    void controller.exportSector();
-  });
   const sectorFile = root.querySelector<HTMLInputElement>('[data-role="sector-file"]')!;
-  root.querySelector<HTMLButtonElement>('[data-action="system-import"]')!.addEventListener("click", () => {
-    sectorFile.value = "";
-    sectorFile.click();
-  });
   sectorFile.addEventListener("change", () => {
     const file = sectorFile.files?.[0];
     if (file) void controller.importSector(file);
@@ -493,20 +372,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       const key = btn.dataset.chartToggle as keyof ChartToggles;
       controller.setChartToggle({ [key]: !controller.getState().chartToggles[key] });
     });
-  });
-  root.querySelector<HTMLButtonElement>('[data-action="chart-fit"]')?.addEventListener("click", () => {
-    controller.fitChart();
-  });
-  const portalAddBtn = root.querySelector<HTMLButtonElement>('[data-action="portal-add"]')!;
-  portalAddBtn.addEventListener("click", () => {
-    controller.setPortalPlacing(!controller.getState().portalPlacing);
-  });
-
-  const bodyList = root.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
-  bodyList.addEventListener("click", event => {
-    const row = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-body-id]");
-    if (!row?.dataset.bodyId) return;
-    controller.focusBody(row.dataset.bodyId);
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-fmg-layer]").forEach(btn => {
@@ -541,22 +406,14 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
 
   const sectorPanel = root.querySelector<HTMLElement>('[data-scale-panel="sector"]')!;
   const planetPanel = root.querySelector<HTMLElement>('[data-scale-panel="planet"]')!;
-  const systemSection = root.querySelector<HTMLElement>('[data-role="system-section"]')!;
   const viewportModeBar = root.querySelector<HTMLElement>('[data-role="viewport-mode-bar"]')!;
   const chartControls = root.querySelector<HTMLElement>('[data-role="chart-controls"]')!;
-  const orreryControls = root.querySelector<HTMLElement>('[data-role="orrery-controls"]')!;
   const orogenLayerRow = root.querySelector<HTMLElement>('[data-role="orogen-layer-row"]')!;
   const orogenLayerGrid = root.querySelector<HTMLElement>('[data-role="orogen-layer-grid"]')!;
   const physSectionTitle = root.querySelector<HTMLElement>('[data-role="phys-section-title"]')!;
   const seasonBox = root.querySelector<HTMLElement>('[data-role="season-box"]')!;
   const depositBox = root.querySelector<HTMLElement>('[data-role="deposit-box"]')!;
-  const surveyEl = root.querySelector<HTMLElement>('[data-role="survey"]')!;
   const annotationsEl = root.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
-  const sectorReportEl = root.querySelector<HTMLElement>('[data-role="sector-report"]')!;
-  const sectorButton = root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
-  const importButton = root.querySelector<HTMLButtonElement>('[data-action="system-import"]')!;
-  const motionChip = root.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!;
-  let bodyListSignature = "";
   let sectorListSignature = "";
 
   const sync = (state: ShellState) => {
@@ -565,9 +422,7 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     sectorPanel.hidden = scale !== "sector";
     planetPanel.hidden = scale !== "planet";
     viewportModeBar.hidden = scale === "sector";
-    systemSection.hidden = scale === "sector";
     chartControls.hidden = !chartMode;
-    orreryControls.hidden = chartMode;
 
     const modeButtons = [...viewportModeBar.querySelectorAll<HTMLButtonElement>("[data-mode]")];
     const secondary = modeButtons.find(btn => btn.dataset.mode === "map2d" || btn.dataset.mode === "chart2d");
@@ -582,11 +437,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       const key = btn.dataset.chartToggle as keyof ChartToggles;
       btn.classList.toggle("astral-chip--active", state.chartToggles[key]);
     });
-    portalAddBtn.classList.toggle("astral-chip--active", state.portalPlacing);
-    portalAddBtn.disabled = state.generating || !state.system;
-    portalAddBtn.title = state.portalPlacing
-      ? "Placing: click two worlds (click again to cancel)"
-      : "Click two worlds to link them with a portal";
 
     root.querySelectorAll<HTMLButtonElement>("[data-sector-preset]").forEach(btn => {
       btn.classList.toggle("astral-chip--active", btn.dataset.sectorPreset === state.sectorPreset);
@@ -616,23 +466,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       }
     }
 
-    backSectorBtn.hidden = !state.hasSector;
-    backSectorBtn.disabled = state.generating;
-    openSysEditorBtn.hidden = state.activeSystemBurgId === null;
-    zoomButton.textContent =
-      scale === "system" ? (state.world ? "Return to planet" : "Open world") : "Zoom out to system";
-    zoomButton.disabled =
-      (scale === "system" ? !state.world && !state.system?.homeworldId : !state.world) || state.generating;
-    root.querySelectorAll<HTMLButtonElement>("[data-system-toggle]").forEach(btn => {
-      const key = btn.dataset.systemToggle as "orbits" | "labels" | "habitableZone" | "snowLine" | "moons";
-      btn.classList.toggle("astral-chip--active", state.systemToggles[key]);
-    });
-    motionChip.classList.toggle("astral-chip--active", state.systemMotion);
-    motionChip.disabled = !state.system;
-    sectorButton.disabled = !state.system || state.generating;
-    importButton.disabled = state.generating;
-    sectorButton.title = "Save the chart, every visited system and its recipes";
-    sectorReportEl.hidden = !state.system;
     chartSaveButton.disabled = state.generating;
     chartLoadButton.disabled = state.generating;
     chartReportEl.hidden = scale !== "sector" || (!state.hasSector && !state.sectorExport);
@@ -644,51 +477,14 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           }`
         : "The chart and every visited system are saved in one .sector.gz";
     }
-    if (state.system) {
-      const saved = state.sectorExport;
-      const modified = state.dirty.length ? ` · ${state.dirty.length} modified` : "";
-      if (saved) {
-        sectorReportEl.textContent = `Pinned ${saved.pinned} · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}${modified}`;
-      } else if (state.pinned.length) {
-        sectorReportEl.textContent = `Pinned ${state.pinned.length} · ${
-          state.pinned.length === 1 ? "world saves" : "worlds save"
-        } as a full snapshot${modified}`;
-      } else if (state.dirty.length) {
-        sectorReportEl.textContent = `${state.dirty.length} modified · Save Sector includes the open world`;
-      } else {
-        sectorReportEl.textContent = "Pin worlds to save them into the sector file";
-      }
-    }
-    timeRange.disabled = !state.system;
-    timeNumber.disabled = !state.system;
-    timeRange.value = String(state.systemTime);
-    if (document.activeElement !== timeNumber) timeNumber.value = String(state.systemTime);
 
     const luminosity = state.system?.star?.primary.luminosity;
-    annotationsEl.hidden = !luminosity;
+    annotationsEl.hidden = scale === "sector" || !luminosity;
     if (luminosity) {
       const hzIn = (0.95 * Math.sqrt(luminosity)).toFixed(2);
       const hzOut = (1.37 * Math.sqrt(luminosity)).toFixed(2);
       const snow = (2.7 * Math.sqrt(luminosity)).toFixed(2);
       annotationsEl.textContent = `Habitable zone ${hzIn}–${hzOut} AU · snow line ${snow} AU`;
-    }
-
-    surveyEl.hidden = !state.survey;
-    surveyEl.textContent = state.survey ? `Surveying system… ${state.survey.done}/${state.survey.total}` : "";
-    bodyList.hidden = !state.system;
-    const signature = state.system
-      ? [
-          state.system.systemSeed,
-          state.activeBodyId,
-          state.selectedBodyId,
-          state.inspectedPick?.kind === "body" ? state.inspectedPick.body.id : "",
-          state.pinned.join(","),
-          state.dirty.join(",")
-        ].join("|")
-      : "";
-    if (signature !== bodyListSignature) {
-      bodyListSignature = signature;
-      bodyList.innerHTML = state.system ? renderSystemBodies(state) : "";
     }
 
     const isTerran = state.planetType === "terran";

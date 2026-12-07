@@ -157,4 +157,29 @@ describe("SystemLayer orrery visibility & zoom behavior", () => {
 
     layer.dispose();
   });
+
+  it("retains baked moon textures set before focusBody builds the moon meshes", () => {
+    const container = document.createElement("div");
+    const globeView = makeFakeGlobeView(container);
+    const layer = new SystemLayer(globeView as never, { container });
+    const { model, withMoons } = findModelWithMultiMoonPlanet();
+
+    layer.setModel(model, model.homeworldId);
+    const moonBody = model.bodies.find(b => b.kind === "moon" && b.parentId === withMoons.id)!;
+    expect(moonBody).toBeTruthy();
+
+    const moonCanvas = document.createElement("canvas");
+    moonCanvas.width = 64;
+    moonCanvas.height = 32;
+    layer.setBodyTexture(moonBody.id, moonCanvas);
+    expect(layer.hasTexture(moonBody.id)).toBe(true);
+
+    layer.focusBody(withMoons.id);
+    const bodyMeshes = (layer as unknown as { bodyMeshes: Map<string, THREE.Mesh> }).bodyMeshes;
+    const moonMesh = bodyMeshes.get(moonBody.id)!;
+    expect(moonMesh).toBeTruthy();
+    expect((moonMesh.material as THREE.MeshPhongMaterial).map).toBeTruthy();
+
+    layer.dispose();
+  });
 });

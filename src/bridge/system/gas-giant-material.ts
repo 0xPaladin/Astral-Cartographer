@@ -159,13 +159,210 @@ export interface GasGiantMaterialOptions {
   starPosition?: THREE.Vector3;
 }
 
+export function gasGiantSeedFor(bodyId: string): number {
+  return parseInt(fnv1aHex(bodyId).slice(0, 6), 16) % 1000;
+}
+
+const fract = (x: number): number => x - Math.floor(x);
+const mod289 = (x: number): number => x - Math.floor(x / 289) * 289;
+const permute = (x: number): number => mod289((x * 34 + 10) * x);
+const taylorInvSqrt = (r: number): number => 1.79284291400159 - 0.85373472095314 * r;
+const smoothstep = (e0: number, e1: number, x: number): number => {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+function grad4Dot(j: number, x: number, y: number, z: number, w: number): number {
+  let px = Math.floor(fract(j / 294) * 7) / 7 - 1;
+  let py = Math.floor(fract(j / 49) * 7) / 7 - 1;
+  let pz = Math.floor(fract(j / 7) * 7) / 7 - 1;
+  const pw = 1.5 - (Math.abs(px) + Math.abs(py) + Math.abs(pz));
+  if (pw < 0) {
+    px += px < 0 ? 1 : -1;
+    py += py < 0 ? 1 : -1;
+    pz += pz < 0 ? 1 : -1;
+  }
+  const norm = taylorInvSqrt(px * px + py * py + pz * pz + pw * pw);
+  return (px * x + py * y + pz * z + pw * w) * norm;
+}
+
+function snoise4(vx: number, vy: number, vz: number, vw: number): number {
+  const F4 = 0.30901699437494745;
+  const C0 = 0.138196601125011;
+  const C1 = 0.276393202250021;
+  const C2 = 0.414589803375032;
+  const C3 = -0.447213595499958;
+
+  const s = (vx + vy + vz + vw) * F4;
+  const ix = Math.floor(vx + s);
+  const iy = Math.floor(vy + s);
+  const iz = Math.floor(vz + s);
+  const iw = Math.floor(vw + s);
+  const t = (ix + iy + iz + iw) * C0;
+  const x0 = vx - ix + t;
+  const y0 = vy - iy + t;
+  const z0 = vz - iz + t;
+  const w0 = vw - iw + t;
+
+  let i0x = 0;
+  let i0y = 0;
+  let i0z = 0;
+  let i0w = 0;
+  if (x0 > y0) i0x++;
+  else i0y++;
+  if (x0 > z0) i0x++;
+  else i0z++;
+  if (x0 > w0) i0x++;
+  else i0w++;
+  if (y0 > z0) i0y++;
+  else i0z++;
+  if (y0 > w0) i0y++;
+  else i0w++;
+  if (z0 > w0) i0z++;
+  else i0w++;
+
+  const i1x = i0x >= 3 ? 1 : 0;
+  const i1y = i0y >= 3 ? 1 : 0;
+  const i1z = i0z >= 3 ? 1 : 0;
+  const i1w = i0w >= 3 ? 1 : 0;
+  const i2x = i0x >= 2 ? 1 : 0;
+  const i2y = i0y >= 2 ? 1 : 0;
+  const i2z = i0z >= 2 ? 1 : 0;
+  const i2w = i0w >= 2 ? 1 : 0;
+  const i3x = i0x >= 1 ? 1 : 0;
+  const i3y = i0y >= 1 ? 1 : 0;
+  const i3z = i0z >= 1 ? 1 : 0;
+  const i3w = i0w >= 1 ? 1 : 0;
+
+  const x1 = x0 - i1x + C0;
+  const y1 = y0 - i1y + C0;
+  const z1 = z0 - i1z + C0;
+  const w1 = w0 - i1w + C0;
+  const x2 = x0 - i2x + C1;
+  const y2 = y0 - i2y + C1;
+  const z2 = z0 - i2z + C1;
+  const w2 = w0 - i2w + C1;
+  const x3 = x0 - i3x + C2;
+  const y3 = y0 - i3y + C2;
+  const z3 = z0 - i3z + C2;
+  const w3 = w0 - i3w + C2;
+  const x4 = x0 + C3;
+  const y4 = y0 + C3;
+  const z4 = z0 + C3;
+  const w4 = w0 + C3;
+
+  const mx = mod289(ix);
+  const my = mod289(iy);
+  const mz = mod289(iz);
+  const mw = mod289(iw);
+
+  const j0 = permute(permute(permute(permute(mw) + mz) + my) + mx);
+  const j1 = permute(permute(permute(permute(mw + i1w) + mz + i1z) + my + i1y) + mx + i1x);
+  const j2 = permute(permute(permute(permute(mw + i2w) + mz + i2z) + my + i2y) + mx + i2x);
+  const j3 = permute(permute(permute(permute(mw + i3w) + mz + i3z) + my + i3y) + mx + i3x);
+  const j4 = permute(permute(permute(permute(mw + 1) + mz + 1) + my + 1) + mx + 1);
+
+  let sum = 0;
+  const m0 = 0.6 - (x0 * x0 + y0 * y0 + z0 * z0 + w0 * w0);
+  if (m0 > 0) sum += m0 * m0 * (m0 * m0) * grad4Dot(j0, x0, y0, z0, w0);
+  const m1 = 0.6 - (x1 * x1 + y1 * y1 + z1 * z1 + w1 * w1);
+  if (m1 > 0) sum += m1 * m1 * (m1 * m1) * grad4Dot(j1, x1, y1, z1, w1);
+  const m2 = 0.6 - (x2 * x2 + y2 * y2 + z2 * z2 + w2 * w2);
+  if (m2 > 0) sum += m2 * m2 * (m2 * m2) * grad4Dot(j2, x2, y2, z2, w2);
+  const m3 = 0.6 - (x3 * x3 + y3 * y3 + z3 * z3 + w3 * w3);
+  if (m3 > 0) sum += m3 * m3 * (m3 * m3) * grad4Dot(j3, x3, y3, z3, w3);
+  const m4 = 0.6 - (x4 * x4 + y4 * y4 + z4 * z4 + w4 * w4);
+  if (m4 > 0) sum += m4 * m4 * (m4 * m4) * grad4Dot(j4, x4, y4, z4, w4);
+  return 49 * sum;
+}
+
+function fractal401(vx: number, vy: number, vz: number, vw: number, octaves: number): number {
+  let totalAmplitude = 0;
+  let value = 0;
+  let amp = 1;
+  let freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    totalAmplitude += amp;
+    value += (snoise4(vx * freq, vy * freq, vz * freq, vw * freq) + 1) * 0.5 * amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return value / totalAmplitude;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.replace("#", ""), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** Paint a 2D orthographic turbulent-band disc matching the 3D gas-giant shader palette. */
+export function paintGasGiantDisc(bodyId: string, variant: GasGiantVariant = "giant", size = 128): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  const colors = gasGiantColorsFor(bodyId, variant);
+  const c1 = parseHexRgb(colors.mainColor1);
+  const c2 = parseHexRgb(colors.mainColor2);
+  const cd = parseHexRgb(colors.darkColor);
+  const seed = gasGiantSeedFor(bodyId);
+  const warpOctaves = variant === "ice" ? 3 : 5;
+
+  // Precompute 1D color band lookup over latitude ± warping in [-7.5, 7.5].
+  const lutN = 512;
+  const lutMin = -7.5;
+  const lutSpan = 15;
+  const colorLut = new Float32Array(lutN);
+  for (let i = 0; i < lutN; i++) {
+    const t = lutMin + (i / (lutN - 1)) * lutSpan;
+    colorLut[i] = fractal401(t, seed, -seed, seed, 3);
+  }
+  const sampleBand = (v: number): number => {
+    const u = Math.max(0, Math.min(lutN - 1, ((v - lutMin) / lutSpan) * (lutN - 1)));
+    const i0 = Math.floor(u);
+    const i1 = Math.min(lutN - 1, i0 + 1);
+    return colorLut[i0]! + (colorLut[i1]! - colorLut[i0]!) * (u - i0);
+  };
+
+  const image = ctx.createImageData(size, size);
+  const out = image.data;
+  for (let py = 0; py < size; py++) {
+    const ny = 1 - ((py + 0.5) / size) * 2;
+    for (let px = 0; px < size; px++) {
+      const nx = ((px + 0.5) / size) * 2 - 1;
+      const dist = Math.hypot(nx, ny);
+      const alpha = Math.max(0, Math.min(1, (1 - dist) * (size * 0.5) + 0.5));
+      if (alpha <= 0) continue;
+
+      const sx = dist > 1 ? nx / dist : nx;
+      const sy = dist > 1 ? ny / dist : ny;
+      const sz = Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy));
+      const latitude = sy * 5;
+      const warping = fractal401(sx * 2, sy * 5, sz * 2, seed, warpOctaves) * 2;
+      const t1 = smoothstep(0.4, 0.6, sampleBand(latitude + warping));
+      const t2 = smoothstep(0.2, 0.8, sampleBand(latitude - warping));
+
+      const o = 4 * (py * size + px);
+      for (let ch = 0; ch < 3; ch++) {
+        const base = c1[ch]! + (cd[ch]! - c1[ch]!) * t1;
+        out[o + ch] = Math.round(base + (c2[ch]! - base) * t2);
+      }
+      out[o + 3] = Math.round(255 * alpha);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
 /** A lit, banded gas-giant shell; update `uniforms.starPosition` when the star moves. */
 export function createGasGiantMaterial(options: GasGiantMaterialOptions): THREE.ShaderMaterial {
   const variant = options.variant ?? "giant";
   const colors = gasGiantColorsFor(options.bodyId, variant);
   return new THREE.ShaderMaterial({
     uniforms: {
-      seed: { value: parseInt(fnv1aHex(options.bodyId).slice(0, 6), 16) % 1000 },
+      seed: { value: gasGiantSeedFor(options.bodyId) },
       mainColor1: { value: new THREE.Color(colors.mainColor1) },
       mainColor2: { value: new THREE.Color(colors.mainColor2) },
       darkColor: { value: new THREE.Color(colors.darkColor) },

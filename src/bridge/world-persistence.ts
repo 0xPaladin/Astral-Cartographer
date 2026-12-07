@@ -67,6 +67,92 @@ const PainterPartialSchema = z
   })
   .optional();
 
+const SystemCultureRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  base: z.string().min(1),
+  color: z.string().min(1),
+  ancestry: z.string().optional(),
+  type: z.enum(["Generic", "Hunting", "Highland", "River", "Lake", "Naval", "Nomadic"]),
+  alignment: z.enum(["good", "lawful", "neutral", "chaotic", "evil"]),
+  values: z.array(z.string()),
+  development: z.number(),
+  belowFloor: z.boolean().optional(),
+  shield: z.string(),
+  parentCultureId: z.string().optional(),
+  coParentCultureId: z.string().optional(),
+  homeBodyId: z.string().min(1),
+  dialectNote: z.string().optional(),
+  lock: z.boolean().optional()
+});
+
+const SystemPolityRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(["nation", "house", "charter", "freehold", "syndicate", "possession"]),
+  cultureId: z.string().min(1),
+  originBodyId: z.string().min(1),
+  share: z.number().min(0).max(1),
+  color: z.string().min(1),
+  lock: z.boolean().optional()
+});
+
+const BodySocietySchema = z.object({
+  bodyId: z.string().min(1),
+  role: z.enum(["cradle", "colony_multi", "charter", "native_romantic", "outpost", "ruins"]),
+  effectiveArchetype: z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic", "gas_giant"]),
+  effectiveHI: z.number(),
+  cultures: z.array(
+    z.object({
+      cultureId: z.string().min(1),
+      share: z.number().min(0).max(1),
+      status: z.enum(["cradle", "dominant", "charter", "native", "synthesized"])
+    })
+  ),
+  polities: z.array(SystemPolityRecordSchema),
+  targetStates: z.number(),
+  targetBurgs: z.number(),
+  summary: z.string()
+});
+
+const SystemSocietyOverrideSchema = z.object({
+  cradleBodyId: z.string().min(1),
+  cores: z.array(z.string()),
+  cultures: z.array(SystemCultureRecordSchema),
+  bodies: z.record(z.string(), BodySocietySchema),
+  belts: z.record(
+    z.string(),
+    z.object({
+      beltId: z.string().min(1),
+      polities: z.array(SystemPolityRecordSchema)
+    })
+  )
+});
+
+const SystemRouteSchema = z.object({
+  id: z.string().min(1),
+  fromBodyId: z.string().min(1),
+  toBodyId: z.string().min(1),
+  kind: z.enum(["trunk", "feeder"]),
+  deltaVMs: z.number().nonnegative(),
+  transferDays: z.number().nonnegative(),
+  synodicDays: z.number().nonnegative(),
+  lock: z.boolean().optional()
+});
+
+const BodyParamOverrideSchema = z.object({
+  name: z.string().optional(),
+  archetype: z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]).optional(),
+  orbitAU: z.number().positive().optional(),
+  eccentricity: z.number().min(0).max(0.9).optional(),
+  radius: z.number().positive().optional(),
+  density: z.number().positive().optional(),
+  hydrographics: z.number().min(0).max(100).optional(),
+  atmosphere: z.string().optional(),
+  HI: z.number().int().min(1).max(6).optional(),
+  lock: z.boolean().optional()
+});
+
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
@@ -79,10 +165,14 @@ export const AstralSystemRecordSchema = z.object({
   bodyArchetypes: z
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
+  bodyOverrides: z.record(z.string(), BodyParamOverrideSchema).optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),
+  localCultures: z.boolean().optional(),
   societySeed: z.string().min(1).optional(),
+  societyOverride: SystemSocietyOverrideSchema.optional(),
+  routesOverride: z.array(SystemRouteSchema).optional(),
   /** hand-placed portal chords on the system chart, keyed by stable body ids */
   portals: z
     .array(
@@ -90,7 +180,8 @@ export const AstralSystemRecordSchema = z.object({
         id: z.string().min(1),
         fromBodyId: z.string().min(1),
         toBodyId: z.string().min(1),
-        name: z.string().optional()
+        name: z.string().optional(),
+        lock: z.boolean().optional()
       })
     )
     .optional(),

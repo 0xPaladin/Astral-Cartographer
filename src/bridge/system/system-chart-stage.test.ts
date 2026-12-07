@@ -93,6 +93,36 @@ describe("SystemChartStage", () => {
     const slotBand = container.querySelector<SVGPathElement>("[data-chart-belt='belt-0']");
     expect(slotBand).toBeTruthy(); // the belt's tinted cell territory
 
+    const regions = container.querySelectorAll<SVGPathElement>("[data-chart-belt-region^='belt-0-reg-']");
+    expect(regions.length).toBeGreaterThanOrEqual(2);
+    expect(regions.length).toBeLessThanOrEqual(5);
+    regions.forEach(reg => {
+      const regId = reg.dataset.chartBeltRegion!;
+      const asteroids = container.querySelectorAll<SVGPolygonElement>(`[data-chart-asteroid^='${regId}-ast-']`);
+      expect(asteroids.length).toBeGreaterThanOrEqual(2);
+      expect(asteroids.length).toBeLessThanOrEqual(5);
+      asteroids.forEach(ast => {
+        const pts = (ast.getAttribute("points") ?? "")
+          .trim()
+          .split(/\s+/)
+          .map(pair => pair.split(",").map(Number) as [number, number]);
+        expect(pts.length).toBeGreaterThanOrEqual(5);
+        // Verify convexity: all cross products of consecutive edges share the same sign.
+        let sign = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i]!;
+          const b = pts[(i + 1) % pts.length]!;
+          const c = pts[(i + 2) % pts.length]!;
+          const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+          if (Math.abs(cross) > 1e-6) {
+            const s = Math.sign(cross);
+            if (sign === 0) sign = s;
+            else expect(s).toBe(sign);
+          }
+        }
+      });
+    });
+
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: false });
     expect(container.querySelector<SVGPathElement>("[data-chart-belt='belt-0']")!.getAttribute("fill")).toBe("#141d2e"); // neutral when claims are off
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, claims: true });
@@ -197,6 +227,35 @@ describe("SystemChartStage", () => {
       .querySelector<SVGSVGElement>(".astral-chart__svg")!
       .dispatchEvent(new MouseEvent("click", { bubbles: false }));
     expect(onBackground).toHaveBeenCalled();
+    stage.dispose();
+  });
+
+  it("toggles labels, orbits (AU), and uninhabited moons (☽ count) on the chart", () => {
+    const container = document.createElement("div");
+    const stage = new SystemChartStage({ container });
+    const moon = {
+      id: "m0",
+      parentId: "p0",
+      name: "Luna",
+      kind: "moon" as const,
+      colonizable: true,
+      archetype: "lunar" as const,
+      orbit: { semiMajorAxisAU: 1, periodDays: 27 },
+      astro: { i: 0, HI: 6 }
+    };
+    const host = { ...planet("p0", 1.25), name: "Solis" };
+    stage.setModel({ bodies: [host, moon], star, homeworldId: "p0", portals: [] } as unknown as SystemModel, new Map());
+
+    const texts = () => [...container.querySelectorAll("text")].map(el => el.textContent ?? "");
+    expect(texts()).toContain("Solis");
+    expect(texts()).toContain("1.25 AU");
+    expect(texts()).toContain("☽ 1");
+
+    stage.setToggles({ ...DEFAULT_CHART_TOGGLES, labels: false, orbits: false, moons: false });
+    expect(texts()).not.toContain("Solis");
+    expect(texts()).not.toContain("1.25 AU");
+    expect(texts()).not.toContain("☽ 1");
+
     stage.dispose();
   });
 });

@@ -50,6 +50,22 @@ export interface ChartClaim extends ChartShare {
 type Point = { x: number; y: number };
 type Polygon = Point[];
 
+export interface ChartBeltAsteroid {
+  id: string;
+  polygon: Polygon;
+  center: Point;
+  radius: number;
+  shade: string;
+}
+
+export interface ChartBeltRegion {
+  id: string;
+  polygon: Polygon;
+  centroid: Point;
+  fill: string;
+  asteroids: ChartBeltAsteroid[];
+}
+
 /** One territory of the voronoi treemap: a world's cell, a belt band, or a moon's sub-cell. */
 export interface ChartCell {
   id: string;
@@ -61,7 +77,7 @@ export interface ChartCell {
   /** a world cell whose orbit sits inside the habitable zone (green outline on the chart) */
   habitable: boolean;
   world?: ChartWorld;
-  belt?: { name: string; claims: ChartClaim[] };
+  belt?: { name: string; claims: ChartClaim[]; regions: ChartBeltRegion[] };
   /** claimed moons, each in its own sub-cell of this cell */
   moonCells: Array<{ polygon: Polygon; centroid: Point; world: ChartWorld }>;
 }
@@ -81,6 +97,8 @@ export interface ChartWorld {
   ringed: boolean;
   mapped: boolean;
   isCore: boolean;
+  orbitAU: number;
+  unclaimedMoons: number;
   claims: ChartClaim[];
   cultures: ChartShare[];
 }
@@ -251,7 +269,8 @@ function chartWorldFor(
   radius: number,
   x: number,
   y: number,
-  isCore: boolean
+  isCore: boolean,
+  unclaimedMoons = 0
 ): ChartWorld {
   const pack = packs.get(body.id);
   const plan = planShares(model, body.id);
@@ -267,6 +286,8 @@ function chartWorldFor(
     ringed: hasRings(body),
     mapped: Boolean(pack),
     isCore,
+    orbitAU: body.orbit.semiMajorAxisAU,
+    unclaimedMoons,
     claims: pack ? claimsFromPack(pack) : plan.claims,
     cultures: pack ? culturesFromPack(pack) : plan.cultures
   };
@@ -304,12 +325,12 @@ function buildTies(worlds: ChartWorld[]): ChartTie[] {
       if (!claim.originBodyId || claim.originBodyId === world.bodyId) continue;
       const origin = byId.get(claim.originBodyId);
       if (!origin) continue;
-      const ringRadius = world.radius + 8;
+      const ringRadius = world.radius + 12.5;
       const toAngle =
         arcMidAngle(world, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
       const fromAngle =
         arcMidAngle(origin, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
-      const from = ringPoint(origin, origin.radius + 8, fromAngle);
+      const from = ringPoint(origin, origin.radius + 12.5, fromAngle);
       const to = ringPoint(world, ringRadius, toAngle);
       ties.push({
         id: `tie-patron-${world.bodyId}-${claim.id}`,
@@ -484,6 +505,214 @@ function polygonArea(polygon: Polygon): number {
   return Math.abs(area) / 2;
 }
 
+/** Distance from an interior point to the polygon boundary along `angle`. */
+function rayDistanceInPolygon(origin: Point, angle: number, polygon: Polygon): number {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  let best = Infinity;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const denom = dx * ey - dy * ex;
+    if (Math.abs(denom) < 1e-9) continue;
+    const vx = a.x - origin.x;
+    const vy = a.y - origin.y;
+    const t = (vx * ey - vy * ex) / denom;
+    const u = (vx * dy - vy * dx) / denom;
+    if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t < best) best = t;
+  }
+  return Number.isFinite(best) ? best : 0;
+}
+
+/** Pick the angle from `centroid` with the most room to `polygon`'s boundary (for single-moon placement). */
+function roomiestDirection(centroid: Point, polygon: Polygon, fallbackAngle: number): number {
+  let bestAngle = fallbackAngle;
+  let bestDist = -1;
+  for (let step = 0; step < 12; step++) {
+    const angle = fallbackAngle + (step / 12) * Math.PI * 2;
+    const dist = rayDistanceInPolygon(centroid, angle, polygon);
+    if (dist > bestDist) {
+      bestDist = dist;
+      bestAngle = angle;
+    }
+  }
+  return bestAngle;
+}
+
+function pointInPolygon(point: Point, polygon: Polygon): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i]!;
+    const b = polygon[j]!;
+    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Valtr's algorithm: generate a random convex polygon with `n` vertices around `center`. */
+export function randomConvexPolygon(
+  n: number,
+  center: Point,
+  radius: number,
+  rng: ReturnType<typeof createRng>
+): Polygon {
+  const count = Math.max(3, n);
+  const xs = Array.from({ length: count }, () => rng.range(0, 1)).sort((a, b) => a - b);
+  const ys = Array.from({ length: count }, () => rng.range(0, 1)).sort((a, b) => a - b);
+  const minX = xs[0]!;
+  const maxX = xs[count - 1]!;
+  const minY = ys[0]!;
+  const maxY = ys[count - 1]!;
+
+  const xVec: number[] = [];
+  const yVec: number[] = [];
+  let lastTopX = minX;
+  let lastBotX = minX;
+  let lastTopY = minY;
+  let lastBotY = minY;
+  for (let i = 1; i < count - 1; i++) {
+    const x = xs[i]!;
+    if (rng.next() < 0.5) {
+      xVec.push(x - lastTopX);
+      lastTopX = x;
+    } else {
+      xVec.push(lastBotX - x);
+      lastBotX = x;
+    }
+    const y = ys[i]!;
+    if (rng.next() < 0.5) {
+      yVec.push(y - lastTopY);
+      lastTopY = y;
+    } else {
+      yVec.push(lastBotY - y);
+      lastBotY = y;
+    }
+  }
+  xVec.push(maxX - lastTopX, lastBotX - maxX);
+  yVec.push(maxY - lastTopY, lastBotY - maxY);
+
+  for (let i = yVec.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    const tmp = yVec[i]!;
+    yVec[i] = yVec[j]!;
+    yVec[j] = tmp;
+  }
+
+  const vectors = xVec
+    .map((dx, i) => ({ dx, dy: yVec[i]! }))
+    .sort((a, b) => Math.atan2(a.dy, a.dx) - Math.atan2(b.dy, b.dx));
+  const raw: Polygon = [];
+  let px = 0;
+  let py = 0;
+  for (const v of vectors) {
+    raw.push({ x: px, y: py });
+    px += v.dx;
+    py += v.dy;
+  }
+
+  const meanX = raw.reduce((s, p) => s + p.x, 0) / raw.length;
+  const meanY = raw.reduce((s, p) => s + p.y, 0) / raw.length;
+  const maxDist = Math.max(1e-6, ...raw.map(p => Math.hypot(p.x - meanX, p.y - meanY)));
+  const scale = radius / maxDist;
+  return raw.map(p => ({
+    x: center.x + (p.x - meanX) * scale,
+    y: center.y + (p.y - meanY) * scale
+  }));
+}
+
+const ASTEROID_SHADES = ["#64748b", "#71717a", "#78716c", "#57534e", "#6b7280"] as const;
+
+function buildBeltRegions(
+  beltId: string,
+  polygon: Polygon,
+  centroid: Point,
+  claims: ChartClaim[],
+  width: number,
+  height: number,
+  rng: ReturnType<typeof createRng>
+): ChartBeltRegion[] {
+  const regionCount = rng.int(2, 5);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const pt of polygon) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+
+  let seeds: Point[] = [];
+  for (let tries = 0; tries < regionCount * 40 && seeds.length < regionCount; tries++) {
+    const candidate = { x: rng.range(minX, maxX), y: rng.range(minY, maxY) };
+    if (pointInPolygon(candidate, polygon)) seeds.push(candidate);
+  }
+  while (seeds.length < regionCount) {
+    const angle = (seeds.length / regionCount) * Math.PI * 2;
+    const dist = rayDistanceInPolygon(centroid, angle, polygon) * 0.4;
+    seeds.push({ x: centroid.x + Math.cos(angle) * dist, y: centroid.y + Math.sin(angle) * dist });
+  }
+
+  const voronoiClip = (pts: Point[]): Polygon[] => {
+    const v = Delaunay.from(
+      pts,
+      p => p.x,
+      p => p.y
+    ).voronoi([0, 0, width, height]);
+    return pts
+      .map((_, i) => v.cellPolygon(i))
+      .filter((raw): raw is [number, number][] => Boolean(raw && raw.length >= 3))
+      .map(raw =>
+        clipConvexPolygon(
+          raw.map(([x, y]) => ({ x, y })),
+          polygon
+        )
+      )
+      .filter(poly => poly.length >= 3);
+  };
+
+  // One Lloyd relaxation step keeps belt regions evenly proportioned.
+  const relaxed = voronoiClip(seeds);
+  if (relaxed.length >= 2) seeds = relaxed.map(polygonCentroid);
+  const regionPolys = voronoiClip(seeds);
+
+  return regionPolys.map((regPoly, regIdx) => {
+    const regCentroid = polygonCentroid(regPoly);
+    const regRadius = Math.sqrt(polygonArea(regPoly) / Math.PI);
+    const asteroidCount = rng.int(2, 5);
+    const baseAngle = rng.range(0, Math.PI * 2);
+    const asteroids: ChartBeltAsteroid[] = [];
+    for (let astIdx = 0; astIdx < asteroidCount; astIdx++) {
+      const angle = baseAngle + (astIdx / asteroidCount) * Math.PI * 2 + rng.range(-0.28, 0.28);
+      const maxRay = rayDistanceInPolygon(regCentroid, angle, regPoly);
+      const dist = maxRay * rng.range(0.24, 0.56);
+      const center = { x: regCentroid.x + Math.cos(angle) * dist, y: regCentroid.y + Math.sin(angle) * dist };
+      const clearance = Math.min(maxRay - dist, dist + maxRay * 0.2) * 0.72;
+      const radius = Math.max(4.5, Math.min(14, Math.min(regRadius * rng.range(0.14, 0.26), Math.max(5, clearance))));
+      asteroids.push({
+        id: `${beltId}-reg-${regIdx}-ast-${astIdx}`,
+        polygon: randomConvexPolygon(rng.int(5, 8), center, radius, rng),
+        center,
+        radius,
+        shade: ASTEROID_SHADES[(regIdx + astIdx) % ASTEROID_SHADES.length]!
+      });
+    }
+    const claim = claims.length ? claims[regIdx % claims.length] : undefined;
+    return {
+      id: `${beltId}-reg-${regIdx}`,
+      polygon: regPoly,
+      centroid: regCentroid,
+      fill: claim ? claim.color : "#232e44",
+      asteroids
+    };
+  });
+}
+
 const NEUTRAL_FILL = "#141d2e";
 /**
  * The chart's layout: a voronoi treemap that fills the viewport. One roughly-equal cell per
@@ -576,27 +805,49 @@ export function buildChartLayout(
       const body = item.body;
       // discs size to their territory: a fixed fraction of the cell's incircle
       const radius = Math.max(14, Math.min(46, Math.sqrt(polygonArea(polygon) / Math.PI) * 0.2));
-      const world = chartWorldFor(body, model, packs, radius, centroid.x, centroid.y, societyHasCore(model, body.id));
-      const dominant = [...world.claims].sort((a, b) => b.share - a.share)[0];
-      const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
-
       // claimed moons subdivide the cell; each gets its own sub-cell
       const children = model.bodies.filter(child => child.kind === "moon" && child.parentId === body.id);
       const claimedChildren = children.filter(child => {
         const pack = packs.get(child.id);
         return pack ? claimsFromPack(pack).length > 0 : planShares(model, child.id).claims.length > 0;
       });
+      const unclaimed = children.length - claimedChildren.length;
+      const world = chartWorldFor(
+        body,
+        model,
+        packs,
+        radius,
+        centroid.x,
+        centroid.y,
+        societyHasCore(model, body.id),
+        unclaimed
+      );
+      const dominant = [...world.claims].sort((a, b) => b.share - a.share)[0];
+      const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
       const moonCells: ChartCell["moonCells"] = [];
       const moonWorlds: ChartWorld[] = [];
-      const subSeeds = claimedChildren.map((_, idx) => {
-        const angle = (idx / claimedChildren.length) * Math.PI * 2 + cellRng.range(-0.3, 0.3);
-        const reach = Math.min(polygonArea(polygon) ** 0.5 * 0.24, 3.2);
-        return {
-          x: centroid.x + Math.cos(angle) * reach * (0.5 + cellRng.next() * 0.5),
-          y: centroid.y + Math.sin(angle) * reach * (0.5 + cellRng.next() * 0.5)
-        };
-      });
-      if (subSeeds.length) {
+      if (claimedChildren.length) {
+        const baseAngle = roomiestDirection(centroid, polygon, cellRng.range(0, Math.PI * 2));
+        const ringReach = Math.max(radius + 20, 28);
+        const subSeeds: Point[] =
+          claimedChildren.length === 1
+            ? [
+                {
+                  x: centroid.x + Math.cos(baseAngle) * ringReach,
+                  y: centroid.y + Math.sin(baseAngle) * ringReach
+                },
+                {
+                  x: centroid.x - Math.cos(baseAngle) * 12,
+                  y: centroid.y - Math.sin(baseAngle) * 12
+                }
+              ]
+            : claimedChildren.map((_, idx) => {
+                const angle = baseAngle + (idx / claimedChildren.length) * Math.PI * 2;
+                return {
+                  x: centroid.x + Math.cos(angle) * ringReach,
+                  y: centroid.y + Math.sin(angle) * ringReach
+                };
+              });
         const subDelaunay = Delaunay.from(
           subSeeds,
           seed => seed.x,
@@ -611,16 +862,31 @@ export function buildChartLayout(
             polygon
           );
           if (clipped.length < 3) return;
-          const subCentroid = polygonCentroid(clipped);
+          const cellCentroid = polygonCentroid(clipped);
           const subRadius = Math.max(6, Math.min(18, Math.sqrt(polygonArea(clipped) / Math.PI) * 0.32));
-          const moon = chartWorldFor(child, model, packs, subRadius, subCentroid.x, subCentroid.y, false);
-          moonCells.push({ polygon: clipped, centroid: subCentroid, world: moon });
+          const dx = cellCentroid.x - centroid.x;
+          const dy = cellCentroid.y - centroid.y;
+          const rawDist = Math.hypot(dx, dy);
+          const dirAngle =
+            rawDist > 1 ? Math.atan2(dy, dx) : baseAngle + (idx / Math.max(1, claimedChildren.length)) * Math.PI * 2;
+          const minClearance = radius + 22 + subRadius;
+          const maxRay = rayDistanceInPolygon(centroid, dirAngle, clipped);
+          const placedDist =
+            rawDist < minClearance ? Math.min(minClearance, Math.max(rawDist, maxRay * 0.78)) : rawDist;
+          const moonPos =
+            placedDist > rawDist + 0.5
+              ? {
+                  x: centroid.x + Math.cos(dirAngle) * placedDist,
+                  y: centroid.y + Math.sin(dirAngle) * placedDist
+                }
+              : cellCentroid;
+          const moon = chartWorldFor(child, model, packs, subRadius, moonPos.x, moonPos.y, false);
+          moonCells.push({ polygon: clipped, centroid: moonPos, world: moon });
           moonWorlds.push(moon);
         });
       }
-      const unclaimed = children.length - claimedChildren.length;
       if (unclaimed > 0) {
-        moonCounts.push({ x: centroid.x, y: centroid.y + radius + 26, count: unclaimed });
+        moonCounts.push({ x: centroid.x, y: centroid.y + radius + 36, count: unclaimed });
       }
 
       cells.push({
@@ -638,6 +904,17 @@ export function buildChartLayout(
     } else if (item.belt) {
       const claims = model.society?.belts?.[item.belt.id]?.polities ?? [];
       const cultureById = new Map((model.society?.cultures ?? []).map(cult => [cult.id, cult]));
+      const chartClaims: ChartClaim[] = claims.map(polity => ({
+        id: polity.id,
+        cultureId: polity.cultureId,
+        name: cultureById.get(polity.cultureId)?.name ?? polity.name,
+        color: polity.color,
+        share: polity.share,
+        kind: polity.kind,
+        originBodyId: polity.originBodyId
+      }));
+      const beltRng = createRng(`${model.society?.seed ?? "chart"}-${item.belt.id}-regions`);
+      const regions = buildBeltRegions(item.belt.id, polygon, centroid, chartClaims, width, height, beltRng);
       cells.push({
         id: item.belt.id,
         kind: "belt",
@@ -648,15 +925,8 @@ export function buildChartLayout(
         moonCells: [],
         belt: {
           name: item.belt.name,
-          claims: claims.map(polity => ({
-            id: polity.id,
-            cultureId: polity.cultureId,
-            name: cultureById.get(polity.cultureId)?.name ?? polity.name,
-            color: polity.color,
-            share: polity.share,
-            kind: polity.kind,
-            originBodyId: polity.originBodyId
-          }))
+          claims: chartClaims,
+          regions
         }
       });
     }
