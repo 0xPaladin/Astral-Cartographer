@@ -1,6 +1,6 @@
 # Plan — Watched Tactical Battles on the Lanchester Core
 
-Updated: 2026-12-06. **Status: Phases 0–4 shipped (engine, tests, renderers, adapter, viewer). Phases 5–8 planned.**
+Updated: 2026-12-07. **Status: Phases 0–5 shipped (engine, tests, renderers, adapter, viewer, orders). Phases 6–8 planned.**
 
 Source of truth for the port: `azgaar/master` at `v1.161.0` (commit `3b2435b7`, plus the
 post-release fixes through `2f7c7742`). This fork's last upstream sync is `74136292`
@@ -328,7 +328,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 4. Acceptance: the existing player flow can watch a full battle and the result is applied to both
    regiments and the map; dialog memory is cleared; `tsc`, lint, unit tests green.
 
-### Phase 5 — Orders and generals
+### Phase 5 — Orders and generals — **shipped**
 
 1. Pre-battle panel:
    - tactic list from `Generals.getTactics`;
@@ -599,3 +599,29 @@ Verification: `npx vitest run src/model/battle src/model/political/battle src/re
 A temporary Playwright probe opened the viewer in ~200 ms, advanced by Step to tick 2 and by Play
 to tick 12, and took a screenshot; it did not freeze. The probe scripts and screenshot were removed
 after the check. The permanent Playwright suite was not run.
+
+---
+
+## 18. Phase 5 completion record (shipped)
+
+Extended `src/controllers/political/battle/tactical-battle.ts` with the command layer:
+
+- **Pre-battle**: tactic selector per side (`Generals.getTactics`), Wait / Advance / Fortify orders,
+  hour and weather selectors, and morale ±5.
+- **In battle**: click a battalion to select it, order Hold / Defend / Skirmish / Fortify / Retreat /
+  Surrender, or Move here / Attack here (click the field or an enemy); side order selectors from
+  `COMMANDS`; morale ±5.
+- **Pause on events**: `clash`, `rout`, `surrender`, `breach`, `broken` stop playback and show
+  `paused: <event>`.
+- **Step-back replay**: interventions are kept in a script with their tick; step-back recreates the
+  battle, applies the pre-battle changes, replays the script, and keeps future interventions pending.
+  Hour is re-applied separately; a new intervention drops the abandoned future.
+- Added `data-id` to the battle battalion groups in `draw-battle-scene.ts` for hit-testing.
+
+Playwright probe verification: tactic selection persisted, a battalion selected, Hold issued (log
+showed `task`), a side order selected, step/step-back moved 1 → 2 → 1, and playback paused on a
+`clash` at tick 79 / round 13 after starting at 18:00 in rain. No page errors.
+
+Verification: `npx tsc --noEmit`, `npm run lint`, `npm run build` clean;
+`npx vitest run src/model/battle src/model/political/battle src/renderers/battle` — **19 files,
+193 tests passed**.

@@ -1117,6 +1117,7 @@ class BattleSceneRenderer {
       .data(battle.battalions, battalion => battalion.key)
       .join("g")
       .attr("class", "battleBattalion")
+      .attr("data-id", battalion => battalion.id)
       .html(battalion => {
         const fill = colors[battalion.side];
         const dark = this.darker(fill, 1.4);
