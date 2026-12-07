@@ -172,7 +172,10 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           </div>
           <div class="astral-row">
             <button type="button" class="astral-btn astral-chip" data-action="system-habitability-boost" title="Uplift dry rocky/inner worlds toward habitable planetary-romance frontiers">Habitability Uplift</button>
-            <button type="button" class="astral-btn" data-action="system-reroll-society">Reroll Society</button>
+            <button type="button" class="astral-btn astral-chip" data-action="system-local-cultures" title="Synthesize diverged local cultures for offworld colonies and frontiers">Local Cultures</button>
+          </div>
+          <div class="astral-row">
+            <button type="button" class="astral-btn astral-btn--block" data-action="system-reroll-society">Reroll Society</button>
           </div>
         </div>
       </div>
@@ -579,6 +582,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const cultureRegimeSelect = el<HTMLSelectElement>('[data-bind="systemCultureRegime"]');
   const coreWorldsBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-system-core]"));
   const habitabilityBoostBtn = el<HTMLButtonElement>('[data-action="system-habitability-boost"]');
+  const localCulturesBtn = el<HTMLButtonElement>('[data-action="system-local-cultures"]');
   const rerollSocietyBtn = el<HTMLButtonElement>('[data-action="system-reroll-society"]');
   const societySummaryEl = el<HTMLElement>('[data-role="system-society-summary"]');
 
@@ -708,6 +712,11 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     const current =
       s.system?.society?.habitabilityBoost ?? s.systemHabitabilityBoost ?? s.systemCultureRegime === "swordAndPlanet";
     controller.setSystemSocietyOptions({ habitabilityBoost: !current });
+  });
+  localCulturesBtn.addEventListener("click", () => {
+    const s = controller.getState();
+    const current = s.system?.society?.localCultures ?? s.systemLocalCultures;
+    controller.setSystemSocietyOptions({ localCultures: !current });
   });
   rerollSocietyBtn.addEventListener("click", () => {
     controller.rerollSystemSociety();
@@ -842,6 +851,8 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
       state.systemHabitabilityBoost ??
       activeRegimeChoice === "swordAndPlanet";
     habitabilityBoostBtn.classList.toggle("astral-chip--active", Boolean(boostOn));
+    const localCulturesOn = state.system?.society?.localCultures ?? state.systemLocalCultures;
+    localCulturesBtn.classList.toggle("astral-chip--active", Boolean(localCulturesOn));
     rerollSocietyBtn.disabled = state.generating || !state.system;
     const soc = state.system?.society;
     if (soc) {

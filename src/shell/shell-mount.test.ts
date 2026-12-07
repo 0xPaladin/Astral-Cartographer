@@ -1403,6 +1403,19 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(boostBtn.classList.contains("astral-chip--active")).toBe(true);
     expect(summaryEl.textContent).toContain("Sword & Planet");
 
+    const localCultBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-local-cultures"]')!;
+    expect(localCultBtn.classList.contains("astral-chip--active")).toBe(false);
+    expect(controller.getState().system?.society?.localCultures).toBe(false);
+    expect(controller.getState().system?.society?.cultures.every(c => !c.parentCultureId)).toBe(true);
+
+    localCultBtn.click();
+    expect(localCultBtn.classList.contains("astral-chip--active")).toBe(true);
+    expect(controller.getState().system?.society?.localCultures).toBe(true);
+    expect(controller.getState().system?.society?.cultures.some(c => Boolean(c.parentCultureId))).toBe(true);
+    localCultBtn.click();
+    expect(localCultBtn.classList.contains("astral-chip--active")).toBe(false);
+    expect(controller.getState().system?.society?.localCultures).toBe(false);
+
     const beforeIds = controller.getState().system!.bodies.map(b => b.id);
     const beforeSeed = controller.getState().system!.societySeed;
     rerollSocBtn.click();

@@ -165,6 +165,7 @@ export const AstralSystemRecordSchema = z.object({
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),
+  localCultures: z.boolean().optional(),
   societySeed: z.string().min(1).optional(),
   societyOverride: SystemSocietyOverrideSchema.optional(),
   routesOverride: z.array(SystemRouteSchema).optional(),

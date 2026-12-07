@@ -55,7 +55,8 @@ describe("SystemSociety generator (Phase 1)", () => {
       bodies: SolarSystem.bodies,
       homeworldId: SolarSystem.homeworldId ?? "earth",
       regime: "auto",
-      isSolPreset: true
+      isSolPreset: true,
+      localCultures: true
     });
 
     expect(society.regime).toBe("nearFuture");
@@ -143,10 +144,28 @@ describe("SystemSociety generator (Phase 1)", () => {
       homeworldId: SolarSystem.homeworldId ?? SolarSystem.bodies[0]!.id,
       regime: "sectorColony",
       sectorSetting: "astralTrek",
+      localCultures: true,
       originContext
     });
     expect(colony.cultures[0]!.name).toBe("Altairian");
     expect(colony.cultures.some(c => c.parentCultureId === "sys-cult-0")).toBe(true);
+
+    const sectorOnly = generateSystemSociety({
+      systemSeed: "sector-sys-42",
+      bodies: SolarSystem.bodies,
+      homeworldId: SolarSystem.homeworldId ?? SolarSystem.bodies[0]!.id,
+      regime: "sectorColony",
+      sectorSetting: "astralTrek",
+      originContext
+    });
+    expect(sectorOnly.localCultures).toBe(false);
+    expect(sectorOnly.cultures.every(c => !c.parentCultureId)).toBe(true);
+    for (const c of sectorOnly.cultures) {
+      const claims =
+        Object.values(sectorOnly.bodies).reduce((n, b) => n + b.polities.filter(p => p.cultureId === c.id).length, 0) +
+        Object.values(sectorOnly.belts).reduce((n, b) => n + b.polities.filter(p => p.cultureId === c.id).length, 0);
+      expect(claims).toBeGreaterThanOrEqual(1);
+    }
 
     const shattered = generateSystemSociety({
       systemSeed: "sector-sys-42",
@@ -177,7 +196,8 @@ describe("SystemSociety generator (Phase 1)", () => {
       bodies: SolarSystem.bodies,
       homeworldId: SolarSystem.homeworldId ?? "earth",
       regime: "nearFuture",
-      isSolPreset: true
+      isSolPreset: true,
+      localCultures: true
     });
 
     expect(society.cores).toEqual(["earth"]);

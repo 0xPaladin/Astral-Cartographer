@@ -80,6 +80,7 @@ export interface SystemSociety {
   regime: ResolvedSystemRegime;
   settingId: string;
   habitabilityBoost: boolean;
+  localCultures: boolean;
   cradleBodyId: string;
   /** the worlds that host major polities, in orbit order; the first is the cradle */
   cores: string[];
@@ -97,6 +98,7 @@ export interface SystemSocietyInput {
   homeworldId: string;
   regime?: SystemCultureRegime;
   habitabilityBoost?: boolean;
+  localCultures?: boolean;
   /** how many worlds host major polities */
   coreWorlds?: CoreWorldsOption;
   /** claimed-land shares by body id and polity culture id; anything missing is generated */
@@ -656,10 +658,11 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   });
   const settingId = resolveSettingForRegime(regime, input.sectorSetting);
   const habitabilityBoost = input.habitabilityBoost ?? regime === "swordAndPlanet";
+  const localCultures = input.localCultures ?? false;
   const effectiveBodies = applyHabitabilityBoost(input.bodies, input.systemSeed, habitabilityBoost);
 
   const rng = createRng(
-    `${input.societySeed || input.systemSeed}/society/${regime}/${habitabilityBoost ? "boost" : "raw"}`
+    `${input.societySeed || input.systemSeed}/society/${regime}/${habitabilityBoost ? "boost" : "raw"}/${localCultures ? "local" : "roots"}`
   );
   const cradle =
     effectiveBodies.find(b => b.id === input.homeworldId && isSurfaceBody(b)) ??
@@ -684,8 +687,13 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const bodies: Record<string, BodySociety> = {};
   let branchIndex = 1;
 
-  // A several-core sector or remnant seeds each further core with an offshoot native power.
-  if (cores.length > 1 && (regime === "sectorColony" || regime === "shattered") && input.originContext?.culture) {
+  // A several-core sector or remnant seeds each further core with an offshoot native power when localCultures is on.
+  if (
+    localCultures &&
+    cores.length > 1 &&
+    (regime === "sectorColony" || regime === "shattered") &&
+    input.originContext?.culture
+  ) {
     for (const core of cores.slice(1)) {
       const coreBody = effectiveBodies.find(entry => entry.id === core)!;
       const native = synthesizeOffworldCulture({
@@ -743,7 +751,19 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       share: round4(supplied?.[cult.id] ?? roll[idx] ?? 0),
       color: cult.color
     }));
-    if (cores.length > 1 && natives.length > 0 && rng.chance(0.25)) {
+    // If a further core received no native root (e.g., sectorColony with !localCultures), seed a frontier charter from rootCultures.
+    if (natives.length === 0 && rootCultures.length > 0) {
+      const patron = rootCultures[coreIdx % rootCultures.length]!;
+      polities.push({
+        id: `pol-${core}-charter`,
+        name: buildPolityName(coreBody, patron, "charter", rng),
+        kind: "charter",
+        cultureId: patron.id,
+        originBodyId: patron.homeBodyId,
+        share: round4(supplied?.[patron.id] ?? rng.range(0.45, 0.7)),
+        color: patron.color
+      });
+    } else if (cores.length > 1 && natives.length > 0 && rng.chance(0.25)) {
       const foreigners = rootCultures.filter(cult => cult.homeBodyId !== core);
       const invader =
         foreigners[
@@ -824,7 +844,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       continue;
     }
 
-    // Off-world body: assign role by habitability & regime, synthesize diverged culture(s)
+    // Off-world body: assign role by habitability & regime; optionally synthesize diverged local culture(s)
     const weights = rootWeights;
     const role: BodySettlementRole =
       regime === "swordAndPlanet" && hi <= 3
@@ -842,7 +862,6 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     if (role === "colony_multi") {
       sponsors = drawWeightedWithout(rootCultures, weights, rng.int(1, Math.min(3, rootCultures.length)), rng);
     }
-    // A lone colonial power usually rules its possession's culture too.
     const parent =
       role === "colony_multi" && sponsors.length === 1 && rng.chance(0.75)
         ? sponsors[0]!
@@ -857,19 +876,21 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
             )
           ]
         : undefined;
-    const synthMain = synthesizeOffworldCulture({
-      id: `sys-cult-${cultures.length}`,
-      parent,
-      coParent,
-      body,
-      archetype,
-      regime,
-      settingId,
-      branchIndex: branchIndex++,
-      takenNames,
-      rng
-    });
-    cultures.push(synthMain);
+    const synthMain = localCultures
+      ? synthesizeOffworldCulture({
+          id: `sys-cult-${cultures.length}`,
+          parent,
+          coParent,
+          body,
+          archetype,
+          regime,
+          settingId,
+          branchIndex: branchIndex++,
+          takenNames,
+          rng
+        })
+      : null;
+    if (synthMain) cultures.push(synthMain);
 
     let targetStates = 1;
     let targetBurgs = 10;
@@ -894,32 +915,43 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     });
 
     if (role === "native_romantic") {
-      const rivalCulture = synthesizeOffworldCulture({
-        id: `sys-cult-${cultures.length}`,
-        parent: coParent ?? parent,
-        body,
-        archetype,
-        regime,
-        settingId,
-        branchIndex: branchIndex++,
-        takenNames,
-        rng
-      });
-      cultures.push(rivalCulture);
-      const claimed = rng.range(0.55, 0.85);
-      const rivalShare = claimed * rng.range(0.35, 0.45);
-      polities.push(polity(synthMain, "house", claimed - rivalShare), polity(rivalCulture, "house", rivalShare));
-      slots.push({ culture: synthMain, status: "native" }, { culture: rivalCulture, status: "native" });
-      locals.push(synthMain, rivalCulture);
+      if (synthMain) {
+        const rivalCulture = synthesizeOffworldCulture({
+          id: `sys-cult-${cultures.length}`,
+          parent: coParent ?? parent,
+          body,
+          archetype,
+          regime,
+          settingId,
+          branchIndex: branchIndex++,
+          takenNames,
+          rng
+        });
+        cultures.push(rivalCulture);
+        const claimed = rng.range(0.55, 0.85);
+        const rivalShare = claimed * rng.range(0.35, 0.45);
+        polities.push(polity(synthMain, "house", claimed - rivalShare), polity(rivalCulture, "house", rivalShare));
+        slots.push({ culture: synthMain, status: "native" }, { culture: rivalCulture, status: "native" });
+        locals.push(synthMain, rivalCulture);
+      } else {
+        const claimed = rng.range(0.55, 0.85);
+        if (coParent) {
+          const rivalShare = claimed * rng.range(0.35, 0.45);
+          polities.push(polity(parent, "house", claimed - rivalShare), polity(coParent, "house", rivalShare));
+          slots.push({ culture: parent, status: "dominant" }, { culture: coParent, status: "dominant" });
+        } else {
+          polities.push(polity(parent, "house", claimed));
+          slots.push({ culture: parent, status: "dominant" });
+        }
+      }
       targetStates = hi <= 2 ? rng.int(3, 6) : rng.int(2, 4);
       targetBurgs = hi <= 2 ? 22 : 12;
     } else if (role === "colony_multi") {
       const claimed = rng.range(0.5, 0.8);
       if (sponsors.length === 1) {
-        // A lone colonial power rules the world outright.
         polities.push(polity(sponsors[0]!, "possession", claimed));
         slots.push({ culture: sponsors[0]!, status: "charter" });
-      } else {
+      } else if (synthMain) {
         const local = claimed * rng.range(0.35, 0.6);
         const sponsorSum = sponsors.reduce((sum, cult) => sum + (coreWeights.get(cult.id) ?? 0), 0) || 1;
         const sponsorTotal = claimed - local;
@@ -929,9 +961,17 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         });
         polities.push(polity(synthMain, "freehold", local));
         locals.push(synthMain);
+      } else {
+        const sponsorSum = sponsors.reduce((sum, cult) => sum + (coreWeights.get(cult.id) ?? 0), 0) || 1;
+        sponsors.forEach(cult => {
+          polities.push(polity(cult, "charter", ((coreWeights.get(cult.id) ?? 0) / sponsorSum) * claimed));
+          slots.push({ culture: cult, status: "charter" });
+        });
       }
-      slots.unshift({ culture: synthMain, status: "synthesized" });
-      if (!locals.includes(synthMain)) locals.push(synthMain);
+      if (synthMain) {
+        slots.unshift({ culture: synthMain, status: "synthesized" });
+        if (!locals.includes(synthMain)) locals.push(synthMain);
+      }
       targetStates = polities.length;
       targetBurgs = 24;
     } else if (role === "charter") {
@@ -942,20 +982,29 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         polities.push(polity(cult, "charter", ((coreWeights.get(cult.id) ?? 0) / frontierSum) * claimed));
         slots.push({ culture: cult, status: "charter" });
       });
-      slots.unshift({ culture: synthMain, status: "synthesized" });
-      locals.push(synthMain);
+      if (synthMain) {
+        slots.unshift({ culture: synthMain, status: "synthesized" });
+        locals.push(synthMain);
+      }
       targetStates = regime === "nearFuture" ? Math.max(2, polities.length) : polities.length;
       targetBurgs = 12;
     } else if (hi === 4) {
-      polities.push(polity(synthMain, regime === "shattered" ? "syndicate" : "charter", rng.range(0.05, 0.2)));
-      slots.push({ culture: synthMain, status: "synthesized" });
-      locals.push(synthMain);
+      const outpostCult = synthMain ?? parent;
+      const outpostKind = regime === "shattered" ? "syndicate" : "charter";
+      polities.push({
+        ...polity(outpostCult, outpostKind, rng.range(0.05, 0.2)),
+        originBodyId: outpostCult.homeBodyId
+      });
+      slots.push({ culture: outpostCult, status: synthMain ? "synthesized" : "charter" });
+      if (synthMain) locals.push(synthMain);
       targetStates = 1;
       targetBurgs = 6;
     } else {
       // shattered ruins, or a barren world with nobody on it
-      slots.push({ culture: synthMain, status: "synthesized" });
-      locals.push(synthMain);
+      if (synthMain) {
+        slots.push({ culture: synthMain, status: "synthesized" });
+        locals.push(synthMain);
+      }
       targetStates = 0;
       targetBurgs = 0;
     }
@@ -967,7 +1016,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
             .slice(0, 2)
             .join(" / ")
         : "Unclaimed frontier";
-    const summary = `${role.replace("_", " ")} · ${synthMain.name} · ${politySummary}`;
+    const leadCulture = synthMain?.name ?? slots[0]?.culture.name ?? "Barren";
+    const summary = `${role.replace("_", " ")} · ${leadCulture} · ${politySummary}`;
 
     bodies[body.id] = {
       bodyId: body.id,
@@ -1010,6 +1060,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     regime,
     settingId,
     habitabilityBoost,
+    localCultures,
     cradleBodyId,
     cores,
     belts,

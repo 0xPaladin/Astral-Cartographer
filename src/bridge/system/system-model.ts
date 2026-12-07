@@ -69,6 +69,7 @@ export interface SystemModel {
   cultureRegime?: SystemCultureRegime;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
+  localCultures?: boolean;
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
@@ -104,6 +105,7 @@ export interface AdoptSystemOptions {
   cultureRegime?: SystemCultureRegime;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
+  localCultures?: boolean;
   /** hand-authored society overrides persisted from system editors */
   societyOverride?: SystemSocietyOverride;
   /** hand-authored routes persisted from the system routes editor */
@@ -288,6 +290,7 @@ function rebuildModelSociety(
     | "cultureRegime"
     | "coreWorlds"
     | "habitabilityBoost"
+    | "localCultures"
     | "belts"
     | "sectorSetting"
     | "originContext"
@@ -305,6 +308,7 @@ function rebuildModelSociety(
     regime: opts.cultureRegime,
     coreWorlds: opts.coreWorlds,
     habitabilityBoost: opts.habitabilityBoost,
+    localCultures: opts.localCultures,
     belts: opts.belts,
     sectorSetting: opts.sectorSetting,
     originContext: opts.originContext,
@@ -369,6 +373,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     cultureRegime: options.cultureRegime,
     coreWorlds: options.coreWorlds,
     habitabilityBoost: options.habitabilityBoost,
+    localCultures: options.localCultures,
     belts,
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
@@ -391,6 +396,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
     ...(options.coreWorlds !== undefined ? { coreWorlds: options.coreWorlds } : {}),
     ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
+    ...(options.localCultures !== undefined ? { localCultures: options.localCultures } : {}),
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
@@ -415,6 +421,7 @@ export function updateModelSociety(
     cultureRegime?: SystemCultureRegime;
     coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean;
+    localCultures?: boolean;
     sectorSetting?: string;
     originContext?: SystemOriginContext;
   }
@@ -433,6 +440,7 @@ export function updateModelSociety(
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
     coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
+    localCultures: "localCultures" in patch ? patch.localCultures : model.localCultures,
     sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
     originContext: "originContext" in patch ? patch.originContext : model.originContext,
     isSolPreset: model.isSolPreset,

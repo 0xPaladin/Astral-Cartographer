@@ -241,7 +241,8 @@ describe("system chart layout", () => {
       bodies,
       homeworldId: "l0",
       regime: "nearFuture",
-      coreWorlds: "one"
+      coreWorlds: "one",
+      localCultures: true
     });
     const layout = buildChartLayout(
       { bodies: society.effectiveBodies, society, star, homeworldId: "l0" } as unknown as SystemModel,
