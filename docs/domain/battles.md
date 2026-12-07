@@ -1,0 +1,112 @@
+# Battles
+
+How a battle is fought on the tactical plan. This is the fork's adaptation of upstream FMG
+v1.161.0: the field, generals and battalions are ported; the strategic army model, magic and
+matchups are the fork's. The user guide is the [Battle Simulator wiki page](../wiki/Battle-Simulator.md);
+the auto-resolve model is [Battle Engine](../wiki/Battle-Engine.md).
+
+## Two resolvers
+
+A battle can be resolved two ways:
+
+1. **Auto-resolve** — `src/model/battle/battle.ts`, Lanchester attrition with roster `MATCHUP`,
+   magic and a round log. Used by the existing table and every seasonal AI battle.
+2. **Watch battle** — `src/model/political/battle/`, a deterministic tactical simulation of
+   battalions on a field measured in metres, fought in ticks of eight seconds. The screen is
+   `src/controllers/political/battle/tactical-battle.ts`.
+
+`src/model/battle/tactical/adapter.ts` converts a `BattleSession` into a tactical `BattleSetup`,
+runs it headlessly (`runTacticalHeadless`) or watched, and writes losses back
+(`applyTacticalResult`). `finalizeBattle(..., { resolved: true })` turns the tactical result into the
+same `BattleOutcome` and report as auto-resolve.
+
+## Modules
+
+| Module | Singleton | Holds |
+| --- | --- | --- |
+| `src/model/political/battle/battle.ts` | `Battles` | Battle state, tick, blows, losses, morale, magic, end |
+| `movement.ts` | `Movement` | Ground, walls, ways round obstacles, steps and collisions |
+| `general.ts` | `Generals` | Appraisal, tactic, deployment, phase and side orders |
+| `formations.ts` | `Formations` | Places in a formation, by tactic |
+| `battalion.ts` | `Battalions` | What one battalion does this tick |
+| `battlefield.ts`, `pathfinding.ts` | `Battlefields`, `Pathfinding` | Ground grid and cheapest way over it |
+| `battle-site.ts` | `BattleSite` | Shore, spacing, roads; the fork uses a culture-name fallback |
+| `weather.ts`, `time.ts` | `BattleWeather`, `BattleTime` | Weather and the hour/daylight |
+| `works.ts` | `Works` | Field works, wagon rings, building and shelter |
+| `battle-rules.ts`, `battle-balance.ts`, `battle-scale.ts` | rules/numbers | Phases, commands, blows, morale, field size |
+| `src/renderers/battle/**` | views | Field, battalions, light, weather, overlay, camera |
+| `src/controllers/political/battle/tactical-battle.ts` | controller | Watched screen, orders and playback |
+
+`replay.ts` and the upstream controller are **not** ported: replay needs the v1.159 Chronicle
+events/dates modules, and the upstream controller needs v1.160 semantic names. They are TBD.
+
+## The loop
+
+- **Prepare** (`prepare`): both generals appraise, choose tactics and deploy; the defenders first.
+- **Plan** (`plan`): the generals rehearse the battle in their minds and settle the final places.
+- **Every round** (8 ticks): works stand, each general appraises anew, sets the phase and rewrites
+  orders.
+- **Every tick**: each battalion turns its order into an intent, then all move and blows are
+  settled together.
+
+The screen can step one tick, play at a speed, step back, or pause on `clash`, `rout`, `surrender`,
+`breach` and `broken`.
+
+## Army model
+
+The tactical engine consumes `BattleUnit`, not the stock `MilitaryUnit`:
+
+| Fork | Tactical |
+| --- | --- |
+| `ArmyUnit { type, count, exp }` | `BattleRegiment.troops[type] = count` |
+| `UnitType.category` | `BattleUnit.category` and `Battalions.getKind` |
+| `attack` / `defense` | `BattalionStats.attack/defense` |
+| `missile` | range in metres (`60 + missile × 40`, clamped 60–300) |
+| category speed | `melee 4.3`, `ranged 4.0`, `cavalry 9.0`, `artillery 2.5`, `monster 6.0`, `spellcaster 4.0` |
+| `exp` | morale/steadiness |
+
+`BattleUnit` keeps `category` optional so fixture units and old tests still work without changing
+the stock military type or save format.
+
+## Magic and matchup
+
+`Battle` and `BattleSetup` carry `magic: Record<Side, SideMagic>`, defaulting to zeros.
+`toTacticalSetup` fills it with `aggregateSideMagic` over the session's rosters and the ruleset caps.
+
+- **ward** — incoming blows are multiplied by `1 − ward`.
+- **hex** — outgoing blows are multiplied by `1 + hex × (1 − enemy resist)`.
+- **terror** — extra morale loss, damped by enemy `resist`.
+- **arcaneSiege** — wall cover is reduced by `WALLS − arcaneSiege × (1 − enemy resist)`.
+- **heal** — men restored at the start of each round, distributed across the wounded.
+- **resist** — damps enemy hex, terror and arcane siege.
+
+`MATCHUP` multiplies each striker's blows by its category against the target's category. The
+session's `computeBattleSetup` already adds the magic labels (`warded`, `hexed`, `regeneration`,
+`terror`, `spell resistance`) to the report.
+
+## Orders and interventions
+
+The watched screen records every user change as an `Intervention`:
+
+- pre-battle: `tactic`, `order` (wait/advance/fortify), `weather`, `morale`;
+- battle: `task` (move, attack, hold, defend, skirmish, fortify, retreat, surrender), `order`,
+  `morale`.
+
+`Battles.intervene` applies the change. Step-back recreates the battle, applies the pre-battle
+entries, replays the script and keeps later interventions pending; a new order after a step-back
+discards the abandoned future. The hour is kept separately and re-applied when replaying.
+
+## Sector-scale battles
+
+`options.map.astral` sends the setup to an abstract sky field (`createEmpty("sky")`). The sector
+chart is measured in light-years per pixel, so it cannot be read at metre scale; the ground builder
+would otherwise try to subdivide a route across trillions of metres. `Battlefields.smooth` also
+caps subdivision at 2,000 steps as a guard.
+
+## Verification
+
+- Unit: `src/model/political/battle/*.test.ts`, `src/model/battle/tactical/*.test.ts` — engine,
+  adapter, magic, matchup, reports.
+- Scenario: `battlefield.scenarios.test.ts` — real-map fields.
+- Parity: `src/model/battle/tactical/parity.test.ts` records the Lanchester/tactical winner
+  agreement and casualty spread; it is a baseline, not a gate.

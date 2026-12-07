@@ -33,6 +33,9 @@ import { applySortingByHeader } from "@/ui/dialog/sorting";
 import { tip } from "@/ui/tooltips";
 import { capitalize, ensureEl, escapeHtml, last, wiki } from "@/utils";
 
+/** Rollout switch: player battles can be watched; seasonal AI always auto-resolves. */
+const WATCHED_BATTLES = true;
+
 interface RegimentEntry {
   regiment: Regiment;
   state: State;
@@ -377,7 +380,7 @@ function renderDialog(): void {
         <button id="battleWiki" data-tip="Open Battle Simulation Tutorial" class="icon-info"></button>
       </div>
       <div style="display: flex; gap: 8px;">
-        <button id="battleWatch" data-tip="Fight this battle on the tactical field" class="btn" style="padding: 4px 12px;">👁 Watch battle</button>
+        ${WATCHED_BATTLES ? `<button id="battleWatch" data-tip="Fight this battle on the tactical field" class="btn" style="padding: 4px 12px;">👁 Watch battle</button>` : ""}
         <button id="battleStepRound" data-tip="Fight next turn-by-turn round" class="btn" style="padding: 4px 12px; font-weight: bold;">
           ⚔️ Next Round
         </button>
@@ -408,7 +411,7 @@ function renderDialog(): void {
   applySortingByHeader("battleScreen", "regimentSelectorHeader");
 
   // Wiring event listeners
-  ensureEl("battleWatch").addEventListener("click", watchBattle);
+  if (WATCHED_BATTLES) ensureEl("battleWatch").addEventListener("click", watchBattle);
   ensureEl("battleStepRound").addEventListener("click", () => stepRound());
   ensureEl("battleAutoResolve").addEventListener("click", () => autoResolve());
   ensureEl("battleApply").addEventListener("click", () => applyResults());

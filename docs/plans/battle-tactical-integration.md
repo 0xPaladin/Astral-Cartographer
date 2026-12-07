@@ -1,6 +1,6 @@
 # Plan — Watched Tactical Battles on the Lanchester Core
 
-Updated: 2026-12-07. **Status: Phases 0–6 shipped (engine, tests, renderers, adapter, viewer, orders, magic). Phases 7–8 planned.**
+Updated: 2026-12-07. **Status: Phases 0-6 and 8 shipped; Phase 7 TBD (replay/report/export).**
 
 Source of truth for the port: `azgaar/master` at `v1.161.0` (commit `3b2435b7`, plus the
 post-release fixes through `2f7c7742`). This fork's last upstream sync is `74136292`
@@ -355,7 +355,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 6. Acceptance: a spellcaster-heavy army shows a measurable tactical advantage, and the report lists
    the magic labels.
 
-### Phase 7 — Replay, report, export (optional)
+### Phase 7 - Replay, report, export (optional) — **TBD**
 
 1. Port `replay.ts` only after deciding how to supply `Dates` / `Events`: either port the v1.159
    Chronicle modules or write small shims against the fork's own history.
@@ -364,7 +364,7 @@ export function applyTacticalResult(battle: Battle, session: BattleSession): Bat
 3. Add Chronicle rewatch only if the Chronicle itself is adopted.
 4. Acceptance: a watched battle can be exported or replayed, or the phase is explicitly deferred.
 
-### Phase 8 — Docs, merge hygiene, rollout
+### Phase 8 - Docs, merge hygiene, rollout — **shipped**
 
 1. Update the docs listed in §5.6.
 2. Add the battle section to `MERGING.md`.
@@ -461,8 +461,8 @@ No test requires rendering the real map for the core path; use a fixed `BattleSe
 | 4 | Watched viewer + Watch/Auto buttons | L | full watched battle applies results |
 | 5 | Orders and generals | L | orders change the battle, log/step-back work |
 | 6 | Magic + matchup | M | powers measurably affect the tactical outcome |
-| 7 | Replay/report/export (optional) | L | deferred or delivered |
-| 8 | Docs, merge checklist, rollout | S | build green, parity recorded |
+| 7 | Replay/report/export (optional) | L | **TBD** — needs Chronicle events/dates |
+| 8 | Docs, merge checklist, rollout | S | **shipped** — build green, docs updated |
 
 Phase 0 and 1 are the go/no-go gate: if the engine port cannot be made to compile against the fork's
 `MilitaryUnit` and `units` without wide changes, stop and reassess before writing the viewer.
@@ -649,3 +649,34 @@ remaining gap is the different rout/casualty model, not missing magic.
 
 Verification: `npx vitest run src/model/battle src/model/political/battle src/renderers/battle` —
 **20 files, 202 tests passed**; `npx tsc --noEmit`, `npm run lint` and `npm run build` clean.
+
+---
+
+## 20. Phase 7 — TBD
+
+Replay, battle report/GIF export and Chronicle rewatch are **not** in this branch. They need the
+v1.159 Chronicle `events`/`dates` modules and `replay.ts`; porting them would drag in the whole
+semantic-names/Chronicle subsystem that Phase 0 deliberately avoided. A TODO marks the gap in
+`src/model/political/battle/battle.ts`. The watched battle works without them.
+
+---
+
+## 21. Phase 8 completion record (shipped)
+
+- **Docs**: `README.md` gained the watched-battle feature; `docs/wiki/Battle-Engine.md` now covers
+  the two resolvers, the adapter, the viewer and tactical magic/matchup; `docs/wiki/Battle-Simulator.md`
+  explains Watch vs Auto-resolve and keeps the stock phase tables as legacy reference.
+- **Domain**: new `docs/domain/battles.md` documents the tactical modules, loop, army model, magic,
+  orders, sector-scale fallback and verification.
+- **Data model**: `docs/architecture/data-model.md` records that battles are runtime-only and
+  describes `BattleSession`, `Battle`, `BattleUnit`, `BattleMagic`, `BattleOutcome` and
+  `Intervention`.
+- **Merge hygiene**: `MERGING.md` lists the ported engine, renderers, adapter, viewer, battle-screen
+  actions, magic patch and supporting stock-file changes, with the rebase strategy.
+- **Rollout**: `WATCHED_BATTLES` in `battle-screen.ts` is the switch; player battles can watch,
+  seasonal AI always auto-resolves.
+
+Gate: `npx tsc --noEmit`, `npm run lint`, `npm run build` and
+`npx vitest run src/model/battle src/model/political/battle src/renderers/battle` — **20 files,
+202 tests passed**. Playwright was not rerun for the docs-only pass; the Phase 5 probe already
+covered the interactive path.

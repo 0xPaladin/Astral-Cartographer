@@ -4,6 +4,57 @@ The combined-arms battle engine resolves every Living World field battle and sie
 `src/model/battle/`, uses roster content from `src/data/rosters/`, and is driven by the seasonal
 tick in `src/model/physical/living-generator.ts`.
 
+## Two resolvers
+
+| Mode | Resolver | Path |
+| :--- | :--- | :--- |
+| **Auto-resolve** | Lanchester + `MATCHUP` + magic, round by round | `src/model/battle/battle.ts` |
+| **Watch battle** | Ported FMG tactical engine: field, generals, tactics, orders, morale | `src/model/political/battle/**` + `src/renderers/battle/**` |
+
+`src/model/battle/tactical/adapter.ts` is the seam:
+
+- `toTacticalSetup(session)` maps `ArmyUnit[]` to `BattleRegiment[]` and `UnitType` to
+  `BattleUnit`, and fills `battle.magic` from the roster's `powers`/`resistArcane`.
+- `runTacticalHeadless(setup)` runs the tactical engine without a screen; `Battles.tick` is the
+  watched step.
+- `applyTacticalResult(battle, session)` writes fallen and captured troops back into the
+  session; `finalizeBattle(..., { resolved: true })` then produces the same
+  `BattleOutcome`/report shape as auto-resolve.
+
+Auto-resolve remains the fast path for player battles (the **Auto-resolve** button) and for every
+seasonal AI battle. A watched battle is the actual battle that happened; the two resolvers may
+disagree by design.
+
+## Watched battles
+
+- `src/controllers/political/battle/tactical-battle.ts` renders the field with
+  `BattleSceneView`, `BattleOverlayView` and `BattleCamera`; it offers play/pause, step, step-back,
+  speed, click-to-select battalions, task orders, side orders, morale and pre-battle tactics,
+  stance, fortify, weather and hour.
+- Pauses on `clash`, `rout`, `surrender`, `breach` and `broken`.
+- Step-back replays the recorded interventions; a new order after a step-back discards the
+  abandoned future.
+- Sector-scale maps (`options.map.astral`) use an abstract orbital field: a star chart measured in
+  light-years cannot be read as a metre-scale battlefield.
+
+### Magic and matchup in the tactical engine
+
+`Battle` and `BattleSetup` carry `magic: Record<Side, SideMagic>`; it defaults to zeros. The
+tactical `fight()` step applies:
+
+| Power | Effect |
+| :--- | :--- |
+| `ward` | reduces incoming blows |
+| `hex` | increases outgoing blows (damped by enemy `resist`) |
+| `terror` | extra morale loss (damped by enemy `resist`) |
+| `arcaneSiege` | reduces wall cover (damped by enemy `resist`) |
+| `heal` | restores wounded at the start of each round |
+| `resist` | damps enemy hex, terror and arcane siege |
+
+`MATCHUP` multiplies each striker's blows by the attacker-category × target-category factor. The
+magic labels (`warded`, `hexed`, `regeneration`, `terror`, `spell resistance`) come from the
+session's `computeBattleSetup` and appear in the final battle report.
+
 ## Units and army stacks
 
 A regiment is an army of up to 20 `ArmyBlock`s (`{ type, hp, exp }`). Unit stats come from the
@@ -79,11 +130,16 @@ Magic bends the attrition rate rather than adding headcount:
 
 - `src/model/physical/living-generator.ts` — seasonal battles, sieges and capture policies.
 - `src/controllers/political/military/battle-screen.ts` — steppable, round-by-round simulator.
+- `src/controllers/political/battle/tactical-battle.ts` — watched tactical battle: generals,
+  orders, magic and playback.
+- `src/renderers/battle/**` — battlefield, battalions, light, weather and overlay.
 - `src/data/battle-config.ts` — tunable constants and defaults.
 - `src/data/rosters/*.json` — shipped faction rosters.
 
 ## Further reading
 
+- Watched battle UI and controls: [`Battle-Simulator.md`](Battle-Simulator.md)
+- Tactical engine domain model: [`../domain/battles.md`](../domain/battles.md)
 - Army model and economy: [`docs/plans/living-fmg-native.md`](../plans/living-fmg-native.md)
 - Seasonal simulation: [`docs/wiki/Living-World.md`](Living-World.md)
 - Living World player guide: [`Living-World.md`](Living-World.md)

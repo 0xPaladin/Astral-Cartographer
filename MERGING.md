@@ -44,14 +44,18 @@ git fetch upstream && git merge upstream/master
 - **`src/app/map-commands.ts`**: `MAP_COMMANDS` published on `window`.
 - *Conflict resolution strategy*: reconcile imports and registry additions; the battle engine is now part of the core model and follows the normal layering.
 
-### Tactical battles (Phase 0)
+### Tactical battles
 
-- **`src/model/political/battle/**`**: new port of upstream's tactical engine (v1.161.0). `battle.ts` uses the fork's `BattleUnit` (`battle-unit.ts`) instead of `@/types/military`; `battle-site.ts` is ported with a culture-name fallback where upstream imports semantic names. `replay.ts` and `battle-site`'s `Names.getCulture` are deliberately not ported yet.
-- **`src/data/battle-options.ts`**: new — upstream battle settings.
-- **`src/model/political/military-units.ts`**: `FOOT_SPEED`, `UnitTraits` and `getUnitPower` appended; existing units and `power` untouched.
-- **`src/controllers/political/battle/tactical-spike.ts`**: new — Phase 0 debug viewer, registered as `Controllers.TacticalSpike`.
-- **`src/controllers/political/military/battle-screen.ts`**: dev-only **Watch (dev)** button behind `TacticalSpike.enabled`.
-- *Conflict resolution strategy*: the engine files are fork-owned ports. Keep the `BattleUnit` import and the `battle-site` shim on rebase; upstream's controller, `battle-site.ts` names import and `replay.ts` stay out until their dependencies are adopted.
+- **`src/model/political/battle/**`**: port of upstream's tactical engine (v1.161.0). `battle.ts` uses the fork's `BattleUnit` (`battle-unit.ts`) instead of `@/types/military`; `battle-site.ts` is ported with a culture-name fallback where upstream imports semantic names. `replay.ts` and upstream's controller are deliberately not ported yet (Phase 7 TBD).
+- **`src/model/battle/tactical/**`**: the fork seam — `mapping.ts`, `type.ts`, `adapter.ts`, `magic.test.ts`, `parity.test.ts`. `toTacticalSetup` maps rosters and fills magic; `applyTacticalResult` writes losses back.
+- **`src/renderers/battle/**`**: ported field, battalion, light, weather, overlay, camera and scene renderers. `draw-battle-scene.ts` adds `data-id` to battalion groups for selection.
+- **`src/controllers/political/battle/tactical-battle.ts`**: the watched viewer (pre-battle tactics/stance/weather/hour, battalion orders, side orders, morale, pause-on-events, step-back script).
+- **`src/controllers/political/military/battle-screen.ts`**: **Watch battle** and **Auto-resolve** actions; `WATCHED_BATTLES` is the rollout switch. Seasonal AI always uses `resolveBattle`.
+- **`src/data/battle-options.ts`**: upstream battle settings.
+- **`src/model/political/military-units.ts`**: `FOOT_SPEED`, `UnitTraits`, `getUnitPower`.
+- **`src/model/units.ts`**, **`src/utils/path-utils.ts`**, **`src/utils/logger.ts`**, **`src/app/chrome/advanced-options.ts`**, **`src/data/id-labels.ts`**: length/speed helpers, `walkLine`, the `battle` diagnostics mode and battle labels.
+- **`src/model/political/battle/battle.ts`**: fork additions — `magic`, `getWallCover`, `ward`/`hex`/`terror`/`heal`/`arcaneSiege` and `MATCHUP` in `fight()`.
+- *Conflict resolution strategy*: the engine and renderers are fork-owned ports. Keep the `BattleUnit` import, the `battle-site` shim, the `magic` field and the `draw-battle-scene` `data-id` on rebase; upstream's controller, `battle-site.ts` names import and `replay.ts` stay out until their dependencies are adopted.
 
 ### Phase A: Astral Cartographer Content in Core (Bases + Culture Sets)
 
