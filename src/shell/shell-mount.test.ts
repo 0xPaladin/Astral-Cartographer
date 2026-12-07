@@ -1605,20 +1605,27 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(editorsSys.textContent).not.toContain("Solar System Tools");
     expect(editorsSys.firstElementChild?.firstElementChild?.getAttribute("data-action")).toBe("edit-active-system");
 
-    // 1. Cultures editor
+    // 1. Cultures editor (FMG table-based dialog)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="cultures"]')!.click();
-    const cultDialog = document.getElementById("astralSystemCulturesEditor")!;
+    const cultDialog = document.getElementById("systemCulturesEditor")!;
     expect(cultDialog).not.toBeNull();
-    const firstCultInput = cultDialog.querySelector<HTMLInputElement>('[data-culture-field="name"]')!;
+    expect(cultDialog.classList.contains("editorDialog")).toBe(true);
+    expect(cultDialog.querySelector(".table > .header")).not.toBeNull();
+    const firstCultRow = cultDialog.querySelector<HTMLElement>(".table > .states")!;
+    const editedCultId = firstCultRow.dataset.id!;
+    const firstCultInput = firstCultRow.querySelector<HTMLInputElement>('input[data-col="name"]')!;
     firstCultInput.value = "Edited Martians";
     firstCultInput.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(controller.getState().system?.society?.cultures[0]?.name).toBe("Edited Martians");
+    expect(controller.getState().system?.society?.cultures.find(c => c.id === editedCultId)?.name).toBe(
+      "Edited Martians"
+    );
 
-    // 2. Polities & Claims editor
+    // 2. Polities & Claims editor (FMG table-based dialog)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="polities"]')!.click();
-    const polDialog = document.getElementById("astralSystemPolitiesEditor")!;
+    const polDialog = document.getElementById("systemPolitiesEditor")!;
     expect(polDialog).not.toBeNull();
-    const firstPolInput = polDialog.querySelector<HTMLInputElement>('[data-polity-field="name"]')!;
+    expect(polDialog.classList.contains("editorDialog")).toBe(true);
+    const firstPolInput = polDialog.querySelector<HTMLInputElement>('.table > .states input[data-col="name"]')!;
     firstPolInput.value = "Edited Directorate";
     firstPolInput.dispatchEvent(new Event("input", { bubbles: true }));
     expect(
@@ -1627,36 +1634,36 @@ describe("AstralShell 3-tab UI & controller", () => {
       )
     ).toBe(true);
 
-    // 3. Routes editor
+    // 3. Routes editor (FMG table-based dialog)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="routes"]')!.click();
-    const routesDialog = document.getElementById("astralSystemRoutesEditor")!;
+    const routesDialog = document.getElementById("systemRoutesEditor")!;
     expect(routesDialog).not.toBeNull();
-    const bodyIds = controller.getState().system!.bodies.map(b => b.id);
-    routesDialog.querySelector<HTMLSelectElement>('[data-role="route-from"]')!.value = bodyIds[0]!;
-    routesDialog.querySelector<HTMLSelectElement>('[data-role="route-to"]')!.value = bodyIds[bodyIds.length - 1]!;
-    routesDialog.querySelector<HTMLButtonElement>('[data-action="route-add"]')!.click();
-    expect(controller.getState().system?.routesOverride?.length).toBeGreaterThan(0);
+    expect(routesDialog.classList.contains("editorDialog")).toBe(true);
+    const beforeRoutes = controller.getState().system!.routes.length;
+    document.getElementById("sysRoutesAdd")!.click();
+    expect(controller.getState().system?.routesOverride?.length).toBe(beforeRoutes + 1);
 
-    // 4. Portals editor
+    // 4. Portals editor (FMG table-based dialog)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="portals"]')!.click();
-    const portalsDialog = document.getElementById("astralSystemPortalsEditor")!;
+    const portalsDialog = document.getElementById("systemPortalsEditor")!;
     expect(portalsDialog).not.toBeNull();
-    portalsDialog.querySelector<HTMLSelectElement>('[data-role="portal-from"]')!.value = bodyIds[0]!;
-    portalsDialog.querySelector<HTMLSelectElement>('[data-role="portal-to"]')!.value = bodyIds[1]!;
-    portalsDialog.querySelector<HTMLButtonElement>('[data-action="portal-editor-add"]')!.click();
+    expect(portalsDialog.classList.contains("editorDialog")).toBe(true);
+    document.getElementById("sysPortalsAdd")!.click();
     expect(controller.getState().system?.portals.length).toBe(1);
 
     // Envelope persistence round-trip preserves all edits
     const env = controller.getPersistenceEnvelope()!;
-    expect(env.system?.societyOverride?.cultures[0]?.name).toBe("Edited Martians");
-    expect(env.system?.routesOverride?.length).toBeGreaterThan(0);
+    expect(env.system?.societyOverride?.cultures.find(c => c.id === editedCultId)?.name).toBe("Edited Martians");
+    expect(env.system?.routesOverride?.length).toBe(beforeRoutes + 1);
     expect(env.system?.portals?.length).toBe(1);
 
     await controller.clearOrogenWorld();
     await controller.restoreFromPersistence(env);
-    expect(controller.getState().system?.society?.cultures[0]?.name).toBe("Edited Martians");
+    expect(controller.getState().system?.society?.cultures.find(c => c.id === editedCultId)?.name).toBe(
+      "Edited Martians"
+    );
     expect(controller.getState().system?.portals.length).toBe(1);
-    expect(controller.getState().system?.routesOverride?.length).toBe(env.system!.routesOverride!.length);
+    expect(controller.getState().system?.routesOverride?.length).toBe(beforeRoutes + 1);
 
     mounted.dispose();
   });

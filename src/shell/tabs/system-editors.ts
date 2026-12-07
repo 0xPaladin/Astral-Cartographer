@@ -1,5 +1,7 @@
-import { isLandable, type SystemModel } from "@/bridge/system/system-model";
-import { ALIGNMENTS, type Alignment } from "@/data/culture-traits";
+import "@/ui/elements/fill-box";
+import { isLandable, type SystemModel, type SystemPortal } from "@/bridge/system/system-model";
+import { Controllers } from "@/controllers";
+import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { CULTURE_TYPES, type CultureType } from "@/data/culture-types";
 import { hohmannTransfer, type SystemRoute } from "@/model/system/system-routes";
 import type {
@@ -10,560 +12,1086 @@ import type {
   SystemPolityRecord
 } from "@/model/system/system-society";
 import { Dialog } from "@/ui/dialog/dialog";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
+import { dialogState } from "@/ui/dialog/state";
+import {
+  type EditorColumn,
+  initColumnVisibility,
+  initEditorTable,
+  renderEditorHeader,
+  renderEditorPagination,
+  type TableView
+} from "@/ui/dialog/table";
+import type { FillBoxElement } from "@/ui/elements/fill-box";
+import { ensureEl } from "@/utils/node-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
+
+const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
 
 const POLITY_KINDS: readonly SystemPolityKind[] = ["nation", "house", "charter", "freehold", "syndicate", "possession"];
 
 const CULTURE_COLORS = ["#38bdf8", "#f97316", "#a855f7", "#22c55e", "#eab308", "#ec4899", "#14b8a6"];
 
-function bodyLabelMap(model: SystemModel): Map<string, string> {
-  return new Map(model.bodies.map(b => [b.id, b.name]));
-}
-
-function bodyOptionsHtml(model: SystemModel, selectedId: string): string {
-  return model.bodies
-    .map(
-      b => `<option value="${escapeHtml(b.id)}"${b.id === selectedId ? " selected" : ""}>${escapeHtml(b.name)}</option>`
-    )
-    .join("");
-}
-
-function openSystemEditorDialog(
-  controller: AstralShellController,
-  options: {
-    id: string;
-    title: string;
-    width: number;
-    render: (state: ShellState) => string;
-    bind: (el: HTMLElement, withSuppress: (fn: () => void) => void, rerender: () => void) => void;
-  }
-): void {
-  Dialog.destroy(options.id);
-  const el = document.createElement("div");
-  el.id = options.id;
-  el.className = "dialog stable astral-sys-editor";
+function ensureDialogsHost(): HTMLElement {
   let host = document.getElementById("dialogs");
   if (!host) {
     host = document.createElement("div");
     host.id = "dialogs";
     document.body.append(host);
   }
-  host.append(el);
-
-  let suppress = false;
-  const withSuppress = (fn: () => void) => {
-    suppress = true;
-    try {
-      fn();
-    } finally {
-      suppress = false;
-    }
-  };
-
-  const render = (state: ShellState = controller.getState()) => {
-    if (!state.system) {
-      el.innerHTML = `<div class="astral-caption">Open a star system to use this editor.</div>`;
-      return;
-    }
-    el.innerHTML = options.render(state);
-  };
-
-  render();
-  options.bind(el, withSuppress, () => render());
-
-  const unsub = controller.subscribe(state => {
-    if (suppress) return;
-    if (!state.system) {
-      Dialog.close(options.id);
-      return;
-    }
-    render(state);
-  });
-
-  Dialog.open(options.id, {
-    title: options.title,
-    width: options.width,
-    resizable: true,
-    position: { my: "center", at: "center", of: window },
-    onClose: () => {
-      unsub();
-      Dialog.destroy(options.id);
-    }
-  });
+  return host;
 }
 
-/** Open the System Cultures dialog to add, rename, recolor, or tune cultures in the active system. */
-export function openSystemCulturesEditor(controller: AstralShellController): void {
-  openSystemEditorDialog(controller, {
-    id: "astralSystemCulturesEditor",
-    title: "System Cultures",
-    width: 560,
-    render: state => {
-      const model = state.system!;
-      const cultures = model.society?.cultures ?? [];
-      if (!cultures.length) {
-        return `<div class="astral-caption">No cultures generated for this system yet.</div>`;
-      }
-      const rows = cultures
-        .map(c => {
-          const canDelete = cultures.length > 1;
-          return /* html */ `<div class="astral-sys-editor__item" data-culture-row="${escapeHtml(c.id)}">
-            <div class="astral-row">
-              <input type="color" class="astral-sys-editor__color" data-culture-field="color" data-id="${escapeHtml(c.id)}" value="${escapeHtml(c.color)}" title="Culture color" />
-              <input type="text" class="astral-control" data-culture-field="name" data-id="${escapeHtml(c.id)}" value="${escapeHtml(c.name)}" />
-              <button type="button" class="astral-btn" data-culture-remove="${escapeHtml(c.id)}"${canDelete ? "" : " disabled"} title="Remove culture">×</button>
-            </div>
-            <div class="astral-sys-editor__grid">
-              <select class="astral-control" data-culture-field="homeBodyId" data-id="${escapeHtml(c.id)}" title="Home world">
-                ${bodyOptionsHtml(model, c.homeBodyId)}
-              </select>
-              <select class="astral-control" data-culture-field="type" data-id="${escapeHtml(c.id)}" title="Culture type">
-                ${CULTURE_TYPES.map(t => `<option value="${t}"${t === c.type ? " selected" : ""}>${t}</option>`).join("")}
-              </select>
-              <select class="astral-control" data-culture-field="alignment" data-id="${escapeHtml(c.id)}" title="Alignment">
-                ${ALIGNMENTS.map(a => `<option value="${a}"${a === c.alignment ? " selected" : ""}>${a}</option>`).join("")}
-              </select>
-              <input type="number" class="astral-number" min="0" max="100" step="1" data-culture-field="development" data-id="${escapeHtml(c.id)}" value="${Math.round(c.development)}" title="Development (0-100)" />
-            </div>
-          </div>`;
-        })
-        .join("");
-      return /* html */ `
-        <div class="astral-sys-editor__list">${rows}</div>
-        <div class="astral-row">
-          <button type="button" class="astral-btn astral-btn--primary" data-action="culture-add">+ Add Culture</button>
-          <button type="button" class="astral-btn" data-action="society-reset">Reset Society</button>
-        </div>
-      `;
-    },
-    bind: (el, withSuppress) => {
-      const updateCulture = (id: string, patch: Partial<SystemCultureRecord>, keepFocus: boolean) => {
-        const cultures = controller.getState().system?.society?.cultures;
-        if (!cultures) return;
-        const next = cultures.map(c => (c.id === id ? { ...c, ...patch } : c));
-        if (keepFocus) withSuppress(() => controller.setSystemCultures(next));
-        else controller.setSystemCultures(next);
-      };
-
-      el.addEventListener("input", event => {
-        const target = event.target as HTMLInputElement;
-        const id = target.dataset.id;
-        const field = target.dataset.cultureField;
-        if (!id || !field) return;
-        if (field === "name" || field === "color") {
-          updateCulture(id, { [field]: target.value }, true);
-        } else if (field === "development" && Number.isFinite(target.valueAsNumber)) {
-          const dev = Math.min(100, Math.max(0, Math.round(target.valueAsNumber)));
-          updateCulture(id, { development: dev }, true);
-        }
-      });
-
-      el.addEventListener("change", event => {
-        const target = event.target as HTMLSelectElement | HTMLInputElement;
-        const id = target.dataset.id;
-        const field = target.dataset.cultureField;
-        if (!id || !field) return;
-        if (field === "homeBodyId") updateCulture(id, { homeBodyId: target.value }, false);
-        else if (field === "type") updateCulture(id, { type: target.value as CultureType }, false);
-        else if (field === "alignment") updateCulture(id, { alignment: target.value as Alignment }, false);
-      });
-
-      el.addEventListener("click", event => {
-        const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
-        if (!target) return;
-        if (target.dataset.cultureRemove) {
-          const cultures = controller.getState().system?.society?.cultures;
-          if (!cultures || cultures.length <= 1) return;
-          controller.setSystemCultures(cultures.filter(c => c.id !== target.dataset.cultureRemove));
-          return;
-        }
-        if (target.dataset.action === "culture-add") {
-          const model = controller.getState().system;
-          const cultures = model?.society?.cultures;
-          if (!model || !cultures) return;
-          const idx = cultures.length + 1;
-          const next: SystemCultureRecord = {
-            id: `sys-cult-${Date.now().toString(36)}-${idx}`,
-            name: `Culture ${idx}`,
-            base: cultures[0]?.base ?? "Terran",
-            color: CULTURE_COLORS[idx % CULTURE_COLORS.length]!,
-            type: "Generic",
-            alignment: "neutral",
-            values: [],
-            development: cultures[0]?.development ?? 50,
-            shield: cultures[0]?.shield ?? "heater",
-            homeBodyId: model.homeworldId
-          };
-          controller.setSystemCultures([...cultures, next]);
-          return;
-        }
-        if (target.dataset.action === "society-reset") {
-          controller.rerollSystemSociety();
-        }
-      });
-    }
-  });
+function clearTableRows(body: HTMLElement): void {
+  for (const el of Array.from(body.querySelectorAll(":scope > .states"))) {
+    el.remove();
+  }
 }
 
-function renderPolityRow(
-  scope: "body" | "belt",
-  targetId: string,
-  polity: SystemPolityRecord,
-  cultures: SystemCultureRecord[]
-): string {
-  const pct = Math.round(polity.share * 100);
-  const cultOpts = cultures
+function bodyNameMap(model: SystemModel): Map<string, string> {
+  return new Map(model.bodies.map(body => [body.id, body.name]));
+}
+
+function bodyOptionsHtml(model: SystemModel, selectedId: string): string {
+  return model.bodies
     .map(
-      c =>
-        `<option value="${escapeHtml(c.id)}"${c.id === polity.cultureId ? " selected" : ""}>${escapeHtml(c.name)}</option>`
+      body =>
+        `<option value="${escapeHtml(body.id)}"${body.id === selectedId ? " selected" : ""}>${escapeHtml(body.name)}</option>`
     )
     .join("");
-  const kindOpts = POLITY_KINDS.map(
-    k => `<option value="${k}"${k === polity.kind ? " selected" : ""}>${k}</option>`
-  ).join("");
-  return /* html */ `<div class="astral-sys-editor__grid" data-polity-row="${escapeHtml(polity.id)}">
-    <input type="text" class="astral-control" data-polity-scope="${scope}" data-target="${escapeHtml(targetId)}" data-polity-id="${escapeHtml(polity.id)}" data-polity-field="name" value="${escapeHtml(polity.name)}" />
-    <select class="astral-control" data-polity-scope="${scope}" data-target="${escapeHtml(targetId)}" data-polity-id="${escapeHtml(polity.id)}" data-polity-field="kind">${kindOpts}</select>
-    <select class="astral-control" data-polity-scope="${scope}" data-target="${escapeHtml(targetId)}" data-polity-id="${escapeHtml(polity.id)}" data-polity-field="cultureId">${cultOpts}</select>
-    <div class="astral-row">
-      <input type="number" class="astral-number" min="1" max="100" step="1" data-polity-scope="${scope}" data-target="${escapeHtml(targetId)}" data-polity-id="${escapeHtml(polity.id)}" data-polity-field="sharePct" value="${pct}" title="Claimed land share (%)" />
-      <button type="button" class="astral-btn" data-polity-remove="${escapeHtml(polity.id)}" data-polity-scope="${scope}" data-target="${escapeHtml(targetId)}" title="Remove claim">×</button>
+}
+
+function subscribeDialogLifecycle(
+  controller: AstralShellController,
+  dialogId: string,
+  suppressRef: { active: boolean },
+  onSystemUpdate: () => void,
+  onExtraClose?: () => void
+): () => void {
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) {
+      Dialog.close(dialogId);
+      return;
+    }
+    onSystemUpdate();
+  });
+  return () => {
+    unsub();
+    onExtraClose?.();
+    Dialog.destroy(dialogId);
+  };
+}
+
+function withSuppressed(suppressRef: { active: boolean }, fn: () => void): void {
+  suppressRef.active = true;
+  try {
+    fn();
+  } finally {
+    suppressRef.active = false;
+  }
+}
+
+// ============================================================================
+// System Cultures Editor
+// ============================================================================
+
+const culturesDialogId = "systemCulturesEditor" as const;
+
+interface SystemCultureRow {
+  culture: SystemCultureRecord;
+  homeName: string;
+  claims: number;
+}
+
+const cultureColumns: EditorColumn<SystemCultureRow>[] = [
+  { key: "color", width: "1.2em", permanent: true },
+  {
+    key: "name",
+    label: "Culture",
+    width: "9.5em",
+    permanent: true,
+    sortBy: r => r.culture.name,
+    sortType: "alpha"
+  },
+  {
+    key: "home",
+    label: "Homeworld",
+    width: "8em",
+    sortBy: r => r.homeName,
+    sortType: "alpha"
+  },
+  {
+    key: "type",
+    label: "Type",
+    width: "6.5em",
+    sortBy: r => r.culture.type,
+    sortType: "alpha"
+  },
+  {
+    key: "alignment",
+    label: "Alignment",
+    width: "6.5em",
+    sortBy: r => r.culture.alignment,
+    sortType: "alpha"
+  },
+  {
+    key: "development",
+    label: "Dev",
+    width: "4.5em",
+    defaultSort: "desc",
+    sortBy: r => r.culture.development
+  },
+  {
+    key: "claims",
+    label: "Claims",
+    width: "4.5em",
+    sortBy: r => r.claims
+  },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+/** Open the FMG table-based System Cultures Editor for the active star system. */
+export function openSystemCulturesEditor(controller: AstralShellController): void {
+  if (!controller.getState().system?.society) return;
+  const filterState = dialogState.get(culturesDialogId, "filters", () => ({ search: "" }));
+  Dialog.closeAll(`#${culturesDialogId}, .stable`);
+
+  const suppressRef = { active: false };
+  const getRows = (): SystemCultureRow[] => {
+    const model = controller.getState().system;
+    const society = model?.society;
+    if (!model || !society) return [];
+    const names = bodyNameMap(model);
+    const claimCounts = new Map<string, number>();
+    for (const body of Object.values(society.bodies)) {
+      for (const polity of body.polities)
+        claimCounts.set(polity.cultureId, (claimCounts.get(polity.cultureId) ?? 0) + 1);
+    }
+    for (const belt of Object.values(society.belts)) {
+      for (const polity of belt.polities)
+        claimCounts.set(polity.cultureId, (claimCounts.get(polity.cultureId) ?? 0) + 1);
+    }
+    const query = filterState.search.trim().toLowerCase();
+    return society.cultures
+      .map(culture => ({
+        culture,
+        homeName: names.get(culture.homeBodyId) ?? culture.homeBodyId,
+        claims: claimCounts.get(culture.id) ?? 0
+      }))
+      .filter(row => {
+        if (!query) return true;
+        return `${row.culture.name} ${row.homeName} ${row.culture.type} ${row.culture.alignment}`
+          .toLowerCase()
+          .includes(query);
+      });
+  };
+
+  const renderRows = (view: TableView<SystemCultureRow>) => {
+    const body = ensureEl("sysCulturesBody");
+    const model = controller.getState().system;
+    clearTableRows(body);
+    if (!model?.society) return;
+    const canDelete = model.society.cultures.length > 1;
+    let lines = "";
+    for (const { culture, homeName, claims } of view.rows) {
+      lines += /* html */ `<div class="states" data-id="${escapeHtml(culture.id)}">
+        <fill-box fill="${escapeHtml(culture.color)}" data-col="color" data-tip="Click to change color"></fill-box>
+        <input data-col="name" class="cultureName" data-tip="Culture name" value="${escapeHtml(culture.name)}" />
+        <select data-col="home" class="cultureHome" data-tip="Home world (${escapeHtml(homeName)})">${bodyOptionsHtml(model, culture.homeBodyId)}</select>
+        <select data-col="type" class="cultureType">${CULTURE_TYPES.map(
+          type => `<option value="${type}"${type === culture.type ? " selected" : ""}>${type}</option>`
+        ).join("")}</select>
+        <select data-col="alignment" class="cultureAlignment" style="color:${ALIGNMENT_COLORS[culture.alignment]}">${ALIGNMENTS.map(
+          al => `<option value="${al}"${al === culture.alignment ? " selected" : ""}>${al}</option>`
+        ).join("")}</select>
+        <input data-col="development" class="cultureDev" type="number" min="0" max="100" step="1" value="${Math.round(culture.development)}" />
+        <div data-col="claims">${claims}</div>
+        <span data-col="remove" data-tip="Remove culture" class="icon-trash-empty pointer${canDelete ? "" : " placeholder"}"></span>
+      </div>`;
+    }
+    body.insertAdjacentHTML("beforeend", lines);
+
+    const footer = ensureEl("sysCulturesFooter");
+    const avgDev = view.all.length
+      ? Math.round(view.all.reduce((s, r) => s + r.culture.development, 0) / view.all.length)
+      : 0;
+    ensureEl("sysCulturesCount").textContent = String(view.all.length);
+    ensureEl("sysCulturesAvgDev").textContent = String(avgDev);
+    renderEditorPagination(footer, view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<SystemCultureRow>({
+    dialogId: culturesDialogId,
+    getData: () => sortDataByColumns(culturesDialogId, getRows(), cultureColumns),
+    onUpdate: renderRows
+  });
+
+  Dialog.destroy(culturesDialogId);
+  const html = /* html */ `<div id="${culturesDialogId}" class="dialog stable editorDialog">
+    <div id="sysCulturesBody" class="table">${renderEditorHeader({ dialogId: culturesDialogId, columns: cultureColumns })}</div>
+    <div id="sysCulturesFilters" class="editorFilters">
+      <label for="sysCulturesSearch">Search: <input id="sysCulturesSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysCulturesFooter" class="totalLine">
+      <div style="margin-left: 5px">Cultures:&nbsp;<span id="sysCulturesCount">0</span></div>
+      <div style="margin-left: 12px" data-col="development">Avg Dev:&nbsp;<span id="sysCulturesAvgDev">0</span></div>
+    </div>
+    <div id="sysCulturesBottom" class="editorToolbar">
+      <button id="sysCulturesRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysCulturesAdd" data-tip="Add culture" class="icon-plus"></button>
+      <button id="sysCulturesReset" data-tip="Reset system society" class="icon-retweet"></button>
     </div>
   </div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl<HTMLInputElement>("sysCulturesSearch").value = filterState.search;
+
+  bindColumnSorting(culturesDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: culturesDialogId,
+    columns: cultureColumns,
+    onUpdate: () => Dialog.update(culturesDialogId, { position: DIALOG_POSITION })
+  });
+
+  const updateCulture = (id: string, patch: Partial<SystemCultureRecord>, keepFocus: boolean) => {
+    const cultures = controller.getState().system?.society?.cultures;
+    if (!cultures) return;
+    const next = cultures.map(c => (c.id === id ? { ...c, ...patch } : c));
+    if (keepFocus) withSuppressed(suppressRef, () => controller.setSystemCultures(next));
+    else controller.setSystemCultures(next);
+  };
+
+  const bodyEl = ensureEl("sysCulturesBody");
+  bodyEl.addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id) return;
+    if (target.dataset.col === "name") {
+      updateCulture(id, { name: target.value }, true);
+    } else if (target.dataset.col === "development" && Number.isFinite(target.valueAsNumber)) {
+      const dev = Math.min(100, Math.max(0, Math.round(target.valueAsNumber)));
+      updateCulture(id, { development: dev }, true);
+    }
+  });
+  bodyEl.addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id) return;
+    if (target.dataset.col === "home") updateCulture(id, { homeBodyId: target.value }, false);
+    else if (target.dataset.col === "type") updateCulture(id, { type: target.value as CultureType }, false);
+    else if (target.dataset.col === "alignment") updateCulture(id, { alignment: target.value as Alignment }, false);
+  });
+  bodyEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>(".states");
+    const id = row?.dataset.id;
+    if (!row || !id) return;
+    if (target.tagName === "FILL-BOX") {
+      const box = target as FillBoxElement;
+      void Controllers.ColorPicker.open(box.getAttribute("fill") || "#ffffff", nextFill => {
+        box.fill = nextFill;
+        updateCulture(id, { color: nextFill }, true);
+      });
+    } else if (target.classList.contains("icon-trash-empty")) {
+      const cultures = controller.getState().system?.society?.cultures;
+      if (!cultures || cultures.length <= 1) return;
+      controller.setSystemCultures(cultures.filter(c => c.id !== id));
+    }
+  });
+
+  ensureEl("sysCulturesSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(culturesDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysCulturesRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysCulturesAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    const cultures = model?.society?.cultures;
+    if (!model || !cultures) return;
+    const idx = cultures.length + 1;
+    const next: SystemCultureRecord = {
+      id: `sys-cult-${Date.now().toString(36)}-${idx}`,
+      name: `Culture ${idx}`,
+      base: cultures[0]?.base ?? "Terran",
+      color: CULTURE_COLORS[idx % CULTURE_COLORS.length]!,
+      type: "Generic",
+      alignment: "neutral",
+      values: [],
+      development: cultures[0]?.development ?? 50,
+      shield: cultures[0]?.shield ?? "heater",
+      homeBodyId: model.homeworldId
+    };
+    controller.setSystemCultures([...cultures, next]);
+  });
+  ensureEl("sysCulturesReset").addEventListener("click", () => controller.rerollSystemSociety());
+
+  table.reset();
+  const onClose = subscribeDialogLifecycle(
+    controller,
+    culturesDialogId,
+    suppressRef,
+    () => table.refresh(),
+    () => void Controllers.ColorPicker.close()
+  );
+  Dialog.open(culturesDialogId, {
+    title: "System Cultures Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose
+  });
 }
 
-/** Open the System Polities & Claims dialog to edit claims, patron cultures, and belt syndicates. */
+// ============================================================================
+// System Polities & Claims Editor
+// ============================================================================
+
+const politiesDialogId = "systemPolitiesEditor" as const;
+
+interface PolityClaimRow {
+  id: string;
+  scope: "body" | "belt";
+  targetId: string;
+  targetName: string;
+  cultureName: string;
+  polity: SystemPolityRecord;
+}
+
+const polityColumns: EditorColumn<PolityClaimRow>[] = [
+  { key: "color", width: "1.2em", permanent: true },
+  {
+    key: "name",
+    label: "Polity",
+    width: "10.5em",
+    permanent: true,
+    sortBy: r => r.polity.name,
+    sortType: "alpha"
+  },
+  {
+    key: "target",
+    label: "World / Belt",
+    width: "8.5em",
+    sortBy: r => r.targetName,
+    sortType: "alpha"
+  },
+  {
+    key: "kind",
+    label: "Kind",
+    width: "7em",
+    sortBy: r => r.polity.kind,
+    sortType: "alpha"
+  },
+  {
+    key: "culture",
+    label: "Culture",
+    width: "8.5em",
+    sortBy: r => r.cultureName,
+    sortType: "alpha"
+  },
+  {
+    key: "share",
+    label: "Share %",
+    width: "5em",
+    defaultSort: "desc",
+    sortBy: r => r.polity.share
+  },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+/** Open the FMG table-based System Polities & Claims Editor. */
 export function openSystemPolitiesEditor(controller: AstralShellController): void {
-  openSystemEditorDialog(controller, {
-    id: "astralSystemPolitiesEditor",
-    title: "System Polities & Claims",
-    width: 620,
-    render: state => {
-      const model = state.system!;
-      const society = model.society;
-      if (!society) return `<div class="astral-caption">No system society generated yet.</div>`;
+  if (!controller.getState().system?.society) return;
+  const filterState = dialogState.get(politiesDialogId, "filters", () => ({ search: "", target: "all" }));
+  Dialog.closeAll(`#${politiesDialogId}, .stable`);
 
-      const bodySections = model.bodies
-        .filter(b => isLandable(b) || (society.bodies[b.id]?.polities.length ?? 0) > 0)
-        .map(body => {
-          const bSoc = society.bodies[body.id];
-          if (!bSoc) return "";
-          const claimed = Math.round(bSoc.polities.reduce((s, p) => s + p.share, 0) * 100);
-          return /* html */ `<div class="astral-sys-editor__item">
-            <div class="astral-row">
-              <strong>${escapeHtml(body.name)} <span class="astral-caption">(${claimed}% claimed)</span></strong>
-              <button type="button" class="astral-btn" data-polity-add="body" data-target="${escapeHtml(body.id)}">+ Add Claim</button>
-            </div>
-            ${
-              bSoc.polities.length
-                ? bSoc.polities.map(p => renderPolityRow("body", body.id, p, society.cultures)).join("")
-                : `<div class="astral-caption">Unclaimed world.</div>`
-            }
-          </div>`;
-        })
-        .join("");
+  const suppressRef = { active: false };
 
-      const beltSections = model.belts
-        .map(belt => {
-          const beltSoc = society.belts[belt.id] ?? { beltId: belt.id, polities: [] };
-          const claimed = Math.round(beltSoc.polities.reduce((s, p) => s + p.share, 0) * 100);
-          return /* html */ `<div class="astral-sys-editor__item">
-            <div class="astral-row">
-              <strong>${escapeHtml(belt.name)} <span class="astral-caption">(Belt · ${claimed}% claimed)</span></strong>
-              <button type="button" class="astral-btn" data-polity-add="belt" data-target="${escapeHtml(belt.id)}">+ Add Syndicate</button>
-            </div>
-            ${
-              beltSoc.polities.length
-                ? beltSoc.polities.map(p => renderPolityRow("belt", belt.id, p, society.cultures)).join("")
-                : `<div class="astral-caption">Wild / unclaimed belt.</div>`
-            }
-          </div>`;
-        })
-        .join("");
+  const targetOptionsHtml = (model: SystemModel): string => {
+    const bodyOpts = model.bodies
+      .filter(b => isLandable(b) || (model.society?.bodies[b.id]?.polities.length ?? 0) > 0)
+      .map(
+        b =>
+          `<option value="body:${escapeHtml(b.id)}"${filterState.target === `body:${b.id}` ? " selected" : ""}>${escapeHtml(b.name)}</option>`
+      );
+    const beltOpts = model.belts.map(
+      belt =>
+        `<option value="belt:${escapeHtml(belt.id)}"${filterState.target === `belt:${belt.id}` ? " selected" : ""}>${escapeHtml(belt.name)} (Belt)</option>`
+    );
+    return `<option value="all"${filterState.target === "all" ? " selected" : ""}>All</option>${bodyOpts.join("")}${beltOpts.join("")}`;
+  };
 
-      return /* html */ `<div class="astral-sys-editor__list">${bodySections}${beltSections}</div>`;
-    },
-    bind: (el, withSuppress) => {
-      const mutatePolities = (
-        scope: "body" | "belt",
-        targetId: string,
-        fn: (list: SystemPolityRecord[], cultures: SystemCultureRecord[]) => SystemPolityRecord[],
-        keepFocus: boolean
-      ) => {
-        const society = controller.getState().system?.society;
-        if (!society) return;
-        const apply = () => {
-          if (scope === "body") {
-            const current = society.bodies[targetId];
-            if (!current) return;
-            const nextList = fn(current.polities, society.cultures);
-            const updated: BodySociety = { ...current, polities: nextList };
-            controller.setSystemPolities({ bodies: { [targetId]: updated } });
-          } else {
-            const current = society.belts[targetId] ?? { beltId: targetId, polities: [] };
-            const nextList = fn(current.polities, society.cultures);
-            const updated: BeltSociety = { beltId: targetId, polities: nextList };
-            controller.setSystemPolities({ belts: { [targetId]: updated } });
-          }
+  const getRows = (): PolityClaimRow[] => {
+    const model = controller.getState().system;
+    const society = model?.society;
+    if (!model || !society) return [];
+    const bodyNames = bodyNameMap(model);
+    const beltNames = new Map(model.belts.map(b => [b.id, b.name]));
+    const cultureNames = new Map(society.cultures.map(c => [c.id, c.name]));
+    const rows: PolityClaimRow[] = [];
+
+    for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
+      const targetName = bodyNames.get(bodyId) ?? bodyId;
+      for (const polity of bodySoc.polities) {
+        rows.push({
+          id: polity.id,
+          scope: "body",
+          targetId: bodyId,
+          targetName,
+          cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
+          polity
+        });
+      }
+    }
+    for (const [beltId, beltSoc] of Object.entries(society.belts)) {
+      const targetName = `${beltNames.get(beltId) ?? beltId} (Belt)`;
+      for (const polity of beltSoc.polities) {
+        rows.push({
+          id: polity.id,
+          scope: "belt",
+          targetId: beltId,
+          targetName,
+          cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
+          polity
+        });
+      }
+    }
+
+    const query = filterState.search.trim().toLowerCase();
+    return rows.filter(row => {
+      if (filterState.target !== "all" && `${row.scope}:${row.targetId}` !== filterState.target) return false;
+      if (!query) return true;
+      return `${row.polity.name} ${row.targetName} ${row.polity.kind} ${row.cultureName}`.toLowerCase().includes(query);
+    });
+  };
+
+  const renderRows = (view: TableView<PolityClaimRow>) => {
+    const body = ensureEl("sysPolitiesBody");
+    const society = controller.getState().system?.society;
+    clearTableRows(body);
+    if (!society) return;
+    let lines = "";
+    for (const row of view.rows) {
+      const p = row.polity;
+      const pct = Math.round(p.share * 100);
+      lines += /* html */ `<div class="states" data-id="${escapeHtml(p.id)}" data-scope="${row.scope}" data-target="${escapeHtml(row.targetId)}">
+        <fill-box fill="${escapeHtml(p.color)}" data-col="color" disabled></fill-box>
+        <input data-col="name" class="polityName" value="${escapeHtml(p.name)}" />
+        <div data-col="target">${escapeHtml(row.targetName)}</div>
+        <select data-col="kind" class="polityKind">${POLITY_KINDS.map(
+          kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
+        ).join("")}</select>
+        <select data-col="culture" class="polityCulture">${society.cultures
+          .map(
+            c =>
+              `<option value="${escapeHtml(c.id)}"${c.id === p.cultureId ? " selected" : ""}>${escapeHtml(c.name)}</option>`
+          )
+          .join("")}</select>
+        <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${pct}" />
+        <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
+      </div>`;
+    }
+    body.insertAdjacentHTML("beforeend", lines);
+
+    const footer = ensureEl("sysPolitiesFooter");
+    const avgShare = view.all.length
+      ? Math.round((view.all.reduce((s, r) => s + r.polity.share, 0) / view.all.length) * 100)
+      : 0;
+    ensureEl("sysPolitiesCount").textContent = String(view.all.length);
+    ensureEl("sysPolitiesAvgShare").textContent = `${avgShare}%`;
+    renderEditorPagination(footer, view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<PolityClaimRow>({
+    dialogId: politiesDialogId,
+    getData: () => sortDataByColumns(politiesDialogId, getRows(), polityColumns),
+    onUpdate: renderRows
+  });
+
+  Dialog.destroy(politiesDialogId);
+  const modelNow = controller.getState().system!;
+  const html = /* html */ `<div id="${politiesDialogId}" class="dialog stable editorDialog">
+    <div id="sysPolitiesBody" class="table">${renderEditorHeader({ dialogId: politiesDialogId, columns: polityColumns })}</div>
+    <div id="sysPolitiesFilters" class="editorFilters">
+      <label for="sysPolitiesSearch">Search: <input id="sysPolitiesSearch" type="search" autocomplete="off" /></label>
+      <label for="sysPolitiesTarget">World / Belt: <select id="sysPolitiesTarget">${targetOptionsHtml(modelNow)}</select></label>
+    </div>
+    <div id="sysPolitiesFooter" class="totalLine">
+      <div style="margin-left: 5px">Claims:&nbsp;<span id="sysPolitiesCount">0</span></div>
+      <div style="margin-left: 12px" data-col="share">Avg share:&nbsp;<span id="sysPolitiesAvgShare">0%</span></div>
+    </div>
+    <div id="sysPolitiesBottom" class="editorToolbar">
+      <button id="sysPolitiesRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysPolitiesAdd" data-tip="Add claim to selected world or belt (defaults to homeworld)" class="icon-plus"></button>
+      <button id="sysPolitiesReset" data-tip="Reset system society" class="icon-retweet"></button>
+    </div>
+  </div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl<HTMLInputElement>("sysPolitiesSearch").value = filterState.search;
+
+  bindColumnSorting(politiesDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: politiesDialogId,
+    columns: polityColumns,
+    onUpdate: () => Dialog.update(politiesDialogId, { position: DIALOG_POSITION })
+  });
+
+  const mutatePolities = (
+    scope: "body" | "belt",
+    targetId: string,
+    fn: (list: SystemPolityRecord[], cultures: SystemCultureRecord[]) => SystemPolityRecord[],
+    keepFocus: boolean
+  ) => {
+    const society = controller.getState().system?.society;
+    if (!society) return;
+    const apply = () => {
+      if (scope === "body") {
+        const current = society.bodies[targetId];
+        if (!current) return;
+        const updated: BodySociety = { ...current, polities: fn(current.polities, society.cultures) };
+        controller.setSystemPolities({ bodies: { [targetId]: updated } });
+      } else {
+        const current = society.belts[targetId] ?? { beltId: targetId, polities: [] };
+        const updated: BeltSociety = { beltId: targetId, polities: fn(current.polities, society.cultures) };
+        controller.setSystemPolities({ belts: { [targetId]: updated } });
+      }
+    };
+    if (keepFocus) withSuppressed(suppressRef, apply);
+    else apply();
+  };
+
+  const bodyEl = ensureEl("sysPolitiesBody");
+  bodyEl.addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    const row = target.closest<HTMLElement>(".states");
+    const id = row?.dataset.id;
+    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const targetId = row?.dataset.target;
+    if (!id || !scope || !targetId) return;
+    if (target.dataset.col === "name") {
+      mutatePolities(scope, targetId, list => list.map(p => (p.id === id ? { ...p, name: target.value } : p)), true);
+    } else if (target.dataset.col === "share" && Number.isFinite(target.valueAsNumber)) {
+      const share = Math.min(1, Math.max(0.01, Math.round(target.valueAsNumber) / 100));
+      mutatePolities(scope, targetId, list => list.map(p => (p.id === id ? { ...p, share } : p)), true);
+    }
+  });
+  bodyEl.addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const row = target.closest<HTMLElement>(".states");
+    const id = row?.dataset.id;
+    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const targetId = row?.dataset.target;
+    if (!id || !scope || !targetId) return;
+    if (target.dataset.col === "kind") {
+      mutatePolities(
+        scope,
+        targetId,
+        list => list.map(p => (p.id === id ? { ...p, kind: target.value as SystemPolityKind } : p)),
+        false
+      );
+    } else if (target.dataset.col === "culture") {
+      mutatePolities(
+        scope,
+        targetId,
+        (list, cultures) =>
+          list.map(p => {
+            if (p.id !== id) return p;
+            const cult = cultures.find(c => c.id === target.value);
+            return cult ? { ...p, cultureId: cult.id, originBodyId: cult.homeBodyId, color: cult.color } : p;
+          }),
+        false
+      );
+    }
+  });
+  bodyEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>(".states");
+    const id = row?.dataset.id;
+    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const targetId = row?.dataset.target;
+    if (!id || !scope || !targetId || !target.classList.contains("icon-trash-empty")) return;
+    mutatePolities(scope, targetId, list => list.filter(p => p.id !== id), false);
+  });
+
+  ensureEl("sysPolitiesSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(politiesDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysPolitiesTarget").addEventListener("change", event => {
+    filterState.target = (event.target as HTMLSelectElement).value;
+    dialogState.set(politiesDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysPolitiesRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysPolitiesAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    if (!model?.society) return;
+    const picked = filterState.target !== "all" ? filterState.target.split(":") : ["body", model.homeworldId];
+    const scope = (picked[0] === "belt" ? "belt" : "body") as "body" | "belt";
+    const targetId = picked[1] ?? model.homeworldId;
+    mutatePolities(
+      scope,
+      targetId,
+      (list, cultures) => {
+        const cult = cultures[0];
+        if (!cult) return list;
+        const next: SystemPolityRecord = {
+          id: `pol-${targetId}-${Date.now().toString(36)}`,
+          name: scope === "belt" ? `${cult.name} Syndicate` : `${cult.name} Charter`,
+          kind: scope === "belt" ? "syndicate" : "charter",
+          cultureId: cult.id,
+          originBodyId: cult.homeBodyId,
+          share: 0.2,
+          color: cult.color
         };
-        if (keepFocus) withSuppress(apply);
-        else apply();
-      };
+        return [...list, next];
+      },
+      false
+    );
+  });
+  ensureEl("sysPolitiesReset").addEventListener("click", () => controller.rerollSystemSociety());
 
-      const updateField = (target: HTMLInputElement | HTMLSelectElement, keepFocus: boolean) => {
-        const scope = target.dataset.polityScope as "body" | "belt" | undefined;
-        const targetId = target.dataset.target;
-        const polityId = target.dataset.polityId;
-        const field = target.dataset.polityField;
-        if (!scope || !targetId || !polityId || !field) return;
-        mutatePolities(
-          scope,
-          targetId,
-          (list, cultures) =>
-            list.map(p => {
-              if (p.id !== polityId) return p;
-              if (field === "name") return { ...p, name: target.value };
-              if (field === "kind") return { ...p, kind: target.value as SystemPolityKind };
-              if (field === "cultureId") {
-                const cult = cultures.find(c => c.id === target.value);
-                return cult ? { ...p, cultureId: cult.id, originBodyId: cult.homeBodyId, color: cult.color } : p;
-              }
-              if (field === "sharePct") {
-                const raw = (target as HTMLInputElement).valueAsNumber;
-                if (!Number.isFinite(raw)) return p;
-                return { ...p, share: Math.min(1, Math.max(0.01, Math.round(raw) / 100)) };
-              }
-              return p;
-            }),
-          keepFocus
-        );
-      };
-
-      el.addEventListener("input", event => {
-        const target = event.target as HTMLInputElement;
-        if (target.dataset.polityField === "name" || target.dataset.polityField === "sharePct") {
-          updateField(target, true);
-        }
-      });
-
-      el.addEventListener("change", event => {
-        const target = event.target as HTMLSelectElement;
-        if (target.dataset.polityField === "kind" || target.dataset.polityField === "cultureId") {
-          updateField(target, false);
-        }
-      });
-
-      el.addEventListener("click", event => {
-        const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
-        if (!btn) return;
-        if (btn.dataset.polityRemove && btn.dataset.polityScope && btn.dataset.target) {
-          const removeId = btn.dataset.polityRemove;
-          mutatePolities(
-            btn.dataset.polityScope as "body" | "belt",
-            btn.dataset.target,
-            list => list.filter(p => p.id !== removeId),
-            false
-          );
-          return;
-        }
-        if (btn.dataset.polityAdd && btn.dataset.target) {
-          const scope = btn.dataset.polityAdd as "body" | "belt";
-          const targetId = btn.dataset.target;
-          mutatePolities(
-            scope,
-            targetId,
-            (list, cultures) => {
-              const cult = cultures[0];
-              if (!cult) return list;
-              const next: SystemPolityRecord = {
-                id: `pol-${targetId}-${Date.now().toString(36)}`,
-                name: scope === "belt" ? `${cult.name} Syndicate` : `${cult.name} Charter`,
-                kind: scope === "belt" ? "syndicate" : "charter",
-                cultureId: cult.id,
-                originBodyId: cult.homeBodyId,
-                share: 0.2,
-                color: cult.color
-              };
-              return [...list, next];
-            },
-            false
-          );
-        }
-      });
-    }
+  table.reset();
+  const onClose = subscribeDialogLifecycle(
+    controller,
+    politiesDialogId,
+    suppressRef,
+    () => {
+      const m = controller.getState().system;
+      if (m) ensureEl("sysPolitiesTarget").innerHTML = targetOptionsHtml(m);
+      table.refresh();
+    },
+    () => void Controllers.ColorPicker.close()
+  );
+  Dialog.open(politiesDialogId, {
+    title: "System Polities & Claims Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose
   });
 }
 
-/** Open the System Routes dialog to inspect, add, edit kind, remove, or reset delta-V lanes. */
+// ============================================================================
+// System Routes Editor
+// ============================================================================
+
+const routesDialogId = "systemRoutesEditor" as const;
+
+interface SystemRouteRow {
+  route: SystemRoute;
+  fromName: string;
+  toName: string;
+}
+
+const routeColumns: EditorColumn<SystemRouteRow>[] = [
+  {
+    key: "from",
+    label: "From",
+    width: "8.5em",
+    permanent: true,
+    sortBy: r => r.fromName,
+    sortType: "alpha"
+  },
+  {
+    key: "to",
+    label: "To",
+    width: "8.5em",
+    permanent: true,
+    sortBy: r => r.toName,
+    sortType: "alpha"
+  },
+  {
+    key: "kind",
+    label: "Kind",
+    width: "6.5em",
+    sortBy: r => r.route.kind,
+    sortType: "alpha"
+  },
+  {
+    key: "deltaV",
+    label: "Δv (m/s)",
+    width: "6em",
+    defaultSort: "asc",
+    sortBy: r => r.route.deltaVMs
+  },
+  {
+    key: "transfer",
+    label: "Transit (d)",
+    width: "5.5em",
+    sortBy: r => r.route.transferDays
+  },
+  {
+    key: "synodic",
+    label: "Window (d)",
+    width: "5.5em",
+    hidden: true,
+    sortBy: r => r.route.synodicDays
+  },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+/** Open the FMG table-based System Routes (Delta-V Lanes) Editor. */
 export function openSystemRoutesEditor(controller: AstralShellController): void {
-  openSystemEditorDialog(controller, {
-    id: "astralSystemRoutesEditor",
-    title: "System Routes (Delta-V Lanes)",
-    width: 540,
-    render: state => {
-      const model = state.system!;
-      const names = bodyLabelMap(model);
-      const firstId = model.bodies[0]?.id ?? "";
-      const secondId = model.bodies[1]?.id ?? firstId;
-      const rows = model.routes
-        .map(route => {
-          const from = names.get(route.fromBodyId) ?? route.fromBodyId;
-          const to = names.get(route.toBodyId) ?? route.toBodyId;
-          return /* html */ `<div class="astral-sys-editor__item">
-            <div class="astral-row">
-              <strong>${escapeHtml(from)} ↔ ${escapeHtml(to)}</strong>
-              <div class="astral-row">
-                <select class="astral-control" data-route-id="${escapeHtml(route.id)}">
-                  <option value="trunk"${route.kind === "trunk" ? " selected" : ""}>Trunk</option>
-                  <option value="feeder"${route.kind === "feeder" ? " selected" : ""}>Feeder</option>
-                </select>
-                <button type="button" class="astral-btn" data-route-remove="${escapeHtml(route.id)}" title="Remove route">×</button>
-              </div>
-            </div>
-            <div class="astral-caption">${route.deltaVMs} m/s · ${route.transferDays}d transit · ${route.synodicDays}d window</div>
-          </div>`;
-        })
-        .join("");
+  if (!controller.getState().system) return;
+  const filterState = dialogState.get(routesDialogId, "filters", () => ({ search: "" }));
+  Dialog.closeAll(`#${routesDialogId}, .stable`);
 
-      return /* html */ `
-        <div class="astral-sys-editor__grid">
-          <select class="astral-control" data-role="route-from">${bodyOptionsHtml(model, firstId)}</select>
-          <select class="astral-control" data-role="route-to">${bodyOptionsHtml(model, secondId)}</select>
-          <select class="astral-control" data-role="route-kind">
-            <option value="trunk">Trunk</option>
-            <option value="feeder" selected>Feeder</option>
-          </select>
-          <button type="button" class="astral-btn astral-btn--primary" data-action="route-add">+ Add Route</button>
-        </div>
-        <div class="astral-sys-editor__list">
-          ${rows || `<div class="astral-caption">No delta-V lanes defined.</div>`}
-        </div>
-        <div class="astral-row">
-          <button type="button" class="astral-btn" data-action="routes-reset">Reset Auto Lanes</button>
-        </div>
-      `;
-    },
-    bind: el => {
-      el.addEventListener("change", event => {
-        const select = event.target as HTMLSelectElement;
-        const routeId = select.dataset.routeId;
-        const model = controller.getState().system;
-        if (!routeId || !model) return;
-        const next: SystemRoute[] = model.routes.map(r =>
-          r.id === routeId ? { ...r, kind: select.value as "trunk" | "feeder" } : r
-        );
-        controller.setSystemRoutes(next);
+  const suppressRef = { active: false };
+  const getRows = (): SystemRouteRow[] => {
+    const model = controller.getState().system;
+    if (!model) return [];
+    const names = bodyNameMap(model);
+    const query = filterState.search.trim().toLowerCase();
+    return model.routes
+      .map(route => ({
+        route,
+        fromName: names.get(route.fromBodyId) ?? route.fromBodyId,
+        toName: names.get(route.toBodyId) ?? route.toBodyId
+      }))
+      .filter(row => {
+        if (!query) return true;
+        return `${row.fromName} ${row.toName} ${row.route.kind}`.toLowerCase().includes(query);
       });
+  };
 
-      el.addEventListener("click", event => {
-        const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
-        const model = controller.getState().system;
-        if (!btn || !model) return;
-        if (btn.dataset.routeRemove) {
-          controller.setSystemRoutes(model.routes.filter(r => r.id !== btn.dataset.routeRemove));
-          return;
-        }
-        if (btn.dataset.action === "route-add") {
-          const fromId = el.querySelector<HTMLSelectElement>('[data-role="route-from"]')?.value;
-          const toId = el.querySelector<HTMLSelectElement>('[data-role="route-to"]')?.value;
-          const kind = (el.querySelector<HTMLSelectElement>('[data-role="route-kind"]')?.value ?? "feeder") as
-            | "trunk"
-            | "feeder";
-          if (!fromId || !toId || fromId === toId) return;
-          const duplicate = model.routes.some(
-            r => (r.fromBodyId === fromId && r.toBodyId === toId) || (r.fromBodyId === toId && r.toBodyId === fromId)
-          );
-          if (duplicate) return;
-          const fromBody = model.bodies.find(b => b.id === fromId);
-          const toBody = model.bodies.find(b => b.id === toId);
-          if (!fromBody || !toBody) return;
-          const stats = hohmannTransfer(
-            fromBody.orbit.semiMajorAxisAU,
-            toBody.orbit.semiMajorAxisAU,
-            model.star?.primary.mass ?? 1
-          );
-          const lane: SystemRoute = {
-            id: `lane-${fromId}-${toId}`,
-            fromBodyId: fromId,
-            toBodyId: toId,
-            kind,
-            ...stats
-          };
-          controller.setSystemRoutes([...model.routes, lane]);
-          return;
-        }
-        if (btn.dataset.action === "routes-reset") {
-          controller.setSystemRoutes(null);
-        }
-      });
+  const renderRows = (view: TableView<SystemRouteRow>) => {
+    const body = ensureEl("sysRoutesBody");
+    const model = controller.getState().system;
+    clearTableRows(body);
+    if (!model) return;
+    let lines = "";
+    for (const { route } of view.rows) {
+      lines += /* html */ `<div class="states" data-id="${escapeHtml(route.id)}">
+        <select data-col="from" class="routeFrom">${bodyOptionsHtml(model, route.fromBodyId)}</select>
+        <select data-col="to" class="routeTo">${bodyOptionsHtml(model, route.toBodyId)}</select>
+        <select data-col="kind" class="routeKind">
+          <option value="trunk"${route.kind === "trunk" ? " selected" : ""}>Trunk</option>
+          <option value="feeder"${route.kind === "feeder" ? " selected" : ""}>Feeder</option>
+        </select>
+        <div data-col="deltaV">${route.deltaVMs}</div>
+        <div data-col="transfer">${route.transferDays} d</div>
+        <div data-col="synodic">${route.synodicDays} d</div>
+        <span data-col="remove" data-tip="Remove route" class="icon-trash-empty pointer"></span>
+      </div>`;
     }
+    body.insertAdjacentHTML("beforeend", lines);
+
+    const footer = ensureEl("sysRoutesFooter");
+    const avgDv = view.all.length
+      ? Math.round(view.all.reduce((s, r) => s + r.route.deltaVMs, 0) / view.all.length)
+      : 0;
+    ensureEl("sysRoutesCount").textContent = String(view.all.length);
+    ensureEl("sysRoutesAvgDv").textContent = `${avgDv} m/s`;
+    renderEditorPagination(footer, view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<SystemRouteRow>({
+    dialogId: routesDialogId,
+    getData: () => sortDataByColumns(routesDialogId, getRows(), routeColumns),
+    onUpdate: renderRows
+  });
+
+  Dialog.destroy(routesDialogId);
+  const html = /* html */ `<div id="${routesDialogId}" class="dialog stable editorDialog">
+    <div id="sysRoutesBody" class="table">${renderEditorHeader({ dialogId: routesDialogId, columns: routeColumns })}</div>
+    <div id="sysRoutesFilters" class="editorFilters">
+      <label for="sysRoutesSearch">Search: <input id="sysRoutesSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysRoutesFooter" class="totalLine">
+      <div style="margin-left: 5px">Routes:&nbsp;<span id="sysRoutesCount">0</span></div>
+      <div style="margin-left: 12px" data-col="deltaV">Avg Δv:&nbsp;<span id="sysRoutesAvgDv">0 m/s</span></div>
+    </div>
+    <div id="sysRoutesBottom" class="editorToolbar">
+      <button id="sysRoutesRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysRoutesAdd" data-tip="Add delta-V route" class="icon-plus"></button>
+      <button id="sysRoutesReset" data-tip="Reset auto delta-V lanes" class="icon-retweet"></button>
+    </div>
+  </div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl<HTMLInputElement>("sysRoutesSearch").value = filterState.search;
+
+  bindColumnSorting(routesDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: routesDialogId,
+    columns: routeColumns,
+    onUpdate: () => Dialog.update(routesDialogId, { position: DIALOG_POSITION })
+  });
+
+  const bodyEl = ensureEl("sysRoutesBody");
+  bodyEl.addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    const model = controller.getState().system;
+    if (!id || !model) return;
+    const next = model.routes.map(route => {
+      if (route.id !== id) return route;
+      if (target.dataset.col === "kind") {
+        return { ...route, kind: target.value as "trunk" | "feeder" };
+      }
+      const fromBodyId = target.dataset.col === "from" ? target.value : route.fromBodyId;
+      const toBodyId = target.dataset.col === "to" ? target.value : route.toBodyId;
+      if (fromBodyId === toBodyId) return route;
+      const fromBody = model.bodies.find(b => b.id === fromBodyId);
+      const toBody = model.bodies.find(b => b.id === toBodyId);
+      if (!fromBody || !toBody) return route;
+      const stats = hohmannTransfer(
+        fromBody.orbit.semiMajorAxisAU,
+        toBody.orbit.semiMajorAxisAU,
+        model.star?.primary.mass ?? 1
+      );
+      return { ...route, fromBodyId, toBodyId, ...stats };
+    });
+    controller.setSystemRoutes(next);
+  });
+  bodyEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    const model = controller.getState().system;
+    if (!id || !model || !target.classList.contains("icon-trash-empty")) return;
+    controller.setSystemRoutes(model.routes.filter(r => r.id !== id));
+  });
+
+  ensureEl("sysRoutesSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(routesDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysRoutesRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysRoutesAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    if (!model || model.bodies.length < 2) return;
+    const bodies = model.bodies;
+    let pair: [string, string] | null = null;
+    for (let i = 0; i < bodies.length && !pair; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i]!.id;
+        const b = bodies[j]!.id;
+        const exists = model.routes.some(
+          r => (r.fromBodyId === a && r.toBodyId === b) || (r.fromBodyId === b && r.toBodyId === a)
+        );
+        if (!exists) {
+          pair = [a, b];
+          break;
+        }
+      }
+    }
+    if (!pair) pair = [bodies[0]!.id, bodies[1]!.id];
+    const fromBody = bodies.find(b => b.id === pair![0])!;
+    const toBody = bodies.find(b => b.id === pair![1])!;
+    const stats = hohmannTransfer(
+      fromBody.orbit.semiMajorAxisAU,
+      toBody.orbit.semiMajorAxisAU,
+      model.star?.primary.mass ?? 1
+    );
+    const lane: SystemRoute = {
+      id: `lane-${pair[0]}-${pair[1]}-${Date.now().toString(36)}`,
+      fromBodyId: pair[0],
+      toBodyId: pair[1],
+      kind: "feeder",
+      ...stats
+    };
+    controller.setSystemRoutes([...model.routes, lane]);
+  });
+  ensureEl("sysRoutesReset").addEventListener("click", () => controller.setSystemRoutes(null));
+
+  table.reset();
+  const onClose = subscribeDialogLifecycle(controller, routesDialogId, suppressRef, () => table.refresh());
+  Dialog.open(routesDialogId, {
+    title: "System Routes Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose
   });
 }
 
-/** Open the System Portals dialog to add, rename, pick on chart, or remove portal links. */
+// ============================================================================
+// System Portals Editor
+// ============================================================================
+
+const portalsDialogId = "systemPortalsEditor" as const;
+
+interface SystemPortalRow {
+  portal: SystemPortal;
+  fromName: string;
+  toName: string;
+  label: string;
+}
+
+const portalColumns: EditorColumn<SystemPortalRow>[] = [
+  {
+    key: "name",
+    label: "Portal",
+    width: "11em",
+    permanent: true,
+    sortBy: r => r.label,
+    sortType: "alpha"
+  },
+  {
+    key: "from",
+    label: "From",
+    width: "8.5em",
+    sortBy: r => r.fromName,
+    sortType: "alpha"
+  },
+  {
+    key: "to",
+    label: "To",
+    width: "8.5em",
+    sortBy: r => r.toName,
+    sortType: "alpha"
+  },
+  { key: "locate", width: "1.1em" },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+/** Open the FMG table-based System Portals Editor. */
 export function openSystemPortalsEditor(controller: AstralShellController): void {
-  openSystemEditorDialog(controller, {
-    id: "astralSystemPortalsEditor",
-    title: "System Portals",
-    width: 520,
-    render: state => {
-      const model = state.system!;
-      const names = bodyLabelMap(model);
-      const firstId = model.bodies[0]?.id ?? "";
-      const secondId = model.bodies[1]?.id ?? firstId;
-      const rows = model.portals
-        .map(portal => {
-          const from = names.get(portal.fromBodyId) ?? portal.fromBodyId;
-          const to = names.get(portal.toBodyId) ?? portal.toBodyId;
-          const fallbackName = `${from} ↔ ${to}`;
-          return /* html */ `<div class="astral-sys-editor__item">
-            <div class="astral-row">
-              <input type="text" class="astral-control" data-portal-rename="${escapeHtml(portal.id)}" value="${escapeHtml(portal.name ?? "")}" placeholder="${escapeHtml(fallbackName)}" />
-              <button type="button" class="astral-btn" data-portal-delete="${escapeHtml(portal.id)}" title="Remove portal">×</button>
-            </div>
-            <div class="astral-caption">${escapeHtml(fallbackName)}</div>
-          </div>`;
-        })
-        .join("");
+  if (!controller.getState().system) return;
+  const filterState = dialogState.get(portalsDialogId, "filters", () => ({ search: "" }));
+  Dialog.closeAll(`#${portalsDialogId}, .stable`);
 
-      return /* html */ `
-        <div class="astral-sys-editor__grid">
-          <select class="astral-control" data-role="portal-from">${bodyOptionsHtml(model, firstId)}</select>
-          <select class="astral-control" data-role="portal-to">${bodyOptionsHtml(model, secondId)}</select>
-          <button type="button" class="astral-btn astral-btn--primary" data-action="portal-editor-add">+ Add Portal</button>
-          <button type="button" class="astral-btn astral-chip${state.portalPlacing ? " astral-chip--active" : ""}" data-action="portal-editor-pick"${state.mode === "chart2d" ? "" : " disabled"}>Pick on Chart</button>
-        </div>
-        <div class="astral-sys-editor__list">
-          ${rows || `<div class="astral-caption">No portals in this system yet.</div>`}
-        </div>
-      `;
-    },
-    bind: (el, withSuppress) => {
-      el.addEventListener("input", event => {
-        const input = event.target as HTMLInputElement;
-        const id = input.dataset.portalRename;
-        if (!id) return;
-        withSuppress(() => controller.renamePortal(id, input.value));
+  const suppressRef = { active: false };
+  const getRows = (): SystemPortalRow[] => {
+    const model = controller.getState().system;
+    if (!model) return [];
+    const names = bodyNameMap(model);
+    const query = filterState.search.trim().toLowerCase();
+    return model.portals
+      .map(portal => {
+        const fromName = names.get(portal.fromBodyId) ?? portal.fromBodyId;
+        const toName = names.get(portal.toBodyId) ?? portal.toBodyId;
+        const label = portal.name || `${fromName} ↔ ${toName}`;
+        return { portal, fromName, toName, label };
+      })
+      .filter(row => {
+        if (!query) return true;
+        return `${row.label} ${row.fromName} ${row.toName}`.toLowerCase().includes(query);
       });
+  };
 
-      el.addEventListener("click", event => {
-        const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
-        if (!btn) return;
-        if (btn.dataset.portalDelete) {
-          controller.removePortal(btn.dataset.portalDelete);
-          return;
-        }
-        if (btn.dataset.action === "portal-editor-add") {
-          const fromId = el.querySelector<HTMLSelectElement>('[data-role="portal-from"]')?.value;
-          const toId = el.querySelector<HTMLSelectElement>('[data-role="portal-to"]')?.value;
-          if (fromId && toId) controller.addPortal(fromId, toId);
-          return;
-        }
-        if (btn.dataset.action === "portal-editor-pick") {
-          controller.setPortalPlacing(!controller.getState().portalPlacing);
-        }
-      });
+  const syncToolbar = (state: ShellState) => {
+    const pickBtn = document.getElementById("sysPortalsPick") as HTMLButtonElement | null;
+    if (!pickBtn) return;
+    pickBtn.disabled = state.mode !== "chart2d" || state.generating;
+    pickBtn.classList.toggle("pressed", state.portalPlacing);
+  };
+
+  const renderRows = (view: TableView<SystemPortalRow>) => {
+    const body = ensureEl("sysPortalsBody");
+    const state = controller.getState();
+    const model = state.system;
+    clearTableRows(body);
+    if (!model) return;
+    let lines = "";
+    for (const { portal, fromName, toName } of view.rows) {
+      lines += /* html */ `<div class="states" data-id="${escapeHtml(portal.id)}">
+        <input data-col="name" class="portalName" value="${escapeHtml(portal.name ?? "")}" placeholder="${escapeHtml(`${fromName} ↔ ${toName}`)}" />
+        <select data-col="from" class="portalFrom">${bodyOptionsHtml(model, portal.fromBodyId)}</select>
+        <select data-col="to" class="portalTo">${bodyOptionsHtml(model, portal.toBodyId)}</select>
+        <span data-col="locate" data-tip="Inspect portal" class="icon-dot-circled pointer"></span>
+        <span data-col="remove" data-tip="Remove portal" class="icon-trash-empty pointer"></span>
+      </div>`;
     }
+    body.insertAdjacentHTML("beforeend", lines);
+
+    const footer = ensureEl("sysPortalsFooter");
+    ensureEl("sysPortalsCount").textContent = String(view.all.length);
+    renderEditorPagination(footer, view, page => table.goto(page));
+    syncToolbar(state);
+  };
+
+  const table = initEditorTable<SystemPortalRow>({
+    dialogId: portalsDialogId,
+    getData: () => sortDataByColumns(portalsDialogId, getRows(), portalColumns),
+    onUpdate: renderRows
+  });
+
+  Dialog.destroy(portalsDialogId);
+  const html = /* html */ `<div id="${portalsDialogId}" class="dialog stable editorDialog">
+    <div id="sysPortalsBody" class="table">${renderEditorHeader({ dialogId: portalsDialogId, columns: portalColumns })}</div>
+    <div id="sysPortalsFilters" class="editorFilters">
+      <label for="sysPortalsSearch">Search: <input id="sysPortalsSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysPortalsFooter" class="totalLine">
+      <div style="margin-left: 5px">Portals:&nbsp;<span id="sysPortalsCount">0</span></div>
+    </div>
+    <div id="sysPortalsBottom" class="editorToolbar">
+      <button id="sysPortalsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysPortalsAdd" data-tip="Add portal between two bodies" class="icon-plus"></button>
+      <button id="sysPortalsPick" data-tip="Pick two worlds on the 2D Chart" class="icon-map-pin"></button>
+    </div>
+  </div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl<HTMLInputElement>("sysPortalsSearch").value = filterState.search;
+
+  bindColumnSorting(portalsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: portalsDialogId,
+    columns: portalColumns,
+    onUpdate: () => Dialog.update(portalsDialogId, { position: DIALOG_POSITION })
+  });
+
+  const bodyEl = ensureEl("sysPortalsBody");
+  bodyEl.addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id || target.dataset.col !== "name") return;
+    withSuppressed(suppressRef, () => controller.renamePortal(id, target.value));
+  });
+  bodyEl.addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id) return;
+    if (target.dataset.col === "from") controller.updatePortal(id, { fromBodyId: target.value });
+    else if (target.dataset.col === "to") controller.updatePortal(id, { toBodyId: target.value });
+  });
+  bodyEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id) return;
+    if (target.classList.contains("icon-dot-circled")) controller.setSelectedPortal(id);
+    else if (target.classList.contains("icon-trash-empty")) controller.removePortal(id);
+  });
+
+  ensureEl("sysPortalsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(portalsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysPortalsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysPortalsAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    if (!model || model.bodies.length < 2) return;
+    const bodies = model.bodies;
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i]!.id;
+        const b = bodies[j]!.id;
+        const duplicate = model.portals.some(
+          p => (p.fromBodyId === a && p.toBodyId === b) || (p.fromBodyId === b && p.toBodyId === a)
+        );
+        if (!duplicate) {
+          controller.addPortal(a, b);
+          return;
+        }
+      }
+    }
+  });
+  ensureEl("sysPortalsPick").addEventListener("click", () => {
+    controller.setPortalPlacing(!controller.getState().portalPlacing);
+  });
+
+  table.reset();
+  const onClose = subscribeDialogLifecycle(controller, portalsDialogId, suppressRef, () => table.refresh());
+  Dialog.open(portalsDialogId, {
+    title: "System Portals Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose
   });
 }

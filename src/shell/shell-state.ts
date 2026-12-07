@@ -2030,22 +2030,29 @@ export class AstralShellController {
   }
 
   renamePortal(portalId: string, name: string): void {
+    this.updatePortal(portalId, { name });
+  }
+
+  updatePortal(portalId: string, patch: { fromBodyId?: string; toBodyId?: string; name?: string }): void {
     const model = this.state.system;
     if (!model) return;
-    const trimmed = name.trim();
+    const known = new Set(model.bodies.map(b => b.id));
     this.update({
       system: updateModelPortals(
         model,
-        model.portals.map(portal =>
-          portal.id === portalId
-            ? {
-                id: portal.id,
-                fromBodyId: portal.fromBodyId,
-                toBodyId: portal.toBodyId,
-                ...(trimmed ? { name: trimmed } : {})
-              }
-            : portal
-        )
+        model.portals.map(portal => {
+          if (portal.id !== portalId) return portal;
+          const fromBodyId = patch.fromBodyId && known.has(patch.fromBodyId) ? patch.fromBodyId : portal.fromBodyId;
+          const toBodyId = patch.toBodyId && known.has(patch.toBodyId) ? patch.toBodyId : portal.toBodyId;
+          if (fromBodyId === toBodyId) return portal;
+          const trimmed = patch.name !== undefined ? patch.name.trim() : portal.name;
+          return {
+            id: portal.id,
+            fromBodyId,
+            toBodyId,
+            ...(trimmed ? { name: trimmed } : {})
+          };
+        })
       )
     });
   }
