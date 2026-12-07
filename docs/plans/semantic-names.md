@@ -734,12 +734,13 @@ pre-port baseline was recorded, so this is the reference for later phases.
   `options.map.names` and `options.map.nameBases` added to the schema and
   defaults.
 - `CsvUpload` gained `row.named`, which applies a changed name and its
-  `Meaning` cell through `Meanings`/`Toponyms`; the Provinces CSV uses it.
-  States, burgs, rivers and features still need the same `Meaning` column,
-  and the assistant `setMeaning` action is not wired yet.
+  `Meaning` cell through `Meanings`/`Toponyms`; the Provinces, States, Burgs,
+  Rivers and Features CSVs all export and import it.
+- The assistant now registers `Toponyms.setMeaning` as a
+  `propose_change` operation; its context docs were regenerated.
 
-Gate: `namesbase-editor`/`namesbase-file` suites — **13 tests passed**; the
-wider editor, name and battle set — **100 files, 1347 tests passed**; the
-14-set scenario suite — **19 tests passed**; `npx tsc --noEmit`,
+Gate: `namesbase-editor`/`namesbase-file` suites - **13 tests passed**; the
+wider editor, name, assistant and battle set - **109 files, 1670 tests
+passed**; the 14-set scenario suite - **19 tests passed**; `npx tsc --noEmit`,
 `npm run lint` and `npm run build` clean. Playwright was not run; no request
 was made for it.

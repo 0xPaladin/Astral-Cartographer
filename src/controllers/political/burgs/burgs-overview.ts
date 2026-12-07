@@ -4,6 +4,7 @@ import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
 import type { Burg, BurgRealm } from "@/model/political/burgs-generator";
 import { Burgs, getBurgRealm, isSurfaceBurg } from "@/model/political/burgs-generator";
+import { Meanings } from "@/model/society/names/meanings";
 import { Tags } from "@/model/tags";
 import { convertTemperature, getHeight, getMoneySymbol, getTemperatureLikeness } from "@/model/units";
 import { removeEmblem } from "@/renderers/draw-emblems";
@@ -47,6 +48,7 @@ const dialogId = "burgsOverview" as const;
 const CSV_COLUMNS = [
   "Id",
   "Burg",
+  "Meaning",
   "Province",
   "Province Full Name",
   "State",
@@ -919,6 +921,7 @@ function downloadBurgsData(): void {
       return [
         b.i,
         b.name,
+        b.meaning ? Meanings.write(b.meaning) : "",
         province?.i ? province.name : "",
         province?.i ? province.fullName : "",
         pack.states[b.state!].name,
@@ -1012,10 +1015,10 @@ async function uploadBurgsCsv(text: string): Promise<void> {
   const updated = await Controllers.CsvUpload.update(
     text,
     [...CSV_COLUMNS, ...BURG_FIGURES],
-    { find, units: ["Elevation"], text: ["Burg", "Tags"] },
+    { find, units: ["Elevation"], text: ["Burg", "Meaning", "Tags"] },
     (id, row) => {
       const burg = find(id)!;
-      row.apply("Burg", name => Burgs.rename(id, name), burg.name);
+      row.named("Burg", "burg", burg);
       row.apply(
         "Culture",
         name => Burgs.setCulture(id, Csv.byName(pack.cultures, name).i),

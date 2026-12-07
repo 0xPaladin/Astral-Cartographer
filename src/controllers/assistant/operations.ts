@@ -14,6 +14,7 @@ import { States } from "@/model/political/states-generator";
 import { Zones } from "@/model/political/zones-generator";
 import { Cultures } from "@/model/society/cultures-generator";
 import { Development } from "@/model/society/development-generator";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Religions } from "@/model/society/religions-generator";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
 import { Lore } from "@/model/story/lore";
@@ -45,6 +46,7 @@ export const MODELS = {
   States,
   Styles,
   StylePresets,
+  Toponyms,
   Zones
 };
 
@@ -219,7 +221,8 @@ export const METHODS = {
   Lore: ["rename", "setYear", "setEra", "setDescription"],
   Notes: ["write"],
   Styles: ["setValue"],
-  StylePresets: ["apply"]
+  StylePresets: ["apply"],
+  Toponyms: ["setMeaning"]
 } satisfies { [K in keyof Models]?: (keyof Models[K])[] };
 
 export const OPERATIONS = new Set(

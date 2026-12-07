@@ -16,6 +16,7 @@ import { statePopulationSummary } from "@/model/political/population-summary";
 import { Stability } from "@/model/political/stability";
 import { STATE_FORMS, type State, States } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
+import { Meanings } from "@/model/society/names/meanings";
 import { NameBases } from "@/model/society/names/name-bases";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Tags } from "@/model/tags";
@@ -287,6 +288,7 @@ const columns: EditorColumn<State>[] = [
 const CSV_COLUMNS = [
   "Id",
   "State",
+  "Meaning",
   "Full Name",
   "Form",
   "Color",
@@ -1639,6 +1641,7 @@ function downloadStatesCsv(): void {
     return [
       s.i,
       s.name,
+      s.meaning ? Meanings.write(s.meaning) : "",
       s.i ? s.fullName || "" : "",
       s.i ? s.formName || "" : "",
       s.i ? s.color || "" : "",
@@ -1676,11 +1679,11 @@ async function uploadStatesCsv(text: string): Promise<void> {
   const updated = await Controllers.CsvUpload.update(
     text,
     [...CSV_COLUMNS, ...STATE_FIGURES],
-    { find, units: ["Area"], text: ["State", "Full Name", "Form", "Tags"] },
+    { find, units: ["Area"], text: ["State", "Meaning", "Full Name", "Form", "Tags"] },
     (id, row) => {
       const state = find(id)!;
       const fullName = state.fullName; // a new name or form rebuilds it, so an unchanged cell must not restore the old one
-      row.apply("State", name => States.rename(id, name), state.name);
+      row.named("State", "state", state);
       if (id) {
         row.apply("Form", form => States.setForm(id, form), state.formName);
         row.apply("Full Name", name => States.setFullName(id, name), fullName);

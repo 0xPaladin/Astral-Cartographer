@@ -9,6 +9,7 @@ import {
   LAKE_SUBTYPES,
   OCEAN_SUBTYPES
 } from "@/model/physical/features-generator";
+import { Meanings } from "@/model/society/names/meanings";
 import { Tags } from "@/model/tags";
 import { getArea, getAreaUnit } from "@/model/units";
 import { Layers } from "@/renderers/layers";
@@ -35,7 +36,7 @@ import { getVertexPath } from "@/utils/path-utils";
 import { escapeHtml } from "@/utils/string-utils";
 
 const dialogId = "featuresOverview" as const;
-const CSV_COLUMNS = ["Id", "Name", "Type", "Subtype", "Group", "Tags", "Area", "Map area", "Cut by border"];
+const CSV_COLUMNS = ["Id", "Name", "Meaning", "Type", "Subtype", "Group", "Tags", "Area", "Map area", "Cut by border"];
 const position = { my: "right top", at: "right-10 top+10", of: "svg" };
 let filterState: { search: string; type: string; subtype: string };
 
@@ -444,6 +445,7 @@ function downloadFeaturesData(): void {
     .all.map(feature => [
       feature.i,
       getName(feature),
+      feature.meaning ? Meanings.write(feature.meaning) : "",
       feature.type,
       feature.subtype,
       feature.group,
@@ -462,10 +464,16 @@ async function uploadFeaturesCsv(text: string): Promise<void> {
   const updated = await Controllers.CsvUpload.update(
     text,
     CSV_COLUMNS,
-    { find, units, text: ["Name", "Tags"] },
+    { find, units, text: ["Name", "Meaning", "Tags"] },
     (id, row) => {
       const feature = find(id)!;
-      row.apply("Name", name => Features.rename(feature.i, name), getName(feature));
+      const name = getName(feature);
+      if (feature.type === "ocean") {
+        row.apply("Name", name => Features.rename(id, name), name);
+        row.apply("Meaning", () => {
+          throw new Error(t("The name of an ocean has no meaning"));
+        });
+      } else row.named("Name", "feature", { name, meaning: feature.meaning });
       row.apply("Subtype", subtype => Features.setSubtype(feature.i, subtype), feature.subtype);
       row.apply("Group", group => Features.setGroup(feature.i, group), feature.group);
       row.assign("Tags", tags => Tags.set(feature, tags), Tags.format(feature.tags));
