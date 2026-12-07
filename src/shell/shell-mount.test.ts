@@ -267,47 +267,38 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
     const layers = mounted.root.querySelector<HTMLElement>('[data-panel="layers"]')!;
-    const zoom = layers.querySelector<HTMLButtonElement>('[data-action="system-zoom"]')!;
-    const list = layers.querySelector<HTMLElement>('[data-role="system-bodies"]')!;
     const breadcrumb = mounted.root.querySelector<HTMLElement>("#astral-breadcrumb")!;
-    expect(zoom.textContent).toBe("Zoom out to system");
-    expect(list.hidden).toBe(true);
+    const annotations = layers.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
+    const chartControls = layers.querySelector<HTMLElement>('[data-role="chart-controls"]')!;
+    expect(layers.querySelector('[data-role="system-section"]')).toBeNull();
+    expect(layers.querySelector('[data-role="survey"]')).toBeNull();
     expect(breadcrumb.hidden).toBe(true);
+    expect(annotations.hidden).toBe(true);
+    expect(chartControls.hidden).toBe(true);
 
-    zoom.click();
+    await controller.zoomToSystem();
     expect(controller.getState().viewLevel).toBe("system");
-    expect(zoom.textContent).toBe("Return to planet");
-    expect(list.hidden).toBe(false);
     expect(breadcrumb.hidden).toBe(false);
     expect(breadcrumb.textContent).toContain("Return to planet");
+    expect(annotations.hidden).toBe(false);
+    expect(annotations.textContent).toContain("snow line");
+    expect(annotations.textContent).toContain("AU");
+    await controller.setMode("chart2d");
+    expect(chartControls.hidden).toBe(false);
+    expect(chartControls.querySelector(".astral-fold__toggle .astral-caption")?.textContent).toBe("System Display");
+    expect(chartControls.querySelector(".astral-chip-grid")?.classList.contains("astral-chip-grid--3")).toBe(true);
 
-    const rows = list.querySelectorAll<HTMLButtonElement>("[data-body-id]");
-    expect(rows.length).toBeGreaterThan(0);
-    rows[0]!.click();
-    expect(controller.getState().selectedBodyId).toBe(rows[0]!.dataset.bodyId);
+    const firstBody = controller.getState().system!.bodies[0]!;
+    controller.focusBody(firstBody.id);
+    expect(controller.getState().selectedBodyId).toBe(firstBody.id);
     const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
     expect(inspector.hidden).toBe(false);
     expect(inspector.textContent).toContain("Habitability");
 
-    const orbitsChip = layers.querySelector<HTMLButtonElement>('[data-system-toggle="orbits"]')!;
-    expect(orbitsChip.classList.contains("astral-chip--active")).toBe(true);
-    orbitsChip.click();
-    expect(controller.getState().systemToggles.orbits).toBe(false);
-
-    // time and motion
-    const timeRange = layers.querySelector<HTMLInputElement>('[data-bind="systemTime"]')!;
-    timeRange.value = "12";
-    timeRange.dispatchEvent(new Event("input"));
-    expect(controller.getState().systemTime).toBe(12);
-    const motionChip = layers.querySelector<HTMLButtonElement>('[data-system-action="motion"]')!;
-    motionChip.click();
-    expect(controller.getState().systemMotion).toBe(true);
-
-    // zone annotations
-    const annotations = layers.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
-    expect(annotations.hidden).toBe(false);
-    expect(annotations.textContent).toContain("snow line");
-    expect(annotations.textContent).toContain("AU");
+    const claimsChip = layers.querySelector<HTMLButtonElement>('[data-chart-toggle="claims"]')!;
+    expect(claimsChip.classList.contains("astral-chip--active")).toBe(true);
+    claimsChip.click();
+    expect(controller.getState().chartToggles.claims).toBe(false);
 
     breadcrumb.querySelector<HTMLButtonElement>('[data-action="system-return"]')!.click();
     expect(controller.getState().viewLevel).toBe("planet");
@@ -370,10 +361,6 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().spec.seed).toContain("/terraformed");
     expect(controller.getState().activeBodyId).toBe(sibling!.id);
 
-    // Saving always includes the chart and the systems' recipes; pinning adds full snapshots.
-    const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
-    expect(sectorButton.disabled).toBe(false);
-
     // The body card's pin button pins the world that is open now.
     const inspectorSibling = model.bodies.find(body => body.id === sibling!.id)!;
     controller.setInspectedPick({ kind: "body", body: inspectorSibling, clientX: 0, clientY: 0 });
@@ -386,9 +373,6 @@ describe("AstralShell 3-tab UI & controller", () => {
     controller.togglePin(model.homeworldId);
     expect(controller.getState().pinned).toEqual([sibling!.id, model.homeworldId]);
     expect(controller.canPinBody(model.homeworldId)).toBe(true);
-    expect(mounted.root.querySelector('[data-role="system-bodies"]')!.textContent).toContain("Pinned");
-    expect(sectorButton.disabled).toBe(false);
-    expect(mounted.root.querySelector('[data-role="sector-report"]')!.textContent).toContain("full snapshot");
 
     // Only pinned worlds get a full snapshot; every opened world keeps a recipe.
     const built = await controller.buildSectorFile();
@@ -739,9 +723,6 @@ describe("AstralShell 3-tab UI & controller", () => {
     // the direct pack write is not a journaled edit: the dirty check must escalate it
     controller.refreshDirtyState();
     expect(controller.getState().dirty).toContain(model.homeworldId);
-    expect(mounted.root.querySelector('[data-role="system-bodies"]')!.textContent).toContain("Modified");
-    const sectorButton = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-sector"]')!;
-    expect(sectorButton.disabled).toBe(false);
 
     await controller.openBody(sibling!.id);
 
@@ -1333,11 +1314,8 @@ describe("AstralShell 3-tab UI & controller", () => {
     const sibling = model.bodies.find(body => body.id !== homeworld.id && isLandable(body))!;
     expect(sibling).toBeTruthy();
 
-    // Clicking another world flies to it and shows its info card without generating.
-    const rowBtn = mounted.root.querySelector<HTMLButtonElement>(
-      `[data-role="system-bodies"] [data-body-id="${sibling.id}"]`
-    )!;
-    rowBtn.click();
+    // Focusing another world flies to it and shows its info card without generating.
+    controller.focusBody(sibling.id);
     expect(globeStage.focusSystemBody).toHaveBeenCalledWith(sibling.id);
     expect(controller.getState().viewLevel).toBe("system");
     expect(controller.getState().selectedBodyId).toBe(sibling.id);
