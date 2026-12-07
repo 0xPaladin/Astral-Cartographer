@@ -5,8 +5,9 @@
   left: 50%;
   z-index: var(--ac-z-panel);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--ac-space-4);
+  gap: var(--ac-space-2);
   padding: var(--ac-space-3) var(--ac-space-4) var(--ac-space-3) var(--ac-space-6);
   border: 1px solid var(--ac-border);
   border-radius: var(--ac-radius-full);
@@ -15,6 +16,21 @@
   backdrop-filter: blur(var(--ac-blur));
   transform: translateX(-50%);
   pointer-events: auto;
+}
+
+.astral-breadcrumb__row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-4);
+}
+
+.astral-breadcrumb__banner {
+  color: var(--ac-text);
+  font-size: var(--ac-text-xs);
+  white-space: nowrap;
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .astral-breadcrumb__where {

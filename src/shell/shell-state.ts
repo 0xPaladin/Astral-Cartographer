@@ -26,15 +26,19 @@ import {
   type SectorSystem,
   type SectorWorldSnapshot
 } from "@/bridge/system/sector-file";
+import { type ChartToggles, DEFAULT_CHART_TOGGLES } from "@/bridge/system/system-chart-layout";
+import type { SystemChartStage } from "@/bridge/system/system-chart-stage";
 import type { SystemToggles } from "@/bridge/system/system-layer";
 import { paintWorldCanvas, worldPalette } from "@/bridge/system/system-look";
 import {
   adoptSystem,
   isLandable,
   type SystemModel,
+  type SystemPortal,
   surfaceForBody,
   updateModelBodyArchetype,
   updateModelOrbit,
+  updateModelPortals,
   updateModelSociety
 } from "@/bridge/system/system-model";
 import { bodySpec } from "@/bridge/system/system-spec";
@@ -64,7 +68,7 @@ import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
-import type { BodySociety, SystemCultureRegime, SystemSociety } from "@/model/system/system-society";
+import type { BodySociety, CoreWorldsOption, SystemCultureRegime, SystemSociety } from "@/model/system/system-society";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -75,6 +79,7 @@ import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary"
 import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
+import { clearMainTip } from "@/ui/tooltips";
 import { debounce } from "@/utils/common-utils";
 import { downloadFile } from "@/utils/file-utils";
 import { gunzipText, gzipText } from "@/utils/gzip";
@@ -176,8 +181,17 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     orbitOverrides: record.orbitOverrides,
     bodyArchetypes: record.bodyArchetypes,
     cultureRegime: record.cultureRegime,
+    coreWorlds: record.coreWorlds,
+    portals: record.portals,
     habitabilityBoost: record.habitabilityBoost
   };
+}
+
+/** The sector + dominant-polity line the FMG map shows in its bottom tooltip, kept for the footer. */
+function sectorBannerLine(context: SystemOriginContext | undefined, fallbackName = ""): string {
+  const sector = context?.province?.fullName || context?.province?.name || "";
+  const polity = context?.state?.fullName || context?.state?.name || "";
+  return [sector, polity].filter(Boolean).join(", ") || fallbackName;
 }
 
 function pickCiv(state: ShellState): CivState {
@@ -319,6 +333,7 @@ export interface ShellState {
   spec: OrogenSpec;
   painter: OrogenPainterOptions;
   mode: WorldViewportMode;
+  chartToggles: ChartToggles;
   cloudsEnabled: boolean;
   autoRotate: boolean;
   overlayOpacity: number;
@@ -332,7 +347,13 @@ export interface ShellState {
   /** the body whose world is open; null before a system exists */
   activeBodyId: string | null;
   viewLevel: ViewScaleLevel;
+  /** the sector + dominant-polity line shown above the breadcrumb buttons */
+  systemBanner: string;
   selectedBodyId: string | null;
+  /** the hand-placed portal whose inspector row is open */
+  selectedPortalId: string | null;
+  /** placing a portal: the chart's next two world clicks create one */
+  portalPlacing: boolean;
   survey: { done: number; total: number } | null;
   systemToggles: SystemToggles;
   /** the system clock: years since the system's epoch */
@@ -343,6 +364,7 @@ export interface ShellState {
   systemPlanetCount: number | null;
   systemOrbitScale: number;
   systemCultureRegime: SystemCultureRegime;
+  systemCoreWorlds: CoreWorldsOption;
   systemHabitabilityBoost: boolean | null;
   /** sector generation & presentation state */
   sectorSeed: string;
@@ -447,6 +469,9 @@ export class AstralShellController {
   private viewportBridge: ViewportModeBridge | null = null;
   private unsubscribeLayers: (() => void) | null = null;
   private readonly parked = new Map<string, ParkedWorld>();
+  private lastChartSync: { model: SystemModel | null; mode: WorldViewportMode; mappedKeys: string } | null = null;
+  /** painted chart thumbnails keyed by bodyId; rebuilt when a world's data object is replaced */
+  private readonly thumbnailCache = new Map<string, { world: PlanetWorldData; url: string }>();
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
   private readonly civSeeds = new Map<string, string>();
   /** the fingerprint each world had when it was generated or last written */
@@ -578,15 +603,20 @@ export class AstralShellController {
       system: null,
       activeBodyId: null,
       viewLevel: "sector",
+      systemBanner: "",
       selectedBodyId: null,
+      selectedPortalId: null,
+      portalPlacing: false,
       survey: null,
       systemToggles: { orbits: true, labels: true, habitableZone: true, snowLine: true, moons: true },
+      chartToggles: { ...DEFAULT_CHART_TOGGLES },
       systemTime: 0,
       systemMotion: false,
       systemForceHabitable: true,
       systemPlanetCount: null,
       systemOrbitScale: 1,
       systemCultureRegime: "auto",
+      systemCoreWorlds: "auto",
       systemHabitabilityBoost: null,
       sectorSeed: "Sector-1",
       sectorShape: "oldWorld",
@@ -663,7 +693,7 @@ export class AstralShellController {
         : undefined;
     const extras: EnvelopeExtras = {
       painter: this.state.painter,
-      mode: this.state.mode,
+      mode: this.state.mode === "chart2d" ? "globe3d" : this.state.mode,
       cloudsEnabled: this.state.cloudsEnabled,
       overlayOpacity: this.state.overlayOpacity,
       civCultures: this.state.civCultures,
@@ -790,6 +820,7 @@ export class AstralShellController {
             activeBodyId,
             viewLevel: "planet",
             ...(record.cultureRegime !== undefined ? { systemCultureRegime: record.cultureRegime } : {}),
+            ...(record.coreWorlds !== undefined ? { systemCoreWorlds: record.coreWorlds } : {}),
             ...(record.habitabilityBoost !== undefined ? { systemHabitabilityBoost: record.habitabilityBoost } : {}),
             pinned: this.preserveSectorOnRestore ? [...this.pinnedIntent] : pinned,
             dirty: this.state.dirty.filter(id => id !== activeBodyId)
@@ -1001,6 +1032,19 @@ export class AstralShellController {
 
   async setMode(mode: WorldViewportMode): Promise<void> {
     if (this.state.mode === mode) return;
+    if (mode === "chart2d") {
+      // the chart is a system-scale view: ignored anywhere else
+      if (this.state.viewLevel !== "system" || !this.state.system || this.state.generating) return;
+      this.update({ mode });
+      await this.viewportBridge?.setMode(mode);
+      return;
+    }
+    if (this.state.mode === "chart2d") {
+      // leaving the chart always returns to the orrery; no world is needed
+      this.update({ mode });
+      await this.viewportBridge?.setMode(mode);
+      return;
+    }
     if (mode === "map2d" && this.state.viewLevel === "system") {
       if (!this.state.world) {
         const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
@@ -1025,6 +1069,7 @@ export class AstralShellController {
       sectorSetting: this.state.civSetting,
       originContext: this.activeOriginContext,
       cultureRegime: this.state.systemCultureRegime,
+      coreWorlds: this.state.systemCoreWorlds,
       ...(this.state.systemHabitabilityBoost !== null ? { habitabilityBoost: this.state.systemHabitabilityBoost } : {})
     });
     this.update({ system: model, activeBodyId: model.homeworldId });
@@ -1038,8 +1083,11 @@ export class AstralShellController {
     const model = this.ensureSystem();
     if (!model) return;
     this.viewportBridge?.getGlobeStage().flyToSystem();
+    clearMainTip(); // the planet map's bottom banner does not belong to the system view
+    const mapName = typeof options !== "undefined" ? options?.map?.lore?.name : undefined;
     this.update({
       viewLevel: "system",
+      systemBanner: this.state.systemBanner || sectorBannerLine(this.activeOriginContext, mapName ?? ""),
       selectedBodyId: this.state.activeBodyId || model.homeworldId || null,
       inspectedPick: null
     });
@@ -1047,6 +1095,10 @@ export class AstralShellController {
 
   returnToPlanet(): void {
     if (this.state.viewLevel !== "system") return;
+    if (this.state.mode === "chart2d") {
+      this.update({ mode: "globe3d" });
+      void this.viewportBridge?.setMode("globe3d");
+    }
     if (!this.state.world) {
       const target = this.state.selectedBodyId ?? this.state.activeBodyId ?? this.state.system?.homeworldId;
       if (target) void this.openBody(target);
@@ -1063,6 +1115,10 @@ export class AstralShellController {
   async openBody(bodyId: string, settings: { terraform?: boolean } = {}): Promise<void> {
     const skipGuard = this.skipLeaveGuard;
     this.skipLeaveGuard = false;
+    if (this.state.mode === "chart2d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
     const model = this.state.system ?? this.ensureSystem();
     if (!model || this.state.generating) return;
     const body = model.bodies.find(entry => entry.id === bodyId);
@@ -1237,6 +1293,7 @@ export class AstralShellController {
       planetCount?: number | null;
       orbitScale?: number;
       cultureRegime?: SystemCultureRegime;
+      coreWorlds?: CoreWorldsOption;
       habitabilityBoost?: boolean | null;
     } = {}
   ): Promise<void> {
@@ -1260,6 +1317,8 @@ export class AstralShellController {
     const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
     const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
     const cultureRegime = patch.cultureRegime ?? model?.cultureRegime ?? this.state.systemCultureRegime;
+    const coreWorlds = patch.coreWorlds ?? model?.coreWorlds ?? this.state.systemCoreWorlds;
+    const portals = model?.portals;
     const habitabilityBoost =
       patch.habitabilityBoost === null
         ? undefined
@@ -1272,6 +1331,8 @@ export class AstralShellController {
       planetCount,
       orbitScale,
       cultureRegime,
+      coreWorlds,
+      ...(portals?.length ? { portals } : {}),
       ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
       sectorSetting: this.state.civSetting,
       originContext: this.activeOriginContext
@@ -1290,7 +1351,10 @@ export class AstralShellController {
       systemPlanetCount: planetCount ?? null,
       systemOrbitScale: orbitScale,
       systemCultureRegime: cultureRegime,
+      systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
+      selectedPortalId: null,
+      portalPlacing: false,
       selectedBodyId: null,
       pinned: [...this.pinnedIntent],
       dirty: this.state.dirty.filter(bodyId => bodyId === next.homeworldId),
@@ -1304,6 +1368,7 @@ export class AstralShellController {
     planetCount?: number | null;
     orbitScale?: number;
     cultureRegime?: SystemCultureRegime;
+    coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean | null;
   }): void {
     this.update({
@@ -1311,18 +1376,21 @@ export class AstralShellController {
       ...(patch.planetCount !== undefined ? { systemPlanetCount: patch.planetCount } : {}),
       ...(patch.orbitScale !== undefined ? { systemOrbitScale: patch.orbitScale } : {}),
       ...(patch.cultureRegime !== undefined ? { systemCultureRegime: patch.cultureRegime } : {}),
+      ...(patch.coreWorlds !== undefined ? { systemCoreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined ? { systemHabitabilityBoost: patch.habitabilityBoost } : {})
     });
   }
 
-  /** Update the active system's culture regime or habitability boost and recompute its society live. */
+  /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */
   setSystemSocietyOptions(patch: {
     societySeed?: string;
     cultureRegime?: SystemCultureRegime;
+    coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean | null;
   }): void {
     this.updateSystemGenOptions({
       ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.coreWorlds !== undefined ? { coreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined ? { habitabilityBoost: patch.habitabilityBoost } : {})
     });
     const model = this.state.system;
@@ -1330,6 +1398,7 @@ export class AstralShellController {
     const next = updateModelSociety(model, {
       ...(patch.societySeed !== undefined ? { societySeed: patch.societySeed } : {}),
       ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.coreWorlds !== undefined ? { coreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined
         ? { habitabilityBoost: patch.habitabilityBoost === null ? undefined : patch.habitabilityBoost }
         : {})
@@ -1467,6 +1536,7 @@ export class AstralShellController {
       activeSystemBurgId: null,
       selectedSystemBurgId: null,
       inspectedPick: null,
+      systemBanner: "",
       generating: true,
       error: null,
       progress: { stage: "sector", pct: 20, label: "Generating star sector..." }
@@ -1490,9 +1560,11 @@ export class AstralShellController {
   }
 
   /** Enter a star system from the 2D Sector chart, mounting its 3D Solar System Orrery. */
-  async enterSystemFromSector(burgId: number): Promise<void> {
+  async enterSystemFromSector(burgId: number, opts: { mode?: WorldViewportMode } = {}): Promise<void> {
     if (this.state.generating) return;
     if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return;
+    // the 2D chart is the default landing view; callers can ask for the orrery explicitly
+    const landingMode: WorldViewportMode = opts.mode ?? "chart2d";
 
     const burg = pack.burgs[burgId]!;
     if (this.state.viewLevel === "sector") this.captureSectorPark();
@@ -1513,6 +1585,7 @@ export class AstralShellController {
       else this.viewportBridge?.clearWorld();
       this.viewportBridge?.getGlobeStage().setSystem(parkedSession.model, parkedSession.activeBodyId);
       this.viewportBridge?.getGlobeStage().flyToSystem();
+      clearMainTip(); // the sector map's bottom banner does not belong to the system view
       this.update({
         ...(parkedWorld ? {} : { world: null }),
         system: parkedSession.model,
@@ -1521,13 +1594,17 @@ export class AstralShellController {
         selectedSystemBurgId: burgId,
         viewLevel: "system",
         mode: "globe3d",
+        systemBanner: sectorBannerLine(parkedSession.originContext),
         selectedBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
+        selectedPortalId: null,
+        portalPlacing: false,
         inspectedPick: null,
         pinned: [...parkedSession.pinned],
         systemForceHabitable: parkedSession.model.forceHabitable ?? true,
         systemPlanetCount: parkedSession.model.planetCount ?? null,
         systemOrbitScale: parkedSession.model.orbitScale ?? 1
       });
+      if (landingMode !== "globe3d") await this.setMode(landingMode);
       return;
     }
 
@@ -1574,6 +1651,7 @@ export class AstralShellController {
           };
 
     const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =
       saved?.options.habitabilityBoost ??
       (this.state.systemHabitabilityBoost !== null ? this.state.systemHabitabilityBoost : undefined);
@@ -1583,6 +1661,7 @@ export class AstralShellController {
       name: systemName,
       forceHabitable,
       cultureRegime,
+      coreWorlds,
       ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
       sectorSetting: this.state.civSetting,
       originContext,
@@ -1590,7 +1669,8 @@ export class AstralShellController {
       ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
       ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
-      ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {})
+      ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
+      ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
 
     this.resetSystemState();
@@ -1618,11 +1698,15 @@ export class AstralShellController {
       systemPlanetCount: saved?.options.planetCount ?? null,
       systemOrbitScale: saved?.options.orbitScale ?? 1,
       systemCultureRegime: cultureRegime,
+      systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       pinned: [...this.pinnedIntent],
       viewLevel: "system",
       mode: "globe3d",
+      systemBanner: sectorBannerLine(originContext),
       selectedBodyId: activeBodyId || null,
+      selectedPortalId: null,
+      portalPlacing: false,
       inspectedPick: null,
       generating: false,
       progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
@@ -1633,12 +1717,18 @@ export class AstralShellController {
       stage.setSystem(model, activeBodyId);
       stage.flyToSystem();
     }
+    if (landingMode !== "globe3d") await this.setMode(landingMode);
+    clearMainTip(); // the sector map's bottom banner does not belong to the system view
   }
 
   /** Return to the 2D Star Sector chart, parking the active system session if any. */
   async returnToSector(): Promise<void> {
     if (this.state.generating) return;
     if (this.state.viewLevel === "sector") return;
+    if (this.state.mode === "chart2d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
 
     if (this.state.activeSystemBurgId !== null && this.state.system) {
       const activeId = this.state.activeBodyId ?? this.state.system.homeworldId;
@@ -1693,6 +1783,7 @@ export class AstralShellController {
       activeBodyId: null,
       selectedBodyId: null,
       inspectedPick: null,
+      systemBanner: "",
       hasSector: true
     });
   }
@@ -1792,6 +1883,86 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().setSystemMotion(on);
   }
 
+  setChartToggle(patch: Partial<ChartToggles>): void {
+    const chartToggles = { ...this.state.chartToggles, ...patch };
+    this.update({ chartToggles });
+    this.chartStage()?.setToggles(chartToggles);
+  }
+
+  fitChart(): void {
+    this.chartStage()?.fit();
+  }
+
+  /** Clear whatever the chart had selected: a background click. */
+  clearChartSelection(): void {
+    this.update({ selectedBodyId: null, selectedPortalId: null, inspectedPick: null });
+  }
+
+  /** The chart stage, when the bridge provides one; test bridges may not. */
+  private chartStage(): SystemChartStage | undefined {
+    const bridge = this.viewportBridge as { getChartStage?: () => SystemChartStage | undefined } | null | undefined;
+    return bridge && typeof bridge.getChartStage === "function" ? bridge.getChartStage() : undefined;
+  }
+
+  /** Feed the chart stage the current model and the real maps that are loaded right now. */
+  private syncChart(): void {
+    const stage = this.chartStage();
+    if (!stage) return;
+    const model = this.state.system;
+    const packs = this.loadedWorldPacks();
+    const mappedKeys = [...packs.keys()].sort().join(",");
+    if (
+      this.lastChartSync?.model !== model ||
+      this.lastChartSync?.mode !== this.state.mode ||
+      this.lastChartSync?.mappedKeys !== mappedKeys
+    ) {
+      this.lastChartSync = { model, mode: this.state.mode, mappedKeys };
+      if (model) stage.setModel(model, packs);
+    }
+    // painted on demand and cached; the stage re-renders only when a thumbnail actually changed
+    stage.setThumbnails(this.loadedWorldThumbnails(packs));
+    stage.setSelection(this.state.selectedBodyId);
+    stage.setSelectedPortal(this.state.selectedPortalId);
+    stage.setPlacing(this.state.portalPlacing);
+  }
+
+  /** Painted surface snapshots for the chart's mapped worlds: the active world plus every park. */
+  private loadedWorldThumbnails(packs: Map<string, PackedGraph>): Map<string, string> {
+    const worlds = new Map<string, PlanetWorldData>();
+    if (this.state.world && this.state.activeBodyId) worlds.set(this.state.activeBodyId, this.state.world);
+    for (const parked of this.parked.values()) worlds.set(parked.bodyId, parked.world);
+
+    const thumbnails = new Map<string, string>();
+    for (const [bodyId, world] of worlds) {
+      if (!packs.has(bodyId)) continue;
+      const cached = this.thumbnailCache.get(bodyId);
+      let url = cached?.world === world ? cached.url : undefined;
+      if (!url) {
+        try {
+          url = paintWorldCanvas(world, 128).toDataURL("image/png");
+        } catch {
+          continue; // no 2D canvas in this DOM (unit tests); the swatch disc stands in
+        }
+        this.thumbnailCache.set(bodyId, { world, url });
+      }
+      thumbnails.set(bodyId, url);
+    }
+    for (const bodyId of this.thumbnailCache.keys()) {
+      if (!thumbnails.has(bodyId)) this.thumbnailCache.delete(bodyId);
+    }
+    return thumbnails;
+  }
+
+  /** The real maps loaded right now: the active world's ambient pack and every parked world. */
+  private loadedWorldPacks(): Map<string, PackedGraph> {
+    const packs = new Map<string, PackedGraph>();
+    if (this.state.world && this.state.activeBodyId && typeof pack !== "undefined" && pack?.cells) {
+      packs.set(this.state.activeBodyId, pack);
+    }
+    for (const [bodyId, parked] of this.parked) packs.set(bodyId, parked.pack);
+    return packs;
+  }
+
   setSurveyProgress(done: number, total: number): void {
     this.update({ survey: total > 0 ? { done, total } : null });
   }
@@ -1807,7 +1978,73 @@ export class AstralShellController {
     const body = model.bodies.find(entry => entry.id === bodyId);
     if (!body) return;
     this.update({ selectedBodyId: body.id, inspectedPick: null });
+    if (this.state.mode === "chart2d") return; // the chart selects; nothing flies
     this.viewportBridge?.getGlobeStage().focusSystemBody(body.id);
+  }
+
+  /** Open a portal's inspector row: rename or remove the chord. */
+  setSelectedPortal(portalId: string | null): void {
+    this.update({ selectedPortalId: portalId, selectedBodyId: null, inspectedPick: null });
+  }
+
+  /** Start or stop two-click portal placement on the chart. */
+  setPortalPlacing(on: boolean): void {
+    if (on && (this.state.viewLevel !== "system" || this.state.mode !== "chart2d" || this.state.generating)) return;
+    this.update({ portalPlacing: on, selectedPortalId: null });
+    this.viewportBridge?.getChartStage()?.setPlacing(on);
+  }
+
+  addPortal(fromBodyId: string, toBodyId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const known = (id: string) => model.bodies.some(body => body.id === id);
+    if (!known(fromBodyId) || !known(toBodyId) || fromBodyId === toBodyId) return;
+    const duplicate = model.portals.some(
+      portal =>
+        (portal.fromBodyId === fromBodyId && portal.toBodyId === toBodyId) ||
+        (portal.fromBodyId === toBodyId && portal.toBodyId === fromBodyId)
+    );
+    if (duplicate) return;
+    const portal: SystemPortal = {
+      id: `portal-${Math.random().toString(36).slice(2, 8)}`,
+      fromBodyId,
+      toBodyId
+    };
+    this.update({ system: updateModelPortals(model, [...model.portals, portal]), portalPlacing: false });
+    this.viewportBridge?.getChartStage()?.setPlacing(false);
+  }
+
+  renamePortal(portalId: string, name: string): void {
+    const model = this.state.system;
+    if (!model) return;
+    const trimmed = name.trim();
+    this.update({
+      system: updateModelPortals(
+        model,
+        model.portals.map(portal =>
+          portal.id === portalId
+            ? {
+                id: portal.id,
+                fromBodyId: portal.fromBodyId,
+                toBodyId: portal.toBodyId,
+                ...(trimmed ? { name: trimmed } : {})
+              }
+            : portal
+        )
+      )
+    });
+  }
+
+  removePortal(portalId: string): void {
+    const model = this.state.system;
+    if (!model) return;
+    this.update({
+      system: updateModelPortals(
+        model,
+        model.portals.filter(portal => portal.id !== portalId)
+      ),
+      selectedPortalId: null
+    });
   }
 
   async sync2dToGlobe(): Promise<void> {
@@ -2040,6 +2277,7 @@ export class AstralShellController {
           selectedSystemBurgId: null,
           selectedBodyId: null,
           inspectedPick: null,
+          systemBanner: "",
           generating: false,
           pinned: [],
           dirty: [],
@@ -2078,6 +2316,7 @@ export class AstralShellController {
         systemPlanetCount: model.planetCount ?? null,
         systemOrbitScale: model.orbitScale ?? 1,
         systemCultureRegime: model.cultureRegime ?? "auto",
+        systemCoreWorlds: model.coreWorlds ?? "auto",
         systemHabitabilityBoost: model.habitabilityBoost ?? null,
         selectedBodyId: null,
         inspectedPick: null,
@@ -2231,7 +2470,7 @@ export class AstralShellController {
         const surface = surfaceOf(parked.world);
         const extras: EnvelopeExtras = {
           painter: parked.painter,
-          mode: this.state.mode,
+          mode: this.state.mode === "chart2d" ? "globe3d" : this.state.mode,
           ...parked.civ,
           // the manifest is authoritative; a chunk carries only the way home
           system: this.buildSystemRecord(systemModel, bodyId)
@@ -2306,6 +2545,8 @@ export class AstralShellController {
           ...(model.orbitOverrides ? { orbitOverrides: model.orbitOverrides } : {}),
           ...(model.bodyArchetypes ? { bodyArchetypes: model.bodyArchetypes } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+          ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
+          ...(model.portals.length ? { portals: model.portals } : {}),
           ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
           ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
           activeBodyId
@@ -2389,6 +2630,8 @@ export class AstralShellController {
         ? { bodyArchetypes: model.bodyArchetypes }
         : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
+      ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
+      ...(model.portals.length ? { portals: model.portals } : {}),
       ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
       ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
       activeBodyId,
@@ -2769,6 +3012,7 @@ export class AstralShellController {
 
   private update(patch: Partial<ShellState>): void {
     this.state = { ...this.state, ...patch };
+    this.syncChart();
     this.emit();
   }
 

@@ -18,11 +18,12 @@ import {
   orogenToFmgShiftFraction,
   paintOrogenPhysicalCanvas
 } from "./orogen-layer-painter";
+import { SystemChartStage } from "./system/system-chart-stage";
 import type { PlanetWorldData } from "./world-data";
 import { isSkinWorld } from "./world-data";
 import { fmgPointToLonLat, lonLatToFmgPoint } from "./world-projection";
 
-export type WorldViewportMode = "globe3d" | "map2d";
+export type WorldViewportMode = "globe3d" | "map2d" | "chart2d";
 
 export interface ViewportModeBridgeOptions {
   globeContainer: HTMLElement;
@@ -30,6 +31,10 @@ export interface ViewportModeBridgeOptions {
   onModeChange?: (mode: WorldViewportMode) => void;
   onHover?: ConstructorParameters<typeof GlobeStage>[0]["onHover"];
   onClick?: ConstructorParameters<typeof GlobeStage>[0]["onClick"];
+  onChartSelect?: (bodyId: string) => void;
+  onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
+  onPortalClick?: (portalId: string) => void;
+  onBackground?: () => void;
   onSurveyProgress?: ConstructorParameters<typeof GlobeStage>[0]["onSurveyProgress"];
   onSystemTime?: ConstructorParameters<typeof GlobeStage>[0]["onSystemTime"];
 }
@@ -43,6 +48,7 @@ const BACKDROP_GROUP_ID = "orogenBackdrop";
  */
 export class ViewportModeBridge {
   private readonly globeStage: GlobeStage;
+  private readonly chartStage: SystemChartStage;
   private readonly mapSvg: SVGSVGElement | null;
   private readonly onModeChange?: (mode: WorldViewportMode) => void;
   private readonly rawCanvas: HTMLCanvasElement;
@@ -79,6 +85,13 @@ export class ViewportModeBridge {
       onSurveyProgress: opts.onSurveyProgress,
       onSystemTime: opts.onSystemTime
     });
+    this.chartStage = new SystemChartStage({
+      container: opts.globeContainer,
+      onSelect: opts.onChartSelect,
+      onPortalCreate: opts.onPortalCreate,
+      onPortalClick: opts.onPortalClick,
+      onBackground: opts.onBackground
+    });
 
     this.unsubscribeViewport = onViewportChange(() => this.schedule2dSharp());
     this.applyVisibility();
@@ -90,6 +103,11 @@ export class ViewportModeBridge {
 
   getGlobeStage(): GlobeStage {
     return this.globeStage;
+  }
+
+  /** The 2D System Chart; the shell feeds it the model and the loaded real maps. */
+  getChartStage(): SystemChartStage {
+    return this.chartStage;
   }
 
   setWorld(world: PlanetWorldData, painterOpts?: Partial<OrogenPainterOptions>): void {
@@ -158,7 +176,7 @@ export class ViewportModeBridge {
     this.applyVisibility();
 
     if (next === "globe3d") this.hideSharp();
-    if (this.world) {
+    if (this.world && prev !== "chart2d" && next !== "chart2d") {
       if (prev === "globe3d" && next === "map2d") {
         this.sync2dBackdrop();
         this.schedule2dSharp();
@@ -349,16 +367,18 @@ export class ViewportModeBridge {
     this.unsubscribeViewport();
     this.abortSharp();
     this.detailService?.terminate();
+    this.chartStage.dispose();
     this.globeStage.dispose();
   }
 
   private applyVisibility(): void {
     const isGlobe = this.mode === "globe3d";
     this.globeStage.setVisible(isGlobe);
+    this.chartStage.setVisible(this.mode === "chart2d");
     if (this.mapSvg) {
-      // Keep #map mounted with visibility:hidden in 3D mode so SVG cloning & computed styles stay intact.
-      this.mapSvg.style.visibility = isGlobe ? "hidden" : "visible";
-      this.mapSvg.style.pointerEvents = isGlobe ? "none" : "auto";
+      const showMap = this.mode === "map2d";
+      this.mapSvg.style.visibility = showMap ? "visible" : "hidden";
+      this.mapSvg.style.pointerEvents = showMap ? "auto" : "none";
     }
   }
 

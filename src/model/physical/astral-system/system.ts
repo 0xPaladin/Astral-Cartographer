@@ -12,10 +12,18 @@ export interface PlanetarySummary {
   radiusRE: number;
 }
 
+export interface Belt {
+  id: string;
+  name: string;
+  innerAU: number;
+  outerAU: number;
+}
+
 export interface System {
   seed: string;
   star: StarSummary;
   planets: Planet[];
+  belts: Belt[];
   HI: (number | number[])[][];
 }
 
@@ -84,6 +92,15 @@ export function generateSystem(seed: string, opts: GenerateSystemOptions = {}): 
     ensureHabitableWorld(seed, star, planets, HI);
   }
 
+  const belts = rollBelts(
+    seed,
+    star,
+    planets.map(planet => planet.orbit).sort((a, b) => a - b),
+    {
+      systemName: opts.systemName
+    }
+  );
+
   // Layout: primary (au 0), companions, then planets sorted by orbit.
   let index = 0;
   star.primary.pos = layoutPosition(0, index);
@@ -102,7 +119,43 @@ export function generateSystem(seed: string, opts: GenerateSystemOptions = {}): 
       index += 1;
     });
 
-  return { seed, star, planets, HI };
+  return { seed, star, planets, belts, HI };
+}
+
+/**
+ * Zero to two asteroid belts, in the widest orbit gaps or just outside the snow line, never
+ * covering a planet's orbit. A belt is scenery, not a body: it never appears in the catalog.
+ */
+function rollBelts(seed: string, star: StarSummary, orbits: number[], label: { systemName?: string }): Belt[] {
+  const rand = createRng(`${seed}/belts`);
+  const snow = 2.7 * Math.sqrt(Math.max(star.luminosity, 1e-6));
+  const candidates: number[] = [];
+  for (let i = 0; i + 1 < orbits.length; i++) {
+    if (orbits[i + 1]! / orbits[i]! >= 1.45) candidates.push(Math.sqrt(orbits[i]! * orbits[i + 1]!));
+  }
+  const snowCenter = snow * 1.2;
+  if (orbits.every(orbit => Math.abs(orbit - snowCenter) / snowCenter > 0.22)) candidates.push(snowCenter);
+
+  const count = rand.chance(0.45) ? (rand.chance(0.3) ? 2 : 1) : 0;
+  const picked: number[] = [];
+  const pool = [...candidates];
+  for (let n = 0; n < count && pool.length; n++) {
+    const idx = rand.int(0, pool.length - 1);
+    picked.push(pool.splice(idx, 1)[0]!);
+  }
+
+  const bands = picked
+    .map(center => ({ center, inner: center * 0.9, outer: center * 1.1 }))
+    .filter(band => orbits.every(orbit => orbit < band.inner || orbit > band.outer))
+    .sort((a, b) => a.center - b.center);
+
+  const name = label.systemName?.trim() || star.primary.name;
+  return bands.map((band, idx) => ({
+    id: `belt-${idx}`,
+    name: bands.length > 1 ? `${name} ${idx === 0 ? "Inner" : "Outer"} Belt` : `${name} Belt`,
+    innerAU: +band.inner.toFixed(3),
+    outerAU: +band.outer.toFixed(3)
+  }));
 }
 
 /** Decide how many planets a system has, and their rough type/orbit/radius. */

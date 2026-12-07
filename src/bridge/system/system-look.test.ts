@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PlanetaryArchetype } from "@/types/planetary";
-import { archetypeLabel, bodySwatchColor, hasRings, skinPalette, starColor } from "./system-look";
+import { archetypeLabel, bodySwatchColor, hasRings, mixColor, shadeColor, skinPalette, starColor } from "./system-look";
 
 function makeBody(archetype: PlanetaryArchetype | "gas_giant", extra: Partial<CelestialBody> = {}): CelestialBody {
   const planet = {
@@ -71,6 +71,15 @@ describe("system-look", () => {
     expect(hasRings(makeBody("lunar", { id: "planet-3" }))).toBe(true);
     expect(hasRings(makeBody("lunar", { id: "saturn" }))).toBe(true);
     expect(hasRings(makeBody("lunar", { id: "planet-0", kind: "moon" }))).toBe(false);
+  });
+
+  it("shades and blends hex colours for disc art", () => {
+    expect(shadeColor("#808080", 0.5)).toBe("#c0c0c0"); // halfway to white
+    expect(shadeColor("#808080", -0.5)).toBe("#404040"); // halfway to black
+    expect(shadeColor("#f00", 1)).toBe("#ffffff"); // short form expands
+    expect(shadeColor("not-a-color", 0.5)).toBe("not-a-color"); // passthrough
+    expect(mixColor("#000000", "#ffffff", 0.25)).toBe("#404040");
+    expect(mixColor("#112233", "#ffffff", 0)).toBe("#112233");
   });
 
   it("labels a Neptune-like body as an ice giant", () => {

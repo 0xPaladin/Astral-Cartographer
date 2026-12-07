@@ -220,7 +220,7 @@ world.
 The studio boots directly into a three-level scale hierarchy navigated from the top-of-drawer **`Sector ▸ System ▸ World`** scale bar and the floating bottom breadcrumb:
 
 1. **Sector View (Default)** — the 2D Astral star chart styled with `Astral` (`astral.json`) and `AstralTrek` default cultures. Configure `Sector Seed`, one of five Sector Topologies (`Core Cluster` / `lowIsland`, `Supercluster Sheet` / `pangea`, `Stellar Filament` / `isthmus`, `Twin Arms` / `oldWorld`, `Shattered Drift` / `fractious`), map pixel size, and `ly / px` scale, or click **Focus on 1 World** to jump directly to a standalone Orogen V2 planet.
-2. **System View** — the 3D solar system orrery. Single-click a star on the chart to open its **Star System Inspector Card** (**Enter 3D System** + **System Editor**), or double-click a star / click a row in Display's searchable **Star Systems** list to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
+2. **System View** — entry lands in the **2D System Chart**, with a **`3D Orrery | 2D Chart`** toggle. The chart is the system's political map: claim and culture rings split around every world, moons on leader lines, orbits, the habitable zone and the snow line on the same log scale as the orrery, and a hover tooltip of who holds what. Single-click a star on the chart to open its **Star System Inspector Card** (a 50/50 **Enter System** + **System Editor** row above a collapsible **Dossier** accordion with reroll/lock icons), or double-click a star / click a row in Display's searchable **Star Systems** list to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
 3. **World View (`Planet / Moon`)** — switch **Planet Type** between `Earth-like (Orogen V2)` and five procedural skins (`Martian`, `Lunar`, `Icy Moon`, `Titan`, `Volcanic`), toggle `3D Globe | 2D Map`, and edit civilizations bound from the host star system's `SystemOriginContext`.
 
 In `?legacy=1` mode, FMG's classic top bar exposes **Astral** / **Standard**, **Back to Sector**, **Back to System**, and `FMG.SolarSystem.returnToOrigin()`.
@@ -272,9 +272,10 @@ miles or kilometers across the globe match the true physical dimensions of the p
 - **States & Provinces**: Planetary state limits scale by habitability and regime (`0` on barren/ruined bodies, `1` on outposts/moons, chartered factions on colonies, or multi-state dynastic houses in `swordAndPlanet`), with **100% province coverage** on colonial administrations.
 - **Religion**: On colonial worlds (`colony_multi`, `charter`, `outpost`), the sector star system's religion binds as the dominant planetary faith.
 
-**System-level culture synthesis & regimes (`SystemSociety`).** Adopting any star system computes a deterministic multi-body `SystemSociety` (`src/model/system/system-society.ts`) across all landable worlds in `< 5 ms`, controlled live in **Create → System Culture & Society** (`Culture Regime`, `Habitability Uplift`, `Reroll Society`) and previewed on every world's `#astral-inspector` card:
+**System-level culture synthesis & regimes (`SystemSociety`).** Adopting any star system computes a deterministic multi-body `SystemSociety` (`src/model/system/system-society.ts`) across all landable worlds in `< 5 ms`, controlled live in **Create → System Culture & Society** (`Culture Regime`, `Core Worlds`, `Habitability Uplift`, `Reroll Society`) and previewed on every world's `#astral-inspector` card:
 - **Regimes**: `auto` (derives `nearFuture` standalone/Sol, `sectorColony` from sectors, or `swordAndPlanet` / `shattered` on `grimdark` fringe worlds), `nearFuture`, `swordAndPlanet`, `sectorColony`, and `shattered`.
-- **Synthesized off-world cultures**: Off-world colonies and native branches synthesize distinct names, traits (`alignment` / `values`), lineages (`parentCultureId`), and `development` levels (honoring `belowFloor` low-tech overrides) rather than cloning one parent culture verbatim across every rock.
+- **Synthesized off-world cultures**: Off-world colonies and native branches synthesize distinct names, traits (`alignment` / `values`), lineages (`parentCultureId`, with `coParentCultureId` when two roots blended), and `development` levels (honoring `belowFloor` low-tech overrides) rather than cloning one parent culture verbatim across every rock.
+- **Owned land**: every polity carries `originBodyId` — the world whose nation owns the holding — and `share`, the share of the world's land it claims (the rest stays unclaimed). Colony charters are drawn weighted by each power's share of its own world, so a bloc holding 40% of its home world holds proportionally more colonies. The **Core Worlds** control (`One / Several / Auto`) decides how many worlds host major polities: `Auto` seats natives on every habitable world once there are two or more (a lone `sectorColony` cradle or the Sol preset stays one-core), a lone colonial power rules its colony outright as a `possession`, and any core may hold a contested foreign charter. `SystemSociety.cores` lists the major worlds, and the setting persists across `.map` envelopes and `.sector.gz` exports beside the regime.
 - **Habitability uplift & persistence**: `swordAndPlanet` (or toggling **Habitability Uplift**) warms inner/mid rocky worlds to habitable `HI 1–2` while leaving dry Mars-like bodies in the `martian` archetype; `cultureRegime`, `habitabilityBoost`, and `societySeed` persist across `.map` envelopes and `.sector.gz` exports so reopened pinned and unpinned worlds keep the exact society shown in the orrery.
 
 **What the orrery draws.** The star, the planets, their orbit lines and rings; moons stay in the
@@ -412,6 +413,24 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   [Setting packs](Setting-Packs.md), Barsoomian habitability uplift preserving `martian` worlds,
   off-world culture synthesis with `belowFloor` tech preservation, live **System Culture & Society**
   Create controls, planet inspector Society cards, and `.map` / `.sector.gz` persistence.
+- **Shipped (system chart)**: the **`3D Orrery | 2D Chart`** toggle at system scale and the layered
+  2D System Chart (`system-chart-layout.ts` + `system-chart-stage.ts`) — claim and culture rings
+  split by each polity's share of a world's land, moons in smaller sub-rows with unclaimed ones
+  collapsed into a count, and real-map claims the moment a world is open or pinned. **Phase 4**
+  adds dashed patronage ties from
+  each patron's own arc to the holding, dotted lineage ties from every parent culture (two for a
+  blended colony), delta-V lanes with Δv, transit and launch-window readouts that highlight around
+  the selected world, and a legend of the major powers with their seats and holdings. **Phase 5**
+  rolls asteroid belts — grey cells in orbit order — with belt
+  syndicates claiming slices, listed in the legend; Sol's Main Belt is split around
+  Ceres. **Phase 6** adds hand-placed **portals**: an `Add portal` button
+  starts a two-click placement, each portal draws as a straight amber chord with gate diamonds above
+  the lanes, its inspector row renames or removes it, and portals persist in `.map` envelopes and
+  `.sector.gz` exports (orphans drop when a reroll removes their worlds). The chart's layout is a
+  **voronoi treemap that fills the viewport**: one cell per world or belt, worlds ordered into
+  cells by orbit rank (nearest the sun first), claimed moons subdividing their planet's cell, and
+  a choropleth tint per controlling power. The design is
+  in [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---
 *For upstream merge tracking, see [MERGING.md](../../MERGING.md).*

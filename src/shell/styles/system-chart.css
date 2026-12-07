@@ -1,0 +1,89 @@
+/* The 2D System Chart stage: one SVG over the viewport, its tooltip and its fit control.
+   Ring and world colours are data-driven SVG attributes set by the stage; this file owns the chrome. */
+
+.astral-chart {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, #101a2e 0%, #070d18 68%);
+  overflow: hidden;
+}
+
+.astral-chart__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+}
+
+.astral-chart__tip {
+  position: absolute;
+  z-index: 3;
+  max-width: 240px;
+  padding: 6px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: var(--ac-radius-sm, 6px);
+  background: rgba(11, 18, 32, 0.94);
+  color: #dbe4f3;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.astral-chart__tip strong {
+  display: block;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: #f1f5f9;
+}
+
+.astral-chart__fit {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  background: rgba(11, 18, 32, 0.85);
+}
+
+.astral-chart__legend {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 3;
+  max-width: 340px;
+  max-height: 40%;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: var(--ac-radius-sm, 6px);
+  background: rgba(11, 18, 32, 0.88);
+  color: #dbe4f3;
+  font-size: 11.5px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.astral-chart__legend-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.astral-chart__legend-swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.8);
+  transform: translateY(1px);
+}
+
+.astral-chart__legend-row strong {
+  color: #f1f5f9;
+  letter-spacing: 0.02em;
+}
+
+.astral-chart__legend-holdings {
+  color: #93a5c4;
+}

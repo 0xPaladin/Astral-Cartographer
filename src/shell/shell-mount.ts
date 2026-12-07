@@ -64,8 +64,8 @@ function formatBodySocietyHtml(system: SystemModel, bodySociety: BodySociety): s
   const culturesText = cultureItems.filter(Boolean).join(", ") + extraCultures || "None";
 
   const polityItems = bodySociety.polities.slice(0, 3).map(p => {
-    const patron = p.patronBodyId ? bodyMap.get(p.patronBodyId) : undefined;
-    return patron ? `${p.name} (${patron})` : p.name;
+    const origin = p.originBodyId !== bodySociety.bodyId ? bodyMap.get(p.originBodyId) : undefined;
+    return origin ? `${p.name} (${origin})` : p.name;
   });
   const extraPolities = bodySociety.polities.length > 3 ? ` +${bodySociety.polities.length - 3}` : "";
   const politiesText =
@@ -153,12 +153,29 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   const kept = keptDossier(burgId) !== null;
   const dossierHtml = dossier
     ? `<div class="astral-inspector__dossier">
-        <div class="astral-caption">Dossier${kept ? " · Kept" : ""}</div>
-        ${dossier.html}
-        <div class="astral-row">
-          <button type="button" class="astral-btn" data-dossier-action="reroll" data-dossier-burg="${burgId}">Reroll</button>
-          <button type="button" class="astral-btn astral-btn--primary" data-dossier-action="keep" data-dossier-burg="${burgId}">Keep</button>
+        <div class="astral-inspector__dossier-head">
+          <button type="button" class="astral-fold__toggle" data-dossier-toggle aria-expanded="false">
+            <span class="astral-caption">Dossier${kept ? " · Kept" : ""}</span>
+            <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+          </button>
+          <span class="astral-inspector__dossier-actions">
+            <button
+              type="button"
+              class="astral-btn astral-btn--icon"
+              data-dossier-action="reroll"
+              data-dossier-burg="${burgId}"
+              title="Generate a new dossier from this system's chart facts"
+            ><i class="icon-cw"></i></button>
+            <button
+              type="button"
+              class="astral-btn astral-btn--icon"
+              data-dossier-action="keep"
+              data-dossier-burg="${burgId}"
+              title="${kept ? "This dossier is kept in the system's notes" : "Keep this dossier in the system's notes"}"
+            ><i class="icon-${kept ? "lock" : "lock-open"}"></i></button>
+          </span>
         </div>
+        <div class="astral-inspector__dossier-body" data-dossier-body hidden>${dossier.html}</div>
       </div>`
     : "";
 
@@ -184,11 +201,11 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
       <span class="astral-inspector__key">Population</span><span>${si(peopleOf(burg))}</span>
       ${features.length ? `<span class="astral-inspector__key">Facilities</span><span>${escapeHtml(features.join(", "))}</span>` : ""}
     </div>
-    ${dossierHtml}
-    <div class="astral-row">
-      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-enter-system="${burgId}">Enter 3D System</button>
+    <div class="astral-row astral-row--split">
+      <button type="button" class="astral-btn astral-btn--primary" data-enter-system="${burgId}">Enter System</button>
       <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
     </div>
+    ${dossierHtml}
   `;
 }
 
@@ -255,6 +272,10 @@ export function mountAstralShell(
         }
         controller.setInspectedPick(pick);
       },
+      onChartSelect: bodyId => controller.setSelectedBody(bodyId),
+      onPortalCreate: (fromBodyId, toBodyId) => controller.addPortal(fromBodyId, toBodyId),
+      onPortalClick: portalId => controller.setSelectedPortal(portalId),
+      onBackground: () => controller.clearChartSelection(),
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
       onSystemTime: years => controller.syncSystemTime(years),
       onModeChange: () => {
@@ -309,10 +330,13 @@ export function mountAstralShell(
     <section id="astral-inspector" class="astral-panel astral-inspector" hidden></section>
 
     <div id="astral-breadcrumb" class="astral-breadcrumb" hidden>
-      <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
-      <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
-      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
-      <button type="button" class="astral-btn astral-breadcrumb__action" data-action="sector-return" hidden>◀ Back to Sector</button>
+      <span class="astral-breadcrumb__banner" data-role="breadcrumb-banner" hidden></span>
+      <div class="astral-breadcrumb__row">
+        <span class="astral-breadcrumb__where" data-role="breadcrumb-where">Solar System</span>
+        <span class="astral-breadcrumb__name" data-role="breadcrumb-name"></span>
+        <button type="button" class="astral-btn astral-breadcrumb__action" data-action="system-return">◀ Return to planet</button>
+        <button type="button" class="astral-btn astral-breadcrumb__action" data-action="sector-return" hidden>◀ Back to Sector</button>
+      </div>
     </div>
 
     <div class="astral-modal" hidden>
@@ -367,6 +391,7 @@ export function mountAstralShell(
   const hideBtn = root.querySelector<HTMLButtonElement>("#astral-drawer-hide")!;
   const inspectorEl = root.querySelector<HTMLElement>("#astral-inspector")!;
   const breadcrumbEl = root.querySelector<HTMLElement>("#astral-breadcrumb")!;
+  const breadcrumbBannerEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-banner"]')!;
   const breadcrumbWhereEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-where"]')!;
   const breadcrumbNameEl = root.querySelector<HTMLElement>('[data-role="breadcrumb-name"]')!;
   const breadcrumbActionEl = root.querySelector<HTMLButtonElement>('[data-action="system-return"]')!;
@@ -424,17 +449,44 @@ export function mountAstralShell(
 
   inspectorEl.addEventListener("click", event => {
     const target = event.target as HTMLElement;
+    const portalAction = target.closest<HTMLButtonElement>("[data-portal-action]");
+    if (portalAction?.dataset.portalAction && portalAction.dataset.portalId) {
+      const portalId = portalAction.dataset.portalId;
+      if (portalAction.dataset.portalAction === "remove") {
+        controller.removePortal(portalId);
+        return;
+      }
+      const nameInput = inspectorEl.querySelector<HTMLInputElement>("[data-portal-name]");
+      controller.renamePortal(portalId, nameInput?.value ?? "");
+      return;
+    }
     const dossierAction = target.closest<HTMLButtonElement>("[data-dossier-action]");
     if (dossierAction?.dataset.dossierAction && dossierAction.dataset.dossierBurg) {
       const burgId = Number(dossierAction.dataset.dossierBurg);
       if (dossierAction.dataset.dossierAction === "reroll") rerollDossier(burgId);
       else if (dossierAction.dataset.dossierAction === "keep") keepDossier(burgId);
-      controller.setSelectedSystemBurg(burgId);
+      controller.setSelectedSystemBurg(burgId); // re-renders the dossier with the new reading
+      // the user was reading it: the refreshed accordion opens instead of collapsing
+      const bodyEl = inspectorEl.querySelector<HTMLElement>("[data-dossier-body]");
+      if (bodyEl) bodyEl.hidden = false;
+      inspectorEl.querySelector<HTMLElement>("[data-dossier-toggle]")?.setAttribute("aria-expanded", "true");
+      return;
+    }
+    const dossierToggle = target.closest<HTMLElement>("[data-dossier-toggle]");
+    if (dossierToggle) {
+      const bodyEl = dossierToggle
+        .closest(".astral-inspector__dossier")
+        ?.querySelector<HTMLElement>("[data-dossier-body]");
+      if (bodyEl) {
+        bodyEl.hidden = !bodyEl.hidden;
+        dossierToggle.setAttribute("aria-expanded", String(!bodyEl.hidden));
+      }
       return;
     }
     const enterSys = target.closest<HTMLButtonElement>("[data-enter-system]");
     if (enterSys?.dataset.enterSystem) {
-      void controller.enterSystemFromSector(Number(enterSys.dataset.enterSystem));
+      // the 2D chart is the default landing view of a system
+      void controller.enterSystemFromSector(Number(enterSys.dataset.enterSystem), { mode: "chart2d" });
       return;
     }
     const editSys = target.closest<HTMLButtonElement>("[data-edit-system]");
@@ -503,7 +555,7 @@ export function mountAstralShell(
   const onSystemPlanet = (event: Event) => {
     const detail = (event as CustomEvent<{ burgId?: number; bodyId?: string }>).detail;
     if (typeof detail?.burgId !== "number" || !Number.isInteger(detail.burgId)) return;
-    void controller.enterSystemFromSector(detail.burgId).then(() => {
+    void controller.enterSystemFromSector(detail.burgId, { mode: "globe3d" }).then(() => {
       if (detail.bodyId && (!controller.getState().world || controller.getState().activeBodyId !== detail.bodyId)) {
         return controller.openBody(detail.bodyId);
       }
@@ -563,6 +615,8 @@ export function mountAstralShell(
       Boolean(state.system && state.activeBodyId && state.activeBodyId !== state.system.homeworldId);
     const inSectorPlanet = state.viewLevel === "planet" && state.hasSector;
     breadcrumbEl.hidden = !inSystem && !offHome && !inSectorPlanet;
+    breadcrumbBannerEl.hidden = !state.systemBanner;
+    if (state.systemBanner) breadcrumbBannerEl.textContent = state.systemBanner;
     if (!breadcrumbEl.hidden) {
       const activeId = state.activeBodyId ?? state.system?.homeworldId;
       const active = activeId ? state.system?.bodies.find(body => body.id === activeId) : undefined;
@@ -593,7 +647,29 @@ export function mountAstralShell(
     const pick: InspectedPick | null =
       state.inspectedPick ??
       (selectedBody ? ({ kind: "body", body: selectedBody, clientX: 0, clientY: 0 } as SystemPick) : null);
-    if (pick) {
+    const portal = state.selectedPortalId
+      ? state.system?.portals.find(entry => entry.id === state.selectedPortalId)
+      : undefined;
+    if (portal && state.system) {
+      inspectorEl.hidden = false;
+      const fromName = state.system.bodies.find(body => body.id === portal.fromBodyId)?.name ?? portal.fromBodyId;
+      const toName = state.system.bodies.find(body => body.id === portal.toBodyId)?.name ?? portal.toBodyId;
+      inspectorEl.innerHTML = `
+        <div class="astral-caption">Portal</div>
+        <div class="astral-inspector__title">${escapeHtml(portal.name ?? `${fromName} ↔ ${toName}`)}</div>
+        <div class="astral-inspector__grid">
+          <span class="astral-inspector__key">From</span><span>${escapeHtml(fromName)}</span>
+          <span class="astral-inspector__key">To</span><span>${escapeHtml(toName)}</span>
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label">Name</label>
+          <input type="text" class="astral-control" data-portal-name value="${escapeHtml(portal.name ?? "")}" placeholder="Portal name..." />
+        </div>
+        <div class="astral-row">
+          <button type="button" class="astral-btn astral-btn--primary" data-portal-action="rename" data-portal-id="${portal.id}">Rename</button>
+          <button type="button" class="astral-btn" data-portal-action="remove" data-portal-id="${portal.id}">Remove</button>
+        </div>`;
+    } else if (pick) {
       inspectorEl.hidden = false;
       inspectorEl.innerHTML = formatInspectorHtml(pick, controller);
     } else if (state.viewLevel === "sector" && state.selectedSystemBurgId !== null) {

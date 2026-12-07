@@ -197,4 +197,28 @@ describe("the astro system port", () => {
     expect(planet.HI).toBeGreaterThanOrEqual(1);
     expect(planet.HI).toBeLessThanOrEqual(5);
   });
+
+  it("rolls zero to two belts that never cover a planet's orbit", () => {
+    for (let seedIndex = 0; seedIndex < 30; seedIndex++) {
+      const system = generateSystem(`${SEED}/belts/${seedIndex}`, { primaryType: "G" });
+      expect(system.belts.length).toBeLessThanOrEqual(2);
+      const orbits = system.planets.map(planet => planet.orbit);
+      for (const belt of system.belts) {
+        expect(belt.innerAU).toBeGreaterThan(0);
+        expect(belt.outerAU).toBeGreaterThan(belt.innerAU);
+        for (const orbit of orbits) {
+          expect(orbit < belt.innerAU || orbit > belt.outerAU).toBe(true);
+        }
+      }
+      expect(system.belts).toEqual(generateSystem(`${SEED}/belts/${seedIndex}`, { primaryType: "G" }).belts);
+    }
+  });
+
+  it("names belts after the system designation", () => {
+    const system = generateSystem("Sol-Preset-Roll", { primaryType: "G", systemName: "Vesper", planetCount: 6 });
+    for (const belt of system.belts) {
+      expect(belt.name.startsWith("Vesper")).toBe(true);
+      expect(belt.name.endsWith("Belt")).toBe(true);
+    }
+  });
 });

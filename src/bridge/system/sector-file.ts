@@ -30,8 +30,10 @@ const SystemOptionsSchema = AstralSystemRecordSchema.pick({
   orbitOverrides: true,
   bodyArchetypes: true,
   cultureRegime: true,
+  coreWorlds: true,
   habitabilityBoost: true,
-  societySeed: true
+  societySeed: true,
+  portals: true
 });
 
 /** One star system of the chart: its generation options, opened-world recipes and pinned worlds. */
@@ -109,8 +111,10 @@ export function parseSectorFile(text: string): SectorFile {
           ...(record.orbitOverrides ? { orbitOverrides: record.orbitOverrides } : {}),
           ...(record.bodyArchetypes ? { bodyArchetypes: record.bodyArchetypes } : {}),
           ...(record.cultureRegime !== undefined ? { cultureRegime: record.cultureRegime } : {}),
+          ...(record.coreWorlds !== undefined ? { coreWorlds: record.coreWorlds } : {}),
           ...(record.habitabilityBoost !== undefined ? { habitabilityBoost: record.habitabilityBoost } : {}),
           ...(record.societySeed !== undefined ? { societySeed: record.societySeed } : {}),
+          ...(record.portals !== undefined ? { portals: record.portals } : {}),
           activeBodyId: record.activeBodyId
         },
         ...(record.homeworld ? { homeworld: record.homeworld } : {}),

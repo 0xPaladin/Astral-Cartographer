@@ -7,6 +7,11 @@
   gap: var(--ac-space-4);
 }
 
+/* A row whose buttons share the width equally */
+.astral-row--split > .astral-btn {
+  flex: 1 1 0;
+}
+
 /* A label with its control on one line */
 .astral-field {
   display: flex;

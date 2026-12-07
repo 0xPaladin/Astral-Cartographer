@@ -60,6 +60,7 @@ const rad = (angleDeg: number) => (angleDeg * Math.PI) / 180;
 
 class SolarSystemModule {
   bodies: CelestialBody[] = [];
+  belts: System["belts"] = [];
   homeworldId: string | null = null;
   activeBodyId: string | null = null;
   seed: string | null = null;
@@ -107,6 +108,7 @@ class SolarSystemModule {
   initFromPreset(): void {
     this.seed = SOL_SYSTEM_PRESET.star.name.toLowerCase();
     this.star = null;
+    this.belts = SOL_SYSTEM_PRESET.belts;
     this.bodies = SOL_SYSTEM_PRESET.bodies.map((row, index) => this.fromPresetRow(row, index));
     this.homeworldId = this.bodies.find(body => body.archetype === "terran" && body.kind === "planet")?.id ?? null;
     this.activeBodyId = null;
@@ -115,6 +117,7 @@ class SolarSystemModule {
   /** drop every body and release the active world; snapshots are garbage-collected with them */
   reset(): void {
     this.bodies = [];
+    this.belts = [];
     this.homeworldId = null;
     this.activeBodyId = null;
     this.seed = null;
@@ -126,10 +129,22 @@ class SolarSystemModule {
     this.reset();
     this.seed = system.seed;
     this.star = system.star;
-    if (customName && this.star) this.star.primary.name = customName;
+    this.belts = system.belts;
 
     const rng = createRng(`${system.seed}/designations`);
     const designation = customName || `${rng.choice(DESIGNATION_PREFIXES)}-${rng.int(1000, 9999)}`;
+
+    // belts are named after the star: keep them on the designation the chart shows
+    const previousName = this.star?.primary.name ?? "";
+    if (customName && this.star) this.star.primary.name = customName;
+    const displayName = this.star?.primary.name ?? designation;
+    if (previousName) {
+      this.belts = this.belts.map(belt =>
+        belt.name.startsWith(previousName)
+          ? { ...belt, name: `${displayName}${belt.name.slice(previousName.length)}` }
+          : belt
+      );
+    }
 
     for (const [planetIndex, planet] of system.planets.entries()) {
       const planetId = `planet-${planetIndex}`;

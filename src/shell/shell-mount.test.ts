@@ -867,13 +867,18 @@ describe("AstralShell 3-tab UI & controller", () => {
     // Entering a sector star system mounts the 3D System Orrery lazily without blocking on world/civ baking.
     await controller.enterSystemFromSector(1);
     expect(controller.getState().viewLevel).toBe("system");
-    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().mode).toBe("chart2d"); // the chart is the default landing view
     expect(controller.getState().activeSystemBurgId).toBe(1);
     expect(controller.getState().world).toBeNull();
     expect(controller.getState().spec.quality).toBe("preview");
     expect(controller.getState().spec.terrainDetail).toBe("preview");
     expect(generatePlanet).not.toHaveBeenCalled();
     expect(runFullPipeline).not.toHaveBeenCalled();
+    // the sector + polity line moves from FMG's bottom banner into the footer
+    expect(controller.getState().systemBanner).toBe("Core Sector, Sol");
+    const banner = mounted.root.querySelector<HTMLElement>('[data-role="breadcrumb-banner"]')!;
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toBe("Core Sector, Sol");
 
     // Opening the anchor planet bakes it at preview detail with SystemOriginContext bound.
     const homeworldId = controller.getState().system!.homeworldId;
@@ -1015,6 +1020,24 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Pressure");
     expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
 
+    // The entry row splits 50/50 and lands in the 2D chart
+    const enterBtn = inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!;
+    expect(enterBtn.textContent).toBe("Enter System");
+    expect(enterBtn.classList.contains("astral-btn--primary")).toBe(true);
+
+    // The dossier is an accordion: collapsed by default, toggled by its caption row
+    const dossierBody = inspector.querySelector<HTMLElement>("[data-dossier-body]")!;
+    const dossierToggle = inspector.querySelector<HTMLButtonElement>("[data-dossier-toggle]")!;
+    expect(dossierBody.hidden).toBe(true);
+    dossierToggle.click();
+    expect(dossierBody.hidden).toBe(false);
+    dossierToggle.click();
+    expect(dossierBody.hidden).toBe(true);
+    // the reroll and lock icons live in the caption row; the old buttons are gone
+    expect(inspector.querySelector('[data-dossier-action="reroll"] .icon-cw')).not.toBeNull();
+    expect(inspector.querySelector('[data-dossier-action="keep"] .icon-lock-open')).not.toBeNull();
+    expect(inspector.querySelectorAll("[data-dossier-action]").length).toBe(2);
+
     // The dossier drafts from the chart and only writes to the note on Keep
     const burg = pack.burgs[1]!;
     expect(burg.note).toBeUndefined();
@@ -1025,10 +1048,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     inspector.querySelector<HTMLButtonElement>('[data-dossier-action="reroll"]')!.click();
     expect(burg.note).not.toBe(kept);
 
-    // Clicking "Enter 3D System" switches to System scale and reveals System menus & 3-tier breadcrumb
+    // Clicking "Enter System" switches to System scale (landing in the 2D chart) and reveals System menus & 3-tier breadcrumb
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
     inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!.click();
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
+    expect(controller.getState().mode).toBe("chart2d");
 
     expect(scaleSystem.classList.contains("astral-scalebar__step--active")).toBe(true);
     const createSystem = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="system"]')!;
@@ -1271,16 +1295,26 @@ describe("AstralShell 3-tab UI & controller", () => {
       clearSystem: vi.fn(),
       setSystemMotion: vi.fn()
     };
+    const chartStageCalls = { setModel: vi.fn(), setThumbnails: vi.fn() };
     controller.attachViewportBridge({
       clearWorld: vi.fn(),
       setWorld: vi.fn(),
       refreshFmgLayers: vi.fn(async () => {}),
       setMode: vi.fn(async () => {}),
-      getGlobeStage: () => globeStage
+      getGlobeStage: () => globeStage,
+      getChartStage: () => ({
+        setModel: chartStageCalls.setModel,
+        setThumbnails: chartStageCalls.setThumbnails,
+        setSelection: vi.fn(),
+        setSelectedPortal: vi.fn(),
+        setPlacing: vi.fn(),
+        setToggles: vi.fn(),
+        fit: vi.fn()
+      })
     } as never);
 
     await controller.generateSector("Orrery-UI-1");
-    await controller.enterSystemFromSector(1);
+    await controller.enterSystemFromSector(1, { mode: "globe3d" }); // this test drives the orrery
 
     const model = controller.getState().system!;
     const homeworld = model.bodies.find(body => body.id === model.homeworldId)!;
@@ -1288,6 +1322,9 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     expect(controller.getState().viewLevel).toBe("system");
     expect(controller.getState().selectedBodyId).toBe(homeworld.id);
+    // the chart sync delivered the model, and the thumbnail plumbing ran (jsdom paints nothing)
+    expect(chartStageCalls.setModel).toHaveBeenCalled();
+    expect(chartStageCalls.setThumbnails).toHaveBeenCalled();
     expect(inspector.hidden).toBe(false);
     expect(inspector.textContent).toContain(homeworld.name);
     expect(inspector.querySelector<HTMLButtonElement>(`[data-open-body="${homeworld.id}"]`)).not.toBeNull();
@@ -1394,9 +1431,25 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().system!.societySeed).not.toBe(beforeSeed);
     expect(controller.getState().system!.bodies.map(b => b.id)).toEqual(beforeIds);
 
+    const coreBtns = [...mounted.root.querySelectorAll<HTMLButtonElement>("[data-system-core]")];
+    expect(coreBtns.length).toBe(3);
+    coreBtns.find(btn => btn.dataset.systemCore === "several")!.click();
+    expect(controller.getState().system?.coreWorlds).toBe("several");
+    expect(controller.getState().systemCoreWorlds).toBe("several");
+    expect(controller.getState().system?.society?.cores.length).toBeGreaterThanOrEqual(1);
+    const coresSummary = mounted.root.querySelector<HTMLElement>('[data-role="system-cores-summary"]');
+    expect(coresSummary?.textContent).toContain("core");
+    coreBtns.find(btn => btn.dataset.systemCore === "one")!.click();
+    expect(controller.getState().system?.society?.cores.length).toBe(1);
+
     boostBtn.click();
     expect(controller.getState().system?.society?.habitabilityBoost).toBe(false);
     expect(boostBtn.classList.contains("astral-chip--active")).toBe(false);
+
+    await controller.setMode("chart2d");
+    expect(controller.getState().mode).toBe("chart2d");
+    await controller.setMode("globe3d");
+    expect(controller.getState().mode).toBe("globe3d");
 
     const sibling = controller
       .getState()
@@ -1406,6 +1459,89 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(bodySocCard).not.toBeNull();
     expect(bodySocCard.textContent).toContain("Sword & Planet");
     expect(bodySocCard.textContent).toContain("Dev Band");
+
+    mounted.dispose();
+  });
+
+  it("adds, renames, and removes chart portals and persists them in the envelope and sector file", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {}),
+      serializeMap: () => "saved-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Portal-1");
+    controller.ensureSystem();
+    const ids = controller
+      .getState()
+      .system!.bodies.filter(body => body.kind === "planet")
+      .map(body => body.id);
+    controller.addPortal(ids[0]!, ids[1]!);
+    expect(controller.getState().system!.portals).toHaveLength(1);
+    controller.addPortal(ids[1]!, ids[0]!); // the same pair reversed: ignored
+    expect(controller.getState().system!.portals).toHaveLength(1);
+
+    const portalId = controller.getState().system!.portals[0]!.id;
+    controller.setSelectedPortal(portalId);
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.textContent).toContain("Portal");
+    const nameInput = inspector.querySelector<HTMLInputElement>("[data-portal-name]")!;
+    nameInput.value = "The Shortcut";
+    inspector.querySelector<HTMLButtonElement>("[data-portal-action='rename']")!.click();
+    expect(controller.getState().system!.portals[0]!.name).toBe("The Shortcut");
+    inspector.querySelector<HTMLButtonElement>("[data-portal-action='remove']")!.click();
+    expect(controller.getState().system!.portals).toHaveLength(0);
+    expect(controller.getState().selectedPortalId).toBeNull();
+
+    controller.addPortal(ids[0]!, ids[1]!);
+    const envelope = controller.getPersistenceEnvelope()!;
+    const savedPortal = controller.getState().system!.portals[0]!;
+    expect(envelope.system?.portals).toEqual([
+      { id: savedPortal.id, fromBodyId: savedPortal.fromBodyId, toBodyId: savedPortal.toBodyId }
+    ]);
+    const saved = await controller.buildSectorFile();
+    expect(saved!.file.systems[0]!.options.portals?.length).toBe(1);
+    await controller.clearOrogenWorld();
+    await controller.importSector(new Blob([JSON.stringify(saved!.file)]));
+    expect(controller.getState().system!.portals.length).toBe(1);
+
+    mounted.dispose();
+  });
+
+  it("uses the 2D chart only at system scale and leaves it on every way out", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => makeFakeWorld("Chart-Mode-1")),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    await controller.generateWorld("Chart-Mode-1");
+    // the chart is a system-scale mode: a planet-scale request is ignored
+    await controller.setMode("chart2d");
+    expect(controller.getState().mode).toBe("globe3d");
+
+    await controller.zoomToSystem();
+    await controller.setMode("chart2d");
+    expect(controller.getState().mode).toBe("chart2d");
+    // older builds must still read the save: the envelope never carries the chart mode
+    expect(controller.getPersistenceEnvelope()?.mode).not.toBe("chart2d");
+
+    // opening a world leaves the chart
+    const home = controller.getState().system!.homeworldId;
+    const sibling =
+      controller.getState().system!.bodies.find(body => body.id !== home && isLandable(body)) ??
+      controller.getState().system!.bodies.find(body => body.id === home)!;
+    await controller.openBody(sibling.id);
+    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().viewLevel).toBe("planet");
+
+    // so does returning to the planet
+    await controller.zoomToSystem();
+    await controller.setMode("chart2d");
+    controller.returnToPlanet();
+    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().viewLevel).toBe("planet");
 
     mounted.dispose();
   });
@@ -1421,13 +1557,18 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     await controller.generateWorld("Persist-Soc");
     controller.ensureSystem();
-    controller.setSystemSocietyOptions({ cultureRegime: "swordAndPlanet", habitabilityBoost: true });
+    controller.setSystemSocietyOptions({
+      cultureRegime: "swordAndPlanet",
+      coreWorlds: "several",
+      habitabilityBoost: true
+    });
     controller.rerollSystemSociety();
 
     const originalSystem = controller.getState().system!;
     const savedSeed = originalSystem.societySeed!;
     const envelope = controller.getPersistenceEnvelope()!;
     expect(envelope.system?.cultureRegime).toBe("swordAndPlanet");
+    expect(envelope.system?.coreWorlds).toBe("several");
     expect(envelope.system?.habitabilityBoost).toBe(true);
     expect(envelope.system?.societySeed).toBe(savedSeed);
 
@@ -1435,15 +1576,19 @@ describe("AstralShell 3-tab UI & controller", () => {
     await controller.restoreFromPersistence(envelope);
     const restored = controller.getState().system!;
     expect(restored.cultureRegime).toBe("swordAndPlanet");
+    expect(restored.coreWorlds).toBe("several");
+    expect(controller.getState().systemCoreWorlds).toBe("several");
     expect(restored.habitabilityBoost).toBe(true);
     expect(restored.societySeed).toBe(savedSeed);
     expect(restored.society?.cultures.map(c => c.name)).toEqual(originalSystem.society!.cultures.map(c => c.name));
 
     const savedSector = await controller.buildSectorFile();
     expect(savedSector!.file.systems[0]!.options.societySeed).toBe(savedSeed);
+    expect(savedSector!.file.systems[0]!.options.coreWorlds).toBe("several");
     await controller.clearOrogenWorld();
     await controller.importSector(new Blob([JSON.stringify(savedSector!.file)]));
     expect(controller.getState().system?.societySeed).toBe(savedSeed);
+    expect(controller.getState().systemCoreWorlds).toBe("several");
     expect(runFullPipeline).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.anything(),

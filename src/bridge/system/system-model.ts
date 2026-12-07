@@ -4,12 +4,26 @@ import { recomputePlanetOrbit, type System } from "@/model/physical/astral-syste
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
-import { generateSystemSociety, type SystemCultureRegime, type SystemSociety } from "@/model/system/system-society";
+import { generateSystemRoutes, type SystemRoute } from "@/model/system/system-routes";
+import {
+  type CoreWorldsOption,
+  generateSystemSociety,
+  type SystemCultureRegime,
+  type SystemSociety
+} from "@/model/system/system-society";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import type { OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
 import { bodySpec, terraformBodySpec } from "./system-spec";
+
+/** A hand-placed direct link between two worlds; user data, saved with the system. */
+export interface SystemPortal {
+  id: string;
+  fromBodyId: string;
+  toBodyId: string;
+  name?: string;
+}
 
 /** The generated system around the planet the session is on. */
 export interface SystemModel {
@@ -24,11 +38,18 @@ export interface SystemModel {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   cultureRegime?: SystemCultureRegime;
+  coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
   society?: SystemSociety;
+  /** the delta-V lanes between settled planets; derived from the society, never saved */
+  routes: SystemRoute[];
+  /** the system's asteroid belts, rolled with the seed; scenery, never bodies */
+  belts: System["belts"];
+  /** the user's hand-placed portals; the only chart data that is saved */
+  portals: SystemPortal[];
   bodies: CelestialBody[];
   star: System["star"] | null;
   homeworldId: string;
@@ -47,10 +68,18 @@ export interface AdoptSystemOptions {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   cultureRegime?: SystemCultureRegime;
+  coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
+  /** hand-placed portals; any whose worlds no longer exist are dropped on adopt */
+  portals?: SystemPortal[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
+}
+
+/** Replace a system's hand-placed portals; pure, so the shell just swaps the model. */
+export function updateModelPortals(model: SystemModel, portals: SystemPortal[]): SystemModel {
+  return { ...model, portals };
 }
 
 function applyOrbitToBodies(
@@ -94,26 +123,31 @@ function applyOrbitToBodies(
 
 function rebuildModelSociety(
   bodies: CelestialBody[],
+  star: SystemModel["star"],
   homeworldId: string,
   opts: Pick<
     SystemModel,
     | "systemSeed"
     | "societySeed"
     | "cultureRegime"
+    | "coreWorlds"
     | "habitabilityBoost"
+    | "belts"
     | "sectorSetting"
     | "originContext"
     | "isSolPreset"
     | "bodyArchetypes"
   >
-): { bodies: CelestialBody[]; society: SystemSociety } {
+): { bodies: CelestialBody[]; society: SystemSociety; routes: SystemRoute[] } {
   const society = generateSystemSociety({
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
     bodies,
     homeworldId,
     regime: opts.cultureRegime,
+    coreWorlds: opts.coreWorlds,
     habitabilityBoost: opts.habitabilityBoost,
+    belts: opts.belts,
     sectorSetting: opts.sectorSetting,
     originContext: opts.originContext,
     isSolPreset: opts.isSolPreset
@@ -122,7 +156,7 @@ function rebuildModelSociety(
     const manualArchetype = opts.bodyArchetypes?.[entry.id];
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
   });
-  return { bodies: effectiveBodies, society };
+  return { bodies: effectiveBodies, society, routes: generateSystemRoutes(effectiveBodies, society, star) };
 }
 
 /** Build the catalog around the active planet, pinning it as the homeworld. */
@@ -138,6 +172,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   });
   const bodies = [...SolarSystem.bodies];
   const star = SolarSystem.star;
+  const belts = SolarSystem.belts;
   const orbitOverrides = options.orbitOverrides ? { ...options.orbitOverrides } : undefined;
   if (orbitOverrides) {
     for (const [bodyId, orbitAU] of Object.entries(orbitOverrides)) {
@@ -154,11 +189,22 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     }
   }
   const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
-  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, homeworldId, {
+  // body ids are stable across rerolls, so surviving portals keep their worlds; orphans drop
+  const known = new Set(bodies.map(body => body.id));
+  const portals = (options.portals ?? []).filter(
+    portal => known.has(portal.fromBodyId) && known.has(portal.toBodyId) && portal.fromBodyId !== portal.toBodyId
+  );
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, star, homeworldId, {
     systemSeed,
     societySeed: options.societySeed,
     cultureRegime: options.cultureRegime,
+    coreWorlds: options.coreWorlds,
     habitabilityBoost: options.habitabilityBoost,
+    belts,
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
     isSolPreset: options.isSolPreset,
@@ -175,11 +221,15 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
+    ...(options.coreWorlds !== undefined ? { coreWorlds: options.coreWorlds } : {}),
     ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
+    portals,
     society,
+    routes,
+    belts,
     bodies: effectiveBodies,
     star,
     homeworldId,
@@ -187,12 +237,13 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   };
 }
 
-/** Rebuild the system's society layer when regime or habitability boost options change. */
+/** Rebuild the system's society layer when regime, core worlds, or habitability options change. */
 export function updateModelSociety(
   model: SystemModel,
   patch: {
     societySeed?: string;
     cultureRegime?: SystemCultureRegime;
+    coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean;
     sectorSetting?: string;
     originContext?: SystemOriginContext;
@@ -209,6 +260,7 @@ export function updateModelSociety(
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
+    coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
     sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
     originContext: "originContext" in patch ? patch.originContext : model.originContext,
@@ -221,11 +273,16 @@ export function updateModelOrbit(model: SystemModel, bodyId: string, orbitAU: nu
   const bodies = [...model.bodies];
   const applied = applyOrbitToBodies(bodies, model.star, bodyId, orbitAU, model.bodyArchetypes);
   if (applied === null) return model;
-  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, model.homeworldId, model);
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, model.star, model.homeworldId, model);
   return {
     ...model,
     bodies: effectiveBodies,
     society,
+    routes,
     orbitOverrides: { ...model.orbitOverrides, [bodyId]: applied }
   };
 }
@@ -241,7 +298,11 @@ export function updateModelBodyArchetype(
   const bodies = [...model.bodies];
   bodies[index] = { ...bodies[index]!, archetype };
   const bodyArchetypes = { ...model.bodyArchetypes, [bodyId]: archetype };
-  const { bodies: effectiveBodies, society } = rebuildModelSociety(bodies, model.homeworldId, {
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, model.star, model.homeworldId, {
     ...model,
     bodyArchetypes
   });
@@ -249,6 +310,7 @@ export function updateModelBodyArchetype(
     ...model,
     bodies: effectiveBodies,
     society,
+    routes,
     bodyArchetypes
   };
 }
