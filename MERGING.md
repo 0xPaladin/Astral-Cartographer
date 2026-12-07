@@ -242,42 +242,51 @@ git fetch upstream && git merge upstream/master
 - *Conflict resolution strategy*: keep the rotation at every site where upstream assigns a province
   color from its state; the index is the state's province count at assignment time.
 
-### Name bases by stable id
+### Semantic names and JSON name bases (FMG 1.160)
 
-A base is identified by a five-letter `id` instead of its array position, so new bases never re-point
-saved cultures and a rename keeps its corpus.
+A name is now a **meaning** plus a base that renders it. Bases are identified by slugs, shipped one
+module per slug, and saved in `options.map.nameBases`; old slot-31 files and five-letter ids migrate
+on load.
 
-- **`src/data/name-bases.ts`**: `NameBase.id`, `BASE_ID_PATTERN`, `deriveBaseId()`; every shipped
-  entry gains its permanent id.
-- **`src/generators/names-generator.ts`**: chains keyed by id; `getBase`/`getBaseShort`/`updateChain`
-  take an id; `getNameBase()` and `reindex()` added; the state suffix and fantasy rules compare ids.
-- **`src/generators/cultures-generator.ts`**: `Culture.base` is a string; every set branch uses id
-  literals (no name lookup); `setBase` takes an id.
-- **`src/generators/states-generator.ts`**, **`src/generators/astral-naming.ts`**: id comparisons and
-  id lookups.
-- **`src/controllers/*`**: editors read, write and import ids; new bases get a generated id.
-- **`src/services/io/name-bases-format.ts`** (new): the slot-31 row format and the legacy migration;
-  **`save.ts`** and **`load.ts`** call it.
-- **`src/data/name-bases.ts`** and consumers**: name pools are keyed by id, `AzgaarCulture.base` is a string.
-- *Conflict resolution strategy*: if upstream adds bases, give them ids and append them; existing ids
-  are permanent and must never be reassigned. If upstream changes the slot-31 format, reconcile in
-  `name-bases-format.ts` — the loader also accepts the six-column legacy layout.
+- **`src/types/names.ts`** (new): `NameBase`, `WrittenNameBase`, `Meaning`, `Named`, `Corpus`,
+  `SoundRule`, `Grammar`, `Template`, `Pattern`, `Token`.
+- **`src/data/name-concepts.ts`**, **`name-patterns.ts`**, **`name-rules.ts`** (new): the concept
+  vocabulary, ten patterns and shared sound rules.
+- **`src/model/society/names/**`** (new): notation, sound rules, corpora, catalogue, lexicon,
+  meanings, appropriation, sites, toponyms, the proper-name generator and the JSON file format.
+- **`src/data/name-bases/index.ts`**: `NAME_BASES` (115 bases), display names, `BASE_ID_ALIASES`
+  for the 82 old five-letter ids, `readNameBase` and `import.meta.glob` loading.
+- **`src/data/name-bases/<slug>.ts`** (new): 80 upstream bases, 28 Astral bases and 7 fork-only
+  RPG bases. Astral/RPG keep `groups` and classic corpora.
+- **`src/controllers/society/name-editor.ts`**, **`named-places.ts`**, **`namesbases-overview.ts`**,
+  **`namesbase-editor.ts`**, **`namesbase-analysis.ts`**, **`namesbase-file.ts`**: Name Editor,
+  renaming across models, overview, four-tab editor and file I/O.
+- **Generation**: `burgs`, `states`, `provinces`, `rivers`, `features` and `religions` call
+  `Toponyms`; `meaning` is stored on those entities. `NameBases` loads used bases at boot.
+- **Persistence**: `options.map.nameBases` and `options.map.names.mode` are in the schema;
+  `auto-update.ts` migrates slot 31 and old ids; slot 31 is written empty; JSON export uses
+  `NameBases.loaded()`.
+- **Docs**: `docs/domain/semantic-names.md`, `docs/wiki/Names.md`, `docs/prd/semantic-names.md`.
+- *Conflict resolution strategy*: keep the slug catalogue and the one-module-per-base layout. On an
+  upstream merge, copy the changed base modules and update `NAME_BASES`/`BASE_ID_ALIASES`; keep the
+  fork-only Astral/RPG modules and `groups`. Keep the Name Editor and `meaning` writeback; upstream's
+  controller and Chronicle-dependent replay remain out of scope.
 
 ### RPG Fantasy culture set & polity naming
 
-- **`src/data/name-bases.ts`**:
-  - Appended 11 RPG Fantasy name bases (indices 55..65, permanent ids `HALFL`..`TRIBA`): Halfling (`HALFL`), Fey (`FEYFO`), Infernal (`INFER`), Celestial (`CELES`), Grave (`GRAVE`), Merfolk (`MERFO`), Beastfolk (`BEAST`), Elemental (`ELEME`), Construct (`CONST`), Eldritch (`ELDRI`), Tribal (`TRIBA`).
-  - Added `polities` and `provinces` groups to all 11 bases for state government and province territorial titles.
-- **`src/generators/cultures-generator.ts`**:
-  - Appended `rpgFantasy: { name: "RPG Fantasy", max: 24, probability: 4 }` to `CULTURE_SETS`.
-  - Added `case "rpgFantasy"` branch to `CulturesGenerator.getDefault()` defining 43 cultures across 7 thematic groups with habitat scoring callbacks (`forest`, `highland`, `arid`, `polar`, `coastal`, `underworld`, `open`).
-- **`src/generators/polity-naming.ts`** (new):
+- **`src/data/name-bases/*.ts`**:
+  - Appended 11 RPG Fantasy name bases with slugs `halfling`..`tribal`: Halfling, Fey, Infernal, Celestial, Grave, Merfolk, Beastfolk, Elemental, Construct/Robotic, Eldritch, Tribal. Four of them now use the upstream semantic modules.
+  - Added `polities` and `provinces` groups to the fork-only bases for state government and province territorial titles.
+- **`src/model/society/cultures-generator.ts`**:
+  - Added `rpgFantasy` to `CULTURE_SETS`.
+  - Kept the `rpgFantasy` branch defining its cultures across 7 thematic groups with habitat scoring callbacks (`forest`, `highland`, `arid`, `polar`, `coastal`, `underworld`, `open`).
+- **`src/model/physical/polity-naming.ts`** (new):
   - Extracted shared group reading and word picking (`readGroup`, `pickFor`, `polityWordFor`, `provinceWordFor`) from `astral-naming.ts`.
-- **`src/generators/astral-naming.ts`**:
+- **`src/model/physical/astral-naming.ts`**:
   - Re-exports shared polity naming functions from `polity-naming.ts`.
 - **`src/controllers/astral-names.ts`**:
   - Made register-aware: adjusts modal confirmation, alert messaging, and fallback vocabulary based on the active culture set ("Apply RPG naming" vs "Apply Astral naming").
-- **`src/components/configuration-schema.test.ts`**, **`src/data/name-bases.test.ts`**, **`src/generators/polity-naming.test.ts`**, **`src/controllers/astral-names.test.ts`**:
+- **`src/data/name-bases.test.ts`**, **`src/model/physical/polity-naming.test.ts`**, **`src/controllers/astral-names.test.ts`**:
   - Dedicated unit tests for schema validation, RPG namebase content rules, habitat scoring, acceptance, polity naming, and controller register selection.
 - *Conflict resolution strategy*: keep the 11 bases appended with their permanent ids; keep the `case "rpgFantasy"` in `cultures-generator.ts` and the `rpgFantasy` entry in `CULTURE_SETS`.
 

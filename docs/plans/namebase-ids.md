@@ -1,6 +1,8 @@
 # Plan — Name Bases by Stable Five-Letter ID
 
-Updated: 2026-10-24. Status: **implemented** on this branch (unreleased, `VERSION` 1.155.0). Blocking dependency for
+> **Superseded (2026-12-07).** FMG 1.160 moved name bases to slug ids and JSON files; this branch follows it. The five-letter ids remain only as `BASE_ID_ALIASES` for loading old maps. See [semantic-names.md](semantic-names.md).
+
+Updated: 2026-10-24. Status: **superseded** on this branch (unreleased, `VERSION` 1.155.0). Blocking dependency for
 [rpg-fantasy-cultures.md](rpg-fantasy-cultures.md). This is a format change to the `.map` file, so it
 bumps `VERSION` and ships its own update note.
 

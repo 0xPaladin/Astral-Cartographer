@@ -76,7 +76,8 @@ Features represent separate locked areas like islands, lakes and oceans.
 - - `area`: `number` - feature area in map units squared. Islands and lakes use their polygon area; oceans sum the areas of their cells. The Features Overview converts this to display units and estimates the globe-wide area for features touching the map border
 - - `firstCell`: `number` - index of the first (top left) cell in feature
 - - `vertices`: `number[]` - indexes of vertices around the feature (perimetric vertices)
-- - `name`: `string` - generated for every feature. Islands use the culture of their first land cell and lakes use a shore cell, with a one-in-ten chance of an English adjective instead. Oceans use an English adjective or the map side they lie on (_Azure_, _Northern_); the subtype noun is shown separately. Any feature can be renamed in the Features Overview. Empty shows as _Unnamed_
+- - `name`: `string` - generated for every feature. Islands use the culture of their first land cell and lakes use a shore cell; the semantic generator chooses a meaning that fits the place. Oceans belong to no culture and are named in Human Generic. Any feature can be renamed in the Features Overview or Name Editor. Empty shows as _Unnamed_
+- - `meaning`: `object` - optional. What an island's or a lake's name says; see [Name meanings](#name-meanings)
 - - `note`: `string` - optional. The user's note (legend) about the feature, as html. Removed with it
 - - `coastline`: `object` - optional. The feature's own coastline settings (same shape as `options.map.coastline`), set in the Coastline Editor; the map-level settings no longer apply to it. Islands and lakes only
 
@@ -126,7 +127,7 @@ Secondary data available as a part of the `pack` object.
 Cultures (races, language zones) data is stored as an array of objects with strict element order. Element 0 is reserved by the _wildlands_ culture. If culture is removed, the element is not getting removed, but instead a `removed` attribute is added. Object structure:
 
 - `i`: `number` - culture id, always equal to the array index
-- `base`: `string` - stable id of the _nameBase_ used for names generation, e.g. `"GERMA"`. It is not the array position
+- `base`: `string` - stable slug of the _nameBase_ used for names generation, e.g. `"german"`. It is not the array position
 - `name`: `string` - culture name
 - `ancestry`: `string` - optional. Culture ancestry (race), e.g. "Elfish", "Dwarven", "Human"
 - `origins`: `number[]` - ids of origin cultures. Used to render cultures tree to show cultures evolution. The first array member is main link, other - supporting out-of-tree links
@@ -153,6 +154,7 @@ Burgs (settlements) data is stored as an array of objects with strict element or
 
 - `i`: `number` - burg id, always equal to the array index
 - `name`: `string` - burg name
+- `meaning`: `object` - optional. What the name says apart from any language; see [Name meanings](#name-meanings)
 - `cell`: `number` - burg cell id. One cell hosts at most one **surface** burg (tracked in `cells.burg`); non-surface burgs of other realms may share the same cell
 - `x`: `number` - x axis coordinate, rounded to two decimals
 - `y`: `number` - y axis coordinate, rounded to two decimals
@@ -252,6 +254,7 @@ States (countries) data is stored as an array of objects with strict element ord
 
 - `i`: `number` - state id, always equal to the array index
 - `name`: `string` - short (proper) form of the state name
+- `meaning`: `object` - optional. What the name says apart from any language; see [Name meanings](#name-meanings)
 - `form`: `string` - state form type. Available types are `Monarchy`, `Republic`, `Theocracy`, `Union`, and `Anarchy`
 - `formName`: `string` - string form name, used to get state `fullName`
 - `fullName`: `string` - full state name. Combination of the proper name and state `formName`
@@ -383,6 +386,7 @@ Provinces data is stored as an array of objects with strict element order. Eleme
 
 - `i`: `number` - province id, always equal to the array index
 - `name`: `string` - short (proper) form of the province name
+- `meaning`: `object` - optional. What the name says apart from any language; see [Name meanings](#name-meanings)
 - `formName`: `string` - string form name, used to get province `fullName`
 - `fullName`: `string` - full state name. Combination of the proper name and province `formName`
 - `color`: `string` - province color in hex (e.g. `#45ff12`) or link to hatching pattern (e.g. `url(#hatch7)`, or `url(#hatch7-c0392b)` for one drawn in a color)
@@ -430,6 +434,7 @@ Rivers data is stored as an unordered array of objects (so element id is _not_ t
 
 - `i`: `number` - river id
 - `name`: `string` - river name
+- `meaning`: `object` - optional. What the name says apart from any language; see [Name meanings](#name-meanings)
 - `type`: `string` - river type, used to get river full name only
 - `group`: `string` - rendering group, a key of `styles.rivers.groups`: `regular` (default), `frozen`, `dry`, `lava` or a custom one
 - `source`: `number` - id of cell at river source
@@ -869,15 +874,36 @@ Development eras are configuration, not map state: they live in `options.map.era
 
 ## Name bases
 
-Name generator consumes training sets of real-world town names (with the exception of fantasy name bases) stored in `nameBases` array, that is available globally. Each array element represent a separate base. Base structure is:
+Name bases are no longer a positional array. The shipped bases live one module per slug under `src/data/name-bases/`; edited and custom bases live in `options.map.nameBases`, and every culture references a base by its slug:
 
-- `id`: `string` - stable identity, five uppercase letters (e.g. `GERMA`). It never changes, even when the base is renamed
-- `i`: `number` - derived array position. It is maintained by the generator and used for editor references only; never treat it as identity
-- `name`: `string` - names base proper name
-- `b`: `string` - long string containing comma-separated list of names
-- `min`: `number` - recommended minimal length of generated names. Generator will adding new syllables until min length is reached
-- `max`: `number` - recommended maximal length of generated names. If max length is reached, generator will stop adding new syllables
-- `d`: `string` - letters that are allowed to be duplicated in generated names
-- `m`: `number` - if multi-word name is generated, how many of this cases should be transformed into a single word. `0` means multi-word names are not allowed, `1` - all generated multi-word names will stay as they are
+- `id`: `string` - stable slug, e.g. `german` or `trek-core`
+- `name`: `string` - display name
+- `description`: `string` - optional. Where the data comes from
+- `extends`: `string` - optional. A base whose lexicon, patterns, grammar, people, waters and rules stand in where this one has none
+- `length`: `[min, max]` - generated name length
+- `places`: `{ names, mode?, length? }` - the place-name corpus; `mode: "pick"` uses listed names as they are
+- `waters`, `people`: optional corpora for rivers/lakes and personal names
+- `rules`: optional sound rules, written either as objects or as text
+- `joining`: optional lowercase words between other words
+- `grammar`, `lexicon`, `patterns`: optional word forms, agreement and name templates
+- `settled`: optional share of burg names that end in what the burg is
+- `caps`: optional; the base writes names in capitals
+- `groups`: fork-only `{ polities?, provinces? }` words for Astral states and sectors
 
-A culture references a base by its `id`, never by position. The `.map` stores bases as `id|name|min|max|d|m|names` rows joined with `/`, where an empty `names` field means the shipped corpus for that id. Maps saved before ids existed are migrated on load: each base takes the id of the shipped base at its position (or an id derived from its name), and every culture's numeric `base` is resolved through the loaded list.
+A shipped base the user has not changed is stored as `{ id }` and reloaded from its module, so it follows later updates. Edited and custom bases are stored in full in `options.map.nameBases`. `.map` slot 31 (`id|name|min|max|d|m|names`) is legacy: the loader converts it into those objects, maps old five-letter ids to slugs and resolves numeric/old culture bases. `.txt` namebase files still import; downloads are `.json`.
+
+`options.map.names.mode` chooses how new names are made: `semantic` (meanings first, the default), `chain` (plain Markov names) or `pick` (listed names as they are). It affects names given from then on, never existing names.
+
+## Name meanings
+
+A burg, state, province, river, lake or island may carry `meaning`, what its name says apart from any language. It is optional; a name without one is a proper name.
+
+- `pattern`: one of `proper`, `feature`, `modifier-generic`, `owner-generic`, `generic-of`, `compound`, `relative`, `description`, `root-land`, `modifier-land`
+- `tokens`: the pattern's words in slot order; a concept id such as `town`, or a proper root marked `~`, such as `~Eadric`
+- `origin`: slug of the base the meaning was coined in
+- `salt`: optional number that re-rolls the forms drawn
+- `own`: optional previous name before another people respelled it
+- `after`: optional `{ type, id }` of the place whose name a root is (a river, lake or burg)
+- `gloss`: optional user gloss for a proper name
+
+`Meanings.render(meaning, baseId)` gives the name a meaning takes in a base; the same meaning and base always give the same name. The Name Editor changes the name and meaning together; a name typed without a meaning becomes `proper`. See [semantic-names.md](../domain/semantic-names.md).

@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-7 shipped; Phases 8-9 planned.**
+Updated: 2026-12-07. Status: **Phases 0-8 shipped; Phase 9 optional.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -795,3 +795,34 @@ list for the non-semantic `Names` callers (markers, history, living world,
 some editors). It no longer backs save, load or export. Removing it means
 moving those callers to the semantic `Names`/`Toponyms` API; that is tracked
 for the cleanup pass.
+
+---
+
+## Phase 8 completion record (shipped)
+
+- Added `docs/domain/semantic-names.md`, `docs/wiki/Names.md` and
+  `docs/prd/semantic-names.md` from the 1.160 source, with a fork note on the
+  115 bases, Astral/RPG classic corpora and JSON settings persistence.
+- `docs/architecture/data-model.md`: `culture.base` is a slug; burg, state,
+  province, river and feature carry optional `meaning`; the name-base section
+  describes `options.map.nameBases`, JSON/legacy formats and
+  `options.map.names.mode`; added a Name meanings section.
+- `docs/plans/namebase-ids.md` is marked superseded.
+- `MERGING.md` has a semantic-names touch-point section and updated RPG base
+  paths/slugs; `README.md` gained the feature; `docs/wiki/Culture-sets.md`
+  has the 1.160 counts and Rucian; `docs/wiki/Changelog.md` lists the new
+  naming behavior.
+- Added `docs/updates/v1.158.0/v1.158.0 - Semantic names.md` with a
+  Namesbase Editor screenshot.
+- Rollout switch is `options.map.names.mode`; old maps keep their names and
+  can choose Generated. No separate build flag.
+
+Gate: `npx tsc --noEmit`, `npm run lint` and `npm run build` clean; the
+wider editor/name/assistant/battle set passed **128 files, 2148 tests**; the
+14-set scenario suite passed **19 tests**. Playwright was not rerun; no
+request was made for it.
+
+**Deferred cleanup**: the Markov compatibility list (`src/data/name-bases.ts`)
+and the old `src/model/society/names-generator.ts` remain only for
+non-semantic callers; neither backs save, load, export or generation of new
+semantic names.

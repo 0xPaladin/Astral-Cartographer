@@ -13,6 +13,10 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
 **Astral Cartographer fork**
+- Names: places are named from a meaning that fits the site, and each culture's name base renders it in its own language.
+- Names: the Name Editor edits a name, its meaning and how another base would say it; the Namesbase Editor edits 115 bases in four tabs.
+- Names: bases download and upload as `.json`; old `.txt` files still load; edited and custom bases are saved with the map.
+- Names: `Options → Names` can use semantic, generated or picked names; old maps keep their names and migrate their bases on load.
 - Battle: **Watch battle** opens a tactical field with generals, tactics, orders, morale, weather and step-back; **Auto-resolve** keeps the Lanchester round simulator.
 - Battle: tactical combat reads the fork's rosters, `MATCHUP` and magic (`ward`, `hex`, `heal`, `terror`, `arcaneSiege`, `resist`).
 - Battle: sector-scale battles use an abstract orbital field instead of the light-year chart.
