@@ -2,9 +2,8 @@ import { Delaunay } from "d3";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PackedGraph } from "@/types/packed-graph";
 import { createRng } from "@/utils/rng";
-import { bodyRadiusEarth, bodySwatchColor, starColor } from "./system-look";
+import { bodySwatchColor, starColor } from "./system-look";
 import type { SystemModel } from "./system-model";
-import { bodySceneRadius } from "./system-scale";
 
 export type ChartOrientation = "horizontal" | "vertical";
 
@@ -299,12 +298,12 @@ function buildTies(worlds: ChartWorld[]): ChartTie[] {
       if (!claim.originBodyId || claim.originBodyId === world.bodyId) continue;
       const origin = byId.get(claim.originBodyId);
       if (!origin) continue;
-      const ringRadius = world.radius + 0.55;
+      const ringRadius = world.radius + 8;
       const toAngle =
         arcMidAngle(world, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
       const fromAngle =
         arcMidAngle(origin, claim.cultureId, "claims") ?? Math.atan2(world.y - origin.y, world.x - origin.x);
-      const from = ringPoint(origin, origin.radius + 0.55, fromAngle);
+      const from = ringPoint(origin, origin.radius + 8, fromAngle);
       const to = ringPoint(world, ringRadius, toAngle);
       ties.push({
         id: `tie-patron-${world.bodyId}-${claim.id}`,
@@ -340,8 +339,8 @@ function buildLineage(worlds: ChartWorld[], model: SystemModel): ChartTie[] {
       const parentAngle =
         arcMidAngle(parentWorld, parentId, "cultures") ??
         Math.atan2(parentWorld.y - childWorld.y, parentWorld.x - childWorld.x);
-      const from = ringPoint(parentWorld, parentWorld.radius + 0.18, parentAngle);
-      const to = ringPoint(childWorld, childWorld.radius + 0.18, childAngle);
+      const from = ringPoint(parentWorld, parentWorld.radius + 5, parentAngle);
+      const to = ringPoint(childWorld, childWorld.radius + 5, childAngle);
       ties.push({
         id: `tie-lineage-${culture.id}-${parentId}`,
         kind: "lineage",
@@ -494,7 +493,7 @@ export function buildChartLayout(
   height = 700
 ): ChartLayout {
   const primary = model.star?.primary;
-  const sunRadius = primary ? Math.min(3, 1.5 * Math.sqrt(primary.mass)) : 1.8;
+  const sunRadius = Math.max(18, Math.min(42, 24 * Math.sqrt(primary?.mass ?? 1)));
   const anchor = orientation === "horizontal" ? { x: 0, y: height / 2 } : { x: width / 2, y: height };
   const star = {
     name: model.name ?? primary?.name ?? "Primary",
@@ -569,7 +568,8 @@ export function buildChartLayout(
 
     if (item.kind === "world" && item.body) {
       const body = item.body;
-      const radius = bodySceneRadius(bodyRadiusEarth(body));
+      // discs size to their territory: a fixed fraction of the cell's incircle
+      const radius = Math.max(14, Math.min(46, Math.sqrt(polygonArea(polygon) / Math.PI) * 0.2));
       const world = chartWorldFor(body, model, packs, radius, centroid.x, centroid.y, societyHasCore(model, body.id));
       const dominant = [...world.claims].sort((a, b) => b.share - a.share)[0];
       const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
@@ -606,7 +606,7 @@ export function buildChartLayout(
           );
           if (clipped.length < 3) return;
           const subCentroid = polygonCentroid(clipped);
-          const subRadius = Math.max(0.35, Math.min(0.85, Math.sqrt(polygonArea(clipped) / Math.PI)));
+          const subRadius = Math.max(6, Math.min(18, Math.sqrt(polygonArea(clipped) / Math.PI) * 0.32));
           const moon = chartWorldFor(child, model, packs, subRadius, subCentroid.x, subCentroid.y, false);
           moonCells.push({ polygon: clipped, centroid: subCentroid, world: moon });
           moonWorlds.push(moon);
@@ -614,7 +614,7 @@ export function buildChartLayout(
       }
       const unclaimed = children.length - claimedChildren.length;
       if (unclaimed > 0) {
-        moonCounts.push({ x: centroid.x, y: centroid.y + radius + 2.6, count: unclaimed });
+        moonCounts.push({ x: centroid.x, y: centroid.y + radius + 26, count: unclaimed });
       }
 
       cells.push({

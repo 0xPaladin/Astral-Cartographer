@@ -262,7 +262,7 @@ export class SystemChartStage {
       title.textContent = tie.tip;
       // an arrowhead at the holding end, along the curve's arrival direction
       const arrival = Math.atan2(tie.to.y - tie.ctrl.y, tie.to.x - tie.ctrl.x);
-      const size = 0.7;
+      const size = 9;
       const head = document.createElementNS(SVG_NS, "polygon");
       head.setAttribute(
         "points",
@@ -331,8 +331,8 @@ export class SystemChartStage {
           const gate = document.createElementNS(SVG_NS, "rect");
           gate.setAttribute("x", (end.x - 0.55).toFixed(2));
           gate.setAttribute("y", (end.y - 0.55).toFixed(2));
-          gate.setAttribute("width", "1.1");
-          gate.setAttribute("height", "1.1");
+          gate.setAttribute("width", "10");
+          gate.setAttribute("height", "10");
           gate.setAttribute("transform", `rotate(45 ${end.x.toFixed(2)} ${end.y.toFixed(2)})`);
           gate.setAttribute("fill", "#f5c96b");
           gate.setAttribute("stroke", "#10192b");
@@ -356,11 +356,11 @@ export class SystemChartStage {
         const ring = document.createElementNS(SVG_NS, "circle");
         ring.setAttribute("cx", pending.x.toFixed(2));
         ring.setAttribute("cy", pending.y.toFixed(2));
-        ring.setAttribute("r", (pending.radius + 1.4).toFixed(2));
+        ring.setAttribute("r", (pending.radius + 12).toFixed(2));
         ring.setAttribute("fill", "none");
         ring.setAttribute("stroke", "#f5c96b");
-        ring.setAttribute("stroke-width", "1.6");
-        ring.setAttribute("stroke-dasharray", "3 3");
+        ring.setAttribute("stroke-width", "2.5");
+        ring.setAttribute("stroke-dasharray", "6 5");
         ring.setAttribute("vector-effect", "non-scaling-stroke");
         this.layers.get("portals")?.append(ring);
       }
@@ -376,18 +376,7 @@ export class SystemChartStage {
     }
 
     if (this.toggles.moons) {
-      for (const world of layout.moons) {
-        const parent = layout.worlds.find(entry => world.bodyId.startsWith(`${entry.bodyId}-moon-`));
-        if (!parent) continue;
-        const line = document.createElementNS(SVG_NS, "line");
-        line.setAttribute("x1", parent.x.toFixed(2));
-        line.setAttribute("y1", parent.y.toFixed(2));
-        line.setAttribute("x2", world.x.toFixed(2));
-        line.setAttribute("y2", world.y.toFixed(2));
-        line.setAttribute("stroke", "#3d4d6b");
-        line.setAttribute("vector-effect", "non-scaling-stroke");
-        this.layers.get("moons")?.append(line);
-      }
+      // unclaimed-moon overflow badges sit at the end of each sub-row
       for (const count of layout.moonCounts) {
         this.layers.get("moons")?.append(this.text(count.x, count.y, `+${count.count}`, "#8ea2c4", "middle"));
       }
@@ -403,8 +392,8 @@ export class SystemChartStage {
     this.layers.get("worlds")?.prepend(glow, star);
     const starLabel =
       layout.orientation === "horizontal"
-        ? { x: layout.star.radius + 1.4, y: layout.star.radius + 2.6 }
-        : { x: layout.star.radius + 2.6, y: -layout.star.radius - 1.4 };
+        ? { x: layout.star.radius + 14, y: layout.star.radius + 26 }
+        : { x: layout.star.radius + 26, y: -layout.star.radius - 14 };
     this.layers
       .get("labels")
       ?.append(
@@ -453,7 +442,7 @@ export class SystemChartStage {
     if (this.toggles.claims) {
       for (const claim of world.claims) {
         const path = document.createElementNS(SVG_NS, "path");
-        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 0.55, angle, claim.share * Math.PI * 2));
+        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 7, angle, claim.share * Math.PI * 2));
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", claim.color);
         path.setAttribute("stroke-width", "4.5");
@@ -466,7 +455,7 @@ export class SystemChartStage {
       if (rest > 0.002) {
         // the unclaimed remainder closes the ring as a faint outline arc
         const path = document.createElementNS(SVG_NS, "path");
-        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 0.55, angle, rest * Math.PI * 2));
+        path.setAttribute("d", ringArc(world.x, world.y, world.radius + 7, angle, rest * Math.PI * 2));
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", "#3d4d6b");
         path.setAttribute("stroke-width", "4.5");
@@ -482,7 +471,7 @@ export class SystemChartStage {
         const path = document.createElementNS(SVG_NS, "path");
         path.setAttribute(
           "d",
-          ringArc(world.x, world.y, world.radius + 0.18, cultureAngle, culture.share * Math.PI * 2)
+          ringArc(world.x, world.y, world.radius + 2.5, cultureAngle, culture.share * Math.PI * 2)
         );
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", culture.color);
@@ -508,10 +497,10 @@ export class SystemChartStage {
       const outline = document.createElementNS(SVG_NS, "circle");
       outline.setAttribute("cx", world.x.toFixed(2));
       outline.setAttribute("cy", world.y.toFixed(2));
-      outline.setAttribute("r", (world.radius + 0.95).toFixed(2));
+      outline.setAttribute("r", (world.radius + 10).toFixed(2));
       outline.setAttribute("fill", "none");
       outline.setAttribute("stroke", "#f8fafc");
-      outline.setAttribute("stroke-width", "1.4");
+      outline.setAttribute("stroke-width", "2");
       outline.setAttribute("vector-effect", "non-scaling-stroke");
       disc.append(outline);
     }
@@ -519,8 +508,10 @@ export class SystemChartStage {
       const tick = document.createElementNS(SVG_NS, "circle");
       tick.setAttribute("cx", (world.x - world.radius * 0.45).toFixed(2));
       tick.setAttribute("cy", (world.y - world.radius * 0.45).toFixed(2));
-      tick.setAttribute("r", "0.14");
+      tick.setAttribute("r", "4");
       tick.setAttribute("fill", "#facc15");
+      tick.setAttribute("stroke", "#10192b");
+      tick.setAttribute("stroke-width", "1.5");
       disc.append(tick);
     }
     disc.addEventListener("click", event => {
@@ -537,10 +528,10 @@ export class SystemChartStage {
       this.tip.hidden = true;
     });
 
-    const labelOffset = world.radius + (world.kind === "moon" ? 1 : 1.6);
+    const labelOffset = world.radius + (world.kind === "moon" ? 10 : 15);
     const labelAt = horizontal
       ? { x: world.x, y: world.y + labelOffset }
-      : { x: world.x + labelOffset + 0.6, y: world.y };
+      : { x: world.x + labelOffset + 6, y: world.y };
     const label = this.text(labelAt.x, labelAt.y, world.name, "#dbe4f3", "middle");
     return { claims, cultures, disc, label };
   }
@@ -556,11 +547,11 @@ export class SystemChartStage {
     label.setAttribute("x", x.toFixed(2));
     label.setAttribute("y", y.toFixed(2));
     label.setAttribute("fill", color);
-    label.setAttribute("font-size", "1.1");
+    label.setAttribute("font-size", "13");
     label.setAttribute("text-anchor", anchor);
     label.setAttribute("paint-order", "stroke");
     label.setAttribute("stroke", "#0b1220");
-    label.setAttribute("stroke-width", "0.28");
+    label.setAttribute("stroke-width", "3");
     label.textContent = content;
     return label;
   }

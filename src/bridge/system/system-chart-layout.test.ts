@@ -189,9 +189,15 @@ describe("system chart layout", () => {
     const worldById = new Map(layout.worlds.map(world => [world.bodyId, world]));
     for (const holding of foreignHoldings) {
       const holdingWorld = worldById.get(holding.bodyId)!;
-      expect(patronage.some(tie => Math.hypot(tie.to.x - holdingWorld.x, tie.to.y - holdingWorld.y) < 6)).toBe(true);
+      const holdTolerance = holdingWorld.radius + 12;
+      expect(
+        patronage.some(tie => Math.hypot(tie.to.x - holdingWorld.x, tie.to.y - holdingWorld.y) < holdTolerance)
+      ).toBe(true);
       const origin = worldById.get(holding.origin)!;
-      expect(patronage.some(tie => Math.hypot(tie.from.x - origin.x, tie.from.y - origin.y) < 6)).toBe(true);
+      const originTolerance = origin.radius + 12;
+      expect(patronage.some(tie => Math.hypot(tie.from.x - origin.x, tie.from.y - origin.y) < originTolerance)).toBe(
+        true
+      );
     }
   });
 
