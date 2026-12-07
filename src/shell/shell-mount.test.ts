@@ -867,7 +867,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     // Entering a sector star system mounts the 3D System Orrery lazily without blocking on world/civ baking.
     await controller.enterSystemFromSector(1);
     expect(controller.getState().viewLevel).toBe("system");
-    expect(controller.getState().mode).toBe("globe3d");
+    expect(controller.getState().mode).toBe("chart2d"); // the chart is the default landing view
     expect(controller.getState().activeSystemBurgId).toBe(1);
     expect(controller.getState().world).toBeNull();
     expect(controller.getState().spec.quality).toBe("preview");
@@ -1020,6 +1020,24 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Pressure");
     expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
 
+    // The entry row splits 50/50 and lands in the 2D chart
+    const enterBtn = inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!;
+    expect(enterBtn.textContent).toBe("Enter System");
+    expect(enterBtn.classList.contains("astral-btn--primary")).toBe(true);
+
+    // The dossier is an accordion: collapsed by default, toggled by its caption row
+    const dossierBody = inspector.querySelector<HTMLElement>("[data-dossier-body]")!;
+    const dossierToggle = inspector.querySelector<HTMLButtonElement>("[data-dossier-toggle]")!;
+    expect(dossierBody.hidden).toBe(true);
+    dossierToggle.click();
+    expect(dossierBody.hidden).toBe(false);
+    dossierToggle.click();
+    expect(dossierBody.hidden).toBe(true);
+    // the reroll and lock icons live in the caption row; the old buttons are gone
+    expect(inspector.querySelector('[data-dossier-action="reroll"] .icon-cw')).not.toBeNull();
+    expect(inspector.querySelector('[data-dossier-action="keep"] .icon-lock-open')).not.toBeNull();
+    expect(inspector.querySelectorAll("[data-dossier-action]").length).toBe(2);
+
     // The dossier drafts from the chart and only writes to the note on Keep
     const burg = pack.burgs[1]!;
     expect(burg.note).toBeUndefined();
@@ -1030,10 +1048,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     inspector.querySelector<HTMLButtonElement>('[data-dossier-action="reroll"]')!.click();
     expect(burg.note).not.toBe(kept);
 
-    // Clicking "Enter 3D System" switches to System scale and reveals System menus & 3-tier breadcrumb
+    // Clicking "Enter System" switches to System scale (landing in the 2D chart) and reveals System menus & 3-tier breadcrumb
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
     inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!.click();
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
+    expect(controller.getState().mode).toBe("chart2d");
 
     expect(scaleSystem.classList.contains("astral-scalebar__step--active")).toBe(true);
     const createSystem = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="system"]')!;
@@ -1285,7 +1304,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     } as never);
 
     await controller.generateSector("Orrery-UI-1");
-    await controller.enterSystemFromSector(1);
+    await controller.enterSystemFromSector(1, { mode: "globe3d" }); // this test drives the orrery
 
     const model = controller.getState().system!;
     const homeworld = model.bodies.find(body => body.id === model.homeworldId)!;

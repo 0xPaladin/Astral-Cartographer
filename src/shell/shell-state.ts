@@ -1558,9 +1558,11 @@ export class AstralShellController {
   }
 
   /** Enter a star system from the 2D Sector chart, mounting its 3D Solar System Orrery. */
-  async enterSystemFromSector(burgId: number): Promise<void> {
+  async enterSystemFromSector(burgId: number, opts: { mode?: WorldViewportMode } = {}): Promise<void> {
     if (this.state.generating) return;
     if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return;
+    // the 2D chart is the default landing view; callers can ask for the orrery explicitly
+    const landingMode: WorldViewportMode = opts.mode ?? "chart2d";
 
     const burg = pack.burgs[burgId]!;
     if (this.state.viewLevel === "sector") this.captureSectorPark();
@@ -1600,6 +1602,7 @@ export class AstralShellController {
         systemPlanetCount: parkedSession.model.planetCount ?? null,
         systemOrbitScale: parkedSession.model.orbitScale ?? 1
       });
+      if (landingMode !== "globe3d") await this.setMode(landingMode);
       return;
     }
 
@@ -1712,6 +1715,7 @@ export class AstralShellController {
       stage.setSystem(model, activeBodyId);
       stage.flyToSystem();
     }
+    if (landingMode !== "globe3d") await this.setMode(landingMode);
     clearMainTip(); // the sector map's bottom banner does not belong to the system view
   }
 

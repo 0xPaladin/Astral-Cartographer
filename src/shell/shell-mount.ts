@@ -153,12 +153,29 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   const kept = keptDossier(burgId) !== null;
   const dossierHtml = dossier
     ? `<div class="astral-inspector__dossier">
-        <div class="astral-caption">Dossier${kept ? " · Kept" : ""}</div>
-        ${dossier.html}
-        <div class="astral-row">
-          <button type="button" class="astral-btn" data-dossier-action="reroll" data-dossier-burg="${burgId}">Reroll</button>
-          <button type="button" class="astral-btn astral-btn--primary" data-dossier-action="keep" data-dossier-burg="${burgId}">Keep</button>
+        <div class="astral-inspector__dossier-head">
+          <button type="button" class="astral-fold__toggle" data-dossier-toggle aria-expanded="false">
+            <span class="astral-caption">Dossier${kept ? " · Kept" : ""}</span>
+            <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+          </button>
+          <span class="astral-inspector__dossier-actions">
+            <button
+              type="button"
+              class="astral-btn astral-btn--icon"
+              data-dossier-action="reroll"
+              data-dossier-burg="${burgId}"
+              title="Generate a new dossier from this system's chart facts"
+            ><i class="icon-cw"></i></button>
+            <button
+              type="button"
+              class="astral-btn astral-btn--icon"
+              data-dossier-action="keep"
+              data-dossier-burg="${burgId}"
+              title="${kept ? "This dossier is kept in the system's notes" : "Keep this dossier in the system's notes"}"
+            ><i class="icon-${kept ? "lock" : "lock-open"}"></i></button>
+          </span>
         </div>
+        <div class="astral-inspector__dossier-body" data-dossier-body hidden>${dossier.html}</div>
       </div>`
     : "";
 
@@ -184,11 +201,11 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
       <span class="astral-inspector__key">Population</span><span>${si(peopleOf(burg))}</span>
       ${features.length ? `<span class="astral-inspector__key">Facilities</span><span>${escapeHtml(features.join(", "))}</span>` : ""}
     </div>
-    ${dossierHtml}
-    <div class="astral-row">
-      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-enter-system="${burgId}">Enter 3D System</button>
+    <div class="astral-row astral-row--split">
+      <button type="button" class="astral-btn astral-btn--primary" data-enter-system="${burgId}">Enter System</button>
       <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
     </div>
+    ${dossierHtml}
   `;
 }
 
@@ -448,12 +465,28 @@ export function mountAstralShell(
       const burgId = Number(dossierAction.dataset.dossierBurg);
       if (dossierAction.dataset.dossierAction === "reroll") rerollDossier(burgId);
       else if (dossierAction.dataset.dossierAction === "keep") keepDossier(burgId);
-      controller.setSelectedSystemBurg(burgId);
+      controller.setSelectedSystemBurg(burgId); // re-renders the dossier with the new reading
+      // the user was reading it: the refreshed accordion opens instead of collapsing
+      const bodyEl = inspectorEl.querySelector<HTMLElement>("[data-dossier-body]");
+      if (bodyEl) bodyEl.hidden = false;
+      inspectorEl.querySelector<HTMLElement>("[data-dossier-toggle]")?.setAttribute("aria-expanded", "true");
+      return;
+    }
+    const dossierToggle = target.closest<HTMLElement>("[data-dossier-toggle]");
+    if (dossierToggle) {
+      const bodyEl = dossierToggle
+        .closest(".astral-inspector__dossier")
+        ?.querySelector<HTMLElement>("[data-dossier-body]");
+      if (bodyEl) {
+        bodyEl.hidden = !bodyEl.hidden;
+        dossierToggle.setAttribute("aria-expanded", String(!bodyEl.hidden));
+      }
       return;
     }
     const enterSys = target.closest<HTMLButtonElement>("[data-enter-system]");
     if (enterSys?.dataset.enterSystem) {
-      void controller.enterSystemFromSector(Number(enterSys.dataset.enterSystem));
+      // the 2D chart is the default landing view of a system
+      void controller.enterSystemFromSector(Number(enterSys.dataset.enterSystem), { mode: "chart2d" });
       return;
     }
     const editSys = target.closest<HTMLButtonElement>("[data-edit-system]");
@@ -522,7 +555,7 @@ export function mountAstralShell(
   const onSystemPlanet = (event: Event) => {
     const detail = (event as CustomEvent<{ burgId?: number; bodyId?: string }>).detail;
     if (typeof detail?.burgId !== "number" || !Number.isInteger(detail.burgId)) return;
-    void controller.enterSystemFromSector(detail.burgId).then(() => {
+    void controller.enterSystemFromSector(detail.burgId, { mode: "globe3d" }).then(() => {
       if (detail.bodyId && (!controller.getState().world || controller.getState().activeBodyId !== detail.bodyId)) {
         return controller.openBody(detail.bodyId);
       }
