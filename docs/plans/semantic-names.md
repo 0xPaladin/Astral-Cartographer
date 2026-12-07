@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-2 shipped; Phases 3-9 planned.**
+Updated: 2026-12-07. Status: **Phases 0-3 shipped; Phases 4-9 planned.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -655,3 +655,25 @@ Gate: `npx vitest run src/model/society/names src/controllers/society/namesbase-
 — **9 files, 47 tests passed**; the wider name + battle set — **38 files,
 572 tests passed**; `npx tsc --noEmit`, `npm run lint` and `npm run build`
 clean.
+
+---
+
+## Phase 3 completion record (shipped)
+
+- Ported `src/model/society/names/sites.ts` and
+  `src/model/society/names/toponyms-generator.ts`.
+- Added `meaning?: Meaning` to `Burg`, `State`, `Province`, `River` and
+  `Feature`.
+- Added `States.getLandSize` (the duchy-to-empire tier) and made `plainMode`
+  default to semantic when `options.map.names` is absent.
+- Ported the upstream `toponyms-generator.test.ts` (6 tests) and added a
+  focused real-map scenario test: `Sites.read` on a generated burg,
+  `Toponyms.burg` with a rendered meaning, and `Toponyms.state` /
+  `Toponyms.river` names. The full upstream scenario suite is deferred to
+  Phase 4, when the generators call `Toponyms`.
+- "Birch town" gate: English `Birkton`, Ruthenian `Berezov`; both render
+  headlessly with no DOM.
+
+Gate: names + file format — **10 files, 54 tests passed**; wider name + battle
+set — **39 files, 579 tests passed**; scenario test — **3 tests passed**;
+`npx tsc --noEmit`, `npm run lint` and `npm run build` clean.

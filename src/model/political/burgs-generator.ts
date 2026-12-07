@@ -23,6 +23,7 @@ import type { BurgFateState } from "@/types/fate";
 import type { IconSet } from "@/types/icons";
 import type { Journey } from "@/types/journey";
 import type { KingdomSettlement } from "@/types/kingdom";
+import type { Meaning } from "@/types/names";
 import type { BurgDowntimeState } from "@/types/pathfinder-downtime";
 import { log } from "@/utils/logger";
 import { minmax, normalize, rn } from "@/utils/number-utils";
@@ -63,6 +64,7 @@ export interface Burg {
   state?: number;
   culture?: number;
   name?: string;
+  meaning?: Meaning; // what the name says, kept apart from the name itself
   feature?: number;
   capital?: number;
   lock?: boolean;

@@ -1,6 +1,7 @@
 import Alea from "alea";
 import { polygonArea } from "d3";
 import { Names } from "@/model/society/names-generator";
+import type { Meaning } from "@/types/names";
 import { TYPED_ARRAY_MAX } from "@/utils/array-utils";
 import { clipPoly } from "@/utils/common-utils";
 import { isLand, isWater } from "@/utils/height-utils";
@@ -32,6 +33,7 @@ export interface Feature {
   flux: number;
   evaporation: number;
   name: string;
+  meaning?: Meaning; // what the name says, kept apart from the name itself
 
   // River related
   inlets?: number[];

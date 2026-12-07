@@ -12,12 +12,14 @@ import { systemPopulationScale } from "@/model/physical/astral-naming";
 import type { Feature } from "@/model/physical/features-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { scaleBurgsToPeople } from "@/model/political/population-summary";
+import type { LandSize } from "@/model/society/names/toponyms-generator";
 import { Names } from "@/model/society/names-generator";
 import { Population } from "@/model/society/population-generator";
 import { Tags } from "@/model/tags";
 import type { Emblem } from "@/types/emblems";
 import type { FateSheet } from "@/types/fate";
 import type { KingdomSheet } from "@/types/kingdom";
+import type { Meaning } from "@/types/names";
 import { getMixedColor, getRandomColor, getSectorColor, requireColor } from "@/utils/color-utils";
 import { FlatQueue } from "@/utils/flat-queue";
 import { getAdjective, replaceWholeWord, trimVowels } from "@/utils/language-utils";
@@ -41,6 +43,7 @@ export type TariffRule = {
 export interface State {
   i: number;
   name: string;
+  meaning?: Meaning; // what the name says, kept apart from the name itself
   expansionism: number;
   capital: number;
   type: string;
@@ -1021,6 +1024,17 @@ class StatesModule {
   // TODO: move to a better place
   getChronicle(): string[][] {
     return (pack.states[0]?.diplomacy as unknown as string[][]) ?? [];
+  }
+
+  /** How big a land an area makes against the map's states, as names tell it */
+  getLandSize(area: number | undefined, areas = pack.states.map(s => s.area)): LandSize {
+    const tier = this.getTier(area, median(areas));
+    return tier > 2 ? "big" : tier < 2 ? "small" : "middle";
+  }
+
+  // 0 to 4: a duchy to an empire
+  private getTier(area = 0, medianArea = 0): number {
+    return Math.min(Math.floor((area / medianArea) * 2.6), 4);
   }
 
   // select a forms for listed or all valid states

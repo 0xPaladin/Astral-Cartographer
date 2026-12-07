@@ -4,6 +4,7 @@ import type { Label } from "@/model/annotations/labels-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { Names } from "@/model/society/names-generator";
+import type { Meaning } from "@/types/names";
 import { replaceWholeWord } from "@/utils/language-utils";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
@@ -30,6 +31,7 @@ export interface River {
   widthFactor: number; // width scaling factor
   sourceWidth: number; // source width in km
   name: string; // river name
+  meaning?: Meaning; // what the name says, kept apart from the name itself
   type: string; // river type
   group: string; // rendering group, a key of styles.rivers.groups
   cells: number[]; // cells forming the river path

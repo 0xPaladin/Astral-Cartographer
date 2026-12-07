@@ -8,6 +8,7 @@ import { scaleBurgsToPeople } from "@/model/political/population-summary";
 import { Names } from "@/model/society/names-generator";
 import { Population } from "@/model/society/population-generator";
 import type { Emblem } from "@/types/emblems";
+import type { Meaning } from "@/types/names";
 import { getSectorColor, requireColor } from "@/utils/color-utils";
 import { FlatQueue } from "@/utils/flat-queue";
 import { replaceWholeWord } from "@/utils/language-utils";
@@ -25,6 +26,7 @@ export interface Province {
   center: number;
   burg: number;
   name: string;
+  meaning?: Meaning; // what the name says, kept apart from the name itself
   formName: string;
   fullName: string;
   color: string;

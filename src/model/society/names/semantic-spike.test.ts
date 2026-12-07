@@ -30,6 +30,16 @@ describe("semantic names spike", () => {
     expect(Meanings.render({ ...newTown("ruthenian"), salt: 3 }, "ruthenian")).toBe("Novogorod");
   });
 
+  it("renders birch + town in English and Ruthenian", () => {
+    const birchTown = (origin: string): Meaning => ({
+      pattern: "modifier-generic",
+      tokens: ["birch", "town"],
+      origin
+    });
+    expect(Meanings.render(birchTown("english"), "english")).toBe("Birkton");
+    expect(Meanings.render(birchTown("ruthenian"), "ruthenian")).toBe("Berezov");
+  });
+
   it("is deterministic", () => {
     const first = Meanings.render(newTown("english"), "english");
     expect(Meanings.render(newTown("english"), "english")).toBe(first);
