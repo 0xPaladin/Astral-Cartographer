@@ -81,6 +81,7 @@ export interface NameBase {
   patterns?: Readonly<Partial<Record<Pattern, PatternLayout>>>;
   settled?: number; // 0 to 1: the share of burg names that end in what the burg is by its group, 0.85 when absent
   caps?: boolean; // its names are written in capitals: SDC-23-L
+  groups?: { polities?: string[]; provinces?: string[] }; // fork-only words for Astral polities and sectors
 }
 
 /** A base in the map's list. A shipped one is listed by its id and name until it is loaded */

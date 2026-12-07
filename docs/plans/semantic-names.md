@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **planned**.
+Updated: 2026-12-07. Status: **Phases 0-1 shipped; Phases 2-9 planned.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -612,3 +612,20 @@ suites ran **31 files, 534 tests passed**.
 
 A generated-map snapshot per culture set is deferred to Phase 4: it needs the
 browser generator harness, and Phase 0 kept the live path untouched.
+
+---
+
+## Phase 1 completion record (shipped)
+
+- Ported `src/model/society/names/name-base-schema.ts` (zod) and added the
+  fork-only `groups` field to both `NameBase` and the schema.
+- Ported `notation.test.ts`, `sound-rules.test.ts` and `corpora.test.ts`; added
+  `name-base-schema.test.ts`, which parses a minimal base, two upstream bases
+  round-tripped through JSON, and rejects a non-slug id or a base with no
+  places.
+- The fork utilities the engine needs (`capitalize`, `ra`, `seeded`,
+  `compileRegex`) are in place; `safeParseJSON` is reserved for the file loader
+  in Phase 2.
+
+Gate: `npx vitest run src/model/society/names` — **6 files, 35 tests passed**;
+`npx tsc --noEmit` and `npm run lint` clean; build green.
