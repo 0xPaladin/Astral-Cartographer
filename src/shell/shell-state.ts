@@ -469,7 +469,9 @@ export class AstralShellController {
   private viewportBridge: ViewportModeBridge | null = null;
   private unsubscribeLayers: (() => void) | null = null;
   private readonly parked = new Map<string, ParkedWorld>();
-  private lastChartSync: { model: SystemModel | null; mode: WorldViewportMode } | null = null;
+  private lastChartSync: { model: SystemModel | null; mode: WorldViewportMode; mappedKeys: string } | null = null;
+  /** painted chart thumbnails keyed by bodyId; rebuilt when a world's data object is replaced */
+  private readonly thumbnailCache = new Map<string, { world: PlanetWorldData; url: string }>();
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
   private readonly civSeeds = new Map<string, string>();
   /** the fingerprint each world had when it was generated or last written */
@@ -1907,13 +1909,48 @@ export class AstralShellController {
     const stage = this.chartStage();
     if (!stage) return;
     const model = this.state.system;
-    if (this.lastChartSync?.model !== model || this.lastChartSync?.mode !== this.state.mode) {
-      this.lastChartSync = { model, mode: this.state.mode };
-      if (model) stage.setModel(model, this.loadedWorldPacks());
+    const packs = this.loadedWorldPacks();
+    const mappedKeys = [...packs.keys()].sort().join(",");
+    if (
+      this.lastChartSync?.model !== model ||
+      this.lastChartSync?.mode !== this.state.mode ||
+      this.lastChartSync?.mappedKeys !== mappedKeys
+    ) {
+      this.lastChartSync = { model, mode: this.state.mode, mappedKeys };
+      if (model) stage.setModel(model, packs);
     }
+    // painted on demand and cached; the stage re-renders only when a thumbnail actually changed
+    stage.setThumbnails(this.loadedWorldThumbnails(packs));
     stage.setSelection(this.state.selectedBodyId);
     stage.setSelectedPortal(this.state.selectedPortalId);
     stage.setPlacing(this.state.portalPlacing);
+  }
+
+  /** Painted surface snapshots for the chart's mapped worlds: the active world plus every park. */
+  private loadedWorldThumbnails(packs: Map<string, PackedGraph>): Map<string, string> {
+    const worlds = new Map<string, PlanetWorldData>();
+    if (this.state.world && this.state.activeBodyId) worlds.set(this.state.activeBodyId, this.state.world);
+    for (const parked of this.parked.values()) worlds.set(parked.bodyId, parked.world);
+
+    const thumbnails = new Map<string, string>();
+    for (const [bodyId, world] of worlds) {
+      if (!packs.has(bodyId)) continue;
+      const cached = this.thumbnailCache.get(bodyId);
+      let url = cached?.world === world ? cached.url : undefined;
+      if (!url) {
+        try {
+          url = paintWorldCanvas(world, 128).toDataURL("image/png");
+        } catch {
+          continue; // no 2D canvas in this DOM (unit tests); the swatch disc stands in
+        }
+        this.thumbnailCache.set(bodyId, { world, url });
+      }
+      thumbnails.set(bodyId, url);
+    }
+    for (const bodyId of this.thumbnailCache.keys()) {
+      if (!thumbnails.has(bodyId)) this.thumbnailCache.delete(bodyId);
+    }
+    return thumbnails;
   }
 
   /** The real maps loaded right now: the active world's ambient pack and every parked world. */

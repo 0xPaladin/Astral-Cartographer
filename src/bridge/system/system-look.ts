@@ -58,6 +58,39 @@ export function paintWorldCanvas(world: PlanetWorldData, width = 512): HTMLCanva
   return canvas;
 }
 
+/** Mix a #hex colour toward white (amount > 0) or black (amount < 0), for disc shading. */
+export function shadeColor(hex: string, amount: number): string {
+  const raw = hex.trim().replace("#", "");
+  const full = raw.length === 3 ? [...raw].map(ch => ch + ch).join("") : raw;
+  const value = Number.parseInt(full, 16);
+  if (!Number.isFinite(value) || full.length !== 6) return hex;
+  const target = amount >= 0 ? 255 : 0;
+  const scaled = Math.min(1, Math.abs(amount));
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  return `#${channels
+    .map(ch =>
+      Math.round(ch + (target - ch) * scaled)
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`;
+}
+
+/** Blend two #hex colours; t = 0 returns a, t = 1 returns b. */
+export function mixColor(a: string, b: string, t: number): string {
+  const parse = (hex: string): [number, number, number] | null => {
+    const raw = hex.trim().replace("#", "");
+    const full = raw.length === 3 ? [...raw].map(ch => ch + ch).join("") : raw;
+    const value = Number.parseInt(full, 16);
+    return Number.isFinite(value) && full.length === 6 ? [(value >> 16) & 255, (value >> 8) & 255, value & 255] : null;
+  };
+  const ca = parse(a);
+  const cb = parse(b);
+  if (!ca || !cb) return a;
+  const mixed = ca.map((ch, i) => Math.round(ch + (cb[i]! - ch) * Math.min(1, Math.max(0, t))));
+  return `#${mixed.map(ch => ch.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** A body's radius in Earth radii, from the astro record (megameters or kilometers). */
 export function bodyRadiusEarth(body: CelestialBody): number {
   const radius = body.astro.radius;

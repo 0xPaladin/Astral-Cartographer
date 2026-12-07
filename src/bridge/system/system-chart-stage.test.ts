@@ -112,6 +112,46 @@ describe("SystemChartStage", () => {
     stage.dispose();
   });
 
+  it("draws lit-sphere discs with archetype art, and rings on ringed planets", () => {
+    const container = document.createElement("div");
+    const stage = new SystemChartStage({ container });
+    const bodies = [planet("planet-0", 1), planet("planet-1", 3)];
+    (bodies[1] as unknown as Record<string, unknown>).archetype = "gas_giant";
+    stage.setModel(model(bodies), new Map());
+
+    // every world wears a lit gradient and a seeded art group
+    const discs = container.querySelectorAll("[data-chart-disc]");
+    expect(discs.length).toBe(2);
+    const litGradients = container.querySelectorAll("radialGradient[id^='chart-lit-']");
+    expect(litGradients.length).toBe(2);
+
+    const gasArt = container.querySelector("[data-chart-art='gas_giant']");
+    expect(gasArt).not.toBeNull();
+    expect(gasArt!.querySelectorAll("rect").length).toBeGreaterThanOrEqual(4); // cloud bands
+    const terranArt = container.querySelector("[data-chart-art='terran']");
+    expect(terranArt!.querySelectorAll("polygon").length).toBeGreaterThanOrEqual(2); // continents
+
+    // odd-indexed planets wear rings: a far half behind the disc, a near half over it
+    const ringEllipses = container.querySelectorAll("[data-chart-ring] ellipse");
+    expect(ringEllipses.length).toBe(2);
+    stage.dispose();
+  });
+
+  it("paints a mapped world's real map inside its disc from a thumbnail", () => {
+    const container = document.createElement("div");
+    const stage = new SystemChartStage({ container });
+    stage.setModel(model([planet("p0", 1)]), new Map());
+    stage.setThumbnails(new Map([["p0", "data:image/png;base64,AAA"]]));
+
+    const image = container.querySelector<SVGImageElement>("[data-chart-disc='p0'] image");
+    expect(image).not.toBeNull();
+    expect(image!.getAttribute("href")).toBe("data:image/png;base64,AAA");
+    expect(image!.getAttribute("clip-path")).toContain("chart-clip-p0");
+    // the light overlay keeps the map reading as a sphere
+    expect(container.querySelector("[data-chart-disc='p0'] circle[fill^='url(#chart-shade-p0']")).not.toBeNull();
+    stage.dispose();
+  });
+
   it("renders hand-placed portals with chords, and reports placement and clicks", () => {
     const onPortalCreate = vi.fn();
     const onPortalClick = vi.fn();

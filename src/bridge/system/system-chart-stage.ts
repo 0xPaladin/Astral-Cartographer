@@ -1,4 +1,5 @@
 import type { PackedGraph } from "@/types/packed-graph";
+import { createRng } from "@/utils/rng";
 import type { ChartOrientation } from "./system-chart-layout";
 import {
   buildChartLayout,
@@ -8,6 +9,7 @@ import {
   DEFAULT_CHART_TOGGLES,
   ringArc
 } from "./system-chart-layout";
+import { mixColor, shadeColor } from "./system-look";
 import type { SystemModel } from "./system-model";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -40,6 +42,7 @@ export class SystemChartStage {
   private readonly onBackground?: () => void;
   private readonly root: HTMLElement;
   private readonly svg: SVGSVGElement;
+  private readonly defs: SVGDefsElement;
   private readonly viewport: SVGGElement;
   private readonly layers = new Map<LayerId, SVGGElement>();
   private readonly tip: HTMLDivElement;
@@ -47,6 +50,8 @@ export class SystemChartStage {
   private layout: ChartLayout | null = null;
   private model: SystemModel | null = null;
   private packs: Map<string, PackedGraph> = new Map();
+  /** painted real-map thumbnails keyed by bodyId; a mapped world wears its own map */
+  private thumbnails: Map<string, string> = new Map();
   private orientation: ChartOrientation = "horizontal";
   private toggles: ChartToggles = { ...DEFAULT_CHART_TOGGLES };
   private selectedId: string | null = null;
@@ -69,6 +74,8 @@ export class SystemChartStage {
 
     this.svg = document.createElementNS(SVG_NS, "svg");
     this.svg.classList.add("astral-chart__svg");
+    this.defs = document.createElementNS(SVG_NS, "defs");
+    this.svg.appendChild(this.defs);
     this.viewport = document.createElementNS(SVG_NS, "g");
     this.svg.appendChild(this.viewport);
     for (const layer of LAYERS) {
@@ -108,10 +115,21 @@ export class SystemChartStage {
     this.root.style.display = "none";
   }
 
-  setModel(model: SystemModel, packs: Map<string, PackedGraph> = new Map()): void {
+  setModel(model: SystemModel, packs: Map<string, PackedGraph> = new Map(), thumbnails?: Map<string, string>): void {
     this.model = model;
     this.packs = packs;
+    if (thumbnails) this.thumbnails = thumbnails;
     this.relayout();
+  }
+
+  /** Painted surface snapshots per bodyId: mapped worlds wear their real map inside the disc. */
+  setThumbnails(thumbnails: Map<string, string>): void {
+    const changed =
+      thumbnails.size !== this.thumbnails.size ||
+      [...thumbnails].some(([bodyId, url]) => this.thumbnails.get(bodyId) !== url);
+    if (!changed) return;
+    this.thumbnails = thumbnails;
+    if (this.model) this.render();
   }
 
   /** Re-run the layout: cell shapes follow the viewport's size and aspect. */
@@ -198,6 +216,7 @@ export class SystemChartStage {
     const layout = this.layout;
     if (!layout) return;
     for (const group of this.layers.values()) group.replaceChildren();
+    this.defs.replaceChildren();
 
     const horizontal = layout.orientation === "horizontal";
 
@@ -483,16 +502,10 @@ export class SystemChartStage {
       }
     }
 
-    const circle = document.createElementNS(SVG_NS, "circle");
-    circle.setAttribute("cx", world.x.toFixed(2));
-    circle.setAttribute("cy", world.y.toFixed(2));
-    circle.setAttribute("r", world.radius.toFixed(2));
-    circle.setAttribute("fill", world.color);
-    circle.setAttribute("stroke", "#10192b");
-    circle.setAttribute("stroke-width", "1");
-    circle.setAttribute("vector-effect", "non-scaling-stroke");
-    circle.style.cursor = "pointer";
-    disc.append(circle);
+    disc.style.cursor = "pointer";
+    if (world.ringed) disc.append(this.ringHalf(world, true));
+    disc.append(this.styledDisc(world));
+    if (world.ringed) disc.append(this.ringHalf(world, false));
     if (this.selectedId === world.bodyId) {
       const outline = document.createElementNS(SVG_NS, "circle");
       outline.setAttribute("cx", world.x.toFixed(2));
@@ -534,6 +547,273 @@ export class SystemChartStage {
       : { x: world.x + labelOffset + 6, y: world.y };
     const label = this.text(labelAt.x, labelAt.y, world.name, "#dbe4f3", "middle");
     return { claims, cultures, disc, label };
+  }
+
+  /** Unit vector pointing from the star to a world: the disc's highlight faces it. */
+  private lightDirection(world: ChartWorld): { x: number; y: number } {
+    const star = this.layout?.star;
+    const dx = star ? star.x - world.x : -1;
+    const dy = star ? star.y - world.y : 1;
+    const len = Math.hypot(dx, dy) || 1;
+    return { x: dx / len, y: dy / len };
+  }
+
+  /** The disc: a lit-sphere gradient wearing procedural archetype art or a real-map thumbnail. */
+  private styledDisc(world: ChartWorld): SVGGElement {
+    const g = document.createElementNS(SVG_NS, "g");
+    g.dataset.chartDisc = world.bodyId;
+    const r = world.radius;
+    const light = this.lightDirection(world);
+
+    const clipId = `chart-clip-${world.bodyId}`;
+    this.defs.append(this.circleClip(clipId, world));
+
+    const litId = `chart-lit-${world.bodyId}`;
+    const lit = document.createElementNS(SVG_NS, "radialGradient");
+    lit.id = litId;
+    lit.setAttribute("gradientUnits", "userSpaceOnUse");
+    lit.setAttribute("cx", world.x.toFixed(2));
+    lit.setAttribute("cy", world.y.toFixed(2));
+    lit.setAttribute("r", r.toFixed(2));
+    lit.setAttribute("fx", (world.x + light.x * r * 0.45).toFixed(2));
+    lit.setAttribute("fy", (world.y + light.y * r * 0.45).toFixed(2));
+    lit.append(
+      this.gradientStop("0", shadeColor(world.color, 0.38)),
+      this.gradientStop("0.6", world.color),
+      this.gradientStop("1", shadeColor(world.color, -0.5))
+    );
+    this.defs.append(lit);
+
+    const base = document.createElementNS(SVG_NS, "circle");
+    base.setAttribute("cx", world.x.toFixed(2));
+    base.setAttribute("cy", world.y.toFixed(2));
+    base.setAttribute("r", r.toFixed(2));
+    base.setAttribute("fill", `url(#${litId})`);
+    base.setAttribute("stroke", "#10192b");
+    base.setAttribute("stroke-width", "1");
+    base.setAttribute("vector-effect", "non-scaling-stroke");
+    g.append(base);
+
+    const thumbnail = this.thumbnails.get(world.bodyId);
+    if (thumbnail) {
+      // a mapped world wears its real map, still shaded as a sphere
+      const image = document.createElementNS(SVG_NS, "image");
+      image.setAttribute("href", thumbnail);
+      image.setAttribute("x", (world.x - r).toFixed(2));
+      image.setAttribute("y", (world.y - r).toFixed(2));
+      image.setAttribute("width", (2 * r).toFixed(2));
+      image.setAttribute("height", (2 * r).toFixed(2));
+      image.setAttribute("clip-path", `url(#${clipId})`);
+      image.setAttribute("preserveAspectRatio", "xMidYMid slice");
+      g.append(image);
+      g.append(this.sphereShade(world, clipId));
+    } else {
+      g.append(this.archetypeArt(world, clipId));
+    }
+    return g;
+  }
+
+  /** A white-to-dark light overlay that keeps a thumbnail reading as a globe. */
+  private sphereShade(world: ChartWorld, clipId: string): SVGGElement {
+    const r = world.radius;
+    const light = this.lightDirection(world);
+    const shadeId = `chart-shade-${world.bodyId}`;
+    const shade = document.createElementNS(SVG_NS, "radialGradient");
+    shade.id = shadeId;
+    shade.setAttribute("gradientUnits", "userSpaceOnUse");
+    shade.setAttribute("cx", world.x.toFixed(2));
+    shade.setAttribute("cy", world.y.toFixed(2));
+    shade.setAttribute("r", r.toFixed(2));
+    shade.setAttribute("fx", (world.x + light.x * r * 0.45).toFixed(2));
+    shade.setAttribute("fy", (world.y + light.y * r * 0.45).toFixed(2));
+    shade.append(
+      this.gradientStop("0", "#ffffff", 0.3),
+      this.gradientStop("0.55", "#ffffff", 0),
+      this.gradientStop("1", "#050912", 0.62)
+    );
+    this.defs.append(shade);
+    const overlay = document.createElementNS(SVG_NS, "circle");
+    overlay.setAttribute("cx", world.x.toFixed(2));
+    overlay.setAttribute("cy", world.y.toFixed(2));
+    overlay.setAttribute("r", r.toFixed(2));
+    overlay.setAttribute("fill", `url(#${shadeId})`);
+    overlay.setAttribute("clip-path", `url(#${clipId})`);
+    overlay.style.pointerEvents = "none";
+    return overlay;
+  }
+
+  /** Procedural surface art clipped to the disc, seeded so a world always draws the same face. */
+  private archetypeArt(world: ChartWorld, clipId: string): SVGGElement {
+    const g = document.createElementNS(SVG_NS, "g");
+    g.dataset.chartArt = world.archetype;
+    g.setAttribute("clip-path", `url(#${clipId})`);
+    const rng = createRng(`chart-art:${world.bodyId}`);
+    const r = world.radius;
+    const { x, y } = world;
+    const base = world.color;
+
+    const blob = (cx: number, cy: number, radius: number, fill: string, opacity: number): void => {
+      const steps = 10;
+      const points: string[] = [];
+      for (let i = 0; i < steps; i++) {
+        const angle = (i / steps) * Math.PI * 2;
+        const wobble = radius * (0.55 + rng.next() * 0.7);
+        points.push(`${(cx + Math.cos(angle) * wobble).toFixed(2)},${(cy + Math.sin(angle) * wobble).toFixed(2)}`);
+      }
+      const polygon = document.createElementNS(SVG_NS, "polygon");
+      polygon.setAttribute("points", points.join(" "));
+      polygon.setAttribute("fill", fill);
+      polygon.setAttribute("opacity", String(opacity));
+      g.append(polygon);
+    };
+
+    const veins = (color: string, width: number): void => {
+      const count = 3 + Math.floor(rng.next() * 3);
+      for (let i = 0; i < count; i++) {
+        const x1 = x + (rng.next() * 1.6 - 0.8) * r;
+        const y1 = y + (rng.next() * 1.6 - 0.8) * r;
+        const line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("x1", x1.toFixed(2));
+        line.setAttribute("y1", y1.toFixed(2));
+        line.setAttribute("x2", (x1 + (rng.next() * 1.2 - 0.6) * r * 1.4).toFixed(2));
+        line.setAttribute("y2", (y1 + (rng.next() * 1.2 - 0.6) * r * 1.4).toFixed(2));
+        line.setAttribute("stroke", color);
+        line.setAttribute("stroke-width", width.toFixed(2));
+        line.setAttribute("stroke-linecap", "round");
+        line.setAttribute("opacity", "0.7");
+        g.append(line);
+      }
+    };
+
+    switch (world.archetype) {
+      case "gas_giant":
+      case "ice_giant": {
+        const bands = 4 + Math.floor(rng.next() * 3);
+        for (let i = 0; i < bands; i++) {
+          const bandHeight = (2 * r) / bands;
+          const rect = document.createElementNS(SVG_NS, "rect");
+          rect.setAttribute("x", (x - r).toFixed(2));
+          rect.setAttribute("y", (y - r + i * bandHeight).toFixed(2));
+          rect.setAttribute("width", (2 * r).toFixed(2));
+          rect.setAttribute("height", (bandHeight + 0.5).toFixed(2));
+          rect.setAttribute("fill", shadeColor(base, i % 2 === 0 ? 0.16 : -0.18));
+          rect.setAttribute("opacity", (0.32 + rng.next() * 0.26).toFixed(2));
+          g.append(rect);
+        }
+        const spot = document.createElementNS(SVG_NS, "ellipse");
+        spot.setAttribute("cx", (x + (rng.next() * 1.4 - 0.7) * r).toFixed(2));
+        spot.setAttribute("cy", (y + (rng.next() * 1.2 - 0.6) * r * 0.6).toFixed(2));
+        spot.setAttribute("rx", (r * 0.3).toFixed(2));
+        spot.setAttribute("ry", (r * 0.16).toFixed(2));
+        spot.setAttribute("fill", shadeColor(base, -0.32));
+        spot.setAttribute("opacity", "0.55");
+        g.append(spot);
+        break;
+      }
+      case "terran": {
+        const land = mixColor(base, "#c9b27c", 0.65);
+        const continents = 2 + Math.floor(rng.next() * 3);
+        for (let i = 0; i < continents; i++) {
+          const angle = rng.next() * Math.PI * 2;
+          const distance = rng.next() * r * 0.55;
+          blob(
+            x + Math.cos(angle) * distance,
+            y + Math.sin(angle) * distance,
+            r * (0.3 + rng.next() * 0.3),
+            land,
+            0.85
+          );
+        }
+        for (const sign of [-1, 1]) {
+          const cap = document.createElementNS(SVG_NS, "ellipse");
+          cap.setAttribute("cx", x.toFixed(2));
+          cap.setAttribute("cy", (y + sign * r * 0.94).toFixed(2));
+          cap.setAttribute("rx", (r * 0.72).toFixed(2));
+          cap.setAttribute("ry", (r * 0.3).toFixed(2));
+          cap.setAttribute("fill", "#eef4fb");
+          cap.setAttribute("opacity", "0.8");
+          g.append(cap);
+        }
+        break;
+      }
+      case "icy_moon":
+        veins("#f2f8ff", Math.max(1, r * 0.07));
+        break;
+      case "volcanic":
+        veins(mixColor(base, "#ff7a3c", 0.7), Math.max(1, r * 0.06));
+        break;
+      default: {
+        // rocky worlds: craters, a dark bowl with a lit rim
+        const craters = 3 + Math.floor(rng.next() * 4);
+        for (let i = 0; i < craters; i++) {
+          const angle = rng.next() * Math.PI * 2;
+          const distance = rng.next() * r * 0.75;
+          const craterRadius = r * (0.09 + rng.next() * 0.13);
+          const crater = document.createElementNS(SVG_NS, "circle");
+          crater.setAttribute("cx", (x + Math.cos(angle) * distance).toFixed(2));
+          crater.setAttribute("cy", (y + Math.sin(angle) * distance).toFixed(2));
+          crater.setAttribute("r", craterRadius.toFixed(2));
+          crater.setAttribute("fill", shadeColor(base, -0.24));
+          crater.setAttribute("stroke", shadeColor(base, 0.22));
+          crater.setAttribute("stroke-width", Math.max(0.8, r * 0.04).toFixed(2));
+          crater.setAttribute("opacity", "0.85");
+          g.append(crater);
+        }
+      }
+    }
+    return g;
+  }
+
+  /** A planetary ring: the far half behind the disc, the near half over it. */
+  private ringHalf(world: ChartWorld, back: boolean): SVGGElement {
+    const r = world.radius;
+    const rx = r * 1.85;
+    const ry = r * 0.6;
+    const clipId = `chart-ring-${world.bodyId}-${back ? "back" : "front"}`;
+    const clip = document.createElementNS(SVG_NS, "clipPath");
+    clip.id = clipId;
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", (world.x - rx - r).toFixed(2));
+    rect.setAttribute("y", back ? (world.y - ry - r).toFixed(2) : world.y.toFixed(2));
+    rect.setAttribute("width", (2 * (rx + r)).toFixed(2));
+    rect.setAttribute("height", (ry + r).toFixed(2));
+    clip.append(rect);
+    this.defs.append(clip);
+
+    const g = document.createElementNS(SVG_NS, "g");
+    g.dataset.chartRing = back ? "back" : "front";
+    g.setAttribute("transform", `rotate(-18 ${world.x.toFixed(2)} ${world.y.toFixed(2)})`);
+    const ellipse = document.createElementNS(SVG_NS, "ellipse");
+    ellipse.setAttribute("cx", world.x.toFixed(2));
+    ellipse.setAttribute("cy", world.y.toFixed(2));
+    ellipse.setAttribute("rx", rx.toFixed(2));
+    ellipse.setAttribute("ry", ry.toFixed(2));
+    ellipse.setAttribute("fill", "none");
+    ellipse.setAttribute("stroke", shadeColor(world.color, 0.3));
+    ellipse.setAttribute("stroke-width", Math.max(1.5, r * 0.16).toFixed(2));
+    ellipse.setAttribute("opacity", back ? "0.5" : "0.75");
+    ellipse.setAttribute("clip-path", `url(#${clipId})`);
+    g.append(ellipse);
+    return g;
+  }
+
+  private circleClip(id: string, world: ChartWorld): SVGClipPathElement {
+    const clip = document.createElementNS(SVG_NS, "clipPath");
+    clip.id = id;
+    const circle = document.createElementNS(SVG_NS, "circle");
+    circle.setAttribute("cx", world.x.toFixed(2));
+    circle.setAttribute("cy", world.y.toFixed(2));
+    circle.setAttribute("r", world.radius.toFixed(2));
+    clip.append(circle);
+    return clip;
+  }
+
+  private gradientStop(offset: string, color: string, opacity?: number): SVGStopElement {
+    const stop = document.createElementNS(SVG_NS, "stop");
+    stop.setAttribute("offset", offset);
+    stop.setAttribute("stop-color", color);
+    if (opacity !== undefined) stop.setAttribute("stop-opacity", String(opacity));
+    return stop;
   }
 
   private text(

@@ -83,6 +83,18 @@ describe("system chart layout", () => {
     expect(again).toEqual(layout);
   });
 
+  it("carries each body's archetype and ring flag on its chart world", () => {
+    const bodies = [planet("planet-0", 1), planet("planet-1", 2)];
+    (bodies[1] as unknown as Record<string, unknown>).archetype = "gas_giant";
+    const layout = buildChartLayout(model(bodies), new Map(), "horizontal", WIDTH, HEIGHT);
+    const p0 = layout.worlds.find(world => world.bodyId === "planet-0")!;
+    const p1 = layout.worlds.find(world => world.bodyId === "planet-1")!;
+    expect(p0.archetype).toBe("terran");
+    expect(p0.ringed).toBe(false);
+    expect(p1.archetype).toBe("gas_giant");
+    expect(p1.ringed).toBe(true); // odd-indexed planets wear rings
+  });
+
   it("assigns worlds to cells by orbit rank: the cell nearest the sun takes the innermost orbit", () => {
     const bodies = [planet("p0", 1), planet("p1", 2), planet("p2", 4), planet("p3", 8)];
     const layout = buildChartLayout(model(bodies), new Map(), "horizontal", WIDTH, HEIGHT);

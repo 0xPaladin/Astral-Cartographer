@@ -2,7 +2,7 @@ import { Delaunay } from "d3";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PackedGraph } from "@/types/packed-graph";
 import { createRng } from "@/utils/rng";
-import { bodySwatchColor, starColor } from "./system-look";
+import { bodySwatchColor, hasRings, starColor } from "./system-look";
 import type { SystemModel } from "./system-model";
 
 export type ChartOrientation = "horizontal" | "vertical";
@@ -75,6 +75,10 @@ export interface ChartWorld {
   y: number;
   radius: number;
   color: string;
+  /** drives the procedural disc art: bands, craters, caps */
+  archetype: string;
+  /** gas giants and odd-indexed planets wear rings */
+  ringed: boolean;
   mapped: boolean;
   isCore: boolean;
   claims: ChartClaim[];
@@ -259,6 +263,8 @@ function chartWorldFor(
     y,
     radius,
     color: bodySwatchColor(body),
+    archetype: String(body.archetype ?? "lunar"),
+    ringed: hasRings(body),
     mapped: Boolean(pack),
     isCore,
     claims: pack ? claimsFromPack(pack) : plan.claims,

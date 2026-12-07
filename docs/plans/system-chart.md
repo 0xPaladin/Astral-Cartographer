@@ -322,6 +322,11 @@ tie may end on a belt's annulus.
   is bound to `#viewbox`, so the stage keeps its own placement state.
 - **Styles.** One new component stylesheet, `src/shell/styles/system-chart.css` (`.astral-chart`), on
   tokens, per `src/shell/AGENTS.md`.
+- **Disc art.** Worlds draw as lit spheres: a radial gradient lit toward the star over procedural
+  archetype art (gas-giant bands and a storm spot, terran continents and polar caps, craters on
+  rocky worlds, fracture veins on ice and lava on volcanic), seeded per body. Ringed bodies wear a
+  two-half ellipse ring. A mapped world wears its real map instead: `paintWorldCanvas` snapshots are
+  passed per bodyId and clipped into the disc under the same light overlay.
 - **Chrome placement.** The legend sits top-right (the menu drawer owns the top-left corner). FMG's
   bottom `#tooltip` banner is cleared on entering the system tier; the sector + polity line
   (province/state full names) moves into the breadcrumb footer as a top line above the

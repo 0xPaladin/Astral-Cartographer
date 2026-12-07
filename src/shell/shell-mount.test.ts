@@ -1295,12 +1295,22 @@ describe("AstralShell 3-tab UI & controller", () => {
       clearSystem: vi.fn(),
       setSystemMotion: vi.fn()
     };
+    const chartStageCalls = { setModel: vi.fn(), setThumbnails: vi.fn() };
     controller.attachViewportBridge({
       clearWorld: vi.fn(),
       setWorld: vi.fn(),
       refreshFmgLayers: vi.fn(async () => {}),
       setMode: vi.fn(async () => {}),
-      getGlobeStage: () => globeStage
+      getGlobeStage: () => globeStage,
+      getChartStage: () => ({
+        setModel: chartStageCalls.setModel,
+        setThumbnails: chartStageCalls.setThumbnails,
+        setSelection: vi.fn(),
+        setSelectedPortal: vi.fn(),
+        setPlacing: vi.fn(),
+        setToggles: vi.fn(),
+        fit: vi.fn()
+      })
     } as never);
 
     await controller.generateSector("Orrery-UI-1");
@@ -1312,6 +1322,9 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     expect(controller.getState().viewLevel).toBe("system");
     expect(controller.getState().selectedBodyId).toBe(homeworld.id);
+    // the chart sync delivered the model, and the thumbnail plumbing ran (jsdom paints nothing)
+    expect(chartStageCalls.setModel).toHaveBeenCalled();
+    expect(chartStageCalls.setThumbnails).toHaveBeenCalled();
     expect(inspector.hidden).toBe(false);
     expect(inspector.textContent).toContain(homeworld.name);
     expect(inspector.querySelector<HTMLButtonElement>(`[data-open-body="${homeworld.id}"]`)).not.toBeNull();
