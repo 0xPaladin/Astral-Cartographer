@@ -624,7 +624,7 @@ export class SystemChartStage {
     return g;
   }
 
-  /** A white-to-dark light overlay that keeps a thumbnail reading as a globe. */
+  /** A transparent-to-dark limb shadow overlay that keeps a thumbnail reading as a sphere. */
   private sphereShade(world: ChartWorld, clipId: string): SVGGElement {
     const r = world.radius;
     const light = this.lightDirection(world);
@@ -635,11 +635,12 @@ export class SystemChartStage {
     shade.setAttribute("cx", world.x.toFixed(2));
     shade.setAttribute("cy", world.y.toFixed(2));
     shade.setAttribute("r", r.toFixed(2));
-    shade.setAttribute("fx", (world.x + light.x * r * 0.45).toFixed(2));
-    shade.setAttribute("fy", (world.y + light.y * r * 0.45).toFixed(2));
+    shade.setAttribute("fx", (world.x + light.x * r * 0.35).toFixed(2));
+    shade.setAttribute("fy", (world.y + light.y * r * 0.35).toFixed(2));
     shade.append(
-      this.gradientStop("0", "#ffffff", 0.3),
-      this.gradientStop("0.55", "#ffffff", 0),
+      this.gradientStop("0", "#050912", 0),
+      this.gradientStop("0.5", "#050912", 0),
+      this.gradientStop("0.8", "#050912", 0.22),
       this.gradientStop("1", "#050912", 0.62)
     );
     this.defs.append(shade);
