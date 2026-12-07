@@ -317,6 +317,9 @@ matches upstream.
 
 ### Phase 1 — Vocabulary, patterns, rules, types (M)
 
+Phase 0 already ported this slice for the spike; this phase adds the upstream
+tests and closes any gaps.
+
 - Port `types/names.ts`, `data/name-concepts.ts`, `data/name-patterns.ts`,
   `data/name-rules.ts`.
 - Port `name-base-schema.ts`, `notation.ts`, `sound-rules.ts`, `corpora.ts`
@@ -342,6 +345,9 @@ Gate: notation, sound-rule and corpora tests pass; one upstream `.json` parses.
 Gate: all shipped bases load; JSON round-trip; legacy `.txt` upload; tests.
 
 ### Phase 3 — Meanings, lexicon and rendering (L)
+
+Phase 0 already ported `meanings`, `lexicon`, `appropriation` and the names
+generator for the spike; this phase adds sites, toponyms and the wiring.
 
 - Port `meanings.ts`, `lexicon.ts`, `appropriation.ts`, `sites.ts`,
   `toponyms-generator.ts`, `names-generator.ts`.
@@ -552,3 +558,57 @@ Sizes: 0 S, 1 M, 2 M, 3 L, 4 L, 5 L, 6 L, 7 M, 8 M, 9 optional L.
   `LEGACY_BASE_IDS`. The fork has no released maps, so there is no user impact.
 - **Content**: import the full 1.160 base and culture-set content.
 - **Lexicons**: later (Phase 9 optional); Astral/RPG stay classic for now.
+
+---
+
+## Phase 0 completion record (shipped)
+
+Pinned source: `v1.160.0` (`ee4c4aeb`), semantic commit `f124e03c`. The full port
+is pinned to these upstream paths:
+
+- docs: `docs/domain/semantic-names.md`, `docs/prd/semantic-names.md`,
+  `docs/wiki/Names.md`, `docs/updates/v1.160.0/`.
+- data: `src/types/names.ts`, `src/data/name-concepts.ts`,
+  `src/data/name-patterns.ts`, `src/data/name-rules.ts`,
+  `src/data/name-bases/*.ts` (80).
+- engine: `src/model/society/names/{notation,sound-rules,corpora,lexicon,meanings,appropriation,name-bases,names-generator,toponyms-generator,sites,name-base-schema}.ts`.
+- UI: `src/controllers/society/{name-editor,namesbase-editor,namesbase-file,namesbases-overview,named-places}.ts`.
+
+The Phase 0 spike ported the engine slice needed to render a meaning, without
+wiring it to the live generator:
+
+- `src/types/names.ts`, `src/data/name-concepts.ts`, `name-patterns.ts`,
+  `name-rules.ts`.
+- `src/model/society/names/{notation,sound-rules,corpora,lexicon,meanings,appropriation,name-bases,names-generator}.ts`.
+- `src/data/name-bases/english.ts`, `ruthenian.ts`, and a minimal
+  `src/data/name-bases/index.ts` (English and Ruthenian only).
+- `compileRegex` in `string-utils`; `seededRandom`, `seeded` and
+  `pickWeighted` in `probability-utils`.
+
+The old `src/data/name-bases.ts` is untouched. The new catalogue imports
+`@/data/name-bases/index` explicitly, so the monolith and the new directory
+coexist until Phase 2. No production module imports the new engine; only the
+spike test does.
+
+Baseline recorded before the port:
+
+- 82 bases in one file: 43 stock/fantasy, 28 Astral, 11 RPG.
+- 12,501 corpus names.
+- 178 `Names.*` call sites across 41 files; 41 direct `Names.nameBases`
+  references.
+- 14 culture sets.
+
+Spike: `src/model/society/names/semantic-spike.test.ts` loads both bases through
+`NameBases.loadAll()` and `NameNotation.read`, then renders
+`modifier-generic: new, town`:
+
+- salt 0 gives English `Newley` and Ruthenian `Novograd`;
+- salt 1 gives English `Newton`, salt 3 Ruthenian `Novogorod`, the release
+  note's illustrative examples;
+- the same meaning and base render the same name on every call.
+
+Verification: `npx tsc --noEmit` and `npm run lint` clean; the name and battle
+suites ran **31 files, 534 tests passed**.
+
+A generated-map snapshot per culture set is deferred to Phase 4: it needs the
+browser generator harness, and Phase 0 kept the live path untouched.
