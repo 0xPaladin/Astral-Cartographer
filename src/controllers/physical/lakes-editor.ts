@@ -9,7 +9,7 @@ import { getArea, getAreaUnit, getHeight } from "@/model/units";
 import { Layers } from "@/renderers/layers";
 import { speak } from "@/services/speech";
 import { Dialog } from "@/ui/dialog/dialog";
-import { noteButton } from "@/ui/dialog/dialog-helpers";
+import { nameEditButton, noteButton } from "@/ui/dialog/dialog-helpers";
 import { tip } from "@/ui/tooltips";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
@@ -45,6 +45,7 @@ function renderDialog(): void {
         <div class="label" style="width: 4.8em">${t("Name")}:</div>
         <span id="lakeNameCulture" data-tip="${t("Generate culture-specific name")}" class="icon-book pointer"></span>
         <span id="lakeNameRandom" data-tip="${t("Generate random name")}" class="icon-globe pointer"></span>
+        ${nameEditButton("lakeNameEdit")}
         <input id="lakeName" data-tip="${t("Type to rename")}" autocorrect="off" spellcheck="false" />
         <span id="lakeNameSpeak" data-tip="${sentences(t("Speak the name"), t("You can change voice and language in options"))}" class="speaker">🔊</span>
       </div>
@@ -116,6 +117,7 @@ function renderDialog(): void {
 
   // add listeners — dropped together with the dialog HTML on close
   ensureEl("lakeName").addEventListener("input", changeName);
+  ensureEl("lakeNameEdit").addEventListener("click", editName);
   ensureEl("lakeNameSpeak").addEventListener("click", () => speak(ensureEl<HTMLInputElement>("lakeName").value));
   ensureEl("lakeNameCulture").addEventListener("click", generateNameCulture);
   ensureEl("lakeNameRandom").addEventListener("click", generateNameRandom);
@@ -167,6 +169,17 @@ function updateLakeValues(): void {
 
 function changeName(this: HTMLInputElement): void {
   getLake().name = this.value;
+}
+
+function editName(): void {
+  const lake = getLake();
+  void Controllers.NameEditor.openPlace("feature", lake.i, {
+    owner: "lakeEditor",
+    onApply: name => {
+      ensureEl<HTMLInputElement>("lakeName").value = name;
+      Layers.draw("labels");
+    }
+  });
 }
 
 function generateNameCulture(): void {

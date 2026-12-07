@@ -75,6 +75,7 @@ class OptionsModel {
           winds: [225, 45, 225, 315, 135, 315]
         },
         cultures: { set: "world" },
+        names: { mode: "semantic" },
         lore: {
           name: "",
           description: "",
@@ -119,6 +120,7 @@ class OptionsModel {
         },
         customIcons: [],
         goods: [],
+        nameBases: [],
         coastline: Coastline.getDefaultSettings(),
         relief: { rules: Relief.getDefaultRules() }
       },

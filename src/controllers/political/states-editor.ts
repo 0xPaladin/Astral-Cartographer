@@ -30,7 +30,7 @@ import { speak } from "@/services/speech";
 import type { LegendItem } from "@/types/legend";
 import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
-import { closeEntityDialogs, noteIcon } from "@/ui/dialog/dialog-helpers";
+import { closeEntityDialogs, nameEditButton, noteIcon } from "@/ui/dialog/dialog-helpers";
 import { applyLineHighlighting } from "@/ui/dialog/highlighting";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -886,6 +886,7 @@ function editStateName(state: number): void {
 
   ensureEl("stateNameEditorShortCulture").addEventListener("click", regenerateShortNameCulture);
   ensureEl("stateNameEditorShortRandom").addEventListener("click", regenerateShortNameRandom);
+  ensureEl("stateNameEditorShortEdit").addEventListener("click", editShortName);
   ensureEl("stateNameEditorShortSpeak").addEventListener("click", () =>
     speak(ensureEl<HTMLInputElement>("stateNameEditorShort").value)
   );
@@ -895,6 +896,17 @@ function editStateName(state: number): void {
   ensureEl("stateNameEditorFullSpeak").addEventListener("click", () =>
     speak(ensureEl<HTMLInputElement>("stateNameEditorFull").value)
   );
+
+  function editShortName() {
+    const state = +ensureEl("stateNameEditor").dataset.state!;
+    void Controllers.NameEditor.openPlace("state", state, {
+      owner: "stateNameEditor",
+      onApply: name => {
+        ensureEl<HTMLInputElement>("stateNameEditorShort").value = name;
+        ensureEl<HTMLInputElement>("stateNameEditorFull").value = pack.states[state].fullName ?? "";
+      }
+    });
+  }
 
   function regenerateShortNameCulture() {
     const state = +ensureEl("stateNameEditor").dataset.state!;
@@ -963,6 +975,7 @@ function renderNameEditor(): void {
           spellcheck="false"
           style="width: 11em"
         />
+        ${nameEditButton("stateNameEditorShortEdit")}
         <span id="stateNameEditorShortSpeak" data-tip="${sentences(t("Speak the name"), t("You can change voice and language in options"))}" class="speaker">🔊</span>
         <span
           id="stateNameEditorShortCulture"

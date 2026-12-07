@@ -20,7 +20,8 @@ import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { type Culture, Cultures } from "@/model/society/cultures-generator";
 import { Development } from "@/model/society/development-generator";
-import { Names } from "@/model/society/names-generator";
+import { NameBases } from "@/model/society/names/name-bases";
+import { Names } from "@/model/society/names/names-generator";
 import { Tags } from "@/model/tags";
 import { getArea, getAreaUnit } from "@/model/units";
 import { EmblemRenderer } from "@/renderers/emblems/renderer";
@@ -135,7 +136,7 @@ const columns: EditorColumn<Culture>[] = [
     label: t("Namesbase"),
     width: "9em",
     mobileHidden: true,
-    sortBy: culture => Names.getNameBase(culture.base)?.i ?? 0
+    sortBy: culture => NameBases.find(culture.base)?.name ?? ""
   },
   {
     key: "alignment",
@@ -327,7 +328,7 @@ function renderDialog(): void {
   ensureEl("culturesHeirarchy").addEventListener("click", showHierarchy);
   ensureEl("culturesRecalculate").addEventListener("click", () => recalculateCultures(true));
   ensureEl("culturesManually").addEventListener("click", openPaintEditor);
-  ensureEl("culturesEditNamesBase").addEventListener("click", () => Controllers.NamesbaseEditor.open());
+  ensureEl("culturesEditNamesBase").addEventListener("click", () => Controllers.NamesbasesOverview.open());
   ensureEl("culturesAdd").addEventListener("click", enterAddCulturesMode);
   ensureEl("culturesExport").addEventListener("click", downloadCulturesCsv);
   ensureEl("culturesImport").addEventListener("click", () => Csv.pick(uploadCulturesCsv));
@@ -649,10 +650,10 @@ function getTypeOptions(type: string): string {
 
 function getBaseOptions(base: string): string {
   let options = "";
-  Names.nameBases.forEach(n => {
+  NameBases.sorted(NameBases.all).forEach(n => {
     options += `<option ${base === n.id ? "selected" : ""} value="${n.id}">${n.name}</option>`;
   });
-  if (!Names.getNameBase(base)) options += `<option selected value="${base}">${t("removed")}</option>`; // in case namesbase was removed
+  if (!NameBases.find(base)) options += `<option selected value="${base}">${t("removed")}</option>`; // in case namesbase was removed
   return options;
 }
 
@@ -771,7 +772,7 @@ function cultureChangeTags(this: HTMLInputElement): void {
 function cultureRegenerateName(this: HTMLElement): void {
   const cultureId = +(this.closest(".states") as HTMLElement).dataset.id!;
   const base = pack.cultures[cultureId].base;
-  if (!Names.getNameBase(base)) {
+  if (!NameBases.find(base)) {
     tip(t("Namesbase is not defined, please select a valid namesbase"), false, "error", 5000);
     return;
   }
@@ -935,13 +936,13 @@ function changePopulation(this: HTMLElement): void {
 function cultureRegenerateBurgs(this: HTMLElement): void {
   const cultureId = +(this.closest(".states") as HTMLElement).dataset.id!;
   const base = pack.cultures[cultureId].base;
-  if (!Names.getNameBase(base)) {
+  if (!NameBases.find(base)) {
     tip(t("Namesbase is not defined, please select a valid namesbase"), false, "error", 5000);
     return;
   }
 
   const cultureBurgs = pack.burgs.filter(b => b.culture === cultureId && !b.removed && !b.lock);
-  for (const burg of cultureBurgs) Burgs.rename(burg.i, Names.getCulture(cultureId));
+  for (const burg of cultureBurgs) Burgs.regenerateName(burg.i);
   Layers.draw("labels");
   tip(t("Burg names regenerated: {{burgs}}", { burgs: cultureBurgs.length }), false, "success");
 }
@@ -1196,7 +1197,7 @@ function downloadCulturesCsv(): void {
       (c.rural ?? 0) * options.map.units.population.scale +
         (c.urban ?? 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate
     );
-    const namesbase = Names.getNameBase(c.base)?.name ?? "";
+    const namesbase = NameBases.find(c.base)?.name ?? "";
     const originList = (c.origins ?? [])
       .filter((origin): origin is number => Boolean(origin))
       .map(origin => pack.cultures[origin].name);
@@ -1257,8 +1258,8 @@ async function uploadCulturesCsv(text: string): Promise<void> {
       row.apply("Type", type => Cultures.setType(id, type), culture.type);
       row.apply(
         "Namesbase",
-        name => Cultures.setBase(id, Csv.byName(Names.nameBases, name)?.id ?? ""),
-        Names.getNameBase(culture.base)?.name
+        name => Cultures.setBase(id, Csv.byName(NameBases.all, name)?.id ?? ""),
+        NameBases.find(culture.base)?.name
       );
       row.apply("Emblems Shape", shape => Cultures.setEmblemShape(id, shape), culture.shield);
       row.assign(

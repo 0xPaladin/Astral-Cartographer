@@ -1,6 +1,6 @@
 # Plan — Semantic names and JSON name bases (FMG 1.160)
 
-Updated: 2026-12-07. Status: **Phases 0-4 shipped; Phases 5-9 planned.**
+Updated: 2026-12-07. Status: **Phases 0-5 shipped; Phases 6-9 planned.**
 
 Source of truth: upstream `v1.160.0` (`ee4c4aeb`, 2026-11-30). The semantic-names
 work is `f124e03c` (`Semantic names (#2039)`); the global naming option is
@@ -711,3 +711,35 @@ repeats. Wider name + battle set — **80 files, 1161 tests passed**;
 `npx tsc --noEmit`, `npm run lint` and `npm run build` clean. The 14-set
 scenario run took **10.7 s wall / 5.1 s test time**, about 0.35 s a map; no
 pre-port baseline was recorded, so this is the reference for later phases.
+
+---
+
+## Phase 5 completion record (shipped)
+
+- Ported `name-editor.ts` and `named-places.ts`; `NAMED_MODELS` routes
+  burg/state/province/river/feature renames through the models' `setName`.
+- Ported `namesbases-overview.ts`, `namesbase-editor.ts`,
+  `namesbase-analysis.ts` and the `PATTERN_LABELS` table. The editor has the
+  Names, Lexicon, Patterns and Rules tabs; the overview adds, downloads,
+  uploads, restores and removes bases.
+- Wired the Name Editor pencil into the Burg, State, Province, River and Lake
+  editors. The Burg editor shows the meaning under the name, offers the new
+  name after a group change, and offers appropriation/regeneration after a
+  culture change. The old State/Province form and full-name controls remain.
+- Tools → Namesbase, the shortcut and the Cultures editor button open the
+  overview; the overview opens the four-tab editor.
+- The Cultures editor uses `NameBases.sorted` and no longer sorts by the
+  removed `NameBase.i`; its name regeneration calls `Burgs.regenerateName`.
+- Added Options → **Names** (`semantic`, `generated`, `picked`), with
+  `options.map.names` and `options.map.nameBases` added to the schema and
+  defaults.
+- `CsvUpload` gained `row.named`, which applies a changed name and its
+  `Meaning` cell through `Meanings`/`Toponyms`; the Provinces CSV uses it.
+  States, burgs, rivers and features still need the same `Meaning` column,
+  and the assistant `setMeaning` action is not wired yet.
+
+Gate: `namesbase-editor`/`namesbase-file` suites — **13 tests passed**; the
+wider editor, name and battle set — **100 files, 1347 tests passed**; the
+14-set scenario suite — **19 tests passed**; `npx tsc --noEmit`,
+`npm run lint` and `npm run build` clean. Playwright was not run; no request
+was made for it.

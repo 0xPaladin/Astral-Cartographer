@@ -70,7 +70,7 @@ const PLANET_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "goods", label: "Goods & Resources", open: () => Controllers.GoodsEditor.open() },
       { id: "production", label: "Production Chains", open: () => Controllers.ProductionChains.open() },
       { id: "development", label: "Development", open: () => Controllers.DevelopmentEditor.open() },
-      { id: "namesbase", label: "Namesbase", open: () => Controllers.NamesbaseEditor.open() }
+      { id: "namesbase", label: "Namesbase", open: () => Controllers.NamesbasesOverview.open() }
     ]
   },
   {

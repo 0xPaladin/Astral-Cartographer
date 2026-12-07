@@ -20,6 +20,7 @@ import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import type { State } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
+import { Meanings } from "@/model/society/names/meanings";
 import { NameBases } from "@/model/society/names/name-bases";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Tags } from "@/model/tags";
@@ -32,7 +33,7 @@ import { Csv } from "@/services/io/csv";
 import { speak } from "@/services/speech";
 import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
-import { closeEntityDialogs, noteIcon } from "@/ui/dialog/dialog-helpers";
+import { closeEntityDialogs, nameEditButton, noteIcon } from "@/ui/dialog/dialog-helpers";
 import { applyLineHighlighting } from "@/ui/dialog/highlighting";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -74,6 +75,7 @@ let development: (number | undefined)[] = []; // the people's average by provinc
 const CSV_COLUMNS = [
   "Id",
   "Province",
+  "Meaning",
   "Full Name",
   "Form",
   "State",
@@ -833,6 +835,7 @@ function renderNameEditor(): void {
           spellcheck="false"
           style="width: 11em"
         />
+        ${nameEditButton("provinceNameEditorShortEdit")}
         <span id="provinceNameEditorShortSpeak" data-tip="${sentences(t("Speak the name"), t("You can change voice and language in options"))}" class="speaker">🔊</span>
         <span
           id="provinceNameEditorShortCulture"
@@ -922,6 +925,7 @@ function renderNameEditor(): void {
 
   ensureEl("provinceNameEditorShortCulture").addEventListener("click", regenerateShortNameCulture);
   ensureEl("provinceNameEditorShortRandom").addEventListener("click", regenerateShortNameRandom);
+  ensureEl("provinceNameEditorShortEdit").addEventListener("click", editShortName);
   ensureEl("provinceNameEditorShortSpeak").addEventListener("click", () =>
     speak(ensureEl<HTMLInputElement>("provinceNameEditorShort").value)
   );
@@ -934,6 +938,17 @@ function renderNameEditor(): void {
 
 function closeProvinceNameEditor(): void {
   Dialog.destroy("provinceNameEditor");
+}
+
+function editShortName(): void {
+  const province = +ensureEl("provinceNameEditor").dataset.province!;
+  void Controllers.NameEditor.openPlace("province", province, {
+    owner: "provinceNameEditor",
+    onApply: name => {
+      ensureEl<HTMLInputElement>("provinceNameEditorShort").value = name;
+      ensureEl<HTMLInputElement>("provinceNameEditorFull").value = pack.provinces[province].fullName;
+    }
+  });
 }
 
 function regenerateShortNameCulture(): void {
@@ -1320,6 +1335,7 @@ function downloadProvincesData(): void {
     return [
       province.i,
       province.name,
+      province.meaning ? Meanings.write(province.meaning) : "",
       province.fullName,
       province.formName,
       pack.states[province.state].name,
@@ -1547,7 +1563,7 @@ async function uploadProvincesCsv(text: string): Promise<void> {
     const province = pack.provinces[id];
     return id && province && !province.removed ? province : undefined;
   };
-  const textColumns = ["Province", "Full Name", "Form", "Tags"];
+  const textColumns = ["Province", "Meaning", "Full Name", "Form", "Tags"];
   const updated = await Controllers.CsvUpload.update(
     text,
     [...CSV_COLUMNS, ...PROVINCE_FIGURES],
@@ -1555,7 +1571,7 @@ async function uploadProvincesCsv(text: string): Promise<void> {
     (id, row) => {
       const province = find(id)!;
       const fullName = province.fullName; // a new name or form rebuilds it, so an unchanged cell must not restore the old one
-      row.apply("Province", name => Provinces.rename(id, name), province.name);
+      row.named("Province", "province", province);
       row.apply("Form", form => Provinces.setForm(id, form), province.formName);
       row.apply("Full Name", name => Provinces.setFullName(id, name), fullName);
       row.apply("Color", color => Provinces.recolor(id, color), province.color);
