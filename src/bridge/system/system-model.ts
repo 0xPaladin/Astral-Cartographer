@@ -6,9 +6,14 @@ import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import { generateSystemRoutes, type SystemRoute } from "@/model/system/system-routes";
 import {
+  type BeltSociety,
+  type BodyCultureShare,
+  type BodySociety,
   type CoreWorldsOption,
   generateSystemSociety,
+  type SystemCultureRecord,
   type SystemCultureRegime,
+  type SystemPolityRecord,
   type SystemSociety
 } from "@/model/system/system-society";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
@@ -23,6 +28,15 @@ export interface SystemPortal {
   fromBodyId: string;
   toBodyId: string;
   name?: string;
+}
+
+/** Hand-authored overrides for cultures, polities/claims, and belt syndicates; saved when edited. */
+export interface SystemSocietyOverride {
+  cradleBodyId: string;
+  cores: string[];
+  cultures: SystemCultureRecord[];
+  bodies: Record<string, BodySociety>;
+  belts: Record<string, BeltSociety>;
 }
 
 /** The generated system around the planet the session is on. */
@@ -44,11 +58,15 @@ export interface SystemModel {
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
   society?: SystemSociety;
-  /** the delta-V lanes between settled planets; derived from the society, never saved */
+  /** non-empty only when the user manually edited cultures or polities */
+  societyOverride?: SystemSocietyOverride;
+  /** the delta-V lanes between settled planets; derived from the society unless manually edited */
   routes: SystemRoute[];
+  /** non-empty only when the user manually edited system routes */
+  routesOverride?: SystemRoute[];
   /** the system's asteroid belts, rolled with the seed; scenery, never bodies */
   belts: System["belts"];
-  /** the user's hand-placed portals; the only chart data that is saved */
+  /** the user's hand-placed portals; saved with the system */
   portals: SystemPortal[];
   bodies: CelestialBody[];
   star: System["star"] | null;
@@ -70,6 +88,10 @@ export interface AdoptSystemOptions {
   cultureRegime?: SystemCultureRegime;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
+  /** hand-authored society overrides persisted from system editors */
+  societyOverride?: SystemSocietyOverride;
+  /** hand-authored routes persisted from the system routes editor */
+  routesOverride?: SystemRoute[];
   /** hand-placed portals; any whose worlds no longer exist are dropped on adopt */
   portals?: SystemPortal[];
   sectorSetting?: string;
@@ -121,6 +143,64 @@ function applyOrbitToBodies(
   return astro.orbit;
 }
 
+function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
+  return {
+    cradleBodyId: society.cradleBodyId,
+    cores: [...society.cores],
+    cultures: society.cultures.map(c => ({ ...c, values: [...c.values] })),
+    bodies: Object.fromEntries(
+      Object.entries(society.bodies).map(([id, b]) => [
+        id,
+        {
+          ...b,
+          cultures: b.cultures.map(c => ({ ...c })),
+          polities: b.polities.map(p => ({ ...p }))
+        }
+      ])
+    ),
+    belts: Object.fromEntries(
+      Object.entries(society.belts).map(([id, belt]) => [id, { ...belt, polities: belt.polities.map(p => ({ ...p })) }])
+    )
+  };
+}
+
+function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverride): SystemSociety {
+  const knownBodies = new Set(base.effectiveBodies.map(b => b.id));
+  const knownCultures = new Set(override.cultures.map(c => c.id));
+  const cultures = override.cultures.length ? override.cultures : base.cultures;
+  const fallbackCultureId = cultures[0]?.id;
+  const bodies: Record<string, BodySociety> = {};
+  for (const bodyId of Object.keys(base.bodies)) {
+    const custom = override.bodies[bodyId];
+    const source = custom ?? base.bodies[bodyId]!;
+    bodies[bodyId] = {
+      ...source,
+      cultures: source.cultures.filter(entry => knownCultures.has(entry.cultureId)),
+      polities: source.polities.filter(entry => knownCultures.has(entry.cultureId))
+    };
+  }
+  const belts: Record<string, BeltSociety> = {};
+  for (const beltId of Object.keys(base.belts)) {
+    const custom = override.belts[beltId];
+    const source = custom ?? base.belts[beltId]!;
+    belts[beltId] = {
+      ...source,
+      polities: source.polities.filter(entry => knownCultures.has(entry.cultureId))
+    };
+  }
+  const cores = override.cores.filter(id => knownBodies.has(id));
+  const cradleBodyId = knownBodies.has(override.cradleBodyId) ? override.cradleBodyId : base.cradleBodyId;
+  if (!fallbackCultureId) return base;
+  return {
+    ...base,
+    cradleBodyId,
+    cores: cores.length ? cores : base.cores,
+    cultures,
+    bodies,
+    belts
+  };
+}
+
 function rebuildModelSociety(
   bodies: CelestialBody[],
   star: SystemModel["star"],
@@ -137,9 +217,11 @@ function rebuildModelSociety(
     | "originContext"
     | "isSolPreset"
     | "bodyArchetypes"
+    | "societyOverride"
+    | "routesOverride"
   >
 ): { bodies: CelestialBody[]; society: SystemSociety; routes: SystemRoute[] } {
-  const society = generateSystemSociety({
+  const generated = generateSystemSociety({
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
     bodies,
@@ -152,11 +234,16 @@ function rebuildModelSociety(
     originContext: opts.originContext,
     isSolPreset: opts.isSolPreset
   });
+  const society = opts.societyOverride ? applySocietyOverride(generated, opts.societyOverride) : generated;
   const effectiveBodies = society.effectiveBodies.map(entry => {
     const manualArchetype = opts.bodyArchetypes?.[entry.id];
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
   });
-  return { bodies: effectiveBodies, society, routes: generateSystemRoutes(effectiveBodies, society, star) };
+  const known = new Set(effectiveBodies.map(b => b.id));
+  const routes = opts.routesOverride
+    ? opts.routesOverride.filter(r => r.fromBodyId !== r.toBodyId && known.has(r.fromBodyId) && known.has(r.toBodyId))
+    : generateSystemRoutes(effectiveBodies, society, star);
+  return { bodies: effectiveBodies, society, routes };
 }
 
 /** Build the catalog around the active planet, pinning it as the homeworld. */
@@ -208,7 +295,9 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
     isSolPreset: options.isSolPreset,
-    bodyArchetypes
+    bodyArchetypes,
+    societyOverride: options.societyOverride,
+    routesOverride: options.routesOverride
   });
   return {
     systemSeed,
@@ -226,6 +315,8 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
+    ...(options.societyOverride ? { societyOverride: options.societyOverride } : {}),
+    ...(options.routesOverride ? { routesOverride: routes } : {}),
     portals,
     society,
     routes,
@@ -264,8 +355,155 @@ export function updateModelSociety(
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
     sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
     originContext: "originContext" in patch ? patch.originContext : model.originContext,
-    isSolPreset: model.isSolPreset
+    isSolPreset: model.isSolPreset,
+    ...(model.portals.length ? { portals: model.portals } : {}),
+    ...(model.routesOverride ? { routesOverride: model.routesOverride } : {})
   });
+}
+
+function syncBodyCulturesFromPolities(
+  body: BodySociety,
+  cultures: SystemCultureRecord[],
+  cradleBodyId: string
+): BodyCultureShare[] {
+  const byId = new Map<string, { share: number; status: BodyCultureShare["status"] }>();
+  const existingStatus = new Map(body.cultures.map(c => [c.cultureId, c.status]));
+  const totalPolityShare = body.polities.reduce((sum, p) => sum + Math.max(0, p.share), 0);
+  if (totalPolityShare > 0) {
+    for (const polity of body.polities) {
+      const prev = byId.get(polity.cultureId);
+      const nextShare = (prev?.share ?? 0) + Math.max(0, polity.share) / totalPolityShare;
+      const defaultStatus: BodyCultureShare["status"] =
+        body.bodyId === cradleBodyId ? "cradle" : polity.kind === "charter" ? "charter" : "dominant";
+      byId.set(polity.cultureId, {
+        share: nextShare,
+        status: existingStatus.get(polity.cultureId) ?? defaultStatus
+      });
+    }
+  } else {
+    const kept = body.cultures.filter(entry => cultures.some(c => c.id === entry.cultureId));
+    const sum = kept.reduce((acc, c) => acc + c.share, 0) || 1;
+    for (const entry of kept) {
+      byId.set(entry.cultureId, { share: entry.share / sum, status: entry.status });
+    }
+  }
+  return [...byId.entries()].map(([cultureId, info]) => ({
+    cultureId,
+    share: Math.round(info.share * 10000) / 10000,
+    status: info.status
+  }));
+}
+
+/** Update the active system's authored cultures, propagating colors/removals across polities and bodies. */
+export function updateModelSystemCultures(model: SystemModel, nextCultures: SystemCultureRecord[]): SystemModel {
+  if (!model.society || nextCultures.length === 0) return model;
+  const cultures = nextCultures.map(c => ({ ...c, values: [...c.values] }));
+  const byId = new Map(cultures.map(c => [c.id, c]));
+  const bodies: Record<string, BodySociety> = {};
+  for (const [bodyId, body] of Object.entries(model.society.bodies)) {
+    const polities = body.polities
+      .filter(p => byId.has(p.cultureId))
+      .map(p => ({ ...p, color: byId.get(p.cultureId)!.color }));
+    const nextBody: BodySociety = {
+      ...body,
+      polities,
+      cultures: syncBodyCulturesFromPolities({ ...body, polities }, cultures, model.society.cradleBodyId)
+    };
+    const primaryCultureName = byId.get(nextBody.cultures[0]?.cultureId ?? "")?.name ?? "Mixed";
+    const politySummary = polities.length
+      ? polities
+          .slice(0, 2)
+          .map(p => p.name)
+          .join(" / ")
+      : "Unclaimed frontier";
+    bodies[bodyId] = {
+      ...nextBody,
+      summary: `${nextBody.role.replace("_", " ")} · ${primaryCultureName} · ${politySummary}`
+    };
+  }
+  const belts: Record<string, BeltSociety> = {};
+  for (const [beltId, belt] of Object.entries(model.society.belts)) {
+    belts[beltId] = {
+      ...belt,
+      polities: belt.polities
+        .filter(p => byId.has(p.cultureId))
+        .map(p => ({ ...p, color: byId.get(p.cultureId)!.color }))
+    };
+  }
+  const nextSociety: SystemSociety = { ...model.society, cultures, bodies, belts };
+  const routes = model.routesOverride ?? generateSystemRoutes(model.bodies, nextSociety, model.star);
+  return {
+    ...model,
+    society: nextSociety,
+    societyOverride: extractSocietyOverride(nextSociety),
+    routes
+  };
+}
+
+/** Update polities/claims on system bodies or asteroid belts and keep culture shares & lanes aligned. */
+export function updateModelSystemPolities(
+  model: SystemModel,
+  patch: { bodies?: Record<string, BodySociety>; belts?: Record<string, BeltSociety> }
+): SystemModel {
+  if (!model.society) return model;
+  const byId = new Map(model.society.cultures.map(c => [c.id, c]));
+  const bodies: Record<string, BodySociety> = { ...model.society.bodies };
+  if (patch.bodies) {
+    for (const [bodyId, body] of Object.entries(patch.bodies)) {
+      const polities: SystemPolityRecord[] = body.polities.map(p => ({
+        ...p,
+        color: byId.get(p.cultureId)?.color ?? p.color
+      }));
+      const cultures = syncBodyCulturesFromPolities(
+        { ...body, polities },
+        model.society.cultures,
+        model.society.cradleBodyId
+      );
+      const primaryCultureName = byId.get(cultures[0]?.cultureId ?? "")?.name ?? "Unclaimed";
+      const politySummary = polities.length
+        ? polities
+            .slice(0, 2)
+            .map(p => p.name)
+            .join(" / ")
+        : "Unclaimed frontier";
+      bodies[bodyId] = {
+        ...body,
+        polities,
+        cultures,
+        targetStates: Math.max(polities.length ? 1 : 0, polities.length),
+        summary: `${body.role.replace("_", " ")} · ${primaryCultureName} · ${politySummary}`
+      };
+    }
+  }
+  const belts: Record<string, BeltSociety> = { ...model.society.belts };
+  if (patch.belts) {
+    for (const [beltId, belt] of Object.entries(patch.belts)) {
+      belts[beltId] = {
+        ...belt,
+        polities: belt.polities.map(p => ({ ...p, color: byId.get(p.cultureId)?.color ?? p.color }))
+      };
+    }
+  }
+  const nextSociety: SystemSociety = { ...model.society, bodies, belts };
+  const routes = model.routesOverride ?? generateSystemRoutes(model.bodies, nextSociety, model.star);
+  return {
+    ...model,
+    society: nextSociety,
+    societyOverride: extractSocietyOverride(nextSociety),
+    routes
+  };
+}
+
+/** Replace manual system delta-V routes, or pass null to reset back to procedural lanes. */
+export function updateModelRoutes(model: SystemModel, routes: SystemRoute[] | null): SystemModel {
+  if (routes === null) {
+    const next = model.society ? generateSystemRoutes(model.bodies, model.society, model.star) : [];
+    const { routesOverride: _dropped, ...rest } = model;
+    return { ...rest, routes: next };
+  }
+  const known = new Set(model.bodies.map(b => b.id));
+  const cleaned = routes.filter(r => r.fromBodyId !== r.toBodyId && known.has(r.fromBodyId) && known.has(r.toBodyId));
+  return { ...model, routesOverride: cleaned, routes: cleaned };
 }
 
 /** Update a planet's semi-major axis (AU) in the system model, recomputing insolation, period, and HI. */

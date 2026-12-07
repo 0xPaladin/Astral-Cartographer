@@ -67,6 +67,76 @@ const PainterPartialSchema = z
   })
   .optional();
 
+const SystemCultureRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  base: z.string().min(1),
+  color: z.string().min(1),
+  ancestry: z.string().optional(),
+  type: z.enum(["Generic", "Hunting", "Highland", "River", "Lake", "Naval", "Nomadic"]),
+  alignment: z.enum(["good", "lawful", "neutral", "chaotic", "evil"]),
+  values: z.array(z.string()),
+  development: z.number(),
+  belowFloor: z.boolean().optional(),
+  shield: z.string(),
+  parentCultureId: z.string().optional(),
+  coParentCultureId: z.string().optional(),
+  homeBodyId: z.string().min(1),
+  dialectNote: z.string().optional()
+});
+
+const SystemPolityRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(["nation", "house", "charter", "freehold", "syndicate", "possession"]),
+  cultureId: z.string().min(1),
+  originBodyId: z.string().min(1),
+  share: z.number().min(0).max(1),
+  color: z.string().min(1)
+});
+
+const BodySocietySchema = z.object({
+  bodyId: z.string().min(1),
+  role: z.enum(["cradle", "colony_multi", "charter", "native_romantic", "outpost", "ruins"]),
+  effectiveArchetype: z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic", "gas_giant"]),
+  effectiveHI: z.number(),
+  cultures: z.array(
+    z.object({
+      cultureId: z.string().min(1),
+      share: z.number().min(0).max(1),
+      status: z.enum(["cradle", "dominant", "charter", "native", "synthesized"])
+    })
+  ),
+  polities: z.array(SystemPolityRecordSchema),
+  targetStates: z.number(),
+  targetBurgs: z.number(),
+  summary: z.string()
+});
+
+const SystemSocietyOverrideSchema = z.object({
+  cradleBodyId: z.string().min(1),
+  cores: z.array(z.string()),
+  cultures: z.array(SystemCultureRecordSchema),
+  bodies: z.record(z.string(), BodySocietySchema),
+  belts: z.record(
+    z.string(),
+    z.object({
+      beltId: z.string().min(1),
+      polities: z.array(SystemPolityRecordSchema)
+    })
+  )
+});
+
+const SystemRouteSchema = z.object({
+  id: z.string().min(1),
+  fromBodyId: z.string().min(1),
+  toBodyId: z.string().min(1),
+  kind: z.enum(["trunk", "feeder"]),
+  deltaVMs: z.number().nonnegative(),
+  transferDays: z.number().nonnegative(),
+  synodicDays: z.number().nonnegative()
+});
+
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
@@ -83,6 +153,8 @@ export const AstralSystemRecordSchema = z.object({
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),
   societySeed: z.string().min(1).optional(),
+  societyOverride: SystemSocietyOverrideSchema.optional(),
+  routesOverride: z.array(SystemRouteSchema).optional(),
   /** hand-placed portal chords on the system chart, keyed by stable body ids */
   portals: z
     .array(

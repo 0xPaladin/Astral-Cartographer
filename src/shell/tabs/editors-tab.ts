@@ -1,6 +1,12 @@
 import { Controllers } from "@/controllers";
 import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
+import {
+  openSystemCulturesEditor,
+  openSystemPolitiesEditor,
+  openSystemPortalsEditor,
+  openSystemRoutesEditor
+} from "./system-editors";
 
 interface EditorAction {
   id: string;
@@ -132,9 +138,13 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
 
     <div class="astral-tabs__panel" data-scale-panel="system" hidden>
       <div class="astral-section">
-        <div class="astral-caption">Solar System Tools</div>
-        <div class="astral-caption">Adjust planet counts, orbit spacing, and per-planet AU in Create, or open a world to edit its surface.</div>
         <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="edit-active-system">Open System Editor</button>
+        <div class="astral-chip-grid">
+          <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="routes">Routes</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="portals">Portals</button>
+        </div>
         <button type="button" class="astral-btn astral-btn--block" data-action="system-to-planet">Return to Planet to Edit Map</button>
         <button type="button" class="astral-btn astral-btn--block" data-action="editors-back-sector" hidden>◀ Back to Sector</button>
       </div>
@@ -187,6 +197,18 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     const burgId = controller.getState().activeSystemBurgId;
     if (burgId !== null) void Controllers.AstralSystemEditor.open(burgId);
   });
+  const systemEditorOpeners: Record<string, (c: AstralShellController) => void> = {
+    cultures: openSystemCulturesEditor,
+    polities: openSystemPolitiesEditor,
+    routes: openSystemRoutesEditor,
+    portals: openSystemPortalsEditor
+  };
+  root.querySelectorAll<HTMLButtonElement>("[data-system-editor]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.systemEditor ?? "";
+      systemEditorOpeners[key]?.(controller);
+    });
+  });
   sysToPlanetBtn.addEventListener("click", () => {
     const state = controller.getState();
     if (state.world) controller.returnToPlanet();
@@ -215,6 +237,10 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     });
 
     editSysBtn.disabled = state.activeSystemBurgId === null || state.generating;
+    root.querySelectorAll<HTMLButtonElement>("[data-system-editor]").forEach(btn => {
+      const needsSociety = btn.dataset.systemEditor === "cultures" || btn.dataset.systemEditor === "polities";
+      btn.disabled = !state.system || state.generating || (needsSociety && !state.system.society);
+    });
     sysToPlanetBtn.disabled = (!state.world && !state.system?.homeworldId) || state.generating;
     backSectorBtn.hidden = !state.hasSector;
     backSectorBtn.disabled = state.generating;

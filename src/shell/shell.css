@@ -24,6 +24,7 @@
 @import "./styles/legacy-content.css";
 @import "./styles/table.css";
 @import "./styles/form.css";
+@import "./styles/system-editor.css";
 
 /* Keep the shader star loading stage visible above the map/controls until the boot map is fully loaded */
 body.astral-shell-active #optionsTrigger,

@@ -39,7 +39,10 @@ import {
   updateModelBodyArchetype,
   updateModelOrbit,
   updateModelPortals,
-  updateModelSociety
+  updateModelRoutes,
+  updateModelSociety,
+  updateModelSystemCultures,
+  updateModelSystemPolities
 } from "@/bridge/system/system-model";
 import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
@@ -68,7 +71,15 @@ import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
-import type { BodySociety, CoreWorldsOption, SystemCultureRegime, SystemSociety } from "@/model/system/system-society";
+import type { SystemRoute } from "@/model/system/system-routes";
+import type {
+  BeltSociety,
+  BodySociety,
+  CoreWorldsOption,
+  SystemCultureRecord,
+  SystemCultureRegime,
+  SystemSociety
+} from "@/model/system/system-society";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -182,6 +193,8 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     bodyArchetypes: record.bodyArchetypes,
     cultureRegime: record.cultureRegime,
     coreWorlds: record.coreWorlds,
+    societyOverride: record.societyOverride,
+    routesOverride: record.routesOverride,
     portals: record.portals,
     habitabilityBoost: record.habitabilityBoost
   };
@@ -1670,6 +1683,8 @@ export class AstralShellController {
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
       ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
       ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
+      ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
+      ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
       ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
 
@@ -2045,6 +2060,30 @@ export class AstralShellController {
       ),
       selectedPortalId: null
     });
+  }
+
+  /** Apply authored culture edits to the active system and redraw the chart/inspector. */
+  setSystemCultures(cultures: SystemCultureRecord[]): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelSystemCultures(model, cultures);
+    this.update({ system: next });
+  }
+
+  /** Apply authored polity/claim edits on system bodies or asteroid belts. */
+  setSystemPolities(patch: { bodies?: Record<string, BodySociety>; belts?: Record<string, BeltSociety> }): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelSystemPolities(model, patch);
+    this.update({ system: next });
+  }
+
+  /** Replace the active system's delta-V routes, or pass null to reset back to procedural lanes. */
+  setSystemRoutes(routes: SystemRoute[] | null): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelRoutes(model, routes);
+    this.update({ system: next });
   }
 
   async sync2dToGlobe(): Promise<void> {
@@ -2546,6 +2585,8 @@ export class AstralShellController {
           ...(model.bodyArchetypes ? { bodyArchetypes: model.bodyArchetypes } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
           ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
+          ...(model.societyOverride !== undefined ? { societyOverride: model.societyOverride } : {}),
+          ...(model.routesOverride !== undefined ? { routesOverride: model.routesOverride } : {}),
           ...(model.portals.length ? { portals: model.portals } : {}),
           ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
           ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
@@ -2631,6 +2672,8 @@ export class AstralShellController {
         : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
       ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
+      ...(model.societyOverride !== undefined ? { societyOverride: model.societyOverride } : {}),
+      ...(model.routesOverride !== undefined ? { routesOverride: model.routesOverride } : {}),
       ...(model.portals.length ? { portals: model.portals } : {}),
       ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
       ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),

@@ -33,6 +33,8 @@ const SystemOptionsSchema = AstralSystemRecordSchema.pick({
   coreWorlds: true,
   habitabilityBoost: true,
   societySeed: true,
+  societyOverride: true,
+  routesOverride: true,
   portals: true
 });
 
@@ -114,6 +116,8 @@ export function parseSectorFile(text: string): SectorFile {
           ...(record.coreWorlds !== undefined ? { coreWorlds: record.coreWorlds } : {}),
           ...(record.habitabilityBoost !== undefined ? { habitabilityBoost: record.habitabilityBoost } : {}),
           ...(record.societySeed !== undefined ? { societySeed: record.societySeed } : {}),
+          ...(record.societyOverride !== undefined ? { societyOverride: record.societyOverride } : {}),
+          ...(record.routesOverride !== undefined ? { routesOverride: record.routesOverride } : {}),
           ...(record.portals !== undefined ? { portals: record.portals } : {}),
           activeBodyId: record.activeBodyId
         },

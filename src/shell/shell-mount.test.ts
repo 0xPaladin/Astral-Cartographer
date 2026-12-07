@@ -1415,8 +1415,8 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(controller.getState().system?.coreWorlds).toBe("several");
     expect(controller.getState().systemCoreWorlds).toBe("several");
     expect(controller.getState().system?.society?.cores.length).toBeGreaterThanOrEqual(1);
-    const coresSummary = mounted.root.querySelector<HTMLElement>('[data-role="system-cores-summary"]');
-    expect(coresSummary?.textContent).toContain("core");
+    expect(mounted.root.querySelector('[data-role="system-cores-summary"]')).toBeNull();
+    expect(mounted.root.querySelector('[data-action="system-open-world"]')).toBeNull();
     coreBtns.find(btn => btn.dataset.systemCore === "one")!.click();
     expect(controller.getState().system?.society?.cores.length).toBe(1);
 
@@ -1575,6 +1575,88 @@ describe("AstralShell 3-tab UI & controller", () => {
         bodySociety: expect.anything()
       })
     );
+
+    mounted.dispose();
+  });
+
+  it("opens system editors for cultures, polities, routes, and portals and persists edits", async () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {}),
+      serializeMap: () => "saved-map"
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("Sys-Edit");
+    await controller.zoomToSystem();
+    await controller.setMode("chart2d");
+
+    // Display tab has no Add portal / Fit chart buttons.
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
+    expect(mounted.root.querySelector('[data-action="portal-add"]')).toBeNull();
+    expect(mounted.root.querySelector('[data-action="chart-fit"]')).toBeNull();
+
+    // Create tab puts society summary at the top of system panel and omits core summary / Open World.
+    const createSys = mounted.root.querySelector<HTMLElement>('[data-panel="create"] [data-scale-panel="system"]')!;
+    expect(createSys.firstElementChild?.getAttribute("data-role")).toBe("system-society-summary");
+
+    // Editors tab has no Solar System info text and has Open System Editor + Cultures / Polities / Routes / Portals.
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="editors"]')!.click();
+    const editorsSys = mounted.root.querySelector<HTMLElement>('[data-panel="editors"] [data-scale-panel="system"]')!;
+    expect(editorsSys.textContent).not.toContain("Solar System Tools");
+    expect(editorsSys.firstElementChild?.firstElementChild?.getAttribute("data-action")).toBe("edit-active-system");
+
+    // 1. Cultures editor
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="cultures"]')!.click();
+    const cultDialog = document.getElementById("astralSystemCulturesEditor")!;
+    expect(cultDialog).not.toBeNull();
+    const firstCultInput = cultDialog.querySelector<HTMLInputElement>('[data-culture-field="name"]')!;
+    firstCultInput.value = "Edited Martians";
+    firstCultInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system?.society?.cultures[0]?.name).toBe("Edited Martians");
+
+    // 2. Polities & Claims editor
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="polities"]')!.click();
+    const polDialog = document.getElementById("astralSystemPolitiesEditor")!;
+    expect(polDialog).not.toBeNull();
+    const firstPolInput = polDialog.querySelector<HTMLInputElement>('[data-polity-field="name"]')!;
+    firstPolInput.value = "Edited Directorate";
+    firstPolInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(
+      Object.values(controller.getState().system?.society?.bodies ?? {}).some(b =>
+        b.polities.some(p => p.name === "Edited Directorate")
+      )
+    ).toBe(true);
+
+    // 3. Routes editor
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="routes"]')!.click();
+    const routesDialog = document.getElementById("astralSystemRoutesEditor")!;
+    expect(routesDialog).not.toBeNull();
+    const bodyIds = controller.getState().system!.bodies.map(b => b.id);
+    routesDialog.querySelector<HTMLSelectElement>('[data-role="route-from"]')!.value = bodyIds[0]!;
+    routesDialog.querySelector<HTMLSelectElement>('[data-role="route-to"]')!.value = bodyIds[bodyIds.length - 1]!;
+    routesDialog.querySelector<HTMLButtonElement>('[data-action="route-add"]')!.click();
+    expect(controller.getState().system?.routesOverride?.length).toBeGreaterThan(0);
+
+    // 4. Portals editor
+    editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="portals"]')!.click();
+    const portalsDialog = document.getElementById("astralSystemPortalsEditor")!;
+    expect(portalsDialog).not.toBeNull();
+    portalsDialog.querySelector<HTMLSelectElement>('[data-role="portal-from"]')!.value = bodyIds[0]!;
+    portalsDialog.querySelector<HTMLSelectElement>('[data-role="portal-to"]')!.value = bodyIds[1]!;
+    portalsDialog.querySelector<HTMLButtonElement>('[data-action="portal-editor-add"]')!.click();
+    expect(controller.getState().system?.portals.length).toBe(1);
+
+    // Envelope persistence round-trip preserves all edits
+    const env = controller.getPersistenceEnvelope()!;
+    expect(env.system?.societyOverride?.cultures[0]?.name).toBe("Edited Martians");
+    expect(env.system?.routesOverride?.length).toBeGreaterThan(0);
+    expect(env.system?.portals?.length).toBe(1);
+
+    await controller.clearOrogenWorld();
+    await controller.restoreFromPersistence(env);
+    expect(controller.getState().system?.society?.cultures[0]?.name).toBe("Edited Martians");
+    expect(controller.getState().system?.portals.length).toBe(1);
+    expect(controller.getState().system?.routesOverride?.length).toBe(env.system!.routesOverride!.length);
 
     mounted.dispose();
   });
