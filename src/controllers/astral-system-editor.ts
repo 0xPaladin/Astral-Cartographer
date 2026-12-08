@@ -16,9 +16,18 @@ import { SolarSystem } from "@/model/system/solar-system";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
 import { removeEmblem } from "@/renderers/draw-emblems";
 import { Layers } from "@/renderers/layers";
-import { enterAstralPlanetView, enterAstralSystemView, isAstralView } from "@/renderers/view-mode";
+import { enterAstralSystemView, isAstralView } from "@/renderers/view-mode";
 import { astralShell } from "@/shell/shell-state";
-import { type EditorPanelMount, mountSystemEditorPanel, type SystemEditorPanelId } from "@/shell/tabs/system-editors";
+import {
+  openSystemBeltsEditor,
+  openSystemCulturesEditor,
+  openSystemMoonsEditor,
+  openSystemPlanetsEditor,
+  openSystemPolitiesEditor,
+  openSystemPortalsEditor,
+  openSystemRoutesEditor,
+  openSystemStructuresEditor
+} from "@/shell/tabs/system-editors";
 import type { Market } from "@/types/economy";
 import type { StylesData } from "@/types/styles";
 import { Dialog } from "@/ui/dialog/dialog";
@@ -36,55 +45,6 @@ const FEATURES: Feature[] = ["capital", "port", "citadel", "walls", "plaza", "te
 let selectedId: number | null = null;
 let isCellsLayerForced = false; // the cells layer is turned on for the relocation mode
 
-type SystemEditorTabId =
-  | "overview"
-  | "planets"
-  | "moons"
-  | "belts"
-  | "structures"
-  | "cultures"
-  | "polities"
-  | "routes"
-  | "portals";
-
-const SYSTEM_EDITOR_TAB_PANELS: Record<SystemEditorTabId, string> = {
-  overview: "astralSystemTabOverview",
-  planets: "astralSystemTabPlanets",
-  moons: "astralSystemTabMoons",
-  belts: "astralSystemTabBelts",
-  structures: "astralSystemTabStructures",
-  cultures: "astralSystemTabCultures",
-  polities: "astralSystemTabPolities",
-  routes: "astralSystemTabRoutes",
-  portals: "astralSystemTabPortals"
-};
-
-let mountedTabPanel: EditorPanelMount | null = null;
-
-/** Show one tab; editor tabs mount their table panel fresh, the overview keeps static ids. */
-function selectSystemEditorTab(tab: SystemEditorTabId): void {
-  for (const [id, panelId] of Object.entries(SYSTEM_EDITOR_TAB_PANELS)) {
-    ensureEl(panelId).hidden = id !== tab;
-  }
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#astralSystemTabsNav [data-system-tab]")) {
-    btn.classList.toggle("active", btn.dataset.systemTab === tab);
-  }
-  mountedTabPanel?.destroy();
-  mountedTabPanel = null;
-  if (tab === "overview") return;
-
-  const container = ensureEl(SYSTEM_EDITOR_TAB_PANELS[tab]);
-  // the editor tables read the shell's system model: hydrate it for this burg without
-  // leaving the current view, so the sector map stays put behind the dialog
-  if (selectedId !== null) astralShell.ensureSystemModel(selectedId);
-  if (!astralShell.getState().system) {
-    container.innerHTML = `<div class="systemEditorTabHint">Enter the system first; its tables need the system loaded.</div>`;
-    return;
-  }
-  container.innerHTML = "";
-  mountedTabPanel = mountSystemEditorPanel(astralShell, tab as SystemEditorPanelId, container);
-}
-
 function open(id: number | string): void {
   if (options.app.mode) return;
   const burg = pack.burgs[+id];
@@ -96,7 +56,6 @@ function open(id: number | string): void {
   renderDialog();
   ensureEl("astralSystemEditor").dataset.entity = `burg:${selectedId}`;
   updateSystemValues();
-  selectSystemEditorTab("overview");
 
   Dialog.open("astralSystemEditor", {
     title: "Edit System",
@@ -135,48 +94,44 @@ function renderDialog(): void {
         #astralSystemEditor .systemPlanetView:hover {
           color: #000;
         }
-        #astralSystemTabs {
-          margin-top: 0.4em;
-        }
-        #astralSystemTabsNav {
+        #astralSystemSplit {
           display: flex;
-          flex-wrap: wrap;
-          gap: 0.25em;
-          border-bottom: 1px solid rgba(0, 0, 0, 0.18);
-          padding-bottom: 0.25em;
-        }
-        #astralSystemTabsNav button {
-          border: 1px solid rgba(0, 0, 0, 0.22);
-          border-radius: 0.35em 0.35em 0 0;
-          background: rgba(0, 0, 0, 0.06);
-          cursor: pointer;
-          padding: 0.3em 0.9em;
-          font-size: 0.95em;
-          font-weight: 500;
-        }
-        #astralSystemTabsNav button:hover {
-          background: rgba(0, 0, 0, 0.12);
-        }
-        #astralSystemTabsNav button.active {
-          background: #3d6396;
-          border-color: #2c4c76;
-          color: #fff;
-          font-weight: 700;
-        }
-        .systemEditorTab {
+          gap: 0.9em;
+          align-items: flex-start;
           margin: 0.45em 0 0.55em;
-          padding: 0.65em 0.75em;
-          border: 1px solid var(--ac-border, rgba(148, 163, 184, 0.25));
-          border-radius: var(--ac-radius-sm, 0.35em);
-          background: var(--ac-panel, rgba(15, 23, 42, 0.45));
+          padding-top: 0.45em;
+          border-top: 1px solid rgba(148, 163, 184, 0.2);
         }
-        .systemEditorTab.editorDialog {
-          overflow-x: auto;
+        #astralSystemOverviewCol,
+        #astralSystemEditorsCol {
+          flex: 1 1 50%;
+          min-width: 0;
         }
-        .systemEditorTabHint {
-          opacity: 0.7;
+        #astralSystemOverviewCol {
+          display: flex;
+          flex-direction: column;
+          gap: 0.5em;
           font-size: 0.9em;
-          padding: 0.6em 0.2em;
+        }
+        .systemOverviewHeading {
+          font-weight: bold;
+          margin-bottom: 0.2em;
+        }
+        .systemOverviewRow {
+          display: flex;
+          align-items: center;
+          gap: 0.25em;
+          line-height: 1.35;
+        }
+        #systemEditorButtons {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 0.35em;
+        }
+        #systemEditorButtons button {
+          padding: 0.35em 0.4em;
+          cursor: pointer;
+          white-space: nowrap;
         }
       </style>
       <div id="astralSystemBody" style="padding-bottom: 0.3em">
@@ -233,25 +188,19 @@ function renderDialog(): void {
           </div>
         </div>
       </div>
-      <div id="astralSystemTabs">
-        <nav id="astralSystemTabsNav">
-          <button type="button" data-system-tab="overview">Overview</button>
-          <button type="button" data-system-tab="planets">Planets</button>
-          <button type="button" data-system-tab="moons">Moons</button>
-          <button type="button" data-system-tab="belts">Belts</button>
-          <button type="button" data-system-tab="structures">Structures</button>
-          <button type="button" data-system-tab="cultures">Cultures</button>
-          <button type="button" data-system-tab="polities">Polities</button>
-          <button type="button" data-system-tab="routes">Routes</button>
-          <button type="button" data-system-tab="portals">Portals</button>
-        </nav>
-        <div id="astralSystemTabOverview" class="systemEditorTab">
-          <div
-            id="astralSystemDossier"
-            style="margin-top: 0.3em; padding: 0.35em 0.4em 0.2em; font-size: 0.9em"
-          >
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em">
-              <span style="font-weight: bold">Dossier</span>
+      <div id="astralSystemSplit">
+        <div id="astralSystemOverviewCol">
+          <div class="systemOverviewSection">
+            <div class="systemOverviewHeading">Stars</div>
+            <div id="systemStarsList"></div>
+          </div>
+          <div class="systemOverviewSection">
+            <div class="systemOverviewHeading">Planets</div>
+            <div id="systemPlanetsList" style="max-height: 11em; overflow-y: auto"></div>
+          </div>
+          <div id="astralSystemDossier">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin-bottom: 0.2em">
+              <span class="systemOverviewHeading" style="margin-bottom: 0">Dossier</span>
               <span style="display: inline-flex; gap: 0.35em">
                 <button id="systemDossierReroll" data-tip="Generate a new dossier from this system's chart facts">Reroll</button>
                 <button id="systemDossierKeep" data-tip="Keep this dossier in the system's notes, above your own note">Keep</button>
@@ -259,57 +208,21 @@ function renderDialog(): void {
             </div>
             <div id="systemDossierBody"></div>
           </div>
-          <div
-            id="astralSystemReadout"
-            style="margin-top: 0.3em; padding: 0.35em 0.4em 0.15em; font-size: 0.9em"
-          >
-            <div style="font-weight: bold">Star</div>
-            <table style="border-collapse: collapse">
-              <thead>
-                <tr style="opacity: 0.75; border-bottom: 1px solid rgba(0, 0, 0, 0.08)">
-                  <th style="text-align: left">Star</th>
-                  <th style="text-align: left">Class</th>
-                  <th style="text-align: right">Mass (solar)</th>
-                  <th style="text-align: right">Lum (solar)</th>
-                  <th style="text-align: right">Separation (AU)</th>
-                  <th style="text-align: right">Period (yr)</th>
-                </tr>
-              </thead>
-              <tbody id="systemStarsBody"></tbody>
-            </table>
-            <div id="systemReadoutTotals" style="margin-top: 0.25em; opacity: 0.8"></div>
-            <div style="font-weight: bold; margin-top: 0.4em">Planets</div>
-            <div style="overflow: auto; max-height: 11em">
-              <table style="border-collapse: collapse; white-space: nowrap">
-                <thead>
-                  <tr style="opacity: 0.75; border-bottom: 1px solid rgba(0, 0, 0, 0.08)">
-                    <th style="text-align: left">Planet</th>
-                    <th style="text-align: right">Map</th>
-                    <th style="text-align: left">Type</th>
-                    <th style="text-align: right">Orbit (AU)</th>
-                    <th style="text-align: right">Radius (Earth=1)</th>
-                    <th style="text-align: right">Gravity (g)</th>
-                    <th style="text-align: left">Temp</th>
-                    <th style="text-align: left">Atmosphere</th>
-                    <th style="text-align: right">Water</th>
-                    <th style="text-align: left">Habitability</th>
-                    <th style="text-align: right">Moons</th>
-                    <th style="text-align: right">Map</th>
-                  </tr>
-                </thead>
-                <tbody id="systemPlanetsBody"></tbody>
-              </table>
-            </div>
+        </div>
+        <div id="astralSystemEditorsCol">
+          <div class="systemOverviewHeading">System Level Editors</div>
+          <div id="systemEditorButtons">
+            <button type="button" data-sys-editor="planets">Planets</button>
+            <button type="button" data-sys-editor="moons">Moons</button>
+            <button type="button" data-sys-editor="belts">Belts</button>
+            <button type="button" data-sys-editor="structures">Structures</button>
+            <button type="button" data-sys-editor="cultures">Cultures</button>
+            <button type="button" data-sys-editor="polities">Polities</button>
+            <button type="button" data-sys-editor="routes">Routes</button>
+            <button type="button" data-sys-editor="portals">Portals</button>
+            <button type="button" data-sys-editor="chart2d">2D Chart</button>
           </div>
         </div>
-        <div id="astralSystemTabPlanets" class="systemEditorTab editorDialog" hidden></div>
-        <div id="astralSystemTabMoons" class="systemEditorTab editorDialog" hidden></div>
-        <div id="astralSystemTabBelts" class="systemEditorTab editorDialog" hidden></div>
-        <div id="astralSystemTabStructures" class="systemEditorTab editorDialog" hidden></div>
-        <div id="astralSystemTabCultures" class="systemEditorTab editorDialog" hidden></div>
-        <div id="astralSystemTabPolities" class="systemEditorTab editorDialog" hidden></div>
-        <div id="astralSystemTabRoutes" class="systemEditorTab editorDialog" hidden></div>
-        <div id="astralSystemTabPortals" class="systemEditorTab editorDialog" hidden></div>
       </div>
       <div id="astralSystemBottom">
         <button id="systemStyleShow" data-tip="Show style edit section" class="icon-brush"></button>
@@ -331,8 +244,27 @@ function renderDialog(): void {
     </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", editorHtml);
 
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("#astralSystemTabsNav [data-system-tab]")) {
-    btn.addEventListener("click", () => selectSystemEditorTab(btn.dataset.systemTab as SystemEditorTabId));
+  const editorActions: Record<string, () => void> = {
+    planets: () => openSystemPlanetsEditor(astralShell),
+    moons: () => openSystemMoonsEditor(astralShell),
+    belts: () => openSystemBeltsEditor(astralShell),
+    structures: () => openSystemStructuresEditor(astralShell),
+    cultures: () => openSystemCulturesEditor(astralShell),
+    polities: () => openSystemPolitiesEditor(astralShell),
+    routes: () => openSystemRoutesEditor(astralShell),
+    portals: () => openSystemPortalsEditor(astralShell),
+    chart2d: () => {
+      const burgId = getSelectedId();
+      Dialog.close("astralSystemEditor");
+      void astralShell.enterSystemFromSector(burgId, { mode: "chart2d" });
+    }
+  };
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("#systemEditorButtons [data-sys-editor]")) {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.sysEditor ?? "";
+      if (key !== "chart2d" && selectedId !== null) astralShell.ensureSystemModel(selectedId);
+      editorActions[key]?.();
+    });
   }
 
   ensureEl("systemName").addEventListener("input", changeName);
@@ -358,7 +290,6 @@ function renderDialog(): void {
   ensureEl("systemLocate").addEventListener("click", zoomIntoSystem);
   ensureEl("systemProductionOverview").addEventListener("click", showProductionOverview);
   ensureEl("systemView3d").addEventListener("click", openSystemOrrery);
-  ensureEl("systemPlanetsBody").addEventListener("click", viewPlanetInFmg);
   ensureEl("systemRelocate").addEventListener("click", toggleRelocateSystem);
   ensureEl("systemLegend").addEventListener("click", editNotes);
   ensureEl("systemLock").addEventListener("click", toggleLock);
@@ -425,102 +356,33 @@ function updateStar(): void {
     `<g id="systemStarShape" font-size="36" transform="translate(70 70)"${attrs}>${shape}</g>`;
 }
 
-const CELL_STYLE = "padding: 0.1em 0.9em 0.1em 0";
-const NO_VALUE = "—";
 const DOT_STYLE =
-  "display: inline-block; width: 0.65em; height: 0.65em; margin-right: 0.35em; border-radius: 50%; background:";
+  "display: inline-block; flex: 0 0 auto; width: 0.65em; height: 0.65em; margin-right: 0.3em; border-radius: 50%; background:";
+
+function hiDotColor(hi: number): string {
+  return hi === 1 ? "#22c55e" : hi === 2 ? "#eab308" : hi === 3 ? "#f97316" : "#ef4444";
+}
 
 /** The generated star/planet readout: rendered from the details, no listeners and no cache */
 function renderSystemDetails(details: SystemDetails): void {
   const stars = details.stars
     .map(star => {
-      const tip = star.massRatio == null ? "" : ` data-tip="Mass ratio ${star.massRatio}"`;
-      const separation = star.separationAU == null ? NO_VALUE : String(rn(star.separationAU, 2));
-      const period = star.periodYears == null ? NO_VALUE : String(rn(star.periodYears, 1));
-      return `<tr${tip}>
-        <td style="${CELL_STYLE}">${escapeHtml(star.role)}</td>
-        <td style="${CELL_STYLE}"><span style="${DOT_STYLE}${escapeHtml(star.color)}"></span>${escapeHtml(
-          `${star.spectral} ${star.luminosityClass ?? ""}`.trim()
-        )}</td>
-        <td style="${CELL_STYLE}; text-align: right">${rn(star.massSolar, 2)}</td>
-        <td style="${CELL_STYLE}; text-align: right">${rn(star.luminositySolar, 2)}</td>
-        <td style="${CELL_STYLE}; text-align: right">${separation}</td>
-        <td style="${CELL_STYLE}; text-align: right">${period}</td>
-      </tr>`;
+      const cls = `${star.spectral} ${star.luminosityClass ?? ""}`.trim();
+      const sep = star.separationAU == null ? "" : ` <span style="opacity: 0.75">${rn(star.separationAU, 2)} AU</span>`;
+      return `<div class="systemOverviewRow"><span style="${DOT_STYLE}${escapeHtml(star.color)}"></span><span>${escapeHtml(cls)}</span>${sep}</div>`;
     })
     .join("");
-  ensureEl("systemStarsBody").innerHTML = stars;
-
-  const totals = [
-    `Total mass ${rn(details.totalMassSolar, 2)} solar`,
-    `Snow line ${rn(details.snowLineAU, 2)} AU`,
-    `${details.planetCount} planet${details.planetCount === 1 ? "" : "s"}`
-  ];
-  if (details.habitableCandidate) totals.push("Habitable candidate");
-  ensureEl("systemReadoutTotals").textContent = totals.join(" · ");
+  ensureEl("systemStarsList").innerHTML = stars;
 
   const planets = details.planets
-    .map((planet, index) => {
-      const moons = planet.moons.length ? ` data-tip="${escapeHtml(planet.moons.join(", "))}"` : "";
-      const planetRow = `<tr>
-        <td style="${CELL_STYLE}">${escapeHtml(planet.name)}</td>
-        <td style="${CELL_STYLE}; text-align: right">
-          <button
-            class="systemPlanetView icon-globe pointer"
-            data-body="${escapeHtml(planet.bodyId ?? `planet-${index}`)}"
-            data-tip="Generate this planet and open its surface in FMG"
-          ></button>
-        </td>
-        <td style="${CELL_STYLE}">${escapeHtml(planet.type)}</td>
-        <td style="${CELL_STYLE}; text-align: right" data-tip="Period ${rn(planet.periodDays, 1)} days">${rn(
-          planet.orbitAU,
-          2
-        )}</td>
-        <td style="${CELL_STYLE}; text-align: right">${rn(planet.radiusEarth, 2)}</td>
-        <td style="${CELL_STYLE}; text-align: right">${escapeHtml(planet.gravity)}</td>
-        <td style="${CELL_STYLE}" data-tip="${escapeHtml(planet.temperatureC)} °C">${escapeHtml(planet.temperature)}</td>
-        <td style="${CELL_STYLE}">${escapeHtml(planet.atmosphere)}</td>
-        <td style="${CELL_STYLE}; text-align: right">${rn(planet.water)}%</td>
-        <td style="${CELL_STYLE}" data-tip="HI ${planet.hi}">${escapeHtml(planet.habitability)}</td>
-        <td style="${CELL_STYLE}; text-align: right"${moons}>${planet.moons.length}</td>
-      </tr>`;
-
-      const moonRows = (planet.moonRows ?? [])
-        .map(
-          moon => `
-      <tr style="background: rgba(255, 255, 255, 0.035)">
-        <td style="${CELL_STYLE}; padding-left: 1.6em">
-          <span style="opacity: 0.6; margin-right: 0.3em">↳</span>${escapeHtml(moon.name)}
-        </td>
-        <td style="${CELL_STYLE}; text-align: right">
-          <button
-            class="systemPlanetView icon-globe pointer"
-            data-body="${escapeHtml(moon.bodyId)}"
-            data-tip="Generate ${escapeHtml(moon.name)} and open its surface in FMG"
-          ></button>
-        </td>
-        <td style="${CELL_STYLE}">${escapeHtml(moon.type)}</td>
-        <td style="${CELL_STYLE}; text-align: right" data-tip="Parent orbit ${rn(moon.orbitAU, 2)} AU · Moon period ${rn(moon.periodDays, 1)} days">${rn(
-          moon.orbitAU,
-          2
-        )}</td>
-        <td style="${CELL_STYLE}; text-align: right">${rn(moon.radiusEarth, 2)}</td>
-        <td style="${CELL_STYLE}; text-align: right">${escapeHtml(moon.gravity)}</td>
-        <td style="${CELL_STYLE}" data-tip="${escapeHtml(moon.temperatureC)} °C">${escapeHtml(moon.temperature)}</td>
-        <td style="${CELL_STYLE}">${escapeHtml(moon.atmosphere)}</td>
-        <td style="${CELL_STYLE}; text-align: right">${rn(moon.water)}%</td>
-        <td style="${CELL_STYLE}" data-tip="HI ${moon.hi}">${escapeHtml(moon.habitability)}</td>
-        <td style="${CELL_STYLE}; text-align: right">—</td>
-      </tr>`
-        )
-        .join("");
-
-      return planetRow + moonRows;
-    })
+    .map(
+      planet =>
+        `<div class="systemOverviewRow"><span style="${DOT_STYLE}${hiDotColor(planet.hi)}"></span><span>${escapeHtml(
+          planet.name
+        )} • ${escapeHtml(planet.type)} • ${rn(planet.orbitAU, 2)} AU • ${escapeHtml(planet.habitability)}</span></div>`
+    )
     .join("");
-  ensureEl("systemPlanetsBody").innerHTML = planets
-    ? planets
-    : `<tr><td colspan="10" style="${CELL_STYLE}; opacity: 0.7">No planets detected</td></tr>`;
+  ensureEl("systemPlanetsList").innerHTML = planets || `<div style="opacity: 0.7">No planets detected</div>`;
 }
 
 /** The current reading, rebuilt from the chart; nothing is stored until Keep. */
@@ -739,40 +601,6 @@ async function openSystemOrrery(): Promise<void> {
   void Controllers.View3d.open("viewSystem");
 }
 
-async function viewPlanetInFmg(event: Event): Promise<void> {
-  const button = (event.target as HTMLElement).closest<HTMLElement>(".systemPlanetView");
-  if (!button) return;
-  const bodyId =
-    button.dataset?.body ?? (button.dataset?.planet !== undefined ? `planet-${button.dataset.planet}` : undefined);
-  if (!bodyId) return;
-
-  if (typeof document !== "undefined" && document.body.classList.contains("astral-shell-active")) {
-    const burgId = getSelectedId();
-    Dialog.close("astralSystemEditor");
-    document.dispatchEvent(new CustomEvent("astral:system-planet", { detail: { burgId, bodyId } }));
-    return;
-  }
-
-  ensureSolarSystem();
-  if (isAstralView()) await Controllers.AstralMode.exit(); // the flat map needs the FMG profile
-  const body = SolarSystem.getBody(bodyId);
-  if (!body?.colonizable) {
-    tip(`${body?.name ?? "This body"} has no mappable surface`, false, "error");
-    return;
-  }
-
-  Dialog.close("astralSystemEditor");
-  tip(`Generating ${body.name}...`, true);
-  try {
-    enterAstralPlanetView(String(getSelectedId()));
-    await SolarSystem.switchBody(body.id); // the planet or moon's world becomes the active FMG map
-    clearMainTip();
-  } catch (error) {
-    clearMainTip();
-    tip(errorText(error), false, "error");
-  }
-}
-
 function toggleRelocateSystem(): void {
   ensureEl("systemRelocate").classList.toggle("pressed");
   if (ensureEl("systemRelocate").classList.contains("pressed")) {
@@ -838,8 +666,6 @@ function removeSelectedSystem(): void {
 
 function closeSystemEditor(): void {
   if (ensureEl("systemRelocate").classList.contains("pressed")) toggleRelocateSystem();
-  mountedTabPanel?.destroy();
-  mountedTabPanel = null;
   selectedId = null;
   Dialog.destroy("astralSystemEditor");
   const editor = findEl("astralSystemEditor");
