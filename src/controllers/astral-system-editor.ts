@@ -49,11 +49,9 @@ const SYSTEM_EDITOR_TAB_PANELS: Record<SystemEditorTabId, string> = {
 };
 
 let mountedTabPanel: EditorPanelMount | null = null;
-let tabSwitchSeq = 0;
 
 /** Show one tab; editor tabs mount their table panel fresh, the overview keeps static ids. */
-async function selectSystemEditorTab(tab: SystemEditorTabId): Promise<void> {
-  const seq = ++tabSwitchSeq;
+function selectSystemEditorTab(tab: SystemEditorTabId): void {
   for (const [id, panelId] of Object.entries(SYSTEM_EDITOR_TAB_PANELS)) {
     ensureEl(panelId).hidden = id !== tab;
   }
@@ -65,13 +63,9 @@ async function selectSystemEditorTab(tab: SystemEditorTabId): Promise<void> {
   if (tab === "overview") return;
 
   const container = ensureEl(SYSTEM_EDITOR_TAB_PANELS[tab]);
-  // the editor tables read the shell's system model; opening the dialog from the sector map
-  // has none yet, so the first editor tab entered hydrates it by entering the system
-  if (!astralShell.getState().system) {
-    container.innerHTML = `<div class="systemEditorTabHint">Entering the system...</div>`;
-    if (selectedId !== null) await astralShell.enterSystemFromSector(selectedId, { mode: "chart2d" });
-    if (seq !== tabSwitchSeq) return; // a newer tab switch superseded this mount
-  }
+  // the editor tables read the shell's system model: hydrate it for this burg without
+  // leaving the current view, so the sector map stays put behind the dialog
+  if (selectedId !== null) astralShell.ensureSystemModel(selectedId);
   if (!astralShell.getState().system) {
     container.innerHTML = `<div class="systemEditorTabHint">Enter the system first; its tables need the system loaded.</div>`;
     return;
@@ -91,7 +85,7 @@ function open(id: number | string): void {
   renderDialog();
   ensureEl("astralSystemEditor").dataset.entity = `burg:${selectedId}`;
   updateSystemValues();
-  void selectSystemEditorTab("overview");
+  selectSystemEditorTab("overview");
 
   Dialog.open("astralSystemEditor", {
     title: "Edit System",
@@ -316,7 +310,7 @@ function renderDialog(): void {
   ensureEl("dialogs").insertAdjacentHTML("beforeend", editorHtml);
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#astralSystemTabsNav [data-system-tab]")) {
-    btn.addEventListener("click", () => void selectSystemEditorTab(btn.dataset.systemTab as SystemEditorTabId));
+    btn.addEventListener("click", () => selectSystemEditorTab(btn.dataset.systemTab as SystemEditorTabId));
   }
 
   ensureEl("systemName").addEventListener("input", changeName);

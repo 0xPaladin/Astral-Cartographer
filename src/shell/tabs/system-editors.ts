@@ -220,7 +220,8 @@ export function mountSystemCulturesEditorPanel(
 ): EditorPanelMount {
   if (!controller.getState().system?.society) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(culturesDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(".stable");
+  // embedded inside the System Editor dialog: close only this editor's standalone twin, never the host
+  if (Dialog.isOpen(culturesDialogId)) Dialog.close(culturesDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): SystemCultureRow[] => {
@@ -788,7 +789,7 @@ export function mountSystemPolitiesEditorPanel(
 ): EditorPanelMount {
   if (!controller.getState().system?.society) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(politiesDialogId, "filters", () => ({ search: "", target: "all" }));
-  Dialog.closeAll(".stable");
+  if (Dialog.isOpen(politiesDialogId)) Dialog.close(politiesDialogId);
 
   const suppressRef = { active: false };
 
@@ -1188,7 +1189,7 @@ export function mountSystemRoutesEditorPanel(
 ): EditorPanelMount {
   if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(routesDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(".stable");
+  if (Dialog.isOpen(routesDialogId)) Dialog.close(routesDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): SystemRouteRow[] => {
@@ -1432,7 +1433,7 @@ export function mountSystemPortalsEditorPanel(
 ): EditorPanelMount {
   if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(portalsDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(".stable");
+  if (Dialog.isOpen(portalsDialogId)) Dialog.close(portalsDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): SystemPortalRow[] => {
@@ -1780,7 +1781,7 @@ export function mountSystemPlanetsEditorPanel(
 ): EditorPanelMount {
   if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(planetsDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(".stable");
+  if (Dialog.isOpen(planetsDialogId)) Dialog.close(planetsDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): CelestialRow[] => {
@@ -1883,7 +1884,7 @@ export function mountSystemMoonsEditorPanel(
 ): EditorPanelMount {
   if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(moonsDialogId, "filters", () => ({ search: "", planetId: "all" }));
-  Dialog.closeAll(".stable");
+  if (Dialog.isOpen(moonsDialogId)) Dialog.close(moonsDialogId);
 
   const suppressRef = { active: false };
   const planetOptionsHtml = (model: SystemModel): string => {

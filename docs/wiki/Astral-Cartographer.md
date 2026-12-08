@@ -134,8 +134,9 @@ The dialog keeps the star picture and the identifying rows at the top; everythin
 tabbed view. **Overview** carries the dossier and the generated star/planet readout, and the other
 tabs — **Planets**, **Moons**, **Cultures**, **Polities**, **Routes**, **Portals** — embed the same
 tables, filters and toolbar buttons as the standalone system editors (which remain openable
-individually from the Editors tab). The editor tables read the loaded system, so the first editor
-tab you open enters that system automatically if you came from the sector map.
+individually from the Editors tab). The editor tables read the system's model, so opening a tab
+hydrates it silently — the sector map stays put behind the dialog, and edits made there survive
+the next time you enter the system.
 
 #### The Dossier
 
