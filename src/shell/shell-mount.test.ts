@@ -986,11 +986,17 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(createSector.hidden).toBe(false);
     expect(createPlanet.hidden).toBe(true);
 
-    // Display tab carries the data-table shortcuts
+    // Display tab: the sector layer chips carry Cargo and Military toggles, no editor shortcuts
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
     const displayPanel = mounted.root.querySelector<HTMLElement>('[data-panel="layers"]')!;
-    expect(displayPanel.querySelector('[data-action="open-goods"]')).not.toBeNull();
-    expect(displayPanel.querySelector('[data-action="open-military"]')).not.toBeNull();
+    const layerLabels = [...displayPanel.querySelectorAll<HTMLButtonElement>("[data-sector-layer]")].map(
+      btn => btn.textContent
+    );
+    expect(layerLabels).toContain("Cargo");
+    expect(layerLabels).toContain("Military");
+    expect(layerLabels).not.toContain("Trade");
+    expect(displayPanel.querySelector('[data-action="open-goods"]')).toBeNull();
+    expect(displayPanel.querySelector('[data-action="open-military"]')).toBeNull();
 
     // Selecting a star system enables System scale and opens Star System Inspector Card
     document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: 1 } }));

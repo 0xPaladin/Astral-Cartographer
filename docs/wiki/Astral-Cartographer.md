@@ -134,7 +134,8 @@ The dialog keeps the star picture and the identifying rows at the top; everythin
 tabbed view. **Overview** carries the dossier and the generated star/planet readout, and the other
 tabs — **Planets**, **Moons**, **Cultures**, **Polities**, **Routes**, **Portals** — embed the same
 tables, filters and toolbar buttons as the standalone system editors (which remain openable
-individually from the Editors tab).
+individually from the Editors tab). The editor tables read the loaded system, so the first editor
+tab you open enters that system automatically if you came from the sector map.
 
 #### The Dossier
 
@@ -144,7 +145,7 @@ facts (Empire, People, Pressure) and one hook chosen from the facts: a border, a
 unstable ruler, an anomaly in reach, an independent world beside an empire, a dead-end lane or a
 junction, a shipyard without a bastion, a creed at odds with its rulers, a technology gap, or a newly
 claimed province. **Reroll** draws another reading; **Keep** writes it into the system's note above a
-divider, leaving your own note below. The Display tab carries the sector layer chips plus **Resources & Goods** and **Military** shortcuts that open their data tables.
+divider, leaving your own note below. The Display tab's Sector Layers chips toggle the chart layers, including **Cargo** and **Military** markers.
 
 #### What the dialog shows
 

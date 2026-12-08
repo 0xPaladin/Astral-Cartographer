@@ -1,6 +1,5 @@
 import type { OrogenPaletteId, OrogenPhysicalLayer, OrogenSeason } from "@/bridge/orogen-layer-painter";
 import type { ChartToggles } from "@/bridge/system/system-chart-layout";
-import { Controllers } from "@/controllers";
 import { ASTRAL_LAYER_TOGGLES } from "@/data/astral-layer-labels";
 import { ASTRAL_PRESETS } from "@/data/astral-layers";
 import type { LayerId, Layers } from "@/renderers/layers";
@@ -113,11 +112,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
               .join("")}
           </div>
         </div>
-      </div>
-
-      <div class="astral-row">
-        <button type="button" class="astral-btn astral-btn--block" data-action="open-goods">Resources &amp; Goods</button>
-        <button type="button" class="astral-btn astral-btn--block" data-action="open-military">Military</button>
       </div>
 
       <div class="astral-section">
@@ -246,13 +240,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     btn.addEventListener("click", () => {
       if (btn.dataset.sectorLayer) controller.toggleFmgLayer(btn.dataset.sectorLayer as LayerId);
     });
-  });
-
-  root.querySelector<HTMLButtonElement>('[data-action="open-goods"]')!.addEventListener("click", () => {
-    Controllers.GoodsEditor.open();
-  });
-  root.querySelector<HTMLButtonElement>('[data-action="open-military"]')!.addEventListener("click", () => {
-    Controllers.MilitaryOverview.open();
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-phys]").forEach(btn => {
