@@ -73,6 +73,7 @@
   "battleground": {
     "name": "Battleground",
     "group": "politics",
+    "requires": ["border"],
     "description": "This world is a battleground for two or more outside powers. They may be rival interstellar states, or forces operating from orbital stations. Something here is worth fighting over, and the natives are too weak to be anything but obstacles in the path of the armies.",
     "enemies": ["A ruthless military commander", "A looter pack chieftain", "A traitorous collaborator"],
     "friends": ["A native desperately seeking protection", "A pragmatic military officer", "A hapless war orphan"],
@@ -113,6 +114,7 @@
   "civil-war": {
     "name": "Civil War",
     "group": "politics",
+    "requires": ["unstable"],
     "description": "The world is torn between at least two factions, each claiming to be the legitimate government. The war may be the fruit of a successful uprising against tyranny, or the work of schemers who intend to be the new masters once the guns fall silent.",
     "enemies": ["A faction commissar", "An angry native", "A conspiracy theorist who blames offworlders for the war", "A deserter looking out for himself", "A guerrilla bandit chief"],
     "friends": ["A faction loyalist seeking aid", "A native caught in the crossfire", "An offworlder seeking passage off the planet"],
@@ -145,6 +147,7 @@
   "cultural-power": {
     "name": "Cultural Power",
     "group": "society",
+    "requires": ["capital"],
     "description": "This world is a considerable cultural power, producing music, art, philosophy or some similar intangible its neighbors find irresistible. Other worlds may carry profound cultural cachet simply as inheritors of some venerable artistic tradition.",
     "enemies": ["A murderously eccentric artist", "A crazed fan", "A failed artist with an obsessive grudge", "A critic with a crusade to wage"],
     "friends": ["A struggling young artist", "A pupil of the tradition", "A scholar of the art", "An offworlder who hates these corrupting foreign ways"],
@@ -237,6 +240,7 @@
   "fallen-hegemon": {
     "name": "Fallen Hegemon",
     "group": "politics",
+    "requires": ["capital"],
     "description": "At some point in the past, this world was the hegemonic power of the sector, whether through superior technology, expert diplomacy, the weakness of its neighbors, or the legitimacy of the old empire. Some crash or revolt broke that power, and the world is now littered with the wreckage of former glory.",
     "enemies": ["A bitter pretender to a meaningless throne", "An official dreaming of restored empire", "A vengeful offworlder seeking to punish the old rulers"],
     "friends": ["A realistic local leader holding things together", "A scholar of past glories", "A refugee from an overthrown colonial enclave"],
@@ -410,6 +414,7 @@
   "hostile-space": {
     "name": "Hostile Space",
     "group": "environment",
+    "requires": ["anomaly"],
     "description": "The system itself is a dangerous neighborhood. Something about it imperils inhabitants: meteor swarms, stellar radiation, hostile dwellers in the asteroid belt, or periodic comet storms.",
     "enemies": ["An alien raid leader", "Meteor-launching terrorists", "A paranoid local leader"],
     "friends": ["An astronomical researcher", "A local defense commander", "An early-warning monitor agent"],
@@ -450,6 +455,7 @@
   "major-spaceyard": {
     "name": "Major Spaceyard",
     "group": "economy",
+    "requires": ["shipyard"],
     "description": "Most worlds with interstellar-age technology have the industry and orbital facilities to build drives and hulls. This world is blessed with a major shipyard — inherited from before the Collapse or built up in recent decades — that can lay down even capital hulls, faster and cheaper than its neighbors.",
     "enemies": ["An enemy saboteur", "An industrial spy", "A scheming construction tycoon", "An aspiring ship hijacker"],
     "friends": ["A captain stuck in drydock", "A maintenance chief", "A mad innovator"],
@@ -583,6 +589,7 @@
   "outpost-world": {
     "name": "Outpost World",
     "group": "economy",
+    "requires": ["outpost"],
     "description": "This world holds only a tiny outpost planted by an offworld corporation or government. The staff may service and refuel passing ships, oversee an automated mining complex, study ancient ruins, or simply monitor traffic through the system. The outpost is likely well-defended against casual piracy.",
     "enemies": ["A space-mad outpost staffer", "An outpost commander who wants it kept undiscovered", "An undercover saboteur"],
     "friends": ["A lonely staffer", "A fixated researcher", "An overworked maintenance chief"],
@@ -624,6 +631,7 @@
   "post-scarcity": {
     "name": "Post-Scarcity",
     "group": "economy",
+    "requires": ["highTech"],
     "description": "The locals have kept enough of the old empire's technology to be effectively post-scarcity. Everyone has the necessities and most of the desires they can imagine, and conflict now turns on the apportionment of services and land, since anything else can be had in abundance. Weapons of mass destruction may still be restricted, and there is probably a reason the locals do not export their wealth.",
     "enemies": ["A frenzied ideologue fighting over an idea", "A paranoid local fearing offworld influence", "A grim reformer who would destroy the enfeebling productive technology"],
     "friends": ["An offworlder seeking something found only here", "A local struggling to maintain the productive technology", "A native missionary carrying abundance to other worlds"],
@@ -738,6 +746,7 @@
   "regional-hegemon": {
     "name": "Regional Hegemon",
     "group": "politics",
+    "requires": ["capital"],
     "description": "This world has the technology, resources and determined polity to dominate its region of the sector. Nearby worlds are either directly subservient or step carefully to avoid its anger. It may even be the capital of a small stellar empire.",
     "enemies": ["An ambitious general", "A colonial official", "A contemplative noble"],
     "friends": ["A diplomat", "An offworld ambassador", "A foreign spy"],
@@ -770,6 +779,7 @@
   "revolutionaries": {
     "name": "Revolutionaries",
     "group": "politics",
+    "requires": ["unstable"],
     "description": "The world is convulsed by one or more bands of revolutionaries, with some nations already in open upheaval. Most such convulsions only change the flavor of the polity's problems, but the process usually produces tremendous suffering first.",
     "enemies": ["A blood-drenched revolutionary leader", "A blood-drenched secret police chief", "A hostile foreign agent sowing further turmoil"],
     "friends": ["A sympathetic victim accused of collaboration", "A revolutionary or state agent who has repented", "An agent of a neutral power that wants peace"],
@@ -791,6 +801,7 @@
   "rising-hegemon": {
     "name": "Rising Hegemon",
     "group": "politics",
+    "requires": ["capital"],
     "description": "This world is not yet dominant in the sector, but it is well on its way. Whether through new-blossoming economic, military or cultural power, it extends its influence over neighbors and forges new arrangements with their rulers.",
     "enemies": ["A jingoistic supremacist", "An official bent on glorious success", "A foreign agent saboteur"],
     "friends": ["A friendly emissary to the benighted", "A hardscrabble local turned great success", "A foreign visitor seeking contacts or knowledge"],
@@ -873,6 +884,7 @@
   "shackled-world": {
     "name": "Shackled World",
     "group": "politics",
+    "requires": ["lowTech"],
     "description": "This world is being systematically contained by an outside power. Some ancient defense grid, machine law, alien artifact or other force prevents the locals from developing certain technologies, using certain devices, or perhaps from reaching space at all. The limit may spare offworlders, or bind them too, in which case beating the shackles is the price of leaving.",
     "enemies": ["A passionless jailer AI", "A paranoid military grid intelligence", "A machine overlord", "An enigmatic alien master"],
     "friends": ["A struggling local researcher", "An offworlder trapped here", "A scientist with a plan to break the chains"],
@@ -934,6 +946,7 @@
   "tomb-world": {
     "name": "Tomb World",
     "group": "environment",
+    "requires": ["outpost"],
     "description": "Tomb worlds were living worlds before the Collapse. The sudden fall of the gate network cut off the massive food shipments such worlds required, and the result was starvation, warfare and death. Most tomb worlds are naturally hostile to human life and could never grow enough food; the hydroponic facilities were usually destroyed in the fighting. What remains is ruins, bones and stillness.",
     "enemies": ["A demented survivor-tribe chieftain", "An avaricious scavenger", "An automated defense system", "A native predator"],
     "friends": ["The captain of a scavenger fleet", "An archaeologist", "A salvaging historian", "A native survivor with a taste for the old ways"],
@@ -945,6 +958,7 @@
   "trade-hub": {
     "name": "Trade Hub",
     "group": "economy",
+    "requires": ["junction"],
     "description": "This world is a major crossroads for local interstellar trade, well-placed where several short-range routes meet, with facilities for moving valuable cargo and fueling and repairing starships. The natives are used to outsiders, and a polyglot crowd from every nearby world trades here.",
     "enemies": ["A cheating merchant", "A thieving dockworker", "A commercial spy", "A corrupt customs official"],
     "friends": ["A rich tourist", "A hardscrabble free trader", "A merchant prince in need of catspaws", "A friendly spaceport urchin"],
@@ -999,6 +1013,7 @@
   "warlords": {
     "name": "Warlords",
     "group": "politics",
+    "requires": ["unstable"],
     "description": "The world is plagued by warlords. Numerous powerful men and women hold private armies strong enough to cow whatever local government exists, and their word is law on the lands they claim. Most spend their time oppressing their own subjects and pillaging their neighbors', wrapping themselves in ideology, fervor, or some ostensibly legitimate right to rule.",
     "enemies": ["A warlord", "An avaricious lieutenant", "An expensive assassin", "An aspiring minion"],
     "friends": ["A vengeful commoner", "A government military officer", "A humanitarian aid official", "A village priest"],

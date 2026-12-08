@@ -140,15 +140,64 @@ the next time you enter the system.
 
 #### The world tags
 
-Every system carries two **world tags** — brief conceptual tropes that set it apart, after the SWN
-world-tag tables and rewritten in generic wording: 114 tags across danger, economy, environment,
-mystery, politics and society, with conflict pairs that never share a system. A system reads a seeded
-pair derived from the map seed until you roll or pick: the System Editor's tag pickers list the
-catalog by group (the other slot's tag and its conflicts excluded), the Star System Inspector Card
-shows both names over the formatted readout (Enemies, Friends, Complications, Things, Places), and
-**Roll** writes a fresh pair onto the system — saved, like every system edit, as two catalog ids on
-the burg. The Star Systems overview lists the tags per system, and its search matches them. The
-Display tab's Sector Layers chips toggle the chart layers, including **Cargo** and **Military** markers.
+**World tags** are the two brief tropes that say what a system is about, after the world-tag tables of
+*Stars Without Number* and its Observatory supplement, rewritten in generic wording so no source
+setting leaks through. "Desert World torn by Civil War" is exactly the kind of reading a pair is
+meant to produce — and each tag carries its own **Enemies, Friends, Complications, Things and
+Places**, the raw material for adventures, formatted in the editor.
+
+**The catalog** (`src/data/world-tags.json`) holds all 114 tags of the two source tables: the Revised
+edition's d100 table plus the Observatory's fourteen additions (Artistic, Deceptive, Fashion, Fusion,
+Honorable, Liberal, Obsessed, Peaceful, Progressive, Recovering, Taboo, Tourist Attraction, Unusual
+Custom and Violent). Every tag carries a stable kebab-case **id** — the only thing a save stores,
+never renamed — a display **name**, a **group** (danger, economy, environment, mystery, politics,
+society) for the pickers, and five lists of at least two entries each. Renames kept the concept but
+dropped the proper nouns: Area 51 → Hidden Contact, Unbraked AI → Unbound AI, Pretech Cultists →
+Relic Cultists, Mandate Base → Old Imperial Remnant, Exchange Consulate → Banking House, Perimeter
+Agency → Tech Wardens, Preceptor Archive → Knowledge Archive, Psionics * → Psychic *, Misandry and
+Misogyny → Gender Hierarchy. A content test fails if any source jargon ("pretech", "the Silence",
+"the Mandate"…) survives anywhere in the catalog.
+
+**Conflicts** — twenty-three opposing pairs, stored on both sides — never share a system: Psychic
+Fear ↔ Psychic Worship, Xenophiles ↔ Xenophobes, Trade Hub ↔ Out of Contact, Peaceful ↔ Violent,
+Anarchists ↔ Tyranny, Post-Scarcity ↔ Feral World, Utopia ↔ Tomb World, and their kin. No roll
+produces a conflicted pair, and each picker hides the other slot's tag and its conflicts, so every
+pick is a legal pair.
+
+**Requirements** — fifteen tags roll only onto charts that can support them. Each requirement is a
+fact read from the system's burg and its cell:
+
+| Fact | Reads |
+|---|---|
+| `anomaly` | an anomaly marker on the system's cell or within a short hop |
+| `border` | a neighboring cell belongs to another empire |
+| `capital` | the system is a state or province capital |
+| `highTech` | development 78 or higher |
+| `junction` | three or more hyperlanes meet here |
+| `lowTech` | a 25-point development gap to the next system |
+| `outpost` | below the core threshold and no capital |
+| `shipyard` | the system has a shipyard |
+| `unstable` | the empire is at unrest 2+ or war alert 3+ |
+
+So Major Spaceyard needs a shipyard, Trade Hub a junction, the hegemon trio and Cultural Power a
+capital, Civil War, Revolutionaries and Warlords an unstable empire, Post-Scarcity high technology,
+Tomb World and Outpost World a small outpost, Shackled World a technology gap, Battleground a border,
+and Hostile Space an anomaly in reach. A chart that fits nothing still rolls from the full catalog,
+and picking from the pickers is never gated — the requirements shape rolls, not the GM's hand.
+
+**The pair.** A system reads a **seeded pair** derived from
+`{mapSeed}/astral/worldtags/{burgId}` — the seed is the storage, like the star class, so the same
+system reads the same two tags on every open, save and load, and an old map gains tags the moment it
+opens. Nothing is stored until you roll or pick: **Roll** draws two distinct tags from the eligible
+pool; picking writes the pair through the `Burgs` model. Either saves two catalog ids on the burg and
+rides the edit journal, so a rebuilt world keeps the tags its GM chose.
+
+**The surfaces.** The System Editor shows the pickers — the catalog by group — over the formatted
+readout; the Star System Inspector Card captions both names over the same readout behind a roll icon;
+the Star Systems overview lists the pair per system, and its search matches tag names. The design
+lives in [`docs/plans/world-tags.md`](../plans/world-tags.md).
+
+The Display tab's Sector Layers chips toggle the chart layers, including **Cargo** and **Military** markers.
 
 #### What the dialog shows
 

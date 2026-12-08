@@ -1,8 +1,8 @@
 # Plan — World Tags: the system readout becomes tag-based
 
-Updated: 2026-12-08. **Status: Phases 1–3 shipped (the 114-tag catalog with conflicts; the seeded
+Updated: 2026-12-08. **Status: Phases 1–4 shipped (the 114-tag catalog with conflicts; the seeded
 read, roll and storage on the burg; the tags shown in the System Editor, the inspector card and the
-Star Systems overview, with the dossier removed).** Inputs: the
+Star Systems overview, with the dossier removed; fact-aware rolls).** Inputs: the
 SWN Revised *World Tags* chapter and "The Observatory" expanded world-creation rules (uploaded sources),
 [setting-content.md](setting-content.md) (the dossier this replaces), `src/model/story/dossier.ts`,
 `src/data/settings/dossier.ts`, `src/bridge/edit-journal.ts`.
@@ -68,6 +68,7 @@ conflict resolution.
 "trade-hub": {
   "name": "Trade Hub",
   "group": "economy",
+  "requires": ["junction"],
   "description": "…",
   "enemies": ["…"], "friends": ["…"], "complications": ["…"],
   "things": ["…"], "places": ["…"],
@@ -78,6 +79,9 @@ conflict resolution.
 - **The key is the pointer.** Stable kebab-case, never renamed; `name` and text change freely.
 - **`group`** (danger, economy, environment, mystery, politics, society) drives the picker's optgroups.
 - **`conflicts`** are optional, stored on both sides of each pair.
+- **`requires`** (Phase 4) lists the chart facts that must hold before the tag *rolls*; a GM pick is
+  never gated. The facts: anomaly, border, capital, highTech, junction, lowTech, outpost, shipyard,
+  unstable.
 
 ### 4.2 The generic pass
 
@@ -170,11 +174,18 @@ formatter's escaping.
 - **Docs:** the Astral-Cartographer wiki (§The world tags, roadmap), Setting-Packs wiki, and the
   setting-content plan (Phase C marked superseded, dossier node out of its diagram).
 
-### Phase 4 — Fact-aware rolls (M, optional)
+### Phase 4 — Fact-aware rolls (M, optional) — **shipped**
 
-An optional `requires` on tags (capital, shipyard, junction, outpost, unclaimed, anomaly, low tech…) from the
-moved fact helpers, so rolls agree with the chart the way hooks did. Changes what un-stored systems read; stored
-pairs never shift.
+`ChartFacts` computes nine chart facts per system — anomaly in reach, border, capital, high tech
+(development 78+), lane junction, low-tech gap, outpost, shipyard and an unstable empire — and
+`eligibleWorldTags(burgId)` is the pool a roll draws from. Fifteen tags carry `requires`: Major
+Spaceyard a shipyard, Trade Hub a junction, the hegemon trio and Cultural Power a capital, Civil War,
+Revolutionaries and Warlords an unstable empire, Post-Scarcity high tech, Tomb World and Outpost
+World an outpost, Shackled World a low-tech gap, Battleground a border and Hostile Space an anomaly.
+A chart that fits nothing rolls from the full catalog; the roll keeps its conflict filter; picks are
+never gated; stored pairs never shift and are replaced only by a roll. The dossier's `worldTypeFor`,
+consumed by nothing since Phase 3, was dropped. Tests: the rich and fringe charts (which tags are
+eligible), rolls staying inside the pool, and the requirements vocabulary.
 
 ### Phase 5 — Pack flavor (S, optional)
 

@@ -5,10 +5,27 @@ import tags from "./world-tags.json" with { type: "json" };
 
 export type WorldTagGroup = "danger" | "economy" | "environment" | "mystery" | "politics" | "society";
 
+/** The chart facts a tag's requirements can read, all derived from the system's burg */
+export const WORLD_TAG_REQUIREMENTS = [
+  "anomaly",
+  "border",
+  "capital",
+  "highTech",
+  "junction",
+  "lowTech",
+  "outpost",
+  "shipyard",
+  "unstable"
+] as const;
+
+export type WorldTagRequirement = (typeof WORLD_TAG_REQUIREMENTS)[number];
+
 export interface WorldTag {
   /** the display name; freely editable, unlike the id */
   name: string;
   group: WorldTagGroup;
+  /** chart facts that must hold before the tag rolls for a system; a GM pick is never gated */
+  requires?: WorldTagRequirement[];
   description: string;
   enemies: string[];
   friends: string[];

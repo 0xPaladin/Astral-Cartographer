@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conflictsOf, WORLD_TAG_IDS, WORLD_TAGS, worldTag } from "./world-tags";
+import { conflictsOf, WORLD_TAG_IDS, WORLD_TAG_REQUIREMENTS, WORLD_TAGS, worldTag } from "./world-tags";
 
 // The Revised d100 table plus the Observatory's fourteen additions, under their generic ids.
 const REQUIRED_IDS = [
@@ -167,6 +167,12 @@ describe("world tags catalog", () => {
       const text = [tag.name, tag.description, ...LISTS.flatMap(list => tag[list])].join("\n");
       expect(FLAVOR.test(text), `${id} keeps the flavor word: ${FLAVOR.exec(text)?.[0] ?? ""}`).toBe(false);
     }
+  });
+
+  it("requires only chart facts the model computes", () => {
+    for (const [id, tag] of Object.entries(WORLD_TAGS))
+      for (const key of tag.requires ?? [])
+        expect(WORLD_TAG_REQUIREMENTS.includes(key), `${id} requires unknown fact ${key}`).toBe(true);
   });
 
   it("resolves lookups and conflicts", () => {
