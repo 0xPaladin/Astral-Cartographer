@@ -71,6 +71,7 @@ function renderDialog(): void {
       <style>
         #astralSystemEditor {
           width: 50em;
+          max-width: 800px;
         }
         #astralSystemEditor .label {
           display: inline;
