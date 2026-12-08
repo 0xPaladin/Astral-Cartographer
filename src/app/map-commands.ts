@@ -286,7 +286,7 @@ export const MAP_COMMANDS: MapCommand[] = [
     name: t("Namesbase Editor"),
     link: true,
     aliases: "names language",
-    run: () => Controllers.NamesbaseEditor.open()
+    run: () => Controllers.NamesbasesOverview.open()
   },
   {
     id: "editUnitsButton",

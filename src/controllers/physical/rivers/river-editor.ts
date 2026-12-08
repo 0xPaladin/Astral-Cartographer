@@ -10,7 +10,7 @@ import { redrawRiver as redrawRiverShape, setEditedRiver } from "@/renderers/dra
 import { Layers } from "@/renderers/layers";
 import { speak } from "@/services/speech";
 import { Dialog } from "@/ui/dialog/dialog";
-import { noteButton } from "@/ui/dialog/dialog-helpers";
+import { nameEditButton, noteButton } from "@/ui/dialog/dialog-helpers";
 import { clearMainTip, tip } from "@/ui/tooltips";
 import { getSegmentId } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
@@ -72,6 +72,7 @@ function renderDialog(): void {
         <div class="label" style="width: 4.8em">${t("Name")}:</div>
         <span id="riverNameCulture" data-tip="${t("Generate culture-specific name")}" class="icon-book pointer"></span>
         <span id="riverNameRandom" data-tip="${t("Generate random name")}" class="icon-globe pointer"></span>
+        ${nameEditButton("riverNameEdit")}
         <input id="riverName" data-tip="${t("Type to rename")}" autocorrect="off" spellcheck="false" />
         <span id="riverNameSpeak" data-tip="${sentences(t("Speak the name"), t("You can change voice and language in options"))}" class="speaker">🔊</span>
       </div>
@@ -141,6 +142,7 @@ function renderDialog(): void {
   ensureEl("riverLock").addEventListener("click", toggleLock);
   ensureEl("riverRemove").addEventListener("click", removeRiver);
   ensureEl("riverName").addEventListener("input", changeName);
+  ensureEl("riverNameEdit").addEventListener("click", editName);
   ensureEl("riverNameSpeak").addEventListener("click", () => speak(ensureEl<HTMLInputElement>("riverName").value));
   ensureEl("riverType").addEventListener("input", changeType);
   ensureEl("riverGroup").addEventListener("change", changeGroup);
@@ -315,6 +317,17 @@ function changeName(this: HTMLInputElement): void {
     Rivers.rename(getRiver().i, this.value);
     Layers.draw("labels");
   }
+}
+
+function editName(): void {
+  const river = getRiver();
+  void Controllers.NameEditor.openPlace("river", river.i, {
+    owner: "riverEditor",
+    onApply: name => {
+      ensureEl<HTMLInputElement>("riverName").value = name;
+      Layers.draw("labels");
+    }
+  });
 }
 
 function changeType(this: HTMLInputElement): void {

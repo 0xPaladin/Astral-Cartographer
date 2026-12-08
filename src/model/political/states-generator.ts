@@ -12,19 +12,22 @@ import { systemPopulationScale } from "@/model/physical/astral-naming";
 import type { Feature } from "@/model/physical/features-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import { scaleBurgsToPeople } from "@/model/political/population-summary";
-import { Names } from "@/model/society/names-generator";
+import { NameBases } from "@/model/society/names/name-bases";
+import { Names } from "@/model/society/names/names-generator";
+import { type LandSize, Toponyms } from "@/model/society/names/toponyms-generator";
 import { Population } from "@/model/society/population-generator";
 import { Tags } from "@/model/tags";
 import type { Emblem } from "@/types/emblems";
 import type { FateSheet } from "@/types/fate";
 import type { KingdomSheet } from "@/types/kingdom";
+import type { Meaning, Named } from "@/types/names";
 import { getMixedColor, getRandomColor, getSectorColor, requireColor } from "@/utils/color-utils";
 import { FlatQueue } from "@/utils/flat-queue";
 import { getAdjective, replaceWholeWord, trimVowels } from "@/utils/language-utils";
 import { log } from "@/utils/logger";
 import { minmax, rn } from "@/utils/number-utils";
 import { getPolesOfInaccessibility } from "@/utils/path-utils";
-import { each, gauss, generateSeed, P, ra, rand, rw } from "@/utils/probability-utils";
+import { gauss, generateSeed, P, ra, rand, rw } from "@/utils/probability-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import { requireAdjustments, requireName, requireOneOf } from "@/utils/validation-utils";
 import { type BurgRealm, Burgs, getBurgRealm, isSurfaceBurg } from "./burgs-generator";
@@ -41,6 +44,7 @@ export type TariffRule = {
 export interface State {
   i: number;
   name: string;
+  meaning?: Meaning; // what the name says, kept apart from the name itself
   expansionism: number;
   capital: number;
   type: string;
@@ -278,6 +282,7 @@ class StatesModule {
     pack.states = states;
     this.expandStates();
     this.normalize();
+    this.nameStates();
     this.getPoles();
     this.findNeighbors();
     this.collectStatistics();
@@ -391,10 +396,6 @@ class StatesModule {
       if (!capital) break;
 
       const culture = capital.culture ?? 0;
-      const capitalName = capital.name ?? "";
-      const basename =
-        capitalName.length < 9 && capital.cell % 5 === 0 ? capitalName : Names.getCulture(culture, 3, 6, "");
-      const name = Names.getState(basename, culture);
       const nomadic = [1, 2, 3, 4].includes(pack.cells.biome[capital.cell]);
       const type = nomadic
         ? "Nomadic"
@@ -407,7 +408,7 @@ class StatesModule {
       const rosterId = assignStateRoster({ culture, type }, pack.cultures);
       newStates.push({
         i: stateId,
-        name,
+        name: "", // named once expanded
         type,
         capital: capital.i,
         center: capital.cell,
@@ -426,7 +427,6 @@ class StatesModule {
 
   private createStates() {
     const states: State[] = [{ i: 0, name: "Neutrals", economy: noFinance(), tags: [] } as unknown as State];
-    const each5th = each(5);
     const sizeVariety = options.generation.states.sizeVariety;
 
     pack.burgs.forEach(burg => {
@@ -437,15 +437,13 @@ class StatesModule {
       burg.state = stateId;
 
       const expansionism = rn(Math.random() * sizeVariety + 1, 1);
-      const basename = burg.name!.length < 9 && each5th(burg.cell) ? burg.name! : Names.getCultureShort(burg.culture!);
-      const name = Names.getState(basename, burg.culture!);
       const type = pack.cultures[burg.culture!].type;
       const coa = Emblems.generate(null, null, null, type);
       coa.shield = Emblems.getShield(burg.culture!);
       const rosterId = assignStateRoster({ culture: burg.culture!, type }, pack.cultures);
       states.push({
         i: stateId,
-        name,
+        name: "", // named once expanded
         expansionism,
         capital: burg.i,
         type: type!,
@@ -460,6 +458,25 @@ class StatesModule {
     });
 
     return states;
+  }
+
+  // a state is named by the size it has grown to, each on a sequence of its own
+  private nameStates(roll?: string): void {
+    const { cells, states, burgs } = pack;
+    const areas = states.map(() => 0);
+    for (const i of cells.i) if (cells.h[i] >= 20) areas[cells.state[i]] += cells.area[i];
+    for (const state of states) {
+      if (!state.i || state.removed || state.name) continue;
+      const size = this.getLandSize(areas[state.i], areas);
+      const taken = new Set(states.map(({ name }) => name));
+      const named = Toponyms.drawFor(
+        "state",
+        state.i,
+        () => Toponyms.state(burgs[state.capital], state.culture, { size, taken }),
+        roll
+      );
+      Object.assign(state, named);
+    }
   }
 
   private getBiomeCost(b: number, biome: number, type: string) {
@@ -498,6 +515,7 @@ class StatesModule {
     pack.states = this.createStates();
     this.expandStates();
     this.normalize();
+    this.nameStates(String(Math.random()));
     this.getPoles();
     this.findNeighbors();
     this.assignColors();
@@ -1023,6 +1041,17 @@ class StatesModule {
     return (pack.states[0]?.diplomacy as unknown as string[][]) ?? [];
   }
 
+  /** How big a land an area makes against the map's states, as names tell it */
+  getLandSize(area: number | undefined, areas = pack.states.map(s => s.area)): LandSize {
+    const tier = this.getTier(area, median(areas));
+    return tier > 2 ? "big" : tier < 2 ? "small" : "middle";
+  }
+
+  // 0 to 4: a duchy to an empire
+  private getTier(area = 0, medianArea = 0): number {
+    return Math.min(Math.floor((area / medianArea) * 2.6), 4);
+  }
+
   // select a forms for listed or all valid states
   defineStateForms(list: number[] | null = null) {
     const states = pack.states.filter(s => s.i && !s.removed && !s.lock);
@@ -1092,7 +1121,7 @@ class StatesModule {
       else s.form = s.type === "Naval" ? rw(naval) : rw(generic);
 
       const selectForm = (s: State, tier: number) => {
-        const base = pack.cultures[s.culture].base;
+        const base = NameBases.resolve(pack.cultures[s.culture].base).id;
 
         if (s.form === "Monarchy") {
           const form = monarchy[tier];
@@ -1105,21 +1134,21 @@ class StatesModule {
               s.diplomacy.includes("Vassal")
             )
               return "Marches"; // some vassal duchies on borderland
-            if (base === "ENGLI" && P(0.3) && s.diplomacy.includes("Vassal")) return "Dominion"; // English vassals
+            if (base === "english" && P(0.3) && s.diplomacy.includes("Vassal")) return "Dominion"; // English vassals
             if (P(0.3) && s.diplomacy.includes("Vassal")) return "Protectorate"; // some vassals
           }
 
-          if (base === "MONGO" && (form === "Empire" || form === "Kingdom")) return "Khanate"; // Mongolian
-          if (base === "TURKI" && form === "Principality") return "Beylik"; // Turkic
-          if (base === "RUTHE" && (form === "Empire" || form === "Kingdom")) return "Tsardom"; // Ruthenian
-          if (base === "TURKI" && (form === "Empire" || form === "Kingdom")) return "Khaganate"; // Turkic
-          if (base === "JAPAN" && (form === "Kingdom" || form === "Grand Duchy")) return "Shogunate"; // Japanese
-          if (["ARABI", "AMAZI"].includes(base) && form === "Empire") return "Caliphate"; // Arabic, Amazigh
-          if (base === "ARABI" && (form === "Grand Duchy" || form === "Duchy")) return "Emirate"; // Arabic
-          if (base === "GREEK" && (form === "Grand Duchy" || form === "Duchy")) return "Despotate"; // Greek
-          if (base === "MONGO" && (form === "Grand Duchy" || form === "Duchy")) return "Ulus"; // Mongolian
-          if (base === "TURKI" && (form === "Grand Duchy" || form === "Duchy")) return "Horde"; // Turkic
-          if (base === "IRANI" && (form === "Grand Duchy" || form === "Duchy")) return "Satrapy"; // Iranian
+          if (base === "mongolian" && (form === "Empire" || form === "Kingdom")) return "Khanate"; // Mongolian
+          if (base === "turkish" && form === "Principality") return "Beylik"; // Turkic
+          if (base === "ruthenian" && (form === "Empire" || form === "Kingdom")) return "Tsardom"; // Ruthenian
+          if (base === "turkish" && (form === "Empire" || form === "Kingdom")) return "Khaganate"; // Turkic
+          if (base === "japanese" && (form === "Kingdom" || form === "Grand Duchy")) return "Shogunate"; // Japanese
+          if (["arabic", "amazigh"].includes(base) && form === "Empire") return "Caliphate"; // Arabic, Amazigh
+          if (base === "arabic" && (form === "Grand Duchy" || form === "Duchy")) return "Emirate"; // Arabic
+          if (base === "greek" && (form === "Grand Duchy" || form === "Duchy")) return "Despotate"; // Greek
+          if (base === "mongolian" && (form === "Grand Duchy" || form === "Duchy")) return "Ulus"; // Mongolian
+          if (base === "turkish" && (form === "Grand Duchy" || form === "Duchy")) return "Horde"; // Turkic
+          if (base === "iranian" && (form === "Grand Duchy" || form === "Duchy")) return "Satrapy"; // Iranian
           return form;
         }
 
@@ -1142,31 +1171,31 @@ class StatesModule {
           // European
           if (
             [
-              "GERMA",
-              "ENGLI",
-              "FRENC",
-              "ITALI",
-              "CASTI",
-              "NORDI",
-              "ROMAN",
-              "FINNI",
-              "PORTU",
-              "HUNGA",
-              "BASQU"
+              "german",
+              "english",
+              "french",
+              "italian",
+              "castillian",
+              "nordic",
+              "roman",
+              "finnic",
+              "portuguese",
+              "hungarian",
+              "basque"
             ].includes(base)
           ) {
             if (P(0.1)) return `Divine ${monarchy[tier]}`;
             if (tier < 2 && P(0.5)) return "Diocese";
             if (tier < 2 && P(0.5)) return "Bishopric";
           }
-          if (P(0.9) && ["GREEK", "RUTHE"].includes(base)) {
+          if (P(0.9) && ["greek", "ruthenian"].includes(base)) {
             // Greek, Ruthenian
             if (tier < 2) return "Eparchy";
             if (tier === 2) return "Exarchate";
             if (tier > 2) return "Patriarchate";
           }
-          if (P(0.9) && ["NIGER", "TURKI"].includes(base)) return "Imamah"; // Nigerian, Turkish
-          if (tier > 2 && P(0.8) && ["ARABI", "AMAZI", "SWAHI"].includes(base)) return "Caliphate"; // Arabic, Amazigh, Swahili
+          if (P(0.9) && ["nigerian", "turkish"].includes(base)) return "Imamah"; // Nigerian, Turkish
+          if (tier > 2 && P(0.8) && ["arabic", "amazigh", "swahili"].includes(base)) return "Caliphate"; // Arabic, Amazigh, Swahili
           return rw(theocracy);
         }
       };
@@ -1324,10 +1353,16 @@ class StatesModule {
 
   /** Rename a state; a custom full name or label keeps its pattern when the old name stands in it as a whole word */
   rename(stateId: number, name: string): void {
-    const state = pack.states[stateId];
-    if (!state || state.removed) throw new Error(`State ${stateId} does not exist`);
+    this.living(stateId); // before its culture is read
+    this.setName(stateId, { name, meaning: Toponyms.properOf({ type: "state", id: stateId }, name) });
+  }
+
+  /** Rename a state and set what the name says: with no meaning it is a proper name, whatever the old one said */
+  setName(stateId: number, { name, meaning }: Named): void {
+    const state = this.living(stateId);
     const old = state.name;
     state.name = requireName(name);
+    state.meaning = meaning;
     state.fullName = replaceWholeWord(state.fullName, old, state.name) ?? this.getFullName(state);
     if (state.label?.text) state.label.text = replaceWholeWord(state.label.text, old, state.name) ?? state.label.text;
   }
@@ -1440,10 +1475,12 @@ class StatesModule {
     if (existing && burgs[existing].capital) throw new Error(`Burg ${existing} is already a capital`);
     const capital = existing || Burgs.add(x, y);
     const culture = cells.culture[center];
-    const basename = center % 5 === 0 ? burgs[capital].name! : Names.getCulture(culture);
+    const { name, meaning } = Toponyms.state(burgs[capital], culture);
     const coa = Emblems.generate(burgs[capital].coa, 0.4, null, cultures[culture].type);
     coa.shield = Emblems.getShield(culture, undefined);
-    return this.found(Names.getState(basename, culture), capital, coa, [center]);
+    const stateId = this.found(name, capital, coa, [center]);
+    pack.states[stateId].meaning = meaning;
+    return stateId;
   }
 
   /** A new state around a capital burg, taking the given cells from their state and provinces. Returns its id */
@@ -1875,7 +1912,8 @@ class StatesModule {
       const burg = burgId ? burgs[burgId] : null;
       const culture = cells.culture[center];
       const nameByBurg = burgCell && P(0.5);
-      const name = nameByBurg ? burg!.name! : old.name || Names.getState(Names.getCultureShort(culture), culture);
+      const named = nameByBurg && burg ? burg : old.name ? old : Toponyms.land(culture);
+      const name = named.name!;
       const formName = burgCell && old.formName ? old.formName : ra(["Zone", "Area", "Territory", "Province"]);
       const type = Burgs.getType(center, burg?.port);
       const coa = Emblems.generate(burg?.coa || states[stateId].coa, nameByBurg ? 0.8 : 0.4, burg ? null : 0.9, type);
@@ -1886,6 +1924,7 @@ class StatesModule {
         center,
         burg: burgId,
         name,
+        meaning: named.meaning,
         formName,
         fullName: `${name} ${formName}`,
         color: getSectorColor(states[stateId].color!, states[stateId].provinces?.length ?? 0),

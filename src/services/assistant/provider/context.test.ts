@@ -13,16 +13,16 @@ test("cached instructions contain the map rules, operations and data fields", ()
   expect(cached.text).toContain("propose_change");
   expect(cached.text).toMatch(/^Burgs: rename, setPopulation, /m);
   expect(cached.text).toContain("Notes: write");
-  expect(cached.text).toMatch(/^Burgs: i, name, cell/m);
+  expect(cached.text).toMatch(/^Burgs: i, name, meaning, cell/m);
   expect(cached.cache_control).toEqual({ type: "ephemeral" });
 });
 
-// About 3.5 characters per token: keeps the fixed prompt under about 4.9k tokens.
-// The multi-realm networks, creature profiles, the schemes/stash surface and the kingdom sheet add
-// their fields and operations; 17_200 still fits the budget.
+// About 3.5 characters per token: keeps the fixed prompt under about 5k tokens.
+// The multi-realm networks, creature profiles, the schemes/stash surface, the kingdom sheet and
+// the semantic-name meanings add their fields and operations; 17_400 still fits the budget.
 test("cached instructions stay compact", () => {
   const [cached] = systemBlocks();
-  expect(cached.text.length).toBeLessThan(17_200);
+  expect(cached.text.length).toBeLessThan(17_400);
 });
 
 test("generated context matches the codebase and Knowledge Base", () => {

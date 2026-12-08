@@ -8,6 +8,7 @@ vi.mock("@/controllers", () => ({ Controllers: {} }));
 vi.mock("@/renderers/draw-emblems", () => ({ removeEmblem: vi.fn() }));
 vi.mock("@/renderers/emblems/renderer", () => ({ EmblemRenderer: { trigger: vi.fn() } }));
 vi.mock("@/ui/dialog/dialog-helpers", async importActual => ({
+  ...(await importActual<typeof import("@/ui/dialog/dialog-helpers")>()),
   noteButton: (await importActual<typeof import("@/ui/dialog/dialog-helpers")>()).noteButton
 }));
 
@@ -53,7 +54,7 @@ it("does not reparent a loaded preview when opening or closing the dialog", () =
 
   expect(reparentedPreviews).toEqual([]);
   expect(Dialog.isOpen("burgEditor")).toBe(true);
-  expect(document.querySelector<HTMLInputElement>("#burgName")!.value).toBe("Polmabas");
+  expect(document.querySelector<HTMLElement>("#burgName")!.textContent).toBe("Polmabas");
   const frames = document.querySelectorAll<HTMLIFrameElement>(".dialog-window #burgPreviewObject iframe");
   expect(frames).toHaveLength(1);
   expect(frames[0].src).toBe(preview);

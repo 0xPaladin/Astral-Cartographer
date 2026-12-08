@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Names } from "@/model/society/names-generator";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Emblems } from "./emblems-generator";
 import { noFinance, States } from "./states-generator";
 
@@ -562,8 +562,10 @@ describe("realm (non-land) states", () => {
   };
 
   beforeEach(() => {
-    vi.spyOn(Names, "getState").mockReturnValue("Testland");
-    vi.spyOn(Names, "getCultureShort").mockReturnValue("TEST");
+    vi.spyOn(Toponyms, "state").mockReturnValue({
+      name: "Testland",
+      meaning: { pattern: "root-land", tokens: ["~Test", "land"], origin: "english" }
+    });
     vi.spyOn(Emblems, "generate").mockReturnValue({} as any);
     vi.spyOn(Emblems, "getShield").mockReturnValue("heater");
     makePack();

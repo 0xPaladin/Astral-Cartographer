@@ -4,13 +4,13 @@ A culture set is the pool of cultures a map can draw from. It is picked in the _
 
 | Set          | Cultures defined     | Maximum used |
 | ------------ | -------------------- | ------------ |
-| All-world    | 33                   | 32           |
-| European     | 15                   | 15           |
-| Oriental     | 13                   | 13           |
+| All-world    | 59                   | 32           |
+| European     | 21                   | 21           |
+| Oriental     | 21                   | 21           |
 | English      | 10                   | 10           |
-| Antique      | 16                   | 10           |
-| High Fantasy | 17                   | 17           |
-| Dark Fantasy | 34                   | 18           |
+| Antique      | 19                   | 10           |
+| High Fantasy | 21                   | 21           |
+| Dark Fantasy | 37                   | 18           |
 | AstralTrek      | 8                    | 8            |
 | Astral Imperium | 10                   | 10           |
 | Astral Relay    | 8                    | 8            |
@@ -30,7 +30,7 @@ The culture set also sets the world's [development](https://github.com/Azgaar/Fa
 - Luari: Represents a culture of France. Namesbase: French. [More info about French culture](https://en.wikipedia.org/wiki/Culture_of_France).
 - Tallian: A culture in Italy after the fall of the roman empire. It can be imagined as venetian or any other italian culture. Namesbase: Italian. [More info about Italian culture](https://en.wikipedia.org/wiki/Culture_of_Italy).
 - Astellian: A culture in Spain after the fall of the roman empire. Can be [House of Trastámara](https://en.wikipedia.org/wiki/House_of_Trastámara), maybe [Habsburg Spain](https://en.wikipedia.org/wiki/Habsburg_Spain) or any other time period of Spain. Namesbase: Castillian. [More info about Spanish culture](https://en.wikipedia.org/wiki/Culture_of_Spain).
-- Slovan: A culture that can be any slavic culture. Maybe the [Kievan Rus'](https://en.wikipedia.org/wiki/Kievan_Rus%27), maybe some proto-slavic tribe, maybe the west, east or south slavs in a different time. Namesbase: Ruthenian. [More info about Slavic culture](https://en.wikipedia.org/wiki/List_of_Slavic_cultures).
+- Rucian: A culture that can be any East Slavic culture. Maybe the [Kievan Rus'](https://en.wikipedia.org/wiki/Kievan_Rus%27), maybe some proto-slavic tribe, maybe the west, east or south slavs in a different time. Namesbase: Ruthenian. [More info about Slavic culture](https://en.wikipedia.org/wiki/List_of_Slavic_cultures).
 - Norse: A culture that represents Iceland, Norway, Sweden, and Viking culture. Namesbase: Nordic. [More info about Vikings](https://en.wikipedia.org/wiki/Vikings).
 - Elladan: A culture that can represent ancient or modern Greece. Namesbase: Greek. [More info about Culture of Greece](https://en.wikipedia.org/wiki/Culture_of_Greece).
 - Romian: Ancient Roman culture. Maybe the monarchy, republic, imperium or any other period. Namesbase: Roman. [More info about Ancient Rome](https://en.wikipedia.org/wiki/Ancient_Rome).

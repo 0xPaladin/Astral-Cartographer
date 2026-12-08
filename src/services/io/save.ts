@@ -3,7 +3,7 @@
 import { serializeCurrentAstralRecord } from "@/bridge/world-persistence";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { mapHistory } from "@/model/map-history";
-import { Names } from "@/model/society/names-generator";
+
 import { Notes } from "@/model/story/notes";
 import { Layers } from "@/renderers/layers";
 import { Services } from "@/services";
@@ -19,7 +19,6 @@ import { sentences, t } from "@/utils/i18n";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
 import { serializeHistory } from "./epochs-format";
-import { serializeNameBases } from "./name-bases-format";
 import { encodeCells } from "./record-encoding";
 import { type SaveOutcome, saveToFileSystem } from "./save-to-file";
 
@@ -124,8 +123,8 @@ function prepareMapData(viewOnly = false): string {
   const labels = JSON.stringify(pack.addedLabels || []);
   const styleData = JSON.stringify(styles);
 
-  // store names only when they differ from the shipped base with the same id
-  const namesData = serializeNameBases(Names.nameBases);
+  // name bases now travel in options.map.nameBases; slot 31 stays for old files
+  const namesData = "";
 
   // round population to save space; float32 in the record already trims the mantissa
   const pop = Float32Array.from(pack.cells.pop, p => rn(p, 4));

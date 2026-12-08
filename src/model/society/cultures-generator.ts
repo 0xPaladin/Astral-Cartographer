@@ -17,7 +17,8 @@ import { log } from "@/utils/logger";
 import { minmax, rn } from "@/utils/number-utils";
 import { biased, P, ra, rand, rw } from "@/utils/probability-utils";
 import { requireCode, requireName, requireOneOf, requireOrigins } from "@/utils/validation-utils";
-import { Names } from "./names-generator";
+import { NameBases } from "./names/name-bases";
+import { Names } from "./names/names-generator";
 import { Population } from "./population-generator";
 
 export interface Culture {
@@ -132,7 +133,7 @@ class CulturesGenerator {
         {
           name: "Shwazen",
           development: 36,
-          base: "GERMA",
+          base: "german",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 10) / bd(i, [6, 8]),
           shield: "swiss"
@@ -140,7 +141,7 @@ class CulturesGenerator {
         {
           name: "Angshire",
           development: 36,
-          base: "ENGLI",
+          base: "english",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 10) / sf(i),
           shield: "wedged"
@@ -148,7 +149,7 @@ class CulturesGenerator {
         {
           name: "Luari",
           development: 40,
-          base: "FRENC",
+          base: "french",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12) / bd(i, [6, 8]),
           shield: "french"
@@ -156,7 +157,7 @@ class CulturesGenerator {
         {
           name: "Tallian",
           development: 42,
-          base: "ITALI",
+          base: "italian",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 15),
           shield: "horsehead"
@@ -164,15 +165,15 @@ class CulturesGenerator {
         {
           name: "Astellian",
           development: 36,
-          base: "CASTI",
+          base: "castillian",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 16),
           shield: "spanish"
         },
         {
-          name: "Slovan",
+          name: "Rucian",
           development: 32,
-          base: "RUTHE",
+          base: "ruthenian",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 6)) * t[i],
           shield: "polish"
@@ -180,7 +181,7 @@ class CulturesGenerator {
         {
           name: "Norse",
           development: 30,
-          base: "NORDI",
+          base: "nordic",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 5),
           shield: "heater"
@@ -188,7 +189,7 @@ class CulturesGenerator {
         {
           name: "Elladan",
           development: 36,
-          base: "GREEK",
+          base: "greek",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 18)) * h[i],
           shield: "boeotian"
@@ -196,7 +197,7 @@ class CulturesGenerator {
         {
           name: "Romian",
           development: 36,
-          base: "ROMAN",
+          base: "roman",
           odd: 0.2,
           sort: (i: number) => n(i) / td(i, 15) / t[i],
           shield: "roman"
@@ -204,7 +205,7 @@ class CulturesGenerator {
         {
           name: "Soumi",
           development: 28,
-          base: "FINNI",
+          base: "finnic",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 5) / bd(i, [9])) * t[i],
           shield: "pavise"
@@ -212,7 +213,7 @@ class CulturesGenerator {
         {
           name: "Portuzian",
           development: 36,
-          base: "PORTU",
+          base: "portuguese",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 17) / sf(i),
           shield: "renaissance"
@@ -220,7 +221,7 @@ class CulturesGenerator {
         {
           name: "Vengrian",
           development: 33,
-          base: "HUNGA",
+          base: "hungarian",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 11) / bd(i, [4])) * t[i],
           shield: "horsehead2"
@@ -228,7 +229,7 @@ class CulturesGenerator {
         {
           name: "Turchian",
           development: 35,
-          base: "TURKI",
+          base: "turkish",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 14),
           shield: "round"
@@ -236,7 +237,7 @@ class CulturesGenerator {
         {
           name: "Euskati",
           development: 30,
-          base: "BASQU",
+          base: "basque",
           odd: 0.05,
           sort: (i: number) => (n(i) / td(i, 15)) * h[i],
           shield: "oldFrench"
@@ -244,10 +245,58 @@ class CulturesGenerator {
         {
           name: "Keltan",
           development: 30,
-          base: "CELTI",
+          base: "welsh",
           odd: 0.05,
           sort: (i: number) => (n(i) / td(i, 11) / bd(i, [6, 8])) * t[i],
           shield: "oval"
+        },
+        {
+          name: "Polan",
+          development: 32,
+          base: "polish",
+          odd: 1,
+          sort: (i: number) => n(i) / td(i, 8) / bd(i, [6]),
+          shield: "polish"
+        },
+        {
+          name: "Gaelan",
+          development: 26,
+          base: "gaelic",
+          odd: 0.3,
+          sort: (i: number) => n(i) / td(i, 9) / bd(i, [6, 8]) / sf(i),
+          shield: "oval"
+        },
+        {
+          name: "Litvan",
+          development: 30,
+          base: "lithuanian",
+          odd: 0.5,
+          sort: (i: number) => (n(i) / td(i, 7) / bd(i, [6, 9])) * t[i],
+          shield: "pavise"
+        },
+        {
+          name: "Batavan",
+          development: 38,
+          base: "dutch",
+          odd: 0.6,
+          sort: (i: number) => n(i) / td(i, 10) / sf(i),
+          shield: "renaissance"
+        },
+        {
+          name: "Vlahian",
+          development: 30,
+          base: "romanian",
+          odd: 0.5,
+          sort: (i: number) => (n(i) / td(i, 10) / bd(i, [4, 6])) * h[i],
+          shield: "wedged"
+        },
+        {
+          name: "Raskan",
+          development: 31,
+          base: "serbian",
+          odd: 0.6,
+          sort: (i: number) => (n(i) / td(i, 12)) * h[i],
+          shield: "round"
         }
       ];
     }
@@ -257,7 +306,7 @@ class CulturesGenerator {
         {
           name: "Koryo",
           development: 36,
-          base: "KOREA",
+          base: "korean",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12) / t[i],
           shield: "round"
@@ -265,7 +314,7 @@ class CulturesGenerator {
         {
           name: "Hantzu",
           development: 42,
-          base: "CHINE",
+          base: "chinese",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 13),
           shield: "banner"
@@ -273,7 +322,7 @@ class CulturesGenerator {
         {
           name: "Yamoto",
           development: 35,
-          base: "JAPAN",
+          base: "japanese",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 15) / t[i],
           shield: "round"
@@ -281,7 +330,7 @@ class CulturesGenerator {
         {
           name: "Turchian",
           development: 35,
-          base: "TURKI",
+          base: "turkish",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "round"
@@ -289,7 +338,7 @@ class CulturesGenerator {
         {
           name: "Amazi",
           development: 28,
-          base: "AMAZI",
+          base: "amazigh",
           odd: 0.2,
           sort: (i: number) => (n(i) / td(i, 19) / bd(i, [1, 2, 3], 7)) * t[i],
           shield: "oval"
@@ -297,7 +346,7 @@ class CulturesGenerator {
         {
           name: "Eurabic",
           development: 40,
-          base: "ARABI",
+          base: "arabic",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 26) / bd(i, [1, 2], 7)) * t[i],
           shield: "oval"
@@ -305,7 +354,7 @@ class CulturesGenerator {
         {
           name: "Efratic",
           development: 35,
-          base: "MESOP",
+          base: "mesopotamian",
           odd: 0.1,
           sort: (i: number) => (n(i) / td(i, 22)) * t[i],
           shield: "round"
@@ -313,7 +362,7 @@ class CulturesGenerator {
         {
           name: "Tehrani",
           development: 38,
-          base: "IRANI",
+          base: "iranian",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 18)) * h[i],
           shield: "round"
@@ -321,7 +370,7 @@ class CulturesGenerator {
         {
           name: "Maui",
           development: 12,
-          base: "HAWAI",
+          base: "hawaiian",
           odd: 0.2,
           sort: (i: number) => n(i) / td(i, 24) / sf(i) / t[i],
           shield: "vesicaPiscis"
@@ -329,7 +378,7 @@ class CulturesGenerator {
         {
           name: "Carnatic",
           development: 33,
-          base: "KARNA",
+          base: "karnataka",
           odd: 0.5,
           sort: (i: number) => n(i) / td(i, 26),
           shield: "round"
@@ -337,7 +386,7 @@ class CulturesGenerator {
         {
           name: "Vietic",
           development: 32,
-          base: "VIETN",
+          base: "vietnamese",
           odd: 0.8,
           sort: (i: number) => n(i) / td(i, 25) / bd(i, [7], 7) / t[i],
           shield: "banner"
@@ -345,7 +394,7 @@ class CulturesGenerator {
         {
           name: "Guantzu",
           development: 38,
-          base: "CANTO",
+          base: "cantonese",
           odd: 0.5,
           sort: (i: number) => n(i) / td(i, 17),
           shield: "banner"
@@ -353,27 +402,91 @@ class CulturesGenerator {
         {
           name: "Ulus",
           development: 26,
-          base: "MONGO",
+          base: "mongolian",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 5) / bd(i, [2, 4, 10], 7)) * t[i],
           shield: "banner"
+        },
+        {
+          name: "Bharati",
+          development: 36,
+          base: "hindustani",
+          odd: 0.8,
+          sort: (i: number) => n(i) / td(i, 24) / bd(i, [3, 4, 5]),
+          shield: "round"
+        },
+        {
+          name: "Siyam",
+          development: 32,
+          base: "thai",
+          odd: 0.5,
+          sort: (i: number) => n(i) / td(i, 26) / bd(i, [5, 7]),
+          shield: "vesicaPiscis"
+        },
+        {
+          name: "Malakka",
+          development: 33,
+          base: "malay",
+          odd: 0.5,
+          sort: (i: number) => n(i) / td(i, 26) / bd(i, [5, 7]) / sf(i),
+          shield: "oval"
+        },
+        {
+          name: "Tibalaya",
+          development: 28,
+          base: "tibetan",
+          odd: 0.3,
+          sort: (i: number) => h[i] / td(i, 2) / bd(i, [2, 4, 10]),
+          shield: "banner"
+        },
+        {
+          name: "Angkora",
+          development: 30,
+          base: "khmer",
+          odd: 0.4,
+          sort: (i: number) => n(i) / td(i, 27) / bd(i, [5, 7, 12]),
+          shield: "vesicaPiscis"
+        },
+        {
+          name: "Tagaluz",
+          development: 26,
+          base: "tagalog",
+          odd: 0.4,
+          sort: (i: number) => n(i) / td(i, 27) / bd(i, [5, 7]) / sf(i),
+          shield: "oval"
+        },
+        {
+          name: "Turhan",
+          development: 24,
+          base: "turkic",
+          odd: 0.6,
+          sort: (i: number) => n(i) / td(i, 9) / bd(i, [2, 4]),
+          shield: "banner"
+        },
+        {
+          name: "Ararati",
+          development: 32,
+          base: "armenian",
+          odd: 0.3,
+          sort: (i: number) => (n(i) / td(i, 12)) * h[i],
+          shield: "round"
         }
       ];
     }
 
     if (set === "english") {
-      const getName = () => Names.getBase("ENGLI", 5, 9, "");
+      const name = ""; // given by `defineNames`
       return [
-        { name: getName(), base: "ENGLI", odd: 1, shield: "heater" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "wedged" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "swiss" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "oldFrench" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "swiss" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "spanish" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "hessen" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "fantasy5" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "fantasy4" },
-        { name: getName(), base: "ENGLI", odd: 1, shield: "fantasy1" }
+        { name, development: 36, base: "english", odd: 1, shield: "heater" },
+        { name, development: 36, base: "english", odd: 1, shield: "wedged" },
+        { name, development: 36, base: "english", odd: 1, shield: "swiss" },
+        { name, development: 36, base: "english", odd: 1, shield: "oldFrench" },
+        { name, development: 36, base: "english", odd: 1, shield: "swiss" },
+        { name, development: 36, base: "english", odd: 1, shield: "spanish" },
+        { name, development: 36, base: "english", odd: 1, shield: "hessen" },
+        { name, development: 36, base: "english", odd: 1, shield: "fantasy5" },
+        { name, development: 36, base: "english", odd: 1, shield: "fantasy4" },
+        { name, development: 36, base: "english", odd: 1, shield: "fantasy1" }
       ];
     }
 
@@ -382,7 +495,7 @@ class CulturesGenerator {
         {
           name: "Roman",
           development: 24,
-          base: "ROMAN",
+          base: "roman",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 14) / t[i],
           shield: "roman"
@@ -390,7 +503,7 @@ class CulturesGenerator {
         {
           name: "Roman",
           development: 24,
-          base: "ROMAN",
+          base: "roman",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 15) / sf(i),
           shield: "roman"
@@ -398,7 +511,7 @@ class CulturesGenerator {
         {
           name: "Roman",
           development: 24,
-          base: "ROMAN",
+          base: "roman",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 16) / sf(i),
           shield: "roman"
@@ -406,7 +519,7 @@ class CulturesGenerator {
         {
           name: "Roman",
           development: 24,
-          base: "ROMAN",
+          base: "roman",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 17) / t[i],
           shield: "roman"
@@ -414,7 +527,7 @@ class CulturesGenerator {
         {
           name: "Hellenic",
           development: 23,
-          base: "GREEK",
+          base: "greek",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 18) / sf(i)) * h[i],
           shield: "boeotian"
@@ -422,7 +535,7 @@ class CulturesGenerator {
         {
           name: "Hellenic",
           development: 23,
-          base: "GREEK",
+          base: "greek",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 19) / sf(i)) * h[i],
           shield: "boeotian"
@@ -430,7 +543,7 @@ class CulturesGenerator {
         {
           name: "Macedonian",
           development: 21,
-          base: "GREEK",
+          base: "greek",
           odd: 0.5,
           sort: (i: number) => (n(i) / td(i, 12)) * h[i],
           shield: "round"
@@ -438,7 +551,7 @@ class CulturesGenerator {
         {
           name: "Celtic",
           development: 18,
-          base: "CELTI",
+          base: "gaulish",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 11) ** 0.5 / bd(i, [6, 8]),
           shield: "round"
@@ -446,7 +559,7 @@ class CulturesGenerator {
         {
           name: "Germanic",
           development: 16,
-          base: "GERMA",
+          base: "gothic",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 10) ** 0.5 / bd(i, [6, 8]),
           shield: "round"
@@ -454,7 +567,7 @@ class CulturesGenerator {
         {
           name: "Persian",
           development: 21,
-          base: "IRANI",
+          base: "iranian",
           odd: 0.8,
           sort: (i: number) => (n(i) / td(i, 18)) * h[i],
           shield: "oval"
@@ -462,7 +575,7 @@ class CulturesGenerator {
         {
           name: "Scythian",
           development: 15,
-          base: "IRANI",
+          base: "iranian",
           odd: 0.5,
           sort: (i: number) => n(i) / td(i, 11) ** 0.5 / bd(i, [4]),
           shield: "round"
@@ -470,7 +583,7 @@ class CulturesGenerator {
         {
           name: "Cantabrian",
           development: 16,
-          base: "BASQU",
+          base: "basque",
           odd: 0.5,
           sort: (i: number) => (n(i) / td(i, 16)) * h[i],
           shield: "oval"
@@ -478,7 +591,7 @@ class CulturesGenerator {
         {
           name: "Estian",
           development: 12,
-          base: "FINNI",
+          base: "finnic",
           odd: 0.2,
           sort: (i: number) => (n(i) / td(i, 5)) * t[i],
           shield: "pavise"
@@ -486,15 +599,15 @@ class CulturesGenerator {
         {
           name: "Carthaginian",
           development: 21,
-          base: "LEVAN",
+          base: "phoenician",
           odd: 0.3,
           sort: (i: number) => n(i) / td(i, 20) / sf(i),
           shield: "oval"
-        }, // Levantine
+        }, // Phoenician
         {
           name: "Hebrew",
           development: 19,
-          base: "LEVAN",
+          base: "levantine",
           odd: 0.2,
           sort: (i: number) => (n(i) / td(i, 19)) * sf(i),
           shield: "oval"
@@ -502,140 +615,189 @@ class CulturesGenerator {
         {
           name: "Mesopotamian",
           development: 19,
-          base: "MESOP",
+          base: "mesopotamian",
           odd: 0.2,
           sort: (i: number) => n(i) / td(i, 22) / bd(i, [1, 2, 3]),
           shield: "oval"
-        } // Mesopotamian
+        }, // Mesopotamian
+        {
+          name: "Egyptian",
+          development: 23,
+          base: "egyptian",
+          odd: 0.5,
+          sort: (i: number) => n(i) / td(i, 24) / bd(i, [1, 2, 3]),
+          shield: "oval"
+        },
+        {
+          name: "Colchian",
+          development: 20,
+          base: "georgian",
+          odd: 0.3,
+          sort: (i: number) => (n(i) / td(i, 13)) * h[i],
+          shield: "round"
+        },
+        {
+          name: "Vedic",
+          development: 24,
+          base: "sanskrit",
+          odd: 0.3,
+          sort: (i: number) => n(i) / td(i, 26) / bd(i, [3, 5]),
+          shield: "vesicaPiscis"
+        }
       ];
     }
 
     if (set === "highFantasy") {
       return [
-        // fantasy races
         {
           name: "Quenian",
           development: 44,
           ancestry: "Elfish",
-          base: "ELVEN",
+          base: "quenya",
           odd: 1,
           sort: (i: number) => (n(i) / bd(i, [6, 7, 8, 9], 10)) * t[i],
           shield: "gondor"
-        }, // Elves
+        },
         {
           name: "Eldar",
           development: 46,
           ancestry: "Elfish",
-          base: "ELVEN",
+          base: "sindarin",
           odd: 1,
           sort: (i: number) => (n(i) / bd(i, [6, 7, 8, 9], 10)) * t[i],
           shield: "noldor"
-        }, // Elves
+        },
         {
           name: "Trow",
           development: 36,
           ancestry: "Dark Elfish",
-          base: "DARKE",
+          base: "dark-elven",
           odd: 0.9,
           sort: (i: number) => (n(i) / bd(i, [7, 8, 9, 12], 10)) * t[i],
           shield: "hessen"
-        }, // Dark Elves
+        },
         {
           name: "Lothian",
           development: 36,
           ancestry: "Dark Elfish",
-          base: "DARKE",
+          base: "dark-elven",
           odd: 0.3,
           sort: (i: number) => (n(i) / bd(i, [7, 8, 9, 12], 10)) * t[i],
           shield: "wedged"
-        }, // Dark Elves
+        },
         {
           name: "Dunirr",
           development: 50,
           ancestry: "Dwarven",
-          base: "DWARV",
+          base: "dwarven",
           odd: 1,
           sort: (i: number) => n(i) + h[i],
           shield: "ironHills"
-        }, // Dwarfs
+        },
         {
           name: "Khazadur",
           development: 53,
           ancestry: "Dwarven",
-          base: "DWARV",
+          base: "dwarven",
           odd: 1,
           sort: (i: number) => n(i) + h[i],
           shield: "erebor"
-        }, // Dwarfs
+        },
         {
           name: "Kobold",
           development: 18,
           ancestry: "Goblin",
-          base: "GOBLI",
+          base: "goblin",
           odd: 1,
           sort: (i: number) => t[i] - s[i],
           shield: "moriaOrc"
-        }, // Goblin
+        },
         {
           name: "Uruk",
           development: 18,
           ancestry: "Orkish",
-          base: "ORCIS",
+          base: "orc",
           odd: 1,
           sort: (i: number) => h[i] * t[i],
           shield: "urukHai"
-        }, // Orc
+        },
         {
           name: "Ugluk",
           development: 15,
           ancestry: "Orkish",
-          base: "ORCIS",
+          base: "orc",
           odd: 0.5,
           sort: (i: number) => (h[i] * t[i]) / bd(i, [1, 2, 10, 11]),
           shield: "moriaOrc"
-        }, // Orc
+        },
         {
           name: "Yotunn",
           development: 8,
           ancestry: "Giants",
-          base: "GIANT",
+          base: "giant",
           odd: 0.7,
           sort: (i: number) => td(i, -10),
           shield: "pavise"
-        }, // Giant
+        },
         {
           name: "Rake",
           development: 28,
           ancestry: "Drakonic",
-          base: "DRACO",
+          base: "dovahzul",
           odd: 0.7,
           sort: (i: number) => -s[i],
           shield: "fantasy2"
-        }, // Draconic
+        },
         {
           name: "Arago",
           development: 12,
           ancestry: "Arachnid",
-          base: "ARACH",
+          base: "arachnid",
           odd: 0.7,
           sort: (i: number) => t[i] - s[i],
           shield: "horsehead2"
-        }, // Arachnid
+        },
         {
           name: "Aj'Snaga",
           development: 22,
           ancestry: "Serpents",
-          base: "SERPE",
+          base: "serpents",
           odd: 0.7,
           sort: (i: number) => n(i) / bd(i, [12], 10),
           shield: "fantasy1"
-        }, // Serpents
-        // fantasy human
+        },
+        {
+          name: "Seraphel",
+          development: 48,
+          ancestry: "Angelic",
+          base: "celestial",
+          odd: 0.2,
+          sort: (i: number) => (n(i) * h[i]) / td(i, 8),
+          shield: "renaissance"
+        },
+        {
+          name: "Cottan",
+          development: 34,
+          ancestry: "Halfling",
+          base: "halfling",
+          odd: 0.9,
+          sort: (i: number) => n(i) / td(i, 13) / bd(i, [4, 6], 10),
+          shield: "oldFrench"
+        },
+        {
+          name: "Gnomkin",
+          development: 44,
+          ancestry: "Gnomish",
+          base: "gnome",
+          odd: 0.7,
+          sort: (i: number) => (n(i) * h[i]) / td(i, 11) / bd(i, [6, 8, 9], 5),
+          shield: "renaissance"
+        },
         {
           name: "Anor",
           development: 36,
           ancestry: "Human",
-          base: "HUMAN",
+          base: "human-generic",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 10),
           shield: "fantasy5"
@@ -644,7 +806,7 @@ class CulturesGenerator {
           name: "Dail",
           development: 32,
           ancestry: "Human",
-          base: "HUMAN",
+          base: "human-generic",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 13),
           shield: "roman"
@@ -653,7 +815,7 @@ class CulturesGenerator {
           name: "Rohand",
           development: 30,
           ancestry: "Human",
-          base: "TURKI",
+          base: "gothic",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 16),
           shield: "round"
@@ -662,21 +824,29 @@ class CulturesGenerator {
           name: "Dulandir",
           development: 34,
           ancestry: "Human",
-          base: "MONGO",
+          base: "dothraki",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 5) / bd(i, [2, 4, 10], 7)) * t[i],
           shield: "easterling"
+        },
+        {
+          name: "Valyr",
+          development: 46,
+          ancestry: "Human",
+          base: "valyrian",
+          odd: 1,
+          sort: (i: number) => (n(i) / td(i, 18)) * t[i],
+          shield: "fantasy3"
         }
       ];
     }
 
     if (set === "darkFantasy") {
       return [
-        // common real-world English
         {
           name: "Angshire",
           development: 36,
-          base: "ENGLI",
+          base: "english",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 10) / sf(i),
           shield: "heater"
@@ -684,7 +854,7 @@ class CulturesGenerator {
         {
           name: "Enlandic",
           development: 35,
-          base: "ENGLI",
+          base: "english",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "heater"
@@ -692,7 +862,7 @@ class CulturesGenerator {
         {
           name: "Westen",
           development: 35,
-          base: "ENGLI",
+          base: "english",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 10),
           shield: "heater"
@@ -700,7 +870,7 @@ class CulturesGenerator {
         {
           name: "Nortumbic",
           development: 33,
-          base: "ENGLI",
+          base: "english",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 7),
           shield: "heater"
@@ -708,7 +878,7 @@ class CulturesGenerator {
         {
           name: "Mercian",
           development: 35,
-          base: "ENGLI",
+          base: "english",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 9),
           shield: "heater"
@@ -716,16 +886,15 @@ class CulturesGenerator {
         {
           name: "Kentian",
           development: 35,
-          base: "ENGLI",
+          base: "english",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "heater"
         },
-        // rare real-world western
         {
           name: "Norse",
           development: 30,
-          base: "NORDI",
+          base: "nordic",
           odd: 0.7,
           sort: (i: number) => n(i) / td(i, 5) / sf(i),
           shield: "oldFrench"
@@ -733,7 +902,7 @@ class CulturesGenerator {
         {
           name: "Schwarzen",
           development: 36,
-          base: "GERMA",
+          base: "german",
           odd: 0.3,
           sort: (i: number) => n(i) / td(i, 10) / bd(i, [6, 8]),
           shield: "gonfalon"
@@ -741,7 +910,7 @@ class CulturesGenerator {
         {
           name: "Luarian",
           development: 40,
-          base: "FRENC",
+          base: "french",
           odd: 0.3,
           sort: (i: number) => n(i) / td(i, 12) / bd(i, [6, 8]),
           shield: "oldFrench"
@@ -749,7 +918,7 @@ class CulturesGenerator {
         {
           name: "Hetallian",
           development: 42,
-          base: "ITALI",
+          base: "italian",
           odd: 0.3,
           sort: (i: number) => n(i) / td(i, 15),
           shield: "oval"
@@ -757,7 +926,7 @@ class CulturesGenerator {
         {
           name: "Astellian",
           development: 36,
-          base: "CASTI",
+          base: "castillian",
           odd: 0.3,
           sort: (i: number) => n(i) / td(i, 16),
           shield: "spanish"
@@ -766,7 +935,7 @@ class CulturesGenerator {
         {
           name: "Kiswaili",
           development: 28,
-          base: "SWAHI",
+          base: "swahili",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 29) / bd(i, [1, 3, 5, 7]),
           shield: "vesicaPiscis"
@@ -774,7 +943,7 @@ class CulturesGenerator {
         {
           name: "Yoruba",
           development: 27,
-          base: "NIGER",
+          base: "nigerian",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 15) / bd(i, [5, 7]),
           shield: "vesicaPiscis"
@@ -782,7 +951,7 @@ class CulturesGenerator {
         {
           name: "Koryo",
           development: 36,
-          base: "KOREA",
+          base: "korean",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 12) / t[i],
           shield: "round"
@@ -790,7 +959,7 @@ class CulturesGenerator {
         {
           name: "Hantzu",
           development: 42,
-          base: "CHINE",
+          base: "chinese",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 13),
           shield: "banner"
@@ -798,7 +967,7 @@ class CulturesGenerator {
         {
           name: "Yamoto",
           development: 35,
-          base: "JAPAN",
+          base: "japanese",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 15) / t[i],
           shield: "round"
@@ -806,23 +975,24 @@ class CulturesGenerator {
         {
           name: "Guantzu",
           development: 38,
-          base: "CANTO",
+          base: "cantonese",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 17),
           shield: "banner"
         },
         {
-          name: "Ulus",
+          name: "Khalasar",
           development: 26,
-          base: "MONGO",
-          odd: 0.05,
+          ancestry: "Human",
+          base: "dothraki",
+          odd: 0.3,
           sort: (i: number) => (n(i) / td(i, 5) / bd(i, [2, 4, 10], 7)) * t[i],
           shield: "banner"
         },
         {
           name: "Turan",
           development: 30,
-          base: "TURKI",
+          base: "turkish",
           odd: 0.05,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "round"
@@ -830,7 +1000,7 @@ class CulturesGenerator {
         {
           name: "Amazi",
           development: 28,
-          base: "AMAZI",
+          base: "amazigh",
           odd: 0.05,
           sort: (i: number) => (n(i) / td(i, 19) / bd(i, [1, 2, 3], 7)) * t[i],
           shield: "round"
@@ -838,15 +1008,15 @@ class CulturesGenerator {
         {
           name: "Eurabic",
           development: 40,
-          base: "ARABI",
+          base: "arabic",
           odd: 0.05,
           sort: (i: number) => (n(i) / td(i, 26) / bd(i, [1, 2], 7)) * t[i],
           shield: "round"
         },
         {
-          name: "Slovan",
+          name: "Rucian",
           development: 32,
-          base: "RUTHE",
+          base: "ruthenian",
           odd: 0.05,
           sort: (i: number) => (n(i) / td(i, 6)) * t[i],
           shield: "round"
@@ -854,7 +1024,7 @@ class CulturesGenerator {
         {
           name: "Keltan",
           development: 30,
-          base: "CELTI",
+          base: "welsh",
           odd: 0.1,
           sort: (i: number) => n(i) / td(i, 11) ** 0.5 / bd(i, [6, 8]),
           shield: "vesicaPiscis"
@@ -862,7 +1032,7 @@ class CulturesGenerator {
         {
           name: "Elladan",
           development: 36,
-          base: "GREEK",
+          base: "greek",
           odd: 0.2,
           sort: (i: number) => (n(i) / td(i, 18) / sf(i)) * h[i],
           shield: "boeotian"
@@ -870,17 +1040,26 @@ class CulturesGenerator {
         {
           name: "Romian",
           development: 36,
-          base: "ROMAN",
+          base: "roman",
           odd: 0.2,
           sort: (i: number) => n(i) / td(i, 14) / t[i],
           shield: "roman"
+        },
+        {
+          name: "Valyr",
+          development: 46,
+          ancestry: "Human",
+          base: "valyrian",
+          odd: 0.3,
+          sort: (i: number) => (n(i) / td(i, 18)) * t[i],
+          shield: "fantasy3"
         },
         // fantasy races
         {
           name: "Eldar",
           development: 46,
           ancestry: "Elfish",
-          base: "ELVEN",
+          base: "sindarin",
           odd: 0.5,
           sort: (i: number) => (n(i) / bd(i, [6, 7, 8, 9], 10)) * t[i],
           shield: "fantasy5"
@@ -889,7 +1068,7 @@ class CulturesGenerator {
           name: "Trow",
           development: 36,
           ancestry: "Dark Elfish",
-          base: "DARKE",
+          base: "dark-elven",
           odd: 0.8,
           sort: (i: number) => (n(i) / bd(i, [7, 8, 9, 12], 10)) * t[i],
           shield: "hessen"
@@ -898,7 +1077,7 @@ class CulturesGenerator {
           name: "Durinn",
           development: 53,
           ancestry: "Dwarven",
-          base: "DWARV",
+          base: "dwarven",
           odd: 0.8,
           sort: (i: number) => n(i) + h[i],
           shield: "erebor"
@@ -907,7 +1086,7 @@ class CulturesGenerator {
           name: "Kobblin",
           development: 18,
           ancestry: "Goblin",
-          base: "GOBLI",
+          base: "goblin",
           odd: 0.8,
           sort: (i: number) => t[i] - s[i],
           shield: "moriaOrc"
@@ -916,7 +1095,7 @@ class CulturesGenerator {
           name: "Uruk",
           development: 18,
           ancestry: "Orkish",
-          base: "ORCIS",
+          base: "orc",
           odd: 0.8,
           sort: (i: number) => (h[i] * t[i]) / bd(i, [1, 2, 10, 11]),
           shield: "urukHai"
@@ -925,7 +1104,7 @@ class CulturesGenerator {
           name: "Yotunn",
           development: 8,
           ancestry: "Giants",
-          base: "GIANT",
+          base: "giant",
           odd: 0.8,
           sort: (i: number) => td(i, -10),
           shield: "pavise"
@@ -934,7 +1113,7 @@ class CulturesGenerator {
           name: "Drake",
           development: 28,
           ancestry: "Drakonic",
-          base: "DRACO",
+          base: "dovahzul",
           odd: 0.9,
           sort: (i: number) => -s[i],
           shield: "fantasy2"
@@ -943,7 +1122,7 @@ class CulturesGenerator {
           name: "Rakhnid",
           development: 12,
           ancestry: "Arachnid",
-          base: "ARACH",
+          base: "arachnid",
           odd: 0.9,
           sort: (i: number) => t[i] - s[i],
           shield: "horsehead2"
@@ -952,11 +1131,29 @@ class CulturesGenerator {
           name: "Aj'Snaga",
           development: 22,
           ancestry: "Serpents",
-          base: "SERPE",
+          base: "serpents",
           odd: 0.9,
           sort: (i: number) => n(i) / bd(i, [12], 10),
           shield: "fantasy1"
-        } // Serpents
+        }, // Serpents
+        {
+          name: "Seraphel",
+          development: 48,
+          ancestry: "Angelic",
+          base: "celestial",
+          odd: 0.2,
+          sort: (i: number) => (n(i) * h[i]) / td(i, 8),
+          shield: "renaissance"
+        }, // Angels
+        {
+          name: "Infernum",
+          development: 30,
+          ancestry: "Infernal",
+          base: "infernal",
+          odd: 0.9,
+          sort: (i: number) => h[i] / td(i, 30),
+          shield: "fantasy4"
+        }
       ];
     }
 
@@ -965,7 +1162,7 @@ class CulturesGenerator {
         {
           name: "Terran (Human)",
           development: 86,
-          base: "TRKTE",
+          base: "trek-terran",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "heater"
@@ -973,7 +1170,7 @@ class CulturesGenerator {
         {
           name: "Colonial (Human)",
           development: 58,
-          base: "TRKTE",
+          base: "trek-terran",
           odd: 0.8,
           sort: (i: number) => n(i),
           shield: "kite"
@@ -981,7 +1178,7 @@ class CulturesGenerator {
         {
           name: "Continental (Human)",
           development: 68,
-          base: "TRKCN",
+          base: "trek-continental",
           odd: 0.9,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "french"
@@ -989,7 +1186,7 @@ class CulturesGenerator {
         {
           name: "Highlander (Human)",
           development: 46,
-          base: "TRKCN",
+          base: "trek-continental",
           odd: 0.6,
           sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
           shield: "hessen"
@@ -997,7 +1194,7 @@ class CulturesGenerator {
         {
           name: "Synthetic (Machine)",
           development: 92,
-          base: "TRKSY",
+          base: "trek-synthetic",
           odd: 0.7,
           sort: (i: number) => n(i),
           shield: "hexagon"
@@ -1005,7 +1202,7 @@ class CulturesGenerator {
         {
           name: "Posthuman (Machine)",
           development: 96,
-          base: "TRKSY",
+          base: "trek-synthetic",
           odd: 0.5,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "diamond"
@@ -1013,7 +1210,7 @@ class CulturesGenerator {
         {
           name: "Core Worlds (Mixed)",
           development: 90,
-          base: "TRKCO",
+          base: "trek-core",
           odd: 0.8,
           sort: (i: number) => n(i),
           shield: "gonfalon"
@@ -1021,7 +1218,7 @@ class CulturesGenerator {
         {
           name: "Inner Reach (Mixed)",
           development: 76,
-          base: "TRKCO",
+          base: "trek-core",
           odd: 0.6,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "banner"
@@ -1034,7 +1231,7 @@ class CulturesGenerator {
         {
           name: "Gothic (Darkling)",
           development: 48,
-          base: "GRMGO",
+          base: "grimdark-gothic",
           odd: 1,
           sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
           shield: "oldFrench"
@@ -1042,7 +1239,7 @@ class CulturesGenerator {
         {
           name: "Northerners (Darkling)",
           development: 36,
-          base: "GRMGO",
+          base: "grimdark-gothic",
           odd: 0.8,
           sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
           shield: "horsehead"
@@ -1050,7 +1247,7 @@ class CulturesGenerator {
         {
           name: "Iron (Foundrymen)",
           development: 62,
-          base: "GRMIR",
+          base: "grimdark-iron",
           odd: 0.9,
           sort: (i: number) => n(i),
           shield: "square"
@@ -1058,7 +1255,7 @@ class CulturesGenerator {
         {
           name: "Yard Companies (Foundrymen)",
           development: 56,
-          base: "GRMIR",
+          base: "grimdark-iron",
           odd: 0.7,
           sort: (i: number) => n(i),
           shield: "targe"
@@ -1066,7 +1263,7 @@ class CulturesGenerator {
         {
           name: "Machine (Cold)",
           development: 78,
-          base: "GRMCH",
+          base: "grimdark-machine",
           odd: 0.7,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "embowed"
@@ -1074,7 +1271,7 @@ class CulturesGenerator {
         {
           name: "Calculators (Cold)",
           development: 84,
-          base: "GRMCH",
+          base: "grimdark-machine",
           odd: 0.5,
           sort: (i: number) => n(i),
           shield: "diamond"
@@ -1082,7 +1279,7 @@ class CulturesGenerator {
         {
           name: "Core Holds (Mixed)",
           development: 68,
-          base: "GRMCO",
+          base: "grimdark-core",
           odd: 0.8,
           sort: (i: number) => n(i),
           shield: "gonfalon"
@@ -1090,7 +1287,7 @@ class CulturesGenerator {
         {
           name: "Rust Kingdoms (Mixed)",
           development: 24,
-          base: "GRMCO",
+          base: "grimdark-core",
           odd: 0.6,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "pavise"
@@ -1104,7 +1301,7 @@ class CulturesGenerator {
         {
           name: "Archilects (Celestial)",
           development: 98,
-          base: "VRARC",
+          base: "verse-archilect",
           odd: 1,
           sort: (i: number) => n(i),
           shield: "hexagon"
@@ -1112,7 +1309,7 @@ class CulturesGenerator {
         {
           name: "Archons (Celestial)",
           development: 92,
-          base: "VRACN",
+          base: "verse-archon",
           odd: 1,
           sort: (i: number) => n(i) + h[i],
           shield: "heater"
@@ -1120,7 +1317,7 @@ class CulturesGenerator {
         {
           name: "Elysians (Celestial)",
           development: 91,
-          base: "VRELY",
+          base: "verse-elysian",
           odd: 0.9,
           sort: (i: number) => n(i) / bd(i, [6, 7, 8, 9], 10),
           shield: "vesicaPiscis"
@@ -1128,7 +1325,7 @@ class CulturesGenerator {
         {
           name: "Solari (Celestial)",
           development: 94,
-          base: "VRSOL",
+          base: "verse-solari",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 14),
           shield: "boeotian"
@@ -1136,7 +1333,7 @@ class CulturesGenerator {
         {
           name: "Guardians (Celestial)",
           development: 92,
-          base: "VRCEL",
+          base: "verse-accord",
           odd: 0.75,
           sort: (i: number) => n(i),
           shield: "kite"
@@ -1144,7 +1341,7 @@ class CulturesGenerator {
         {
           name: "Celestial Accord (Celestial)",
           development: 92,
-          base: "VRCEL",
+          base: "verse-accord",
           odd: 0.7,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
           shield: "dovetail"
@@ -1154,7 +1351,7 @@ class CulturesGenerator {
         {
           name: "Hegemony (Ancient)",
           development: 84,
-          base: "VRHEG",
+          base: "verse-hegemony",
           odd: 1,
           sort: (i: number) => n(i),
           shield: "oldFrench"
@@ -1162,7 +1359,7 @@ class CulturesGenerator {
         {
           name: "Mi-Go Primacy (Ancient)",
           development: 82,
-          base: "VRMIG",
+          base: "verse-mi-go",
           odd: 1,
           sort: (i: number) => n(i) / bd(i, [6, 7, 8, 9], 10),
           shield: "diamond"
@@ -1170,7 +1367,7 @@ class CulturesGenerator {
         {
           name: "Huijhoh Sovereignty (Ancient)",
           development: 80,
-          base: "VRHUI",
+          base: "verse-huijhoh",
           odd: 0.95,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
           shield: "dovetail"
@@ -1178,7 +1375,7 @@ class CulturesGenerator {
         {
           name: "Crysik Expanse (Ancient)",
           development: 88,
-          base: "VRCRY",
+          base: "verse-crysik",
           odd: 0.85,
           sort: (i: number) => n(i) / td(i, -10),
           shield: "embowed"
@@ -1186,7 +1383,7 @@ class CulturesGenerator {
         {
           name: "Echani Reach (Ancient)",
           development: 90,
-          base: "VRECH",
+          base: "verse-echani",
           odd: 0.7,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "pavise"
@@ -1194,7 +1391,7 @@ class CulturesGenerator {
         {
           name: "Gray Syndicate (Ancient)",
           development: 82,
-          base: "VRGRY",
+          base: "verse-syndicate",
           odd: 0.85,
           sort: (i: number) => n(i),
           shield: "targe"
@@ -1202,7 +1399,7 @@ class CulturesGenerator {
         {
           name: "Xothians (Ancient)",
           development: 78,
-          base: "VRXOT",
+          base: "verse-xothian",
           odd: 0.9,
           sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
           shield: "urukHai"
@@ -1212,7 +1409,7 @@ class CulturesGenerator {
         {
           name: "The One (AI)",
           development: 90,
-          base: "VRONE",
+          base: "verse-the-one",
           odd: 0.8,
           sort: (i: number) => n(i) / td(i, -10),
           shield: "square"
@@ -1220,7 +1417,7 @@ class CulturesGenerator {
         {
           name: "Ascendancy (Independent)",
           development: 66,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.85,
           sort: (i: number) => n(i) + h[i],
           shield: "roman"
@@ -1228,7 +1425,7 @@ class CulturesGenerator {
         {
           name: "Collective (Independent)",
           development: 64,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.85,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
           shield: "round"
@@ -1236,7 +1433,7 @@ class CulturesGenerator {
         {
           name: "Venar (Independent)",
           development: 66,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.75,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "noldor"
@@ -1244,7 +1441,7 @@ class CulturesGenerator {
         {
           name: "Mazani (Independent)",
           development: 58,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.7,
           sort: (i: number) => n(i) + h[i],
           shield: "fantasy2"
@@ -1252,7 +1449,7 @@ class CulturesGenerator {
         {
           name: "Crimson Concord (Independent)",
           development: 56,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.75,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
           shield: "banner"
@@ -1260,7 +1457,7 @@ class CulturesGenerator {
         {
           name: "Wanderers (Confluence)",
           development: 54,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.7,
           sort: (i: number) => n(i),
           shield: "gonfalon"
@@ -1268,7 +1465,7 @@ class CulturesGenerator {
         {
           name: "Data Conclave (Independent)",
           development: 64,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.6,
           sort: (i: number) => n(i),
           shield: "oval"
@@ -1276,7 +1473,7 @@ class CulturesGenerator {
         {
           name: "Gemeli (Independent)",
           development: 84,
-          base: "VRFRN",
+          base: "verse-frontier",
           odd: 0.6,
           sort: (i: number) => n(i) + h[i],
           shield: "ironHills"
@@ -1284,7 +1481,7 @@ class CulturesGenerator {
         {
           name: "Ikaryans (Independent)",
           development: 78,
-          base: "VRMIG",
+          base: "verse-mi-go",
           odd: 0.6,
           sort: (i: number) => n(i) / bd(i, [6, 7, 8, 9], 10),
           shield: "diamond"
@@ -1292,7 +1489,7 @@ class CulturesGenerator {
         {
           name: "Shadowsteel Clans (Independent)",
           development: 58,
-          base: "VRGRY",
+          base: "verse-syndicate",
           odd: 0.65,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "targe"
@@ -1300,7 +1497,7 @@ class CulturesGenerator {
         {
           name: "Cthyre (Thrall)",
           development: 56,
-          base: "VRXOT",
+          base: "verse-thrall",
           odd: 0.65,
           sort: (i: number) => n(i) / td(i, 20) + (sMax - h[i]),
           shield: "moriaOrc"
@@ -1308,7 +1505,7 @@ class CulturesGenerator {
         {
           name: "Shoggoth (Thrall)",
           development: 56,
-          base: "VRECH",
+          base: "verse-thrall",
           odd: 0.55,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "urukHai"
@@ -1321,7 +1518,7 @@ class CulturesGenerator {
         {
           name: "High Imperial (Human)",
           development: 78,
-          base: "IMPCO",
+          base: "imperium-core",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "roman"
@@ -1329,7 +1526,7 @@ class CulturesGenerator {
         {
           name: "Marchwarden (Human)",
           development: 54,
-          base: "IMPMR",
+          base: "imperium-marches",
           odd: 0.9,
           sort: (i: number) => n(i) + h[i],
           shield: "hessen"
@@ -1337,7 +1534,7 @@ class CulturesGenerator {
         {
           name: "Noble House (Human)",
           development: 72,
-          base: "IMPNB",
+          base: "imperium-noble",
           odd: 0.8,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "oldFrench"
@@ -1345,7 +1542,7 @@ class CulturesGenerator {
         {
           name: "Naval Caste (Human)",
           development: 68,
-          base: "IMPCO",
+          base: "imperium-core",
           odd: 0.6,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
           shield: "kite"
@@ -1353,7 +1550,7 @@ class CulturesGenerator {
         {
           name: "Client World (Mixed)",
           development: 40,
-          base: "IMPMR",
+          base: "imperium-marches",
           odd: 0.7,
           sort: (i: number) => n(i),
           shield: "targe"
@@ -1361,7 +1558,7 @@ class CulturesGenerator {
         {
           name: "Chartered Company (Mixed)",
           development: 62,
-          base: "IMPCO",
+          base: "imperium-core",
           odd: 0.6,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
           shield: "square"
@@ -1369,7 +1566,7 @@ class CulturesGenerator {
         {
           name: "Void Born (Spacer)",
           development: 58,
-          base: "IMPMR",
+          base: "imperium-marches",
           odd: 0.6,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "hexagon"
@@ -1377,7 +1574,7 @@ class CulturesGenerator {
         {
           name: "Synthetic Retainer (Machine)",
           development: 84,
-          base: "IMPCO",
+          base: "imperium-core",
           odd: 0.5,
           sort: (i: number) => n(i) / td(i, -10),
           shield: "diamond"
@@ -1385,7 +1582,7 @@ class CulturesGenerator {
         {
           name: "Psionic Order (Psion)",
           development: 76,
-          base: "IMPNB",
+          base: "imperium-noble",
           odd: 0.7,
           sort: (i: number) => n(i) + h[i],
           shield: "vesicaPiscis"
@@ -1393,7 +1590,7 @@ class CulturesGenerator {
         {
           name: "Frontier Settler (Human)",
           development: 34,
-          base: "IMPMR",
+          base: "imperium-marches",
           odd: 0.8,
           sort: (i: number) => n(i) / td(i, 20),
           shield: "banner"
@@ -1406,7 +1603,7 @@ class CulturesGenerator {
         {
           name: "Citadel Assembly (Mixed)",
           development: 88,
-          base: "RLYCO",
+          base: "relay-core",
           odd: 1,
           sort: (i: number) => n(i),
           shield: "hexagon"
@@ -1414,7 +1611,7 @@ class CulturesGenerator {
         {
           name: "Relay Wardens (Human)",
           development: 72,
-          base: "RLYCO",
+          base: "relay-core",
           odd: 0.8,
           sort: (i: number) => n(i) + h[i],
           shield: "kite"
@@ -1422,7 +1619,7 @@ class CulturesGenerator {
         {
           name: "Biotic Adepts (Psion)",
           development: 80,
-          base: "RLYSP",
+          base: "relay-species",
           odd: 0.7,
           sort: (i: number) => n(i) / td(i, 14),
           shield: "vesicaPiscis"
@@ -1430,7 +1627,7 @@ class CulturesGenerator {
         {
           name: "Sentinel Legions (Species)",
           development: 66,
-          base: "RLYSP",
+          base: "relay-species",
           odd: 0.9,
           sort: (i: number) => n(i) / td(i, 0),
           shield: "targe"
@@ -1438,7 +1635,7 @@ class CulturesGenerator {
         {
           name: "Luminous Communion (Species)",
           development: 82,
-          base: "RLYSP",
+          base: "relay-species",
           odd: 0.7,
           sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
           shield: "boeotian"
@@ -1446,7 +1643,7 @@ class CulturesGenerator {
         {
           name: "Ashborn Clans (Species)",
           development: 44,
-          base: "RLYFR",
+          base: "relay-frontier",
           odd: 0.8,
           sort: (i: number) => n(i) / td(i, 20) + h[i],
           shield: "urukHai"
@@ -1454,7 +1651,7 @@ class CulturesGenerator {
         {
           name: "Drift Fleet (Species)",
           development: 60,
-          base: "RLYFR",
+          base: "relay-frontier",
           odd: 0.6,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "gonfalon"
@@ -1462,7 +1659,7 @@ class CulturesGenerator {
         {
           name: "Synthetic Consensus (Machine)",
           development: 86,
-          base: "RLYCO",
+          base: "relay-core",
           odd: 0.5,
           sort: (i: number) => 1 / (n(i) + 1),
           shield: "diamond"
@@ -1483,77 +1680,72 @@ class CulturesGenerator {
 
       return [
         // Elves & kin
-        { name: "Quenar (High Elf)", base: "ELVEN", odd: 1, sort: habitat.forest, shield: "noldor" },
-        { name: "Sylvan (Wood Elf)", base: "ELVEN", odd: 0.9, sort: habitat.forest, shield: "fantasy3" },
-        { name: "Drow (Dark Elf)", base: "DARKE", odd: 0.8, sort: habitat.underworld, shield: "hessen" },
-        { name: "Aelvar (Sea Elf)", base: "MERFO", odd: 0.35, sort: habitat.coastal, shield: "vesicaPiscis" },
+        { name: "Quenar (High Elf)", base: "sindarin", odd: 1, sort: habitat.forest, shield: "noldor" },
+        { name: "Sylvan (Wood Elf)", base: "sindarin", odd: 0.9, sort: habitat.forest, shield: "fantasy3" },
+        { name: "Drow (Dark Elf)", base: "dark-elven", odd: 0.8, sort: habitat.underworld, shield: "hessen" },
+        { name: "Aelvar (Sea Elf)", base: "merfolk", odd: 0.35, sort: habitat.coastal, shield: "vesicaPiscis" },
 
         // Dwarves & smallfolk
-        { name: "Khazad (Mountain Dwarf)", base: "DWARV", odd: 1, sort: habitat.highland, shield: "ironHills" },
-        { name: "Hearthdwarf (Hill Dwarf)", base: "DWARV", odd: 0.9, sort: habitat.highland, shield: "erebor" },
-        { name: "Duergar (Deep Dwarf)", base: "DWARV", odd: 0.45, sort: habitat.underworld, shield: "pavise" },
-        { name: "Halfling (Hobbit)", base: "HALFL", odd: 1, sort: habitat.open, shield: "round" },
-        { name: "Gnome (Tinker)", base: "HALFL", odd: 0.6, sort: habitat.highland, shield: "oval" },
+        { name: "Khazad (Mountain Dwarf)", base: "dwarven", odd: 1, sort: habitat.highland, shield: "ironHills" },
+        { name: "Hearthdwarf (Hill Dwarf)", base: "dwarven", odd: 0.9, sort: habitat.highland, shield: "erebor" },
+        { name: "Duergar (Deep Dwarf)", base: "dwarven", odd: 0.45, sort: habitat.underworld, shield: "pavise" },
+        { name: "Halfling (Hobbit)", base: "halfling", odd: 1, sort: habitat.open, shield: "round" },
+        { name: "Gnome (Tinker)", base: "halfling", odd: 0.6, sort: habitat.highland, shield: "oval" },
 
         // Goblinoids, giants & dragonspawn
-        { name: "Orc", base: "ORCIS", odd: 1, sort: habitat.highland, shield: "urukHai" },
-        { name: "Goblin", base: "GOBLI", odd: 1, sort: habitat.underworld, shield: "moriaOrc" },
-        { name: "Hobgoblin (Legion)", base: "ORCIS", odd: 0.6, sort: habitat.open, shield: "targe" },
-        { name: "Skaven (Ratmen)", base: "GOBLI", odd: 0.65, sort: habitat.underworld, shield: "pavise" },
-        { name: "Troll", base: "GIANT", odd: 0.5, sort: habitat.polar, shield: "swiss" },
-        { name: "Ogre", base: "GIANT", odd: 0.4, sort: habitat.highland, shield: "horsehead2" },
-        { name: "Dragonborn", base: "DRACO", odd: 0.6, sort: habitat.highland, shield: "fantasy2" },
-        { name: "Kobold", base: "GOBLI", odd: 0.3, sort: habitat.underworld, shield: "fantasy1" },
-        { name: "Lizardfolk", base: "SERPE", odd: 0.6, sort: habitat.coastal, shield: "fantasy4" },
+        { name: "Orc", base: "orc", odd: 1, sort: habitat.highland, shield: "urukHai" },
+        { name: "Goblin", base: "goblin", odd: 1, sort: habitat.underworld, shield: "moriaOrc" },
+        { name: "Hobgoblin (Legion)", base: "orc", odd: 0.6, sort: habitat.open, shield: "targe" },
+        { name: "Skaven (Ratmen)", base: "goblin", odd: 0.65, sort: habitat.underworld, shield: "pavise" },
+        { name: "Troll", base: "giant", odd: 0.5, sort: habitat.polar, shield: "swiss" },
+        { name: "Ogre", base: "giant", odd: 0.4, sort: habitat.highland, shield: "horsehead2" },
+        { name: "Dragonborn", base: "dovahzul", odd: 0.6, sort: habitat.highland, shield: "fantasy2" },
+        { name: "Kobold", base: "goblin", odd: 0.3, sort: habitat.underworld, shield: "fantasy1" },
+        { name: "Lizardfolk", base: "serpents", odd: 0.6, sort: habitat.coastal, shield: "fantasy4" },
 
         // Beastfolk & fey
-        { name: "Lionkin (Catfolk)", base: "BEAST", odd: 0.45, sort: habitat.arid, shield: "horsehead" },
-        { name: "Wolfkin (Werefolk)", base: "BEAST", odd: 0.35, sort: habitat.forest, shield: "round" },
-        { name: "Aarakocra (Birdfolk)", base: "BEAST", odd: 0.35, sort: habitat.highland, shield: "vesicaPiscis" },
-        { name: "Minotaur (Bullkin)", base: "GIANT", odd: 0.35, sort: habitat.highland, shield: "spanish" },
-        { name: "Fey (Fair Folk)", base: "FEYFO", odd: 0.6, sort: habitat.forest, shield: "fantasy5" },
-        { name: "Sidhe (Lake Fey)", base: "FEYFO", odd: 0.3, sort: habitat.coastal, shield: "diamond" },
-        { name: "Genasi (Elemental)", base: "ELEME", odd: 0.4, sort: habitat.polar, shield: "hexagon" },
+        { name: "Lionkin (Catfolk)", base: "beastfolk", odd: 0.45, sort: habitat.arid, shield: "horsehead" },
+        { name: "Wolfkin (Werefolk)", base: "beastfolk", odd: 0.35, sort: habitat.forest, shield: "round" },
+        { name: "Aarakocra (Birdfolk)", base: "beastfolk", odd: 0.35, sort: habitat.highland, shield: "vesicaPiscis" },
+        { name: "Minotaur (Bullkin)", base: "giant", odd: 0.35, sort: habitat.highland, shield: "spanish" },
+        { name: "Fey (Fair Folk)", base: "fey", odd: 0.6, sort: habitat.forest, shield: "fantasy5" },
+        { name: "Sidhe (Lake Fey)", base: "fey", odd: 0.3, sort: habitat.coastal, shield: "diamond" },
+        { name: "Genasi (Elemental)", base: "elemental", odd: 0.4, sort: habitat.polar, shield: "hexagon" },
 
         // Dark powers & divine
-        { name: "Tiefling (Fiendblood)", base: "INFER", odd: 0.55, sort: habitat.arid, shield: "targe2" },
-        { name: "Demon (Fiend)", base: "INFER", odd: 0.25, sort: habitat.underworld, shield: "no" },
-        { name: "Vampire (Nightblood)", base: "GRAVE", odd: 0.5, sort: habitat.polar, shield: "baroque" },
-        { name: "Lich (Necromancer)", base: "GRAVE", odd: 0.3, sort: habitat.polar, shield: "oldFrench" },
-        { name: "Aasimar (Celestial)", base: "CELES", odd: 0.35, sort: habitat.highland, shield: "boeotian" },
-        { name: "Chosen (Oracle)", base: "CELES", odd: 0.25, sort: habitat.open, shield: "flag" },
+        { name: "Tiefling (Fiendblood)", base: "infernal", odd: 0.55, sort: habitat.arid, shield: "targe2" },
+        { name: "Demon (Fiend)", base: "infernal", odd: 0.25, sort: habitat.underworld, shield: "no" },
+        { name: "Vampire (Nightblood)", base: "grave", odd: 0.5, sort: habitat.polar, shield: "baroque" },
+        { name: "Lich (Necromancer)", base: "grave", odd: 0.3, sort: habitat.polar, shield: "oldFrench" },
+        { name: "Aasimar (Celestial)", base: "celestial", odd: 0.35, sort: habitat.highland, shield: "boeotian" },
+        { name: "Chosen (Oracle)", base: "celestial", odd: 0.25, sort: habitat.open, shield: "flag" },
 
         // Constructs & aberrations
-        { name: "Warforged (Construct)", base: "CONST", odd: 0.35, sort: habitat.open, shield: "square" },
-        { name: "Aboleth (Eldritch)", base: "ELDRI", odd: 0.2, sort: habitat.coastal, shield: "dovetail" },
-        { name: "Mindflayer (Eldritch)", base: "ELDRI", odd: 0.2, sort: habitat.open, shield: "wedged" },
+        { name: "Warforged (Construct)", base: "robotic", odd: 0.35, sort: habitat.open, shield: "square" },
+        { name: "Aboleth (Eldritch)", base: "eldritch", odd: 0.2, sort: habitat.coastal, shield: "dovetail" },
+        { name: "Mindflayer (Eldritch)", base: "eldritch", odd: 0.2, sort: habitat.open, shield: "wedged" },
 
         // Humans
-        { name: "Imperial (Human)", base: "ROMAN", odd: 1, sort: habitat.open, shield: "roman" },
-        { name: "Feudal (Human)", base: "HUMAN", odd: 1, sort: habitat.open, shield: "heater" },
-        { name: "Nordlander (Human)", base: "NORDI", odd: 0.9, sort: habitat.coastal, shield: "french" },
-        { name: "Steppe Rider (Human)", base: "MONGO", odd: 0.8, sort: habitat.arid, shield: "banner" },
-        { name: "Desert Nomad (Human)", base: "ARABI", odd: 0.8, sort: habitat.arid, shield: "gonfalon" },
-        { name: "Islander (Human)", base: "HAWAI", odd: 0.5, sort: habitat.coastal, shield: "oval" },
-        { name: "Jungle Tribe (Human)", base: "TRIBA", odd: 0.6, sort: habitat.forest, shield: "pennon" },
-        { name: "Tundra Tribe (Human)", base: "TRIBA", odd: 0.4, sort: habitat.polar, shield: "guidon" },
-        { name: "Eastern Empire (Human)", base: "JAPAN", odd: 0.5, sort: habitat.open, shield: "dovetail" },
-        { name: "Southern Kingdom (Human)", base: "SWAHI", odd: 0.4, sort: habitat.arid, shield: "pennant" }
+        { name: "Imperial (Human)", base: "roman", odd: 1, sort: habitat.open, shield: "roman" },
+        { name: "Feudal (Human)", base: "human-generic", odd: 1, sort: habitat.open, shield: "heater" },
+        { name: "Nordlander (Human)", base: "nordic", odd: 0.9, sort: habitat.coastal, shield: "french" },
+        { name: "Steppe Rider (Human)", base: "mongolian", odd: 0.8, sort: habitat.arid, shield: "banner" },
+        { name: "Desert Nomad (Human)", base: "arabic", odd: 0.8, sort: habitat.arid, shield: "gonfalon" },
+        { name: "Islander (Human)", base: "hawaiian", odd: 0.5, sort: habitat.coastal, shield: "oval" },
+        { name: "Jungle Tribe (Human)", base: "tribal", odd: 0.6, sort: habitat.forest, shield: "pennon" },
+        { name: "Tundra Tribe (Human)", base: "tribal", odd: 0.4, sort: habitat.polar, shield: "guidon" },
+        { name: "Eastern Empire (Human)", base: "japanese", odd: 0.5, sort: habitat.open, shield: "dovetail" },
+        { name: "Southern Kingdom (Human)", base: "swahili", odd: 0.4, sort: habitat.arid, shield: "pennant" }
       ];
     }
 
     if (set === "random") {
-      const band = getSettingDevelopment(options.generation?.setting);
+      const ids = NameBases.all.map(({ id }) => id);
+      const common = ids.filter(id => id !== "robotic");
       return range(count).map(() => {
-        const base = ra(Names.nameBases);
-        const name = Names.getBaseShort(base.id);
-        return {
-          name,
-          development: band ? getBandDevelopment(name, band) : getNameDevelopment(name),
-          base: base.id,
-          odd: 1,
-          shield: this.getRandomShield()
-        };
+        const drawn = ra(ids);
+        const base = drawn === "robotic" && !P(0.05) ? ra(common) : drawn; // robotic is very rare
+        return { name: "", base, odd: 1, shield: this.getRandomShield() }; // `defineNames` gives the name and development
       });
     }
 
@@ -1562,7 +1754,7 @@ class CulturesGenerator {
       {
         name: "Shwazen",
         development: 36,
-        base: "GERMA",
+        base: "german",
         odd: 0.7,
         sort: (i: number) => n(i) / td(i, 10) / bd(i, [6, 8]),
         shield: "hessen"
@@ -1570,7 +1762,7 @@ class CulturesGenerator {
       {
         name: "Angshire",
         development: 36,
-        base: "ENGLI",
+        base: "english",
         odd: 1,
         sort: (i: number) => n(i) / td(i, 10) / sf(i),
         shield: "heater"
@@ -1578,7 +1770,7 @@ class CulturesGenerator {
       {
         name: "Luari",
         development: 40,
-        base: "FRENC",
+        base: "french",
         odd: 0.6,
         sort: (i: number) => n(i) / td(i, 12) / bd(i, [6, 8]),
         shield: "oldFrench"
@@ -1586,7 +1778,7 @@ class CulturesGenerator {
       {
         name: "Tallian",
         development: 42,
-        base: "ITALI",
+        base: "italian",
         odd: 0.6,
         sort: (i: number) => n(i) / td(i, 15),
         shield: "horsehead2"
@@ -1594,15 +1786,15 @@ class CulturesGenerator {
       {
         name: "Astellian",
         development: 36,
-        base: "CASTI",
+        base: "castillian",
         odd: 0.6,
         sort: (i: number) => n(i) / td(i, 16),
         shield: "spanish"
       },
       {
-        name: "Slovan",
+        name: "Rucian",
         development: 32,
-        base: "RUTHE",
+        base: "ruthenian",
         odd: 0.7,
         sort: (i: number) => (n(i) / td(i, 6)) * t[i],
         shield: "round"
@@ -1610,7 +1802,7 @@ class CulturesGenerator {
       {
         name: "Norse",
         development: 30,
-        base: "NORDI",
+        base: "nordic",
         odd: 0.7,
         sort: (i: number) => n(i) / td(i, 5),
         shield: "heater"
@@ -1618,7 +1810,7 @@ class CulturesGenerator {
       {
         name: "Elladan",
         development: 36,
-        base: "GREEK",
+        base: "greek",
         odd: 0.7,
         sort: (i: number) => (n(i) / td(i, 18)) * h[i],
         shield: "boeotian"
@@ -1626,7 +1818,7 @@ class CulturesGenerator {
       {
         name: "Romian",
         development: 36,
-        base: "ROMAN",
+        base: "roman",
         odd: 0.7,
         sort: (i: number) => n(i) / td(i, 15),
         shield: "roman"
@@ -1634,7 +1826,7 @@ class CulturesGenerator {
       {
         name: "Soumi",
         development: 28,
-        base: "FINNI",
+        base: "finnic",
         odd: 0.3,
         sort: (i: number) => (n(i) / td(i, 5) / bd(i, [9])) * t[i],
         shield: "pavise"
@@ -1642,7 +1834,7 @@ class CulturesGenerator {
       {
         name: "Koryo",
         development: 36,
-        base: "KOREA",
+        base: "korean",
         odd: 0.1,
         sort: (i: number) => n(i) / td(i, 12) / t[i],
         shield: "round"
@@ -1650,7 +1842,7 @@ class CulturesGenerator {
       {
         name: "Hantzu",
         development: 42,
-        base: "CHINE",
+        base: "chinese",
         odd: 0.1,
         sort: (i: number) => n(i) / td(i, 13),
         shield: "banner"
@@ -1658,7 +1850,7 @@ class CulturesGenerator {
       {
         name: "Yamoto",
         development: 35,
-        base: "JAPAN",
+        base: "japanese",
         odd: 0.1,
         sort: (i: number) => n(i) / td(i, 15) / t[i],
         shield: "round"
@@ -1666,7 +1858,7 @@ class CulturesGenerator {
       {
         name: "Portuzian",
         development: 36,
-        base: "PORTU",
+        base: "portuguese",
         odd: 0.4,
         sort: (i: number) => n(i) / td(i, 17) / sf(i),
         shield: "spanish"
@@ -1674,7 +1866,7 @@ class CulturesGenerator {
       {
         name: "Nawatli",
         development: 18,
-        base: "NAHUA",
+        base: "nahuatl",
         odd: 0.1,
         sort: (i: number) => h[i] / td(i, 18) / bd(i, [7]),
         shield: "square"
@@ -1682,7 +1874,7 @@ class CulturesGenerator {
       {
         name: "Vengrian",
         development: 33,
-        base: "HUNGA",
+        base: "hungarian",
         odd: 0.2,
         sort: (i: number) => (n(i) / td(i, 11) / bd(i, [4])) * t[i],
         shield: "wedged"
@@ -1690,7 +1882,7 @@ class CulturesGenerator {
       {
         name: "Turchian",
         development: 35,
-        base: "TURKI",
+        base: "turkish",
         odd: 0.2,
         sort: (i: number) => n(i) / td(i, 13),
         shield: "round"
@@ -1698,7 +1890,7 @@ class CulturesGenerator {
       {
         name: "Amazi",
         development: 28,
-        base: "AMAZI",
+        base: "amazigh",
         odd: 0.1,
         sort: (i: number) => (n(i) / td(i, 19) / bd(i, [1, 2, 3], 7)) * t[i],
         shield: "round"
@@ -1706,7 +1898,7 @@ class CulturesGenerator {
       {
         name: "Eurabic",
         development: 40,
-        base: "ARABI",
+        base: "arabic",
         odd: 0.2,
         sort: (i: number) => (n(i) / td(i, 26) / bd(i, [1, 2], 7)) * t[i],
         shield: "round"
@@ -1714,7 +1906,7 @@ class CulturesGenerator {
       {
         name: "Inuk",
         development: 6,
-        base: "INUIT",
+        base: "inuit",
         odd: 0.05,
         sort: (i: number) => td(i, -1) / bd(i, [10, 11]) / sf(i),
         shield: "square"
@@ -1722,7 +1914,7 @@ class CulturesGenerator {
       {
         name: "Euskati",
         development: 30,
-        base: "BASQU",
+        base: "basque",
         odd: 0.05,
         sort: (i: number) => (n(i) / td(i, 15)) * h[i],
         shield: "spanish"
@@ -1730,7 +1922,7 @@ class CulturesGenerator {
       {
         name: "Yoruba",
         development: 27,
-        base: "NIGER",
+        base: "nigerian",
         odd: 0.05,
         sort: (i: number) => n(i) / td(i, 15) / bd(i, [5, 7]),
         shield: "vesicaPiscis"
@@ -1738,7 +1930,7 @@ class CulturesGenerator {
       {
         name: "Keltan",
         development: 30,
-        base: "CELTI",
+        base: "welsh",
         odd: 0.05,
         sort: (i: number) => (n(i) / td(i, 11) / bd(i, [6, 8])) * t[i],
         shield: "vesicaPiscis"
@@ -1746,7 +1938,7 @@ class CulturesGenerator {
       {
         name: "Efratic",
         development: 35,
-        base: "MESOP",
+        base: "mesopotamian",
         odd: 0.05,
         sort: (i: number) => (n(i) / td(i, 22)) * t[i],
         shield: "diamond"
@@ -1754,7 +1946,7 @@ class CulturesGenerator {
       {
         name: "Tehrani",
         development: 38,
-        base: "IRANI",
+        base: "iranian",
         odd: 0.1,
         sort: (i: number) => (n(i) / td(i, 18)) * h[i],
         shield: "round"
@@ -1762,7 +1954,7 @@ class CulturesGenerator {
       {
         name: "Maui",
         development: 12,
-        base: "HAWAI",
+        base: "hawaiian",
         odd: 0.05,
         sort: (i: number) => n(i) / td(i, 24) / sf(i) / t[i],
         shield: "round"
@@ -1770,7 +1962,7 @@ class CulturesGenerator {
       {
         name: "Carnatic",
         development: 33,
-        base: "KARNA",
+        base: "karnataka",
         odd: 0.05,
         sort: (i: number) => n(i) / td(i, 26),
         shield: "round"
@@ -1778,7 +1970,7 @@ class CulturesGenerator {
       {
         name: "Inqan",
         development: 20,
-        base: "QUECH",
+        base: "quechua",
         odd: 0.05,
         sort: (i: number) => h[i] / td(i, 13),
         shield: "square"
@@ -1786,7 +1978,7 @@ class CulturesGenerator {
       {
         name: "Kiswaili",
         development: 28,
-        base: "SWAHI",
+        base: "swahili",
         odd: 0.1,
         sort: (i: number) => n(i) / td(i, 29) / bd(i, [1, 3, 5, 7]),
         shield: "vesicaPiscis"
@@ -1794,7 +1986,7 @@ class CulturesGenerator {
       {
         name: "Vietic",
         development: 32,
-        base: "VIETN",
+        base: "vietnamese",
         odd: 0.1,
         sort: (i: number) => n(i) / td(i, 25) / bd(i, [7], 7) / t[i],
         shield: "banner"
@@ -1802,7 +1994,7 @@ class CulturesGenerator {
       {
         name: "Guantzu",
         development: 38,
-        base: "CANTO",
+        base: "cantonese",
         odd: 0.1,
         sort: (i: number) => n(i) / td(i, 17),
         shield: "banner"
@@ -1810,7 +2002,7 @@ class CulturesGenerator {
       {
         name: "Ulus",
         development: 26,
-        base: "MONGO",
+        base: "mongolian",
         odd: 0.1,
         sort: (i: number) => (n(i) / td(i, 5) / bd(i, [2, 4, 10], 7)) * t[i],
         shield: "banner"
@@ -1818,11 +2010,219 @@ class CulturesGenerator {
       {
         name: "Levent",
         development: 35,
-        base: "LEVAN",
+        base: "levantine",
         odd: 0.2,
         sort: (i: number) => (n(i) / td(i, 18)) * sf(i),
         shield: "oval"
-      } // Levantine
+      }, // Levantine
+      {
+        name: "Polan",
+        development: 32,
+        base: "polish",
+        odd: 0.4,
+        sort: (i: number) => n(i) / td(i, 8) / bd(i, [6]),
+        shield: "polish"
+      },
+      {
+        name: "Gaelan",
+        development: 26,
+        base: "gaelic",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 9) / bd(i, [6, 8]) / sf(i),
+        shield: "oval"
+      },
+      {
+        name: "Bharati",
+        development: 36,
+        base: "hindustani",
+        odd: 0.2,
+        sort: (i: number) => n(i) / td(i, 24) / bd(i, [3, 4, 5]),
+        shield: "round"
+      },
+      {
+        name: "Siyam",
+        development: 32,
+        base: "thai",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 26) / bd(i, [5, 7]),
+        shield: "vesicaPiscis"
+      },
+      {
+        name: "Abyssini",
+        development: 28,
+        base: "ethiopic",
+        odd: 0.1,
+        sort: (i: number) => (n(i) / td(i, 19)) * h[i],
+        shield: "vesicaPiscis"
+      },
+      {
+        name: "Kemeti",
+        development: 35,
+        base: "egyptian",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 24) / bd(i, [1, 2, 3]),
+        shield: "oval"
+      },
+      {
+        name: "Malakka",
+        development: 33,
+        base: "malay",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 26) / bd(i, [5, 7]) / sf(i),
+        shield: "oval"
+      },
+      {
+        name: "Kartlian",
+        development: 32,
+        base: "georgian",
+        odd: 0.1,
+        sort: (i: number) => (n(i) / td(i, 13)) * h[i],
+        shield: "round"
+      },
+      {
+        name: "Litvan",
+        development: 30,
+        base: "lithuanian",
+        odd: 0.2,
+        sort: (i: number) => (n(i) / td(i, 7) / bd(i, [6, 9])) * t[i],
+        shield: "pavise"
+      },
+      {
+        name: "Mayab",
+        development: 20,
+        base: "maya",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 24) / bd(i, [5, 7]),
+        shield: "square"
+      },
+      {
+        name: "Tibalaya",
+        development: 28,
+        base: "tibetan",
+        odd: 0.1,
+        sort: (i: number) => h[i] / td(i, 2) / bd(i, [2, 4, 10]),
+        shield: "banner"
+      },
+      {
+        name: "Ojibwata",
+        development: 12,
+        base: "ojibwe",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 6) / bd(i, [6, 9]),
+        shield: "round"
+      },
+      {
+        name: "Batavan",
+        development: 38,
+        base: "dutch",
+        odd: 0.2,
+        sort: (i: number) => n(i) / td(i, 10) / sf(i),
+        shield: "renaissance"
+      },
+      {
+        name: "Vlahian",
+        development: 30,
+        base: "romanian",
+        odd: 0.2,
+        sort: (i: number) => (n(i) / td(i, 10) / bd(i, [4, 6])) * h[i],
+        shield: "wedged"
+      },
+      {
+        name: "Raskan",
+        development: 31,
+        base: "serbian",
+        odd: 0.2,
+        sort: (i: number) => (n(i) / td(i, 12)) * h[i],
+        shield: "round"
+      },
+      {
+        name: "Zulandi",
+        development: 20,
+        base: "zulu",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 20) / bd(i, [3, 4]),
+        shield: "oval"
+      },
+      {
+        name: "Songhara",
+        development: 26,
+        base: "songhai",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 28) / bd(i, [1, 3]),
+        shield: "round"
+      },
+      {
+        name: "Iroqana",
+        development: 14,
+        base: "iroquoian",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 8) / bd(i, [6, 8]),
+        shield: "round"
+      },
+      {
+        name: "Lakoti",
+        development: 12,
+        base: "siouan",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 10) / bd(i, [4]),
+        shield: "round"
+      },
+      {
+        name: "Navahan",
+        development: 12,
+        base: "navajo",
+        odd: 0.1,
+        sort: (i: number) => (n(i) / td(i, 14) / bd(i, [1, 2])) * h[i],
+        shield: "round"
+      },
+      {
+        name: "Maorua",
+        development: 16,
+        base: "maori",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 13) / bd(i, [6, 8]) / sf(i),
+        shield: "oval"
+      },
+      {
+        name: "Tagaluz",
+        development: 26,
+        base: "tagalog",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 27) / bd(i, [5, 7]) / sf(i),
+        shield: "oval"
+      },
+      {
+        name: "Angkora",
+        development: 30,
+        base: "khmer",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 27) / bd(i, [5, 7, 12]),
+        shield: "vesicaPiscis"
+      },
+      {
+        name: "Sanskara",
+        development: 32,
+        base: "sanskrit",
+        odd: 0.1,
+        sort: (i: number) => n(i) / td(i, 26) / bd(i, [3, 5]),
+        shield: "vesicaPiscis"
+      },
+      {
+        name: "Turhan",
+        development: 24,
+        base: "turkic",
+        odd: 0.2,
+        sort: (i: number) => n(i) / td(i, 9) / bd(i, [2, 4]),
+        shield: "banner"
+      },
+      {
+        name: "Ararati",
+        development: 32,
+        base: "armenian",
+        odd: 0.1,
+        sort: (i: number) => (n(i) / td(i, 12)) * h[i],
+        shield: "round"
+      }
     ];
   }
 
@@ -1844,7 +2244,7 @@ class CulturesGenerator {
           {
             name: "Wildlands",
             i: 0,
-            base: "ENGLI",
+            base: "english",
             shield: "round",
             type: DEFAULT_CULTURE_TYPE,
             tags: []
@@ -2001,21 +2401,16 @@ class CulturesGenerator {
     cultures.unshift({
       name: "Wildlands",
       i: 0,
-      base: "ENGLI",
+      base: "english",
       origins: [null],
       shield: "round",
       type: DEFAULT_CULTURE_TYPE,
       tags: []
     });
 
-    // make sure all bases exist in Names.nameBases
-    if (!Names.nameBases.length) {
-      log.error("Name base is empty, default nameBases will be applied");
-      Names.nameBases = Names.getNameBases();
-    }
-
+    // make sure all bases exist in the catalogue
     cultures.forEach((c: Culture) => {
-      if (!Names.getNameBase(c.base)) c.base = Names.nameBases[0].id;
+      if (!NameBases.has(c.base)) c.base = NameBases.all[0].id;
     });
   }
 
@@ -2038,7 +2433,7 @@ class CulturesGenerator {
     } else {
       // add random culture based on one of the current ones
       culture = rand(pack.cultures.length - 1);
-      name = Names.getCulture(culture, 5, 8, "");
+      name = Names.getCulture(culture, 5, 8);
       base = pack.cultures[culture].base;
       ancestry = pack.cultures[culture].ancestry;
       development = pack.cultures[culture].development;
@@ -2215,7 +2610,7 @@ class CulturesGenerator {
 
   /** Set the name base a culture takes its names from, by id */
   setBase(cultureId: number, baseId: string): void {
-    if (!Names.getNameBase(baseId)) throw new Error(`Name base ${baseId} does not exist`);
+    if (!NameBases.has(baseId)) throw new Error(`Name base ${baseId} does not exist`);
     this.living(cultureId).base = baseId;
   }
 

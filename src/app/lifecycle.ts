@@ -11,6 +11,7 @@ import { GenerationPipeline } from "@/model/generation-pipeline";
 import { Icons } from "@/model/icons";
 import { mapHistory, registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
+import { NameBases } from "@/model/society/names/name-bases";
 import { Hatches } from "@/renderers/hatches";
 import { Layers } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -42,6 +43,7 @@ export async function boot(): Promise<void> {
   declareDefaultFonts();
 
   Options.restore();
+  await NameBases.loadAll(); // loading amid the generation would paint an empty map
   await Options.restoreIcons(); // kept in IndexedDB, and needed before the first map draws
   await Controllers.AstralMode.hydrate();
   adoptLegacyIconSlots(options.map.military.units); // the unit types a browser kept from before v1.154.0

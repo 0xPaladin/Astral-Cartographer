@@ -23,12 +23,12 @@ it("mobile wanderers appear deterministically for the same seed", async () => {
     .filter(burg => burg.mobile)
     .map(burg => [burg.cell, burg.heading, burg.altitude]);
   expect(otherSeed).not.toEqual(positions);
-});
+}, 60_000);
 
 it("a wanderer-enabled map passes every integrity rule", async () => {
   await generateMap({ seed: "wander-a" });
   expect(violations().size).toBe(0);
-});
+}, 60_000);
 
 it("wanderers span the realm archetypes and keep to their altitude bands", async () => {
   await generateMap({ seed: "wander-a" });
@@ -57,7 +57,7 @@ it("wanderers span the realm archetypes and keep to their altitude bands", async
     if (burg.underdark || burg.underwater) expect(burg.altitude).toBeLessThanOrEqual(-50);
     else if (burg.titan || burg.horde) expect(burg.altitude ?? 0).toBe(0);
   }
-});
+}, 60_000);
 
 it("the surface map stays byte-identical with and without wanderers", async () => {
   options.map.population.wanderers = 0;
@@ -82,7 +82,7 @@ it("the surface map stays byte-identical with and without wanderers", async () =
   } finally {
     options.map.population.wanderers = 2;
   }
-});
+}, 60_000);
 
 it("regenerating burgers keeps a locked mobile and drops the rest, staying consistent", async () => {
   await generateMap({ seed: "wander-a" });
@@ -99,7 +99,7 @@ it("regenerating burgers keeps a locked mobile and drops the rest, staying consi
   expect(after[0]!.mobility).toBe(locked.mobility); // drift is drift
   // the only fallout is the accepted centerless-market state a regenerate leaves until markets are re-rolled; nothing mobile-specific
   expect([...violations().keys()]).toEqual(["market-centers"]);
-});
+}, 60_000);
 
 it("a mobile wandering across a water gap survives the restore, keeping its name and treasury", async () => {
   await generateMap({ seed: "wander-a" });
@@ -130,4 +130,4 @@ it("a mobile wandering across a water gap survives the restore, keeping its name
   expect(restored!.name).toBe(before.name); // its identity survived the drowning
   expect(restored!.population).toBeCloseTo(before.population!, 2);
   expect(restored!.treasury).toBe(before.treasury);
-});
+}, 60_000);

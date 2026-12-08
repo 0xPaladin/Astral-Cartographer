@@ -119,6 +119,11 @@ const OPTION_BINDINGS: Record<string, OptionBinding> = {
     pin: "culturesSet",
     effect: syncCultures
   }),
+  namesMode: option({
+    read: o => o.map.names.mode,
+    write: (o, value) => (o.map.names.mode = value),
+    parse: value => value as OptionsData["map"]["names"]["mode"]
+  }),
   // the Units editor's distance scale: distance units per pixel, same limits and pin
   pixelDistance: option({
     read: o => o.map.units.distance.scale,
@@ -358,6 +363,18 @@ ${Object.entries(CULTURE_SETS)
       `<option value="${key}" data-max="${set.max}"${key === "world" ? " selected" : ""}>${t(set.name)}</option>`
   )
   .join("\n          ")}
+        </select>
+      </td>
+      <td></td>
+    </tr>
+    <tr data-tip="${t("How places are named: with meanings, or plain names generated or picked from the name base lists")}">
+      <td></td>
+      <td>${t("Names")}</td>
+      <td>
+        <select id="namesMode" data-option="namesMode">
+          <option value="semantic">${t("Semantic")}</option>
+          <option value="chain">${t("Generated")}</option>
+          <option value="pick">${t("Picked")}</option>
         </select>
       </td>
       <td></td>

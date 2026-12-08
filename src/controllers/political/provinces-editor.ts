@@ -20,7 +20,9 @@ import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import type { State } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
-import { Names } from "@/model/society/names-generator";
+import { Meanings } from "@/model/society/names/meanings";
+import { NameBases } from "@/model/society/names/name-bases";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Tags } from "@/model/tags";
 import { getArea, getAreaUnit } from "@/model/units";
 import { redrawEmblem, redrawEmblems, removeEmblem } from "@/renderers/draw-emblems";
@@ -31,7 +33,7 @@ import { Csv } from "@/services/io/csv";
 import { speak } from "@/services/speech";
 import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
-import { closeEntityDialogs, noteIcon } from "@/ui/dialog/dialog-helpers";
+import { closeEntityDialogs, nameEditButton, noteIcon } from "@/ui/dialog/dialog-helpers";
 import { applyLineHighlighting } from "@/ui/dialog/highlighting";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -62,7 +64,7 @@ import { isLand } from "@/utils/height-utils";
 import { sentences, t } from "@/utils/i18n";
 import { applyOption, ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
-import { rand } from "@/utils/probability-utils";
+
 import { errorText } from "@/utils/string-utils";
 
 const dialogId = "provincesEditor" as const;
@@ -73,6 +75,7 @@ let development: (number | undefined)[] = []; // the people's average by provinc
 const CSV_COLUMNS = [
   "Id",
   "Province",
+  "Meaning",
   "Full Name",
   "Form",
   "State",
@@ -402,11 +405,8 @@ function refreshProvincesEditor(): void {
 }
 
 function regenerateProvinceNames(): void {
-  for (const province of getProvincesData()) {
-    if (province.lock) continue;
-    const culture = pack.cells.culture[province.center];
-    Provinces.rename(province.i, Names.getState(Names.getCultureShort(culture), culture));
-  }
+  const provinces = getProvincesData().filter(province => !province.lock);
+  Provinces.regenerateNames(provinces);
 
   provincesTable.refresh();
   Layers.draw("labels");
@@ -835,6 +835,7 @@ function renderNameEditor(): void {
           spellcheck="false"
           style="width: 11em"
         />
+        ${nameEditButton("provinceNameEditorShortEdit")}
         <span id="provinceNameEditorShortSpeak" data-tip="${sentences(t("Speak the name"), t("You can change voice and language in options"))}" class="speaker">🔊</span>
         <span
           id="provinceNameEditorShortCulture"
@@ -924,6 +925,7 @@ function renderNameEditor(): void {
 
   ensureEl("provinceNameEditorShortCulture").addEventListener("click", regenerateShortNameCulture);
   ensureEl("provinceNameEditorShortRandom").addEventListener("click", regenerateShortNameRandom);
+  ensureEl("provinceNameEditorShortEdit").addEventListener("click", editShortName);
   ensureEl("provinceNameEditorShortSpeak").addEventListener("click", () =>
     speak(ensureEl<HTMLInputElement>("provinceNameEditorShort").value)
   );
@@ -938,16 +940,27 @@ function closeProvinceNameEditor(): void {
   Dialog.destroy("provinceNameEditor");
 }
 
+function editShortName(): void {
+  const province = +ensureEl("provinceNameEditor").dataset.province!;
+  void Controllers.NameEditor.openPlace("province", province, {
+    owner: "provinceNameEditor",
+    onApply: name => {
+      ensureEl<HTMLInputElement>("provinceNameEditorShort").value = name;
+      ensureEl<HTMLInputElement>("provinceNameEditorFull").value = pack.provinces[province].fullName;
+    }
+  });
+}
+
 function regenerateShortNameCulture(): void {
   const province = +ensureEl("provinceNameEditor").dataset.province!;
   const culture = pack.cells.culture[pack.provinces[province].center];
-  const name = Names.getState(Names.getCultureShort(culture), culture);
+  const name = Toponyms.land(culture).name;
   ensureEl<HTMLInputElement>("provinceNameEditorShort").value = name;
 }
 
 function regenerateShortNameRandom(): void {
-  const base = Names.nameBases[rand(Names.nameBases.length - 1)].id;
-  const name = Names.getState(Names.getBase(base), undefined as unknown as number, base);
+  const base = NameBases.random();
+  const name = Toponyms.land(base.id).name;
   ensureEl<HTMLInputElement>("provinceNameEditorShort").value = name;
 }
 
@@ -1322,6 +1335,7 @@ function downloadProvincesData(): void {
     return [
       province.i,
       province.name,
+      province.meaning ? Meanings.write(province.meaning) : "",
       province.fullName,
       province.formName,
       pack.states[province.state].name,
@@ -1549,7 +1563,7 @@ async function uploadProvincesCsv(text: string): Promise<void> {
     const province = pack.provinces[id];
     return id && province && !province.removed ? province : undefined;
   };
-  const textColumns = ["Province", "Full Name", "Form", "Tags"];
+  const textColumns = ["Province", "Meaning", "Full Name", "Form", "Tags"];
   const updated = await Controllers.CsvUpload.update(
     text,
     [...CSV_COLUMNS, ...PROVINCE_FIGURES],
@@ -1557,7 +1571,7 @@ async function uploadProvincesCsv(text: string): Promise<void> {
     (id, row) => {
       const province = find(id)!;
       const fullName = province.fullName; // a new name or form rebuilds it, so an unchanged cell must not restore the old one
-      row.apply("Province", name => Provinces.rename(id, name), province.name);
+      row.named("Province", "province", province);
       row.apply("Form", form => Provinces.setForm(id, form), province.formName);
       row.apply("Full Name", name => Provinces.setFullName(id, name), fullName);
       row.apply("Color", color => Provinces.recolor(id, color), province.color);

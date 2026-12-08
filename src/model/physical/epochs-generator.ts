@@ -10,7 +10,7 @@ import {
 } from "@/data/history-events";
 import type { Burg } from "@/model/political/burgs-generator";
 import { noFinance, STATE_FORMS, type State, States } from "@/model/political/states-generator";
-import { Names } from "@/model/society/names-generator";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import type { EpochPolity, HistoryEpoch, HistoryEvent, HistRef } from "@/types/history";
 import type { TypedArray } from "@/types/packed-graph";
 import { P, ra, rand, rn, rw } from "@/utils";
@@ -251,7 +251,7 @@ class EpochsModel {
 
   private found(id: number, burg: Burg, year: number): Lineage {
     const culture = burg.culture ?? pack.cells.culture[burg.cell] ?? 0;
-    const name = Names.getState(Names.getCultureShort(culture), culture);
+    const name = Toponyms.land(culture).name;
     const family = rw({ Monarchy: 5, Republic: 2, Union: 1 }) as keyof typeof STATE_FORMS;
     return {
       id,

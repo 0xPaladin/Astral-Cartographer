@@ -16,7 +16,9 @@ import { statePopulationSummary } from "@/model/political/population-summary";
 import { Stability } from "@/model/political/stability";
 import { STATE_FORMS, type State, States } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
-import { Names } from "@/model/society/names-generator";
+import { Meanings } from "@/model/society/names/meanings";
+import { NameBases } from "@/model/society/names/name-bases";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Tags } from "@/model/tags";
 import { formatPrice, getArea, getAreaUnit, getMoneySymbol } from "@/model/units";
 import { redrawEmblem, removeEmblem } from "@/renderers/draw-emblems";
@@ -29,7 +31,7 @@ import { speak } from "@/services/speech";
 import type { LegendItem } from "@/types/legend";
 import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
-import { closeEntityDialogs, noteIcon } from "@/ui/dialog/dialog-helpers";
+import { closeEntityDialogs, nameEditButton, noteIcon } from "@/ui/dialog/dialog-helpers";
 import { applyLineHighlighting } from "@/ui/dialog/highlighting";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -62,7 +64,7 @@ import { sentences, t } from "@/utils/i18n";
 import { getAdjective } from "@/utils/language-utils";
 import { applyOption, ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
-import { rand } from "@/utils/probability-utils";
+
 import { capitalize, errorText, escapeHtml } from "@/utils/string-utils";
 
 const dialogId = "statesEditor" as const;
@@ -286,6 +288,7 @@ const columns: EditorColumn<State>[] = [
 const CSV_COLUMNS = [
   "Id",
   "State",
+  "Meaning",
   "Full Name",
   "Form",
   "Color",
@@ -885,6 +888,7 @@ function editStateName(state: number): void {
 
   ensureEl("stateNameEditorShortCulture").addEventListener("click", regenerateShortNameCulture);
   ensureEl("stateNameEditorShortRandom").addEventListener("click", regenerateShortNameRandom);
+  ensureEl("stateNameEditorShortEdit").addEventListener("click", editShortName);
   ensureEl("stateNameEditorShortSpeak").addEventListener("click", () =>
     speak(ensureEl<HTMLInputElement>("stateNameEditorShort").value)
   );
@@ -895,16 +899,27 @@ function editStateName(state: number): void {
     speak(ensureEl<HTMLInputElement>("stateNameEditorFull").value)
   );
 
+  function editShortName() {
+    const state = +ensureEl("stateNameEditor").dataset.state!;
+    void Controllers.NameEditor.openPlace("state", state, {
+      owner: "stateNameEditor",
+      onApply: name => {
+        ensureEl<HTMLInputElement>("stateNameEditorShort").value = name;
+        ensureEl<HTMLInputElement>("stateNameEditorFull").value = pack.states[state].fullName ?? "";
+      }
+    });
+  }
+
   function regenerateShortNameCulture() {
     const state = +ensureEl("stateNameEditor").dataset.state!;
     const culture = pack.states[state].culture;
-    const name = Names.getState(Names.getCultureShort(culture), culture);
+    const name = Toponyms.land(culture).name;
     ensureEl<HTMLInputElement>("stateNameEditorShort").value = name;
   }
 
   function regenerateShortNameRandom() {
-    const base = Names.nameBases[rand(Names.nameBases.length - 1)].id;
-    const name = Names.getState(Names.getBase(base), undefined as unknown as number, base);
+    const base = NameBases.random();
+    const name = Toponyms.land(base.id).name;
     ensureEl<HTMLInputElement>("stateNameEditorShort").value = name;
   }
 
@@ -962,6 +977,7 @@ function renderNameEditor(): void {
           spellcheck="false"
           style="width: 11em"
         />
+        ${nameEditButton("stateNameEditorShortEdit")}
         <span id="stateNameEditorShortSpeak" data-tip="${sentences(t("Speak the name"), t("You can change voice and language in options"))}" class="speaker">🔊</span>
         <span
           id="stateNameEditorShortCulture"
@@ -1625,6 +1641,7 @@ function downloadStatesCsv(): void {
     return [
       s.i,
       s.name,
+      s.meaning ? Meanings.write(s.meaning) : "",
       s.i ? s.fullName || "" : "",
       s.i ? s.formName || "" : "",
       s.i ? s.color || "" : "",
@@ -1662,11 +1679,11 @@ async function uploadStatesCsv(text: string): Promise<void> {
   const updated = await Controllers.CsvUpload.update(
     text,
     [...CSV_COLUMNS, ...STATE_FIGURES],
-    { find, units: ["Area"], text: ["State", "Full Name", "Form", "Tags"] },
+    { find, units: ["Area"], text: ["State", "Meaning", "Full Name", "Form", "Tags"] },
     (id, row) => {
       const state = find(id)!;
       const fullName = state.fullName; // a new name or form rebuilds it, so an unchanged cell must not restore the old one
-      row.apply("State", name => States.rename(id, name), state.name);
+      row.named("State", "state", state);
       if (id) {
         row.apply("Form", form => States.setForm(id, form), state.formName);
         row.apply("Full Name", name => States.setFullName(id, name), fullName);
