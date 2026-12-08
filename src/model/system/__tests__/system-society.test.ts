@@ -6,8 +6,10 @@ import {
   applyHabitabilityBoost,
   generateSystemSociety,
   resolveCoreWorlds,
-  resolveSystemRegime
+  resolveSystemRegime,
+  selectCradle
 } from "@/model/system/system-society";
+import { bodyClaimReadout, bodyLandAreaKm2, societyTotals } from "@/model/system/system-society-readout";
 import { createDefaultStructure } from "@/model/system/system-structures";
 import type { SystemOriginContext } from "@/types/planetary";
 
@@ -19,6 +21,20 @@ function fakeWorld(id: string, orbitAU: number, hi: number): CelestialBody {
     parentId: null,
     archetype: "terran",
     astro: { kind: "planet", HI: hi },
+    orbit: { semiMajorAxisAU: orbitAU, eccentricity: 0.01, angleRad: 0, periodDays: 365.25 * orbitAU ** 1.5 },
+    colonizable: true,
+    materialized: false
+  } as unknown as CelestialBody;
+}
+
+function sizedWorld(id: string, orbitAU: number, hi: number, radius: number, hydro: number): CelestialBody {
+  return {
+    id,
+    name: id,
+    kind: "planet",
+    parentId: null,
+    archetype: "terran",
+    astro: { kind: "planet", HI: hi, radius, hydrographics: hydro },
     orbit: { semiMajorAxisAU: orbitAU, eccentricity: 0.01, angleRad: 0, periodDays: 365.25 * orbitAU ** 1.5 },
     colonizable: true,
     materialized: false
@@ -121,7 +137,7 @@ describe("SystemSociety generator (Phase 1)", () => {
     const venusSociety = society.bodies.venus!;
     expect(venusSociety.role).toBe("native_romantic");
     expect(venusSociety.targetStates).toBeGreaterThanOrEqual(2);
-    expect(venusSociety.polities.every(p => p.kind === "house")).toBe(true);
+    expect(venusSociety.polities.filter(p => p.originBodyId === "venus").every(p => p.kind === "house")).toBe(true);
   });
 
   it("synthesizes sector colony branches and marks shattered systems as low-tech belowFloor overrides", () => {
@@ -396,6 +412,96 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(strong).toBeGreaterThan(weak);
   });
 
+  it("splits the system population budget across settled worlds and derives land area", () => {
+    const worlds = [
+      sizedWorld("earthlike", 1, 1, 6371, 70),
+      sizedWorld("small", 1.6, 2, 2500, 20),
+      sizedWorld("hostile", 2.2, 4, 1800, 5)
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "population-budget-1",
+      bodies: worlds,
+      homeworldId: "earthlike",
+      regime: "nearFuture",
+      coreWorlds: "one",
+      systemPeople: 80_000_000
+    });
+
+    expect(society.systemPopulation).toBe(80_000_000);
+    const settled = Object.values(society.bodies);
+    const total = settled.reduce((sum, body) => sum + (body.population ?? 0), 0);
+    expect(total).toBeCloseTo(80_000_000, -5);
+
+    const earth = society.bodies.earthlike!;
+    const planetLand = bodyLandAreaKm2(worlds[0]!);
+    expect(earth.landAreaKm2).toBeCloseTo(planetLand, 0);
+    expect(earth.population ?? 0).toBeGreaterThan(society.bodies.small!.population ?? 0);
+    expect(society.bodies.hostile!.landAreaKm2).toBeGreaterThan(0);
+
+    const claims = bodyClaimReadout(earth);
+    expect(claims.polities.reduce((sum, row) => sum + row.people, 0)).toBeLessThanOrEqual(claims.people);
+    expect(claims.unclaimedPeople).toBeGreaterThan(0);
+    expect(claims.cultures.reduce((sum, row) => sum + row.people, 0)).toBeCloseTo(claims.people, -5);
+  });
+
+  it("keeps authored megastructure populations absolute and outside the world budget", () => {
+    const worlds = [sizedWorld("w0", 1, 1, 6371, 70)];
+    const structures = [
+      createDefaultStructure("station", { id: "st-1", name: "Highport" }),
+      createDefaultStructure("orbital", { id: "orb-1", name: "Masaq" })
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "population-structures-1",
+      bodies: worlds,
+      homeworldId: "w0",
+      regime: "nearFuture",
+      systemPeople: 10_000_000,
+      structures
+    });
+
+    expect(society.systemPopulation).toBe(10_000_000);
+    expect(society.bodies.w0!.population).toBe(10_000_000);
+    expect(society.structures["st-1"]!.population).toBeGreaterThan(0);
+    expect(society.structures["orb-1"]!.population ?? 0).toBeGreaterThan(society.structures["st-1"]!.population ?? 0);
+    expect(societyTotals(society).people).toBeGreaterThan(10_000_000);
+  });
+
+  it("favors the most habitable world for the cradle and seats a nation on every several core", () => {
+    const worlds = [
+      sizedWorld("marslike", 1.5, 3, 3390, 2),
+      sizedWorld("garden", 1, 1, 6371, 70),
+      sizedWorld("ocean", 1.2, 1, 7000, 60)
+    ];
+    expect(selectCradle(worlds, "marslike")?.id).toBe("garden");
+
+    const originContext = {
+      burgId: 1,
+      burgName: "Test",
+      population: 50,
+      isCapital: true,
+      port: 1,
+      culture: { i: 1, name: "Testers", base: "ENGLI", shield: "round", color: "#38bdf8", type: "Generic" } as never
+    };
+    const society = generateSystemSociety({
+      systemSeed: "several-cores-natives-1",
+      bodies: worlds,
+      homeworldId: "marslike",
+      regime: "sectorColony",
+      coreWorlds: "several",
+      originContext
+    });
+
+    expect(society.cores.length).toBeGreaterThanOrEqual(2);
+    for (const core of society.cores) {
+      const natives = society.cultures.filter(culture => culture.homeBodyId === core);
+      expect(natives.length).toBeGreaterThan(0);
+      const nations = society.bodies[core]!.polities.filter(
+        polity => polity.originBodyId === core && polity.kind === "nation"
+      );
+      expect(nations.length).toBeGreaterThan(0);
+    }
+  });
+
   it("initializes manual-first structures as unclaimed holdings", () => {
     const worlds = [fakeWorld("w0", 1, 1)];
     const structures = [
@@ -409,13 +515,16 @@ describe("SystemSociety generator (Phase 1)", () => {
       regime: "nearFuture",
       structures
     });
-    expect(society.structures["st-1"]).toEqual({
+    expect(society.structures["st-1"]).toMatchObject({
       structureId: "st-1",
       role: "outpost",
       cultures: [],
       polities: [],
       summary: "outpost · Unclaimed"
     });
+    expect(society.structures["st-1"]?.population).toBeGreaterThan(0);
+    expect(society.structures["orb-1"]?.population).toBeGreaterThan(0);
+    expect(society.structures["orb-1"]?.areaKm2).toBeGreaterThan(0);
     expect(society.structures["orb-1"]?.role).toBe("charter");
     expect(society.structures["orb-1"]?.polities).toEqual([]);
   });

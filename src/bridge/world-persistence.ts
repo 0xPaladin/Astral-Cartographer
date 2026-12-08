@@ -122,6 +122,8 @@ const BodySocietySchema = z.object({
   polities: z.array(SystemPolityRecordSchema),
   targetStates: z.number(),
   targetBurgs: z.number(),
+  population: z.number().nonnegative().optional(),
+  landAreaKm2: z.number().nonnegative().optional(),
   summary: z.string()
 });
 
@@ -136,6 +138,9 @@ const StructureSocietySchema = z.object({
     })
   ),
   polities: z.array(SystemPolityRecordSchema),
+  population: z.number().nonnegative().optional(),
+  areaKm2: z.number().nonnegative().optional(),
+  settledFraction: z.number().min(0).max(1).optional(),
   summary: z.string()
 });
 
@@ -148,7 +153,8 @@ const SystemSocietyOverrideSchema = z.object({
     z.string(),
     z.object({
       beltId: z.string().min(1),
-      polities: z.array(SystemPolityRecordSchema)
+      polities: z.array(SystemPolityRecordSchema),
+      population: z.number().nonnegative().optional()
     })
   ),
   structures: z.record(z.string(), StructureSocietySchema).optional()
@@ -272,6 +278,7 @@ const SystemStructureSchema = z.discriminatedUnion("kind", [
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
+  systemPoints: z.number().nonnegative().optional(),
   starClass: z.string().optional(),
   name: z.string().optional(),
   forceHabitable: z.boolean().optional(),

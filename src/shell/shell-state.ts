@@ -63,7 +63,8 @@ import {
   updateModelSociety,
   updateModelStructure,
   updateModelSystemCultures,
-  updateModelSystemPolities
+  updateModelSystemPolities,
+  updateModelSystemPopulations
 } from "@/bridge/system/system-model";
 import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
@@ -84,15 +85,19 @@ import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { getSettingEras, getSettingPack } from "@/data/settings";
+import { Pack } from "@/model/graph/pack-generator";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
 import {
   isCoreOrCapital,
+  peopleOf,
   type SystemSocietyScaleMeta,
   setSystemSocietyResolver,
-  starClassFor
+  starClassFor,
+  systemPointsForPeople,
+  systemPopulationScale
 } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
@@ -112,6 +117,7 @@ import {
   type SystemCultureRegime,
   type SystemSociety
 } from "@/model/system/system-society";
+import { societyTotals } from "@/model/system/system-society-readout";
 import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
@@ -216,6 +222,7 @@ interface ParkedWorld {
 function systemOptionsFromRecord(record: AstralSystemRecord) {
   return {
     systemSeed: record.systemSeed,
+    systemPoints: record.systemPoints,
     societySeed: record.societySeed,
     starClass: record.starClass,
     name: record.name,
@@ -1393,6 +1400,7 @@ export class AstralShellController {
     const localCultures = patch.localCultures ?? model?.localCultures ?? this.state.systemLocalCultures;
     const next = adoptSystem(model?.homeworldSurface ?? current, {
       systemSeed: patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed,
+      ...(model?.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
       starClass: patch.starClass ?? model?.starClass,
       name: patch.name ?? model?.name,
       forceHabitable,
@@ -1461,6 +1469,7 @@ export class AstralShellController {
 
   /** Resolve the effective Culture Regime, Culture Set, and population scale for a sector star system burg. */
   getSystemSocietyMeta(burgId: number): SystemSocietyScaleMeta | undefined {
+    if (this.state.viewLevel !== "sector") return undefined;
     const parked = this.systemParks.get(burgId)?.model;
     const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
     const requestedRegime: SystemCultureRegime =
@@ -1801,6 +1810,11 @@ export class AstralShellController {
       ? this.state.system!
       : adoptSystem(homeworldSurface, {
           systemSeed,
+          ...(this.state.activeSystemBurgId !== null &&
+          typeof pack !== "undefined" &&
+          pack.burgs?.[this.state.activeSystemBurgId]
+            ? { systemPoints: pack.burgs[this.state.activeSystemBurgId]!.population }
+            : {}),
           starClass,
           name: systemName,
           forceHabitable,
@@ -1948,6 +1962,7 @@ export class AstralShellController {
     const localCultures = saved?.options.localCultures ?? this.state.systemLocalCultures;
     const model = adoptSystem(homeworldSurface, {
       systemSeed,
+      systemPoints: burg.population,
       starClass,
       name: systemName,
       forceHabitable,
@@ -1997,6 +2012,7 @@ export class AstralShellController {
   async returnToSector(): Promise<void> {
     if (this.state.generating) return;
     if (this.state.viewLevel === "sector") return;
+    const returningBurgId = this.state.activeSystemBurgId;
     if (this.state.mode === "chart2d") {
       this.update({ mode: "globe3d" });
       await this.viewportBridge?.setMode("globe3d");
@@ -2034,6 +2050,17 @@ export class AstralShellController {
     globalThis.pack = park.pack;
     globalThis.options = park.options;
     globalThis.styles = park.styles;
+    const system = this.state.system;
+    if (system?.societyOverride && system.society && returningBurgId !== null) {
+      const totals = societyTotals(system.society);
+      const points = systemPointsForPeople(totals.people, system.society.settingId, system.society.regime);
+      const burg = globalThis.pack.burgs?.[returningBurgId];
+      if (burg) {
+        burg.population = Math.round(points * 1e4) / 1e4;
+        system.systemPoints = burg.population;
+        Pack.markChanged();
+      }
+    }
     setAstralView(true);
     await this.setHaloSafe(true);
     if (hasDom) {
@@ -2419,6 +2446,18 @@ export class AstralShellController {
     const model = this.state.system;
     if (!model || this.state.generating) return;
     const next = updateModelSystemPolities(model, patch);
+    this.update({ system: next });
+  }
+
+  /** Override the estimated population of worlds, belts or structures. */
+  setSystemPopulations(patch: {
+    bodies?: Record<string, number>;
+    belts?: Record<string, number>;
+    structures?: Record<string, number>;
+  }): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelSystemPopulations(model, patch);
     this.update({ system: next });
   }
 
@@ -3012,6 +3051,7 @@ export class AstralShellController {
           ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
           ...(model.localCultures !== undefined ? { localCultures: model.localCultures } : {}),
           ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
+          ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
           activeBodyId
         },
         homeworld: existing?.homeworld ?? { bodyId: model.homeworldId, surface: model.homeworldSurface },
@@ -3358,10 +3398,28 @@ export class AstralShellController {
     invokeActiveZooming();
   }
 
+  /** A materialized world's burgs are the source of truth after the user edits them. */
+  private syncBodyPopulation(bodyId: string): void {
+    const model = this.state.system;
+    if (!model?.society) return;
+    const settingId = model.society.settingId;
+    if (!systemPopulationScale(settingId)) return;
+    const body = model.society.bodies[bodyId];
+    if (!body) return;
+    const burgs = globalThis.pack?.burgs;
+    if (!burgs?.length) return;
+    const people = burgs.reduce((sum, burg) => (burg?.i && !burg.removed ? sum + peopleOf(burg, settingId) : sum), 0);
+    if (people <= 0) return;
+    const current = body.population ?? 0;
+    if (current > 0 && Math.abs(people - current) / current < 0.02) return;
+    this.update({ system: updateModelSystemPopulations(model, { bodies: { [bodyId]: people } }) });
+  }
+
   /** Park the open world by its surface seed, so opening that exact world again is instant and lossless. */
   private parkCurrent(bodyId: string): void {
     const world = this.state.world;
     if (!world) return;
+    this.syncBodyPopulation(bodyId);
     this.refreshDirty(bodyId);
     this.parked.set(world.spec.seed, {
       bodyId,

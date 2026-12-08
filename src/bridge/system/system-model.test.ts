@@ -149,7 +149,7 @@ describe("system-model", () => {
     const model = adoptSystem(homeworld, { cultureRegime: "nearFuture" });
     expect(model.society?.regime).toBe("nearFuture");
     expect(model.society?.settingId).toBe("nearFuture");
-    expect(model.society?.bodies[model.homeworldId]?.role).toBe("cradle");
+    expect(model.society?.bodies[model.society.cradleBodyId]?.role).toBe("cradle");
 
     const romantic = updateModelSociety(model, { cultureRegime: "swordAndPlanet" });
     expect(romantic.society?.regime).toBe("swordAndPlanet");

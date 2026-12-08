@@ -13,6 +13,7 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
 **Astral Cartographer fork**
+- Systems: worlds split the system's population by carrying capacity; polities and cultures show their people and claimed km², with area-derived settlement counts and habitable-world core/cradle choice.
 - Names: places are named from a meaning that fits the site, and each culture's name base renders it in its own language.
 - Names: the Name Editor edits a name, its meaning and how another base would say it; the Namesbase Editor edits 125 bases in four tabs.
 - Names: bases download and upload as `.json`; old `.txt` files still load; edited and custom bases are saved with the map.

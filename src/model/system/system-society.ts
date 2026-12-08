@@ -3,11 +3,21 @@ import { rollAlignment, rollValues } from "@/data/culture-traits";
 import type { CultureType } from "@/data/culture-types";
 import { clampDevelopment } from "@/data/development";
 import { getSettingDevelopment, getSettingPack } from "@/data/settings";
+import { systemPeopleFor } from "@/model/physical/astral-naming";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import { Cultures } from "@/model/society/cultures-generator";
 import { Names } from "@/model/society/names/names-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
+import {
+  bodyCapacity,
+  bodyLandAreaKm2,
+  defaultSettledFraction,
+  estimateBeltPopulation,
+  estimateStructurePopulation,
+  structureLandAreaKm2,
+  targetBurgsForBody
+} from "@/model/system/system-society-readout";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
@@ -70,6 +80,10 @@ export interface BodySociety {
   polities: SystemPolityRecord[];
   targetStates: number;
   targetBurgs: number;
+  /** world population in people: the system budget split by capacity, or a user override */
+  population?: number;
+  /** settled land in km², derived from the body's radius and hydrographics */
+  landAreaKm2?: number;
   summary: string;
 }
 
@@ -77,6 +91,8 @@ export interface BodySociety {
 export interface BeltSociety {
   beltId: string;
   polities: SystemPolityRecord[];
+  /** habitat and mining population in people */
+  population?: number;
 }
 
 /** Polity claims and culture shares on a non-planetoid artificial structure. */
@@ -85,6 +101,12 @@ export interface StructureSociety {
   role: BodySettlementRole;
   cultures: BodyCultureShare[];
   polities: SystemPolityRecord[];
+  /** absolute population of the structure, in people */
+  population?: number;
+  /** settled land in km² (stations and Dyson swarms have none) */
+  areaKm2?: number;
+  /** share of the structure's surface actually inhabited */
+  settledFraction?: number;
   summary: string;
 }
 
@@ -97,6 +119,8 @@ export interface SystemSociety {
   habitabilityBoost: boolean;
   localCultures: boolean;
   cradleBodyId: string;
+  /** the people the system's worlds split; structure and belt populations are absolute extras */
+  systemPopulation: number;
   /** the worlds that host major polities, in orbit order; the first is the cradle */
   cores: string[];
   /** asteroid-belt syndicates by belt id: mostly wild, at most a syndicate or two */
@@ -128,6 +152,10 @@ export interface SystemSocietyInput {
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
+  /** the sector system's population points; the budget is derived through the setting scale */
+  systemPoints?: number;
+  /** an explicit system population budget in people, overriding systemPoints */
+  systemPeople?: number;
 }
 
 interface RootTemplate {
@@ -231,6 +259,38 @@ const OUTPOST_SUFFIXES = ["Collective", "Guild", "Relay", "Syndicate", "Enclave"
 function isSurfaceBody(body: CelestialBody): boolean {
   const subtype = body.astro.kind === "planet" ? body.astro.subtype : undefined;
   return body.colonizable && body.archetype !== "gas_giant" && subtype !== "Neptune-like";
+}
+
+/** Habitability rank used to pick the cradle and the core worlds: lower HI, more land, better archetype. */
+export function habitabilityScore(body: CelestialBody): number {
+  const hi = body.astro.HI;
+  const hydro = body.astro.hydrographics ?? 0;
+  let score = (6 - hi) * 100;
+  if (body.kind === "planet") score += 20;
+  if (body.archetype === "terran") score += 30;
+  else if (body.archetype === "martian") score += 10;
+  score += Math.min(Math.max(hydro, 0), 70) * 0.5;
+  return score;
+}
+
+/** Pick the cradle: the most habitable surface world, keeping a habitable homeworld. */
+export function selectCradle(bodies: CelestialBody[], homeworldId: string): CelestialBody | undefined {
+  const surface = bodies.filter(isSurfaceBody);
+  if (!surface.length) return bodies[0];
+  const ranked = [...surface].sort((a, b) => habitabilityScore(b) - habitabilityScore(a));
+  const best = ranked[0]!;
+  const home = surface.find(body => body.id === homeworldId);
+  return home && home.astro.HI <= 2 ? home : best;
+}
+
+/** Off-world role from habitability and regime; cores are resolved separately. */
+function offWorldRole(body: CelestialBody, regime: ResolvedSystemRegime): BodySettlementRole {
+  const hi = body.astro.HI;
+  if (regime === "swordAndPlanet" && hi <= 3) return "native_romantic";
+  if (hi <= 2) return "colony_multi";
+  if (hi === 3) return "charter";
+  if (hi === 4) return "outpost";
+  return regime === "shattered" ? "ruins" : "outpost";
 }
 
 /** Extract a clean stem from a body name (e.g. "Mars" -> "Mars", "Altair III b" -> "Altair"). */
@@ -722,11 +782,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const rng = createRng(
     `${input.societySeed || input.systemSeed}/society/${regime}/${input.cultureSet ?? "auto"}/${habitabilityBoost ? "boost" : "raw"}/${localCultures ? "local" : "roots"}`
   );
-  const cradle =
-    effectiveBodies.find(b => b.id === input.homeworldId && isSurfaceBody(b)) ??
-    effectiveBodies.find(b => isSurfaceBody(b) && b.archetype === "terran") ??
-    effectiveBodies.find(b => isSurfaceBody(b)) ??
-    effectiveBodies[0];
+  const cradle = selectCradle(effectiveBodies, input.homeworldId);
   const cradleBodyId = cradle?.id ?? input.homeworldId;
 
   const takenNames = new Set<string>();
@@ -737,7 +793,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       hasOriginContext: Boolean(input.originContext),
       isSolPreset: input.isSolPreset
     }) === "several";
-  const coreCandidates = [...new Set([cradleBodyId, ...habitable.map(body => body.id)])];
+  const rankedHabitable = [...habitable].sort((a, b) => habitabilityScore(b) - habitabilityScore(a));
+  const coreCandidates = [...new Set([cradleBodyId, ...rankedHabitable.map(body => body.id)])];
   const cores = coreCandidates.slice(0, multiCore ? Math.min(coreCandidates.length, rng.int(2, 3)) : 1);
 
   const cultures = buildRootCultures(
@@ -755,14 +812,11 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const bodies: Record<string, BodySociety> = {};
   let branchIndex = 1;
 
-  // A several-core sector or remnant seeds each further core with an offshoot native power when localCultures is on.
-  if (
-    localCultures &&
-    cores.length > 1 &&
-    (regime === "sectorColony" || regime === "shattered") &&
-    input.originContext?.culture
-  ) {
+  // Several cores must each seat a native power: origin-context roots all live on the cradle, so
+  // synthesize a native branch on every further core until it has one.
+  if (cores.length > 1) {
     for (const core of cores.slice(1)) {
+      if (rootCultures.some(cult => cult.homeBodyId === core)) continue;
       const coreBody = effectiveBodies.find(entry => entry.id === core)!;
       const native = synthesizeOffworldCulture({
         id: `sys-cult-${cultures.length}`,
@@ -862,6 +916,33 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   }
   const rootWeights = rootCultures.map(cult => coreWeights.get(cult.id) ?? 0);
 
+  // The sector system's people are the budget; procedural worlds split it by carrying capacity.
+  // Authored megastructures and belts carry their own absolute population instead.
+  const development = getSettingDevelopment(settingId)?.baseline ?? 50;
+  const bodyRoles = new Map<string, BodySettlementRole>();
+  const bodyCapacities = new Map<string, number>();
+  for (const body of effectiveBodies) {
+    const surface = isSurfaceBody(body);
+    const role: BodySettlementRole = !surface
+      ? "outpost"
+      : cores.includes(body.id)
+        ? regime === "swordAndPlanet"
+          ? "native_romantic"
+          : "cradle"
+        : offWorldRole(body, regime);
+    bodyRoles.set(body.id, role);
+    bodyCapacities.set(body.id, surface ? bodyCapacity(body, role, development) : 0);
+  }
+  const capacityTotal = [...bodyCapacities.values()].reduce((sum, capacity) => sum + capacity, 0);
+  const systemPopulation =
+    input.systemPeople ??
+    (input.systemPoints !== undefined ? systemPeopleFor(input.systemPoints, settingId, regime) : undefined) ??
+    Math.round(capacityTotal);
+  const populationFor = (bodyId: string): number => {
+    if (capacityTotal <= 0) return 0;
+    return Math.round(systemPopulation * ((bodyCapacities.get(bodyId) ?? 0) / capacityTotal));
+  };
+
   for (const body of effectiveBodies) {
     if (!isSurfaceBody(body)) {
       bodies[body.id] = {
@@ -873,6 +954,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         polities: [],
         targetStates: 0,
         targetBurgs: 0,
+        population: 0,
+        landAreaKm2: 0,
         summary: "Gas/Ice Giant — no solid surface"
       };
       continue;
@@ -881,6 +964,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     const archetype = body.archetype === "gas_giant" ? "terran" : body.archetype;
     const hi = body.astro.HI;
     const coreIndex = cores.indexOf(body.id);
+    const landAreaKm2 = bodyLandAreaKm2(body);
+    const population = populationFor(body.id);
 
     if (coreIndex >= 0) {
       const polities = corePolities.get(body.id)!;
@@ -897,7 +982,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       const role: BodySettlementRole = regime === "swordAndPlanet" ? "native_romantic" : "cradle";
       const targetStates =
         regime === "sectorColony" ? Math.min(3, Math.max(1, polities.length)) : Math.max(3, polities.length);
-      const targetBurgs = regime === "swordAndPlanet" ? 28 : 36;
+      const targetBurgs = targetBurgsForBody(body, role);
       bodies[body.id] = {
         bodyId: body.id,
         role,
@@ -907,25 +992,16 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         polities,
         targetStates,
         targetBurgs,
+        population,
+        landAreaKm2,
         summary: `${polities.length} ${regime === "swordAndPlanet" ? "sovereign houses" : "major powers"} · ${natives.length} native cultures`
       };
       continue;
     }
 
-    // Off-world body: assign role by habitability & regime; optionally synthesize diverged local culture(s)
+    // Off-world body: role is pre-resolved; optionally synthesize diverged local culture(s)
     const weights = rootWeights;
-    const role: BodySettlementRole =
-      regime === "swordAndPlanet" && hi <= 3
-        ? "native_romantic"
-        : hi <= 2
-          ? "colony_multi"
-          : hi === 3
-            ? "charter"
-            : hi === 4
-              ? "outpost"
-              : regime === "shattered"
-                ? "ruins"
-                : "outpost";
+    const role = bodyRoles.get(body.id)!;
     let sponsors: SystemCultureRecord[] = [];
     if (role === "colony_multi") {
       sponsors = drawWeightedWithout(rootCultures, weights, rng.int(1, Math.min(3, rootCultures.length)), rng);
@@ -1013,7 +1089,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         }
       }
       targetStates = hi <= 2 ? rng.int(3, 6) : rng.int(2, 4);
-      targetBurgs = hi <= 2 ? 22 : 12;
+      targetBurgs = targetBurgsForBody(body, role);
     } else if (role === "colony_multi") {
       const claimed = rng.range(0.5, 0.8);
       if (sponsors.length === 1) {
@@ -1041,7 +1117,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         if (!locals.includes(synthMain)) locals.push(synthMain);
       }
       targetStates = polities.length;
-      targetBurgs = 24;
+      targetBurgs = targetBurgsForBody(body, role);
     } else if (role === "charter") {
       const claimed = rng.range(0.2, 0.45);
       const frontier = drawWeightedWithout(rootCultures, weights, rng.int(1, Math.min(2, rootCultures.length)), rng);
@@ -1055,7 +1131,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         locals.push(synthMain);
       }
       targetStates = regime === "nearFuture" ? Math.max(2, polities.length) : polities.length;
-      targetBurgs = 12;
+      targetBurgs = targetBurgsForBody(body, role);
     } else if (hi === 4) {
       const outpostCult = synthMain ?? parent;
       const outpostKind = regime === "shattered" ? "syndicate" : "charter";
@@ -1066,15 +1142,15 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       slots.push({ culture: outpostCult, status: synthMain ? "synthesized" : "charter" });
       if (synthMain) locals.push(synthMain);
       targetStates = 1;
-      targetBurgs = 6;
+      targetBurgs = targetBurgsForBody(body, role);
     } else {
-      // shattered ruins, or a barren world with nobody on it
+      // uninhabitable outpost or shattered ruins
       if (synthMain) {
         slots.push({ culture: synthMain, status: "synthesized" });
         locals.push(synthMain);
       }
-      targetStates = 0;
-      targetBurgs = 0;
+      targetStates = role === "ruins" ? 0 : 1;
+      targetBurgs = role === "ruins" ? 0 : targetBurgsForBody(body, role);
     }
 
     const politySummary =
@@ -1096,6 +1172,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       polities,
       targetStates,
       targetBurgs,
+      population,
+      landAreaKm2,
       summary
     };
   }
@@ -1110,6 +1188,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     const sponsorSum = sponsors.reduce((sum, cult) => sum + (coreWeights.get(cult.id) ?? 0), 0) || 1;
     belts[belt.id] = {
       beltId: belt.id,
+      population: estimateBeltPopulation(belt, development),
       polities: sponsors.map((cult, idx) => ({
         id: `pol-${belt.id}-${idx}`,
         name: `${belt.name} ${rng.choice(OUTPOST_SUFFIXES)}`,
@@ -1122,16 +1201,20 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     };
   }
 
-  // Artificial structures: manual-first, so each starts unclaimed until edited in Polities & Claims.
+  // Artificial structures: manual-first claims, but their population and area are absolute.
   const structures: Record<string, StructureSociety> = {};
   for (const structure of input.structures ?? []) {
     const role: BodySettlementRole =
       structure.kind === "orbital" || structure.kind === "ringworld" ? "charter" : "outpost";
+    const settledFraction = defaultSettledFraction(structure.kind);
     structures[structure.id] = {
       structureId: structure.id,
       role,
       cultures: [],
       polities: [],
+      population: estimateStructurePopulation(structure, development),
+      areaKm2: structureLandAreaKm2(structure, settledFraction),
+      ...(settledFraction > 0 ? { settledFraction } : {}),
       summary: `${role.replace("_", " ")} · Unclaimed`
     };
   }
@@ -1145,6 +1228,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     habitabilityBoost,
     localCultures,
     cradleBodyId,
+    systemPopulation,
     cores,
     belts,
     structures,

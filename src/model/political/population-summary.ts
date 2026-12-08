@@ -3,10 +3,10 @@
 import { Pack } from "@/model/graph/pack-generator";
 import {
   cultureSystemPeople,
-  peopleOf,
   provinceSystemPeople,
   religionSystemPeople,
   stateSystemPeople,
+  systemPeopleFor,
   systemPointsForPeople,
   systemPopulationScale
 } from "@/model/physical/astral-naming";
@@ -89,16 +89,16 @@ export function religionPopulationSummary(
  * Scale a group of burgs so their combined system people equal `target`. With a system scale the
  * points grow by the inverse exponent; fantasy is linear.
  */
-export function scaleBurgsToPeople(burgs: Burg[], target: number): void {
+export function scaleBurgsToPeople(burgs: Burg[], target: number, settingId?: string): void {
   const living = burgs.filter(burg => burg?.i && !burg.removed);
   if (!living.length) return;
 
-  const system = systemPopulationScale();
-  const current = living.reduce((total, burg) => total + peopleOf(burg), 0);
+  const system = systemPopulationScale(settingId);
+  const current = living.reduce((total, burg) => total + systemPeopleFor(burg.population ?? 0, settingId), 0);
   if (target <= 0) {
     for (const burg of living) burg.population = 0;
   } else if (current <= 0) {
-    const each = systemPointsForPeople(target / living.length);
+    const each = systemPointsForPeople(target / living.length, settingId);
     for (const burg of living) burg.population = each;
   } else {
     const factor = (target / current) ** (1 / (system?.exponent ?? 1));

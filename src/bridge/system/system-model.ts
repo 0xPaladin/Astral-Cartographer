@@ -73,6 +73,8 @@ export interface SystemModel {
   /** the user's system seed; the astro port reads `${systemSeed}/astral/system` */
   systemSeed: string;
   societySeed?: string;
+  /** the sector burg's population points: the budget the system's worlds split */
+  systemPoints?: number;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -114,6 +116,7 @@ export interface SystemModel {
 export interface AdoptSystemOptions {
   systemSeed?: string;
   societySeed?: string;
+  systemPoints?: number;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -258,6 +261,8 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     const polities = rawPolities.filter(entry => knownCultures.has(entry.cultureId));
     bodies[bodyId] = {
       ...custom,
+      population: custom.population ?? baseBody.population,
+      landAreaKm2: custom.landAreaKm2 ?? baseBody.landAreaKm2 ?? 0,
       polities,
       cultures: lockedOnlyPolities
         ? syncCulturesFromPolities(bodyId, custom.cultures, polities, cultures, base.cradleBodyId)
@@ -279,6 +284,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     const rawPolities = lockedOnlyPolities ? mergeById(baseBelt.polities, custom.polities) : custom.polities;
     belts[beltId] = {
       ...custom,
+      population: custom.population ?? baseBelt.population,
       polities: rawPolities.filter(entry => knownCultures.has(entry.cultureId))
     };
   }
@@ -299,6 +305,9 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     const polities = rawPolities.filter(entry => knownCultures.has(entry.cultureId));
     structures[structureId] = {
       ...custom,
+      population: custom.population ?? baseStruct.population,
+      areaKm2: custom.areaKm2 ?? baseStruct.areaKm2,
+      settledFraction: custom.settledFraction ?? baseStruct.settledFraction,
       polities,
       cultures: lockedOnlyPolities
         ? syncCulturesFromPolities(structureId, custom.cultures, polities, cultures, base.cradleBodyId)
@@ -387,6 +396,7 @@ function rebuildModelSociety(
     SystemModel,
     | "systemSeed"
     | "societySeed"
+    | "systemPoints"
     | "cultureRegime"
     | "cultureSet"
     | "coreWorlds"
@@ -405,6 +415,7 @@ function rebuildModelSociety(
   const generated = generateSystemSociety({
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
+    systemPoints: opts.systemPoints,
     bodies,
     homeworldId,
     regime: opts.cultureRegime,
@@ -556,6 +567,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   } = rebuildModelSociety(bodies, star, homeworldId, {
     systemSeed,
     societySeed: options.societySeed,
+    systemPoints: options.systemPoints,
     cultureRegime: options.cultureRegime,
     cultureSet: options.cultureSet,
     coreWorlds: options.coreWorlds,
@@ -573,6 +585,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   return {
     systemSeed,
     ...(options.societySeed !== undefined ? { societySeed: options.societySeed } : {}),
+    ...(options.systemPoints !== undefined ? { systemPoints: options.systemPoints } : {}),
     starClass: options.starClass,
     name: options.name,
     forceHabitable,
@@ -694,6 +707,7 @@ export function updateModelSociety(
   const locked = persistedSystemOverrides(model);
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
+    ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
     societySeed: "societySeed" in patch ? patch.societySeed : model.societySeed,
     starClass: model.starClass,
     name: model.name,
@@ -828,6 +842,38 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
     societyOverride: extractSocietyOverride(nextSociety),
     routes
   };
+}
+
+/** Set an authored population for worlds, belts or structures; the estimate is the default. */
+export function updateModelSystemPopulations(
+  model: SystemModel,
+  patch: {
+    bodies?: Record<string, number>;
+    belts?: Record<string, number>;
+    structures?: Record<string, number>;
+  }
+): SystemModel {
+  if (!model.society) return model;
+  const bodies = { ...model.society.bodies };
+  for (const [bodyId, people] of Object.entries(patch.bodies ?? {})) {
+    const body = bodies[bodyId];
+    if (!body) continue;
+    bodies[bodyId] = { ...body, population: Math.max(0, Math.round(people)) };
+  }
+  const belts = { ...model.society.belts };
+  for (const [beltId, people] of Object.entries(patch.belts ?? {})) {
+    const belt = belts[beltId];
+    if (!belt) continue;
+    belts[beltId] = { ...belt, population: Math.max(0, Math.round(people)) };
+  }
+  const structures = { ...(model.society.structures ?? {}) };
+  for (const [structureId, people] of Object.entries(patch.structures ?? {})) {
+    const structure = structures[structureId];
+    if (!structure) continue;
+    structures[structureId] = { ...structure, population: Math.max(0, Math.round(people)) };
+  }
+  const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
+  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
 }
 
 /** Update polities/claims on system bodies, belts, or structures and keep culture shares & lanes aligned. */
@@ -1052,6 +1098,7 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
   const locked = persistedSystemOverrides(model);
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
+    ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
     societySeed: model.societySeed,
     starClass: model.starClass,
     name: model.name,

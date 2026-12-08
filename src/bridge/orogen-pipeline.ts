@@ -10,6 +10,7 @@ import { Taxes } from "@/model/economy/taxes";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import { systemPopulationScale } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
@@ -21,6 +22,7 @@ import { Pipeline, type PipelineStep } from "@/model/pipeline";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
+import { scaleBurgsToPeople } from "@/model/political/population-summary";
 import { Provinces } from "@/model/political/provinces-generator";
 import { States } from "@/model/political/states-generator";
 import { Zones } from "@/model/political/zones-generator";
@@ -95,6 +97,19 @@ const civilizationSteps = [
   { id: "development", run: () => Development.generate() },
   { id: "religions", run: () => Religions.generate() },
   { id: "burgsSpecify", run: () => Burgs.specify() },
+  {
+    id: "bodyPopulation",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.population || !systemSociety) return;
+      const settingId = systemSociety.settingId;
+      if (!systemPopulationScale(settingId)) return;
+      scaleBurgsToPeople(
+        globalThis.pack.burgs.filter(burg => burg?.i && !burg.removed),
+        bodySociety.population,
+        settingId
+      );
+    }
+  },
   { id: "stateStatistics", run: () => States.collectStatistics() },
   { id: "stateForms", run: () => States.defineStateForms() },
   { id: "provinces", run: () => Provinces.generate() },

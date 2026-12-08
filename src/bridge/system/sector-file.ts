@@ -23,6 +23,7 @@ export const SectorChartSchema = z.object({
 export type SectorChart = z.infer<typeof SectorChartSchema>;
 
 const SystemOptionsSchema = AstralSystemRecordSchema.pick({
+  systemPoints: true,
   starClass: true,
   forceHabitable: true,
   planetCount: true,

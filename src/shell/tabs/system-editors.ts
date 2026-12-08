@@ -17,6 +17,12 @@ import type {
   SystemPolityRecord
 } from "@/model/system/system-society";
 import {
+  beltClaimReadout,
+  bodyClaimReadout,
+  cultureTotals,
+  structureClaimReadout
+} from "@/model/system/system-society-readout";
+import {
   BELT_COMPOSITIONS,
   BELT_DENSITIES,
   type BeltComposition,
@@ -47,10 +53,14 @@ import {
 } from "@/ui/dialog/table";
 import type { FillBoxElement } from "@/ui/elements/fill-box";
 import { ensureEl } from "@/utils/node-utils";
+import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
+
+const formatPeople = (people: number): string => (people > 0 ? si(people) : "—");
+const formatArea = (areaKm2: number): string => (areaKm2 > 0 ? `${si(areaKm2)} km²` : "—");
 
 const POLITY_KINDS: readonly SystemPolityKind[] = ["nation", "house", "charter", "freehold", "syndicate", "possession"];
 
@@ -202,13 +212,16 @@ function movePolityClaim(
       const cur = society.bodies[id];
       if (cur) bodies[id] = { ...cur, polities };
     } else if (scope === "belt") {
-      belts[id] = { beltId: id, polities };
+      const cur = society.belts[id] ?? { beltId: id, population: 0, polities: [] };
+      belts[id] = { ...cur, polities };
     } else {
       const cur = society.structures?.[id] ?? {
         structureId: id,
         role: "outpost" as const,
         cultures: [],
         polities: [],
+        population: 0,
+        areaKm2: 0,
         summary: ""
       };
       structures[id] = { ...cur, polities };
@@ -279,6 +292,8 @@ interface SystemCultureRow {
   homeName: string;
   lineageText: string;
   claims: number;
+  people: number;
+  areaKm2: number;
 }
 
 const cultureColumns: EditorColumn<SystemCultureRow>[] = [
@@ -331,6 +346,18 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     label: "Claims",
     width: "4.5em",
     sortBy: r => r.claims
+  },
+  {
+    key: "people",
+    label: "Population",
+    width: "6.5em",
+    sortBy: r => r.people
+  },
+  {
+    key: "area",
+    label: "Area",
+    width: "7em",
+    sortBy: r => r.areaKm2
   },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -385,16 +412,20 @@ export function mountSystemCulturesEditorPanel(
         claimCounts.set(polity.cultureId, (claimCounts.get(polity.cultureId) ?? 0) + 1);
     }
     const query = filterState.search.trim().toLowerCase();
+    const totals = cultureTotals(society);
     return society.cultures
       .map(culture => {
         const p1 = culture.parentCultureId ? cultNames.get(culture.parentCultureId) : undefined;
         const p2 = culture.coParentCultureId ? cultNames.get(culture.coParentCultureId) : undefined;
         const lineageText = p1 ? (p2 ? `${p1} + ${p2}` : p1) : "Root";
+        const total = totals.get(culture.id);
         return {
           culture,
           homeName: names.get(culture.homeBodyId) ?? culture.homeBodyId,
           lineageText,
-          claims: claimCounts.get(culture.id) ?? 0
+          claims: claimCounts.get(culture.id) ?? 0,
+          people: Math.round(total?.people ?? 0),
+          areaKm2: total?.areaKm2 ?? 0
         };
       })
       .filter(row => {
@@ -412,7 +443,7 @@ export function mountSystemCulturesEditorPanel(
     if (!model?.society) return;
     const canDelete = model.society.cultures.length > 1;
     let lines = "";
-    for (const { culture, homeName, claims } of view.rows) {
+    for (const { culture, homeName, claims, people, areaKm2 } of view.rows) {
       const lineageOptions = [
         `<option value=""${!culture.parentCultureId ? " selected" : ""}>Root</option>`,
         ...model.society.cultures
@@ -435,6 +466,8 @@ export function mountSystemCulturesEditorPanel(
         ).join("")}</select>
         <input data-col="development" class="cultureDev" type="number" min="0" max="100" step="1" value="${Math.round(culture.development)}" />
         <div data-col="claims" class="cultureClaims pointer" data-tip="Click to edit claims for this culture">${claims}</div>
+        <div data-col="people" data-tip="People living under this culture">${formatPeople(people)}</div>
+        <div data-col="area" data-tip="Land held by this culture">${formatArea(areaKm2)}</div>
         ${lockCellHtml(culture.lock)}
         <span data-col="remove" data-tip="Remove culture" class="icon-trash-empty pointer${canDelete ? "" : " placeholder"}"></span>
       </div>`;
@@ -447,6 +480,8 @@ export function mountSystemCulturesEditorPanel(
       : 0;
     ensureEl("sysCulturesCount").textContent = String(view.all.length);
     ensureEl("sysCulturesAvgDev").textContent = String(avgDev);
+    ensureEl("sysCulturesPeople").textContent = formatPeople(view.all.reduce((sum, row) => sum + row.people, 0));
+    ensureEl("sysCulturesArea").textContent = formatArea(view.all.reduce((sum, row) => sum + row.areaKm2, 0));
     renderEditorPagination(footer, view, page => table.goto(page));
   };
 
@@ -464,6 +499,8 @@ export function mountSystemCulturesEditorPanel(
     <div id="sysCulturesFooter" class="totalLine">
       <div style="margin-left: 5px">Cultures:&nbsp;<span id="sysCulturesCount">0</span></div>
       <div style="margin-left: 12px" data-col="development">Avg Dev:&nbsp;<span id="sysCulturesAvgDev">0</span></div>
+      <div style="margin-left: 12px" data-col="people">Population:&nbsp;<span id="sysCulturesPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysCulturesArea">—</span></div>
     </div>
     <div id="sysCulturesBottom" class="editorToolbar">
       <button id="sysCulturesRefresh" data-tip="Refresh" class="icon-cw"></button>
@@ -595,6 +632,8 @@ interface CultureClaimRow {
   targetId: string;
   targetName: string;
   polity: SystemPolityRecord;
+  people: number;
+  areaKm2: number;
 }
 
 const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
@@ -628,6 +667,8 @@ const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
     defaultSort: "desc",
     sortBy: r => r.polity.share
   },
+  { key: "people", label: "Population", width: "6.5em", sortBy: r => r.people },
+  { key: "area", label: "Area", width: "7em", sortBy: r => r.areaKm2 },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -651,25 +692,55 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     const rows: CultureClaimRow[] = [];
     for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
       const targetName = bodyNames.get(bodyId) ?? bodyId;
+      const claims = new Map(bodyClaimReadout(bodySoc).polities.map(row => [row.polity.id, row]));
       for (const polity of bodySoc.polities) {
         if (polity.cultureId === cultureId) {
-          rows.push({ id: polity.id, scope: "body", targetId: bodyId, targetName, polity });
+          const claim = claims.get(polity.id);
+          rows.push({
+            id: polity.id,
+            scope: "body",
+            targetId: bodyId,
+            targetName,
+            polity,
+            people: claim?.people ?? 0,
+            areaKm2: claim?.areaKm2 ?? 0
+          });
         }
       }
     }
     for (const [beltId, beltSoc] of Object.entries(society.belts)) {
       const targetName = `${beltNames.get(beltId) ?? beltId} (Belt)`;
+      const claims = new Map(beltClaimReadout(beltSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of beltSoc.polities) {
         if (polity.cultureId === cultureId) {
-          rows.push({ id: polity.id, scope: "belt", targetId: beltId, targetName, polity });
+          const claim = claims.get(polity.id);
+          rows.push({
+            id: polity.id,
+            scope: "belt",
+            targetId: beltId,
+            targetName,
+            polity,
+            people: claim?.people ?? 0,
+            areaKm2: claim?.areaKm2 ?? 0
+          });
         }
       }
     }
     for (const [structureId, structSoc] of Object.entries(society.structures ?? {})) {
       const targetName = `${structNames.get(structureId) ?? structureId} (Structure)`;
+      const claims = new Map(structureClaimReadout(structSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of structSoc.polities) {
         if (polity.cultureId === cultureId) {
-          rows.push({ id: polity.id, scope: "structure", targetId: structureId, targetName, polity });
+          const claim = claims.get(polity.id);
+          rows.push({
+            id: polity.id,
+            scope: "structure",
+            targetId: structureId,
+            targetName,
+            polity,
+            people: claim?.people ?? 0,
+            areaKm2: claim?.areaKm2 ?? 0
+          });
         }
       }
     }
@@ -696,6 +767,8 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
           kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
         ).join("")}</select>
         <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${Math.round(p.share * 100)}" />
+        <div data-col="people">${formatPeople(row.people)}</div>
+        <div data-col="area">${formatArea(row.areaKm2)}</div>
         ${lockCellHtml(p.lock)}
         <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
       </div>`;
@@ -708,6 +781,8 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
       : 0;
     ensureEl("sysCultClaimsCount").textContent = String(view.all.length);
     ensureEl("sysCultClaimsAvgShare").textContent = `${avgShare}%`;
+    ensureEl("sysCultClaimsPeople").textContent = formatPeople(view.all.reduce((sum, row) => sum + row.people, 0));
+    ensureEl("sysCultClaimsArea").textContent = formatArea(view.all.reduce((sum, row) => sum + row.areaKm2, 0));
     renderEditorPagination(footer, view, page => table.goto(page));
   };
 
@@ -726,6 +801,8 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     <div id="sysCultClaimsFooter" class="totalLine">
       <div style="margin-left: 5px">Claims:&nbsp;<span id="sysCultClaimsCount">0</span></div>
       <div style="margin-left: 12px" data-col="share">Avg share:&nbsp;<span id="sysCultClaimsAvgShare">0%</span></div>
+      <div style="margin-left: 12px" data-col="people">Population:&nbsp;<span id="sysCultClaimsPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysCultClaimsArea">—</span></div>
     </div>
     <div id="sysCultClaimsBottom" class="editorToolbar">
       <button id="sysCultClaimsRefresh" data-tip="Refresh" class="icon-cw"></button>
@@ -757,14 +834,16 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
         if (!cur) return;
         controller.setSystemPolities({ bodies: { [targetId]: { ...cur, polities: fn(cur.polities) } } });
       } else if (scope === "belt") {
-        const cur = society.belts[targetId] ?? { beltId: targetId, polities: [] };
-        controller.setSystemPolities({ belts: { [targetId]: { beltId: targetId, polities: fn(cur.polities) } } });
+        const cur = society.belts[targetId] ?? { beltId: targetId, population: 0, polities: [] };
+        controller.setSystemPolities({ belts: { [targetId]: { ...cur, polities: fn(cur.polities) } } });
       } else {
         const cur = society.structures?.[targetId] ?? {
           structureId: targetId,
           role: "outpost" as const,
           cultures: [],
           polities: [],
+          population: 0,
+          areaKm2: 0,
           summary: ""
         };
         controller.setSystemPolities({
@@ -885,6 +964,8 @@ interface PolityClaimRow {
   cultureName: string;
   patronName: string;
   polity: SystemPolityRecord;
+  people: number;
+  areaKm2: number;
 }
 
 const polityColumns: EditorColumn<PolityClaimRow>[] = [
@@ -931,6 +1012,18 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
     width: "5em",
     defaultSort: "desc",
     sortBy: r => r.polity.share
+  },
+  {
+    key: "people",
+    label: "Population",
+    width: "6.5em",
+    sortBy: r => r.people
+  },
+  {
+    key: "area",
+    label: "Area",
+    width: "7em",
+    sortBy: r => r.areaKm2
   },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -995,9 +1088,11 @@ export function mountSystemPolitiesEditorPanel(
 
     for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
       const targetName = bodyNames.get(bodyId) ?? bodyId;
+      const claims = new Map(bodyClaimReadout(bodySoc).polities.map(row => [row.polity.id, row]));
       for (const polity of bodySoc.polities) {
         const isNative = polity.kind === "nation" || polity.originBodyId === bodyId || !polity.originBodyId;
         const patronName = isNative ? "none" : formatPatronLabel(model, polity.originBodyId, polity.cultureId);
+        const claim = claims.get(polity.id);
         rows.push({
           id: polity.id,
           scope: "body",
@@ -1005,15 +1100,19 @@ export function mountSystemPolitiesEditorPanel(
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
           patronName,
-          polity
+          polity,
+          people: claim?.people ?? 0,
+          areaKm2: claim?.areaKm2 ?? 0
         });
       }
     }
     for (const [beltId, beltSoc] of Object.entries(society.belts)) {
       const targetName = `${beltNames.get(beltId) ?? beltId} (Belt)`;
+      const claims = new Map(beltClaimReadout(beltSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of beltSoc.polities) {
         const isNative = polity.kind === "nation" || polity.originBodyId === beltId || !polity.originBodyId;
         const patronName = isNative ? "none" : formatPatronLabel(model, polity.originBodyId, polity.cultureId);
+        const claim = claims.get(polity.id);
         rows.push({
           id: polity.id,
           scope: "belt",
@@ -1021,15 +1120,19 @@ export function mountSystemPolitiesEditorPanel(
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
           patronName,
-          polity
+          polity,
+          people: claim?.people ?? 0,
+          areaKm2: claim?.areaKm2 ?? 0
         });
       }
     }
     for (const [structureId, structSoc] of Object.entries(society.structures ?? {})) {
       const targetName = `${structNames.get(structureId) ?? structureId} (Structure)`;
+      const claims = new Map(structureClaimReadout(structSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of structSoc.polities) {
         const isNative = polity.kind === "nation" || polity.originBodyId === structureId || !polity.originBodyId;
         const patronName = isNative ? "none" : formatPatronLabel(model, polity.originBodyId, polity.cultureId);
+        const claim = claims.get(polity.id);
         rows.push({
           id: polity.id,
           scope: "structure",
@@ -1037,7 +1140,9 @@ export function mountSystemPolitiesEditorPanel(
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
           patronName,
-          polity
+          polity,
+          people: claim?.people ?? 0,
+          areaKm2: claim?.areaKm2 ?? 0
         });
       }
     }
@@ -1087,6 +1192,8 @@ export function mountSystemPolitiesEditorPanel(
           )
           .join("")}</select>
         <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${pct}" />
+        <div data-col="people" data-tip="People in this holding">${formatPeople(row.people)}</div>
+        <div data-col="area" data-tip="Land claimed by this holding">${formatArea(row.areaKm2)}</div>
         ${lockCellHtml(p.lock)}
         <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
       </div>`;
@@ -1099,6 +1206,8 @@ export function mountSystemPolitiesEditorPanel(
       : 0;
     ensureEl("sysPolitiesCount").textContent = String(view.all.length);
     ensureEl("sysPolitiesAvgShare").textContent = `${avgShare}%`;
+    ensureEl("sysPolitiesPeople").textContent = formatPeople(view.all.reduce((sum, row) => sum + row.people, 0));
+    ensureEl("sysPolitiesArea").textContent = formatArea(view.all.reduce((sum, row) => sum + row.areaKm2, 0));
     renderEditorPagination(footer, view, page => table.goto(page));
   };
 
@@ -1118,6 +1227,8 @@ export function mountSystemPolitiesEditorPanel(
     <div id="sysPolitiesFooter" class="totalLine">
       <div style="margin-left: 5px">Claims:&nbsp;<span id="sysPolitiesCount">0</span></div>
       <div style="margin-left: 12px" data-col="share">Avg share:&nbsp;<span id="sysPolitiesAvgShare">0%</span></div>
+      <div style="margin-left: 12px" data-col="people">Population:&nbsp;<span id="sysPolitiesPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysPolitiesArea">—</span></div>
     </div>
     <div id="sysPolitiesBottom" class="editorToolbar">
       <button id="sysPolitiesRefresh" data-tip="Refresh" class="icon-cw"></button>
@@ -1150,8 +1261,8 @@ export function mountSystemPolitiesEditorPanel(
         const updated: BodySociety = { ...current, polities: fn(current.polities, society.cultures) };
         controller.setSystemPolities({ bodies: { [targetId]: updated } });
       } else if (scope === "belt") {
-        const current = society.belts[targetId] ?? { beltId: targetId, polities: [] };
-        const updated: BeltSociety = { beltId: targetId, polities: fn(current.polities, society.cultures) };
+        const current = society.belts[targetId] ?? { beltId: targetId, population: 0, polities: [] };
+        const updated: BeltSociety = { ...current, polities: fn(current.polities, society.cultures) };
         controller.setSystemPolities({ belts: { [targetId]: updated } });
       } else {
         const current = society.structures?.[targetId] ?? {
@@ -1159,6 +1270,8 @@ export function mountSystemPolitiesEditorPanel(
           role: "outpost" as const,
           cultures: [],
           polities: [],
+          population: 0,
+          areaKm2: 0,
           summary: ""
         };
         const updated: StructureSociety = {
@@ -1801,6 +1914,7 @@ export function mountSystemPortalsEditorPanel(
 interface CelestialRow {
   body: CelestialBody;
   planetName: string;
+  population: number;
 }
 
 const planetsDialogId = "systemPlanetsEditor" as const;
@@ -1856,6 +1970,7 @@ const planetColumns: EditorColumn<CelestialRow>[] = [
     sortType: "alpha"
   },
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
   { key: "locate", width: "1.1em" },
@@ -1876,6 +1991,7 @@ const moonColumns: EditorColumn<CelestialRow>[] = [
   { key: "hydro", label: "Hydro %", width: "5em", sortBy: r => r.body.astro.hydrographics },
   { key: "atmosphere", label: "Atmosphere", width: "7em", sortBy: r => r.body.astro.atmosphere, sortType: "alpha" },
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
   { key: "locate", width: "1.1em" },
@@ -1910,6 +2026,7 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: 
       )
       .join("")}</select>
     <input data-col="hi" type="number" min="1" max="6" step="1" value="${b.astro.HI}" />
+    <input data-col="population" type="number" min="0" step="1000" value="${Math.round(row.population)}" />
     <div data-col="gravity">${escapeHtml(b.astro.g)}</div>
     <div data-col="temp">${escapeHtml(b.astro.tempC)}°C</div>
     <span data-col="locate" data-tip="Focus body" class="icon-dot-circled pointer"></span>
@@ -1944,6 +2061,9 @@ function bindCelestialTableEvents(
     else if (col === "density") patchBody(id, { density: Math.max(0.1, val) }, true);
     else if (col === "hydro") patchBody(id, { hydrographics: Math.min(100, Math.max(0, val)) }, true);
     else if (col === "hi") patchBody(id, { HI: Math.min(6, Math.max(1, Math.round(val))) }, true);
+    else if (col === "population") {
+      withSuppressed(suppressRef, () => controller.setSystemPopulations({ bodies: { [id]: Math.max(0, val) } }));
+    }
   });
 
   bodyEl.addEventListener("change", event => {
@@ -2001,7 +2121,11 @@ export function mountSystemPlanetsEditorPanel(
     const query = filterState.search.trim().toLowerCase();
     return model.bodies
       .filter(b => b.kind === "planet")
-      .map(body => ({ body, planetName: body.name }))
+      .map(body => ({
+        body,
+        planetName: body.name,
+        population: model.society?.bodies[body.id]?.population ?? 0
+      }))
       .filter(r => {
         if (!query) return true;
         return `${r.body.name} ${r.body.archetype} ${r.body.astro.atmosphere}`.toLowerCase().includes(query);
@@ -2115,7 +2239,11 @@ export function mountSystemMoonsEditorPanel(
     const query = filterState.search.trim().toLowerCase();
     return model.bodies
       .filter(b => b.kind === "moon")
-      .map(body => ({ body, planetName: names.get(body.parentId ?? "") ?? "Unknown" }))
+      .map(body => ({
+        body,
+        planetName: names.get(body.parentId ?? "") ?? "Unknown",
+        population: model.society?.bodies[body.id]?.population ?? 0
+      }))
       .filter(r => {
         if (filterState.planetId !== "all" && r.body.parentId !== filterState.planetId) return false;
         if (!query) return true;
@@ -2255,6 +2383,7 @@ interface BeltRow {
   composition: BeltComposition;
   density: BeltDensity;
   midpointAU: number;
+  population: number;
 }
 
 const beltColumns: EditorColumn<BeltRow>[] = [
@@ -2264,6 +2393,7 @@ const beltColumns: EditorColumn<BeltRow>[] = [
   { key: "outerAU", label: "Outer (AU)", width: "5.5em", sortBy: r => r.belt.outerAU },
   { key: "composition", label: "Composition", width: "6.5em", sortBy: r => r.composition, sortType: "alpha" },
   { key: "density", label: "Density", width: "6em", sortBy: r => r.density, sortType: "alpha" },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -2306,7 +2436,8 @@ export function mountSystemBeltsEditorPanel(
         belt,
         composition: belt.composition ?? "silicate",
         density: belt.density ?? "moderate",
-        midpointAU: (belt.innerAU + belt.outerAU) / 2
+        midpointAU: (belt.innerAU + belt.outerAU) / 2,
+        population: model.society?.belts[belt.id]?.population ?? 0
       }))
       .filter(row => {
         if (!query) return true;
@@ -2321,7 +2452,12 @@ export function mountSystemBeltsEditorPanel(
       "beforeend",
       view.rows
         .map(
-          ({ belt, composition, density }) => /* html */ `<div class="states" data-id="${escapeHtml(belt.id)}">
+          ({
+            belt,
+            composition,
+            density,
+            population
+          }) => /* html */ `<div class="states" data-id="${escapeHtml(belt.id)}">
           <fill-box fill="${BELT_SWATCH[composition]}" data-col="color" disabled></fill-box>
           <input data-col="name" class="beltName" value="${escapeHtml(belt.name)}" />
           <input data-col="innerAU" type="number" min="0.05" max="100" step="0.05" value="${belt.innerAU.toFixed(2)}" />
@@ -2332,6 +2468,7 @@ export function mountSystemBeltsEditorPanel(
           <select data-col="density">${BELT_DENSITIES.map(
             d => `<option value="${d}"${d === density ? " selected" : ""}>${d}</option>`
           ).join("")}</select>
+          <input data-col="population" type="number" min="0" step="1000" value="${Math.round(population)}" />
           <span data-col="locate" data-tip="Select belt" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(belt.lock)}
           <span data-col="remove" data-tip="Remove belt" class="icon-trash-empty pointer"></span>
@@ -2381,6 +2518,12 @@ export function mountSystemBeltsEditorPanel(
     if (!id || !col) return;
     if (col === "name") {
       withSuppressed(suppressRef, () => controller.updateSystemBelt(id, { name: target.value }));
+      return;
+    }
+    if (col === "population") {
+      const people = target.valueAsNumber;
+      if (!Number.isFinite(people)) return;
+      withSuppressed(suppressRef, () => controller.setSystemPopulations({ belts: { [id]: Math.max(0, people) } }));
       return;
     }
     const val = target.valueAsNumber;
@@ -2479,6 +2622,8 @@ interface StructureRow {
   structure: SystemStructure;
   anchorLabel: string;
   orbitAU: number;
+  population: number;
+  areaKm2: number;
 }
 
 const structureColumns: EditorColumn<StructureRow>[] = [
@@ -2513,6 +2658,8 @@ const structureColumns: EditorColumn<StructureRow>[] = [
     sortBy: r => r.structure.status,
     sortType: "alpha"
   },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
+  { key: "area", label: "Area", width: "7em", sortBy: r => r.areaKm2 },
   { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -2621,7 +2768,9 @@ export function mountSystemStructuresEditorPanel(
         return {
           structure,
           anchorLabel,
-          orbitAU: resolveNodeOrbitAU(model, structure.id) ?? 0
+          orbitAU: resolveNodeOrbitAU(model, structure.id) ?? 0,
+          population: model.society?.structures?.[structure.id]?.population ?? 0,
+          areaKm2: model.society?.structures?.[structure.id]?.areaKm2 ?? 0
         };
       })
       .filter(row => {
@@ -2642,7 +2791,7 @@ export function mountSystemStructuresEditorPanel(
       "beforeend",
       view.rows
         .map(
-          ({ structure }) => /* html */ `<div class="states" data-id="${escapeHtml(structure.id)}">
+          ({ structure, population, areaKm2 }) => /* html */ `<div class="states" data-id="${escapeHtml(structure.id)}">
           <fill-box fill="${STRUCTURE_SWATCH[structure.kind]}" data-col="color" disabled></fill-box>
           <input data-col="name" class="structName" value="${escapeHtml(structure.name)}" />
           <div data-col="kind">${STRUCTURE_KIND_LABELS[structure.kind]}</div>
@@ -2651,6 +2800,8 @@ export function mountSystemStructuresEditorPanel(
           <select data-col="status">${STRUCTURE_STATUSES.map(
             s => `<option value="${s}"${s === structure.status ? " selected" : ""}>${s}</option>`
           ).join("")}</select>
+          <input data-col="population" type="number" min="0" step="1000" value="${Math.round(population)}" />
+          <div data-col="area">${formatArea(areaKm2)}</div>
           <span data-col="locate" data-tip="Focus structure" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(structure.lock)}
           <span data-col="remove" data-tip="Remove structure" class="icon-trash-empty pointer"></span>
@@ -2708,6 +2859,12 @@ export function mountSystemStructuresEditorPanel(
     if (!id || !col) return;
     if (col === "name") {
       withSuppressed(suppressRef, () => controller.updateSystemStructure(id, { name: target.value }));
+      return;
+    }
+    if (col === "population") {
+      const people = target.valueAsNumber;
+      if (!Number.isFinite(people)) return;
+      withSuppressed(suppressRef, () => controller.setSystemPopulations({ structures: { [id]: Math.max(0, people) } }));
       return;
     }
     const val = target.valueAsNumber;
