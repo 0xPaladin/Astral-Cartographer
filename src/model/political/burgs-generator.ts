@@ -12,7 +12,7 @@ import { Rivers } from "@/model/physical/river-generator";
 import { Emblems } from "@/model/political/emblems-generator";
 import type { Province } from "@/model/political/provinces-generator";
 import { Development } from "@/model/society/development-generator";
-import { Names } from "@/model/society/names-generator";
+import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Population } from "@/model/society/population-generator";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
 import { Transports } from "@/model/story/journeys/transports-generator";
@@ -23,6 +23,7 @@ import type { BurgFateState } from "@/types/fate";
 import type { IconSet } from "@/types/icons";
 import type { Journey } from "@/types/journey";
 import type { KingdomSettlement } from "@/types/kingdom";
+import type { Meaning, Named } from "@/types/names";
 import type { BurgDowntimeState } from "@/types/pathfinder-downtime";
 import { log } from "@/utils/logger";
 import { minmax, normalize, rn } from "@/utils/number-utils";
@@ -63,6 +64,7 @@ export interface Burg {
   state?: number;
   culture?: number;
   name?: string;
+  meaning?: Meaning; // what the name says, kept apart from the name itself
   feature?: number;
   capital?: number;
   lock?: boolean;
@@ -226,7 +228,6 @@ class BurgModule {
         burg.i = burgId;
         burg.state = burgId;
         burg.culture = cells.culture[burg.cell];
-        burg.name = Names.getCultureShort(burg.culture);
         burg.feature = cells.f[burg.cell];
         burg.capital = 1;
         burg.tags = [];
@@ -253,7 +254,6 @@ class BurgModule {
 
           const burgId = burgs.length;
           const culture = cells.culture[cell];
-          const name = Names.getCulture(culture);
           const feature = cells.f[cell];
           burgs.push({
             cell,
@@ -262,7 +262,6 @@ class BurgModule {
             i: burgId,
             state: 0,
             culture,
-            name,
             feature,
             capital: 0,
             tags: []
@@ -316,7 +315,6 @@ class BurgModule {
         i: burgId,
         state: 0,
         culture: cultureId,
-        name: Names.getCulture(cultureId),
         feature: cells.f[cell],
         capital: capital ? 1 : 0,
         tags: [],
@@ -503,7 +501,6 @@ class BurgModule {
             i: burgId,
             state: 0,
             culture: cultureId,
-            name: Names.getCulture(cultureId),
             feature: cells.f[cell],
             capital: 0,
             tags: [],
@@ -534,6 +531,7 @@ class BurgModule {
 
     pack.burgs = burgs;
     this.assignPorts();
+    Toponyms.nameBurgs(burgs, "", burg => Boolean(burg.capital)); // states are named after capitals; the rest wait for their groups
 
     function getCapitalsNumber() {
       let number = options.generation.states.limit;
@@ -1065,7 +1063,9 @@ class BurgModule {
   /** the realm burgs' own random stream, seeded per specification run */
   private realmRandom: () => number = Math.random;
 
-  specify() {
+  /** Give burgs their population, emblem, features and group, then a name to the ones that have none:
+   * a name says what the burg is, so it comes after the group. `roll` makes the names other than the map's own */
+  specify(roll = "") {
     this.realmRandom = Alea(`${options.map.seed}:realm-specify`);
     pack.burgs.forEach(burg => {
       if (!burg.i || burg.removed || burg.lock) return;
@@ -1095,6 +1095,7 @@ class BurgModule {
       if (!burg.i || burg.removed) return;
       this.defineGroup(burg, populations);
     });
+    Toponyms.nameBurgs(pack.burgs, roll);
   }
 
   /** The realm hubs, assigned at burg generation so the realm routes can find them: surface
@@ -1371,7 +1372,6 @@ class BurgModule {
       i: burgId,
       state: realm === "surface" ? cells.state[cellId] : 0,
       culture,
-      name: Names.getCulture(culture),
       feature: cells.f[cellId],
       capital: 0,
       port: 0,
@@ -1397,6 +1397,7 @@ class BurgModule {
       .map(b => b.population as number)
       .sort((a: number, b: number) => a - b); // ascending
     this.defineGroup(burg, populations);
+    Object.assign(burg, Toponyms.burg(burg));
 
     pack.burgs.push(burg);
     if (realm === "surface") {
@@ -1480,8 +1481,7 @@ class BurgModule {
       }
 
       const culture = cells.culture[cell];
-      const name = Names.getCulture(culture);
-      newBurgs.push({ cell, x, y, state: stateId, i: id, culture, name, capital, feature: cells.f[cell] });
+      newBurgs.push({ cell, x, y, state: stateId, i: id, culture, capital, feature: cells.f[cell] });
       burgsTree.add([x, y]);
       cells.burg[cell] = id;
       Development.settle(cell);
@@ -1509,7 +1509,8 @@ class BurgModule {
       });
 
     for (const cell of oldCells) Development.vacate(cell); // land a dropped burg stood on alone
-    this.specify();
+    const roll = String(Math.random()); // another roll than the map's own, or the names come back
+    this.specify(roll);
     this.assignRealmHubs(); // the realm routes need the regenerated hub flags
     for (const province of provinces)
       if (province.i && !province.removed && !province.burg) this.seatProvince(province);
@@ -1548,10 +1549,27 @@ class BurgModule {
 
   /** Rename a burg; its label text follows the name */
   rename(burgId: number, name: string): void {
-    const burg = pack.burgs[burgId];
-    if (!burg || burg.removed) throw new Error(`Burg ${burgId} does not exist`);
+    this.living(burgId); // before its culture is read
+    this.setName(burgId, { name, meaning: Toponyms.properOf({ type: "burg", id: burgId }, name) });
+  }
+
+  /** Rename a burg and set what the name says: with no meaning it is a proper name, whatever the old one said */
+  setName(burgId: number, { name, meaning }: Named): void {
+    const burg = this.living(burgId);
     burg.name = requireName(name);
+    burg.meaning = meaning;
     if (burg.label?.text !== undefined) burg.label.text = burg.name;
+  }
+
+  /** Give a burg a new meaning that fits its place and the name its culture's base, or the base given, renders it to */
+  regenerateName(burgId: number, baseId?: string): void {
+    this.setName(burgId, Toponyms.burg(this.living(burgId), { baseId }));
+  }
+
+  /** Regenerate the names of many burgs: none is named after a name another is about to lose */
+  regenerateNames(burgs: Burg[]): void {
+    for (const burg of burgs) burg.name = "";
+    for (const { i } of burgs) this.regenerateName(i);
   }
 
   /** Set a burg's population as shown in the Burg Editor, in people */

@@ -4,6 +4,7 @@ import { extent, min, select } from "d3";
 import { IconPictures } from "@/controllers/icon-picker/pictures";
 import { isDrawable } from "@/controllers/political/emblems/drawability";
 import { DEFAULT_DEVELOPMENT } from "@/data/development";
+import { BASE_ID_ALIASES, NAME_BASES } from "@/data/name-bases/index";
 import { AddedLabels } from "@/model/annotations/added-labels";
 import { type Label, type LabelNameMode, Labels } from "@/model/annotations/labels-generator";
 import { type Measurer, Measurers, type MeasurerType } from "@/model/annotations/measurers-generator";
@@ -27,13 +28,13 @@ import { Rivers } from "@/model/physical/river-generator";
 import { Armoria } from "@/model/political/armoria";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
-
 import { Military } from "@/model/political/military-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import { noFinance, type State, type StateFinance, States } from "@/model/political/states-generator";
 import { Zones } from "@/model/political/zones-generator";
 import { Cultures } from "@/model/society/cultures-generator";
 import { Development } from "@/model/society/development-generator";
+import { NameBases } from "@/model/society/names/name-bases";
 import { Religions } from "@/model/society/religions-generator";
 import { getDefaultMarkerName, type Marker, Markers } from "@/model/story/markers-generator";
 import { Notes } from "@/model/story/notes";
@@ -138,6 +139,9 @@ async function migrateLegacyMap(mapVersion: string, data: string[], svg: LegacyS
   const noteRenames = new Map<string, string>(); // legacy element id -> the id the element has now
   type LegacyReliefIcon = { icon: string; x: number; y: number; s: number };
   let extractedRelief: LegacyReliefIcon[] | null = null; // read by the 1.154 relief step
+
+  // v1.160.0-style name bases: old slot 31 and five-letter culture ids become options.map.nameBases and slugs
+  if (isOlderThan("1.159.0") || data[31]) migrateLegacyNameBases(data);
 
   if (isOlderThan("1.139.0")) {
     // v1.139.0 moved biomes data from the legacy pipe-delimited format to pack.biomes.
@@ -2403,6 +2407,59 @@ function parseLegacySvg(markup: string): ShadowRoot {
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = markup;
   return root;
+}
+
+const LEGACY_IDS = Object.keys(BASE_ID_ALIASES); // the old base order, for rows saved without an id
+
+/** v1.160.0 keeps edited and custom name bases in `options.map.nameBases` under slugs */
+export function migrateLegacyNameBases(data: string[]): void {
+  const existing = options.map.nameBases ?? [];
+  const taken = new Set([...NAME_BASES.map(({ id }) => id), ...existing.map(({ id }) => id)]);
+  const stored = data[31] ? splitLegacyBases(data[31]) : [];
+  const slugs: string[] = [];
+
+  stored.forEach((fields, index) => {
+    const hasId = fields.length === 7 && /^[A-Z]{5}$/.test(fields[0]?.trim().toUpperCase() ?? "");
+    const [rawId, name = "", min = "5", max = "12", doubled = "", , names = ""] = hasId
+      ? fields
+      : [undefined, ...fields.slice(0, 6)];
+    const oldId = rawId?.trim().toUpperCase() || LEGACY_IDS[index];
+    const alias = oldId ? BASE_ID_ALIASES[oldId] : undefined;
+    const slug = alias ?? NameBases.uniqueId(name || "Base", [...taken]);
+    taken.add(slug);
+    slugs.push(slug);
+
+    const corpus = names
+      .split(",")
+      .map(entry => entry.trim())
+      .filter(Boolean);
+    if (!corpus.length || NameBases.stored().some(base => base.id === slug)) return;
+    NameBases.add(NameBases.compose(slug, name || slug, [+min, +max], corpus, doubled));
+  });
+
+  const first = NAME_BASES[0]?.id ?? "english";
+  for (const culture of (pack.cultures ?? []) as { base?: unknown }[]) {
+    if (!culture) continue;
+    if (typeof culture.base === "number") culture.base = slugs[culture.base] ?? first;
+    else if (typeof culture.base === "string") {
+      const slug = BASE_ID_ALIASES[culture.base] ?? culture.base;
+      culture.base = NameBases.has(slug) ? slug : first;
+    }
+  }
+}
+
+// the old record had no escape: a slash typed into a field split a base, so pieces are joined back
+function splitLegacyBases(record: string): string[][] {
+  const bases: string[][] = [];
+  let piece: string | null = null;
+  for (const part of record.split("/")) {
+    piece = piece === null ? part : `${piece}/${part}`;
+    if (piece.split("|").length < 6) continue;
+    bases.push(piece.split("|"));
+    piece = null;
+  }
+  if (piece !== null) bases.push(piece.split("|"));
+  return bases;
 }
 
 export function migrateLegacySettings(mapVersion: string, data: string[]): void {

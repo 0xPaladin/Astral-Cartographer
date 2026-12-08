@@ -15,15 +15,40 @@ import type { Culture } from "./cultures-generator";
 export type AstralTechRegime = "postScarcity" | "ancientBimodal" | "xothianScourge" | "standardSciFi";
 
 const ASTRAL_CULTURE_SET_IDS = new Set<string>(ASTRAL_CULTURE_SETS);
-const POST_SCARCITY_BASES = new Set(["VRARC", "VRACN", "VRELY", "VRSOL", "VRCEL", "TRKSY"]);
-const ANCIENT_BIMODAL_BASES = new Set(["VRHEG", "VRMIG", "VRHUI", "VRGRY"]);
+const POST_SCARCITY_BASES = new Set([
+  "VRARC",
+  "VRACN",
+  "VRELY",
+  "VRSOL",
+  "VRCEL",
+  "TRKSY",
+  "verse-archilect",
+  "verse-archon",
+  "verse-elysian",
+  "verse-solari",
+  "verse-accord",
+  "trek-synthetic"
+]);
+const ANCIENT_BIMODAL_BASES = new Set([
+  "VRHEG",
+  "VRMIG",
+  "VRHUI",
+  "VRGRY",
+  "verse-hegemony",
+  "verse-mi-go",
+  "verse-huijhoh",
+  "verse-syndicate"
+]);
 
 export function classifyAstralRegime(culture?: Pick<Culture, "i" | "base" | "name" | "development">): AstralTechRegime {
   if (!culture?.i) return "standardSciFi";
   const base = culture.base ?? "";
   if (POST_SCARCITY_BASES.has(base) || (culture.development ?? 0) >= POST_SCARCITY_DEVELOPMENT) return "postScarcity";
-  if (base === "VRXOT" && culture.name?.includes("Xothian")) return "xothianScourge";
-  if (ANCIENT_BIMODAL_BASES.has(base) || (base === "VRXOT" && culture.name?.includes("Thrall"))) {
+  if ((base === "VRXOT" || base === "verse-xothian") && culture.name?.includes("Xothian")) return "xothianScourge";
+  if (
+    ANCIENT_BIMODAL_BASES.has(base) ||
+    ((base === "VRXOT" || base === "verse-xothian") && culture.name?.includes("Thrall"))
+  ) {
     return "ancientBimodal";
   }
   return "standardSciFi";

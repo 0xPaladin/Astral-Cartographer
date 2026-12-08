@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { shields } from "@/data/emblems/shields";
 import { getDefaultNameBases, isAstralBase, type NameBase } from "@/data/name-bases";
+import { BASE_ID_ALIASES } from "@/data/name-bases/index";
 import { pinSchemas } from "@/model/options/options-schema";
 import { Cultures } from "@/model/society/cultures-generator";
 
@@ -269,7 +270,7 @@ describe("RPG Fantasy culture set", () => {
       expect(cultures).toHaveLength(44);
 
       const allBases = getDefaultNameBases();
-      const allBaseIds = new Set(allBases.map(b => b.id));
+      const allBaseIds = new Set([...allBases.map(b => b.id), ...Object.values(BASE_ID_ALIASES)]);
 
       for (const culture of cultures) {
         expect(allBaseIds.has(culture.base)).toBe(true);
@@ -407,7 +408,11 @@ describe("Astral culture sets", () => {
         expect(cultures).toHaveLength(expectedCount);
 
         const allBases = getDefaultNameBases();
-        const allowedIds = baseNames.map(name => allBases.find(base => base.name === name)?.id);
+        const allowedIds = baseNames
+          .map(name => allBases.find(base => base.name === name)?.id)
+          .map(id => (id ? (BASE_ID_ALIASES[id] ?? id) : id));
+        // the semantic Verse roots live only in the new catalogue
+        if (setId === "verse") allowedIds.push("verse-ancient", "verse-thrall");
 
         for (const culture of cultures) {
           expect(allowedIds).toContain(culture.base);
@@ -549,7 +554,7 @@ describe("Phase A acceptance", () => {
 
       const bases = getDefaultNameBases();
       for (const culture of cultures) {
-        const base = bases.find(candidate => candidate.id === culture.base);
+        const base = bases.find(candidate => (BASE_ID_ALIASES[candidate.id] ?? candidate.id) === culture.base);
         expect(base).toBeDefined();
         expect(base!.name.startsWith("Trek ")).toBe(true);
         expect(base!.b.length).toBeGreaterThan(0);

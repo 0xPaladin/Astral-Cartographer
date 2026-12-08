@@ -8,8 +8,7 @@ import { Routes, UNNAMED_ROUTE } from "@/model/economy/routes-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { MapEntities } from "@/model/map-entities";
-import { Rivers } from "@/model/physical/river-generator";
-import { Names } from "@/model/society/names-generator";
+import { Names } from "@/model/society/names/names-generator";
 import { createLabelArc } from "@/renderers/labels/label-arc";
 import { getLabelPath } from "@/renderers/labels/label-markup";
 import type { LabelData } from "@/renderers/labels/labels";
@@ -413,24 +412,19 @@ function changeText(): void {
 }
 
 const nameGenerators: Record<LabelType, (label: LabelData) => string> = {
-  burg: label => Names.getCulture(pack.burgs[label.entityId].culture ?? 0),
-  state: label => {
-    const culture = pack.states[label.entityId].culture;
-    return Names.getState(Names.getCulture(culture, 4, 7, ""), culture);
-  },
-  province: label => {
-    const province = pack.provinces[label.entityId];
-    return Names.getState(province.name, pack.cells.culture[province.center]);
-  },
+  burg: label => pack.burgs[label.entityId].name ?? "",
+  state: label => pack.states[label.entityId].name ?? "",
+  province: label => pack.provinces[label.entityId].name ?? "",
   added: label => {
     const cellId = Pack.findCell(...label.anchor);
     if (!cellId) return "";
-    return Names.getCulture(pack.cells.culture[cellId]);
+    return Names.getBase(pack.cultures[pack.cells.culture[cellId]]?.base ?? "");
   },
   river: label => {
     const cellId = Pack.findCell(...label.anchor);
     if (!cellId) return "";
-    return Rivers.getName(cellId);
+    const riverId = pack.cells.r[cellId];
+    return pack.rivers.find(river => river.i === riverId)?.name ?? "";
   },
   route: label => {
     const points = pack.routes.find(route => route.i === label.entityId)?.points ?? [];

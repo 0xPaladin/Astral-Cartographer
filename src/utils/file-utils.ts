@@ -114,6 +114,10 @@ export function isImageIcon(icon: string): boolean {
 }
 
 /** A hidden file input owned by the calling module: bind `onchange` on it, then click it */
+export function formatFileSize(size: number): string {
+  return size > 1048576 ? `${(size / 1048576).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB`;
+}
+
 export function createFileInput(accept: string): HTMLInputElement {
   const input = document.createElement("input");
   input.type = "file";
