@@ -39,9 +39,7 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "sector-markets", label: "Markets", open: () => Controllers.MarketsOverview.open() },
       { id: "sector-goods", label: "Cargo & Goods", open: () => Controllers.GoodsEditor.open() },
       { id: "sector-production", label: "Production Chains", open: () => Controllers.ProductionChains.open() },
-      { id: "sector-markers", label: "Anomalies", open: () => Controllers.MarkersOverview.open() },
-      { id: "sector-names", label: "Apply Astral Naming", open: () => Controllers.AstralNames.apply() },
-      { id: "sector-anomalies", label: "Convert Anomalies", open: () => Controllers.AstralMarkers.apply() }
+      { id: "sector-markers", label: "Anomalies", open: () => Controllers.MarkersOverview.open() }
     ]
   },
   {
@@ -136,7 +134,6 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
 
   root.innerHTML = /* html */ `
     <div class="astral-tabs__panel" data-scale-panel="sector">
-      <div class="astral-caption">Click any star system on the chart to inspect it, or double-click to enter its 3D system.</div>
       ${renderEditorGroups(SECTOR_EDITOR_GROUPS, "data-sector-editor")}
     </div>
 

@@ -72,6 +72,7 @@ function renderDialog(): void {
         #astralSystemEditor {
           width: 50em;
           max-width: 800px;
+          box-sizing: border-box;
         }
         #astralSystemEditor .label {
           display: inline;
@@ -98,14 +99,16 @@ function renderDialog(): void {
         #astralSystemSplit {
           display: flex;
           gap: 0.9em;
-          align-items: flex-start;
+          align-items: stretch;
+          width: 100%;
+          box-sizing: border-box;
           margin: 0.45em 0 0.55em;
           padding-top: 0.45em;
           border-top: 1px solid rgba(148, 163, 184, 0.2);
         }
         #astralSystemOverviewCol,
         #astralSystemEditorsCol {
-          flex: 1 1 50%;
+          flex: 1 1 0;
           min-width: 0;
         }
         #astralSystemOverviewCol {
@@ -190,7 +193,7 @@ function renderDialog(): void {
         </div>
       </div>
       <div id="astralSystemSplit">
-        <div id="astralSystemOverviewCol">
+        <div id="astralSystemOverviewCol" class="astral-card">
           <div class="systemOverviewSection">
             <div class="systemOverviewHeading">Stars</div>
             <div id="systemStarsList"></div>
@@ -210,7 +213,7 @@ function renderDialog(): void {
             <div id="systemDossierBody"></div>
           </div>
         </div>
-        <div id="astralSystemEditorsCol">
+        <div id="astralSystemEditorsCol" class="astral-card">
           <div class="systemOverviewHeading">System Level Editors</div>
           <div id="systemEditorButtons">
             <button type="button" data-sys-editor="planets">Planets</button>
@@ -236,7 +239,7 @@ function renderDialog(): void {
         <button id="systemEditEmblem" data-tip="Edit emblem" class="icon-shield-alt"></button>
         <button id="systemLocate" data-tip="Zoom map and center view in the system" class="icon-target"></button>
         <button id="systemProductionOverview" data-tip="Show production overview for this system" class="icon-chart-bar"></button>
-        <button id="systemView3d" data-tip="Open this system in the 3D orrery view">3D System</button>
+        <button id="systemView3d" data-tip="Enter this system (2D chart view)">Enter System</button>
         <button id="systemRelocate" data-tip="Relocate system. Click on map to move the system" class="icon-map-pin"></button>
         ${noteButton("systemLegend", "this system")}
         <button id="systemLock" class="icon-lock-open"></button>
@@ -591,7 +594,7 @@ async function openSystemOrrery(): Promise<void> {
   if (typeof document !== "undefined" && document.body.classList.contains("astral-shell-active")) {
     const burgId = getSelectedId();
     Dialog.close("astralSystemEditor");
-    document.dispatchEvent(new CustomEvent("astral:system-enter", { detail: { burgId } }));
+    void astralShell.enterSystemFromSector(burgId, { mode: "chart2d" });
     return;
   }
   ensureSolarSystem();

@@ -1,0 +1,11 @@
+/* Card: a contained surface for grouping related content inside a panel or dialog */
+
+.astral-card {
+  box-sizing: border-box;
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-well-soft);
+  padding: var(--ac-space-5);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+}

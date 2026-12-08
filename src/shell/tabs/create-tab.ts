@@ -761,6 +761,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     civSection.hidden = scale === "system";
     genBtn.hidden = scale !== "planet";
     regenCivBtn.hidden = scale !== "planet";
+    livingBtn.hidden = scale !== "planet";
     planetRealms.hidden = scale !== "planet";
 
     const isSector = scale === "sector";
@@ -771,7 +772,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     labelBindings.freeBurgs.textContent = isSector ? "Independent Systems" : "Free Burgs";
     labelBindings.provincesRatio.textContent = isSector ? "Galactic Sectors %" : "Provinces Ratio";
     labelBindings.burgs.textContent = isSector ? "Star Systems" : "Burgs";
-    livingBtn.textContent = isSector ? "Living Sector" : "Living World";
+    livingBtn.textContent = "Living World";
     livingBtn.classList.toggle("astral-chip--active", state.livingWorld);
 
     if (document.activeElement !== sectorSeedInput) sectorSeedInput.value = state.sectorSeed;

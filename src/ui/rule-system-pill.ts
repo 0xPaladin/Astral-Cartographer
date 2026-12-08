@@ -16,20 +16,20 @@ export function ruleSystemPillStyle(scopeSelector: string): string {
       border-radius: 1em; padding: 1px 0.65em; font-size: 0.88em; font-weight: 600;
       cursor: pointer; line-height: 1.5; white-space: nowrap;
     }
-    ${scopeSelector} .ruleSystem--pathfinder { background: #fde8e8; border: 1px solid #e5a3a3; color: #8b1e1e; }
-    ${scopeSelector} .ruleSystem--fate { background: #e3f2fd; border: 1px solid #90caf9; color: #0d47a1; }
+    ${scopeSelector} .ruleSystem--pathfinder { background: rgba(var(--ac-danger-rgb, 239, 68, 68), 0.16); border: 1px solid rgba(var(--ac-danger-rgb, 239, 68, 68), 0.45); color: var(--ac-danger-text, #8b1e1e); }
+    ${scopeSelector} .ruleSystem--fate { background: var(--ac-accent-tint, #e3f2fd); border: 1px solid var(--ac-accent, #90caf9); color: var(--ac-text-bright, #0d47a1); }
     ${scopeSelector} .ruleSystemMenu {
       position: absolute; right: 0; top: calc(100% + 3px); z-index: 20;
       display: flex; flex-direction: column; min-width: 8.5em;
-      background: #fff; border: 1px solid #c4c4c4; border-radius: 4px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16); padding: 2px;
+      background: var(--ac-bg-solid, #fff); border: 1px solid var(--ac-border, #c4c4c4); border-radius: var(--ac-radius-sm, 4px);
+      box-shadow: var(--ac-shadow, 0 2px 8px rgba(0, 0, 0, 0.16)); padding: 2px;
     }
     ${scopeSelector} .ruleSystemMenu[hidden] { display: none; }
     ${scopeSelector} .ruleSystemOption {
-      border: 0; background: transparent; text-align: left; padding: 4px 8px;
+      border: 0; background: transparent; color: var(--ac-text, inherit); text-align: left; padding: 4px 8px;
       cursor: pointer; border-radius: 3px; font-size: 0.9em; white-space: nowrap;
     }
-    ${scopeSelector} .ruleSystemOption:hover { background: #f0f4f8; }
+    ${scopeSelector} .ruleSystemOption:hover { background: var(--ac-accent-tint, #f0f4f8); }
     ${scopeSelector} .ruleSystemOption.active { font-weight: 600; }
   `;
 }

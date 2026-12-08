@@ -414,22 +414,22 @@ function createSheet(): void {
 function shell(state: State): string {
   return `<div id="${DIALOG_ID}" class="dialog" data-state-id="${state.i}">
     <style>
-      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--bg-dialogs, #fafafa); box-sizing: border-box; }
+      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--ac-bg-solid, var(--bg-dialogs, #fafafa)); color: var(--ac-text, inherit); box-sizing: border-box; }
       #${DIALOG_ID} > div { width: auto; }
-      #${DIALOG_ID} .ksHeader { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3em 0.9em; justify-content: space-between; width: 100%; border-bottom: 1px solid #d4d4d4; padding-bottom: 4px; }
+      #${DIALOG_ID} .ksHeader { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3em 0.9em; justify-content: space-between; width: 100%; border-bottom: 1px solid var(--ac-border, #d4d4d4); padding-bottom: 4px; }
       #${DIALOG_ID} .ksTitle { display: flex; align-items: baseline; gap: 0.5em; min-width: 0; }
-      #${DIALOG_ID} .ksName { color: #000; font-weight: 700; font-size: 1.15em; white-space: nowrap; }
-      #${DIALOG_ID} .ksFullName { opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #${DIALOG_ID} .ksName { color: var(--ac-text-bright, #000); font-weight: 700; font-size: 1.15em; white-space: nowrap; }
+      #${DIALOG_ID} .ksFullName { color: var(--ac-muted, inherit); opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #${DIALOG_ID} .ksBadges { display: flex; flex-wrap: wrap; gap: 0.35em; justify-content: flex-end; }
-      #${DIALOG_ID} .ksBadge { border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.55em; background: #f7f7f7; font-size: 0.88em; white-space: nowrap; }
-      #${DIALOG_ID} .ksBadge.warn { color: #8a5a00; border-color: #ffcc80; background: #fff3e0; }
+      #${DIALOG_ID} .ksBadge { border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; padding: 0 0.55em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); font-size: 0.88em; white-space: nowrap; }
+      #${DIALOG_ID} .ksBadge.warn { color: var(--ac-warning, #8a5a00); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
       #${DIALOG_ID} .ksChips { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 2px; }
-      #${DIALOG_ID} .ksChip { display: inline-flex; align-items: center; gap: 0.2em; border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.45em; background: #f7f7f7; font-size: 0.82em; white-space: nowrap; }
-      #${DIALOG_ID} .ksChip button { border: 0; background: none; padding: 0; margin: 0; cursor: pointer; color: #b71c1c; font-weight: bold; }
+      #${DIALOG_ID} .ksChip { display: inline-flex; align-items: center; gap: 0.2em; border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; padding: 0 0.45em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); font-size: 0.82em; white-space: nowrap; }
+      #${DIALOG_ID} .ksChip button { border: 0; background: none; padding: 0; margin: 0; cursor: pointer; color: var(--ac-danger-text, #b71c1c); font-weight: bold; }
       #${DIALOG_ID} .ksImprovementSelect { width: 100%; max-width: 14em; }
       #${DIALOG_ID} .dialogTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
-      #${DIALOG_ID} .tabBtn { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 2px 9px; cursor: pointer; }
-      #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
+      #${DIALOG_ID} .tabBtn { border: 1px solid var(--ac-border, #d4d4d4); border-radius: var(--ac-radius-sm, 3px); background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); padding: 2px 9px; cursor: pointer; }
+      #${DIALOG_ID} .tabBtn.active { background: var(--ac-accent-tint-strong, #e3e3e3); border-color: var(--ac-accent, #d4d4d4); color: var(--ac-text-bright, inherit); font-weight: bold; }
       #${DIALOG_ID} .ksPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 12em); min-height: 0; padding-right: 0.25em; scrollbar-gutter: stable; box-sizing: border-box; }
       #${DIALOG_ID} .ksIdentity { display: flex; flex-wrap: wrap; gap: 0.5em 1.4em; justify-content: space-between; width: 100%; margin: 0.45em 0; }
       #${DIALOG_ID} .ksIdentity label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; min-width: 0; flex: 1 1 10em; max-width: 16em; }
@@ -437,38 +437,39 @@ function shell(state: State): string {
       #${DIALOG_ID} .ksTopRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5em 1.5em; width: 100%; margin: 0.1em 0 0.5em; }
       #${DIALOG_ID} .ksTopRow label { display: flex; align-items: center; gap: 0.4em; font-size: 0.9em; }
       #${DIALOG_ID} .ksGrid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; width: 100%; }
-      #${DIALOG_ID} .ksCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px 8px; background: #fff; overflow: hidden; min-width: 0; box-sizing: border-box; }
-      #${DIALOG_ID} .ksCardTitle { font-weight: bold; margin-bottom: 3px; }
+      #${DIALOG_ID} .ksCard { border: 1px solid var(--ac-border, #d4d4d4); border-radius: var(--ac-radius-md, 4px); padding: 6px 8px; background: var(--ac-well-soft, #fff); color: var(--ac-text, inherit); overflow: hidden; min-width: 0; box-sizing: border-box; }
+      #${DIALOG_ID} .ksCardTitle { font-weight: bold; margin-bottom: 3px; color: var(--ac-text-bright, inherit); }
       #${DIALOG_ID} .ksTable { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin: 0.3em 0; }
-      #${DIALOG_ID} .ksTable th { text-align: left; font-size: 0.82em; font-weight: 600; opacity: 0.8; padding: 0 0.3em; line-height: 1.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      #${DIALOG_ID} .ksTable tbody tr { background-image: linear-gradient(to right, #fafafa80 0%, #f0f0f080 50%, #c8c8c880 100%); }
-      #${DIALOG_ID} .ksTable tbody tr:hover { background-image: linear-gradient(to right, #dedede 100%, #f2f2f2 50%, #fcfcfc 0%); }
-      #${DIALOG_ID} .ksTable td { border-top: 1px solid #d4d4d4; padding: 0 0.3em; font-size: 0.9em; line-height: 1.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      #${DIALOG_ID} .ksTable tbody tr:last-child td { border-bottom: 1px solid #d4d4d4; }
+      #${DIALOG_ID} .ksTable th { text-align: left; font-size: 0.82em; font-weight: 600; color: var(--ac-muted, inherit); padding: 0 0.3em; line-height: 1.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #${DIALOG_ID} .ksTable tbody tr { background: transparent; }
+      #${DIALOG_ID} .ksTable tbody tr:nth-child(even) { background: rgba(148, 163, 184, 0.05); }
+      #${DIALOG_ID} .ksTable tbody tr:hover { background: var(--ac-accent-tint, rgba(56, 189, 248, 0.12)); }
+      #${DIALOG_ID} .ksTable td { border-top: 1px solid var(--ac-border-soft, #d4d4d4); padding: 0 0.3em; font-size: 0.9em; line-height: 1.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #${DIALOG_ID} .ksTable tbody tr:last-child td { border-bottom: 1px solid var(--ac-border-soft, #d4d4d4); }
       #${DIALOG_ID} .ksTable td.ksWrap, #${DIALOG_ID} .ksTable th.ksWrap { white-space: normal; }
       #${DIALOG_ID} .ksTable select { width: 100%; max-width: none; min-width: 0; appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; line-height: inherit; color: inherit; cursor: pointer; }
       #${DIALOG_ID} .ksNumber { width: 5em; max-width: 100%; text-align: right; }
       #${DIALOG_ID} .ksTable input.ksNumber { width: 4em; max-width: 100%; text-align: right; }
       #${DIALOG_ID} .ksTable input.ksNumber[data-field="rp"] { width: 5.5em; }
-      #${DIALOG_ID} .ksMuted { opacity: 0.7; font-size: 0.9em; }
-      #${DIALOG_ID} .ksEmpty { font-style: italic; opacity: 0.7; margin: 6px 0; }
+      #${DIALOG_ID} .ksMuted { color: var(--ac-muted, inherit); font-size: 0.9em; }
+      #${DIALOG_ID} .ksEmpty { font-style: italic; color: var(--ac-muted, inherit); margin: 6px 0; }
       #${DIALOG_ID} .ksFeatAdd { display: flex; gap: 0.4em; align-items: center; margin-top: 4px; }
       #${DIALOG_ID} .ksFeatAdd select { flex: 1 1 auto; min-width: 0; }
-      #${DIALOG_ID} .ksRemove { border: 0; background: none; cursor: pointer; color: #b71c1c; padding: 0 0.25em; font-weight: bold; }
+      #${DIALOG_ID} .ksRemove { border: 0; background: none; cursor: pointer; color: var(--ac-danger-text, #b71c1c); padding: 0 0.25em; font-weight: bold; }
       #${DIALOG_ID} .ksFooter { display: flex; gap: 0.5em; justify-content: flex-end; margin-top: 8px; }
       #${DIALOG_ID} .ksTurnHead { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-bottom: 0.4em; }
       #${DIALOG_ID} .ksPhases { display: flex; flex-wrap: wrap; gap: 0.3em; }
-      #${DIALOG_ID} .ksPhase { border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.6em; font-size: 0.85em; background: #f7f7f7; }
-      #${DIALOG_ID} .ksPhase.active { background: #e3e3e3; font-weight: bold; }
+      #${DIALOG_ID} .ksPhase { border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; padding: 0 0.6em; font-size: 0.85em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); }
+      #${DIALOG_ID} .ksPhase.active { background: var(--ac-accent-tint-strong, #e3e3e3); border-color: var(--ac-accent, #d4d4d4); color: var(--ac-text-bright, inherit); font-weight: bold; }
       #${DIALOG_ID} .ksButtons { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; margin: 0.3em 0; }
       #${DIALOG_ID} .ksButtons label { display: flex; align-items: center; gap: 0.3em; font-size: 0.9em; }
-      #${DIALOG_ID} .ksOutcome { border-left: 3px solid #9e9e9e; padding: 3px 8px; margin: 5px 0; background: #fafafa; font-size: 0.9em; }
+      #${DIALOG_ID} .ksOutcome { border-left: 3px solid var(--ac-accent, #9e9e9e); padding: 3px 8px; margin: 5px 0; background: var(--ac-well, #fafafa); font-size: 0.9em; }
       #${DIALOG_ID} .ksDetails summary { cursor: pointer; font-weight: bold; }
       #${DIALOG_ID} .ksGuide { margin: 4px 0 0 1.2em; padding: 0; }
       #${DIALOG_ID} .ksGuide li { margin: 0.2em 0; }
-      #${DIALOG_ID} .ksLogLine { font-size: 0.88em; line-height: 1.5em; border-bottom: 1px solid #eee; }
-      #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; width: 100%; border: 1px solid #d4d4d4; border-radius: 4px; background: #fafafa; padding: 6px 10px; box-sizing: border-box; }
-      #${DIALOG_ID} .ksFoundBar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; }
+      #${DIALOG_ID} .ksLogLine { font-size: 0.88em; line-height: 1.5em; border-bottom: 1px solid var(--ac-border-soft, #eee); }
+      #${DIALOG_ID} .ksFoundBar { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; width: 100%; border: 1px solid var(--ac-border, #d4d4d4); border-radius: var(--ac-radius-md, 4px); background: var(--ac-well-soft, #fafafa); color: var(--ac-text, inherit); padding: 6px 10px; box-sizing: border-box; }
+      #${DIALOG_ID} .ksFoundBar label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; color: var(--ac-muted, inherit); }
       #${DIALOG_ID} .ksFoundBar input { min-width: 18em; }
       ${ruleSystemPillStyle(`#${DIALOG_ID}`)}
       ${fateSheetStyle(`#${DIALOG_ID}`)}

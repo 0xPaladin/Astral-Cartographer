@@ -3,7 +3,6 @@ import type { ChartToggles } from "@/bridge/system/system-chart-layout";
 import { ASTRAL_LAYER_TOGGLES } from "@/data/astral-layer-labels";
 import { ASTRAL_PRESETS } from "@/data/astral-layers";
 import type { LayerId, Layers } from "@/renderers/layers";
-import { formatBytes } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, SectorStylePresetId, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
@@ -112,15 +111,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
               .join("")}
           </div>
         </div>
-      </div>
-
-      <div class="astral-section">
-        <div class="astral-caption" data-role="sector-chart-report" hidden></div>
-        <div class="astral-row">
-          <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-action="sector-chart-save">Save Sector</button>
-          <button type="button" class="astral-btn" data-action="sector-chart-load">Load Sector</button>
-        </div>
-        <input type="file" accept=".sector,.gz,.json,application/gzip,application/json" data-role="sector-file" hidden />
       </div>
     </div>
 
@@ -273,23 +263,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     controller.setPalette(paletteSelect.value as OrogenPaletteId);
   });
 
-  const sectorFile = root.querySelector<HTMLInputElement>('[data-role="sector-file"]')!;
-  sectorFile.addEventListener("change", () => {
-    const file = sectorFile.files?.[0];
-    if (file) void controller.importSector(file);
-    sectorFile.value = "";
-  });
-  const chartSaveButton = root.querySelector<HTMLButtonElement>('[data-action="sector-chart-save"]')!;
-  const chartLoadButton = root.querySelector<HTMLButtonElement>('[data-action="sector-chart-load"]')!;
-  const chartReportEl = root.querySelector<HTMLElement>('[data-role="sector-chart-report"]')!;
-  chartSaveButton.addEventListener("click", () => {
-    void controller.exportSector();
-  });
-  chartLoadButton.addEventListener("click", () => {
-    sectorFile.value = "";
-    sectorFile.click();
-  });
-
   root.querySelectorAll<HTMLButtonElement>("[data-chart-toggle]").forEach(btn => {
     btn.addEventListener("click", () => {
       const key = btn.dataset.chartToggle as keyof ChartToggles;
@@ -372,16 +345,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       const on = Boolean(registry?.has(id) && registry.isOn(id));
       btn.classList.toggle("astral-chip--active", on);
     });
-
-    chartSaveButton.disabled = state.generating;
-    chartLoadButton.disabled = state.generating;
-    const saved = state.sectorExport;
-    chartReportEl.hidden = scale !== "sector" || !saved;
-    if (saved) {
-      chartReportEl.textContent = `${saved.systems} systems · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}${
-        saved.worlds ? ` · ${saved.worlds} snapshots` : ""
-      }`;
-    }
 
     const luminosity = state.system?.star?.primary.luminosity;
     annotationsEl.hidden = scale === "sector" || !luminosity;
