@@ -2,12 +2,14 @@ import { Controllers } from "@/controllers";
 import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
 import {
+  openSystemBeltsEditor,
   openSystemCulturesEditor,
   openSystemMoonsEditor,
   openSystemPlanetsEditor,
   openSystemPolitiesEditor,
   openSystemPortalsEditor,
-  openSystemRoutesEditor
+  openSystemRoutesEditor,
+  openSystemStructuresEditor
 } from "./system-editors";
 
 interface EditorAction {
@@ -144,6 +146,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
         <div class="astral-chip-grid">
           <button type="button" class="astral-btn astral-chip" data-system-editor="planets">Planets</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="moons">Moons</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="belts">Belts</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="structures">Structures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="routes">Routes</button>
@@ -200,6 +204,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
   const systemEditorOpeners: Record<string, (c: AstralShellController) => void> = {
     planets: openSystemPlanetsEditor,
     moons: openSystemMoonsEditor,
+    belts: openSystemBeltsEditor,
+    structures: openSystemStructuresEditor,
     cultures: openSystemCulturesEditor,
     polities: openSystemPolitiesEditor,
     routes: openSystemRoutesEditor,

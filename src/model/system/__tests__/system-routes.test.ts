@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
+import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { generateSystemRoutes, hohmannTransfer } from "@/model/system/system-routes";
 import { generateSystemSociety } from "@/model/system/system-society";
+import { createDefaultStructure } from "@/model/system/system-structures";
 
 const star = { primary: { mass: 1 } } as unknown as StarSummary;
 
@@ -84,5 +86,95 @@ describe("system routes", () => {
     expect(generateSystemRoutes(settled, society(settled), star)).toEqual(
       generateSystemRoutes(settled, society(settled), star)
     );
+  });
+
+  it("handles co-orbital rendezvous and routes to settled belts and structures", () => {
+    const coOrbital = hohmannTransfer(1, 1, 1);
+    expect(coOrbital.deltaVMs).toBeGreaterThan(0);
+    expect(Number.isFinite(coOrbital.synodicDays)).toBe(true);
+
+    const bodies = [planet("p0", 1), planet("p1", 5.2)];
+    const belts: Belt[] = [
+      { id: "belt-settled", name: "Main Belt", innerAU: 2.2, outerAU: 3.0 },
+      { id: "belt-wild", name: "Wild Belt", innerAU: 7.0, outerAU: 8.0 }
+    ];
+    const structures = [
+      createDefaultStructure("station", {
+        id: "st-p0",
+        name: "Orbital Shipyard",
+        anchor: { type: "body", parentId: "p0", zone: "high" }
+      }),
+      createDefaultStructure("orbital", {
+        id: "orb-1",
+        name: "GSV Hub",
+        anchor: { type: "star", orbitAU: 1.4 }
+      }),
+      createDefaultStructure("dyson", {
+        id: "dys-unclaimed",
+        name: "Empty Swarm",
+        anchor: { type: "star", orbitAU: 0.3 }
+      })
+    ];
+    const soc = society(bodies);
+    const leadCult = soc.cultures[0]!;
+    soc.belts["belt-settled"] = {
+      beltId: "belt-settled",
+      polities: [
+        {
+          id: "pol-b",
+          name: "Belt Syndicate",
+          kind: "syndicate",
+          cultureId: leadCult.id,
+          originBodyId: "p0",
+          share: 0.25,
+          color: leadCult.color
+        }
+      ]
+    };
+    soc.belts["belt-wild"] = { beltId: "belt-wild", polities: [] };
+    soc.structures["st-p0"] = {
+      structureId: "st-p0",
+      role: "outpost",
+      cultures: [{ cultureId: leadCult.id, share: 1, status: "charter" }],
+      polities: [
+        {
+          id: "pol-st",
+          name: "Highport Guild",
+          kind: "charter",
+          cultureId: leadCult.id,
+          originBodyId: "p0",
+          share: 1,
+          color: leadCult.color
+        }
+      ],
+      summary: "outpost"
+    };
+    soc.structures["orb-1"] = {
+      structureId: "orb-1",
+      role: "charter",
+      cultures: [{ cultureId: leadCult.id, share: 1, status: "charter" }],
+      polities: [
+        {
+          id: "pol-orb",
+          name: "Orbital Commonwealth",
+          kind: "freehold",
+          cultureId: leadCult.id,
+          originBodyId: "p0",
+          share: 1,
+          color: leadCult.color
+        }
+      ],
+      summary: "charter"
+    };
+
+    const routes = generateSystemRoutes(bodies, soc, star, { belts, structures });
+    const endpoints = new Set(routes.flatMap(r => [r.fromBodyId, r.toBodyId]));
+    expect(endpoints.has("belt-settled")).toBe(true);
+    expect(endpoints.has("st-p0")).toBe(true);
+    expect(endpoints.has("orb-1")).toBe(true);
+    expect(endpoints.has("belt-wild")).toBe(false);
+    expect(endpoints.has("dys-unclaimed")).toBe(false);
+    expect(routes.some(r => r.kind === "trunk" && connects(r, "p0", "orb-1"))).toBe(true);
+    expect(routes.every(r => r.deltaVMs > 0 && Number.isFinite(r.synodicDays))).toBe(true);
   });
 });

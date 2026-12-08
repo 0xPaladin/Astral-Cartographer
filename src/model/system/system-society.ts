@@ -6,6 +6,7 @@ import { getSettingDevelopment, getSettingPack } from "@/data/settings";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { SystemStructure } from "@/model/system/system-structures";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
 import { minmax } from "@/utils/number-utils";
@@ -76,6 +77,15 @@ export interface BeltSociety {
   polities: SystemPolityRecord[];
 }
 
+/** Polity claims and culture shares on a non-planetoid artificial structure. */
+export interface StructureSociety {
+  structureId: string;
+  role: BodySettlementRole;
+  cultures: BodyCultureShare[];
+  polities: SystemPolityRecord[];
+  summary: string;
+}
+
 export interface SystemSociety {
   seed: string;
   requestedRegime: SystemCultureRegime;
@@ -88,6 +98,8 @@ export interface SystemSociety {
   cores: string[];
   /** asteroid-belt syndicates by belt id: mostly wild, at most a syndicate or two */
   belts: Record<string, BeltSociety>;
+  /** structure holdings by structure id (manual-first: starts unclaimed) */
+  structures: Record<string, StructureSociety>;
   cultures: SystemCultureRecord[];
   bodies: Record<string, BodySociety>;
   effectiveBodies: CelestialBody[];
@@ -107,6 +119,8 @@ export interface SystemSocietyInput {
   polityShares?: Record<string, Record<string, number>>;
   /** the system's asteroid belts, rolled with the seed */
   belts?: Belt[];
+  /** user-authored artificial structures in the system */
+  structures?: SystemStructure[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
@@ -1056,6 +1070,20 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     };
   }
 
+  // Artificial structures: manual-first, so each starts unclaimed until edited in Polities & Claims.
+  const structures: Record<string, StructureSociety> = {};
+  for (const structure of input.structures ?? []) {
+    const role: BodySettlementRole =
+      structure.kind === "orbital" || structure.kind === "ringworld" ? "charter" : "outpost";
+    structures[structure.id] = {
+      structureId: structure.id,
+      role,
+      cultures: [],
+      polities: [],
+      summary: `${role.replace("_", " ")} · Unclaimed`
+    };
+  }
+
   return {
     seed: input.systemSeed,
     requestedRegime: input.regime ?? "auto",
@@ -1066,6 +1094,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     cradleBodyId,
     cores,
     belts,
+    structures,
     cultures,
     bodies,
     effectiveBodies

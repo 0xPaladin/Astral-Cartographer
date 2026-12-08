@@ -1,5 +1,7 @@
 import type { StarSummary } from "@/model/physical/astral-system/stars";
+import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { SystemStructure } from "@/model/system/system-structures";
 import type { SystemSociety } from "./system-society";
 
 export interface SystemRoute {
@@ -20,10 +22,77 @@ export interface SystemRoute {
 const GM_SUN = 1.32712440018e20; // m^3/s^2
 const AU_METRES = 1.495978707e11;
 const DAYS_PER_YEAR = 365.25;
+const CO_ORBITAL_DELTAV_MS = 120;
+const CO_ORBITAL_TRANSFER_DAYS = 3;
+const CO_ORBITAL_SYNODIC_DAYS = 1;
+
+interface RouteNode {
+  id: string;
+  orbitAU: number;
+  isTrunkTarget: boolean;
+}
 
 /** A planet whose land somebody holds can be sailed to; moons inherit their planet's lanes. */
 function isSettledPlanet(body: CelestialBody, society: SystemSociety): boolean {
   return body.kind === "planet" && (society.bodies[body.id]?.polities.length ?? 0) > 0;
+}
+
+function resolveStructureOrbitAU(
+  structure: SystemStructure,
+  bodyOrbits: ReadonlyMap<string, number>,
+  beltOrbits: ReadonlyMap<string, number>
+): number | null {
+  const anchor = structure.anchor;
+  if (anchor.type === "star") return anchor.orbitAU;
+  if (anchor.type === "body") return bodyOrbits.get(anchor.parentId) ?? null;
+  return beltOrbits.get(anchor.beltId) ?? null;
+}
+
+function collectSettledNodes(
+  bodies: readonly CelestialBody[],
+  society: SystemSociety,
+  belts: readonly Belt[],
+  structures: readonly SystemStructure[]
+): RouteNode[] {
+  const bodyOrbits = new Map<string, number>();
+  for (const body of bodies) {
+    if (body.kind === "planet") bodyOrbits.set(body.id, body.orbit.semiMajorAxisAU);
+  }
+  for (const body of bodies) {
+    if (body.kind === "moon" && body.parentId) {
+      bodyOrbits.set(body.id, bodyOrbits.get(body.parentId) ?? 0);
+    }
+  }
+  const beltOrbits = new Map(belts.map(belt => [belt.id, (belt.innerAU + belt.outerAU) / 2]));
+
+  const nodes: RouteNode[] = [];
+  for (const body of bodies) {
+    if (!isSettledPlanet(body, society)) continue;
+    nodes.push({
+      id: body.id,
+      orbitAU: body.orbit.semiMajorAxisAU,
+      isTrunkTarget: society.bodies[body.id]?.role === "colony_multi"
+    });
+  }
+  for (const belt of belts) {
+    if ((society.belts[belt.id]?.polities.length ?? 0) === 0) continue;
+    nodes.push({
+      id: belt.id,
+      orbitAU: beltOrbits.get(belt.id) ?? 0,
+      isTrunkTarget: false
+    });
+  }
+  for (const structure of structures) {
+    if ((society.structures?.[structure.id]?.polities.length ?? 0) === 0) continue;
+    const orbitAU = resolveStructureOrbitAU(structure, bodyOrbits, beltOrbits);
+    if (orbitAU === null) continue;
+    nodes.push({
+      id: structure.id,
+      orbitAU,
+      isTrunkTarget: structure.kind === "orbital" || structure.kind === "ringworld"
+    });
+  }
+  return nodes.sort((a, b) => a.orbitAU - b.orbitAU || a.id.localeCompare(b.id));
 }
 
 /** Kepler around the primary: the period in years from a semi-major axis in AU. */
@@ -36,6 +105,13 @@ export function hohmannTransfer(
   toAU: number,
   massSolar: number
 ): Pick<SystemRoute, "deltaVMs" | "transferDays" | "synodicDays"> {
+  if (Math.abs(fromAU - toAU) < 1e-4) {
+    return {
+      deltaVMs: CO_ORBITAL_DELTAV_MS,
+      transferDays: CO_ORBITAL_TRANSFER_DAYS,
+      synodicDays: CO_ORBITAL_SYNODIC_DAYS
+    };
+  }
   const inner = Math.min(fromAU, toAU);
   const outer = Math.max(fromAU, toAU);
   const mu = GM_SUN * Math.max(massSolar, 1e-6);
@@ -53,24 +129,22 @@ export function hohmannTransfer(
   };
 }
 
-/** The system's lanes: a delta-V mesh over the settled planets, plus each core world's trunk lines. */
+/** The system's lanes: a delta-V mesh over settled planets, belts, and structures, plus core trunks. */
 export function generateSystemRoutes(
   bodies: CelestialBody[],
   society: SystemSociety,
-  star: StarSummary | null
+  star: StarSummary | null,
+  options: { belts?: readonly Belt[]; structures?: readonly SystemStructure[] } = {}
 ): SystemRoute[] {
   const massSolar = star?.primary.mass;
   if (!massSolar) return [];
-  const settled = bodies
-    .filter(body => isSettledPlanet(body, society))
-    .sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU);
+  const settled = collectSettledNodes(bodies, society, options.belts ?? [], options.structures ?? []);
   if (settled.length < 2) return [];
 
-  const transfer = (a: CelestialBody, b: CelestialBody) =>
-    hohmannTransfer(a.orbit.semiMajorAxisAU, b.orbit.semiMajorAxisAU, massSolar);
+  const transfer = (a: RouteNode, b: RouteNode) => hohmannTransfer(a.orbitAU, b.orbitAU, massSolar);
   const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
-  // A minimum spanning tree by delta-V keeps every settled world reachable at the least total cost.
+  // A minimum spanning tree by delta-V keeps every settled node reachable at the least total cost.
   const inTree = new Set<number>([0]);
   const lanes = new Map<string, { from: number; to: number; kind: SystemRoute["kind"] }>();
   while (inTree.size < settled.length) {
@@ -87,12 +161,12 @@ export function generateSystemRoutes(
     inTree.add(best.to);
   }
 
-  // Each core world runs a trunk of its own to its major colonies.
+  // Each core world runs a trunk of its own to its major colonies and mega-habitats.
   for (const coreId of society.cores) {
-    const core = settled.findIndex(body => body.id === coreId);
+    const core = settled.findIndex(node => node.id === coreId);
     if (core < 0) continue;
-    for (const [index, body] of settled.entries()) {
-      if (index === core || society.bodies[body.id]?.role !== "colony_multi") continue;
+    for (const [index, node] of settled.entries()) {
+      if (index === core || !node.isTrunkTarget) continue;
       lanes.set(pairKey(core, index), { from: Math.min(core, index), to: Math.max(core, index), kind: "trunk" });
     }
   }

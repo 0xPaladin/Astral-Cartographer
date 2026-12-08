@@ -233,6 +233,64 @@ describe("world-persistence", () => {
     expect(parsed.system?.bodyArchetypes).toEqual({ "planet-0": "martian" });
   });
 
+  it("round-trips beltOverrides, customBelts, and non-planetoid structures", () => {
+    const world = makeStubWorld("sys-non-planetoids", 0);
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      system: {
+        systemSeed: "sys-non-planetoids",
+        activeBodyId: "planet-0",
+        beltOverrides: {
+          "belt-0": { name: "Kuiper Inner", composition: "icy", density: "sparse", lock: true }
+        },
+        customBelts: [
+          { id: "belt-custom-1", name: "Debris Arc", innerAU: 2.1, outerAU: 2.4, composition: "debris", lock: true }
+        ],
+        structures: [
+          {
+            id: "struct-1",
+            name: "Highport",
+            kind: "station",
+            anchor: { type: "body", parentId: "planet-0", zone: "high" },
+            status: "active",
+            role: "shipyard",
+            tier: "citadel",
+            gravity: "spin",
+            lock: true
+          },
+          {
+            id: "struct-2",
+            name: "Masaq",
+            kind: "orbital",
+            anchor: { type: "star", orbitAU: 1.05 },
+            status: "active",
+            diameterKm: 3_000_000,
+            widthKm: 2_000,
+            gravityG: 1,
+            atmosphere: "Breathable",
+            hydrographics: 70,
+            HI: 1,
+            mapTopology: "strip2d",
+            lock: true
+          },
+          {
+            id: "struct-3",
+            name: "Sol Swarm",
+            kind: "dyson",
+            anchor: { type: "star", orbitAU: 0.35 },
+            status: "construction",
+            variant: "swarm",
+            completionPct: 40,
+            lock: true
+          }
+        ]
+      }
+    });
+    const parsed = parseAstralRecord(serializeAstralEnvelope(envelope))!;
+    expect(parsed.system?.beltOverrides).toEqual(envelope.system!.beltOverrides);
+    expect(parsed.system?.customBelts).toEqual(envelope.system!.customBelts);
+    expect(parsed.system?.structures).toEqual(envelope.system!.structures);
+  });
+
   it("supports custom provider registration cleanup", () => {
     const unregister = registerAstralPersistenceProvider({
       getEnvelope: () => null,

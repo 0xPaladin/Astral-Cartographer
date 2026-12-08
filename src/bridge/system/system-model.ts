@@ -1,7 +1,7 @@
 import { HI as computeHabitability } from "@/model/physical/astral-system/astrophysics";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
-import { recomputePlanetOrbit, type System } from "@/model/physical/astral-system/system";
+import { type Belt, recomputePlanetOrbit, type System } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
@@ -12,16 +12,27 @@ import {
   type BodySociety,
   type CoreWorldsOption,
   generateSystemSociety,
+  type StructureSociety,
   type SystemCultureRecord,
   type SystemCultureRegime,
   type SystemPolityRecord,
   type SystemSociety
 } from "@/model/system/system-society";
+import {
+  type BeltOverride,
+  createDefaultStructure,
+  normalizeStructure,
+  type StructureAnchor,
+  type StructureKind,
+  type StructureStatus,
+  type SystemStructure
+} from "@/model/system/system-structures";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, hashSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
 import { isGiantBody } from "./system-look";
+import { knownNodeIds } from "./system-nodes";
 import { bodySpec, terraformBodySpec } from "./system-spec";
 
 /** A hand-placed direct link between two worlds; user data, saved with the system. */
@@ -33,13 +44,14 @@ export interface SystemPortal {
   lock?: boolean;
 }
 
-/** Hand-authored overrides for cultures, polities/claims, and belt syndicates; saved when edited. */
+/** Hand-authored overrides for cultures, polities/claims, belt syndicates, and structure holdings; saved when edited. */
 export interface SystemSocietyOverride {
   cradleBodyId: string;
   cores: string[];
   cultures: SystemCultureRecord[];
   bodies: Record<string, BodySociety>;
   belts: Record<string, BeltSociety>;
+  structures?: Record<string, StructureSociety>;
 }
 
 /** Fine-grained per-body parameter overrides edited in the Planet / Moon table editors. */
@@ -83,8 +95,12 @@ export interface SystemModel {
   routes: SystemRoute[];
   /** non-empty only when the user manually edited system routes */
   routesOverride?: SystemRoute[];
-  /** the system's asteroid belts, rolled with the seed; scenery, never bodies */
+  /** the system's active asteroid belts (procedural + overrides + custom belts) */
   belts: System["belts"];
+  beltOverrides?: Record<string, BeltOverride>;
+  customBelts?: Belt[];
+  /** user-authored stations, Orbitals, Ringworlds, and Dyson structures */
+  structures: SystemStructure[];
   /** the user's hand-placed portals; saved with the system */
   portals: SystemPortal[];
   bodies: CelestialBody[];
@@ -115,6 +131,9 @@ export interface AdoptSystemOptions {
   routesOverride?: SystemRoute[];
   /** hand-placed portals; any whose worlds no longer exist are dropped on adopt */
   portals?: SystemPortal[];
+  beltOverrides?: Record<string, BeltOverride>;
+  customBelts?: Belt[];
+  structures?: SystemStructure[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   isSolPreset?: boolean;
@@ -122,7 +141,11 @@ export interface AdoptSystemOptions {
 
 /** Replace a system's hand-placed portals; pure, so the shell just swaps the model. */
 export function updateModelPortals(model: SystemModel, portals: SystemPortal[]): SystemModel {
-  return { ...model, portals };
+  const known = knownNodeIds(model);
+  const valid = portals.filter(
+    portal => portal.fromBodyId !== portal.toBodyId && known.has(portal.fromBodyId) && known.has(portal.toBodyId)
+  );
+  return { ...model, portals: valid };
 }
 
 function applyOrbitToBodies(
@@ -165,6 +188,16 @@ function applyOrbitToBodies(
 }
 
 function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
+  const structures = Object.fromEntries(
+    Object.entries(society.structures ?? {}).map(([id, entry]) => [
+      id,
+      {
+        ...entry,
+        cultures: entry.cultures.map(c => ({ ...c })),
+        polities: entry.polities.map(p => ({ ...p }))
+      }
+    ])
+  );
   return {
     cradleBodyId: society.cradleBodyId,
     cores: [...society.cores],
@@ -181,7 +214,8 @@ function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
     ),
     belts: Object.fromEntries(
       Object.entries(society.belts).map(([id, belt]) => [id, { ...belt, polities: belt.polities.map(p => ({ ...p })) }])
-    )
+    ),
+    ...(Object.keys(structures).length ? { structures } : {})
   };
 }
 
@@ -196,7 +230,7 @@ function mergeById<T extends { id: string }>(base: readonly T[], locked: readonl
 }
 
 function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverride): SystemSociety {
-  const knownBodies = new Set(base.effectiveBodies.map(b => b.id));
+  const knownNodes = new Set([...base.effectiveBodies.map(b => b.id), ...Object.keys(base.structures ?? {})]);
   const lockedOnlyCultures = override.cultures.length > 0 && override.cultures.every(c => c.lock);
   const cultures = override.cultures.length
     ? lockedOnlyCultures
@@ -224,7 +258,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
       ...custom,
       polities,
       cultures: lockedOnlyPolities
-        ? syncBodyCulturesFromPolities({ ...custom, polities }, cultures, base.cradleBodyId)
+        ? syncCulturesFromPolities(bodyId, custom.cultures, polities, cultures, base.cradleBodyId)
         : custom.cultures.filter(entry => knownCultures.has(entry.cultureId))
     };
   }
@@ -246,8 +280,31 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
       polities: rawPolities.filter(entry => knownCultures.has(entry.cultureId))
     };
   }
-  const cores = override.cores.filter(id => knownBodies.has(id));
-  const cradleBodyId = knownBodies.has(override.cradleBodyId) ? override.cradleBodyId : base.cradleBodyId;
+  const structures: Record<string, StructureSociety> = {};
+  for (const structureId of Object.keys(base.structures ?? {})) {
+    const custom = override.structures?.[structureId];
+    const baseStruct = base.structures[structureId]!;
+    if (!custom) {
+      structures[structureId] = {
+        ...baseStruct,
+        cultures: baseStruct.cultures.filter(entry => knownCultures.has(entry.cultureId)),
+        polities: baseStruct.polities.filter(entry => knownCultures.has(entry.cultureId))
+      };
+      continue;
+    }
+    const lockedOnlyPolities = custom.polities.length > 0 && custom.polities.every(p => p.lock);
+    const rawPolities = lockedOnlyPolities ? mergeById(baseStruct.polities, custom.polities) : custom.polities;
+    const polities = rawPolities.filter(entry => knownCultures.has(entry.cultureId));
+    structures[structureId] = {
+      ...custom,
+      polities,
+      cultures: lockedOnlyPolities
+        ? syncCulturesFromPolities(structureId, custom.cultures, polities, cultures, base.cradleBodyId)
+        : custom.cultures.filter(entry => knownCultures.has(entry.cultureId))
+    };
+  }
+  const cores = override.cores.filter(id => knownNodes.has(id));
+  const cradleBodyId = knownNodes.has(override.cradleBodyId) ? override.cradleBodyId : base.cradleBodyId;
   if (!fallbackCultureId) return base;
   return {
     ...base,
@@ -255,7 +312,8 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     cores: cores.length ? cores : base.cores,
     cultures,
     bodies,
-    belts
+    belts,
+    structures
   };
 }
 
@@ -332,6 +390,7 @@ function rebuildModelSociety(
     | "habitabilityBoost"
     | "localCultures"
     | "belts"
+    | "structures"
     | "sectorSetting"
     | "originContext"
     | "isSolPreset"
@@ -350,6 +409,7 @@ function rebuildModelSociety(
     habitabilityBoost: opts.habitabilityBoost,
     localCultures: opts.localCultures,
     belts: opts.belts,
+    structures: opts.structures,
     sectorSetting: opts.sectorSetting,
     originContext: opts.originContext,
     isSolPreset: opts.isSolPreset
@@ -359,8 +419,11 @@ function rebuildModelSociety(
     const manualArchetype = opts.bodyArchetypes?.[entry.id];
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
   });
-  const known = new Set(effectiveBodies.map(b => b.id));
-  const generatedRoutes = generateSystemRoutes(effectiveBodies, society, star);
+  const known = knownNodeIds({ bodies: effectiveBodies, belts: opts.belts, structures: opts.structures });
+  const generatedRoutes = generateSystemRoutes(effectiveBodies, society, star, {
+    belts: opts.belts,
+    structures: opts.structures
+  });
   let routes: SystemRoute[];
   if (opts.routesOverride) {
     const valid = opts.routesOverride.filter(
@@ -372,6 +435,74 @@ function rebuildModelSociety(
     routes = generatedRoutes;
   }
   return { bodies: effectiveBodies, society, routes };
+}
+
+function normalizeBeltBounds(innerAU: number, outerAU: number): { innerAU: number; outerAU: number } {
+  const safeInner = Math.max(0.05, Math.round(innerAU * 1000) / 1000);
+  const safeOuter = Math.max(safeInner + 0.05, Math.round(outerAU * 1000) / 1000);
+  return { innerAU: safeInner, outerAU: safeOuter };
+}
+
+function applyBeltPatch(belt: Belt, ov: BeltOverride): Belt {
+  const bounds = normalizeBeltBounds(ov.innerAU ?? belt.innerAU, ov.outerAU ?? belt.outerAU);
+  return {
+    ...belt,
+    name: ov.name?.trim() || belt.name,
+    ...bounds,
+    ...(ov.composition !== undefined ? { composition: ov.composition } : {}),
+    ...(ov.density !== undefined ? { density: ov.density } : {}),
+    ...(ov.lock !== undefined ? { lock: ov.lock } : {})
+  };
+}
+
+function resolveBelts(
+  baseBelts: readonly Belt[],
+  beltOverrides?: Record<string, BeltOverride>,
+  customBelts?: readonly Belt[]
+): Belt[] {
+  const resolved: Belt[] = [];
+  const seen = new Set<string>();
+  for (const belt of baseBelts) {
+    const ov = beltOverrides?.[belt.id];
+    if (ov?.removed) continue;
+    const merged = ov ? applyBeltPatch(belt, ov) : { ...belt };
+    resolved.push(merged);
+    seen.add(merged.id);
+  }
+  for (const custom of customBelts ?? []) {
+    if (seen.has(custom.id)) continue;
+    const bounds = normalizeBeltBounds(custom.innerAU, custom.outerAU);
+    resolved.push({
+      ...custom,
+      name: custom.name.trim() || "Custom Belt",
+      ...bounds
+    });
+    seen.add(custom.id);
+  }
+  return resolved;
+}
+
+function isAnchorValid(anchor: StructureAnchor, bodies: readonly CelestialBody[], belts: readonly Belt[]): boolean {
+  if (anchor.type === "star") return true;
+  if (anchor.type === "body") return bodies.some(b => b.id === anchor.parentId);
+  return belts.some(b => b.id === anchor.beltId);
+}
+
+function resolveStructures(
+  structures: readonly SystemStructure[] | undefined,
+  bodies: readonly CelestialBody[],
+  belts: readonly Belt[]
+): SystemStructure[] {
+  if (!structures?.length) return [];
+  const out: SystemStructure[] = [];
+  const seen = new Set<string>();
+  for (const entry of structures) {
+    if (seen.has(entry.id)) continue;
+    if (!isAnchorValid(entry.anchor, bodies, belts)) continue;
+    seen.add(entry.id);
+    out.push(normalizeStructure(entry));
+  }
+  return out;
 }
 
 /** Build the catalog around the active planet, pinning it as the homeworld. */
@@ -387,7 +518,9 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   });
   const bodies = [...SolarSystem.bodies];
   const star = SolarSystem.star;
-  const belts = SolarSystem.belts;
+  const beltOverrides = options.beltOverrides ? structuredClone(options.beltOverrides) : undefined;
+  const customBelts = options.customBelts?.length ? structuredClone(options.customBelts) : undefined;
+  const belts = resolveBelts(SolarSystem.belts, beltOverrides, customBelts);
   const orbitOverrides = options.orbitOverrides ? { ...options.orbitOverrides } : undefined;
   if (orbitOverrides) {
     for (const [bodyId, orbitAU] of Object.entries(orbitOverrides)) {
@@ -406,8 +539,9 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   const bodyOverrides = options.bodyOverrides ? structuredClone(options.bodyOverrides) : undefined;
   applyBodyParamOverrides(bodies, star, bodyOverrides, bodyArchetypes);
   const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
-  // body ids are stable across rerolls, so surviving portals keep their worlds; orphans drop
-  const known = new Set(bodies.map(body => body.id));
+  const structures = resolveStructures(options.structures, bodies, belts);
+  // node ids are stable across rerolls, so surviving portals keep their endpoints; orphans drop
+  const known = knownNodeIds({ bodies, belts, structures });
   const portals = (options.portals ?? []).filter(
     portal => known.has(portal.fromBodyId) && known.has(portal.toBodyId) && portal.fromBodyId !== portal.toBodyId
   );
@@ -423,6 +557,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     habitabilityBoost: options.habitabilityBoost,
     localCultures: options.localCultures,
     belts,
+    structures,
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
     isSolPreset: options.isSolPreset,
@@ -441,6 +576,8 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(bodyOverrides && Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
+    ...(beltOverrides && Object.keys(beltOverrides).length ? { beltOverrides } : {}),
+    ...(customBelts?.length ? { customBelts } : {}),
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
     ...(options.coreWorlds !== undefined ? { coreWorlds: options.coreWorlds } : {}),
     ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
@@ -454,6 +591,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     society,
     routes,
     belts,
+    structures,
     bodies: effectiveBodies,
     star,
     homeworldId,
@@ -465,6 +603,9 @@ export function persistedSystemOverrides(model: SystemModel): {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
+  beltOverrides?: Record<string, BeltOverride>;
+  customBelts?: Belt[];
+  structures?: SystemStructure[];
   societyOverride?: SystemSocietyOverride;
   routesOverride?: SystemRoute[];
   portals: SystemPortal[];
@@ -481,6 +622,12 @@ export function persistedSystemOverrides(model: SystemModel): {
   for (const [id, au] of Object.entries(model.orbitOverrides ?? {})) {
     if (model.bodyOverrides?.[id]?.lock || !model.bodyOverrides?.[id]) orbitOverrides[id] = au;
   }
+  const beltOverrides: Record<string, BeltOverride> = {};
+  for (const [id, ov] of Object.entries(model.beltOverrides ?? {})) {
+    if (ov.lock) beltOverrides[id] = ov;
+  }
+  const customBelts = (model.customBelts ?? []).filter(belt => belt.lock);
+  const structures = model.structures.filter(structure => structure.lock);
   let societyOverride: SystemSocietyOverride | undefined;
   if (model.societyOverride) {
     const cultures = model.societyOverride.cultures.filter(c => c.lock);
@@ -494,8 +641,19 @@ export function persistedSystemOverrides(model: SystemModel): {
       const polities = belt.polities.filter(p => p.lock);
       if (polities.length > 0) belts[id] = { ...belt, polities };
     }
-    if (cultures.length || Object.keys(bodies).length || Object.keys(belts).length) {
-      societyOverride = { ...model.societyOverride, cultures, bodies, belts };
+    const structures: Record<string, StructureSociety> = {};
+    for (const [id, entry] of Object.entries(model.societyOverride.structures ?? {})) {
+      const polities = entry.polities.filter(p => p.lock);
+      if (polities.length > 0) structures[id] = { ...entry, polities };
+    }
+    if (cultures.length || Object.keys(bodies).length || Object.keys(belts).length || Object.keys(structures).length) {
+      societyOverride = {
+        ...model.societyOverride,
+        cultures,
+        bodies,
+        belts,
+        ...(Object.keys(structures).length ? { structures } : {})
+      };
     }
   }
   const lockedRoutes = model.routesOverride?.filter(r => r.lock) ?? [];
@@ -504,6 +662,9 @@ export function persistedSystemOverrides(model: SystemModel): {
     ...(Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
+    ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
+    ...(customBelts.length ? { customBelts } : {}),
+    ...(structures.length ? { structures } : {}),
     ...(societyOverride ? { societyOverride } : {}),
     ...(lockedRoutes.length ? { routesOverride: lockedRoutes } : {}),
     portals
@@ -535,6 +696,9 @@ export function updateModelSociety(
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
     bodyOverrides: model.bodyOverrides,
+    ...(model.beltOverrides ? { beltOverrides: model.beltOverrides } : {}),
+    ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
+    ...(model.structures.length ? { structures: model.structures } : {}),
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
     coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
@@ -548,27 +712,29 @@ export function updateModelSociety(
   });
 }
 
-function syncBodyCulturesFromPolities(
-  body: BodySociety,
-  cultures: SystemCultureRecord[],
+function syncCulturesFromPolities(
+  nodeId: string,
+  existingCultures: readonly BodyCultureShare[],
+  polities: readonly SystemPolityRecord[],
+  cultures: readonly SystemCultureRecord[],
   cradleBodyId: string
 ): BodyCultureShare[] {
   const byId = new Map<string, { share: number; status: BodyCultureShare["status"] }>();
-  const existingStatus = new Map(body.cultures.map(c => [c.cultureId, c.status]));
-  const totalPolityShare = body.polities.reduce((sum, p) => sum + Math.max(0, p.share), 0);
+  const existingStatus = new Map(existingCultures.map(c => [c.cultureId, c.status]));
+  const totalPolityShare = polities.reduce((sum, p) => sum + Math.max(0, p.share), 0);
   if (totalPolityShare > 0) {
-    for (const polity of body.polities) {
+    for (const polity of polities) {
       const prev = byId.get(polity.cultureId);
       const nextShare = (prev?.share ?? 0) + Math.max(0, polity.share) / totalPolityShare;
       const defaultStatus: BodyCultureShare["status"] =
-        body.bodyId === cradleBodyId ? "cradle" : polity.kind === "charter" ? "charter" : "dominant";
+        nodeId === cradleBodyId ? "cradle" : polity.kind === "charter" ? "charter" : "dominant";
       byId.set(polity.cultureId, {
         share: nextShare,
         status: existingStatus.get(polity.cultureId) ?? defaultStatus
       });
     }
   } else {
-    const kept = body.cultures.filter(entry => cultures.some(c => c.id === entry.cultureId));
+    const kept = existingCultures.filter(entry => cultures.some(c => c.id === entry.cultureId));
     const sum = kept.reduce((acc, c) => acc + c.share, 0) || 1;
     for (const entry of kept) {
       byId.set(entry.cultureId, { share: entry.share / sum, status: entry.status });
@@ -581,7 +747,24 @@ function syncBodyCulturesFromPolities(
   }));
 }
 
-/** Update the active system's authored cultures, propagating colors/removals across polities and bodies. */
+function summarizeHoldings(
+  role: string,
+  nodeCultures: readonly BodyCultureShare[],
+  polities: readonly SystemPolityRecord[],
+  byId: ReadonlyMap<string, SystemCultureRecord>,
+  emptyCultureLabel: string
+): string {
+  const primaryCultureName = byId.get(nodeCultures[0]?.cultureId ?? "")?.name ?? emptyCultureLabel;
+  const politySummary = polities.length
+    ? polities
+        .slice(0, 2)
+        .map(p => p.name)
+        .join(" / ")
+    : "Unclaimed frontier";
+  return `${role.replace("_", " ")} · ${primaryCultureName} · ${politySummary}`;
+}
+
+/** Update the active system's authored cultures, propagating colors/removals across polities, bodies, belts, and structures. */
 export function updateModelSystemCultures(model: SystemModel, nextCultures: SystemCultureRecord[]): SystemModel {
   if (!model.society || nextCultures.length === 0) return model;
   const cultures = nextCultures.map(c => ({ ...c, values: [...c.values] }));
@@ -591,21 +774,12 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
     const polities = body.polities
       .filter(p => byId.has(p.cultureId))
       .map(p => ({ ...p, color: byId.get(p.cultureId)!.color }));
-    const nextBody: BodySociety = {
+    const nextCults = syncCulturesFromPolities(bodyId, body.cultures, polities, cultures, model.society.cradleBodyId);
+    bodies[bodyId] = {
       ...body,
       polities,
-      cultures: syncBodyCulturesFromPolities({ ...body, polities }, cultures, model.society.cradleBodyId)
-    };
-    const primaryCultureName = byId.get(nextBody.cultures[0]?.cultureId ?? "")?.name ?? "Mixed";
-    const politySummary = polities.length
-      ? polities
-          .slice(0, 2)
-          .map(p => p.name)
-          .join(" / ")
-      : "Unclaimed frontier";
-    bodies[bodyId] = {
-      ...nextBody,
-      summary: `${nextBody.role.replace("_", " ")} · ${primaryCultureName} · ${politySummary}`
+      cultures: nextCults,
+      summary: summarizeHoldings(body.role, nextCults, polities, byId, "Mixed")
     };
   }
   const belts: Record<string, BeltSociety> = {};
@@ -617,8 +791,29 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
         .map(p => ({ ...p, color: byId.get(p.cultureId)!.color }))
     };
   }
-  const nextSociety: SystemSociety = { ...model.society, cultures, bodies, belts };
-  const routes = model.routesOverride ?? generateSystemRoutes(model.bodies, nextSociety, model.star);
+  const structures: Record<string, StructureSociety> = {};
+  for (const [structureId, entry] of Object.entries(model.society.structures ?? {})) {
+    const polities = entry.polities
+      .filter(p => byId.has(p.cultureId))
+      .map(p => ({ ...p, color: byId.get(p.cultureId)!.color }));
+    const nextCults = syncCulturesFromPolities(
+      structureId,
+      entry.cultures,
+      polities,
+      cultures,
+      model.society.cradleBodyId
+    );
+    structures[structureId] = {
+      ...entry,
+      polities,
+      cultures: nextCults,
+      summary: summarizeHoldings(entry.role, nextCults, polities, byId, "Unclaimed")
+    };
+  }
+  const nextSociety: SystemSociety = { ...model.society, cultures, bodies, belts, structures };
+  const routes =
+    model.routesOverride ??
+    generateSystemRoutes(model.bodies, nextSociety, model.star, { belts: model.belts, structures: model.structures });
   return {
     ...model,
     society: nextSociety,
@@ -627,10 +822,14 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
   };
 }
 
-/** Update polities/claims on system bodies or asteroid belts and keep culture shares & lanes aligned. */
+/** Update polities/claims on system bodies, belts, or structures and keep culture shares & lanes aligned. */
 export function updateModelSystemPolities(
   model: SystemModel,
-  patch: { bodies?: Record<string, BodySociety>; belts?: Record<string, BeltSociety> }
+  patch: {
+    bodies?: Record<string, BodySociety>;
+    belts?: Record<string, BeltSociety>;
+    structures?: Record<string, StructureSociety>;
+  }
 ): SystemModel {
   if (!model.society) return model;
   const byId = new Map(model.society.cultures.map(c => [c.id, c]));
@@ -641,24 +840,19 @@ export function updateModelSystemPolities(
         ...p,
         color: byId.get(p.cultureId)?.color ?? p.color
       }));
-      const cultures = syncBodyCulturesFromPolities(
-        { ...body, polities },
+      const cultures = syncCulturesFromPolities(
+        bodyId,
+        body.cultures,
+        polities,
         model.society.cultures,
         model.society.cradleBodyId
       );
-      const primaryCultureName = byId.get(cultures[0]?.cultureId ?? "")?.name ?? "Unclaimed";
-      const politySummary = polities.length
-        ? polities
-            .slice(0, 2)
-            .map(p => p.name)
-            .join(" / ")
-        : "Unclaimed frontier";
       bodies[bodyId] = {
         ...body,
         polities,
         cultures,
         targetStates: Math.max(polities.length ? 1 : 0, polities.length),
-        summary: `${body.role.replace("_", " ")} · ${primaryCultureName} · ${politySummary}`
+        summary: summarizeHoldings(body.role, cultures, polities, byId, "Unclaimed")
       };
     }
   }
@@ -671,8 +865,32 @@ export function updateModelSystemPolities(
       };
     }
   }
-  const nextSociety: SystemSociety = { ...model.society, bodies, belts };
-  const routes = model.routesOverride ?? generateSystemRoutes(model.bodies, nextSociety, model.star);
+  const structures: Record<string, StructureSociety> = { ...(model.society.structures ?? {}) };
+  if (patch.structures) {
+    for (const [structureId, entry] of Object.entries(patch.structures)) {
+      const polities: SystemPolityRecord[] = entry.polities.map(p => ({
+        ...p,
+        color: byId.get(p.cultureId)?.color ?? p.color
+      }));
+      const cultures = syncCulturesFromPolities(
+        structureId,
+        entry.cultures,
+        polities,
+        model.society.cultures,
+        model.society.cradleBodyId
+      );
+      structures[structureId] = {
+        ...entry,
+        polities,
+        cultures,
+        summary: summarizeHoldings(entry.role, cultures, polities, byId, "Unclaimed")
+      };
+    }
+  }
+  const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
+  const routes =
+    model.routesOverride ??
+    generateSystemRoutes(model.bodies, nextSociety, model.star, { belts: model.belts, structures: model.structures });
   return {
     ...model,
     society: nextSociety,
@@ -684,13 +902,225 @@ export function updateModelSystemPolities(
 /** Replace manual system delta-V routes, or pass null to reset back to procedural lanes. */
 export function updateModelRoutes(model: SystemModel, routes: SystemRoute[] | null): SystemModel {
   if (routes === null) {
-    const next = model.society ? generateSystemRoutes(model.bodies, model.society, model.star) : [];
+    const next = model.society
+      ? generateSystemRoutes(model.bodies, model.society, model.star, {
+          belts: model.belts,
+          structures: model.structures
+        })
+      : [];
     const { routesOverride: _dropped, ...rest } = model;
     return { ...rest, routes: next };
   }
-  const known = new Set(model.bodies.map(b => b.id));
+  const known = knownNodeIds(model);
   const cleaned = routes.filter(r => r.fromBodyId !== r.toBodyId && known.has(r.fromBodyId) && known.has(r.toBodyId));
   return { ...model, routesOverride: cleaned, routes: cleaned };
+}
+
+function nextUniqueId(prefix: string, existing: ReadonlySet<string>): string {
+  let index = 1;
+  while (existing.has(`${prefix}-${index}`)) index += 1;
+  return `${prefix}-${index}`;
+}
+
+function pruneOrphanLinks(
+  model: SystemModel,
+  belts: Belt[],
+  structures: SystemStructure[]
+): { portals: SystemPortal[]; routesOverride?: SystemRoute[] } {
+  const known = knownNodeIds({ bodies: model.bodies, belts, structures });
+  const portals = model.portals.filter(
+    portal => portal.fromBodyId !== portal.toBodyId && known.has(portal.fromBodyId) && known.has(portal.toBodyId)
+  );
+  const routesOverride = model.routesOverride?.filter(
+    route => route.fromBodyId !== route.toBodyId && known.has(route.fromBodyId) && known.has(route.toBodyId)
+  );
+  return { portals, ...(routesOverride ? { routesOverride } : {}) };
+}
+
+function rebuildBeltsAndStructures(
+  model: SystemModel,
+  belts: Belt[],
+  structures: SystemStructure[],
+  beltOverrides: Record<string, BeltOverride> | undefined,
+  customBelts: Belt[] | undefined
+): SystemModel {
+  const validStructures = resolveStructures(structures, model.bodies, belts);
+  const { portals, routesOverride } = pruneOrphanLinks(model, belts, validStructures);
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(model.bodies, model.star, model.homeworldId, {
+    ...model,
+    belts,
+    structures: validStructures,
+    ...(routesOverride ? { routesOverride } : {})
+  });
+  const next: SystemModel = {
+    ...model,
+    belts,
+    structures: validStructures,
+    portals,
+    bodies: effectiveBodies,
+    society,
+    routes
+  };
+  if (beltOverrides && Object.keys(beltOverrides).length) next.beltOverrides = beltOverrides;
+  else delete next.beltOverrides;
+  if (customBelts?.length) next.customBelts = customBelts;
+  else delete next.customBelts;
+  if (routesOverride) next.routesOverride = routesOverride;
+  return next;
+}
+
+/** Add a user-authored asteroid belt to the system (pinned by default). */
+export function addModelBelt(model: SystemModel, input: Omit<Belt, "id"> & { id?: string }): SystemModel {
+  const usedIds = new Set([...model.belts.map(b => b.id), ...Object.keys(model.beltOverrides ?? {})]);
+  const id = input.id && !usedIds.has(input.id) ? input.id : nextUniqueId("belt-custom", usedIds);
+  const bounds = normalizeBeltBounds(input.innerAU, input.outerAU);
+  const belt: Belt = {
+    ...input,
+    id,
+    name: input.name.trim() || "Custom Belt",
+    ...bounds,
+    lock: input.lock ?? true
+  };
+  const customBelts = [...(model.customBelts ?? []), belt];
+  const belts = [...model.belts, belt];
+  return rebuildBeltsAndStructures(model, belts, model.structures, model.beltOverrides, customBelts);
+}
+
+/** Update a procedural or custom asteroid belt's name, bounds, composition, density, or lock. */
+export function updateModelBelt(model: SystemModel, beltId: string, patch: BeltOverride): SystemModel {
+  const index = model.belts.findIndex(b => b.id === beltId);
+  if (index < 0 && !model.beltOverrides?.[beltId]) return model;
+  if (patch.removed) return removeModelBelt(model, beltId);
+
+  const customIdx = (model.customBelts ?? []).findIndex(b => b.id === beltId);
+  if (customIdx >= 0) {
+    const customBelts = [...(model.customBelts ?? [])];
+    const updated = applyBeltPatch(customBelts[customIdx]!, patch);
+    customBelts[customIdx] = updated;
+    const belts = model.belts.map(b => (b.id === beltId ? updated : b));
+    return rebuildBeltsAndStructures(model, belts, model.structures, model.beltOverrides, customBelts);
+  }
+
+  const belt = model.belts[index];
+  if (!belt) return model;
+  const beltOverrides: Record<string, BeltOverride> = {
+    ...model.beltOverrides,
+    [beltId]: { ...model.beltOverrides?.[beltId], ...patch }
+  };
+  const updated = applyBeltPatch(belt, patch);
+  const belts = model.belts.map(b => (b.id === beltId ? updated : b));
+  return rebuildBeltsAndStructures(model, belts, model.structures, beltOverrides, model.customBelts);
+}
+
+/** Remove a custom belt or tombstone a procedural belt (cleaning anchored structures & links). */
+export function removeModelBelt(model: SystemModel, beltId: string): SystemModel {
+  const customIdx = (model.customBelts ?? []).findIndex(b => b.id === beltId);
+  if (customIdx >= 0) {
+    const customBelts = (model.customBelts ?? []).filter(b => b.id !== beltId);
+    const belts = model.belts.filter(b => b.id !== beltId);
+    return rebuildBeltsAndStructures(model, belts, model.structures, model.beltOverrides, customBelts);
+  }
+  if (!model.belts.some(b => b.id === beltId)) return model;
+  const beltOverrides: Record<string, BeltOverride> = {
+    ...model.beltOverrides,
+    [beltId]: { ...model.beltOverrides?.[beltId], removed: true, lock: true }
+  };
+  const belts = model.belts.filter(b => b.id !== beltId);
+  return rebuildBeltsAndStructures(model, belts, model.structures, beltOverrides, model.customBelts);
+}
+
+/** Restore any procedurally rolled belts that were tombstoned with `removed: true`. */
+export function restoreProceduralBelts(model: SystemModel): SystemModel {
+  if (!model.beltOverrides) return model;
+  const beltOverrides: Record<string, BeltOverride> = {};
+  for (const [id, ov] of Object.entries(model.beltOverrides)) {
+    const { removed: _removed, ...rest } = ov;
+    if (Object.keys(rest).length > 0) beltOverrides[id] = rest;
+  }
+  const locked = persistedSystemOverrides(model);
+  return adoptSystem(model.homeworldSurface, {
+    systemSeed: model.systemSeed,
+    societySeed: model.societySeed,
+    starClass: model.starClass,
+    name: model.name,
+    forceHabitable: model.forceHabitable,
+    planetCount: model.planetCount,
+    orbitScale: model.orbitScale,
+    orbitOverrides: model.orbitOverrides,
+    bodyArchetypes: model.bodyArchetypes,
+    bodyOverrides: model.bodyOverrides,
+    ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
+    ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
+    ...(model.structures.length ? { structures: model.structures } : {}),
+    cultureRegime: model.cultureRegime,
+    coreWorlds: model.coreWorlds,
+    habitabilityBoost: model.habitabilityBoost,
+    localCultures: model.localCultures,
+    sectorSetting: model.sectorSetting,
+    originContext: model.originContext,
+    isSolPreset: model.isSolPreset,
+    ...(locked.societyOverride ? { societyOverride: locked.societyOverride } : {}),
+    ...(model.portals.length ? { portals: model.portals } : {}),
+    ...(model.routesOverride ? { routesOverride: model.routesOverride } : {})
+  });
+}
+
+export type AddStructureInput =
+  | SystemStructure
+  | {
+      id?: string;
+      kind: StructureKind;
+      name?: string;
+      anchor?: StructureAnchor;
+      status?: StructureStatus;
+      lock?: boolean;
+    };
+
+/** Add a user-authored station, Orbital, Ringworld, or Dyson structure to the system. */
+export function addModelStructure(model: SystemModel, input: AddStructureInput): SystemModel {
+  const existingIds = new Set(model.structures.map(s => s.id));
+  const id = input.id && !existingIds.has(input.id) ? input.id : nextUniqueId("struct", existingIds);
+  const candidate: SystemStructure =
+    "role" in input || "diameterKm" in input || "rimWallKm" in input || "variant" in input
+      ? { ...input, id, lock: input.lock ?? true }
+      : createDefaultStructure(input.kind, {
+          id,
+          name: input.name,
+          anchor: input.anchor,
+          status: input.status,
+          lock: input.lock ?? true
+        });
+  if (!isAnchorValid(candidate.anchor, model.bodies, model.belts)) return model;
+  const structures = [...model.structures, normalizeStructure(candidate)];
+  return rebuildBeltsAndStructures(model, model.belts, structures, model.beltOverrides, model.customBelts);
+}
+
+/** Update an existing artificial structure (accepts partial fields or a full replacement). */
+export function updateModelStructure(
+  model: SystemModel,
+  structureId: string,
+  patch: Partial<SystemStructure> | ((current: SystemStructure) => SystemStructure)
+): SystemModel {
+  const index = model.structures.findIndex(s => s.id === structureId);
+  if (index < 0) return model;
+  const current = model.structures[index]!;
+  const updatedRaw =
+    typeof patch === "function" ? patch(current) : ({ ...current, ...patch, id: current.id } as SystemStructure);
+  const updated = normalizeStructure(updatedRaw);
+  if (!isAnchorValid(updated.anchor, model.bodies, model.belts)) return model;
+  const structures = model.structures.map(s => (s.id === structureId ? updated : s));
+  return rebuildBeltsAndStructures(model, model.belts, structures, model.beltOverrides, model.customBelts);
+}
+
+/** Remove an artificial structure and prune any portals or manual routes referencing it. */
+export function removeModelStructure(model: SystemModel, structureId: string): SystemModel {
+  if (!model.structures.some(s => s.id === structureId)) return model;
+  const structures = model.structures.filter(s => s.id !== structureId);
+  return rebuildBeltsAndStructures(model, model.belts, structures, model.beltOverrides, model.customBelts);
 }
 
 /** Update a planet's semi-major axis (AU) in the system model, recomputing insolation, period, and HI. */

@@ -130,6 +130,14 @@ bastion, shielding, civic core, shrine, drift — make it an empire's capital, m
 from the chart. In the Astral view it is the only dialog a system has; the Burg Editor stays where
 it belongs, in Standard view. Every write is a burg write, so the world stays one world.
 
+The dialog keeps the star picture and the identifying rows at the top; everything below is a
+tabbed view. **Overview** carries the dossier and the generated star/planet readout, and the other
+tabs — **Planets**, **Moons**, **Cultures**, **Polities**, **Routes**, **Portals** — embed the same
+tables, filters and toolbar buttons as the standalone system editors (which remain openable
+individually from the Editors tab). The editor tables read the system's model, so opening a tab
+hydrates it silently — the sector map stays put behind the dialog, and edits made there survive
+the next time you enter the system.
+
 #### The Dossier
 
 Every system drafts a short readout from its own chart facts — star, population and tech band,
@@ -138,7 +146,7 @@ facts (Empire, People, Pressure) and one hook chosen from the facts: a border, a
 unstable ruler, an anomaly in reach, an independent world beside an empire, a dead-end lane or a
 junction, a shipyard without a bastion, a creed at odds with its rulers, a technology gap, or a newly
 claimed province. **Reroll** draws another reading; **Keep** writes it into the system's note above a
-divider, leaving your own note below. The Star Systems list shows each system's hook as a badge.
+divider, leaving your own note below. The Display tab's Sector Layers chips toggle the chart layers, including **Cargo** and **Military** markers.
 
 #### What the dialog shows
 
@@ -220,7 +228,7 @@ world.
 The studio boots directly into a three-level scale hierarchy navigated from the top-of-drawer **`Sector ▸ System ▸ World`** scale bar and the floating bottom breadcrumb:
 
 1. **Sector View (Default)** — the 2D Astral star chart styled with `Astral` (`astral.json`) and `AstralTrek` default cultures. Configure `Sector Seed`, one of five Sector Topologies (`Core Cluster` / `lowIsland`, `Supercluster Sheet` / `pangea`, `Stellar Filament` / `isthmus`, `Twin Arms` / `oldWorld`, `Shattered Drift` / `fractious`), map pixel size, and `ly / px` scale, or click **Focus on 1 World** to jump directly to a standalone Orogen V2 planet.
-2. **System View** — entry lands in the **2D System Chart**, with a **`3D Orrery | 2D Chart`** toggle. The chart is the system's political map: claim and culture rings split around every world, moons on leader lines, orbits, the habitable zone and the snow line on the same log scale as the orrery, and a hover tooltip of who holds what. Single-click a star on the chart to open its **Star System Inspector Card** (a 50/50 **Enter System** + **System Editor** row above a collapsible **Dossier** accordion with reroll/lock icons), or double-click a star / click a row in Display's searchable **Star Systems** list to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
+2. **System View** — entry lands in the **2D System Chart**, with a **`3D Orrery | 2D Chart`** toggle. The chart is the system's political map: claim and culture rings split around every world, moons on leader lines, orbits, the habitable zone and the snow line on the same log scale as the orrery, and a hover tooltip of who holds what. Single-click a star on the chart to open its **Star System Inspector Card** (a 50/50 **Enter System** + **System Editor** row above a collapsible **Dossier** accordion with reroll/lock icons), or double-click a star to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
 3. **World View (`Planet / Moon`)** — switch **Planet Type** between `Earth-like (Orogen V2)` and five procedural skins (`Martian`, `Lunar`, `Icy Moon`, `Titan`, `Volcanic`), toggle `3D Globe | 2D Map`, and edit civilizations bound from the host star system's `SystemOriginContext`.
 
 In `?legacy=1` mode, FMG's classic top bar exposes **Astral** / **Standard**, **Back to Sector**, **Back to System**, and `FMG.SolarSystem.returnToOrigin()`.

@@ -1,10 +1,13 @@
 import type { SystemPick } from "@/bridge/globe-stage";
 import { archetypeLabel } from "@/bridge/system/system-look";
+import { listSystemNodes } from "@/bridge/system/system-nodes";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import type { Belt } from "@/model/physical/astral-system/system";
 import { buildDossier, dossierSalt, keepDossier, keptDossier, rerollDossier } from "@/model/story/dossier";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { SystemStructure } from "@/model/system/system-structures";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import "./shell.css";
@@ -19,6 +22,7 @@ import {
 import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
+import { openSystemBeltsEditor, openSystemStructuresEditor } from "./tabs/system-editors";
 
 export interface MountedShell {
   root: HTMLElement;
@@ -156,8 +160,75 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   `;
 }
 
+function formatPolitiesLine(polities: ReadonlyArray<{ name: string; color: string }>): string {
+  const topPolities = polities.slice(0, 2);
+  if (!topPolities.length) return "";
+  return `<div class="astral-inspector__line" data-role="body-society">${topPolities
+    .map(
+      p =>
+        `<span class="astral-inspector__polity"><span class="astral-inspector__dot" style="background:${escapeHtml(p.color)}"></span>${escapeHtml(p.name)}</span>`
+    )
+    .join(" · ")}</div>`;
+}
+
+function formatBeltInspectorHtml(belt: Belt, controller: AstralShellController): string {
+  const system = controller.getState().system;
+  const polities = system?.society?.belts[belt.id]?.polities ?? [];
+  const composition = belt.composition ?? "silicate";
+  const density = belt.density ?? "moderate";
+  return /* html */ `
+    <div class="astral-inspector__head">
+      <div class="astral-inspector__title">${escapeHtml(belt.name)}</div>
+    </div>
+    <div class="astral-inspector__line">Asteroid Belt · ${belt.innerAU.toFixed(2)}–${belt.outerAU.toFixed(2)} AU</div>
+    <div class="astral-inspector__line">${escapeHtml(composition)} · ${escapeHtml(density)} density</div>
+    ${formatPolitiesLine(polities)}
+    <div class="astral-row">
+      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-belts-editor>Edit Belts</button>
+    </div>
+  `;
+}
+
+function formatStructureInspectorHtml(structure: SystemStructure, controller: AstralShellController): string {
+  const system = controller.getState().system;
+  const polities = system?.society?.structures?.[structure.id]?.polities ?? [];
+  const anchor = structure.anchor;
+  const anchorText =
+    anchor.type === "star"
+      ? `Star · ${anchor.orbitAU.toFixed(2)} AU`
+      : anchor.type === "body"
+        ? `Orbiting ${system?.bodies.find(b => b.id === anchor.parentId)?.name ?? anchor.parentId} (${anchor.zone})`
+        : `In ${system?.belts.find(b => b.id === anchor.beltId)?.name ?? anchor.beltId}`;
+  const kindLabel =
+    structure.kind === "station"
+      ? `Station · ${structure.role.replace("_", " ")}`
+      : structure.kind === "orbital"
+        ? `Culture Orbital · ${Math.round(structure.widthKm).toLocaleString()} km wide`
+        : structure.kind === "ringworld"
+          ? `Ringworld · ${Math.round(structure.widthKm).toLocaleString()} km wide`
+          : `Dyson ${structure.variant} · ${structure.completionPct}%`;
+  const envLine =
+    structure.kind === "orbital" || structure.kind === "ringworld"
+      ? `<div class="astral-inspector__line">${escapeHtml(structure.atmosphere)} · ${structure.hydrographics}% hydro · HI ${structure.HI}</div>`
+      : "";
+  return /* html */ `
+    <div class="astral-inspector__head">
+      <div class="astral-inspector__title">${escapeHtml(structure.name)}</div>
+    </div>
+    <div class="astral-inspector__line">${escapeHtml(kindLabel)} · ${escapeHtml(structure.status)}</div>
+    <div class="astral-inspector__line">${escapeHtml(anchorText)}</div>
+    ${envLine}
+    ${formatPolitiesLine(polities)}
+    <div class="astral-row">
+      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-structures-editor>Edit Structures</button>
+    </div>
+  `;
+}
+
 function formatInspectorHtml(pick: InspectedPick, controller: AstralShellController): string {
   if (pick.kind === "body") return formatBodyInspectorHtml(pick.body, controller);
+  if (pick.kind === "belt") return formatBeltInspectorHtml(pick.belt, controller);
+  if (pick.kind === "structure") return formatStructureInspectorHtml(pick.structure, controller);
   const { orogen } = pick;
   const latStr = `${Math.abs(pick.latDeg).toFixed(1)}°${pick.latDeg >= 0 ? "N" : "S"}`;
   const lonStr = `${Math.abs(pick.lonDeg).toFixed(1)}°${pick.lonDeg >= 0 ? "E" : "W"}`;
@@ -214,12 +285,20 @@ export function mountAstralShell(
           controller.focusBody(pick.body.id);
           return;
         }
+        if (pick?.kind === "belt") {
+          controller.focusNode(pick.belt.id);
+          return;
+        }
+        if (pick?.kind === "structure") {
+          controller.focusNode(pick.structure.id);
+          return;
+        }
         if (controller.getState().viewLevel === "system" && !pick) {
           controller.setSelectedBody(null);
         }
         controller.setInspectedPick(pick);
       },
-      onChartSelect: bodyId => controller.setSelectedBody(bodyId),
+      onChartSelect: nodeId => controller.focusNode(nodeId),
       onPortalCreate: (fromBodyId, toBodyId) => controller.addPortal(fromBodyId, toBodyId),
       onPortalClick: portalId => controller.setSelectedPortal(portalId),
       onBackground: () => controller.clearChartSelection(),
@@ -421,6 +500,16 @@ export function mountAstralShell(
       void Controllers.AstralSystemEditor.open(Number(editSys.dataset.editSystem));
       return;
     }
+    const openBelts = target.closest<HTMLButtonElement>("[data-open-belts-editor]");
+    if (openBelts) {
+      openSystemBeltsEditor(controller);
+      return;
+    }
+    const openStructs = target.closest<HTMLButtonElement>("[data-open-structures-editor]");
+    if (openStructs) {
+      openSystemStructuresEditor(controller);
+      return;
+    }
     const open = target.closest<HTMLButtonElement>("[data-open-body]");
     if (open?.dataset.openBody) {
       void controller.openBody(open.dataset.openBody);
@@ -555,19 +644,31 @@ export function mountAstralShell(
       }
     }
 
-    const selectedBody = state.selectedBodyId
-      ? state.system?.bodies.find(body => body.id === state.selectedBodyId)
-      : undefined;
+    const selectedId = state.selectedBodyId;
+    const selectedBody = selectedId ? state.system?.bodies.find(body => body.id === selectedId) : undefined;
+    const selectedBelt =
+      selectedId && !selectedBody ? state.system?.belts.find(belt => belt.id === selectedId) : undefined;
+    const selectedStructure =
+      selectedId && !selectedBody && !selectedBelt
+        ? state.system?.structures.find(structure => structure.id === selectedId)
+        : undefined;
     const pick: InspectedPick | null =
       state.inspectedPick ??
-      (selectedBody ? ({ kind: "body", body: selectedBody, clientX: 0, clientY: 0 } as SystemPick) : null);
+      (selectedBody
+        ? ({ kind: "body", body: selectedBody, clientX: 0, clientY: 0 } as SystemPick)
+        : selectedBelt
+          ? ({ kind: "belt", belt: selectedBelt, clientX: 0, clientY: 0 } as SystemPick)
+          : selectedStructure
+            ? ({ kind: "structure", structure: selectedStructure, clientX: 0, clientY: 0 } as SystemPick)
+            : null);
     const portal = state.selectedPortalId
       ? state.system?.portals.find(entry => entry.id === state.selectedPortalId)
       : undefined;
     if (portal && state.system) {
       inspectorEl.hidden = false;
-      const fromName = state.system.bodies.find(body => body.id === portal.fromBodyId)?.name ?? portal.fromBodyId;
-      const toName = state.system.bodies.find(body => body.id === portal.toBodyId)?.name ?? portal.toBodyId;
+      const nodeNames = new Map(listSystemNodes(state.system).map(node => [node.id, node.name]));
+      const fromName = nodeNames.get(portal.fromBodyId) ?? portal.fromBodyId;
+      const toName = nodeNames.get(portal.toBodyId) ?? portal.toBodyId;
       inspectorEl.innerHTML = `
         <div class="astral-caption">Portal</div>
         <div class="astral-inspector__title">${escapeHtml(portal.name ?? `${fromName} ↔ ${toName}`)}</div>

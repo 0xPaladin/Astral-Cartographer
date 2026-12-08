@@ -1,6 +1,10 @@
 import type { GlobeView } from "@orogen/v2/js/app/globe-view.js";
 import * as THREE from "three";
+import { createRng } from "@/model/physical/astral-system/rng";
+import type { BeltComposition, BeltDensity } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { SystemStructure } from "@/model/system/system-structures";
+import type { SystemPick } from "../globe-stage";
 import { createGasGiantMaterial } from "./gas-giant-material";
 import {
   bodyRadiusEarth,
@@ -44,6 +48,26 @@ export interface SystemLayerOptions {
 const ORBIT_SEGMENTS = 160;
 const MOON_ECCENTRICITY = 0.02;
 
+const BELT_COLORS: Record<BeltComposition, string> = {
+  silicate: "#94a3b8",
+  metallic: "#cbd5e1",
+  icy: "#7dd3fc",
+  debris: "#f97316"
+};
+
+const BELT_POINT_COUNTS: Record<BeltDensity, number> = {
+  sparse: 180,
+  moderate: 320,
+  dense: 480
+};
+
+const STRUCTURE_COLORS: Record<SystemStructure["kind"], string> = {
+  station: "#38bdf8",
+  orbital: "#22c55e",
+  ringworld: "#eab308",
+  dyson: "#f59e0b"
+};
+
 interface Flight {
   from: THREE.Quaternion;
   to: THREE.Quaternion;
@@ -82,12 +106,15 @@ export class SystemLayer {
   private readonly starGroup = new THREE.Group();
   private readonly orbitGroup = new THREE.Group();
   private readonly annotationGroup = new THREE.Group();
+  private readonly beltGroup = new THREE.Group();
+  private readonly structureGroup = new THREE.Group();
   private readonly bodyGroup = new THREE.Group();
   private readonly moonGroup = new THREE.Group();
   private readonly labels = new Map<string, LabelRecord>();
   private readonly bodyMeshes = new Map<string, THREE.Mesh>();
   private readonly bodyTextures = new Map<string, HTMLCanvasElement>();
   private readonly planetMeshes = new Map<string, THREE.Mesh>();
+  private readonly structureMeshes = new Map<string, THREE.Object3D>();
   private readonly orbitMaterials: Array<{ material: THREE.Material; base: number }> = [];
   private readonly disposables: Array<() => void> = [];
   private readonly moonDisposables: Array<() => void> = [];
@@ -178,7 +205,14 @@ export class SystemLayer {
     this.onTime = options.onTime;
 
     this.root.add(this.moonGroup, this.frame);
-    this.frame.add(this.starGroup, this.orbitGroup, this.annotationGroup, this.bodyGroup);
+    this.frame.add(
+      this.starGroup,
+      this.orbitGroup,
+      this.annotationGroup,
+      this.beltGroup,
+      this.structureGroup,
+      this.bodyGroup
+    );
     globeView.scene.add(this.root);
 
     this.sun = (globeView.camera.children.find(child => (child as THREE.DirectionalLight).isDirectionalLight) ??
@@ -247,6 +281,8 @@ export class SystemLayer {
     this.anchorAngle = Math.atan2(-offset.z, -offset.x);
 
     this.buildOrbits(model, parent ? new Set([parent.id]) : new Set());
+    this.buildBelts(model);
+    this.buildStructures(model);
     this.buildBodies(model, active, parent);
     this.moonGroup.visible = false;
 
@@ -302,6 +338,12 @@ export class SystemLayer {
 
   /** The sibling or moon under the pointer, if its tier is showing. */
   pick(clientX: number, clientY: number): CelestialBody | null {
+    const hit = this.pickSystem(clientX, clientY);
+    return hit?.kind === "body" ? hit.body : null;
+  }
+
+  /** Pick any body, belt, or structure under the pointer while the system tier is showing. */
+  pickSystem(clientX: number, clientY: number): SystemPick | null {
     if (!this.model) return null;
     const inSystem = this.bodyGroup.visible;
     const inMoons = this.moonGroup.visible;
@@ -313,18 +355,50 @@ export class SystemLayer {
     this.raycaster.setFromCamera(this.ndc, this.globeView.camera);
     const targets: THREE.Object3D[] = [
       ...(inSystem ? this.bodyGroup.children.filter(obj => obj.visible) : []),
-      ...(inMoons ? this.moonGroup.children.filter(obj => obj.visible && Boolean(obj.userData.bodyId)) : [])
+      ...(inSystem && this.structureGroup.visible ? this.structureGroup.children.filter(obj => obj.visible) : []),
+      ...(inSystem && this.beltGroup.visible
+        ? this.beltGroup.children.filter(obj => obj.visible && Boolean(obj.userData.beltId))
+        : []),
+      ...(inMoons
+        ? this.moonGroup.children.filter(obj => obj.visible && Boolean(obj.userData.bodyId || obj.userData.structureId))
+        : [])
     ];
     if (this.currentSystemMix >= 0.5 && this.activeBodyId && this.globeView.globe.visible) {
       targets.push(this.globeView.globe);
     }
-    const hit = this.raycaster.intersectObjects(targets, false)[0];
+    const hit = this.raycaster.intersectObjects(targets, true)[0];
     if (!hit) return null;
-    if (hit.object === this.globeView.globe && this.activeBodyId) {
-      return this.model.bodies.find(body => body.id === this.activeBodyId) ?? null;
+    let pickedObj: THREE.Object3D | null = hit.object;
+    while (
+      pickedObj &&
+      pickedObj !== this.globeView.globe &&
+      !pickedObj.userData.bodyId &&
+      !pickedObj.userData.structureId &&
+      !pickedObj.userData.beltId
+    ) {
+      pickedObj = pickedObj.parent;
     }
-    const bodyId = hit.object.userData.bodyId as string | undefined;
-    return bodyId ? (this.model.bodies.find(body => body.id === bodyId) ?? null) : null;
+    if (!pickedObj) return null;
+    if (pickedObj === this.globeView.globe && this.activeBodyId) {
+      const body = this.model.bodies.find(entry => entry.id === this.activeBodyId);
+      return body ? { kind: "body", body, clientX, clientY } : null;
+    }
+    const bodyId = pickedObj.userData.bodyId as string | undefined;
+    if (bodyId) {
+      const body = this.model.bodies.find(entry => entry.id === bodyId);
+      return body ? { kind: "body", body, clientX, clientY } : null;
+    }
+    const structureId = pickedObj.userData.structureId as string | undefined;
+    if (structureId) {
+      const structure = this.model.structures.find(entry => entry.id === structureId);
+      return structure ? { kind: "structure", structure, clientX, clientY } : null;
+    }
+    const beltId = pickedObj.userData.beltId as string | undefined;
+    if (beltId) {
+      const belt = this.model.belts.find(entry => entry.id === beltId);
+      return belt ? { kind: "belt", belt, clientX, clientY } : null;
+    }
+    return null;
   }
 
   /** Swap in a baked preview texture (the placeholder colour stays for un-surveyed bodies). */
@@ -492,6 +566,8 @@ export class SystemLayer {
     this.root.visible = mix > 0.001 || moonMix > 0.001;
     this.frame.visible = mix > 0.001;
     this.starGroup.visible = mix > 0.004;
+    this.beltGroup.visible = mix > 0.02 && othersMix > 0.05;
+    this.structureGroup.visible = mix > 0.02 && (this.focusedPlanetId === null || othersMix > 0.05);
     this.bodyGroup.visible = mix > 0.02;
     this.orbitGroup.visible = this.toggles.orbits && othersMix > 0.01;
     this.moonGroup.visible = this.toggles.moons && moonMix > 0.02;
@@ -580,27 +656,192 @@ export class SystemLayer {
     return mesh;
   }
 
+  private addOrbitRing(radius: number, eccentricity: number, baseOpacity: number): void {
+    const points: THREE.Vector3[] = [];
+    for (let step = 0; step < ORBIT_SEGMENTS; step++) {
+      const angle = (step / ORBIT_SEGMENTS) * Math.PI * 2;
+      const point = orbitPoint(radius, eccentricity, angle);
+      points.push(new THREE.Vector3(point.x, 0, point.z));
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const material = new THREE.LineBasicMaterial({
+      color: 0x7f9fc4,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    const line = new THREE.LineLoop(geometry, material);
+    this.orbitGroup.add(line);
+    this.track(line);
+    this.orbitMaterials.push({ material, base: baseOpacity });
+  }
+
+  private buildBelts(model: SystemModel): void {
+    for (const belt of model.belts) {
+      const rInner = orbitSceneRadius(belt.innerAU);
+      const rOuter = Math.max(rInner + 0.5, orbitSceneRadius(belt.outerAU));
+      const rMid = (rInner + rOuter) / 2;
+      const composition = belt.composition ?? "silicate";
+      const density = belt.density ?? "moderate";
+      const count = BELT_POINT_COUNTS[density];
+      const color = BELT_COLORS[composition];
+      const rng = createRng(`${model.systemSeed}/${belt.id}/3d`);
+
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const radius = rInner + Math.sqrt(rng.range(0, 1)) * (rOuter - rInner);
+        const angle = rng.range(0, Math.PI * 2);
+        positions[i * 3] = radius * Math.cos(angle);
+        positions[i * 3 + 1] = rng.range(-0.18, 0.18);
+        positions[i * 3 + 2] = radius * Math.sin(angle);
+      }
+      const cloudGeo = new THREE.BufferGeometry();
+      cloudGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const cloud = new THREE.Points(
+        cloudGeo,
+        new THREE.PointsMaterial({ color, size: 0.14, transparent: true, opacity: 0.72, depthWrite: false })
+      );
+      this.beltGroup.add(cloud);
+      this.track(cloud);
+
+      const collider = new THREE.Mesh(
+        new THREE.RingGeometry(rInner, rOuter, 64, 1),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.04,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      collider.rotation.x = -Math.PI / 2;
+      collider.userData.beltId = belt.id;
+      this.beltGroup.add(collider);
+      this.track(collider);
+
+      const labelAnchor = new THREE.Object3D();
+      labelAnchor.position.set(rMid * Math.cos(0.45), 0, rMid * Math.sin(0.45));
+      this.beltGroup.add(labelAnchor);
+      this.addLabel(belt.id, belt.name, labelAnchor, "system", color);
+    }
+  }
+
+  private buildStructures(model: SystemModel): void {
+    const starMass = Math.max(0.08, model.star?.primary.mass ?? 1);
+    const starRadius = starSceneRadius(starMass);
+    for (let idx = 0; idx < model.structures.length; idx++) {
+      const structure = model.structures[idx]!;
+      const color = STRUCTURE_COLORS[structure.kind];
+      const anchor = structure.anchor;
+
+      if (anchor.type === "star") {
+        const r = orbitSceneRadius(anchor.orbitAU);
+        if (structure.kind === "ringworld") {
+          const band = new THREE.Mesh(
+            new THREE.CylinderGeometry(r, r, 0.42, 72, 1, true),
+            new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+          );
+          band.userData.structureId = structure.id;
+          this.structureGroup.add(band);
+          this.structureMeshes.set(structure.id, band);
+          this.track(band);
+
+          const labelAnchor = new THREE.Object3D();
+          labelAnchor.position.set(r, 0.3, 0);
+          this.structureGroup.add(labelAnchor);
+          this.addLabel(structure.id, structure.name, labelAnchor, "system", color);
+          continue;
+        }
+        if (structure.kind === "dyson") {
+          const shellR = Math.max(starRadius + 0.65, r);
+          const cage = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(shellR, 1),
+            new THREE.MeshBasicMaterial({
+              color,
+              wireframe: true,
+              transparent: true,
+              opacity: 0.2 + 0.65 * (structure.completionPct / 100)
+            })
+          );
+          cage.userData.structureId = structure.id;
+          this.structureGroup.add(cage);
+          this.structureMeshes.set(structure.id, cage);
+          this.track(cage);
+
+          const labelAnchor = new THREE.Object3D();
+          labelAnchor.position.set(0, shellR * 0.75, 0);
+          this.structureGroup.add(labelAnchor);
+          this.addLabel(structure.id, structure.name, labelAnchor, "system", color);
+          continue;
+        }
+
+        const mesh =
+          structure.kind === "orbital"
+            ? new THREE.Mesh(
+                new THREE.TorusGeometry(0.62, 0.12, 12, 36),
+                new THREE.MeshPhongMaterial({ color, emissive: 0x14532d, shininess: 10 })
+              )
+            : new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.45, 0),
+                new THREE.MeshPhongMaterial({ color, emissive: 0x0c4a6e, shininess: 12 })
+              );
+        if (structure.kind === "orbital") {
+          mesh.rotation.x = 0.45;
+          const hitDisc = new THREE.Mesh(
+            new THREE.CircleGeometry(0.65, 24),
+            new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+          );
+          hitDisc.rotation.x = -Math.PI / 2 + 0.45;
+          hitDisc.userData.structureId = structure.id;
+          mesh.add(hitDisc);
+          this.track(hitDisc);
+        }
+        mesh.userData.structureId = structure.id;
+        this.structureGroup.add(mesh);
+        this.structureMeshes.set(structure.id, mesh);
+        this.track(mesh);
+        this.addOrbitRing(r, 0.01, 0.22);
+        this.bodies.push({
+          mesh,
+          radius: r,
+          eccentricity: 0.01,
+          angle0: idx * 1.1,
+          periodDays: Math.sqrt(anchor.orbitAU ** 3 / starMass) * 365.25
+        });
+        this.addLabel(structure.id, structure.name, mesh, "system", color);
+      } else if (anchor.type === "belt") {
+        const belt = model.belts.find(b => b.id === anchor.beltId);
+        if (!belt) continue;
+        const midAU = (belt.innerAU + belt.outerAU) / 2;
+        const r = orbitSceneRadius(midAU);
+        const mesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.42, 0),
+          new THREE.MeshPhongMaterial({ color, emissive: 0x0c4a6e, shininess: 12 })
+        );
+        mesh.userData.structureId = structure.id;
+        this.structureGroup.add(mesh);
+        this.structureMeshes.set(structure.id, mesh);
+        this.track(mesh);
+        this.bodies.push({
+          mesh,
+          radius: r,
+          eccentricity: 0.02,
+          angle0: idx * 1.7 + 0.8,
+          periodDays: Math.sqrt(midAU ** 3 / starMass) * 365.25
+        });
+        this.addLabel(structure.id, structure.name, mesh, "system", color);
+      }
+    }
+  }
+
   private buildOrbits(model: SystemModel, excluded: Set<string>): void {
     for (const body of model.bodies) {
       if (body.kind !== "planet" || excluded.has(body.id)) continue;
-      const radius = orbitSceneRadius(body.orbit.semiMajorAxisAU);
-      const points: THREE.Vector3[] = [];
-      for (let step = 0; step < ORBIT_SEGMENTS; step++) {
-        const angle = (step / ORBIT_SEGMENTS) * Math.PI * 2;
-        const point = orbitPoint(radius, body.orbit.eccentricity, angle);
-        points.push(new THREE.Vector3(point.x, 0, point.z));
-      }
-      const geometry = new THREE.BufferGeometry().setFromPoints(points);
-      const material = new THREE.LineBasicMaterial({
-        color: 0x7f9fc4,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false
-      });
-      const line = new THREE.LineLoop(geometry, material);
-      this.orbitGroup.add(line);
-      this.track(line);
-      this.orbitMaterials.push({ material, base: body.id === this.activeBodyId ? 0.5 : 0.26 });
+      this.addOrbitRing(
+        orbitSceneRadius(body.orbit.semiMajorAxisAU),
+        body.orbit.eccentricity,
+        body.id === this.activeBodyId ? 0.5 : 0.26
+      );
     }
   }
 
@@ -706,6 +947,30 @@ export class SystemLayer {
         periodDays: catalog.orbit.periodDays
       });
       this.addLabel(catalog.id, catalog.name, mesh, "moon", bodySwatchColor(catalog));
+    });
+
+    const hostStations = model.structures.filter(s => {
+      if (s.anchor.type !== "body") return false;
+      const pid = s.anchor.parentId;
+      return pid === active.id || moons.some((_, i) => `${active.id}-moon-${i}` === pid);
+    });
+    hostStations.forEach((station, idx) => {
+      const radius = moonNeighbourhoodRadius(moons.length + idx);
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32, 0),
+        new THREE.MeshPhongMaterial({ color: STRUCTURE_COLORS.station, emissive: 0x0c4a6e, shininess: 12 })
+      );
+      mesh.userData.structureId = station.id;
+      this.moonGroup.add(mesh);
+      this.track(mesh, this.moonDisposables);
+      this.moons.push({
+        mesh,
+        radius,
+        eccentricity: MOON_ECCENTRICITY,
+        angle0: idx * 2.1 + 0.6,
+        periodDays: 14 + idx * 7
+      });
+      this.addLabel(station.id, station.name, mesh, "moon", STRUCTURE_COLORS.station);
     });
   }
 
@@ -910,6 +1175,7 @@ export class SystemLayer {
     this.bodyMeshes.clear();
     this.bodyTextures.clear();
     this.planetMeshes.clear();
+    this.structureMeshes.clear();
     this.bodies = [];
     this.moons = [];
     this.giants = [];
@@ -922,7 +1188,15 @@ export class SystemLayer {
       this.starLight.dispose();
       this.starLight = null;
     }
-    for (const group of [this.starGroup, this.orbitGroup, this.annotationGroup, this.bodyGroup, this.moonGroup]) {
+    for (const group of [
+      this.starGroup,
+      this.orbitGroup,
+      this.annotationGroup,
+      this.beltGroup,
+      this.structureGroup,
+      this.bodyGroup,
+      this.moonGroup
+    ]) {
       while (group.children.length) group.remove(group.children[0]!);
     }
     for (const dispose of this.moonDisposables.splice(0)) dispose();
