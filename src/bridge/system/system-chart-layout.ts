@@ -1,5 +1,6 @@
 import { Delaunay } from "d3";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { StructureKind, SystemStructure } from "@/model/system/system-structures";
 import type { PackedGraph } from "@/types/packed-graph";
 import { createRng } from "@/utils/rng";
 import { bodySwatchColor, hasRings, starColor } from "./system-look";
@@ -82,16 +83,16 @@ export interface ChartCell {
   moonCells: Array<{ polygon: Polygon; centroid: Point; world: ChartWorld }>;
 }
 
-/** One drawn world: a planet or a claimed moon, centred in its cell. */
+/** One drawn world or artificial node: a planet, claimed moon, or structure. */
 export interface ChartWorld {
   bodyId: string;
   name: string;
-  kind: "planet" | "moon";
+  kind: "planet" | "moon" | StructureKind;
   x: number;
   y: number;
   radius: number;
   color: string;
-  /** drives the procedural disc art: bands, craters, caps */
+  /** drives the procedural disc art: bands, craters, caps, or structure glyph */
   archetype: string;
   /** gas giants and odd-indexed planets wear rings */
   ringed: boolean;
@@ -237,11 +238,18 @@ export function culturesFromPack(pack: PackedGraph): ChartShare[] {
     .sort((a, b) => b.share - a.share);
 }
 
-function planShares(model: SystemModel, bodyId: string): { claims: ChartClaim[]; cultures: ChartShare[] } {
+const STRUCTURE_COLORS: Record<StructureKind, string> = {
+  station: "#38bdf8",
+  orbital: "#22c55e",
+  ringworld: "#eab308",
+  dyson: "#f59e0b"
+};
+
+function planShares(model: SystemModel, nodeId: string): { claims: ChartClaim[]; cultures: ChartShare[] } {
   const society = model.society;
-  const body = society?.bodies[bodyId];
+  const node = society?.bodies[nodeId] ?? society?.structures?.[nodeId];
   const byId = new Map((society?.cultures ?? []).map(cult => [cult.id, cult]));
-  const claims: ChartClaim[] = (body?.polities ?? []).map(polity => ({
+  const claims: ChartClaim[] = (node?.polities ?? []).map(polity => ({
     id: polity.id,
     cultureId: polity.cultureId,
     name: polity.name,
@@ -250,7 +258,7 @@ function planShares(model: SystemModel, bodyId: string): { claims: ChartClaim[];
     kind: polity.kind,
     originBodyId: polity.originBodyId
   }));
-  const cultures: ChartShare[] = (body?.cultures ?? []).map(shareEntry => {
+  const cultures: ChartShare[] = (node?.cultures ?? []).map(shareEntry => {
     const culture = byId.get(shareEntry.cultureId);
     return {
       id: shareEntry.cultureId,
@@ -260,6 +268,35 @@ function planShares(model: SystemModel, bodyId: string): { claims: ChartClaim[];
     };
   });
   return { claims, cultures };
+}
+
+function chartStructureFor(
+  structure: SystemStructure,
+  model: SystemModel,
+  radius: number,
+  x: number,
+  y: number,
+  isCore: boolean,
+  orbitAU: number
+): ChartWorld {
+  const plan = planShares(model, structure.id);
+  return {
+    bodyId: structure.id,
+    name: structure.name,
+    kind: structure.kind,
+    x,
+    y,
+    radius,
+    color: STRUCTURE_COLORS[structure.kind],
+    archetype: structure.kind,
+    ringed: false,
+    mapped: false,
+    isCore,
+    orbitAU,
+    unclaimedMoons: 0,
+    claims: plan.claims,
+    cultures: plan.cultures
+  };
 }
 
 function chartWorldFor(
@@ -382,14 +419,13 @@ function buildLineage(worlds: ChartWorld[], model: SystemModel): ChartTie[] {
   return ties;
 }
 
-/** Delta-V lanes between the settled worlds. */
-function buildLanes(model: SystemModel, worlds: ChartWorld[]): ChartLane[] {
-  const byId = new Map(worlds.map(world => [world.bodyId, world]));
+/** Delta-V lanes between settled worlds, belts, and structures. */
+function buildLanes(model: SystemModel, nodePoints: ReadonlyMap<string, Point>): ChartLane[] {
   const lanes: ChartLane[] = [];
   for (const route of model.routes ?? []) {
-    const from = byId.get(route.fromBodyId);
-    const to = byId.get(route.toBodyId);
-    if (!from || !to || from === to) continue;
+    const from = nodePoints.get(route.fromBodyId);
+    const to = nodePoints.get(route.toBodyId);
+    if (!from || !to || (from.x === to.x && from.y === to.y)) continue;
     lanes.push({
       id: route.id,
       kind: route.kind,
@@ -411,12 +447,14 @@ function buildLegend(model: SystemModel): ChartLegendEntry[] {
   const society = model.society;
   if (!society) return [];
   const beltName = (beltId: string) => model.belts?.find(belt => belt.id === beltId)?.name ?? beltId;
-  const bodyName = (bodyId: string) => model.bodies.find(body => body.id === bodyId)?.name ?? bodyId;
+  const structName = (structId: string) => model.structures?.find(s => s.id === structId)?.name ?? structId;
+  const nodeName = (nodeId: string) =>
+    model.bodies.find(body => body.id === nodeId)?.name ?? model.structures?.find(s => s.id === nodeId)?.name ?? nodeId;
   const entries: ChartLegendEntry[] = [];
   for (const culture of society.cultures) {
     // the legend lists the major powers seated on core worlds, not local freeholders
     if (!society.cores.includes(culture.homeBodyId)) continue;
-    const seat = society.bodies[culture.homeBodyId];
+    const seat = society.bodies[culture.homeBodyId] ?? society.structures?.[culture.homeBodyId];
     if (!seat) continue;
     const seatPolity = seat.polities.find(polity => polity.cultureId === culture.id);
     if (!seatPolity) continue;
@@ -425,7 +463,7 @@ function buildLegend(model: SystemModel): ChartLegendEntry[] {
       if (body.bodyId === culture.homeBodyId) continue;
       for (const polity of body.polities) {
         if (polity.cultureId === culture.id) {
-          holdings.push({ bodyId: body.bodyId, name: bodyName(body.bodyId), share: polity.share, kind: polity.kind });
+          holdings.push({ bodyId: body.bodyId, name: nodeName(body.bodyId), share: polity.share, kind: polity.kind });
         }
       }
     }
@@ -436,11 +474,24 @@ function buildLegend(model: SystemModel): ChartLegendEntry[] {
         }
       }
     }
+    for (const structure of Object.values(society.structures ?? {})) {
+      if (structure.structureId === culture.homeBodyId) continue;
+      for (const polity of structure.polities) {
+        if (polity.cultureId === culture.id) {
+          holdings.push({
+            bodyId: structure.structureId,
+            name: structName(structure.structureId),
+            share: polity.share,
+            kind: polity.kind
+          });
+        }
+      }
+    }
     entries.push({
       cultureId: culture.id,
       name: seatPolity.name,
       color: seatPolity.color,
-      seat: bodyName(culture.homeBodyId),
+      seat: nodeName(culture.homeBodyId),
       seatShare: seatPolity.share,
       holdings: holdings.sort((a, b) => b.share - a.share)
     });
@@ -746,12 +797,21 @@ export function buildChartLayout(
     .filter(body => body.kind === "planet")
     .sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU);
   const belts = model.belts ?? [];
+  const structures = model.structures ?? [];
+  const starStructures = structures.filter(s => s.anchor.type === "star");
+  const moonParentById = new Map(
+    model.bodies.filter(b => b.kind === "moon" && b.parentId).map(m => [m.id, m.parentId!])
+  );
 
   // deterministic seed scatter, then Lloyd relaxation so cells come out roughly equal
   const rng = createRng(`${model.systemSeed}/chart-layout/${width}x${height}`);
   const sites: Point[] = [
     ...planets.map(() => ({ x: rng.range(width * 0.16, width * 0.96), y: rng.range(height * 0.12, height * 0.88) })),
-    ...belts.map(() => ({ x: rng.range(width * 0.16, width * 0.96), y: rng.range(height * 0.12, height * 0.88) }))
+    ...belts.map(() => ({ x: rng.range(width * 0.16, width * 0.96), y: rng.range(height * 0.12, height * 0.88) })),
+    ...starStructures.map(() => ({
+      x: rng.range(width * 0.16, width * 0.96),
+      y: rng.range(height * 0.12, height * 0.88)
+    }))
   ];
   for (let iteration = 0; iteration < 4 && sites.length; iteration++) {
     const relax = Delaunay.from(
@@ -770,8 +830,27 @@ export function buildChartLayout(
 
   // rank, not scale: the cells nearest the sun's anchor take the innermost orbits
   const items = [
-    ...planets.map(body => ({ anchorAU: body.orbit.semiMajorAxisAU, kind: "world" as const, body, belt: undefined })),
-    ...belts.map(belt => ({ anchorAU: belt.innerAU, kind: "belt" as const, body: undefined, belt }))
+    ...planets.map(body => ({
+      anchorAU: body.orbit.semiMajorAxisAU,
+      kind: "world" as const,
+      body,
+      belt: undefined,
+      structure: undefined
+    })),
+    ...belts.map(belt => ({
+      anchorAU: belt.innerAU,
+      kind: "belt" as const,
+      body: undefined,
+      belt,
+      structure: undefined
+    })),
+    ...starStructures.map(structure => ({
+      anchorAU: structure.anchor.type === "star" ? structure.anchor.orbitAU : 0,
+      kind: "structure" as const,
+      body: undefined,
+      belt: undefined,
+      structure
+    }))
   ].sort((a, b) => a.anchorAU - b.anchorAU);
   const voronoi = Delaunay.from(
     sites,
@@ -807,11 +886,21 @@ export function buildChartLayout(
       const radius = Math.max(14, Math.min(46, Math.sqrt(polygonArea(polygon) / Math.PI) * 0.2));
       // claimed moons subdivide the cell; each gets its own sub-cell
       const children = model.bodies.filter(child => child.kind === "moon" && child.parentId === body.id);
-      const claimedChildren = children.filter(child => {
+      const claimedMoons = children.filter(child => {
         const pack = packs.get(child.id);
         return pack ? claimsFromPack(pack).length > 0 : planShares(model, child.id).claims.length > 0;
       });
-      const unclaimed = children.length - claimedChildren.length;
+      const planetStations = structures.filter(s => {
+        if (s.anchor.type !== "body") return false;
+        const pid = s.anchor.parentId;
+        return pid === body.id || moonParentById.get(pid) === body.id;
+      });
+      const subItems: Array<{ kind: "moon"; body: CelestialBody } | { kind: "structure"; structure: SystemStructure }> =
+        [
+          ...claimedMoons.map(child => ({ kind: "moon" as const, body: child })),
+          ...planetStations.map(structure => ({ kind: "structure" as const, structure }))
+        ];
+      const unclaimed = children.length - claimedMoons.length;
       const world = chartWorldFor(
         body,
         model,
@@ -826,11 +915,11 @@ export function buildChartLayout(
       const habitable = body.orbit.semiMajorAxisAU >= hzInner && body.orbit.semiMajorAxisAU <= hzOuter;
       const moonCells: ChartCell["moonCells"] = [];
       const moonWorlds: ChartWorld[] = [];
-      if (claimedChildren.length) {
+      if (subItems.length) {
         const baseAngle = roomiestDirection(centroid, polygon, cellRng.range(0, Math.PI * 2));
         const ringReach = Math.max(radius + 20, 28);
         const subSeeds: Point[] =
-          claimedChildren.length === 1
+          subItems.length === 1
             ? [
                 {
                   x: centroid.x + Math.cos(baseAngle) * ringReach,
@@ -841,8 +930,8 @@ export function buildChartLayout(
                   y: centroid.y - Math.sin(baseAngle) * 12
                 }
               ]
-            : claimedChildren.map((_, idx) => {
-                const angle = baseAngle + (idx / claimedChildren.length) * Math.PI * 2;
+            : subItems.map((_, idx) => {
+                const angle = baseAngle + (idx / subItems.length) * Math.PI * 2;
                 return {
                   x: centroid.x + Math.cos(angle) * ringReach,
                   y: centroid.y + Math.sin(angle) * ringReach
@@ -854,7 +943,7 @@ export function buildChartLayout(
           seed => seed.y
         );
         const subVoronoi = subDelaunay.voronoi([0, 0, width, height]);
-        claimedChildren.forEach((child, idx) => {
+        subItems.forEach((sub, idx) => {
           const raw = subVoronoi.cellPolygon(idx);
           if (!raw || raw.length < 3) return;
           const clipped = clipConvexPolygon(
@@ -868,7 +957,7 @@ export function buildChartLayout(
           const dy = cellCentroid.y - centroid.y;
           const rawDist = Math.hypot(dx, dy);
           const dirAngle =
-            rawDist > 1 ? Math.atan2(dy, dx) : baseAngle + (idx / Math.max(1, claimedChildren.length)) * Math.PI * 2;
+            rawDist > 1 ? Math.atan2(dy, dx) : baseAngle + (idx / Math.max(1, subItems.length)) * Math.PI * 2;
           const minClearance = radius + 22 + subRadius;
           const maxRay = rayDistanceInPolygon(centroid, dirAngle, clipped);
           const placedDist =
@@ -880,9 +969,20 @@ export function buildChartLayout(
                   y: centroid.y + Math.sin(dirAngle) * placedDist
                 }
               : cellCentroid;
-          const moon = chartWorldFor(child, model, packs, subRadius, moonPos.x, moonPos.y, false);
-          moonCells.push({ polygon: clipped, centroid: moonPos, world: moon });
-          moonWorlds.push(moon);
+          const subWorld =
+            sub.kind === "moon"
+              ? chartWorldFor(sub.body, model, packs, subRadius, moonPos.x, moonPos.y, false)
+              : chartStructureFor(
+                  sub.structure,
+                  model,
+                  subRadius,
+                  moonPos.x,
+                  moonPos.y,
+                  false,
+                  body.orbit.semiMajorAxisAU
+                );
+          moonCells.push({ polygon: clipped, centroid: moonPos, world: subWorld });
+          moonWorlds.push(subWorld);
         });
       }
       if (unclaimed > 0) {
@@ -929,18 +1029,69 @@ export function buildChartLayout(
           regions
         }
       });
+      const beltStations = structures.filter(s => s.anchor.type === "belt" && s.anchor.beltId === item.belt!.id);
+      const beltMidAU = (item.belt.innerAU + item.belt.outerAU) / 2;
+      beltStations.forEach((station, idx) => {
+        const angle = (idx / Math.max(1, beltStations.length)) * Math.PI * 2;
+        const offset = beltStations.length > 1 ? 26 : 0;
+        moons.push(
+          chartStructureFor(
+            station,
+            model,
+            12,
+            centroid.x + Math.cos(angle) * offset,
+            centroid.y + Math.sin(angle) * offset,
+            false,
+            beltMidAU
+          )
+        );
+      });
+    } else if (item.structure) {
+      const s = item.structure;
+      const radius = Math.max(14, Math.min(40, Math.sqrt(polygonArea(polygon) / Math.PI) * 0.18));
+      const world = chartStructureFor(
+        s,
+        model,
+        radius,
+        centroid.x,
+        centroid.y,
+        societyHasCore(model, s.id),
+        item.anchorAU
+      );
+      const dominant = [...world.claims].sort((a, b) => b.share - a.share)[0];
+      const habitable = (s.kind === "orbital" || s.kind === "ringworld") && s.HI <= 2;
+      cells.push({
+        id: s.id,
+        kind: "world",
+        polygon,
+        centroid,
+        fill: dominant ? dominant.color : NEUTRAL_FILL,
+        habitable,
+        world,
+        moonCells: []
+      });
+      worlds.push(world);
     }
   }
 
-  const worldById = new Map([...worlds, ...moons].map(world => [world.bodyId, world]));
+  const nodeNames = new Map<string, string>([
+    ...[...worlds, ...moons].map(w => [w.bodyId, w.name] as const),
+    ...cells.filter(c => c.kind === "belt" && c.belt).map(c => [c.id, c.belt!.name] as const)
+  ]);
+  const nodePoints = new Map<string, Point>([
+    ...[...worlds, ...moons].map(w => [w.bodyId, { x: w.x, y: w.y }] as const),
+    ...cells.filter(c => c.kind === "belt").map(c => [c.id, c.centroid] as const)
+  ]);
   const portals: ChartPortal[] = (model.portals ?? [])
     .map(portal => {
-      const from = worldById.get(portal.fromBodyId);
-      const to = worldById.get(portal.toBodyId);
+      const from = nodePoints.get(portal.fromBodyId);
+      const to = nodePoints.get(portal.toBodyId);
       if (!from || !to) return null;
+      const fromLabel = nodeNames.get(portal.fromBodyId) ?? portal.fromBodyId;
+      const toLabel = nodeNames.get(portal.toBodyId) ?? portal.toBodyId;
       return {
         id: portal.id,
-        name: portal.name ?? `${from.name} ↔ ${to.name}`,
+        name: portal.name ?? `${fromLabel} ↔ ${toLabel}`,
         fromBodyId: portal.fromBodyId,
         toBodyId: portal.toBodyId,
         from: { x: from.x, y: from.y },
@@ -958,7 +1109,7 @@ export function buildChartLayout(
     moonCounts,
     portals,
     ties: [...buildTies([...worlds, ...moons]), ...buildLineage([...worlds, ...moons], model)],
-    lanes: buildLanes(model, worlds),
+    lanes: buildLanes(model, nodePoints),
     legend: buildLegend(model)
   };
 }

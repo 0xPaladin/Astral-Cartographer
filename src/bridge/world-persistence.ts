@@ -1,4 +1,14 @@
 import { z } from "zod";
+import {
+  BELT_COMPOSITIONS,
+  BELT_DENSITIES,
+  DYSON_VARIANTS,
+  STATION_GRAVITIES,
+  STATION_ROLES,
+  STATION_TIERS,
+  STRUCTURE_ANCHOR_ZONES,
+  STRUCTURE_STATUSES
+} from "@/model/system/system-structures";
 import type { OrogenPainterOptions } from "./orogen-layer-painter";
 import { orogenService } from "./orogen-service";
 import { type OrogenSpec, OrogenSpecSchema } from "./orogen-spec";
@@ -115,6 +125,20 @@ const BodySocietySchema = z.object({
   summary: z.string()
 });
 
+const StructureSocietySchema = z.object({
+  structureId: z.string().min(1),
+  role: z.enum(["cradle", "colony_multi", "charter", "native_romantic", "outpost", "ruins"]),
+  cultures: z.array(
+    z.object({
+      cultureId: z.string().min(1),
+      share: z.number().min(0).max(1),
+      status: z.enum(["cradle", "dominant", "charter", "native", "synthesized"])
+    })
+  ),
+  polities: z.array(SystemPolityRecordSchema),
+  summary: z.string()
+});
+
 const SystemSocietyOverrideSchema = z.object({
   cradleBodyId: z.string().min(1),
   cores: z.array(z.string()),
@@ -126,7 +150,8 @@ const SystemSocietyOverrideSchema = z.object({
       beltId: z.string().min(1),
       polities: z.array(SystemPolityRecordSchema)
     })
-  )
+  ),
+  structures: z.record(z.string(), StructureSocietySchema).optional()
 });
 
 const SystemRouteSchema = z.object({
@@ -153,6 +178,97 @@ const BodyParamOverrideSchema = z.object({
   lock: z.boolean().optional()
 });
 
+const BeltCompositionSchema = z.enum(BELT_COMPOSITIONS);
+const BeltDensitySchema = z.enum(BELT_DENSITIES);
+
+const BeltOverrideSchema = z.object({
+  name: z.string().optional(),
+  innerAU: z.number().positive().optional(),
+  outerAU: z.number().positive().optional(),
+  composition: BeltCompositionSchema.optional(),
+  density: BeltDensitySchema.optional(),
+  removed: z.boolean().optional(),
+  lock: z.boolean().optional()
+});
+
+const CustomBeltSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  innerAU: z.number().positive(),
+  outerAU: z.number().positive(),
+  composition: BeltCompositionSchema.optional(),
+  density: BeltDensitySchema.optional(),
+  lock: z.boolean().optional()
+});
+
+const StarAnchorSchema = z.object({
+  type: z.literal("star"),
+  orbitAU: z.number().positive()
+});
+
+const StructureAnchorSchema = z.discriminatedUnion("type", [
+  StarAnchorSchema,
+  z.object({
+    type: z.literal("body"),
+    parentId: z.string().min(1),
+    zone: z.enum(STRUCTURE_ANCHOR_ZONES)
+  }),
+  z.object({
+    type: z.literal("belt"),
+    beltId: z.string().min(1)
+  })
+]);
+
+const BaseStructureFields = {
+  id: z.string().min(1),
+  name: z.string().min(1),
+  status: z.enum(STRUCTURE_STATUSES),
+  notes: z.string().optional(),
+  lock: z.boolean().optional()
+};
+
+const SystemStructureSchema = z.discriminatedUnion("kind", [
+  z.object({
+    ...BaseStructureFields,
+    kind: z.literal("station"),
+    anchor: StructureAnchorSchema,
+    role: z.enum(STATION_ROLES),
+    tier: z.enum(STATION_TIERS),
+    gravity: z.enum(STATION_GRAVITIES)
+  }),
+  z.object({
+    ...BaseStructureFields,
+    kind: z.literal("orbital"),
+    anchor: StarAnchorSchema,
+    diameterKm: z.number().positive(),
+    widthKm: z.number().positive(),
+    gravityG: z.number().positive(),
+    atmosphere: z.string().min(1),
+    hydrographics: z.number().min(0).max(100),
+    HI: z.number().int().min(1).max(6),
+    mapTopology: z.literal("strip2d").optional()
+  }),
+  z.object({
+    ...BaseStructureFields,
+    kind: z.literal("ringworld"),
+    anchor: StarAnchorSchema,
+    widthKm: z.number().positive(),
+    rimWallKm: z.number().positive(),
+    shadowSquares: z.boolean(),
+    atmosphere: z.string().min(1),
+    hydrographics: z.number().min(0).max(100),
+    HI: z.number().int().min(1).max(6),
+    mapTopology: z.literal("strip2d").optional()
+  }),
+  z.object({
+    ...BaseStructureFields,
+    kind: z.literal("dyson"),
+    anchor: StarAnchorSchema,
+    variant: z.enum(DYSON_VARIANTS),
+    completionPct: z.number().min(0).max(100)
+  })
+]);
+
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
@@ -166,6 +282,9 @@ export const AstralSystemRecordSchema = z.object({
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
   bodyOverrides: z.record(z.string(), BodyParamOverrideSchema).optional(),
+  beltOverrides: z.record(z.string(), BeltOverrideSchema).optional(),
+  customBelts: z.array(CustomBeltSchema).optional(),
+  structures: z.array(SystemStructureSchema).optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),

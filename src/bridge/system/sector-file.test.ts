@@ -150,4 +150,49 @@ describe("sector files", () => {
       { id: "portal-9", fromBodyId: "planet-0", toBodyId: "planet-1" }
     ]);
   });
+
+  it("round-trips beltOverrides, customBelts, and structures in v2 sector files", () => {
+    const withStructures: SectorFile = {
+      ...current,
+      systems: [
+        {
+          ...current.systems[0]!,
+          options: {
+            ...current.systems[0]!.options,
+            beltOverrides: {
+              "belt-0": { removed: true, lock: true }
+            },
+            customBelts: [
+              {
+                id: "belt-custom-1",
+                name: "Forge Belt",
+                innerAU: 1.8,
+                outerAU: 2.2,
+                composition: "metallic",
+                lock: true
+              }
+            ],
+            structures: [
+              {
+                id: "struct-1",
+                name: "Ringworld Alpha",
+                kind: "ringworld",
+                anchor: { type: "star", orbitAU: 1 },
+                status: "derelict",
+                widthKm: 1_600_000,
+                rimWallKm: 1_600,
+                shadowSquares: true,
+                atmosphere: "Breathable",
+                hydrographics: 55,
+                HI: 1,
+                mapTopology: "strip2d",
+                lock: true
+              }
+            ]
+          }
+        }
+      ]
+    };
+    expect(parseSectorFile(JSON.stringify(withStructures))).toEqual(withStructures);
+  });
 });

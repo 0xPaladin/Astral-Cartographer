@@ -3,6 +3,7 @@ import type { StarSummary } from "@/model/physical/astral-system/stars";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { generateSystemRoutes } from "@/model/system/system-routes";
 import { generateSystemSociety } from "@/model/system/system-society";
+import { createDefaultStructure } from "@/model/system/system-structures";
 import type { PackedGraph } from "@/types/packed-graph";
 import { buildChartLayout, claimsFromPack, clipConvexPolygon, ringArc } from "./system-chart-layout";
 import type { SystemModel } from "./system-model";
@@ -348,6 +349,89 @@ describe("system chart layout", () => {
 
     const half = ringArc(0, 0, 10, -Math.PI / 2, Math.PI);
     expect(half.startsWith("M 0.00 -10.00")).toBe(true);
+  });
+
+  it("places star-anchored, body-anchored, and belt-anchored structures and links belts/structures", () => {
+    const bodies = [planet("p0", 1), planet("p1", 5.2)];
+    const belts = [{ id: "belt-0", name: "Main Belt", innerAU: 2.2, outerAU: 3.0 }];
+    const structures = [
+      createDefaultStructure("orbital", {
+        id: "orb-1",
+        name: "Chiark Orbital",
+        anchor: { type: "star", orbitAU: 1.2 }
+      }),
+      createDefaultStructure("station", {
+        id: "st-p0",
+        name: "Terra Highport",
+        anchor: { type: "body", parentId: "p0", zone: "high" }
+      }),
+      createDefaultStructure("station", {
+        id: "st-belt",
+        name: "Ceres Depot",
+        anchor: { type: "belt", beltId: "belt-0" }
+      })
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "struct-chart",
+      bodies,
+      homeworldId: "p0",
+      regime: "nearFuture",
+      coreWorlds: "one",
+      belts,
+      structures
+    });
+    const lead = society.cultures[0]!;
+    society.structures["orb-1"]!.polities.push({
+      id: "pol-orb",
+      name: "Chiark Freehold",
+      kind: "freehold",
+      cultureId: lead.id,
+      originBodyId: "p0",
+      share: 0.9,
+      color: lead.color
+    });
+    society.belts["belt-0"] = {
+      beltId: "belt-0",
+      polities: [
+        {
+          id: "pol-b",
+          name: "Belt Syndicate",
+          kind: "syndicate",
+          cultureId: lead.id,
+          originBodyId: "p0",
+          share: 0.3,
+          color: lead.color
+        }
+      ]
+    };
+
+    const routes = generateSystemRoutes(bodies, society, star, { belts, structures });
+    const structModel = {
+      systemSeed: "struct-chart",
+      bodies,
+      belts,
+      structures,
+      society,
+      routes,
+      portals: [{ id: "port-1", fromBodyId: "belt-0", toBodyId: "orb-1" }],
+      star,
+      homeworldId: "p0"
+    } as unknown as SystemModel;
+
+    const layout = buildChartLayout(structModel, new Map(), "horizontal", WIDTH, HEIGHT);
+    const orbCell = layout.cells.find(c => c.id === "orb-1");
+    expect(orbCell).toBeTruthy();
+    expect(orbCell!.habitable).toBe(true);
+    expect(orbCell!.world?.kind).toBe("orbital");
+
+    const p0Cell = layout.cells.find(c => c.id === "p0")!;
+    expect(p0Cell.moonCells.some(m => m.world.bodyId === "st-p0" && m.world.kind === "station")).toBe(true);
+    expect(layout.moons.some(m => m.bodyId === "st-belt" && m.kind === "station")).toBe(true);
+
+    expect(layout.portals).toHaveLength(1);
+    expect(layout.portals[0]!.name).toBe("Main Belt ↔ Chiark Orbital");
+    expect(layout.lanes.some(l => l.fromBodyId === "belt-0" || l.toBodyId === "belt-0")).toBe(true);
+    expect(layout.legend[0]!.holdings.some(h => h.bodyId === "orb-1")).toBe(true);
   });
 });
 

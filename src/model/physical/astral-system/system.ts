@@ -12,11 +12,17 @@ export interface PlanetarySummary {
   radiusRE: number;
 }
 
+export type BeltComposition = "silicate" | "metallic" | "icy" | "debris";
+export type BeltDensity = "sparse" | "moderate" | "dense";
+
 export interface Belt {
   id: string;
   name: string;
   innerAU: number;
   outerAU: number;
+  composition?: BeltComposition;
+  density?: BeltDensity;
+  lock?: boolean;
 }
 
 export interface System {

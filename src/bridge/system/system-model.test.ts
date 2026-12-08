@@ -5,12 +5,24 @@ import type { CelestialBody } from "@/model/system/solar-system";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
 import {
+  addModelBelt,
+  addModelStructure,
   adoptSystem,
   isLandable,
+  persistedSystemOverrides,
+  removeModelBelt,
+  removeModelStructure,
+  restoreProceduralBelts,
   surfaceForBody,
+  updateModelBelt,
   updateModelBodyArchetype,
   updateModelOrbit,
-  updateModelSociety
+  updateModelPortals,
+  updateModelRoutes,
+  updateModelSociety,
+  updateModelStructure,
+  updateModelSystemCultures,
+  updateModelSystemPolities
 } from "./system-model";
 
 function makeBody(archetype: PlanetaryArchetype | "gas_giant", extra: Partial<CelestialBody> = {}): CelestialBody {
@@ -185,5 +197,188 @@ describe("system-model", () => {
 
     const shrunk = adoptSystem(homeworld, { forceHabitable: true, planetCount: 1, portals });
     expect(shrunk.portals).toEqual([]);
+  });
+
+  it("adds, updates, tombstones, and restores belts while cascading anchored structures", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysBelts-1") };
+    const base = adoptSystem(homeworld, { forceHabitable: true, planetCount: 5 });
+
+    const withCustom = addModelBelt(base, {
+      name: "Trojan Ring",
+      innerAU: 4.5,
+      outerAU: 4.2,
+      composition: "icy",
+      density: "sparse"
+    });
+    const customBelt = withCustom.belts.find(b => b.name === "Trojan Ring")!;
+    expect(customBelt).toBeTruthy();
+    expect(customBelt.innerAU).toBe(4.5);
+    expect(customBelt.outerAU).toBeGreaterThan(customBelt.innerAU);
+    expect(customBelt.lock).toBe(true);
+
+    const edited = updateModelBelt(withCustom, customBelt.id, {
+      name: "Outer Ice Ring",
+      composition: "metallic",
+      density: "dense"
+    });
+    expect(edited.belts.find(b => b.id === customBelt.id)?.name).toBe("Outer Ice Ring");
+    expect(edited.belts.find(b => b.id === customBelt.id)?.composition).toBe("metallic");
+
+    const withStation = addModelStructure(edited, {
+      kind: "station",
+      name: "Ring Mining Hub",
+      anchor: { type: "belt", beltId: customBelt.id }
+    });
+    expect(withStation.structures).toHaveLength(1);
+
+    const removed = removeModelBelt(withStation, customBelt.id);
+    expect(removed.belts.some(b => b.id === customBelt.id)).toBe(false);
+    expect(removed.structures).toHaveLength(0);
+
+    // Procedural belt tombstone & restore (if the seed rolled one; otherwise inject via beltOverrides test)
+    const procBelt = removed.belts[0];
+    if (procBelt) {
+      const tombstoned = removeModelBelt(removed, procBelt.id);
+      expect(tombstoned.belts.some(b => b.id === procBelt.id)).toBe(false);
+      expect(tombstoned.beltOverrides?.[procBelt.id]?.removed).toBe(true);
+      expect(tombstoned.beltOverrides?.[procBelt.id]?.lock).toBe(true);
+      const restored = restoreProceduralBelts(tombstoned);
+      expect(restored.belts.some(b => b.id === procBelt.id)).toBe(true);
+    }
+  });
+
+  it("adds, updates, removes, and persists locked non-planetoid structures across society updates", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysStructs-1") };
+    const base = adoptSystem(homeworld, { forceHabitable: true, planetCount: 4, cultureRegime: "nearFuture" });
+
+    const withOrbital = addModelStructure(base, {
+      kind: "orbital",
+      name: "Vavatch",
+      anchor: { type: "star", orbitAU: 1.05 },
+      lock: true
+    });
+    const withDyson = addModelStructure(withOrbital, {
+      kind: "dyson",
+      name: "Inner Swarm",
+      anchor: { type: "star", orbitAU: 0.3 },
+      lock: false
+    });
+    expect(withDyson.structures).toHaveLength(2);
+
+    const orbitalId = withDyson.structures[0]!.id;
+    const dysonId = withDyson.structures[1]!.id;
+
+    const updated = updateModelStructure(withDyson, dysonId, {
+      completionPct: 140,
+      status: "construction"
+    });
+    const dyson = updated.structures.find(s => s.id === dysonId);
+    expect(dyson?.kind === "dyson" && dyson.completionPct).toBe(100);
+    expect(dyson?.status).toBe("construction");
+
+    // Portals can connect planets and structures; removing the structure prunes the portal & manual route
+    const withPortal = updateModelPortals(updated, [
+      { id: "p-struct", fromBodyId: base.homeworldId, toBodyId: orbitalId, lock: true }
+    ]);
+    const withRoute = updateModelRoutes(withPortal, [
+      {
+        id: "r-struct",
+        fromBodyId: base.homeworldId,
+        toBodyId: orbitalId,
+        kind: "trunk",
+        deltaVMs: 1200,
+        transferDays: 90,
+        synodicDays: 400
+      }
+    ]);
+    expect(withRoute.portals).toHaveLength(1);
+    expect(withRoute.routes).toHaveLength(1);
+
+    // Society updates keep both structures and portals intact
+    const resocietied = updateModelSociety(withRoute, { cultureRegime: "swordAndPlanet" });
+    expect(resocietied.structures).toHaveLength(2);
+    expect(resocietied.portals).toHaveLength(1);
+
+    // Only locked structures are persisted
+    const persisted = persistedSystemOverrides(resocietied);
+    expect(persisted.structures?.map(s => s.id)).toEqual([orbitalId]);
+
+    const pruned = removeModelStructure(withRoute, orbitalId);
+    expect(pruned.structures.map(s => s.id)).toEqual([dysonId]);
+    expect(pruned.portals).toEqual([]);
+    expect(pruned.routesOverride).toEqual([]);
+
+    // Body-anchored structures drop if their host planet vanishes on re-adoption
+    const anchored = addModelStructure(base, {
+      kind: "station",
+      name: "Outer Bastion",
+      anchor: { type: "body", parentId: "planet-3", zone: "high" }
+    });
+    expect(anchored.structures).toHaveLength(1);
+    const shrunk = adoptSystem(homeworld, {
+      forceHabitable: false,
+      planetCount: 1,
+      structures: anchored.structures
+    });
+    expect(shrunk.structures).toEqual([]);
+  });
+
+  it("assigns claims to structures, updates routes, propagates cultures, and persists locked holdings", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysStructSoc-1") };
+    const base = adoptSystem(homeworld, { forceHabitable: true, planetCount: 4, cultureRegime: "nearFuture" });
+    const withOrbital = addModelStructure(base, {
+      kind: "orbital",
+      name: "Chiark",
+      anchor: { type: "star", orbitAU: 1.35 },
+      lock: true
+    });
+    const orbitalId = withOrbital.structures[0]!.id;
+    const cult = withOrbital.society!.cultures[0]!;
+
+    const claimed = updateModelSystemPolities(withOrbital, {
+      structures: {
+        [orbitalId]: {
+          structureId: orbitalId,
+          role: "charter",
+          cultures: [],
+          polities: [
+            {
+              id: "pol-chiark",
+              name: "Chiark Freehold",
+              kind: "freehold",
+              cultureId: cult.id,
+              originBodyId: base.homeworldId,
+              share: 0.8,
+              color: cult.color,
+              lock: true
+            }
+          ],
+          summary: ""
+        }
+      }
+    });
+
+    const soc = claimed.society!.structures[orbitalId]!;
+    expect(soc.cultures).toHaveLength(1);
+    expect(soc.summary).toContain("Chiark Freehold");
+    expect(claimed.routes.some(r => r.fromBodyId === orbitalId || r.toBodyId === orbitalId)).toBe(true);
+
+    // Propagate culture color changes into structure polities
+    const recolored = updateModelSystemCultures(
+      claimed,
+      claimed.society!.cultures.map(c => (c.id === cult.id ? { ...c, color: "#123456" } : c))
+    );
+    expect(recolored.society!.structures[orbitalId]!.polities[0]!.color).toBe("#123456");
+
+    // Locked structure polities survive persistedSystemOverrides
+    const persisted = persistedSystemOverrides(recolored);
+    expect(persisted.societyOverride?.structures?.[orbitalId]?.polities).toHaveLength(1);
+
+    // Portals validate against all node IDs (structures + belts + bodies) and drop orphans
+    const portaled = updateModelPortals(recolored, [
+      { id: "p-ok", fromBodyId: base.homeworldId, toBodyId: orbitalId },
+      { id: "p-bad", fromBodyId: base.homeworldId, toBodyId: "missing-node" }
+    ]);
+    expect(portaled.portals).toEqual([{ id: "p-ok", fromBodyId: base.homeworldId, toBodyId: orbitalId }]);
   });
 });

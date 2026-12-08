@@ -40,20 +40,28 @@ import {
   worldPalette
 } from "@/bridge/system/system-look";
 import {
+  type AddStructureInput,
+  addModelBelt,
+  addModelStructure,
   adoptSystem,
   type BodyParamOverride,
   isLandable,
   persistedSystemOverrides,
+  removeModelBelt,
+  removeModelStructure,
+  restoreProceduralBelts,
   type SystemModel,
   type SystemPortal,
   surfaceForBody,
   surfacePreviewKey,
+  updateModelBelt,
   updateModelBodyArchetype,
   updateModelBodyParams,
   updateModelOrbit,
   updateModelPortals,
   updateModelRoutes,
   updateModelSociety,
+  updateModelStructure,
   updateModelSystemCultures,
   updateModelSystemPolities
 } from "@/bridge/system/system-model";
@@ -81,6 +89,7 @@ import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
 import { isCoreOrCapital, starClassFor } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
+import type { Belt } from "@/model/physical/astral-system/system";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
@@ -89,10 +98,12 @@ import type {
   BeltSociety,
   BodySociety,
   CoreWorldsOption,
+  StructureSociety,
   SystemCultureRecord,
   SystemCultureRegime,
   SystemSociety
 } from "@/model/system/system-society";
+import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -205,6 +216,9 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     orbitOverrides: record.orbitOverrides,
     bodyArchetypes: record.bodyArchetypes,
     bodyOverrides: record.bodyOverrides,
+    beltOverrides: record.beltOverrides,
+    customBelts: record.customBelts,
+    structures: record.structures,
     cultureRegime: record.cultureRegime,
     coreWorlds: record.coreWorlds,
     societyOverride: record.societyOverride,
@@ -1717,6 +1731,9 @@ export class AstralShellController {
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
       ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
       ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
+      ...(saved?.options.beltOverrides ? { beltOverrides: saved.options.beltOverrides } : {}),
+      ...(saved?.options.customBelts ? { customBelts: saved.options.customBelts } : {}),
+      ...(saved?.options.structures ? { structures: saved.options.structures } : {}),
       ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
       ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
       ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
@@ -2075,6 +2092,23 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().focusSystemBody(body.id);
   }
 
+  /** Select any system node (body, belt, or structure), focusing its body or host body when applicable. */
+  focusNode(nodeId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    if (model.bodies.some(entry => entry.id === nodeId)) {
+      this.focusBody(nodeId);
+      return;
+    }
+    const structure = model.structures.find(entry => entry.id === nodeId);
+    const isBelt = model.belts.some(entry => entry.id === nodeId);
+    if (!structure && !isBelt) return;
+    this.update({ selectedBodyId: nodeId, selectedPortalId: null, inspectedPick: null });
+    if (this.state.mode !== "chart2d" && structure?.anchor.type === "body") {
+      this.viewportBridge?.getGlobeStage().focusSystemBody(structure.anchor.parentId);
+    }
+  }
+
   /** Open a portal's inspector row: rename or remove the chord. */
   setSelectedPortal(portalId: string | null): void {
     this.update({ selectedPortalId: portalId, selectedBodyId: null, inspectedPick: null });
@@ -2172,8 +2206,12 @@ export class AstralShellController {
     this.update({ system: next });
   }
 
-  /** Apply authored polity/claim edits on system bodies or asteroid belts. */
-  setSystemPolities(patch: { bodies?: Record<string, BodySociety>; belts?: Record<string, BeltSociety> }): void {
+  /** Apply authored polity/claim edits on system bodies, belts, or structures. */
+  setSystemPolities(patch: {
+    bodies?: Record<string, BodySociety>;
+    belts?: Record<string, BeltSociety>;
+    structures?: Record<string, StructureSociety>;
+  }): void {
     const model = this.state.system;
     if (!model || this.state.generating) return;
     const next = updateModelSystemPolities(model, patch);
@@ -2186,6 +2224,78 @@ export class AstralShellController {
     if (!model || this.state.generating) return;
     const next = updateModelRoutes(model, routes);
     this.update({ system: next });
+  }
+
+  private applySystemNodeChange(next: SystemModel, fallbackSelectId?: string | null): void {
+    const activeBodyId = this.state.activeBodyId ?? next.homeworldId;
+    const selectedBodyId = fallbackSelectId !== undefined ? fallbackSelectId : this.state.selectedBodyId;
+    this.update({ system: next, selectedBodyId });
+    this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
+  }
+
+  /** Add a custom asteroid belt to the active system. */
+  addSystemBelt(input: Omit<Belt, "id"> & { id?: string }): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addModelBelt(model, input);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Update a procedural or custom asteroid belt's parameters. */
+  updateSystemBelt(beltId: string, patch: BeltOverride): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelBelt(model, beltId, patch);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Remove a custom belt or tombstone a procedural belt. */
+  removeSystemBelt(beltId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = removeModelBelt(model, beltId);
+    if (next !== model) {
+      const clearSel = this.state.selectedBodyId === beltId ? null : undefined;
+      this.applySystemNodeChange(next, clearSel);
+    }
+  }
+
+  /** Restore any tombstoned procedural asteroid belts. */
+  restoreSystemBelts(): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = restoreProceduralBelts(model);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Add a user-authored station, Orbital, Ringworld, or Dyson structure. */
+  addSystemStructure(input: AddStructureInput): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addModelStructure(model, input);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Update an existing artificial structure in the active system. */
+  updateSystemStructure(
+    structureId: string,
+    patch: Partial<SystemStructure> | ((current: SystemStructure) => SystemStructure)
+  ): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelStructure(model, structureId, patch);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Remove an artificial structure from the active system. */
+  removeSystemStructure(structureId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = removeModelStructure(model, structureId);
+    if (next !== model) {
+      const clearSel = this.state.selectedBodyId === structureId ? null : undefined;
+      this.applySystemNodeChange(next, clearSel);
+    }
   }
 
   async sync2dToGlobe(): Promise<void> {
@@ -2687,6 +2797,9 @@ export class AstralShellController {
           ...(locked.orbitOverrides ? { orbitOverrides: locked.orbitOverrides } : {}),
           ...(locked.bodyArchetypes ? { bodyArchetypes: locked.bodyArchetypes } : {}),
           ...(locked.bodyOverrides ? { bodyOverrides: locked.bodyOverrides } : {}),
+          ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
+          ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
+          ...(locked.structures ? { structures: locked.structures } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
           ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
           ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
@@ -2773,6 +2886,9 @@ export class AstralShellController {
       ...(locked.orbitOverrides ? { orbitOverrides: locked.orbitOverrides } : {}),
       ...(locked.bodyArchetypes ? { bodyArchetypes: locked.bodyArchetypes } : {}),
       ...(locked.bodyOverrides ? { bodyOverrides: locked.bodyOverrides } : {}),
+      ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
+      ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
+      ...(locked.structures ? { structures: locked.structures } : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
       ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
       ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),

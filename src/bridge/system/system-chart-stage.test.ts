@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { generateSystemSociety } from "@/model/system/system-society";
+import { createDefaultStructure } from "@/model/system/system-structures";
 import { DEFAULT_CHART_TOGGLES } from "./system-chart-layout";
 import { SystemChartStage } from "./system-chart-stage";
 import type { SystemModel } from "./system-model";
@@ -255,6 +256,67 @@ describe("SystemChartStage", () => {
     expect(texts()).not.toContain("Solis");
     expect(texts()).not.toContain("1.25 AU");
     expect(texts()).not.toContain("☽ 1");
+
+    stage.dispose();
+  });
+
+  it("renders structure glyphs and lets belts and structures be selected and linked with portals", () => {
+    const container = document.createElement("div");
+    const onSelect = vi.fn();
+    const onPortalCreate = vi.fn();
+    const stage = new SystemChartStage({ container, onSelect, onPortalCreate });
+    const bodies = [planet("p0", 1), planet("p1", 4.5)];
+    const belts = [{ id: "belt-0", name: "Main Belt", innerAU: 2.2, outerAU: 3.1 }];
+    const structures = [
+      createDefaultStructure("orbital", {
+        id: "orb-1",
+        name: "Vavatch",
+        anchor: { type: "star", orbitAU: 1.2 }
+      }),
+      createDefaultStructure("station", {
+        id: "st-1",
+        name: "Highport",
+        anchor: { type: "body", parentId: "p0", zone: "high" }
+      })
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "stage-structs",
+      bodies,
+      homeworldId: "p0",
+      regime: "nearFuture",
+      belts,
+      structures
+    });
+    stage.setModel(
+      {
+        systemSeed: "stage-structs",
+        bodies,
+        belts,
+        structures,
+        society,
+        star,
+        homeworldId: "p0",
+        portals: []
+      } as unknown as SystemModel,
+      new Map()
+    );
+
+    expect(container.querySelector("[data-chart-structure='orbital']")).toBeTruthy();
+    expect(container.querySelector("[data-chart-structure='station']")).toBeTruthy();
+
+    container
+      .querySelector<SVGPathElement>("[data-chart-belt='belt-0']")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onSelect).toHaveBeenCalledWith("belt-0");
+
+    stage.setPlacing(true);
+    container
+      .querySelector<SVGPathElement>("[data-chart-belt='belt-0']")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    container
+      .querySelector<SVGGElement>("[data-chart-world='orb-1']")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onPortalCreate).toHaveBeenCalledWith("belt-0", "orb-1");
 
     stage.dispose();
   });

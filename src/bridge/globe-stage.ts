@@ -3,10 +3,12 @@ import { cloudFields, cloudStorms } from "@orogen/v2/js/view/clouds.js";
 import * as THREE from "three";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
+import type { Belt } from "@/model/physical/astral-system/system";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { SystemStructure } from "@/model/system/system-structures";
 import { getMarkerContent } from "@/renderers/draw-markers";
 import { Layers } from "@/renderers/layers";
 import type { Faction } from "@/types/factions";
@@ -50,13 +52,11 @@ export interface GlobePickResult {
   clientY: number;
 }
 
-/** A sibling body under the pointer, while the system tier is showing. */
-export interface SystemPick {
-  kind: "body";
-  body: CelestialBody;
-  clientX: number;
-  clientY: number;
-}
+/** A sibling body, belt, or structure under the pointer, while the system tier is showing. */
+export type SystemPick =
+  | { kind: "body"; body: CelestialBody; clientX: number; clientY: number }
+  | { kind: "belt"; belt: Belt; clientX: number; clientY: number }
+  | { kind: "structure"; structure: SystemStructure; clientX: number; clientY: number };
 
 export type HoverPick = GlobePickResult | SystemPick | null;
 
@@ -1033,8 +1033,8 @@ export class GlobeStage {
   }
 
   private pickAtClientOrBody(clientX: number, clientY: number): HoverPick {
-    const body = this.systemLayer.pick(clientX, clientY);
-    if (body) return { kind: "body", body, clientX, clientY };
+    const pick = this.systemLayer.pickSystem(clientX, clientY);
+    if (pick) return pick;
     if (this.systemLayer.isInSystemTier()) return null;
     return this.world ? this.pickAtClient(clientX, clientY) : null;
   }

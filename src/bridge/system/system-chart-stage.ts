@@ -238,6 +238,19 @@ export class SystemChartStage {
       path.dataset.chartCell = cell.id;
       if (cell.kind === "belt") {
         path.dataset.chartBelt = cell.id;
+        path.style.cursor = "pointer";
+        if (this.selectedId === cell.id) {
+          path.setAttribute("stroke", "#f8fafc");
+          path.setAttribute("stroke-width", "2");
+        }
+        path.addEventListener("click", event => {
+          event.stopPropagation();
+          if (this.placing) {
+            this.handlePlacementClick(cell.id);
+            return;
+          }
+          this.onSelect?.(cell.id);
+        });
         path.append(title);
         this.layers.get("cells")?.append(path);
         for (const region of cell.belt?.regions ?? []) {
@@ -411,11 +424,19 @@ export class SystemChartStage {
 
     if (this.placing && this.pendingFrom) {
       const pending = [...layout.worlds, ...layout.moons].find(world => world.bodyId === this.pendingFrom);
-      if (pending) {
+      const pendingBelt = !pending
+        ? layout.cells.find(cell => cell.kind === "belt" && cell.id === this.pendingFrom)
+        : null;
+      const pendingPos = pending
+        ? { x: pending.x, y: pending.y, r: pending.radius + 19 }
+        : pendingBelt
+          ? { x: pendingBelt.centroid.x, y: pendingBelt.centroid.y, r: 24 }
+          : null;
+      if (pendingPos) {
         const ring = document.createElementNS(SVG_NS, "circle");
-        ring.setAttribute("cx", pending.x.toFixed(2));
-        ring.setAttribute("cy", pending.y.toFixed(2));
-        ring.setAttribute("r", (pending.radius + 19).toFixed(2));
+        ring.setAttribute("cx", pendingPos.x.toFixed(2));
+        ring.setAttribute("cy", pendingPos.y.toFixed(2));
+        ring.setAttribute("r", pendingPos.r.toFixed(2));
         ring.setAttribute("fill", "none");
         ring.setAttribute("stroke", "#f5c96b");
         ring.setAttribute("stroke-width", "2.5");
@@ -564,7 +585,10 @@ export class SystemChartStage {
     const label = this.text(labelAt.x, labelAt.y, world.name, "#dbe4f3", "middle");
     const subLabels: Array<{ layer: "labels" | "moons"; node: SVGTextElement }> = [];
     let subY = labelAt.y + (this.toggles.labels ? 13 : 0);
-    if (this.toggles.orbits && world.kind === "planet") {
+    if (
+      this.toggles.orbits &&
+      (world.kind === "planet" || (world.kind !== "moon" && this.layout?.worlds.includes(world)))
+    ) {
       const auText = `${world.orbitAU < 10 ? world.orbitAU.toFixed(2) : world.orbitAU.toFixed(1)} AU`;
       subLabels.push({ layer: "labels", node: this.text(labelAt.x, subY, auText, "#94a3b8", "middle") });
       subY += 13;
@@ -587,10 +611,14 @@ export class SystemChartStage {
     return { x: dx / len, y: dy / len };
   }
 
-  /** The disc: a lit-sphere gradient wearing procedural archetype art or a real-map thumbnail. */
+  /** The disc: a lit-sphere gradient, a real-map thumbnail, or a vector structure glyph. */
   private styledDisc(world: ChartWorld): SVGGElement {
     const g = document.createElementNS(SVG_NS, "g");
     g.dataset.chartDisc = world.bodyId;
+    if (world.kind !== "planet" && world.kind !== "moon") {
+      g.dataset.chartStructure = world.kind;
+      return this.structureGlyph(g, world);
+    }
     const r = world.radius;
     const light = this.lightDirection(world);
 
@@ -638,6 +666,86 @@ export class SystemChartStage {
       g.append(this.sphereShade(world, clipId));
     } else {
       g.append(this.archetypeArt(world, clipId));
+    }
+    return g;
+  }
+
+  /** Crisp geometric vector glyphs for artificial non-planetoid structures. */
+  private structureGlyph(g: SVGGElement, world: ChartWorld): SVGGElement {
+    const { x, y, radius: r, color, kind } = world;
+    const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>) => {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      node.setAttribute("vector-effect", "non-scaling-stroke");
+      return node;
+    };
+
+    // Hit/backing disc so hover & click work cleanly across open ring glyphs.
+    g.append(
+      svgEl("circle", { cx: x.toFixed(2), cy: y.toFixed(2), r: r.toFixed(2), fill: "#0f172a", opacity: "0.75" })
+    );
+
+    if (kind === "station") {
+      const pts = [
+        [x, y - r * 0.92],
+        [x + r * 0.92, y],
+        [x, y + r * 0.92],
+        [x - r * 0.92, y]
+      ]
+        .map(([px, py]) => `${px!.toFixed(2)},${py!.toFixed(2)}`)
+        .join(" ");
+      g.append(
+        svgEl("polygon", { points: pts, fill: shadeColor(color, -0.35), stroke: color, "stroke-width": "2" }),
+        svgEl("circle", { cx: x.toFixed(2), cy: y.toFixed(2), r: (r * 0.34).toFixed(2), fill: color })
+      );
+    } else if (kind === "orbital") {
+      g.append(
+        svgEl("circle", {
+          cx: x.toFixed(2),
+          cy: y.toFixed(2),
+          r: (r * 0.86).toFixed(2),
+          fill: "none",
+          stroke: color,
+          "stroke-width": "3.2"
+        }),
+        svgEl("circle", {
+          cx: x.toFixed(2),
+          cy: y.toFixed(2),
+          r: (r * 0.56).toFixed(2),
+          fill: "none",
+          stroke: "#86efac",
+          "stroke-width": "1.6"
+        })
+      );
+    } else if (kind === "ringworld") {
+      g.append(
+        svgEl("circle", {
+          cx: x.toFixed(2),
+          cy: y.toFixed(2),
+          r: (r * 0.84).toFixed(2),
+          fill: "none",
+          stroke: color,
+          "stroke-width": "4.5",
+          "stroke-dasharray": "10 3"
+        }),
+        svgEl("circle", { cx: x.toFixed(2), cy: y.toFixed(2), r: (r * 0.28).toFixed(2), fill: "#fef08a" })
+      );
+    } else {
+      // dyson swarm / shell
+      const hex = Array.from({ length: 6 }, (_, i) => {
+        const a = (i * Math.PI) / 3;
+        return `${(x + Math.cos(a) * r * 0.88).toFixed(2)},${(y + Math.sin(a) * r * 0.88).toFixed(2)}`;
+      }).join(" ");
+      g.append(
+        svgEl("polygon", {
+          points: hex,
+          fill: "none",
+          stroke: color,
+          "stroke-width": "2",
+          "stroke-dasharray": "5 3"
+        }),
+        svgEl("circle", { cx: x.toFixed(2), cy: y.toFixed(2), r: (r * 0.35).toFixed(2), fill: "#fde047" })
+      );
     }
     return g;
   }

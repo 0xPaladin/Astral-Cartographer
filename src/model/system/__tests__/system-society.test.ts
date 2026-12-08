@@ -8,6 +8,7 @@ import {
   resolveCoreWorlds,
   resolveSystemRegime
 } from "@/model/system/system-society";
+import { createDefaultStructure } from "@/model/system/system-structures";
 import type { SystemOriginContext } from "@/types/planetary";
 
 function fakeWorld(id: string, orbitAU: number, hi: number): CelestialBody {
@@ -393,5 +394,29 @@ describe("SystemSociety generator (Phase 1)", () => {
       }
     }
     expect(strong).toBeGreaterThan(weak);
+  });
+
+  it("initializes manual-first structures as unclaimed holdings", () => {
+    const worlds = [fakeWorld("w0", 1, 1)];
+    const structures = [
+      createDefaultStructure("station", { id: "st-1", name: "Highport" }),
+      createDefaultStructure("orbital", { id: "orb-1", name: "Masaq" })
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "struct-soc-1",
+      bodies: worlds,
+      homeworldId: "w0",
+      regime: "nearFuture",
+      structures
+    });
+    expect(society.structures["st-1"]).toEqual({
+      structureId: "st-1",
+      role: "outpost",
+      cultures: [],
+      polities: [],
+      summary: "outpost · Unclaimed"
+    });
+    expect(society.structures["orb-1"]?.role).toBe("charter");
+    expect(society.structures["orb-1"]?.polities).toEqual([]);
   });
 });

@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "@/model/globals";
+import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import { mountAstralShell } from "@/shell/shell-mount";
+import { AstralShellController } from "@/shell/shell-state";
+import { Dialog } from "@/ui/dialog/dialog";
+import { createEditorsTab } from "./editors-tab";
+import { openSystemBeltsEditor, openSystemStructuresEditor } from "./system-editors";
+
+function makeFakeWorld(seed = "EditorsTest"): OrogenWorldData {
+  const spec = createDefaultOrogenSpec(seed, { quality: "preview" });
+  return {
+    kind: "orogen",
+    cacheKey: `cache-${seed}`,
+    spec,
+    numericSeed: 12345,
+    antimeridianLon: 0,
+    mesh: {
+      numCells: 4,
+      xyz: new Float32Array(12),
+      adjOffset: new Int32Array(5),
+      adjList: new Int32Array(0)
+    },
+    heightKm: new Float32Array(4),
+    shade: new Float32Array(4),
+    raster: {
+      w: 16,
+      h: 8,
+      heightM: new Int16Array(128),
+      ocean: new Uint8Array(128),
+      water: new Uint8Array(128),
+      geology: null,
+      farming: null
+    },
+    rivers: {
+      start: new Int32Array([0]),
+      lat: new Float32Array(0),
+      lon: new Float32Array(0),
+      q: new Float32Array(0),
+      season: new Float32Array(0)
+    },
+    climate: {} as OrogenWorldData["climate"],
+    stats: {},
+    timingsMs: {}
+  };
+}
+
+async function createSystemController(seed = "EditorsSys"): Promise<AstralShellController> {
+  const world = makeFakeWorld(seed);
+  const controller = new AstralShellController({
+    generatePlanet: vi.fn(async () => world),
+    runFullPipeline: vi.fn(async () => {})
+  });
+  await controller.generateWorld(seed);
+  await controller.zoomToSystem();
+  return controller;
+}
+
+describe("system-editors (Belts & Structures)", () => {
+  afterEach(() => {
+    Dialog.closeAll();
+    document.body.innerHTML = "";
+  });
+
+  it("renders Belts and Structures chips in the system Editors tab", () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => makeFakeWorld()),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const tab = createEditorsTab(controller);
+    expect(tab.element.querySelector('[data-system-editor="belts"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-system-editor="structures"]')).toBeTruthy();
+  });
+
+  it("adds, updates, focuses, and removes belts via controller and Belts Editor", async () => {
+    const controller = await createSystemController("BeltsEditorSys");
+    const initialCount = controller.getState().system!.belts.length;
+
+    openSystemBeltsEditor(controller);
+    document.getElementById("sysBeltsAdd")!.click();
+
+    const afterAdd = controller.getState().system!;
+    expect(afterAdd.belts).toHaveLength(initialCount + 1);
+    const added = afterAdd.belts[afterAdd.belts.length - 1]!;
+
+    const row = document.querySelector<HTMLElement>(`#sysBeltsBody .states[data-id="${added.id}"]`)!;
+    expect(row).toBeTruthy();
+
+    const nameInput = row.querySelector<HTMLInputElement>('[data-col="name"]')!;
+    nameInput.value = "Kuiper Forge";
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system!.belts.find(b => b.id === added.id)?.name).toBe("Kuiper Forge");
+
+    const compSelect = row.querySelector<HTMLSelectElement>('[data-col="composition"]')!;
+    compSelect.value = "metallic";
+    compSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(controller.getState().system!.belts.find(b => b.id === added.id)?.composition).toBe("metallic");
+
+    const refreshedRow = document.querySelector<HTMLElement>(`#sysBeltsBody .states[data-id="${added.id}"]`)!;
+    refreshedRow.querySelector<HTMLElement>('[data-col="locate"]')!.click();
+    expect(controller.getState().selectedBodyId).toBe(added.id);
+
+    document.querySelector<HTMLElement>(`#sysBeltsBody .states[data-id="${added.id}"] [data-col="remove"]`)!.click();
+    expect(controller.getState().system!.belts).toHaveLength(initialCount);
+    expect(controller.getState().selectedBodyId).toBeNull();
+  });
+
+  it("adds, updates, and removes structures via Structures Editor", async () => {
+    const controller = await createSystemController("StructsEditorSys");
+
+    openSystemStructuresEditor(controller);
+    const kindSelect = document.getElementById("sysStructsAddKind") as HTMLSelectElement;
+    kindSelect.value = "orbital";
+    document.getElementById("sysStructsAdd")!.click();
+
+    const afterAdd = controller.getState().system!;
+    expect(afterAdd.structures).toHaveLength(1);
+    const orbital = afterAdd.structures[0]!;
+    expect(orbital.kind).toBe("orbital");
+
+    const row = document.querySelector<HTMLElement>(`#sysStructsBody .states[data-id="${orbital.id}"]`)!;
+    expect(row).toBeTruthy();
+
+    const nameInput = row.querySelector<HTMLInputElement>('[data-col="name"]')!;
+    nameInput.value = "Chiark Orbital";
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system!.structures[0]!.name).toBe("Chiark Orbital");
+
+    const statusSelect = row.querySelector<HTMLSelectElement>('[data-col="status"]')!;
+    statusSelect.value = "derelict";
+    statusSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(controller.getState().system!.structures[0]!.status).toBe("derelict");
+
+    const refreshedRow = document.querySelector<HTMLElement>(`#sysStructsBody .states[data-id="${orbital.id}"]`)!;
+    refreshedRow.querySelector<HTMLElement>('[data-col="locate"]')!.click();
+    expect(controller.getState().selectedBodyId).toBe(orbital.id);
+
+    document
+      .querySelector<HTMLElement>(`#sysStructsBody .states[data-id="${orbital.id}"] [data-col="remove"]`)!
+      .click();
+    expect(controller.getState().system!.structures).toHaveLength(0);
+    expect(controller.getState().selectedBodyId).toBeNull();
+  });
+
+  it("renders inspector cards for selected belts and structures with editor actions", async () => {
+    const world = makeFakeWorld("InspectorNonPlanet");
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => world),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    await controller.generateWorld("InspectorNonPlanet");
+    await controller.zoomToSystem();
+
+    controller.addSystemBelt({ name: "Rim Belt", innerAU: 3.1, outerAU: 4.0, composition: "icy", density: "sparse" });
+    const belt = controller.getState().system!.belts.find(b => b.name === "Rim Belt")!;
+    controller.focusNode(belt.id);
+    const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
+    expect(inspector.hidden).toBe(false);
+    expect(inspector.textContent).toContain("Rim Belt");
+    expect(inspector.textContent).toContain("icy · sparse density");
+    expect(inspector.querySelector("[data-open-belts-editor]")).toBeTruthy();
+
+    controller.addSystemStructure({
+      kind: "dyson",
+      name: "Sol Cage",
+      anchor: { type: "star", orbitAU: 0.4 }
+    });
+    const dyson = controller.getState().system!.structures[0]!;
+    controller.focusNode(dyson.id);
+    expect(inspector.textContent).toContain("Sol Cage");
+    expect(inspector.textContent).toContain("Dyson swarm · 25%");
+    expect(inspector.querySelector("[data-open-structures-editor]")).toBeTruthy();
+
+    mounted.dispose();
+  });
+});

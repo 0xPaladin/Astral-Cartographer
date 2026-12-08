@@ -1,18 +1,38 @@
 import "@/ui/elements/fill-box";
 import { bodySwatchColor } from "@/bridge/system/system-look";
 import { type BodyParamOverride, isLandable, type SystemModel, type SystemPortal } from "@/bridge/system/system-model";
+import { listSystemNodes, resolveNodeOrbitAU } from "@/bridge/system/system-nodes";
 import { Controllers } from "@/controllers";
 import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { CULTURE_TYPES, type CultureType } from "@/data/culture-types";
+import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { hohmannTransfer, type SystemRoute } from "@/model/system/system-routes";
 import type {
   BeltSociety,
   BodySociety,
+  StructureSociety,
   SystemCultureRecord,
   SystemPolityKind,
   SystemPolityRecord
 } from "@/model/system/system-society";
+import {
+  BELT_COMPOSITIONS,
+  BELT_DENSITIES,
+  type BeltComposition,
+  type BeltDensity,
+  DYSON_VARIANTS,
+  type DysonVariant,
+  STATION_ROLES,
+  STRUCTURE_ANCHOR_ZONES,
+  STRUCTURE_KINDS,
+  STRUCTURE_STATUSES,
+  type StationRole,
+  type StructureAnchorZone,
+  type StructureKind,
+  type StructureStatus,
+  type SystemStructure
+} from "@/model/system/system-structures";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
@@ -48,8 +68,12 @@ const LANDABLE_ARCHETYPES: readonly PlanetaryArchetype[] = [
 const ATMOSPHERES = ["Breathable", "Filterable", "Inert", "Corrosive", "Toxic", "Trace", "Crushing"] as const;
 
 function formatPatronLabel(model: SystemModel, originBodyId: string, cultureId: string): string {
-  const worldName = model.bodies.find(b => b.id === originBodyId)?.name ?? originBodyId;
-  const polities = model.society?.bodies[originBodyId]?.polities ?? [];
+  const worldName = nodeNameMap(model).get(originBodyId) ?? originBodyId;
+  const polities =
+    model.society?.bodies[originBodyId]?.polities ??
+    model.society?.structures?.[originBodyId]?.polities ??
+    model.society?.belts[originBodyId]?.polities ??
+    [];
   const originPolity = polities.find(p => p.cultureId === cultureId) ?? polities[0];
   return originPolity ? `${originPolity.name} (${worldName})` : worldName;
 }
@@ -70,15 +94,38 @@ function clearTableRows(body: HTMLElement): void {
   }
 }
 
-function bodyNameMap(model: SystemModel): Map<string, string> {
-  return new Map(model.bodies.map(body => [body.id, body.name]));
+function nodeNameMap(model: SystemModel): Map<string, string> {
+  return new Map(listSystemNodes(model).map(node => [node.id, node.name]));
 }
 
-function bodyOptionsHtml(model: SystemModel, selectedId: string): string {
-  return model.bodies
+function bodyNameMap(model: SystemModel): Map<string, string> {
+  return nodeNameMap(model);
+}
+
+function nodeOptionsHtml(model: SystemModel, selectedId: string, opts?: { routeableOnly?: boolean }): string {
+  const nodes = listSystemNodes(model).filter(node => !opts?.routeableOnly || node.routeable);
+  const groups: Array<{ label: string; items: typeof nodes }> = [
+    { label: "Planets", items: nodes.filter(n => n.nodeKind === "planet") },
+    { label: "Moons", items: nodes.filter(n => n.nodeKind === "moon") },
+    { label: "Belts", items: nodes.filter(n => n.nodeKind === "belt") },
+    {
+      label: "Structures",
+      items: nodes.filter(
+        n =>
+          n.nodeKind === "station" || n.nodeKind === "orbital" || n.nodeKind === "ringworld" || n.nodeKind === "dyson"
+      )
+    }
+  ];
+  return groups
+    .filter(group => group.items.length > 0)
     .map(
-      body =>
-        `<option value="${escapeHtml(body.id)}"${body.id === selectedId ? " selected" : ""}>${escapeHtml(body.name)}</option>`
+      group =>
+        `<optgroup label="${group.label}">${group.items
+          .map(
+            node =>
+              `<option value="${escapeHtml(node.id)}"${node.id === selectedId ? " selected" : ""}>${escapeHtml(node.name)}</option>`
+          )
+          .join("")}</optgroup>`
     )
     .join("");
 }
@@ -212,6 +259,10 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
       for (const polity of belt.polities)
         claimCounts.set(polity.cultureId, (claimCounts.get(polity.cultureId) ?? 0) + 1);
     }
+    for (const structure of Object.values(society.structures ?? {})) {
+      for (const polity of structure.polities)
+        claimCounts.set(polity.cultureId, (claimCounts.get(polity.cultureId) ?? 0) + 1);
+    }
     const query = filterState.search.trim().toLowerCase();
     return society.cultures
       .map(culture => {
@@ -253,7 +304,7 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
       lines += /* html */ `<div class="states" data-id="${escapeHtml(culture.id)}">
         <fill-box fill="${escapeHtml(culture.color)}" data-col="color" data-tip="Click to change color"></fill-box>
         <input data-col="name" class="cultureName" data-tip="Culture name" value="${escapeHtml(culture.name)}" />
-        <select data-col="home" class="cultureHome" data-tip="Home world (${escapeHtml(homeName)})">${bodyOptionsHtml(model, culture.homeBodyId)}</select>
+        <select data-col="home" class="cultureHome" data-tip="Home world (${escapeHtml(homeName)})">${nodeOptionsHtml(model, culture.homeBodyId)}</select>
         <select data-col="lineage" class="cultureLineage" data-tip="Parent culture lineage">${lineageOptions}</select>
         <select data-col="type" class="cultureType">${CULTURE_TYPES.map(
           type => `<option value="${type}"${type === culture.type ? " selected" : ""}>${type}</option>`
@@ -422,7 +473,7 @@ const cultureClaimsDialogId = "systemCultureClaimsEditor" as const;
 
 interface CultureClaimRow {
   id: string;
-  scope: "body" | "belt";
+  scope: "body" | "belt" | "structure";
   targetId: string;
   targetName: string;
   polity: SystemPolityRecord;
@@ -478,6 +529,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     if (!model || !society) return [];
     const bodyNames = bodyNameMap(model);
     const beltNames = new Map(model.belts.map(b => [b.id, b.name]));
+    const structNames = new Map(model.structures.map(s => [s.id, s.name]));
     const rows: CultureClaimRow[] = [];
     for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
       const targetName = bodyNames.get(bodyId) ?? bodyId;
@@ -492,6 +544,14 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
       for (const polity of beltSoc.polities) {
         if (polity.cultureId === cultureId) {
           rows.push({ id: polity.id, scope: "belt", targetId: beltId, targetName, polity });
+        }
+      }
+    }
+    for (const [structureId, structSoc] of Object.entries(society.structures ?? {})) {
+      const targetName = `${structNames.get(structureId) ?? structureId} (Structure)`;
+      for (const polity of structSoc.polities) {
+        if (polity.cultureId === cultureId) {
+          rows.push({ id: polity.id, scope: "structure", targetId: structureId, targetName, polity });
         }
       }
     }
@@ -564,7 +624,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
   });
 
   const mutate = (
-    scope: "body" | "belt",
+    scope: "body" | "belt" | "structure",
     targetId: string,
     fn: (list: SystemPolityRecord[]) => SystemPolityRecord[],
     keepFocus: boolean
@@ -576,9 +636,20 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
         const cur = society.bodies[targetId];
         if (!cur) return;
         controller.setSystemPolities({ bodies: { [targetId]: { ...cur, polities: fn(cur.polities) } } });
-      } else {
+      } else if (scope === "belt") {
         const cur = society.belts[targetId] ?? { beltId: targetId, polities: [] };
         controller.setSystemPolities({ belts: { [targetId]: { beltId: targetId, polities: fn(cur.polities) } } });
+      } else {
+        const cur = society.structures?.[targetId] ?? {
+          structureId: targetId,
+          role: "outpost" as const,
+          cultures: [],
+          polities: [],
+          summary: ""
+        };
+        controller.setSystemPolities({
+          structures: { [targetId]: { ...cur, polities: fn(cur.polities) } }
+        });
       }
     };
     if (keepFocus) withSuppressed(suppressRef, apply);
@@ -590,7 +661,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     const target = event.target as HTMLInputElement;
     const row = target.closest<HTMLElement>(".states");
     const id = row?.dataset.id;
-    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId) return;
     if (target.dataset.col === "name") {
@@ -604,7 +675,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     const target = event.target as HTMLSelectElement;
     const row = target.closest<HTMLElement>(".states");
     const id = row?.dataset.id;
-    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId || target.dataset.col !== "kind") return;
     mutate(
@@ -618,7 +689,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     const target = event.target as HTMLElement;
     const row = target.closest<HTMLElement>(".states");
     const id = row?.dataset.id;
-    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId) return;
     if (target.dataset.col === "lock") {
@@ -683,7 +754,7 @@ const politiesDialogId = "systemPolitiesEditor" as const;
 
 interface PolityClaimRow {
   id: string;
-  scope: "body" | "belt";
+  scope: "body" | "belt" | "structure";
   targetId: string;
   targetName: string;
   cultureName: string;
@@ -759,7 +830,11 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
       belt =>
         `<option value="belt:${escapeHtml(belt.id)}"${filterState.target === `belt:${belt.id}` ? " selected" : ""}>${escapeHtml(belt.name)} (Belt)</option>`
     );
-    return `<option value="all"${filterState.target === "all" ? " selected" : ""}>All</option>${bodyOpts.join("")}${beltOpts.join("")}`;
+    const structOpts = model.structures.map(
+      structure =>
+        `<option value="structure:${escapeHtml(structure.id)}"${filterState.target === `structure:${structure.id}` ? " selected" : ""}>${escapeHtml(structure.name)} (${escapeHtml(structure.kind)})</option>`
+    );
+    return `<option value="all"${filterState.target === "all" ? " selected" : ""}>All</option>${bodyOpts.join("")}${beltOpts.join("")}${structOpts.join("")}`;
   };
 
   const getRows = (): PolityClaimRow[] => {
@@ -768,6 +843,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     if (!model || !society) return [];
     const bodyNames = bodyNameMap(model);
     const beltNames = new Map(model.belts.map(b => [b.id, b.name]));
+    const structNames = new Map(model.structures.map(s => [s.id, s.name]));
     const cultureNames = new Map(society.cultures.map(c => [c.id, c.name]));
     const rows: PolityClaimRow[] = [];
 
@@ -803,6 +879,22 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
         });
       }
     }
+    for (const [structureId, structSoc] of Object.entries(society.structures ?? {})) {
+      const targetName = `${structNames.get(structureId) ?? structureId} (Structure)`;
+      for (const polity of structSoc.polities) {
+        const isNative = polity.kind === "nation" || polity.originBodyId === structureId || !polity.originBodyId;
+        const patronName = isNative ? "none" : formatPatronLabel(model, polity.originBodyId, polity.cultureId);
+        rows.push({
+          id: polity.id,
+          scope: "structure",
+          targetId: structureId,
+          targetName,
+          cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
+          patronName,
+          polity
+        });
+      }
+    }
 
     const query = filterState.search.trim().toLowerCase();
     return rows.filter(row => {
@@ -827,11 +919,11 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
       const isNative = p.kind === "nation" || p.originBodyId === row.targetId || !p.originBodyId;
       const patronOptions = [
         `<option value=""${isNative ? " selected" : ""}>none</option>`,
-        ...model.bodies
-          .filter(b => b.id !== row.targetId)
+        ...listSystemNodes(model)
+          .filter(node => node.id !== row.targetId && node.claimable)
           .map(
-            b =>
-              `<option value="${escapeHtml(b.id)}"${!isNative && p.originBodyId === b.id ? " selected" : ""}>${escapeHtml(formatPatronLabel(model, b.id, p.cultureId))}</option>`
+            node =>
+              `<option value="${escapeHtml(node.id)}"${!isNative && p.originBodyId === node.id ? " selected" : ""}>${escapeHtml(formatPatronLabel(model, node.id, p.cultureId))}</option>`
           )
       ].join("");
       lines += /* html */ `<div class="states" data-id="${escapeHtml(p.id)}" data-scope="${row.scope}" data-target="${escapeHtml(row.targetId)}">
@@ -899,7 +991,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
   });
 
   const mutatePolities = (
-    scope: "body" | "belt",
+    scope: "body" | "belt" | "structure",
     targetId: string,
     fn: (list: SystemPolityRecord[], cultures: SystemCultureRecord[]) => SystemPolityRecord[],
     keepFocus: boolean
@@ -912,10 +1004,23 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
         if (!current) return;
         const updated: BodySociety = { ...current, polities: fn(current.polities, society.cultures) };
         controller.setSystemPolities({ bodies: { [targetId]: updated } });
-      } else {
+      } else if (scope === "belt") {
         const current = society.belts[targetId] ?? { beltId: targetId, polities: [] };
         const updated: BeltSociety = { beltId: targetId, polities: fn(current.polities, society.cultures) };
         controller.setSystemPolities({ belts: { [targetId]: updated } });
+      } else {
+        const current = society.structures?.[targetId] ?? {
+          structureId: targetId,
+          role: "outpost" as const,
+          cultures: [],
+          polities: [],
+          summary: ""
+        };
+        const updated: StructureSociety = {
+          ...current,
+          polities: fn(current.polities, society.cultures)
+        };
+        controller.setSystemPolities({ structures: { [targetId]: updated } });
       }
     };
     if (keepFocus) withSuppressed(suppressRef, apply);
@@ -927,7 +1032,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     const target = event.target as HTMLInputElement;
     const row = target.closest<HTMLElement>(".states");
     const id = row?.dataset.id;
-    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId) return;
     if (target.dataset.col === "name") {
@@ -941,7 +1046,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     const target = event.target as HTMLSelectElement;
     const row = target.closest<HTMLElement>(".states");
     const id = row?.dataset.id;
-    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId) return;
     if (target.dataset.col === "kind") {
@@ -994,7 +1099,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     const target = event.target as HTMLElement;
     const row = target.closest<HTMLElement>(".states");
     const id = row?.dataset.id;
-    const scope = row?.dataset.scope as "body" | "belt" | undefined;
+    const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId) return;
     if (target.dataset.col === "lock") {
@@ -1019,7 +1124,10 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     const model = controller.getState().system;
     if (!model?.society) return;
     const picked = filterState.target !== "all" ? filterState.target.split(":") : ["body", model.homeworldId];
-    const scope = (picked[0] === "belt" ? "belt" : "body") as "body" | "belt";
+    const scope = (picked[0] === "belt" ? "belt" : picked[0] === "structure" ? "structure" : "body") as
+      | "body"
+      | "belt"
+      | "structure";
     const targetId = picked[1] ?? model.homeworldId;
     mutatePolities(
       scope,
@@ -1029,7 +1137,12 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
         if (!cult) return list;
         const next: SystemPolityRecord = {
           id: `pol-${targetId}-${Date.now().toString(36)}`,
-          name: scope === "belt" ? `${cult.name} Syndicate` : `${cult.name} Charter`,
+          name:
+            scope === "belt"
+              ? `${cult.name} Syndicate`
+              : scope === "structure"
+                ? `${cult.name} Outpost`
+                : `${cult.name} Charter`,
           kind: scope === "belt" ? "syndicate" : "charter",
           cultureId: cult.id,
           originBodyId: cult.homeBodyId,
@@ -1156,8 +1269,8 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
     let lines = "";
     for (const { route } of view.rows) {
       lines += /* html */ `<div class="states" data-id="${escapeHtml(route.id)}">
-        <select data-col="from" class="routeFrom">${bodyOptionsHtml(model, route.fromBodyId)}</select>
-        <select data-col="to" class="routeTo">${bodyOptionsHtml(model, route.toBodyId)}</select>
+        <select data-col="from" class="routeFrom">${nodeOptionsHtml(model, route.fromBodyId, { routeableOnly: true })}</select>
+        <select data-col="to" class="routeTo">${nodeOptionsHtml(model, route.toBodyId, { routeableOnly: true })}</select>
         <select data-col="kind" class="routeKind">
           <option value="trunk"${route.kind === "trunk" ? " selected" : ""}>Trunk</option>
           <option value="feeder"${route.kind === "feeder" ? " selected" : ""}>Feeder</option>
@@ -1226,14 +1339,10 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
       const fromBodyId = target.dataset.col === "from" ? target.value : route.fromBodyId;
       const toBodyId = target.dataset.col === "to" ? target.value : route.toBodyId;
       if (fromBodyId === toBodyId) return route;
-      const fromBody = model.bodies.find(b => b.id === fromBodyId);
-      const toBody = model.bodies.find(b => b.id === toBodyId);
-      if (!fromBody || !toBody) return route;
-      const stats = hohmannTransfer(
-        fromBody.orbit.semiMajorAxisAU,
-        toBody.orbit.semiMajorAxisAU,
-        model.star?.primary.mass ?? 1
-      );
+      const fromOrbit = resolveNodeOrbitAU(model, fromBodyId);
+      const toOrbit = resolveNodeOrbitAU(model, toBodyId);
+      if (fromOrbit === null || toOrbit === null) return route;
+      const stats = hohmannTransfer(fromOrbit, toOrbit, model.star?.primary.mass ?? 1);
       return { ...route, fromBodyId, toBodyId, ...stats };
     });
     controller.setSystemRoutes(next);
@@ -1258,13 +1367,14 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
   ensureEl("sysRoutesRefresh").addEventListener("click", () => table.refresh());
   ensureEl("sysRoutesAdd").addEventListener("click", () => {
     const model = controller.getState().system;
-    if (!model || model.bodies.length < 2) return;
-    const bodies = model.bodies;
+    if (!model) return;
+    const nodes = listSystemNodes(model).filter(n => n.routeable);
+    if (nodes.length < 2) return;
     let pair: [string, string] | null = null;
-    for (let i = 0; i < bodies.length && !pair; i++) {
-      for (let j = i + 1; j < bodies.length; j++) {
-        const a = bodies[i]!.id;
-        const b = bodies[j]!.id;
+    for (let i = 0; i < nodes.length && !pair; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i]!.id;
+        const b = nodes[j]!.id;
         const exists = model.routes.some(
           r => (r.fromBodyId === a && r.toBodyId === b) || (r.fromBodyId === b && r.toBodyId === a)
         );
@@ -1274,14 +1384,10 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
         }
       }
     }
-    if (!pair) pair = [bodies[0]!.id, bodies[1]!.id];
-    const fromBody = bodies.find(b => b.id === pair![0])!;
-    const toBody = bodies.find(b => b.id === pair![1])!;
-    const stats = hohmannTransfer(
-      fromBody.orbit.semiMajorAxisAU,
-      toBody.orbit.semiMajorAxisAU,
-      model.star?.primary.mass ?? 1
-    );
+    if (!pair) pair = [nodes[0]!.id, nodes[1]!.id];
+    const fromOrbit = resolveNodeOrbitAU(model, pair[0]) ?? 1;
+    const toOrbit = resolveNodeOrbitAU(model, pair[1]) ?? 1;
+    const stats = hohmannTransfer(fromOrbit, toOrbit, model.star?.primary.mass ?? 1);
     const lane: SystemRoute = {
       id: `lane-${pair[0]}-${pair[1]}-${Date.now().toString(36)}`,
       fromBodyId: pair[0],
@@ -1387,8 +1493,8 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
     for (const { portal, fromName, toName } of view.rows) {
       lines += /* html */ `<div class="states" data-id="${escapeHtml(portal.id)}">
         <input data-col="name" class="portalName" value="${escapeHtml(portal.name ?? "")}" placeholder="${escapeHtml(`${fromName} ↔ ${toName}`)}" />
-        <select data-col="from" class="portalFrom">${bodyOptionsHtml(model, portal.fromBodyId)}</select>
-        <select data-col="to" class="portalTo">${bodyOptionsHtml(model, portal.toBodyId)}</select>
+        <select data-col="from" class="portalFrom">${nodeOptionsHtml(model, portal.fromBodyId)}</select>
+        <select data-col="to" class="portalTo">${nodeOptionsHtml(model, portal.toBodyId)}</select>
         <span data-col="locate" data-tip="Inspect portal" class="icon-dot-circled pointer"></span>
         ${lockCellHtml(portal.lock)}
         <span data-col="remove" data-tip="Remove portal" class="icon-trash-empty pointer"></span>
@@ -1466,12 +1572,13 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
   ensureEl("sysPortalsRefresh").addEventListener("click", () => table.refresh());
   ensureEl("sysPortalsAdd").addEventListener("click", () => {
     const model = controller.getState().system;
-    if (!model || model.bodies.length < 2) return;
-    const bodies = model.bodies;
-    for (let i = 0; i < bodies.length; i++) {
-      for (let j = i + 1; j < bodies.length; j++) {
-        const a = bodies[i]!.id;
-        const b = bodies[j]!.id;
+    if (!model) return;
+    const nodes = listSystemNodes(model);
+    if (nodes.length < 2) return;
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i]!.id;
+        const b = nodes[j]!.id;
         const duplicate = model.portals.some(
           p => (p.fromBodyId === a && p.toBodyId === b) || (p.fromBodyId === b && p.toBodyId === a)
         );
@@ -1848,6 +1955,537 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
   });
   Dialog.open(moonsDialogId, {
     title: "System Moons Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose
+  });
+}
+
+// ============================================================================
+// System Belts Editor
+// ============================================================================
+
+const beltsDialogId = "systemBeltsEditor" as const;
+
+const BELT_SWATCH: Record<BeltComposition, string> = {
+  silicate: "#94a3b8",
+  metallic: "#cbd5e1",
+  icy: "#7dd3fc",
+  debris: "#f97316"
+};
+
+interface BeltRow {
+  belt: Belt;
+  composition: BeltComposition;
+  density: BeltDensity;
+  midpointAU: number;
+}
+
+const beltColumns: EditorColumn<BeltRow>[] = [
+  { key: "color", width: "1.2em", permanent: true },
+  { key: "name", label: "Belt", width: "10em", permanent: true, sortBy: r => r.belt.name, sortType: "alpha" },
+  { key: "innerAU", label: "Inner (AU)", width: "5.5em", defaultSort: "asc", sortBy: r => r.belt.innerAU },
+  { key: "outerAU", label: "Outer (AU)", width: "5.5em", sortBy: r => r.belt.outerAU },
+  { key: "composition", label: "Composition", width: "6.5em", sortBy: r => r.composition, sortType: "alpha" },
+  { key: "density", label: "Density", width: "6em", sortBy: r => r.density, sortType: "alpha" },
+  { key: "locate", width: "1.1em" },
+  { key: "lock", width: "1.4em", permanent: true },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+/** Open the FMG table-based Asteroid Belts Editor. */
+export function openSystemBeltsEditor(controller: AstralShellController): void {
+  if (!controller.getState().system) return;
+  const filterState = dialogState.get(beltsDialogId, "filters", () => ({ search: "" }));
+  Dialog.closeAll(`#${beltsDialogId}, .stable`);
+
+  const suppressRef = { active: false };
+  const getRows = (): BeltRow[] => {
+    const model = controller.getState().system;
+    if (!model) return [];
+    const query = filterState.search.trim().toLowerCase();
+    return model.belts
+      .map(belt => ({
+        belt,
+        composition: belt.composition ?? "silicate",
+        density: belt.density ?? "moderate",
+        midpointAU: (belt.innerAU + belt.outerAU) / 2
+      }))
+      .filter(row => {
+        if (!query) return true;
+        return `${row.belt.name} ${row.composition} ${row.density}`.toLowerCase().includes(query);
+      });
+  };
+
+  const renderRows = (view: TableView<BeltRow>) => {
+    const body = ensureEl("sysBeltsBody");
+    clearTableRows(body);
+    body.insertAdjacentHTML(
+      "beforeend",
+      view.rows
+        .map(
+          ({ belt, composition, density }) => /* html */ `<div class="states" data-id="${escapeHtml(belt.id)}">
+          <fill-box fill="${BELT_SWATCH[composition]}" data-col="color" disabled></fill-box>
+          <input data-col="name" class="beltName" value="${escapeHtml(belt.name)}" />
+          <input data-col="innerAU" type="number" min="0.05" max="100" step="0.05" value="${belt.innerAU.toFixed(2)}" />
+          <input data-col="outerAU" type="number" min="0.1" max="100" step="0.05" value="${belt.outerAU.toFixed(2)}" />
+          <select data-col="composition">${BELT_COMPOSITIONS.map(
+            c => `<option value="${c}"${c === composition ? " selected" : ""}>${c}</option>`
+          ).join("")}</select>
+          <select data-col="density">${BELT_DENSITIES.map(
+            d => `<option value="${d}"${d === density ? " selected" : ""}>${d}</option>`
+          ).join("")}</select>
+          <span data-col="locate" data-tip="Select belt" class="icon-dot-circled pointer"></span>
+          ${lockCellHtml(belt.lock)}
+          <span data-col="remove" data-tip="Remove belt" class="icon-trash-empty pointer"></span>
+        </div>`
+        )
+        .join("")
+    );
+    ensureEl("sysBeltsCount").textContent = String(view.all.length);
+    renderEditorPagination(ensureEl("sysBeltsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<BeltRow>({
+    dialogId: beltsDialogId,
+    getData: () => sortDataByColumns(beltsDialogId, getRows(), beltColumns),
+    onUpdate: renderRows
+  });
+
+  Dialog.destroy(beltsDialogId);
+  const html = /* html */ `<div id="${beltsDialogId}" class="dialog stable editorDialog">
+    <div id="sysBeltsBody" class="table">${renderEditorHeader({ dialogId: beltsDialogId, columns: beltColumns })}</div>
+    <div id="sysBeltsFilters" class="editorFilters">
+      <label for="sysBeltsSearch">Search: <input id="sysBeltsSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysBeltsFooter" class="totalLine">
+      <div style="margin-left: 5px">Belts:&nbsp;<span id="sysBeltsCount">0</span></div>
+    </div>
+    <div id="sysBeltsBottom" class="editorToolbar">
+      <button id="sysBeltsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysBeltsAdd" data-tip="Add custom asteroid belt" class="icon-plus"></button>
+      <button id="sysBeltsRestore" data-tip="Restore removed procedural belts" class="icon-retweet"></button>
+    </div>
+  </div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl<HTMLInputElement>("sysBeltsSearch").value = filterState.search;
+
+  bindColumnSorting(beltsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: beltsDialogId,
+    columns: beltColumns,
+    onUpdate: () => Dialog.update(beltsDialogId, { position: DIALOG_POSITION })
+  });
+
+  const bodyEl = ensureEl("sysBeltsBody");
+  bodyEl.addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    const col = target.dataset.col;
+    if (!id || !col) return;
+    if (col === "name") {
+      withSuppressed(suppressRef, () => controller.updateSystemBelt(id, { name: target.value }));
+      return;
+    }
+    const val = target.valueAsNumber;
+    if (!Number.isFinite(val)) return;
+    if (col === "innerAU") {
+      withSuppressed(suppressRef, () => controller.updateSystemBelt(id, { innerAU: Math.max(0.05, val) }));
+    } else if (col === "outerAU") {
+      withSuppressed(suppressRef, () => controller.updateSystemBelt(id, { outerAU: Math.max(0.1, val) }));
+    }
+  });
+  bodyEl.addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id) return;
+    if (target.dataset.col === "composition") {
+      controller.updateSystemBelt(id, { composition: target.value as BeltComposition });
+    } else if (target.dataset.col === "density") {
+      controller.updateSystemBelt(id, { density: target.value as BeltDensity });
+    }
+  });
+  bodyEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id) return;
+    if (target.classList.contains("icon-dot-circled")) {
+      controller.focusNode(id);
+    } else if (target.dataset.col === "lock") {
+      const belt = controller.getState().system?.belts.find(b => b.id === id);
+      if (belt) controller.updateSystemBelt(id, { lock: !belt.lock });
+    } else if (target.classList.contains("icon-trash-empty")) {
+      controller.removeSystemBelt(id);
+    }
+  });
+
+  ensureEl("sysBeltsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(beltsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysBeltsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysBeltsAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    if (!model) return;
+    const maxOrbit = model.bodies
+      .filter(b => b.kind === "planet")
+      .reduce((max, b) => Math.max(max, b.orbit.semiMajorAxisAU), 1.5);
+    const innerAU = +(maxOrbit + 0.6).toFixed(2);
+    const outerAU = +(innerAU + 0.8).toFixed(2);
+    controller.addSystemBelt({
+      name: `Belt ${model.belts.length + 1}`,
+      innerAU,
+      outerAU,
+      composition: "silicate",
+      density: "moderate",
+      lock: true
+    });
+  });
+  ensureEl("sysBeltsRestore").addEventListener("click", () => controller.restoreSystemBelts());
+
+  table.reset();
+  const onClose = subscribeDialogLifecycle(controller, beltsDialogId, suppressRef, () => table.refresh());
+  Dialog.open(beltsDialogId, {
+    title: "System Belts Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose
+  });
+}
+
+// ============================================================================
+// System Structures Editor
+// ============================================================================
+
+const structuresDialogId = "systemStructuresEditor" as const;
+
+const STRUCTURE_SWATCH: Record<StructureKind, string> = {
+  station: "#38bdf8",
+  orbital: "#22c55e",
+  ringworld: "#eab308",
+  dyson: "#f59e0b"
+};
+
+const STRUCTURE_KIND_LABELS: Record<StructureKind, string> = {
+  station: "Station",
+  orbital: "Orbital",
+  ringworld: "Ringworld",
+  dyson: "Dyson"
+};
+
+interface StructureRow {
+  structure: SystemStructure;
+  anchorLabel: string;
+  orbitAU: number;
+}
+
+const structureColumns: EditorColumn<StructureRow>[] = [
+  { key: "color", width: "1.2em", permanent: true },
+  {
+    key: "name",
+    label: "Structure",
+    width: "9.5em",
+    permanent: true,
+    sortBy: r => r.structure.name,
+    sortType: "alpha"
+  },
+  {
+    key: "kind",
+    label: "Kind",
+    width: "5.5em",
+    sortBy: r => r.structure.kind,
+    sortType: "alpha"
+  },
+  {
+    key: "anchor",
+    label: "Anchor / Orbit",
+    width: "12em",
+    defaultSort: "asc",
+    sortBy: r => r.orbitAU
+  },
+  { key: "detail", label: "Specs", width: "10em" },
+  {
+    key: "status",
+    label: "Status",
+    width: "6.5em",
+    sortBy: r => r.structure.status,
+    sortType: "alpha"
+  },
+  { key: "locate", width: "1.1em" },
+  { key: "lock", width: "1.4em", permanent: true },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+function anchorTargetOptionsHtml(model: SystemModel, structure: SystemStructure): string {
+  const anchor = structure.anchor;
+  if (structure.kind !== "station") {
+    return `<option value="star" selected>Star</option>`;
+  }
+  const currentVal =
+    anchor.type === "star" ? "star" : anchor.type === "body" ? `body:${anchor.parentId}` : `belt:${anchor.beltId}`;
+  const bodyOpts = model.bodies.map(
+    b =>
+      `<option value="body:${escapeHtml(b.id)}"${currentVal === `body:${b.id}` ? " selected" : ""}>${escapeHtml(b.name)}</option>`
+  );
+  const beltOpts = model.belts.map(
+    b =>
+      `<option value="belt:${escapeHtml(b.id)}"${currentVal === `belt:${b.id}` ? " selected" : ""}>${escapeHtml(b.name)}</option>`
+  );
+  return `<option value="star"${currentVal === "star" ? " selected" : ""}>Star (AU)</option>${
+    bodyOpts.length ? `<optgroup label="Worlds">${bodyOpts.join("")}</optgroup>` : ""
+  }${beltOpts.length ? `<optgroup label="Belts">${beltOpts.join("")}</optgroup>` : ""}`;
+}
+
+function renderStructureAnchorCell(model: SystemModel, structure: SystemStructure): string {
+  const anchor = structure.anchor;
+  const targetSelect =
+    structure.kind === "station"
+      ? `<select data-col="anchorTarget" style="max-width: 7em">${anchorTargetOptionsHtml(model, structure)}</select>`
+      : `<span class="astral-caption">Star</span>`;
+  const subControl =
+    anchor.type === "star"
+      ? `<input data-col="orbitAU" type="number" min="0.05" max="100" step="0.05" value="${anchor.orbitAU.toFixed(2)}" style="width: 4.4em" />`
+      : anchor.type === "body"
+        ? `<select data-col="zone" style="width: 4.8em">${STRUCTURE_ANCHOR_ZONES.map(
+            z => `<option value="${z}"${z === anchor.zone ? " selected" : ""}>${z}</option>`
+          ).join("")}</select>`
+        : `<span class="astral-caption">belt</span>`;
+  return `<div data-col="anchor" style="display:flex;align-items:center;gap:0.25em">${targetSelect}${subControl}</div>`;
+}
+
+function renderStructureDetailCell(structure: SystemStructure): string {
+  switch (structure.kind) {
+    case "station":
+      return `<select data-col="role">${STATION_ROLES.map(
+        r => `<option value="${r}"${r === structure.role ? " selected" : ""}>${r.replace("_", " ")}</option>`
+      ).join("")}</select>`;
+    case "orbital":
+    case "ringworld":
+      return `<div data-col="detail" style="display:flex;align-items:center;gap:0.25em">
+        <input data-col="widthKm" type="number" min="10" step="100" value="${Math.round(structure.widthKm)}" title="Width (km)" style="width: 5.2em" />
+        <input data-col="hi" type="number" min="1" max="6" step="1" value="${structure.HI}" title="HI" style="width: 2.8em" />
+      </div>`;
+    case "dyson":
+      return `<div data-col="detail" style="display:flex;align-items:center;gap:0.25em">
+        <select data-col="variant" style="width: 5.6em">${DYSON_VARIANTS.map(
+          v => `<option value="${v}"${v === structure.variant ? " selected" : ""}>${v}</option>`
+        ).join("")}</select>
+        <input data-col="completionPct" type="number" min="0" max="100" step="5" value="${structure.completionPct}" title="Completion %" style="width: 3.4em" />
+      </div>`;
+  }
+}
+
+/** Open the FMG table-based Artificial Structures Editor (Stations, Orbitals, Ringworlds, Dyson). */
+export function openSystemStructuresEditor(controller: AstralShellController): void {
+  if (!controller.getState().system) return;
+  const filterState = dialogState.get(structuresDialogId, "filters", () => ({ search: "", kind: "all" }));
+  Dialog.closeAll(`#${structuresDialogId}, .stable`);
+
+  const suppressRef = { active: false };
+  const getRows = (): StructureRow[] => {
+    const model = controller.getState().system;
+    if (!model) return [];
+    const names = nodeNameMap(model);
+    const query = filterState.search.trim().toLowerCase();
+    return model.structures
+      .map(structure => {
+        const anchorLabel =
+          structure.anchor.type === "star"
+            ? `Star ${structure.anchor.orbitAU.toFixed(2)} AU`
+            : structure.anchor.type === "body"
+              ? `${names.get(structure.anchor.parentId) ?? structure.anchor.parentId} (${structure.anchor.zone})`
+              : `${names.get(structure.anchor.beltId) ?? structure.anchor.beltId}`;
+        return {
+          structure,
+          anchorLabel,
+          orbitAU: resolveNodeOrbitAU(model, structure.id) ?? 0
+        };
+      })
+      .filter(row => {
+        if (filterState.kind !== "all" && row.structure.kind !== filterState.kind) return false;
+        if (!query) return true;
+        return `${row.structure.name} ${row.structure.kind} ${row.anchorLabel} ${row.structure.status}`
+          .toLowerCase()
+          .includes(query);
+      });
+  };
+
+  const renderRows = (view: TableView<StructureRow>) => {
+    const body = ensureEl("sysStructsBody");
+    const model = controller.getState().system;
+    clearTableRows(body);
+    if (!model) return;
+    body.insertAdjacentHTML(
+      "beforeend",
+      view.rows
+        .map(
+          ({ structure }) => /* html */ `<div class="states" data-id="${escapeHtml(structure.id)}">
+          <fill-box fill="${STRUCTURE_SWATCH[structure.kind]}" data-col="color" disabled></fill-box>
+          <input data-col="name" class="structName" value="${escapeHtml(structure.name)}" />
+          <div data-col="kind">${STRUCTURE_KIND_LABELS[structure.kind]}</div>
+          ${renderStructureAnchorCell(model, structure)}
+          ${renderStructureDetailCell(structure)}
+          <select data-col="status">${STRUCTURE_STATUSES.map(
+            s => `<option value="${s}"${s === structure.status ? " selected" : ""}>${s}</option>`
+          ).join("")}</select>
+          <span data-col="locate" data-tip="Focus structure" class="icon-dot-circled pointer"></span>
+          ${lockCellHtml(structure.lock)}
+          <span data-col="remove" data-tip="Remove structure" class="icon-trash-empty pointer"></span>
+        </div>`
+        )
+        .join("")
+    );
+    ensureEl("sysStructsCount").textContent = String(view.all.length);
+    renderEditorPagination(ensureEl("sysStructsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<StructureRow>({
+    dialogId: structuresDialogId,
+    getData: () => sortDataByColumns(structuresDialogId, getRows(), structureColumns),
+    onUpdate: renderRows
+  });
+
+  Dialog.destroy(structuresDialogId);
+  const html = /* html */ `<div id="${structuresDialogId}" class="dialog stable editorDialog">
+    <div id="sysStructsBody" class="table">${renderEditorHeader({ dialogId: structuresDialogId, columns: structureColumns })}</div>
+    <div id="sysStructsFilters" class="editorFilters" style="display:flex;gap:0.6em;align-items:center">
+      <label for="sysStructsSearch">Search: <input id="sysStructsSearch" type="search" autocomplete="off" /></label>
+      <label for="sysStructsKind">Kind: <select id="sysStructsKind">
+        <option value="all">All</option>
+        ${STRUCTURE_KINDS.map(
+          k => `<option value="${k}"${filterState.kind === k ? " selected" : ""}>${STRUCTURE_KIND_LABELS[k]}</option>`
+        ).join("")}
+      </select></label>
+    </div>
+    <div id="sysStructsFooter" class="totalLine">
+      <div style="margin-left: 5px">Structures:&nbsp;<span id="sysStructsCount">0</span></div>
+    </div>
+    <div id="sysStructsBottom" class="editorToolbar" style="display:flex;align-items:center;gap:0.35em">
+      <button id="sysStructsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <select id="sysStructsAddKind" aria-label="Structure kind to add">
+        ${STRUCTURE_KINDS.map(k => `<option value="${k}">${STRUCTURE_KIND_LABELS[k]}</option>`).join("")}
+      </select>
+      <button id="sysStructsAdd" data-tip="Add selected structure kind" class="icon-plus"></button>
+    </div>
+  </div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  ensureEl<HTMLInputElement>("sysStructsSearch").value = filterState.search;
+
+  bindColumnSorting(structuresDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: structuresDialogId,
+    columns: structureColumns,
+    onUpdate: () => Dialog.update(structuresDialogId, { position: DIALOG_POSITION })
+  });
+
+  const bodyEl = ensureEl("sysStructsBody");
+  bodyEl.addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    const col = target.dataset.col;
+    if (!id || !col) return;
+    if (col === "name") {
+      withSuppressed(suppressRef, () => controller.updateSystemStructure(id, { name: target.value }));
+      return;
+    }
+    const val = target.valueAsNumber;
+    if (!Number.isFinite(val)) return;
+    withSuppressed(suppressRef, () =>
+      controller.updateSystemStructure(id, current => {
+        if (col === "orbitAU" && current.anchor.type === "star") {
+          return { ...current, anchor: { type: "star", orbitAU: Math.max(0.05, val) } };
+        }
+        if (col === "widthKm" && (current.kind === "orbital" || current.kind === "ringworld")) {
+          return { ...current, widthKm: Math.max(10, val) };
+        }
+        if (col === "hi" && (current.kind === "orbital" || current.kind === "ringworld")) {
+          return { ...current, HI: Math.min(6, Math.max(1, Math.round(val))) };
+        }
+        if (col === "completionPct" && current.kind === "dyson") {
+          return { ...current, completionPct: Math.min(100, Math.max(0, Math.round(val))) };
+        }
+        return current;
+      })
+    );
+  });
+
+  bodyEl.addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    const col = target.dataset.col;
+    if (!id || !col) return;
+    controller.updateSystemStructure(id, current => {
+      if (col === "status") return { ...current, status: target.value as StructureStatus };
+      if (col === "role" && current.kind === "station") {
+        return { ...current, role: target.value as StationRole };
+      }
+      if (col === "variant" && current.kind === "dyson") {
+        return { ...current, variant: target.value as DysonVariant };
+      }
+      if (col === "zone" && current.kind === "station" && current.anchor.type === "body") {
+        return { ...current, anchor: { ...current.anchor, zone: target.value as StructureAnchorZone } };
+      }
+      if (col === "anchorTarget" && current.kind === "station") {
+        if (target.value === "star") return { ...current, anchor: { type: "star", orbitAU: 1 } };
+        const [prefix, targetId] = target.value.split(":");
+        if (prefix === "body" && targetId) {
+          return { ...current, anchor: { type: "body", parentId: targetId, zone: "high" } };
+        }
+        if (prefix === "belt" && targetId) {
+          return { ...current, anchor: { type: "belt", beltId: targetId } };
+        }
+      }
+      return current;
+    });
+  });
+
+  bodyEl.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (!id) return;
+    if (target.classList.contains("icon-dot-circled")) {
+      controller.focusNode(id);
+    } else if (target.dataset.col === "lock") {
+      const entry = controller.getState().system?.structures.find(s => s.id === id);
+      if (entry) controller.updateSystemStructure(id, { lock: !entry.lock });
+    } else if (target.classList.contains("icon-trash-empty")) {
+      controller.removeSystemStructure(id);
+    }
+  });
+
+  ensureEl("sysStructsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(structuresDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysStructsKind").addEventListener("change", event => {
+    filterState.kind = (event.target as HTMLSelectElement).value;
+    dialogState.set(structuresDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysStructsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysStructsAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    if (!model) return;
+    const kind = ensureEl<HTMLSelectElement>("sysStructsAddKind").value as StructureKind;
+    const home = model.bodies.find(b => b.id === model.homeworldId);
+    const homeAU = home?.orbit.semiMajorAxisAU ?? 1;
+    const anchor =
+      kind === "station" && model.homeworldId
+        ? ({ type: "body", parentId: model.homeworldId, zone: "high" } as const)
+        : kind === "dyson"
+          ? ({ type: "star", orbitAU: 0.35 } as const)
+          : ({ type: "star", orbitAU: +(homeAU + 0.15).toFixed(2) } as const);
+    controller.addSystemStructure({ kind, anchor, lock: true });
+  });
+
+  table.reset();
+  const onClose = subscribeDialogLifecycle(controller, structuresDialogId, suppressRef, () => table.refresh());
+  Dialog.open(structuresDialogId, {
+    title: "System Structures Editor",
     width: "fit-content",
     resizable: false,
     position: DIALOG_POSITION,

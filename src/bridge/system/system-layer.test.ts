@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createDefaultOrogenSpec } from "../orogen-spec";
 import { SystemLayer } from "./system-layer";
-import { adoptSystem } from "./system-model";
+import { addModelBelt, addModelStructure, adoptSystem } from "./system-model";
 
 function makeFakeGlobeView(container: HTMLElement) {
   const scene = new THREE.Scene();
@@ -179,6 +179,74 @@ describe("SystemLayer orrery visibility & zoom behavior", () => {
     const moonMesh = bodyMeshes.get(moonBody.id)!;
     expect(moonMesh).toBeTruthy();
     expect((moonMesh.material as THREE.MeshPhongMaterial).map).toBeTruthy();
+
+    layer.dispose();
+  });
+
+  it("renders belts and non-planetoid structures in 3D and picks them via pickSystem", () => {
+    const container = document.createElement("div");
+    const globeView = makeFakeGlobeView(container);
+    const layer = new SystemLayer(globeView as never, { container });
+    const { model: base, withMoons } = findModelWithMultiMoonPlanet();
+
+    let model = addModelBelt(base, {
+      id: "belt-3d",
+      name: "Orrery Belt",
+      innerAU: 2.2,
+      outerAU: 3.0,
+      composition: "icy",
+      density: "dense"
+    });
+    model = addModelStructure(model, {
+      id: "orb-3d",
+      kind: "orbital",
+      name: "Orbital 3D",
+      anchor: { type: "star", orbitAU: 1.3 }
+    });
+    model = addModelStructure(model, {
+      id: "dys-3d",
+      kind: "dyson",
+      name: "Dyson 3D",
+      anchor: { type: "star", orbitAU: 0.4 }
+    });
+    model = addModelStructure(model, {
+      id: "st-3d",
+      kind: "station",
+      name: "Moonward Hub",
+      anchor: { type: "body", parentId: withMoons.id, zone: "high" }
+    });
+
+    layer.setModel(model, model.homeworldId);
+    globeView.camera.position.set(0, 12, 50);
+    (layer as unknown as { flight: unknown }).flight = null;
+    layer.update();
+
+    const priv = layer as unknown as {
+      beltGroup: THREE.Group;
+      structureGroup: THREE.Group;
+      moonGroup: THREE.Group;
+      structureMeshes: Map<string, THREE.Object3D>;
+    };
+
+    expect(priv.beltGroup.visible).toBe(true);
+    expect(priv.beltGroup.children.some(c => c.userData.beltId === "belt-3d")).toBe(true);
+    expect(priv.structureGroup.visible).toBe(true);
+    expect(priv.structureMeshes.get("orb-3d")).toBeTruthy();
+    expect(priv.structureMeshes.get("dys-3d")).toBeTruthy();
+
+    // Raycast-pick the orbital at its world position
+    const orbPos = new THREE.Vector3();
+    priv.structureMeshes.get("orb-3d")!.getWorldPosition(orbPos);
+    globeView.camera.updateMatrixWorld();
+    const proj = orbPos.clone().project(globeView.camera);
+    const picked = layer.pickSystem((proj.x * 0.5 + 0.5) * 800, (-proj.y * 0.5 + 0.5) * 600);
+    expect(picked?.kind).toBe("structure");
+    if (picked?.kind === "structure") expect(picked.structure.id).toBe("orb-3d");
+
+    // Focusing the host planet reveals the body-anchored station in moonGroup
+    layer.focusBody(withMoons.id);
+    layer.update();
+    expect(priv.moonGroup.children.some(c => c.userData.structureId === "st-3d")).toBe(true);
 
     layer.dispose();
   });
