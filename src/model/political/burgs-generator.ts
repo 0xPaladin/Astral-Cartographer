@@ -7,7 +7,7 @@ import { Routes } from "@/model/economy/routes-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
-import { systemPointsForPeople } from "@/model/physical/astral-naming";
+import { resolveSystemSocietyMeta, systemPointsForPeople } from "@/model/physical/astral-naming";
 import { NON_NAVIGABLE_LAKE_SUBTYPES } from "@/model/physical/features-generator";
 import type { River } from "@/model/physical/river-generator";
 import { Rivers } from "@/model/physical/river-generator";
@@ -1581,7 +1581,8 @@ class BurgModule {
   setPopulation(burgId: number, people: number): void {
     const burg = this.living(burgId);
     if (!Number.isFinite(people) || people < 0) throw new Error("The population must be a non-negative number");
-    burg.population = rn(systemPointsForPeople(people), 4);
+    const meta = resolveSystemSocietyMeta(burgId);
+    burg.population = rn(systemPointsForPeople(people, meta?.settingId, meta?.regime), 4);
     Pack.markChanged();
   }
 

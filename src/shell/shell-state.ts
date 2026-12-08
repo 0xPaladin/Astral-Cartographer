@@ -80,6 +80,7 @@ import {
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
+import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { getSettingEras, getSettingPack } from "@/data/settings";
@@ -87,21 +88,29 @@ import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
-import { isCoreOrCapital, starClassFor } from "@/model/physical/astral-naming";
+import {
+  isCoreOrCapital,
+  type SystemSocietyScaleMeta,
+  setSystemSocietyResolver,
+  starClassFor
+} from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
 import type { SystemRoute } from "@/model/system/system-routes";
-import type {
-  BeltSociety,
-  BodySociety,
-  CoreWorldsOption,
-  StructureSociety,
-  SystemCultureRecord,
-  SystemCultureRegime,
-  SystemSociety
+import {
+  type BeltSociety,
+  type BodySociety,
+  type CoreWorldsOption,
+  defaultSystemCultureSetForRegime,
+  resolveSettingForRegime,
+  resolveSystemRegime,
+  type StructureSociety,
+  type SystemCultureRecord,
+  type SystemCultureRegime,
+  type SystemSociety
 } from "@/model/system/system-society";
 import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
 import { Hatches } from "@/renderers/hatches";
@@ -565,6 +574,7 @@ export class AstralShellController {
 
   constructor(deps: ShellControllerDeps = {}) {
     installEditJournal();
+    setSystemSocietyResolver(burgId => this.getSystemSocietyMeta(burgId));
     this.deps = {
       generatePlanet: deps.generatePlanet ?? ((spec, opts) => orogenService.generate(spec, opts)),
       generateSkin:
@@ -1447,6 +1457,48 @@ export class AstralShellController {
       ...(patch.habitabilityBoost !== undefined ? { systemHabitabilityBoost: patch.habitabilityBoost } : {}),
       ...(patch.localCultures !== undefined ? { systemLocalCultures: patch.localCultures } : {})
     });
+  }
+
+  /** Resolve the effective Culture Regime, Culture Set, and population scale for a sector star system burg. */
+  getSystemSocietyMeta(burgId: number): SystemSocietyScaleMeta | undefined {
+    const parked = this.systemParks.get(burgId)?.model;
+    const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
+    const requestedRegime: SystemCultureRegime =
+      active?.cultureRegime ?? parked?.cultureRegime ?? this.state.systemCultureRegime;
+    const originContext =
+      active?.originContext ??
+      parked?.originContext ??
+      (typeof pack !== "undefined" ? extractSystemOriginContext(pack, burgId) : undefined);
+    const isSolPreset = active?.isSolPreset ?? parked?.isSolPreset;
+    const sectorSetting = this.state.civSetting;
+    const resolvedRegime = resolveSystemRegime(requestedRegime, { sectorSetting, originContext, isSolPreset });
+    const settingId = resolveSettingForRegime(resolvedRegime, sectorSetting);
+    const explicitSet = active?.cultureSet ?? parked?.cultureSet ?? this.state.systemCultureSet;
+    const cultureSet =
+      requestedRegime === "auto" || !explicitSet
+        ? defaultSystemCultureSetForRegime(requestedRegime, {
+            sectorSetting,
+            originContext,
+            isSolPreset,
+            fallback: this.state.civCultureSet
+          })
+        : explicitSet;
+    const regimeLabels: Record<string, string> = {
+      nearFuture: "Near-Future Colonies",
+      swordAndPlanet: "Sword & Planet",
+      sectorColony: "Sector Imperial",
+      shattered: "Shattered Remnant"
+    };
+    return {
+      settingId,
+      regime: resolvedRegime,
+      cultureSet,
+      cultureRegimeLabel:
+        requestedRegime === "auto"
+          ? `Auto (${regimeLabels[resolvedRegime] ?? resolvedRegime})`
+          : (regimeLabels[resolvedRegime] ?? resolvedRegime),
+      cultureSetLabel: CULTURE_SETS[cultureSet]?.name ?? cultureSet
+    };
   }
 
   /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */

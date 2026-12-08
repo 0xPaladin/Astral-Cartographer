@@ -6,7 +6,13 @@ import { select } from "d3";
 import { Controllers } from "@/controllers";
 import { conflictsOf, WORLD_TAG_IDS, type WorldTag, type WorldTagGroup, worldTag } from "@/data/world-tags";
 import { Markets } from "@/model/economy/markets-generator";
-import { isCoreOrCapital, peopleOf, starClassFor, systemPointsForPeople } from "@/model/physical/astral-naming";
+import {
+  isCoreOrCapital,
+  peopleOf,
+  resolveSystemSocietyMeta,
+  starClassFor,
+  systemPointsForPeople
+} from "@/model/physical/astral-naming";
 import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-system";
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -491,7 +497,11 @@ function changePeople(this: HTMLSelectElement): void {
 
 function changePopulation(): void {
   const people = ensureEl<HTMLInputElement>("systemPopulation").valueAsNumber;
-  if (Number.isFinite(people) && people >= 0) Burgs.setPopulationPoints(getSelectedId(), systemPointsForPeople(people));
+  const id = getSelectedId();
+  const meta = resolveSystemSocietyMeta(id);
+  if (Number.isFinite(people) && people >= 0) {
+    Burgs.setPopulationPoints(id, systemPointsForPeople(people, meta?.settingId, meta?.regime));
+  }
   updateSystemValues(); // the class readout and the star follow the people
   Layers.draw("systems");
 }
