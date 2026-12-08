@@ -48,6 +48,7 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
     title: "Peoples & Presentation",
     items: [
       { id: "sector-cultures", label: "Species & Cultures", open: () => Controllers.CulturesEditor.open() },
+      { id: "sector-namesbase", label: "Namebase Editor", open: () => Controllers.NamesbasesOverview.open() },
       { id: "sector-religions", label: "Creeds", open: () => Controllers.ReligionsEditor.open() },
       { id: "sector-labels", label: "Labels", open: () => Controllers.LabelsOverview.open() },
       { id: "sector-emblems", label: "Emblems", open: () => Controllers.EmblemsEditor.openDefault() },

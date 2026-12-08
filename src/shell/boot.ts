@@ -4,6 +4,7 @@ import { hideLoading } from "@/app/loading";
 import { initShell, warnIfServerless } from "@/app/shell";
 import { Controllers } from "@/controllers";
 import { Options } from "@/model/options/options-model";
+import { NameBases } from "@/model/society/names/name-bases";
 import { setViewportSize } from "@/renderers/viewport/viewport";
 import { stashCallbackToken } from "@/services/assistant/azgaar-server/auth";
 import { initiateAutosave } from "@/services/autosave";
@@ -22,6 +23,7 @@ export async function bootAstral(): Promise<void> {
   declareDefaultFonts();
 
   Options.restore();
+  await NameBases.loadAll(); // the Sector shell generates its own map: every base must be readable before it does
   await Options.restoreIcons();
   await Controllers.AstralMode.hydrate();
   adoptLegacyIconSlots(options.map.military.units);
