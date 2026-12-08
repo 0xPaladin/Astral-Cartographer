@@ -37,7 +37,18 @@ const MODELS = {
 const JOURNAL_METHODS: Record<JournalModel, readonly string[]> = {
   States: ["rename", "recolor", "setFullName", "setForm", "setType", "setPopulation", "remove"],
   Provinces: ["rename", "recolor", "setFullName", "setForm", "setCapital", "setPopulation", "remove"],
-  Burgs: ["rename", "setPopulation", "setGroup", "setType", "setBuilding", "setPort", "setCapital", "move", "remove"],
+  Burgs: [
+    "rename",
+    "setPopulation",
+    "setGroup",
+    "setType",
+    "setBuilding",
+    "setPort",
+    "setCapital",
+    "setWorldTags",
+    "move",
+    "remove"
+  ],
   Cultures: ["rename", "recolor", "setType", "setAncestry", "setDevelopment", "setPopulation", "remove"],
   Religions: ["rename", "recolor", "setType", "setForm", "setDeity", "setPopulation", "remove"],
   Biomes: ["rename", "recolor", "setHabitability", "setDevelopment"],

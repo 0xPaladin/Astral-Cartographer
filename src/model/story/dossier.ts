@@ -1,13 +1,13 @@
 // The system dossier: a seeded reading of one star system from the chart's own facts. Nothing is
 // stored until the GM keeps it; the kept text lives in burg.note above an <hr>, and a reroll
 // replaces only the part above that divider. See docs/plans/setting-content.md §7.
-import { readingOf } from "@/data/astral-markers";
 import { valuesText } from "@/data/culture-traits";
 import { type DossierSlot, resolveDossier } from "@/data/settings";
 import { Goods } from "@/model/economy/goods-generator";
 import { isCapital, peopleOf, starClassFor, systemTraits } from "@/model/physical/astral-naming";
 import { si } from "@/utils/number-utils";
 import { capitalize, escapeHtml } from "@/utils/string-utils";
+import { anomaliesNear, isLowTech, laneCount, worldTypeFor } from "./world-tags";
 
 /** Names the kept dossier's block; a visible heading so the rich-text editor keeps it through an edit. */
 export const DOSSIER_MARKER = "<p><strong>Dossier</strong></p>";
@@ -207,30 +207,6 @@ export function buildDossier(burgId: number, salt = dossierSalt(burgId)): Dossie
   return { burgId, salt, paragraph, facts, hook: { family, label: hookLabel, text: hookText }, html, text };
 }
 
-interface WorldTypeFacts {
-  population: number;
-  capital: boolean;
-  development: number;
-  port: boolean;
-  tags: string[];
-  alignment?: string;
-}
-
-function worldTypeFor(facts: WorldTypeFacts): string {
-  if (!facts.population) return "wilderness";
-  if (facts.capital) return "capital";
-  if (facts.alignment === "evil") return "subject";
-  if (facts.development >= 78) return "advanced";
-  if (facts.tags.includes("agricultural") || facts.tags.includes("livestock")) return "agricultural";
-  if (facts.tags.includes("mineral")) return "mining";
-  if (facts.development >= 54 || facts.tags.includes("structural") || facts.tags.includes("component")) {
-    return "industrial";
-  }
-  if (facts.port && facts.population >= 1_000_000) return "trade";
-  if (facts.development < 34) return "frontier";
-  return "settled";
-}
-
 interface HookFacts {
   independent: boolean;
   besideEmpire: boolean;
@@ -268,40 +244,6 @@ function neighborEmpireName(neighbors: number[], stateAt: (cellId: number) => nu
     if (state?.i && !state.removed && (state.fullName || state.name)) return state.fullName || state.name;
   }
   return "empire next door";
-}
-
-function isLowTech(
-  cell: number,
-  development: number,
-  stateAt: (cellId: number) => number,
-  neighbors: number[]
-): boolean {
-  if (development <= 0 || development >= 54) return false;
-  const neighborStates = new Set(neighbors.map(stateAt).filter(state => state > 0 && state !== stateAt(cell)));
-  const neighborDevelopment = Math.max(
-    0,
-    ...[...neighborStates].map(stateId => pack.cultures?.[pack.states?.[stateId]?.culture ?? 0]?.development ?? 0)
-  );
-  return neighborDevelopment - development >= 25;
-}
-
-function laneCount(cell: number): number {
-  const links = pack.cells?.routes?.[cell];
-  return links ? Object.keys(links).length : 0;
-}
-
-/** Anomalies on the system's own cell or within a short hop of it. */
-function anomaliesNear(cell: number, x: number, y: number): string[] {
-  const reach = (typeof options === "undefined" ? 1000 : (options?.map?.graph?.width ?? 1000)) * 0.06;
-  const found = new Set<string>();
-  for (const marker of pack.markers ?? []) {
-    if (marker.hidden) continue;
-    const reading = readingOf(marker.type);
-    if (!reading) continue;
-    if (marker.cell !== cell && Math.hypot(marker.x - x, marker.y - y) > reach) continue;
-    found.add(capitalize(reading.reading));
-  }
-  return [...found];
 }
 
 function systemFacilities(burg: {

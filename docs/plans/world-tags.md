@@ -137,10 +137,18 @@ Academy / Fear / Worship → **Psychic …**, Misandry/Misogyny → **Gender Hie
   description and at least two entries in each of the five lists; groups valid; conflicts reference known ids and
   are symmetric; the flavor guard.
 
-### Phase 2 — Model (S–M)
+### Phase 2 — Model (S–M) — **shipped**
 
-The model module, the burg field, the setters, the journal entry, the moved fact helpers; unit tests for
-determinism, rolls, storage, fallback and validation.
+`src/model/story/world-tags.ts` holds the seeded read (`worldTagsFor`, `nextWorldTags`), the shared
+formatter (`worldTagsHtml`) and the chart-fact helpers moved out of the dossier (`worldTypeFor`,
+`isLowTech`, `laneCount`, `anomaliesNear`), which the dossier now imports until Phase 3 deletes it.
+`Burg.worldTags` stores the pair; `Burgs.setWorldTags` validates — known, distinct, conflict-free
+ids — through the editor's `tryEdit` tip and rides the edit journal
+(`JOURNAL_METHODS.Burgs`); `Burgs.rollWorldTags` writes the next seeded pair that differs from the
+current one, so a roll is persisted like every other burg write. Stored pairs that no longer resolve
+fall back to the seeded roll; a pair the catalog later marks conflicting still displays. Tests:
+determinism, rolls, storage, fallback, validation, removal, the journal round-trip and the
+formatter's escaping.
 
 ### Phase 3 — Swap surfaces, remove the dossier (M)
 
