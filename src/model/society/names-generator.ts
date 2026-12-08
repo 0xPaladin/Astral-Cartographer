@@ -83,6 +83,12 @@ class NamesGenerator {
     });
   }
 
+  /** Restore the shipped bases and drop the cached chains, as after loading a map */
+  reset(): void {
+    this.nameBases = this.getNameBases();
+    this.clearChains();
+  }
+
   updateChain(id: string): void {
     const base = this.getNameBase(id);
     this.chains[id] = base?.b ? this.calculateChain(base.b) : null;

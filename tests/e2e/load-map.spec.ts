@@ -15,11 +15,32 @@ const MIGRATED_RELIEF_ICONS = [
   { type: "hill", x: 202.5, y: 152.5, s: 5 }
 ];
 
+function readMapRecords(file: string): string[] {
+  const content = fs.readFileSync(file, "utf8");
+  const start = content.search(/<svg[^>]*\bid="map"/);
+  let svg = "";
+  if (start >= 0) {
+    const tags = /<\/?svg\b[^>]*>/g;
+    tags.lastIndex = start;
+    let depth = 0;
+    for (let match = tags.exec(content); match; match = tags.exec(content)) {
+      depth += match[0].startsWith("</") ? -1 : 1;
+      if (depth === 0) {
+        svg = content.slice(start, tags.lastIndex);
+        break;
+      }
+    }
+  }
+  const placeholder = "___SVG_CONTENT_PLACEHOLDER___";
+  const body = svg ? content.replace(svg, placeholder) : content;
+  return body.split(/\r?\n/).map(line => (line === placeholder ? svg : line));
+}
+
 // The legacy added labels in 1.139.4.map are the text elements label1..label4. No fixture carries a
 // note on one, and their ids resolve to an entity only through the rename map the label migration
 // fills in, so the note has to be injected to exercise that path
 function buildLegacyMapWithLabelNotes(): Buffer {
-  const mapData = fs.readFileSync(path.join(__dirname, "../fixtures/1.139.4.map"), "utf8").split("\r\n");
+  const mapData = readMapRecords(path.join(__dirname, "../fixtures/1.139.4.map"));
   const notes = JSON.parse(mapData[4]);
   notes.push({ id: "label1", name: "The Reach", legend: "<p>Named on an old chart</p>" });
   notes.push({ id: "label3", name: "label3", legend: "<p>No title of its own</p>" });
@@ -31,7 +52,7 @@ function buildLegacyMapWithLabelNotes(): Buffer {
 // in the group attributes, layer hidden by display) has to be re-created to test the migration
 function buildLegacyReliefMap(hidden: boolean): Buffer {
   const mapFilePath = path.join(__dirname, "../fixtures/1.139.4.map");
-  const mapData = fs.readFileSync(mapFilePath, "utf8").split("\r\n"); // map records are CRLF-delimited
+  const mapData = readMapRecords(mapFilePath); // map records are split without breaking the svg
 
   const icons = LEGACY_RELIEF_ICONS.map(
     ({ icon, x, y, s }) => `<use href="#${icon}" x="${x}" y="${y}" width="${s}" height="${s}"/>`
@@ -47,7 +68,7 @@ function buildLegacyReliefMap(hidden: boolean): Buffer {
 // override. 1.139.4.map has #borders shown, so the attribute-hidden variant has to be re-created
 function buildLegacyMapWithAttributeHiddenBorders(): Buffer {
   const mapFilePath = path.join(__dirname, "../fixtures/1.139.4.map");
-  const mapData = fs.readFileSync(mapFilePath, "utf8").split("\r\n");
+  const mapData = readMapRecords(mapFilePath);
 
   mapData[5] = mapData[5].replace('<g id="borders" fill="none">', '<g id="borders" fill="none" display="none">');
 
@@ -56,7 +77,7 @@ function buildLegacyMapWithAttributeHiddenBorders(): Buffer {
 
 function buildLegacyMapWithoutLakeShorelines(): Buffer {
   const mapFilePath = path.join(__dirname, "../fixtures/1.139.4.map");
-  const mapData = fs.readFileSync(mapFilePath, "utf8").split("\r\n");
+  const mapData = readMapRecords(mapFilePath);
   const features = JSON.parse(mapData[12]);
 
   for (const feature of features) {
@@ -463,7 +484,7 @@ test.describe("Map loading", () => {
 
   test("legacy label settings should migrate while preserving browser visibility preferences", async ({ page }) => {
     const mapFilePath = path.join(__dirname, "../fixtures/1.139.4.map");
-    const mapData = fs.readFileSync(mapFilePath, "utf8").split(/\r?\n/);
+    const mapData = readMapRecords(mapFilePath);
     const settings = mapData[1].split("|");
     const legacyOptions = JSON.parse(settings[19]);
     legacyOptions.stateLabelsMode = "full";
@@ -536,7 +557,7 @@ test.describe("Map loading", () => {
       (window as any).FMG.Layers.show("labels");
       document.getElementById("labels")?.replaceChildren();
       const mapData = await (window as any).FMG.Services.Save.prepareMapData();
-      return JSON.parse(mapData.split("\r\n")[50]);
+      return JSON.parse(mapData.split(/\r?\n/)[50]);
     });
 
     expect(savedLayers.active).toContain("labels");
@@ -653,7 +674,7 @@ test.describe("Map loading", () => {
       };
     });
 
-    expect(result.count).toBe(43);
+    expect(result.count).toBe(82); // the fork's legacy Markov list: 43 stock + 28 Astral + 11 RPG
     expect(result.matchDefaults).toBe(true);
     expect(result.chainFromDefault).toBe(true);
   });

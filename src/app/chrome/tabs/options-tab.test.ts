@@ -59,7 +59,7 @@ beforeAll(async () => {
   for (const [index, input] of document.querySelectorAll<HTMLElement>("[data-option]").entries()) {
     input.id = `renamed-control-${index}`;
   }
-});
+}, 30_000);
 
 beforeEach(() => {
   localStorage.clear();

@@ -580,7 +580,8 @@ class ToponymsGenerator {
 
   /** The culture in whose tongue a feature is named: on a lake's shore, on an island's first cell */
   private cultureOfFeature({ type, shoreline, firstCell }: Feature): number {
-    return pack.cells.culture[(type === "lake" && shoreline?.[0]) || firstCell];
+    const cell = (type === "lake" && shoreline?.[0]) || firstCell;
+    return pack.cells?.culture?.[cell] ?? 0;
   }
 
   /** Name the rivers that are not locked, each on a random sequence of its own */

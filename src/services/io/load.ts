@@ -14,6 +14,7 @@ import { Options } from "@/model/options/options-model";
 import { Features } from "@/model/physical/features-generator";
 import { HeightmapGenerator } from "@/model/physical/heightmap-generator";
 import { NameBases } from "@/model/society/names/name-bases";
+import { Names } from "@/model/society/names-generator";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
 import { Styles } from "@/model/styles/styles";
 import { applyVignetteOptions } from "@/renderers/draw-vignette";
@@ -232,8 +233,8 @@ async function parseLoadedResult(
 
 /** Split a decoded `.map` into records, keeping a multi-line SVG record intact. */
 function parseLoadedText(content: string): { mapData: string[]; mapVersion: string } {
-  // CRLF line endings inside the svg record would break the split by records
-  const svgContent = content.match(/<svg[^>]*id="map"[\s\S]*?<\/svg>/)?.[0];
+  // the map record is the outer svg: marker and emblem svgs are nested inside it
+  const svgContent = findMapSvg(content);
   let mapData: string[];
   if (content.includes("\r\n")) {
     if (svgContent?.includes("\r\n")) content = content.replace(svgContent, svgContent.replace(/\r\n/g, "\n"));
@@ -250,6 +251,20 @@ function parseLoadedText(content: string): { mapData: string[]; mapVersion: stri
   }
   const mapVersion = parseMapVersion(mapData[0].split("|")[0] || mapData[0] || "");
   return { mapData, mapVersion };
+}
+
+/** The outer map svg, from its opening tag to the closing tag that matches it. */
+function findMapSvg(content: string): string | undefined {
+  const start = content.search(/<svg[^>]*\bid="map"/);
+  if (start < 0) return undefined;
+  const tags = /<\/?svg\b[^>]*>/g;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let match = tags.exec(content); match; match = tags.exec(content)) {
+    depth += match[0].startsWith("</") ? -1 : 1;
+    if (depth === 0) return content.slice(start, tags.lastIndex);
+  }
+  return undefined;
 }
 
 /** Load one pinned world's `.map` chunk from a sector file into the live map. */
@@ -429,6 +444,7 @@ async function parseLoadedData(
     // slot 31 is a legacy record: auto-update moves it into options.map.nameBases
     await autoUpdate?.resolveVersionConflicts(mapVersion!, data);
     await NameBases.loadUsed();
+    Names.reset();
 
     Hatches.sync();
 
