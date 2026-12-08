@@ -326,6 +326,8 @@ battle, to a battlefield marker.
   Each space `Battalion` carries `shields`/`shieldMax`/`shieldRegen`/`shieldHit`, `pointDefence`,
   `salvo`/`reload` and `heat`/`heatRate`; `SpaceCombat` drains and regenerates shields, cuts missile
   damage with point defence, gates fire on reload/heat and applies closing-speed fire control.
+  Space damage uses `SPACE_MATCHUP`, keyed by the unit's `spaceRole`, and space generals choose only
+  from the fleet tactic set.
 - `BattleUnit` (`battle-unit.ts`) — the tactical unit shape: `name`, `type`, `crew`,
   `attack`, `defense`, `speed`, `range`, `morale`, optional `category`, display fields and space
   stats (`spaceRole`, `shield`, `shieldRegen`, `pointDefence`, `salvo`, `heat`). It is mapped from

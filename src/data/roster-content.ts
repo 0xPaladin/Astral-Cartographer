@@ -477,6 +477,16 @@ export const MATCHUP: Record<UnitCategory, Record<UnitCategory, number>> = {
   spellcaster: { melee: 1.25, ranged: 1.0, cavalry: 0.5, artillery: 1.2, monster: 1.1, spellcaster: 1.0 }
 };
 
+/** Space matchup by role: a fighter or corvette hunts capitals, a capital mauls escorts, a carrier feeds its screen. */
+export const SPACE_MATCHUP: Record<SpaceRole, Record<SpaceRole, number>> = {
+  fighter: { fighter: 1, corvette: 1.1, capital: 1.25, carrier: 1.2, support: 1.3, assault: 1.1 },
+  corvette: { fighter: 1.2, corvette: 1, capital: 1.15, carrier: 1.1, support: 1.2, assault: 1.3 },
+  capital: { fighter: 0.8, corvette: 0.9, capital: 1, carrier: 1.05, support: 1.25, assault: 1.4 },
+  carrier: { fighter: 0.9, corvette: 0.95, capital: 1, carrier: 1, support: 1.2, assault: 1.3 },
+  support: { fighter: 0.8, corvette: 0.8, capital: 0.8, carrier: 0.85, support: 1, assault: 1.1 },
+  assault: { fighter: 1.1, corvette: 1.2, capital: 1.35, carrier: 1.25, support: 1.3, assault: 1 }
+};
+
 export function didYouMean(input: string, candidates: string[]): string {
   const lower = input.toLowerCase();
   let best: string | null = null;

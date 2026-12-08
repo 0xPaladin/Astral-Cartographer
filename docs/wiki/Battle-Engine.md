@@ -37,8 +37,9 @@ disagree by design.
 - Sector-scale maps (`options.map.astral`) use a space theatre: a seeded starfield at 1 unit = 100
   km. The battle dialog picks **Line of Battle** (`void`) or **Missile Duel** (`missile`) and
   remembers the choice in `options.map.battle.spaceDoctrine`. `SpaceCombat` gives ships shields,
-  and a missile duel adds salvo reloads, heat, point defence and closing-speed fire control. A star
-  chart measured in light-years cannot be read as a metre-scale battlefield.
+  and a missile duel adds salvo reloads, heat, point defence and closing-speed fire control. Space
+  generals draw up only in fleet tactics and use `SPACE_MATCHUP` by `spaceRole`. A star chart
+  measured in light-years cannot be read as a metre-scale battlefield.
 
 ### Magic and matchup in the tactical engine
 

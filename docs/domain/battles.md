@@ -108,9 +108,12 @@ the type is `void` or `missile`.
 - **Missile Duel** (`missile`) holds the range: `shelling` and `bombardment` phases, no boarding.
 
 `BattleRules.isSpace` and `allowsBoarding` gate the space behaviour; the sea and air paths keep
-their old rules. Units carry optional `space` stats from their roster (`role`, `shield`,
-`pointDefence`, `salvo`, `heat`); `src/model/battle/tactical/mapping.ts` derives them from the land
-stats when a roster has none. `SpaceCombat` (`src/model/political/battle/space.ts`) applies shields and, in a missile duel,
+their old rules. Space fleets draw up only in the fleet tactics (`lines`, `column`, `wedge`,
+`envelopment`, `feignedRetreat`, `defensiveLine`, `refusedFlanks`; a missile duel drops the
+boarding-minded ones). `SPACE_MATCHUP` keys the damage matchup by `spaceRole` instead of the land
+category. Units carry optional `space` stats from their roster (`role`, `shield`, `pointDefence`,
+`salvo`, `heat`); `src/model/battle/tactical/mapping.ts` derives them from the land stats when a
+roster has none. `SpaceCombat` (`src/model/political/battle/space.ts`) applies shields and, in a missile duel,
 point defence, salvo reload, heat and closing-speed fire control. Boarding bypasses shields. A
 shield hit still marks the last loss, so a shielded exchange is not read as a lull.
 

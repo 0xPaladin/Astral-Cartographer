@@ -1,6 +1,6 @@
 # Plan — Space Battles in the Watched Battle Simulator
 
-Updated: 2026-12-08. **Status: Phase 0 and Phase 2 shipped; Phase 1's shields shipped with Phase 2. Tactic filtering, `SPACE_MATCHUP` and Phase 3 remain.**
+Updated: 2026-12-08. **Status: Phases 0-2 shipped; Phase 3 next.**
 
 Companions: [battles.md](../domain/battles.md) (engine and adapter), [Battle-Simulator.md](../wiki/Battle-Simulator.md)
 (user guide), [battle-tactical-integration.md](battle-tactical-integration.md) (the port this builds on),
@@ -581,20 +581,36 @@ Acceptance:
 
 Goal: Line of Battle plays differently from a land battle.
 
-*The shield half of this phase shipped with Phase 2, because the missile duel's acceptance depends
-on shields collapsing before hull loss.*
+The shield half of this phase shipped with Phase 2, because the missile duel's acceptance depends on
+shields collapsing before hull loss.
 
 - [x] Add `SpaceCombat` shields and the `fight()` soak hook.
 - [x] Add `shields`/`shieldRegen` to `Battalion` and `BattleUnit`; render shield rings.
-- [ ] Filter land-only tactics for space; add the line/column/wedge set.
-- [ ] Add `SPACE_MATCHUP` to `roster-content.ts`, keyed by `spaceRole` (defaults to 1).
-- [ ] Tests: capitals fire at range; assault ships board; sea boarding still works.
+- [x] Filter land-only tactics for space; add the line/column/wedge set.
+- [x] Add `SPACE_MATCHUP` to `roster-content.ts`, keyed by `spaceRole` (defaults to 1).
+- [x] Tests: capitals fire at range; assault ships board; sea boarding still works.
 
 Acceptance:
 
 - Capital ships hold the line and fire; assault ships close and board.
 - Shields flare, deplete and regenerate; boarding bypasses them.
 - A Line of Battle reaches the existing result contract and writes losses + marker.
+
+#### Phase 1 completion record (shipped)
+
+- `Generals.getSpaceTactics` returns only the fleet sets: `lines`, `column`, `wedge`,
+  `envelopment`, `feignedRetreat`, `defensiveLine` and `refusedFlanks` for Line of Battle;
+  `lines`, `column`, `defensiveLine` and `refusedFlanks` for Missile Duel. `wagenburg`, `crossing`,
+  `ambuscade*`, `garrison`, `ring` and the other land-only tactics are never offered.
+- `rateSpaceTactics` scores the fleet sets, so `getTactics`, `getChoices`, `chooseTactic` and the
+  pre-battle tactic picker all use the space list.
+- `SPACE_MATCHUP` (`roster-content.ts`) keys by `spaceRole`; `Battles.getMatchup` uses it when the
+  theatre is space and both units have a role, falling back to the land `MATCHUP`.
+- `Battalions.closes` and the space boarding rule let assault ships board in a line battle while
+  capitals stand off; the sea boarding path is unchanged.
+- Tests cover the tactic lists, capital/assault closing, sea boarding and the matchup table.
+- Verification: `npx vitest run` (394 files, 4,950 tests), `npx tsc --noEmit`, `npm run lint` and
+  `npm run build` pass.
 
 ### Phase 2 — Missile Duel
 

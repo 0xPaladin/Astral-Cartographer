@@ -7,7 +7,7 @@ import {
   MAX_FORTUNE,
   type SpaceDoctrine
 } from "@/data/battle-options";
-import { MATCHUP } from "@/data/roster-content";
+import { MATCHUP, SPACE_MATCHUP } from "@/data/roster-content";
 import type { SideMagic } from "@/model/battle/battle";
 import { getUnitPower } from "@/model/political/military-units";
 import type { Point } from "@/types/global";
@@ -1344,11 +1344,13 @@ class BattleModule {
     this.shake(battle, lost, 6); // once all losses are in: no order among them
   }
 
-  /** The roster category matchup of a striker against its target; 1 for units without a category. */
+  /** The roster category or space role matchup of a striker against its target; 1 without one. */
   private getMatchup(battle: Battle, attacker: Battalion, target: Battalion): number {
-    const own = battle.units.find(unit => unit.name === attacker.unit)?.category;
-    const foe = battle.units.find(unit => unit.name === target.unit)?.category;
-    return own && foe ? MATCHUP[own][foe] : 1;
+    const own = battle.units.find(unit => unit.name === attacker.unit);
+    const foe = battle.units.find(unit => unit.name === target.unit);
+    if (battle.theatre === "space" && own?.spaceRole && foe?.spaceRole)
+      return SPACE_MATCHUP[own.spaceRole][foe.spaceRole];
+    return own?.category && foe?.category ? MATCHUP[own.category][foe.category] : 1;
   }
 
   /** Magic restores the wounded at the start of a round, by their share of the troops still standing. */

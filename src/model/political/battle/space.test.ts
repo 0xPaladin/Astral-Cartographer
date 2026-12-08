@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BATTLE_SETTINGS } from "@/data/battle-options";
+import { SPACE_MATCHUP } from "@/data/roster-content";
+import { Battalions } from "./battalion";
 import { type Battle, type BattleRegiment, Battles } from "./battle";
 import { BattleRules, type BattleType, PHASES, POSTURES } from "./battle-rules";
 import type { BattleUnit } from "./battle-unit";
 import { Battlefields } from "./battlefield";
+import { Generals } from "./general";
 import { SpaceCombat } from "./space";
 
 const UNIT: BattleUnit = {
@@ -22,6 +25,22 @@ const UNIT: BattleUnit = {
   pointDefence: 0.2,
   salvo: 8,
   heat: 0.18
+};
+
+const ASSAULT: BattleUnit = {
+  name: "assault",
+  type: "melee",
+  crew: 1,
+  attack: 9,
+  defense: 12,
+  speed: 4,
+  range: 0,
+  morale: 1,
+  category: "melee",
+  spaceRole: "assault",
+  shield: 0.12,
+  shieldRegen: 0.03,
+  pointDefence: 0.1
 };
 
 const regiment = (state: number, troops: Record<string, number>): BattleRegiment => ({
@@ -47,12 +66,12 @@ const make = (type: BattleType): Battle =>
     cell: 0,
     axis: 0,
     field: Battlefields.createSpace(7),
-    units: [UNIT],
+    units: [UNIT, ASSAULT],
     populationScale: 10,
     settings: { ...DEFAULT_BATTLE_SETTINGS, planTicks: 20, maxRounds: 8, fortune: 0 },
     seed: 7,
-    attackers: [regiment(1, { capital: 12 })],
-    defenders: [regiment(2, { capital: 10 })]
+    attackers: [regiment(1, { capital: 12, assault: 8 })],
+    defenders: [regiment(2, { capital: 10, assault: 6 })]
   });
 
 describe("space battle rules", () => {
@@ -172,6 +191,45 @@ describe("space battle rules", () => {
     const chase = SpaceCombat.getFireControl(battle, striker, target);
     expect(headOn).toBeGreaterThan(1);
     expect(chase).toBeLessThan(1);
+  });
+
+  it("draws up in space tactics, not land-only ones", () => {
+    const line = make("void");
+    const lineTactics = Generals.getTactics(line, "attackers");
+    expect(lineTactics).toContain("lines");
+    expect(lineTactics).not.toContain("wagenburg");
+    expect(lineTactics).not.toContain("crossing");
+    expect(lineTactics).not.toContain("ambuscadeBothSides");
+
+    const missile = make("missile");
+    const missileTactics = Generals.getTactics(missile, "attackers");
+    expect(missileTactics).toContain("lines");
+    expect(missileTactics).not.toContain("wedge");
+    expect(missileTactics).not.toContain("envelopment");
+  });
+
+  it("has capitals fire at range and assault ships close to board", () => {
+    const battle = make("void");
+    const capital = battle.battalions.find(battalion => battalion.unit === "capital")!;
+    const assault = battle.battalions.find(battalion => battalion.unit === "assault")!;
+    expect(capital.kind).toBe("machinery");
+    expect(Battalions.closes(battle, capital)).toBe(false);
+    expect(assault.kind).toBe("melee");
+    expect(Battalions.closes(battle, assault)).toBe(true);
+  });
+
+  it("still lets a sea melee battalion board", () => {
+    const battle = make("void");
+    battle.type = "naval";
+    battle.field = Battlefields.createEmpty("sea");
+    const assault = battle.battalions.find(battalion => battalion.unit === "assault")!;
+    expect(Battalions.closes(battle, assault)).toBe(true);
+  });
+
+  it("has a space matchup table that favours assault ships against capitals", () => {
+    expect(SPACE_MATCHUP.assault.capital).toBeGreaterThan(1);
+    expect(SPACE_MATCHUP.fighter.capital).toBeGreaterThan(1);
+    expect(SPACE_MATCHUP.support.capital).toBeLessThan(1);
   });
 
   it("keeps the ground path transparent", () => {

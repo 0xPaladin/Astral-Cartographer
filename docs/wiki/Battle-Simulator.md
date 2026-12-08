@@ -27,7 +27,9 @@ On an Astral map, the battle dialog offers two doctrines before you watch:
 Ships carry shields that absorb part of a hit, drain and regenerate after a quiet spell. A missile
 duel adds salvo reloads, a heat bar (a ship at full heat stops firing until it cools), point
 defence against incoming salvos, and a closing-speed bonus that makes a head-on pass hit harder
-than a stern chase. Boarding bypasses shields. The choice is remembered for the map unless you
+than a stern chase. Boarding bypasses shields. Space fleets draw up in fleet tactics only — lines,
+column, wedge, envelopment, refused flank and, in a line battle, a feigned retreat — and space
+roles have their own matchup table. The choice is remembered for the map unless you
 clear **Remember for this map**; each battle can still pick the other doctrine. The tactical screen
 shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
 and adds a battlefield marker, exactly as a land battle does. Auto-resolve stays doctrine-neutral.
