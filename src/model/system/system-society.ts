@@ -5,6 +5,8 @@ import { clampDevelopment } from "@/data/development";
 import { getSettingDevelopment, getSettingPack } from "@/data/settings";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
+import { Cultures } from "@/model/society/cultures-generator";
+import { Names } from "@/model/society/names/names-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
@@ -484,8 +486,11 @@ export function resolveCoreWorlds(
 function buildRootCultures(
   regime: ResolvedSystemRegime,
   settingId: string,
+  cultureSet: string | undefined,
   cores: string[],
   originContext: SystemOriginContext | undefined,
+  sectorSetting: string | undefined,
+  isSolPreset: boolean | undefined,
   takenNames: Set<string>,
   rng: Rng
 ): SystemCultureRecord[] {
@@ -496,11 +501,11 @@ function buildRootCultures(
   };
   const baseDev = band?.baseline ?? (regime === "swordAndPlanet" ? 24 : 56);
   const spread = band?.spread ?? 10;
+  const regressed = regime === "shattered";
 
-  if ((regime === "sectorColony" || regime === "shattered") && originContext?.culture) {
+  if (!cultureSet && (regime === "sectorColony" || regime === "shattered") && originContext?.culture) {
     const primary = originContext.culture;
     const roots: SystemCultureRecord[] = [];
-    const regressed = regime === "shattered";
     const dev = clampDev(regressed ? Math.min(26, baseDev - 24) : baseDev + Math.round(spread * 0.25), regressed);
     const primaryName = uniqueCultureName(primary.name, takenNames, "Origin");
     roots.push({
@@ -539,9 +544,7 @@ function buildRootCultures(
     return roots;
   }
 
-  // Template natives spread across the cores: one each first, then the rest of the budget.
-  // A lone core keeps the whole budget; a shared one caps its natives so no world crowds the rest out.
-  const pool = [...(regime === "swordAndPlanet" ? SWORD_AND_PLANET_ROOTS : NEAR_FUTURE_ROOTS)];
+  // Spread the budget across the cores: one each first, then round-robin capped when cores are shared.
   const budget = regime === "nearFuture" ? rng.int(4, 6) : rng.int(3, 5);
   const cap = cores.length === 1 ? budget : 3;
   const perCore = new Map(cores.map(core => [core, 0]));
@@ -564,6 +567,31 @@ function buildRootCultures(
     if (!placed) break;
   }
 
+  // Draw root cultures from the active Culture Set; Regime governs development levels and distribution.
+  const activeSet =
+    cultureSet ??
+    defaultSystemCultureSetForRegime(regime, {
+      sectorSetting,
+      originContext,
+      isSolPreset
+    });
+  const setEntries = Cultures.getDefault(budget, activeSet);
+  const fallbackPool = [...(regime === "swordAndPlanet" ? SWORD_AND_PLANET_ROOTS : NEAR_FUTURE_ROOTS)];
+  const pool: RootTemplate[] = setEntries.length
+    ? setEntries.map((entry, idx) => {
+        const alignment = rollAlignment(rng);
+        return {
+          name: entry.name || Names.getBase(entry.base || "english"),
+          base: entry.base || "english",
+          color: getSectorColor("#3b82f6", idx),
+          type: "Generic",
+          alignment,
+          shield: entry.shield || "round",
+          ...(entry.ancestry ? { ancestry: entry.ancestry } : {})
+        };
+      })
+    : fallbackPool;
+
   const picked: SystemCultureRecord[] = [];
   for (const homeBodyId of slots) {
     if (!pool.length) break;
@@ -571,7 +599,8 @@ function buildRootCultures(
     const tpl = pool.splice(idx, 1)[0]!;
     const name = uniqueCultureName(tpl.name, takenNames, "Cradle");
     const devOffset = rng.int(-Math.round(spread * 0.4), Math.round(spread * 0.5));
-    const dev = clampDev(baseDev + devOffset, regime === "swordAndPlanet" || regime === "shattered");
+    const targetDev = regressed ? Math.min(26, baseDev - 24) + devOffset : baseDev + devOffset;
+    const dev = clampDev(targetDev, regime === "swordAndPlanet" || regime === "shattered");
     picked.push({
       id: `sys-cult-${picked.length}`,
       name,
@@ -691,7 +720,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const effectiveBodies = applyHabitabilityBoost(input.bodies, input.systemSeed, habitabilityBoost);
 
   const rng = createRng(
-    `${input.societySeed || input.systemSeed}/society/${regime}/${habitabilityBoost ? "boost" : "raw"}/${localCultures ? "local" : "roots"}`
+    `${input.societySeed || input.systemSeed}/society/${regime}/${input.cultureSet ?? "auto"}/${habitabilityBoost ? "boost" : "raw"}/${localCultures ? "local" : "roots"}`
   );
   const cradle =
     effectiveBodies.find(b => b.id === input.homeworldId && isSurfaceBody(b)) ??
@@ -711,7 +740,17 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const coreCandidates = [...new Set([cradleBodyId, ...habitable.map(body => body.id)])];
   const cores = coreCandidates.slice(0, multiCore ? Math.min(coreCandidates.length, rng.int(2, 3)) : 1);
 
-  const cultures = buildRootCultures(regime, settingId, cores, input.originContext, takenNames, rng);
+  const cultures = buildRootCultures(
+    regime,
+    settingId,
+    input.cultureSet,
+    cores,
+    input.originContext,
+    input.sectorSetting,
+    input.isSolPreset,
+    takenNames,
+    rng
+  );
   const rootCultures = [...cultures];
   const bodies: Record<string, BodySociety> = {};
   let branchIndex = 1;

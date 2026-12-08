@@ -99,8 +99,12 @@ class CulturesGenerator {
   }
 
   /** Every listed culture carries a development level: an explicit one, or a deterministic level by name */
-  getDefault(count: number = 0, set: string = options.map.cultures.set): Omit<Culture, "i" | "type">[] {
-    const band = getSettingDevelopment(options.generation?.setting);
+  getDefault(
+    count: number = 0,
+    set: string = typeof options === "undefined" ? "world" : options.map.cultures.set
+  ): Omit<Culture, "i" | "type">[] {
+    const setting = typeof options === "undefined" ? undefined : options.generation?.setting;
+    const band = getSettingDevelopment(setting);
     return this.getDefaultSet(count, set).map(culture => ({
       ...culture,
       development: band
@@ -109,12 +113,15 @@ class CulturesGenerator {
     }));
   }
 
-  private getDefaultSet(count: number = 0, set: string = options.map.cultures.set): Omit<Culture, "i" | "type">[] {
+  private getDefaultSet(
+    count: number = 0,
+    set: string = typeof options === "undefined" ? "world" : options.map.cultures.set
+  ): Omit<Culture, "i" | "type">[] {
     // generic sorting functions; they read the map only when called, so the list's data can be read without one
-    const cells = pack.cells,
-      s = cells.s,
-      t = cells.t,
-      h = cells.h;
+    const cells = (typeof pack === "undefined" ? undefined : pack?.cells)!,
+      s = cells?.s,
+      t = cells?.t,
+      h = cells?.h;
     let sMax = 0;
     const n = (cell: number) => {
       sMax ||= max(s) as number;
