@@ -22,3 +22,50 @@
   color: var(--ac-text-bright);
   font-weight: 600;
 }
+
+.astral-tag-accordion {
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well-soft);
+  padding: var(--ac-space-2) var(--ac-space-3);
+}
+
+.astral-tag-accordion + .astral-tag-accordion {
+  margin-top: var(--ac-space-3);
+}
+
+.astral-tag-accordion__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.astral-tag-accordion__summary::-webkit-details-marker {
+  display: none;
+}
+
+.astral-tag-accordion__summary::before {
+  content: "▸";
+  color: var(--ac-muted);
+  font-size: var(--ac-text-sm);
+  transition: transform var(--ac-transition);
+  flex-shrink: 0;
+}
+
+.astral-tag-accordion[open] > .astral-tag-accordion__summary::before {
+  transform: rotate(90deg);
+}
+
+.astral-tag-accordion__select {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.astral-tag-accordion__body {
+  margin-top: var(--ac-space-3);
+  padding-top: var(--ac-space-3);
+  border-top: 1px solid var(--ac-border-soft);
+}

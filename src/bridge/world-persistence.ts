@@ -286,6 +286,7 @@ export const AstralSystemRecordSchema = z.object({
   customBelts: z.array(CustomBeltSchema).optional(),
   structures: z.array(SystemStructureSchema).optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
+  cultureSet: z.string().optional(),
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),
   localCultures: z.boolean().optional(),

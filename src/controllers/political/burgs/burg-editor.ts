@@ -4,6 +4,7 @@ import { offerNamesIn } from "@/controllers/society/named-places";
 import { currentContent } from "@/data/roster-store";
 import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
+import { peopleOf } from "@/model/physical/astral-naming";
 import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -471,9 +472,7 @@ function updateBurgValues(): void {
   showName(b);
   ensureEl<HTMLSelectElement>("burgGroup").value = b.group!;
   ensureEl<HTMLSelectElement>("burgType").value = b.type || "Generic";
-  ensureEl<HTMLInputElement>("burgPopulation").value = String(
-    rn(b.population! * options.map.units.population.scale * options.map.units.population.urbanization.rate)
-  );
+  ensureEl<HTMLInputElement>("burgPopulation").value = String(peopleOf(b));
   ensureEl("burgWealth").innerHTML =
     `${getMoneySymbol()} ${rn(b.population! > 0 ? (b.product || 0) / b.population! : 0, 2)}`;
   updateBurgDowntimeSummary(b);

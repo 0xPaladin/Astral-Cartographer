@@ -138,18 +138,23 @@ const TAG_LISTS = [
   ["places", "Places"]
 ] as const;
 
+/** The body of a single world tag (description and lists, without its title). */
+export function worldTagBodyHtml(tag: WorldTag): string {
+  return (
+    `<p class="astral-tag__description">${escapeHtml(tag.description)}</p>` +
+    TAG_LISTS.map(
+      ([list, label]) =>
+        `<div class="astral-tag__list"><strong>${label}:</strong> ${tag[list].map(escapeHtml).join(", ")}</div>`
+    ).join("")
+  );
+}
+
 /** The formatted readout for a system's two tags; the one HTML both surfaces render. */
 export function worldTagsHtml(tags: readonly [WorldTag, WorldTag]): string {
   return tags
     .map(
       tag =>
-        `<div class="astral-tag"><div class="astral-tag__name">${escapeHtml(tag.name)}</div>` +
-        `<p class="astral-tag__description">${escapeHtml(tag.description)}</p>` +
-        TAG_LISTS.map(
-          ([list, label]) =>
-            `<div class="astral-tag__list"><strong>${label}:</strong> ${tag[list].map(escapeHtml).join(", ")}</div>`
-        ).join("") +
-        `</div>`
+        `<div class="astral-tag"><div class="astral-tag__name">${escapeHtml(tag.name)}</div>${worldTagBodyHtml(tag)}</div>`
     )
     .join("");
 }

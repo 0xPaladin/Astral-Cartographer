@@ -119,6 +119,26 @@ export function provinceSystemPeople(provinceId: number): number {
   );
 }
 
+/** System people living in a culture's burgs. */
+export function cultureSystemPeople(cultureId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  return pack.burgs.reduce(
+    (total, burg) => (burg?.i && !burg.removed && burg.culture === cultureId ? total + peopleOf(burg) : total),
+    0
+  );
+}
+
+/** System people living in a religion's burgs. */
+export function religionSystemPeople(religionId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  const religions = pack.cells?.religion;
+  return pack.burgs.reduce(
+    (total, burg) =>
+      burg?.i && !burg.removed && religions?.[burg.cell] === religionId ? total + peopleOf(burg) : total,
+    0
+  );
+}
+
 /**
  * The star's class, rolled from the standard astro spectral distribution.
  *

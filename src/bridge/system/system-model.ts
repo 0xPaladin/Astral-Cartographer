@@ -82,6 +82,7 @@ export interface SystemModel {
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
   cultureRegime?: SystemCultureRegime;
+  cultureSet?: string;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
   localCultures?: boolean;
@@ -122,6 +123,7 @@ export interface AdoptSystemOptions {
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
   cultureRegime?: SystemCultureRegime;
+  cultureSet?: string;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
   localCultures?: boolean;
@@ -386,6 +388,7 @@ function rebuildModelSociety(
     | "systemSeed"
     | "societySeed"
     | "cultureRegime"
+    | "cultureSet"
     | "coreWorlds"
     | "habitabilityBoost"
     | "localCultures"
@@ -405,6 +408,7 @@ function rebuildModelSociety(
     bodies,
     homeworldId,
     regime: opts.cultureRegime,
+    cultureSet: opts.cultureSet,
     coreWorlds: opts.coreWorlds,
     habitabilityBoost: opts.habitabilityBoost,
     localCultures: opts.localCultures,
@@ -553,6 +557,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     systemSeed,
     societySeed: options.societySeed,
     cultureRegime: options.cultureRegime,
+    cultureSet: options.cultureSet,
     coreWorlds: options.coreWorlds,
     habitabilityBoost: options.habitabilityBoost,
     localCultures: options.localCultures,
@@ -579,6 +584,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(beltOverrides && Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(customBelts?.length ? { customBelts } : {}),
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
+    ...(options.cultureSet !== undefined ? { cultureSet: options.cultureSet } : {}),
     ...(options.coreWorlds !== undefined ? { coreWorlds: options.coreWorlds } : {}),
     ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
     ...(options.localCultures !== undefined ? { localCultures: options.localCultures } : {}),
@@ -677,6 +683,7 @@ export function updateModelSociety(
   patch: {
     societySeed?: string;
     cultureRegime?: SystemCultureRegime;
+    cultureSet?: string;
     coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean;
     localCultures?: boolean;
@@ -700,6 +707,7 @@ export function updateModelSociety(
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
+    cultureSet: "cultureSet" in patch ? patch.cultureSet : model.cultureSet,
     coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
     localCultures: "localCultures" in patch ? patch.localCultures : model.localCultures,
@@ -1057,6 +1065,7 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
     cultureRegime: model.cultureRegime,
+    ...(model.cultureSet !== undefined ? { cultureSet: model.cultureSet } : {}),
     coreWorlds: model.coreWorlds,
     habitabilityBoost: model.habitabilityBoost,
     localCultures: model.localCultures,

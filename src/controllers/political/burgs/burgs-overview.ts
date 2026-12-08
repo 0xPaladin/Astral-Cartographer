@@ -2,6 +2,7 @@ import { type HierarchyCircularNode, pack as packLayout, select, stratify } from
 import { Controllers } from "@/controllers";
 import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
+import { peopleOf, systemPeopleFor } from "@/model/physical/astral-naming";
 import type { Burg, BurgRealm } from "@/model/political/burgs-generator";
 import { Burgs, getBurgRealm, isSurfaceBurg } from "@/model/political/burgs-generator";
 import { Meanings } from "@/model/society/names/meanings";
@@ -135,7 +136,7 @@ const columns: EditorColumn<Burg>[] = [
     label: t("Population"),
     width: "7em",
     defaultSort: "desc",
-    sortBy: b => b.population! * options.map.units.population.scale * options.map.units.population.urbanization.rate
+    sortBy: b => peopleOf(b)
   },
   {
     key: "grossproduct",
@@ -479,8 +480,7 @@ function renderBurgsPage(view: TableView<Burg>): void {
   let measured = 0;
 
   for (const b of view.all) {
-    const population =
-      b.population! * options.map.units.population.scale * options.map.units.population.urbanization.rate;
+    const population = peopleOf(b);
     const grossProduct = rn(b.product || 0, 2);
     const productPerCapita = rn(b.population! > 0 ? (b.product || 0) / b.population! : 0, 2);
     const treasury = rn(b.treasury || 0, 2);
@@ -498,8 +498,7 @@ function renderBurgsPage(view: TableView<Burg>): void {
   const treasuryTip = EconomyTerms.treasury();
   const openTip = EconomyTerms.open();
   for (const b of view.rows) {
-    const population =
-      b.population! * options.map.units.population.scale * options.map.units.population.urbanization.rate;
+    const population = peopleOf(b);
     const grossProduct = rn(b.product || 0, 2);
     const productPerCapita = rn(b.population! > 0 ? (b.product || 0) / b.population! : 0, 2);
     const treasury = rn(b.treasury || 0, 2);
@@ -810,9 +809,7 @@ function showBurgsChart(): void {
       .attr("stroke", "#c13119");
     const name = d.data.name;
     const parent = d.parent!.data.name;
-    const population = si(
-      d.value! * options.map.units.population.scale * options.map.units.population.urbanization.rate
-    );
+    const population = si(systemPeopleFor(d.value!));
 
     ensureEl("burgsInfo").innerHTML = /* html */ `${name}. ${parent}. ${`${t("Population")}: ${population}`}`;
     burgHighlightOn(ev);
@@ -907,7 +904,6 @@ function showBurgsChart(): void {
 
 function downloadBurgsData(): void {
   const { coordinates } = options.map.geography;
-  const { scale, urbanization } = options.map.units.population;
   const flows = getFlows();
   const headers = [...CSV_COLUMNS, ...BURG_FIGURES].map(column =>
     column === "Elevation" ? `Elevation (${options.map.units.height.unit})` : column
@@ -930,7 +926,7 @@ function downloadBurgsData(): void {
         pack.religions[pack.cells.religion[b.cell]].name,
         b.group,
         b.type,
-        rn(b.population! * scale * urbanization.rate),
+        peopleOf(b),
         market ? Markets.getName(market) : "",
         rn(b.product || 0, 2),
         rn(b.population! > 0 ? (b.product || 0) / b.population! : 0, 2),
@@ -1006,7 +1002,6 @@ const BUILDING_COLUMNS = [
 
 /** Update existing burgs from a CSV in the export format; a blank building or port cell removes it */
 async function uploadBurgsCsv(text: string): Promise<void> {
-  const { scale, urbanization } = options.map.units.population;
   const find = (id: number) => (id && pack.burgs[id] && !pack.burgs[id].removed ? pack.burgs[id] : undefined);
   // other rows and this row's own edits change these, so compare with the values as downloaded
   const burgs = pack.burgs.filter(burg => burg?.i && !burg.removed);
@@ -1026,11 +1021,7 @@ async function uploadBurgsCsv(text: string): Promise<void> {
       );
       row.apply("Group", group => Burgs.setGroup(id, group), burg.group);
       row.apply("Type", type => Burgs.setType(id, type), burg.type);
-      row.apply(
-        "Population",
-        people => Burgs.setPopulation(id, +people),
-        rn(burg.population! * scale * urbanization.rate)
-      );
+      row.apply("Population", people => Burgs.setPopulation(id, +people), peopleOf(burg));
       row.assign(
         "Adjustments",
         text => Burgs.setAdjustments(id, adjustmentsFromText(text)),

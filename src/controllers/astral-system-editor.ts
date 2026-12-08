@@ -11,7 +11,7 @@ import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-sy
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Names } from "@/model/society/names-generator";
-import { worldTagsFor, worldTagsHtml } from "@/model/story/world-tags";
+import { worldTagBodyHtml, worldTagsFor } from "@/model/story/world-tags";
 import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
@@ -169,7 +169,7 @@ function renderDialog(): void {
               </span>
               <span data-tip="Set system population. The star's class follows it" style="display: inline-flex; align-items: center; gap: 0.2em">
                 <span class="label">Population:</span>
-                <input id="systemPopulation" type="number" min="0" step="1" style="width: 4.8em" />
+                <input id="systemPopulation" type="number" min="0" step="1" style="width: 7.5em" />
               </span>
             </div>
             <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.8em">
@@ -204,17 +204,25 @@ function renderDialog(): void {
             <div id="systemPlanetsList" style="max-height: 11em; overflow-y: auto"></div>
           </div>
           <div id="astralSystemTags">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin-bottom: 0.2em">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin-bottom: 0.35em">
               <span class="systemOverviewHeading" style="margin-bottom: 0">Tags</span>
               <span style="display: inline-flex; gap: 0.35em">
                 <button id="systemTagsRoll" data-tip="Roll a new pair of world tags for this system">Roll</button>
               </span>
             </div>
-            <div style="display: flex; gap: 0.35em; margin: 0.25em 0">
-              <select id="systemTagFirst" data-tip="The system's first world tag. Pick one or roll the pair" style="flex: 1 1 0; min-width: 0"></select>
-              <select id="systemTagSecond" data-tip="The system's second world tag. Pick one or roll the pair" style="flex: 1 1 0; min-width: 0"></select>
-            </div>
-            <div id="systemTagsBody"></div>
+            <div id="systemTagsEmpty" style="opacity: 0.7" hidden>No tags: this system is removed or the chart is empty.</div>
+            <details id="systemTagFirstCard" class="astral-tag-accordion">
+              <summary class="astral-tag-accordion__summary">
+                <select id="systemTagFirst" class="astral-tag-accordion__select" data-tip="The system's first world tag. Pick one or roll the pair"></select>
+              </summary>
+              <div id="systemTagFirstBody" class="astral-tag astral-tag-accordion__body"></div>
+            </details>
+            <details id="systemTagSecondCard" class="astral-tag-accordion">
+              <summary class="astral-tag-accordion__summary">
+                <select id="systemTagSecond" class="astral-tag-accordion__select" data-tip="The system's second world tag. Pick one or roll the pair"></select>
+              </summary>
+              <div id="systemTagSecondBody" class="astral-tag astral-tag-accordion__body"></div>
+            </details>
           </div>
         </div>
         <div id="astralSystemEditorsCol" class="astral-card">
@@ -285,8 +293,11 @@ function renderDialog(): void {
     .querySelectorAll<HTMLElement>(".burgFeature")
     .forEach(el => void el.addEventListener("click", toggleFeature));
   ensureEl("systemTagsRoll").addEventListener("click", rollTags);
-  ensureEl("systemTagFirst").addEventListener("change", onTagChange);
-  ensureEl("systemTagSecond").addEventListener("change", onTagChange);
+  for (const id of ["systemTagFirst", "systemTagSecond"] as const) {
+    const select = ensureEl(id);
+    select.addEventListener("click", event => event.stopPropagation());
+    select.addEventListener("change", onTagChange);
+  }
   ensureEl("systemSpaceGate").addEventListener("click", openPrecursorNote);
   ensureEl("systemWaystationActive").addEventListener("click", openPrecursorNote);
   ensureEl("systemWaystationDerelict").addEventListener("click", openPrecursorNote);
@@ -403,13 +414,18 @@ const TAG_GROUPS: Record<WorldTagGroup, string> = {
   society: "Society"
 };
 
-/** The system's two tags: the formatted readout under a picker per slot. Nothing extra is stored */
+/** The system's two tags: each slot is an accordion whose select is its title. Nothing extra is stored */
 function renderTags(): void {
   const read = worldTagsFor(getSelectedId());
-  ensureEl("systemTagsBody").innerHTML = read
-    ? worldTagsHtml(read.tags)
-    : `<p style="opacity: 0.7">No tags: this system is removed or the chart is empty.</p>`;
+  const emptyEl = ensureEl("systemTagsEmpty");
+  const firstCard = ensureEl("systemTagFirstCard");
+  const secondCard = ensureEl("systemTagSecondCard");
+  emptyEl.hidden = Boolean(read);
+  firstCard.hidden = !read;
+  secondCard.hidden = !read;
   if (!read) return;
+  ensureEl("systemTagFirstBody").innerHTML = worldTagBodyHtml(read.tags[0]);
+  ensureEl("systemTagSecondBody").innerHTML = worldTagBodyHtml(read.tags[1]);
   fillTagSelect(ensureEl("systemTagFirst"), read.ids[1], read.ids[0]);
   fillTagSelect(ensureEl("systemTagSecond"), read.ids[0], read.ids[1]);
 }

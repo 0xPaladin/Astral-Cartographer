@@ -91,6 +91,7 @@ export interface SystemSociety {
   requestedRegime: SystemCultureRegime;
   regime: ResolvedSystemRegime;
   settingId: string;
+  cultureSet?: string;
   habitabilityBoost: boolean;
   localCultures: boolean;
   cradleBodyId: string;
@@ -111,6 +112,7 @@ export interface SystemSocietyInput {
   bodies: CelestialBody[];
   homeworldId: string;
   regime?: SystemCultureRegime;
+  cultureSet?: string;
   habitabilityBoost?: boolean;
   localCultures?: boolean;
   /** how many worlds host major polities */
@@ -357,6 +359,17 @@ export function resolveSettingForRegime(regime: ResolvedSystemRegime, sectorSett
   if (regime === "swordAndPlanet") return "swordAndPlanet";
   const pack = getSettingPack(sectorSetting);
   return pack.sciFi ? pack.id : "astralTrek";
+}
+
+/** Default FMG culture set for a system regime: nearFuture -> All-world, swordAndPlanet -> RPG Fantasy, sector -> sector default. */
+export function defaultSystemCultureSetForRegime(
+  regime: SystemCultureRegime = "auto",
+  opts: { sectorSetting?: string; originContext?: SystemOriginContext; isSolPreset?: boolean; fallback?: string } = {}
+): string {
+  const resolved = resolveSystemRegime(regime, opts);
+  if (resolved === "nearFuture") return "world";
+  if (resolved === "swordAndPlanet") return "rpgFantasy";
+  return getSettingPack(opts.sectorSetting).cultureSet ?? opts.fallback ?? "astralTrek";
 }
 
 /**
@@ -1089,6 +1102,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     requestedRegime: input.regime ?? "auto",
     regime,
     settingId,
+    ...(input.cultureSet !== undefined ? { cultureSet: input.cultureSet } : {}),
     habitabilityBoost,
     localCultures,
     cradleBodyId,

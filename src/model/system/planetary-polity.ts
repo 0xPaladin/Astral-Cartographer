@@ -88,9 +88,10 @@ export function preparePlanetaryGenerationConfig(
     if (systemSociety?.settingId) {
       const settingPack = getSettingPack(systemSociety.settingId);
       config.generation.setting = settingPack.id;
-      if (settingPack.cultureSet) {
-        config.generation.cultures.set = settingPack.cultureSet;
-        config.map.cultures.set = settingPack.cultureSet;
+      const cultureSet = systemSociety.cultureSet ?? settingPack.cultureSet;
+      if (cultureSet) {
+        config.generation.cultures.set = cultureSet;
+        config.map.cultures.set = cultureSet;
       }
       config.map.eras = getSettingEras(settingPack.id);
     }
