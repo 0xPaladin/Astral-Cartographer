@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { getSettingDevelopment } from "@/data/settings";
+import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
-import { applyHabitabilityBoost, generateSystemSociety, resolveSystemRegime } from "@/model/system/system-society";
+import {
+  applyHabitabilityBoost,
+  generateSystemSociety,
+  resolveCoreWorlds,
+  resolveSystemRegime
+} from "@/model/system/system-society";
 import type { SystemOriginContext } from "@/types/planetary";
+
+function fakeWorld(id: string, orbitAU: number, hi: number): CelestialBody {
+  return {
+    id,
+    name: id,
+    kind: "planet",
+    parentId: null,
+    archetype: "terran",
+    astro: { kind: "planet", HI: hi },
+    orbit: { semiMajorAxisAU: orbitAU, eccentricity: 0.01, angleRad: 0, periodDays: 365.25 * orbitAU ** 1.5 },
+    colonizable: true,
+    materialized: false
+  } as unknown as CelestialBody;
+}
 
 describe("SystemSociety generator (Phase 1)", () => {
   it("resolves auto regimes from preset, sector setting, and origin context", () => {
@@ -35,7 +55,8 @@ describe("SystemSociety generator (Phase 1)", () => {
       bodies: SolarSystem.bodies,
       homeworldId: SolarSystem.homeworldId ?? "earth",
       regime: "auto",
-      isSolPreset: true
+      isSolPreset: true,
+      localCultures: true
     });
 
     expect(society.regime).toBe("nearFuture");
@@ -50,7 +71,7 @@ describe("SystemSociety generator (Phase 1)", () => {
     const mars = society.bodies.mars!;
     expect(mars.role).toBe("charter");
     expect(mars.targetStates).toBeGreaterThanOrEqual(2);
-    expect(mars.polities.some(p => p.patronBodyId === "earth")).toBe(true);
+    expect(mars.polities.some(p => p.originBodyId === "earth")).toBe(true);
 
     const marsSynth = society.cultures.find(c => c.homeBodyId === "mars");
     expect(marsSynth).toBeTruthy();
@@ -123,10 +144,28 @@ describe("SystemSociety generator (Phase 1)", () => {
       homeworldId: SolarSystem.homeworldId ?? SolarSystem.bodies[0]!.id,
       regime: "sectorColony",
       sectorSetting: "astralTrek",
+      localCultures: true,
       originContext
     });
     expect(colony.cultures[0]!.name).toBe("Altairian");
     expect(colony.cultures.some(c => c.parentCultureId === "sys-cult-0")).toBe(true);
+
+    const sectorOnly = generateSystemSociety({
+      systemSeed: "sector-sys-42",
+      bodies: SolarSystem.bodies,
+      homeworldId: SolarSystem.homeworldId ?? SolarSystem.bodies[0]!.id,
+      regime: "sectorColony",
+      sectorSetting: "astralTrek",
+      originContext
+    });
+    expect(sectorOnly.localCultures).toBe(false);
+    expect(sectorOnly.cultures.every(c => !c.parentCultureId)).toBe(true);
+    for (const c of sectorOnly.cultures) {
+      const claims =
+        Object.values(sectorOnly.bodies).reduce((n, b) => n + b.polities.filter(p => p.cultureId === c.id).length, 0) +
+        Object.values(sectorOnly.belts).reduce((n, b) => n + b.polities.filter(p => p.cultureId === c.id).length, 0);
+      expect(claims).toBeGreaterThanOrEqual(1);
+    }
 
     const shattered = generateSystemSociety({
       systemSeed: "sector-sys-42",
@@ -148,5 +187,211 @@ describe("SystemSociety generator (Phase 1)", () => {
         originContext
       })
     );
+  });
+
+  it("splits every world into polity shares with an unclaimed remainder", () => {
+    SolarSystem.initFromPreset();
+    const society = generateSystemSociety({
+      systemSeed: "shares-1",
+      bodies: SolarSystem.bodies,
+      homeworldId: SolarSystem.homeworldId ?? "earth",
+      regime: "nearFuture",
+      isSolPreset: true,
+      localCultures: true
+    });
+
+    expect(society.cores).toEqual(["earth"]);
+    const earth = society.bodies.earth!;
+    const earthClaimed = earth.polities.reduce((sum, p) => sum + p.share, 0);
+    expect(earthClaimed).toBeGreaterThan(0.55);
+    expect(earthClaimed).toBeLessThan(0.95);
+    expect(earth.polities[0]!.originBodyId).toBe("earth");
+    expect(earth.cultures.reduce((sum, c) => sum + c.share, 0)).toBeCloseTo(1, 2);
+    const offWorld = society.cultures.filter(c => c.homeBodyId !== "earth");
+    expect(offWorld.length).toBeGreaterThan(0);
+    expect(offWorld.every(c => c.coParentCultureId && c.coParentCultureId !== c.parentCultureId)).toBe(true);
+
+    const mars = society.bodies.mars!;
+    const marsClaimed = mars.polities.reduce((sum, p) => sum + p.share, 0);
+    expect(marsClaimed).toBeGreaterThan(0.15);
+    expect(marsClaimed).toBeLessThan(0.5);
+
+    for (const body of Object.values(society.bodies)) {
+      const claimed = body.polities.reduce((sum, p) => sum + p.share, 0);
+      expect(claimed).toBeLessThanOrEqual(1.001);
+      expect(body.polities.every(p => p.share > 0 && p.share <= 1)).toBe(true);
+      if (body.cultures.length) {
+        expect(body.cultures.reduce((sum, c) => sum + c.share, 0)).toBeCloseTo(1, 2);
+      }
+    }
+  });
+
+  it("lets supplied polity shares drive the split", () => {
+    SolarSystem.initFromPreset();
+    const society = generateSystemSociety({
+      systemSeed: "shares-2",
+      bodies: SolarSystem.bodies,
+      homeworldId: "earth",
+      regime: "nearFuture",
+      isSolPreset: true,
+      polityShares: { earth: { "sys-cult-0": 0.55 } }
+    });
+    const earth = society.bodies.earth!;
+    expect(earth.polities[0]!.share).toBe(0.55);
+    expect(earth.cultures.reduce((sum, c) => sum + c.share, 0)).toBeCloseTo(1, 2);
+  });
+
+  it("weights colony charters by each power's share of its own world", () => {
+    const worlds = Array.from({ length: 8 }, (_, idx) => fakeWorld(`c${idx}`, 0.8 + idx * 0.7, 2));
+    let dominant = 0;
+    let minor = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const society = generateSystemSociety({
+        systemSeed: `weights-${seed}`,
+        bodies: worlds,
+        homeworldId: "c0",
+        regime: "nearFuture",
+        coreWorlds: "one",
+        polityShares: { c0: { "sys-cult-0": 0.7, "sys-cult-1": 0.05 } }
+      });
+      for (const body of Object.values(society.bodies)) {
+        for (const polity of body.polities) {
+          if (polity.kind !== "charter") continue;
+          if (polity.cultureId === "sys-cult-0") dominant++;
+          if (polity.cultureId === "sys-cult-1") minor++;
+        }
+      }
+    }
+    expect(dominant).toBeGreaterThan(minor * 2);
+  });
+
+  it("rolls asteroid-belt syndicates weighted by the major powers", () => {
+    SolarSystem.initFromPreset();
+    const belts = SolarSystem.belts;
+    expect(belts.length).toBeGreaterThanOrEqual(2);
+    let syndicates = 0;
+    let empty = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const society = generateSystemSociety({
+        systemSeed: `belts-${seed}`,
+        bodies: SolarSystem.bodies,
+        homeworldId: "earth",
+        regime: "nearFuture",
+        isSolPreset: true,
+        belts
+      });
+      for (const belt of Object.values(society.belts)) {
+        expect(belt.polities.length).toBeLessThanOrEqual(2);
+        expect(belt.polities.every(p => p.kind === "syndicate")).toBe(true);
+        expect(belt.polities.reduce((sum, p) => sum + p.share, 0)).toBeLessThanOrEqual(0.4);
+        for (const polity of belt.polities) {
+          const presetBelt = belts.find(entry => entry.id === belt.beltId)!;
+          expect(polity.name.startsWith(presetBelt.name)).toBe(true);
+          expect(society.cores).toContain(polity.originBodyId);
+        }
+        syndicates += belt.polities.length;
+        if (belt.polities.length === 0) empty++;
+      }
+    }
+    expect(syndicates).toBeGreaterThan(0);
+    expect(empty).toBeGreaterThan(0);
+  });
+
+  it("resolves the Core Worlds choice from the regime, context, and habitable count", () => {
+    const opts = { habitableCount: 3, hasOriginContext: false };
+    expect(resolveCoreWorlds("several", "nearFuture", opts)).toBe("several");
+    expect(resolveCoreWorlds("one", "nearFuture", opts)).toBe("one");
+    expect(resolveCoreWorlds("auto", "nearFuture", opts)).toBe("several");
+    expect(resolveCoreWorlds("auto", "nearFuture", { ...opts, habitableCount: 1 })).toBe("one");
+    expect(resolveCoreWorlds("auto", "nearFuture", { ...opts, hasOriginContext: true })).toBe("one");
+    expect(resolveCoreWorlds("auto", "sectorColony", opts)).toBe("one");
+    expect(resolveCoreWorlds("auto", "nearFuture", { ...opts, isSolPreset: true })).toBe("one");
+  });
+
+  it("seats natives on several core worlds and holds foreign worlds from them", () => {
+    const worlds = Array.from({ length: 8 }, (_, idx) => fakeWorld(`w${idx}`, 0.9 + idx * 0.6, 1));
+    const society = generateSystemSociety({
+      systemSeed: "multi-core-1",
+      bodies: worlds,
+      homeworldId: "w0",
+      regime: "nearFuture",
+      coreWorlds: "several"
+    });
+
+    expect(society.cores.length).toBeGreaterThanOrEqual(2);
+    expect(society.cores[0]).toBe("w0");
+    for (const core of society.cores) {
+      const coreSociety = society.bodies[core]!;
+      expect(coreSociety.role).toBe("cradle");
+      const natives = society.cultures.filter(c => c.homeBodyId === core);
+      expect(natives.length).toBeGreaterThan(0);
+      const nativePolities = coreSociety.polities.filter(p => p.originBodyId === core);
+      expect(nativePolities.length).toBeGreaterThan(0);
+      expect(nativePolities.every(p => natives.some(c => c.id === p.cultureId))).toBe(true);
+      for (const polity of coreSociety.polities) {
+        if (polity.originBodyId !== core) {
+          // a contested core: the foreign holding is a charter from another major world
+          expect(polity.kind).toBe("charter");
+          expect(society.cores).toContain(polity.originBodyId);
+        }
+      }
+    }
+
+    const colonies = Object.values(society.bodies).filter(body => !society.cores.includes(body.bodyId));
+    const holdings = colonies.flatMap(body => body.polities);
+    expect(holdings.length).toBeGreaterThan(0);
+    for (const body of colonies) {
+      for (const polity of body.polities) {
+        expect(polity.originBodyId === body.bodyId || society.cores.includes(polity.originBodyId)).toBe(true);
+      }
+    }
+  });
+
+  it("produces possessions and contested cores across seeds", () => {
+    const worlds = Array.from({ length: 7 }, (_, idx) => fakeWorld(`m${idx}`, 0.9 + idx * 0.6, 1));
+    let possessions = 0;
+    let contestedCores = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const society = generateSystemSociety({
+        systemSeed: `contested-${seed}`,
+        bodies: worlds,
+        homeworldId: "m0",
+        regime: "nearFuture",
+        coreWorlds: "several"
+      });
+      for (const body of Object.values(society.bodies)) {
+        for (const polity of body.polities) {
+          if (polity.kind === "possession") possessions++;
+          if (society.cores.includes(body.bodyId) && polity.originBodyId !== body.bodyId) contestedCores++;
+        }
+      }
+    }
+    expect(possessions).toBeGreaterThan(0);
+    expect(contestedCores).toBeGreaterThan(0);
+  });
+
+  it("lets a strong home-world power win more contested colonies than a weak one", () => {
+    const worlds = Array.from({ length: 8 }, (_, idx) => fakeWorld(`d${idx}`, 0.9 + idx * 0.6, 1));
+    let strong = 0;
+    let weak = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const society = generateSystemSociety({
+        systemSeed: `cross-cores-${seed}`,
+        bodies: worlds,
+        homeworldId: "d0",
+        regime: "nearFuture",
+        coreWorlds: "several",
+        polityShares: { d0: { "sys-cult-0": 0.7 }, d1: { "sys-cult-1": 0.05 } }
+      });
+      for (const body of Object.values(society.bodies)) {
+        for (const polity of body.polities) {
+          if (polity.kind === "possession" || polity.kind === "charter") {
+            if (polity.cultureId === "sys-cult-0") strong++;
+            if (polity.cultureId === "sys-cult-1") weak++;
+          }
+        }
+      }
+    }
+    expect(strong).toBeGreaterThan(weak);
   });
 });

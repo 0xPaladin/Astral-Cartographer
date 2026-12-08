@@ -1,4 +1,4 @@
-import { collectOrogenTransfers, runOrogenGeneration } from "./orogen-runner";
+import { collectOrogenTransfers, runOrogenGeneration, runOrogenTerrain } from "./orogen-runner";
 import type { OrogenProgress, OrogenSpec } from "./orogen-spec";
 import { collectSkinTransfers, runSkinGeneration } from "./skin/skin-generator";
 import type { SkinSpec } from "./skin/skin-spec";
@@ -6,7 +6,8 @@ import type { PlanetWorldData } from "./world-data";
 
 export type OrogenWorkerRequest =
   | { type: "generate"; id: number; spec: OrogenSpec }
-  | { type: "skin"; id: number; spec: SkinSpec };
+  | { type: "terrain"; id: number; spec: OrogenSpec; rasterWidth?: number }
+  | { type: "skin"; id: number; spec: SkinSpec; rasterWidth?: number };
 
 export type OrogenWorkerMessage =
   | { type: "progress"; id: number; progress: OrogenProgress }
@@ -25,8 +26,18 @@ workerScope.onmessage = async (event: MessageEvent<OrogenWorkerRequest>) => {
   const { id } = data;
   try {
     if (data.type === "skin") {
-      const world = runSkinGeneration(data.spec);
+      const world = runSkinGeneration(data.spec, { rasterWidth: data.rasterWidth });
       workerScope.postMessage({ type: "done", id, world }, collectSkinTransfers(world));
+      return;
+    }
+    if (data.type === "terrain") {
+      const world = await runOrogenTerrain(data.spec, {
+        rasterWidth: data.rasterWidth,
+        onProgress: progress => {
+          workerScope.postMessage({ type: "progress", id, progress });
+        }
+      });
+      workerScope.postMessage({ type: "done", id, world }, collectOrogenTransfers(world));
       return;
     }
     if (data.type !== "generate") return;

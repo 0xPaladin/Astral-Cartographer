@@ -29,6 +29,32 @@
   font-weight: 700;
 }
 
+.astral-inspector__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+}
+
+.astral-inspector__line {
+  font-size: var(--ac-text-sm);
+  color: var(--ac-text);
+  line-height: 1.4;
+}
+
+.astral-inspector__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+.astral-inspector__polity {
+  white-space: nowrap;
+}
+
 /* Dossier: the seeded reading, its three facts and one hook */
 .astral-inspector__dossier {
   display: flex;
@@ -38,6 +64,46 @@
   border-top: 1px solid var(--ac-border-soft);
   font-size: var(--ac-text-sm);
   line-height: 1.45;
+}
+
+/* Accordion header: the caption left, the reroll and lock icons right */
+.astral-inspector__dossier-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.astral-inspector__dossier-head .astral-fold__toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.astral-inspector__dossier-head .astral-fold__toggle[aria-expanded="false"] .astral-caption {
+  color: var(--ac-muted);
+}
+
+.astral-inspector__dossier-actions {
+  display: flex;
+  gap: var(--ac-space-2);
+}
+
+.astral-inspector__dossier-actions .astral-btn {
+  color: var(--ac-muted);
+}
+
+.astral-inspector__dossier-actions .astral-btn:where(:hover) {
+  color: var(--ac-text-bright);
+  background: var(--ac-surface);
+}
+
+.astral-inspector__dossier-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+}
+
+.astral-inspector__dossier-body[hidden] {
+  display: none;
 }
 
 .astral-inspector__dossier p {

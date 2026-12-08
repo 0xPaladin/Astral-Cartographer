@@ -21,6 +21,10 @@
   gap: var(--ac-space-3);
 }
 
+.astral-chip-grid--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 /* Flex-wrap variant: chips flow inline instead of a fixed grid */
 .astral-chip-grid--wrap {
   display: flex;

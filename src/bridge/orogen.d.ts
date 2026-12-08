@@ -274,6 +274,12 @@ declare module "@orogen/v2/js/finish/finish.js" {
     stats: Record<string, unknown>;
     ms: Record<string, number>;
   }>;
+  export function oceanMask(
+    mesh: { numCells: number; adjOffset: Int32Array; adjList: Int32Array },
+    z: Float32Array,
+    seaSeedKm2?: number,
+    deepKm?: number
+  ): Uint8Array;
   export function finishRaster(
     mesh: unknown,
     z: Float32Array,

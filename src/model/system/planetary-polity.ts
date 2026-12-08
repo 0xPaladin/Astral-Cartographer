@@ -31,7 +31,8 @@ const POLITY_FORM_LABELS: Record<SystemPolityRecord["kind"], string> = {
   house: "Principality",
   charter: "Charter",
   freehold: "Freehold",
-  syndicate: "Syndicate"
+  syndicate: "Syndicate",
+  possession: "Possession"
 };
 
 /** Extract sector polity, culture, province and religion context from a parent star system burg */

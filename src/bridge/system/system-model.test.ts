@@ -148,4 +148,42 @@ describe("system-model", () => {
       model.bodies.filter(body => isLandable(body) && body.astro.HI <= 2).length
     );
   });
+
+  it("derives delta-V lanes over the settled planets and rebuilds them with the society", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysRoutes-1") };
+    const model = adoptSystem(homeworld, { cultureRegime: "nearFuture" });
+    const settled = (candidate: typeof model) =>
+      new Set(
+        candidate.bodies
+          .filter(body => body.kind === "planet" && (candidate.society?.bodies[body.id]?.polities.length ?? 0) > 0)
+          .map(body => body.id)
+      );
+
+    expect(model.routes.every(route => settled(model).has(route.fromBodyId))).toBe(true);
+    expect(model.routes.every(route => settled(model).has(route.toBodyId))).toBe(true);
+    expect(model.routes.every(route => route.deltaVMs > 0)).toBe(true);
+
+    const rebuilt = updateModelSociety(model, { societySeed: "SysRoutes-1b" });
+    expect(rebuilt.routes.length).toBeGreaterThan(0);
+    for (const route of rebuilt.routes) {
+      expect(settled(rebuilt).has(route.fromBodyId)).toBe(true);
+      expect(settled(rebuilt).has(route.toBodyId)).toBe(true);
+    }
+  });
+
+  it("keeps hand-placed portals whose worlds exist and drops the orphans", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysPortals-1") };
+    const model = adoptSystem(homeworld, { forceHabitable: true, planetCount: 4 });
+    const ids = model.bodies.filter(body => body.kind === "planet").map(body => body.id);
+    const portals = [
+      { id: "portal-ok", fromBodyId: ids[0]!, toBodyId: ids[1]! },
+      { id: "portal-self", fromBodyId: ids[0]!, toBodyId: ids[0]! },
+      { id: "portal-orphan", fromBodyId: ids[0]!, toBodyId: "planet-99" }
+    ];
+    const next = adoptSystem(homeworld, { forceHabitable: true, planetCount: 4, portals });
+    expect(next.portals).toEqual([{ id: "portal-ok", fromBodyId: ids[0]!, toBodyId: ids[1]! }]);
+
+    const shrunk = adoptSystem(homeworld, { forceHabitable: true, planetCount: 1, portals });
+    expect(shrunk.portals).toEqual([]);
+  });
 });

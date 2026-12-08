@@ -1,13 +1,14 @@
-/* Breadcrumb: the way back from the system tier, floating over the globe */
+/* Breadcrumb: the way back from the system tier, floating at top center */
 .astral-breadcrumb {
   position: fixed;
-  bottom: var(--ac-edge);
+  top: var(--ac-edge);
   left: 50%;
   z-index: var(--ac-z-panel);
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: var(--ac-space-4);
-  padding: var(--ac-space-3) var(--ac-space-4) var(--ac-space-3) var(--ac-space-6);
+  padding: var(--ac-space-2) var(--ac-space-4) var(--ac-space-2) var(--ac-space-5);
   border: 1px solid var(--ac-border);
   border-radius: var(--ac-radius-full);
   background: var(--ac-bg);
@@ -15,6 +16,21 @@
   backdrop-filter: blur(var(--ac-blur));
   transform: translateX(-50%);
   pointer-events: auto;
+}
+
+.astral-breadcrumb__row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-4);
+}
+
+.astral-breadcrumb__banner {
+  color: var(--ac-text);
+  font-size: var(--ac-text-xs);
+  white-space: nowrap;
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .astral-breadcrumb__where {

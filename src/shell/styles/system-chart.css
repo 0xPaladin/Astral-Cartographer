@@ -1,0 +1,47 @@
+/* The 2D System Chart stage: one SVG over the viewport, its tooltip and its fit control.
+   Ring and world colours are data-driven SVG attributes set by the stage; this file owns the chrome. */
+
+.astral-chart {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, #101a2e 0%, #070d18 68%);
+  overflow: hidden;
+}
+
+.astral-chart__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+}
+
+.astral-chart__tip {
+  position: absolute;
+  z-index: 3;
+  max-width: 240px;
+  padding: 6px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: var(--ac-radius-sm, 6px);
+  background: rgba(11, 18, 32, 0.94);
+  color: #dbe4f3;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.astral-chart__tip strong {
+  display: block;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: #f1f5f9;
+}
+
+.astral-chart__fit {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  background: rgba(11, 18, 32, 0.85);
+}

@@ -29,9 +29,15 @@ const SystemOptionsSchema = AstralSystemRecordSchema.pick({
   orbitScale: true,
   orbitOverrides: true,
   bodyArchetypes: true,
+  bodyOverrides: true,
   cultureRegime: true,
+  coreWorlds: true,
   habitabilityBoost: true,
-  societySeed: true
+  localCultures: true,
+  societySeed: true,
+  societyOverride: true,
+  routesOverride: true,
+  portals: true
 });
 
 /** One star system of the chart: its generation options, opened-world recipes and pinned worlds. */
@@ -108,9 +114,15 @@ export function parseSectorFile(text: string): SectorFile {
           ...(record.orbitScale !== undefined ? { orbitScale: record.orbitScale } : {}),
           ...(record.orbitOverrides ? { orbitOverrides: record.orbitOverrides } : {}),
           ...(record.bodyArchetypes ? { bodyArchetypes: record.bodyArchetypes } : {}),
+          ...(record.bodyOverrides ? { bodyOverrides: record.bodyOverrides } : {}),
           ...(record.cultureRegime !== undefined ? { cultureRegime: record.cultureRegime } : {}),
+          ...(record.coreWorlds !== undefined ? { coreWorlds: record.coreWorlds } : {}),
           ...(record.habitabilityBoost !== undefined ? { habitabilityBoost: record.habitabilityBoost } : {}),
+          ...(record.localCultures !== undefined ? { localCultures: record.localCultures } : {}),
           ...(record.societySeed !== undefined ? { societySeed: record.societySeed } : {}),
+          ...(record.societyOverride !== undefined ? { societyOverride: record.societyOverride } : {}),
+          ...(record.routesOverride !== undefined ? { routesOverride: record.routesOverride } : {}),
+          ...(record.portals !== undefined ? { portals: record.portals } : {}),
           activeBodyId: record.activeBodyId
         },
         ...(record.homeworld ? { homeworld: record.homeworld } : {}),
