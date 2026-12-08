@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Production } from "@/model/economy/production-generator";
 import { Features } from "@/model/physical/features-generator";
 import { Rivers } from "@/model/physical/river-generator";
+import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import type { IntegrityRule } from "./map-integrity";
 import { circle, generateMap, living, newViolations, riskEdit, violations } from "./real-map.testing";
 
@@ -322,7 +323,8 @@ describe("Submap and Transform", () => {
       expect(newViolations(before)).toEqual([]);
       const founded = living(pack.states).filter(state => state.capital >= firstNewBurg);
       expect(founded.map(state => state.i)).toContain(stateId);
-      for (const state of living(pack.states)) {
+      // realm states hold no surface cells, so only surface states must own their capital's cell
+      for (const state of living(pack.states).filter(state => isSurfaceBurg(pack.burgs[state.capital]))) {
         const capital = pack.burgs[state.capital];
         expect(capital).toMatchObject({ capital: 1, state: state.i, cell: state.center });
         expect(pack.cells.state[capital.cell]).toBe(state.i);

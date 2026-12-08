@@ -27,10 +27,7 @@ test.describe("Astral round trip", () => {
   test("a map saved in Astral reloads with its mode, layers and style", async ({ page, context }) => {
     await context.clearCookies();
     await page.goto("/");
-    await page.evaluate(() => {
-      localStorage.clear();
-      sessionStorage.clear();
-    });
+    // the context's storageState already marks this as a current version: no update notice
 
     await page.goto("/?seed=astral-round-trip&width=1280&height=720");
     await waitForMap(page);
