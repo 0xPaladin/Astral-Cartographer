@@ -36,12 +36,23 @@ const FEATURES: Feature[] = ["capital", "port", "citadel", "walls", "plaza", "te
 let selectedId: number | null = null;
 let isCellsLayerForced = false; // the cells layer is turned on for the relocation mode
 
-type SystemEditorTabId = "overview" | "planets" | "moons" | "cultures" | "polities" | "routes" | "portals";
+type SystemEditorTabId =
+  | "overview"
+  | "planets"
+  | "moons"
+  | "belts"
+  | "structures"
+  | "cultures"
+  | "polities"
+  | "routes"
+  | "portals";
 
 const SYSTEM_EDITOR_TAB_PANELS: Record<SystemEditorTabId, string> = {
   overview: "astralSystemTabOverview",
   planets: "astralSystemTabPlanets",
   moons: "astralSystemTabMoons",
+  belts: "astralSystemTabBelts",
+  structures: "astralSystemTabStructures",
   cultures: "astralSystemTabCultures",
   polities: "astralSystemTabPolities",
   routes: "astralSystemTabRoutes",
@@ -153,7 +164,14 @@ function renderDialog(): void {
           font-weight: 700;
         }
         .systemEditorTab {
-          padding: 0.35em 0 0.3em;
+          margin: 0.45em 0 0.55em;
+          padding: 0.65em 0.75em;
+          border: 1px solid var(--ac-border, rgba(148, 163, 184, 0.25));
+          border-radius: var(--ac-radius-sm, 0.35em);
+          background: var(--ac-panel, rgba(15, 23, 42, 0.45));
+        }
+        .systemEditorTab.editorDialog {
+          overflow-x: auto;
         }
         .systemEditorTabHint {
           opacity: 0.7;
@@ -220,6 +238,8 @@ function renderDialog(): void {
           <button type="button" data-system-tab="overview">Overview</button>
           <button type="button" data-system-tab="planets">Planets</button>
           <button type="button" data-system-tab="moons">Moons</button>
+          <button type="button" data-system-tab="belts">Belts</button>
+          <button type="button" data-system-tab="structures">Structures</button>
           <button type="button" data-system-tab="cultures">Cultures</button>
           <button type="button" data-system-tab="polities">Polities</button>
           <button type="button" data-system-tab="routes">Routes</button>
@@ -282,12 +302,14 @@ function renderDialog(): void {
             </div>
           </div>
         </div>
-        <div id="astralSystemTabPlanets" class="systemEditorTab" hidden></div>
-        <div id="astralSystemTabMoons" class="systemEditorTab" hidden></div>
-        <div id="astralSystemTabCultures" class="systemEditorTab" hidden></div>
-        <div id="astralSystemTabPolities" class="systemEditorTab" hidden></div>
-        <div id="astralSystemTabRoutes" class="systemEditorTab" hidden></div>
-        <div id="astralSystemTabPortals" class="systemEditorTab" hidden></div>
+        <div id="astralSystemTabPlanets" class="systemEditorTab editorDialog" hidden></div>
+        <div id="astralSystemTabMoons" class="systemEditorTab editorDialog" hidden></div>
+        <div id="astralSystemTabBelts" class="systemEditorTab editorDialog" hidden></div>
+        <div id="astralSystemTabStructures" class="systemEditorTab editorDialog" hidden></div>
+        <div id="astralSystemTabCultures" class="systemEditorTab editorDialog" hidden></div>
+        <div id="astralSystemTabPolities" class="systemEditorTab editorDialog" hidden></div>
+        <div id="astralSystemTabRoutes" class="systemEditorTab editorDialog" hidden></div>
+        <div id="astralSystemTabPortals" class="systemEditorTab editorDialog" hidden></div>
       </div>
       <div id="astralSystemBottom">
         <button id="systemStyleShow" data-tip="Show style edit section" class="icon-brush"></button>

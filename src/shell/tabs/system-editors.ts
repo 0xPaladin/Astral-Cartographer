@@ -130,6 +130,100 @@ function nodeOptionsHtml(model: SystemModel, selectedId: string, opts?: { routea
     .join("");
 }
 
+type ClaimScope = "body" | "belt" | "structure";
+
+function claimTargetOptionsHtml(model: SystemModel, selectedValue: string): string {
+  const nodes = listSystemNodes(model).filter(
+    node =>
+      node.claimable ||
+      `${node.nodeKind === "belt" ? "belt" : node.nodeKind === "planet" || node.nodeKind === "moon" ? "body" : "structure"}:${node.id}` ===
+        selectedValue
+  );
+  const groups: Array<{ label: string; scope: ClaimScope; items: typeof nodes }> = [
+    { label: "Planets", scope: "body", items: nodes.filter(n => n.nodeKind === "planet") },
+    { label: "Moons", scope: "body", items: nodes.filter(n => n.nodeKind === "moon") },
+    { label: "Belts", scope: "belt", items: nodes.filter(n => n.nodeKind === "belt") },
+    {
+      label: "Structures",
+      scope: "structure",
+      items: nodes.filter(
+        n =>
+          n.nodeKind === "station" || n.nodeKind === "orbital" || n.nodeKind === "ringworld" || n.nodeKind === "dyson"
+      )
+    }
+  ];
+  return groups
+    .filter(group => group.items.length > 0)
+    .map(
+      group =>
+        `<optgroup label="${group.label}">${group.items
+          .map(node => {
+            const val = `${group.scope}:${node.id}`;
+            return `<option value="${escapeHtml(val)}"${val === selectedValue ? " selected" : ""}>${escapeHtml(node.name)}</option>`;
+          })
+          .join("")}</optgroup>`
+    )
+    .join("");
+}
+
+function movePolityClaim(
+  controller: AstralShellController,
+  polityId: string,
+  fromScope: ClaimScope,
+  fromTargetId: string,
+  toScope: ClaimScope,
+  toTargetId: string
+): void {
+  const society = controller.getState().system?.society;
+  if (!society || (fromScope === toScope && fromTargetId === toTargetId)) return;
+
+  const getList = (scope: ClaimScope, id: string): SystemPolityRecord[] =>
+    scope === "body"
+      ? (society.bodies[id]?.polities ?? [])
+      : scope === "belt"
+        ? (society.belts[id]?.polities ?? [])
+        : (society.structures?.[id]?.polities ?? []);
+
+  const sourceList = getList(fromScope, fromTargetId);
+  const moved = sourceList.find(p => p.id === polityId);
+  if (!moved) return;
+
+  const nextPolity: SystemPolityRecord =
+    moved.kind === "nation" ? { ...moved, originBodyId: toTargetId } : { ...moved };
+  const nextSource = sourceList.filter(p => p.id !== polityId);
+  const nextDest = [...getList(toScope, toTargetId), nextPolity];
+
+  const bodies: Record<string, BodySociety> = {};
+  const belts: Record<string, BeltSociety> = {};
+  const structures: Record<string, StructureSociety> = {};
+
+  const writeScope = (scope: ClaimScope, id: string, polities: SystemPolityRecord[]) => {
+    if (scope === "body") {
+      const cur = society.bodies[id];
+      if (cur) bodies[id] = { ...cur, polities };
+    } else if (scope === "belt") {
+      belts[id] = { beltId: id, polities };
+    } else {
+      const cur = society.structures?.[id] ?? {
+        structureId: id,
+        role: "outpost" as const,
+        cultures: [],
+        polities: [],
+        summary: ""
+      };
+      structures[id] = { ...cur, polities };
+    }
+  };
+
+  writeScope(fromScope, fromTargetId, nextSource);
+  writeScope(toScope, toTargetId, nextDest);
+  controller.setSystemPolities({
+    ...(Object.keys(bodies).length ? { bodies } : {}),
+    ...(Object.keys(belts).length ? { belts } : {}),
+    ...(Object.keys(structures).length ? { structures } : {})
+  });
+}
+
 function lockCellHtml(locked: boolean | undefined): string {
   return `<span data-col="lock" data-tip="Lock (pin for save)" class="icon-lock${locked ? "" : "-open"} pointer"></span>`;
 }
@@ -588,14 +682,16 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
 
   const renderRows = (view: TableView<CultureClaimRow>) => {
     const body = ensureEl("sysCultClaimsBody");
+    const model = controller.getState().system;
     clearTableRows(body);
+    if (!model) return;
     let lines = "";
     for (const row of view.rows) {
       const p = row.polity;
       lines += /* html */ `<div class="states" data-id="${escapeHtml(p.id)}" data-scope="${row.scope}" data-target="${escapeHtml(row.targetId)}">
         <fill-box fill="${escapeHtml(p.color)}" data-col="color" disabled></fill-box>
         <input data-col="name" class="polityName" value="${escapeHtml(p.name)}" />
-        <div data-col="target">${escapeHtml(row.targetName)}</div>
+        <select data-col="target" class="polityTarget">${claimTargetOptionsHtml(model, `${row.scope}:${row.targetId}`)}</select>
         <select data-col="kind" class="polityKind">${POLITY_KINDS.map(
           kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
         ).join("")}</select>
@@ -699,15 +795,20 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     const target = event.target as HTMLSelectElement;
     const row = target.closest<HTMLElement>(".states");
     const id = row?.dataset.id;
-    const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
+    const scope = row?.dataset.scope as ClaimScope | undefined;
     const targetId = row?.dataset.target;
-    if (!id || !scope || !targetId || target.dataset.col !== "kind") return;
-    mutate(
-      scope,
-      targetId,
-      list => list.map(p => (p.id === id ? { ...p, kind: target.value as SystemPolityKind } : p)),
-      false
-    );
+    if (!id || !scope || !targetId) return;
+    if (target.dataset.col === "target") {
+      const [nextScope, nextTargetId] = target.value.split(":") as [ClaimScope?, string?];
+      if (nextScope && nextTargetId) movePolityClaim(controller, id, scope, targetId, nextScope, nextTargetId);
+    } else if (target.dataset.col === "kind") {
+      mutate(
+        scope,
+        targetId,
+        list => list.map(p => (p.id === id ? { ...p, kind: target.value as SystemPolityKind } : p)),
+        false
+      );
+    }
   });
   bodyEl.addEventListener("click", event => {
     const target = event.target as HTMLElement;
@@ -974,7 +1075,7 @@ export function mountSystemPolitiesEditorPanel(
       lines += /* html */ `<div class="states" data-id="${escapeHtml(p.id)}" data-scope="${row.scope}" data-target="${escapeHtml(row.targetId)}">
         <fill-box fill="${escapeHtml(p.color)}" data-col="color" disabled></fill-box>
         <input data-col="name" class="polityName" value="${escapeHtml(p.name)}" />
-        <div data-col="target">${escapeHtml(row.targetName)}</div>
+        <select data-col="target" class="polityTarget">${claimTargetOptionsHtml(model, `${row.scope}:${row.targetId}`)}</select>
         <select data-col="kind" class="polityKind">${POLITY_KINDS.map(
           kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
         ).join("")}</select>
@@ -1093,7 +1194,10 @@ export function mountSystemPolitiesEditorPanel(
     const scope = row?.dataset.scope as "body" | "belt" | "structure" | undefined;
     const targetId = row?.dataset.target;
     if (!id || !scope || !targetId) return;
-    if (target.dataset.col === "kind") {
+    if (target.dataset.col === "target") {
+      const [nextScope, nextTargetId] = target.value.split(":") as [ClaimScope?, string?];
+      if (nextScope && nextTargetId) movePolityClaim(controller, id, scope, targetId, nextScope, nextTargetId);
+    } else if (target.dataset.col === "kind") {
       const nextKind = target.value as SystemPolityKind;
       mutatePolities(
         scope,
@@ -2096,19 +2200,32 @@ export function mountSystemMoonsEditorPanel(
 // System Editor Panel Dispatch
 // ============================================================================
 
-export type SystemEditorPanelId = "planets" | "moons" | "cultures" | "polities" | "routes" | "portals";
+export type SystemEditorPanelId =
+  | "planets"
+  | "moons"
+  | "belts"
+  | "structures"
+  | "cultures"
+  | "polities"
+  | "routes"
+  | "portals";
 
-/** Mount one of the six system editors as an embedded panel in `container`. */
+/** Mount one of the system editors as an embedded panel in `container`. */
 export function mountSystemEditorPanel(
   controller: AstralShellController,
   id: SystemEditorPanelId,
   container: HTMLElement
 ): EditorPanelMount {
+  container.classList.add("editorDialog");
   switch (id) {
     case "planets":
       return mountSystemPlanetsEditorPanel(controller, container);
     case "moons":
       return mountSystemMoonsEditorPanel(controller, container);
+    case "belts":
+      return mountSystemBeltsEditorPanel(controller, container);
+    case "structures":
+      return mountSystemStructuresEditorPanel(controller, container);
     case "cultures":
       return mountSystemCulturesEditorPanel(controller, container);
     case "polities":
@@ -2155,8 +2272,29 @@ const beltColumns: EditorColumn<BeltRow>[] = [
 /** Open the FMG table-based Asteroid Belts Editor. */
 export function openSystemBeltsEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
+  Dialog.close(beltsDialogId);
+  Dialog.destroy(beltsDialogId);
+  const html = /* html */ `<div id="${beltsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(beltsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemBeltsEditorPanel(controller, mountEl);
+  Dialog.open(beltsDialogId, {
+    title: "System Belts Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Belts Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemBeltsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(beltsDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(`#${beltsDialogId}, .stable`);
+  if (Dialog.isOpen(beltsDialogId)) Dialog.close(beltsDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): BeltRow[] => {
@@ -2211,8 +2349,7 @@ export function openSystemBeltsEditor(controller: AstralShellController): void {
     onUpdate: renderRows
   });
 
-  Dialog.destroy(beltsDialogId);
-  const html = /* html */ `<div id="${beltsDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysBeltsBody" class="table">${renderEditorHeader({ dialogId: beltsDialogId, columns: beltColumns })}</div>
     <div id="sysBeltsFilters" class="editorFilters">
       <label for="sysBeltsSearch">Search: <input id="sysBeltsSearch" type="search" autocomplete="off" /></label>
@@ -2224,16 +2361,16 @@ export function openSystemBeltsEditor(controller: AstralShellController): void {
       <button id="sysBeltsRefresh" data-tip="Refresh" class="icon-cw"></button>
       <button id="sysBeltsAdd" data-tip="Add custom asteroid belt" class="icon-plus"></button>
       <button id="sysBeltsRestore" data-tip="Restore removed procedural belts" class="icon-retweet"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysBeltsSearch").value = filterState.search;
 
   bindColumnSorting(beltsDialogId, table.reset);
   initColumnVisibility({
     dialogId: beltsDialogId,
     columns: beltColumns,
-    onUpdate: () => Dialog.update(beltsDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(beltsDialogId)) Dialog.update(beltsDialogId, { position: DIALOG_POSITION });
+    }
   });
 
   const bodyEl = ensureEl("sysBeltsBody");
@@ -2304,14 +2441,18 @@ export function openSystemBeltsEditor(controller: AstralShellController): void {
   ensureEl("sysBeltsRestore").addEventListener("click", () => controller.restoreSystemBelts());
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(controller, beltsDialogId, suppressRef, () => table.refresh());
-  Dialog.open(beltsDialogId, {
-    title: "System Belts Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    table.refresh();
   });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+      container.innerHTML = "";
+    }
+  };
 }
 
 // ============================================================================
@@ -2439,8 +2580,29 @@ function renderStructureDetailCell(structure: SystemStructure): string {
 /** Open the FMG table-based Artificial Structures Editor (Stations, Orbitals, Ringworlds, Dyson). */
 export function openSystemStructuresEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
+  Dialog.close(structuresDialogId);
+  Dialog.destroy(structuresDialogId);
+  const html = /* html */ `<div id="${structuresDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(structuresDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemStructuresEditorPanel(controller, mountEl);
+  Dialog.open(structuresDialogId, {
+    title: "System Structures Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Structures Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemStructuresEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(structuresDialogId, "filters", () => ({ search: "", kind: "all" }));
-  Dialog.closeAll(`#${structuresDialogId}, .stable`);
+  if (Dialog.isOpen(structuresDialogId)) Dialog.close(structuresDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): StructureRow[] => {
@@ -2506,10 +2668,9 @@ export function openSystemStructuresEditor(controller: AstralShellController): v
     onUpdate: renderRows
   });
 
-  Dialog.destroy(structuresDialogId);
-  const html = /* html */ `<div id="${structuresDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysStructsBody" class="table">${renderEditorHeader({ dialogId: structuresDialogId, columns: structureColumns })}</div>
-    <div id="sysStructsFilters" class="editorFilters" style="display:flex;gap:0.6em;align-items:center">
+    <div id="sysStructsFilters" class="editorFilters">
       <label for="sysStructsSearch">Search: <input id="sysStructsSearch" type="search" autocomplete="off" /></label>
       <label for="sysStructsKind">Kind: <select id="sysStructsKind">
         <option value="all">All</option>
@@ -2527,16 +2688,16 @@ export function openSystemStructuresEditor(controller: AstralShellController): v
         ${STRUCTURE_KINDS.map(k => `<option value="${k}">${STRUCTURE_KIND_LABELS[k]}</option>`).join("")}
       </select>
       <button id="sysStructsAdd" data-tip="Add selected structure kind" class="icon-plus"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysStructsSearch").value = filterState.search;
 
   bindColumnSorting(structuresDialogId, table.reset);
   initColumnVisibility({
     dialogId: structuresDialogId,
     columns: structureColumns,
-    onUpdate: () => Dialog.update(structuresDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(structuresDialogId)) Dialog.update(structuresDialogId, { position: DIALOG_POSITION });
+    }
   });
 
   const bodyEl = ensureEl("sysStructsBody");
@@ -2641,12 +2802,16 @@ export function openSystemStructuresEditor(controller: AstralShellController): v
   });
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(controller, structuresDialogId, suppressRef, () => table.refresh());
-  Dialog.open(structuresDialogId, {
-    title: "System Structures Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    table.refresh();
   });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+      container.innerHTML = "";
+    }
+  };
 }

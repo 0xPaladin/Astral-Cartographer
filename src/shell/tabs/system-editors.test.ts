@@ -6,7 +6,13 @@ import { mountAstralShell } from "@/shell/shell-mount";
 import { AstralShellController } from "@/shell/shell-state";
 import { Dialog } from "@/ui/dialog/dialog";
 import { createEditorsTab } from "./editors-tab";
-import { openSystemBeltsEditor, openSystemStructuresEditor } from "./system-editors";
+import {
+  mountSystemEditorPanel,
+  openCultureClaimsEditor,
+  openSystemBeltsEditor,
+  openSystemPolitiesEditor,
+  openSystemStructuresEditor
+} from "./system-editors";
 
 function makeFakeWorld(seed = "EditorsTest"): OrogenWorldData {
   const spec = createDefaultOrogenSpec(seed, { quality: "preview" });
@@ -174,5 +180,76 @@ describe("system-editors (Belts & Structures)", () => {
     expect(inspector.querySelector("[data-open-structures-editor]")).toBeTruthy();
 
     mounted.dispose();
+  });
+
+  it("renders full-width filters in Structures Editor and embeds Belts/Structures panels with editorDialog class", async () => {
+    const controller = await createSystemController("EmbedPanelsSys");
+
+    openSystemStructuresEditor(controller);
+    const filters = document.getElementById("sysStructsFilters")!;
+    expect(filters.classList.contains("editorFilters")).toBe(true);
+    expect(filters.getAttribute("style")).toBeNull();
+    Dialog.close("systemStructuresEditor");
+
+    const beltsHost = document.createElement("div");
+    document.body.append(beltsHost);
+    const beltsMount = mountSystemEditorPanel(controller, "belts", beltsHost);
+    expect(beltsHost.classList.contains("editorDialog")).toBe(true);
+    expect(beltsHost.querySelector("#sysBeltsBody")).toBeTruthy();
+    beltsMount.destroy();
+
+    const structsHost = document.createElement("div");
+    document.body.append(structsHost);
+    const structsMount = mountSystemEditorPanel(controller, "structures", structsHost);
+    expect(structsHost.classList.contains("editorDialog")).toBe(true);
+    expect(structsHost.querySelector("#sysStructsBody")).toBeTruthy();
+    structsMount.destroy();
+  });
+
+  it("moves polity claims across worlds, belts, and structures via target dropdown in Polities and Culture Claims editors", async () => {
+    const controller = await createSystemController("MoveClaimsSys");
+    controller.addSystemBelt({ id: "belt-claim", name: "Claim Belt", innerAU: 2.5, outerAU: 3.2 });
+    controller.addSystemStructure({
+      id: "st-claim",
+      kind: "station",
+      name: "Claim Station",
+      anchor: { type: "star", orbitAU: 1.5 }
+    });
+
+    const sys = controller.getState().system!;
+    const cult = sys.society!.cultures[0]!;
+    const firstPolity = sys.society!.bodies[sys.homeworldId]!.polities[0]!;
+
+    // Move claim from homeworld to station in Polities Editor
+    openSystemPolitiesEditor(controller);
+    const targetSelect = document.querySelector<HTMLSelectElement>(
+      `#sysPolitiesBody .states[data-id="${firstPolity.id}"] select[data-col="target"]`
+    )!;
+    expect(targetSelect).toBeTruthy();
+    expect(targetSelect.querySelector('option[value="belt:belt-claim"]')).toBeTruthy();
+    expect(targetSelect.querySelector('option[value="structure:st-claim"]')).toBeTruthy();
+
+    targetSelect.value = "structure:st-claim";
+    targetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const afterStruct = controller.getState().system!.society!;
+    expect(afterStruct.bodies[sys.homeworldId]!.polities.some(p => p.id === firstPolity.id)).toBe(false);
+    expect(afterStruct.structures["st-claim"]!.polities.some(p => p.id === firstPolity.id)).toBe(true);
+    Dialog.close("systemPolitiesEditor");
+
+    // Move claim from station to belt in Culture Claims Editor
+    openCultureClaimsEditor(controller, cult.id);
+    const claimTargetSelect = document.querySelector<HTMLSelectElement>(
+      `#sysCultClaimsBody .states[data-id="${firstPolity.id}"] select[data-col="target"]`
+    )!;
+    expect(claimTargetSelect).toBeTruthy();
+    expect(claimTargetSelect.value).toBe("structure:st-claim");
+
+    claimTargetSelect.value = "belt:belt-claim";
+    claimTargetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const afterBelt = controller.getState().system!.society!;
+    expect(afterBelt.structures["st-claim"]!.polities.some(p => p.id === firstPolity.id)).toBe(false);
+    expect(afterBelt.belts["belt-claim"]!.polities.some(p => p.id === firstPolity.id)).toBe(true);
   });
 });
