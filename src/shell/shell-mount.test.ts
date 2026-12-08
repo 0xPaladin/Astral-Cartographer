@@ -986,9 +986,17 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(createSector.hidden).toBe(false);
     expect(createPlanet.hidden).toBe(true);
 
-    // Star systems searchable list populates in Display tab
+    // Display tab: the sector layer chips carry Cargo and Military toggles, no editor shortcuts
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
-    expect(mounted.root.querySelector('[data-role="sector-systems"]')!.textContent).toContain("Altair");
+    const displayPanel = mounted.root.querySelector<HTMLElement>('[data-panel="layers"]')!;
+    const layerLabels = [...displayPanel.querySelectorAll<HTMLButtonElement>("[data-sector-layer]")].map(
+      btn => btn.textContent
+    );
+    expect(layerLabels).toContain("Cargo");
+    expect(layerLabels).toContain("Military");
+    expect(layerLabels).not.toContain("Trade");
+    expect(displayPanel.querySelector('[data-action="open-goods"]')).toBeNull();
+    expect(displayPanel.querySelector('[data-action="open-military"]')).toBeNull();
 
     // Selecting a star system enables System scale and opens Star System Inspector Card
     document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: 1 } }));
@@ -1121,15 +1129,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(options.generation.geography).toEqual({ mapSize: 33, latitude: 50, longitude: 50 });
     expect(options.map.climate.precipitation).toBe(240);
 
-    // Search filter in Display tab filters star systems; double-click event enters 3D system
-    mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
-    const searchInput = mounted.root.querySelector<HTMLInputElement>('[data-bind="sectorSystemSearch"]')!;
-    searchInput.value = "vega";
-    searchInput.dispatchEvent(new Event("input"));
-    const systemRows = mounted.root.querySelector('[data-role="sector-systems"]')!;
-    expect(systemRows.textContent).toContain("Vega");
-    expect(systemRows.textContent).not.toContain("Altair");
-
+    // The sector map's double-click event enters the system
     document.dispatchEvent(new CustomEvent("astral:system-enter", { detail: { burgId: 2 } }));
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
     expect(controller.getState().activeSystemBurgId).toBe(2);

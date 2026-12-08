@@ -2,10 +2,8 @@ import type { OrogenPaletteId, OrogenPhysicalLayer, OrogenSeason } from "@/bridg
 import type { ChartToggles } from "@/bridge/system/system-chart-layout";
 import { ASTRAL_LAYER_TOGGLES } from "@/data/astral-layer-labels";
 import { ASTRAL_PRESETS } from "@/data/astral-layers";
-import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
-import { hookLabelFor } from "@/model/story/dossier";
 import type { LayerId, Layers } from "@/renderers/layers";
-import { formatBytes, si } from "@/utils/number-utils";
+import { formatBytes } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, SectorStylePresetId, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
@@ -64,61 +62,8 @@ const FMG_OVERLAY_LAYERS: Array<{ id: LayerId; label: string }> = [
   { id: "factions", label: "Factions" }
 ];
 
-const STAR_SWATCH: Record<string, string> = {
-  O: "#9bb0ff",
-  B: "#aabfff",
-  A: "#cad7ff",
-  F: "#f8f7ff",
-  G: "#fff4ea",
-  K: "#ffd2a1",
-  M: "#ffcc6f"
-};
-
 function stripMnemonicTags(label: string): string {
   return label.replace(/<\/?u>/g, "");
-}
-
-function renderSectorSystems(search: string, state: ShellState): string {
-  if (typeof pack === "undefined" || !pack?.burgs?.length) {
-    return `<li class="astral-caption">Generate a star sector to list its systems.</li>`;
-  }
-  const needle = search.trim().toLowerCase();
-  const matches = pack.burgs.filter(burg => {
-    if (!burg?.i || burg.removed) return false;
-    if (!needle) return true;
-    const { class: starClass } = starClassFor(burg);
-    const empire = pack.states?.[burg.state ?? 0]?.name ?? "";
-    const text = `${burg.name ?? ""} ${starClass} ${empire}`.toLowerCase();
-    return text.includes(needle);
-  });
-  if (!matches.length) {
-    return `<li class="astral-caption">No star systems match “${escapeHtml(search)}”.</li>`;
-  }
-  return matches
-    .slice(0, 200)
-    .map(burg => {
-      const { class: starClass } = starClassFor(burg);
-      const empire = pack.states?.[burg.state ?? 0]?.name || "Independent";
-      const active = burg.i === state.selectedSystemBurgId || burg.i === state.activeSystemBurgId;
-      const swatch = STAR_SWATCH[starClass] ?? "#fff4ea";
-      const badge = burg.capital ? "Core" : burg.port ? "Shipyard" : "";
-      const hook = hookLabelFor(burg.i);
-      const badges = [
-        badge ? `<span class="astral-body-list__badge">${badge}</span>` : "",
-        hook ? `<span class="astral-body-list__badge astral-body-list__badge--hook">${escapeHtml(hook)}</span>` : ""
-      ].join("");
-      return /* html */ `<li>
-        <button type="button" class="astral-body-list__row${active ? " astral-body-list__row--active" : ""}" data-sector-burg="${burg.i}">
-          <span class="astral-body-list__swatch" style="background:${swatch}"></span>
-          <span class="astral-body-list__text">
-            <span class="astral-body-list__name">${escapeHtml(burg.name ?? `System ${burg.i}`)}</span>
-            <span class="astral-body-list__meta">${escapeHtml(starClass)}-class · ${escapeHtml(empire)} · ${si(peopleOf(burg))}</span>
-          </span>
-          ${badges ? `<span class="astral-body-list__badges">${badges}</span>` : ""}
-        </button>
-      </li>`;
-    })
-    .join("");
 }
 
 export function createLayersTab(controller: AstralShellController): TabPanelHandle {
@@ -166,17 +111,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
               )
               .join("")}
           </div>
-        </div>
-      </div>
-
-      <div class="astral-section astral-fold">
-        <button type="button" class="astral-fold__toggle" aria-expanded="true">
-          <span class="astral-caption">Star Systems</span>
-          <span class="astral-fold__chevron" aria-hidden="true">▾</span>
-        </button>
-        <div class="astral-fold__body">
-          <input type="search" class="astral-control" data-bind="sectorSystemSearch" placeholder="Filter star systems..." />
-          <ul class="astral-body-list" data-role="sector-systems"></ul>
         </div>
       </div>
 
@@ -308,17 +242,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
     });
   });
 
-  const sectorSearchInput = root.querySelector<HTMLInputElement>('[data-bind="sectorSystemSearch"]')!;
-  const sectorSystemsList = root.querySelector<HTMLElement>('[data-role="sector-systems"]')!;
-  sectorSearchInput.addEventListener("input", () => {
-    sectorSystemsList.innerHTML = renderSectorSystems(sectorSearchInput.value, controller.getState());
-  });
-  sectorSystemsList.addEventListener("click", event => {
-    const row = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-sector-burg]");
-    if (!row?.dataset.sectorBurg) return;
-    void controller.enterSystemFromSector(Number(row.dataset.sectorBurg));
-  });
-
   root.querySelectorAll<HTMLButtonElement>("[data-phys]").forEach(btn => {
     btn.addEventListener("click", () => {
       controller.setPhysicalLayerId(btn.dataset.phys as OrogenPhysicalLayer);
@@ -414,7 +337,6 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
   const seasonBox = root.querySelector<HTMLElement>('[data-role="season-box"]')!;
   const depositBox = root.querySelector<HTMLElement>('[data-role="deposit-box"]')!;
   const annotationsEl = root.querySelector<HTMLElement>('[data-role="system-annotations"]')!;
-  let sectorListSignature = "";
 
   const sync = (state: ShellState) => {
     const scale = state.viewLevel;
@@ -450,32 +372,15 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
       const on = Boolean(registry?.has(id) && registry.isOn(id));
       btn.classList.toggle("astral-chip--active", on);
     });
-    if (scale === "sector") {
-      const burgCount = typeof pack !== "undefined" && pack?.burgs ? pack.burgs.length : 0;
-      const nextSig = [
-        state.sectorSeed,
-        state.hasSector ? "1" : "0",
-        burgCount,
-        state.selectedSystemBurgId ?? "",
-        state.activeSystemBurgId ?? "",
-        sectorSearchInput.value
-      ].join("|");
-      if (nextSig !== sectorListSignature) {
-        sectorListSignature = nextSig;
-        sectorSystemsList.innerHTML = renderSectorSystems(sectorSearchInput.value, state);
-      }
-    }
 
     chartSaveButton.disabled = state.generating;
     chartLoadButton.disabled = state.generating;
-    chartReportEl.hidden = scale !== "sector" || (!state.hasSector && !state.sectorExport);
-    if (!chartReportEl.hidden) {
-      const saved = state.sectorExport;
-      chartReportEl.textContent = saved
-        ? `${saved.systems} systems · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}${
-            saved.worlds ? ` · ${saved.worlds} snapshots` : ""
-          }`
-        : "The chart and every visited system are saved in one .sector.gz";
+    const saved = state.sectorExport;
+    chartReportEl.hidden = scale !== "sector" || !saved;
+    if (saved) {
+      chartReportEl.textContent = `${saved.systems} systems · last save ${formatBytes(saved.bytes)} → ${formatBytes(saved.compressed)}${
+        saved.worlds ? ` · ${saved.worlds} snapshots` : ""
+      }`;
     }
 
     const luminosity = state.system?.star?.primary.luminosity;

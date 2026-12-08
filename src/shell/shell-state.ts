@@ -92,7 +92,7 @@ import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
-import { SolarSystem } from "@/model/system/solar-system";
+import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
 import type { SystemRoute } from "@/model/system/system-routes";
 import type {
   BeltSociety,
@@ -512,6 +512,8 @@ export class AstralShellController {
   private viewportBridge: ViewportModeBridge | null = null;
   private unsubscribeLayers: (() => void) | null = null;
   private readonly parked = new Map<string, ParkedWorld>();
+  /** the burg whose system model was hydrated for the editor tabs without entering the view */
+  private systemModelBurgId: number | null = null;
   private lastChartSync: { model: SystemModel | null; mode: WorldViewportMode; mappedKeys: string } | null = null;
   /** painted chart thumbnails keyed by bodyId; rebuilt when a world's data object is replaced */
   private readonly thumbnailCache = new Map<string, { world: PlanetWorldData; url: string }>();
@@ -1667,6 +1669,164 @@ export class AstralShellController {
       return;
     }
 
+    // a model hydrated for the editor tabs already exists: keep it (and its edits), just enter
+    const reuseExisting = Boolean(this.state.system) && this.systemModelBurgId === burgId;
+    let anchorBody: CelestialBody | null = null;
+    let homeworldSurface: Surface;
+    const originContext = extractSystemOriginContext(pack, burgId);
+    const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
+    const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
+    const saved = this.importedSystems.get(systemSeed);
+    const forceHabitable = saved?.options.forceHabitable ?? isCoreOrCapital(burg);
+    const starClass = saved?.options.starClass ?? (forceHabitable ? undefined : starClassFor(burg).class);
+    const systemName = saved?.name ?? burg.name ?? undefined;
+
+    if (reuseExisting) {
+      anchorBody =
+        this.state.system!.bodies.find(
+          body => body.id === (this.state.activeBodyId ?? this.state.system!.homeworldId)
+        ) ?? null;
+      homeworldSurface = { kind: "orogen", spec: this.state.spec };
+    } else {
+      SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
+        primaryType: starClass,
+        systemName,
+        forceHabitable,
+        ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
+        ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {})
+      });
+      anchorBody = SolarSystem.homeworld ?? SolarSystem.bodies.find(body => isLandable(body)) ?? null;
+      homeworldSurface =
+        !anchorBody || anchorBody.archetype === "terran"
+          ? {
+              kind: "orogen",
+              spec: anchorBody
+                ? bodySpec(
+                    systemSeed,
+                    anchorBody,
+                    "preview",
+                    SolarSystem.star?.primary.spectral,
+                    anchorBody.orbit.periodDays
+                  )
+                : createDefaultOrogenSpec(systemSeed, {
+                    quality: "preview",
+                    terrainDetail: "preview"
+                  })
+            }
+          : {
+              kind: "skin",
+              spec: defaultSkinSpec(
+                anchorBody.archetype as SkinArchetype,
+                `${systemSeed}/${anchorBody.id}`,
+                anchorBody.astro
+              )
+            };
+    }
+
+    const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
+    const habitabilityBoost =
+      saved?.options.habitabilityBoost ??
+      (this.state.systemHabitabilityBoost !== null ? this.state.systemHabitabilityBoost : undefined);
+    const localCultures = saved?.options.localCultures ?? this.state.systemLocalCultures;
+    const model = reuseExisting
+      ? this.state.system!
+      : adoptSystem(homeworldSurface, {
+          systemSeed,
+          starClass,
+          name: systemName,
+          forceHabitable,
+          cultureRegime,
+          coreWorlds,
+          ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
+          ...(localCultures ? { localCultures } : {}),
+          sectorSetting: this.state.civSetting,
+          originContext,
+          ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
+          ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
+          ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
+          ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
+          ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
+          ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
+          ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
+          ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
+          ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
+        });
+    if (reuseExisting) this.systemModelBurgId = null; // the model is now the live session
+
+    this.resetSystemState();
+    this.pinnedIntent = [...(this.pinnedBySystem.get(systemSeed) ?? [])];
+    this.viewportBridge?.clearWorld();
+    this.activeOriginContext = originContext;
+    setAstralView(false);
+    await this.setHaloSafe(false);
+    if (this.state.mode !== "globe3d") {
+      this.update({ mode: "globe3d" });
+      await this.viewportBridge?.setMode("globe3d");
+    }
+
+    const activeBodyId = anchorBody?.id ?? model.homeworldId;
+    const effectiveAnchor = model.bodies.find(body => body.id === activeBodyId) ?? anchorBody;
+    this.update({
+      world: null,
+      ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
+      planetType: (effectiveAnchor?.archetype === "gas_giant" ? "terran" : effectiveAnchor?.archetype) ?? "terran",
+      system: model,
+      activeBodyId: activeBodyId || null,
+      activeSystemBurgId: burgId,
+      selectedSystemBurgId: burgId,
+      systemForceHabitable: forceHabitable,
+      systemPlanetCount: saved?.options.planetCount ?? null,
+      systemOrbitScale: saved?.options.orbitScale ?? 1,
+      systemCultureRegime: cultureRegime,
+      systemCoreWorlds: coreWorlds,
+      systemHabitabilityBoost: habitabilityBoost ?? null,
+      systemLocalCultures: localCultures,
+      pinned: [...this.pinnedIntent],
+      viewLevel: "system",
+      mode: "globe3d",
+      systemBanner: sectorBannerLine(originContext),
+      selectedBodyId: activeBodyId || null,
+      selectedPortalId: null,
+      portalPlacing: false,
+      inspectedPick: null,
+      generating: false,
+      progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
+    });
+
+    const stage = this.viewportBridge?.getGlobeStage();
+    if (stage) {
+      stage.setSystem(model, activeBodyId);
+      stage.flyToSystem();
+    }
+    if (landingMode !== "globe3d") await this.setMode(landingMode);
+    clearMainTip(); // the sector map's bottom banner does not belong to the system view
+  }
+
+  /**
+   * Build the system model for a burg without leaving the current view: the System Editor's table
+   * tabs read it while the sector map stays put. The next enterSystemFromSector reuses this model,
+   * keeping any edits made through the tabs.
+   */
+  ensureSystemModel(burgId: number): void {
+    if (this.state.generating) return;
+    if (this.state.system && this.state.activeSystemBurgId === burgId) return; // already hydrated
+    if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return;
+
+    // a parked session owns a model for this system already: the next entry restores it fully
+    const parkedSession = this.systemParks.get(burgId);
+    if (parkedSession) {
+      this.systemModelBurgId = burgId;
+      this.update({
+        system: parkedSession.model,
+        activeBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
+        activeSystemBurgId: burgId,
+        systemBanner: sectorBannerLine(parkedSession.originContext)
+      });
+      return;
+    }
+
+    const burg = pack.burgs[burgId]!;
     const originContext = extractSystemOriginContext(pack, burgId);
     const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
     const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
@@ -1740,27 +1900,15 @@ export class AstralShellController {
       ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
 
-    this.resetSystemState();
-    this.pinnedIntent = [...(this.pinnedBySystem.get(systemSeed) ?? [])];
-    this.viewportBridge?.clearWorld();
-    this.activeOriginContext = originContext;
-    setAstralView(false);
-    await this.setHaloSafe(false);
-    if (this.state.mode !== "globe3d") {
-      this.update({ mode: "globe3d" });
-      await this.viewportBridge?.setMode("globe3d");
-    }
-
     const activeBodyId = anchorBody?.id ?? model.homeworldId;
     const effectiveAnchor = model.bodies.find(body => body.id === activeBodyId) ?? anchorBody;
+    this.systemModelBurgId = burgId;
     this.update({
-      world: null,
       ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
       planetType: (effectiveAnchor?.archetype === "gas_giant" ? "terran" : effectiveAnchor?.archetype) ?? "terran",
       system: model,
       activeBodyId: activeBodyId || null,
       activeSystemBurgId: burgId,
-      selectedSystemBurgId: burgId,
       systemForceHabitable: forceHabitable,
       systemPlanetCount: saved?.options.planetCount ?? null,
       systemOrbitScale: saved?.options.orbitScale ?? 1,
@@ -1768,25 +1916,8 @@ export class AstralShellController {
       systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       systemLocalCultures: localCultures,
-      pinned: [...this.pinnedIntent],
-      viewLevel: "system",
-      mode: "globe3d",
-      systemBanner: sectorBannerLine(originContext),
-      selectedBodyId: activeBodyId || null,
-      selectedPortalId: null,
-      portalPlacing: false,
-      inspectedPick: null,
-      generating: false,
-      progress: { stage: "done", pct: 100, label: `${systemName ?? "System"} ready` }
+      systemBanner: sectorBannerLine(originContext)
     });
-
-    const stage = this.viewportBridge?.getGlobeStage();
-    if (stage) {
-      stage.setSystem(model, activeBodyId);
-      stage.flyToSystem();
-    }
-    if (landingMode !== "globe3d") await this.setMode(landingMode);
-    clearMainTip(); // the sector map's bottom banner does not belong to the system view
   }
 
   /** Return to the 2D Star Sector chart, parking the active system session if any. */
@@ -3295,6 +3426,7 @@ export class AstralShellController {
     this.pinnedIntent = [];
     this.preserveSectorOnRestore = false;
     this.skipLeaveGuard = false;
+    this.systemModelBurgId = null;
     this.update({
       system: null,
       activeBodyId: null,

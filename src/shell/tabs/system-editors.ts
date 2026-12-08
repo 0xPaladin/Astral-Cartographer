@@ -169,6 +169,11 @@ function withSuppressed(suppressRef: { active: boolean }, fn: () => void): void 
   }
 }
 
+export interface EditorPanelMount {
+  refresh(): void;
+  destroy(): void;
+}
+
 // ============================================================================
 // System Cultures Editor
 // ============================================================================
@@ -240,8 +245,30 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
 /** Open the FMG table-based System Cultures Editor for the active star system. */
 export function openSystemCulturesEditor(controller: AstralShellController): void {
   if (!controller.getState().system?.society) return;
+  Dialog.close(culturesDialogId); // runs onClose so a previously mounted panel unsubscribes
+  Dialog.destroy(culturesDialogId);
+  const html = /* html */ `<div id="${culturesDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(culturesDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemCulturesEditorPanel(controller, mountEl);
+  Dialog.open(culturesDialogId, {
+    title: "System Cultures Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Cultures Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemCulturesEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system?.society) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(culturesDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(`#${culturesDialogId}, .stable`);
+  // embedded inside the System Editor dialog: close only this editor's standalone twin, never the host
+  if (Dialog.isOpen(culturesDialogId)) Dialog.close(culturesDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): SystemCultureRow[] => {
@@ -335,8 +362,7 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
     onUpdate: renderRows
   });
 
-  Dialog.destroy(culturesDialogId);
-  const html = /* html */ `<div id="${culturesDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysCulturesBody" class="table">${renderEditorHeader({ dialogId: culturesDialogId, columns: cultureColumns })}</div>
     <div id="sysCulturesFilters" class="editorFilters">
       <label for="sysCulturesSearch">Search: <input id="sysCulturesSearch" type="search" autocomplete="off" /></label>
@@ -349,16 +375,16 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
       <button id="sysCulturesRefresh" data-tip="Refresh" class="icon-cw"></button>
       <button id="sysCulturesAdd" data-tip="Add culture" class="icon-plus"></button>
       <button id="sysCulturesReset" data-tip="Reset system society" class="icon-retweet"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysCulturesSearch").value = filterState.search;
 
   bindColumnSorting(culturesDialogId, table.reset);
   initColumnVisibility({
     dialogId: culturesDialogId,
     columns: cultureColumns,
-    onUpdate: () => Dialog.update(culturesDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(culturesDialogId)) Dialog.update(culturesDialogId, { position: DIALOG_POSITION });
+    }
   });
 
   const updateCulture = (id: string, patch: Partial<SystemCultureRecord>, keepFocus: boolean) => {
@@ -449,20 +475,18 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
   ensureEl("sysCulturesReset").addEventListener("click", () => controller.rerollSystemSociety());
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(
-    controller,
-    culturesDialogId,
-    suppressRef,
-    () => table.refresh(),
-    () => void Controllers.ColorPicker.close()
-  );
-  Dialog.open(culturesDialogId, {
-    title: "System Cultures Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    table.refresh();
   });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+      void Controllers.ColorPicker.close();
+    }
+  };
 }
 
 // ============================================================================
@@ -814,8 +838,29 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
 /** Open the FMG table-based System Polities & Claims Editor. */
 export function openSystemPolitiesEditor(controller: AstralShellController): void {
   if (!controller.getState().system?.society) return;
+  Dialog.close(politiesDialogId); // runs onClose so a previously mounted panel unsubscribes
+  Dialog.destroy(politiesDialogId);
+  const html = /* html */ `<div id="${politiesDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(politiesDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemPolitiesEditorPanel(controller, mountEl);
+  Dialog.open(politiesDialogId, {
+    title: "System Polities & Claims Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Polities & Claims Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemPolitiesEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system?.society) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(politiesDialogId, "filters", () => ({ search: "", target: "all" }));
-  Dialog.closeAll(`#${politiesDialogId}, .stable`);
+  if (Dialog.isOpen(politiesDialogId)) Dialog.close(politiesDialogId);
 
   const suppressRef = { active: false };
 
@@ -962,9 +1007,8 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
     onUpdate: renderRows
   });
 
-  Dialog.destroy(politiesDialogId);
   const modelNow = controller.getState().system!;
-  const html = /* html */ `<div id="${politiesDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysPolitiesBody" class="table">${renderEditorHeader({ dialogId: politiesDialogId, columns: polityColumns })}</div>
     <div id="sysPolitiesFilters" class="editorFilters">
       <label for="sysPolitiesSearch">Search: <input id="sysPolitiesSearch" type="search" autocomplete="off" /></label>
@@ -978,16 +1022,16 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
       <button id="sysPolitiesRefresh" data-tip="Refresh" class="icon-cw"></button>
       <button id="sysPolitiesAdd" data-tip="Add claim to selected world or belt (defaults to homeworld)" class="icon-plus"></button>
       <button id="sysPolitiesReset" data-tip="Reset system society" class="icon-retweet"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysPolitiesSearch").value = filterState.search;
 
   bindColumnSorting(politiesDialogId, table.reset);
   initColumnVisibility({
     dialogId: politiesDialogId,
     columns: polityColumns,
-    onUpdate: () => Dialog.update(politiesDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(politiesDialogId)) Dialog.update(politiesDialogId, { position: DIALOG_POSITION });
+    }
   });
 
   const mutatePolities = (
@@ -1157,24 +1201,20 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
   ensureEl("sysPolitiesReset").addEventListener("click", () => controller.rerollSystemSociety());
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(
-    controller,
-    politiesDialogId,
-    suppressRef,
-    () => {
-      const m = controller.getState().system;
-      if (m) ensureEl("sysPolitiesTarget").innerHTML = targetOptionsHtml(m);
-      table.refresh();
-    },
-    () => void Controllers.ColorPicker.close()
-  );
-  Dialog.open(politiesDialogId, {
-    title: "System Polities & Claims Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    const m = controller.getState().system;
+    if (m) ensureEl("sysPolitiesTarget").innerHTML = targetOptionsHtml(m);
+    table.refresh();
   });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+      void Controllers.ColorPicker.close();
+    }
+  };
 }
 
 // ============================================================================
@@ -1240,8 +1280,29 @@ const routeColumns: EditorColumn<SystemRouteRow>[] = [
 /** Open the FMG table-based System Routes (Delta-V Lanes) Editor. */
 export function openSystemRoutesEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
+  Dialog.close(routesDialogId); // runs onClose so a previously mounted panel unsubscribes
+  Dialog.destroy(routesDialogId);
+  const html = /* html */ `<div id="${routesDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(routesDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemRoutesEditorPanel(controller, mountEl);
+  Dialog.open(routesDialogId, {
+    title: "System Routes Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Routes (Delta-V Lanes) Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemRoutesEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(routesDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(`#${routesDialogId}, .stable`);
+  if (Dialog.isOpen(routesDialogId)) Dialog.close(routesDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): SystemRouteRow[] => {
@@ -1299,8 +1360,7 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
     onUpdate: renderRows
   });
 
-  Dialog.destroy(routesDialogId);
-  const html = /* html */ `<div id="${routesDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysRoutesBody" class="table">${renderEditorHeader({ dialogId: routesDialogId, columns: routeColumns })}</div>
     <div id="sysRoutesFilters" class="editorFilters">
       <label for="sysRoutesSearch">Search: <input id="sysRoutesSearch" type="search" autocomplete="off" /></label>
@@ -1313,16 +1373,16 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
       <button id="sysRoutesRefresh" data-tip="Refresh" class="icon-cw"></button>
       <button id="sysRoutesAdd" data-tip="Add delta-V route" class="icon-plus"></button>
       <button id="sysRoutesReset" data-tip="Reset auto delta-V lanes" class="icon-retweet"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysRoutesSearch").value = filterState.search;
 
   bindColumnSorting(routesDialogId, table.reset);
   initColumnVisibility({
     dialogId: routesDialogId,
     columns: routeColumns,
-    onUpdate: () => Dialog.update(routesDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(routesDialogId)) Dialog.update(routesDialogId, { position: DIALOG_POSITION });
+    }
   });
 
   const bodyEl = ensureEl("sysRoutesBody");
@@ -1400,14 +1460,17 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
   ensureEl("sysRoutesReset").addEventListener("click", () => controller.setSystemRoutes(null));
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(controller, routesDialogId, suppressRef, () => table.refresh());
-  Dialog.open(routesDialogId, {
-    title: "System Routes Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    table.refresh();
   });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
 }
 
 // ============================================================================
@@ -1454,8 +1517,29 @@ const portalColumns: EditorColumn<SystemPortalRow>[] = [
 /** Open the FMG table-based System Portals Editor. */
 export function openSystemPortalsEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
+  Dialog.close(portalsDialogId); // runs onClose so a previously mounted panel unsubscribes
+  Dialog.destroy(portalsDialogId);
+  const html = /* html */ `<div id="${portalsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(portalsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemPortalsEditorPanel(controller, mountEl);
+  Dialog.open(portalsDialogId, {
+    title: "System Portals Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Portals Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemPortalsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(portalsDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(`#${portalsDialogId}, .stable`);
+  if (Dialog.isOpen(portalsDialogId)) Dialog.close(portalsDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): SystemPortalRow[] => {
@@ -1514,8 +1598,7 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
     onUpdate: renderRows
   });
 
-  Dialog.destroy(portalsDialogId);
-  const html = /* html */ `<div id="${portalsDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysPortalsBody" class="table">${renderEditorHeader({ dialogId: portalsDialogId, columns: portalColumns })}</div>
     <div id="sysPortalsFilters" class="editorFilters">
       <label for="sysPortalsSearch">Search: <input id="sysPortalsSearch" type="search" autocomplete="off" /></label>
@@ -1527,16 +1610,16 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
       <button id="sysPortalsRefresh" data-tip="Refresh" class="icon-cw"></button>
       <button id="sysPortalsAdd" data-tip="Add portal between two bodies" class="icon-plus"></button>
       <button id="sysPortalsPick" data-tip="Pick two worlds on the 2D Chart" class="icon-map-pin"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysPortalsSearch").value = filterState.search;
 
   bindColumnSorting(portalsDialogId, table.reset);
   initColumnVisibility({
     dialogId: portalsDialogId,
     columns: portalColumns,
-    onUpdate: () => Dialog.update(portalsDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(portalsDialogId)) Dialog.update(portalsDialogId, { position: DIALOG_POSITION });
+    }
   });
 
   const bodyEl = ensureEl("sysPortalsBody");
@@ -1594,14 +1677,17 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
   });
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(controller, portalsDialogId, suppressRef, () => table.refresh());
-  Dialog.open(portalsDialogId, {
-    title: "System Portals Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    table.refresh();
   });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
 }
 
 // ============================================================================
@@ -1780,8 +1866,29 @@ function bindCelestialTableEvents(
 /** Open the FMG table-based Planet Editor for fine-grained planetary parameters. */
 export function openSystemPlanetsEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
+  Dialog.close(planetsDialogId); // runs onClose so a previously mounted panel unsubscribes
+  Dialog.destroy(planetsDialogId);
+  const html = /* html */ `<div id="${planetsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(planetsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemPlanetsEditorPanel(controller, mountEl);
+  Dialog.open(planetsDialogId, {
+    title: "System Planets Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Planets Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemPlanetsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(planetsDialogId, "filters", () => ({ search: "" }));
-  Dialog.closeAll(`#${planetsDialogId}, .stable`);
+  if (Dialog.isOpen(planetsDialogId)) Dialog.close(planetsDialogId);
 
   const suppressRef = { active: false };
   const getRows = (): CelestialRow[] => {
@@ -1815,8 +1922,7 @@ export function openSystemPlanetsEditor(controller: AstralShellController): void
     onUpdate: renderRows
   });
 
-  Dialog.destroy(planetsDialogId);
-  const html = /* html */ `<div id="${planetsDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysPlanetsBody" class="table">${renderEditorHeader({ dialogId: planetsDialogId, columns: planetColumns })}</div>
     <div id="sysPlanetsFilters" class="editorFilters">
       <label for="sysPlanetsSearch">Search: <input id="sysPlanetsSearch" type="search" autocomplete="off" /></label>
@@ -1826,16 +1932,16 @@ export function openSystemPlanetsEditor(controller: AstralShellController): void
     </div>
     <div id="sysPlanetsBottom" class="editorToolbar">
       <button id="sysPlanetsRefresh" data-tip="Refresh" class="icon-cw"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysPlanetsSearch").value = filterState.search;
 
   bindColumnSorting(planetsDialogId, table.reset);
   initColumnVisibility({
     dialogId: planetsDialogId,
     columns: planetColumns,
-    onUpdate: () => Dialog.update(planetsDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(planetsDialogId)) Dialog.update(planetsDialogId, { position: DIALOG_POSITION });
+    }
   });
   bindCelestialTableEvents(controller, ensureEl("sysPlanetsBody"), suppressRef);
 
@@ -1847,21 +1953,45 @@ export function openSystemPlanetsEditor(controller: AstralShellController): void
   ensureEl("sysPlanetsRefresh").addEventListener("click", () => table.refresh());
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(controller, planetsDialogId, suppressRef, () => table.refresh());
-  Dialog.open(planetsDialogId, {
-    title: "System Planets Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    table.refresh();
   });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
 }
 
 /** Open the FMG table-based Moon Editor with a parent-planet filter placed below Search. */
 export function openSystemMoonsEditor(controller: AstralShellController): void {
   if (!controller.getState().system) return;
+  Dialog.close(moonsDialogId); // runs onClose so a previously mounted panel unsubscribes
+  Dialog.destroy(moonsDialogId);
+  const html = /* html */ `<div id="${moonsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(moonsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemMoonsEditorPanel(controller, mountEl);
+  Dialog.open(moonsDialogId, {
+    title: "System Moons Editor",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Moons Editor table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemMoonsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get(moonsDialogId, "filters", () => ({ search: "", planetId: "all" }));
-  Dialog.closeAll(`#${moonsDialogId}, .stable`);
+  if (Dialog.isOpen(moonsDialogId)) Dialog.close(moonsDialogId);
 
   const suppressRef = { active: false };
   const planetOptionsHtml = (model: SystemModel): string => {
@@ -1909,9 +2039,8 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
     onUpdate: renderRows
   });
 
-  Dialog.destroy(moonsDialogId);
   const modelNow = controller.getState().system!;
-  const html = /* html */ `<div id="${moonsDialogId}" class="dialog stable editorDialog">
+  container.innerHTML = /* html */ `
     <div id="sysMoonsBody" class="table">${renderEditorHeader({ dialogId: moonsDialogId, columns: moonColumns })}</div>
     <div id="sysMoonsFilters" class="editorFilters" style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.35em">
       <label for="sysMoonsSearch">Search: <input id="sysMoonsSearch" type="search" autocomplete="off" /></label>
@@ -1922,16 +2051,16 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
     </div>
     <div id="sysMoonsBottom" class="editorToolbar">
       <button id="sysMoonsRefresh" data-tip="Refresh" class="icon-cw"></button>
-    </div>
-  </div>`;
-  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    </div>`;
   ensureEl<HTMLInputElement>("sysMoonsSearch").value = filterState.search;
 
   bindColumnSorting(moonsDialogId, table.reset);
   initColumnVisibility({
     dialogId: moonsDialogId,
     columns: moonColumns,
-    onUpdate: () => Dialog.update(moonsDialogId, { position: DIALOG_POSITION })
+    onUpdate: () => {
+      if (document.getElementById(moonsDialogId)) Dialog.update(moonsDialogId, { position: DIALOG_POSITION });
+    }
   });
   bindCelestialTableEvents(controller, ensureEl("sysMoonsBody"), suppressRef);
 
@@ -1948,18 +2077,47 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
   ensureEl("sysMoonsRefresh").addEventListener("click", () => table.refresh());
 
   table.reset();
-  const onClose = subscribeDialogLifecycle(controller, moonsDialogId, suppressRef, () => {
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
     const m = controller.getState().system;
     if (m) ensureEl("sysMoonsPlanet").innerHTML = planetOptionsHtml(m);
     table.refresh();
   });
-  Dialog.open(moonsDialogId, {
-    title: "System Moons Editor",
-    width: "fit-content",
-    resizable: false,
-    position: DIALOG_POSITION,
-    onClose
-  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+// ============================================================================
+// System Editor Panel Dispatch
+// ============================================================================
+
+export type SystemEditorPanelId = "planets" | "moons" | "cultures" | "polities" | "routes" | "portals";
+
+/** Mount one of the six system editors as an embedded panel in `container`. */
+export function mountSystemEditorPanel(
+  controller: AstralShellController,
+  id: SystemEditorPanelId,
+  container: HTMLElement
+): EditorPanelMount {
+  switch (id) {
+    case "planets":
+      return mountSystemPlanetsEditorPanel(controller, container);
+    case "moons":
+      return mountSystemMoonsEditorPanel(controller, container);
+    case "cultures":
+      return mountSystemCulturesEditorPanel(controller, container);
+    case "polities":
+      return mountSystemPolitiesEditorPanel(controller, container);
+    case "routes":
+      return mountSystemRoutesEditorPanel(controller, container);
+    case "portals":
+      return mountSystemPortalsEditorPanel(controller, container);
+  }
 }
 
 // ============================================================================
