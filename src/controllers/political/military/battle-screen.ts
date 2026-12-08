@@ -1,5 +1,6 @@
 import { select, sum } from "d3";
 import { TacticalBattle } from "@/controllers/political/battle/tactical-battle";
+import { type BattleTheatre, SPACE_DOCTRINES, type SpaceDoctrine } from "@/data/battle-options";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import {
@@ -50,6 +51,8 @@ interface ActiveBattle {
   defenders: RegimentEntry[];
   attackerOrder: BattleTacticalOrder;
   defenderOrder: BattleTacticalOrder;
+  theatre: BattleTheatre;
+  doctrine: SpaceDoctrine;
   session: BattleSession;
   modifiers: BattleModifiers;
   x: number;
@@ -78,16 +81,27 @@ function open(attacker: Regiment, defender: Regiment): void {
   const content = currentContent();
   const config = content.config;
 
-  const place = definePlace(cell);
-  const name = defineBattleName(place, Boolean(burg));
+  const theatre: BattleTheatre = options.map.astral ? "space" : "ground";
+  const doctrine = options.map.battle.spaceDoctrine;
+  const place = definePlace(cell, theatre === "space");
+  const name = defineBattleName(place, Boolean(burg), theatre === "space");
 
-  const modifiers: BattleModifiers = {
-    walls: burg?.walls ? burg.walls : 0,
-    defenderEncamped: false,
-    defenderAmbushed: false,
-    attackerCrossedRiver: Boolean(pack.cells.r[cell]),
-    labels: []
-  };
+  const modifiers: BattleModifiers =
+    theatre === "space"
+      ? {
+          walls: 0,
+          defenderEncamped: false,
+          defenderAmbushed: false,
+          attackerCrossedRiver: false,
+          labels: []
+        }
+      : {
+          walls: burg?.walls ? burg.walls : 0,
+          defenderEncamped: false,
+          defenderAmbushed: false,
+          attackerCrossedRiver: Boolean(pack.cells.r[cell]),
+          labels: []
+        };
 
   const attackers = [createRegimentEntry(attacker, x, y, unitTypes)];
   const defenders = [createRegimentEntry(defender, x, y, unitTypes)];
@@ -111,8 +125,9 @@ function open(attacker: Regiment, defender: Regiment): void {
     defender: defenderSide,
     cell,
     regionId: cell,
-    assault: Boolean(burg?.walls),
-    modifiers
+    assault: theatre === "space" ? false : Boolean(burg?.walls),
+    modifiers,
+    theatre: theatre === "space" ? "space" : "ground"
   });
 
   // Move attacker onto battlefield position
@@ -127,6 +142,8 @@ function open(attacker: Regiment, defender: Regiment): void {
     defenders,
     attackerOrder: "balanced",
     defenderOrder: "balanced",
+    theatre,
+    doctrine,
     session,
     modifiers,
     x,
@@ -230,8 +247,9 @@ function rebuildSession(): void {
     defender: defenderSide,
     cell: b.cell,
     regionId: b.cell,
-    assault: Boolean(b.modifiers.walls),
-    modifiers: b.modifiers
+    assault: b.theatre === "space" ? false : Boolean(b.modifiers.walls),
+    modifiers: b.modifiers,
+    theatre: b.theatre === "space" ? "space" : "ground"
   });
 
   updateOddsAndMorale();
@@ -247,8 +265,9 @@ function watchBattle(): void {
     y: b.y,
     name: b.name,
     place: b.place,
-    populationScale: options.map.units.population.scale,
-    astral: options.map.astral === true,
+    populationScale: b.theatre === "space" ? undefined : options.map.units.population.scale,
+    theatre: b.theatre,
+    doctrine: b.doctrine,
     seed: Math.floor(Math.random() * 2 ** 31),
     onFinish: battle => {
       applyTacticalResult(battle, b.session);
@@ -259,6 +278,29 @@ function watchBattle(): void {
     },
     onCancel: cancelResults
   });
+}
+
+function doctrineBar(battle: ActiveBattle): string {
+  const cards = SPACE_DOCTRINES.map(
+    doctrine =>
+      `<button class="btn ${battle.doctrine === doctrine.id ? "active" : ""}" data-doctrine="${doctrine.id}" data-tip="${escapeHtml(doctrine.blurb)}">${escapeHtml(doctrine.label)}</button>`
+  ).join("");
+  return `<div id="battleDoctrineBar" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.85em;">
+      <span style="opacity: 0.8;">Doctrine:</span>${cards}
+      <label style="display: flex; align-items: center; gap: 4px; margin-left: auto;">
+        <input id="battleRememberDoctrine" type="checkbox" checked /> Remember for this map
+      </label>
+    </div>`;
+}
+
+function modifiersBar(battle: ActiveBattle): string {
+  return `<div id="battleModifiersBar" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.85em;">
+      <span style="opacity: 0.8;">Modifiers:</span>
+      <button id="modWalls" class="btn" style="padding: 2px 7px;" data-tip="Settlement Fortifications. Click to cycle wall tier">Walls: Tier ${battle.modifiers.walls}</button>
+      <button id="modRiver" class="btn ${battle.modifiers.attackerCrossedRiver ? "active" : ""}" style="padding: 2px 7px;" data-tip="Attacker crossed river into battle (+25% Defender Bonus)">River Crossing</button>
+      <button id="modEncamped" class="btn ${battle.modifiers.defenderEncamped ? "active" : ""}" style="padding: 2px 7px;" data-tip="Defenders fortified in encampment (+20% Defense)">Encamped</button>
+      <button id="modAmbush" class="btn ${battle.modifiers.defenderAmbushed ? "active" : ""}" style="padding: 2px 7px;" data-tip="Surprise Ambush (+30% Attacker Bonus)">Ambush</button>
+    </div>`;
 }
 
 function renderDialog(): void {
@@ -279,14 +321,8 @@ function renderDialog(): void {
         </div>
       </div>
 
-      <!-- Modifiers & Context Bar -->
-      <div id="battleModifiersBar" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.85em;">
-        <span style="opacity: 0.8;">Modifiers:</span>
-        <button id="modWalls" class="btn" style="padding: 2px 7px;" data-tip="Settlement Fortifications. Click to cycle wall tier">Walls: Tier ${b.modifiers.walls}</button>
-        <button id="modRiver" class="btn ${b.modifiers.attackerCrossedRiver ? "active" : ""}" style="padding: 2px 7px;" data-tip="Attacker crossed river into battle (+25% Defender Bonus)">River Crossing</button>
-        <button id="modEncamped" class="btn ${b.modifiers.defenderEncamped ? "active" : ""}" style="padding: 2px 7px;" data-tip="Defenders fortified in encampment (+20% Defense)">Encamped</button>
-        <button id="modAmbush" class="btn ${b.modifiers.defenderAmbushed ? "active" : ""}" style="padding: 2px 7px;" data-tip="Surprise Ambush (+30% Attacker Bonus)">Ambush</button>
-      </div>
+      <!-- Doctrine, or land modifiers & context -->
+      ${b.theatre === "space" ? doctrineBar(b) : modifiersBar(b)}
 
       <!-- Odds & Win Ratio Bar -->
       <div id="battleOddsContainer" style="padding: 6px 10px; background: rgba(0,0,0,0.15); border-radius: 4px; margin-bottom: 10px;">
@@ -449,31 +485,44 @@ function renderDialog(): void {
     }
   });
 
-  // Modifiers controls
-  ensureEl("modWalls").addEventListener("click", () => {
-    if (!activeBattle) return;
-    activeBattle.modifiers.walls = (activeBattle.modifiers.walls + 1) % 4;
-    ensureEl("modWalls").textContent = `Walls: Tier ${activeBattle.modifiers.walls}`;
-    rebuildSession();
-  });
-  ensureEl("modRiver").addEventListener("click", () => {
-    if (!activeBattle) return;
-    activeBattle.modifiers.attackerCrossedRiver = !activeBattle.modifiers.attackerCrossedRiver;
-    ensureEl("modRiver").classList.toggle("active", activeBattle.modifiers.attackerCrossedRiver);
-    rebuildSession();
-  });
-  ensureEl("modEncamped").addEventListener("click", () => {
-    if (!activeBattle) return;
-    activeBattle.modifiers.defenderEncamped = !activeBattle.modifiers.defenderEncamped;
-    ensureEl("modEncamped").classList.toggle("active", activeBattle.modifiers.defenderEncamped);
-    rebuildSession();
-  });
-  ensureEl("modAmbush").addEventListener("click", () => {
-    if (!activeBattle) return;
-    activeBattle.modifiers.defenderAmbushed = !activeBattle.modifiers.defenderAmbushed;
-    ensureEl("modAmbush").classList.toggle("active", activeBattle.modifiers.defenderAmbushed);
-    rebuildSession();
-  });
+  // Doctrine controls
+  if (b.theatre === "space") {
+    const remember = ensureEl<HTMLInputElement>("battleRememberDoctrine");
+    for (const button of ensureEl("battleDoctrineBar").querySelectorAll<HTMLButtonElement>("[data-doctrine]"))
+      button.addEventListener("click", () => {
+        if (!activeBattle) return;
+        activeBattle.doctrine = button.dataset.doctrine as SpaceDoctrine;
+        for (const other of ensureEl("battleDoctrineBar").querySelectorAll<HTMLButtonElement>("[data-doctrine]"))
+          other.classList.toggle("active", other === button);
+        if (remember.checked) options.map.battle.spaceDoctrine = activeBattle.doctrine;
+      });
+  } else {
+    // Modifiers controls
+    ensureEl("modWalls").addEventListener("click", () => {
+      if (!activeBattle) return;
+      activeBattle.modifiers.walls = (activeBattle.modifiers.walls + 1) % 4;
+      ensureEl("modWalls").textContent = `Walls: Tier ${activeBattle.modifiers.walls}`;
+      rebuildSession();
+    });
+    ensureEl("modRiver").addEventListener("click", () => {
+      if (!activeBattle) return;
+      activeBattle.modifiers.attackerCrossedRiver = !activeBattle.modifiers.attackerCrossedRiver;
+      ensureEl("modRiver").classList.toggle("active", activeBattle.modifiers.attackerCrossedRiver);
+      rebuildSession();
+    });
+    ensureEl("modEncamped").addEventListener("click", () => {
+      if (!activeBattle) return;
+      activeBattle.modifiers.defenderEncamped = !activeBattle.modifiers.defenderEncamped;
+      ensureEl("modEncamped").classList.toggle("active", activeBattle.modifiers.defenderEncamped);
+      rebuildSession();
+    });
+    ensureEl("modAmbush").addEventListener("click", () => {
+      if (!activeBattle) return;
+      activeBattle.modifiers.defenderAmbushed = !activeBattle.modifiers.defenderAmbushed;
+      ensureEl("modAmbush").classList.toggle("active", activeBattle.modifiers.defenderAmbushed);
+      rebuildSession();
+    });
+  }
 }
 
 function updateOddsAndMorale(): void {
@@ -527,12 +576,14 @@ function renderRosters(): void {
 
   const aMen = sum(b.attackers.map(r => sum(r.currentUnits.map(u => u.count))));
   const dMen = sum(b.defenders.map(r => sum(r.currentUnits.map(u => u.count))));
-  ensureEl("attackersTotalMen").textContent = `(${aMen} men)`;
-  ensureEl("defendersTotalMen").textContent = `(${dMen} men)`;
+  const word = b.theatre === "space" ? "crews" : "men";
+  ensureEl("attackersTotalMen").textContent = `(${aMen} ${word})`;
+  ensureEl("defendersTotalMen").textContent = `(${dMen} ${word})`;
 }
 
 function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: Record<string, UnitType>): void {
   const container = ensureEl(containerId);
+  const word = activeBattle?.theatre === "space" ? "crews" : "men";
   let html = "";
 
   for (const entry of side) {
@@ -551,7 +602,7 @@ function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: 
           <span>${escapeHtml(reg.name)}</span>
           <span style="font-size:0.85em; opacity:0.8; font-weight:normal;">(${escapeHtml(entry.state.fullName || entry.state.name)})</span>
         </div>
-        <div style="font-size:0.8em; opacity:0.8;">${entryCurrent}/${entryStart} men ${entryLoss > 0 ? `(-${entryLoss})` : ""} · Base: ${entry.distance} ${options.map.units.distance.unit}</div>
+        <div style="font-size:0.8em; opacity:0.8;">${entryCurrent}/${entryStart} ${word} ${entryLoss > 0 ? `(-${entryLoss})` : ""} · Base: ${entry.distance} ${options.map.units.distance.unit}</div>
       </div>
       <table style="width:100%; border-collapse:collapse; font-size:0.82em;">
         <thead>
@@ -625,12 +676,13 @@ function renderHistory(): void {
     return;
   }
 
+  const word = b.theatre === "space" ? "crews" : "men";
   let html = "";
   for (const log of b.session.history) {
     const aHeal = log.attackerHealedMen ? ` (+${log.attackerHealedMen} healed)` : "";
     const dHeal = log.defenderHealedMen ? ` (+${log.defenderHealedMen} healed)` : "";
     html += `<div style="margin-bottom:2px;">
-      <b>Round ${log.round}:</b> Attackers [${log.attackerOrder}] lost ${log.attackerLossMen} men${aHeal}; Defenders [${log.defenderOrder}] lost ${log.defenderLossMen} men${dHeal}.
+      <b>Round ${log.round}:</b> Attackers [${log.attackerOrder}] lost ${log.attackerLossMen} ${word}${aHeal}; Defenders [${log.defenderOrder}] lost ${log.defenderLossMen} ${word}${dHeal}.
     </div>`;
   }
   logContainer.innerHTML = html;
@@ -799,12 +851,13 @@ function applyResults(): void {
 
   // Create Battlefield Marker on map
   const nextId = (last(pack.markers)?.i ?? -1) + 1;
+  const space = b.theatre === "space";
   const marker: Marker = {
     i: nextId,
     x: b.x,
     y: b.y,
     cell: b.cell,
-    icon: Icons.glyph("⚔️"),
+    icon: Icons.glyph(space ? "💥" : "⚔️"),
     type: "battlefields",
     dy: 52,
     name: b.name
@@ -817,10 +870,11 @@ function applyResults(): void {
   const attackerStateNames = [...new Set(b.attackers.map(r => r.state.name))].join(", ");
   const defenderStateNames = [...new Set(b.defenders.map(r => r.state.name))].join(", ");
 
+  const lossWord = space ? "crews" : "men";
   let narrative = `${b.name} (${year} ${era})<br>`;
   narrative += `Fought between forces of ${attackerStateNames} and ${defenderStateNames} across ${outcome.summary.rounds} rounds.<br>`;
   narrative += `<b>Result:</b> ${outcome.winner === "attacker" ? "Attacker Victory" : "Defender Victory"}.<br>`;
-  narrative += `Casualties: Attackers lost ${attackerLosses} men; Defenders lost ${defenderLosses} men.`;
+  narrative += `Losses: Attackers lost ${attackerLosses} ${lossWord}; Defenders lost ${defenderLosses} ${lossWord}.`;
 
   if (b.session.history.length > 0) {
     narrative += `<br><br>Engagement Progression:<br>`;
@@ -880,7 +934,8 @@ function applyEntryResults(entry: RegimentEntry, isWinner: boolean, isAttacker: 
   const lossTotal = initialTotal - reg.a;
   const year = options.map.lore.calendar.year;
   const era = options.map.lore.calendar.eraShort;
-  const note = `<br><br>${b.name} (${year} ${era}): ${isWinner ? "Victory" : "Defeat"}. Regiment took ${lossTotal} casualties (${reg.a} surviving).`;
+  const lossWord = b.theatre === "space" ? "crews" : "casualties";
+  const note = `<br><br>${b.name} (${year} ${era}): ${isWinner ? "Victory" : "Defeat"}. Regiment took ${lossTotal} ${lossWord} (${reg.a} surviving).`;
   reg.note = reg.note ? `${reg.note}${note}` : note;
 }
 
@@ -970,14 +1025,15 @@ function openRegimentSelector(): void {
   });
 }
 
-function definePlace(cell: number): string {
+function definePlace(cell: number, space = false): string {
   const cells = pack.cells;
   const burg = cells.burg[cell] ? pack.burgs[cells.burg[cell]].name : null;
   const river = !burg && cells.r[cell] ? `${pack.rivers.find(r => r.i === cells.r[cell])?.name || "River"}` : null;
-  return burg || river || "Field";
+  return burg || river || (space ? "Deep Space" : "Field");
 }
 
-function defineBattleName(place: string, isBurg: boolean): string {
+function defineBattleName(place: string, isBurg: boolean, space = false): string {
+  if (space) return `Battle at ${place}`;
   return isBurg ? `Siege of ${place}` : `Battle of ${place}`;
 }
 

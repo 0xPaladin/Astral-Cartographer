@@ -319,14 +319,15 @@ the `.map` or `.sector.gz`. Only their outcome is written back to regiments and,
 battle, to a battlefield marker.
 
 - `BattleSession` (`src/model/battle/battle.ts`) — the auto-resolve session: `attacker`/`defender`
-  `BattleSide`s, working `ArmyUnit[]`, initial power/men, `BattleModifiers`, magic and round
-  `history`.
-- `Battle` (`src/model/political/battle/battle.ts`) — the tactical battle: field, battalions,
-  generals, magic, log, interventions, result.
+  `BattleSide`s, working `ArmyUnit[]`, initial power/men, `BattleModifiers`, magic, round
+  `history` and optional `theatre` (`ground` or `space`).
+- `Battle` (`src/model/political/battle/battle.ts`) — the tactical battle: `theatre`, optional
+  `doctrine` (`line` or `missile`), field, battalions, generals, magic, log, interventions, result.
 - `BattleUnit` (`battle-unit.ts`) — the tactical unit shape: `name`, `type`, `crew`,
-  `attack`, `defense`, `speed`, `range`, `morale`, optional `category` and display fields. It is
-  mapped from roster `UnitType` by `src/model/battle/tactical/mapping.ts`; the stock `MilitaryUnit`
-  and save records are untouched.
+  `attack`, `defense`, `speed`, `range`, `morale`, optional `category`, display fields and space
+  stats (`spaceRole`, `shield`, `shieldRegen`, `pointDefence`, `salvo`, `heat`). It is mapped from
+  roster `UnitType` by `src/model/battle/tactical/mapping.ts`; the stock `MilitaryUnit` and save
+  records are untouched. Space stats fall back to the land stats when a roster has no `space` block.
 - `BattleMagic` — `Record<"attackers" | "defenders", SideMagic>` with `ward`, `hex`, `heal`,
   `terror`, `arcaneSiege`, `resist`; zeros unless the rosters provide powers.
 - `BattleOutcome` / `BattleSideReport` / `BattleSummary` (`src/model/battle/events.ts`) — the common
@@ -334,6 +335,9 @@ battle, to a battlefield marker.
 - `Intervention` — a recorded user change (`task`, `order`, `tactic`, `weather`, `morale`, `dig`,
   `type`, `move`, `turn`, `withdraw`, `add`, `die`); the watched screen keeps a script for
   step-back.
+- `options.map.battle.spaceDoctrine` — `line` or `missile`, the map's default space battle
+  doctrine. The battle dialog can override it per battle and writes it back when **Remember for
+  this map** is checked.
 
 The tactical engine is in `src/model/political/battle/`; the renderer is `src/renderers/battle/`;
 the watched screen is `src/controllers/political/battle/tactical-battle.ts`. See

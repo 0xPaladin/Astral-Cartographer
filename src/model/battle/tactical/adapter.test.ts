@@ -39,12 +39,23 @@ describe("tactical adapter", () => {
     expect(setup.units.find(unit => unit.name === "archers")).toMatchObject({ type: "ranged", range: 140 });
   });
 
-  it("uses an abstract field for a sector-scale battle", () => {
+  it("uses a space field and doctrine for a sector-scale battle", () => {
     const { attackers, defenders } = armies();
     const session = makeSession(attackers, defenders, { walls: 2 });
-    const setup = toTacticalSetup(session, { astral: true, settings: FAST });
-    expect(setup.type).toBe("field");
-    expect(setup.field.open).toBe("sky");
+    const setup = toTacticalSetup(session, { theatre: "space", doctrine: "line", seed: 3, settings: FAST });
+    expect(setup.type).toBe("void");
+    expect(setup.theatre).toBe("space");
+    expect(setup.doctrine).toBe("line");
+    expect(setup.field.open).toBe("space");
+    expect(setup.field.seed).toBe(3);
+    expect(setup.populationScale).toBe(10);
+  });
+
+  it("uses the missile doctrine's type and keeps ground battles unchanged", () => {
+    const { attackers, defenders } = armies();
+    const session = makeSession(attackers, defenders);
+    expect(toTacticalSetup(session, { theatre: "space", doctrine: "missile" }).type).toBe("missile");
+    expect(toTacticalSetup(session, { field: Battlefields.createEmpty() }).type).toBe("field");
   });
 
   it("resolves headlessly, writes losses back and finalizes with the tactical winner", () => {

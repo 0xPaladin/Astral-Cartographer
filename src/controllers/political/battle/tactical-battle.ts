@@ -1,6 +1,6 @@
 // The watched battle: the tactical engine on screen, with generals, orders and playback.
 
-import { DEFAULT_BATTLE_OPTIONS, DEFAULT_BATTLE_SETTINGS, PAUSE_EVENTS } from "@/data/battle-options";
+import { DEFAULT_BATTLE_OPTIONS, DEFAULT_BATTLE_SETTINGS, PAUSE_EVENTS, SPACE_DOCTRINES } from "@/data/battle-options";
 import { BATTLE_ORDER_LABELS, BATTLE_TACTIC_LABELS, WEATHER_LABELS } from "@/data/id-labels";
 import type { BattleSession } from "@/model/battle/battle";
 import { type TacticalOptions, toTacticalSetup } from "@/model/battle/tactical/adapter";
@@ -20,6 +20,15 @@ import { ensureEl, escapeHtml } from "@/utils";
 const TICK_MS = 160; // a tick at ×1
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 const LOOK = { ...DEFAULT_BATTLE_OPTIONS.rendering, flags: false };
+const LOOK_SPACE = {
+  ...DEFAULT_BATTLE_OPTIONS.rendering,
+  relief: "none" as const,
+  woods: false,
+  props: false,
+  light: false,
+  weather: false,
+  flags: false
+};
 const MORALE_STEP = 5;
 const TASKS: { task: TaskKind; label: string }[] = [
   { task: "hold", label: "Hold" },
@@ -60,6 +69,11 @@ const maxTick = (battle: Battle): number => battle.settings.maxRounds * ROUND_TI
 
 const isOver = (battle: Battle): boolean => Boolean(battle.result) || battle.tick >= maxTick(battle);
 
+const lookFor = (battle: Battle) => (battle.theatre === "space" ? LOOK_SPACE : LOOK);
+
+const doctrineLabel = (battle: Battle): string =>
+  SPACE_DOCTRINES.find(doctrine => doctrine.id === battle.doctrine)?.label ?? "Line of Battle";
+
 const sideLabel = (side: Side): string => (side === "attackers" ? "Attackers" : "Defenders");
 
 const tacticLabel = (battle: Battle, side: Side): string => {
@@ -80,6 +94,7 @@ const sideBlock = (battle: Battle, side: Side): string => {
     ${value("Morale", `${Math.round(battle[side].morale)}`)}
     ${value("Phase", battle[side].phase)}
     ${value("Tactic", tacticLabel(battle, side))}
+    ${battle.theatre === "space" ? value("Doctrine", doctrineLabel(battle)) : ""}
   </div>`;
 };
 
@@ -165,10 +180,12 @@ const refresh = (): void => {
     order.disabled = isOver(battle);
   }
 
-  ensureEl<HTMLSelectElement>("tacticalHour").value = String(battle.hour);
-  ensureEl<HTMLSelectElement>("tacticalHour").disabled = battle.tick !== 0;
-  ensureEl<HTMLSelectElement>("tacticalWeather").value = battle.weather;
-  ensureEl<HTMLSelectElement>("tacticalWeather").disabled = battle.tick !== 0;
+  if (battle.theatre !== "space") {
+    ensureEl<HTMLSelectElement>("tacticalHour").value = String(battle.hour);
+    ensureEl<HTMLSelectElement>("tacticalHour").disabled = battle.tick !== 0;
+    ensureEl<HTMLSelectElement>("tacticalWeather").value = battle.weather;
+    ensureEl<HTMLSelectElement>("tacticalWeather").disabled = battle.tick !== 0;
+  }
 
   const over = isOver(battle);
   const play = ensureEl<HTMLButtonElement>("tacticalBattlePlay");
@@ -198,15 +215,17 @@ const updateOverlay = (): void => {
     title: current.name,
     clock: BattleTime.formatClock(current.hour, current.tick),
     viewWidth: camera.view.width,
-    look: LOOK
+    look: lookFor(current),
+    space: current.theatre === "space",
+    scale: current.field.scale
   });
 };
 
 const draw = (): void => {
   if (!current) return;
   const scene = ensureEl<SVGSVGElement>("tacticalBattleScene");
-  BattleSceneView.setLook(scene, LOOK, SIDE_COLORS, {});
-  BattleSceneView.drawField(scene, current.field, current.scene);
+  BattleSceneView.setLook(scene, lookFor(current), SIDE_COLORS, {});
+  BattleSceneView.drawField(scene, current.field, current.theatre === "space" ? null : current.scene);
   camera = BattleCamera.create(current.field);
   BattleSceneView.setView(scene, current.field, camera.view);
   BattleSceneView.drawBattalions(scene, current, () => {});
@@ -435,6 +454,20 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
   targeting = null;
   pausedOn = null;
 
+  const space = current.theatre === "space";
+  const tasks = space ? TASKS.filter(task => task.task !== "fortify") : TASKS;
+  const fieldCard = space
+    ? `<div class="tacticalCard">
+          <h4>Engagement</h4>
+          <div class="tacticalRow"><span>Doctrine</span><b>${escapeHtml(doctrineLabel(current))}</b></div>
+          <div class="tacticalRow"><span>Scale</span><b>1 unit ≈ 100 km</b></div>
+        </div>`
+    : `<div class="tacticalCard">
+          <h4>Field</h4>
+          <div class="tacticalRow"><label>Hour <select id="tacticalHour">${Array.from({ length: 24 }, (_, value) => `<option value="${value}">${String(value).padStart(2, "0")}:00</option>`).join("")}</select></label></div>
+          <div class="tacticalRow"><label>Weather <select id="tacticalWeather">${WEATHERS.map(weather => `<option value="${weather}">${WEATHER_LABELS[weather]}</option>`).join("")}</select></label></div>
+        </div>`;
+
   Dialog.destroy("tacticalBattle");
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
@@ -476,7 +509,7 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
               <div class="tacticalRow">
                 <button id="tacticalWait${side === "attackers" ? "Attackers" : "Defenders"}">Wait</button>
                 <button id="tacticalAdvance${side === "attackers" ? "Attackers" : "Defenders"}">Advance</button>
-                <button id="tacticalFortify${side === "attackers" ? "Attackers" : "Defenders"}">Fortify</button>
+                ${space ? "" : `<button id="tacticalFortify${side === "attackers" ? "Attackers" : "Defenders"}">Fortify</button>`}
               </div>
               <div class="tacticalRow">
                 <button id="tacticalMoraleDown${side === "attackers" ? "Attackers" : "Defenders"}">Morale −${MORALE_STEP}</button>
@@ -485,16 +518,12 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
             </div>`
           )
           .join("")}
-        <div class="tacticalCard">
-          <h4>Field</h4>
-          <div class="tacticalRow"><label>Hour <select id="tacticalHour">${Array.from({ length: 24 }, (_, value) => `<option value="${value}">${String(value).padStart(2, "0")}:00</option>`).join("")}</select></label></div>
-          <div class="tacticalRow"><label>Weather <select id="tacticalWeather">${WEATHERS.map(weather => `<option value="${weather}">${WEATHER_LABELS[weather]}</option>`).join("")}</select></label></div>
-        </div>
+        ${fieldCard}
       </div>
       <div id="tacticalBattleOrders" class="tacticalPanel">
         <div class="tacticalCard" style="flex-basis:100%">
           <div class="tacticalRow"><b id="tacticalSelection">No battalion selected</b><span id="tacticalBattleTargeting" hidden>Targeting</span></div>
-          <div class="tacticalRow">${TASKS.map(({ task, label }) => `<button class="tacticalTask" data-task="${task}">${label}</button>`).join("")}</div>
+          <div class="tacticalRow">${tasks.map(({ task, label }) => `<button class="tacticalTask" data-task="${task}">${label}</button>`).join("")}</div>
           <div class="tacticalRow">
             <label>Attackers <select id="tacticalOrderAttackers"></select></label>
             <label>Defenders <select id="tacticalOrderDefenders"></select></label>
@@ -553,9 +582,10 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
     ensureEl(`tacticalAdvance${suffix}`).addEventListener("click", () =>
       applyIntervention({ kind: "order", side, order: "attack" })
     );
-    ensureEl(`tacticalFortify${suffix}`).addEventListener("click", () =>
-      applyIntervention({ kind: "order", side, order: "fortify" })
-    );
+    if (!space)
+      ensureEl(`tacticalFortify${suffix}`).addEventListener("click", () =>
+        applyIntervention({ kind: "order", side, order: "fortify" })
+      );
     ensureEl(`tacticalMoraleDown${suffix}`).addEventListener("click", () =>
       applyIntervention({ kind: "morale", side, value: -MORALE_STEP })
     );
@@ -567,16 +597,18 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
     );
   }
 
-  ensureEl("tacticalHour").addEventListener("change", event => {
-    if (!current || current.tick) return;
-    hour = Number((event.target as HTMLSelectElement).value);
-    Battles.setHour(current, hour);
-    selected.clear();
-    draw();
-  });
-  ensureEl("tacticalWeather").addEventListener("change", event =>
-    applyIntervention({ kind: "weather", weather: (event.target as HTMLSelectElement).value as Weather })
-  );
+  if (!space) {
+    ensureEl("tacticalHour").addEventListener("change", event => {
+      if (!current || current.tick) return;
+      hour = Number((event.target as HTMLSelectElement).value);
+      Battles.setHour(current, hour);
+      selected.clear();
+      draw();
+    });
+    ensureEl("tacticalWeather").addEventListener("change", event =>
+      applyIntervention({ kind: "weather", weather: (event.target as HTMLSelectElement).value as Weather })
+    );
+  }
 }
 
 export const TacticalBattle = { open };

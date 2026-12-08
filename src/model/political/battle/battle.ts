@@ -1,6 +1,12 @@
 // Phase 7 TODO: upstream `replay.ts` is not ported; it needs the Chronicle events/dates modules.
 import { sum } from "d3";
-import { type BattleSettings, DEFAULT_BATTLE_SETTINGS, MAX_FORTUNE } from "@/data/battle-options";
+import {
+  type BattleSettings,
+  type BattleTheatre,
+  DEFAULT_BATTLE_SETTINGS,
+  MAX_FORTUNE,
+  type SpaceDoctrine
+} from "@/data/battle-options";
 import { MATCHUP } from "@/data/roster-content";
 import type { SideMagic } from "@/model/battle/battle";
 import { getUnitPower } from "@/model/political/military-units";
@@ -53,6 +59,7 @@ import type { TacticName } from "./formations";
 import { Generals } from "./general";
 import { ARRIVED, type Move, Movement, ROUND_TICKS } from "./movement";
 import { Sight } from "./sight";
+import { SpaceCombat } from "./space";
 import { BattleTime } from "./time";
 import { type Condition, HEAT, SKIES, type Weather } from "./weather";
 import { Works } from "./works";
@@ -308,6 +315,9 @@ export type LogEvent =
   | "feint"
   | "turned"
   | "broken"
+  | "salvo"
+  | "shield"
+  | "overheat"
   | "end";
 
 /** What happened; the screen words it */
@@ -331,6 +341,8 @@ export type Settled = Record<Side, GeneralChoice>;
 
 export interface Battle {
   type: BattleType;
+  theatre: BattleTheatre;
+  doctrine: SpaceDoctrine | null;
   name: string;
   place: string | null;
   x: number;
@@ -383,6 +395,8 @@ interface Rehearsal {
 export interface BattleSetup
   extends Pick<Battle, "type" | "name" | "place" | "x" | "y" | "cell" | "axis" | "field" | "units" | "populationScale">,
     Partial<Pick<Battle, "settings" | "seed" | "weather" | "mud" | "ice" | "heat" | "hour" | "latitude">> {
+  theatre?: BattleTheatre;
+  doctrine?: SpaceDoctrine | null;
   magic?: BattleMagic;
   attackers: BattleRegiment[];
   defenders: BattleRegiment[];
@@ -463,6 +477,8 @@ class BattleModule {
       latitude: 45,
       scene: null,
       ...rest,
+      theatre: setup.theatre ?? "ground",
+      doctrine: setup.doctrine ?? null,
       magic: setup.magic ?? emptyMagic(),
       settings: { ...DEFAULT_BATTLE_SETTINGS, ...settings },
       approach: setup.axis,
@@ -882,6 +898,7 @@ class BattleModule {
     this.act(battle);
     Works.buildWorks(battle, battle.tick % ROUND_TICKS);
     this.fight(battle);
+    SpaceCombat.tick(battle);
     this.tire(battle);
     battle.tick += 1;
     this.updatePower(battle);
@@ -1275,8 +1292,9 @@ class BattleModule {
     }
 
     const lost: Battalion[] = [];
-    for (const [id, blows] of landed) {
+    for (const [id, rawBlows] of landed) {
       const battalion = byId.get(id)!;
+      const blows = SpaceCombat.soak(battle, battalion, rawBlows);
       const ground = Battlefields.terrainAt(battle.field, battalion.x, battalion.y);
       // what each man stands with: the harder the blows and the weaker the man, the more fall; counted in fractions
       const stands =
@@ -1727,12 +1745,12 @@ class BattleModule {
           unit: unit.name,
           number: count > 1 ? n + 1 : 0,
           type: unit.type,
-          kind: Battalions.getKind(unit.type, unit.range, battle.field.open !== null),
+          kind: Battalions.getKind(unit.type, unit.range, battle.field.open !== null, battle.type),
           stats: {
             power: getUnitPower(unit),
             attack: unit.attack,
             defense: unit.defense,
-            speed: BattleScale.toMetresPerTick(unit.speed),
+            speed: battle.theatre === "space" ? unit.speed : BattleScale.toMetresPerTick(unit.speed),
             range: unit.range,
             steadiness: Math.max(unit.morale, 0.1),
             upkeep: regiment.upkeep

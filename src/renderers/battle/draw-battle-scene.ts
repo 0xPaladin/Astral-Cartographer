@@ -24,6 +24,7 @@ import { BattleDebugView } from "@/renderers/battle/draw-battle-debug";
 import { BattleGroundView, ROAD } from "@/renderers/battle/draw-battle-ground";
 import { BattleLightView, LAMP } from "@/renderers/battle/draw-battle-light";
 import { BattleReliefView } from "@/renderers/battle/draw-battle-relief";
+import { BattleSpaceView } from "@/renderers/battle/draw-battle-space";
 import { BattleWeatherView } from "@/renderers/battle/draw-battle-weather";
 import type { Point } from "@/types/global";
 import { sentences, t } from "@/utils/i18n";
@@ -121,7 +122,7 @@ const BURG_NAME_GAP = 10; // points between a burg's name and its walls
 const RIVER_NAME_EM = 0.5; // of the font size, a letter of a river name is about as wide
 const RIVER_NAME_STEPS = 8; // a name's stretch is judged and drawn by this many steps along it
 const RIVER_NAME_TURN = 0.15; // radians a stretch turns before its name moves to the outer side
-const PAPERS = { sea: "#d3e0ea", sky: "#eaf1f7" };
+const PAPERS = { sea: "#d3e0ea", sky: "#eaf1f7", space: "#050811" };
 const EDGE = 0.2; // opacity of the line along the field's edge, within its scene
 const WATER = "#b4cbe2";
 // sea and lake water by kind: a sandy strand, a salt crust, ice, lava; the other lakes are open water
@@ -353,8 +354,13 @@ class BattleSceneRenderer {
       <g id="battleLight" pointer-events="none" style="mix-blend-mode: multiply"><rect id="battleTint" ${whole} fill="#fff"/><g id="battleLamps" fill="url(#battleLampGlow)"></g></g>
       <g id="battleSelection" fill="none" stroke="#222"></g>`;
 
-    if (field.open) return;
     const root = select(svg);
+    if (field.open === "space") {
+      root.select("#battleTerrain").html(BattleSpaceView.getBackdropMarkup(field));
+      root.select("#battleLight").attr("display", "none");
+      return;
+    }
+    if (field.open) return;
     const terrain = root.select<SVGGElement>("#battleTerrain");
     this.drawTerrain(terrain, ground, paper, masks, pt);
     if (scene) this.drawWalls(this.addPart(terrain, "Walls").attr("clip-path", "url(#battleOutsideClip)"), scene, pt);
@@ -369,6 +375,7 @@ class BattleSceneRenderer {
    * a minute's way, no more often than `REBAKE` while it drifts; at once when the sky, the hour or the look changed
    */
   drawLight(svg: SVGSVGElement, battle: Battle): void {
+    if (battle.theatre === "space") return;
     const tint = this.getLayer(svg, "battleTint");
     if (!tint) return;
     const lighting = BattleLightView.getLighting(battle, this.getScene(svg).look.light);
@@ -1127,12 +1134,17 @@ class BattleSceneRenderer {
         const flag = flagged[battalion.side]
           ? `<path class="battleFlag" d="M0 0h-8l2.5 3l-2.5 3h8z" fill="${flags[battalion.state] ?? "#999"}" stroke="${dark}" stroke-width="0.8"/>`
           : "";
+        const space = battle.theatre === "space";
+        const hull = space
+          ? BattleSpaceView.getHullMarkup(battalion, fill, dark)
+          : `<rect x="${-d / 2}" y="${-w / 2}" width="${d}" height="${w}" fill="${fill}" stroke="${dark}"/>`;
+        const bow = space ? BattleSpaceView.getBowMarkup(battalion, dark) : "";
         // the body, the health line along its front edge, the unit icon and the white flag of surrender, both upright,
         // and the glow shown when the battalion is picked
-        return /* html */ `<rect x="${-d / 2}" y="${-w / 2}" width="${d}" height="${w}" fill="${fill}" stroke="${dark}"/>
+        return /* html */ `${hull}
           <path class="battleHealth" stroke="${dark}"/>
           <g><use class="battleIcon" href="${escapeHtml(Icons.href(unit?.icon ?? ""))}"/>
-            <g class="battleWhiteFlag" display="none" stroke="#333" stroke-width="0.8">${WHITE_FLAG}</g></g>${flag}
+            <g class="battleWhiteFlag" display="none" stroke="#333" stroke-width="0.8">${WHITE_FLAG}</g>${bow}</g>${flag}
           <rect class="battleHalo" display="none" fill="none" stroke="${fill}" stroke-opacity="${HALO[1]}" pointer-events="none"/>`;
       })
       .each((battalion, i, nodes) => {
@@ -1153,9 +1165,9 @@ class BattleSceneRenderer {
 
   /** A battalion and its icon are drawn true to size; its outline and flags keep their size on screen */
   private sizeBattalion(group: SVGGElement, { width: w, depth: d }: Battalion, mark: number, pt: number): void {
-    const [rect, , upright] = group.children;
-    rect.setAttribute("rx", String(1.5 * mark));
-    rect.setAttribute("stroke-width", String(1.4 * mark));
+    const [hull, , upright] = group.children;
+    if (hull.tagName === "rect") hull.setAttribute("rx", String(1.5 * mark));
+    hull.setAttribute("stroke-width", String(1.4 * mark));
     const size = Math.min(Math.min(d, w) * 0.6, ICON * pt);
     const icon = upright.children[0];
     for (const [name, value] of [

@@ -130,6 +130,7 @@ export interface BattleSession {
   cell: number;
   regionId: number;
   assault: boolean;
+  theatre?: "ground" | "space";
 }
 
 /**
@@ -353,6 +354,7 @@ export function initBattleSession(opts: {
   regionId: number;
   assault: boolean;
   modifiers: BattleModifiers;
+  theatre?: "ground" | "space";
 }): BattleSession {
   const { config, unitTypes: types, modifiers } = opts;
 
@@ -388,7 +390,8 @@ export function initBattleSession(opts: {
     labels: setup.labels,
     cell: opts.cell,
     regionId: opts.regionId,
-    assault: opts.assault
+    assault: opts.assault,
+    theatre: opts.theatre
   };
 }
 
