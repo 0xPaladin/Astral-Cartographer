@@ -1,6 +1,6 @@
 # Plan — Space Battles in the Watched Battle Simulator
 
-Updated: 2026-12-08. **Status: Phase 0 shipped; Phase 1 next.**
+Updated: 2026-12-08. **Status: Phase 0 and Phase 2 shipped; Phase 1's shields shipped with Phase 2. Tactic filtering, `SPACE_MATCHUP` and Phase 3 remain.**
 
 Companions: [battles.md](../domain/battles.md) (engine and adapter), [Battle-Simulator.md](../wiki/Battle-Simulator.md)
 (user guide), [battle-tactical-integration.md](battle-tactical-integration.md) (the port this builds on),
@@ -581,12 +581,14 @@ Acceptance:
 
 Goal: Line of Battle plays differently from a land battle.
 
-- [ ] Add `SpaceCombat` shields and the `fight()` soak hook.
-- [ ] Add `shields`/`shieldRegen` to `Battalion` and `BattleUnit`; render shield rings.
+*The shield half of this phase shipped with Phase 2, because the missile duel's acceptance depends
+on shields collapsing before hull loss.*
+
+- [x] Add `SpaceCombat` shields and the `fight()` soak hook.
+- [x] Add `shields`/`shieldRegen` to `Battalion` and `BattleUnit`; render shield rings.
 - [ ] Filter land-only tactics for space; add the line/column/wedge set.
 - [ ] Add `SPACE_MATCHUP` to `roster-content.ts`, keyed by `spaceRole` (defaults to 1).
-- [ ] Tests: capitals fire at range; assault ships board; shields deplete and regenerate; sea
-      boarding still works.
+- [ ] Tests: capitals fire at range; assault ships board; sea boarding still works.
 
 Acceptance:
 
@@ -598,17 +600,37 @@ Acceptance:
 
 Goal: Missile Duel has its own rhythm.
 
-- [ ] Add salvo reload, heat and point defence to `SpaceCombat`.
-- [ ] Add closing-speed fire control.
-- [ ] Teach `battalion.ts` to hold fire while reloading or overheated.
-- [ ] Add heat bars, shield-hit flashes and log events.
-- [ ] Tests: no boarding; salvo cooldown; PD cuts damage; heat silences; deterministic result.
+- [x] Add salvo reload, heat and point defence to `SpaceCombat`.
+- [x] Add closing-speed fire control.
+- [x] Teach `battalion.ts` to hold fire while reloading or overheated.
+- [x] Add heat bars, shield-hit flashes and log events.
+- [x] Tests: no boarding; salvo cooldown; PD cuts damage; heat silences; deterministic result.
 
 Acceptance:
 
 - Ships stand off and fire in waves; a ship at full heat stops firing until it cools.
 - Point defence visibly cuts incoming salvos; shields collapse before hull loss.
 - The battle ends through morale/withdrawal like any other, and the same result contract applies.
+
+#### Phase 2 completion record (shipped)
+
+- `Battalion` now carries `space`, `shields`, `shieldMax`, `shieldRegen`, `shieldHit`,
+  `pointDefence`, `salvo`, `reload`, `heat` and `heatRate`; `addBattalions` fills them from the
+  `BattleUnit` space stats.
+- `SpaceCombat` implements:
+  - shields that absorb 65% of a blow while up, drain 5% per hit and regenerate after 20 quiet
+    ticks;
+  - point defence, cutting up to 40% of a missile blow;
+  - salvo reload, heat build-up and cooling; `canFire` holds fire while reloading or at full heat;
+  - closing-speed fire control (±25% for a head-on pass or stern chase).
+- `Battles.fight` now applies fire control, shield/PD soak, `didFire` (salvo/heat) and the
+  `salvo`/`shield`/`overheat` log events. Boarding bypasses shields (`SpaceCombat.soak`).
+- The space renderer draws a shield bubble that flashes on a hit and a heat bar that fills with
+  `heat`; the battalion tooltip shows shields, heat and reload.
+- Tests cover shield soak and drain, PD, boarding bypass, salvo cooldown, heat silencing, closing
+  speed and the ground path.
+- Verification: `npx vitest run` (394 files, 4,946 tests), `npx tsc --noEmit`, `npm run lint` and
+  `npm run build` pass.
 
 ### Phase 3 — Content and polish
 

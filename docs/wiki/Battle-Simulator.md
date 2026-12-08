@@ -24,10 +24,13 @@ On an Astral map, the battle dialog offers two doctrines before you watch:
 - **Line of Battle** — capital ships close to broadside range; shields hold, boarding parties decide.
 - **Missile Duel** — fleets hold the range; salvo timing, point defence and heat decide.
 
-The choice is remembered for the map unless you clear **Remember for this map**; each battle can
-still pick the other doctrine. The tactical screen shows a starfield and ship marks instead of
-ground. The result writes losses back to the regiments and adds a battlefield marker, exactly as a
-land battle does. Auto-resolve stays doctrine-neutral.
+Ships carry shields that absorb part of a hit, drain and regenerate after a quiet spell. A missile
+duel adds salvo reloads, a heat bar (a ship at full heat stops firing until it cools), point
+defence against incoming salvos, and a closing-speed bonus that makes a head-on pass hit harder
+than a stern chase. Boarding bypasses shields. The choice is remembered for the map unless you
+clear **Remember for this map**; each battle can still pick the other doctrine. The tactical screen
+shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
+and adds a battlefield marker, exactly as a land battle does. Auto-resolve stays doctrine-neutral.
 
 The phase tables below are the legacy stock simulator reference. The fork's auto-resolve follows
 the Lanchester rules in [Battle-Engine.md](Battle-Engine.md); the tactical screen shows the live

@@ -189,6 +189,16 @@ export interface Battalion {
   depth: number;
   morale: number;
   energy: number; // 1 fresh to 0 spent, when it strikes and stands with half its strength
+  space: boolean; // fought on a space field: shields, salvoes and heat apply
+  shields: number; // 0..shieldMax
+  shieldMax: number;
+  shieldRegen: number; // per tick after a quiet delay
+  shieldHit: number; // tick of the last shield hit
+  pointDefence: number; // 0..0.8
+  salvo: number; // ticks between salvos; 0 = continuous
+  reload: number; // ticks until the next salvo
+  heat: number; // 0..1
+  heatRate: number; // added per shot
   status: BattalionStatus;
   action: BattalionAction;
   target: number | null;
@@ -1260,6 +1270,7 @@ class BattleModule {
       const from = Battlefields.terrainAt(battle.field, battalion.x, battalion.y);
       const to = Battlefields.terrainAt(battle.field, target.x, target.y);
       const shot = battalion.action === "shoot";
+      if (shot && !SpaceCombat.canFire(battle, battalion)) continue;
       const ownMagic = battle.magic[battalion.side];
       const enemyMagic = battle.magic[target.side];
       const hex = ownMagic.hex * (1 - enemyMagic.resist);
@@ -1270,6 +1281,7 @@ class BattleModule {
         this.getImpetus(battle, battalion, target) *
         Movement.getFooting(battle, battalion, from) *
         this.getMatchup(battle, battalion, target) *
+        SpaceCombat.getFireControl(battle, battalion, target) *
         (1 + Math.min(Math.max(hex, 0), 0.9)) *
         (1 - Math.min(Math.max(ward, 0), 0.9));
       // cover takes its share of the losses: walls from without, woods and houses from shots
@@ -1288,13 +1300,17 @@ class BattleModule {
         power *= side === 2 ? REAR : FLANK;
         pressed.set(target.id, (pressed.get(target.id) ?? 0) + side / 2);
       }
-      landed.set(target.id, (landed.get(target.id) ?? 0) + power * cover * KILL_RATE);
+      const blows = SpaceCombat.soak(battle, target, power * cover * KILL_RATE, {
+        shot,
+        boarding: !shot && battalion.kind === "melee"
+      });
+      landed.set(target.id, (landed.get(target.id) ?? 0) + blows);
+      if (shot) SpaceCombat.didFire(battle, battalion);
     }
 
     const lost: Battalion[] = [];
-    for (const [id, rawBlows] of landed) {
+    for (const [id, blows] of landed) {
       const battalion = byId.get(id)!;
-      const blows = SpaceCombat.soak(battle, battalion, rawBlows);
       const ground = Battlefields.terrainAt(battle.field, battalion.x, battalion.y);
       // what each man stands with: the harder the blows and the weaker the man, the more fall; counted in fractions
       const stands =
@@ -1771,6 +1787,16 @@ class BattleModule {
           depth: BATTALION_DEPTH * front,
           morale: battle[side].morale,
           energy: 1,
+          space: battle.theatre === "space",
+          shields: battle.theatre === "space" ? Math.min(Math.max(unit.shield ?? 0, 0), 0.9) : 0,
+          shieldMax: battle.theatre === "space" ? Math.min(Math.max(unit.shield ?? 0, 0), 0.9) : 0,
+          shieldRegen: unit.shieldRegen ?? 0,
+          shieldHit: -20,
+          pointDefence: unit.pointDefence ?? 0,
+          salvo: unit.salvo ?? 0,
+          reload: 0,
+          heat: 0,
+          heatRate: unit.heat ?? 0,
           status: "ready",
           action: "hold",
           target: null,

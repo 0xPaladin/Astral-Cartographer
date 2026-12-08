@@ -35,10 +35,10 @@ disagree by design.
 - Step-back replays the recorded interventions; a new order after a step-back discards the
   abandoned future.
 - Sector-scale maps (`options.map.astral`) use a space theatre: a seeded starfield at 1 unit = 100
-  km. The battle dialog picks **Line of Battle** (`void`) or **Missile Duel** (`missile`), remembers
-  the choice in `options.map.battle.spaceDoctrine`, and `SpaceCombat` holds the hooks for shields,
-  point defence, salvoes and heat. A star chart measured in light-years cannot be read as a
-  metre-scale battlefield.
+  km. The battle dialog picks **Line of Battle** (`void`) or **Missile Duel** (`missile`) and
+  remembers the choice in `options.map.battle.spaceDoctrine`. `SpaceCombat` gives ships shields,
+  and a missile duel adds salvo reloads, heat, point defence and closing-speed fire control. A star
+  chart measured in light-years cannot be read as a metre-scale battlefield.
 
 ### Magic and matchup in the tactical engine
 

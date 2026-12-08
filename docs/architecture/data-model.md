@@ -323,6 +323,9 @@ battle, to a battlefield marker.
   `history` and optional `theatre` (`ground` or `space`).
 - `Battle` (`src/model/political/battle/battle.ts`) — the tactical battle: `theatre`, optional
   `doctrine` (`line` or `missile`), field, battalions, generals, magic, log, interventions, result.
+  Each space `Battalion` carries `shields`/`shieldMax`/`shieldRegen`/`shieldHit`, `pointDefence`,
+  `salvo`/`reload` and `heat`/`heatRate`; `SpaceCombat` drains and regenerates shields, cuts missile
+  damage with point defence, gates fire on reload/heat and applies closing-speed fire control.
 - `BattleUnit` (`battle-unit.ts`) — the tactical unit shape: `name`, `type`, `crew`,
   `attack`, `defense`, `speed`, `range`, `morale`, optional `category`, display fields and space
   stats (`spaceRole`, `shield`, `shieldRegen`, `pointDefence`, `salvo`, `heat`). It is mapped from

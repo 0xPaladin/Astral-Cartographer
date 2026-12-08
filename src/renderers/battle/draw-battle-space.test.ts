@@ -18,8 +18,10 @@ describe("space battle renderer", () => {
     );
   });
 
-  it("draws a dart hull and a bow mark", () => {
+  it("draws a dart hull, a bow mark, a shield bubble and a heat bar", () => {
     expect(BattleSpaceView.getHullMarkup(battalion, "#abc", "#123")).toContain("battleHull");
     expect(BattleSpaceView.getBowMarkup(battalion, "#123")).toContain("battleBow");
+    expect(BattleSpaceView.getShieldMarkup(battalion, "#abc")).toContain("battleShield");
+    expect(BattleSpaceView.getHeatMarkup(battalion)).toContain("battleHeatFill");
   });
 });

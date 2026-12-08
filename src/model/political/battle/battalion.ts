@@ -6,6 +6,7 @@ import { BattleRules, type BattleType, COMMANDS, type Command, type Side } from 
 import { Battlefields, type FieldWork } from "./battlefield";
 import { ARRIVED, Movement, ROUND_TICKS, type Spot } from "./movement";
 import { Sight } from "./sight";
+import { SpaceCombat } from "./space";
 import { AT_WORK, Works } from "./works";
 
 /** How a battalion fights, by its unit type: line troops, shooters, riders, engines */
@@ -145,14 +146,17 @@ class BattalionModule {
       key: target.id,
       haste: run(target)
     });
-    const shoot = (target: Battalion, approach = false): Intent => ({
-      ...stand,
-      target,
-      to: approach ? target : null,
-      stop: Movement.getRange(battle, battalion, target) * 0.85,
-      key: target.id,
-      shoot: true
-    });
+    const shoot = (target: Battalion, approach = false): Intent => {
+      if (!SpaceCombat.canFire(battle, battalion)) return approach ? { ...stand, to: target, key: target.id } : stand;
+      return {
+        ...stand,
+        target,
+        to: approach ? target : null,
+        stop: Movement.getRange(battle, battalion, target) * 0.85,
+        key: target.id,
+        shoot: true
+      };
+    };
 
     // the broken are shot too, once no foe in order is in range
     const inRange = (): Battalion[] => {

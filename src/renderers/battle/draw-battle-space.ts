@@ -48,6 +48,22 @@ class BattleSpaceRenderer {
     const side = width / 2;
     return `<path class="battleBow" d="M${half * 0.25} ${-side * 0.42}L${half} 0L${half * 0.25} ${side * 0.42}" fill="none" stroke="${dark}" stroke-opacity="0.65"/>`;
   }
+
+  /** A shield bubble round the hull, hidden until it takes a hit or a ship has shields. */
+  getShieldMarkup({ width, depth }: Battalion, fill: string): string {
+    const radius = Math.max(width, depth) * 0.72;
+    return `<circle class="battleShield" r="${radius.toFixed(1)}" fill="${fill}" fill-opacity="0.06" stroke="${fill}" stroke-opacity="0" display="none" pointer-events="none"/>`;
+  }
+
+  /** A heat bar under the hull, drawn only while a missile ship is warm. */
+  getHeatMarkup({ width, depth }: Battalion): string {
+    const height = Math.max(width * 0.1, 1);
+    const span = depth * 0.8;
+    return `<g class="battleHeat" display="none" pointer-events="none">
+      <rect class="battleHeatBack" x="${(-span / 2).toFixed(1)}" y="${(width / 2 + height).toFixed(1)}" width="${span.toFixed(1)}" height="${height.toFixed(1)}" fill="#000" fill-opacity="0.35"/>
+      <rect class="battleHeatFill" x="${(-span / 2).toFixed(1)}" y="${(width / 2 + height).toFixed(1)}" width="0" height="${height.toFixed(1)}" fill="#e67e22"/>
+    </g>`;
+  }
 }
 
 export const BattleSpaceView = new BattleSpaceRenderer();

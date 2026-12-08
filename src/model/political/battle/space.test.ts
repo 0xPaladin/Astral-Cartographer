@@ -101,11 +101,84 @@ describe("space battle rules", () => {
     expect(battle.doctrine).toBe("missile");
   });
 
-  it("keeps the phase 0 hooks transparent", () => {
+  it("soaks a hit with shields, depletes them and sets the last-loss clock", () => {
     const battle = make("void");
     const battalion = battle.battalions[0]!;
-    expect(SpaceCombat.canFire()).toBe(true);
-    expect(SpaceCombat.soak(battle, battalion, 5)).toBe(5);
+    battalion.shields = 1;
+    battalion.shieldMax = 1;
+    const hull = SpaceCombat.soak(battle, battalion, 10, { shot: true, boarding: false });
+    expect(hull).toBeLessThan(10);
+    expect(battalion.shields).toBeLessThan(1);
+    expect(battle.lastLoss).toBe(battle.tick);
+  });
+
+  it("lets point defence cut missile damage and boarding bypass shields", () => {
+    const battle = make("missile");
+    const battalion = battle.battalions[0]!;
+    battalion.shields = 1;
+    battalion.shieldMax = 1;
+    const shielded = SpaceCombat.soak(battle, battalion, 10, { shot: true, boarding: false });
+    battalion.shields = 1;
+    battalion.pointDefence = 0.8;
+    const screened = SpaceCombat.soak(battle, battalion, 10, { shot: true, boarding: false });
+    expect(screened).toBeLessThan(shielded);
+    battalion.shields = 1;
+    SpaceCombat.soak(battle, battalion, 10, { shot: false, boarding: true });
+    expect(battalion.shields).toBe(1);
+  });
+
+  it("fires in salvoes, builds heat and reloads", () => {
+    const battle = make("missile");
+    const battalion = battle.battalions[0]!;
+    battalion.salvo = 2;
+    battalion.heatRate = 0.1;
+    expect(SpaceCombat.canFire(battle, battalion)).toBe(true);
+    SpaceCombat.didFire(battle, battalion);
+    expect(battalion.reload).toBe(2);
+    expect(battalion.heat).toBeCloseTo(0.1);
+    expect(SpaceCombat.canFire(battle, battalion)).toBe(false);
+    SpaceCombat.tick(battle);
+    SpaceCombat.tick(battle);
+    expect(battalion.reload).toBe(0);
+    expect(SpaceCombat.canFire(battle, battalion)).toBe(true);
+  });
+
+  it("silences a ship at full heat until it cools", () => {
+    const battle = make("missile");
+    const battalion = battle.battalions[0]!;
+    battalion.salvo = 0;
+    battalion.heat = 0.95;
+    battalion.heatRate = 0.1;
+    SpaceCombat.didFire(battle, battalion);
+    expect(battalion.heat).toBe(1);
+    expect(SpaceCombat.canFire(battle, battalion)).toBe(false);
+    for (let i = 0; i < 6; i++) SpaceCombat.tick(battle);
+    expect(SpaceCombat.canFire(battle, battalion)).toBe(true);
+  });
+
+  it("makes a head-on pass hit harder than a stern chase", () => {
+    const battle = make("missile");
+    const striker = battle.battalions.find(battalion => battalion.side === "attackers")!;
+    const target = battle.battalions.find(battalion => battalion.side === "defenders")!;
+    striker.x = 0;
+    striker.y = 0;
+    target.x = 10;
+    target.y = 0;
+    striker.vx = 2;
+    target.vx = -2;
+    const headOn = SpaceCombat.getFireControl(battle, striker, target);
+    striker.vx = -2;
+    target.vx = 2;
+    const chase = SpaceCombat.getFireControl(battle, striker, target);
+    expect(headOn).toBeGreaterThan(1);
+    expect(chase).toBeLessThan(1);
+  });
+
+  it("keeps the ground path transparent", () => {
+    const battle = make("void");
+    battle.theatre = "ground";
+    battle.battalions[0]!.space = false;
+    expect(SpaceCombat.soak(battle, battle.battalions[0]!, 5, { shot: true, boarding: false })).toBe(5);
     expect(() => SpaceCombat.tick(battle)).not.toThrow();
   });
 });

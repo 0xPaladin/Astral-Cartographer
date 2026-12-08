@@ -1139,13 +1139,16 @@ class BattleSceneRenderer {
           ? BattleSpaceView.getHullMarkup(battalion, fill, dark)
           : `<rect x="${-d / 2}" y="${-w / 2}" width="${d}" height="${w}" fill="${fill}" stroke="${dark}"/>`;
         const bow = space ? BattleSpaceView.getBowMarkup(battalion, dark) : "";
+        const shield = space ? BattleSpaceView.getShieldMarkup(battalion, fill) : "";
+        const heat = space ? BattleSpaceView.getHeatMarkup(battalion) : "";
         // the body, the health line along its front edge, the unit icon and the white flag of surrender, both upright,
         // and the glow shown when the battalion is picked
         return /* html */ `${hull}
           <path class="battleHealth" stroke="${dark}"/>
           <g><use class="battleIcon" href="${escapeHtml(Icons.href(unit?.icon ?? ""))}"/>
             <g class="battleWhiteFlag" display="none" stroke="#333" stroke-width="0.8">${WHITE_FLAG}</g>${bow}</g>${flag}
-          <rect class="battleHalo" display="none" fill="none" stroke="${fill}" stroke-opacity="${HALO[1]}" pointer-events="none"/>`;
+          <rect class="battleHalo" display="none" fill="none" stroke="${fill}" stroke-opacity="${HALO[1]}" pointer-events="none"/>
+          ${shield}${heat}`;
       })
       .each((battalion, i, nodes) => {
         this.sizeBattalion(nodes[i], battalion, mark, pt);
@@ -1266,6 +1269,7 @@ class BattleSceneRenderer {
 
   /** Each battalion at its place, faded, outlined and tipped by its state; its health line as long as its troops left */
   private styleBattalions(svg: SVGSVGElement, battle: Battle, at: Positions, time: number): void {
+    const view = this;
     const mark = this.getMark(svg, battle.field);
     const { look, selected } = this.getScene(svg);
     const outline = look.fallen === "outline";
@@ -1296,7 +1300,31 @@ class BattleSceneRenderer {
           "display",
           battalion.status === "surrendered" ? "inline" : "none"
         );
+        view.styleSpace(this, battalion, time, mark);
       });
+  }
+
+  /** The shield bubble and heat bar of a space battalion, if it has them. */
+  private styleSpace(group: SVGGElement, battalion: Battalion, time: number, mark: number): void {
+    if (!battalion.space) return;
+    const shield = group.querySelector<SVGCircleElement>(".battleShield");
+    if (shield) {
+      const share = battalion.shieldMax > 0 ? battalion.shields / battalion.shieldMax : 0;
+      const flash = time - battalion.shieldHit < 2;
+      shield.setAttribute("display", share > 0.01 || flash ? "inline" : "none");
+      shield.setAttribute("stroke-opacity", String(flash ? 0.95 : 0.2 + share * 0.55));
+      shield.setAttribute("fill-opacity", String(0.03 + share * 0.07));
+      shield.setAttribute("stroke-width", String((flash ? 2.2 : 1.2) * mark));
+    }
+    const heat = group.querySelector<SVGGElement>(".battleHeat");
+    if (!heat) return;
+    heat.setAttribute("display", battalion.heat > 0.02 ? "inline" : "none");
+    const back = heat.querySelector<SVGRectElement>(".battleHeatBack");
+    const fill = heat.querySelector<SVGRectElement>(".battleHeatFill");
+    if (!fill) return;
+    const span = Number(back?.getAttribute("width") ?? 0);
+    fill.setAttribute("width", String(span * battalion.heat));
+    fill.setAttribute("fill", battalion.heat >= 1 ? "#c0392b" : "#e67e22");
   }
 
   private getBattalionTip(battalion: Battalion): string {
@@ -1310,7 +1338,20 @@ class BattleSceneRenderer {
       : "";
     const morale = `${t("Morale")}: ${Math.round(battalion.morale)}%`;
     const energy = `${t("Energy")}: ${Math.round(battalion.energy * 100)}%`;
-    return sentences(troops, morale, energy, BATTLE_ACTION_LABELS[battalion.action], ...[speed, range].filter(Boolean));
+    const space = battalion.space
+      ? [
+          `${t("Shields")}: ${Math.round(battalion.shields * 100)}%`,
+          battalion.heat > 0 ? `${t("Heat")}: ${Math.round(battalion.heat * 100)}%` : "",
+          battalion.reload > 0 ? `${t("Reload")}: ${battalion.reload}` : ""
+        ]
+      : [];
+    return sentences(
+      troops,
+      morale,
+      energy,
+      BATTLE_ACTION_LABELS[battalion.action],
+      ...[speed, range, ...space].filter(Boolean)
+    );
   }
 
   /** Put a battalion's group at a place; its icon stays upright whatever the battalion faces */
