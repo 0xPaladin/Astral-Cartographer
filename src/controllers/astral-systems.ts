@@ -26,7 +26,7 @@ import { si } from "@/utils/number-utils";
 
 const dialogId = "astralSystems" as const;
 const position = { my: "right top", at: "right-10 top+10", of: "svg", collision: "fit" };
-const CSV_COLUMNS = ["Id", "System", "Class", "State", "Culture", "Population", "Capital", "Port", "Traits"];
+const CSV_COLUMNS = ["Id", "System", "Class", "State", "Culture", "Population", "Capital", "Port", "Traits", "Tags"];
 const CLASS_RANK: Record<string, number> = { O: 0, B: 1, A: 2, F: 3, G: 4, K: 5, M: 6 };
 
 function featureSortKey(system: StarSystem): string {
@@ -92,6 +92,14 @@ const columns: EditorColumn<StarSystem>[] = [
     sortBy: system => system.traits.join(", "),
     sortType: "alpha"
   },
+  {
+    key: "tags",
+    label: t("Tags"),
+    width: "14em",
+    mobileHidden: true,
+    sortBy: system => system.tags.join(", "),
+    sortType: "alpha"
+  },
   { key: "edit", width: "1.1em" }
 ];
 
@@ -123,7 +131,7 @@ function renderDialog(): void {
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
     <div id="astralBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="astralFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
-      <label for="astralSearch" data-tip="${t("Filter by name, class, world type, trait, state or culture")}"
+      <label for="astralSearch" data-tip="${t("Filter by name, class, world type, trait, tag, state or culture")}"
         >${t("Search")}: <input id="astralSearch" type="search"
       /></label>
       <label for="astralFilterState">${t("State")}: <select id="astralFilterState"></select></label>
@@ -213,7 +221,12 @@ function getFilteredSystems(): StarSystem[] {
     filtered = filtered.filter(system => {
       const state = pack.states[system.state]?.name || "";
       const culture = pack.cultures[system.culture]?.name || "";
-      return Tags.matches(searchText, system.name, system.traits, [state, culture, system.class, system.className]);
+      return Tags.matches(
+        searchText,
+        system.name,
+        [...system.traits, ...system.tags],
+        [state, culture, system.class, system.className]
+      );
     });
   }
   if (filterState.stateId !== -1) filtered = filtered.filter(system => system.state === filterState.stateId);
@@ -248,6 +261,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         data-population="${system.population}"
         data-features="${featureSortKey(system)}"
         data-traits="${escapeHtml(system.traits.join(", "))}"
+        data-tags="${escapeHtml(system.tags.join(", "))}"
       >
         <span data-tip="${t("Click to zoom")}" class="icon-dot-circled pointer" data-col="locate"></span>
         <input data-tip="${t("Name")}" class="astralName" value="${escapeHtml(system.name)}" data-col="name" disabled />
@@ -264,6 +278,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
             class="icon-anchor${system.port ? "" : " inactive"}" style="font-size: .9em; padding: 0 1px;"></span>
         </div>
         <input data-tip="${t("Traits")}" value="${escapeHtml(system.traits.join(", "))}" data-col="traits" disabled />
+        <input data-tip="${t("World tags")}" value="${escapeHtml(system.tags.join(", "))}" data-col="tags" disabled />
         <span data-col="edit" data-tip="${t("Open the System Editor")}" class="icon-pencil"></span>
       </div>`;
   }
@@ -327,7 +342,8 @@ function downloadSystemsData(): void {
       system.population,
       system.capital ? "capital" : "",
       system.port ? "port" : "",
-      system.traits.join("; ")
+      system.traits.join("; "),
+      system.tags.join("; ")
     ];
   });
   Csv.download("Star Systems", CSV_COLUMNS, rows);

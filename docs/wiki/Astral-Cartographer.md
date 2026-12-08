@@ -47,7 +47,7 @@ The Create panel's **Setting** select changes the fiction around the rules:
 Astral Trek (the default), Astral Imperium, Astral Relay, Verse, Grimdark, and the catalog-default
 Fantasy, alongside the system-level **Near-Future Colonies** and **Sword & Planet** packs used by
 3D star systems. Every pack supplies display vocabulary (skills, ranks, structures, charters, virtues),
-goods renames, kingdom commodity overrides, dossier words, population scaling, and development bands
+goods renames, kingdom commodity overrides, population scaling, and development bands
 with custom era ladders. See [Setting packs](Setting-Packs.md) for the complete specification.
 
 ## The mapping — polities, sectors and star systems
@@ -131,26 +131,77 @@ from the chart. In the Astral view it is the only dialog a system has; the Burg 
 it belongs, in Standard view. Every write is a burg write, so the world stays one world.
 
 The dialog keeps the star picture and the identifying rows at the top; everything below is a
-tabbed view. **Overview** carries the dossier and the generated star/planet readout, and the other
+tabbed view. **Overview** carries the world tags and the generated star/planet readout, and the other
 tabs — **Planets**, **Moons**, **Cultures**, **Polities**, **Routes**, **Portals** — embed the same
 tables, filters and toolbar buttons as the standalone system editors (which remain openable
 individually from the Editors tab). The editor tables read the system's model, so opening a tab
 hydrates it silently — the sector map stays put behind the dialog, and edits made there survive
 the next time you enter the system.
 
-#### The Dossier
+#### The world tags
 
-Every system drafts a short readout from its own chart facts — star, population and tech band,
-facilities, empire, people and values, creed, anomalies and lanes. It prints as a paragraph, three
-facts (Empire, People, Pressure) and one hook chosen from the facts: a border, a rich deposit under an
-unstable ruler, an anomaly in reach, an independent world beside an empire, a dead-end lane or a
-junction, a shipyard without a bastion, a creed at odds with its rulers, a technology gap, or a newly
-claimed province. **Reroll** draws another reading; **Keep** writes it into the system's note above a
-divider, leaving your own note below. The Display tab's Sector Layers chips toggle the chart layers, including **Cargo** and **Military** markers.
+**World tags** are the two brief tropes that say what a system is about, after the world-tag tables of
+*Stars Without Number* and its Observatory supplement, rewritten in generic wording so no source
+setting leaks through. "Desert World torn by Civil War" is exactly the kind of reading a pair is
+meant to produce — and each tag carries its own **Enemies, Friends, Complications, Things and
+Places**, the raw material for adventures, formatted in the editor.
+
+**The catalog** (`src/data/world-tags.json`) holds all 114 tags of the two source tables: the Revised
+edition's d100 table plus the Observatory's fourteen additions (Artistic, Deceptive, Fashion, Fusion,
+Honorable, Liberal, Obsessed, Peaceful, Progressive, Recovering, Taboo, Tourist Attraction, Unusual
+Custom and Violent). Every tag carries a stable kebab-case **id** — the only thing a save stores,
+never renamed — a display **name**, a **group** (danger, economy, environment, mystery, politics,
+society) for the pickers, and five lists of at least two entries each. Renames kept the concept but
+dropped the proper nouns: Area 51 → Hidden Contact, Unbraked AI → Unbound AI, Pretech Cultists →
+Relic Cultists, Mandate Base → Old Imperial Remnant, Exchange Consulate → Banking House, Perimeter
+Agency → Tech Wardens, Preceptor Archive → Knowledge Archive, Psionics * → Psychic *, Misandry and
+Misogyny → Gender Hierarchy. A content test fails if any source jargon ("pretech", "the Silence",
+"the Mandate"…) survives anywhere in the catalog.
+
+**Conflicts** — twenty-three opposing pairs, stored on both sides — never share a system: Psychic
+Fear ↔ Psychic Worship, Xenophiles ↔ Xenophobes, Trade Hub ↔ Out of Contact, Peaceful ↔ Violent,
+Anarchists ↔ Tyranny, Post-Scarcity ↔ Feral World, Utopia ↔ Tomb World, and their kin. No roll
+produces a conflicted pair, and each picker hides the other slot's tag and its conflicts, so every
+pick is a legal pair.
+
+**Requirements** — fifteen tags roll only onto charts that can support them. Each requirement is a
+fact read from the system's burg and its cell:
+
+| Fact | Reads |
+|---|---|
+| `anomaly` | an anomaly marker on the system's cell or within a short hop |
+| `border` | a neighboring cell belongs to another empire |
+| `capital` | the system is a state or province capital |
+| `highTech` | development 78 or higher |
+| `junction` | three or more hyperlanes meet here |
+| `lowTech` | a 25-point development gap to the next system |
+| `outpost` | below the core threshold and no capital |
+| `shipyard` | the system has a shipyard |
+| `unstable` | the empire is at unrest 2+ or war alert 3+ |
+
+So Major Spaceyard needs a shipyard, Trade Hub a junction, the hegemon trio and Cultural Power a
+capital, Civil War, Revolutionaries and Warlords an unstable empire, Post-Scarcity high technology,
+Tomb World and Outpost World a small outpost, Shackled World a technology gap, Battleground a border,
+and Hostile Space an anomaly in reach. A chart that fits nothing still rolls from the full catalog,
+and picking from the pickers is never gated — the requirements shape rolls, not the GM's hand.
+
+**The pair.** A system reads a **seeded pair** derived from
+`{mapSeed}/astral/worldtags/{burgId}` — the seed is the storage, like the star class, so the same
+system reads the same two tags on every open, save and load, and an old map gains tags the moment it
+opens. Nothing is stored until you roll or pick: **Roll** draws two distinct tags from the eligible
+pool; picking writes the pair through the `Burgs` model. Either saves two catalog ids on the burg and
+rides the edit journal, so a rebuilt world keeps the tags its GM chose.
+
+**The surfaces.** The System Editor shows the pickers — the catalog by group — over the formatted
+readout; the Star System Inspector Card captions both names over the same readout behind a roll icon;
+the Star Systems overview lists the pair per system, and its search matches tag names. The design
+lives in [`docs/plans/world-tags.md`](../plans/world-tags.md).
+
+The Display tab's Sector Layers chips toggle the chart layers, including **Cargo** and **Military** markers.
 
 #### What the dialog shows
 
-Below the form, the dossier drafts the system and two tables present its generated astronomy.
+Below the form, the world tags describe the system and two tables present its generated astronomy.
 
 **Star** — one row per star: the primary first, then any companions, each with its spectral class
 and luminosity class (`G V` reads as a main-sequence yellow dwarf; companions, which the source
@@ -228,7 +279,7 @@ world.
 The studio boots directly into a three-level scale hierarchy navigated from the top-of-drawer **`Sector ▸ System ▸ World`** scale bar and the floating bottom breadcrumb:
 
 1. **Sector View (Default)** — the 2D Astral star chart styled with `Astral` (`astral.json`) and `AstralTrek` default cultures. Configure `Sector Seed`, one of five Sector Topologies (`Core Cluster` / `lowIsland`, `Supercluster Sheet` / `pangea`, `Stellar Filament` / `isthmus`, `Twin Arms` / `oldWorld`, `Shattered Drift` / `fractious`), map pixel size, and `ly / px` scale, or click **Focus on 1 World** to jump directly to a standalone Orogen V2 planet.
-2. **System View** — entry lands in the **2D System Chart**, with a **`3D Orrery | 2D Chart`** toggle. The chart is the system's political map: claim and culture rings split around every world, moons on leader lines, orbits, the habitable zone and the snow line on the same log scale as the orrery, and a hover tooltip of who holds what. Single-click a star on the chart to open its **Star System Inspector Card** (a 50/50 **Enter System** + **System Editor** row above a collapsible **Dossier** accordion with reroll/lock icons), or double-click a star to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
+2. **System View** — entry lands in the **2D System Chart**, with a **`3D Orrery | 2D Chart`** toggle. The chart is the system's political map: claim and culture rings split around every world, moons on leader lines, orbits, the habitable zone and the snow line on the same log scale as the orrery, and a hover tooltip of who holds what. Single-click a star on the chart to open its **Star System Inspector Card** (50/50 **Enter System** + **System Editor** row above a collapsible **Tags** accordion with a roll icon), or double-click a star to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
 3. **World View (`Planet / Moon`)** — switch **Planet Type** between `Earth-like (Orogen V2)` and five procedural skins (`Martian`, `Lunar`, `Icy Moon`, `Titan`, `Volcanic`), toggle `3D Globe | 2D Map`, and edit civilizations bound from the host star system's `SystemOriginContext`.
 
 In `?legacy=1` mode, FMG's classic top bar exposes **Astral** / **Standard**, **Back to Sector**, **Back to System**, and `FMG.SolarSystem.returnToOrigin()`.
@@ -421,6 +472,10 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   [Setting packs](Setting-Packs.md), Barsoomian habitability uplift preserving `martian` worlds,
   off-world culture synthesis with `belowFloor` tech preservation, live **System Culture & Society**
   Create controls, planet inspector Society cards, and `.map` / `.sector.gz` persistence.
+- **Shipped (world tags)**: the system dossier is replaced by two SWN-style world tags per
+  system — a generic 114-tag catalog with conflict pairs, seeded until rolled or picked, shown in the
+  System Editor, the inspector card and the Star Systems overview. The design is in
+  [`docs/plans/world-tags.md`](../plans/world-tags.md).
 - **Shipped (system chart)**: the **`3D Orrery | 2D Chart`** toggle at system scale and the layered
   2D System Chart (`system-chart-layout.ts` + `system-chart-stage.ts`) — claim and culture rings
   split by each polity's share of a world's land, moons in smaller sub-rows with unclaimed ones

@@ -195,6 +195,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `lock`: `boolean` - `true` if burg is locked (not affected by regeneration)
 - `removed`: `boolean` - `true` if burg is removed
 - `note`: `string` - optional. The user's note (legend) about the burg, as html. Removed with it
+- `worldTags`: `string[]` - optional. The system's two world tags, as ids of the catalog in `src/data/world-tags.json`. Absent until the GM rolls or picks; before that the pair is derived from the map seed. See [world-tags.md](../plans/world-tags.md)
 
 ### Burg downtime
 

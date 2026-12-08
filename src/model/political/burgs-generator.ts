@@ -1,6 +1,7 @@
 import Alea from "alea";
 import { quadtree } from "d3";
 import { CULTURE_TYPES, type CultureType, DEFAULT_CULTURE_TYPE } from "@/data/culture-types";
+import { conflictsOf, worldTag } from "@/data/world-tags";
 import type { Label } from "@/model/annotations/labels-generator";
 import { Routes } from "@/model/economy/routes-generator";
 import { Pack } from "@/model/graph/pack-generator";
@@ -16,6 +17,7 @@ import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { Population } from "@/model/society/population-generator";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
 import { Transports } from "@/model/story/journeys/transports-generator";
+import { nextWorldTags } from "@/model/story/world-tags";
 import type { BurgGroup } from "@/types/burg-groups";
 import type { BurgProduction } from "@/types/economy";
 import type { Emblem } from "@/types/emblems";
@@ -91,6 +93,8 @@ export interface Burg {
   label?: Label;
   note?: string;
   tags?: string[];
+  /** the system's two world-tag ids; absent until rolled or picked, else derived from the seed */
+  worldTags?: string[];
   /** Pathfinder 1e organizations and buildings; see docs/architecture/pathfinder-downtime.md */
   downtime?: BurgDowntimeState;
   /** FATE character-sheet organizations; see docs/plans/fate-sheets.md */
@@ -1713,6 +1717,25 @@ class BurgModule {
     if (typeof url !== "string" || !/^https?:\/\//i.test(url.trim()))
       throw new Error("The link must be an http(s) URL");
     burg.link = url.trim();
+  }
+
+  /** Set a system's two world tags: catalog ids from src/data/world-tags.json */
+  setWorldTags(burgId: number, first: string, second: string): void {
+    const burg = this.living(burgId);
+    const firstTag = worldTag(first);
+    const secondTag = worldTag(second);
+    if (!firstTag || !secondTag) throw new Error(`"${first}", "${second}": world tags must be catalog ids`);
+    if (first === second) throw new Error(`A system takes two different world tags, got "${first}" twice`);
+    if (conflictsOf(first).has(second))
+      throw new Error(`The world tags ${firstTag.name} and ${secondTag.name} exclude each other`);
+    burg.worldTags = [first, second];
+  }
+
+  /** Roll a fresh seeded pair of world tags, replacing the stored pair */
+  rollWorldTags(burgId: number): void {
+    const next = nextWorldTags(burgId);
+    if (!next) throw new Error(`Burg ${burgId} does not exist`);
+    this.setWorldTags(burgId, next[0], next[1]);
   }
 
   private living(burgId: number): Burg {

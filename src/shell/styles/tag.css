@@ -1,0 +1,24 @@
+/* World tags: a system's two tag cards, shared by the System Editor and the inspector card */
+.astral-tag {
+  font-size: var(--ac-text-sm);
+  line-height: 1.45;
+  color: var(--ac-muted);
+}
+
+.astral-tag + .astral-tag {
+  margin-top: var(--ac-space-4);
+}
+
+.astral-tag__name {
+  color: var(--ac-text-bright);
+  font-weight: 600;
+}
+
+.astral-tag__description {
+  margin: var(--ac-space-2) 0;
+}
+
+.astral-tag__list strong {
+  color: var(--ac-text-bright);
+  font-weight: 600;
+}

@@ -89,9 +89,6 @@ flowchart LR
     TAGS["good tags<br/>food / mineral / structural / component / luxury"] --> COMM["commodity map"]
     PACK --> COMM
     COMM --> SEED["kingdom-seed.ts"]
-    PACK --> DOSSIER["dossier tables"]
-    FACTS["system facts"] --> DOSSIER
-    DOSSIER --> NOTE["burg.note"]
 ```
 
 - A setting is a string id in `options.generation.setting`, default `"fantasy"` so existing maps
@@ -230,7 +227,12 @@ Make the catalogue setting-neutral and mark it so detection no longer depends on
 
 ---
 
-## 7. Phase C — System dossier (medium) — **shipped**
+## 7. Phase C — System dossier (medium) — **superseded**
+
+> **Superseded 2026-12-08** by [world-tags.md](world-tags.md): the seeded dossier prose was replaced by
+> two world tags per system. The dossier tables (`src/data/settings/dossier.ts`), `SettingPack.dossier`,
+> `resolveDossier` and the per-pack overrides are gone; the chart-fact helpers moved to
+> `src/model/story/world-tags.ts`. Kept dossiers already in `burg.note` are untouched.
 
 One click on a star gives the GM a short readout: a paragraph, three facts and one hook that agree
 with the chart.

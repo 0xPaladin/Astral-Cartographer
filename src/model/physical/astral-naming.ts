@@ -2,6 +2,7 @@
 // The content (the name bases and their groups) lives in src/data/name-bases.ts; this module
 // only reads it and applies it. See docs/wiki/Astral-Cartographer.md
 import { getSettingPack } from "@/data/settings";
+import { worldTagsFor } from "@/model/story/world-tags";
 import { createRng } from "./astral-system/rng";
 import { generateStar, SPECTRAL_TABLE } from "./astral-system/stars";
 import { pickWeighted } from "./astral-system/util";
@@ -194,6 +195,8 @@ export interface StarSystem {
   population: number;
   /** the installations that make the system what it is */
   traits: string[];
+  /** the two world tags that set the system apart */
+  tags: string[];
   state: number;
   culture: number;
   capital: boolean;
@@ -213,6 +216,7 @@ export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
     className,
     population,
     traits: systemTraits(burg),
+    tags: worldTagsFor(burg.i)?.tags.map(tag => tag.name) ?? [],
     state: burg.state ?? 0,
     culture: burg.culture ?? 0,
     capital: !!burg.capital,

@@ -1,6 +1,5 @@
 import type { Era } from "@/data/development";
 import type { Commodity } from "@/types/kingdom";
-import type { DossierOverrides } from "./dossier";
 
 /** Display text for a catalog entry, keyed by its stable id; a missing id keeps the catalog name. */
 export interface Vocabulary {
@@ -74,8 +73,6 @@ export interface SettingPack {
   goods: Record<string, string>;
   /** the kingdom commodity a good feeds, by lowercase good name; overrides the tag map */
   commodityFor: Record<string, Commodity>;
-  /** dossier words this setting overrides; the shared sci-fi core fills the rest */
-  dossier: DossierOverrides;
   /** the setting's system-population scale; absent keeps the map's fantasy population units */
   systemPopulation?: SystemPopulationScale;
   /** the setting's development envelope; absent keeps the map's 1–100 fantasy scale */

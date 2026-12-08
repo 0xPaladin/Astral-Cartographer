@@ -55,8 +55,8 @@
   white-space: nowrap;
 }
 
-/* Dossier: the seeded reading, its three facts and one hook */
-.astral-inspector__dossier {
+/* Tags: the system's two world tags, rolled or picked */
+.astral-inspector__tags {
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-2);
@@ -66,54 +66,44 @@
   line-height: 1.45;
 }
 
-/* Accordion header: the caption left, the reroll and lock icons right */
-.astral-inspector__dossier-head {
+/* Accordion header: the caption left, the roll icon right */
+.astral-inspector__tags-head {
   display: flex;
   align-items: center;
   gap: var(--ac-space-3);
 }
 
-.astral-inspector__dossier-head .astral-fold__toggle {
+.astral-inspector__tags-head .astral-fold__toggle {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.astral-inspector__dossier-head .astral-fold__toggle[aria-expanded="false"] .astral-caption {
+.astral-inspector__tags-head .astral-fold__toggle[aria-expanded="false"] .astral-caption {
   color: var(--ac-muted);
 }
 
-.astral-inspector__dossier-actions {
+.astral-inspector__tags-actions {
   display: flex;
   gap: var(--ac-space-2);
 }
 
-.astral-inspector__dossier-actions .astral-btn {
+.astral-inspector__tags-actions .astral-btn {
   color: var(--ac-muted);
 }
 
-.astral-inspector__dossier-actions .astral-btn:where(:hover) {
+.astral-inspector__tags-actions .astral-btn:where(:hover) {
   color: var(--ac-text-bright);
   background: var(--ac-surface);
 }
 
-.astral-inspector__dossier-body {
+.astral-inspector__tags-body {
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-2);
 }
 
-.astral-inspector__dossier-body[hidden] {
+.astral-inspector__tags-body[hidden] {
   display: none;
-}
-
-.astral-inspector__dossier p {
-  margin: 0;
-  color: var(--ac-muted);
-}
-
-.astral-inspector__dossier strong {
-  color: var(--ac-text-bright);
-  font-weight: 600;
 }
 
 .astral-inspector__badges {

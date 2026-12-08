@@ -5,7 +5,8 @@ import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
 import type { Belt } from "@/model/physical/astral-system/system";
-import { buildDossier, dossierSalt, keepDossier, keptDossier, rerollDossier } from "@/model/story/dossier";
+import { Burgs } from "@/model/political/burgs-generator";
+import { worldTagsFor, worldTagsHtml } from "@/model/story/world-tags";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { SystemStructure } from "@/model/system/system-structures";
 import { si } from "@/utils/number-utils";
@@ -100,33 +101,25 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   const sectorObj = provinceId ? pack.provinces?.[provinceId] : undefined;
   const sectorName = sectorObj?.fullName || sectorObj?.name || "";
   const cultureName = pack.cultures?.[burg.culture ?? 0]?.name || "Unknown";
-  const dossier = buildDossier(burgId, dossierSalt(burgId));
-  const kept = keptDossier(burgId) !== null;
-  const dossierHtml = dossier
-    ? `<div class="astral-inspector__dossier">
-        <div class="astral-inspector__dossier-head">
-          <button type="button" class="astral-fold__toggle" data-dossier-toggle aria-expanded="false">
-            <span class="astral-caption">Dossier${kept ? " · Kept" : ""}</span>
+  const tags = worldTagsFor(burgId);
+  const tagsHtml = tags
+    ? `<div class="astral-inspector__tags">
+        <div class="astral-inspector__tags-head">
+          <button type="button" class="astral-fold__toggle" data-tags-toggle aria-expanded="false">
+            <span class="astral-caption">Tags · ${escapeHtml(tags.tags[0].name)} · ${escapeHtml(tags.tags[1].name)}</span>
             <span class="astral-fold__chevron" aria-hidden="true">▾</span>
           </button>
-          <span class="astral-inspector__dossier-actions">
+          <span class="astral-inspector__tags-actions">
             <button
               type="button"
               class="astral-btn astral-btn--icon"
-              data-dossier-action="reroll"
-              data-dossier-burg="${burgId}"
-              title="Generate a new dossier from this system's chart facts"
+              data-tags-action="roll"
+              data-tags-burg="${burgId}"
+              title="Roll a new pair of world tags for this system"
             ><i class="icon-cw"></i></button>
-            <button
-              type="button"
-              class="astral-btn astral-btn--icon"
-              data-dossier-action="keep"
-              data-dossier-burg="${burgId}"
-              title="${kept ? "This dossier is kept in the system's notes" : "Keep this dossier in the system's notes"}"
-            ><i class="icon-${kept ? "lock" : "lock-open"}"></i></button>
           </span>
         </div>
-        <div class="astral-inspector__dossier-body" data-dossier-body hidden>${dossier.html}</div>
+        <div class="astral-inspector__tags-body" data-tags-body hidden>${worldTagsHtml(tags.tags)}</div>
       </div>`
     : "";
 
@@ -156,7 +149,7 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
       <button type="button" class="astral-btn astral-btn--primary" data-enter-system="${burgId}">Enter System</button>
       <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
     </div>
-    ${dossierHtml}
+    ${tagsHtml}
   `;
 }
 
@@ -466,26 +459,23 @@ export function mountAstralShell(
       controller.renamePortal(portalId, nameInput?.value ?? "");
       return;
     }
-    const dossierAction = target.closest<HTMLButtonElement>("[data-dossier-action]");
-    if (dossierAction?.dataset.dossierAction && dossierAction.dataset.dossierBurg) {
-      const burgId = Number(dossierAction.dataset.dossierBurg);
-      if (dossierAction.dataset.dossierAction === "reroll") rerollDossier(burgId);
-      else if (dossierAction.dataset.dossierAction === "keep") keepDossier(burgId);
-      controller.setSelectedSystemBurg(burgId); // re-renders the dossier with the new reading
+    const tagsAction = target.closest<HTMLButtonElement>("[data-tags-action]");
+    if (tagsAction?.dataset.tagsAction === "roll" && tagsAction.dataset.tagsBurg) {
+      const burgId = Number(tagsAction.dataset.tagsBurg);
+      if (worldTagsFor(burgId)) Burgs.rollWorldTags(burgId);
+      controller.setSelectedSystemBurg(burgId); // re-renders the card with the new pair
       // the user was reading it: the refreshed accordion opens instead of collapsing
-      const bodyEl = inspectorEl.querySelector<HTMLElement>("[data-dossier-body]");
+      const bodyEl = inspectorEl.querySelector<HTMLElement>("[data-tags-body]");
       if (bodyEl) bodyEl.hidden = false;
-      inspectorEl.querySelector<HTMLElement>("[data-dossier-toggle]")?.setAttribute("aria-expanded", "true");
+      inspectorEl.querySelector<HTMLElement>("[data-tags-toggle]")?.setAttribute("aria-expanded", "true");
       return;
     }
-    const dossierToggle = target.closest<HTMLElement>("[data-dossier-toggle]");
-    if (dossierToggle) {
-      const bodyEl = dossierToggle
-        .closest(".astral-inspector__dossier")
-        ?.querySelector<HTMLElement>("[data-dossier-body]");
+    const tagsToggle = target.closest<HTMLElement>("[data-tags-toggle]");
+    if (tagsToggle) {
+      const bodyEl = tagsToggle.closest(".astral-inspector__tags")?.querySelector<HTMLElement>("[data-tags-body]");
       if (bodyEl) {
         bodyEl.hidden = !bodyEl.hidden;
-        dossierToggle.setAttribute("aria-expanded", String(!bodyEl.hidden));
+        tagsToggle.setAttribute("aria-expanded", String(!bodyEl.hidden));
       }
       return;
     }

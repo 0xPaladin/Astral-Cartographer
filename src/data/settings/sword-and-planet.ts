@@ -66,7 +66,6 @@ export const SWORD_AND_PLANET_PACK: SettingPack = {
   },
   goods: {},
   commodityFor: {},
-  dossier: {},
   systemPopulation: { peopleAtOne: 400_000, exponent: 2, corePoints: 5 },
   development: {
     min: 14,
