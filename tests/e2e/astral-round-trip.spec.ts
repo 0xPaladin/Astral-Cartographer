@@ -14,6 +14,12 @@ declare const styles: { texture: { options: { href: string } } };
 declare const Layers: { state: { order: string[]; active: string[] } };
 declare const Services: { Save: { toMachine: () => Promise<void> } };
 
+async function waitForBoot(page: import("@playwright/test").Page): Promise<void> {
+  await page.waitForFunction(() => !document.body.classList.contains("astral-boot-loading"), undefined, {
+    timeout: 120_000
+  });
+}
+
 async function openLayersTab(page: import("@playwright/test").Page): Promise<void> {
   if (await page.locator("#layersContent").isVisible().catch(() => false)) return;
   await page.click("#optionsTrigger");
@@ -31,6 +37,7 @@ test.describe("Astral round trip", () => {
 
     await page.goto("/?seed=astral-round-trip&width=1280&height=720");
     await waitForMap(page);
+    await waitForBoot(page);
 
     const before = await page.evaluate(() => ({
       preset: options.map.style.preset,
@@ -65,6 +72,7 @@ test.describe("Astral round trip", () => {
     // a fresh session without the mode in memory: only the file can bring it back
     await page.goto("/?seed=astral-round-trip-other&width=1280&height=720");
     await waitForMap(page);
+    await waitForBoot(page);
     await page.locator("#mapToLoad").setInputFiles({ name: "astral-round-trip.map", mimeType: "text/plain", buffer });
     await expect(page.locator("#tooltip")).toContainText("Map is successfully loaded", { timeout: 120000 });
 
