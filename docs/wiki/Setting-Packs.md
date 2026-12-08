@@ -6,7 +6,8 @@ Setting packs define the fiction, terminology, technology envelope, and star-sys
 
 - **Identity & Culture Pool**: `id`, `label`, `sciFi` flag, default `cultureSet`, and `nameBases` used when seeding a new sector or planetary map.
 - **Vocabulary (`src/data/settings/core-sci-fi.ts`)**: Shared sci-fi defaults merged with pack-specific overrides for skills (`magic` → e.g. *Warp*, *Biotics*, *Cybernetics*, *Psychic Art*), capital attributes, charters, government forms, court/officer roles, burg structures, terrain heartlands, and culture types.
-- **Goods & Dossiers (`goods`, `commodityFor`, `dossier`)**: Catalogue item renames, kingdom commodity mappings, and setting-flavored system dossier prose.
+- **Goods (`goods`, `commodityFor`)**: Catalogue item renames and kingdom commodity mappings. System
+  world tags live outside the packs, in `src/data/world-tags.json`.
 - **System Population (`systemPopulation`)**: Scales FMG burg population points to star-system populations using `peopleAtOne × points^exponent` and sets the `corePoints` threshold for habitable stars (F/G/K).
 - **Development Envelope (`development`)**:
   - `min`, `max`, `baseline`, `spread`, and `feral: { min, max }` clamp generated cultures and settled cells to the setting's technology band while keeping unclaimed or primitive worlds in the feral band.

@@ -4,7 +4,6 @@ import { ASTRAL_IMPERIUM_PACK } from "./astral-imperium";
 import { ASTRAL_RELAY_PACK } from "./astral-relay";
 import { ASTRAL_TREK_PACK } from "./astral-trek";
 import { CORE_VOCABULARY } from "./core-sci-fi";
-import { CORE_DOSSIER, type DossierTables } from "./dossier";
 import { FANTASY_PACK } from "./fantasy";
 import { GRIMDARK_PACK } from "./grimdark";
 import { NEAR_FUTURE_PACK } from "./near-future";
@@ -12,7 +11,6 @@ import { SWORD_AND_PLANET_PACK } from "./sword-and-planet";
 import type { SettingDevelopment, SettingPack, Vocabulary } from "./types";
 import { VERSE_PACK } from "./verse";
 
-export type { DossierOverrides, DossierSlot, DossierTables } from "./dossier";
 export type { SettingDevelopment, SettingPack, SystemPopulationScale, Vocabulary } from "./types";
 
 export const SETTING_PACKS: Record<string, SettingPack> = {
@@ -79,20 +77,6 @@ export function resolveTerms(id: string | undefined): Vocabulary {
     terms[group] = merged;
   }
   return terms;
-}
-
-/** The dossier tables a setting resolves to: its own overrides over the shared core. */
-export function resolveDossier(id: string | undefined): DossierTables {
-  const pack = getSettingPack(id);
-  const overrides = pack.dossier ?? {};
-  return {
-    slots: { ...CORE_DOSSIER.slots, ...overrides.slots },
-    hooks: { ...CORE_DOSSIER.hooks, ...overrides.hooks },
-    hookLabels: { ...CORE_DOSSIER.hookLabels, ...overrides.hookLabels },
-    pressures: { ...CORE_DOSSIER.pressures, ...overrides.pressures },
-    worldTypes: { ...CORE_DOSSIER.worldTypes, ...overrides.worldTypes },
-    hookFallback: overrides.hookFallback ?? CORE_DOSSIER.hookFallback
-  };
 }
 
 /** Catalogue renames a setting applies to a freshly built Astral catalogue; keyed by generic name. */

@@ -4,13 +4,14 @@
 // see docs/plans/astral-system-dialog.md and docs/plans/astral-system-details.md
 import { select } from "d3";
 import { Controllers } from "@/controllers";
+import { conflictsOf, WORLD_TAG_IDS, type WorldTag, type WorldTagGroup, worldTag } from "@/data/world-tags";
 import { Markets } from "@/model/economy/markets-generator";
 import { isCoreOrCapital, peopleOf, starClassFor, systemPointsForPeople } from "@/model/physical/astral-naming";
 import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-system";
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Names } from "@/model/society/names-generator";
-import { buildDossier, dossierSalt, keepDossier, rerollDossier } from "@/model/story/dossier";
+import { worldTagsFor, worldTagsHtml } from "@/model/story/world-tags";
 import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
@@ -202,15 +203,18 @@ function renderDialog(): void {
             <div class="systemOverviewHeading">Planets</div>
             <div id="systemPlanetsList" style="max-height: 11em; overflow-y: auto"></div>
           </div>
-          <div id="astralSystemDossier">
+          <div id="astralSystemTags">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin-bottom: 0.2em">
-              <span class="systemOverviewHeading" style="margin-bottom: 0">Dossier</span>
+              <span class="systemOverviewHeading" style="margin-bottom: 0">Tags</span>
               <span style="display: inline-flex; gap: 0.35em">
-                <button id="systemDossierReroll" data-tip="Generate a new dossier from this system's chart facts">Reroll</button>
-                <button id="systemDossierKeep" data-tip="Keep this dossier in the system's notes, above your own note">Keep</button>
+                <button id="systemTagsRoll" data-tip="Roll a new pair of world tags for this system">Roll</button>
               </span>
             </div>
-            <div id="systemDossierBody"></div>
+            <div style="display: flex; gap: 0.35em; margin: 0.25em 0">
+              <select id="systemTagFirst" data-tip="The system's first world tag. Pick one or roll the pair" style="flex: 1 1 0; min-width: 0"></select>
+              <select id="systemTagSecond" data-tip="The system's second world tag. Pick one or roll the pair" style="flex: 1 1 0; min-width: 0"></select>
+            </div>
+            <div id="systemTagsBody"></div>
           </div>
         </div>
         <div id="astralSystemEditorsCol" class="astral-card">
@@ -280,8 +284,9 @@ function renderDialog(): void {
   ensureEl("astralSystemBody")
     .querySelectorAll<HTMLElement>(".burgFeature")
     .forEach(el => void el.addEventListener("click", toggleFeature));
-  ensureEl("systemDossierReroll").addEventListener("click", rerollDossierReading);
-  ensureEl("systemDossierKeep").addEventListener("click", keepDossierReading);
+  ensureEl("systemTagsRoll").addEventListener("click", rollTags);
+  ensureEl("systemTagFirst").addEventListener("change", onTagChange);
+  ensureEl("systemTagSecond").addEventListener("change", onTagChange);
   ensureEl("systemSpaceGate").addEventListener("click", openPrecursorNote);
   ensureEl("systemWaystationActive").addEventListener("click", openPrecursorNote);
   ensureEl("systemWaystationDerelict").addEventListener("click", openPrecursorNote);
@@ -341,7 +346,7 @@ function updateSystemValues(): void {
   updateStar();
   updateLockIcon();
   renderSystemDetails(systemDetailsFor(burg));
-  renderDossier();
+  renderTags();
 }
 
 /** The star preview: the marker exactly as the systems layer draws it, from the same shape code */
@@ -389,23 +394,58 @@ function renderSystemDetails(details: SystemDetails): void {
   ensureEl("systemPlanetsList").innerHTML = planets || `<div style="opacity: 0.7">No planets detected</div>`;
 }
 
-/** The current reading, rebuilt from the chart; nothing is stored until Keep. */
-function renderDossier(): void {
-  const dossier = buildDossier(getSelectedId(), dossierSalt(getSelectedId()));
-  ensureEl("systemDossierBody").innerHTML = dossier
-    ? dossier.html
-    : `<p style="opacity: 0.7">No dossier: this system is removed or the chart is empty.</p>`;
+const TAG_GROUPS: Record<WorldTagGroup, string> = {
+  danger: "Danger",
+  economy: "Economy",
+  environment: "Environment",
+  mystery: "Mystery",
+  politics: "Politics",
+  society: "Society"
+};
+
+/** The system's two tags: the formatted readout under a picker per slot. Nothing extra is stored */
+function renderTags(): void {
+  const read = worldTagsFor(getSelectedId());
+  ensureEl("systemTagsBody").innerHTML = read
+    ? worldTagsHtml(read.tags)
+    : `<p style="opacity: 0.7">No tags: this system is removed or the chart is empty.</p>`;
+  if (!read) return;
+  fillTagSelect(ensureEl("systemTagFirst"), read.ids[1], read.ids[0]);
+  fillTagSelect(ensureEl("systemTagSecond"), read.ids[0], read.ids[1]);
 }
 
-function rerollDossierReading(): void {
-  rerollDossier(getSelectedId());
-  renderDossier();
+/** Fill one picker: the catalog by group, minus the other slot's tag and its conflicts */
+function fillTagSelect(select: HTMLSelectElement, otherId: string, selectedId: string): void {
+  const excluded = conflictsOf(otherId);
+  excluded.add(otherId);
+  const byGroup = new Map<WorldTagGroup, Array<[string, WorldTag]>>();
+  for (const id of WORLD_TAG_IDS) {
+    if (excluded.has(id)) continue;
+    const tag = worldTag(id)!;
+    const list = byGroup.get(tag.group);
+    if (list) list.push([id, tag]);
+    else byGroup.set(tag.group, [[id, tag]]);
+  }
+  select.options.length = 0;
+  for (const group of [...byGroup.keys()].sort()) {
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = TAG_GROUPS[group];
+    const tags = byGroup.get(group)!.sort((a, b) => a[1].name.localeCompare(b[1].name));
+    for (const [id, tag] of tags) optgroup.appendChild(new Option(tag.name, id, false, id === selectedId));
+    select.appendChild(optgroup);
+  }
 }
 
-function keepDossierReading(): void {
-  if (!keepDossier(getSelectedId())) return;
-  renderDossier();
-  tip("Dossier kept in the system's notes", true, "success", 4000);
+function onTagChange(): void {
+  const first = ensureEl<HTMLSelectElement>("systemTagFirst").value;
+  const second = ensureEl<HTMLSelectElement>("systemTagSecond").value;
+  tryEdit(() => Burgs.setWorldTags(getSelectedId(), first, second));
+  renderTags(); // a refused pick reverts; an accepted one refreshes the other picker's options
+}
+
+function rollTags(): void {
+  if (!tryEdit(() => Burgs.rollWorldTags(getSelectedId()))) return;
+  renderTags();
 }
 
 function changeName(): void {

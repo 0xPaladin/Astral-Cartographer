@@ -1,6 +1,8 @@
 # Plan — World Tags: the system readout becomes tag-based
 
-Updated: 2026-12-08. **Status: Phase 1 shipped (the 114-tag catalog, generic wording, conflicts).** Inputs: the
+Updated: 2026-12-08. **Status: Phases 1–3 shipped (the 114-tag catalog with conflicts; the seeded
+read, roll and storage on the burg; the tags shown in the System Editor, the inspector card and the
+Star Systems overview, with the dossier removed).** Inputs: the
 SWN Revised *World Tags* chapter and "The Observatory" expanded world-creation rules (uploaded sources),
 [setting-content.md](setting-content.md) (the dossier this replaces), `src/model/story/dossier.ts`,
 `src/data/settings/dossier.ts`, `src/bridge/edit-journal.ts`.
@@ -150,11 +152,23 @@ fall back to the seeded roll; a pair the catalog later marks conflicting still d
 determinism, rolls, storage, fallback, validation, removal, the journal round-trip and the
 formatter's escaping.
 
-### Phase 3 — Swap surfaces, remove the dossier (M)
+### Phase 3 — Swap surfaces, remove the dossier (M) — **shipped**
 
-The System Editor, inspector card, `tag.css`, the Star Systems column; delete `dossier.ts` (+test),
-`settings/dossier.ts`, `resolveDossier`, `SettingPack.dossier` and the packs' `dossier` blocks; docs
-(Astral-Cartographer wiki, Setting-Packs wiki, Save-Format wiki, data-model burgs, setting-content Phase C note).
+- **System Editor:** the Dossier block is a **Tags** block — a Roll button and two pickers grouped by
+  `group`, each excluding the other slot's tag and its conflicts, so every pick is a legal pair;
+  a refused pick reverts through `tryEdit`'s error tip.
+- **Inspector card:** the caption reads both tag names, a single roll icon replaces reroll/lock, the
+  body renders `worldTagsHtml`; rolling writes the pair and reopens the accordion.
+- **Shared styles:** the readout is a `.astral-tag*` component in `src/shell/styles/tag.css`; the
+  inspector's fold is `.astral-inspector__tags*`.
+- **Star Systems overview:** a Tags column and CSV column; tag names join the search aliases, so
+  "civil war" finds its systems. `StarSystem` carries the two names, computed in `toSystem`.
+- **Removed:** `src/model/story/dossier.ts` (+test), `src/data/settings/dossier.ts`, `resolveDossier`,
+  `SettingPack.dossier` and all eight packs' `dossier` blocks, `hookLabelFor`, the inspector's
+  dossier styles. `settings.test.ts` and `shell-mount.test.ts` updated; kept dossiers already in
+  `burg.note` are untouched.
+- **Docs:** the Astral-Cartographer wiki (§The world tags, roadmap), Setting-Packs wiki, and the
+  setting-content plan (Phase C marked superseded, dossier node out of its diagram).
 
 ### Phase 4 — Fact-aware rolls (M, optional)
 

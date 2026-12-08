@@ -11,6 +11,7 @@ import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
 import { Options } from "@/model/options/options-model";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
+import { worldTagsFor } from "@/model/story/world-tags";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
 
@@ -1006,9 +1007,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Altair");
     expect(inspector.textContent).toContain("Sol Republic");
     expect(inspector.textContent).toContain("Core Sector");
-    expect(inspector.textContent).toContain("Dossier");
+    const tags = worldTagsFor(1)!;
+    expect(inspector.textContent).toContain("Tags");
+    expect(inspector.textContent).toContain(tags.tags[0].name);
+    expect(inspector.textContent).toContain(tags.tags[1].name);
     expect(inspector.textContent).toContain("Terran");
-    expect(inspector.textContent).toContain("Pressure");
     expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
 
     // The entry row splits 50/50 and lands in the 2D chart
@@ -1016,28 +1019,24 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(enterBtn.textContent).toBe("Enter System");
     expect(enterBtn.classList.contains("astral-btn--primary")).toBe(true);
 
-    // The dossier is an accordion: collapsed by default, toggled by its caption row
-    const dossierBody = inspector.querySelector<HTMLElement>("[data-dossier-body]")!;
-    const dossierToggle = inspector.querySelector<HTMLButtonElement>("[data-dossier-toggle]")!;
-    expect(dossierBody.hidden).toBe(true);
-    dossierToggle.click();
-    expect(dossierBody.hidden).toBe(false);
-    dossierToggle.click();
-    expect(dossierBody.hidden).toBe(true);
-    // the reroll and lock icons live in the caption row; the old buttons are gone
-    expect(inspector.querySelector('[data-dossier-action="reroll"] .icon-cw')).not.toBeNull();
-    expect(inspector.querySelector('[data-dossier-action="keep"] .icon-lock-open')).not.toBeNull();
-    expect(inspector.querySelectorAll("[data-dossier-action]").length).toBe(2);
+    // The tags are an accordion: collapsed by default, toggled by its caption row
+    const tagsBody = inspector.querySelector<HTMLElement>("[data-tags-body]")!;
+    const tagsToggle = inspector.querySelector<HTMLButtonElement>("[data-tags-toggle]")!;
+    expect(tagsBody.hidden).toBe(true);
+    tagsToggle.click();
+    expect(tagsBody.hidden).toBe(false);
+    tagsToggle.click();
+    expect(tagsBody.hidden).toBe(true);
+    // the roll icon lives in the caption row; the pair reads from the chart until it is rolled
+    expect(inspector.querySelector('[data-tags-action="roll"] .icon-cw')).not.toBeNull();
+    expect(inspector.querySelectorAll("[data-tags-action]").length).toBe(1);
 
-    // The dossier drafts from the chart and only writes to the note on Keep
+    // Rolling writes a new stored pair onto the burg
     const burg = pack.burgs[1]!;
-    expect(burg.note).toBeUndefined();
-    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="keep"]')!.click();
-    expect(burg.note).toContain("<strong>Dossier</strong>");
-    expect(burg.note).toContain("<hr>");
-    const kept = burg.note;
-    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="reroll"]')!.click();
-    expect(burg.note).not.toBe(kept);
+    expect(burg.worldTags).toBeUndefined();
+    inspector.querySelector<HTMLButtonElement>('[data-tags-action="roll"]')!.click();
+    expect(burg.worldTags).toBeDefined();
+    expect(burg.worldTags).not.toEqual(tags.ids);
 
     // Clicking "Enter System" switches to System scale (landing in the 2D chart) and reveals System menus & 3-tier breadcrumb
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
