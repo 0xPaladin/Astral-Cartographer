@@ -260,6 +260,11 @@ export class StoryRuntime {
     return this.transcript;
   }
 
+  getUnlockedCodex(charId = this.cursor.activePov): readonly string[] {
+    if (!this.bundle.declarations.cast.perPovKnowledge) return this.state.unlockedCodex;
+    return this.povStates[charId]?.revealedForPov?.codex ?? [];
+  }
+
   exportSave(slotName?: string): PlaySave {
     return {
       schemaVersion: 1,
@@ -288,6 +293,25 @@ export class StoryRuntime {
       return this.buildNonSceneView();
     }
     return this.enterTarget({ kind: "scene", ...this.splitSceneRef(this.cursor.currentScene) });
+  }
+
+  debugNudgeTick(delta: number): PresentedScene {
+    this.state.tick += delta;
+    const trig = this.findTimeTrigger("tick");
+    return trig ? this.enterResolvedScene(trig) : this.resume();
+  }
+
+  debugNudgeClock(clockId: string, delta: number): PresentedScene {
+    const max = this.bundle.declarations.clocks[clockId]?.max ?? Number.MAX_SAFE_INTEGER;
+    const next = Math.max(0, Math.min(max, (this.state.clocks[clockId] ?? 0) + delta));
+    this.state.clocks[clockId] = next;
+    const trig = this.findTimeTrigger("clock");
+    return trig ? this.enterResolvedScene(trig) : this.resume();
+  }
+
+  debugSetVar(name: string, value: StoryScalar): PresentedScene {
+    this.state.vars[name] = value;
+    return this.resume();
   }
 
   getEffectiveHero(charId = this.cursor.activePov): HeroSheet {

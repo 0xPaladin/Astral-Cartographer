@@ -135,6 +135,14 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
   root.dataset.panel = "editors";
 
   root.innerHTML = /* html */ `
+    <div class="astral-section">
+      <div class="astral-caption">Interactive Fiction</div>
+      <div class="astral-row">
+        <button type="button" class="astral-btn astral-btn--primary" data-action="open-story-studio">Story Studio</button>
+        <button type="button" class="astral-btn" data-action="play-story-bundle" hidden>Play Story</button>
+      </div>
+    </div>
+
     <div class="astral-tabs__panel" data-scale-panel="sector">
       <div class="astral-caption">Click any star system on the chart to inspect it, or double-click to enter its 3D system.</div>
       ${renderEditorGroups(SECTOR_EDITOR_GROUPS, "data-sector-editor")}
@@ -196,6 +204,15 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
   const editSysBtn = root.querySelector<HTMLButtonElement>('[data-action="edit-active-system"]')!;
   const to2dBtn = root.querySelector<HTMLButtonElement>('[data-action="to-2d"]')!;
   const sync3dBtn = root.querySelector<HTMLButtonElement>('[data-action="sync-3d"]')!;
+  const storyStudioBtn = root.querySelector<HTMLButtonElement>('[data-action="open-story-studio"]')!;
+  const storyPlayBtn = root.querySelector<HTMLButtonElement>('[data-action="play-story-bundle"]')!;
+
+  storyStudioBtn.addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("astral:story-studio-open"));
+  });
+  storyPlayBtn.addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("astral:story-play-open"));
+  });
 
   editSysBtn.addEventListener("click", () => {
     const burgId = controller.getState().activeSystemBurgId;
@@ -248,6 +265,9 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     });
     to2dBtn.textContent = state.mode === "globe3d" ? "Edit in 2D Map" : "Return to 3D Globe";
     sync3dBtn.hidden = state.mode !== "globe3d";
+    storyStudioBtn.disabled = state.generating || Boolean(state.storyBundle?.meta.playOnly);
+    storyPlayBtn.hidden = !state.storyBundle;
+    storyPlayBtn.disabled = state.generating;
   };
 
   return { element: root, sync };

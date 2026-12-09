@@ -18,6 +18,15 @@ import {
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
 import { defaultSkinSpec, type SkinArchetype, type SkinSpec } from "@/bridge/skin/skin-spec";
+import {
+  auditStoryBundleDependencies,
+  compileStoryBundleForExport,
+  type DependencyAuditIssue,
+  registerStoryPersistenceProvider,
+  type SectorDependencyContext,
+  STORY_RECORD_PREFIX,
+  withStoryOverride
+} from "@/bridge/story-persistence";
 import { applyAuthored, authoredKey, captureAuthored } from "@/bridge/system/authored-state";
 import {
   parseSectorFile,
@@ -111,6 +120,7 @@ import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
+import type { StoryBundle } from "@/types/story";
 import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
@@ -125,6 +135,7 @@ const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", 
 
 export type ShellTabId = "create" | "layers" | "editors";
 export type ViewScaleLevel = "sector" | "system" | "planet";
+export type StoryShellMode = "off" | "cover" | "play" | "playtest";
 export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious";
 export type SectorStylePresetId = "astral" | "astralSchematic";
 
@@ -142,11 +153,11 @@ export type InspectedPick = GlobePickResult | SystemPick;
 /** A recipe or snapshot belongs to one system: body ids repeat across systems. */
 const sectorKey = (systemKey: string, bodyId: string): string => `${systemKey}\u0000${bodyId}`;
 
-/** The chart is saved as a plain `.map`: a world's Astral envelope must not ride on it. */
+/** The chart is saved as a plain `.map`: a world's Astral or Story trailer must not ride on it. */
 const stripEnvelope = (map: string): string =>
   map
     .split(/\r?\n/)
-    .filter(line => !line.startsWith("__ASTRAL_OROGEN_V1__:"))
+    .filter(line => !line.startsWith("__ASTRAL_OROGEN_V1__:") && !line.startsWith(STORY_RECORD_PREFIX))
     .join("\r\n");
 
 /** Parked 2D star sector map while visiting a system or standalone planet. */
@@ -451,6 +462,8 @@ export interface ShellState {
   realmHordeBurgs: boolean;
   wanderers: number;
   livingWorld: boolean;
+  storyBundle: StoryBundle | null;
+  storyMode: StoryShellMode;
 }
 
 export interface SectorGenerationRequest {
@@ -702,7 +715,9 @@ export class AstralShellController {
       realmTitanBurgs: false,
       realmHordeBurgs: false,
       wanderers: 2,
-      livingWorld: false
+      livingWorld: false,
+      storyBundle: null,
+      storyMode: "off"
     };
   }
 
@@ -717,7 +732,7 @@ export class AstralShellController {
   }
 
   registerPersistence(): () => void {
-    return registerAstralPersistenceProvider({
+    const unregAstral = registerAstralPersistenceProvider({
       getEnvelope: () => this.getPersistenceEnvelope(),
       applyLoadedEnvelope: async envelope => {
         if (envelope) {
@@ -727,6 +742,17 @@ export class AstralShellController {
         }
       }
     });
+    const unregStory = registerStoryPersistenceProvider({
+      getStory: () => this.state.storyBundle,
+      applyLoadedStory: bundle => {
+        if (this.preserveSectorOnRestore && !bundle) return;
+        this.setStoryBundle(bundle, bundle?.meta.playOnly ? "cover" : "off");
+      }
+    });
+    return () => {
+      unregStory();
+      unregAstral();
+    };
   }
 
   getPersistenceEnvelope(): AstralPersistenceEnvelope | null {
@@ -2212,6 +2238,15 @@ export class AstralShellController {
     this.update({ selectedBodyId: bodyId });
   }
 
+  setStoryBundle(bundle: StoryBundle | null, mode?: StoryShellMode): void {
+    const nextMode = mode ?? (bundle ? (bundle.meta.playOnly ? "cover" : this.state.storyMode) : "off");
+    this.update({ storyBundle: bundle, storyMode: nextMode });
+  }
+
+  setStoryMode(mode: StoryShellMode): void {
+    this.update({ storyMode: mode });
+  }
+
   /** Select a body in the 3D System Orrery, show its card, and fly the camera to it without generating it. */
   focusBody(bodyId: string): void {
     const model = this.state.system;
@@ -2665,6 +2700,8 @@ export class AstralShellController {
           dirty: [],
           leaveGuard: null,
           sectorExport: null,
+          storyBundle: sector.story ?? null,
+          storyMode: sector.story?.meta.playOnly ? "cover" : "off",
           progress: { stage: "done", pct: 100, label: "Sector loaded" }
         });
         notify(`Sector loaded: ${sector.systems.length} systems · chart restored`, "success", 4000);
@@ -2705,6 +2742,8 @@ export class AstralShellController {
         generating: false,
         pinned: [...this.pinnedIntent],
         sectorExport: null,
+        storyBundle: sector.story ?? null,
+        storyMode: sector.story?.meta.playOnly ? "cover" : "off",
         progress: { stage: "cache", pct: 15, label: "Opening the sector's active world..." }
       });
 
@@ -2813,7 +2852,9 @@ export class AstralShellController {
    * The sector file: the chart itself plus every visited system's recipes and pinned snapshots.
    * The file grows with what the user authored, not with what they visited.
    */
-  async buildSectorFile(): Promise<{ filename: string; file: SectorFile; text: string } | null> {
+  async buildSectorFile(
+    storyOverride?: StoryBundle | null
+  ): Promise<{ filename: string; file: SectorFile; text: string } | null> {
     const model = this.state.system;
     const activeId = this.state.activeBodyId ?? model?.homeworldId;
     if (activeId && this.state.world) this.parkCurrent(activeId);
@@ -2881,16 +2922,86 @@ export class AstralShellController {
       }
     }
 
+    const story = storyOverride !== undefined ? storyOverride : this.state.storyBundle;
     const file: SectorFile = {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       ...(chart ? { chart } : {}),
       systems,
-      worlds
+      worlds,
+      ...(story ? { story } : {})
     };
     const seed = chart?.seed ?? this.state.sectorSeed;
     const filename = `sector-${seed.replace(/[^a-z0-9_-]+/gi, "-")}.sector.gz`;
     return { filename, file, text: JSON.stringify(file) };
+  }
+
+  auditStoryBundle(bundle: StoryBundle): DependencyAuditIssue[] {
+    return auditStoryBundleDependencies(bundle, this.buildSectorDependencyContext());
+  }
+
+  async exportStoryCartridge(
+    bundle: StoryBundle,
+    opts: { playOnly?: boolean; compiledOnly?: boolean } = {}
+  ): Promise<void> {
+    const prepared = compileStoryBundleForExport(bundle, opts);
+    if (this.state.hasSector || this.state.system) {
+      const built = await this.buildSectorFile(prepared);
+      if (built) {
+        const blob = await gzipText(built.text);
+        const name = prepared.meta.playOnly
+          ? built.filename.replace(/\.sector\.gz$/, "-play.sector.gz")
+          : built.filename;
+        downloadFile(blob, name, "application/gzip");
+        notify(`Exported story cartridge (${formatBytes(blob.size)})`, "success", 3500);
+        return;
+      }
+    }
+    const serialize = this.deps.serializeMap ?? (await import("@/services/io/save")).Save.prepareMapData;
+    const mapText = withStoryOverride(prepared, () => serialize());
+    const slug = (prepared.meta.title || prepared.meta.id).replace(/[^a-z0-9_-]+/gi, "-").toLowerCase() || "story";
+    const filename = `${slug}${prepared.meta.playOnly ? "-play" : ""}.map`;
+    downloadFile(mapText, filename, "text/plain;charset=utf-8");
+    notify(`Exported ${filename}`, "success", 3500);
+  }
+
+  private buildSectorDependencyContext(): SectorDependencyContext | undefined {
+    if (!this.state.hasSector && !this.state.system) return undefined;
+    const knownSystemBurgIds = new Set<number>();
+    if (this.sectorPark) {
+      for (const b of this.sectorPark.pack.burgs ?? []) {
+        if (b && !b.removed) knownSystemBurgIds.add(b.i);
+      }
+    } else if (this.state.viewLevel === "sector" && typeof pack !== "undefined") {
+      for (const b of pack.burgs ?? []) {
+        if (b && !b.removed) knownSystemBurgIds.add(b.i);
+      }
+    }
+    const resolveModel = (systemBurgId: number): SystemModel | undefined => {
+      if (this.state.activeSystemBurgId === systemBurgId && this.state.system) return this.state.system;
+      return this.systemParks.get(systemBurgId)?.model;
+    };
+    return {
+      hasSector: this.state.hasSector,
+      knownSystemBurgIds,
+      hasSystemBody: (systemBurgId, bodyId) => {
+        const model = resolveModel(systemBurgId);
+        if (!model || !bodyId) return true;
+        return model.bodies.some(b => b.id === bodyId);
+      },
+      isWorldStable: (systemBurgId, bodyId) => {
+        const model = resolveModel(systemBurgId);
+        if (!model || !bodyId) return true;
+        const body = model.bodies.find(b => b.id === bodyId);
+        if (!body) return false;
+        if (this.state.system === model && this.state.pinned.includes(bodyId)) return true;
+        const parkedSession = this.systemParks.get(systemBurgId);
+        if (parkedSession?.pinned.includes(bodyId)) return true;
+        const seed = surfaceForBody(model, body, this.state.spec.quality)?.spec.seed;
+        if (!seed) return true;
+        return !this.state.dirty.includes(bodyId) || editJournal.canRebuild(seed);
+      }
+    };
   }
 
   /** The chart's own `.map`, written from the parked chart globals and stripped of a world envelope. */

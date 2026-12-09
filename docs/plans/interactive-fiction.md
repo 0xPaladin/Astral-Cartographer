@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-08  
 **Updated:** 2026-12-09  
-**Status:** Phases 1–2 shipped (schema, markup parser/validator, runtime engine, clock/POV/HeroSheet evaluation, and live world delta bridge + unit tests); Phases 3–5 planned  
+**Status:** Phases 1–4 shipped (schema/parser/validator, runtime/clock/POV/delta engine, Play Mode HUD/Story Dock/choreography, Story Studio authoring workspace, Playtest Debug Strip, and `.map`/`.sector.gz` persistence); Phase 5 (Visual Editor Parity) planned  
 **Sub-Specs:** [interactive-fiction-markup.md](interactive-fiction-markup.md), [interactive-fiction-schema.md](interactive-fiction-schema.md), [interactive-fiction-ui.md](interactive-fiction-ui.md)  
 **Companions:** [sector-focus-redesign.md](sector-focus-redesign.md), [sector-persistence.md](sector-persistence.md), [characters.md](characters.md), [Save-Format.md](../wiki/Save-Format.md)
 
@@ -237,9 +237,14 @@ Added as a dedicated **Story** workspace inside the `Editors` tab / drawer (keep
    - Implemented pure expression evaluator, clock phase/template formatter, and inline entity interpolation (`src/model/story/if-eval.ts`).
    - Implemented `StoryRuntime` (`src/model/story/if-runtime.ts`) for scene/choice execution, `tick` & progress-clock trigger dispatch, `HeroSheet` `actionCheck` roll integration, multi-POV overlays/fog, `@roam` trigger queries, and `.play.json` save/restore.
    - Implemented `src/bridge/story-world-bridge.ts` (`createPackWorldLookup`, `createStoryWorldHost`, `applyStoryWorldDeltaOp`, `replayStoryWorldDeltas`, `syncStoryWorldDeltas`) keeping player mutations isolated from the author's `editJournal` across scale transitions, with unit tests (`if-eval.test.ts`, `if-runtime.test.ts`, `story-world-bridge.test.ts`).
-3. **Phase 3 — Play Mode HUD & Cross-Scale Choreography (`src/shell/` + `src/ui/map/`)**
-   - Build the Story Dock, POV switcher strip, Clock/Progress HUD, `@roam` pulsing trigger overlays, cross-scale lead badges, `playOnly` lock boot flow, and `.play.json` IndexedDB/file saves.
-4. **Phase 4 — Story Studio Authoring Workspace & Persistence (`src/shell/` + `src/services/io/`)**
-   - Build the Chapter Tree, Markup Editor with `@` autocomplete and live diagnostics, *Capture Stage* & *Pick on Map* tools, *Play from Here* debugger, and `.map` / `.sector.gz` bundling + export dependency check.
+3. **Phase 3 — Play Mode HUD & Cross-Scale Choreography (`src/shell/` + `src/ui/map/`) — shipped**
+   - Implemented `.play.json` IndexedDB autosaves/slots and file import/export (`src/services/io/play-saves.ts`).
+   - Implemented transient trigger rings & entity pulse overlays (`src/renderers/overlays/story-triggers.ts`) and map entity click interception & `playOnly` locks (`src/ui/map/story-navigation.ts`, `src/ui/map/viewbox-events.ts`).
+   - Implemented `StoryPlayController` and cross-scale stage choreography (`src/shell/story/play-session.ts`, `src/shell/story/play-choreography.ts`) integrated with `AstralShellController` (`src/shell/shell-state.ts`, `src/shell/shell-mount.ts`).
+   - Built Cover Card, Top Story Clock & progress-clock HUD, Story Dock with POV switcher strip, speaker cards, `[[entity]]` hover/focus, `@check` roll banners, `@roam` Explore Bar, cross-scale lead badges on scalebar, and Cast/Codex/Saves modals (`src/shell/story/play-hud.ts`, `src/shell/styles/story-hud.css`, `src/shell/styles/story-dock.css`), with tests (`play-saves.test.ts`, `story-navigation.test.ts`, `play-session.test.ts`, `play-hud.test.ts`).
+4. **Phase 4 — Story Studio Authoring Workspace & Persistence (`src/shell/` + `src/services/io/`) — shipped**
+   - Implemented `__ASTRAL_STORY_V1__:` `.map` persistence provider and `.sector.gz` `story` bundling + `compileStoryBundleForExport` (`playOnly` / `compiledOnly` AST stripping) and `auditStoryBundleDependencies` (`src/bridge/story-persistence.ts`, `src/bridge/system/sector-file.ts`, `src/services/io/save.ts`, `src/services/io/load.ts`, `src/shell/shell-state.ts`).
+   - Added interactive Playtest Debug Strip (`tick` / progress-clock nudge, `vars` overrides, runtime delta count, Reset, Back to Studio) to `StoryRuntime`, `StoryPlayController`, and `play-hud.ts`.
+   - Built Story Studio drawer (`Write`, `Setup`, `Outline`, `Publish`) with Chapter Rail, `@`/`[[`/`var.`/`clock.`/`pov.actions.` autocomplete, live diagnostics, *Capture Stage*, *Pick on Map*, *Preview Stage*, *Play from Here*, and scale-agnostic `Editors` tab entry (`src/shell/story/studio-helpers.ts`, `src/shell/story/studio-panel.ts`, `src/shell/styles/story-studio.css`, `src/shell/tabs/editors-tab.ts`, `src/shell/shell-mount.ts`), with tests (`story-persistence.test.ts`, `studio-panel.test.ts`).
 5. **Phase 5 — Visual Editor Parity (Follow-Up)**
    - Build a node-graph / card editor directly on top of the Phase 1 AST with lossless AST → markup serialization so authors can switch freely between visual wiring and text.

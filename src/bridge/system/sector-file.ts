@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StoryBundleSchema } from "@/model/story/if-schema";
 import { SurfaceSchema } from "../world-data";
 import { AstralSystemRecordSchema } from "../world-persistence";
 import { WorldRecipeSchema } from "./world-recipe";
@@ -65,7 +66,8 @@ export const SectorFileSchema = z
     exportedAt: z.string(),
     chart: SectorChartSchema.optional(),
     systems: z.array(SectorSystemSchema),
-    worlds: z.array(SectorWorldSnapshotSchema)
+    worlds: z.array(SectorWorldSnapshotSchema),
+    story: StoryBundleSchema.optional()
   })
   .refine(
     file => new Set(file.systems.map(system => system.key)).size === file.systems.length,

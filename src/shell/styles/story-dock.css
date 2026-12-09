@@ -1,0 +1,215 @@
+/* Play Mode Story Dock: POV switcher, speaker card, prose, entity chips, choices, and @roam bar */
+
+.astral-story-dock {
+  position: fixed;
+  top: calc(var(--ac-edge) + 52px);
+  right: var(--ac-edge);
+  bottom: var(--ac-edge);
+  z-index: var(--ac-z-panel);
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 2 * var(--ac-edge)));
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.astral-story-dock__povs {
+  display: flex;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2) var(--ac-space-4);
+  border-bottom: 1px solid var(--ac-border-soft);
+  background: var(--ac-well);
+  overflow-x: auto;
+}
+
+.astral-story-pov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-1) var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-full);
+  background: var(--ac-surface);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.astral-story-pov-chip--active {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint-strong);
+  color: var(--ac-text-bright);
+}
+
+.astral-story-dock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3) var(--ac-space-5);
+  border-bottom: 1px solid var(--ac-border);
+}
+
+.astral-story-dock__scene-title {
+  font-size: var(--ac-text-lg);
+  font-weight: 700;
+  color: var(--ac-text-bright);
+}
+
+.astral-story-dock__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--ac-space-4) var(--ac-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-3);
+}
+
+.astral-story-speaker {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-well);
+  border: 1px solid var(--ac-border-soft);
+}
+
+.astral-story-speaker__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ac-radius-full);
+  display: grid;
+  place-items: center;
+  background: var(--ac-accent-tint-strong);
+  color: var(--ac-accent);
+  font-size: var(--ac-text-sm);
+  font-weight: 700;
+  flex: none;
+}
+
+.astral-story-speaker__name {
+  font-size: var(--ac-text-md);
+  font-weight: 600;
+  color: var(--ac-text-bright);
+}
+
+.astral-story-speaker__mood {
+  font-size: var(--ac-text-xs);
+  color: var(--ac-accent);
+}
+
+.astral-story-prose {
+  margin: 0;
+  font-size: var(--ac-text-lg);
+  line-height: 1.55;
+  color: var(--ac-text);
+}
+
+.astral-story-prose--quote {
+  padding-left: var(--ac-space-4);
+  border-left: 2px solid var(--ac-accent);
+  color: var(--ac-muted);
+  font-style: italic;
+}
+
+.astral-story-divider {
+  border: none;
+  border-top: 1px solid var(--ac-border);
+  margin: var(--ac-space-2) 0;
+}
+
+.astral-story-entity {
+  display: inline;
+  padding: 0 3px;
+  border-radius: 3px;
+  border-bottom: 1px dashed var(--ac-accent);
+  background: var(--ac-accent-tint);
+  color: var(--ac-accent);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.astral-story-check-banner {
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-radius: var(--ac-radius-sm);
+  border: 1px solid var(--ac-border);
+  background: var(--ac-well);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-story-check-banner--success {
+  border-color: var(--ac-accent);
+  color: var(--ac-accent);
+}
+
+.astral-story-check-banner--fail {
+  border-color: rgb(var(--ac-danger-rgb));
+  color: var(--ac-danger-text);
+}
+
+.astral-story-dock__choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3) var(--ac-space-5) var(--ac-space-5);
+  border-top: 1px solid var(--ac-border);
+  background: var(--ac-well-soft);
+}
+
+.astral-story-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+  width: 100%;
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-surface);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-md);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ac-transition), background var(--ac-transition);
+}
+
+.astral-story-choice:hover:not(:disabled) {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+.astral-story-choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.astral-story-choice__meta {
+  font-size: var(--ac-text-xs);
+  color: var(--ac-accent);
+  white-space: nowrap;
+}
+
+.astral-story-roam {
+  position: fixed;
+  bottom: var(--ac-edge);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ac-z-panel);
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-2) var(--ac-space-4);
+  pointer-events: auto;
+}
+
+.astral-story-roam__leads {
+  display: flex;
+  gap: var(--ac-space-2);
+  flex-wrap: wrap;
+}
