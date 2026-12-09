@@ -7,6 +7,7 @@ import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
 import { type StarSystem, systemsOf } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
+import { forSystemBurg } from "@/model/system/system-stats";
 import { Tags } from "@/model/tags";
 import { getMoneySymbol } from "@/model/units";
 import { removeEmblem } from "@/renderers/draw-emblems";
@@ -61,6 +62,17 @@ const CLASS_RANK: Record<string, number> = { O: 0, B: 1, A: 2, F: 3, G: 4, K: 5,
 
 function getCenteredMarket(burgId: number) {
   return pack.markets?.find(market => market.centerBurgId === burgId);
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  sector: "sector policy",
+  system: "system",
+  world: "world run",
+  estimate: "estimate"
+};
+
+function sourceNote(authority: string | undefined): string {
+  return authority ? ` · ${SOURCE_LABELS[authority] ?? authority}` : "";
 }
 
 type FilterState = { search: string; stateId: number; cultureId: number };
@@ -149,7 +161,7 @@ const columns: EditorColumn<StarSystem>[] = [
     width: "6.5em",
     hidden: true,
     mobileHidden: true,
-    sortBy: system => rn(pack.burgs[system.id]?.product || 0, 2)
+    sortBy: system => forSystemBurg(system.id)?.profile.product ?? rn(pack.burgs[system.id]?.product || 0, 2)
   },
   {
     key: "prosperity",
@@ -158,7 +170,7 @@ const columns: EditorColumn<StarSystem>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(EconomyTerms.prosperity(), EconomyTerms.openValue()),
-    sortBy: system => Prosperity.getBurg(system.id)?.prosperity ?? -1
+    sortBy: system => forSystemBurg(system.id)?.profile.prosperity ?? Prosperity.getBurg(system.id)?.prosperity ?? -1
   },
   {
     key: "development",
@@ -168,6 +180,8 @@ const columns: EditorColumn<StarSystem>[] = [
     mobileHidden: true,
     tip: t("Development of the system's land, 0–100, and its era"),
     sortBy: system => {
+      const profile = forSystemBurg(system.id)?.profile;
+      if (profile) return profile.development;
       const b = pack.burgs[system.id];
       return b ? (pack.cells.development?.[b.cell] ?? -1) : -1;
     }
@@ -180,6 +194,8 @@ const columns: EditorColumn<StarSystem>[] = [
     mobileHidden: true,
     tip: sentences(EconomyTerms.wealth(), EconomyTerms.openValue()),
     sortBy: system => {
+      const profile = forSystemBurg(system.id)?.profile;
+      if (profile) return profile.productPerPerson;
       const b = pack.burgs[system.id];
       return b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0;
     }
@@ -389,10 +405,19 @@ function renderSystemRows(view: TableView<StarSystem>): void {
     const culture = pack.cultures[system.culture]?.name || "";
     const group = b?.group || "";
     const population = si(system.population);
-    const grossProduct = rn(b?.product || 0, 2);
-    const productPerCapita = b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0;
+    const stat = forSystemBurg(system.id);
+    const profile = stat?.profile;
+    const source = sourceNote(profile?.authority);
+    const grossProduct = profile ? rn(profile.product, 2) : rn(b?.product || 0, 2);
+    const productPerCapita = profile
+      ? rn(profile.productPerPerson, 2)
+      : b && b.population! > 0
+        ? rn((b.product || 0) / b.population!, 2)
+        : 0;
     const treasury = rn(b?.treasury || 0, 2);
-    const living = Prosperity.getBurg(system.id);
+    const living = profile ? null : Prosperity.getBurg(system.id);
+    const prosperity = profile?.prosperity ?? living?.prosperity ?? null;
+    const development = profile?.development ?? (b ? pack.cells.development?.[b.cell] : undefined);
     const market = getCenteredMarket(system.id);
 
     lines += /* html */ `<div
@@ -408,7 +433,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         data-cultureset="${escapeHtml(system.cultureSet)}"
         data-population="${system.population}"
         data-grossproduct="${grossProduct}"
-        data-prosperity="${living ? rn(living.prosperity * 100) : ""}"
+        data-prosperity="${prosperity == null ? "" : rn(prosperity * 100)}"
         data-productpercapita="${productPerCapita}"
         data-treasury="${treasury}"
         data-traits="${escapeHtml(system.traits.join(", "))}"
@@ -424,19 +449,19 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         <input data-tip="${t("Culture Regime")}" value="${escapeHtml(system.cultureRegime)}" data-col="cultureRegime" disabled />
         <input data-tip="${t("Culture Set")}" value="${escapeHtml(system.cultureSet)}" data-col="cultureSet" disabled />
         <input data-tip="${t("Population")}" value="${population}" data-col="population" disabled />
-        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.product(), openTip)}">
+        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.product(), openTip)}${escapeHtml(source)}">
           <span>${getMoneySymbol()}</span>
           <input class="pointer" value="${grossProduct}" readonly />
         </div>
-        <div data-col="prosperity" class="burgEconomy pointer" data-tip="${living ? sentences(prosperityTip(living.prosperity), openTip) : EconomyTerms.noData()}">
-          ${living ? renderProsperityPercent(living.prosperity) : "—"}
+        <div data-col="prosperity" class="burgEconomy pointer" data-tip="${prosperity == null ? EconomyTerms.noData() : `${sentences(prosperityTip(prosperity), openTip)}${escapeHtml(source)}`}">
+          ${prosperity == null ? "—" : renderProsperityPercent(prosperity)}
         </div>
         ${
-          b && pack.cells.development
-            ? `<div data-tip="${developmentTip(pack.cells.development[b.cell])}" data-col="development">${pack.cells.development[b.cell]}</div>`
+          development !== undefined
+            ? `<div data-tip="${developmentTip(development)}${escapeHtml(source)}" data-col="development">${development}</div>`
             : `<div class="placeholder" data-col="development"></div>`
         }
-        <div data-col="productpercapita" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.wealth(), openTip)}">
+        <div data-col="productpercapita" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.wealth(), openTip)}${escapeHtml(source)}">
           <span>${getMoneySymbol()}</span>
           <input class="pointer" value="${productPerCapita}" readonly />
         </div>
@@ -563,6 +588,8 @@ function downloadSystemsData(): void {
     const state = pack.states[system.state]?.name || "";
     const culture = pack.cultures[system.culture]?.name || "";
     const living = Prosperity.getBurg(system.id);
+    const profile = forSystemBurg(system.id)?.profile;
+    const prosperity = profile?.prosperity ?? living?.prosperity;
     const market = getCenteredMarket(system.id);
     return [
       system.id,
@@ -575,10 +602,10 @@ function downloadSystemsData(): void {
       system.cultureRegime,
       system.cultureSet,
       system.population,
-      rn(b?.product || 0, 2),
-      living ? rn(living.prosperity * 100) : "",
-      b && pack.cells.development ? pack.cells.development[b.cell] : "",
-      b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0,
+      profile ? rn(profile.product, 2) : rn(b?.product || 0, 2),
+      prosperity == null ? "" : rn(prosperity * 100),
+      profile?.development ?? (b && pack.cells.development ? pack.cells.development[b.cell] : ""),
+      profile ? rn(profile.productPerPerson, 2) : b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0,
       rn(b?.treasury || 0, 2),
       system.capital ? "capital" : "",
       system.port ? "port" : "",

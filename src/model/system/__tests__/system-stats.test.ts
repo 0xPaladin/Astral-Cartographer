@@ -9,6 +9,8 @@ import {
   aggregateSocietyProfile,
   applySectorPolicy,
   estimateProfile,
+  forState,
+  forSystemBurg,
   measureBodyProfile,
   type PolityPolicy,
   policyFromState,
@@ -16,6 +18,7 @@ import {
   profileFromWorld,
   type StatProfile,
   seedCultureDevelopment,
+  setSystemStatResolver,
   statOwnership
 } from "@/model/system/system-stats";
 
@@ -377,6 +380,55 @@ describe("aggregateSocietyProfile", () => {
       measured: false
     });
     expect(estimateProfile({ people: 50, development: 20 }).people).toBe(50);
+  });
+});
+
+describe("forSystemBurg / forState", () => {
+  afterEach(() => setSystemStatResolver(undefined));
+
+  it("resolves a system view and aggregates its state's systems", () => {
+    globalThis.pack.burgs = [
+      { i: 1, state: 1, population: 10 },
+      { i: 2, state: 1, population: 30 },
+      { i: 3, state: 2, population: 20 }
+    ] as never;
+    const first = profile({
+      people: 10,
+      development: 40,
+      stability: 0.5,
+      prosperity: 0.4,
+      product: 100,
+      productPerPerson: 10,
+      authority: "world"
+    });
+    const second = profile({
+      people: 30,
+      development: 80,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 300,
+      productPerPerson: 10,
+      authority: "world"
+    });
+    setSystemStatResolver(burgId =>
+      burgId === 1 ? { profile: first } : burgId === 2 ? { profile: second } : undefined
+    );
+
+    expect(forSystemBurg(1)?.profile).toBe(first);
+    expect(forSystemBurg(3)).toBeUndefined();
+    const state = forState(1)!;
+    expect(state.profile.people).toBe(40);
+    expect(state.profile.development).toBe(70);
+    expect(state.profile.product).toBe(400);
+    expect(state.profile.productPerPerson).toBe(10);
+  });
+
+  it("falls back to the state snapshot when no system profile is registered", () => {
+    globalThis.pack.burgs = [] as never;
+    vi.spyOn(Accounts, "ofState").mockReturnValue({ prosperity: 0.5, product: 100, people: 10, wealth: 10 } as never);
+    vi.spyOn(Stability, "get").mockReturnValue({ stability: 0.6, parts: parts(0.5, 0.1) });
+    vi.spyOn(Development, "getAverages").mockReturnValue([undefined, 55, 75] as never);
+    expect(forState(1)?.profile).toMatchObject({ people: 10, development: 55, stability: 0.6, prosperity: 0.5 });
   });
 });
 

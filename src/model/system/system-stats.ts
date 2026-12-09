@@ -55,6 +55,58 @@ export interface AggregateOptions {
   authority?: StatAuthority;
 }
 
+/** Effective, target and local values for one system or state. */
+export interface StatView {
+  profile: StatProfile;
+  target?: StatProfile;
+  local?: StatProfile;
+}
+
+type SystemStatResolver = (burgId: number) => StatView | undefined;
+let systemStatResolver: SystemStatResolver | undefined;
+
+/** The shell registers the active/parked system resolver; the model stays free of shell state. */
+export function setSystemStatResolver(resolver: SystemStatResolver | undefined): void {
+  systemStatResolver = resolver;
+}
+
+/** The effective profile for a sector star system, when it has one. */
+export function forSystemBurg(burgId: number): StatView | undefined {
+  return systemStatResolver?.(burgId);
+}
+
+/** The effective profile for a sector state, aggregated from its systems. */
+export function forState(stateId: number): StatView | undefined {
+  const burgs = (pack.burgs ?? []).filter(burg => burg?.i && !burg.removed && burg.state === stateId);
+  const views = burgs.map(burg => forSystemBurg(burg.i!)).filter((view): view is StatView => Boolean(view));
+  if (!views.length) {
+    const profile = profileFromState(stateId, "sector");
+    return profile ? { profile } : undefined;
+  }
+  const firstAuthority = views[0]!.profile.authority;
+  const authority = views.every(view => view.profile.authority === firstAuthority) ? firstAuthority : "estimate";
+  const target = views.some(view => view.target)
+    ? aggregateProfiles(
+        views.map(view => view.target!),
+        { authority: "sector" }
+      )
+    : undefined;
+  const local = views.some(view => view.local)
+    ? aggregateProfiles(
+        views.map(view => view.local!),
+        { authority: "world" }
+      )
+    : undefined;
+  return {
+    profile: aggregateProfiles(
+      views.map(view => view.profile),
+      { authority }
+    ),
+    ...(target ? { target } : {}),
+    ...(local ? { local } : {})
+  };
+}
+
 const LIVING_FIELDS = ["needs", "comfort", "variety", "infrastructure", "prosperity"] as const;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
@@ -102,7 +154,7 @@ export function profileFromState(stateId: number, authority: StatAuthority = "se
     prosperity: accounts?.prosperity ?? null,
     product,
     productPerPerson: accounts?.wealth ?? (people > 0 ? product / people : 0),
-    taxBurden: accounts && product > 0 ? accounts.taxes / product : 0,
+    taxBurden: accounts && product > 0 ? (accounts.taxes ?? 0) / product : 0,
     corruption: policy?.corruption ?? 0,
     ...(stability ? { stabilityParts: { ...stability.parts } } : {}),
     living: accounts?.living ?? { urban: null, rural: null },
@@ -364,7 +416,8 @@ export function aggregateSocietyProfile(society: SystemSociety): StatProfile {
   const baseline = society.profile;
   const developmentByCulture = new Map(society.cultures.map(culture => [culture.id, culture.development]));
   const profiles = Object.values(society.bodies).map(body => {
-    if (body.profile?.measured && body.profile.authority === "world") return body.profile;
+    if (body.profile?.measured && (body.profile.authority === "world" || body.profile.authority === "sector"))
+      return body.profile;
     const development = body.cultures.length
       ? body.cultures.reduce(
           (sum, share) => sum + (developmentByCulture.get(share.cultureId) ?? baseline?.development ?? 0) * share.share,

@@ -13,6 +13,7 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
 **Astral Cartographer fork**
+- Systems: stat columns and the Economy/Stability views show whether a value comes from the sector target, a world run, a system aggregate or an estimate; top-down systems show target → local deviation.
 - Systems: `sectorColony` and `shattered` worlds inherit their sector's taxes, budget, corruption, tariffs, treasury and development, with a visible **Sector policy** stability line.
 - Systems: every world now has a region-level map of regions, burgs, cultures, states and routes; **Regions** in the world inspector opens a flat Voronoi preview with Terrain/Culture/State tints. See the [Regional Map](Regional-Map.md) page.
 - Systems: worlds split the system's population by carrying capacity; polities and cultures show their people and claimed km², with area-derived settlement counts and habitable-world core/cradle choice.

@@ -118,7 +118,12 @@ import {
   type SystemSociety
 } from "@/model/system/system-society";
 import { societyTotals } from "@/model/system/system-society-readout";
-import { aggregateSocietyProfile, statOwnership } from "@/model/system/system-stats";
+import {
+  aggregateSocietyProfile,
+  type StatView,
+  setSystemStatResolver,
+  statOwnership
+} from "@/model/system/system-stats";
 import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
@@ -585,6 +590,7 @@ export class AstralShellController {
   constructor(deps: ShellControllerDeps = {}) {
     installEditJournal();
     setSystemSocietyResolver(burgId => this.getSystemSocietyMeta(burgId));
+    setSystemStatResolver(burgId => this.getSystemStatView(burgId));
     this.deps = {
       generatePlanet: deps.generatePlanet ?? ((spec, opts) => orogenService.generate(spec, opts)),
       generateSkin:
@@ -1513,6 +1519,19 @@ export class AstralShellController {
           : (regimeLabels[resolvedRegime] ?? resolvedRegime),
       cultureSetLabel: CULTURE_SETS[cultureSet]?.name ?? cultureSet
     };
+  }
+
+  /** Effective profile for a sector system: the sector target for top-down regimes, the world aggregate for bottom-up. */
+  getSystemStatView(burgId: number): StatView | undefined {
+    if (this.state.viewLevel !== "sector") return undefined;
+    const parked = this.systemParks.get(burgId)?.model;
+    const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
+    const society = active?.society ?? parked?.society;
+    if (!society?.profile) return undefined;
+    const topDown = statOwnership(society.regime).stability === "sector";
+    const target = topDown ? society.profile : undefined;
+    const local = topDown ? aggregateSocietyProfile(society) : society.profile;
+    return { profile: target ?? local, ...(target ? { target } : {}), ...(local ? { local } : {}) };
   }
 
   /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */

@@ -1,13 +1,15 @@
 # Plan — System society stats: top-down and bottom-up
 
-Updated: 2026-12-09. **Status: Phases 1–4 shipped; phases 5–6 planned.** Phase 1 adds
+Updated: 2026-12-09. **Status: Phases 1–5 shipped; phase 6 planned.** Phase 1 adds
 `src/model/system/system-stats.ts` — the `StatProfile`/`PolityPolicy` contract, state/world
 snapshots, population-weighted aggregation and the regime ownership matrix — with unit tests in
 `src/model/system/__tests__/system-stats.test.ts`. Phase 2 snapshots the sector state into
 `SystemOriginContext`, carries profile/policy through `SystemModel` and `SystemSociety`, and
 persists them as optional fields. Phase 3 seeds top-down regimes from that policy in the world
 pipeline and writes the visible `Sector policy` stability line. Phase 4 measures the world after
-the economy run, stores body/polity profiles and aggregates bottom-up systems.
+the economy run, stores body/polity profiles and aggregates bottom-up systems. Phase 5 exposes the
+effective profile in the Systems/States editors, Economy Overview and Stability Overview with
+source labels and target/local/deviation values.
 Inputs: [system-society-population.md](system-society-population.md),
 [system-region-generation.md](system-region-generation.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -253,8 +255,12 @@ The combined order with the RegionMap plan is in
    `aggregateSocietyProfile` keeps measured worlds, estimates unmaterialized ones from people,
    culture development and the current baseline, and is applied when a bottom-up system is parked.
    Top-down systems keep the sector target while the body keeps its local measured realization.
-5. **Readouts.** Systems Editor, States editor, Economy Overview, Stability Overview and system
-   editors use `forSystemBurg`/`forState` with source badges; add the target/local/deviation view.
+5. **Readouts — shipped.** `forSystemBurg` and `forState` resolve the effective profile from the
+   shell. The Systems Editor reads product, prosperity, development and wealth from it (with a
+   source note); the States editor reads prosperity, stability, product, wealth and development
+   from it; the Economy Overview shows the effective cards plus a target/local/deviation banner;
+   the Stability Overview shows the source or the sector target → local realization and deviation.
+   Bottom-up views read the measured aggregate; top-down views read the sector target.
 6. **Authoring.** Promote/reset a deviation; optionally edit the top-down policy in the system
    editor.
 
