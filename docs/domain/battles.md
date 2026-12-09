@@ -112,8 +112,8 @@ their old rules. Space fleets draw up only in the fleet tactics (`lines`, `colum
 `envelopment`, `feignedRetreat`, `defensiveLine`, `refusedFlanks`; a missile duel drops the
 boarding-minded ones). `SPACE_MATCHUP` keys the damage matchup by `spaceRole` instead of the land
 category. Units carry optional `space` stats from their roster (`role`, `shield`, `pointDefence`,
-`salvo`, `heat`); `src/model/battle/tactical/mapping.ts` derives them from the land stats when a
-roster has none. `SpaceCombat` (`src/model/political/battle/space.ts`) applies shields and, in a missile duel,
+`salvo`, `heat`); the six Astral rosters set them explicitly, and
+`src/model/battle/tactical/mapping.ts` derives them from the land stats when a roster has none. `SpaceCombat` (`src/model/political/battle/space.ts`) applies shields and, in a missile duel,
 point defence, salvo reload, heat and closing-speed fire control. Boarding bypasses shields. A
 shield hit still marks the last loss, so a shielded exchange is not read as a lull.
 

@@ -30,7 +30,8 @@ defence against incoming salvos, and a closing-speed bonus that makes a head-on 
 than a stern chase. Boarding bypasses shields. Space fleets draw up in fleet tactics only — lines,
 column, wedge, envelopment, refused flank and, in a line battle, a feigned retreat — and space
 roles have their own matchup table. The choice is remembered for the map unless you
-clear **Remember for this map**; each battle can still pick the other doctrine. The tactical screen
+clear **Remember for this map**; each battle can still pick the other doctrine. A new Astral map
+starts on **Line of Battle**, the cinematic default. The tactical screen
 shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
 and adds a battlefield marker, exactly as a land battle does. Auto-resolve stays doctrine-neutral.
 

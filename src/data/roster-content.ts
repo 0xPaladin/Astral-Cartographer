@@ -645,13 +645,11 @@ function parseSpace(file: string, raw: unknown, v: Validator, warnings: string[]
     if (SPACE_ROLES.includes(body.role as SpaceRole)) out.role = body.role as SpaceRole;
     else v.warn(file, `field 'space.role' must be one of ${SPACE_ROLES.join(", ")}`);
   }
-  for (const key of ["shield", "pointDefence", "heat"] as const) {
+  for (const key of ["shield", "shieldRegen", "pointDefence", "heat"] as const) {
     if (body[key] === undefined) continue;
     out[key] = unitFraction(file, body, key, v);
   }
-  for (const key of ["shieldRegen", "salvo"] as const) {
-    if (body[key] !== undefined) out[key] = v.num(file, body, key, 1);
-  }
+  if (body.salvo !== undefined) out.salvo = v.num(file, body, "salvo");
   return out;
 }
 

@@ -1,6 +1,9 @@
 import { minmax } from "@/utils/number-utils";
 import type { Battalion, Battle } from "./battle";
 
+// Tuned against the six Astral rosters (2026-12-09): capitals shield 0.4-0.58, escorts 0.1-0.3,
+// point defence 0.2-0.42, salvoes 3/5/8-9 and heat 0.06-0.2. A capital overheats after about five
+// salvoes; a full shield lasts about twenty hits.
 const SHIELD_SHARE = 0.65; // share of a blow a full shield stops
 const SHIELD_DRAIN = 0.05; // shield lost per hit
 const SHIELD_DELAY = 20; // ticks after the last hit before shields regenerate

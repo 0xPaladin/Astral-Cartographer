@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { kindOf, rangeOf, spaceStatsOf, toBattleUnit, toBattleUnits } from "./mapping";
-import { UNIT_TYPES } from "./test-fixtures";
+import { UNIT_TYPES, unitType } from "./test-fixtures";
 
 describe("tactical unit mapping", () => {
   it("turns roster categories into the tactical kinds the engine moves and fights with", () => {
@@ -38,6 +38,20 @@ describe("tactical unit mapping", () => {
     expect(stats).toMatchObject({ role: "corvette", salvo: 3, heat: 0.08 });
     expect(stats.shield).toBeGreaterThanOrEqual(0);
     expect(stats.pointDefence).toBe(0);
+  });
+
+  it("uses explicit space stats from the roster", () => {
+    const unit = unitType("dread", "artillery", {
+      space: { role: "capital", shield: 0.55, shieldRegen: 0.02, pointDefence: 0.24, salvo: 9, heat: 0.2 }
+    });
+    expect(spaceStatsOf(unit)).toEqual({
+      role: "capital",
+      shield: 0.55,
+      shieldRegen: 0.02,
+      pointDefence: 0.24,
+      salvo: 9,
+      heat: 0.2
+    });
   });
 
   it("maps a space unit by role and lays assault ships off in a missile duel", () => {

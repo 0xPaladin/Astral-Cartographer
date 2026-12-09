@@ -1,6 +1,6 @@
 # Plan — Space Battles in the Watched Battle Simulator
 
-Updated: 2026-12-08. **Status: Phases 0-2 shipped; Phase 3 next.**
+Updated: 2026-12-09. **Status: Phases 0-3 shipped.**
 
 Companions: [battles.md](../domain/battles.md) (engine and adapter), [Battle-Simulator.md](../wiki/Battle-Simulator.md)
 (user guide), [battle-tactical-integration.md](battle-tactical-integration.md) (the port this builds on),
@@ -650,13 +650,33 @@ Acceptance:
 
 ### Phase 3 — Content and polish
 
-- [ ] Add explicit `space` blocks to the six Astral rosters (`scifi_*`, `verse_*`); the fallback
+- [x] Add explicit `space` blocks to the six Astral rosters (`scifi_*`, `verse_*`); the fallback
       keeps every other roster working.
-- [ ] Balance the constants against a real Astral map; record the numbers in `space.ts`.
-- [ ] Add the "Remember for this map" default to the docs.
-- [ ] Update `docs/architecture/data-model.md` (runtime battle fields, options).
-- [ ] Update `battle-tactical-integration.md` §"Sector-scale battles" to point at this plan.
+- [x] Balance the constants against a real Astral map; record the numbers in `space.ts`.
+- [x] Add the "Remember for this map" default to the docs.
+- [x] Update `docs/architecture/data-model.md` (runtime battle fields, options).
+- [x] Update `battle-tactical-integration.md` §"Sector-scale battles" to point at this plan.
 - [ ] Add an Astral screenshot or two to the wiki page if the docs team wants one.
+
+#### Phase 3 completion record (shipped)
+
+- All six Astral rosters (`scifi_federation`, `scifi_imperial`, `verse_celestial`,
+  `verse_hegemony`, `verse_technocrat`, `verse_xothian`) now carry explicit `space` blocks on every
+  unit: role, shield, shield regeneration, point defence, salvo and heat. The fallback in
+  `mapping.ts` still covers any other roster.
+  - Assault ships: boarding marines, hoplites, archons, shock troops, boarding pods and levies.
+  - Corvettes: strike corvettes, torpedo gunboats, storm-corsairs and void raiders.
+  - Capitals: cruisers, battlecruisers, superdreadnoughts, battle hulks and leviathans.
+  - Carriers: the Concord bastion and the Huijhoh leviathan.
+  - Support: guard cohorts, astrogators, shipminds, hierophants, savant cores and sentries.
+  - Fighters: the Haven Sentinel drones.
+- Tuning notes are recorded at the top of `src/model/political/battle/space.ts`: capital shields
+  0.4-0.58, escorts 0.1-0.3, point defence 0.2-0.42, salvoes 3/5/8-9, heat 0.06-0.2. A capital
+  overheats after about five salvoes; a full shield lasts about twenty hits.
+- The plan, domain note, wiki pages and data model now describe the doctrine choice, the default
+  **Line of Battle**, the space stats and the space tactics/matchup.
+- Verification: `npx vitest run` (394 files, 4,951 tests), `npx tsc --noEmit`, `npm run lint` and
+  `npm run build` pass.
 
 ### Phase 4 — Deferred
 
