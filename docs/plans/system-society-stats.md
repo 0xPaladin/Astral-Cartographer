@@ -226,6 +226,10 @@ Readout layer:
 
 ## 7. Phases
 
+The combined order with the RegionMap plan is in
+[system-society-roadmap.md](system-society-roadmap.md). Stats Phase 2 is next, then Region Phases
+1–4, then Stats Phases 3–5, then the surface bridge and authoring.
+
 1. **Profiles and tests — shipped.** `system-stats.ts` defines the contract, snapshots a state's
    stability, accounts, development and policy, snapshots a whole world, aggregates profiles by
    people/product, and maps each regime to its owning layer. Tests cover measures, missing runs,

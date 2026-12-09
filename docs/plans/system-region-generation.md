@@ -290,6 +290,10 @@ world's map, persist.
 
 ## 11. Phases
 
+The combined order with the stat plan is in
+[system-society-roadmap.md](system-society-roadmap.md): Stats Phase 2 first, then Region Phases 1–4,
+then Stats Phases 3–5, then the surface bridge and authoring.
+
 Each phase passes `tsc`, the unit suite and lint; Phase 4 adds a renderer, Phase 5 a surface
 scenario.
 
