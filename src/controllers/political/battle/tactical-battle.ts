@@ -1,11 +1,17 @@
 // The watched battle: the tactical engine on screen, with generals, orders and playback.
 
 import { DEFAULT_BATTLE_OPTIONS, DEFAULT_BATTLE_SETTINGS, PAUSE_EVENTS, SPACE_DOCTRINES } from "@/data/battle-options";
-import { BATTLE_ORDER_LABELS, BATTLE_TACTIC_LABELS, WEATHER_LABELS } from "@/data/id-labels";
+import { BATTLE_ORDER_LABELS, BATTLE_TACTIC_LABELS, BATTLE_TYPE_LABELS, WEATHER_LABELS } from "@/data/id-labels";
 import type { BattleSession } from "@/model/battle/battle";
 import { type TacticalOptions, toTacticalSetup } from "@/model/battle/tactical/adapter";
 import { type Battle, Battles, type Intervention, ROUND_TICKS, type TaskKind } from "@/model/political/battle/battle";
-import { COMMANDS, type Command, type Side } from "@/model/political/battle/battle-rules";
+import {
+  BATTLE_TYPES,
+  type BattleType,
+  COMMANDS,
+  type Command,
+  type Side
+} from "@/model/political/battle/battle-rules";
 import { SURROUND } from "@/model/political/battle/battle-scale";
 import type { TacticName } from "@/model/political/battle/formations";
 import { Generals } from "@/model/political/battle/general";
@@ -40,6 +46,7 @@ const TASKS: { task: TaskKind; label: string }[] = [
   { task: "move", label: "Move here" },
   { task: "attack", label: "Attack here" }
 ];
+const DIE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
 type InterventionChange = Intervention extends infer T ? (T extends Intervention ? Omit<T, "tick"> : never) : never;
 
@@ -64,6 +71,8 @@ let script: Intervention[] = [];
 let pending: Intervention[] = [];
 let targeting: TaskKind | null = null;
 let pausedOn: string | null = null;
+let menuOpen = false;
+let menuSide: Side | null = null;
 
 const maxTick = (battle: Battle): number => battle.settings.maxRounds * ROUND_TICKS;
 
@@ -75,46 +84,17 @@ const doctrineLabel = (battle: Battle): string =>
   SPACE_DOCTRINES.find(doctrine => doctrine.id === battle.doctrine)?.label ?? "Line of Battle";
 
 const sideLabel = (side: Side): string => (side === "attackers" ? "Attackers" : "Defenders");
+const suffix = (side: Side): string => (side === "attackers" ? "Attackers" : "Defenders");
+const sideColor = (side: Side): string => SIDE_COLORS[side];
+
+const sideName = (battle: Battle, side: Side): string => battle[side].regiments[0]?.name ?? sideLabel(side);
 
 const tacticLabel = (battle: Battle, side: Side): string => {
-  const tactic = battle[side].tactic;
-  return tactic ? (BATTLE_TACTIC_LABELS[tactic] ?? tactic) : "—";
+  const tactic = Generals.getHandTactic(battle, side) ?? battle[side].plan.tactic ?? battle[side].tactic;
+  return tactic ? (BATTLE_TACTIC_LABELS[tactic] ?? tactic) : "General's choice";
 };
 
-const sideBlock = (battle: Battle, side: Side): string => {
-  const troops = Battles.getTroops(battle, side);
-  const value = (label: string, text: string): string =>
-    `<div class="tacticalStat"><span>${label}</span><b>${escapeHtml(text)}</b></div>`;
-  return `<div class="tacticalSide ${side}">
-    <h4>${sideLabel(side)}</h4>
-    ${value("Initial", String(troops.initial))}
-    ${value("Left", String(troops.left))}
-    ${value("Losses", String(troops.initial - troops.left - troops.captured))}
-    ${value("Captured", String(troops.captured))}
-    ${value("Morale", `${Math.round(battle[side].morale)}`)}
-    ${value("Phase", battle[side].phase)}
-    ${value("Tactic", tacticLabel(battle, side))}
-    ${battle.theatre === "space" ? value("Doctrine", doctrineLabel(battle)) : ""}
-  </div>`;
-};
-
-const logBlock = (battle: Battle): string =>
-  battle.log
-    .slice(-12)
-    .map(entry => {
-      const side = entry.side ? ` · ${entry.side}` : "";
-      const params = entry.params ? ` ${Object.values(entry.params).join(" ")}` : "";
-      return `<div>t${entry.tick} · ${escapeHtml(entry.event)}${escapeHtml(side)}${escapeHtml(params)}</div>`;
-    })
-    .join("");
-
-const setOptions = (id: string, options: { value: string; label: string }[], selectedValue: string): void => {
-  const select = ensureEl<HTMLSelectElement>(id);
-  select.innerHTML = options
-    .map(option => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`)
-    .join("");
-  select.value = selectedValue;
-};
+const dieFace = (die: number | null): string => (die ? (DIE_FACES[Math.min(Math.max(die, 1), 6) - 1] ?? "⚄") : "⚄");
 
 const tacticOptions = (battle: Battle, side: Side): { value: string; label: string }[] => {
   const tactics = Generals.getTactics(battle, side);
@@ -125,12 +105,6 @@ const tacticOptions = (battle: Battle, side: Side): { value: string; label: stri
     options.push({ value: currentTactic, label: BATTLE_TACTIC_LABELS[currentTactic] ?? currentTactic });
   return options;
 };
-
-const orderOptions = (battle: Battle, side: Side): { value: string; label: string }[] =>
-  Object.keys(COMMANDS[battle.type][side]).map(order => ({
-    value: order,
-    label: BATTLE_ORDER_LABELS[order as Command] ?? order
-  }));
 
 const selectedBattalions = (): NonNullable<Battle["battalions"]> => {
   if (!current) return [];
@@ -144,6 +118,71 @@ const selectionText = (): string => {
   return `${battalions.length} battalion${battalions.length === 1 ? "" : "s"} · ${sides}`;
 };
 
+const logBlock = (battle: Battle): string =>
+  battle.log
+    .slice(-12)
+    .map(entry => {
+      const side = entry.side ? ` · ${entry.side}` : "";
+      const params = entry.params ? ` ${Object.values(entry.params).join(" ")}` : "";
+      return `<div>t${entry.tick} · ${escapeHtml(entry.event)}${escapeHtml(side)}${escapeHtml(params)}</div>`;
+    })
+    .join("");
+
+const sideCardMarkup = (side: Side): string => {
+  const name = suffix(side);
+  return `<div class="tacticalSideCard ${side}" style="--side-color:${sideColor(side)}">
+    <svg class="tacticalShield" viewBox="0 0 24 28" aria-hidden="true">
+      <path d="M12 1 22 5v8c0 6-4.5 10.5-10 14C6.5 23.5 2 19 2 13V5z" fill="var(--side-color)" stroke="var(--side-ink)" stroke-width="1.5"/>
+      <path d="M12 5v15M6 9h12" stroke="var(--side-ink)" stroke-width="1" opacity=".55"/>
+    </svg>
+    <div class="tacticalSideText">
+      <div class="tacticalArmyName" id="tacticalArmy${name}">${sideLabel(side)}</div>
+      <button class="tacticalTacticBadge" id="tacticalTactic${name}" type="button"></button>
+      <div class="tacticalMoraleTrack"><span class="tacticalMoraleFill" id="tacticalMoraleFill${name}"></span></div>
+      <div class="tacticalTroopLine"><b id="tacticalTroops${name}">0 / 0</b><span class="tacticalMoraleText" id="tacticalMorale${name}">100</span></div>
+    </div>
+  </div>`;
+};
+
+const rosterMarkup = (battle: Battle, side: Side): string => {
+  const rows = battle[side].regiments
+    .map(regiment => {
+      const total = Object.values(regiment.troops).reduce((sum, count) => sum + count, 0);
+      return `<div class="tacticalRegiment"><span>${escapeHtml(regiment.name)}</span><span>${total}</span></div>`;
+    })
+    .join("");
+  return rows || `<div class="tacticalEmpty">No regiments</div>`;
+};
+
+const menuMarkup = (battle: Battle, side: Side): string => {
+  const tacticItems = tacticOptions(battle, side)
+    .map(option => {
+      const active = (battle[side].tactic ?? "") === option.value ? " active" : "";
+      return `<button type="button" class="tacticalMenuItem${active}" data-action="tactic" data-value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</button>`;
+    })
+    .join("");
+  const commands = Object.keys(COMMANDS[battle.type][side])
+    .map(command => {
+      const label = BATTLE_ORDER_LABELS[command as Command] ?? command;
+      return `<button type="button" class="tacticalMenuItem" data-action="order" data-value="${escapeHtml(command)}">${escapeHtml(label)}</button>`;
+    })
+    .join("");
+  const tasks = TASKS.filter(task => !(battle.theatre === "space" && task.task === "fortify"))
+    .map(
+      task =>
+        `<button type="button" class="tacticalMenuItem" data-action="task" data-value="${task.task}">${escapeHtml(task.label)}</button>`
+    )
+    .join("");
+  return `<div class="tacticalMenuHeader">Tactic</div>${tacticItems}
+    <div class="tacticalMenuHeader">Orders</div>${commands}
+    <div class="tacticalMenuHeader">Battalions</div>${tasks}
+    <div class="tacticalMenuHeader">Morale</div>
+    <div class="tacticalMenuRow">
+      <button type="button" class="tacticalMenuItem" data-action="morale" data-value="-${MORALE_STEP}">Morale −${MORALE_STEP}</button>
+      <button type="button" class="tacticalMenuItem" data-action="morale" data-value="${MORALE_STEP}">Morale +${MORALE_STEP}</button>
+    </div>`;
+};
+
 const applySelection = (): void => {
   if (!current) return;
   const scene = ensureEl<SVGSVGElement>("tacticalBattleScene");
@@ -153,39 +192,35 @@ const applySelection = (): void => {
   BattleSceneView.drawSelection(scene, current, { box: null, handle: null });
 };
 
+const closeMenu = (): void => {
+  menuOpen = false;
+  menuSide = null;
+  ensureEl("tacticalMenu").hidden = true;
+};
+
 const refresh = (): void => {
   if (!current) return;
   const battle = current;
-  ensureEl("tacticalBattleAttackers").innerHTML = sideBlock(battle, "attackers");
-  ensureEl("tacticalBattleDefenders").innerHTML = sideBlock(battle, "defenders");
-  ensureEl("tacticalBattleStatus").textContent = `${battle.type} · tick ${battle.tick} · round ${battle.round}${
-    pausedOn ? ` · paused: ${pausedOn}` : ""
-  }`;
-  ensureEl("tacticalBattleLog").innerHTML = logBlock(battle);
-  ensureEl("tacticalSelection").textContent = selectionText();
 
   for (const side of ["attackers", "defenders"] as const) {
-    const tickZero = battle.tick === 0;
-    const tactic = ensureEl<HTMLSelectElement>(`tacticalTactic${side === "attackers" ? "Attackers" : "Defenders"}`);
-    if (tickZero)
-      setOptions(
-        tactic.id,
-        tacticOptions(battle, side),
-        Generals.getHandTactic(battle, side) ?? battle[side].tactic ?? ""
-      );
-    tactic.disabled = !tickZero;
-
-    const order = ensureEl<HTMLSelectElement>(`tacticalOrder${side === "attackers" ? "Attackers" : "Defenders"}`);
-    setOptions(order.id, orderOptions(battle, side), Generals.getOrder(battle, side));
-    order.disabled = isOver(battle);
+    const name = suffix(side);
+    const troops = Battles.getTroops(battle, side);
+    ensureEl(`tacticalArmy${name}`).textContent = sideName(battle, side);
+    ensureEl(`tacticalTactic${name}`).textContent = tacticLabel(battle, side);
+    ensureEl(`tacticalTroops${name}`).textContent = `${troops.left} / ${troops.initial}`;
+    ensureEl(`tacticalMorale${name}`).textContent = String(Math.round(battle[side].morale));
+    ensureEl<HTMLElement>(`tacticalMoraleFill${name}`).style.width =
+      `${Math.max(0, Math.min(100, battle[side].morale))}%`;
+    ensureEl(`tacticalPower${name}`).textContent = String(Math.round(battle[side].power));
   }
 
-  if (battle.theatre !== "space") {
-    ensureEl<HTMLSelectElement>("tacticalHour").value = String(battle.hour);
-    ensureEl<HTMLSelectElement>("tacticalHour").disabled = battle.tick !== 0;
-    ensureEl<HTMLSelectElement>("tacticalWeather").value = battle.weather;
-    ensureEl<HTMLSelectElement>("tacticalWeather").disabled = battle.tick !== 0;
-  }
+  ensureEl("tacticalBattleTitle").textContent = battle.name;
+  ensureEl("tacticalDie").textContent = dieFace(battle.attackers.die ?? battle.defenders.die);
+  ensureEl("tacticalBattleStatus").textContent =
+    `${battle.theatre === "space" ? doctrineLabel(battle) : battle.type} · Round ${battle.round} · tick ${battle.tick}${
+      pausedOn ? ` · paused: ${pausedOn}` : ""
+    }`;
+  ensureEl("tacticalSelection").textContent = selectionText();
 
   const over = isOver(battle);
   const play = ensureEl<HTMLButtonElement>("tacticalBattlePlay");
@@ -194,9 +229,36 @@ const refresh = (): void => {
   ensureEl<HTMLButtonElement>("tacticalBattleStep").disabled = over;
   ensureEl<HTMLButtonElement>("tacticalBattleBack").disabled = battle.tick === 0;
   ensureEl<HTMLButtonElement>("tacticalBattleFinish").disabled = !over;
-  for (const button of ensureEl("tacticalBattle").querySelectorAll<HTMLButtonElement>("[data-task]"))
-    button.disabled = over || battle.tick === 0 || selected.size === 0;
   ensureEl<HTMLButtonElement>("tacticalBattleTargeting").hidden = !targeting;
+
+  const speedInput = ensureEl<HTMLInputElement>("tacticalBattleSpeed");
+  speedInput.value = String(Math.max(0, SPEEDS.indexOf(speed)));
+  ensureEl("tacticalBattleSpeedValue").textContent = `×${speed}`;
+
+  const hourSelect = ensureEl<HTMLSelectElement>("tacticalHour");
+  hourSelect.value = String(battle.hour);
+  hourSelect.disabled = battle.tick !== 0;
+  const weatherSelect = ensureEl<HTMLSelectElement>("tacticalWeather");
+  weatherSelect.value = battle.weather;
+  weatherSelect.disabled = battle.tick !== 0;
+  const typeSelect = ensureEl<HTMLSelectElement>("tacticalBattleType");
+  typeSelect.value = battle.type;
+  typeSelect.disabled = isOver(battle);
+
+  ensureEl("tacticalRosterAttackers").innerHTML = rosterMarkup(battle, "attackers");
+  ensureEl("tacticalRosterDefenders").innerHTML = rosterMarkup(battle, "defenders");
+  ensureEl("tacticalRosterTotalAttackers").textContent = `${Battles.getTroops(battle, "attackers").left}`;
+  ensureEl("tacticalRosterTotalDefenders").textContent = `${Battles.getTroops(battle, "defenders").left}`;
+  ensureEl("tacticalBattleLog").innerHTML = logBlock(battle);
+
+  const menu = ensureEl("tacticalMenu");
+  if (menuOpen && menuSide) {
+    menu.hidden = false;
+    menu.classList.toggle("defenders", menuSide === "defenders");
+    menu.innerHTML = menuMarkup(battle, menuSide);
+  } else {
+    menu.hidden = true;
+  }
 };
 
 const updateScene = (): void => {
@@ -339,6 +401,7 @@ const stepBack = (): void => {
 const setSpeed = (value: string): void => {
   const next = Number(value);
   if (SPEEDS.includes(next)) speed = next;
+  ensureEl("tacticalBattleSpeedValue").textContent = `×${speed}`;
 };
 
 const issueTask = (task: TaskKind, x: number, y: number, target: string | null): void => {
@@ -379,6 +442,7 @@ const fieldPoint = (event: MouseEvent): [number, number] => {
 
 const clickField = (event: MouseEvent): void => {
   if (!current) return;
+  closeMenu();
   const element = (event.target as Element).closest("g.battleBattalion") as SVGGElement | null;
   const raw = element?.dataset.id;
   const id = raw === undefined ? null : Number(raw);
@@ -422,6 +486,8 @@ const cleanup = (): void => {
   pending = [];
   targeting = null;
   pausedOn = null;
+  menuOpen = false;
+  menuSide = null;
   Dialog.destroy("tacticalBattle");
 };
 
@@ -453,99 +519,121 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
   pending = [];
   targeting = null;
   pausedOn = null;
+  menuOpen = false;
+  menuSide = null;
 
   const space = current.theatre === "space";
-  const tasks = space ? TASKS.filter(task => task.task !== "fortify") : TASKS;
-  const fieldCard = space
-    ? `<div class="tacticalCard">
-          <h4>Engagement</h4>
-          <div class="tacticalRow"><span>Doctrine</span><b>${escapeHtml(doctrineLabel(current))}</b></div>
-          <div class="tacticalRow"><span>Scale</span><b>1 unit ≈ 100 km</b></div>
-        </div>`
-    : `<div class="tacticalCard">
-          <h4>Field</h4>
-          <div class="tacticalRow"><label>Hour <select id="tacticalHour">${Array.from({ length: 24 }, (_, value) => `<option value="${value}">${String(value).padStart(2, "0")}:00</option>`).join("")}</select></label></div>
-          <div class="tacticalRow"><label>Weather <select id="tacticalWeather">${WEATHERS.map(weather => `<option value="${weather}">${WEATHER_LABELS[weather]}</option>`).join("")}</select></label></div>
-        </div>`;
+  const typeOptions = (space ? ["void", "missile"] : BATTLE_TYPES.filter(type => type !== "void" && type !== "missile"))
+    .map(type => `<option value="${type}">${escapeHtml(BATTLE_TYPE_LABELS[type as BattleType] ?? type)}</option>`)
+    .join("");
+  const weatherOptions = WEATHERS.map(
+    weather => `<option value="${weather}">${escapeHtml(WEATHER_LABELS[weather])}</option>`
+  ).join("");
+  const hourOptions = Array.from(
+    { length: 24 },
+    (_, value) => `<option value="${value}">${String(value).padStart(2, "0")}:00</option>`
+  ).join("");
 
   Dialog.destroy("tacticalBattle");
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
     `<div id="tacticalBattle" class="dialog stable">
       <style>
-        #tacticalBattle { width: min(980px, 94vw); }
-        #tacticalBattleStage { position: relative; width: 100%; background: #e8e2d4; border: 1px solid #999; }
+        #tacticalBattle { width: min(1080px, 96vw); padding: 0; background: #0a1020; color: #e6edf9; border-color: #2a3c5e; }
+        #tacticalHeader { display: flex; align-items: stretch; gap: 8px; padding: 8px; background: linear-gradient(180deg, #111a2e, #0a1020); border-bottom: 1px solid #2a3c5e; }
+        .tacticalSideCard { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; padding: 5px 7px; border: 1px solid var(--side-color); border-radius: 4px; background: color-mix(in srgb, var(--side-color) 12%, #0a1020); --side-ink: #0a1020; }
+        .tacticalShield { width: 30px; height: 36px; flex: none; filter: drop-shadow(0 1px 1px #0008); }
+        .tacticalSideText { min-width: 0; flex: 1; }
+        .tacticalArmyName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; font-size: .92em; }
+        .tacticalTacticBadge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; margin: 1px 0; border: 1px solid #0005; border-radius: 3px; background: #e8e2d4; color: #222; font-size: .78em; cursor: pointer; }
+        .tacticalMoraleTrack { height: 6px; border-radius: 3px; background: #07101e; border: 1px solid #0006; overflow: hidden; }
+        .tacticalMoraleFill { display: block; height: 100%; background: #43b06b; transition: width .2s; }
+        .tacticalTroopLine { display: flex; justify-content: space-between; gap: 4px; font-size: .78em; color: #d8e4f8; }
+        .tacticalMoraleText { opacity: .7; }
+        #tacticalTitleBlock { flex: 0 0 auto; width: 28%; text-align: center; align-self: center; }
+        #tacticalBattleTitle { font-size: 1.1em; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tacticalDice { width: 32px; height: 32px; margin: 2px auto; border: 1px solid #7b2430; border-radius: 4px; background: #c0392b; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+        .tacticalPowers { display: flex; justify-content: center; gap: 10px; font-size: .78em; }
+        .tacticalPowers .attackers { color: #ff8b80; }
+        .tacticalPowers .defenders { color: #8fbaff; }
+        #tacticalFieldWrap { position: relative; margin: 0 8px; border: 1px solid #2a3c5e; background: #050811; }
         #tacticalBattleScene, #tacticalBattleOverlay { display: block; width: 100%; height: auto; }
         #tacticalBattleOverlay { position: absolute; inset: 0; pointer-events: none; }
-        #tacticalBattleSides { display: flex; gap: 1em; margin-top: 0.5em; }
-        #tacticalBattleSides > div { flex: 1; padding: 0.4em 0.6em; border: 1px solid #bbb; border-radius: 4px; }
-        #tacticalBattleSides .attackers { border-color: #c8473d; }
-        #tacticalBattleSides .defenders { border-color: #3f72b3; }
-        #tacticalBattleSides h4 { margin: 0 0 0.3em; }
-        #tacticalBattleSides .tacticalStat { display: flex; justify-content: space-between; font-size: 0.82em; }
-        #tacticalBattleControls { display: flex; flex-wrap: wrap; gap: 0.45em; align-items: center; margin-top: 0.55em; }
-        #tacticalBattleLog { margin-top: 0.45em; max-height: 7em; overflow-y: auto; font: 0.76em monospace; background: rgba(0,0,0,0.06); padding: 0.35em 0.5em; border-radius: 3px; }
-        #tacticalBattleStatus { margin-left: auto; font-size: 0.82em; color: #555; }
-        .tacticalPanel { display: flex; flex-wrap: wrap; gap: 0.5em; margin-top: 0.45em; }
-        .tacticalCard { flex: 1; min-width: 210px; border: 1px solid #bbb; border-radius: 4px; padding: 0.35em 0.5em; font-size: 0.82em; }
-        .tacticalCard h4 { margin: 0 0 0.3em; }
-        .tacticalRow { display: flex; flex-wrap: wrap; gap: 0.35em; align-items: center; margin: 0.18em 0; }
-        .tacticalRow select { max-width: 10em; }
-        .tacticalCard.attackers { border-color: #c8473d; }
-        .tacticalCard.defenders { border-color: #3f72b3; }
-        #tacticalBattleTargeting { font-weight: bold; color: #8a4b00; }
-        .tacticalTask { padding: 0.2em 0.5em; }
+        #tacticalMenu { position: absolute; z-index: 20; top: 8px; left: 10px; width: 236px; max-height: min(460px, 62vh); overflow-y: auto; padding: 4px; background: #111a2e; color: #e6edf9; border: 1px solid #4a648e; border-radius: 4px; box-shadow: 0 6px 20px #000a; }
+        #tacticalMenu.defenders { left: auto; right: 10px; }
+        .tacticalMenuHeader { margin: 5px 4px 2px; color: #8fa6c9; font-size: .72em; text-transform: uppercase; letter-spacing: .04em; }
+        .tacticalMenuItem { display: block; width: 100%; padding: 3px 6px; border: 0; border-radius: 3px; background: none; color: inherit; text-align: left; cursor: pointer; font-size: .82em; }
+        .tacticalMenuItem:hover, .tacticalMenuItem.active { background: #23395d; }
+        .tacticalMenuRow { display: flex; gap: 2px; }
+        .tacticalMenuRow .tacticalMenuItem { flex: 1; text-align: center; }
+        #tacticalToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 8px; padding: 6px 0; border-bottom: 1px solid #2a3c5e; }
+        #tacticalToolbar button, #tacticalToolbar select { border: 1px solid #3d557d; border-radius: 3px; background: #16233b; color: #e6edf9; padding: 3px 7px; font-size: .82em; }
+        #tacticalToolbar button:disabled { opacity: .45; }
+        #tacticalBattlePlay { font-weight: bold; }
+        .tacticalSpeed { display: flex; align-items: center; gap: 5px; }
+        .tacticalSpeed input { width: 110px; accent-color: #6b9bd2; }
+        #tacticalSelection { margin-left: auto; font-size: .8em; color: #9fb3d1; }
+        #tacticalBattleStatus { font-size: .78em; color: #8fa6c9; }
+        #tacticalRosters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 8px; padding: 6px 0 8px; }
+        .tacticalRosterPanel { border: 1px solid #2a3c5e; border-radius: 4px; background: #0d1628; overflow: hidden; }
+        .tacticalRosterPanel.attackers { border-top: 2px solid #c8473d; }
+        .tacticalRosterPanel.defenders { border-top: 2px solid #3f72b3; }
+        .tacticalRosterHeader { display: flex; justify-content: space-between; padding: 4px 7px; font-weight: bold; font-size: .82em; background: #14213a; }
+        .tacticalRosterList { max-height: 76px; overflow-y: auto; padding: 2px 7px 4px; }
+        .tacticalRegiment { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid #1d2d49; font-size: .8em; }
+        .tacticalRegiment span:last-child { color: #a9c1e6; }
+        .tacticalEmpty { padding: 4px 0; opacity: .6; font-size: .8em; }
+        #tacticalLogDetails { margin: 0 8px 8px; color: #8fa6c9; font-size: .76em; }
+        #tacticalBattleLog { max-height: 6em; overflow-y: auto; margin-top: 3px; padding: 4px 6px; border: 1px solid #2a3c5e; border-radius: 3px; background: #07101e; font: .9em monospace; }
       </style>
-      <div id="tacticalBattleSides">
-        <div id="tacticalBattleAttackers"></div>
-        <div id="tacticalBattleDefenders"></div>
-      </div>
-      <div id="tacticalPreBattle" class="tacticalPanel">
-        ${["attackers", "defenders"]
-          .map(
-            side => `<div class="tacticalCard ${side}">
-              <h4>${sideLabel(side as Side)}</h4>
-              <div class="tacticalRow"><label>Tactic <select id="tacticalTactic${side === "attackers" ? "Attackers" : "Defenders"}"></select></label></div>
-              <div class="tacticalRow">
-                <button id="tacticalWait${side === "attackers" ? "Attackers" : "Defenders"}">Wait</button>
-                <button id="tacticalAdvance${side === "attackers" ? "Attackers" : "Defenders"}">Advance</button>
-                ${space ? "" : `<button id="tacticalFortify${side === "attackers" ? "Attackers" : "Defenders"}">Fortify</button>`}
-              </div>
-              <div class="tacticalRow">
-                <button id="tacticalMoraleDown${side === "attackers" ? "Attackers" : "Defenders"}">Morale −${MORALE_STEP}</button>
-                <button id="tacticalMoraleUp${side === "attackers" ? "Attackers" : "Defenders"}">Morale +${MORALE_STEP}</button>
-              </div>
-            </div>`
-          )
-          .join("")}
-        ${fieldCard}
-      </div>
-      <div id="tacticalBattleOrders" class="tacticalPanel">
-        <div class="tacticalCard" style="flex-basis:100%">
-          <div class="tacticalRow"><b id="tacticalSelection">No battalion selected</b><span id="tacticalBattleTargeting" hidden>Targeting</span></div>
-          <div class="tacticalRow">${tasks.map(({ task, label }) => `<button class="tacticalTask" data-task="${task}">${label}</button>`).join("")}</div>
-          <div class="tacticalRow">
-            <label>Attackers <select id="tacticalOrderAttackers"></select></label>
-            <label>Defenders <select id="tacticalOrderDefenders"></select></label>
+      <div id="tacticalHeader">
+        ${sideCardMarkup("attackers")}
+        <div id="tacticalTitleBlock">
+          <div id="tacticalBattleTitle"></div>
+          <button id="tacticalDie" class="tacticalDice" type="button" data-tip="Reroll both dice">⚄</button>
+          <div class="tacticalPowers">
+            <span class="attackers">⚔ <b id="tacticalPowerAttackers">0</b></span>
+            <span class="defenders">🛡 <b id="tacticalPowerDefenders">0</b></span>
           </div>
         </div>
+        ${sideCardMarkup("defenders")}
       </div>
-      <div id="tacticalBattleStage">
+      <div id="tacticalFieldWrap">
+        <div id="tacticalMenu" hidden></div>
         <svg id="tacticalBattleScene" role="img" aria-label="Battlefield"></svg>
         <svg id="tacticalBattleOverlay" aria-hidden="true"></svg>
       </div>
-      <div id="tacticalBattleControls">
-        <button id="tacticalBattlePlay" class="btn">Play</button>
-        <button id="tacticalBattleStep" class="btn">Step</button>
-        <button id="tacticalBattleBack" class="btn">Step back</button>
-        <label>Speed
-          <select id="tacticalBattleSpeed">${SPEEDS.map(value => `<option value="${value}"${value === 1 ? " selected" : ""}>×${value}</option>`).join("")}</select>
+      <div id="tacticalToolbar">
+        <button id="tacticalBattlePlay" type="button">Start battle</button>
+        <button id="tacticalBattleBack" type="button" data-tip="Step back">◀</button>
+        <button id="tacticalBattleStep" type="button" data-tip="Step">▶</button>
+        <label class="tacticalSpeed">Speed
+          <input id="tacticalBattleSpeed" type="range" min="0" max="${SPEEDS.length - 1}" step="1" value="${SPEEDS.indexOf(1)}" />
+          <span id="tacticalBattleSpeedValue">×1</span>
         </label>
+        <select id="tacticalHour" ${space ? "hidden" : ""}>${hourOptions}</select>
+        <select id="tacticalBattleType" data-tip="Battle type">${typeOptions}</select>
+        <select id="tacticalWeather" ${space ? "hidden" : ""}>${weatherOptions}</select>
+        <button id="tacticalBattleFinish" type="button" data-tip="Finish battle" disabled>✓</button>
+        <button id="tacticalBattleClose" type="button" data-tip="Close">✕</button>
         <span id="tacticalBattleStatus"></span>
-        <button id="tacticalBattleFinish" class="btn" disabled>Finish battle</button>
-        <button id="tacticalBattleClose" class="btn">Close</button>
+        <span id="tacticalSelection">No battalion selected</span>
+        <span id="tacticalBattleTargeting" hidden>Targeting</span>
       </div>
-      <div id="tacticalBattleLog"></div>
+      <div id="tacticalRosters">
+        <section class="tacticalRosterPanel attackers">
+          <div class="tacticalRosterHeader"><span>Regiments</span><span id="tacticalRosterTotalAttackers">0</span></div>
+          <div id="tacticalRosterAttackers" class="tacticalRosterList"></div>
+        </section>
+        <section class="tacticalRosterPanel defenders">
+          <div class="tacticalRosterHeader"><span>Regiments</span><span id="tacticalRosterTotalDefenders">0</span></div>
+          <div id="tacticalRosterDefenders" class="tacticalRosterList"></div>
+        </section>
+      </div>
+      <details id="tacticalLogDetails">
+        <summary>Battle log</summary>
+        <div id="tacticalBattleLog"></div>
+      </details>
     </div>`
   );
 
@@ -561,54 +649,68 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
   ensureEl("tacticalBattlePlay").addEventListener("click", () => (playing ? pause() : play()));
   ensureEl("tacticalBattleStep").addEventListener("click", step);
   ensureEl("tacticalBattleBack").addEventListener("click", stepBack);
-  ensureEl("tacticalBattleSpeed").addEventListener("change", event =>
-    setSpeed((event.target as HTMLSelectElement).value)
+  ensureEl("tacticalBattleSpeed").addEventListener("input", event =>
+    setSpeed(String(SPEEDS[Number((event.target as HTMLInputElement).value)] ?? 1))
   );
   ensureEl("tacticalBattleFinish").addEventListener("click", finish);
   ensureEl("tacticalBattleClose").addEventListener("click", cancel);
   ensureEl("tacticalBattleScene").addEventListener("click", clickField);
-  for (const button of ensureEl("tacticalBattle").querySelectorAll<HTMLButtonElement>("[data-task]"))
-    button.addEventListener("click", () => startTask(button.dataset.task as TaskKind));
 
   for (const side of ["attackers", "defenders"] as const) {
-    const suffix = side === "attackers" ? "Attackers" : "Defenders";
-    ensureEl(`tacticalTactic${suffix}`).addEventListener("change", event => {
-      const tactic = ((event.target as HTMLSelectElement).value || null) as TacticName | null;
-      applyIntervention({ kind: "tactic", side, tactic });
+    ensureEl(`tacticalTactic${suffix(side)}`).addEventListener("click", event => {
+      event.stopPropagation();
+      if (menuOpen && menuSide === side) {
+        closeMenu();
+        refresh();
+        return;
+      }
+      menuOpen = true;
+      menuSide = side;
+      refresh();
     });
-    ensureEl(`tacticalWait${suffix}`).addEventListener("click", () =>
-      applyIntervention({ kind: "order", side, order: "hold" })
-    );
-    ensureEl(`tacticalAdvance${suffix}`).addEventListener("click", () =>
-      applyIntervention({ kind: "order", side, order: "attack" })
-    );
-    if (!space)
-      ensureEl(`tacticalFortify${suffix}`).addEventListener("click", () =>
-        applyIntervention({ kind: "order", side, order: "fortify" })
-      );
-    ensureEl(`tacticalMoraleDown${suffix}`).addEventListener("click", () =>
-      applyIntervention({ kind: "morale", side, value: -MORALE_STEP })
-    );
-    ensureEl(`tacticalMoraleUp${suffix}`).addEventListener("click", () =>
-      applyIntervention({ kind: "morale", side, value: MORALE_STEP })
-    );
-    ensureEl(`tacticalOrder${suffix}`).addEventListener("change", event =>
-      applyIntervention({ kind: "order", side, order: (event.target as HTMLSelectElement).value as Command })
-    );
   }
 
-  if (!space) {
-    ensureEl("tacticalHour").addEventListener("change", event => {
-      if (!current || current.tick) return;
-      hour = Number((event.target as HTMLSelectElement).value);
-      Battles.setHour(current, hour);
-      selected.clear();
-      draw();
-    });
-    ensureEl("tacticalWeather").addEventListener("change", event =>
-      applyIntervention({ kind: "weather", weather: (event.target as HTMLSelectElement).value as Weather })
-    );
-  }
+  ensureEl("tacticalMenu").addEventListener("click", event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
+    if (!button || !current || !menuSide) return;
+    const action = button.dataset.action;
+    const value = button.dataset.value ?? "";
+    if (action === "tactic") {
+      applyIntervention({ kind: "tactic", side: menuSide, tactic: (value || null) as TacticName | null });
+      closeMenu();
+      refresh();
+    } else if (action === "order") {
+      applyIntervention({ kind: "order", side: menuSide, order: value as Command });
+      closeMenu();
+      refresh();
+    } else if (action === "task") {
+      startTask(value as TaskKind);
+      closeMenu();
+      refresh();
+    } else if (action === "morale") {
+      applyIntervention({ kind: "morale", side: menuSide, value: Number(value) });
+    }
+  });
+
+  ensureEl("tacticalDie").addEventListener("click", () => {
+    if (!current || current.tick) return;
+    applyIntervention({ kind: "die", side: "attackers", die: Math.ceil(Math.random() * 6) });
+    applyIntervention({ kind: "die", side: "defenders", die: Math.ceil(Math.random() * 6) });
+  });
+
+  ensureEl("tacticalHour").addEventListener("change", event => {
+    if (!current || current.tick) return;
+    hour = Number((event.target as HTMLSelectElement).value);
+    Battles.setHour(current, hour);
+    selected.clear();
+    draw();
+  });
+  ensureEl("tacticalWeather").addEventListener("change", event =>
+    applyIntervention({ kind: "weather", weather: (event.target as HTMLSelectElement).value as Weather })
+  );
+  ensureEl("tacticalBattleType").addEventListener("change", event =>
+    applyIntervention({ kind: "type", type: (event.target as HTMLSelectElement).value as BattleType })
+  );
 }
 
 export const TacticalBattle = { open };
