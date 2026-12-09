@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { generateRegionMap, type RegionGeneratorInput } from "@/model/system/region-generator";
+import { validateRegionMap } from "@/model/system/world-regions";
+
+const EARTH_LAND = 148_940_000;
+
+const input = (overrides: Partial<RegionGeneratorInput> = {}): RegionGeneratorInput => ({
+  bodyId: "planet-1",
+  seed: "region-society",
+  hi: 1,
+  archetype: "terran",
+  landAreaKm2: EARTH_LAND,
+  detail: "authored",
+  hydrographics: 60,
+  population: 1_000_000,
+  burgs: 20,
+  cultures: [
+    { id: "culture-0", expansionism: 1.1 },
+    { id: "culture-1", expansionism: 0.8 }
+  ],
+  states: [
+    { id: "state-0", cultureId: "culture-0", share: 0.4 },
+    { id: "state-1", cultureId: "culture-1", share: 0.3 }
+  ],
+  ...overrides
+});
+
+describe("generateRegionMap", () => {
+  it("places the requested burgs, a capital first, and no more than one per region", () => {
+    const map = generateRegionMap(input());
+    expect(map.burgs).toHaveLength(20);
+    expect(map.burgs[0]!.kind).toBe("capital");
+    expect(new Set(map.burgs.map(burg => burg.regionId)).size).toBe(map.burgs.length);
+    expect(validateRegionMap(map)).toEqual([]);
+
+    const capital = map.regions.find(region => region.burgId === map.burgs[0]!.id)!;
+    expect(capital.suitability).toBe(Math.max(...map.regions.map(region => region.suitability)));
+  });
+
+  it("honors a capital region override and caps burgs at the region count", () => {
+    const map = generateRegionMap(input({ capitalRegionId: "region-5", burgs: 999 }));
+    expect(map.burgs[0]!.regionId).toBe("region-5");
+    expect(map.burgs).toHaveLength(map.regions.length);
+    expect(new Set(map.burgs.map(burg => burg.regionId)).size).toBe(map.regions.length);
+  });
+
+  it("assigns every region a known culture and every state a valid culture", () => {
+    const map = generateRegionMap(input());
+    expect(map.cultures).toEqual(["culture-0", "culture-1"]);
+    expect(map.states).toEqual(["state-0", "state-1"]);
+    expect(map.regions.every(region => region.cultureId && map.cultures.includes(region.cultureId))).toBe(true);
+    expect(map.regions.every(region => !region.stateId || map.states.includes(region.stateId))).toBe(true);
+    expect(map.regions.some(region => !region.stateId)).toBe(true); // shares 0.4 + 0.3 leave frontier
+  });
+
+  it("grows states only to their share and leaves the rest frontier", () => {
+    const map = generateRegionMap(input({ states: [{ id: "state-0", cultureId: "culture-0", share: 0.4 }] }));
+    expect(map.states).toEqual(["state-0"]);
+    const claimed = map.regions.filter(region => region.stateId === "state-0").length;
+    expect(claimed).toBeGreaterThan(0);
+    expect(claimed).toBeLessThanOrEqual(Math.round(map.regions.length * 0.4) + 1);
+    expect(map.regions.filter(region => !region.stateId).length).toBeGreaterThan(0);
+  });
+
+  it("distributes the population exactly across regions and keeps burgs inside them", () => {
+    const map = generateRegionMap(input({ population: 987_654 }));
+    const total = map.regions.reduce((sum, region) => sum + region.population, 0);
+    expect(total).toBe(987_654);
+    for (const region of map.regions) {
+      const burgs = map.burgs.filter(burg => burg.regionId === region.id);
+      expect(burgs.reduce((sum, burg) => sum + burg.population, 0)).toBeLessThanOrEqual(region.population);
+    }
+  });
+
+  it("connects every burg with routes and keeps endpoints valid", () => {
+    const map = generateRegionMap(input());
+    expect(map.routes.length).toBeGreaterThanOrEqual(map.burgs.length - 1);
+    const burgIds = new Set(map.burgs.map(burg => burg.id));
+    for (const route of map.routes) {
+      expect(burgIds.has(route.from)).toBe(true);
+      expect(burgIds.has(route.to)).toBe(true);
+      expect(route.from).not.toBe(route.to);
+    }
+    const connected = new Set([map.burgs[0]!.id]);
+    for (const route of map.routes) {
+      if (connected.has(route.from)) connected.add(route.to);
+      else if (connected.has(route.to)) connected.add(route.from);
+    }
+    expect(connected.size).toBe(map.burgs.length);
+  });
+
+  it("is deterministic and varies with the seed", () => {
+    expect(generateRegionMap(input())).toEqual(generateRegionMap(input()));
+    expect(generateRegionMap(input({ seed: "other" }))).not.toEqual(generateRegionMap(input()));
+  });
+
+  it("still distributes people and cultures when no burgs are requested", () => {
+    const map = generateRegionMap(input({ burgs: 0, population: 10_000 }));
+    expect(map.burgs).toEqual([]);
+    expect(map.routes).toEqual([]);
+    expect(map.regions.every(region => region.cultureId)).toBe(true);
+    expect(map.regions.reduce((sum, region) => sum + region.population, 0)).toBe(10_000);
+  });
+
+  it("keeps a low-HI world small and within its one-region limits", () => {
+    const map = generateRegionMap(
+      input({
+        hi: 5,
+        archetype: "lunar",
+        landAreaKm2: 10_000_000,
+        detail: "sector",
+        burgs: 5,
+        states: [],
+        cultures: [{ id: "culture-0" }]
+      })
+    );
+    expect(map.regions).toHaveLength(1);
+    expect(map.burgs).toHaveLength(1);
+    expect(map.burgs[0]!.kind).toBe("capital");
+    expect(map.states).toEqual([]);
+  });
+});

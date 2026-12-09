@@ -1,6 +1,6 @@
 # Plan — System world regions: a lightweight world generator
 
-Updated: 2026-12-09. **Status: Phase 1 shipped; Phase 2 next.**
+Updated: 2026-12-09. **Status: Phases 1–2 shipped; Phase 3 next.**
 Inputs: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -306,13 +306,22 @@ scenario.
    - Tests: 100-seed determinism, symmetric adjacency, count bounds, suitability range, terrain
      variety, empty gas/airless maps and validation failures.
    - No `pack`, `cells`, renderer or `BodySociety` dependency.
-2. **Placement and ownership.**
-   - Capital/core seat first, then priority placement with congestion and distance pressure.
-   - Ports, mines, farmland, sealed habitats; culture seeds and growth; state seeds and growth;
-     routes; population distribution.
-   - Acceptance: target burgs placed; capitals at the best sites; culture/state ids all resolve;
-     every populated region has an owner or is explicitly frontier; populations sum to the body
-     budget within rounding.
+2. **Placement and ownership — shipped.**
+   - Capital/core seat first, then priority placement with a congestion penalty that pushes later
+     burgs outward. One burg per region, capped by the region count.
+   - Sites: harbor, mine, farmland, crossroads, sealed habitat; kinds: capital, port, station,
+     outpost, town, city.
+   - Culture seeds then growth across the Delaunay graph by suitability and expansionism; every
+     region gets a known culture.
+   - State seeds at burgs then growth by suitability, culture match and requested share; the rest
+     stays frontier.
+   - Population distributed by suitability and burg presence with an exact integer sum; burg
+     populations stay inside their region's people.
+   - Minimum spanning tree plus short cycles; road/sea/orbital routes between burgs.
+   - Tests: requested burgs and capital placement, share-limited states, exact population, route
+     connectivity, determinism, no-burg worlds and one-region low-HI worlds.
+   - Acceptance: requested burgs placed; capitals at the best sites; culture/state ids resolve;
+     every populated region has an owner or explicit frontier; populations sum to the body budget.
 3. **System integration.**
    - `BodySociety.detail`, `requestedBurgs`/`producedBurgs`, `requestedStates`/`producedStates`, and
      the region-map reference.
