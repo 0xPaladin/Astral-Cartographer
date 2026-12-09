@@ -19,7 +19,6 @@ import type {
 import {
   beltClaimReadout,
   bodyClaimReadout,
-  cultureStatProfile,
   cultureTotals,
   structureClaimReadout
 } from "@/model/system/system-society-readout";
@@ -298,7 +297,6 @@ interface SystemCultureRow {
   claims: number;
   people: number;
   areaKm2: number;
-  profile?: StatProfile;
 }
 
 const cultureColumns: EditorColumn<SystemCultureRow>[] = [
@@ -340,13 +338,6 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     sortType: "alpha"
   },
   {
-    key: "development",
-    label: "Dev",
-    width: "4.5em",
-    defaultSort: "desc",
-    sortBy: r => r.culture.development
-  },
-  {
     key: "claims",
     label: "Claims",
     width: "4.5em",
@@ -364,7 +355,6 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     width: "7em",
     sortBy: r => r.areaKm2
   },
-  ...profileStatColumns<SystemCultureRow>(false),
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -431,8 +421,7 @@ export function mountSystemCulturesEditorPanel(
           lineageText,
           claims: claimCounts.get(culture.id) ?? 0,
           people: Math.round(total?.people ?? 0),
-          areaKm2: total?.areaKm2 ?? 0,
-          profile: cultureStatProfile(society, culture.id)
+          areaKm2: total?.areaKm2 ?? 0
         };
       })
       .filter(row => {
@@ -450,7 +439,7 @@ export function mountSystemCulturesEditorPanel(
     if (!model?.society) return;
     const canDelete = model.society.cultures.length > 1;
     let lines = "";
-    for (const { culture, homeName, claims, people, areaKm2, profile } of view.rows) {
+    for (const { culture, homeName, claims, people, areaKm2 } of view.rows) {
       const lineageOptions = [
         `<option value=""${!culture.parentCultureId ? " selected" : ""}>Root</option>`,
         ...model.society.cultures
@@ -471,11 +460,9 @@ export function mountSystemCulturesEditorPanel(
         <select data-col="alignment" class="cultureAlignment" style="color:${ALIGNMENT_COLORS[culture.alignment]}">${ALIGNMENTS.map(
           al => `<option value="${al}"${al === culture.alignment ? " selected" : ""}>${al}</option>`
         ).join("")}</select>
-        <input data-col="development" class="cultureDev" type="number" min="0" max="100" step="1" value="${Math.round(culture.development)}" />
         <div data-col="claims" class="cultureClaims pointer" data-tip="Click to edit claims for this culture">${claims}</div>
         <div data-col="people" data-tip="People living under this culture">${formatPeople(people)}</div>
         <div data-col="area" data-tip="Land held by this culture">${formatArea(areaKm2)}</div>
-        ${statCells(profile, false)}
         ${lockCellHtml(culture.lock)}
         <span data-col="remove" data-tip="Remove culture" class="icon-trash-empty pointer${canDelete ? "" : " placeholder"}"></span>
       </div>`;
@@ -541,9 +528,6 @@ export function mountSystemCulturesEditorPanel(
     if (!id) return;
     if (target.dataset.col === "name") {
       updateCulture(id, { name: target.value }, true);
-    } else if (target.dataset.col === "development" && Number.isFinite(target.valueAsNumber)) {
-      const dev = Math.min(100, Math.max(0, Math.round(target.valueAsNumber)));
-      updateCulture(id, { development: dev }, true);
     }
   });
   bodyEl.addEventListener("change", event => {

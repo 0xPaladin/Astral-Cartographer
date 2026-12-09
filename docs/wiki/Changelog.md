@@ -13,7 +13,7 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
 **Astral Cartographer fork**
-- Systems: all system editors resize and their tables fill the window; world stats appear on the Planets, Moons, Cultures and Polities editors.
+- Systems: all system editors resize and their tables fill the window; Planets, Moons and Polities show local world/polity stats, with people and product summed and rates averaged.
 - Systems: the world info card links its region summary and title globe to the region and world editors; region detail and burg count apply immediately, and regions and burgs are named from their culture's name base.
 - Systems: a world's RegionMap can be promoted to authored, regenerated with a chosen detail and burg count, and edited (culture/state ownership and burg names); authored maps are saved with the map.
 - Systems: full worlds seed culture centres and state capitals from their RegionMap, then summarize measured area, population and ownership back into it.

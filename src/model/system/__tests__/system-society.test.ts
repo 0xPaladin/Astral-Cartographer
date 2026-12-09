@@ -541,7 +541,14 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(society.policy).toEqual(policy);
     expect(society.profile).not.toBe(profile);
     expect(society.policy).not.toBe(policy);
-    expect(society.bodies.w0!.profile).toEqual(profile);
+    expect(society.bodies.w0!.profile).toMatchObject({
+      people: 1000,
+      development: 60,
+      product: 10_000,
+      productPerPerson: 10,
+      authority: "sector",
+      measured: false
+    });
     expect(society.bodies.w0!.policy).toEqual(policy);
     expect(society.bodies.w0!.profile).not.toBe(profile);
     expect(society.bodies.w0!.policy).not.toBe(policy);
@@ -570,7 +577,9 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(earth.regionMap!.regions.reduce((sum, region) => sum + region.population, 0)).toBe(earth.population);
     expect(earth.regionMap!.cultures).toEqual(earth.cultures.map(share => share.cultureId));
     expect(earth.regionMap!.states.every(id => earth.polities.some(polity => polity.id === id))).toBe(true);
-    expect(earth.profile).toBeUndefined();
+    expect(earth.polities.every(polity => Boolean(polity.profile))).toBe(true);
+    expect(earth.polities.every(polity => polity.profile!.people >= 0)).toBe(true);
+    expect(earth.profile).toMatchObject({ people: earth.population, authority: "estimate", measured: false });
     expect(earth.policy).toBeUndefined();
 
     const sector = generateSystemSociety({

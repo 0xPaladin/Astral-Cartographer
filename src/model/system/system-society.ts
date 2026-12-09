@@ -20,7 +20,7 @@ import {
   targetBurgsForBody
 } from "@/model/system/system-society-readout";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
-import { statOwnership } from "@/model/system/system-stats";
+import { estimateProfile, statOwnership } from "@/model/system/system-stats";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
@@ -373,16 +373,67 @@ export function buildBodyRegionMap(
   society.regionMap = regionMap;
 }
 
-/** Top-down regimes start every world from the sector profile and policy; bottom-up waits for measurement. */
+/** Estimate every polity's stats from the regions it controls and the world baseline. */
+function seedPolityProfiles(
+  society: BodySociety,
+  baseline: StatProfile | undefined,
+  developmentByCulture: ReadonlyMap<string, number>
+): void {
+  const regions = society.regionMap?.regions ?? [];
+  for (const polity of society.polities) {
+    const claimed = regions.filter(region => region.stateId === polity.id);
+    const people = claimed.length
+      ? claimed.reduce((sum, region) => sum + region.population, 0)
+      : (society.population ?? 0) * polity.share;
+    const development = developmentByCulture.get(polity.cultureId) ?? baseline?.development ?? 50;
+    polity.profile = estimateProfile({
+      people,
+      development,
+      baseline,
+      authority: baseline?.authority ?? "estimate"
+    });
+  }
+}
+
+/**
+ * Top-down regimes inherit the sector policy; every world still gets a local estimate whose rates
+ * come from the baseline but whose people and product are the world's own. Polities then take
+ * their people from the regions they actually control.
+ */
 function seedTopDownStats(
   society: BodySociety,
   profile: StatProfile | undefined,
   policy: PolityPolicy | undefined,
-  topDown: boolean
+  topDown: boolean,
+  developmentByCulture: ReadonlyMap<string, number>
 ): void {
-  if (!topDown) return;
-  if (profile) society.profile = structuredClone(profile);
-  if (policy) society.policy = structuredClone(policy);
+  if (topDown) {
+    if (profile)
+      society.profile = estimateProfile({
+        people: society.population ?? 0,
+        development: profile.development,
+        baseline: profile,
+        authority: "sector"
+      });
+    if (policy) society.policy = structuredClone(policy);
+  } else {
+    const totalShare = society.cultures.reduce((sum, share) => sum + share.share, 0);
+    const development =
+      totalShare > 0
+        ? society.cultures.reduce(
+            (sum, share) =>
+              sum + (developmentByCulture.get(share.cultureId) ?? profile?.development ?? 50) * share.share,
+            0
+          ) / totalShare
+        : (profile?.development ?? 50);
+    society.profile = estimateProfile({
+      people: society.population ?? 0,
+      development,
+      baseline: profile,
+      authority: "estimate"
+    });
+  }
+  seedPolityProfiles(society, society.profile, developmentByCulture);
 }
 
 /** Extract a clean stem from a body name (e.g. "Mars" -> "Mars", "Altair III b" -> "Altair"). */
@@ -937,6 +988,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     nativeRolls.set(core, count > 0 ? nativeShares(count, rng) : []);
   }
   const cultureBases = Object.fromEntries(rootCultures.map(cult => [cult.id, cult.base]));
+  const developmentByCulture = new Map(rootCultures.map(cult => [cult.id, cult.development]));
   const rollWeights = new Map<string, number>();
   for (const core of cores) {
     const roll = nativeRolls.get(core)!;
@@ -1060,7 +1112,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         producedStates: 0,
         summary: "Gas/Ice Giant — no solid surface"
       };
-      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
+      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown, developmentByCulture);
       continue;
     }
 
@@ -1107,7 +1159,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         bodies[body.id]!.targetBurgs,
         cultureBases
       );
-      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
+      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown, developmentByCulture);
       continue;
     }
 
@@ -1296,7 +1348,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       bodies[body.id]!.targetBurgs,
       cultureBases
     );
-    seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
+    seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown, developmentByCulture);
   }
 
   // Asteroid belts: mostly wild, with at most a syndicate or two backed by the major powers.
