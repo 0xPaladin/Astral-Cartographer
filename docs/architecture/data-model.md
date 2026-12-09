@@ -320,7 +320,9 @@ battle, to a battlefield marker.
 
 - `BattleSession` (`src/model/battle/battle.ts`) — the auto-resolve session: `attacker`/`defender`
   `BattleSide`s, working `ArmyUnit[]`, initial power/men, `BattleModifiers`, magic, round
-  `history` and optional `theatre` (`ground` or `space`).
+  `history` and optional `theatre` (`ground` or `space`). The `fleet` pseudo-block is a marker, not
+  a combat unit: `living-armies.ts` keeps it out of every `ArmyUnit[]` bridge and preserves it on
+  the regiment instead.
 - `Battle` (`src/model/political/battle/battle.ts`) — the tactical battle: `theatre`, optional
   `doctrine` (`line` or `missile`), field, battalions, generals, magic, log, interventions, result.
   Each space `Battalion` carries `shields`/`shieldMax`/`shieldRegen`/`shieldHit`, `pointDefence`,

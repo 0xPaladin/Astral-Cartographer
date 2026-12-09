@@ -168,6 +168,14 @@ describe("hp ↔ count bridge", () => {
     expect(150 / types.levy.men).toBe(1);
   });
 
+  it("keeps the fleet marker out of combat sessions", () => {
+    const types = { levy: unit({ quantity: 150, men: 150 }) };
+    const units = [block({ hp: 0.5 }), block({ type: "fleet", hp: 1 })];
+    expect(toBattleUnitsMen(units, types)).toEqual([{ type: "levy", count: 75, exp: 0 }]);
+    expect(toBattleUnits(units)).toEqual([{ type: "levy", count: 500, exp: 0 }]);
+    expect(fromBattleUnitsMen([{ type: "fleet", count: 1, exp: 0 }], types)).toEqual([]);
+  });
+
   it("mixed bridge clamps a survivor to one block and prunes the dead", () => {
     const types = { levy: unit({ quantity: 150, men: 150 }) };
     expect(fromBattleUnitsMen([{ type: "levy", count: 400, exp: 0 }], types)[0]!.hp).toBe(1);
