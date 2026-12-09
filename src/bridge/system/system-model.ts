@@ -217,14 +217,17 @@ function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
     cores: [...society.cores],
     cultures: society.cultures.map(c => ({ ...c, values: [...c.values] })),
     bodies: Object.fromEntries(
-      Object.entries(society.bodies).map(([id, b]) => [
-        id,
-        {
-          ...b,
-          cultures: b.cultures.map(c => ({ ...c })),
-          polities: b.polities.map(p => ({ ...p }))
-        }
-      ])
+      Object.entries(society.bodies).map(([id, b]) => {
+        const { regionMap: _regionMap, ...rest } = b;
+        return [
+          id,
+          {
+            ...rest,
+            cultures: b.cultures.map(c => ({ ...c })),
+            polities: b.polities.map(p => ({ ...p }))
+          }
+        ];
+      })
     ),
     belts: Object.fromEntries(
       Object.entries(society.belts).map(([id, belt]) => [id, { ...belt, polities: belt.polities.map(p => ({ ...p })) }])
@@ -274,6 +277,12 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
       ...custom,
       population: custom.population ?? baseBody.population,
       landAreaKm2: custom.landAreaKm2 ?? baseBody.landAreaKm2 ?? 0,
+      detail: custom.detail ?? baseBody.detail,
+      requestedBurgs: custom.requestedBurgs ?? baseBody.requestedBurgs,
+      producedBurgs: custom.producedBurgs ?? baseBody.producedBurgs,
+      requestedStates: custom.requestedStates ?? baseBody.requestedStates,
+      producedStates: custom.producedStates ?? baseBody.producedStates,
+      regionMap: custom.regionMap ?? baseBody.regionMap,
       polities,
       cultures: lockedOnlyPolities
         ? syncCulturesFromPolities(bodyId, custom.cultures, polities, cultures, base.cradleBodyId)

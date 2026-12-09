@@ -8,6 +8,7 @@ import type { Belt } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import { Cultures } from "@/model/society/cultures-generator";
 import { Names } from "@/model/society/names/names-generator";
+import { generateRegionMap } from "@/model/system/region-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
 import {
   bodyCapacity,
@@ -20,6 +21,7 @@ import {
 } from "@/model/system/system-society-readout";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import type { SystemStructure } from "@/model/system/system-structures";
+import type { RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
 import { minmax } from "@/utils/number-utils";
@@ -91,6 +93,13 @@ export interface BodySociety {
   profile?: StatProfile;
   /** the top-down policy inherited from the sector state */
   policy?: PolityPolicy;
+  /** the region-level world representation */
+  detail?: RegionDetail;
+  requestedBurgs?: number;
+  producedBurgs?: number;
+  requestedStates?: number;
+  producedStates?: number;
+  regionMap?: WorldRegionMap;
   summary: string;
 }
 
@@ -175,6 +184,8 @@ export interface SystemSocietyInput {
   sectorProfile?: StatProfile;
   /** the sector state's fiscal policy, when the caller already extracted one */
   sectorPolicy?: PolityPolicy;
+  /** override the regime's default region detail */
+  regionDetail?: RegionDetail;
 }
 
 interface RootTemplate {
@@ -310,6 +321,44 @@ function offWorldRole(body: CelestialBody, regime: ResolvedSystemRegime): BodySe
   if (hi === 3) return "charter";
   if (hi === 4) return "outpost";
   return regime === "shattered" ? "ruins" : "outpost";
+}
+
+/** The detail a regime gets unless the caller overrides it. */
+export function defaultRegionDetail(regime: ResolvedSystemRegime): RegionDetail {
+  return regime === "nearFuture" || regime === "swordAndPlanet" ? "standard" : "sector";
+}
+
+/** Attach the region map generated from the world's cultures, polities, people and sites. */
+function attachRegionMap(society: BodySociety, body: CelestialBody, systemSeed: string, detail: RegionDetail): void {
+  const regionMap = generateRegionMap({
+    bodyId: body.id,
+    seed: systemSeed,
+    detail,
+    hi: body.astro.HI,
+    archetype: body.archetype,
+    landAreaKm2: society.landAreaKm2 ?? bodyLandAreaKm2(body),
+    hydrographics: body.astro.hydrographics,
+    role: society.role,
+    population: society.population ?? 0,
+    burgs: society.targetBurgs,
+    cultures: society.cultures.map(share => ({
+      id: share.cultureId,
+      expansionism: 0.6 + share.share * 1.4
+    })),
+    states: society.polities.map(polity => ({
+      id: polity.id,
+      cultureId: polity.cultureId,
+      share: polity.share
+    }))
+  });
+  society.detail = detail;
+  society.requestedBurgs = society.targetBurgs;
+  society.producedBurgs = regionMap.burgs.length;
+  society.requestedStates = society.targetStates;
+  society.producedStates = regionMap.states.filter(id =>
+    regionMap.regions.some(region => region.stateId === id)
+  ).length;
+  society.regionMap = regionMap;
 }
 
 /** Extract a clean stem from a body name (e.g. "Mars" -> "Mars", "Altair III b" -> "Altair"). */
@@ -794,6 +843,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     isSolPreset: input.isSolPreset
   });
   const settingId = resolveSettingForRegime(regime, input.sectorSetting);
+  const regionDetail = input.regionDetail ?? defaultRegionDetail(regime);
   const habitabilityBoost = input.habitabilityBoost ?? regime === "swordAndPlanet";
   const localCultures = input.localCultures ?? false;
   const effectiveBodies = applyHabitabilityBoost(input.bodies, input.systemSeed, habitabilityBoost);
@@ -975,6 +1025,11 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         targetBurgs: 0,
         population: 0,
         landAreaKm2: 0,
+        detail: regionDetail,
+        requestedBurgs: 0,
+        producedBurgs: 0,
+        requestedStates: 0,
+        producedStates: 0,
         summary: "Gas/Ice Giant — no solid surface"
       };
       continue;
@@ -1015,6 +1070,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         landAreaKm2,
         summary: `${polities.length} ${regime === "swordAndPlanet" ? "sovereign houses" : "major powers"} · ${natives.length} native cultures`
       };
+      attachRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
       continue;
     }
 
@@ -1195,6 +1251,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       landAreaKm2,
       summary
     };
+    attachRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
   }
 
   // Asteroid belts: mostly wild, with at most a syndicate or two backed by the major powers.

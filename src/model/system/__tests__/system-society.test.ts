@@ -543,6 +543,50 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(society.policy).not.toBe(policy);
   });
 
+  it("attaches a detail-aware region map and reports requested vs produced counts", () => {
+    const worlds = [sizedWorld("earthlike", 1, 1, 6371, 70), sizedWorld("hostile", 2, 4, 1800, 5)];
+    const society = generateSystemSociety({
+      systemSeed: "region-society-1",
+      bodies: worlds,
+      homeworldId: "earthlike",
+      regime: "nearFuture",
+      systemPeople: 1_000_000,
+      localCultures: true
+    });
+    const earth = society.bodies.earthlike!;
+
+    expect(earth.detail).toBe("standard");
+    expect(earth.requestedBurgs).toBe(earth.targetBurgs);
+    expect(earth.producedBurgs).toBe(earth.regionMap!.burgs.length);
+    expect(earth.producedBurgs).toBeLessThanOrEqual(earth.requestedBurgs!);
+    expect(earth.requestedStates).toBe(earth.targetStates);
+    expect(earth.producedStates).toBeGreaterThan(0);
+    expect(earth.producedStates).toBeLessThanOrEqual(earth.requestedStates!);
+    expect(earth.regionMap!.regions.length).toBeGreaterThan(0);
+    expect(earth.regionMap!.regions.reduce((sum, region) => sum + region.population, 0)).toBe(earth.population);
+    expect(earth.regionMap!.cultures).toEqual(earth.cultures.map(share => share.cultureId));
+    expect(earth.regionMap!.states.every(id => earth.polities.some(polity => polity.id === id))).toBe(true);
+
+    const sector = generateSystemSociety({
+      systemSeed: "region-society-2",
+      bodies: [sizedWorld("outpost", 1, 3, 1800, 5)],
+      homeworldId: "outpost",
+      regime: "sectorColony",
+      systemPeople: 10_000
+    });
+    expect(sector.bodies.outpost!.detail).toBe("sector");
+
+    const authored = generateSystemSociety({
+      systemSeed: "region-society-3",
+      bodies: [sizedWorld("authored", 1, 1, 6371, 70)],
+      homeworldId: "authored",
+      regime: "nearFuture",
+      regionDetail: "authored",
+      systemPeople: 1_000_000
+    });
+    expect(authored.bodies.authored!.detail).toBe("authored");
+  });
+
   it("initializes manual-first structures as unclaimed holdings", () => {
     const worlds = [fakeWorld("w0", 1, 1)];
     const structures = [

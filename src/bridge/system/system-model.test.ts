@@ -200,6 +200,28 @@ describe("system-model", () => {
     expect(rebuilt.society?.policy).toEqual(policy);
   });
 
+  it("keeps deterministic region maps out of overrides but reports their counts", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("RegionOverride-1") };
+    const model = adoptSystem(homeworld);
+    const bodyId = model.homeworldId;
+    const body = model.society!.bodies[bodyId]!;
+    expect(body.regionMap).toBeTruthy();
+    expect(body.detail).toBe("standard");
+    expect(body.producedBurgs).toBe(body.regionMap!.burgs.length);
+
+    const next = updateModelSystemCultures(model, model.society!.cultures);
+    const override = next.societyOverride?.bodies[bodyId];
+    if (!override) throw new Error("expected a locked body override");
+    expect(override.regionMap).toBeUndefined();
+    expect(override.detail).toBe(body.detail);
+    expect(override.requestedBurgs).toBe(body.requestedBurgs);
+    expect(override.producedBurgs).toBe(body.producedBurgs);
+
+    const rebuilt = updateModelSociety(next, { cultureRegime: "nearFuture" });
+    expect(rebuilt.society?.bodies[bodyId]?.regionMap).toBeTruthy();
+    expect(rebuilt.society?.bodies[bodyId]?.detail).toBe("standard");
+  });
+
   it("derives delta-V lanes over the settled planets and rebuilds them with the society", () => {
     const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysRoutes-1") };
     const model = adoptSystem(homeworld, { cultureRegime: "nearFuture" });

@@ -1,6 +1,6 @@
 # Plan — System world regions: a lightweight world generator
 
-Updated: 2026-12-09. **Status: Phases 1–2 shipped; Phase 3 next.**
+Updated: 2026-12-09. **Status: Phases 1–3 shipped; Phase 4 next.**
 Inputs: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -322,14 +322,21 @@ scenario.
      connectivity, determinism, no-burg worlds and one-region low-HI worlds.
    - Acceptance: requested burgs placed; capitals at the best sites; culture/state ids resolve;
      every populated region has an owner or explicit frontier; populations sum to the body budget.
-3. **System integration.**
-   - `BodySociety.detail`, `requestedBurgs`/`producedBurgs`, `requestedStates`/`producedStates`, and
-     the region-map reference.
-   - Default detail by regime; `targetStates`/`targetBurgs` remain the request; generated counts are
-     reported separately.
-   - Deterministic rebuild on society reroll; sector worlds read-only.
+3. **System integration — shipped.**
+   - `BodySociety` carries `detail`, requested/produced burg and state counts, and its generated
+     `regionMap`.
+   - Detail defaults by regime: `sectorColony`/`shattered` → `sector`; `nearFuture`/`swordAndPlanet`
+     → `standard`; `regionDetail` overrides it.
+   - `requestedBurgs`/`requestedStates` remain the generation request (`targetBurgs`/`targetStates`);
+     `produced*` report what the RegionMap actually placed after clamping.
+   - Region maps are generated from the existing culture and polity records, so there is no second
+     culture/state list.
+   - Generated maps are deterministic and stripped from society overrides; detail/counts persist and
+     an override falls back to the regenerated map.
+   - Tests: detail defaults and overrides, produced counts, map population equality, culture/state
+     id resolution, deterministic override behavior.
    - Acceptance: existing systems regenerate identically; no duplicate culture/state records; a
-     regime change re-derives detail but does not silently overwrite authored maps.
+     regime change re-derives detail but does not silently overwrite a future authored map.
 4. **Region map renderer and inspector.**
    - Delaunay/Voronoi layout on a flat disk, terrain/culture/state tints, burg nodes, routes.
    - Inspector card and "Open World Regions" dialog; selection and read-only details.

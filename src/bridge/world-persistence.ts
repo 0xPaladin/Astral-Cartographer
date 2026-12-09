@@ -175,6 +175,11 @@ const BodySocietySchema = z.object({
   landAreaKm2: z.number().nonnegative().optional(),
   profile: StatProfileSchema.optional(),
   policy: PolityPolicySchema.optional(),
+  detail: z.enum(["sector", "standard", "authored"]).optional(),
+  requestedBurgs: z.number().int().nonnegative().optional(),
+  producedBurgs: z.number().int().nonnegative().optional(),
+  requestedStates: z.number().int().nonnegative().optional(),
+  producedStates: z.number().int().nonnegative().optional(),
   summary: z.string()
 });
 
