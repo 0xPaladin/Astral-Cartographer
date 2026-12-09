@@ -68,6 +68,8 @@ export function isCoreOrCapital(burg: { i: number; population?: number; capital?
 export interface SystemSocietyScaleMeta {
   settingId: string;
   regime: string;
+  /** the user's requested regime key: auto, nearFuture, swordAndPlanet or shattered */
+  requestedRegime?: string;
   cultureSet: string;
   cultureRegimeLabel: string;
   cultureSetLabel: string;
@@ -269,7 +271,7 @@ export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
     culture: burg.culture ?? 0,
     capital: !!burg.capital,
     port: !!burg.port,
-    cultureRegime: meta?.cultureRegimeLabel ?? getSettingPack(fallbackSetting).label,
+    cultureRegime: meta?.requestedRegime ?? "auto",
     cultureSet: meta?.cultureSetLabel ?? getSettingPack(fallbackSetting).cultureSet ?? ""
   };
 }

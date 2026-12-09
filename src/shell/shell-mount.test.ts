@@ -1395,14 +1395,14 @@ describe("AstralShell 3-tab UI & controller", () => {
     const rerollSocBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-reroll-society"]')!;
     const summaryEl = mounted.root.querySelector<HTMLElement>('[data-role="system-society-summary"]')!;
 
-    expect(summaryEl.textContent).toContain("Near-Future Colonies");
+    expect(summaryEl.textContent).toContain("Near Future");
 
     regimeSelect.value = "swordAndPlanet";
     regimeSelect.dispatchEvent(new Event("change"));
     expect(controller.getState().system?.society?.regime).toBe("swordAndPlanet");
     expect(controller.getState().viewLevel).toBe("system");
     expect(boostBtn.classList.contains("astral-chip--active")).toBe(true);
-    expect(summaryEl.textContent).toContain("Sword & Planet");
+    expect(summaryEl.textContent).toContain("Sword and Planet");
 
     const localCultBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-local-cultures"]')!;
     expect(localCultBtn.classList.contains("astral-chip--active")).toBe(false);

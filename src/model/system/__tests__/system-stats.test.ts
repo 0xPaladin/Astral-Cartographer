@@ -457,17 +457,15 @@ describe("profileFromWorld", () => {
 });
 
 describe("statOwnership", () => {
-  it("gives top-down regimes the sector policy and the others the world run", () => {
-    for (const regime of ["sectorColony", "shattered"] as const) {
-      expect(statOwnership(regime)).toEqual({
-        development: "sector",
-        stability: "sector",
-        prosperity: "sector",
-        product: "sector",
-        treasury: "sector"
-      });
-    }
-    for (const regime of ["nearFuture", "swordAndPlanet", "auto"] as const) {
+  it("gives sector colonies the sector policy and wildlands the world run", () => {
+    expect(statOwnership("sectorColony")).toEqual({
+      development: "sector",
+      stability: "sector",
+      prosperity: "sector",
+      product: "sector",
+      treasury: "sector"
+    });
+    for (const regime of ["nearFuture", "swordAndPlanet", "shattered", "auto"] as const) {
       expect(statOwnership(regime)).toEqual({
         development: "world",
         stability: "world",

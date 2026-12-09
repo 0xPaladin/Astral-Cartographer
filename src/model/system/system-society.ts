@@ -33,6 +33,11 @@ export type ResolvedSystemRegime = Exclude<SystemCultureRegime, "auto">;
 export type BodySettlementRole = "cradle" | "colony_multi" | "charter" | "native_romantic" | "outpost" | "ruins";
 export type CoreWorldsOption = "one" | "several" | "auto";
 
+/** A user-selected regime other than Auto is a wildland: independent of the sector empire. */
+export function isWildlandRegime(regime: SystemCultureRegime | undefined): boolean {
+  return (regime ?? "auto") !== "auto";
+}
+
 export interface SystemCultureRecord {
   id: string;
   name: string;
@@ -377,22 +382,60 @@ export function buildBodyRegionMap(
 function seedPolityProfiles(
   society: BodySociety,
   baseline: StatProfile | undefined,
-  developmentByCulture: ReadonlyMap<string, number>
+  developmentByCulture: ReadonlyMap<string, number>,
+  productBudget?: number
 ): void {
   const regions = society.regionMap?.regions ?? [];
+  const profiles = new Map<SystemPolityRecord, StatProfile>();
   for (const polity of society.polities) {
     const claimed = regions.filter(region => region.stateId === polity.id);
     const people = claimed.length
       ? claimed.reduce((sum, region) => sum + region.population, 0)
       : (society.population ?? 0) * polity.share;
     const development = developmentByCulture.get(polity.cultureId) ?? baseline?.development ?? 50;
-    polity.profile = estimateProfile({
-      people,
-      development,
-      baseline,
-      authority: baseline?.authority ?? "estimate"
-    });
+    profiles.set(
+      polity,
+      estimateProfile({
+        people,
+        development,
+        baseline,
+        authority: baseline?.authority ?? "estimate"
+      })
+    );
   }
+
+  // A star system's output is produced at its capital and one secondary holding, not spread evenly.
+  if (productBudget !== undefined) {
+    const capitalStateId = capitalRegionState(society);
+    const ranked = [...profiles.entries()]
+      .filter(([, profile]) => profile.people > 0)
+      .sort(([, a], [, b]) => b.people - a.people);
+    const capital = capitalStateId ? ranked.find(([polity]) => polity.id === capitalStateId) : undefined;
+    const second = ranked.find(([polity]) => polity !== capital?.[0]);
+    const shares = new Map<SystemPolityRecord, number>();
+    if (capital && second) {
+      shares.set(capital[0], 0.6);
+      shares.set(second[0], 0.4);
+    } else {
+      const only = capital?.[0] ?? ranked[0]?.[0];
+      if (only) shares.set(only, 1);
+    }
+    for (const [polity, profile] of profiles) {
+      const share = shares.get(polity) ?? 0;
+      profile.product = Math.round(productBudget * share);
+      profile.productPerPerson = profile.people > 0 ? profile.product / profile.people : 0;
+    }
+  }
+
+  for (const [polity, profile] of profiles) polity.profile = profile;
+}
+
+function capitalRegionState(society: BodySociety): string | undefined {
+  const map = society.regionMap;
+  if (!map) return undefined;
+  const capitalBurg = map.burgs.find(burg => burg.kind === "capital");
+  const region = capitalBurg ? map.regions.find(entry => entry.id === capitalBurg.regionId) : undefined;
+  return region?.stateId;
 }
 
 /**
@@ -405,35 +448,39 @@ function seedTopDownStats(
   profile: StatProfile | undefined,
   policy: PolityPolicy | undefined,
   topDown: boolean,
-  developmentByCulture: ReadonlyMap<string, number>
+  developmentByCulture: ReadonlyMap<string, number>,
+  productBudget?: number
 ): void {
+  const totalShare = society.cultures.reduce((sum, share) => sum + share.share, 0);
+  const cultureDevelopment =
+    totalShare > 0
+      ? society.cultures.reduce(
+          (sum, share) => sum + (developmentByCulture.get(share.cultureId) ?? profile?.development ?? 50) * share.share,
+          0
+        ) / totalShare
+      : (profile?.development ?? 50);
   if (topDown) {
-    if (profile)
-      society.profile = estimateProfile({
-        people: society.population ?? 0,
-        development: profile.development,
-        baseline: profile,
-        authority: "sector"
-      });
-    if (policy) society.policy = structuredClone(policy);
-  } else {
-    const totalShare = society.cultures.reduce((sum, share) => sum + share.share, 0);
-    const development =
-      totalShare > 0
-        ? society.cultures.reduce(
-            (sum, share) =>
-              sum + (developmentByCulture.get(share.cultureId) ?? profile?.development ?? 50) * share.share,
-            0
-          ) / totalShare
-        : (profile?.development ?? 50);
     society.profile = estimateProfile({
       people: society.population ?? 0,
-      development,
+      development: profile?.development ?? cultureDevelopment,
+      baseline: profile,
+      authority: "sector"
+    });
+    if (policy) society.policy = structuredClone(policy);
+  } else {
+    society.profile = estimateProfile({
+      people: society.population ?? 0,
+      development: cultureDevelopment,
       baseline: profile,
       authority: "estimate"
     });
   }
-  seedPolityProfiles(society, society.profile, developmentByCulture);
+  if (society.profile && productBudget !== undefined) {
+    const people = society.profile.people;
+    society.profile.product = Math.round(productBudget);
+    society.profile.productPerPerson = people > 0 ? society.profile.product / people : 0;
+  }
+  seedPolityProfiles(society, society.profile, developmentByCulture, productBudget);
 }
 
 /** Extract a clean stem from a body name (e.g. "Mars" -> "Mars", "Altair III b" -> "Altair"). */
@@ -1022,6 +1069,10 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       share: round4(supplied?.[cult.id] ?? roll[idx] ?? 0),
       color: cult.color
     }));
+    // An imperial bloc has one or two nations; every other native holding is a charter.
+    if (regime === "sectorColony" && polities.length > 2) {
+      for (const polity of polities.slice(2)) polity.kind = "charter";
+    }
     // If a further core received no native root (e.g., sectorColony with !localCultures), seed a frontier charter from rootCultures.
     if (natives.length === 0 && rootCultures.length > 0) {
       const patron = rootCultures[coreIdx % rootCultures.length]!;
@@ -1091,6 +1142,11 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     if (capacityTotal <= 0) return 0;
     return Math.round(systemPopulation * ((bodyCapacities.get(bodyId) ?? 0) / capacityTotal));
   };
+  const productFor = (bodyId: string): number | undefined => {
+    const total = input.originContext?.product;
+    if (!topDown || total === undefined || systemPopulation <= 0) return undefined;
+    return total * ((bodies[bodyId]?.population ?? 0) / systemPopulation);
+  };
 
   for (const body of effectiveBodies) {
     if (!isSurfaceBody(body)) {
@@ -1112,7 +1168,14 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         producedStates: 0,
         summary: "Gas/Ice Giant — no solid surface"
       };
-      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown, developmentByCulture);
+      seedTopDownStats(
+        bodies[body.id]!,
+        topDown ? sectorProfile : undefined,
+        topDown ? sectorPolicy : undefined,
+        topDown,
+        developmentByCulture,
+        productFor(body.id)
+      );
       continue;
     }
 
@@ -1159,7 +1222,14 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         bodies[body.id]!.targetBurgs,
         cultureBases
       );
-      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown, developmentByCulture);
+      seedTopDownStats(
+        bodies[body.id]!,
+        topDown ? sectorProfile : undefined,
+        topDown ? sectorPolicy : undefined,
+        topDown,
+        developmentByCulture,
+        productFor(body.id)
+      );
       continue;
     }
 
@@ -1348,7 +1418,14 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       bodies[body.id]!.targetBurgs,
       cultureBases
     );
-    seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown, developmentByCulture);
+    seedTopDownStats(
+      bodies[body.id]!,
+      topDown ? sectorProfile : undefined,
+      topDown ? sectorPolicy : undefined,
+      topDown,
+      developmentByCulture,
+      productFor(body.id)
+    );
   }
 
   // Asteroid belts: mostly wild, with at most a syndicate or two backed by the major powers.

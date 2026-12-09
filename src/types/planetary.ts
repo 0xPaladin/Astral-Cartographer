@@ -39,4 +39,8 @@ export interface SystemOriginContext {
   profile?: StatProfile;
   /** the sector state's fiscal policy, for top-down regimes */
   policy?: PolityPolicy;
+  /** the star system burg's product, in sector credits */
+  product?: number;
+  /** the star system burg's treasury balance */
+  treasury?: number;
 }

@@ -74,6 +74,8 @@ export function extractSystemOriginContext(pack: PackedGraph, burgId: number): S
     state,
     province,
     religion,
+    ...(burg.product !== undefined ? { product: burg.product } : {}),
+    ...(burg.treasury !== undefined ? { treasury: burg.treasury } : {}),
     ...snapshotStats(pack, state?.i ?? 0)
   };
 }

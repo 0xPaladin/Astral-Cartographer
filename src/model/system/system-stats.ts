@@ -201,9 +201,9 @@ export function policyFromState(stateId: number): PolityPolicy | null {
   };
 }
 
-/** Which layer owns a stat: top-down regimes take the sector's policy, the rest take the world. */
+/** Which layer owns a stat: sector colonies take the sector policy, wildlands take the world. */
 export function statOwnership(regime: StatRegime): StatOwnership {
-  const layer: StatLayer = regime === "sectorColony" || regime === "shattered" ? "sector" : "world";
+  const layer: StatLayer = regime === "sectorColony" ? "sector" : "world";
   return {
     development: layer,
     stability: layer,

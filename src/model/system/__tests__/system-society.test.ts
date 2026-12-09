@@ -554,6 +554,23 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(society.bodies.w0!.policy).not.toBe(policy);
   });
 
+  it("splits an auto system's product between its capital and one secondary polity", () => {
+    const society = generateSystemSociety({
+      systemSeed: "auto-product-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "auto",
+      systemPeople: 1000,
+      originContext: { burgId: 1, burgName: "Auto", population: 100, isCapital: true, port: 1, product: 1000 }
+    });
+    const body = society.bodies.w0!;
+    expect(society.regime).toBe("sectorColony");
+    expect(body.profile?.product).toBe(1000);
+    const products = body.polities.map(polity => polity.profile?.product ?? 0);
+    expect(products.reduce((sum, product) => sum + product, 0)).toBe(1000);
+    expect(products.filter(product => product > 0).length).toBeLessThanOrEqual(2);
+  });
+
   it("attaches a detail-aware region map and reports requested vs produced counts", () => {
     const worlds = [sizedWorld("earthlike", 1, 1, 6371, 70), sizedWorld("hostile", 2, 4, 1800, 5)];
     const society = generateSystemSociety({

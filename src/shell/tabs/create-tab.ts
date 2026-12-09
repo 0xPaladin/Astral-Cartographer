@@ -29,10 +29,10 @@ const UPSCALE_LABELS: Record<OrogenQuality, string> = {
 };
 
 const SYSTEM_REGIME_LABELS: Record<string, string> = {
-  nearFuture: "Near-Future Colonies",
-  swordAndPlanet: "Sword & Planet",
+  nearFuture: "Near Future",
+  swordAndPlanet: "Sword and Planet",
   sectorColony: "Sector Imperial",
-  shattered: "Shattered Remnant"
+  shattered: "Remnant"
 };
 
 const PLANET_TYPES: Array<{ id: PlanetaryArchetype; label: string }> = [
@@ -157,13 +157,12 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
         </button>
         <div class="astral-fold__body">
           <div class="astral-field">
-            <label class="astral-field__label">Culture Regime</label>
+            <label class="astral-field__label">Regime</label>
             <select class="astral-control" data-bind="systemCultureRegime">
               <option value="auto">Auto (from Sector / Preset)</option>
-              <option value="nearFuture">Near-Future Colonies</option>
-              <option value="swordAndPlanet">Sword &amp; Planet (Barsoomian)</option>
-              <option value="sectorColony">Sector Imperial</option>
-              <option value="shattered">Shattered Remnant</option>
+              <option value="nearFuture">Near Future</option>
+              <option value="swordAndPlanet">Sword and Planet</option>
+              <option value="shattered">Remnant</option>
             </select>
           </div>
           <div class="astral-field">

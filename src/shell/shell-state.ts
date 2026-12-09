@@ -124,6 +124,7 @@ import {
   type BodySociety,
   type CoreWorldsOption,
   defaultSystemCultureSetForRegime,
+  isWildlandRegime,
   resolveSettingForRegime,
   resolveSystemRegime,
   type StructureSociety,
@@ -593,6 +594,8 @@ export class AstralShellController {
   private sectorPark: ParkedSector | null = null;
   /** per-burg parked system sessions so revisiting a sector star restores its planets */
   private readonly systemParks = new Map<number, ParkedSystemSession>();
+  /** per-system regime overrides chosen in the Star Systems overview */
+  private readonly sectorSystemRegimes = new Map<number, SystemCultureRegime>();
   /** sector polity/culture/religion context bound to worlds opened from a star system */
   private activeOriginContext: SystemOriginContext | undefined;
   private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
@@ -1516,7 +1519,10 @@ export class AstralShellController {
     const parked = this.systemParks.get(burgId)?.model;
     const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
     const requestedRegime: SystemCultureRegime =
-      active?.cultureRegime ?? parked?.cultureRegime ?? this.state.systemCultureRegime;
+      this.sectorSystemRegimes.get(burgId) ??
+      active?.cultureRegime ??
+      parked?.cultureRegime ??
+      this.state.systemCultureRegime;
     const originContext =
       active?.originContext ??
       parked?.originContext ??
@@ -1536,19 +1542,17 @@ export class AstralShellController {
           })
         : explicitSet;
     const regimeLabels: Record<string, string> = {
-      nearFuture: "Near-Future Colonies",
-      swordAndPlanet: "Sword & Planet",
+      nearFuture: "Near Future",
+      swordAndPlanet: "Sword and Planet",
       sectorColony: "Sector Imperial",
-      shattered: "Shattered Remnant"
+      shattered: "Remnant"
     };
     return {
       settingId,
       regime: resolvedRegime,
+      requestedRegime,
       cultureSet,
-      cultureRegimeLabel:
-        requestedRegime === "auto"
-          ? `Auto (${regimeLabels[resolvedRegime] ?? resolvedRegime})`
-          : (regimeLabels[resolvedRegime] ?? resolvedRegime),
+      cultureRegimeLabel: requestedRegime === "auto" ? "Auto" : (regimeLabels[resolvedRegime] ?? resolvedRegime),
       cultureSetLabel: CULTURE_SETS[cultureSet]?.name ?? cultureSet
     };
   }
@@ -1560,10 +1564,19 @@ export class AstralShellController {
     const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
     const society = active?.society ?? parked?.society;
     if (!society?.profile) return undefined;
+    if (isWildlandRegime(society.requestedRegime)) return undefined;
     const topDown = statOwnership(society.regime).stability === "sector";
     const target = topDown ? society.profile : undefined;
     const local = topDown ? aggregateSocietyProfile(society) : society.profile;
     return { profile: target ?? local, ...(target ? { target } : {}), ...(local ? { local } : {}) };
+  }
+
+  /** Set a sector system's requested regime from the Star Systems overview. */
+  setSectorSystemRegime(burgId: number, regime: SystemCultureRegime): void {
+    this.sectorSystemRegimes.set(burgId, regime);
+    const park = this.systemParks.get(burgId);
+    if (park)
+      this.systemParks.set(burgId, { ...park, model: updateModelSociety(park.model, { cultureRegime: regime }) });
   }
 
   /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */
@@ -1855,7 +1868,8 @@ export class AstralShellController {
             };
     }
 
-    const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureRegime =
+      this.sectorSystemRegimes.get(burgId) ?? saved?.options.cultureRegime ?? this.state.systemCultureRegime;
     const cultureSet = saved?.options.cultureSet ?? this.state.systemCultureSet;
     const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =
@@ -2010,7 +2024,8 @@ export class AstralShellController {
             )
           };
 
-    const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureRegime =
+      this.sectorSystemRegimes.get(burgId) ?? saved?.options.cultureRegime ?? this.state.systemCultureRegime;
     const cultureSet = saved?.options.cultureSet ?? this.state.systemCultureSet;
     const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =

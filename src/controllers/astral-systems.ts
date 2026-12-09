@@ -7,12 +7,14 @@ import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
 import { type StarSystem, systemsOf } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
+import type { SystemCultureRegime } from "@/model/system/system-society";
 import { forSystemBurg } from "@/model/system/system-stats";
 import { Tags } from "@/model/tags";
 import { getMoneySymbol } from "@/model/units";
 import { removeEmblem } from "@/renderers/draw-emblems";
 import { Layers } from "@/renderers/layers";
 import { Csv } from "@/services/io/csv";
+import { astralShell } from "@/shell/shell-state";
 import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
 import { closeEntityDialogs } from "@/ui/dialog/dialog-helpers";
@@ -44,7 +46,7 @@ const CSV_COLUMNS = [
   "State",
   "Culture",
   "Group",
-  "Culture Regime",
+  "Regime",
   "Culture Set",
   "Population",
   "Product",
@@ -58,6 +60,14 @@ const CSV_COLUMNS = [
   "Traits",
   "Tags"
 ];
+
+const REGIME_OPTIONS: { id: string; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "nearFuture", label: "Near Future" },
+  { id: "swordAndPlanet", label: "Sword and Planet" },
+  { id: "shattered", label: "Remnant" }
+];
+const regimeLabel = (id: string): string => REGIME_OPTIONS.find(option => option.id === id)?.label ?? id;
 const CLASS_RANK: Record<string, number> = { O: 0, B: 1, A: 2, F: 3, G: 4, K: 5, M: 6 };
 
 function getCenteredMarket(burgId: number) {
@@ -134,8 +144,8 @@ const columns: EditorColumn<StarSystem>[] = [
   },
   {
     key: "cultureRegime",
-    label: t("Culture Regime"),
-    width: "9em",
+    label: t("Regime"),
+    width: "10em",
     mobileHidden: true,
     sortBy: system => system.cultureRegime || "",
     sortType: "alpha"
@@ -446,7 +456,10 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         <input data-tip="${t("State")}" value="${escapeHtml(state)}" data-col="state" disabled />
         <input data-tip="${t("Dominant culture")}" value="${escapeHtml(culture)}" data-col="culture" disabled />
         <input data-tip="${t("Group")}" value="${escapeHtml(group)}" data-col="group" disabled />
-        <input data-tip="${t("Culture Regime")}" value="${escapeHtml(system.cultureRegime)}" data-col="cultureRegime" disabled />
+        <select data-tip="${t("Regime")}" data-col="cultureRegime"${system.cultureRegime === "auto" ? ' class="autoRegime"' : ""}>${REGIME_OPTIONS.map(
+          option =>
+            `<option value="${option.id}"${option.id === system.cultureRegime ? " selected" : ""}>${option.label}</option>`
+        ).join("")}</select>
         <input data-tip="${t("Culture Set")}" value="${escapeHtml(system.cultureSet)}" data-col="cultureSet" disabled />
         <input data-tip="${t("Population")}" value="${population}" data-col="population" disabled />
         <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.product(), openTip)}${escapeHtml(source)}">
@@ -512,6 +525,16 @@ function renderSystemRows(view: TableView<StarSystem>): void {
   body
     .querySelectorAll("div > span.icon-trash-empty")
     .forEach(el => void el.addEventListener("click", triggerSystemRemove));
+  body
+    .querySelectorAll<HTMLSelectElement>('select[data-col="cultureRegime"]')
+    .forEach(el => void el.addEventListener("change", onRegimeChange));
+}
+
+function onRegimeChange(this: HTMLSelectElement): void {
+  const burgId = Number((this.closest(".states") as HTMLElement).dataset.id);
+  if (!burgId) return;
+  astralShell.setSectorSystemRegime(burgId, this.value as SystemCultureRegime);
+  this.classList.toggle("autoRegime", this.value === "auto");
 }
 
 function onSystemHighlightOn(event: Event): void {
@@ -599,7 +622,7 @@ function downloadSystemsData(): void {
       state,
       culture,
       b?.group || "",
-      system.cultureRegime,
+      regimeLabel(system.cultureRegime),
       system.cultureSet,
       system.population,
       profile ? rn(profile.product, 2) : rn(b?.product || 0, 2),
