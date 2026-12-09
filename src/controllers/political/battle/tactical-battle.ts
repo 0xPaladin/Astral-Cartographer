@@ -539,8 +539,8 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
     "beforeend",
     `<div id="tacticalBattle" class="dialog stable">
       <style>
-        #tacticalBattle { width: min(1080px, 96vw); padding: 0; background: #0a1020; color: #e6edf9; border-color: #2a3c5e; }
-        #tacticalHeader { display: flex; align-items: stretch; gap: 8px; padding: 8px; background: linear-gradient(180deg, #111a2e, #0a1020); border-bottom: 1px solid #2a3c5e; }
+        #tacticalBattle { display: flex; flex-direction: column; width: min(1180px, 98vw); height: min(90vh, 1000px); min-height: 620px; padding: 0; background: #0a1020; color: #e6edf9; border-color: #2a3c5e; }
+        #tacticalHeader { display: flex; align-items: stretch; gap: 8px; flex: 0 0 auto; width: 100%; min-height: 64px; max-height: 86px; padding: 8px; box-sizing: border-box; background: linear-gradient(180deg, #111a2e, #0a1020); border-bottom: 1px solid #2a3c5e; }
         .tacticalSideCard { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; padding: 5px 7px; border: 1px solid var(--side-color); border-radius: 4px; background: color-mix(in srgb, var(--side-color) 12%, #0a1020); --side-ink: #0a1020; }
         .tacticalShield { width: 30px; height: 36px; flex: none; filter: drop-shadow(0 1px 1px #0008); }
         .tacticalSideText { min-width: 0; flex: 1; }
@@ -556,8 +556,8 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
         .tacticalPowers { display: flex; justify-content: center; gap: 10px; font-size: .78em; }
         .tacticalPowers .attackers { color: #ff8b80; }
         .tacticalPowers .defenders { color: #8fbaff; }
-        #tacticalFieldWrap { position: relative; margin: 0 8px; border: 1px solid #2a3c5e; background: #050811; }
-        #tacticalBattleScene, #tacticalBattleOverlay { display: block; width: 100%; height: auto; }
+        #tacticalFieldWrap { position: relative; display: flex; flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; border-top: 1px solid #2a3c5e; border-bottom: 1px solid #2a3c5e; background: #050811; }
+        #tacticalBattleScene, #tacticalBattleOverlay { display: block; width: 100%; height: 100%; }
         #tacticalBattleOverlay { position: absolute; inset: 0; pointer-events: none; }
         #tacticalMenu { position: absolute; z-index: 20; top: 8px; left: 10px; width: 236px; max-height: min(460px, 62vh); overflow-y: auto; padding: 4px; background: #111a2e; color: #e6edf9; border: 1px solid #4a648e; border-radius: 4px; box-shadow: 0 6px 20px #000a; }
         #tacticalMenu.defenders { left: auto; right: 10px; }
@@ -566,7 +566,7 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
         .tacticalMenuItem:hover, .tacticalMenuItem.active { background: #23395d; }
         .tacticalMenuRow { display: flex; gap: 2px; }
         .tacticalMenuRow .tacticalMenuItem { flex: 1; text-align: center; }
-        #tacticalToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 8px; padding: 6px 0; border-bottom: 1px solid #2a3c5e; }
+        #tacticalToolbar { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 44px; max-height: 60px; padding: 6px 8px; box-sizing: border-box; overflow: hidden; border-bottom: 1px solid #2a3c5e; }
         #tacticalToolbar button, #tacticalToolbar select { border: 1px solid #3d557d; border-radius: 3px; background: #16233b; color: #e6edf9; padding: 3px 7px; font-size: .82em; }
         #tacticalToolbar button:disabled { opacity: .45; }
         #tacticalBattlePlay { font-weight: bold; }
@@ -574,7 +574,8 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
         .tacticalSpeed input { width: 110px; accent-color: #6b9bd2; }
         #tacticalSelection { margin-left: auto; font-size: .8em; color: #9fb3d1; }
         #tacticalBattleStatus { font-size: .78em; color: #8fa6c9; }
-        #tacticalRosters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 8px; padding: 6px 0 8px; }
+        #tacticalBottom { display: flex; flex-direction: column; flex: 0 0 auto; width: 100%; min-height: 110px; max-height: 190px; margin-top: auto; overflow: auto; }
+        #tacticalRosters { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 auto; gap: 8px; min-height: 96px; max-height: 140px; padding: 6px 8px; box-sizing: border-box; }
         .tacticalRosterPanel { border: 1px solid #2a3c5e; border-radius: 4px; background: #0d1628; overflow: hidden; }
         .tacticalRosterPanel.attackers { border-top: 2px solid #c8473d; }
         .tacticalRosterPanel.defenders { border-top: 2px solid #3f72b3; }
@@ -583,7 +584,7 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
         .tacticalRegiment { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid #1d2d49; font-size: .8em; }
         .tacticalRegiment span:last-child { color: #a9c1e6; }
         .tacticalEmpty { padding: 4px 0; opacity: .6; font-size: .8em; }
-        #tacticalLogDetails { margin: 0 8px 8px; color: #8fa6c9; font-size: .76em; }
+        #tacticalLogDetails { flex: 0 0 auto; width: 100%; padding: 0 8px 6px; box-sizing: border-box; color: #8fa6c9; font-size: .76em; }
         #tacticalBattleLog { max-height: 6em; overflow-y: auto; margin-top: 3px; padding: 4px 6px; border: 1px solid #2a3c5e; border-radius: 3px; background: #07101e; font: .9em monospace; }
       </style>
       <div id="tacticalHeader">
@@ -600,8 +601,8 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
       </div>
       <div id="tacticalFieldWrap">
         <div id="tacticalMenu" hidden></div>
-        <svg id="tacticalBattleScene" role="img" aria-label="Battlefield"></svg>
-        <svg id="tacticalBattleOverlay" aria-hidden="true"></svg>
+        <svg id="tacticalBattleScene" role="img" aria-label="Battlefield" preserveAspectRatio="xMidYMid slice"></svg>
+        <svg id="tacticalBattleOverlay" aria-hidden="true" preserveAspectRatio="xMidYMid slice"></svg>
       </div>
       <div id="tacticalToolbar">
         <button id="tacticalBattlePlay" type="button">Start battle</button>
@@ -620,28 +621,32 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
         <span id="tacticalSelection">No battalion selected</span>
         <span id="tacticalBattleTargeting" hidden>Targeting</span>
       </div>
-      <div id="tacticalRosters">
-        <section class="tacticalRosterPanel attackers">
-          <div class="tacticalRosterHeader"><span>Regiments</span><span id="tacticalRosterTotalAttackers">0</span></div>
-          <div id="tacticalRosterAttackers" class="tacticalRosterList"></div>
-        </section>
-        <section class="tacticalRosterPanel defenders">
-          <div class="tacticalRosterHeader"><span>Regiments</span><span id="tacticalRosterTotalDefenders">0</span></div>
-          <div id="tacticalRosterDefenders" class="tacticalRosterList"></div>
-        </section>
+      <div id="tacticalBottom">
+        <div id="tacticalRosters">
+          <section class="tacticalRosterPanel attackers">
+            <div class="tacticalRosterHeader"><span>Regiments</span><span id="tacticalRosterTotalAttackers">0</span></div>
+            <div id="tacticalRosterAttackers" class="tacticalRosterList"></div>
+          </section>
+          <section class="tacticalRosterPanel defenders">
+            <div class="tacticalRosterHeader"><span>Regiments</span><span id="tacticalRosterTotalDefenders">0</span></div>
+            <div id="tacticalRosterDefenders" class="tacticalRosterList"></div>
+          </section>
+        </div>
+        <details id="tacticalLogDetails">
+          <summary>Battle log</summary>
+          <div id="tacticalBattleLog"></div>
+        </details>
       </div>
-      <details id="tacticalLogDetails">
-        <summary>Battle log</summary>
-        <div id="tacticalBattleLog"></div>
-      </details>
     </div>`
   );
 
   draw();
+  const dialogHeight = Math.max(560, Math.min(Math.round(window.innerHeight * 0.9), 1000));
   Dialog.open("tacticalBattle", {
     title: current.name,
     resizable: true,
     width: "fit-content",
+    height: dialogHeight,
     position: { my: "center", at: "center", of: "#map" },
     onClose: cancel
   });
