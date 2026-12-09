@@ -105,6 +105,9 @@ The Regional Map is a **preview and ownership map**, not an economy run.
 
 - Region population and suitability are estimates.
 - Prosperity, stability and the economy still come from the full surface map's run.
+- After a surface run, its measured profile replaces the body's regional estimate. Bottom-up systems
+  aggregate those measured worlds; top-down systems keep the sector target and the local measured
+  value as a deviation.
 - A full surface remains an optional higher-detail realization of the same world; the bridge between
   the two is the next phase.
 - Generated maps are deterministic and are not saved into `.map` files. Detail level and requested

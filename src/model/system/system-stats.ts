@@ -7,6 +7,7 @@ import type { Living } from "@/model/economy/prosperity";
 import { Stability, type StabilityPart } from "@/model/political/stability";
 import type { StateBudget, StateFinance } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
+import type { BodySociety, SystemSociety } from "@/model/system/system-society";
 import type { PackedGraph } from "@/types/packed-graph";
 
 export type StatAuthority = "sector" | "system" | "world" | "estimate";
@@ -311,4 +312,72 @@ export function applySectorPolicy(pack: PackedGraph, policy: PolityPolicy, profi
       burg.treasury = burgPoints > 0 ? (state.economy.treasury * (burg.population ?? 0)) / burgPoints : 0;
     }
   }
+}
+
+/** An unmaterialized world: its people and culture development, with a baseline for the rest. */
+export function estimateProfile(input: {
+  people: number;
+  development: number;
+  baseline?: StatProfile;
+  authority?: StatAuthority;
+}): StatProfile {
+  const baseline = input.baseline;
+  const people = Math.max(0, input.people);
+  const productPerPerson = baseline?.productPerPerson ?? 0;
+  return {
+    people,
+    development: clamp(input.development, 0, 100),
+    stability: baseline?.stability ?? null,
+    prosperity: baseline?.prosperity ?? null,
+    product: Math.round(people * productPerPerson),
+    productPerPerson,
+    taxBurden: baseline?.taxBurden ?? 0,
+    corruption: baseline?.corruption ?? 0,
+    living: baseline?.living ?? { urban: null, rural: null },
+    authority: input.authority ?? "estimate",
+    measured: false
+  };
+}
+
+/**
+ * Measure a materialized world after its economy run: the body gets the world profile and each
+ * polity gets its state's profile. Called from the generation pipeline.
+ */
+export function measureBodyProfile(pack: PackedGraph, body: BodySociety): StatProfile | null {
+  const measured = profileFromWorld("world");
+  if (!measured.measured) return null;
+  body.profile = { ...measured, authority: "world", measured: true };
+  body.polities.forEach((polity, index) => {
+    const state = pack.states?.[index + 1];
+    if (!state || state.removed) return;
+    const profile = profileFromState(state.i, "world");
+    if (profile) polity.profile = { ...profile, authority: "world", measured: profile.measured };
+  });
+  return body.profile;
+}
+
+/**
+ * Aggregate the system's worlds for bottom-up regimes. Measured worlds keep their run; the rest
+ * get an estimate from their people, culture development and the current system baseline.
+ */
+export function aggregateSocietyProfile(society: SystemSociety): StatProfile {
+  const baseline = society.profile;
+  const developmentByCulture = new Map(society.cultures.map(culture => [culture.id, culture.development]));
+  const profiles = Object.values(society.bodies).map(body => {
+    if (body.profile?.measured && body.profile.authority === "world") return body.profile;
+    const development = body.cultures.length
+      ? body.cultures.reduce(
+          (sum, share) => sum + (developmentByCulture.get(share.cultureId) ?? baseline?.development ?? 0) * share.share,
+          0
+        )
+      : (baseline?.development ?? 0);
+    const estimate = estimateProfile({
+      people: body.population ?? 0,
+      development,
+      baseline
+    });
+    body.profile = estimate;
+    return estimate;
+  });
+  return aggregateProfiles(profiles, { authority: "world" });
 }

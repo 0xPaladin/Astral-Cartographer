@@ -3,9 +3,13 @@ import { Accounts, type GroupLiving } from "@/model/economy/accounts";
 import { Stability, type StabilityPart } from "@/model/political/stability";
 import { noFinance } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
+import type { BodySociety, SystemSociety } from "@/model/system/system-society";
 import {
   aggregateProfiles,
+  aggregateSocietyProfile,
   applySectorPolicy,
+  estimateProfile,
+  measureBodyProfile,
   type PolityPolicy,
   policyFromState,
   profileFromState,
@@ -286,6 +290,93 @@ describe("applySectorPolicy", () => {
   it("does not invent a sector line without a measured stability", () => {
     applySectorPolicy(pack, policy, { ...profile, stability: null });
     expect(pack.states[1]!.economy.stabilityAdjustments?.some(line => line.name === "Sector policy")).toBe(false);
+  });
+});
+
+describe("measureBodyProfile", () => {
+  it("stores the world run on the body and each polity's state on the polity", () => {
+    vi.spyOn(Accounts, "ofState").mockImplementation(
+      (stateId: number) =>
+        ({
+          1: { people: 100, prosperity: 0.4, product: 100, wealth: 1, taxes: 10, living: {} },
+          2: { people: 300, prosperity: 0.8, product: 900, wealth: 3, taxes: 90, living: {} }
+        })[stateId] as never
+    );
+    vi.spyOn(Stability, "get").mockReturnValue({ stability: 0.6, parts: parts(0.5, 0.1) });
+    vi.spyOn(Development, "getAverages").mockReturnValue([undefined, 40, 80] as never);
+    const body = {
+      bodyId: "body",
+      role: "cradle",
+      effectiveArchetype: "terran",
+      effectiveHI: 1,
+      cultures: [],
+      polities: [
+        { id: "pol-0", cultureId: "c0", name: "One", kind: "nation", originBodyId: "body", share: 0.5, color: "#fff" },
+        { id: "pol-1", cultureId: "c1", name: "Two", kind: "nation", originBodyId: "body", share: 0.4, color: "#000" }
+      ],
+      targetStates: 2,
+      targetBurgs: 10,
+      population: 400
+    } as unknown as BodySociety;
+
+    measureBodyProfile(globalThis.pack, body);
+
+    expect(body.profile).toMatchObject({
+      people: 400,
+      development: 70,
+      product: 1000,
+      productPerPerson: 2.5,
+      authority: "world",
+      measured: true
+    });
+    expect(body.polities[0]!.profile).toMatchObject({ people: 100, development: 40, authority: "world" });
+    expect(body.polities[1]!.profile).toMatchObject({ people: 300, development: 80, authority: "world" });
+  });
+});
+
+describe("aggregateSocietyProfile", () => {
+  it("keeps measured worlds and estimates the rest from people and culture development", () => {
+    const measured: StatProfile = {
+      people: 100,
+      development: 40,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 100,
+      productPerPerson: 1,
+      taxBurden: 0.1,
+      corruption: 5,
+      authority: "world",
+      measured: true
+    };
+    const society = {
+      cultures: [{ id: "c1", development: 80 }],
+      profile: undefined,
+      bodies: {
+        measured: { bodyId: "measured", population: 100, profile: measured, cultures: [] },
+        estimated: {
+          bodyId: "estimated",
+          population: 300,
+          cultures: [{ cultureId: "c1", share: 1 }]
+        }
+      }
+    } as unknown as SystemSociety;
+
+    const total = aggregateSocietyProfile(society);
+
+    expect(total).toMatchObject({
+      people: 400,
+      development: 70,
+      product: 100,
+      authority: "world",
+      measured: false
+    });
+    expect(society.bodies.estimated!.profile).toMatchObject({
+      people: 300,
+      development: 80,
+      authority: "estimate",
+      measured: false
+    });
+    expect(estimateProfile({ people: 50, development: 20 }).people).toBe(50);
   });
 });
 

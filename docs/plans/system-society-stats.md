@@ -1,13 +1,13 @@
 # Plan — System society stats: top-down and bottom-up
 
-Updated: 2026-12-09. **Status: Phases 1–3 shipped; phases 4–6 planned.** Phase 1 adds
+Updated: 2026-12-09. **Status: Phases 1–4 shipped; phases 5–6 planned.** Phase 1 adds
 `src/model/system/system-stats.ts` — the `StatProfile`/`PolityPolicy` contract, state/world
 snapshots, population-weighted aggregation and the regime ownership matrix — with unit tests in
 `src/model/system/__tests__/system-stats.test.ts`. Phase 2 snapshots the sector state into
 `SystemOriginContext`, carries profile/policy through `SystemModel` and `SystemSociety`, and
 persists them as optional fields. Phase 3 seeds top-down regimes from that policy in the world
-pipeline and writes the visible `Sector policy` stability line. No UI or generation change for
-bottom-up measurement yet.
+pipeline and writes the visible `Sector policy` stability line. Phase 4 measures the world after
+the economy run, stores body/polity profiles and aggregates bottom-up systems.
 Inputs: [system-society-population.md](system-society-population.md),
 [system-region-generation.md](system-region-generation.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -248,8 +248,11 @@ The combined order with the RegionMap plan is in
    taxes, budget, corruption, tariffs and a population-proportional treasury into generated states
    and burgs. A named `Sector policy` stability line carries the target's gap from the local base,
    so the Stability overview shows it as a real part. Bottom-up regimes skip all of it.
-4. **Bottom-up write-back.** Measure after the world run; store the body/polity profiles; aggregate
-   on return; update estimated profiles for unmaterialized worlds.
+4. **Bottom-up measurement — shipped.** After the world economy and taxes, `measureBodyProfile`
+   stores the measured world profile on the body and each polity's state profile on the polity.
+   `aggregateSocietyProfile` keeps measured worlds, estimates unmaterialized ones from people,
+   culture development and the current baseline, and is applied when a bottom-up system is parked.
+   Top-down systems keep the sector target while the body keeps its local measured realization.
 5. **Readouts.** Systems Editor, States editor, Economy Overview, Stability Overview and system
    editors use `forSystemBurg`/`forState` with source badges; add the target/local/deviation view.
 6. **Authoring.** Promote/reset a deviation; optionally edit the top-down policy in the system

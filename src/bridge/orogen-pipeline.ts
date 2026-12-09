@@ -39,7 +39,7 @@ import {
   seedPlanetaryCultures
 } from "@/model/system/planetary-polity";
 import type { BodySociety, SystemSociety } from "@/model/system/system-society";
-import { applySectorPolicy, seedCultureDevelopment } from "@/model/system/system-stats";
+import { applySectorPolicy, measureBodyProfile, seedCultureDevelopment } from "@/model/system/system-stats";
 import type { GridGraph } from "@/types/grid-graph";
 import type { SystemOriginContext } from "@/types/planetary";
 import { applyOrogenBiomesAndIce } from "./biome-bridge";
@@ -139,6 +139,13 @@ const civilizationSteps = [
   { id: "markets", run: () => Markets.generate() },
   { id: "production", run: () => Production.produce() },
   { id: "taxes", run: () => Taxes.collect() },
+  {
+    id: "measureSocietyStats",
+    run: ({ bodySociety }) => {
+      if (!bodySociety) return;
+      measureBodyProfile(globalThis.pack, bodySociety);
+    }
+  },
   { id: "military", run: () => Military.generate() },
   { id: "markers", run: () => Markers.generate() },
   { id: "factions", run: () => Factions.generate() },

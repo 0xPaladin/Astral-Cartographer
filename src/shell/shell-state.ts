@@ -118,6 +118,7 @@ import {
   type SystemSociety
 } from "@/model/system/system-society";
 import { societyTotals } from "@/model/system/system-society-readout";
+import { aggregateSocietyProfile, statOwnership } from "@/model/system/system-stats";
 import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
@@ -3421,11 +3422,20 @@ export class AstralShellController {
     this.update({ system: updateModelSystemPopulations(model, { bodies: { [bodyId]: people } }) });
   }
 
+  /** Bottom-up systems aggregate their worlds; top-down systems keep the sector target. */
+  private syncSystemProfile(): void {
+    const model = this.state.system;
+    if (!model?.society) return;
+    if (statOwnership(model.society.regime).stability !== "world") return;
+    model.society.profile = aggregateSocietyProfile(model.society);
+  }
+
   /** Park the open world by its surface seed, so opening that exact world again is instant and lossless. */
   private parkCurrent(bodyId: string): void {
     const world = this.state.world;
     if (!world) return;
     this.syncBodyPopulation(bodyId);
+    this.syncSystemProfile();
     this.refreshDirty(bodyId);
     this.parked.set(world.spec.seed, {
       bodyId,
