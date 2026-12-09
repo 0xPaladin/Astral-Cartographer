@@ -7,11 +7,14 @@ import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
 import {
   addModelBelt,
+  addModelMoon,
+  addModelPlanet,
   addModelStructure,
   adoptSystem,
   isLandable,
   persistedSystemOverrides,
   removeModelBelt,
+  removeModelBody,
   removeModelStructure,
   restoreProceduralBelts,
   surfaceForBody,
@@ -246,6 +249,9 @@ describe("system-model", () => {
     expect(result.society!.bodies[bodyId]!.regionMap!.regions[0]!.cultureId).toBe(body.cultures[0]!.cultureId);
     const persisted = result.societyOverride?.bodies[bodyId]?.regionMap;
     expect(persisted?.regions[0]?.cultureId).toBe(body.cultures[0]!.cultureId);
+    expect(persistedSystemOverrides(result).societyOverride?.bodies[bodyId]?.regionMap?.regions[0]?.cultureId).toBe(
+      body.cultures[0]!.cultureId
+    );
   });
 
   it("derives delta-V lanes over the settled planets and rebuilds them with the society", () => {
@@ -467,5 +473,41 @@ describe("system-model", () => {
       { id: "p-bad", fromBodyId: base.homeworldId, toBodyId: "missing-node" }
     ]);
     expect(portaled.portals).toEqual([{ id: "p-ok", fromBodyId: base.homeworldId, toBodyId: orbitalId }]);
+  });
+
+  it("adds, persists and restores authored planets and moons", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("CustomBodies-1") };
+    const base = adoptSystem(homeworld);
+    const planet = addModelPlanet(base);
+    expect(planet.bodies.length).toBe(base.bodies.length + 1);
+    const added = planet.bodies.at(-1)!;
+    expect(added.kind).toBe("planet");
+    expect(added.id.startsWith("custom-planet-")).toBe(true);
+    expect(planet.customBodies?.some(body => body.id === added.id)).toBe(true);
+    expect(persistedSystemOverrides(planet).customBodies?.some(body => body.id === added.id)).toBe(true);
+
+    const withMoon = addModelMoon(planet, added.id);
+    const moon = withMoon.bodies.at(-1)!;
+    expect(moon.kind).toBe("moon");
+    expect(moon.parentId).toBe(added.id);
+    expect((withMoon.bodies.find(body => body.id === added.id)!.astro as Planet).moons.length).toBe(1);
+
+    const restored = adoptSystem(homeworld, {
+      systemSeed: withMoon.systemSeed,
+      customBodies: persistedSystemOverrides(withMoon).customBodies
+    });
+    expect(restored.bodies.some(body => body.id === added.id)).toBe(true);
+    expect(restored.bodies.some(body => body.id === moon.id)).toBe(true);
+  });
+
+  it("tombstones a removed procedural body and protects the homeworld", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("CustomBodies-2") };
+    const base = adoptSystem(homeworld);
+    const target = base.bodies.find(body => body.id !== base.homeworldId)!;
+    const removed = removeModelBody(base, target.id);
+    expect(removed.bodies.some(body => body.id === target.id)).toBe(false);
+    expect(removed.bodyOverrides?.[target.id]?.removed).toBe(true);
+    expect(persistedSystemOverrides(removed).bodyOverrides?.[target.id]?.removed).toBe(true);
+    expect(removeModelBody(base, base.homeworldId)).toBe(base);
   });
 });

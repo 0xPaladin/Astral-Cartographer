@@ -281,7 +281,88 @@ const BodyParamOverrideSchema = z.object({
   hydrographics: z.number().min(0).max(100).optional(),
   atmosphere: z.string().optional(),
   HI: z.number().int().min(1).max(6).optional(),
+  removed: z.boolean().optional(),
   lock: z.boolean().optional()
+});
+
+const LayoutPositionSchema = z.object({
+  au: z.number(),
+  angleDeg: z.number(),
+  x: z.number(),
+  y: z.number()
+});
+
+const HabitabilityFields = {
+  HI: z.number(),
+  description: z.string(),
+  g: z.string(),
+  albedo: z.number(),
+  tempC: z.string(),
+  temp: z.string()
+};
+
+const MoonAstroSchema = z.object({
+  kind: z.literal("moon"),
+  parentSeed: z.string().nullable(),
+  seed: z.string(),
+  i: z.number(),
+  orbit: z.number(),
+  eccentricity: z.number(),
+  minorAxis: z.number(),
+  insolation: z.number(),
+  rmin: z.number(),
+  rmax: z.number(),
+  ...HabitabilityFields,
+  type: z.string(),
+  color: z.string(),
+  radius: z.number(),
+  density: z.number(),
+  hydrographics: z.number(),
+  atmosphere: z.string(),
+  pos: LayoutPositionSchema
+});
+
+const PlanetAstroSchema = z.object({
+  kind: z.literal("planet"),
+  parentSeed: z.string().nullable(),
+  seed: z.string(),
+  i: z.number(),
+  orbit: z.number(),
+  eccentricity: z.number(),
+  minorAxis: z.number(),
+  insolation: z.number(),
+  rmin: z.number(),
+  rmax: z.number(),
+  ...HabitabilityFields,
+  type: z.string(),
+  radius: z.number(),
+  density: z.number(),
+  hydrographics: z.number(),
+  atmosphere: z.string(),
+  color: z.union([z.string(), z.array(z.string())]),
+  orbits: z.array(z.number()),
+  moons: z.array(MoonAstroSchema),
+  moonHI: z.array(z.array(z.number())),
+  periodDays: z.number().optional(),
+  subtype: z.string().optional(),
+  pos: LayoutPositionSchema.optional()
+});
+
+const CelestialBodySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(["planet", "moon"]),
+  parentId: z.string().nullable(),
+  archetype: z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic", "gas_giant"]),
+  astro: z.discriminatedUnion("kind", [PlanetAstroSchema, MoonAstroSchema]),
+  orbit: z.object({
+    semiMajorAxisAU: z.number(),
+    eccentricity: z.number(),
+    angleRad: z.number(),
+    periodDays: z.number()
+  }),
+  colonizable: z.boolean(),
+  materialized: z.boolean()
 });
 
 const BeltCompositionSchema = z.enum(BELT_COMPOSITIONS);
@@ -391,6 +472,7 @@ export const AstralSystemRecordSchema = z.object({
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
   bodyOverrides: z.record(z.string(), BodyParamOverrideSchema).optional(),
+  customBodies: z.array(CelestialBodySchema).optional(),
   beltOverrides: z.record(z.string(), BeltOverrideSchema).optional(),
   customBelts: z.array(CustomBeltSchema).optional(),
   structures: z.array(SystemStructureSchema).optional(),

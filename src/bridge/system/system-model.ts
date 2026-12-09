@@ -1,5 +1,5 @@
 import { HI as computeHabitability } from "@/model/physical/astral-system/astrophysics";
-import type { Planet } from "@/model/physical/astral-system/planet";
+import { generateMoon, generatePlanet, type Moon, type Planet } from "@/model/physical/astral-system/planet";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import { type Belt, recomputePlanetOrbit, type System } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
@@ -70,6 +70,8 @@ export interface BodyParamOverride {
   hydrographics?: number;
   atmosphere?: string;
   HI?: number;
+  /** tombstone a procedural body; pinned so it stays gone */
+  removed?: boolean;
   lock?: boolean;
 }
 
@@ -92,6 +94,8 @@ export interface SystemModel {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
+  /** user-authored planets and moons, persisted by id like custom belts */
+  customBodies?: CelestialBody[];
   cultureRegime?: SystemCultureRegime;
   cultureSet?: string;
   coreWorlds?: CoreWorldsOption;
@@ -136,6 +140,8 @@ export interface AdoptSystemOptions {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
+  /** user-authored planets and moons, persisted by id like custom belts */
+  customBodies?: CelestialBody[];
   cultureRegime?: SystemCultureRegime;
   cultureSet?: string;
   coreWorlds?: CoreWorldsOption;
@@ -414,6 +420,39 @@ function applyBodyParamOverrides(
   }
 }
 
+/** A body without its generated surface state; persisted custom bodies rebuild on load. */
+function stripRuntimeBody(body: CelestialBody): CelestialBody {
+  const { snapshot: _snapshot, textureUrl: _textureUrl, ...rest } = body;
+  return { ...rest, materialized: false };
+}
+
+/** Append authored bodies, replacing any procedural body with the same id. */
+function mergeCustomBodies(bodies: CelestialBody[], customBodies?: readonly CelestialBody[]): CelestialBody[] {
+  if (!customBodies?.length) return bodies;
+  const byId = new Map(customBodies.map(body => [body.id, structuredClone(body)]));
+  const merged = bodies.map(body => byId.get(body.id) ?? body);
+  const present = new Set(merged.map(body => body.id));
+  for (const body of customBodies) {
+    if (!present.has(body.id)) merged.push(structuredClone(body));
+  }
+  return merged;
+}
+
+/** Drop tombstoned bodies and any moon whose parent is gone. */
+function dropRemovedBodies(
+  bodies: CelestialBody[],
+  bodyOverrides?: Record<string, BodyParamOverride>
+): CelestialBody[] {
+  if (!bodyOverrides) return bodies;
+  const removed = new Set(
+    Object.entries(bodyOverrides)
+      .filter(([, override]) => override.removed)
+      .map(([id]) => id)
+  );
+  if (!removed.size) return bodies;
+  return bodies.filter(body => !removed.has(body.id) && !(body.parentId && removed.has(body.parentId)));
+}
+
 function rebuildModelSociety(
   bodies: CelestialBody[],
   star: SystemModel["star"],
@@ -585,7 +624,14 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   }
   const bodyOverrides = options.bodyOverrides ? structuredClone(options.bodyOverrides) : undefined;
   applyBodyParamOverrides(bodies, star, bodyOverrides, bodyArchetypes);
-  const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
+  const resolvedBodies = dropRemovedBodies(mergeCustomBodies(bodies, options.customBodies), bodyOverrides);
+  bodies.splice(0, bodies.length, ...resolvedBodies);
+  const preferredHomeworld = SolarSystem.homeworldId;
+  const homeworldId =
+    (preferredHomeworld && bodies.some(body => body.id === preferredHomeworld) ? preferredHomeworld : null) ??
+    bodies.find(body => isLandable(body))?.id ??
+    bodies[0]?.id ??
+    "";
   const structures = resolveStructures(options.structures, bodies, belts);
   // node ids are stable across rerolls, so surviving portals keep their endpoints; orphans drop
   const known = knownNodeIds({ bodies, belts, structures });
@@ -630,6 +676,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(bodyOverrides && Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
+    ...(options.customBodies?.length ? { customBodies: structuredClone(options.customBodies) } : {}),
     ...(beltOverrides && Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(customBelts?.length ? { customBelts } : {}),
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
@@ -658,6 +705,7 @@ export function persistedSystemOverrides(model: SystemModel): {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
+  customBodies?: CelestialBody[];
   beltOverrides?: Record<string, BeltOverride>;
   customBelts?: Belt[];
   structures?: SystemStructure[];
@@ -689,7 +737,9 @@ export function persistedSystemOverrides(model: SystemModel): {
     const bodies: Record<string, BodySociety> = {};
     for (const [id, body] of Object.entries(model.societyOverride.bodies)) {
       const polities = body.polities.filter(p => p.lock);
-      if (polities.length > 0) bodies[id] = { ...body, polities };
+      if (polities.length > 0 || (body.regionMap && body.regionMapAuthored)) {
+        bodies[id] = { ...body, polities };
+      }
     }
     const belts: Record<string, BeltSociety> = {};
     for (const [id, belt] of Object.entries(model.societyOverride.belts)) {
@@ -717,6 +767,7 @@ export function persistedSystemOverrides(model: SystemModel): {
     ...(Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
+    ...(model.customBodies?.length ? { customBodies: model.customBodies.map(stripRuntimeBody) } : {}),
     ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(customBelts.length ? { customBelts } : {}),
     ...(structures.length ? { structures } : {}),
@@ -755,6 +806,7 @@ export function updateModelSociety(
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
     bodyOverrides: model.bodyOverrides,
+    ...(model.customBodies?.length ? { customBodies: model.customBodies } : {}),
     ...(model.beltOverrides ? { beltOverrides: model.beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
@@ -1185,6 +1237,7 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
     bodyOverrides: model.bodyOverrides,
+    ...(model.customBodies?.length ? { customBodies: model.customBodies } : {}),
     ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
@@ -1254,6 +1307,128 @@ export function removeModelStructure(model: SystemModel, structureId: string): S
   if (!model.structures.some(s => s.id === structureId)) return model;
   const structures = model.structures.filter(s => s.id !== structureId);
   return rebuildBeltsAndStructures(model, model.belts, structures, model.beltOverrides, model.customBelts);
+}
+
+const MAX_SYSTEM_PLANETS = 12;
+const EARTH_DENSITY_GCC = 5.51;
+const EARTH_RADIUS_KM = 6371;
+const AU_IN_KM = 149_598_000;
+
+/** Rebuild the model around an explicit body list, keeping links and the homeworld valid. */
+function rebuildSystemBodies(model: SystemModel, bodies: CelestialBody[], customBodies: CelestialBody[]): SystemModel {
+  const homeworldId = bodies.some(body => body.id === model.homeworldId)
+    ? model.homeworldId
+    : (bodies.find(isLandable)?.id ?? bodies[0]?.id ?? "");
+  const { portals, routesOverride } = pruneOrphanLinks({ ...model, bodies }, model.belts, model.structures);
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, model.star, homeworldId, {
+    ...model,
+    ...(routesOverride ? { routesOverride } : {})
+  });
+  const next: SystemModel = { ...model, homeworldId, bodies: effectiveBodies, society, routes, portals };
+  if (customBodies.length) next.customBodies = customBodies;
+  else delete next.customBodies;
+  if (routesOverride) next.routesOverride = routesOverride;
+  else delete next.routesOverride;
+  return next;
+}
+
+function moonPeriodDays(planet: Planet, moon: Moon): number {
+  const massSolar = ((planet.density / EARTH_DENSITY_GCC) * (planet.radius / EARTH_RADIUS_KM) ** 3) / 332946;
+  const orbitAU = Math.max((moon.orbit * planet.radius) / AU_IN_KM, 1e-8);
+  return +Math.max(365.25 * Math.sqrt(orbitAU ** 3 / Math.max(massSolar, 1e-12)), 0.01).toFixed(2);
+}
+
+/** Add a user-authored rocky planet beyond the current outermost orbit. */
+export function addModelPlanet(model: SystemModel): SystemModel {
+  if (!model.star) return model;
+  const planets = model.bodies.filter(body => body.kind === "planet");
+  if (planets.length >= MAX_SYSTEM_PLANETS || !planets.length) return model;
+  const used = new Set([...model.bodies.map(body => body.id), ...Object.keys(model.bodyOverrides ?? {})]);
+  const id = nextUniqueId("custom-planet", used);
+  const outer = Math.max(...planets.map(body => body.orbit.semiMajorAxisAU), 0.2);
+  const orbitAU = +(outer + Math.max(0.6, outer * 0.4)).toFixed(3);
+  const astro = generatePlanet(
+    { seed: `${model.systemSeed}/custom/${id}`, star: model.star, orbits: [orbitAU] },
+    { i: planets.length, classification: "rocky", orbit: orbitAU, moons: 0 }
+  );
+  const body: CelestialBody = {
+    id,
+    name: `New Planet ${planets.length + 1}`,
+    kind: "planet",
+    parentId: null,
+    archetype: resolveArchetype(astro),
+    astro,
+    orbit: {
+      semiMajorAxisAU: astro.orbit,
+      eccentricity: astro.eccentricity,
+      angleRad: (planets.length * 137.508 * Math.PI) / 180,
+      periodDays: astro.periodDays ?? 365.25
+    },
+    colonizable: true,
+    materialized: false
+  };
+  return rebuildSystemBodies(model, [...model.bodies, body], [...(model.customBodies ?? []), body]);
+}
+
+/** Add a user-authored moon around `parentId`, after its existing moons. */
+export function addModelMoon(model: SystemModel, parentId: string): SystemModel {
+  if (!model.star) return model;
+  const parent = model.bodies.find(body => body.id === parentId && body.kind === "planet");
+  if (!parent) return model;
+  const parentAstro = parent.astro as Planet;
+  const used = new Set([...model.bodies.map(body => body.id), ...Object.keys(model.bodyOverrides ?? {})]);
+  const id = nextUniqueId(`${parentId}-custom-moon`, used);
+  const moons = parentAstro.moons ?? [];
+  const orbit = moons.length ? Math.max(...moons.map(moon => moon.orbit)) + 0.4 : parentAstro.rmin + 0.4;
+  const astro = generateMoon(
+    { seed: parentAstro.seed, orbits: [orbit], insolation: parentAstro.insolation, type: parentAstro.type },
+    { i: moons.length, orbit, isMinor: false, insolation: parentAstro.insolation }
+  );
+  parentAstro.moons = [...moons, astro];
+  recomputePlanetOrbit(parentAstro, model.star, parent.orbit.semiMajorAxisAU);
+  const body: CelestialBody = {
+    id,
+    name: `New Moon ${moons.length + 1}`,
+    kind: "moon",
+    parentId,
+    archetype: resolveArchetype(astro),
+    astro,
+    orbit: {
+      semiMajorAxisAU: astro.orbit,
+      eccentricity: astro.eccentricity,
+      angleRad: (moons.length * 137.508 * Math.PI) / 180,
+      periodDays: moonPeriodDays(parentAstro, astro)
+    },
+    colonizable: true,
+    materialized: false
+  };
+  const bodies = model.bodies.map(body => (body.id === parentId ? { ...body, astro: parentAstro } : body));
+  bodies.push(body);
+  return rebuildSystemBodies(model, bodies, [...(model.customBodies ?? []), body]);
+}
+
+/** Remove a body; a planet takes its moons with it, and the homeworld can never be removed. */
+export function removeModelBody(model: SystemModel, bodyId: string): SystemModel {
+  const target = model.bodies.find(body => body.id === bodyId);
+  if (!target || bodyId === model.homeworldId) return model;
+  const bodyOverrides: Record<string, BodyParamOverride> = {
+    ...model.bodyOverrides,
+    [bodyId]: { ...model.bodyOverrides?.[bodyId], removed: true, lock: true }
+  };
+  const customBodies = (model.customBodies ?? []).filter(body => body.id !== bodyId && body.parentId !== bodyId);
+  const bodies = model.bodies.filter(
+    body => body.id !== bodyId && !(target.kind === "planet" && body.parentId === bodyId)
+  );
+  const next = rebuildSystemBodies(model, bodies, customBodies);
+  return {
+    ...next,
+    bodyOverrides,
+    customBodies: next.customBodies?.filter(body => body.id !== bodyId && body.parentId !== bodyId)
+  };
 }
 
 /** Update a planet's semi-major axis (AU) in the system model, recomputing insolation, period, and HI. */

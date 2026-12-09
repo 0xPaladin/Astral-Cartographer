@@ -1694,6 +1694,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     planetNameInput.dispatchEvent(new Event("input", { bubbles: true }));
     expect(controller.getState().system?.bodies.find(b => b.id === editedPlanetId)?.name).toBe("Renamed World");
     expect(planetRow.querySelector('[data-col="lock"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="detail"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="burgs"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="development"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="remove"]')).not.toBeNull();
+    expect(document.getElementById("sysPlanetsAdd")).not.toBeNull();
 
     // 4. Moons editor (planet filter below Search)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="moons"]')!.click();
@@ -1703,6 +1708,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     const moonsFilterLabels = [...moonsDialog.querySelectorAll("#sysMoonsFilters > label")];
     expect(moonsFilterLabels[0]?.textContent).toContain("Search");
     expect(moonsFilterLabels[1]?.textContent).toContain("Planet");
+    expect(document.getElementById("sysMoonsAdd")).not.toBeNull();
     if (moonsDialog.querySelector(".table > .states")) {
       expect(moonsDialog.querySelector('.table > .states [data-col="lock"]')).not.toBeNull();
     }

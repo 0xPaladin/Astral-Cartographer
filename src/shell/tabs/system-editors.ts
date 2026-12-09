@@ -22,6 +22,7 @@ import {
   cultureTotals,
   structureClaimReadout
 } from "@/model/system/system-society-readout";
+import type { StatProfile } from "@/model/system/system-stats";
 import {
   BELT_COMPOSITIONS,
   BELT_DENSITIES,
@@ -39,6 +40,7 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
+import type { RegionDetail } from "@/model/system/world-regions";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
@@ -1915,9 +1917,45 @@ interface CelestialRow {
   body: CelestialBody;
   planetName: string;
   population: number;
+  profile?: StatProfile;
+  detail?: RegionDetail;
+  targetBurgs: number;
 }
 
 const planetsDialogId = "systemPlanetsEditor" as const;
+
+const celestialStatColumns: EditorColumn<CelestialRow>[] = [
+  {
+    key: "detail",
+    label: "Regions",
+    width: "6.5em",
+    sortBy: r => r.detail ?? "",
+    sortType: "alpha",
+    tip: "Region map detail for this world"
+  },
+  {
+    key: "burgs",
+    label: "Burgs",
+    width: "4.5em",
+    sortBy: r => r.targetBurgs,
+    tip: "Target burg count for the region map"
+  },
+  { key: "development", label: "Dev", width: "4.5em", sortBy: r => r.profile?.development ?? -1 },
+  { key: "stability", label: "Stability", width: "5.5em", sortBy: r => r.profile?.stability ?? -1 },
+  { key: "prosperity", label: "Prosperity", width: "5.5em", sortBy: r => r.profile?.prosperity ?? -1 },
+  { key: "product", label: "Product", width: "5.5em", sortBy: r => r.profile?.product ?? -1 },
+  { key: "wealth", label: "Wealth", width: "5.5em", sortBy: r => r.profile?.productPerPerson ?? -1 },
+  { key: "tax", label: "Tax", width: "4.5em", hidden: true, sortBy: r => r.profile?.taxBurden ?? -1 },
+  { key: "corruption", label: "Corruption", width: "5.5em", hidden: true, sortBy: r => r.profile?.corruption ?? -1 },
+  {
+    key: "authority",
+    label: "Source",
+    width: "6em",
+    hidden: true,
+    sortBy: r => r.profile?.authority ?? "",
+    sortType: "alpha"
+  }
+];
 
 const planetColumns: EditorColumn<CelestialRow>[] = [
   { key: "color", width: "1.2em", permanent: true },
@@ -1971,10 +2009,12 @@ const planetColumns: EditorColumn<CelestialRow>[] = [
   },
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
   { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
+  ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
   { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true },
+  { key: "remove", width: "1.4em", permanent: true }
 ];
 
 const moonsDialogId = "systemMoonsEditor" as const;
@@ -1992,13 +2032,15 @@ const moonColumns: EditorColumn<CelestialRow>[] = [
   { key: "atmosphere", label: "Atmosphere", width: "7em", sortBy: r => r.body.astro.atmosphere, sortType: "alpha" },
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
   { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
+  ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
   { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true },
+  { key: "remove", width: "1.4em", permanent: true }
 ];
 
-function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: boolean): string {
+function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: boolean, canDelete: boolean): string {
   const b = row.body;
   const archetypeCell =
     b.archetype === "gas_giant"
@@ -2027,11 +2069,39 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: 
       .join("")}</select>
     <input data-col="hi" type="number" min="1" max="6" step="1" value="${b.astro.HI}" />
     <input data-col="population" type="number" min="0" step="1000" value="${Math.round(row.population)}" />
+    ${regionCells(row)}
+    ${statCells(row.profile)}
     <div data-col="gravity">${escapeHtml(b.astro.g)}</div>
     <div data-col="temp">${escapeHtml(b.astro.tempC)}°C</div>
     <span data-col="locate" data-tip="Focus body" class="icon-dot-circled pointer"></span>
     ${lockCellHtml(locked)}
+    <span data-col="remove" data-tip="${canDelete ? "Remove body" : "Homeworld"}" class="icon-trash-empty${
+      canDelete ? " pointer" : " placeholder"
+    }"></span>
   </div>`;
+}
+
+function regionCells(row: CelestialRow): string {
+  if (!row.detail) {
+    return `<div data-col="detail">—</div><div data-col="burgs">—</div>`;
+  }
+  return `<select data-col="detail">${(["sector", "standard", "authored"] as const)
+    .map(detail => `<option value="${detail}"${detail === row.detail ? " selected" : ""}>${detail}</option>`)
+    .join("")}</select>
+    <input data-col="burgs" type="number" min="0" max="120" step="1" value="${row.targetBurgs}" />`;
+}
+
+function statCells(profile: StatProfile | undefined): string {
+  const value = (input: number | null | undefined, format: (n: number) => string = n => String(Math.round(n))) =>
+    input === null || input === undefined ? "—" : format(input);
+  return `<div data-col="development">${value(profile?.development)}</div>
+    <div data-col="stability">${value(profile?.stability)}</div>
+    <div data-col="prosperity">${value(profile?.prosperity)}</div>
+    <div data-col="product">${value(profile?.product, si)}</div>
+    <div data-col="wealth">${value(profile?.productPerPerson, n => n.toFixed(2))}</div>
+    <div data-col="tax">${value(profile?.taxBurden, n => n.toFixed(2))}</div>
+    <div data-col="corruption">${value(profile?.corruption, n => n.toFixed(2))}</div>
+    <div data-col="authority">${profile?.authority ?? "—"}</div>`;
 }
 
 function bindCelestialTableEvents(
@@ -2067,11 +2137,17 @@ function bindCelestialTableEvents(
   });
 
   bodyEl.addEventListener("change", event => {
-    const target = event.target as HTMLSelectElement;
+    const target = event.target as HTMLInputElement | HTMLSelectElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
     if (target.dataset.col === "archetype") patchBody(id, { archetype: target.value as PlanetaryArchetype }, false);
     else if (target.dataset.col === "atmosphere") patchBody(id, { atmosphere: target.value }, false);
+    else if (target.dataset.col === "detail") {
+      controller.setSystemBodyRegion(id, { detail: target.value as RegionDetail });
+    } else if (target.dataset.col === "burgs") {
+      const val = (target as HTMLInputElement).valueAsNumber;
+      if (Number.isFinite(val)) controller.setSystemBodyRegion(id, { burgs: Math.max(0, Math.round(val)) });
+    }
   });
 
   bodyEl.addEventListener("click", event => {
@@ -2080,6 +2156,8 @@ function bindCelestialTableEvents(
     if (!id) return;
     if (target.classList.contains("icon-dot-circled")) {
       controller.focusBody(id);
+    } else if (target.classList.contains("icon-trash-empty") && target.classList.contains("pointer")) {
+      controller.removeSystemBody(id);
     } else if (target.dataset.col === "lock") {
       const locked = Boolean(controller.getState().system?.bodyOverrides?.[id]?.lock);
       patchBody(id, { lock: !locked }, false);
@@ -2099,7 +2177,7 @@ export function openSystemPlanetsEditor(controller: AstralShellController): void
   Dialog.open(planetsDialogId, {
     title: "System Planets Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2121,11 +2199,17 @@ export function mountSystemPlanetsEditorPanel(
     const query = filterState.search.trim().toLowerCase();
     return model.bodies
       .filter(b => b.kind === "planet")
-      .map(body => ({
-        body,
-        planetName: body.name,
-        population: model.society?.bodies[body.id]?.population ?? 0
-      }))
+      .map(body => {
+        const society = model.society?.bodies[body.id];
+        return {
+          body,
+          planetName: body.name,
+          population: society?.population ?? 0,
+          profile: society?.profile,
+          detail: society?.detail,
+          targetBurgs: society?.targetBurgs ?? society?.requestedBurgs ?? 0
+        };
+      })
       .filter(r => {
         if (!query) return true;
         return `${r.body.name} ${r.body.archetype} ${r.body.astro.atmosphere}`.toLowerCase().includes(query);
@@ -2135,10 +2219,13 @@ export function mountSystemPlanetsEditorPanel(
   const renderRows = (view: TableView<CelestialRow>) => {
     const body = ensureEl("sysPlanetsBody");
     const overrides = controller.getState().system?.bodyOverrides;
+    const homeworldId = controller.getState().system?.homeworldId;
     clearTableRows(body);
     body.insertAdjacentHTML(
       "beforeend",
-      view.rows.map(r => renderCelestialRow(r, "planet", Boolean(overrides?.[r.body.id]?.lock))).join("")
+      view.rows
+        .map(r => renderCelestialRow(r, "planet", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId))
+        .join("")
     );
     ensureEl("sysPlanetsCount").textContent = String(view.all.length);
     renderEditorPagination(ensureEl("sysPlanetsFooter"), view, page => table.goto(page));
@@ -2160,6 +2247,7 @@ export function mountSystemPlanetsEditorPanel(
     </div>
     <div id="sysPlanetsBottom" class="editorToolbar">
       <button id="sysPlanetsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysPlanetsAdd" data-tip="Add planet" class="icon-plus"></button>
     </div>`;
   ensureEl<HTMLInputElement>("sysPlanetsSearch").value = filterState.search;
 
@@ -2179,6 +2267,7 @@ export function mountSystemPlanetsEditorPanel(
     table.reset();
   });
   ensureEl("sysPlanetsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysPlanetsAdd").addEventListener("click", () => controller.addSystemPlanet());
 
   table.reset();
   const unsub = controller.subscribe(state => {
@@ -2206,7 +2295,7 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
   Dialog.open(moonsDialogId, {
     title: "System Moons Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2239,11 +2328,17 @@ export function mountSystemMoonsEditorPanel(
     const query = filterState.search.trim().toLowerCase();
     return model.bodies
       .filter(b => b.kind === "moon")
-      .map(body => ({
-        body,
-        planetName: names.get(body.parentId ?? "") ?? "Unknown",
-        population: model.society?.bodies[body.id]?.population ?? 0
-      }))
+      .map(body => {
+        const society = model.society?.bodies[body.id];
+        return {
+          body,
+          planetName: names.get(body.parentId ?? "") ?? "Unknown",
+          population: society?.population ?? 0,
+          profile: society?.profile,
+          detail: society?.detail,
+          targetBurgs: society?.targetBurgs ?? society?.requestedBurgs ?? 0
+        };
+      })
       .filter(r => {
         if (filterState.planetId !== "all" && r.body.parentId !== filterState.planetId) return false;
         if (!query) return true;
@@ -2256,10 +2351,13 @@ export function mountSystemMoonsEditorPanel(
   const renderRows = (view: TableView<CelestialRow>) => {
     const body = ensureEl("sysMoonsBody");
     const overrides = controller.getState().system?.bodyOverrides;
+    const homeworldId = controller.getState().system?.homeworldId;
     clearTableRows(body);
     body.insertAdjacentHTML(
       "beforeend",
-      view.rows.map(r => renderCelestialRow(r, "moon", Boolean(overrides?.[r.body.id]?.lock))).join("")
+      view.rows
+        .map(r => renderCelestialRow(r, "moon", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId))
+        .join("")
     );
     ensureEl("sysMoonsCount").textContent = String(view.all.length);
     renderEditorPagination(ensureEl("sysMoonsFooter"), view, page => table.goto(page));
@@ -2283,6 +2381,7 @@ export function mountSystemMoonsEditorPanel(
     </div>
     <div id="sysMoonsBottom" class="editorToolbar">
       <button id="sysMoonsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysMoonsAdd" data-tip="Add moon" class="icon-plus"></button>
     </div>`;
   ensureEl<HTMLInputElement>("sysMoonsSearch").value = filterState.search;
 
@@ -2307,6 +2406,13 @@ export function mountSystemMoonsEditorPanel(
     table.reset();
   });
   ensureEl("sysMoonsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysMoonsAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    if (!model) return;
+    const parentId =
+      filterState.planetId !== "all" ? filterState.planetId : model.bodies.find(body => body.kind === "planet")?.id;
+    if (parentId) controller.addSystemMoon(parentId);
+  });
 
   table.reset();
   const unsub = controller.subscribe(state => {

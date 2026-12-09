@@ -356,6 +356,57 @@ describe("world-persistence", () => {
     expect(parsed.societyOverride?.bodies[bodyId]?.regionMapAuthored).toBe(true);
   });
 
+  it("persists authored bodies and body removals", () => {
+    const astro = {
+      kind: "planet" as const,
+      parentSeed: null,
+      seed: "custom/planet-0",
+      i: 3,
+      orbit: 9,
+      eccentricity: 0.01,
+      minorAxis: 9,
+      insolation: 0.1,
+      rmin: 0.9,
+      rmax: 1.1,
+      type: "rocky",
+      radius: 6371,
+      density: 5.5,
+      hydrographics: 40,
+      atmosphere: "Breathable",
+      color: ["#345"],
+      orbits: [],
+      moons: [],
+      moonHI: [[], [], [], [], []],
+      periodDays: 1200,
+      HI: 2,
+      description: "cold",
+      g: "1.00",
+      albedo: 0.2,
+      tempC: "-20.0",
+      temp: "cold"
+    };
+    const parsed = AstralSystemRecordSchema.parse({
+      systemSeed: "custom-bodies",
+      activeBodyId: "custom-planet-1",
+      customBodies: [
+        {
+          id: "custom-planet-1",
+          name: "New Planet",
+          kind: "planet",
+          parentId: null,
+          archetype: "terran",
+          astro,
+          orbit: { semiMajorAxisAU: 9, eccentricity: 0.01, angleRad: 0, periodDays: 1200 },
+          colonizable: true,
+          materialized: false
+        }
+      ],
+      bodyOverrides: { "planet-1": { removed: true, lock: true } }
+    });
+    expect(parsed.customBodies?.[0]?.id).toBe("custom-planet-1");
+    expect(parsed.bodyOverrides?.["planet-1"]?.removed).toBe(true);
+  });
+
   it("round-trips beltOverrides, customBelts, and non-planetoid structures", () => {
     const world = makeStubWorld("sys-non-planetoids", 0);
     const envelope = buildEnvelopeFromSpec(world.spec, {

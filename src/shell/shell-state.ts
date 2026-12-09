@@ -51,6 +51,8 @@ import {
 import {
   type AddStructureInput,
   addModelBelt,
+  addModelMoon,
+  addModelPlanet,
   addModelStructure,
   adoptSystem,
   type BodyParamOverride,
@@ -58,6 +60,7 @@ import {
   isLandable,
   persistedSystemOverrides,
   removeModelBelt,
+  removeModelBody,
   removeModelStructure,
   restoreProceduralBelts,
   type SystemModel,
@@ -253,6 +256,7 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     orbitOverrides: record.orbitOverrides,
     bodyArchetypes: record.bodyArchetypes,
     bodyOverrides: record.bodyOverrides,
+    customBodies: record.customBodies,
     beltOverrides: record.beltOverrides,
     customBelts: record.customBelts,
     structures: record.structures,
@@ -1882,6 +1886,7 @@ export class AstralShellController {
           ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
           ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
           ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
+          ...(saved?.options.customBodies ? { customBodies: saved.options.customBodies } : {}),
           ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
           ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
           ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
@@ -2030,6 +2035,7 @@ export class AstralShellController {
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
       ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
       ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
+      ...(saved?.options.customBodies ? { customBodies: saved.options.customBodies } : {}),
       ...(saved?.options.beltOverrides ? { beltOverrides: saved.options.beltOverrides } : {}),
       ...(saved?.options.customBelts ? { customBelts: saved.options.customBelts } : {}),
       ...(saved?.options.structures ? { structures: saved.options.structures } : {}),
@@ -2528,6 +2534,35 @@ export class AstralShellController {
     if (!model || this.state.generating) return;
     const next = updateModelBodyRegion(model, bodyId, patch);
     if (next !== model) this.update({ system: next });
+  }
+
+  /** Append a user-authored planet to the active system. */
+  addSystemPlanet(): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addModelPlanet(model);
+    if (next !== model) this.applySystemNodeChange(next, next.bodies.at(-1)?.id ?? null);
+  }
+
+  /** Append a user-authored moon to `parentId`. */
+  addSystemMoon(parentId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addModelMoon(model, parentId);
+    if (next !== model) this.applySystemNodeChange(next, next.bodies.at(-1)?.id ?? null);
+  }
+
+  /** Delete a planet or moon; the homeworld is protected. */
+  removeSystemBody(bodyId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = removeModelBody(model, bodyId);
+    if (next === model) return;
+    const activeBodyId =
+      this.state.activeBodyId && this.state.activeBodyId !== bodyId ? this.state.activeBodyId : next.homeworldId;
+    const selectedBodyId = this.state.selectedBodyId === bodyId ? next.homeworldId : this.state.selectedBodyId;
+    this.update({ system: next, activeBodyId, selectedBodyId });
+    this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
   }
 
   /** Replace the active system's delta-V routes, or pass null to reset back to procedural lanes. */
@@ -3185,6 +3220,7 @@ export class AstralShellController {
           ...(locked.orbitOverrides ? { orbitOverrides: locked.orbitOverrides } : {}),
           ...(locked.bodyArchetypes ? { bodyArchetypes: locked.bodyArchetypes } : {}),
           ...(locked.bodyOverrides ? { bodyOverrides: locked.bodyOverrides } : {}),
+          ...(locked.customBodies ? { customBodies: locked.customBodies } : {}),
           ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
           ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
           ...(locked.structures ? { structures: locked.structures } : {}),
@@ -3277,6 +3313,7 @@ export class AstralShellController {
       ...(locked.orbitOverrides ? { orbitOverrides: locked.orbitOverrides } : {}),
       ...(locked.bodyArchetypes ? { bodyArchetypes: locked.bodyArchetypes } : {}),
       ...(locked.bodyOverrides ? { bodyOverrides: locked.bodyOverrides } : {}),
+      ...(locked.customBodies ? { customBodies: locked.customBodies } : {}),
       ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
       ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
       ...(locked.structures ? { structures: locked.structures } : {}),
