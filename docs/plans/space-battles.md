@@ -675,7 +675,7 @@ Acceptance:
   overheats after about five salvoes; a full shield lasts about twenty hits.
 - The plan, domain note, wiki pages and data model now describe the doctrine choice, the default
   **Line of Battle**, the space stats and the space tactics/matchup.
-- Verification: `npx vitest run` (394 files, 4,952 tests), `npx tsc --noEmit`, `npm run lint` and
+- Verification: `npx vitest run` (394 files, 4,953 tests), `npx tsc --noEmit`, `npm run lint` and
   `npm run build` pass.
 
 ### Phase 4 — Deferred

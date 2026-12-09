@@ -52,7 +52,7 @@ import {
   type Side,
   SURRENDER
 } from "./battle-rules";
-import { BattleScale } from "./battle-scale";
+import { BattleScale, DEFAULT_BATTALION } from "./battle-scale";
 import type { BattleUnit } from "./battle-unit";
 import { type Battlefield, Battlefields, BURG_END, type FieldWall } from "./battlefield";
 import type { TacticName } from "./formations";
@@ -1709,7 +1709,9 @@ class BattleModule {
     const siege = battle.type === "siege" ? field.site : null;
     const radius = siege ? Battlefields.getSiegeRadius(siege) : Infinity;
     const ring = siege ? Generals.getSiegeRing(battle) : undefined;
-    const size = BattleScale.getFieldSize(battle.battalionSize, radius, ring);
+    // a space battalion is 1-30 ships, not 300 men: use the reference battalion so ship marks stay visible
+    const men = battle.theatre === "space" ? DEFAULT_BATTALION : battle.battalionSize;
+    const size = BattleScale.getFieldSize(men, radius, ring);
     if (field.width === size.width && field.front === size.front) return;
     if (field.site) {
       battle.scene = Battlefields.build(field.site[0], field.site[1], size, battle.type, ring);

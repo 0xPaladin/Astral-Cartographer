@@ -103,6 +103,12 @@ describe("space battle rules", () => {
     });
   });
 
+  it("keeps space ship marks visible against the field scale", () => {
+    const battle = make("void");
+    expect(battle.field.front).toBeGreaterThan(10);
+    expect(battle.battalions[0]!.width).toBeGreaterThan(10);
+  });
+
   it("runs a line battle to a result", () => {
     const battle = make("void");
     Battles.plan(battle);
