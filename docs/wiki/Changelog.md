@@ -14,7 +14,7 @@ Current version of the Fantasy Map Generator is the latest `master` branch. You 
 
 **Astral Cartographer fork**
 - Systems: `sectorColony` and `shattered` worlds inherit their sector's taxes, budget, corruption, tariffs, treasury and development, with a visible **Sector policy** stability line.
-- Systems: every world now has a region-level map of regions, burgs, cultures, states and routes; **Regions** in the world inspector opens a flat Voronoi preview with Terrain/Culture/State tints.
+- Systems: every world now has a region-level map of regions, burgs, cultures, states and routes; **Regions** in the world inspector opens a flat Voronoi preview with Terrain/Culture/State tints. See the [Regional Map](Regional-Map.md) page.
 - Systems: worlds split the system's population by carrying capacity; polities and cultures show their people and claimed km², with area-derived settlement counts and habitable-world core/cradle choice.
 - Names: places are named from a meaning that fits the site, and each culture's name base renders it in its own language.
 - Names: the Name Editor edits a name, its meaning and how another base would say it; the Namesbase Editor edits 125 bases in four tabs.

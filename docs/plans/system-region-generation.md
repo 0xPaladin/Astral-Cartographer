@@ -7,6 +7,7 @@ Inputs: [system-society-population.md](system-society-population.md),
 `src/bridge/system/system-chart-layout.ts`, `src/model/society/cultures-generator.ts`,
 `src/model/political/burgs-generator.ts`, `src/model/political/states-generator.ts`,
 `src/types/pointmap.ts`, `src/model/story/pointmap.ts`.
+User-facing guide: [Regional Map](../wiki/Regional-Map.md).
 
 ## 0. Decisions taken
 
