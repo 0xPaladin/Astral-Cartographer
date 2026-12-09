@@ -990,7 +990,8 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
       body,
       model.systemSeed,
       patch.detail ?? nextBody.detail ?? "sector",
-      patch.burgs ?? nextBody.targetBurgs
+      patch.burgs ?? nextBody.targetBurgs,
+      Object.fromEntries(model.society.cultures.map(culture => [culture.id, culture.base]))
     );
     nextBody.regionMapAuthored = true;
   }

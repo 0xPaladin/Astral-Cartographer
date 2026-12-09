@@ -1449,7 +1449,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     controller.focusBody(sibling.id);
     const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
     expect(inspector.textContent).toContain(sibling.name);
-    expect(inspector.textContent).toContain("Edit World");
+    expect(inspector.querySelector(`[data-open-body="${sibling.id}"]`)).not.toBeNull();
     const polities = controller.getState().system!.society!.bodies[sibling.id]?.polities ?? [];
     const bodySocCard = mounted.root.querySelector<HTMLElement>('[data-role="body-society"]');
     if (polities.length > 0) {

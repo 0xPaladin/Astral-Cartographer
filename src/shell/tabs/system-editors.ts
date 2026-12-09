@@ -19,6 +19,7 @@ import type {
 import {
   beltClaimReadout,
   bodyClaimReadout,
+  cultureStatProfile,
   cultureTotals,
   structureClaimReadout
 } from "@/model/system/system-society-readout";
@@ -58,6 +59,7 @@ import { ensureEl } from "@/utils/node-utils";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
+import { openWorldRegions } from "./world-regions";
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
 
@@ -296,6 +298,7 @@ interface SystemCultureRow {
   claims: number;
   people: number;
   areaKm2: number;
+  profile?: StatProfile;
 }
 
 const cultureColumns: EditorColumn<SystemCultureRow>[] = [
@@ -361,6 +364,7 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     width: "7em",
     sortBy: r => r.areaKm2
   },
+  ...profileStatColumns<SystemCultureRow>(false),
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -377,7 +381,7 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
   Dialog.open(culturesDialogId, {
     title: "System Cultures Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -427,7 +431,8 @@ export function mountSystemCulturesEditorPanel(
           lineageText,
           claims: claimCounts.get(culture.id) ?? 0,
           people: Math.round(total?.people ?? 0),
-          areaKm2: total?.areaKm2 ?? 0
+          areaKm2: total?.areaKm2 ?? 0,
+          profile: cultureStatProfile(society, culture.id)
         };
       })
       .filter(row => {
@@ -445,7 +450,7 @@ export function mountSystemCulturesEditorPanel(
     if (!model?.society) return;
     const canDelete = model.society.cultures.length > 1;
     let lines = "";
-    for (const { culture, homeName, claims, people, areaKm2 } of view.rows) {
+    for (const { culture, homeName, claims, people, areaKm2, profile } of view.rows) {
       const lineageOptions = [
         `<option value=""${!culture.parentCultureId ? " selected" : ""}>Root</option>`,
         ...model.society.cultures
@@ -470,6 +475,7 @@ export function mountSystemCulturesEditorPanel(
         <div data-col="claims" class="cultureClaims pointer" data-tip="Click to edit claims for this culture">${claims}</div>
         <div data-col="people" data-tip="People living under this culture">${formatPeople(people)}</div>
         <div data-col="area" data-tip="Land held by this culture">${formatArea(areaKm2)}</div>
+        ${statCells(profile, false)}
         ${lockCellHtml(culture.lock)}
         <span data-col="remove" data-tip="Remove culture" class="icon-trash-empty pointer${canDelete ? "" : " placeholder"}"></span>
       </div>`;
@@ -946,7 +952,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
   Dialog.open(cultureClaimsDialogId, {
     title: `${initialCulture.name} — Claims`,
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: { my: "left top", at: "left+10 top+10", of: window },
     onClose
   });
@@ -968,6 +974,7 @@ interface PolityClaimRow {
   polity: SystemPolityRecord;
   people: number;
   areaKm2: number;
+  profile?: StatProfile;
 }
 
 const polityColumns: EditorColumn<PolityClaimRow>[] = [
@@ -1027,6 +1034,7 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
     width: "7em",
     sortBy: r => r.areaKm2
   },
+  ...profileStatColumns<PolityClaimRow>(),
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -1043,7 +1051,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
   Dialog.open(politiesDialogId, {
     title: "System Polities & Claims Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1104,7 +1112,8 @@ export function mountSystemPolitiesEditorPanel(
           patronName,
           polity,
           people: claim?.people ?? 0,
-          areaKm2: claim?.areaKm2 ?? 0
+          areaKm2: claim?.areaKm2 ?? 0,
+          profile: polity.profile
         });
       }
     }
@@ -1124,7 +1133,8 @@ export function mountSystemPolitiesEditorPanel(
           patronName,
           polity,
           people: claim?.people ?? 0,
-          areaKm2: claim?.areaKm2 ?? 0
+          areaKm2: claim?.areaKm2 ?? 0,
+          profile: polity.profile
         });
       }
     }
@@ -1144,7 +1154,8 @@ export function mountSystemPolitiesEditorPanel(
           patronName,
           polity,
           people: claim?.people ?? 0,
-          areaKm2: claim?.areaKm2 ?? 0
+          areaKm2: claim?.areaKm2 ?? 0,
+          profile: polity.profile
         });
       }
     }
@@ -1196,6 +1207,7 @@ export function mountSystemPolitiesEditorPanel(
         <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${pct}" />
         <div data-col="people" data-tip="People in this holding">${formatPeople(row.people)}</div>
         <div data-col="area" data-tip="Land claimed by this holding">${formatArea(row.areaKm2)}</div>
+        ${statCells(row.profile)}
         ${lockCellHtml(p.lock)}
         <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
       </div>`;
@@ -1508,7 +1520,7 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
   Dialog.open(routesDialogId, {
     title: "System Routes Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1745,7 +1757,7 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
   Dialog.open(portalsDialogId, {
     title: "System Portals Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1924,6 +1936,28 @@ interface CelestialRow {
 
 const planetsDialogId = "systemPlanetsEditor" as const;
 
+function profileStatColumns<T extends { profile?: StatProfile }>(withDevelopment = true): EditorColumn<T>[] {
+  return [
+    ...(withDevelopment
+      ? [{ key: "development", label: "Dev", width: "4.5em", sortBy: (r: T) => r.profile?.development ?? -1 }]
+      : []),
+    { key: "stability", label: "Stability", width: "5.5em", sortBy: r => r.profile?.stability ?? -1 },
+    { key: "prosperity", label: "Prosperity", width: "5.5em", sortBy: r => r.profile?.prosperity ?? -1 },
+    { key: "product", label: "Product", width: "5.5em", sortBy: r => r.profile?.product ?? -1 },
+    { key: "wealth", label: "Wealth", width: "5.5em", sortBy: r => r.profile?.productPerPerson ?? -1 },
+    { key: "tax", label: "Tax", width: "4.5em", hidden: true, sortBy: r => r.profile?.taxBurden ?? -1 },
+    { key: "corruption", label: "Corruption", width: "5.5em", hidden: true, sortBy: r => r.profile?.corruption ?? -1 },
+    {
+      key: "authority",
+      label: "Source",
+      width: "6em",
+      hidden: true,
+      sortBy: r => r.profile?.authority ?? "",
+      sortType: "alpha"
+    }
+  ];
+}
+
 const celestialStatColumns: EditorColumn<CelestialRow>[] = [
   {
     key: "detail",
@@ -1940,24 +1974,12 @@ const celestialStatColumns: EditorColumn<CelestialRow>[] = [
     sortBy: r => r.targetBurgs,
     tip: "Target burg count for the region map"
   },
-  { key: "development", label: "Dev", width: "4.5em", sortBy: r => r.profile?.development ?? -1 },
-  { key: "stability", label: "Stability", width: "5.5em", sortBy: r => r.profile?.stability ?? -1 },
-  { key: "prosperity", label: "Prosperity", width: "5.5em", sortBy: r => r.profile?.prosperity ?? -1 },
-  { key: "product", label: "Product", width: "5.5em", sortBy: r => r.profile?.product ?? -1 },
-  { key: "wealth", label: "Wealth", width: "5.5em", sortBy: r => r.profile?.productPerPerson ?? -1 },
-  { key: "tax", label: "Tax", width: "4.5em", hidden: true, sortBy: r => r.profile?.taxBurden ?? -1 },
-  { key: "corruption", label: "Corruption", width: "5.5em", hidden: true, sortBy: r => r.profile?.corruption ?? -1 },
-  {
-    key: "authority",
-    label: "Source",
-    width: "6em",
-    hidden: true,
-    sortBy: r => r.profile?.authority ?? "",
-    sortType: "alpha"
-  }
+  ...profileStatColumns<CelestialRow>()
 ];
 
 const planetColumns: EditorColumn<CelestialRow>[] = [
+  { key: "locate", width: "1.1em" },
+  { key: "globe", width: "1.1em" },
   { key: "color", width: "1.2em", permanent: true },
   { key: "name", label: "Planet", width: "9.5em", permanent: true, sortBy: r => r.body.name, sortType: "alpha" },
   {
@@ -2012,7 +2034,6 @@ const planetColumns: EditorColumn<CelestialRow>[] = [
   ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -2020,6 +2041,8 @@ const planetColumns: EditorColumn<CelestialRow>[] = [
 const moonsDialogId = "systemMoonsEditor" as const;
 
 const moonColumns: EditorColumn<CelestialRow>[] = [
+  { key: "locate", width: "1.1em" },
+  { key: "globe", width: "1.1em" },
   { key: "color", width: "1.2em", permanent: true },
   { key: "name", label: "Moon", width: "9.5em", permanent: true, sortBy: r => r.body.name, sortType: "alpha" },
   { key: "planet", label: "Planet", width: "7.5em", sortBy: r => r.planetName, sortType: "alpha" },
@@ -2035,7 +2058,6 @@ const moonColumns: EditorColumn<CelestialRow>[] = [
   ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -2052,6 +2074,8 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: 
     ? ATMOSPHERES
     : ([b.astro.atmosphere, ...ATMOSPHERES] as readonly string[]);
   return /* html */ `<div class="states" data-id="${escapeHtml(b.id)}">
+    <span data-col="locate" data-tip="Focus body" class="icon-dot-circled pointer"></span>
+    <span data-col="globe" data-tip="Edit regions" class="icon-globe pointer"></span>
     <fill-box fill="${escapeHtml(bodySwatchColor(b))}" data-col="color" disabled></fill-box>
     <input data-col="name" class="bodyName" value="${escapeHtml(b.name)}" />
     ${kind === "moon" ? `<div data-col="planet">${escapeHtml(row.planetName)}</div>` : ""}
@@ -2073,7 +2097,6 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: 
     ${statCells(row.profile)}
     <div data-col="gravity">${escapeHtml(b.astro.g)}</div>
     <div data-col="temp">${escapeHtml(b.astro.tempC)}°C</div>
-    <span data-col="locate" data-tip="Focus body" class="icon-dot-circled pointer"></span>
     ${lockCellHtml(locked)}
     <span data-col="remove" data-tip="${canDelete ? "Remove body" : "Homeworld"}" class="icon-trash-empty${
       canDelete ? " pointer" : " placeholder"
@@ -2088,13 +2111,15 @@ function regionCells(row: CelestialRow): string {
   return `<select data-col="detail">${(["sector", "standard", "authored"] as const)
     .map(detail => `<option value="${detail}"${detail === row.detail ? " selected" : ""}>${detail}</option>`)
     .join("")}</select>
-    <input data-col="burgs" type="number" min="0" max="120" step="1" value="${row.targetBurgs}" />`;
+    <input data-col="burgs" type="number" min="0" max="120" step="1" value="${row.targetBurgs}"${
+      row.detail === "authored" ? "" : " disabled"
+    } />`;
 }
 
-function statCells(profile: StatProfile | undefined): string {
+function statCells(profile: StatProfile | undefined, withDevelopment = true): string {
   const value = (input: number | null | undefined, format: (n: number) => string = n => String(Math.round(n))) =>
     input === null || input === undefined ? "—" : format(input);
-  return `<div data-col="development">${value(profile?.development)}</div>
+  return `${withDevelopment ? `<div data-col="development">${value(profile?.development)}</div>` : ""}
     <div data-col="stability">${value(profile?.stability)}</div>
     <div data-col="prosperity">${value(profile?.prosperity)}</div>
     <div data-col="product">${value(profile?.product, si)}</div>
@@ -2156,6 +2181,8 @@ function bindCelestialTableEvents(
     if (!id) return;
     if (target.classList.contains("icon-dot-circled")) {
       controller.focusBody(id);
+    } else if (target.dataset.col === "globe") {
+      openWorldRegions(controller, id);
     } else if (target.classList.contains("icon-trash-empty") && target.classList.contains("pointer")) {
       controller.removeSystemBody(id);
     } else if (target.dataset.col === "lock") {
@@ -2517,7 +2544,7 @@ export function openSystemBeltsEditor(controller: AstralShellController): void {
   Dialog.open(beltsDialogId, {
     title: "System Belts Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2842,7 +2869,7 @@ export function openSystemStructuresEditor(controller: AstralShellController): v
   Dialog.open(structuresDialogId, {
     title: "System Structures Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });

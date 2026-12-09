@@ -337,7 +337,8 @@ export function buildBodyRegionMap(
   body: CelestialBody,
   systemSeed: string,
   detail: RegionDetail,
-  burgs = society.targetBurgs
+  burgs = society.targetBurgs,
+  cultureBases?: Record<string, string>
 ): void {
   const regionMap = generateRegionMap({
     bodyId: body.id,
@@ -352,6 +353,7 @@ export function buildBodyRegionMap(
     burgs,
     cultures: society.cultures.map(share => ({
       id: share.cultureId,
+      base: cultureBases?.[share.cultureId],
       expansionism: 0.6 + share.share * 1.4
     })),
     states: society.polities.map(polity => ({
@@ -934,6 +936,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     const count = rootCultures.filter(cult => cult.homeBodyId === core).length;
     nativeRolls.set(core, count > 0 ? nativeShares(count, rng) : []);
   }
+  const cultureBases = Object.fromEntries(rootCultures.map(cult => [cult.id, cult.base]));
   const rollWeights = new Map<string, number>();
   for (const core of cores) {
     const roll = nativeRolls.get(core)!;
@@ -1096,7 +1099,14 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         landAreaKm2,
         summary: `${polities.length} ${regime === "swordAndPlanet" ? "sovereign houses" : "major powers"} · ${natives.length} native cultures`
       };
-      buildBodyRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
+      buildBodyRegionMap(
+        bodies[body.id]!,
+        body,
+        input.systemSeed,
+        regionDetail,
+        bodies[body.id]!.targetBurgs,
+        cultureBases
+      );
       seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
       continue;
     }
@@ -1278,7 +1288,14 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       landAreaKm2,
       summary
     };
-    buildBodyRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
+    buildBodyRegionMap(
+      bodies[body.id]!,
+      body,
+      input.systemSeed,
+      regionDetail,
+      bodies[body.id]!.targetBurgs,
+      cultureBases
+    );
     seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
   }
 

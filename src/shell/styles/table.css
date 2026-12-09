@@ -80,6 +80,11 @@ body.astral-shell-active .dialog-window .editorDialog .states span.inactive {
   color: var(--ac-muted);
 }
 
+body.astral-shell-active .dialog-window .editorDialog .states [data-col] :is(input, select):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 body.astral-shell-active .dialog-window .editorDialog .states span.inactive:hover {
   color: var(--ac-text);
 }

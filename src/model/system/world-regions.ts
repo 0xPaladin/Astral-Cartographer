@@ -10,6 +10,7 @@ export type RegionRole = "cradle" | "colony_multi" | "native_romantic" | "charte
 
 export interface WorldRegion {
   id: string;
+  name?: string;
   x: number;
   y: number;
   areaKm2: number;

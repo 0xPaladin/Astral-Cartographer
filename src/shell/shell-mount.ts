@@ -71,7 +71,7 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
 
   const regionMap = bodySociety?.regionMap;
   const regionsLine = regionMap
-    ? `<div class="astral-inspector__line" data-role="body-regions">${regionMap.regions.length} regions · ${regionMap.burgs.length} burgs · ${regionMap.states.length} states</div>`
+    ? `<div class="astral-inspector__line" data-role="body-regions"><button type="button" class="astral-inspector__link" data-open-regions="${body.id}" title="Edit regions">${regionMap.regions.length} regions · ${regionMap.burgs.length} burgs · ${regionMap.states.length} states</button></div>`
     : "";
 
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
@@ -82,17 +82,17 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
     : `<button type="button" class="astral-btn astral-btn--ghost" data-pin-body="${body.id}"${canPin ? "" : " disabled"} title="${
         canPin ? "Save this world's full snapshot into the sector file" : "Open the world first, then pin it"
       }">${pinned ? "Pinned" : "Pin"}</button>`;
-  const actions = giant
-    ? `<div class="astral-caption">No solid surface</div>`
-    : `<div class="astral-row">
-        <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-body="${body.id}">Edit World</button>
-        ${regionMap ? `<button type="button" class="astral-btn" data-open-regions="${body.id}">Regions</button>` : ""}
-        ${body.archetype === "terran" ? "" : `<button type="button" class="astral-btn" data-terraform-body="${body.id}">Terraform</button>`}
-      </div>`;
+  const actions = giant ? `<div class="astral-caption">No solid surface</div>` : "";
+  const editWorld = giant
+    ? ""
+    : `<button type="button" class="astral-btn astral-btn--icon astral-inspector__globe" data-open-body="${body.id}" title="Edit world" aria-label="Edit world"><i class="icon-globe"></i></button>`;
 
   return /* html */ `
     <div class="astral-inspector__head">
-      <div class="astral-inspector__title">${escapeHtml(body.name)}</div>
+      <div class="astral-inspector__title-row">
+        <div class="astral-inspector__title">${escapeHtml(body.name)}</div>
+        ${editWorld}
+      </div>
       ${pinAction}
     </div>
     <div class="astral-inspector__line">${escapeHtml(archetypeLabel(body))} · ${orbitText} · ${radiusText}</div>
@@ -526,9 +526,6 @@ export function mountAstralShell(
       openWorldRegions(controller, regions.dataset.openRegions);
       return;
     }
-    const terraform = target.closest<HTMLButtonElement>("[data-terraform-body]");
-    if (terraform?.dataset.terraformBody)
-      void controller.openBody(terraform.dataset.terraformBody, { terraform: true });
     const pin = target.closest<HTMLButtonElement>("[data-pin-body]");
     if (pin?.dataset.pinBody) controller.togglePin(pin.dataset.pinBody);
   });

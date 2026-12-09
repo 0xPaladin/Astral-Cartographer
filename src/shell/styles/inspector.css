@@ -36,6 +36,41 @@
   gap: var(--ac-space-3);
 }
 
+.astral-inspector__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  min-width: 0;
+}
+
+.astral-inspector__globe {
+  min-width: 1.6em;
+  min-height: 1.6em;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ac-muted);
+}
+
+.astral-inspector__globe:hover {
+  color: var(--ac-text-bright);
+  background: var(--ac-surface);
+}
+
+.astral-inspector__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.astral-inspector__link:hover {
+  text-decoration: underline;
+}
+
 .astral-inspector__line {
   font-size: var(--ac-text-sm);
   color: var(--ac-text);

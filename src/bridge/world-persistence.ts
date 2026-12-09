@@ -158,6 +158,7 @@ const SystemPolityRecordSchema = z.object({
 
 const WorldRegionSchema = z.object({
   id: z.string().min(1),
+  name: z.string().optional(),
   x: z.number(),
   y: z.number(),
   areaKm2: z.number().nonnegative(),

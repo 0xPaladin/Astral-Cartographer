@@ -94,6 +94,19 @@ describe("generateRegionMap", () => {
     expect(generateRegionMap(input({ seed: "other" }))).not.toEqual(generateRegionMap(input()));
   });
 
+  it("names regions and burgs from the culture name base, deterministically", () => {
+    const cultures = [
+      { id: "culture-0", base: "english" },
+      { id: "culture-1", base: "english" }
+    ];
+    const first = generateRegionMap(input({ cultures }));
+    const second = generateRegionMap(input({ cultures }));
+    expect(first.regions.every(region => Boolean(region.name))).toBe(true);
+    expect(first.burgs.every(burg => Boolean(burg.name) && !burg.name.startsWith("Burg "))).toBe(true);
+    expect(first.regions.map(region => region.name)).toEqual(second.regions.map(region => region.name));
+    expect(first.burgs.map(burg => burg.name)).toEqual(second.burgs.map(burg => burg.name));
+  });
+
   it("still distributes people and cultures when no burgs are requested", () => {
     const map = generateRegionMap(input({ burgs: 0, population: 10_000 }));
     expect(map.burgs).toEqual([]);

@@ -66,7 +66,7 @@ function open(id: number | string): void {
 
   Dialog.open("astralSystemEditor", {
     title: "Edit System",
-    resizable: false,
+    resizable: true,
     onClose: closeSystemEditor,
     position: { my: "left top", at: "left+10 top+10", of: "svg" }
   });

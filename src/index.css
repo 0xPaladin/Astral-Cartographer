@@ -1455,13 +1455,14 @@ div.header {
   display: grid;
   grid-template-columns: var(--table-columns, auto);
   align-items: center;
+  width: 100%;
 }
 
 .editorDialog .header {
   position: sticky;
   top: 0;
   z-index: 1;
-  width: auto;
+  width: 100%;
   line-height: 0;
   background: #f3f4f7;
   border: 1px solid transparent;
@@ -1500,7 +1501,7 @@ div.header {
 }
 
 .editorDialog > .table {
-  width: auto;
+  width: 100%;
 }
 
 /* flex items default to min-width:auto, so an <input>'s UA-default content width would otherwise ignore the cell's cap */

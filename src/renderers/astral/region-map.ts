@@ -55,7 +55,7 @@ export function renderRegionMapSvg(
       return `<polygon class="astral-regions__region${isSelected ? " is-selected" : ""}" data-region-id="${escapeHtml(
         region.id
       )}" points="${polygon}" fill="${regionFill(region.id, region.terrain)}"><title>${escapeHtml(
-        `${region.id} · ${region.terrain} · suitability ${region.suitability}% · ${region.population} people`
+        `${region.name ?? region.id} · ${region.terrain} · suitability ${region.suitability}% · ${region.population} people`
       )}</title></polygon>`;
     })
     .join("");

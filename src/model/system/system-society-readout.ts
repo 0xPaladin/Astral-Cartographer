@@ -12,6 +12,7 @@ import type {
   SystemPolityRecord,
   SystemSociety
 } from "@/model/system/system-society";
+import type { StatProfile } from "@/model/system/system-stats";
 import type { SystemStructure } from "@/model/system/system-structures";
 
 const AU_KM = 149_597_870.7;
@@ -276,6 +277,63 @@ export function cultureTotals(society: SystemSociety): Map<string, CultureTotal>
     for (const polity of belt.polities) add(polity.cultureId, population * polity.share, 0, 1);
   }
   return totals;
+}
+
+/** A culture's stats, aggregated from the worlds and structures its share touches. */
+export function cultureStatProfile(society: SystemSociety, cultureId: string): StatProfile | undefined {
+  let weight = 0;
+  let product = 0;
+  let development = 0;
+  let stability = 0;
+  let prosperity = 0;
+  let taxBurden = 0;
+  let corruption = 0;
+  let stabilityWeight = 0;
+  let prosperityWeight = 0;
+  let measured = false;
+
+  const add = (profile: StatProfile | undefined, share: number) => {
+    if (!profile || share <= 0) return;
+    const w = Math.max(0, profile.people) * share;
+    if (w <= 0) return;
+    weight += w;
+    development += profile.development * w;
+    product += profile.product * share;
+    taxBurden += profile.taxBurden * w;
+    corruption += profile.corruption * w;
+    measured ||= profile.measured;
+    if (profile.stability !== null) {
+      stability += profile.stability * w;
+      stabilityWeight += w;
+    }
+    if (profile.prosperity !== null) {
+      prosperity += profile.prosperity * w;
+      prosperityWeight += w;
+    }
+  };
+
+  for (const body of Object.values(society.bodies)) {
+    const share = body.cultures.find(culture => culture.cultureId === cultureId)?.share;
+    if (share) add(body.profile, share);
+  }
+  for (const structure of Object.values(society.structures ?? {})) {
+    const share = structure.cultures.find(culture => culture.cultureId === cultureId)?.share;
+    if (share) add(structure.profile, share);
+  }
+  if (weight <= 0) return undefined;
+
+  return {
+    people: Math.round(weight),
+    development: development / weight,
+    stability: stabilityWeight > 0 ? stability / stabilityWeight : null,
+    prosperity: prosperityWeight > 0 ? prosperity / prosperityWeight : null,
+    product,
+    productPerPerson: product / weight,
+    taxBurden: taxBurden / weight,
+    corruption: corruption / weight,
+    authority: measured ? "world" : "estimate",
+    measured
+  };
 }
 
 /** The system's whole settled population and land, across worlds, belts and structures. */

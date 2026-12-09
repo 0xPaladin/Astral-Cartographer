@@ -53,8 +53,6 @@ function host(): HTMLElement {
     <div data-regions-authoring>
       <select data-region-detail></select>
       <input data-region-burgs type="number" />
-      <button type="button" data-region-apply></button>
-      <button type="button" data-region-promote></button>
     </div>
     <div data-regions-details></div>`;
   return container;
@@ -70,8 +68,8 @@ describe("mountWorldRegionsPanel", () => {
     expect(container.querySelector("[data-regions-details]")?.textContent).toContain("Click a region");
     expect(container.querySelector("[data-region-detail]")).toBeTruthy();
     expect(container.querySelector("[data-region-burgs]")).toBeTruthy();
-    expect(container.querySelector("[data-region-apply]")).toBeTruthy();
-    expect(container.querySelector("[data-region-promote]")).toBeTruthy();
+    expect(container.querySelector("[data-region-apply]")).toBeNull();
+    expect(container.querySelector("[data-region-promote]")).toBeNull();
     expect(container.querySelector('[data-region-mode="terrain"]')?.getAttribute("aria-pressed")).toBe("true");
     panel.destroy();
   });

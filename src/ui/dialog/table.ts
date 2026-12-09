@@ -127,7 +127,11 @@ export type EditorColumn<T = never> = {
 export function buildTracks(columns: EditorColumn[], hidden: Set<string>): string {
   return columns
     .filter(column => !hidden.has(column.key))
-    .map(column => column.width ?? "auto")
+    .map(column => {
+      if (!column.width) return "minmax(min-content, 1fr)";
+      const flexible = Boolean(column.label || column.sortBy);
+      return flexible ? `minmax(${column.width}, 1fr)` : `minmax(${column.width}, ${column.width})`;
+    })
     .join(" ");
 }
 

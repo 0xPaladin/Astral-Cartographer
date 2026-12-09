@@ -1,5 +1,6 @@
 // Region-level society: burgs, cultures, states, routes and population on the RegionMap.
 // Pure and deterministic: the foundation already supplies the seeded regions and variation.
+import { Names } from "@/model/society/names/names-generator";
 import {
   buildRegionFoundation,
   burgCount,
@@ -8,9 +9,12 @@ import {
   type WorldRegion,
   type WorldRegionMap
 } from "@/model/system/world-regions";
+import { seeded } from "@/utils/probability-utils";
 
 export interface RegionCultureSeed {
   id: string;
+  /** the culture's name base, used to name its regions and burgs */
+  base?: string;
   /** how hard the culture pushes into neighbouring regions; 1 by default */
   expansionism?: number;
 }
@@ -44,6 +48,7 @@ export function generateRegionMap(input: RegionGeneratorInput): WorldRegionMap {
   placeBurgs(map, targetBurgs, input.capitalRegionId);
   growCultures(map, input.cultures);
   growStates(map, validStates);
+  namePlaces(map, input.cultures);
   distributePopulation(map, input.population);
   upgradeBurgKinds(map);
   connectBurgs(map);
@@ -238,6 +243,32 @@ function growStates(map: WorldRegionMap, states: readonly RegionStateSeed[]): vo
     const state = states.find(entry => entry.id === stateId);
     const cultureMatch = state && region.cultureId === state.cultureId ? 15 : 0;
     return region.suitability + cultureMatch + (region.burgId ? 6 : 0);
+  }
+}
+
+/** Name regions and burgs off the name base of the culture that owns them. */
+function namePlaces(map: WorldRegionMap, cultures: readonly RegionCultureSeed[]): void {
+  const bases = new Map(cultures.filter(culture => culture.base).map(culture => [culture.id, culture.base!]));
+  if (!bases.size) return;
+  const name = (base: string, key: string): string => {
+    try {
+      return seeded(`${map.seed}/${key}`, () => Names.getBase(base));
+    } catch {
+      return "";
+    }
+  };
+  for (const region of map.regions) {
+    const base = region.cultureId ? bases.get(region.cultureId) : undefined;
+    if (!base) continue;
+    const generated = name(base, `${region.id}/region`);
+    if (generated && generated !== "ERROR") region.name = generated;
+  }
+  for (const burg of map.burgs) {
+    const region = map.regions.find(entry => entry.id === burg.regionId);
+    const base = region?.cultureId ? bases.get(region.cultureId) : undefined;
+    if (!base) continue;
+    const generated = name(base, `${burg.id}/burg`);
+    if (generated && generated !== "ERROR") burg.name = generated;
   }
 }
 

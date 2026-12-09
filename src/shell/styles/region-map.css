@@ -123,13 +123,21 @@
 .astral-regions__facts select,
 .astral-regions__facts input {
   min-width: 0;
-  padding: var(--ac-space-1) var(--ac-space-2);
+  min-height: 2.4em;
+  padding: var(--ac-space-2) var(--ac-space-3);
   border: 1px solid var(--ac-border);
   border-radius: var(--ac-radius-sm);
   background: var(--ac-raised);
   color: var(--ac-text);
   font-family: var(--ac-font);
   font-size: var(--ac-text-md);
+  line-height: 1.4;
+}
+
+.astral-regions__authoring select:disabled,
+.astral-regions__authoring input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .astral-regions__facts select,

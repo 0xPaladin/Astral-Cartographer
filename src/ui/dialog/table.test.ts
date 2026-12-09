@@ -230,15 +230,19 @@ const COLUMNS = [
 
 describe("buildTracks", () => {
   it("emits one track per visible column, in order", () => {
-    expect(buildTracks(COLUMNS, new Set())).toBe("1.4em 8em 8em 6em 4em");
+    expect(buildTracks(COLUMNS, new Set())).toBe(
+      "minmax(1.4em, 1.4em) minmax(8em, 1fr) minmax(8em, 1fr) minmax(6em, 1fr) minmax(4em, 4em)"
+    );
   });
 
   it("drops the tracks of hidden columns", () => {
-    expect(buildTracks(COLUMNS, new Set(["group", "length"]))).toBe("1.4em 8em 4em");
+    expect(buildTracks(COLUMNS, new Set(["group", "length"]))).toBe(
+      "minmax(1.4em, 1.4em) minmax(8em, 1fr) minmax(4em, 4em)"
+    );
   });
 
-  it("falls back to auto for a column with no declared width", () => {
-    expect(buildTracks([{ key: "x" }], new Set())).toBe("auto");
+  it("falls back to a flexible min-content track for a column with no declared width", () => {
+    expect(buildTracks([{ key: "x" }], new Set())).toBe("minmax(min-content, 1fr)");
   });
 });
 
