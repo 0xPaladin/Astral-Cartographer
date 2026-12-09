@@ -1550,7 +1550,7 @@ export class AstralShellController {
     return {
       settingId,
       regime: resolvedRegime,
-      requestedRegime,
+      requestedRegime: requestedRegime === "sectorColony" ? "auto" : requestedRegime,
       cultureSet,
       cultureRegimeLabel: requestedRegime === "auto" ? "Auto" : (regimeLabels[resolvedRegime] ?? resolvedRegime),
       cultureSetLabel: CULTURE_SETS[cultureSet]?.name ?? cultureSet

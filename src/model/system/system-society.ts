@@ -35,7 +35,7 @@ export type CoreWorldsOption = "one" | "several" | "auto";
 
 /** A user-selected regime other than Auto is a wildland: independent of the sector empire. */
 export function isWildlandRegime(regime: SystemCultureRegime | undefined): boolean {
-  return (regime ?? "auto") !== "auto";
+  return regime !== undefined && regime !== "auto" && regime !== "sectorColony";
 }
 
 export interface SystemCultureRecord {
