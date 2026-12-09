@@ -1,6 +1,6 @@
 # Plan — System society roadmap
 
-Updated: 2026-12-09. **Status: Phases 1–2 shipped; Region Phase 1 next.**
+Updated: 2026-12-09. **Status: Stats Phases 1–2 and Region Phase 1 shipped; Region Phase 2 next.**
 Source plans: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 [system-region-generation.md](system-region-generation.md).
@@ -15,8 +15,8 @@ bridge and authoring. In short:
 | # | Phase | Plan | Depends on | Status | Commit gate |
 | ---: | :--- | :--- | :--- | :--- | :--- |
 | 1 | Stat context & persistence | Stats 2 | shipped Stats 1 | **shipped** | Profile fields on `SystemOriginContext`, `SystemSociety`, bodies/polities; save schemas; old saves estimate |
-| 2 | Region graph foundation | Regions 1 | — | **next** | Types, seeded points, Delaunay adjacency, suitability, counts; deterministic tests |
-| 3 | Placement & ownership | Regions 2 | Regions 1 | planned | Burgs with congestion pressure; culture/state growth; routes; population distribution |
+| 2 | Region graph foundation | Regions 1 | — | **shipped** | Types, seeded points, Delaunay adjacency, suitability, counts; deterministic tests |
+| 3 | Placement & ownership | Regions 2 | Regions 1 | **next** | Burgs with congestion pressure; culture/state growth; routes; population distribution |
 | 4 | System integration | Regions 3 | Regions 1–2, Stats 2 | planned | `BodySociety.detail`/counts/region map; regime defaults; read-only sector worlds |
 | 5 | Region renderer & inspector | Regions 4 | Regions 3 | planned | Flat Voronoi preview, overlays, selection; no cell dependency |
 | 6 | Top-down stat seeding | Stats 3 | Regions 3–4 | planned | Sector policy → region/surface inputs; visible `Sector policy` line; deviations |
@@ -54,9 +54,9 @@ renderer to inspect.
 Regions 1–2 are pure and could start immediately, but Stats 2 is a small change that prevents the
 region model from growing its own profile fields. It is cheaper to settle the contract first.
 
-## 5. Phase 2 shipped (next: Region Phase 1)
+## 5. Shipped foundations (next: Region Phase 2)
 
-**Stat context & persistence** is shipped:
+**Stat context & persistence** and **Region Phase 1** are shipped:
 
 - `extractSystemOriginContext` snapshots `profile` and `policy` from the active sector state.
 - `SystemSociety`, `BodySociety`, `SystemPolityRecord`, `BeltSociety`, `StructureSociety` and the
@@ -64,10 +64,13 @@ region model from growing its own profile fields. It is cheaper to settle the co
 - `SystemModel.sectorProfile`/`sectorPolicy` carry the snapshot into `generateSystemSociety`, and the
   system profile starts from it.
 - `.map` and `.sector.gz` schemas accept the optional fields; old records load with them absent.
-- Tests cover a policy-only snapshot before an economy run, the system carry-through, model rebuilds
-  and persistence round-trips (including old records without the fields).
+- `world-regions.ts` defines the region graph, counts, seeded points, Delaunay adjacency,
+  suitability, terrain and validation, with deterministic tests.
+- Tests cover a policy-only snapshot before an economy run, the system carry-through, model rebuilds,
+  persistence round-trips and 100-seed region determinism.
 
-Next is **Region Phase 1**: types, seeded points, Delaunay adjacency, suitability and counts.
+Next is **Region Phase 2**: capital-first burg placement with congestion pressure, culture/state
+growth, routes and population distribution.
 
 ## 6. Working agreement
 

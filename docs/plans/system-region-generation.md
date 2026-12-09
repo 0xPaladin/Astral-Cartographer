@@ -1,6 +1,6 @@
 # Plan — System world regions: a lightweight world generator
 
-Updated: 2026-12-09. **Status: design accepted; Phase 1 next.**
+Updated: 2026-12-09. **Status: Phase 1 shipped; Phase 2 next.**
 Inputs: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -297,13 +297,15 @@ then Stats Phases 3–5, then the surface bridge and authoring.
 Each phase passes `tsc`, the unit suite and lint; Phase 4 adds a renderer, Phase 5 a surface
 scenario.
 
-1. **Region graph foundation (no UI, no `BodySociety` change).**
-   - `world-regions.ts`: `RegionDetail`, `WorldRegion`, `WorldBurg`, `WorldRegionMap`, counts and
-     validation.
-   - Seeded point distribution, Delaunay adjacency, region suitability and terrain.
-   - `regionCount`/`burgCount` from HI, archetype, land area and detail.
-   - Acceptance: deterministic across 100 seeds; symmetric adjacency; counts inside detail bounds;
-     suitability 0–100; no imports from `pack`, `cells` or renderers.
+1. **Region graph foundation — shipped.**
+   - `world-regions.ts`: `RegionDetail`, `WorldRegion`, `WorldBurg`, `WorldRoute`, `WorldRegionMap`,
+     counts and validation.
+   - Seeded golden-angle points, Delaunay adjacency, region suitability, terrain and detail bounds.
+   - `regionCount`/`burgCount` from HI, archetype, land area, detail and role; low-HI worlds bypass
+     the detail floors so an airless rock gets a hub, not a dozen regions.
+   - Tests: 100-seed determinism, symmetric adjacency, count bounds, suitability range, terrain
+     variety, empty gas/airless maps and validation failures.
+   - No `pack`, `cells`, renderer or `BodySociety` dependency.
 2. **Placement and ownership.**
    - Capital/core seat first, then priority placement with congestion and distance pressure.
    - Ports, mines, farmland, sealed habitats; culture seeds and growth; state seeds and growth;

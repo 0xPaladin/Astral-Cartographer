@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildRegionFoundation,
+  burgCount,
+  type RegionCountInput,
+  regionCount,
+  validateRegionMap
+} from "@/model/system/world-regions";
+
+const EARTH_LAND = 148_940_000;
+
+const world = (overrides: Partial<RegionCountInput> = {}): RegionCountInput => ({
+  hi: 1,
+  archetype: "terran",
+  landAreaKm2: EARTH_LAND,
+  detail: "sector",
+  ...overrides
+});
+
+describe("regionCount", () => {
+  it("scales from HI, archetype, land and detail", () => {
+    expect(regionCount(world())).toBe(12);
+    expect(regionCount(world({ detail: "standard" }))).toBe(24);
+    expect(regionCount(world({ detail: "authored" }))).toBe(43);
+    expect(regionCount(world({ hi: 2, detail: "standard" }))).toBe(16);
+    expect(regionCount(world({ hi: 3, detail: "standard" }))).toBe(8);
+    expect(regionCount(world({ hi: 4, detail: "standard" }))).toBe(4);
+  });
+
+  it("gives airless rocks a hub or two and gas giants nothing", () => {
+    expect(regionCount(world({ hi: 5 }))).toBe(1);
+    expect(regionCount(world({ hi: 5, detail: "standard" }))).toBe(2);
+    expect(regionCount(world({ hi: 6, detail: "authored" }))).toBe(0);
+    expect(regionCount(world({ archetype: "gas_giant" }))).toBe(0);
+  });
+
+  it("clamps to detail bounds and uses archetype and land size", () => {
+    expect(regionCount(world({ detail: "sector" }))).toBe(12);
+    expect(regionCount(world({ archetype: "lunar", detail: "standard" }))).toBe(14); // round(24 × 0.6)
+    expect(regionCount(world({ landAreaKm2: EARTH_LAND * 3, detail: "authored" }))).toBe(120); // clamped
+    expect(regionCount(world({ landAreaKm2: 1_000_000, detail: "standard" }))).toBe(6); // small world, low base
+  });
+});
+
+describe("burgCount", () => {
+  it("uses the detail ratio and role, never more than one burg per region", () => {
+    expect(burgCount(world({ role: "cradle" }))).toBe(9); // 12 × 0.6 × 1.2
+    expect(burgCount(world({ role: "outpost" }))).toBe(1);
+    expect(burgCount(world({ role: "ruins" }))).toBe(0);
+    expect(burgCount(world({ hi: 5 }))).toBe(1); // one region, one burg at most
+    expect(burgCount(world({ archetype: "gas_giant" }))).toBe(0);
+  });
+});
+
+describe("buildRegionFoundation", () => {
+  it("is deterministic, valid and complete for many seeds", () => {
+    for (let seed = 0; seed < 100; seed++) {
+      const input = {
+        bodyId: "planet-1",
+        seed: `region-${seed}`,
+        hi: 1 + (seed % 4),
+        archetype: "terran" as const,
+        landAreaKm2: EARTH_LAND,
+        detail: "sector" as const,
+        hydrographics: 20 + (seed % 60)
+      };
+      const map = buildRegionFoundation(input);
+      expect(map.regions).toHaveLength(regionCount(input));
+      expect(validateRegionMap(map)).toEqual([]);
+      expect(map.measured).toBe(false);
+      expect(map.burgs).toEqual([]);
+      expect(map.cultures).toEqual([]);
+      expect(map.states).toEqual([]);
+      expect(map.routes).toEqual([]);
+    }
+  });
+
+  it("keeps the same map for the same seed and changes it for another", () => {
+    const input = {
+      bodyId: "planet-2",
+      seed: "deterministic",
+      hi: 1,
+      archetype: "terran" as const,
+      landAreaKm2: EARTH_LAND,
+      detail: "authored" as const,
+      hydrographics: 55
+    };
+    const first = buildRegionFoundation(input);
+    const second = buildRegionFoundation(input);
+    expect(second).toEqual(first);
+    expect(buildRegionFoundation({ ...input, seed: "other" })).not.toEqual(first);
+  });
+
+  it("varies terrain and keeps suitability in range", () => {
+    const map = buildRegionFoundation({
+      bodyId: "planet-3",
+      seed: "terrain-variety",
+      hi: 2,
+      archetype: "terran",
+      landAreaKm2: EARTH_LAND,
+      detail: "authored",
+      hydrographics: 65
+    });
+    expect(new Set(map.regions.map(region => region.terrain)).size).toBeGreaterThan(1);
+    for (const region of map.regions) {
+      expect(region.suitability).toBeGreaterThanOrEqual(0);
+      expect(region.suitability).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("returns an empty map for a gas giant or an airless world", () => {
+    const gas = buildRegionFoundation({
+      bodyId: "planet-4",
+      seed: "gas",
+      hi: 4,
+      archetype: "gas_giant",
+      landAreaKm2: 0,
+      detail: "standard"
+    });
+    expect(gas.regions).toEqual([]);
+    const airless = buildRegionFoundation({
+      bodyId: "planet-5",
+      seed: "airless",
+      hi: 6,
+      archetype: "lunar",
+      landAreaKm2: 10_000_000,
+      detail: "sector"
+    });
+    expect(airless.regions).toEqual([]);
+  });
+});
+
+describe("validateRegionMap", () => {
+  it("catches broken adjacency, values and references", () => {
+    const map = buildRegionFoundation({
+      bodyId: "planet-6",
+      seed: "validation",
+      hi: 1,
+      archetype: "terran",
+      landAreaKm2: EARTH_LAND,
+      detail: "standard"
+    });
+    const first = map.regions[0]!;
+    const second = map.regions.find(region => first.neighbours.includes(region.id))!;
+    first.suitability = 101;
+    first.neighbours.push(first.id, "region-missing");
+    second.neighbours = second.neighbours.filter(id => id !== first.id);
+    map.burgs.push({
+      id: "burg-0",
+      regionId: "region-missing",
+      name: "Lost",
+      population: 0,
+      kind: "outpost",
+      site: "crossroads"
+    });
+
+    const errors = validateRegionMap(map);
+    expect(errors.some(error => error.includes("suitability"))).toBe(true);
+    expect(errors.some(error => error.includes("neighbours itself"))).toBe(true);
+    expect(errors.some(error => error.includes("missing neighbour"))).toBe(true);
+    expect(errors.some(error => error.includes("asymmetric"))).toBe(true);
+    expect(errors.some(error => error.includes("missing region"))).toBe(true);
+  });
+});
