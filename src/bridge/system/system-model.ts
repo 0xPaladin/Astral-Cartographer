@@ -18,6 +18,7 @@ import {
   type SystemPolityRecord,
   type SystemSociety
 } from "@/model/system/system-society";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import {
   type BeltOverride,
   createDefaultStructure,
@@ -52,6 +53,8 @@ export interface SystemSocietyOverride {
   bodies: Record<string, BodySociety>;
   belts: Record<string, BeltSociety>;
   structures?: Record<string, StructureSociety>;
+  profile?: StatProfile;
+  policy?: PolityPolicy;
 }
 
 /** Fine-grained per-body parameter overrides edited in the Planet / Moon table editors. */
@@ -75,6 +78,10 @@ export interface SystemModel {
   societySeed?: string;
   /** the sector burg's population points: the budget the system's worlds split */
   systemPoints?: number;
+  /** the sector state's stat snapshot, used as the system's initial profile */
+  sectorProfile?: StatProfile;
+  /** the sector state's fiscal policy, used by top-down regimes */
+  sectorPolicy?: PolityPolicy;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -117,6 +124,8 @@ export interface AdoptSystemOptions {
   systemSeed?: string;
   societySeed?: string;
   systemPoints?: number;
+  sectorProfile?: StatProfile;
+  sectorPolicy?: PolityPolicy;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -220,7 +229,9 @@ function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
     belts: Object.fromEntries(
       Object.entries(society.belts).map(([id, belt]) => [id, { ...belt, polities: belt.polities.map(p => ({ ...p })) }])
     ),
-    ...(Object.keys(structures).length ? { structures } : {})
+    ...(Object.keys(structures).length ? { structures } : {}),
+    ...(society.profile ? { profile: structuredClone(society.profile) } : {}),
+    ...(society.policy ? { policy: structuredClone(society.policy) } : {})
   };
 }
 
@@ -324,7 +335,9 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     cultures,
     bodies,
     belts,
-    structures
+    structures,
+    ...(override.profile ? { profile: structuredClone(override.profile) } : {}),
+    ...(override.policy ? { policy: structuredClone(override.policy) } : {})
   };
 }
 
@@ -397,6 +410,8 @@ function rebuildModelSociety(
     | "systemSeed"
     | "societySeed"
     | "systemPoints"
+    | "sectorProfile"
+    | "sectorPolicy"
     | "cultureRegime"
     | "cultureSet"
     | "coreWorlds"
@@ -416,6 +431,8 @@ function rebuildModelSociety(
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
     systemPoints: opts.systemPoints,
+    sectorProfile: opts.sectorProfile,
+    sectorPolicy: opts.sectorPolicy,
     bodies,
     homeworldId,
     regime: opts.cultureRegime,
@@ -523,6 +540,8 @@ function resolveStructures(
 /** Build the catalog around the active planet, pinning it as the homeworld. */
 export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptions = {}): SystemModel {
   const systemSeed = options.systemSeed?.trim() || homeworldSurface.spec.seed;
+  const sectorProfile = options.sectorProfile ?? options.originContext?.profile;
+  const sectorPolicy = options.sectorPolicy ?? options.originContext?.policy;
   const forceHabitable = options.forceHabitable ?? true;
   SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
     primaryType: options.starClass,
@@ -568,6 +587,8 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     systemSeed,
     societySeed: options.societySeed,
     systemPoints: options.systemPoints,
+    sectorProfile,
+    sectorPolicy,
     cultureRegime: options.cultureRegime,
     cultureSet: options.cultureSet,
     coreWorlds: options.coreWorlds,
@@ -586,6 +607,8 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     systemSeed,
     ...(options.societySeed !== undefined ? { societySeed: options.societySeed } : {}),
     ...(options.systemPoints !== undefined ? { systemPoints: options.systemPoints } : {}),
+    ...(sectorProfile ? { sectorProfile } : {}),
+    ...(sectorPolicy ? { sectorPolicy } : {}),
     starClass: options.starClass,
     name: options.name,
     forceHabitable,
@@ -708,6 +731,8 @@ export function updateModelSociety(
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
     ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+    ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+    ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
     societySeed: "societySeed" in patch ? patch.societySeed : model.societySeed,
     starClass: model.starClass,
     name: model.name,
@@ -1099,6 +1124,8 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
     ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+    ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+    ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
     societySeed: model.societySeed,
     starClass: model.starClass,
     name: model.name,

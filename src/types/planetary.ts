@@ -2,6 +2,7 @@ import type { Province } from "@/model/political/provinces-generator";
 import type { State } from "@/model/political/states-generator";
 import type { Culture } from "@/model/society/cultures-generator";
 import type { Religion } from "@/model/society/religions-generator";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 
 // Surface archetypes bridging astral-system astrophysics (HI, hydrographics, atmosphere,
 // temperature) and FMG's physical generators (heightmap template, biomes, rivers, lakes).
@@ -34,4 +35,8 @@ export interface SystemOriginContext {
   state?: State;
   province?: Province;
   religion?: Religion;
+  /** the sector state's stat snapshot when the system is adopted */
+  profile?: StatProfile;
+  /** the sector state's fiscal policy, for top-down regimes */
+  policy?: PolityPolicy;
 }

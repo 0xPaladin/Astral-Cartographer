@@ -24,6 +24,8 @@ export type SectorChart = z.infer<typeof SectorChartSchema>;
 
 const SystemOptionsSchema = AstralSystemRecordSchema.pick({
   systemPoints: true,
+  sectorProfile: true,
+  sectorPolicy: true,
   starClass: true,
   forceHabitable: true,
   planetCount: true,

@@ -4,6 +4,7 @@ import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Emblems } from "@/model/political/emblems-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import type { Culture } from "@/model/society/cultures-generator";
+import { policyFromState, profileFromState } from "@/model/system/system-stats";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
@@ -72,8 +73,17 @@ export function extractSystemOriginContext(pack: PackedGraph, burgId: number): S
     minorityCultures,
     state,
     province,
-    religion
+    religion,
+    ...snapshotStats(pack, state?.i ?? 0)
   };
+}
+
+/** Snapshot the active sector state's stats; a cloned or inactive pack has no readable economy. */
+function snapshotStats(pack: PackedGraph, stateId: number): Pick<SystemOriginContext, "profile" | "policy"> {
+  if (!stateId || typeof globalThis.pack === "undefined" || globalThis.pack !== pack) return {};
+  const profile = profileFromState(stateId, "sector");
+  const policy = policyFromState(stateId);
+  return { ...(profile ? { profile } : {}), ...(policy ? { policy } : {}) };
 }
 
 /** Pre-configure generation options to bind to system society or sector culture context. */

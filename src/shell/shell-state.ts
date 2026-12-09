@@ -223,6 +223,8 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
   return {
     systemSeed: record.systemSeed,
     systemPoints: record.systemPoints,
+    sectorProfile: record.sectorProfile,
+    sectorPolicy: record.sectorPolicy,
     societySeed: record.societySeed,
     starClass: record.starClass,
     name: record.name,
@@ -1401,6 +1403,8 @@ export class AstralShellController {
     const next = adoptSystem(model?.homeworldSurface ?? current, {
       systemSeed: patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed,
       ...(model?.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+      ...(model?.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+      ...(model?.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
       starClass: patch.starClass ?? model?.starClass,
       name: patch.name ?? model?.name,
       forceHabitable,
@@ -3052,6 +3056,8 @@ export class AstralShellController {
           ...(model.localCultures !== undefined ? { localCultures: model.localCultures } : {}),
           ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
           ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+          ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+          ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
           activeBodyId
         },
         homeworld: existing?.homeworld ?? { bodyId: model.homeworldId, surface: model.homeworldSurface },

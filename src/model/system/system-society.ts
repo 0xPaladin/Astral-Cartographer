@@ -18,6 +18,7 @@ import {
   structureLandAreaKm2,
   targetBurgsForBody
 } from "@/model/system/system-society-readout";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
@@ -63,6 +64,8 @@ export interface SystemPolityRecord {
   share: number;
   color: string;
   lock?: boolean;
+  /** the holding's measured or estimated stat profile */
+  profile?: StatProfile;
 }
 
 export interface BodyCultureShare {
@@ -84,6 +87,10 @@ export interface BodySociety {
   population?: number;
   /** settled land in km², derived from the body's radius and hydrographics */
   landAreaKm2?: number;
+  /** the world's measured or estimated stat profile */
+  profile?: StatProfile;
+  /** the top-down policy inherited from the sector state */
+  policy?: PolityPolicy;
   summary: string;
 }
 
@@ -93,6 +100,8 @@ export interface BeltSociety {
   polities: SystemPolityRecord[];
   /** habitat and mining population in people */
   population?: number;
+  /** the belt's measured or estimated stat profile */
+  profile?: StatProfile;
 }
 
 /** Polity claims and culture shares on a non-planetoid artificial structure. */
@@ -107,6 +116,8 @@ export interface StructureSociety {
   areaKm2?: number;
   /** share of the structure's surface actually inhabited */
   settledFraction?: number;
+  /** the structure's measured or estimated stat profile */
+  profile?: StatProfile;
   summary: string;
 }
 
@@ -121,6 +132,10 @@ export interface SystemSociety {
   cradleBodyId: string;
   /** the people the system's worlds split; structure and belt populations are absolute extras */
   systemPopulation: number;
+  /** the system's effective stat profile: sector snapshot initially, measured or aggregated later */
+  profile?: StatProfile;
+  /** the top-down policy inherited from the sector state */
+  policy?: PolityPolicy;
   /** the worlds that host major polities, in orbit order; the first is the cradle */
   cores: string[];
   /** asteroid-belt syndicates by belt id: mostly wild, at most a syndicate or two */
@@ -156,6 +171,10 @@ export interface SystemSocietyInput {
   systemPoints?: number;
   /** an explicit system population budget in people, overriding systemPoints */
   systemPeople?: number;
+  /** the sector state's stat snapshot, when the caller already extracted one */
+  sectorProfile?: StatProfile;
+  /** the sector state's fiscal policy, when the caller already extracted one */
+  sectorPolicy?: PolityPolicy;
 }
 
 interface RootTemplate {
@@ -1219,6 +1238,9 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     };
   }
 
+  const sectorProfile = input.sectorProfile ?? input.originContext?.profile;
+  const sectorPolicy = input.sectorPolicy ?? input.originContext?.policy;
+
   return {
     seed: input.systemSeed,
     requestedRegime: input.regime ?? "auto",
@@ -1229,6 +1251,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     localCultures,
     cradleBodyId,
     systemPopulation,
+    ...(sectorProfile ? { profile: structuredClone(sectorProfile) } : {}),
+    ...(sectorPolicy ? { policy: structuredClone(sectorPolicy) } : {}),
     cores,
     belts,
     structures,

@@ -10,6 +10,7 @@ import {
   selectCradle
 } from "@/model/system/system-society";
 import { bodyClaimReadout, bodyLandAreaKm2, societyTotals } from "@/model/system/system-society-readout";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import { createDefaultStructure } from "@/model/system/system-structures";
 import type { SystemOriginContext } from "@/types/planetary";
 
@@ -500,6 +501,46 @@ describe("SystemSociety generator (Phase 1)", () => {
       );
       expect(nations.length).toBeGreaterThan(0);
     }
+  });
+
+  it("carries the sector profile and policy into the system society", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 10_000,
+      productPerPerson: 10,
+      taxBurden: 0.1,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      form: "Republic",
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [{ name: "Festival", value: 5 }],
+      tariffs: [],
+      treasury: 500
+    };
+    const society = generateSystemSociety({
+      systemSeed: "sector-profile-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "sectorColony",
+      systemPeople: 1000,
+      sectorProfile: profile,
+      sectorPolicy: policy
+    });
+
+    expect(society.profile).toEqual(profile);
+    expect(society.policy).toEqual(policy);
+    expect(society.profile).not.toBe(profile);
+    expect(society.policy).not.toBe(policy);
   });
 
   it("initializes manual-first structures as unclaimed holdings", () => {

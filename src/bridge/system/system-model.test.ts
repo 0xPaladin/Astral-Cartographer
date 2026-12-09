@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import "@/model/globals";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
 import {
@@ -159,6 +160,44 @@ describe("system-model", () => {
     expect(boosted.length).toBeGreaterThanOrEqual(
       model.bodies.filter(body => isLandable(body) && body.astro.HI <= 2).length
     );
+  });
+
+  it("carries the sector profile and policy through adoption and society rebuilds", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 10_000,
+      productPerPerson: 10,
+      taxBurden: 0.1,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      form: "Republic",
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [],
+      tariffs: [],
+      treasury: 500
+    };
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysStats-1") };
+    const model = adoptSystem(homeworld, { sectorProfile: profile, sectorPolicy: policy });
+    expect(model.sectorProfile).toEqual(profile);
+    expect(model.sectorPolicy).toEqual(policy);
+    expect(model.society?.profile).toEqual(profile);
+    expect(model.society?.policy).toEqual(policy);
+
+    const rebuilt = updateModelSociety(model, { cultureRegime: "nearFuture" });
+    expect(rebuilt.sectorProfile).toEqual(profile);
+    expect(rebuilt.sectorPolicy).toEqual(policy);
+    expect(rebuilt.society?.profile).toEqual(profile);
+    expect(rebuilt.society?.policy).toEqual(policy);
   });
 
   it("derives delta-V lanes over the settled planets and rebuilds them with the society", () => {

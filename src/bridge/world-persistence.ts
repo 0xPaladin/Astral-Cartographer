@@ -96,6 +96,54 @@ const SystemCultureRecordSchema = z.object({
   lock: z.boolean().optional()
 });
 
+const LivingRowSchema = z.object({
+  people: z.number().nonnegative(),
+  needs: z.number(),
+  comfort: z.number(),
+  variety: z.number(),
+  infrastructure: z.number(),
+  prosperity: z.number()
+});
+
+const StatProfileSchema = z.object({
+  people: z.number().nonnegative(),
+  development: z.number().min(0).max(100),
+  stability: z.number().min(0).max(1).nullable(),
+  prosperity: z.number().min(0).max(1).nullable(),
+  product: z.number().nonnegative(),
+  productPerPerson: z.number().nonnegative(),
+  taxBurden: z.number().nonnegative(),
+  corruption: z.number().nonnegative(),
+  stabilityParts: z.record(z.string(), z.number()).optional(),
+  living: z.object({ urban: LivingRowSchema.nullable(), rural: LivingRowSchema.nullable() }).optional(),
+  authority: z.enum(["sector", "system", "world", "estimate"]),
+  measured: z.boolean()
+});
+
+const TariffRuleSchema = z.object({
+  states: z.union([z.array(z.number()), z.literal("all")]),
+  goods: z.union([z.array(z.number()), z.literal("all")]),
+  rate: z.union([z.number(), z.literal("embargo")])
+});
+
+const PolityPolicySchema = z.object({
+  form: z.string().optional(),
+  salesTax: z.number(),
+  pollTax: z.number(),
+  marketFee: z.number(),
+  budget: z.object({
+    court: z.number(),
+    administration: z.number(),
+    infrastructure: z.number(),
+    military: z.number(),
+    corruption: z.number()
+  }),
+  corruption: z.number(),
+  stabilityAdjustments: z.array(z.object({ name: z.string(), value: z.number() })),
+  tariffs: z.array(TariffRuleSchema),
+  treasury: z.number()
+});
+
 const SystemPolityRecordSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -104,7 +152,8 @@ const SystemPolityRecordSchema = z.object({
   originBodyId: z.string().min(1),
   share: z.number().min(0).max(1),
   color: z.string().min(1),
-  lock: z.boolean().optional()
+  lock: z.boolean().optional(),
+  profile: StatProfileSchema.optional()
 });
 
 const BodySocietySchema = z.object({
@@ -124,6 +173,8 @@ const BodySocietySchema = z.object({
   targetBurgs: z.number(),
   population: z.number().nonnegative().optional(),
   landAreaKm2: z.number().nonnegative().optional(),
+  profile: StatProfileSchema.optional(),
+  policy: PolityPolicySchema.optional(),
   summary: z.string()
 });
 
@@ -141,6 +192,7 @@ const StructureSocietySchema = z.object({
   population: z.number().nonnegative().optional(),
   areaKm2: z.number().nonnegative().optional(),
   settledFraction: z.number().min(0).max(1).optional(),
+  profile: StatProfileSchema.optional(),
   summary: z.string()
 });
 
@@ -154,10 +206,13 @@ const SystemSocietyOverrideSchema = z.object({
     z.object({
       beltId: z.string().min(1),
       polities: z.array(SystemPolityRecordSchema),
-      population: z.number().nonnegative().optional()
+      population: z.number().nonnegative().optional(),
+      profile: StatProfileSchema.optional()
     })
   ),
-  structures: z.record(z.string(), StructureSocietySchema).optional()
+  structures: z.record(z.string(), StructureSocietySchema).optional(),
+  profile: StatProfileSchema.optional(),
+  policy: PolityPolicySchema.optional()
 });
 
 const SystemRouteSchema = z.object({
@@ -279,6 +334,8 @@ const SystemStructureSchema = z.discriminatedUnion("kind", [
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
   systemPoints: z.number().nonnegative().optional(),
+  sectorProfile: StatProfileSchema.optional(),
+  sectorPolicy: PolityPolicySchema.optional(),
   starClass: z.string().optional(),
   name: z.string().optional(),
   forceHabitable: z.boolean().optional(),

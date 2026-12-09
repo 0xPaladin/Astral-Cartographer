@@ -4,6 +4,7 @@ import { Options } from "@/model/options/options-model";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { Province } from "@/model/political/provinces-generator";
 import type { State } from "@/model/political/states-generator";
+import { noFinance } from "@/model/political/states-generator";
 import type { Culture } from "@/model/society/cultures-generator";
 import type { Religion } from "@/model/society/religions-generator";
 import { SolarSystem } from "@/model/system/solar-system";
@@ -92,6 +93,69 @@ describe("planetary-polity module", () => {
     expect(ctx!.province?.name).toBe("Core Province");
     expect(ctx!.religion?.name).toBe("Solar Creed");
     expect(ctx!.isCapital).toBe(true);
+  });
+
+  it("snapshots the active sector state's profile and policy into the origin context", () => {
+    const previous = globalThis.pack;
+    const state = {
+      i: 1,
+      name: "Sol Alliance",
+      form: "Republic",
+      rural: 10,
+      urban: 5,
+      economy: {
+        ...noFinance(),
+        salesTax: 0.1,
+        pollTax: 2,
+        marketFee: 5,
+        budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 7 },
+        stabilityAdjustments: [{ name: "Festival", value: 5 }],
+        treasury: 500
+      }
+    } as unknown as State;
+    const activePack = {
+      burgs: [
+        null,
+        null,
+        null,
+        null,
+        null,
+        { i: 5, name: "New Earth", cell: 10, culture: 1, state: 1, capital: 1, population: 35, port: 1 }
+      ],
+      cultures: [null, { i: 1, name: "Terran", base: "ENGLI", color: "#112233", origins: [0] }],
+      states: [null, state],
+      provinces: [null, { i: 1, name: "Core Province", state: 1 }],
+      religions: [null, { i: 1, name: "Solar Creed", type: "Organized", color: "#eedd22" }],
+      cells: {
+        province: new Uint16Array(11),
+        religion: new Uint16Array(11)
+      }
+    } as unknown as PackedGraph;
+    globalThis.pack = activePack;
+    try {
+      const ctx = extractSystemOriginContext(activePack, 5)!;
+      expect(ctx.profile).toMatchObject({
+        people: 15,
+        development: 0,
+        stability: null,
+        prosperity: null,
+        corruption: 7,
+        authority: "sector",
+        measured: false
+      });
+      expect(ctx.policy).toMatchObject({
+        form: "Republic",
+        salesTax: 0.1,
+        pollTax: 2,
+        marketFee: 5,
+        corruption: 7,
+        treasury: 500
+      });
+      expect(ctx.policy?.budget.infrastructure).toBe(30);
+      expect(ctx.policy?.stabilityAdjustments).toEqual([{ name: "Festival", value: 5 }]);
+    } finally {
+      globalThis.pack = previous;
+    }
   });
 
   it("prepares generation config based on habitability and polity context", () => {

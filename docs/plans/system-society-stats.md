@@ -1,9 +1,11 @@
 # Plan — System society stats: top-down and bottom-up
 
-Updated: 2026-12-08. **Status: Phase 1 shipped; phases 2–6 planned.** Phase 1 adds
+Updated: 2026-12-09. **Status: Phases 1–2 shipped; phases 3–6 planned.** Phase 1 adds
 `src/model/system/system-stats.ts` — the `StatProfile`/`PolityPolicy` contract, state/world
 snapshots, population-weighted aggregation and the regime ownership matrix — with unit tests in
-`src/model/system/__tests__/system-stats.test.ts`. No UI or generation change yet.
+`src/model/system/__tests__/system-stats.test.ts`. Phase 2 snapshots the sector state into
+`SystemOriginContext`, carries profile/policy through `SystemModel` and `SystemSociety`, and
+persists them as optional fields. No UI or generation change yet.
 Inputs: [system-society-population.md](system-society-population.md),
 [system-region-generation.md](system-region-generation.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -234,8 +236,11 @@ The combined order with the RegionMap plan is in
    stability, accounts, development and policy, snapshots a whole world, aggregates profiles by
    people/product, and maps each regime to its owning layer. Tests cover measures, missing runs,
    policy copying, weighted aggregation and ownership.
-2. **Context and persistence.** Snapshot the sector state in `SystemOriginContext`; add optional
-   fields to the system society and save schemas; old saves estimate.
+2. **Context and persistence — shipped.** `extractSystemOriginContext` snapshots the active sector
+   state's `profile` and `policy`; `SystemModel`, `SystemSociety`, bodies, polities, belts, structures
+   and the society override carry optional profile/policy fields; `.map`/`.sector.gz` schemas accept
+   them and old records load without them. `SystemModel.sectorProfile`/`sectorPolicy` flow into
+   `generateSystemSociety`, and the system profile starts from the sector snapshot.
 3. **Top-down seeding.** Copy the policy into generated world states; apply the `Sector policy`
    stability line and starting treasury; re-run the world economy and compare.
 4. **Bottom-up write-back.** Measure after the world run; store the body/polity profiles; aggregate

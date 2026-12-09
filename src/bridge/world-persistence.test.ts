@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { createDefaultOrogenSpec, hashOrogenSpec, type OrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import { AstralShellController } from "@/shell/shell-state";
 import {
   ASTRAL_PERSISTENCE_VERSION,
@@ -231,6 +232,67 @@ describe("world-persistence", () => {
     expect(parsed.system?.orbitScale).toBe(1.6);
     expect(parsed.system?.orbitOverrides).toEqual({ "planet-0": 2.25 });
     expect(parsed.system?.bodyArchetypes).toEqual({ "planet-0": "martian" });
+  });
+
+  it("round-trips sector stat profiles and accepts old records without them", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 10_000,
+      productPerPerson: 10,
+      taxBurden: 0.1,
+      corruption: 5,
+      stabilityParts: {
+        base: 0.5,
+        prosperity: 0.2,
+        court: 0,
+        army: 0,
+        remoteness: 0,
+        diversity: 0,
+        corruption: 0,
+        burden: 0,
+        adjustments: 0
+      },
+      living: {
+        urban: null,
+        rural: { people: 1000, needs: 0.9, comfort: 1.2, variety: 3, infrastructure: 0.4, prosperity: 0.6 }
+      },
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      form: "Republic",
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [{ name: "Festival", value: 5 }],
+      tariffs: [{ states: "all", goods: [1], rate: 0.1 }],
+      treasury: 500
+    };
+    const world = makeStubWorld("sys-stats");
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      system: {
+        systemSeed: "sys-stats",
+        activeBodyId: "planet-0",
+        sectorProfile: profile,
+        sectorPolicy: policy
+      }
+    });
+    const parsed = parseAstralRecord(serializeAstralEnvelope(envelope))!;
+    expect(parsed.system?.sectorProfile).toEqual(profile);
+    expect(parsed.system?.sectorPolicy).toEqual(policy);
+
+    const old = parseAstralRecord(
+      serializeAstralEnvelope(
+        buildEnvelopeFromSpec(world.spec, { system: { systemSeed: "sys-stats", activeBodyId: "planet-0" } })
+      )
+    )!;
+    expect(old.system?.sectorProfile).toBeUndefined();
+    expect(old.system?.sectorPolicy).toBeUndefined();
   });
 
   it("round-trips beltOverrides, customBelts, and non-planetoid structures", () => {

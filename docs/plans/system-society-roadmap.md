@@ -1,6 +1,6 @@
 # Plan — System society roadmap
 
-Updated: 2026-12-09. **Status: active; Phase 1 (stat profiles) shipped.**
+Updated: 2026-12-09. **Status: Phases 1–2 shipped; Region Phase 1 next.**
 Source plans: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 [system-region-generation.md](system-region-generation.md).
@@ -12,18 +12,18 @@ bridge and authoring. In short:
 
 **Stats Phase 2 → Regions Phase 1–4 → Stats Phase 3–5 → Regions Phase 5 → Authoring.**
 
-| # | Phase | Plan | Depends on | Commit gate |
-| ---: | :--- | :--- | :--- | :--- |
-| 1 | Stat context & persistence | Stats 2 | shipped Stats 1 | Profile fields on `SystemOriginContext`, `SystemSociety`, bodies/polities; save schemas; old saves estimate |
-| 2 | Region graph foundation | Regions 1 | — | Types, seeded points, Delaunay adjacency, suitability, counts; deterministic tests |
-| 3 | Placement & ownership | Regions 2 | Regions 1 | Burgs with congestion pressure; culture/state growth; routes; population distribution |
-| 4 | System integration | Regions 3 | Regions 1–2, Stats 2 | `BodySociety.detail`/counts/region map; regime defaults; read-only sector worlds |
-| 5 | Region renderer & inspector | Regions 4 | Regions 3 | Flat Voronoi preview, overlays, selection; no cell dependency |
-| 6 | Top-down stat seeding | Stats 3 | Regions 3–4 | Sector policy → region/surface inputs; visible `Sector policy` line; deviations |
-| 7 | Bottom-up measurement | Stats 4 | Stats 3, Regions 3–4 | Measured body/polity profiles; region estimates replaced by surfaces; system aggregates |
-| 8 | Stat readouts & sheets | Stats 5 | Stats 4, Regions 4 | Systems/States/Economy/Stability read the facade with source badges |
-| 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | Region → surface seeding; surface → region summary; measured profiles |
-| 10 | Authoring | Stats 6 + Regions 6 | all above | Promote/edit/regenerate/persist region maps and policies |
+| # | Phase | Plan | Depends on | Status | Commit gate |
+| ---: | :--- | :--- | :--- | :--- | :--- |
+| 1 | Stat context & persistence | Stats 2 | shipped Stats 1 | **shipped** | Profile fields on `SystemOriginContext`, `SystemSociety`, bodies/polities; save schemas; old saves estimate |
+| 2 | Region graph foundation | Regions 1 | — | **next** | Types, seeded points, Delaunay adjacency, suitability, counts; deterministic tests |
+| 3 | Placement & ownership | Regions 2 | Regions 1 | planned | Burgs with congestion pressure; culture/state growth; routes; population distribution |
+| 4 | System integration | Regions 3 | Regions 1–2, Stats 2 | planned | `BodySociety.detail`/counts/region map; regime defaults; read-only sector worlds |
+| 5 | Region renderer & inspector | Regions 4 | Regions 3 | planned | Flat Voronoi preview, overlays, selection; no cell dependency |
+| 6 | Top-down stat seeding | Stats 3 | Regions 3–4 | planned | Sector policy → region/surface inputs; visible `Sector policy` line; deviations |
+| 7 | Bottom-up measurement | Stats 4 | Stats 3, Regions 3–4 | planned | Measured body/polity profiles; region estimates replaced by surfaces; system aggregates |
+| 8 | Stat readouts & sheets | Stats 5 | Stats 4, Regions 4 | planned | Systems/States/Economy/Stability read the facade with source badges |
+| 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | planned | Region → surface seeding; surface → region summary; measured profiles |
+| 10 | Authoring | Stats 6 + Regions 6 | all above | planned | Promote/edit/regenerate/persist region maps and policies |
 
 After each phase: run `tsc`, the relevant unit tests and `npm run lint`, then **commit and push**
 before starting the next phase.
@@ -54,24 +54,20 @@ renderer to inspect.
 Regions 1–2 are pure and could start immediately, but Stats 2 is a small change that prevents the
 region model from growing its own profile fields. It is cheaper to settle the contract first.
 
-## 5. Phase 2 scope (next)
+## 5. Phase 2 shipped (next: Region Phase 1)
 
-**Stat context & persistence** (`system-society-stats.md` Phase 2):
+**Stat context & persistence** is shipped:
 
-- Snapshot the sector state in `SystemOriginContext`: `profile` and `policy` from
-  `profileFromState` / `policyFromState`.
-- Add optional `profile`/`policy` to `SystemSociety`, `BodySociety`, `SystemPolityRecord`,
-  `BeltSociety`, `StructureSociety`.
-- Add optional `detail`/requested-produced counts to `BodySociety` only when Regions Phase 3 needs
-  them; keep Phase 2 additive and optional.
-- Extend `BodySocietySchema`, `StructureSocietySchema`, belt schema and the astral system record
-  with the optional fields; no migration required.
-- Carry the sector snapshot through `SystemModel` and `generateSystemSociety`.
-- Tests: old save loads; snapshot round-trips; a system without a run still gets a policy-only
-  profile.
+- `extractSystemOriginContext` snapshots `profile` and `policy` from the active sector state.
+- `SystemSociety`, `BodySociety`, `SystemPolityRecord`, `BeltSociety`, `StructureSociety` and the
+  society override carry optional profile/policy fields.
+- `SystemModel.sectorProfile`/`sectorPolicy` carry the snapshot into `generateSystemSociety`, and the
+  system profile starts from it.
+- `.map` and `.sector.gz` schemas accept the optional fields; old records load with them absent.
+- Tests cover a policy-only snapshot before an economy run, the system carry-through, model rebuilds
+  and persistence round-trips (including old records without the fields).
 
-The region fields land in Regions Phase 3, not in Stats Phase 2, so each commit stays small and
-reviewable.
+Next is **Region Phase 1**: types, seeded points, Delaunay adjacency, suitability and counts.
 
 ## 6. Working agreement
 
