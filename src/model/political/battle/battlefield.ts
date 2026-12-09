@@ -102,11 +102,19 @@ export interface FieldCliff {
   height: number; // metres from its foot to its top
 }
 
+/** What a field's distances are drawn in: a land field is metres, a space field hundreds of kilometres */
+export interface FieldScale {
+  unit: "m" | "km";
+  metresPerUnit: number;
+}
+
 /** Ground of a battle: the map around its cell as the layout, with detail that is always the same for the place */
 export interface Battlefield extends FieldSize {
   cols: number; // of its grid: COLS ├ù ROWS for a battle, more for its scene
   rows: number;
-  open: "sea" | "sky" | null; // no terrain: a naval or an air battle
+  open: "sea" | "sky" | "space" | null; // no terrain: a naval, air or space battle
+  scale: FieldScale; // what the field's metres are drawn in
+  seed?: number; // fixes a space field's stars
   site: Point | null; // the map point a field of the map is built at
   biome: number; // of the site
   biomes: number[]; // of each node, ragged where biomes meet; empty on a field all of `biome`
@@ -222,6 +230,8 @@ class BattlefieldModule {
       cols,
       rows,
       open,
+      scale: { unit: "m", metresPerUnit: 1 },
+      seed: 0,
       site: null,
       ...BattleScale.getFieldSize(DEFAULT_BATTALION),
       biome: 4,
@@ -253,6 +263,14 @@ class BattlefieldModule {
       held: null,
       frozen: false
     };
+  }
+
+  /** Open space: no ground, a seeded starfield, and distances drawn in kilometres */
+  createSpace(seed = 0): Battlefield {
+    const field = this.createEmpty("space");
+    field.seed = seed;
+    field.scale = { unit: "km", metresPerUnit: 100_000 };
+    return field;
   }
 
   /** A field of the map not built yet: `prepare` builds it once the size of the battalions sets its size */

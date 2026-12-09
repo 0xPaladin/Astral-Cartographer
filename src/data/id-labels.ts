@@ -301,7 +301,9 @@ export const BATTLE_TYPE_LABELS: Record<BattleType, string> = {
   ambush: t("Ambush"),
   landing: t("Landing"),
   bombardment: t("Bombardment"),
-  air: t("Air battle")
+  air: t("Air battle"),
+  void: t("Line of Battle"),
+  missile: t("Missile Duel")
 };
 
 export const WEATHER_LABELS: Record<Weather, string> = {

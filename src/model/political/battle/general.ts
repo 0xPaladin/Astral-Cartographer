@@ -153,6 +153,18 @@ type Seen = { battalion: Battalion; at: [across: number, along: number] }[];
 const ATTACKS: TacticName[] = ["assault", "oblique", "envelopment", "wedge", "harass", "flyingWedge", "feignedRetreat"];
 const DEFENCES: TacticName[] = ["defensiveLine", "refusedFlanks", "crossing", "wagenburg", "strategicRetreat"];
 
+// space battles have no ground, wagons or fords: line, column, wedge, envelopment and refused flanks
+const SPACE_LINE_TACTICS: TacticName[] = [
+  "lines",
+  "column",
+  "wedge",
+  "envelopment",
+  "feignedRetreat",
+  "defensiveLine",
+  "refusedFlanks"
+];
+const SPACE_MISSILE_TACTICS: TacticName[] = ["lines", "column", "defensiveLine", "refusedFlanks"];
+
 class GeneralModule {
   private readonly walks = new WeakMap<Battle, { tick: number; walk: number }>();
   private readonly marches = new Map<string, Point[]>();
@@ -452,6 +464,31 @@ class GeneralModule {
     plan.fixed = Boolean(TACTICS[tactic].ring); // a Wagenburg stands where it formed
   }
 
+  /** The tactics a space fleet may draw up in: no ground, wagons, fords or ambuscades. */
+  private getSpaceTactics(battle: Battle): TacticName[] {
+    return battle.type === "missile" ? SPACE_MISSILE_TACTICS : SPACE_LINE_TACTICS;
+  }
+
+  /** Space tactics by what the fleet fields, the best first. */
+  private rateSpaceTactics(battle: Battle, battalions: Battalion[]): [TacticName, number][] {
+    const count = (kind: Battalion["kind"]): number => battalions.filter(battalion => battalion.kind === kind).length;
+    const [line, riders] = [count("melee"), count("mounted")];
+    const score = (name: TacticName): number => {
+      if (name === "lines") return 1;
+      if (name === "column") return 0.95;
+      if (name === "wedge") return line >= 3 ? 0.9 : 0;
+      if (name === "envelopment") return riders >= 2 ? 0.85 : 0;
+      if (name === "feignedRetreat") return battle.type === "void" && riders >= 2 ? 0.7 : 0;
+      if (name === "defensiveLine") return 0.9;
+      if (name === "refusedFlanks") return line >= 3 ? 0.8 : 0;
+      return 0;
+    };
+    return this.getSpaceTactics(battle)
+      .map((name): [TacticName, number] => [name, score(name)])
+      .filter(([, value]) => value > 0)
+      .sort((a, b) => b[1] - a[1]);
+  }
+
   /** Score every tactic the side may use against what it knows of both armies, the best first, and name the wing to mass on */
   private rateTactics(
     battle: Battle,
@@ -490,6 +527,7 @@ class GeneralModule {
       );
     const strike = wing(-1) < wing(1) ? -1 : 1;
 
+    if (BattleRules.isSpace(battle.type)) return [this.rateSpaceTactics(battle, battalions), strike];
     if (battle.type === "landing" && side === "attackers") return [[["waves", 1]], strike];
     const attacking = this.isAttacking(battle, side, crossing);
     // a foe dug in is beaten round the ends of its works, or worn down from out of reach of its wagons
@@ -561,6 +599,7 @@ class GeneralModule {
 
   /** Every tactic a side drawn up on its ground may take by hand, whether its general would or not */
   private getDrawUpTactics(battle: Battle, side: Side, crossing: boolean): TacticName[] {
+    if (BattleRules.isSpace(battle.type)) return this.getSpaceTactics(battle);
     if (battle.type === "landing" && side === "attackers") return ["waves"];
     return [...ATTACKS, ...DEFENCES].filter(
       name =>

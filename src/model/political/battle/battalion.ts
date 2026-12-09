@@ -2,10 +2,11 @@
 
 import type { Battalion, Battle, TaskKind } from "./battle";
 import { CHARGE, CHARGE_HASTE, COUNTER, SHAKEN } from "./battle-balance";
-import { BattleRules, COMMANDS, type Command, type Side } from "./battle-rules";
+import { BattleRules, type BattleType, COMMANDS, type Command, type Side } from "./battle-rules";
 import { Battlefields, type FieldWork } from "./battlefield";
 import { ARRIVED, Movement, ROUND_TICKS, type Spot } from "./movement";
 import { Sight } from "./sight";
+import { SpaceCombat } from "./space";
 import { AT_WORK, Works } from "./works";
 
 /** How a battalion fights, by its unit type: line troops, shooters, riders, engines */
@@ -60,14 +61,18 @@ class BattalionModule {
   }
 
   /** Troops in a naval or an air battle are all of a kind: they shoot and close as their side does. Ships with no shot board */
-  getKind(type: string, range: number, open = false): Kind {
+  getKind(type: string, range: number, open = false, battleType?: BattleType): Kind {
+    if (open && battleType && BattleRules.isSpace(battleType)) return KINDS[type] ?? "melee";
     if (open || (type === "naval" && !range)) return "melee";
     return KINDS[type] ?? "melee";
   }
 
   /** Comes to grips rather than stands off to shoot: who has no shot, and line troops on land whatever they throw */
   closes(battle: Battle, battalion: Battalion): boolean {
-    return !battalion.stats.range || (battalion.kind === "melee" && !battle.field.open);
+    return (
+      !battalion.stats.range ||
+      (battalion.kind === "melee" && (!battle.field.open || BattleRules.allowsBoarding(battle.type)))
+    );
   }
 
   /** The tasks a battalion can be given on its own spot: shooters skirmish, who comes to grips defends, who is on foot fortifies */
@@ -141,14 +146,17 @@ class BattalionModule {
       key: target.id,
       haste: run(target)
     });
-    const shoot = (target: Battalion, approach = false): Intent => ({
-      ...stand,
-      target,
-      to: approach ? target : null,
-      stop: Movement.getRange(battle, battalion, target) * 0.85,
-      key: target.id,
-      shoot: true
-    });
+    const shoot = (target: Battalion, approach = false): Intent => {
+      if (!SpaceCombat.canFire(battle, battalion)) return approach ? { ...stand, to: target, key: target.id } : stand;
+      return {
+        ...stand,
+        target,
+        to: approach ? target : null,
+        stop: Movement.getRange(battle, battalion, target) * 0.85,
+        key: target.id,
+        shoot: true
+      };
+    };
 
     // the broken are shot too, once no foe in order is in range
     const inRange = (): Battalion[] => {
@@ -324,7 +332,8 @@ class BattalionModule {
       return near && !over(foe) && !Movement.isAboard(battle, foe); // the boats are let come: who wades out of them is the prey
     });
     // ships and fliers close when their side does, shooting from their place till then; riders who shoot ride within shot
-    const boarding = Boolean(battle.field.open) && bold;
+    const boarding =
+      Boolean(battle.field.open) && bold && battalion.kind === "melee" && BattleRules.allowsBoarding(battle.type);
     if (within.length && !shaken && (closes || boarding)) return charge(pick(within)!);
     if (within.length && !shaken && skirmishes) return shoot(pick(within)!, true);
     if (battalion.stats.range && (!boarding || far(order) < Movement.getPace(battle, battalion))) {

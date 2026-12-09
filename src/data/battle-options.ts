@@ -1,5 +1,28 @@
 /** The battle screen every browser starts from, and the numbers a new battle is set up with. See docs/domain/battles.md */
 
+import type { BattleType } from "@/model/political/battle/battle-rules";
+
+export type BattleTheatre = "ground" | "sea" | "space";
+export type SpaceDoctrine = "line" | "missile";
+
+export const DEFAULT_SPACE_DOCTRINE: SpaceDoctrine = "line";
+export const SPACE_POPULATION_SCALE = 10; // ships in a population point: keeps a space battalion at 1-30 ships
+
+export const SPACE_DOCTRINES: { id: SpaceDoctrine; label: string; blurb: string; type: BattleType }[] = [
+  {
+    id: "line",
+    label: "Line of Battle",
+    blurb: "Capital ships close to broadside range. Shields hold, boarding parties decide.",
+    type: "void"
+  },
+  {
+    id: "missile",
+    label: "Missile Duel",
+    blurb: "Fleets hold the range. Salvo timing, point defence and heat decide.",
+    type: "missile"
+  }
+];
+
 export const BATTLE_SPEEDS = [0.1, 0.2, 0.5, 1, 2, 4, 8, 16]; // playback, ├ù1 the speed a tick is drawn at
 export const MAX_FORTUNE = 0.3; // ΓÜÇ still strikes a quarter: at 0.4 it would strike nothing
 export const PAUSE_EVENTS = ["clash", "rout", "surrender", "breach", "broken"] as const;

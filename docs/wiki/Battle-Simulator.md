@@ -7,8 +7,8 @@
 >   can pause, step, step back, select battalions and give orders. It reads the same rosters,
 >   `MATCHUP` and magic. See [Battle-Engine.md](Battle-Engine.md#watched-battles).
 >
-> Sector-scale battles use an abstract orbital field because the star chart is measured in
-> light-years.
+> Sector-scale battles use a space theatre: an empty starfield at a km scale, with a choice of
+> **Line of Battle** or **Missile Duel**.
 
 ## Choosing a battle
 
@@ -16,6 +16,24 @@ Select a regiment, click **Attack foreign regiment**, then pick the defender. Th
 offers **👁 Watch battle** and **Auto-resolve**. **Watch battle** opens the tactical screen; **Finish
 battle** applies its result to the regiments and adds the battlefield marker through the same path
 as auto-resolve.
+
+### Space battles
+
+On an Astral map, the battle dialog offers two doctrines before you watch:
+
+- **Line of Battle** — capital ships close to broadside range; shields hold, boarding parties decide.
+- **Missile Duel** — fleets hold the range; salvo timing, point defence and heat decide.
+
+Ships carry shields that absorb part of a hit, drain and regenerate after a quiet spell. A missile
+duel adds salvo reloads, a heat bar (a ship at full heat stops firing until it cools), point
+defence against incoming salvos, and a closing-speed bonus that makes a head-on pass hit harder
+than a stern chase. Boarding bypasses shields. Space fleets draw up in fleet tactics only — lines,
+column, wedge, envelopment, refused flank and, in a line battle, a feigned retreat — and space
+roles have their own matchup table. The choice is remembered for the map unless you
+clear **Remember for this map**; each battle can still pick the other doctrine. A new Astral map
+starts on **Line of Battle**, the cinematic default. The tactical screen
+shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
+and adds a battlefield marker, exactly as a land battle does. Auto-resolve stays doctrine-neutral.
 
 The phase tables below are the legacy stock simulator reference. The fork's auto-resolve follows
 the Lanchester rules in [Battle-Engine.md](Battle-Engine.md); the tactical screen shows the live

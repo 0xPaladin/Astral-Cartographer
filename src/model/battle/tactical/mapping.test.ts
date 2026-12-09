@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, rangeOf, toBattleUnit, toBattleUnits } from "./mapping";
-import { UNIT_TYPES } from "./test-fixtures";
+import { kindOf, rangeOf, spaceStatsOf, toBattleUnit, toBattleUnits } from "./mapping";
+import { UNIT_TYPES, unitType } from "./test-fixtures";
 
 describe("tactical unit mapping", () => {
   it("turns roster categories into the tactical kinds the engine moves and fights with", () => {
@@ -31,6 +31,37 @@ describe("tactical unit mapping", () => {
       morale: 1,
       category: "cavalry"
     });
+  });
+
+  it("derives space stats from the land stats when the roster has none", () => {
+    const stats = spaceStatsOf(UNIT_TYPES.cavalry!);
+    expect(stats).toMatchObject({ role: "corvette", salvo: 3, heat: 0.08 });
+    expect(stats.shield).toBeGreaterThanOrEqual(0);
+    expect(stats.pointDefence).toBe(0);
+  });
+
+  it("uses explicit space stats from the roster", () => {
+    const unit = unitType("dread", "artillery", {
+      space: { role: "capital", shield: 0.55, shieldRegen: 0.02, pointDefence: 0.24, salvo: 9, heat: 0.2 }
+    });
+    expect(spaceStatsOf(unit)).toEqual({
+      role: "capital",
+      shield: 0.55,
+      shieldRegen: 0.02,
+      pointDefence: 0.24,
+      salvo: 9,
+      heat: 0.2
+    });
+  });
+
+  it("maps a space unit by role and lays assault ships off in a missile duel", () => {
+    const line = toBattleUnit(UNIT_TYPES.cavalry!, { space: true, doctrine: "line" });
+    expect(line).toMatchObject({ type: "mounted", speed: 5, spaceRole: "corvette" });
+
+    const screen = toBattleUnit(UNIT_TYPES.infantry!, { space: true, doctrine: "missile" });
+    expect(screen).toMatchObject({ type: "ranged", spaceRole: "assault" });
+    expect(screen.range).toBeGreaterThan(0);
+    expect(screen.pointDefence).toBeGreaterThan(0);
   });
 
   it("throws the Lanchester error for an unknown unit type", () => {

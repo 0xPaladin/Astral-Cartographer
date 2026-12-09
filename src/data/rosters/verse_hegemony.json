@@ -14,7 +14,15 @@
         "missile": 0,
         "cost": 16,
         "upkeep": 0.12,
-        "capacityCost": { "m": 3, "w": 1, "s": 0, "c": 0 }
+        "capacityCost": { "m": 3, "w": 1, "s": 0, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.14,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.08,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "echani_infiltrators": {
         "name": "Echani Shadow-Blade & Needler Operatives",
@@ -26,7 +34,15 @@
         "missile": 16,
         "cost": 24,
         "upkeep": 0.19,
-        "capacityCost": { "m": 2, "w": 2, "s": 1, "c": 0 }
+        "capacityCost": { "m": 2, "w": 2, "s": 1, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.18,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.3,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "spore_boarding_launches": {
         "name": "Fleshforged Spore-Pod Boarding Cutters",
@@ -38,7 +54,15 @@
         "missile": 10,
         "cost": 28,
         "upkeep": 0.22,
-        "capacityCost": { "m": 3, "w": 2, "s": 1, "c": 0 }
+        "capacityCost": { "m": 3, "w": 2, "s": 1, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.16,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.1,
+          "salvo": 0,
+          "heat": 0.09
+        }
       },
       "obelisk_cruisers": {
         "name": "Midnight Council Obelisk Siege Cruisers",
@@ -51,7 +75,15 @@
         "cost": 46,
         "upkeep": 0.37,
         "capacityCost": { "m": 2, "w": 4, "s": 2, "c": 0 },
-        "powers": { "terror": 0.05, "arcaneSiege": 1 }
+        "powers": { "terror": 0.05, "arcaneSiege": 1 },
+        "space": {
+          "role": "capital",
+          "shield": 0.42,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.2,
+          "salvo": 8,
+          "heat": 0.18
+        }
       },
       "devourer_superdreadnought": {
         "name": "Hegemony Devourer Maw Superdreadnought",
@@ -64,7 +96,15 @@
         "cost": 64,
         "upkeep": 0.51,
         "capacityCost": { "m": 4, "w": 4, "s": 3, "c": 0 },
-        "powers": { "terror": 0.1, "heal": 6 }
+        "powers": { "terror": 0.1, "heal": 6 },
+        "space": {
+          "role": "capital",
+          "shield": 0.56,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.24,
+          "salvo": 9,
+          "heat": 0.2
+        }
       },
       "brainjack_hierophants": {
         "name": "Ancient Brainjack Couch Hierophants",
@@ -77,7 +117,15 @@
         "cost": 42,
         "upkeep": 0.34,
         "capacityCost": { "m": 1, "w": 2, "s": 4, "c": 1 },
-        "powers": { "hex": 0.08, "terror": 0.06 }
+        "powers": { "hex": 0.08, "terror": 0.06 },
+        "space": {
+          "role": "support",
+          "shield": 0.3,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.38,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "thrall_conscripts": {
         "name": "Collared Thrall Spear & Shock Levy",
@@ -89,7 +137,15 @@
         "missile": 0,
         "cost": 4,
         "upkeep": 0.025,
-        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 }
+        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.06,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.06,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "thrall_sluggers": {
         "name": "Subjugated Thrall Rifle Rabble",
@@ -101,7 +157,15 @@
         "missile": 7,
         "cost": 4,
         "upkeep": 0.025,
-        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 }
+        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.08,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.2,
+          "salvo": 0,
+          "heat": 0.06
+        }
       }
     },
     "recruitable": [

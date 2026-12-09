@@ -14,7 +14,15 @@
         "missile": 0,
         "cost": 16,
         "upkeep": 0.13,
-        "capacityCost": { "m": 2, "w": 2, "s": 0, "c": 0 }
+        "capacityCost": { "m": 2, "w": 2, "s": 0, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.14,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.08,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "tidal_guard": {
         "name": "Ghatakara Hydro-Rifle & Peacekeeper Guard",
@@ -26,7 +34,15 @@
         "missile": 15,
         "cost": 18,
         "upkeep": 0.14,
-        "capacityCost": { "m": 2, "w": 2, "s": 1, "c": 0 }
+        "capacityCost": { "m": 2, "w": 2, "s": 1, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.18,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.3,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "crimson_corvettes": {
         "name": "Crimson Concord Strike Corvettes",
@@ -38,7 +54,15 @@
         "missile": 10,
         "cost": 30,
         "upkeep": 0.24,
-        "capacityCost": { "m": 2, "w": 3, "s": 1, "c": 0 }
+        "capacityCost": { "m": 2, "w": 3, "s": 1, "c": 0 },
+        "space": {
+          "role": "corvette",
+          "shield": 0.22,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.3,
+          "salvo": 3,
+          "heat": 0.08
+        }
       },
       "explorer_cruisers": {
         "name": "Collective Peacekeeper Cruisers",
@@ -51,7 +75,15 @@
         "cost": 40,
         "upkeep": 0.32,
         "capacityCost": { "m": 2, "w": 4, "s": 1, "c": 0 },
-        "powers": { "ward": 0.08 }
+        "powers": { "ward": 0.08 },
+        "space": {
+          "role": "capital",
+          "shield": 0.4,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.18,
+          "salvo": 8,
+          "heat": 0.18
+        }
       },
       "concord_fleet_bastion": {
         "name": "Concordia Diplomatic Carrier Bastion",
@@ -64,7 +96,15 @@
         "cost": 56,
         "upkeep": 0.45,
         "capacityCost": { "m": 3, "w": 5, "s": 2, "c": 0 },
-        "powers": { "ward": 0.12, "heal": 8 }
+        "powers": { "ward": 0.12, "heal": 8 },
+        "space": {
+          "role": "carrier",
+          "shield": 0.38,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.38,
+          "salvo": 5,
+          "heat": 0.12
+        }
       },
       "khemari_psionic_web": {
         "name": "Khemari Psionic Web Navigators",
@@ -77,7 +117,15 @@
         "cost": 36,
         "upkeep": 0.29,
         "capacityCost": { "m": 1, "w": 2, "s": 4, "c": 1 },
-        "powers": { "ward": 0.1, "heal": 10 }
+        "powers": { "ward": 0.1, "heal": 10 },
+        "space": {
+          "role": "support",
+          "shield": 0.28,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.35,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "planetary_sec": {
         "name": "Planetary Security Enforcers",
@@ -89,7 +137,15 @@
         "missile": 0,
         "cost": 6,
         "upkeep": 0.04,
-        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 }
+        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.08,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.08,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "peacekeeper_carbines": {
         "name": "Collective Stun-Carbine Peacekeepers",
@@ -101,7 +157,15 @@
         "missile": 9,
         "cost": 6,
         "upkeep": 0.04,
-        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 }
+        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.1,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.22,
+          "salvo": 0,
+          "heat": 0.06
+        }
       }
     },
     "recruitable": [

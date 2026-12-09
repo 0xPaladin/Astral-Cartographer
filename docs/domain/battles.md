@@ -31,6 +31,7 @@ same `BattleOutcome` and report as auto-resolve.
 | `battalion.ts` | `Battalions` | What one battalion does this tick |
 | `battlefield.ts`, `pathfinding.ts` | `Battlefields`, `Pathfinding` | Ground grid and cheapest way over it |
 | `battle-site.ts` | `BattleSite` | Shore, spacing, roads; the fork uses a culture-name fallback |
+| `space.ts` | `SpaceCombat` | Space shields, point defence, salvoes and heat |
 | `weather.ts`, `time.ts` | `BattleWeather`, `BattleTime` | Weather and the hour/daylight |
 | `works.ts` | `Works` | Field works, wagon rings, building and shelter |
 | `battle-rules.ts`, `battle-balance.ts`, `battle-scale.ts` | rules/numbers | Phases, commands, blows, morale, field size |
@@ -96,12 +97,29 @@ The watched screen records every user change as an `Intervention`:
 entries, replays the script and keeps later interventions pending; a new order after a step-back
 discards the abandoned future. The hour is kept separately and re-applied when replaying.
 
-## Sector-scale battles
+## Space battles
 
-`options.map.astral` sends the setup to an abstract sky field (`createEmpty("sky")`). The sector
-chart is measured in light-years per pixel, so it cannot be read at metre scale; the ground builder
-would otherwise try to subdivide a route across trillions of metres. `Battlefields.smooth` also
-caps subdivision at 2,000 steps as a guard.
+`options.map.astral` makes a battle a **space theatre**: the adapter chooses a space doctrine from
+`options.map.battle.spaceDoctrine` (overridable in the battle dialog), the field is
+`Battlefields.createSpace(seed)` (`open: "space"`, a seeded starfield, 1 field unit = 100 km), and
+the type is `void` or `missile`.
+
+- **Line of Battle** (`void`) reuses the naval phases: ships shell at range, then close to board.
+- **Missile Duel** (`missile`) holds the range: `shelling` and `bombardment` phases, no boarding.
+
+`BattleRules.isSpace` and `allowsBoarding` gate the space behaviour; the sea and air paths keep
+their old rules. Space fleets draw up only in the fleet tactics (`lines`, `column`, `wedge`,
+`envelopment`, `feignedRetreat`, `defensiveLine`, `refusedFlanks`; a missile duel drops the
+boarding-minded ones). `SPACE_MATCHUP` keys the damage matchup by `spaceRole` instead of the land
+category. Units carry optional `space` stats from their roster (`role`, `shield`, `pointDefence`,
+`salvo`, `heat`); the six Astral rosters set them explicitly, and
+`src/model/battle/tactical/mapping.ts` derives them from the land stats when a roster has none. `SpaceCombat` (`src/model/political/battle/space.ts`) applies shields and, in a missile duel,
+point defence, salvo reload, heat and closing-speed fire control. Boarding bypasses shields. A
+shield hit still marks the last loss, so a shielded exchange is not read as a lull.
+
+The sector chart is measured in light-years per pixel, so it cannot be read at metre scale; the
+ground builder would otherwise try to subdivide a route across trillions of metres.
+`Battlefields.smooth` also caps subdivision at 2,000 steps as a guard.
 
 ## Verification
 
