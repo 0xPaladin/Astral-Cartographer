@@ -1,5 +1,6 @@
 // Save the whole .map project to storage, machine or cloud
 
+import { serializeCurrentStoryRecord } from "@/bridge/story-persistence";
 import { serializeCurrentAstralRecord } from "@/bridge/world-persistence";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { mapHistory } from "@/model/map-history";
@@ -130,6 +131,7 @@ function prepareMapData(viewOnly = false): string {
   const pop = Float32Array.from(pack.cells.pop, p => rn(p, 4));
 
   const astralRecord = serializeCurrentAstralRecord();
+  const storyRecord = serializeCurrentStoryRecord();
 
   // data format as below
   const mapData = [
@@ -192,7 +194,8 @@ function prepareMapData(viewOnly = false): string {
     factions, // record 56
     history, // record 57
     ...snapshotRecords, // records 58 and up: one border snapshot per epoch
-    ...(astralRecord ? [astralRecord] : [])
+    ...(astralRecord ? [astralRecord] : []),
+    ...(storyRecord ? [storyRecord] : [])
   ].join("\r\n");
   return mapData;
 }

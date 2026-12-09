@@ -1,4 +1,5 @@
 import { editJournal } from "@/bridge/edit-journal";
+import { extractStoryBundleFromMapLines, notifyLoadedStoryBundle } from "@/bridge/story-persistence";
 import { extractAstralEnvelopeFromMapLines, notifyLoadedAstralEnvelope } from "@/bridge/world-persistence";
 import { Controllers } from "@/controllers";
 import { assignStateRoster } from "@/data/roster-content";
@@ -322,7 +323,8 @@ async function parseLoadedData(
 ): Promise<void> {
   editJournal.detach();
   let isLogGroupOpen = false;
-  const { cleanLines: data, astral } = extractAstralEnvelopeFromMapLines(rawData);
+  const { cleanLines: afterAstral, astral } = extractAstralEnvelopeFromMapLines(rawData);
+  const { cleanLines: data, story } = extractStoryBundleFromMapLines(afterAstral);
 
   try {
     const isOutdated = compareVersions(mapVersion, VERSION).isOlder;
@@ -493,6 +495,7 @@ async function parseLoadedData(
     Options.persist(); // the migrations run after the adoption, and they change the map too
 
     await notifyLoadedAstralEnvelope(astral);
+    await notifyLoadedStoryBundle(story);
 
     if (!opts.quiet) {
       const mapCreatedAt = +data[0].split("|")[6] || Date.now();

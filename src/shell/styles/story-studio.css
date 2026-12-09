@@ -1,0 +1,204 @@
+/* Story Studio Authoring Workspace: chapter rail, markup editor, autocomplete, diagnostics, setup, outline, publish */
+
+.astral-story-studio {
+  position: fixed;
+  top: var(--ac-edge);
+  right: var(--ac-edge);
+  bottom: var(--ac-edge);
+  z-index: var(--ac-z-panel-above);
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 2 * var(--ac-edge)));
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.astral-story-studio__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border-bottom: 1px solid var(--ac-border);
+  background: var(--ac-well);
+}
+
+.astral-story-studio__title {
+  font-size: var(--ac-text-lg);
+  font-weight: 700;
+  color: var(--ac-text-bright);
+}
+
+.astral-story-studio__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.astral-story-studio__write {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 155px 1fr;
+}
+
+.astral-story-studio__rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3);
+  border-right: 1px solid var(--ac-border);
+  background: var(--ac-well-soft);
+  overflow-y: auto;
+}
+
+.astral-story-studio__chapter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-1);
+  width: 100%;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ac-radius-sm);
+  background: transparent;
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.astral-story-studio__chapter--active {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+.astral-story-studio__scene-link {
+  padding: 2px var(--ac-space-3) 2px var(--ac-space-5);
+  border: none;
+  background: transparent;
+  color: var(--ac-muted);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.astral-story-studio__scene-link:hover {
+  color: var(--ac-accent);
+}
+
+.astral-story-studio__editor-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.astral-story-studio__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-bottom: 1px solid var(--ac-border-soft);
+  background: var(--ac-well);
+}
+
+.astral-story-studio__textarea {
+  flex: 1;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border: none;
+  background: transparent;
+  color: var(--ac-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--ac-text-md);
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+
+.astral-story-studio__autocomplete {
+  position: absolute;
+  left: var(--ac-space-3);
+  right: var(--ac-space-3);
+  bottom: 105px;
+  z-index: 5;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--ac-accent);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-bg-solid);
+  box-shadow: var(--ac-shadow);
+}
+
+.astral-story-studio__ac-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  width: 100%;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border: none;
+  background: transparent;
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.astral-story-studio__ac-item:hover {
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+.astral-story-studio__diagnostics {
+  max-height: 100px;
+  overflow-y: auto;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-top: 1px solid var(--ac-border);
+  background: var(--ac-well);
+  font-size: var(--ac-text-xs);
+}
+
+.astral-story-studio__diag-row {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--ac-danger-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.astral-story-studio__diag-row--warning {
+  color: var(--ac-warning);
+}
+
+.astral-story-studio__scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--ac-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.astral-story-studio__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-well-soft);
+}

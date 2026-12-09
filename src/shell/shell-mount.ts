@@ -20,6 +20,9 @@ import {
   type ShellTabId,
   type ViewScaleLevel
 } from "./shell-state";
+import { mountPlayHud } from "./story/play-hud";
+import { StoryPlayController } from "./story/play-session";
+import { mountStoryStudio, type StoryStudioHandle } from "./story/studio-panel";
 import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
@@ -30,6 +33,8 @@ export interface MountedShell {
   root: HTMLElement;
   viewport: HTMLElement;
   controller: AstralShellController;
+  play: StoryPlayController;
+  studio: StoryStudioHandle;
   dispose: () => void;
 }
 
@@ -393,6 +398,9 @@ export function mountAstralShell(
   host.appendChild(root);
 
   const tabBody = root.querySelector<HTMLElement>('[data-role="tab-body"]')!;
+  const playController = new StoryPlayController(controller);
+  const playHud = mountPlayHud(root, controller, playController);
+  const storyStudio = mountStoryStudio(root, controller, playController);
   const panels: Record<ShellTabId, TabPanelHandle> = {
     create: createCreateTab(controller),
     layers: createLayersTab(controller),
@@ -555,7 +563,9 @@ export function mountAstralShell(
       event.preventDefault();
       controller.toggleDrawer();
     } else if (event.code === "Escape") {
-      if (controller.getState().leaveGuard) controller.cancelLeave();
+      if (playController.getState().activeModal) playController.closeModal();
+      else if (storyStudio.isOpen()) storyStudio.close();
+      else if (controller.getState().leaveGuard) controller.cancelLeave();
       else controller.setDrawerOpen(false);
     }
   };
@@ -585,15 +595,65 @@ export function mountAstralShell(
   document.addEventListener("astral:system-enter", onSystemEnter);
   document.addEventListener("astral:system-planet", onSystemPlanet);
 
+  const onStoryStudioOpen = () => storyStudio.open();
+  const onStoryPlayOpen = () => {
+    const bundle = controller.getState().storyBundle;
+    if (bundle) {
+      storyStudio.close();
+      void playController.loadBundle(bundle, { mode: "play" });
+    }
+  };
+  document.addEventListener("astral:story-studio-open", onStoryStudioOpen);
+  document.addEventListener("astral:story-play-open", onStoryPlayOpen);
+
+  let prevPlayMode = playController.getState().mode;
+  let lastAutoCoverBundle: ShellState["storyBundle"] = null;
+  let autoLoadingCover = false;
+
   const sync = (state: ShellState) => {
-    drawerEl.hidden = !state.drawerOpen;
-    triggerBtn.hidden = state.drawerOpen;
+    if (
+      !autoLoadingCover &&
+      state.storyBundle &&
+      state.storyMode === "cover" &&
+      state.storyBundle !== lastAutoCoverBundle &&
+      playController.getState().bundle !== state.storyBundle
+    ) {
+      lastAutoCoverBundle = state.storyBundle;
+      autoLoadingCover = true;
+      storyStudio.close();
+      void playController.loadBundle(state.storyBundle, { mode: "cover" }).finally(() => {
+        autoLoadingCover = false;
+      });
+    }
+    const playState = playController.getState();
+    const isPlayMode = state.storyMode !== "off";
+    const isPlayLocked = Boolean(
+      state.storyBundle?.meta.playOnly || state.storyMode === "play" || state.storyMode === "cover"
+    );
+    const hideDrawerForCover = state.storyMode === "cover";
+
+    drawerEl.hidden = hideDrawerForCover || !state.drawerOpen;
+    triggerBtn.hidden = hideDrawerForCover || state.drawerOpen;
+
+    const actionsBar = root.querySelector<HTMLElement>(".astral-actions");
+    if (actionsBar) actionsBar.hidden = Boolean(state.storyBundle?.meta.playOnly);
+
+    const scaleBaseLabels: Record<ViewScaleLevel, string> = {
+      sector: "Sector",
+      system: "System",
+      planet: "World"
+    };
 
     root.querySelectorAll<HTMLButtonElement>("[data-scale]").forEach(btn => {
       const scale = btn.dataset.scale as ViewScaleLevel;
       const active = state.viewLevel === scale;
       btn.classList.toggle("astral-scalebar__step--active", active);
       btn.setAttribute("aria-current", active ? "step" : "false");
+      const leadCount = isPlayMode ? playState.crossScaleLeads[scale] : 0;
+      btn.innerHTML =
+        leadCount > 0
+          ? `${scaleBaseLabels[scale]}<span class="astral-scalebar__lead">${leadCount}</span>`
+          : scaleBaseLabels[scale];
       if (state.generating) {
         btn.disabled = true;
       } else if (scale === "system") {
@@ -612,15 +672,19 @@ export function mountAstralShell(
       }
     });
 
+    const effectiveTab: ShellTabId = isPlayLocked && state.activeTab !== "layers" ? "layers" : state.activeTab;
+
     root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
-      const isActive = btn.dataset.tab === state.activeTab;
+      const tabId = btn.dataset.tab as ShellTabId;
+      btn.hidden = isPlayLocked && tabId !== "layers";
+      const isActive = tabId === effectiveTab;
       btn.classList.toggle("astral-tabs__tab--active", isActive);
       btn.setAttribute("aria-selected", String(isActive));
     });
 
     (Object.keys(panels) as ShellTabId[]).forEach(tabId => {
       const panel = panels[tabId];
-      panel.element.hidden = tabId !== state.activeTab;
+      panel.element.hidden = tabId !== effectiveTab;
       panel.sync(state);
     });
 
@@ -667,7 +731,9 @@ export function mountAstralShell(
     const portal = state.selectedPortalId
       ? state.system?.portals.find(entry => entry.id === state.selectedPortalId)
       : undefined;
-    if (portal && state.system) {
+    if (isPlayLocked && (state.storyBundle?.declarations.spoilerPolicy.hideRawEntityNotes ?? true)) {
+      inspectorEl.hidden = true;
+    } else if (portal && state.system) {
       inspectorEl.hidden = false;
       const nodeNames = new Map(listSystemNodes(state.system).map(node => [node.id, node.name]));
       const fromName = nodeNames.get(portal.fromBodyId) ?? portal.fromBodyId;
@@ -713,16 +779,31 @@ export function mountAstralShell(
   };
 
   const unsubscribe = controller.subscribe(sync);
+  const unsubscribePlay = playController.subscribe(playState => {
+    if (prevPlayMode === "playtest" && playState.mode === "off" && !playState.playOnly) {
+      storyStudio.open();
+    }
+    prevPlayMode = playState.mode;
+    sync(controller.getState());
+  });
   const unregisterPersistence = controller.registerPersistence();
 
   return {
     root,
     viewport,
     controller,
+    play: playController,
+    studio: storyStudio,
     dispose: () => {
       unregisterPersistence();
+      unsubscribePlay();
       unsubscribe();
+      storyStudio.dispose();
+      playHud.dispose();
+      playController.dispose();
       document.removeEventListener("keyup", onKeyUp);
+      document.removeEventListener("astral:story-studio-open", onStoryStudioOpen);
+      document.removeEventListener("astral:story-play-open", onStoryPlayOpen);
       document.removeEventListener("astral:system-select", onSystemSelect);
       document.removeEventListener("astral:system-enter", onSystemEnter);
       document.removeEventListener("astral:system-planet", onSystemPlanet);

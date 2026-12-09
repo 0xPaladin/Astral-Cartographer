@@ -1,0 +1,181 @@
+/* Top Play Mode HUD, Story Clock, progress clocks, Cover Card, and scalebar lead badges */
+
+.astral-story-hud {
+  position: fixed;
+  top: var(--ac-edge);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ac-z-panel-above);
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-4);
+  max-width: calc(100vw - 2 * var(--ac-edge));
+  padding: var(--ac-space-2) var(--ac-space-4);
+  pointer-events: auto;
+}
+
+.astral-story-hud__trail {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.astral-story-hud__title {
+  font-size: var(--ac-text-sm);
+  font-weight: 700;
+  color: var(--ac-text-bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.astral-story-hud__where {
+  font-size: var(--ac-text-xs);
+  color: var(--ac-muted);
+  white-space: nowrap;
+}
+
+.astral-story-hud__clock {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-1) var(--ac-space-3);
+  border-radius: var(--ac-radius-full);
+  border: 1px solid var(--ac-border);
+  background: var(--ac-well);
+  font-size: var(--ac-text-sm);
+  color: var(--ac-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.astral-story-hud__clocks {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.astral-story-clock-pip {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  font-size: var(--ac-text-xs);
+  color: var(--ac-muted);
+}
+
+.astral-story-clock-pip__dots {
+  display: flex;
+  gap: 2px;
+}
+
+.astral-story-clock-pip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ac-radius-full);
+  border: 1px solid var(--ac-border);
+  background: transparent;
+}
+
+.astral-story-clock-pip__dot--filled {
+  background: var(--ac-warning);
+  border-color: var(--ac-warning);
+}
+
+.astral-story-hud__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.astral-story-toast {
+  position: fixed;
+  top: calc(var(--ac-edge) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ac-z-panel-above);
+  padding: var(--ac-space-2) var(--ac-space-5);
+  border-radius: var(--ac-radius-full);
+  border: 1px solid var(--ac-accent);
+  background: var(--ac-bg-solid);
+  color: var(--ac-text-bright);
+  font-size: var(--ac-text-sm);
+  pointer-events: auto;
+}
+
+.astral-scalebar__lead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  margin-left: var(--ac-space-1);
+  padding: 0 4px;
+  border-radius: var(--ac-radius-full);
+  background: var(--ac-accent);
+  color: var(--ac-bg-solid);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.astral-story-cover {
+  width: min(440px, 90vw);
+  gap: var(--ac-space-4);
+}
+
+.astral-story-cover__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ac-text-bright);
+}
+
+.astral-story-cover__meta {
+  font-size: var(--ac-text-sm);
+  color: var(--ac-accent);
+}
+
+.astral-story-modal-box {
+  width: min(520px, 92vw);
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.astral-story-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+}
+
+.astral-story-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-radius: var(--ac-radius-sm);
+  border: 1px solid var(--ac-border-soft);
+  background: var(--ac-well-soft);
+}
+
+.astral-story-debug {
+  position: fixed;
+  top: calc(var(--ac-edge) + 52px);
+  left: var(--ac-edge);
+  z-index: var(--ac-z-panel-above);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  width: min(360px, calc(100vw - 2 * var(--ac-edge)));
+  padding: var(--ac-space-3) var(--ac-space-4);
+  pointer-events: auto;
+}
+
+.astral-story-debug__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+  font-size: var(--ac-text-xs);
+}
