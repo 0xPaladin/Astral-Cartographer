@@ -35,7 +35,7 @@ import {
 } from "./battle-rules";
 import { COLS, ROWS } from "./battle-scale";
 import { type Battlefield, Battlefields, type FieldBurg, type FieldWall, type WallPost } from "./battlefield";
-import { Formations, GAP, type Place, ROLES, ROW_GAP, TACTICS, type TacticName } from "./formations";
+import { Formations, GAP, type Place, ROLES, ROW_GAP, SPACE_SHAPES, TACTICS, type TacticName } from "./formations";
 import { Movement, PACE, ROUND_TICKS } from "./movement";
 import { Pathfinding } from "./pathfinding";
 import { Sight } from "./sight";
@@ -449,7 +449,8 @@ class GeneralModule {
     const crossing = side === "defenders" ? this.findCrossing(battle) : null;
     const [chosen, strike] = this.chooseTactic(battle, side, battalions, crossing !== null);
     const tactic = retreats ? "strategicRetreat" : chosen;
-    const places = Formations.form(battalions, TACTICS[tactic], strike, this.getRoom(battle), battle.field.front);
+    const shape = BattleRules.isSpace(battle.type) ? (SPACE_SHAPES[tactic] ?? TACTICS[tactic]) : TACTICS[tactic];
+    const places = Formations.form(battalions, shape, strike, this.getRoom(battle), battle.field.front);
     // defenders ready for a landing or a bombardment meet it at the water's edge, unless their general would rather wait inland
     const meets = BattleRules.isFromSea(battle.type) && side === "defenders" && !battle[side].waits;
     const shore = meets ? this.findShore(battle) : null;
@@ -459,9 +460,9 @@ class GeneralModule {
     else if (tactic === "defensiveLine" || tactic === "refusedFlanks")
       this.bend(places, battle.field.front, place => this.getBrowOffset(battle, side, frame, place));
     const plan = this.createPlan(tactic, frame);
-    plan.strike = TACTICS[tactic].riders === "wedge" ? this.chooseLane(battle, side, frame, places) : strike;
+    plan.strike = shape.riders === "wedge" ? this.chooseLane(battle, side, frame, places) : strike;
     this.seat(battle, side, plan, places);
-    plan.fixed = Boolean(TACTICS[tactic].ring); // a Wagenburg stands where it formed
+    plan.fixed = Boolean(shape.ring); // a Wagenburg stands where it formed
   }
 
   /** The tactics a space fleet may draw up in: no ground, wagons, fords or ambuscades. */

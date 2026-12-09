@@ -1,6 +1,12 @@
 // The watched battle: the tactical engine on screen, with generals, orders and playback.
 
-import { DEFAULT_BATTLE_OPTIONS, DEFAULT_BATTLE_SETTINGS, PAUSE_EVENTS, SPACE_DOCTRINES } from "@/data/battle-options";
+import {
+  DEFAULT_BATTLE_OPTIONS,
+  DEFAULT_BATTLE_SETTINGS,
+  PAUSE_EVENTS,
+  type PauseEvent,
+  SPACE_DOCTRINES
+} from "@/data/battle-options";
 import { BATTLE_ORDER_LABELS, BATTLE_TACTIC_LABELS, BATTLE_TYPE_LABELS, WEATHER_LABELS } from "@/data/id-labels";
 import type { BattleSession } from "@/model/battle/battle";
 import { type TacticalOptions, toTacticalSetup } from "@/model/battle/tactical/adapter";
@@ -20,6 +26,7 @@ import {
   type Side
 } from "@/model/political/battle/battle-rules";
 import { SURROUND } from "@/model/political/battle/battle-scale";
+import { Battlefields } from "@/model/political/battle/battlefield";
 import type { TacticName } from "@/model/political/battle/formations";
 import { Generals } from "@/model/political/battle/general";
 import { BattleTime } from "@/model/political/battle/time";
@@ -154,8 +161,10 @@ const sideCardMarkup = (side: Side): string => {
     <div class="tacticalSideText">
       <div class="tacticalArmyName" id="tacticalArmy${name}">${sideLabel(side)}</div>
       <button class="tacticalTacticBadge" id="tacticalTactic${name}" type="button"></button>
-      <div class="tacticalMoraleTrack"><span class="tacticalMoraleFill" id="tacticalMoraleFill${name}"></span></div>
-      <div class="tacticalTroopLine"><b id="tacticalTroops${name}">0 / 0</b><span class="tacticalMoraleText" id="tacticalMorale${name}">100</span></div>
+      <div class="tacticalStatLine">
+        <div class="tacticalMoraleTrack"><span class="tacticalMoraleFill" id="tacticalMoraleFill${name}"></span></div>
+        <span class="tacticalUnitCount" id="tacticalTroops${name}">0 / 0</span>
+      </div>
     </div>
   </div>`;
 };
@@ -181,12 +190,15 @@ const rosterMarkup = (battle: Battle, side: Side): string => {
 };
 
 const menuMarkup = (battle: Battle, side: Side): string => {
-  const tacticItems = tacticOptions(battle, side)
-    .map(option => {
-      const active = (battle[side].tactic ?? "") === option.value ? " active" : "";
-      return `<button type="button" class="tacticalMenuItem${active}" data-action="tactic" data-value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</button>`;
-    })
-    .join("");
+  // the fleet is already drawn up: only orders, tasks and morale can still be given
+  const tacticItems = battle.tick
+    ? ""
+    : `<div class="tacticalMenuHeader">Tactic</div>${tacticOptions(battle, side)
+        .map(option => {
+          const active = (battle[side].tactic ?? "") === option.value ? " active" : "";
+          return `<button type="button" class="tacticalMenuItem${active}" data-action="tactic" data-value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</button>`;
+        })
+        .join("")}`;
   const commands = Object.keys(COMMANDS[battle.type][side])
     .map(command => {
       const label = BATTLE_ORDER_LABELS[command as Command] ?? command;
@@ -199,7 +211,7 @@ const menuMarkup = (battle: Battle, side: Side): string => {
         `<button type="button" class="tacticalMenuItem" data-action="task" data-value="${task.task}">${escapeHtml(task.label)}</button>`
     )
     .join("");
-  return `<div class="tacticalMenuHeader">Tactic</div>${tacticItems}
+  return `${tacticItems}
     <div class="tacticalMenuHeader">Orders</div>${commands}
     <div class="tacticalMenuHeader">Battalions</div>${tasks}
     <div class="tacticalMenuHeader">Morale</div>
@@ -236,7 +248,6 @@ const refresh = (): void => {
     ensureEl(`tacticalTactic${name}`).textContent = tacticLabel(battle, side);
     ensureEl(`tacticalTroops${name}`).textContent =
       `${troops.left} / ${troops.initial} ${signed(troops.left - troops.initial)}`;
-    ensureEl(`tacticalMorale${name}`).textContent = String(Math.round(battle[side].morale));
     ensureEl<HTMLElement>(`tacticalMoraleFill${name}`).style.width =
       `${Math.max(0, Math.min(100, battle[side].morale))}%`;
     ensureEl(`tacticalPower${name}`).textContent = String(Math.round(battle[side].power));
@@ -257,15 +268,28 @@ const refresh = (): void => {
   defenderBar.style.background = sideColor("defenders");
 
   ensureEl("tacticalBattleTitle").textContent = battle.name;
+  const stopped = isOver(battle)
+    ? battle.result
+      ? " · battle over"
+      : " · time is up"
+    : pausedOn
+      ? ` · paused: ${pausedOn}`
+      : "";
   ensureEl("tacticalBattleStatus").textContent =
-    `${battle.theatre === "space" ? doctrineLabel(battle) : battle.type} · Round ${battle.round} · tick ${battle.tick}${
-      pausedOn ? ` · paused: ${pausedOn}` : ""
-    }`;
+    `${battle.theatre === "space" ? doctrineLabel(battle) : battle.type} · Round ${battle.round} · tick ${battle.tick}${stopped}`;
   ensureEl("tacticalSelection").textContent = selectionText();
 
   const over = isOver(battle);
   const play = ensureEl<HTMLButtonElement>("tacticalBattlePlay");
-  play.textContent = playing ? "Pause" : battle.tick === 0 ? "Start battle" : "Play";
+  play.textContent = over
+    ? battle.result
+      ? "Battle over"
+      : "Time is up"
+    : playing
+      ? "Pause"
+      : battle.tick === 0
+        ? "Start battle"
+        : "Play";
   play.disabled = over;
   ensureEl<HTMLButtonElement>("tacticalBattleStep").disabled = over;
   ensureEl<HTMLButtonElement>("tacticalBattleBack").disabled = battle.tick === 0;
@@ -284,7 +308,7 @@ const refresh = (): void => {
   weatherSelect.disabled = battle.tick !== 0;
   const typeSelect = ensureEl<HTMLSelectElement>("tacticalBattleType");
   typeSelect.value = battle.type;
-  typeSelect.disabled = isOver(battle);
+  typeSelect.disabled = battle.tick !== 0 || isOver(battle);
 
   ensureEl("tacticalRosterAttackers").innerHTML = rosterMarkup(battle, "attackers");
   ensureEl("tacticalRosterDefenders").innerHTML = rosterMarkup(battle, "defenders");
@@ -372,7 +396,13 @@ const advanceOnce = (): void => {
   Battles.applyDue(current, pending);
   Battles.tick(current);
   if (!current.result && current.tick >= maxTick(current)) Battles.settleLosses(current);
-  const pauseEvent = current.log.slice(before).find(entry => (PAUSE_EVENTS as readonly string[]).includes(entry.event));
+  const pauseEvent = current.log
+    .slice(before)
+    .find(
+      entry =>
+        (PAUSE_EVENTS as readonly string[]).includes(entry.event) &&
+        DEFAULT_BATTLE_OPTIONS.playback.pause[entry.event as PauseEvent]
+    );
   if (pauseEvent) {
     pausedOn = pauseEvent.event;
     pause();
@@ -558,6 +588,13 @@ const toggleMenu = (side: Side): void => {
   refresh();
 };
 
+const fieldForType = (type: BattleType): ReturnType<typeof Battlefields.createSpace> => {
+  if (type === "naval") return Battlefields.createEmpty("sea");
+  if (type === "air") return Battlefields.createEmpty("sky");
+  if (type === "void" || type === "missile") return Battlefields.createSpace(current?.seed ?? 0);
+  return Battlefields.createMapField(current?.x ?? 0, current?.y ?? 0);
+};
+
 const restart = (): void => {
   if (!setup) return;
   pause();
@@ -703,10 +740,10 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
         .tacticalSideText { min-width: 0; flex: 1; }
         .tacticalArmyName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; font-size: .92em; }
         .tacticalTacticBadge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; margin: 1px 0; border: 1px solid #0005; border-radius: 3px; background: #e8e2d4; color: #222; font-size: .78em; cursor: pointer; }
-        .tacticalMoraleTrack { height: 6px; border-radius: 3px; background: #07101e; border: 1px solid #0006; overflow: hidden; }
+        .tacticalStatLine { display: flex; align-items: center; gap: 6px; min-width: 0; }
+        .tacticalMoraleTrack { flex: 1 1 auto; min-width: 0; height: 6px; border-radius: 3px; background: #07101e; border: 1px solid #0006; overflow: hidden; }
         .tacticalMoraleFill { display: block; height: 100%; background: #43b06b; transition: width .2s; }
-        .tacticalTroopLine { display: flex; justify-content: space-between; gap: 4px; font-size: .78em; color: #d8e4f8; }
-        .tacticalMoraleText { opacity: .7; }
+        .tacticalUnitCount { flex: 0 0 auto; white-space: nowrap; font-size: .78em; font-weight: bold; color: #d8e4f8; }
         #tacticalTitleBlock { flex: 0 0 auto; width: 30%; min-width: 0; text-align: center; align-self: center; }
         #tacticalBattleTitle { font-size: 1.1em; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .tacticalPowerGauge { display: flex; width: 100%; height: 9px; margin: 3px 0 1px; border: 1px solid #0007; border-radius: 5px; overflow: hidden; background: #07101e; }
@@ -728,7 +765,8 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
         #tacticalToolbar button, #tacticalToolbar select { border: 1px solid #3d557d; border-radius: 3px; background: #16233b; color: #e6edf9; padding: 3px 7px; font-size: .82em; }
         #tacticalToolbar button:disabled { opacity: .45; }
         #tacticalBattlePlay { font-weight: bold; }
-        .tacticalType { min-width: 10em; }
+        .tacticalType { flex: 0 0 auto; }
+        #tacticalToolbar .tacticalType { width: 16em; min-width: 16em; max-width: 16em; height: auto; min-height: 1.9em; font-size: .9em; padding: 3px 6px; }
         .tacticalTimeControls { display: flex; align-items: center; gap: 6px; }
         .tacticalActions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
         .tacticalSpeed { display: flex; align-items: center; gap: 5px; }
@@ -891,9 +929,15 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
   ensureEl("tacticalWeather").addEventListener("change", event =>
     applyIntervention({ kind: "weather", weather: (event.target as HTMLSelectElement).value as Weather })
   );
-  ensureEl("tacticalBattleType").addEventListener("change", event =>
-    applyIntervention({ kind: "type", type: (event.target as HTMLSelectElement).value as BattleType })
-  );
+  ensureEl("tacticalBattleType").addEventListener("change", event => {
+    const type = (event.target as HTMLSelectElement).value as BattleType;
+    if (!current) return;
+    if (!current.tick) {
+      current.field = fieldForType(type);
+      current.scene = null;
+    }
+    applyIntervention({ kind: "type", type });
+  });
 }
 
 export const TacticalBattle = { open };
