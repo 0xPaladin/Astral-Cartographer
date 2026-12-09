@@ -1,6 +1,6 @@
 # Plan — System society roadmap
 
-Updated: 2026-12-09. **Status: Stats Phases 1–5 and Region Phases 1–4 shipped; Region Phase 5 next.**
+Updated: 2026-12-09. **Status: Stats Phases 1–5 and Region Phases 1–5 shipped; authoring next.**
 Source plans: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 [system-region-generation.md](system-region-generation.md).
@@ -22,8 +22,8 @@ bridge and authoring. In short:
 | 6 | Top-down stat seeding | Stats 3 | Regions 3–4 | **shipped** | Sector policy → region/surface inputs; visible `Sector policy` line; deviations |
 | 7 | Bottom-up measurement | Stats 4 | Stats 3, Regions 3–4 | **shipped** | Measured body/polity profiles; region estimates replaced by surfaces; system aggregates |
 | 8 | Stat readouts & sheets | Stats 5 | Stats 4, Regions 4 | **shipped** | Systems/States/Economy/Stability read the facade with source badges |
-| 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | **next** | Region → surface seeding; surface → region summary; measured profiles |
-| 10 | Authoring | Stats 6 + Regions 6 | all above | planned | Promote/edit/regenerate/persist region maps and policies |
+| 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | **shipped** | Region → surface seeding; surface → region summary; measured profiles |
+| 10 | Authoring | Stats 6 + Regions 6 | all above | **next** | Promote/edit/regenerate/persist region maps and policies |
 
 After each phase: run `tsc`, the relevant unit tests and `npm run lint`, then **commit and push**
 before starting the next phase.
@@ -54,25 +54,24 @@ renderer to inspect.
 Regions 1–2 are pure and could start immediately, but Stats 2 is a small change that prevents the
 region model from growing its own profile fields. It is cheaper to settle the contract first.
 
-## 5. Shipped foundations (next: Region Phase 5)
+## 5. Shipped foundations (next: authoring)
 
-**Stats Phases 1–5** and **Region Phases 1–4** are shipped:
+**Stats Phases 1–5** and **Region Phases 1–5** are shipped:
 
-- `extractSystemOriginContext` snapshots `profile` and `policy` from the active sector state.
-- `SystemModel`, `SystemSociety`, bodies, polities, belts, structures and overrides carry optional
-  profile/policy fields; old records load with them absent.
-- Top-down regimes seed the world from the sector policy; bottom-up regimes measure the world after
-  its economy run and aggregate the system on park.
-- `BodySociety.regionMap`, the region generator and the World Regions dialog provide the canonical
-  region-level world and its preview.
-- `forSystemBurg`/`forState` feed the Systems Editor, States editor, Economy Overview and Stability
-  Overview; source labels and sector-target/local/deviation values are visible.
+- The sector state snapshot flows into system society, top-down worlds are seeded from its policy,
+  and bottom-up worlds are measured after their economy run.
+- `forSystemBurg`/`forState` feed the Systems/States editors, Economy Overview and Stability
+  Overview with source labels and target/local/deviation values.
+- The RegionMap, its generator, renderer and World Regions dialog provide the canonical region-level
+  world.
+- The surface bridge seeds culture centres and state capitals, then summarizes measured areas,
+  people and ownership back into the regions.
 - Tests cover snapshots, persistence, determinism, placement, ownership, population, routes,
-  layout/hit-testing, SVG output, the dialog, policy seeding, measurement and aggregation, and the
-  stat facade.
+  layout/hit-testing, SVG output, the dialog, policy seeding, measurement, aggregation, stat
+  readouts and the region/surface bridge.
 
-Next is **Region Phase 5**: seed a full surface from the RegionMap and summarize a surface back into
-the regions, replacing estimates with measured profiles.
+Next is **authoring**: promote a sector world, edit regions/burgs/ownership and the stat policy,
+regenerate from the edits and persist the result.
 
 ## 6. Working agreement
 

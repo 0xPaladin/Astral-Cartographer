@@ -1,6 +1,6 @@
 # Plan — System world regions: a lightweight world generator
 
-Updated: 2026-12-09. **Status: Phases 1–4 shipped; Phase 5 next.**
+Updated: 2026-12-09. **Status: Phases 1–5 shipped; Phase 6 next.**
 Inputs: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -349,11 +349,16 @@ scenario.
    - Tests: deterministic layout, region-center and burg hit-testing, outside-disk misses,
      one-region worlds, SVG cells/routes/burgs, tint modes, selection and the dialog panel.
    - No `pack`/cell dependency; the system chart is unchanged.
-5. **Surface bridge.**
-   - Region → surface: seed culture centres, state capitals and burg positions before generation.
-   - Surface → region: summarize measured areas, populations and `StatProfile`s by nearest region.
-   - Acceptance: a generated surface keeps the region names/cultures/states; returning summarizes
-     it; the measured profile replaces the estimate; no exact polygon match is assumed.
+5. **Surface bridge — shipped.**
+   - `region-bridge.ts` seeds each culture's centre from its region before `Cultures.generate`.
+   - After `States.generate`, each polity's capital is moved to a free land cell of its own state
+     nearest its region burg, before routes and development.
+   - After the economy run, `summarizeSurfaceIntoRegions` maps cells and burgs to nearest regions,
+     writes measured area and people, dominant culture/state and marks the map `measured`.
+   - `measureBodyProfile` already writes the body/polity profiles; the region summary no longer
+     assumes polygon identity, only nearest-centre geography.
+   - Tests: culture-centre land placement, capital movement within its state, area/population/
+     ownership summarization and a generated surface with the Sword & Planet BodySociety.
 6. **Authoring.**
    - Promote a sector world to authored; edit detail/counts/regions/burgs/culture/state ownership;
      regenerate and persist.

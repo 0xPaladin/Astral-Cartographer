@@ -108,8 +108,9 @@ The Regional Map is a **preview and ownership map**, not an economy run.
 - After a surface run, its measured profile replaces the body's regional estimate. Bottom-up systems
   aggregate those measured worlds; top-down systems keep the sector target and the local measured
   value as a deviation.
-- A full surface remains an optional higher-detail realization of the same world; the bridge between
-  the two is the next phase.
+- A full surface remains an optional higher-detail realization of the same world. The bridge seeds its
+  culture centres and state capitals from the regions, then summarizes the measured surface back
+  into the regions after its economy run.
 - Generated maps are deterministic and are not saved into `.map` files. Detail level and requested
   counts are saved; generated maps rebuild.
 
@@ -121,7 +122,7 @@ The Regional Map is a **preview and ownership map**, not an economy run.
 | Burg placement, cultures, states, routes, population | shipped |
 | `BodySociety` integration and detail levels | shipped |
 | Flat Voronoi renderer and read-only inspector | shipped |
-| Region → surface seeding and surface → region summary | next |
+| Region → surface seeding and surface → region summary | shipped |
 | Promote and author regions, burgs and ownership | planned |
 
 ## See also

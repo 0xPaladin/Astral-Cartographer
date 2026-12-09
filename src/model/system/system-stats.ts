@@ -4,6 +4,7 @@
 
 import { Accounts, type GroupLiving } from "@/model/economy/accounts";
 import type { Living } from "@/model/economy/prosperity";
+import { systemPeopleFor, systemPopulationScale } from "@/model/physical/astral-naming";
 import { Stability, type StabilityPart } from "@/model/political/stability";
 import type { StateBudget, StateFinance } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
@@ -132,6 +133,16 @@ function populationOf(stateId: number, accountsPeople: number | undefined): numb
   return (state?.rural ?? 0) + (state?.urban ?? 0);
 }
 
+/** System-scale people for a state, without going through the shell's system resolver. */
+function statePeople(stateId: number): number {
+  const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
+  return (pack.burgs ?? []).reduce(
+    (sum, burg) =>
+      burg?.i && !burg.removed && burg.state === stateId ? sum + systemPeopleFor(burg.population ?? 0, settingId) : sum,
+    0
+  );
+}
+
 /**
  * Snapshot one state of the active pack. Before an economy run the outputs are null and
  * `measured` is false; the policy is still readable, so a top-down profile can exist early.
@@ -144,7 +155,7 @@ export function profileFromState(stateId: number, authority: StatAuthority = "se
   const development =
     (pack.cells?.development && pack.cells.state ? Development.getAverages(pack.cells.state)[stateId] : undefined) ??
     (state.center !== undefined ? (pack.cells?.development?.[state.center] ?? 0) : 0);
-  const people = populationOf(stateId, accounts?.people);
+  const people = systemPopulationScale() ? statePeople(stateId) : populationOf(stateId, accounts?.people);
   const product = accounts?.product ?? 0;
   const policy = policyFromState(stateId);
   return {
@@ -153,7 +164,7 @@ export function profileFromState(stateId: number, authority: StatAuthority = "se
     stability: stability?.stability ?? null,
     prosperity: accounts?.prosperity ?? null,
     product,
-    productPerPerson: accounts?.wealth ?? (people > 0 ? product / people : 0),
+    productPerPerson: people > 0 ? product / people : (accounts?.wealth ?? 0),
     taxBurden: accounts && product > 0 ? (accounts.taxes ?? 0) / product : 0,
     corruption: policy?.corruption ?? 0,
     ...(stability ? { stabilityParts: { ...stability.parts } } : {}),

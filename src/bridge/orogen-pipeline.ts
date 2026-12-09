@@ -38,6 +38,11 @@ import {
   preparePlanetaryGenerationConfig,
   seedPlanetaryCultures
 } from "@/model/system/planetary-polity";
+import {
+  seedRegionCapitals,
+  seedRegionCultureCenters,
+  summarizeSurfaceIntoRegions
+} from "@/model/system/region-bridge";
 import type { BodySociety, SystemSociety } from "@/model/system/system-society";
 import { applySectorPolicy, measureBodyProfile, seedCultureDevelopment } from "@/model/system/system-stats";
 import type { GridGraph } from "@/types/grid-graph";
@@ -90,11 +95,25 @@ const civilizationSteps = [
       if (bodySociety?.policy) seedCultureDevelopment(bodySociety.profile);
     }
   },
+  {
+    id: "seedRegionCultures",
+    run: ({ bodySociety }) => {
+      if (!bodySociety?.regionMap) return;
+      seedRegionCultureCenters(globalThis.pack, bodySociety.regionMap, bodySociety.cultures);
+    }
+  },
   { id: "cultures", run: () => Cultures.generate() },
   { id: "culturesExpand", run: () => Cultures.expand() },
   { id: "burgs", run: () => Burgs.generate() },
   { id: "realmHubs", run: () => Burgs.assignRealmHubs() },
   { id: "states", run: () => States.generate() },
+  {
+    id: "seedRegionCapitals",
+    run: ({ bodySociety }) => {
+      if (!bodySociety?.regionMap) return;
+      seedRegionCapitals(globalThis.pack, bodySociety.regionMap, bodySociety.polities);
+    }
+  },
   { id: "routes", run: () => Routes.generate() },
   { id: "development", run: () => Development.generate() },
   { id: "religions", run: () => Religions.generate() },
@@ -144,6 +163,13 @@ const civilizationSteps = [
     run: ({ bodySociety }) => {
       if (!bodySociety) return;
       measureBodyProfile(globalThis.pack, bodySociety);
+    }
+  },
+  {
+    id: "summarizeRegionSurface",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.regionMap) return;
+      summarizeSurfaceIntoRegions(globalThis.pack, bodySociety, systemSociety?.settingId);
     }
   },
   { id: "military", run: () => Military.generate() },
