@@ -24,6 +24,7 @@ import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
 import { openSystemBeltsEditor, openSystemStructuresEditor } from "./tabs/system-editors";
+import { openWorldRegions } from "./tabs/world-regions";
 
 export interface MountedShell {
   root: HTMLElement;
@@ -63,6 +64,11 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
         .join(" · ")}</div>`
     : "";
 
+  const regionMap = bodySociety?.regionMap;
+  const regionsLine = regionMap
+    ? `<div class="astral-inspector__line" data-role="body-regions">${regionMap.regions.length} regions · ${regionMap.burgs.length} burgs · ${regionMap.states.length} states</div>`
+    : "";
+
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
   const pinned = controller.isPinned(body.id);
   const canPin = controller.canPinBody(body.id);
@@ -75,6 +81,7 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
     ? `<div class="astral-caption">No solid surface</div>`
     : `<div class="astral-row">
         <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-body="${body.id}">Edit World</button>
+        ${regionMap ? `<button type="button" class="astral-btn" data-open-regions="${body.id}">Regions</button>` : ""}
         ${body.archetype === "terran" ? "" : `<button type="button" class="astral-btn" data-terraform-body="${body.id}">Terraform</button>`}
       </div>`;
 
@@ -87,6 +94,7 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
     <div class="astral-inspector__line">${escapeHtml(astro.atmosphere)} · ${astro.g} g · ${astro.tempC} °C (${escapeHtml(astro.temp)})</div>
     <div class="astral-inspector__line"><span class="astral-inspector__dot" style="background:${hiColor}"></span>HI ${astro.HI} — ${escapeHtml(astro.description)}</div>
     ${politiesLine}
+    ${regionsLine}
     ${actions}
   `;
 }
@@ -503,6 +511,11 @@ export function mountAstralShell(
     const open = target.closest<HTMLButtonElement>("[data-open-body]");
     if (open?.dataset.openBody) {
       void controller.openBody(open.dataset.openBody);
+      return;
+    }
+    const regions = target.closest<HTMLButtonElement>("[data-open-regions]");
+    if (regions?.dataset.openRegions) {
+      openWorldRegions(controller, regions.dataset.openRegions);
       return;
     }
     const terraform = target.closest<HTMLButtonElement>("[data-terraform-body]");

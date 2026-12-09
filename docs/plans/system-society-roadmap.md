@@ -1,6 +1,6 @@
 # Plan — System society roadmap
 
-Updated: 2026-12-09. **Status: Stats Phases 1–2 and Region Phases 1–3 shipped; Region Phase 4 next.**
+Updated: 2026-12-09. **Status: Stats Phases 1–2 and Region Phases 1–4 shipped; Region Phase 5 next.**
 Source plans: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 [system-region-generation.md](system-region-generation.md).
@@ -18,8 +18,8 @@ bridge and authoring. In short:
 | 2 | Region graph foundation | Regions 1 | — | **shipped** | Types, seeded points, Delaunay adjacency, suitability, counts; deterministic tests |
 | 3 | Placement & ownership | Regions 2 | Regions 1 | **shipped** | Burgs with congestion pressure; culture/state growth; routes; population distribution |
 | 4 | System integration | Regions 3 | Regions 1–2, Stats 2 | **shipped** | `BodySociety.detail`/counts/region map; regime defaults; read-only sector worlds |
-| 5 | Region renderer & inspector | Regions 4 | Regions 3 | **next** | Flat Voronoi preview, overlays, selection; no cell dependency |
-| 6 | Top-down stat seeding | Stats 3 | Regions 3–4 | planned | Sector policy → region/surface inputs; visible `Sector policy` line; deviations |
+| 5 | Region renderer & inspector | Regions 4 | Regions 3 | **shipped** | Flat Voronoi preview, overlays, selection; no cell dependency |
+| 6 | Top-down stat seeding | Stats 3 | Regions 3–4 | **next** | Sector policy → region/surface inputs; visible `Sector policy` line; deviations |
 | 7 | Bottom-up measurement | Stats 4 | Stats 3, Regions 3–4 | planned | Measured body/polity profiles; region estimates replaced by surfaces; system aggregates |
 | 8 | Stat readouts & sheets | Stats 5 | Stats 4, Regions 4 | planned | Systems/States/Economy/Stability read the facade with source badges |
 | 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | planned | Region → surface seeding; surface → region summary; measured profiles |
@@ -54,10 +54,9 @@ renderer to inspect.
 Regions 1–2 are pure and could start immediately, but Stats 2 is a small change that prevents the
 region model from growing its own profile fields. It is cheaper to settle the contract first.
 
-## 5. Shipped foundations (next: Region Phase 4)
+## 5. Shipped foundations (next: Stats Phase 3)
 
-**Stat context & persistence**, **Region Phase 1**, **Region Phase 2** and **Region Phase 3** are
-shipped:
+**Stat context & persistence**, **Region Phases 1–4** are shipped:
 
 - `extractSystemOriginContext` snapshots `profile` and `policy` from the active sector state.
 - `SystemSociety`, `BodySociety`, `SystemPolityRecord`, `BeltSociety`, `StructureSociety` and the
@@ -65,16 +64,15 @@ shipped:
 - `SystemModel.sectorProfile`/`sectorPolicy` carry the snapshot into `generateSystemSociety`, and the
   system profile starts from it.
 - `.map` and `.sector.gz` schemas accept the optional fields; old records load with them absent.
-- `world-regions.ts` defines the region graph, counts, seeded points, Delaunay adjacency,
-  suitability, terrain and validation.
-- `region-generator.ts` places burgs with congestion pressure, grows cultures and states, distributes
-  the exact population, and connects burgs with routes.
-- `BodySociety` carries detail, requested/produced counts and the generated RegionMap; generated maps
-  stay out of overrides while detail/counts persist.
-- Tests cover snapshots, carry-through, persistence, 100-seed determinism, placement, ownership,
-  population, routes, detail defaults and override fallback.
+- `world-regions.ts`, `region-generator.ts` and `BodySociety.regionMap` produce the canonical
+  region-level world with burgs, cultures, states, routes and population.
+- `region-map-layout.ts`, the SVG renderer and the World Regions dialog preview the map with
+  Terrain/Culture/State tints and read-only region/burg cards.
+- Tests cover snapshots, persistence, 100-seed determinism, placement, ownership, population,
+  routes, layout/hit-testing, SVG output and the dialog panel.
 
-Next is **Region Phase 4**: the flat Voronoi region map renderer and read-only inspector.
+Next is **Stats Phase 3**: seed top-down regimes from the sector policy, with a visible
+`Sector policy` line and local deviations.
 
 ## 6. Working agreement
 

@@ -1,6 +1,6 @@
 # Plan — System world regions: a lightweight world generator
 
-Updated: 2026-12-09. **Status: Phases 1–3 shipped; Phase 4 next.**
+Updated: 2026-12-09. **Status: Phases 1–4 shipped; Phase 5 next.**
 Inputs: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -337,11 +337,17 @@ scenario.
      id resolution, deterministic override behavior.
    - Acceptance: existing systems regenerate identically; no duplicate culture/state records; a
      regime change re-derives detail but does not silently overwrite a future authored map.
-4. **Region map renderer and inspector.**
-   - Delaunay/Voronoi layout on a flat disk, terrain/culture/state tints, burg nodes, routes.
-   - Inspector card and "Open World Regions" dialog; selection and read-only details.
-   - Acceptance: render is deterministic, hit-testing selects the right region/burg, no cell/grid
-     dependency, and the system chart is unchanged.
+4. **Region map renderer and inspector — shipped.**
+   - `region-map-layout.ts` projects the RegionMap onto a flat disk with Delaunay/Voronoi cells,
+     region centers and burg positions; hit-testing is pure geometry.
+   - `renderers/astral/region-map.ts` draws terrain/culture/state tints, routes, burgs and selection
+     states as SVG.
+   - The body inspector shows region/burg/state counts and a **Regions** button.
+   - The World Regions dialog shows the map beside a read-only region/burg card, with
+     Terrain/Culture/State tint modes.
+   - Tests: deterministic layout, region-center and burg hit-testing, outside-disk misses,
+     one-region worlds, SVG cells/routes/burgs, tint modes, selection and the dialog panel.
+   - No `pack`/cell dependency; the system chart is unchanged.
 5. **Surface bridge.**
    - Region → surface: seed culture centres, state capitals and burg positions before generation.
    - Surface → region: summarize measured areas, populations and `StatProfile`s by nearest region.

@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { generateRegionMap } from "@/model/system/region-generator";
+import type { AstralShellController } from "@/shell/shell-state";
+import { mountWorldRegionsPanel } from "./world-regions";
+
+function controllerFor(bodyId: string): AstralShellController {
+  const regionMap = generateRegionMap({
+    bodyId,
+    seed: "panel-seed",
+    hi: 1,
+    archetype: "terran",
+    landAreaKm2: 148_940_000,
+    detail: "standard",
+    hydrographics: 60,
+    population: 120_000,
+    burgs: 10,
+    cultures: [{ id: "culture-0" }, { id: "culture-1" }],
+    states: [{ id: "state-0", cultureId: "culture-0", share: 0.4 }]
+  });
+  return {
+    getState: () => ({
+      system: {
+        bodies: [{ id: bodyId, name: "Test World" }],
+        society: {
+          cultures: [
+            { id: "culture-0", name: "First", color: "#ff0000" },
+            { id: "culture-1", name: "Second", color: "#00ff00" }
+          ],
+          bodies: {
+            [bodyId]: {
+              detail: "standard",
+              polities: [{ id: "state-0", name: "First State", color: "#0000ff" }],
+              regionMap
+            }
+          }
+        }
+      }
+    })
+  } as unknown as AstralShellController;
+}
+
+function host(): HTMLElement {
+  const container = document.createElement("div");
+  container.innerHTML = `
+    <div data-regions-map></div>
+    <div data-regions-summary></div>
+    <div class="astral-row" data-regions-modes>
+      <button type="button" data-region-mode="terrain"></button>
+      <button type="button" data-region-mode="culture"></button>
+      <button type="button" data-region-mode="state"></button>
+    </div>
+    <div data-regions-details></div>`;
+  return container;
+}
+
+describe("mountWorldRegionsPanel", () => {
+  it("renders the region map, summary and empty-selection hint", () => {
+    const container = host();
+    const panel = mountWorldRegionsPanel(controllerFor("panel-world"), "panel-world", container);
+    expect(container.querySelector("[data-region-id]")).toBeTruthy();
+    expect(container.querySelector("[data-burg-id]")).toBeTruthy();
+    expect(container.querySelector("[data-regions-summary]")?.textContent).toContain("10 burgs");
+    expect(container.querySelector("[data-regions-details]")?.textContent).toContain("Click a region");
+    expect(container.querySelector('[data-region-mode="terrain"]')?.getAttribute("aria-pressed")).toBe("true");
+    panel.destroy();
+  });
+
+  it("switches the tint mode and tears down its listener", () => {
+    const container = host();
+    const panel = mountWorldRegionsPanel(controllerFor("panel-world"), "panel-world", container);
+    const culture = container.querySelector<HTMLButtonElement>('[data-region-mode="culture"]')!;
+    culture.click();
+    expect(culture.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector('[data-region-id="region-0"]')?.getAttribute("fill")).toMatch(/^#[0-9a-f]{6}$/);
+    panel.destroy();
+  });
+});
