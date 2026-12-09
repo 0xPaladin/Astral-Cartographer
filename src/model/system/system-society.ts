@@ -20,6 +20,7 @@ import {
   targetBurgsForBody
 } from "@/model/system/system-society-readout";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
+import { statOwnership } from "@/model/system/system-stats";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
@@ -359,6 +360,18 @@ function attachRegionMap(society: BodySociety, body: CelestialBody, systemSeed: 
     regionMap.regions.some(region => region.stateId === id)
   ).length;
   society.regionMap = regionMap;
+}
+
+/** Top-down regimes start every world from the sector profile and policy; bottom-up waits for measurement. */
+function seedTopDownStats(
+  society: BodySociety,
+  profile: StatProfile | undefined,
+  policy: PolityPolicy | undefined,
+  topDown: boolean
+): void {
+  if (!topDown) return;
+  if (profile) society.profile = structuredClone(profile);
+  if (policy) society.policy = structuredClone(policy);
 }
 
 /** Extract a clean stem from a body name (e.g. "Mars" -> "Mars", "Altair III b" -> "Altair"). */
@@ -844,6 +857,9 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   });
   const settingId = resolveSettingForRegime(regime, input.sectorSetting);
   const regionDetail = input.regionDetail ?? defaultRegionDetail(regime);
+  const sectorProfile = input.sectorProfile ?? input.originContext?.profile;
+  const sectorPolicy = input.sectorPolicy ?? input.originContext?.policy;
+  const topDown = statOwnership(regime).stability === "sector";
   const habitabilityBoost = input.habitabilityBoost ?? regime === "swordAndPlanet";
   const localCultures = input.localCultures ?? false;
   const effectiveBodies = applyHabitabilityBoost(input.bodies, input.systemSeed, habitabilityBoost);
@@ -1032,6 +1048,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         producedStates: 0,
         summary: "Gas/Ice Giant — no solid surface"
       };
+      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
       continue;
     }
 
@@ -1071,6 +1088,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         summary: `${polities.length} ${regime === "swordAndPlanet" ? "sovereign houses" : "major powers"} · ${natives.length} native cultures`
       };
       attachRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
+      seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
       continue;
     }
 
@@ -1252,6 +1270,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       summary
     };
     attachRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
+    seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
   }
 
   // Asteroid belts: mostly wild, with at most a syndicate or two backed by the major powers.
@@ -1294,9 +1313,6 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       summary: `${role.replace("_", " ")} · Unclaimed`
     };
   }
-
-  const sectorProfile = input.sectorProfile ?? input.originContext?.profile;
-  const sectorPolicy = input.sectorPolicy ?? input.originContext?.policy;
 
   return {
     seed: input.systemSeed,

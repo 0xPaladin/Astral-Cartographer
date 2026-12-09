@@ -5,11 +5,13 @@ import { noFinance } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
 import {
   aggregateProfiles,
+  applySectorPolicy,
   type PolityPolicy,
   policyFromState,
   profileFromState,
   profileFromWorld,
   type StatProfile,
+  seedCultureDevelopment,
   statOwnership
 } from "@/model/system/system-stats";
 
@@ -215,6 +217,75 @@ describe("aggregateProfiles", () => {
       authority: "system",
       measured: false
     });
+  });
+});
+
+describe("applySectorPolicy", () => {
+  const policy: PolityPolicy = {
+    form: "Republic",
+    salesTax: 0.1,
+    pollTax: 2,
+    marketFee: 5,
+    budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 7 },
+    corruption: 7,
+    stabilityAdjustments: [{ name: "Festival", value: 5 }],
+    tariffs: [{ states: "all", goods: [1], rate: 0.1 }],
+    treasury: 500
+  };
+  const profile: StatProfile = {
+    people: 200,
+    development: 60,
+    stability: 0.7,
+    prosperity: 0.6,
+    product: 1000,
+    productPerPerson: 5,
+    taxBurden: 0.1,
+    corruption: 7,
+    authority: "sector",
+    measured: true
+  };
+
+  it("copies taxes, form, budget, tariffs, treasury and the visible sector stability line", () => {
+    globalThis.pack.cultures = [{ i: 0 }, { i: 1, development: 12 }, { i: 2, development: 20 }] as never;
+    globalThis.pack.burgs = [
+      { i: 1, state: 1, population: 10, treasury: 0 },
+      { i: 2, state: 1, population: 30, treasury: 0 },
+      { i: 3, state: 2, population: 20, treasury: 0 }
+    ] as never;
+    seedCultureDevelopment(profile);
+    applySectorPolicy(pack, policy, profile);
+
+    expect(pack.cultures[1]!.development).toBe(60);
+    expect(pack.cultures[2]!.development).toBe(60);
+    for (const state of pack.states.slice(1)) {
+      expect(state.form).toBe("Republic");
+      expect(state.economy.salesTax).toBe(0.1);
+      expect(state.economy.pollTax).toBe(2);
+      expect(state.economy.marketFee).toBe(5);
+      expect(state.economy.budget).toMatchObject({
+        court: 10,
+        administration: 20,
+        infrastructure: 30,
+        military: 40,
+        corruption: 7
+      });
+      expect(state.economy.tariffs).toEqual([{ states: "all", goods: [1], rate: 0.1 }]);
+      expect(state.economy.treasury).toBe(250);
+      expect(state.economy.stabilityAdjustments).toContainEqual({ name: "Sector policy", value: 20 });
+    }
+    const burg = (id: number) => pack.burgs.find(entry => entry.i === id)!;
+    expect(burg(1).treasury).toBeCloseTo(62.5);
+    expect(burg(2).treasury).toBeCloseTo(187.5);
+    expect(burg(3).treasury).toBe(250);
+
+    const tariffGoods = policy.tariffs[0]!.goods;
+    if (Array.isArray(tariffGoods)) tariffGoods.push(9);
+    expect(pack.states[1]!.economy.tariffs[0]!.goods).toEqual([1]);
+  });
+
+  it("does not invent a sector line without a measured stability", () => {
+    applySectorPolicy(pack, policy, { ...profile, stability: null });
+    expect(pack.states[1]!.economy.stabilityAdjustments?.some(line => line.name === "Sector policy")).toBe(false);
   });
 });
 

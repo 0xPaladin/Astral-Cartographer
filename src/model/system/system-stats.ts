@@ -7,6 +7,7 @@ import type { Living } from "@/model/economy/prosperity";
 import { Stability, type StabilityPart } from "@/model/political/stability";
 import type { StateBudget, StateFinance } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
+import type { PackedGraph } from "@/types/packed-graph";
 
 export type StatAuthority = "sector" | "system" | "world" | "estimate";
 export type StatLayer = "sector" | "world";
@@ -54,6 +55,7 @@ export interface AggregateOptions {
 }
 
 const LIVING_FIELDS = ["needs", "comfort", "variety", "infrastructure", "prosperity"] as const;
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 function emptyProfile(authority: StatAuthority = "estimate"): StatProfile {
   return {
@@ -261,3 +263,52 @@ export function aggregateProfiles(
 
 /** Re-exported so consumers can type a profile's living without importing the economy module. */
 export type { GroupLiving, Living };
+
+/** Set the generated cultures' development from a top-down profile. */
+export function seedCultureDevelopment(profile: StatProfile | undefined): void {
+  if (!profile) return;
+  for (const culture of pack.cultures ?? []) {
+    if (culture.i && !culture.removed) culture.development = clamp(profile.development, 0, 100);
+  }
+}
+
+/**
+ * Copy the sector state's fiscal policy into the generated states before the economy runs.
+ * Only top-down regimes call this; the final prosperity and stability still come from the run.
+ */
+export function applySectorPolicy(pack: PackedGraph, policy: PolityPolicy, profile?: StatProfile): void {
+  const states = (pack.states ?? []).filter(state => state?.i && !state.removed);
+  if (!states.length) return;
+  const pointsOf = (state: (typeof states)[number]): number => (state.rural ?? 0) + (state.urban ?? 0);
+  const totalPoints = states.reduce((sum, state) => sum + pointsOf(state), 0);
+  const treasuryPerPoint = totalPoints > 0 ? policy.treasury / totalPoints : 0;
+  const sectorLine =
+    profile?.stability === null || profile?.stability === undefined
+      ? null
+      : Math.round((profile.stability - 0.5) * 100);
+
+  for (const state of states) {
+    if (!state.economy) continue;
+    if (policy.form) state.form = policy.form;
+    state.economy.salesTax = policy.salesTax;
+    state.economy.pollTax = policy.pollTax;
+    state.economy.marketFee = policy.marketFee;
+    state.economy.budget = { ...policy.budget, corruption: policy.budget.corruption ?? policy.corruption };
+    state.economy.tariffs = policy.tariffs.map(rule => ({
+      ...rule,
+      states: Array.isArray(rule.states) ? [...rule.states] : rule.states,
+      goods: Array.isArray(rule.goods) ? [...rule.goods] : rule.goods
+    }));
+    state.economy.treasury = Math.round(pointsOf(state) * treasuryPerPoint);
+
+    const kept = (state.economy.stabilityAdjustments ?? []).filter(line => line.name !== "Sector policy");
+    state.economy.stabilityAdjustments =
+      sectorLine && Math.abs(sectorLine) >= 1 ? [...kept, { name: "Sector policy", value: sectorLine }] : kept;
+
+    const burgs = (pack.burgs ?? []).filter(burg => burg?.i && !burg.removed && burg.state === state.i);
+    const burgPoints = burgs.reduce((sum, burg) => sum + (burg.population ?? 0), 0);
+    for (const burg of burgs) {
+      burg.treasury = burgPoints > 0 ? (state.economy.treasury * (burg.population ?? 0)) / burgPoints : 0;
+    }
+  }
+}

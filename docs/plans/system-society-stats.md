@@ -1,11 +1,13 @@
 # Plan — System society stats: top-down and bottom-up
 
-Updated: 2026-12-09. **Status: Phases 1–2 shipped; phases 3–6 planned.** Phase 1 adds
+Updated: 2026-12-09. **Status: Phases 1–3 shipped; phases 4–6 planned.** Phase 1 adds
 `src/model/system/system-stats.ts` — the `StatProfile`/`PolityPolicy` contract, state/world
 snapshots, population-weighted aggregation and the regime ownership matrix — with unit tests in
 `src/model/system/__tests__/system-stats.test.ts`. Phase 2 snapshots the sector state into
 `SystemOriginContext`, carries profile/policy through `SystemModel` and `SystemSociety`, and
-persists them as optional fields. No UI or generation change yet.
+persists them as optional fields. Phase 3 seeds top-down regimes from that policy in the world
+pipeline and writes the visible `Sector policy` stability line. No UI or generation change for
+bottom-up measurement yet.
 Inputs: [system-society-population.md](system-society-population.md),
 [system-region-generation.md](system-region-generation.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -241,8 +243,11 @@ The combined order with the RegionMap plan is in
    and the society override carry optional profile/policy fields; `.map`/`.sector.gz` schemas accept
    them and old records load without them. `SystemModel.sectorProfile`/`sectorPolicy` flow into
    `generateSystemSociety`, and the system profile starts from the sector snapshot.
-3. **Top-down seeding.** Copy the policy into generated world states; apply the `Sector policy`
-   stability line and starting treasury; re-run the world economy and compare.
+3. **Top-down seeding — shipped.** Top-down bodies inherit the sector profile and policy.
+   `seedCultureDevelopment` sets generated culture development; `applySectorPolicy` copies form,
+   taxes, budget, corruption, tariffs and a population-proportional treasury into generated states
+   and burgs. A named `Sector policy` stability line carries the target's gap from the local base,
+   so the Stability overview shows it as a real part. Bottom-up regimes skip all of it.
 4. **Bottom-up write-back.** Measure after the world run; store the body/polity profiles; aggregate
    on return; update estimated profiles for unmaterialized worlds.
 5. **Readouts.** Systems Editor, States editor, Economy Overview, Stability Overview and system

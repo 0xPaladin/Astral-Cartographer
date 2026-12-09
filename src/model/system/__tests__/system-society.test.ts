@@ -541,6 +541,10 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(society.policy).toEqual(policy);
     expect(society.profile).not.toBe(profile);
     expect(society.policy).not.toBe(policy);
+    expect(society.bodies.w0!.profile).toEqual(profile);
+    expect(society.bodies.w0!.policy).toEqual(policy);
+    expect(society.bodies.w0!.profile).not.toBe(profile);
+    expect(society.bodies.w0!.policy).not.toBe(policy);
   });
 
   it("attaches a detail-aware region map and reports requested vs produced counts", () => {
@@ -566,6 +570,8 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(earth.regionMap!.regions.reduce((sum, region) => sum + region.population, 0)).toBe(earth.population);
     expect(earth.regionMap!.cultures).toEqual(earth.cultures.map(share => share.cultureId));
     expect(earth.regionMap!.states.every(id => earth.polities.some(polity => polity.id === id))).toBe(true);
+    expect(earth.profile).toBeUndefined();
+    expect(earth.policy).toBeUndefined();
 
     const sector = generateSystemSociety({
       systemSeed: "region-society-2",

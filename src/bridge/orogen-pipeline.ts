@@ -39,6 +39,7 @@ import {
   seedPlanetaryCultures
 } from "@/model/system/planetary-polity";
 import type { BodySociety, SystemSociety } from "@/model/system/system-society";
+import { applySectorPolicy, seedCultureDevelopment } from "@/model/system/system-stats";
 import type { GridGraph } from "@/types/grid-graph";
 import type { SystemOriginContext } from "@/types/planetary";
 import { applyOrogenBiomesAndIce } from "./biome-bridge";
@@ -86,6 +87,7 @@ const civilizationSteps = [
       if (originContext || bodySociety) {
         seedPlanetaryCultures(globalThis.pack, originContext, { bodySociety, systemSociety });
       }
+      if (bodySociety?.policy) seedCultureDevelopment(bodySociety.profile);
     }
   },
   { id: "cultures", run: () => Cultures.generate() },
@@ -122,6 +124,13 @@ const civilizationSteps = [
         bodySociety,
         systemSociety
       });
+    }
+  },
+  {
+    id: "seedSocietyPolicy",
+    run: ({ bodySociety }) => {
+      if (!bodySociety?.policy) return;
+      applySectorPolicy(globalThis.pack, bodySociety.policy, bodySociety.profile);
     }
   },
   { id: "provincePoles", run: () => Provinces.getPoles() },
