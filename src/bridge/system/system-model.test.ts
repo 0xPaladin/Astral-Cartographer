@@ -17,6 +17,7 @@ import {
   surfaceForBody,
   updateModelBelt,
   updateModelBodyArchetype,
+  updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
   updateModelRoutes,
@@ -220,6 +221,31 @@ describe("system-model", () => {
     const rebuilt = updateModelSociety(next, { cultureRegime: "nearFuture" });
     expect(rebuilt.society?.bodies[bodyId]?.regionMap).toBeTruthy();
     expect(rebuilt.society?.bodies[bodyId]?.detail).toBe("standard");
+  });
+
+  it("promotes, regenerates and edits one world's RegionMap with persistence", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("RegionAuthoring-1") };
+    const model = adoptSystem(homeworld);
+    const bodyId = model.homeworldId;
+    const original = model.society!.bodies[bodyId]!;
+    expect(original.regionMap).toBeTruthy();
+
+    const promoted = updateModelBodyRegion(model, bodyId, { authored: true });
+    expect(promoted.society!.bodies[bodyId]!.regionMapAuthored).toBe(true);
+    expect(promoted.societyOverride?.bodies[bodyId]?.regionMap).toEqual(original.regionMap);
+
+    const regenerated = updateModelBodyRegion(promoted, bodyId, { detail: "authored", burgs: 5 });
+    const body = regenerated.society!.bodies[bodyId]!;
+    expect(body.detail).toBe("authored");
+    expect(body.regionMap!.burgs.length).toBeLessThanOrEqual(5);
+    expect(regenerated.societyOverride?.bodies[bodyId]?.regionMap).toEqual(body.regionMap);
+
+    const edited = structuredClone(body.regionMap!);
+    edited.regions[0]!.cultureId = body.cultures[0]!.cultureId;
+    const result = updateModelBodyRegion(regenerated, bodyId, { regionMap: edited });
+    expect(result.society!.bodies[bodyId]!.regionMap!.regions[0]!.cultureId).toBe(body.cultures[0]!.cultureId);
+    const persisted = result.societyOverride?.bodies[bodyId]?.regionMap;
+    expect(persisted?.regions[0]?.cultureId).toBe(body.cultures[0]!.cultureId);
   });
 
   it("derives delta-V lanes over the settled planets and rebuilds them with the society", () => {

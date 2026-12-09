@@ -1,6 +1,6 @@
 # Plan — System society roadmap
 
-Updated: 2026-12-09. **Status: Stats Phases 1–5 and Region Phases 1–5 shipped; authoring next.**
+Updated: 2026-12-09. **Status: Stats Phases 1–5 and Region Phases 1–6 shipped; stat-policy authoring optional.**
 Source plans: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 [system-region-generation.md](system-region-generation.md).
@@ -10,7 +10,7 @@ Source plans: [system-society-population.md](system-society-population.md),
 Build the stat contract, then the canonical world, then the stat integration, then the surface
 bridge and authoring. In short:
 
-**Stats Phase 2 → Regions Phase 1–4 → Stats Phase 3–5 → Regions Phase 5 → Authoring.**
+**Stats Phase 2 → Regions Phase 1–4 → Stats Phase 3–5 → Regions Phase 5 → Authoring.** All shipped.
 
 | # | Phase | Plan | Depends on | Status | Commit gate |
 | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -23,7 +23,7 @@ bridge and authoring. In short:
 | 7 | Bottom-up measurement | Stats 4 | Stats 3, Regions 3–4 | **shipped** | Measured body/polity profiles; region estimates replaced by surfaces; system aggregates |
 | 8 | Stat readouts & sheets | Stats 5 | Stats 4, Regions 4 | **shipped** | Systems/States/Economy/Stability read the facade with source badges |
 | 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | **shipped** | Region → surface seeding; surface → region summary; measured profiles |
-| 10 | Authoring | Stats 6 + Regions 6 | all above | **next** | Promote/edit/regenerate/persist region maps and policies |
+| 10 | Authoring | Regions 6 | all above | **shipped** | Promote/edit/regenerate/persist region maps; stat-policy editing optional |
 
 After each phase: run `tsc`, the relevant unit tests and `npm run lint`, then **commit and push**
 before starting the next phase.
@@ -54,9 +54,9 @@ renderer to inspect.
 Regions 1–2 are pure and could start immediately, but Stats 2 is a small change that prevents the
 region model from growing its own profile fields. It is cheaper to settle the contract first.
 
-## 5. Shipped foundations (next: authoring)
+## 5. Shipped foundations (stat-policy authoring optional)
 
-**Stats Phases 1–5** and **Region Phases 1–5** are shipped:
+**Stats Phases 1–5** and **Region Phases 1–6** are shipped:
 
 - The sector state snapshot flows into system society, top-down worlds are seeded from its policy,
   and bottom-up worlds are measured after their economy run.
@@ -66,12 +66,14 @@ region model from growing its own profile fields. It is cheaper to settle the co
   world.
 - The surface bridge seeds culture centres and state capitals, then summarizes measured areas,
   people and ownership back into the regions.
+- Authoring promotes a generated map, regenerates it with a chosen detail and burg count, edits
+  culture/state ownership and burg names, and persists the authored map in a `societyOverride`.
 - Tests cover snapshots, persistence, determinism, placement, ownership, population, routes,
   layout/hit-testing, SVG output, the dialog, policy seeding, measurement, aggregation, stat
-  readouts and the region/surface bridge.
+  readouts, the region/surface bridge and authored-map persistence.
 
-Next is **authoring**: promote a sector world, edit regions/burgs/ownership and the stat policy,
-regenerate from the edits and persist the result.
+Editing the stat policy itself remains optional; promoted region maps are the shipped authoring
+surface.
 
 ## 6. Working agreement
 

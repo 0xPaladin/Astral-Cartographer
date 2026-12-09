@@ -10,6 +10,7 @@ import {
   type BeltSociety,
   type BodyCultureShare,
   type BodySociety,
+  buildBodyRegionMap,
   type CoreWorldsOption,
   generateSystemSociety,
   type StructureSociety,
@@ -28,6 +29,7 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
+import type { RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, hashSkinSpec, type SkinArchetype } from "../skin/skin-spec";
@@ -218,11 +220,12 @@ function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
     cultures: society.cultures.map(c => ({ ...c, values: [...c.values] })),
     bodies: Object.fromEntries(
       Object.entries(society.bodies).map(([id, b]) => {
-        const { regionMap: _regionMap, ...rest } = b;
+        const { regionMap, ...rest } = b;
         return [
           id,
           {
             ...rest,
+            ...(b.regionMapAuthored && regionMap ? { regionMap } : {}),
             cultures: b.cultures.map(c => ({ ...c })),
             polities: b.polities.map(p => ({ ...p }))
           }
@@ -283,6 +286,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
       requestedStates: custom.requestedStates ?? baseBody.requestedStates,
       producedStates: custom.producedStates ?? baseBody.producedStates,
       regionMap: custom.regionMap ?? baseBody.regionMap,
+      regionMapAuthored: custom.regionMapAuthored ?? baseBody.regionMapAuthored,
       polities,
       cultures: lockedOnlyPolities
         ? syncCulturesFromPolities(bodyId, custom.cultures, polities, cultures, base.cradleBodyId)
@@ -907,6 +911,43 @@ export function updateModelSystemPopulations(
     structures[structureId] = { ...structure, population: Math.max(0, Math.round(people)) };
   }
   const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
+  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+}
+
+/** Promote, re-key or replace one world's RegionMap; authored maps persist in the society override. */
+export interface BodyRegionPatch {
+  detail?: RegionDetail;
+  burgs?: number;
+  regionMap?: WorldRegionMap;
+  authored?: boolean;
+}
+
+export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch: BodyRegionPatch): SystemModel {
+  if (!model.society) return model;
+  const body = model.bodies.find(entry => entry.id === bodyId);
+  const current = model.society.bodies[bodyId];
+  if (!body || !current) return model;
+
+  const nextBody: BodySociety = { ...current };
+  if (patch.regionMap) {
+    nextBody.regionMap = structuredClone(patch.regionMap);
+    nextBody.regionMapAuthored = true;
+  } else if (!nextBody.regionMap || patch.detail !== undefined || patch.burgs !== undefined) {
+    buildBodyRegionMap(
+      nextBody,
+      body,
+      model.systemSeed,
+      patch.detail ?? nextBody.detail ?? "sector",
+      patch.burgs ?? nextBody.targetBurgs
+    );
+    nextBody.regionMapAuthored = true;
+  }
+  if (patch.authored) nextBody.regionMapAuthored = true;
+
+  const nextSociety: SystemSociety = {
+    ...model.society,
+    bodies: { ...model.society.bodies, [bodyId]: nextBody }
+  };
   return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
 }
 

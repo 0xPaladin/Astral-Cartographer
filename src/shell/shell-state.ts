@@ -45,6 +45,7 @@ import {
   addModelStructure,
   adoptSystem,
   type BodyParamOverride,
+  type BodyRegionPatch,
   isLandable,
   persistedSystemOverrides,
   removeModelBelt,
@@ -57,6 +58,7 @@ import {
   updateModelBelt,
   updateModelBodyArchetype,
   updateModelBodyParams,
+  updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
   updateModelRoutes,
@@ -2483,6 +2485,14 @@ export class AstralShellController {
     if (!model || this.state.generating) return;
     const next = updateModelSystemPopulations(model, patch);
     this.update({ system: next });
+  }
+
+  /** Promote, regenerate or author one world's RegionMap. */
+  setSystemBodyRegion(bodyId: string, patch: BodyRegionPatch): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelBodyRegion(model, bodyId, patch);
+    if (next !== model) this.update({ system: next });
   }
 
   /** Replace the active system's delta-V routes, or pass null to reset back to procedural lanes. */

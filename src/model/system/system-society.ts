@@ -101,6 +101,8 @@ export interface BodySociety {
   requestedStates?: number;
   producedStates?: number;
   regionMap?: WorldRegionMap;
+  /** an authored/promoted map; generated maps rebuild deterministically and are not saved */
+  regionMapAuthored?: boolean;
   summary: string;
 }
 
@@ -329,8 +331,14 @@ export function defaultRegionDetail(regime: ResolvedSystemRegime): RegionDetail 
   return regime === "nearFuture" || regime === "swordAndPlanet" ? "standard" : "sector";
 }
 
-/** Attach the region map generated from the world's cultures, polities, people and sites. */
-function attachRegionMap(society: BodySociety, body: CelestialBody, systemSeed: string, detail: RegionDetail): void {
+/** (Re)build one body's RegionMap from its current culture and polity records. */
+export function buildBodyRegionMap(
+  society: BodySociety,
+  body: CelestialBody,
+  systemSeed: string,
+  detail: RegionDetail,
+  burgs = society.targetBurgs
+): void {
   const regionMap = generateRegionMap({
     bodyId: body.id,
     seed: systemSeed,
@@ -341,7 +349,7 @@ function attachRegionMap(society: BodySociety, body: CelestialBody, systemSeed: 
     hydrographics: body.astro.hydrographics,
     role: society.role,
     population: society.population ?? 0,
-    burgs: society.targetBurgs,
+    burgs,
     cultures: society.cultures.map(share => ({
       id: share.cultureId,
       expansionism: 0.6 + share.share * 1.4
@@ -353,7 +361,8 @@ function attachRegionMap(society: BodySociety, body: CelestialBody, systemSeed: 
     }))
   });
   society.detail = detail;
-  society.requestedBurgs = society.targetBurgs;
+  society.targetBurgs = burgs;
+  society.requestedBurgs = burgs;
   society.producedBurgs = regionMap.burgs.length;
   society.requestedStates = society.targetStates;
   society.producedStates = regionMap.states.filter(id =>
@@ -1087,7 +1096,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         landAreaKm2,
         summary: `${polities.length} ${regime === "swordAndPlanet" ? "sovereign houses" : "major powers"} · ${natives.length} native cultures`
       };
-      attachRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
+      buildBodyRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
       seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
       continue;
     }
@@ -1269,7 +1278,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       landAreaKm2,
       summary
     };
-    attachRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
+    buildBodyRegionMap(bodies[body.id]!, body, input.systemSeed, regionDetail);
     seedTopDownStats(bodies[body.id]!, sectorProfile, sectorPolicy, topDown);
   }
 

@@ -99,6 +99,44 @@
   flex-wrap: wrap;
 }
 
+.astral-regions__authoring {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-4);
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-well-soft);
+}
+
+.astral-regions__authoring label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1);
+  color: var(--ac-muted);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-regions__authoring select,
+.astral-regions__authoring input,
+.astral-regions__facts select,
+.astral-regions__facts input {
+  min-width: 0;
+  padding: var(--ac-space-1) var(--ac-space-2);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-raised);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-md);
+}
+
+.astral-regions__facts select,
+.astral-regions__facts input {
+  width: 100%;
+}
+
 .astral-regions__summary,
 .astral-regions__details {
   padding: var(--ac-space-4);

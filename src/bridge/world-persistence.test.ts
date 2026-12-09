@@ -6,6 +6,7 @@ import { AstralShellController } from "@/shell/shell-state";
 import {
   ASTRAL_PERSISTENCE_VERSION,
   ASTRAL_RECORD_PREFIX,
+  AstralSystemRecordSchema,
   buildEnvelopeFromSpec,
   extractAstralEnvelopeFromMapLines,
   notifyLoadedAstralEnvelope,
@@ -293,6 +294,66 @@ describe("world-persistence", () => {
     )!;
     expect(old.system?.sectorProfile).toBeUndefined();
     expect(old.system?.sectorPolicy).toBeUndefined();
+  });
+
+  it("persists an authored RegionMap inside a body override", () => {
+    const bodyId = "planet-0";
+    const regionMap = {
+      bodyId,
+      seed: "authored",
+      detail: "authored" as const,
+      regions: [
+        {
+          id: "region-0",
+          x: 0,
+          y: 0,
+          areaKm2: 100,
+          suitability: 80,
+          terrain: "plain" as const,
+          neighbours: [],
+          population: 10
+        }
+      ],
+      burgs: [],
+      cultures: ["culture-0"],
+      states: [],
+      routes: [],
+      measured: false
+    };
+    const parsed = AstralSystemRecordSchema.parse({
+      systemSeed: "authored-system",
+      activeBodyId: bodyId,
+      societyOverride: {
+        cradleBodyId: bodyId,
+        cores: [bodyId],
+        cultures: [],
+        bodies: {
+          [bodyId]: {
+            bodyId,
+            role: "cradle",
+            effectiveArchetype: "terran",
+            effectiveHI: 1,
+            cultures: [],
+            polities: [],
+            targetStates: 0,
+            targetBurgs: 1,
+            population: 10,
+            landAreaKm2: 100,
+            detail: "authored",
+            requestedBurgs: 1,
+            producedBurgs: 0,
+            requestedStates: 0,
+            producedStates: 0,
+            regionMap,
+            regionMapAuthored: true,
+            summary: ""
+          }
+        },
+        belts: {}
+      }
+    });
+    expect(parsed.societyOverride?.bodies[bodyId]?.regionMap?.regions[0]?.id).toBe("region-0");
+    expect(parsed.societyOverride?.bodies[bodyId]?.regionMapAuthored).toBe(true);
   });
 
   it("round-trips beltOverrides, customBelts, and non-planetoid structures", () => {

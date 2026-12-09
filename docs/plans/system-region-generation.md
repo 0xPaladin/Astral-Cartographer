@@ -1,6 +1,6 @@
 # Plan — System world regions: a lightweight world generator
 
-Updated: 2026-12-09. **Status: Phases 1–5 shipped; Phase 6 next.**
+Updated: 2026-12-09. **Status: Phases 1–6 shipped.**
 Inputs: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
@@ -359,11 +359,16 @@ scenario.
      assumes polygon identity, only nearest-centre geography.
    - Tests: culture-centre land placement, capital movement within its state, area/population/
      ownership summarization and a generated surface with the Sword & Planet BodySociety.
-6. **Authoring.**
-   - Promote a sector world to authored; edit detail/counts/regions/burgs/culture/state ownership;
-     regenerate and persist.
-   - Acceptance: edits round-trip through `.map`/`.sector.gz`, regeneration is deterministic from
-     the edited map, and a full surface can be generated from it.
+6. **Authoring — shipped.**
+   - The World Regions dialog exposes detail, requested burg count, Apply/Regenerate and Promote.
+   - Authored regions can change culture/state ownership and burg names directly.
+   - `updateModelBodyRegion` rebuilds or replaces one body's map, marks it authored and writes a
+     `societyOverride`; authored maps round-trip through the save schema.
+   - Generated maps stay deterministic and unsaved; authored maps persist.
+   - Tests: promote, regenerate with a new detail/count, ownership edit, override persistence and
+     authored RegionMap schema round-trip.
+   - Stat-policy editing remains optional/deferred; promoted region maps are the shipped authoring
+     surface.
 
 ## 12. Resolved questions
 

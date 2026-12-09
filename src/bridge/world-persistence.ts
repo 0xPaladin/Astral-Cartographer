@@ -156,6 +156,44 @@ const SystemPolityRecordSchema = z.object({
   profile: StatProfileSchema.optional()
 });
 
+const WorldRegionSchema = z.object({
+  id: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  areaKm2: z.number().nonnegative(),
+  suitability: z.number().min(0).max(100),
+  terrain: z.enum(["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"]),
+  resource: z.string().optional(),
+  neighbours: z.array(z.string()),
+  cultureId: z.string().optional(),
+  stateId: z.string().optional(),
+  burgId: z.string().optional(),
+  population: z.number().nonnegative()
+});
+
+const WorldBurgSchema = z.object({
+  id: z.string().min(1),
+  regionId: z.string().min(1),
+  name: z.string().min(1),
+  population: z.number().nonnegative(),
+  kind: z.enum(["capital", "city", "town", "port", "station", "outpost"]),
+  cultureId: z.string().optional(),
+  stateId: z.string().optional(),
+  site: z.enum(["harbor", "river", "mine", "farmland", "crossroads", "sealed-habitat"])
+});
+
+const WorldRegionMapSchema = z.object({
+  bodyId: z.string().min(1),
+  seed: z.string().min(1),
+  detail: z.enum(["sector", "standard", "authored"]),
+  regions: z.array(WorldRegionSchema),
+  burgs: z.array(WorldBurgSchema),
+  cultures: z.array(z.string()),
+  states: z.array(z.string()),
+  routes: z.array(z.object({ from: z.string(), to: z.string(), kind: z.enum(["road", "sea", "orbital"]) })),
+  measured: z.boolean()
+});
+
 const BodySocietySchema = z.object({
   bodyId: z.string().min(1),
   role: z.enum(["cradle", "colony_multi", "charter", "native_romantic", "outpost", "ruins"]),
@@ -180,6 +218,8 @@ const BodySocietySchema = z.object({
   producedBurgs: z.number().int().nonnegative().optional(),
   requestedStates: z.number().int().nonnegative().optional(),
   producedStates: z.number().int().nonnegative().optional(),
+  regionMap: WorldRegionMapSchema.optional(),
+  regionMapAuthored: z.boolean().optional(),
   summary: z.string()
 });
 

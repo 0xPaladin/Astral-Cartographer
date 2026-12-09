@@ -21,8 +21,9 @@ The World Regions dialog opens beside a flat Voronoi disk. The right-hand card f
 The tint buttons switch the map between **Terrain**, **Culture** and **State**. Unclaimed regions are
 grey; the selected region or burg gets a bright outline.
 
-Sector worlds are read-only. Authoring — promoting a world, editing its regions and burgs, and
-regenerating a surface from it — is a later phase.
+Sector worlds stay read-only until you promote them. Use **Promote to authored** to make the current
+map editable and persistent, or **Apply** to regenerate it at the chosen detail and burg count. In an
+authored map you can change a region's culture and state and rename its burg directly.
 
 ## What it contains
 
@@ -112,7 +113,8 @@ The Regional Map is a **preview and ownership map**, not an economy run.
   culture centres and state capitals from the regions, then summarizes the measured surface back
   into the regions after its economy run.
 - Generated maps are deterministic and are not saved into `.map` files. Detail level and requested
-  counts are saved; generated maps rebuild.
+  counts are saved; generated maps rebuild. A promoted **authored** map is saved and loaded instead of
+  rebuilding.
 
 ## Status
 
@@ -123,7 +125,7 @@ The Regional Map is a **preview and ownership map**, not an economy run.
 | `BodySociety` integration and detail levels | shipped |
 | Flat Voronoi renderer and read-only inspector | shipped |
 | Region → surface seeding and surface → region summary | shipped |
-| Promote and author regions, burgs and ownership | planned |
+| Promote and author regions, burgs and ownership | shipped |
 
 ## See also
 
