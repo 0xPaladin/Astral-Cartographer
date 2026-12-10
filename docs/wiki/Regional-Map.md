@@ -38,9 +38,34 @@ Regions and burgs share stable ids (`region-0`, `burg-0`). The map never creates
 state list: it references the system's existing `SystemCultureRecord` and `SystemPolityRecord`
 entries.
 
-## Economy sheets
+## Economy
 
-The region map has its own lightweight economy, separate from the full surface run:
+### Auto systems: a snapshot from the sector
+
+An Auto system does not run a local economy. When the system is adopted, the sector burg's economy
+is copied down as a snapshot:
+
+- one row per good, classified `LOCAL`, `BUY`, `MFG` or `SELL`;
+- the market's stock and price;
+- the sector deposit count for each good, with the biome mix of those deposits.
+
+`LOCAL` and `MFG` goods are split over the best one or two regions on one or two worlds by terrain,
+burg site, population and suitability. The sector deposits are mapped onto the same regions.
+`BUY` and `SELL` flows land at one or two **port** regions, usually cradle-world harbors.
+
+Region prosperity starts from the sector snapshot and moves by role: ports higher, manufacturing
+average, local slightly lower, everywhere else lower. Polity and world prosperity are the
+people-weighted average of their regions; the system profile stays the sector snapshot. Nothing
+flows back up to the sector.
+
+Open **System Goods** and **System Regions** from the Editors tab's system panel or the System
+Editor. Goods opens each good's region/produced/deposits split; Regions lists every region with its
+world, terrain, owners, burg, people and area. The old World Regions Goods/Markets/Economy sheets
+are hidden for Auto.
+
+### Wildlands: their own local economy
+
+Near Future, Sword and Planet and Remnant worlds keep the lightweight local economy:
 
 - **Region Goods** — what each regime can produce, units produced, stock, price, demand coverage,
   producing/importing regions and tags.
@@ -52,9 +77,9 @@ The region map has its own lightweight economy, separate from the full surface r
 Open them from the **Goods / Markets / Economy** buttons in the World Regions dialog, or from the
 world info card. They are separate resizable dialogs with sorting, filters and CSV export.
 
-Authored region maps save their economy with the map. When a full surface is generated, the region
-exports seed opening market stock; after the surface economy run, measured production, stock,
-product and cell prosperity are written back into the regions.
+Authored region maps save their economy with the map. For wildlands, a full surface seeds opening
+market stock from the region exports and writes measured production, stock, product and cell
+prosperity back after its economy run.
 
 ## How it is generated
 
@@ -120,16 +145,15 @@ or orbital links depending on the sites.
 
 ## What the values mean
 
-The Regional Map is a **preview and ownership map**, not an economy run.
+The Regional Map is a **preview and ownership map**, not a daily economy run.
 
 - Region population and suitability are estimates.
-- Prosperity, stability and the economy still come from the full surface map's run.
-- After a surface run, its measured profile replaces the body's regional estimate. Bottom-up systems
-  aggregate those measured worlds; top-down systems keep the sector target and the local measured
-  value as a deviation.
+- **Auto** goods and prosperity are top-down. The sector burg economy is the source, the region
+  split is deterministic, and no surface run writes back into the regions.
+- **Wildlands** keep their own local economy. A full surface run seeds opening stock and writes
+  measured production, stock, product and prosperity back into their regions.
 - A full surface remains an optional higher-detail realization of the same world. The bridge seeds its
-  culture centres and state capitals from the regions, then summarizes the measured surface back
-  into the regions after its economy run.
+  culture centres and state capitals from the regions.
 - Generated maps are deterministic and are not saved into `.map` files. Detail level and requested
   counts are saved; generated maps rebuild. A promoted **authored** map is saved and loaded instead of
   rebuilding.
@@ -142,15 +166,17 @@ The Regional Map is a **preview and ownership map**, not an economy run.
 | Burg placement, cultures, states, routes, population | shipped |
 | `BodySociety` integration and detail levels | shipped |
 | Flat Voronoi renderer and read-only inspector | shipped |
-| Region → surface seeding and surface → region summary | shipped |
+| Region → surface seeding and surface → region summary | shipped (wildlands) |
 | Promote and author regions, burgs and ownership | shipped |
-| Region goods, markets and economy sheets | shipped |
+| Auto snapshot, region split, ports and prosperity | shipped |
+| System Goods and System Regions editors | shipped |
+| Wildland region goods, markets and economy sheets | shipped |
 
 ## See also
 
 - [Astral Cartographer](Astral-Cartographer.md)
 - [system-region-generation.md](../plans/system-region-generation.md) — design and phases
-- [region-economy.md](../plans/region-economy.md) — planned region goods, markets and economy sheets
+- [region-economy.md](../plans/region-economy.md) — the Auto snapshot and the wildland local economy
 - [system-society-stats.md](../plans/system-society-stats.md) — world/polity stat contract
 - [system-society-population.md](../plans/system-society-population.md) — population and claims
 - [Pointmaps](Pointmaps.md) — the unrelated marker/dungeon node maps

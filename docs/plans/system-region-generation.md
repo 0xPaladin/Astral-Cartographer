@@ -278,8 +278,9 @@ world's map, persist.
 - **Two generators will drift.** The RegionMap and the surface generator need shared helpers for
   suitability, placement and expansion, or the same world will tell two different stories.
 - **Pointmap name collision.** Use RegionMap/WorldRegions; leave `Pointmap` to marker node graphs.
-- **Fake economy at region scale.** Region prosperity/stability are estimates, not an economy run.
-  Mark them `measured: false`; a surface run supersedes them.
+- **Fake economy at region scale.** Auto worlds take goods and prosperity from the sector snapshot;
+  wildland regions are estimates, not an economy run. Mark them `measured: false`; a surface run
+  supersedes wildland estimates only.
 - **Too many knobs.** Exposing cultures/states/burgs on every sector world would overwhelm the
   chart. Keep sector counts low and put the full controls behind authored promotion.
 - **Spherical vs flat.** The region points live on a projected disk for readability; the full
@@ -353,8 +354,9 @@ scenario.
    - `region-bridge.ts` seeds each culture's centre from its region before `Cultures.generate`.
    - After `States.generate`, each polity's capital is moved to a free land cell of its own state
      nearest its region burg, before routes and development.
-   - After the economy run, `summarizeSurfaceIntoRegions` maps cells and burgs to nearest regions,
-     writes measured area and people, dominant culture/state and marks the map `measured`.
+   - For wildlands, after the economy run, `summarizeSurfaceIntoRegions` maps cells and burgs to
+     nearest regions, writes measured area and people, dominant culture/state and marks the map
+     `measured`. Auto systems skip the write-back.
    - `measureBodyProfile` already writes the body/polity profiles; the region summary no longer
      assumes polygon identity, only nearest-centre geography.
    - Tests: culture-centre land placement, capital movement within its state, area/population/

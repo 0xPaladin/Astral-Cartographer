@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { generateRegionMap } from "@/model/system/region-generator";
 import type { AstralShellController } from "@/shell/shell-state";
-import { mountWorldRegionsPanel } from "./world-regions";
+import { Dialog } from "@/ui/dialog/dialog";
+import { mountWorldRegionsPanel, openWorldRegions } from "./world-regions";
 
-function controllerFor(bodyId: string): AstralShellController {
+function controllerFor(bodyId: string, regime = "nearFuture"): AstralShellController {
   const regionMap = generateRegionMap({
     bodyId,
     seed: "panel-seed",
@@ -23,6 +24,7 @@ function controllerFor(bodyId: string): AstralShellController {
       system: {
         bodies: [{ id: bodyId, name: "Test World" }],
         society: {
+          regime,
           cultures: [
             { id: "culture-0", name: "First", color: "#ff0000" },
             { id: "culture-1", name: "Second", color: "#00ff00" }
@@ -60,7 +62,28 @@ function host(): HTMLElement {
   return container;
 }
 
+afterEach(() => {
+  Dialog.closeAll();
+  document.body.innerHTML = "";
+});
+
 describe("mountWorldRegionsPanel", () => {
+  it("hides the local economy sheets for an Auto world", () => {
+    document.body.innerHTML = '<div id="dialogs"></div>';
+    openWorldRegions(controllerFor("panel-world", "sectorColony"), "panel-world");
+    expect(document.querySelector("[data-region-goods]")).toBeNull();
+    expect(document.querySelector("[data-region-markets]")).toBeNull();
+    expect(document.querySelector("[data-region-economy]")).toBeNull();
+  });
+
+  it("keeps the local economy sheets for a wildland", () => {
+    document.body.innerHTML = '<div id="dialogs"></div>';
+    openWorldRegions(controllerFor("panel-world", "nearFuture"), "panel-world");
+    expect(document.querySelector("[data-region-goods]")).toBeTruthy();
+    expect(document.querySelector("[data-region-markets]")).toBeTruthy();
+    expect(document.querySelector("[data-region-economy]")).toBeTruthy();
+  });
+
   it("renders the region map, summary and empty-selection hint", () => {
     const container = host();
     const panel = mountWorldRegionsPanel(controllerFor("panel-world"), "panel-world", container);

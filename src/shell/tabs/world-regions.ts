@@ -5,6 +5,7 @@ import {
   layoutRegionMap,
   regionAt
 } from "@/bridge/system/region-map-layout";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import {
   DEFAULT_REGION_LAND_BIAS,
   type RegionDetail,
@@ -38,6 +39,7 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
 
   Dialog.closeAll();
   Dialog.destroy(DIALOG_ID);
+  const systemEconomy = usesSystemEconomy(model.society.regime);
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
     /* html */ `<div id="${DIALOG_ID}" class="dialog stable">
@@ -49,11 +51,15 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
             mode =>
               `<button type="button" class="astral-btn astral-btn--ghost" data-region-mode="${mode.id}">${mode.label}</button>`
           ).join("")}</div>
-          <div class="astral-row astral-regions__modes">
+          ${
+            systemEconomy
+              ? ""
+              : `<div class="astral-row astral-regions__modes">
             <button type="button" class="astral-btn astral-btn--ghost" data-region-goods>Goods</button>
             <button type="button" class="astral-btn astral-btn--ghost" data-region-markets>Markets</button>
             <button type="button" class="astral-btn astral-btn--ghost" data-region-economy>Economy</button>
-          </div>
+          </div>`
+          }
           <div class="astral-regions__authoring" data-regions-authoring>
             <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
               .map(

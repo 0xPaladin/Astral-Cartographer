@@ -8,6 +8,7 @@ import type { Belt } from "@/model/physical/astral-system/system";
 import { Burgs } from "@/model/political/burgs-generator";
 import { worldTagsFor, worldTagsHtml } from "@/model/story/world-tags";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { SystemStructure } from "@/model/system/system-structures";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
@@ -74,15 +75,17 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
   const regionsLine = regionMap
     ? `<div class="astral-inspector__line" data-role="body-regions"><button type="button" class="astral-inspector__link" data-open-regions="${body.id}" title="Edit regions">${regionMap.regions.length} regions · ${regionMap.burgs.length} burgs · ${regionMap.states.length} states</button></div>`
     : "";
-  const economyLine = regionMap
-    ? `<div class="astral-inspector__line astral-inspector__economy">
+  const systemEconomy = Boolean(system?.society && usesSystemEconomy(system.society.regime));
+  const economyLine =
+    regionMap && !systemEconomy
+      ? `<div class="astral-inspector__line astral-inspector__economy">
         <button type="button" class="astral-inspector__link" data-region-goods="${body.id}">Goods</button>
         <span>·</span>
         <button type="button" class="astral-inspector__link" data-region-markets="${body.id}">Markets</button>
         <span>·</span>
         <button type="button" class="astral-inspector__link" data-region-economy="${body.id}">Economy</button>
       </div>`
-    : "";
+      : "";
 
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
   const pinned = controller.isPinned(body.id);

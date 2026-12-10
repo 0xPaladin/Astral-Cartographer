@@ -3,6 +3,7 @@
 import type { SystemModel } from "@/bridge/system/system-model";
 import { Icons } from "@/model/icons";
 import { regionGood } from "@/model/system/region-goods";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { BodySociety } from "@/model/system/system-society";
 import type { RegionGood, WorldRegion, WorldRegionMap } from "@/model/system/world-regions";
 import { goodBadge } from "@/renderers/draw-goods";
@@ -38,6 +39,7 @@ interface EconomyContext {
 
 function contextFor(controller: AstralShellController, bodyId: string): EconomyContext | undefined {
   const model = controller.getState().system;
+  if (model?.society && usesSystemEconomy(model.society.regime)) return undefined;
   const body = model?.society?.bodies[bodyId];
   const map = body?.regionMap;
   if (!model?.society || !body || !map) return undefined;
