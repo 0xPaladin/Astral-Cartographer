@@ -45,6 +45,7 @@ const SystemOptionsSchema = AstralSystemRecordSchema.pick({
   localCultures: true,
   societySeed: true,
   societyOverride: true,
+  originEconomy: true,
   routesOverride: true,
   portals: true
 });

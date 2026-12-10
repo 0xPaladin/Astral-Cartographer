@@ -339,6 +339,31 @@ describe("world-persistence", () => {
     const parsed = AstralSystemRecordSchema.parse({
       systemSeed: "authored-system",
       activeBodyId: bodyId,
+      originEconomy: {
+        burgId: 5,
+        burgName: "New Earth",
+        goods: [
+          {
+            key: "grain",
+            name: "Grain",
+            unit: "ton",
+            kind: "raw",
+            tags: ["food"],
+            value: 2,
+            icon: "goods-grain",
+            color: "#aa8844",
+            flow: "LOCAL",
+            produced: 10,
+            bought: 0,
+            sold: 0,
+            price: 2,
+            stock: 3,
+            demand: { food: 1 },
+            deposits: 2,
+            depositBiomes: { 4: 2 }
+          }
+        ]
+      },
       societyOverride: {
         cradleBodyId: bodyId,
         cores: [bodyId],
@@ -375,6 +400,13 @@ describe("world-persistence", () => {
     expect(parsedRegionMap?.regions[0]?.prosperity).toBe(0.6);
     expect(parsedRegionMap?.economy?.regime).toBe("sectorColony");
     expect(parsedRegionMap?.economy?.trade[0]?.goodId).toBe("grainEngineered");
+    expect(parsed.originEconomy?.goods[0]).toMatchObject({
+      key: "grain",
+      flow: "LOCAL",
+      produced: 10,
+      deposits: 2,
+      depositBiomes: { 4: 2 }
+    });
   });
 
   it("persists authored bodies and body removals", () => {

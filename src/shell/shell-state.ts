@@ -253,6 +253,7 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     sectorProfile: record.sectorProfile,
     sectorPolicy: record.sectorPolicy,
     societySeed: record.societySeed,
+    originEconomy: record.originEconomy,
     starClass: record.starClass,
     name: record.name,
     forceHabitable: record.forceHabitable,
@@ -1837,6 +1838,7 @@ export class AstralShellController {
     const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
     const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
     const saved = this.importedSystems.get(systemSeed);
+    const originEconomy = saved?.options.originEconomy ?? originContext?.economy;
     const forceHabitable = saved?.options.forceHabitable ?? isCoreOrCapital(burg);
     const starClass = saved?.options.starClass ?? (forceHabitable ? undefined : starClassFor(burg).class);
     const systemName = saved?.name ?? burg.name ?? undefined;
@@ -1910,6 +1912,7 @@ export class AstralShellController {
           ...(localCultures ? { localCultures } : {}),
           sectorSetting: this.state.civSetting,
           originContext,
+          ...(originEconomy ? { originEconomy } : {}),
           ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
           ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
           ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
@@ -2001,6 +2004,7 @@ export class AstralShellController {
     const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
     const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
     const saved = this.importedSystems.get(systemSeed);
+    const originEconomy = saved?.options.originEconomy ?? originContext?.economy;
     const forceHabitable = saved?.options.forceHabitable ?? isCoreOrCapital(burg);
     const starClass = saved?.options.starClass ?? (forceHabitable ? undefined : starClassFor(burg).class);
     const systemName = saved?.name ?? burg.name ?? undefined;
@@ -2060,6 +2064,7 @@ export class AstralShellController {
       ...(localCultures ? { localCultures } : {}),
       sectorSetting: this.state.civSetting,
       originContext,
+      ...(originEconomy ? { originEconomy } : {}),
       ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
       ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
@@ -3368,6 +3373,7 @@ export class AstralShellController {
           ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
           ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
           ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
+          ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
           activeBodyId
         },
         homeworld: existing?.homeworld ?? { bodyId: model.homeworldId, surface: model.homeworldSurface },
@@ -3453,6 +3459,7 @@ export class AstralShellController {
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
       ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
       ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
+      ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
       ...(locked.routesOverride !== undefined ? { routesOverride: locked.routesOverride } : {}),
       ...(locked.portals.length ? { portals: locked.portals } : {}),
       ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),

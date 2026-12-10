@@ -492,6 +492,40 @@ const SystemStructureSchema = z.discriminatedUnion("kind", [
   })
 ]);
 
+const DemandCoverageSchema = z.object({
+  food: z.number().optional(),
+  utilities: z.number().optional(),
+  construction: z.number().optional(),
+  military: z.number().optional(),
+  luxury: z.number().optional()
+});
+
+const OriginGoodRecordSchema = z.object({
+  key: z.string().min(1),
+  name: z.string().min(1),
+  unit: z.string(),
+  kind: z.enum(["raw", "manufactured"]),
+  tags: z.array(z.string()),
+  value: z.number(),
+  icon: z.string(),
+  color: z.string(),
+  flow: z.enum(["LOCAL", "BUY", "MFG", "SELL"]),
+  produced: z.number().nonnegative(),
+  bought: z.number().nonnegative(),
+  sold: z.number().nonnegative(),
+  price: z.number().nonnegative().optional(),
+  stock: z.number().nonnegative().optional(),
+  demand: DemandCoverageSchema.optional(),
+  deposits: z.number().int().nonnegative().optional(),
+  depositBiomes: z.record(z.string(), z.number().nonnegative()).optional()
+});
+
+const OriginBurgEconomySchema = z.object({
+  burgId: z.number().int().nonnegative(),
+  burgName: z.string(),
+  goods: z.array(OriginGoodRecordSchema)
+});
+
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
@@ -519,6 +553,8 @@ export const AstralSystemRecordSchema = z.object({
   localCultures: z.boolean().optional(),
   societySeed: z.string().min(1).optional(),
   societyOverride: SystemSocietyOverrideSchema.optional(),
+  /** the burg economy copied down when the system was adopted */
+  originEconomy: OriginBurgEconomySchema.optional(),
   routesOverride: z.array(SystemRouteSchema).optional(),
   /** hand-placed portal chords on the system chart, keyed by stable body ids */
   portals: z

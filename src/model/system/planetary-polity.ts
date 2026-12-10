@@ -6,7 +6,7 @@ import { Provinces } from "@/model/political/provinces-generator";
 import type { Culture } from "@/model/society/cultures-generator";
 import { policyFromState, profileFromState } from "@/model/system/system-stats";
 import type { PackedGraph } from "@/types/packed-graph";
-import type { SystemOriginContext } from "@/types/planetary";
+import type { OriginBurgEconomy, OriginGoodFlow, OriginGoodRecord, SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
 import type { BodySociety, SystemCultureRecord, SystemPolityRecord, SystemSociety } from "./system-society";
 
@@ -76,8 +76,127 @@ export function extractSystemOriginContext(pack: PackedGraph, burgId: number): S
     religion,
     ...(burg.product !== undefined ? { product: burg.product } : {}),
     ...(burg.treasury !== undefined ? { treasury: burg.treasury } : {}),
-    ...snapshotStats(pack, state?.i ?? 0)
+    ...snapshotStats(pack, state?.i ?? 0),
+    ...snapshotBurgEconomy(pack, burgId)
   };
+}
+
+const DEAL_SALE = 0;
+const DEAL_INPUT = 1;
+const DEAL_DEMAND = 2;
+const DEAL_KEPT = 3;
+
+const goodKey = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** Copy the burg's economy down so the system never reads the sector economy again. */
+function snapshotBurgEconomy(pack: PackedGraph, burgId: number): Pick<SystemOriginContext, "economy"> {
+  const burg = pack.burgs?.[burgId];
+  if (!burg) return {};
+  const goods = typeof options !== "undefined" ? (options.map.goods ?? []) : [];
+  if (!goods.length) return {};
+  const byId = new Map(goods.map(good => [good.i, good]));
+  const cells = pack.cells;
+  const ownGood = cells?.good ? cells.good[burg.cell] : 0;
+
+  const records = new Map<string, OriginGoodRecord>();
+  const idByKey = new Map<string, number>();
+  const local = new Set<string>();
+  const recordFor = (goodId: number): OriginGoodRecord | undefined => {
+    const good = byId.get(goodId);
+    if (!good) return undefined;
+    const key = goodKey(good.name) || `good-${goodId}`;
+    let record = records.get(key);
+    if (!record) {
+      idByKey.set(key, goodId);
+      record = {
+        key,
+        name: good.name,
+        unit: good.unit || "unit",
+        kind: good.recipes?.length ? "manufactured" : "raw",
+        tags: [...(good.tags ?? [])],
+        value: good.value ?? 1,
+        icon: good.icon || "goods-wood",
+        color: good.color || "#94a3b8",
+        flow: "LOCAL",
+        produced: 0,
+        bought: 0,
+        sold: 0,
+        ...(good.demandCoverage ? { demand: { ...good.demandCoverage } } : {})
+      };
+      records.set(key, record);
+    }
+    return record;
+  };
+
+  for (const [goodId, units] of burg.production ?? []) {
+    if (units <= 0) continue;
+    const record = recordFor(goodId);
+    if (!record) continue;
+    record.produced += units;
+    if (goodId === ownGood) local.add(record.key);
+  }
+
+  for (const [dealBurg, , goodId, kind, units] of pack.deals ?? []) {
+    if (dealBurg !== burgId || units <= 0) continue;
+    const record = recordFor(goodId);
+    if (!record) continue;
+    if (kind === DEAL_INPUT) record.bought += units;
+    else if (kind === DEAL_SALE || kind === DEAL_DEMAND || kind === DEAL_KEPT) record.sold += units;
+  }
+  if (!records.size) return {};
+
+  const market = pack.markets?.find(entry => entry.i === pack.cells?.market?.[burg.cell]);
+  for (const record of records.values()) {
+    const quote = market?.goods[idByKey.get(record.key) ?? -1];
+    if (quote) {
+      record.price = quote.price;
+      record.stock = quote.stock;
+    } else if (typeof record.value === "number") {
+      record.price = record.value;
+    }
+    if (record.produced > 0) record.flow = local.has(record.key) ? "LOCAL" : "MFG";
+    else if (record.bought > 0 && record.bought >= record.sold) record.flow = "BUY";
+    else if (record.sold > 0) record.flow = "SELL";
+  }
+
+  const deposits = new Map<string, { count: number; biomes: Record<number, number> }>();
+  for (const cellId of cells?.i ?? []) {
+    const goodId = cells?.good?.[cellId];
+    if (!goodId) continue;
+    const good = byId.get(goodId);
+    if (!good) continue;
+    const key = goodKey(good.name) || `good-${goodId}`;
+    let entry = deposits.get(key);
+    if (!entry) {
+      entry = { count: 0, biomes: {} };
+      deposits.set(key, entry);
+    }
+    entry.count += 1;
+    const biome = cells?.biome?.[cellId] ?? 0;
+    entry.biomes[biome] = (entry.biomes[biome] ?? 0) + 1;
+  }
+  for (const [key, entry] of deposits) {
+    const record = records.get(key);
+    if (!record) continue;
+    record.deposits = entry.count;
+    record.depositBiomes = entry.biomes;
+  }
+
+  const flowRank: Record<OriginGoodFlow, number> = { MFG: 0, LOCAL: 1, BUY: 2, SELL: 3 };
+  const list = [...records.values()]
+    .filter(record => record.produced > 0 || record.bought > 0 || record.sold > 0)
+    .sort((a, b) => flowRank[a.flow] - flowRank[b.flow] || a.name.localeCompare(b.name));
+  if (!list.length) return {};
+  const economy: OriginBurgEconomy = {
+    burgId,
+    burgName: burg.name || "System",
+    goods: list
+  };
+  return { economy };
 }
 
 /** Snapshot the active sector state's stats; a cloned or inactive pack has no readable economy. */

@@ -30,7 +30,7 @@ import {
   type SystemStructure
 } from "@/model/system/system-structures";
 import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
-import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
+import type { OriginBurgEconomy, PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, hashSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
@@ -103,6 +103,8 @@ export interface SystemModel {
   localCultures?: boolean;
   sectorSetting?: string;
   originContext?: SystemOriginContext;
+  /** the burg economy snapshot copied down at adoption; never re-read from the sector */
+  originEconomy?: OriginBurgEconomy;
   isSolPreset?: boolean;
   society?: SystemSociety;
   /** non-empty only when the user manually edited cultures or polities */
@@ -158,6 +160,8 @@ export interface AdoptSystemOptions {
   structures?: SystemStructure[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
+  /** the burg economy snapshot; defaults to `originContext.economy` */
+  originEconomy?: OriginBurgEconomy;
   isSolPreset?: boolean;
 }
 
@@ -595,6 +599,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   const systemSeed = options.systemSeed?.trim() || homeworldSurface.spec.seed;
   const sectorProfile = options.sectorProfile ?? options.originContext?.profile;
   const sectorPolicy = options.sectorPolicy ?? options.originContext?.policy;
+  const originEconomy = options.originEconomy ?? options.originContext?.economy;
   const forceHabitable = options.forceHabitable ?? true;
   SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
     primaryType: options.starClass,
@@ -687,6 +692,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.localCultures !== undefined ? { localCultures: options.localCultures } : {}),
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
+    ...(originEconomy ? { originEconomy } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
     ...(options.societyOverride ? { societyOverride: options.societyOverride } : {}),
     ...(options.routesOverride ? { routesOverride: routes } : {}),
@@ -818,6 +824,7 @@ export function updateModelSociety(
     localCultures: "localCultures" in patch ? patch.localCultures : model.localCultures,
     sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
     originContext: "originContext" in patch ? patch.originContext : model.originContext,
+    ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
     isSolPreset: model.isSolPreset,
     ...(locked.societyOverride ? { societyOverride: locked.societyOverride } : {}),
     ...(model.portals.length ? { portals: model.portals } : {}),
