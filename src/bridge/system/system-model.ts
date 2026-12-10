@@ -30,7 +30,7 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
-import { reconcileSystemOffworldEconomy } from "@/model/system/wildland-economy";
+import { reconcileSystemOffworldEconomy, type SystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { OriginBurgEconomy, PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
@@ -59,6 +59,7 @@ export interface SystemSocietyOverride {
   structures?: Record<string, StructureSociety>;
   profile?: StatProfile;
   policy?: PolityPolicy;
+  offworld?: SystemOffworldEconomy;
 }
 
 /** Fine-grained per-body parameter overrides edited in the Planet / Moon table editors. */
@@ -249,7 +250,8 @@ function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
     ),
     ...(Object.keys(structures).length ? { structures } : {}),
     ...(society.profile ? { profile: structuredClone(society.profile) } : {}),
-    ...(society.policy ? { policy: structuredClone(society.policy) } : {})
+    ...(society.policy ? { policy: structuredClone(society.policy) } : {}),
+    ...(society.offworld ? { offworld: structuredClone(society.offworld) } : {})
   };
 }
 
@@ -363,7 +365,8 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     belts,
     structures,
     ...(override.profile ? { profile: structuredClone(override.profile) } : {}),
-    ...(override.policy ? { policy: structuredClone(override.policy) } : {})
+    ...(override.policy ? { policy: structuredClone(override.policy) } : {}),
+    ...(override.offworld ? { offworld: structuredClone(override.offworld) } : {})
   };
 }
 

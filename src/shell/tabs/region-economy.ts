@@ -63,6 +63,18 @@ function ownerName(ctx: EconomyContext, region: WorldRegion): string {
   return region.stateId ? (ctx.polityNames.get(region.stateId) ?? region.stateId) : "Frontier";
 }
 
+function isQualitativeWildland(map: WorldRegionMap): boolean {
+  return (
+    map.economy?.source === "wildland" ||
+    map.regions.some(region => region.produces !== undefined || region.needs !== undefined)
+  );
+}
+
+function goodNames(ids: readonly string[] | undefined): string {
+  if (!ids?.length) return "—";
+  return ids.map(id => regionGood(id)?.name ?? id).join(", ");
+}
+
 function openSheet(
   id: string,
   title: string,
@@ -95,6 +107,9 @@ interface GoodsRow {
   stock: number;
   importers: number;
   producers: number;
+  neededBy: number;
+  scope: "Offworld" | "Local";
+  cleared: "Cleared" | "Blocked" | "Unmet" | "Surplus";
   coverage: number;
   tags: string;
 }
@@ -128,8 +143,41 @@ const goodsColumns: EditorColumn<GoodsRow>[] = [
   }
 ];
 
+const wildlandGoodsColumns: EditorColumn<GoodsRow>[] = [
+  { key: "icon", width: "2.2em", permanent: true },
+  {
+    key: "name",
+    label: t("Good"),
+    width: "13em",
+    permanent: true,
+    sortBy: row => row.good.name,
+    sortType: "alpha"
+  },
+  { key: "kind", label: t("Type"), width: "7em", sortBy: row => row.good.kind, sortType: "alpha" },
+  { key: "scope", label: t("Scope"), width: "6em", sortBy: row => row.scope, sortType: "alpha" },
+  { key: "producers", label: t("Produced By"), width: "6.5em", defaultSort: "desc", sortBy: row => row.producers },
+  { key: "neededBy", label: t("Needed By"), width: "6.5em", sortBy: row => row.neededBy },
+  { key: "cleared", label: t("Status"), width: "6em", sortBy: row => row.cleared, sortType: "alpha" },
+  {
+    key: "tags",
+    label: t("Tags"),
+    width: "12em",
+    hidden: true,
+    mobileHidden: true,
+    sortBy: row => row.tags,
+    sortType: "alpha"
+  }
+];
+
 function goodsRows(ctx: EconomyContext): GoodsRow[] {
   const ids = ctx.map.economy?.goods ?? [];
+  const offworld = ctx.model.society?.offworld;
+  const gateway = offworld?.gateways[ctx.body.bodyId];
+  const offworldImports = new Set(
+    (offworld?.routes ?? []).filter(route => route.toId === ctx.body.bodyId).map(route => route.goodId)
+  );
+  const localTrade = new Set((ctx.map.economy?.trade ?? []).map(flow => flow.goodId));
+
   return ids
     .map(id => regionGood(id))
     .filter((good): good is RegionGood => Boolean(good))
@@ -137,14 +185,29 @@ function goodsRows(ctx: EconomyContext): GoodsRow[] {
       const regions = ctx.map.regions;
       const produced = regions.reduce((sum, region) => sum + (region.production?.[good.id] ?? 0), 0);
       const stock = regions.reduce((sum, region) => sum + (region.stock?.[good.id] ?? 0), 0);
-      const producers = regions.filter(region => (region.production?.[good.id] ?? 0) > 0).length;
+      const producers = regions.filter(
+        region => (region.production?.[good.id] ?? 0) > 0 || (region.produces ?? []).includes(good.id)
+      ).length;
       const importers = regions.filter(region => (region.importGoods ?? []).includes(good.id)).length;
+      const neededBy = regions.filter(region => (region.needs ?? region.importGoods ?? []).includes(good.id)).length;
+      const scope: GoodsRow["scope"] = good.offworld ? "Offworld" : "Local";
+      const cleared: GoodsRow["cleared"] =
+        neededBy === 0
+          ? "Surplus"
+          : producers > 0 || localTrade.has(good.id) || offworldImports.has(good.id)
+            ? "Cleared"
+            : good.offworld && gateway && !gateway.offworldCapable
+              ? "Blocked"
+              : "Unmet";
       return {
         good,
         produced,
         stock,
         producers,
         importers,
+        neededBy,
+        scope,
+        cleared,
         coverage: Object.keys(good.demand).length,
         tags: good.tags.join(", ")
       };
@@ -165,7 +228,19 @@ function regionGoodIcon(good: RegionGood): string {
   }
 }
 
-function goodsRowHtml(row: GoodsRow): string {
+function goodsRowHtml(row: GoodsRow, wildland: boolean): string {
+  if (wildland) {
+    return /* html */ `<div class="states" data-id="${escapeHtml(row.good.id)}">
+      <div data-col="icon">${regionGoodIcon(row.good)}</div>
+      <div data-col="name">${escapeHtml(row.good.name)}</div>
+      <div data-col="kind">${escapeHtml(row.good.kind)}</div>
+      <div data-col="scope">${escapeHtml(row.scope)}</div>
+      <div data-col="producers">${row.producers}</div>
+      <div data-col="neededBy">${row.neededBy}</div>
+      <div data-col="cleared">${escapeHtml(row.cleared)}</div>
+      <div data-col="tags">${escapeHtml(row.tags)}</div>
+    </div>`;
+  }
   return /* html */ `<div class="states" data-id="${escapeHtml(row.good.id)}">
     <div data-col="icon">${regionGoodIcon(row.good)}</div>
     <div data-col="name">${escapeHtml(row.good.name)}</div>
@@ -194,21 +269,24 @@ export function mountRegionGoodsPanel(
 ): { refresh(): void; destroy(): void } {
   const ctx = contextFor(controller, bodyId);
   if (!ctx) return { refresh() {}, destroy() {} };
+  const wildland = isQualitativeWildland(ctx.map);
+  const columns = wildland ? wildlandGoodsColumns : goodsColumns;
   const filter = dialogState.get(GOODS_ID, "filters", () => ({ search: "", kind: "all" }));
   const getData = () => {
+    const live = contextFor(controller, bodyId) ?? ctx;
     const query = filter.search.trim().toLowerCase();
-    const rows = goodsRows(ctx).filter(row => {
+    const rows = goodsRows(live).filter(row => {
       if (filter.kind !== "all" && row.good.kind !== filter.kind) return false;
       if (!query) return true;
-      return `${row.good.name} ${row.tags} ${row.good.unit}`.toLowerCase().includes(query);
+      return `${row.good.name} ${row.tags} ${row.good.unit} ${row.scope} ${row.cleared}`.toLowerCase().includes(query);
     });
-    return sortDataByColumns(GOODS_ID, rows, goodsColumns);
+    return sortDataByColumns(GOODS_ID, rows, columns);
   };
   const table = initEditorTable<GoodsRow>({ dialogId: GOODS_ID, getData, onUpdate: view => render(view) });
   const render = (view: TableView<GoodsRow>) => {
     const body = ensureEl("regionGoodsBody");
     clearRows(body);
-    body.insertAdjacentHTML("beforeend", view.rows.map(goodsRowHtml).join(""));
+    body.insertAdjacentHTML("beforeend", view.rows.map(row => goodsRowHtml(row, wildland)).join(""));
     if (!view.rows.length) {
       body.insertAdjacentHTML(
         "beforeend",
@@ -216,13 +294,17 @@ export function mountRegionGoodsPanel(
       );
     }
     ensureEl("regionGoodsCount").textContent = String(view.all.length);
-    ensureEl("regionGoodsProduced").textContent = String(view.all.reduce((sum, row) => sum + row.produced, 0));
-    ensureEl("regionGoodsStock").textContent = String(view.all.reduce((sum, row) => sum + row.stock, 0));
+    ensureEl("regionGoodsProduced").textContent = wildland
+      ? String(view.all.filter(row => row.scope === "Offworld").length)
+      : String(view.all.reduce((sum, row) => sum + row.produced, 0));
+    ensureEl("regionGoodsStock").textContent = wildland
+      ? String(view.all.filter(row => row.scope === "Local").length)
+      : String(view.all.reduce((sum, row) => sum + row.stock, 0));
     renderEditorPagination(ensureEl("regionGoodsFooter"), view, table.goto);
   };
 
   container.innerHTML = /* html */ `
-    <div id="regionGoodsBody" class="table">${renderEditorHeader({ dialogId: GOODS_ID, columns: goodsColumns })}</div>
+    <div id="regionGoodsBody" class="table">${renderEditorHeader({ dialogId: GOODS_ID, columns })}</div>
     <div class="editorFilters">
       <label for="regionGoodsSearch">${t("Search")}: <input id="regionGoodsSearch" type="search" autocomplete="off" /></label>
       <label for="regionGoodsKind">${t("Type")}: <select id="regionGoodsKind">
@@ -233,8 +315,8 @@ export function mountRegionGoodsPanel(
     </div>
     <div id="regionGoodsFooter" class="totalLine">
       <div style="margin-left:5px">${t("Goods")}: <span id="regionGoodsCount">0</span></div>
-      <div style="margin-left:12px">${t("Produced")}: <span id="regionGoodsProduced">0</span></div>
-      <div style="margin-left:12px">${t("Stock")}: <span id="regionGoodsStock">0</span></div>
+      <div style="margin-left:12px">${wildland ? t("Offworld") : t("Produced")}: <span id="regionGoodsProduced">0</span></div>
+      <div style="margin-left:12px">${wildland ? t("Local") : t("Stock")}: <span id="regionGoodsStock">0</span></div>
     </div>
     <div class="editorToolbar">
       <button id="regionGoodsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
@@ -244,7 +326,7 @@ export function mountRegionGoodsPanel(
   ensureEl<HTMLInputElement>("regionGoodsSearch").value = filter.search;
   ensureEl<HTMLSelectElement>("regionGoodsKind").value = filter.kind;
   bindColumnSorting(GOODS_ID, table.reset);
-  initColumnVisibility({ dialogId: GOODS_ID, columns: goodsColumns });
+  initColumnVisibility({ dialogId: GOODS_ID, columns });
   ensureEl("regionGoodsSearch").addEventListener("input", event => {
     filter.search = (event.target as HTMLInputElement).value;
     dialogState.set(GOODS_ID, "filters", filter);
@@ -257,6 +339,22 @@ export function mountRegionGoodsPanel(
   });
   ensureEl("regionGoodsRefresh").addEventListener("click", () => table.refresh());
   ensureEl("regionGoodsExport").addEventListener("click", () => {
+    if (wildland) {
+      Csv.download(
+        "Region_Goods",
+        ["Good", "Type", "Scope", "Produced By", "Needed By", "Status", "Tags"],
+        getData().map(row => [
+          row.good.name,
+          row.good.kind,
+          row.scope,
+          row.producers,
+          row.neededBy,
+          row.cleared,
+          row.tags
+        ])
+      );
+      return;
+    }
     Csv.download(
       "Region_Goods",
       ["Good", "Type", "Unit", "Produced", "Stock", "Price", "Coverage", "Regions", "Importers", "Tags"],
@@ -276,7 +374,15 @@ export function mountRegionGoodsPanel(
   });
 
   table.reset();
-  return { refresh: () => table.refresh(), destroy: () => {} };
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -287,13 +393,19 @@ interface MarketRow {
   region: WorldRegion;
   burg: string;
   owner: string;
+  role: string;
   servedRegions: number;
   servedBurgs: number;
+  produces: string;
+  needs: string;
+  unmetCount: number;
   production: number;
   demand: number;
   stock: number;
   net: number;
   prosperity: number;
+  corruption: number;
+  offworldCount: number;
   flows: number;
 }
 
@@ -318,9 +430,35 @@ const marketColumns: EditorColumn<MarketRow>[] = [
   { key: "flows", label: t("Trade links"), width: "7em", hidden: true, mobileHidden: true, sortBy: row => row.flows }
 ];
 
+const wildlandMarketColumns: EditorColumn<MarketRow>[] = [
+  {
+    key: "region",
+    label: t("Market"),
+    width: "11em",
+    permanent: true,
+    sortBy: row => regionName(row.region),
+    sortType: "alpha"
+  },
+  { key: "burg", label: t("Burg"), width: "9em", sortBy: row => row.burg, sortType: "alpha" },
+  { key: "owner", label: t("Owner"), width: "9em", sortBy: row => row.owner, sortType: "alpha" },
+  { key: "role", label: t("Gateway"), width: "6em", sortBy: row => row.role, sortType: "alpha" },
+  { key: "produces", label: t("Produces"), width: "12em", sortBy: row => row.produces, sortType: "alpha" },
+  { key: "needs", label: t("Needs"), width: "12em", sortBy: row => row.needs, sortType: "alpha" },
+  { key: "unmetCount", label: t("Unmet"), width: "5em", sortBy: row => row.unmetCount },
+  { key: "prosperity", label: t("Prosperity"), width: "6.5em", defaultSort: "desc", sortBy: row => row.prosperity },
+  { key: "corruption", label: t("Corruption"), width: "6.5em", sortBy: row => row.corruption },
+  { key: "offworldCount", label: t("Offworld"), width: "5.5em", hidden: true, sortBy: row => row.offworldCount }
+];
+
 function marketRows(ctx: EconomyContext): MarketRow[] {
   const markets = ctx.map.economy?.markets ?? [];
   const trade = ctx.map.economy?.trade ?? [];
+  const offworld = ctx.model.society?.offworld;
+  const offworldImports = new Set(
+    (offworld?.routes ?? []).filter(route => route.toId === ctx.body.bodyId).map(route => route.goodId)
+  );
+  const gatewayCapable = offworld?.gateways[ctx.body.bodyId]?.offworldCapable ?? false;
+
   return markets
     .map(id => ctx.map.regions.find(region => region.id === id))
     .filter((region): region is WorldRegion => Boolean(region))
@@ -338,25 +476,56 @@ function marketRows(ctx: EconomyContext): MarketRow[] {
         (sum, entry) => sum + Object.values(entry.stock ?? {}).reduce((total, units) => total + units, 0),
         0
       );
+      const producesSet = new Set<string>();
+      const needsSet = new Set<string>();
+      for (const entry of served) {
+        for (const id of entry.produces ?? entry.exportGoods ?? []) producesSet.add(id);
+        for (const id of entry.needs ?? entry.importGoods ?? []) needsSet.add(id);
+      }
+      const incomingLocal = new Set(trade.filter(flow => flow.toRegionId === region.id).map(flow => flow.goodId));
+      const isPort = region.economyRole === "port";
+      const unmetCount = [...needsSet].filter(
+        id => !producesSet.has(id) && !incomingLocal.has(id) && !(isPort && gatewayCapable && offworldImports.has(id))
+      ).length;
       const servedBurgs = ctx.map.burgs.filter(burg => burg.marketId === region.id).length;
       const flows = trade.filter(flow => flow.fromRegionId === region.id || flow.toRegionId === region.id).length;
       return {
         region,
         burg: burgName(ctx.map, region),
         owner: ownerName(ctx, region),
+        role: isPort ? "Port" : "Market",
         servedRegions: served.length,
         servedBurgs,
+        produces: goodNames([...producesSet]),
+        needs: goodNames([...needsSet]),
+        unmetCount,
         production,
         demand,
         stock,
         net: production - demand,
         prosperity: region.prosperity ?? 0,
+        corruption: region.corruption ?? 0,
+        offworldCount: region.offworldLinks?.length ?? 0,
         flows
       };
     });
 }
 
-function marketRowHtml(row: MarketRow): string {
+function marketRowHtml(row: MarketRow, wildland: boolean): string {
+  if (wildland) {
+    return /* html */ `<div class="states" data-id="${escapeHtml(row.region.id)}">
+      <div data-col="region">${escapeHtml(regionName(row.region))}</div>
+      <div data-col="burg">${escapeHtml(row.burg)}</div>
+      <div data-col="owner">${escapeHtml(row.owner)}</div>
+      <div data-col="role">${escapeHtml(row.role)}</div>
+      <div data-col="produces">${escapeHtml(row.produces)}</div>
+      <div data-col="needs">${escapeHtml(row.needs)}</div>
+      <div data-col="unmetCount">${row.unmetCount}</div>
+      <div data-col="prosperity">${Math.round(row.prosperity * 100)}%</div>
+      <div data-col="corruption">${Math.round(row.corruption * 100)}%</div>
+      <div data-col="offworldCount">${row.offworldCount}</div>
+    </div>`;
+  }
   return /* html */ `<div class="states" data-id="${escapeHtml(row.region.id)}">
     <div data-col="region">${escapeHtml(regionName(row.region))}</div>
     <div data-col="burg">${escapeHtml(row.burg)}</div>
@@ -384,21 +553,26 @@ export function mountRegionMarketsPanel(
 ): { refresh(): void; destroy(): void } {
   const ctx = contextFor(controller, bodyId);
   if (!ctx) return { refresh() {}, destroy() {} };
+  const wildland = isQualitativeWildland(ctx.map);
+  const columns = wildland ? wildlandMarketColumns : marketColumns;
   const filter = dialogState.get(MARKETS_ID, "filters", () => ({ search: "", owner: "all" }));
   const getData = () => {
+    const live = contextFor(controller, bodyId) ?? ctx;
     const query = filter.search.trim().toLowerCase();
-    const rows = marketRows(ctx).filter(row => {
+    const rows = marketRows(live).filter(row => {
       if (filter.owner !== "all" && row.region.stateId !== filter.owner) return false;
       if (!query) return true;
-      return `${regionName(row.region)} ${row.burg} ${row.owner}`.toLowerCase().includes(query);
+      return `${regionName(row.region)} ${row.burg} ${row.owner} ${row.produces} ${row.needs}`
+        .toLowerCase()
+        .includes(query);
     });
-    return sortDataByColumns(MARKETS_ID, rows, marketColumns);
+    return sortDataByColumns(MARKETS_ID, rows, columns);
   };
   const table = initEditorTable<MarketRow>({ dialogId: MARKETS_ID, getData, onUpdate: view => render(view) });
   const render = (view: TableView<MarketRow>) => {
     const body = ensureEl("regionMarketsBody");
     clearRows(body);
-    body.insertAdjacentHTML("beforeend", view.rows.map(marketRowHtml).join(""));
+    body.insertAdjacentHTML("beforeend", view.rows.map(row => marketRowHtml(row, wildland)).join(""));
     if (!view.rows.length) {
       body.insertAdjacentHTML(
         "beforeend",
@@ -406,9 +580,15 @@ export function mountRegionMarketsPanel(
       );
     }
     ensureEl("regionMarketsCount").textContent = String(view.all.length);
-    ensureEl("regionMarketsProduction").textContent = String(view.all.reduce((sum, row) => sum + row.production, 0));
-    ensureEl("regionMarketsDemand").textContent = String(view.all.reduce((sum, row) => sum + row.demand, 0));
-    ensureEl("regionMarketsStock").textContent = String(view.all.reduce((sum, row) => sum + row.stock, 0));
+    ensureEl("regionMarketsProduction").textContent = wildland
+      ? String(view.all.filter(row => row.role === "Port").length)
+      : String(view.all.reduce((sum, row) => sum + row.production, 0));
+    ensureEl("regionMarketsDemand").textContent = wildland
+      ? String(view.all.reduce((sum, row) => sum + row.unmetCount, 0))
+      : String(view.all.reduce((sum, row) => sum + row.demand, 0));
+    ensureEl("regionMarketsStock").textContent = wildland
+      ? String(view.all.reduce((sum, row) => sum + row.offworldCount, 0))
+      : String(view.all.reduce((sum, row) => sum + row.stock, 0));
     renderEditorPagination(ensureEl("regionMarketsFooter"), view, table.goto);
   };
 
@@ -421,16 +601,16 @@ export function mountRegionMarketsPanel(
   ].join("");
 
   container.innerHTML = /* html */ `
-    <div id="regionMarketsBody" class="table">${renderEditorHeader({ dialogId: MARKETS_ID, columns: marketColumns })}</div>
+    <div id="regionMarketsBody" class="table">${renderEditorHeader({ dialogId: MARKETS_ID, columns })}</div>
     <div class="editorFilters">
       <label for="regionMarketsSearch">${t("Search")}: <input id="regionMarketsSearch" type="search" autocomplete="off" /></label>
       <label for="regionMarketsOwner">${t("Owner")}: <select id="regionMarketsOwner">${ownerOptions}</select></label>
     </div>
     <div id="regionMarketsFooter" class="totalLine">
       <div style="margin-left:5px">${t("Markets")}: <span id="regionMarketsCount">0</span></div>
-      <div style="margin-left:12px">${t("Produced")}: <span id="regionMarketsProduction">0</span></div>
-      <div style="margin-left:12px">${t("Demand")}: <span id="regionMarketsDemand">0</span></div>
-      <div style="margin-left:12px">${t("Stock")}: <span id="regionMarketsStock">0</span></div>
+      <div style="margin-left:12px">${wildland ? t("Ports") : t("Produced")}: <span id="regionMarketsProduction">0</span></div>
+      <div style="margin-left:12px">${wildland ? t("Unmet") : t("Demand")}: <span id="regionMarketsDemand">0</span></div>
+      <div style="margin-left:12px">${wildland ? t("Offworld") : t("Stock")}: <span id="regionMarketsStock">0</span></div>
     </div>
     <div class="editorToolbar">
       <button id="regionMarketsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
@@ -439,7 +619,7 @@ export function mountRegionMarketsPanel(
 
   ensureEl<HTMLInputElement>("regionMarketsSearch").value = filter.search;
   bindColumnSorting(MARKETS_ID, table.reset);
-  initColumnVisibility({ dialogId: MARKETS_ID, columns: marketColumns });
+  initColumnVisibility({ dialogId: MARKETS_ID, columns });
   ensureEl("regionMarketsSearch").addEventListener("input", event => {
     filter.search = (event.target as HTMLInputElement).value;
     dialogState.set(MARKETS_ID, "filters", filter);
@@ -452,6 +632,25 @@ export function mountRegionMarketsPanel(
   });
   ensureEl("regionMarketsRefresh").addEventListener("click", () => table.refresh());
   ensureEl("regionMarketsExport").addEventListener("click", () => {
+    if (wildland) {
+      Csv.download(
+        "Region_Markets",
+        ["Market", "Burg", "Owner", "Gateway", "Produces", "Needs", "Unmet", "Prosperity", "Corruption", "Offworld"],
+        getData().map(row => [
+          regionName(row.region),
+          row.burg,
+          row.owner,
+          row.role,
+          row.produces,
+          row.needs,
+          row.unmetCount,
+          Math.round(row.prosperity * 100),
+          Math.round(row.corruption * 100),
+          row.offworldCount
+        ])
+      );
+      return;
+    }
     Csv.download(
       "Region_Markets",
       [
@@ -484,7 +683,15 @@ export function mountRegionMarketsPanel(
   });
 
   table.reset();
-  return { refresh: () => table.refresh(), destroy: () => {} };
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -496,11 +703,15 @@ interface EconomyRow {
   burg: string;
   owner: string;
   population: number;
+  produces: string;
+  needs: string;
+  gate: string;
   production: number;
   demand: number;
   surplus: number;
   stock: number;
   prosperity: number;
+  corruption: number;
   product: number;
 }
 
@@ -524,27 +735,74 @@ const economyColumns: EditorColumn<EconomyRow>[] = [
   { key: "product", label: t("Product"), width: "7em", defaultSort: "desc", sortBy: row => row.product }
 ];
 
+const wildlandEconomyColumns: EditorColumn<EconomyRow>[] = [
+  {
+    key: "region",
+    label: t("Region"),
+    width: "11em",
+    permanent: true,
+    sortBy: row => regionName(row.region),
+    sortType: "alpha"
+  },
+  { key: "burg", label: t("Burg"), width: "9em", mobileHidden: true, sortBy: row => row.burg, sortType: "alpha" },
+  { key: "owner", label: t("Owner"), width: "9em", mobileHidden: true, sortBy: row => row.owner, sortType: "alpha" },
+  { key: "population", label: t("Population"), width: "7em", sortBy: row => row.population },
+  { key: "produces", label: t("Produces / Exports"), width: "12em", sortBy: row => row.produces, sortType: "alpha" },
+  { key: "needs", label: t("Needs / Imports"), width: "12em", sortBy: row => row.needs, sortType: "alpha" },
+  { key: "gate", label: t("Offworld Gate"), width: "8em", sortBy: row => row.gate, sortType: "alpha" },
+  { key: "prosperity", label: t("Prosperity"), width: "6.5em", sortBy: row => row.prosperity },
+  { key: "corruption", label: t("Corruption"), width: "6.5em", sortBy: row => row.corruption },
+  { key: "product", label: t("Product"), width: "6.5em", defaultSort: "desc", sortBy: row => row.product }
+];
+
 function economyRows(ctx: EconomyContext): EconomyRow[] {
+  const gateway = ctx.model.society?.offworld?.gateways[ctx.body.bodyId];
   return ctx.map.regions.map(region => {
     const production = Object.values(region.production ?? {}).reduce((sum, units) => sum + units, 0);
     const demand = Object.values(region.demand ?? {}).reduce((sum, units) => sum + units, 0);
     const stock = Object.values(region.stock ?? {}).reduce((sum, units) => sum + units, 0);
+    const gate =
+      region.economyRole !== "port"
+        ? "Local"
+        : !gateway
+          ? "Port"
+          : gateway.offworldCapable
+            ? `Open (${region.offworldLinks?.length ?? 0})`
+            : `Gated`;
     return {
       region,
       burg: burgName(ctx.map, region),
       owner: ownerName(ctx, region),
       population: region.population,
+      produces: goodNames(region.produces ?? region.exportGoods),
+      needs: goodNames(region.importGoods ?? region.needs),
+      gate,
       production,
       demand,
       surplus: production - demand,
       stock,
       prosperity: region.prosperity ?? 0,
+      corruption: region.corruption ?? 0,
       product: region.product ?? 0
     };
   });
 }
 
-function economyRowHtml(row: EconomyRow): string {
+function economyRowHtml(row: EconomyRow, wildland: boolean): string {
+  if (wildland) {
+    return /* html */ `<div class="states" data-id="${escapeHtml(row.region.id)}">
+      <div data-col="region">${escapeHtml(regionName(row.region))}</div>
+      <div data-col="burg">${escapeHtml(row.burg)}</div>
+      <div data-col="owner">${escapeHtml(row.owner)}</div>
+      <div data-col="population">${si(row.population)}</div>
+      <div data-col="produces">${escapeHtml(row.produces)}</div>
+      <div data-col="needs">${escapeHtml(row.needs)}</div>
+      <div data-col="gate">${escapeHtml(row.gate)}</div>
+      <div data-col="prosperity">${Math.round(row.prosperity * 100)}%</div>
+      <div data-col="corruption">${Math.round(row.corruption * 100)}%</div>
+      <div data-col="product">${si(row.product)}</div>
+    </div>`;
+  }
   return /* html */ `<div class="states" data-id="${escapeHtml(row.region.id)}">
     <div data-col="region">${escapeHtml(regionName(row.region))}</div>
     <div data-col="burg">${escapeHtml(row.burg)}</div>
@@ -571,21 +829,27 @@ export function mountRegionEconomyPanel(
 ): { refresh(): void; destroy(): void } {
   const ctx = contextFor(controller, bodyId);
   if (!ctx) return { refresh() {}, destroy() {} };
+  const wildland = isQualitativeWildland(ctx.map);
+  const columns = wildland ? wildlandEconomyColumns : economyColumns;
   const filter = dialogState.get(ECONOMY_ID, "filters", () => ({ search: "", polity: "all" }));
   const getData = () => {
+    const live = contextFor(controller, bodyId) ?? ctx;
     const query = filter.search.trim().toLowerCase();
-    const rows = economyRows(ctx).filter(row => {
+    const rows = economyRows(live).filter(row => {
       if (filter.polity !== "all" && row.region.stateId !== filter.polity) return false;
       if (!query) return true;
-      return `${regionName(row.region)} ${row.burg} ${row.owner}`.toLowerCase().includes(query);
+      return `${regionName(row.region)} ${row.burg} ${row.owner} ${row.produces} ${row.needs}`
+        .toLowerCase()
+        .includes(query);
     });
-    return sortDataByColumns(ECONOMY_ID, rows, economyColumns);
+    return sortDataByColumns(ECONOMY_ID, rows, columns);
   };
   const table = initEditorTable<EconomyRow>({ dialogId: ECONOMY_ID, getData, onUpdate: view => render(view) });
   const render = (view: TableView<EconomyRow>) => {
+    const live = contextFor(controller, bodyId) ?? ctx;
     const body = ensureEl("regionEconomyBody");
     clearRows(body);
-    body.insertAdjacentHTML("beforeend", view.rows.map(economyRowHtml).join(""));
+    body.insertAdjacentHTML("beforeend", view.rows.map(row => economyRowHtml(row, wildland)).join(""));
     if (!view.rows.length) {
       body.insertAdjacentHTML(
         "beforeend",
@@ -596,16 +860,18 @@ export function mountRegionEconomyPanel(
     const product = view.all.reduce((sum, row) => sum + row.product, 0);
     const prosperity =
       people > 0 ? view.all.reduce((sum, row) => sum + row.prosperity * row.population, 0) / people : 0;
+    const regionCorruption =
+      people > 0 ? view.all.reduce((sum, row) => sum + row.corruption * 100 * row.population, 0) / people : 0;
     const profile =
       filter.polity === "all"
-        ? ctx.body.profile
-        : ctx.body.polities.find(polity => polity.id === filter.polity)?.profile;
+        ? live.body.profile
+        : live.body.polities.find(polity => polity.id === filter.polity)?.profile;
     ensureEl("regionEconomyCount").textContent = String(view.all.length);
     ensureEl("regionEconomyPeople").textContent = si(people);
     ensureEl("regionEconomyProduct").textContent = si(product);
     ensureEl("regionEconomyProsperity").textContent = `${Math.round(prosperity * 100)}%`;
     ensureEl("regionEconomyTax").textContent = `${Math.round((profile?.taxBurden ?? 0) * 100)}%`;
-    ensureEl("regionEconomyCorruption").textContent = `${Math.round(profile?.corruption ?? 0)}%`;
+    ensureEl("regionEconomyCorruption").textContent = `${Math.round(profile?.corruption ?? regionCorruption)}%`;
     ensureEl("regionEconomyTreasury").textContent = si(profile?.treasury ?? 0);
     renderEditorPagination(ensureEl("regionEconomyFooter"), view, table.goto);
   };
@@ -619,7 +885,7 @@ export function mountRegionEconomyPanel(
   ].join("");
 
   container.innerHTML = /* html */ `
-    <div id="regionEconomyBody" class="table">${renderEditorHeader({ dialogId: ECONOMY_ID, columns: economyColumns })}</div>
+    <div id="regionEconomyBody" class="table">${renderEditorHeader({ dialogId: ECONOMY_ID, columns })}</div>
     <div class="editorFilters">
       <label for="regionEconomySearch">${t("Search")}: <input id="regionEconomySearch" type="search" autocomplete="off" /></label>
       <label for="regionEconomyPolity">${t("Polity")}: <select id="regionEconomyPolity">${polityOptions}</select></label>
@@ -640,7 +906,7 @@ export function mountRegionEconomyPanel(
 
   ensureEl<HTMLInputElement>("regionEconomySearch").value = filter.search;
   bindColumnSorting(ECONOMY_ID, table.reset);
-  initColumnVisibility({ dialogId: ECONOMY_ID, columns: economyColumns });
+  initColumnVisibility({ dialogId: ECONOMY_ID, columns });
   ensureEl("regionEconomySearch").addEventListener("input", event => {
     filter.search = (event.target as HTMLInputElement).value;
     dialogState.set(ECONOMY_ID, "filters", filter);
@@ -653,6 +919,25 @@ export function mountRegionEconomyPanel(
   });
   ensureEl("regionEconomyRefresh").addEventListener("click", () => table.refresh());
   ensureEl("regionEconomyExport").addEventListener("click", () => {
+    if (wildland) {
+      Csv.download(
+        "Region_Economy",
+        ["Region", "Burg", "Owner", "Population", "Produces", "Needs", "Gate", "Prosperity", "Corruption", "Product"],
+        getData().map(row => [
+          regionName(row.region),
+          row.burg,
+          row.owner,
+          row.population,
+          row.produces,
+          row.needs,
+          row.gate,
+          Math.round(row.prosperity * 100),
+          Math.round(row.corruption * 100),
+          row.product
+        ])
+      );
+      return;
+    }
     Csv.download(
       "Region_Economy",
       ["Region", "Burg", "Owner", "Population", "Produced", "Demand", "Surplus", "Stock", "Prosperity", "Product"],
@@ -672,5 +957,13 @@ export function mountRegionEconomyPanel(
   });
 
   table.reset();
-  return { refresh: () => table.refresh(), destroy: () => {} };
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
 }

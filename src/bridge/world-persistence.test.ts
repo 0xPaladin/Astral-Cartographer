@@ -311,6 +311,8 @@ describe("world-persistence", () => {
           suitability: 80,
           terrain: "plain" as const,
           resource: "grainEngineered",
+          produces: ["grainEngineered"],
+          needs: ["electronics"],
           exportGoods: ["grainEngineered"],
           importGoods: ["electronics"],
           marketId: "region-0",
@@ -318,6 +320,8 @@ describe("world-persistence", () => {
           demand: { electronics: 4 },
           stock: { grainEngineered: 3 },
           prosperity: 0.6,
+          corruption: 0.22,
+          offworldLinks: ["planet-1"],
           product: 24,
           neighbours: [],
           population: 10
@@ -329,6 +333,7 @@ describe("world-persistence", () => {
       routes: [],
       economy: {
         regime: "sectorColony" as const,
+        source: "wildland" as const,
         goods: ["grainEngineered", "electronics"],
         markets: ["region-0"],
         trade: [{ fromRegionId: "region-0", toRegionId: "region-0", goodId: "grainEngineered", units: 2, cost: 0.5 }],
@@ -390,16 +395,41 @@ describe("world-persistence", () => {
             summary: ""
           }
         },
-        belts: {}
+        belts: {},
+        offworld: {
+          gateways: {
+            [bodyId]: {
+              nodeId: bodyId,
+              kind: "body",
+              name: "Terra",
+              orbitAU: 1,
+              gravityCost: 1,
+              offworldCapable: true,
+              gateReason: "settled world",
+              gatewayRegionIds: ["region-0"],
+              exports: ["electronics"],
+              imports: ["medicineAdvanced"],
+              measured: true
+            }
+          },
+          routes: [{ fromId: "planet-1", toId: bodyId, goodId: "medicineAdvanced", cost: 1.5 }]
+        }
       }
     });
     expect(parsed.societyOverride?.bodies[bodyId]?.regionMap?.regions[0]?.id).toBe("region-0");
     expect(parsed.societyOverride?.bodies[bodyId]?.regionMapAuthored).toBe(true);
     const parsedRegionMap = parsed.societyOverride?.bodies[bodyId]?.regionMap;
     expect(parsedRegionMap?.regions[0]?.production?.grainEngineered).toBe(12);
+    expect(parsedRegionMap?.regions[0]?.produces).toEqual(["grainEngineered"]);
+    expect(parsedRegionMap?.regions[0]?.needs).toEqual(["electronics"]);
     expect(parsedRegionMap?.regions[0]?.prosperity).toBe(0.6);
+    expect(parsedRegionMap?.regions[0]?.corruption).toBe(0.22);
+    expect(parsedRegionMap?.regions[0]?.offworldLinks).toEqual(["planet-1"]);
     expect(parsedRegionMap?.economy?.regime).toBe("sectorColony");
+    expect(parsedRegionMap?.economy?.source).toBe("wildland");
     expect(parsedRegionMap?.economy?.trade[0]?.goodId).toBe("grainEngineered");
+    expect(parsed.societyOverride?.offworld?.gateways[bodyId]?.measured).toBe(true);
+    expect(parsed.societyOverride?.offworld?.routes[0]?.goodId).toBe("medicineAdvanced");
     expect(parsed.originEconomy?.goods[0]).toMatchObject({
       key: "grain",
       flow: "LOCAL",

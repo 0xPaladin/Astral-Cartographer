@@ -286,6 +286,32 @@ const StructureSocietySchema = z.object({
   summary: z.string()
 });
 
+const OffworldGatewaySchema = z.object({
+  nodeId: z.string().min(1),
+  kind: z.enum(["body", "belt", "structure"]),
+  name: z.string(),
+  orbitAU: z.number(),
+  gravityCost: z.number().nonnegative(),
+  offworldCapable: z.boolean(),
+  gateReason: z.string(),
+  gatewayRegionIds: z.array(z.string()),
+  exports: z.array(z.string()),
+  imports: z.array(z.string()),
+  measured: z.boolean()
+});
+
+const OffworldTradeRouteSchema = z.object({
+  fromId: z.string().min(1),
+  toId: z.string().min(1),
+  goodId: z.string().min(1),
+  cost: z.number().nonnegative()
+});
+
+const SystemOffworldEconomySchema = z.object({
+  gateways: z.record(z.string(), OffworldGatewaySchema),
+  routes: z.array(OffworldTradeRouteSchema)
+});
+
 const SystemSocietyOverrideSchema = z.object({
   cradleBodyId: z.string().min(1),
   cores: z.array(z.string()),
@@ -302,7 +328,8 @@ const SystemSocietyOverrideSchema = z.object({
   ),
   structures: z.record(z.string(), StructureSocietySchema).optional(),
   profile: StatProfileSchema.optional(),
-  policy: PolityPolicySchema.optional()
+  policy: PolityPolicySchema.optional(),
+  offworld: SystemOffworldEconomySchema.optional()
 });
 
 const SystemRouteSchema = z.object({

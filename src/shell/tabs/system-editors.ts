@@ -7,6 +7,7 @@ import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment } from "@/data/culture-tra
 import { CULTURE_TYPES, type CultureType } from "@/data/culture-types";
 import { DEMAND_CATEGORY_ICONS, DEMAND_PRIORITY } from "@/model/economy/demand";
 import type { Belt } from "@/model/physical/astral-system/system";
+import { regionGood, regionGoodsForRegime } from "@/model/system/region-goods";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
 import { hohmannTransfer, type SystemRoute } from "@/model/system/system-routes";
@@ -42,6 +43,7 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
+import type { OffworldGateway } from "@/model/system/wildland-economy";
 import type { RegionDetail, WorldRegion } from "@/model/system/world-regions";
 import { Tags } from "@/model/tags";
 import { goodBadge } from "@/renderers/draw-goods";
@@ -1988,6 +1990,92 @@ function systemGoods(controller: AstralShellController): OriginGoodRecord[] {
   return model.originEconomy?.goods ?? model.originContext?.economy?.goods ?? [];
 }
 
+function isWildlandGoodsMode(controller: AstralShellController): boolean {
+  const society = controller.getState().system?.society;
+  return Boolean(society && !usesSystemEconomy(society.regime));
+}
+
+interface WildlandGoodRow {
+  id: string;
+  name: string;
+  unit: string;
+  kind: "raw" | "manufactured";
+  value: number;
+  icon: string;
+  color: string;
+  tags: string[];
+  status: "Active" | "Gated" | "Local";
+  producers: number;
+  importers: number;
+  routes: number;
+  measured: boolean;
+}
+
+const wildlandGoodColumns: EditorColumn<WildlandGoodRow>[] = [
+  { key: "display", width: "1.6em" },
+  { key: "name", label: "Good", width: "12em", permanent: true, sortBy: row => row.name, sortType: "alpha" },
+  { key: "status", label: "Status", width: "5.5em", permanent: true, sortBy: row => row.status, sortType: "alpha" },
+  { key: "unit", label: "Unit", width: "5.5em", sortBy: row => row.unit, sortType: "alpha" },
+  { key: "producers", label: "Producers", width: "6em", sortBy: row => row.producers },
+  { key: "importers", label: "Importers", width: "6em", sortBy: row => row.importers },
+  { key: "routes", label: "Routes", width: "5.5em", defaultSort: "desc", sortBy: row => row.routes },
+  { key: "value", label: "Value", width: "5em", sortBy: row => row.value },
+  { key: "source", label: "Source", width: "6em", sortBy: row => (row.measured ? "Measured" : "Estimated") },
+  {
+    key: "tags",
+    label: "Tags",
+    width: "9em",
+    hidden: true,
+    sortBy: row => Tags.format(row.tags),
+    sortType: "alpha"
+  }
+];
+
+function statusBadge(status: WildlandGoodRow["status"]): string {
+  const tone = status === "Active" ? BADGE_COLORS.sell : status === "Gated" ? BADGE_COLORS.buy : BADGE_COLORS.local;
+  return `<span style="background:${tone[0]};color:${tone[1]};border-radius:3px;padding:0 .35em;font-size:.85em;font-weight:bold">${status}</span>`;
+}
+
+function wildlandSystemGoodRows(controller: AstralShellController): WildlandGoodRow[] {
+  const society = controller.getState().system?.society;
+  if (!society) return [];
+  const offworld = society.offworld;
+  const gateways = Object.values(offworld?.gateways ?? {});
+  const routes = offworld?.routes ?? [];
+  const activeIds = new Set<string>();
+  for (const gateway of gateways) {
+    for (const id of gateway.exports) activeIds.add(id);
+    for (const id of gateway.imports) activeIds.add(id);
+  }
+  for (const route of routes) activeIds.add(route.goodId);
+
+  return regionGoodsForRegime(society.regime)
+    .filter(good => good.offworld || activeIds.has(good.id))
+    .map(good => {
+      const producerNodes = gateways.filter(gw => gw.exports.includes(good.id));
+      const importerNodes = gateways.filter(gw => gw.imports.includes(good.id));
+      const goodRoutes = routes.filter(route => route.goodId === good.id);
+      const blocked = [...producerNodes, ...importerNodes].some(gw => !gw.offworldCapable);
+      const status: WildlandGoodRow["status"] = goodRoutes.length > 0 ? "Active" : blocked ? "Gated" : "Local";
+      const measured = [...producerNodes, ...importerNodes].some(gw => gw.measured);
+      return {
+        id: good.id,
+        name: good.name,
+        unit: good.unit,
+        kind: good.kind,
+        value: good.value,
+        icon: good.icon,
+        color: good.color,
+        tags: good.tags,
+        status,
+        producers: producerNodes.length,
+        importers: importerNodes.length,
+        routes: goodRoutes.length,
+        measured
+      };
+    });
+}
+
 function goodRegionCounts(controller: AstralShellController): Map<string, number> {
   const counts = new Map<string, number>();
   for (const body of Object.values(controller.getState().system?.society?.bodies ?? {})) {
@@ -2027,6 +2115,7 @@ export function mountSystemGoodsEditorPanel(
   container: HTMLElement
 ): EditorPanelMount {
   if (!controller.getState().system) return { refresh() {}, destroy() {} };
+  if (isWildlandGoodsMode(controller)) return mountWildlandGoodsPanel(controller, container);
   const filterState = dialogState.get(goodsDialogId, "filters", () => ({ search: "", flow: "all" }));
   if (Dialog.isOpen(goodsDialogId)) Dialog.close(goodsDialogId);
 
@@ -2155,6 +2244,120 @@ export function mountSystemGoodsEditorPanel(
   };
 }
 
+function mountWildlandGoodsPanel(controller: AstralShellController, container: HTMLElement): EditorPanelMount {
+  const filterState = dialogState.get(goodsDialogId, "filters", () => ({ search: "", status: "all" }));
+  const currentStatus = filterState.status ?? "all";
+  if (Dialog.isOpen(goodsDialogId)) Dialog.close(goodsDialogId);
+
+  const getRows = (): WildlandGoodRow[] => {
+    const query = filterState.search.trim().toLowerCase();
+    const status = filterState.status ?? "all";
+    return wildlandSystemGoodRows(controller)
+      .filter(row => status === "all" || row.status === status)
+      .filter(row => !query || `${row.name} ${row.tags.join(" ")}`.toLowerCase().includes(query));
+  };
+
+  const renderRows = (view: TableView<WildlandGoodRow>) => {
+    const body = ensureEl("sysGoodsBody");
+    clearTableRows(body);
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="empty astral-caption">${escapeHtml("No offworld big-ticket goods in this system")}</div>`
+      );
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(
+            row => /* html */ `<div class="states pointer" data-id="${escapeHtml(row.id)}" data-good="${escapeHtml(row.id)}">
+              <div data-col="display"><svg width="18" height="18">${goodBadge(row)}</svg></div>
+              <div data-col="name">${escapeHtml(row.name)}</div>
+              <div data-col="status">${statusBadge(row.status)}</div>
+              <div data-col="unit">${escapeHtml(row.unit)}</div>
+              <div data-col="producers">${row.producers}</div>
+              <div data-col="importers">${row.importers}</div>
+              <div data-col="routes">${row.routes}</div>
+              <div data-col="value">${amount(row.value)}</div>
+              <div data-col="source">${row.measured ? "Measured" : "Estimated"}</div>
+              <div data-col="tags">${escapeHtml(Tags.format(row.tags))}</div>
+            </div>`
+          )
+          .join("")
+      );
+    }
+    ensureEl("sysGoodsCount").textContent = String(view.all.length);
+    ensureEl("sysGoodsRoutes").textContent = String(view.all.reduce((sum, row) => sum + row.routes, 0));
+    ensureEl("sysGoodsActive").textContent = String(view.all.filter(row => row.status === "Active").length);
+    renderEditorPagination(ensureEl("sysGoodsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<WildlandGoodRow>({
+    dialogId: goodsDialogId,
+    getData: () => sortDataByColumns(goodsDialogId, getRows(), wildlandGoodColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodsBody" class="table">${renderEditorHeader({ dialogId: goodsDialogId, columns: wildlandGoodColumns })}</div>
+    <div id="sysGoodsFilters" class="editorFilters">
+      <label for="sysGoodsSearch">Search: <input id="sysGoodsSearch" type="search" autocomplete="off" /></label>
+      <label for="sysGoodsStatus">Status: <select id="sysGoodsStatus">
+        <option value="all">All</option>
+        <option value="Active">Active</option>
+        <option value="Gated">Gated</option>
+        <option value="Local">Local</option>
+      </select></label>
+    </div>
+    <div id="sysGoodsFooter" class="totalLine">
+      <div style="margin-left: 5px">Goods:&nbsp;<span id="sysGoodsCount">0</span></div>
+      <div style="margin-left: 12px">Routes:&nbsp;<span id="sysGoodsRoutes">0</span></div>
+      <div style="margin-left: 12px">Active:&nbsp;<span id="sysGoodsActive">0</span></div>
+    </div>
+    <div id="sysGoodsBottom" class="editorToolbar">
+      <button id="sysGoodsRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodsSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("sysGoodsStatus").value = currentStatus;
+
+  bindColumnSorting(goodsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodsDialogId,
+    columns: wildlandGoodColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodsDialogId)) Dialog.update(goodsDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodsBody").addEventListener("click", event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>(".states[data-good]");
+    const key = row?.dataset.good;
+    if (key) openSystemGoodEditor(controller, key);
+  });
+  ensureEl("sysGoodsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsStatus").addEventListener("change", event => {
+    filterState.status = (event.target as HTMLSelectElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
 interface GoodRegionRow {
   id: string;
   region: WorldRegion;
@@ -2178,8 +2381,26 @@ const goodRegionColumns: EditorColumn<GoodRegionRow>[] = [
   { key: "deposits", label: "Deposits", width: "6em", sortBy: row => row.deposits }
 ];
 
-/** Open one good's split: the regions producing it, or the ports trading it. */
+/** Open one good's split: the regions producing it, or the ports/gateways trading it. */
 export function openSystemGoodEditor(controller: AstralShellController, key: string): void {
+  if (isWildlandGoodsMode(controller)) {
+    const good = regionGood(key);
+    if (!good) return;
+    Dialog.close(goodDialogId);
+    Dialog.destroy(goodDialogId);
+    const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+    ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    const mountEl = ensureEl(goodDialogId).querySelector<HTMLElement>(".editorMount")!;
+    const panel = mountWildlandGoodEditorPanel(controller, mountEl, good.id, good.name);
+    Dialog.open(goodDialogId, {
+      title: `${good.name} Gateways`,
+      width: "fit-content",
+      resizable: true,
+      position: DIALOG_POSITION,
+      onClose: () => panel.destroy()
+    });
+    return;
+  }
   const good = systemGoods(controller).find(entry => entry.key === key);
   if (!good) return;
   Dialog.close(goodDialogId);
@@ -2330,6 +2551,138 @@ export function mountSystemGoodEditorPanel(
   };
 }
 
+interface WildlandGatewayRow {
+  id: string;
+  gateway: OffworldGateway;
+  direction: "Export" | "Import";
+  routeCost: number | null;
+}
+
+const wildlandGatewayColumns: EditorColumn<WildlandGatewayRow>[] = [
+  {
+    key: "node",
+    label: "Hub",
+    width: "12em",
+    permanent: true,
+    sortBy: row => row.gateway.name,
+    sortType: "alpha"
+  },
+  { key: "kind", label: "Kind", width: "6em", sortBy: row => row.gateway.kind, sortType: "alpha" },
+  { key: "direction", label: "Role", width: "5.5em", sortBy: row => row.direction, sortType: "alpha" },
+  { key: "orbit", label: "Orbit", width: "5.5em", defaultSort: "asc", sortBy: row => row.gateway.orbitAU },
+  { key: "gate", label: "Gate", width: "11em", sortBy: row => row.gateway.gateReason, sortType: "alpha" },
+  { key: "cost", label: "Route cost", width: "6em", sortBy: row => row.routeCost ?? 999 }
+];
+
+function mountWildlandGoodEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement,
+  goodId: string,
+  goodName: string
+): EditorPanelMount {
+  const filterState = dialogState.get(goodDialogId, "filters", () => ({ search: "" }));
+  if (Dialog.isOpen(goodDialogId)) Dialog.close(goodDialogId);
+
+  const getRows = (): WildlandGatewayRow[] => {
+    const offworld = controller.getState().system?.society?.offworld;
+    if (!offworld) return [];
+    const query = filterState.search.trim().toLowerCase();
+    const rows: WildlandGatewayRow[] = [];
+    for (const gateway of Object.values(offworld.gateways)) {
+      if (gateway.exports.includes(goodId)) {
+        const route = offworld.routes.find(r => r.goodId === goodId && r.fromId === gateway.nodeId);
+        rows.push({ id: `exp-${gateway.nodeId}`, gateway, direction: "Export", routeCost: route?.cost ?? null });
+      }
+      if (gateway.imports.includes(goodId)) {
+        const route = offworld.routes.find(r => r.goodId === goodId && r.toId === gateway.nodeId);
+        rows.push({ id: `imp-${gateway.nodeId}`, gateway, direction: "Import", routeCost: route?.cost ?? null });
+      }
+    }
+    return rows.filter(
+      row => !query || `${row.gateway.name} ${row.gateway.gateReason} ${row.direction}`.toLowerCase().includes(query)
+    );
+  };
+
+  const renderRows = (view: TableView<WildlandGatewayRow>) => {
+    const body = ensureEl("sysGoodRegionBody");
+    clearTableRows(body);
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="empty astral-caption">${escapeHtml(`No gateway produces or imports ${goodName}`)}</div>`
+      );
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(({ id, gateway, direction, routeCost }) => {
+            const [background, color] = direction === "Import" ? BADGE_COLORS.buy : BADGE_COLORS.sell;
+            const gateText = gateway.offworldCapable ? "Open" : `Gated (${gateway.gateReason})`;
+            return /* html */ `<div class="states" data-id="${escapeHtml(id)}">
+              <div data-col="node">${escapeHtml(gateway.name)}</div>
+              <div data-col="kind">${escapeHtml(gateway.kind)}</div>
+              <div data-col="direction"><span style="background:${background};color:${color};border-radius:3px;padding:0 .35em;font-size:.85em">${direction}</span></div>
+              <div data-col="orbit">${rn(gateway.orbitAU, 2)} AU</div>
+              <div data-col="gate">${escapeHtml(gateText)}</div>
+              <div data-col="cost">${routeCost !== null ? rn(routeCost, 2) : "—"}</div>
+            </div>`;
+          })
+          .join("")
+      );
+    }
+    ensureEl("sysGoodRegionCount").textContent = String(view.all.length);
+    ensureEl("sysGoodRegionActive").textContent = String(view.all.filter(row => row.routeCost !== null).length);
+    renderEditorPagination(ensureEl("sysGoodRegionFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<WildlandGatewayRow>({
+    dialogId: goodDialogId,
+    getData: () => sortDataByColumns(goodDialogId, getRows(), wildlandGatewayColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodRegionBody" class="table">${renderEditorHeader({ dialogId: goodDialogId, columns: wildlandGatewayColumns })}</div>
+    <div id="sysGoodRegionFilters" class="editorFilters">
+      <label for="sysGoodRegionSearch">Search: <input id="sysGoodRegionSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysGoodRegionFooter" class="totalLine">
+      <div style="margin-left: 5px">Gateways:&nbsp;<span id="sysGoodRegionCount">0</span></div>
+      <div style="margin-left: 12px">Active:&nbsp;<span id="sysGoodRegionActive">0</span></div>
+    </div>
+    <div id="sysGoodRegionBottom" class="editorToolbar">
+      <button id="sysGoodRegionRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodRegionSearch").value = filterState.search;
+
+  bindColumnSorting(goodDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodDialogId,
+    columns: wildlandGatewayColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodDialogId)) Dialog.update(goodDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodRegionSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodRegionRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
 // ============================================================================
 // System Regions Editor
 // ============================================================================
@@ -2344,6 +2697,7 @@ interface SystemRegionRow {
   culture: string;
   state: string;
   burg: string;
+  offworld: string;
 }
 
 const regionColumns: EditorColumn<SystemRegionRow>[] = [
@@ -2383,6 +2737,21 @@ const regionColumns: EditorColumn<SystemRegionRow>[] = [
     width: "6em",
     hidden: true,
     sortBy: row => row.region.prosperity ?? -1
+  },
+  {
+    key: "corruption",
+    label: "Corruption",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.region.corruption ?? -1
+  },
+  {
+    key: "offworld",
+    label: "Offworld",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.offworld,
+    sortType: "alpha"
   }
 ];
 
@@ -2444,15 +2813,27 @@ export function mountSystemRegionsEditorPanel(
       .flatMap(([bodyId, body]) => {
         const location = names.get(bodyId) ?? bodyId;
         const burgs = new Map((body.regionMap?.burgs ?? []).map(burg => [burg.id, burg.name]));
-        return (body.regionMap?.regions ?? []).map(region => ({
-          id: `${bodyId}:${region.id}`,
-          bodyId,
-          region,
-          location,
-          culture: region.cultureId ? (cultures.get(region.cultureId) ?? region.cultureId) : "—",
-          state: region.stateId ? (polities.get(region.stateId) ?? region.stateId) : "—",
-          burg: region.burgId ? (burgs.get(region.burgId) ?? region.burgId) : "—"
-        }));
+        const gateway = model.society?.offworld?.gateways[bodyId];
+        return (body.regionMap?.regions ?? []).map(region => {
+          const offworld =
+            region.economyRole !== "port"
+              ? "—"
+              : !gateway
+                ? "Port"
+                : gateway.offworldCapable
+                  ? `Port (${region.offworldLinks?.length ?? 0})`
+                  : "Gated";
+          return {
+            id: `${bodyId}:${region.id}`,
+            bodyId,
+            region,
+            location,
+            culture: region.cultureId ? (cultures.get(region.cultureId) ?? region.cultureId) : "—",
+            state: region.stateId ? (polities.get(region.stateId) ?? region.stateId) : "—",
+            burg: region.burgId ? (burgs.get(region.burgId) ?? region.burgId) : "—",
+            offworld
+          };
+        });
       })
       .filter(
         row =>
@@ -2488,6 +2869,8 @@ export function mountSystemRegionsEditorPanel(
               <div data-col="area">${formatArea(row.region.areaKm2)}</div>
               <div data-col="role">${escapeHtml(row.region.economyRole ?? "—")}</div>
               <div data-col="prosperity">${row.region.prosperity !== undefined ? `${rn(row.region.prosperity * 100, 0)}%` : "—"}</div>
+              <div data-col="corruption">${row.region.corruption !== undefined ? `${rn(row.region.corruption * 100, 0)}%` : "—"}</div>
+              <div data-col="offworld">${escapeHtml(row.offworld)}</div>
             </div>`
           )
           .join("")

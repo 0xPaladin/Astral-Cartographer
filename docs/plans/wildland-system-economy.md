@@ -1,6 +1,6 @@
 # Plan — Wildland system economy: gated offworld big-ticket trade and dynamic world bridge
 
-Updated: 2026-12-10. **Status: Phases 1–4 shipped; Phase 5 next.**
+Updated: 2026-12-10. **Status: Phases 1–5 shipped; Phase 6 next.**
 
 Complements [region-economy.md](region-economy.md), which handles top-down Auto (`auto` / `sectorColony`)
 snapshots. This plan covers **non-auto (wildland) systems** (`nearFuture`, `swordAndPlanet`,
@@ -336,11 +336,12 @@ qualitative model:
    `needs`/`importGoods`, `prosperity`, and `Corruption` (`0–1`), and wired
    `reconcileSystemOffworldEconomy()` into `shell-state.ts` (`syncWildlandSurface()` on generation,
    regen, and `parkCurrent()`).
-5. **Persistence & editors.** Update `WorldRegionMapSchema` / `SystemSociety` serialization in
-   `world-persistence.ts` for `produces`, `needs`, `corruption`, `offworldLinks`, and
-   `SystemOffworldEconomy`. Update `system-editors.ts` (`System Goods` wildland mode, `System Regions`
-   corruption column) and `region-economy.ts` (qualitative sheets). Shell tests for wildland
-   dialogs and dynamic refresh after surface edits.
+5. **Persistence & editors — shipped.** Added `SystemOffworldEconomySchema` and `offworld`
+   serialization in `world-persistence.ts` and `system-model.ts` (alongside `produces`, `needs`,
+   `corruption`, `offworldLinks`, and `source: "wildland"`). Added Wildland mode to `System Goods`
+   (including gateway breakdown dialog) and `Corruption` + `Offworld` columns to `System Regions`
+   in `system-editors.ts`. Updated `region-economy.ts` sheets for qualitative wildland rows with
+   live refresh subscriptions, plus persistence and shell unit tests.
 6. **Docs & polish.** Update [Regional-Map.md](../wiki/Regional-Map.md),
    [system-society-roadmap.md](system-society-roadmap.md), and [Changelog.md](../wiki/Changelog.md).
 

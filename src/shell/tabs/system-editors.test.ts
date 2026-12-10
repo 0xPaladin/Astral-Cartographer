@@ -113,7 +113,27 @@ describe("system-editors (Belts & Structures)", () => {
     expect(firstRow.querySelector('[data-col="area"]')).toBeTruthy();
     expect(firstRow.querySelector('[data-col="role"]')).toBeTruthy();
     expect(firstRow.querySelector('[data-col="prosperity"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="corruption"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="offworld"]')).toBeTruthy();
     expect(firstRow.querySelector('[data-col="map"].icon-globe')).toBeTruthy();
+  });
+
+  it("lists wildland big-ticket offworld goods and opens gateway status breakdown", async () => {
+    const controller = await createSystemController("WildlandGoodsEditorSys");
+    await controller.rerollSystem({ cultureRegime: "nearFuture" });
+    const society = controller.getState().system!.society!;
+    const offworld = society.offworld!;
+    expect(Object.keys(offworld.gateways).length).toBeGreaterThan(0);
+
+    openSystemGoodsEditor(controller);
+    const rows = document.querySelectorAll("#sysGoodsBody .states");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(document.querySelector("#sysGoodsBody .states [data-col='status']")).toBeTruthy();
+    expect(document.querySelector("#sysGoodsBody .states [data-col='routes']")).toBeTruthy();
+
+    document.querySelector<HTMLElement>("#sysGoodsBody .states[data-good='electronics']")!.click();
+    expect(document.querySelector("#systemGoodEditor")).toBeTruthy();
+    expect(document.querySelector("#sysGoodRegionBody")).toBeTruthy();
   });
 
   it("lists the system goods snapshot and opens one good's region split", async () => {
