@@ -57,14 +57,14 @@ high production efficiency), while positive modifiers indicate local scarcity an
 
 | World Type | Supply Bonus (`-` Modifiers) | Import Demand (`+` Modifiers) | 1d10 Trade Table (Primary System Commodities) |
 | :--- | :--- | :--- | :--- |
-| **Agricultural** | `-2` Agricultural, `-1` Livestock | `+1` Biotech, `+2` Tool | 1. Clothing, 2. Drugs (Raw Materials), 3. Fine Liquor, 4. Housewares (Basic), 5. Livestock (Common), 6. Livestock (Gengineered), 7. Livestock (Luxury Pets), 8. Metawheat, 9. Native Artwork, 10. Tools (Basic Hand Tools) |
-| **Alien** | `-2` Alien, `-1` Medical | `+1` Biotech, `+2` Cultural | 1. Clothing, 2. Drugs (Raw Materials), 3. Housewares (Postech), 4. Livestock (Common), 5. Livestock (Gengineered), 6. Metawheat, 7. Native Artwork, 8. Pretech Junk, 9. Small Arms (Energy), 10. Tools (Industrial) |
-| **Cosmopolitan** | `-2` Cultural, `-1` Military | `+1` Luxury, `+2` Pretech | 1. Clothing, 2. Colonial Supplies, 3. Drugs (Recreational), 4. Exotic Jewels, 5. Housewares (Postech), 6. Medical Supplies (Postech), 7. Parts (Basic Industry), 8. Small Arms (Energy), 9. Small Arms (Projectile), 10. Fine Liquor |
-| **Decadent** | `-2` Sapient, `-1` Biotech | `+1` Maltech, `+2` Luxury | 1. Clothing, 2. Drugs (Raw Materials), 3. Drugs (Recreational), 4. Exotic Jewels, 5. Fine Liquor, 6. Livestock (Gengineered), 7. Livestock (Luxury Pets), 8. Medical Supplies (Postech), 9. Slaves, 10. Tools (Medical Equipment) |
-| **Industrial** | `-2` Consumer, `-1` Tool | `+1` Agricultural, `+2` Mineral | 1. Colonial Supplies, 2. Fusion Plants, 3. Housewares (Postech), 4. Native Artwork, 5. Parts (Basic Industry), 6. Postech Building Material, 7. Small Arms (Energy), 8. Small Arms (Projectile), 9. Tools (Basic Hand Tools), 10. Tools (Industrial) |
-| **Primitive** | `-2` Agricultural, `-1` Livestock | `+1` Tool, `+2` Postech | 1. Clothing, 2. Drugs (Raw Materials), 3. Housewares (Basic), 4. Livestock (Common), 5. Metal Ingots (Common), 6. Metal Ingots (Rare Alloys), 7. Metawheat, 8. Native Artwork, 9. Slaves, 10. Tools (Basic Hand Tools) |
-| **Savage** | `-2` Agricultural, `-1` Sapient | `+1` Tool, `+2` Military | 1. Drugs (Raw Materials), 2. Housewares (Basic), 3. Livestock (Common), 4. Metawheat, 5. Native Artwork, 6. Pretech Junk, 7. Slaves, 8. Small Arms (Projectile), 9. Tools (Basic Hand Tools), 10. Fine Liquor |
-| **Tyrannical** | `-2` Mineral, `-1` Sapient | `+1` Military, `+2` Medical | 1. Drugs (Raw Materials), 2. Housewares (Basic), 3. Metal Ingots (Common), 4. Metal Ingots (Rare Alloys), 5. Parts (Basic Industry), 6. Postech Building Material, 7. Slaves, 8. Small Arms (Energy), 9. Small Arms (Projectile), 10. Tools (Industrial) |
+| **Agricultural** | `-2` Agricultural, `-1` Livestock | `+1` Biotech, `+2` Tool | 1. Clothing, 2. Drugs (Raw Materials), 3. Fine Liquor, 4. Housewares (Basic), 5. Livestock (Common), 6. Livestock (Engineered), 7. Livestock (Luxury Pets), 8. Grain (Engineered), 9. Native Artwork, 10. Tools (Basic Hand Tools) |
+| **Alien** | `-2` Alien, `-1` Medical | `+1` Biotech, `+2` Cultural | 1. Clothing, 2. Drugs (Raw Materials), 3. Housewares (Advanced), 4. Livestock (Common), 5. Livestock (Engineered), 6. Grain (Engineered), 7. Native Artwork, 8. Relic Tech (Salvage), 9. Small Arms (Energy), 10. Tools (Industrial) |
+| **Cosmopolitan** | `-2` Cultural, `-1` Military | `+1` Luxury, `+2` Cutting-Edge | 1. Clothing, 2. Colonial Supplies, 3. Drugs (Recreational), 4. Exotic Jewels, 5. Housewares (Advanced), 6. Medical Supplies (Advanced), 7. Parts (Basic Industry), 8. Small Arms (Energy), 9. Small Arms (Projectile), 10. Fine Liquor |
+| **Decadent** | `-2` Sapient, `-1` Biotech | `+1` Maltech, `+2` Luxury | 1. Clothing, 2. Drugs (Raw Materials), 3. Drugs (Recreational), 4. Exotic Jewels, 5. Fine Liquor, 6. Livestock (Engineered), 7. Livestock (Luxury Pets), 8. Medical Supplies (Advanced), 9. Indentured Labor, 10. Tools (Medical Equipment) |
+| **Industrial** | `-2` Consumer, `-1` Tool | `+1` Agricultural, `+2` Mineral | 1. Colonial Supplies, 2. Fusion Plants, 3. Housewares (Advanced), 4. Native Artwork, 5. Parts (Basic Industry), 6. Composite Building Material, 7. Small Arms (Energy), 8. Small Arms (Projectile), 9. Tools (Basic Hand Tools), 10. Tools (Industrial) |
+| **Primitive** | `-2` Agricultural, `-1` Livestock | `+1` Tool, `+2` Advanced | 1. Clothing, 2. Drugs (Raw Materials), 3. Housewares (Basic), 4. Livestock (Common), 5. Metal Ingots (Common), 6. Metal Ingots (Rare Alloys), 7. Grain (Engineered), 8. Native Artwork, 9. Indentured Labor, 10. Tools (Basic Hand Tools) |
+| **Savage** | `-2` Agricultural, `-1` Sapient | `+1` Tool, `+2` Military | 1. Drugs (Raw Materials), 2. Housewares (Basic), 3. Livestock (Common), 4. Grain (Engineered), 5. Native Artwork, 6. Relic Tech (Salvage), 7. Indentured Labor, 8. Small Arms (Projectile), 9. Tools (Basic Hand Tools), 10. Fine Liquor |
+| **Tyrannical** | `-2` Mineral, `-1` Sapient | `+1` Military, `+2` Medical | 1. Drugs (Raw Materials), 2. Housewares (Basic), 3. Metal Ingots (Common), 4. Metal Ingots (Rare Alloys), 5. Parts (Basic Industry), 6. Composite Building Material, 7. Indentured Labor, 8. Small Arms (Energy), 9. Small Arms (Projectile), 10. Tools (Industrial) |
 
 ### 2. The 34 Standard Commodities (`ASTRAL_GOODS_DATA`)
 
@@ -74,40 +74,40 @@ FMG's market and treasury arithmetic.
 
 | ID | Name | Credits | `value` | Min TL | Cargo Tags | Kind | Demand Coverage |
 |---:|:---|---:|---:|:---:|:---|:---:|:---|
-| 1 | Metawheat | 500 | 1 | TL0 | `common`, `agricultural`, `bulky`, `tl0` | Raw | `food: 3` |
+| 1 | Grain, Engineered | 500 | 1 | TL0 | `common`, `agricultural`, `bulky`, `tl0` | Raw | `food: 3` |
 | 2 | Metal Ingots, Common | 1,000 | 2 | TL1 | `common`, `mineral`, `bulky`, `tl1` | Raw | `construction: 2` |
-| 3 | Livestock, Common | 2,000 | 4 | TL0 | `common`, `livestock`, `tl0` | Raw | `food: 2, utilities: 1` |
+| 3 | Livestock, Common | 2,000 | 4 | TL0 | `common`, `livestock`, `bulky`, `tl0` | Raw | `food: 2, utilities: 1` |
 | 4 | Drugs, Raw Materials | 2,000 | 4 | TL0 | `agricultural`, `biotech`, `bulky`, `tl0` | Raw | `utilities: 1` |
 | 5 | Metal Ingots, Rare Alloys | 5,000 | 10 | TL3 | `mineral`, `bulky`, `rare`, `tl3` | Raw | `construction: 3` |
-| 6 | Livestock, Gengineered | 10,000 | 20 | TL0 | `livestock`, `biotech`, `tl0` | Raw | `food: 3, luxury: 1` |
+| 6 | Livestock, Engineered | 10,000 | 20 | TL0 | `livestock`, `biotech`, `tl0` | Raw | `food: 3, luxury: 1` |
 | 7 | Native Artwork | 10,000 | 20 | TL0 | `cultural`, `luxury`, `tl0` | Raw | `luxury: 3` |
 | 8 | Exotic Jewels | 25,000 | 50 | TL0 | `rare`, `mineral`, `luxury`, `compact`, `tl0` | Raw | `luxury: 4` |
 | 9 | Livestock, Luxury Pets | 25,000 | 50 | TL0 | `livestock`, `luxury`, `tl0` | Raw | `luxury: 3` |
-| 10 | Slaves | 25,000 | 50 | TL0 | `sapient`, `tl0` | Raw | `utilities: 2, construction: 1` |
-| 11 | Pretech Junk | 50,000 | 100 | TL0 | `pretech`, `rare`, `tl0` | Raw | `construction: 2, luxury: 2` |
-| 12 | Clothing | 1,000 | 2 | TL0 | `common`, `low-tech`, `cultural`, `tl0` | Mfg | `utilities: 2, luxury: 1` |
-| 13 | Colonial Supplies | 1,000 | 2 | TL4 | `agricultural`, `survival`, `postech`, `tl4` | Mfg | `food: 2, utilities: 2` |
-| 14 | Colonial Materials | 2,000 | 4 | TL4 | `survival`, `postech`, `common`, `tl4` | Mfg | `construction: 2, utilities: 1` |
-| 15 | Housewares, Basic | 2,000 | 4 | TL1 | `low-tech`, `consumer`, `tl1` | Mfg | `utilities: 2` |
-| 16 | Housewares, Postech | 5,000 | 10 | TL4 | `consumer`, `postech`, `tl4` | Mfg | `utilities: 3, luxury: 1` |
-| 17 | Parts, Basic Industry | 5,000 | 10 | TL2 | `low-tech`, `tool`, `tl2` | Mfg | `construction: 3` |
+| 10 | Indentured Labor | 25,000 | 50 | TL0 | `sapient`, `tl0` | Raw | `utilities: 2, construction: 1` |
+| 11 | Relic Tech, Salvage | 50,000 | 100 | TL0 | `cutting-edge`, `rare`, `tl0` | Raw | `construction: 2, luxury: 2` |
+| 12 | Clothing | 1,000 | 2 | TL0 | `common`, `low-tech`, `cultural`, `bulky`, `tl0` | Mfg | `utilities: 2, luxury: 1` |
+| 13 | Colonial Supplies | 1,000 | 2 | TL4 | `agricultural`, `survival`, `advanced`, `structural`, `bulky`, `tl4` | Mfg | `food: 2, utilities: 2` |
+| 14 | Colonial Materials | 2,000 | 4 | TL2 | `survival`, `common`, `structural`, `bulky`, `tl2` | Mfg | `construction: 2, utilities: 1` |
+| 15 | Housewares, Basic | 2,000 | 4 | TL1 | `low-tech`, `consumer`, `bulky`, `tl1` | Mfg | `utilities: 2` |
+| 16 | Housewares, Advanced | 5,000 | 10 | TL4 | `consumer`, `advanced`, `bulky`, `tl4` | Mfg | `utilities: 3, luxury: 1` |
+| 17 | Parts, Basic Industry | 5,000 | 10 | TL2 | `low-tech`, `tool`, `bulky`, `tl2` | Mfg | `construction: 3` |
 | 18 | Small Arms, Projectile | 5,000 | 10 | TL3 | `military`, `low-tech`, `tl3` | Mfg | `military: 2` |
-| 19 | Tools, Basic Hand Tools | 5,000 | 10 | TL1 | `low-tech`, `tool`, `tl1` | Mfg | `utilities: 2, construction: 1` |
+| 19 | Tools, Basic Hand Tools | 5,000 | 10 | TL1 | `low-tech`, `tool`, `bulky`, `tl1` | Mfg | `utilities: 2, construction: 1` |
 | 20 | Fine Liquor | 10,000 | 20 | TL0 | `luxury`, `low-tech`, `compact`, `tl0` | Mfg | `luxury: 3, food: 1` |
-| 21 | Fusion Plants | 10,000 | 20 | TL4 | `postech`, `tool`, `bulky`, `tl4` | Mfg | `construction: 4, utilities: 2` |
-| 22 | Postech Building Material | 10,000 | 20 | TL2 | `tool`, `postech`, `bulky`, `tl2` | Mfg | `construction: 4` |
-| 23 | Small Arms, Energy | 10,000 | 20 | TL4 | `military`, `postech`, `tl4` | Mfg | `military: 3` |
-| 24 | Tools, Industrial | 10,000 | 20 | TL4 | `tool`, `postech`, `tl4` | Mfg | `construction: 3, utilities: 2` |
-| 25 | Medical Supplies, Postech | 25,000 | 50 | TL4 | `medical`, `postech`, `compact`, `tl4` | Mfg | `utilities: 4` |
-| 26 | Parts, Starship Maintenance | 25,000 | 50 | TL4 | `postech`, `astronautic`, `rare`, `tl4` | Mfg | `construction: 3, military: 2` |
-| 27 | Tools, Astronautic | 25,000 | 50 | TL4 | `tool`, `postech`, `astronautic`, `tl4` | Mfg | `construction: 3, utilities: 2` |
+| 21 | Fusion Plants | 10,000 | 20 | TL4 | `advanced`, `tool`, `bulky`, `tl4` | Mfg | `construction: 4, utilities: 2` |
+| 22 | Composite Building Material | 10,000 | 20 | TL2 | `tool`, `bulky`, `structural`, `tl2` | Mfg | `construction: 4` |
+| 23 | Small Arms, Energy | 10,000 | 20 | TL4 | `military`, `advanced`, `tl4` | Mfg | `military: 3` |
+| 24 | Tools, Industrial | 10,000 | 20 | TL4 | `tool`, `advanced`, `bulky`, `tl4` | Mfg | `construction: 3, utilities: 2` |
+| 25 | Medical Supplies, Advanced | 25,000 | 50 | TL4 | `medical`, `advanced`, `compact`, `tl4` | Mfg | `utilities: 4` |
+| 26 | Parts, Starship Maintenance | 25,000 | 50 | TL4 | `advanced`, `astronautic`, `rare`, `tl4` | Mfg | `construction: 3, military: 2` |
+| 27 | Tools, Astronautic | 25,000 | 50 | TL4 | `tool`, `advanced`, `astronautic`, `tl4` | Mfg | `construction: 3, utilities: 2` |
 | 28 | Drugs, Recreational | 50,000 | 100 | TL3 | `luxury`, `biotech`, `compact`, `tl3` | Mfg | `luxury: 4` |
-| 29 | Housewares, Pretech | 50,000 | 100 | TL5 | `consumer`, `pretech`, `tl5` | Mfg | `luxury: 4, utilities: 2` |
-| 30 | Tools, Medical Equipment | 50,000 | 100 | TL4 | `tool`, `postech`, `medical`, `tl4` | Mfg | `utilities: 4` |
-| 31 | Parts, Pretech Industry | 100,000 | 200 | TL4 | `pretech`, `tool`, `tl4` | Mfg | `construction: 5, luxury: 2` |
-| 32 | Small Arms, Pretech | 100,000 | 200 | TL5 | `military`, `pretech`, `tl5` | Mfg | `military: 5` |
-| 33 | Medical Supplies, Pretech | 200,000 | 400 | TL5 | `medical`, `pretech`, `compact`, `tl5` | Mfg | `utilities: 5, luxury: 3` |
-| 34 | Ghoul Immortality Tech | 400,000 | 800 | TL5 | `medical`, `maltech`, `compact`, `tl5` | Mfg | `luxury: 5, military: 2` |
+| 29 | Housewares, Cutting-Edge | 50,000 | 100 | TL5 | `consumer`, `cutting-edge`, `compact`, `tl5` | Mfg | `luxury: 4, utilities: 2` |
+| 30 | Tools, Medical Equipment | 50,000 | 100 | TL4 | `tool`, `advanced`, `medical`, `tl4` | Mfg | `utilities: 4` |
+| 31 | Parts, Advanced Industry | 100,000 | 200 | TL4 | `cutting-edge`, `tool`, `tl4` | Mfg | `construction: 5, luxury: 2` |
+| 32 | Small Arms, Advanced | 100,000 | 200 | TL5 | `military`, `cutting-edge`, `compact`, `tl5` | Mfg | `military: 5` |
+| 33 | Medical Supplies, Cutting-Edge | 200,000 | 400 | TL5 | `medical`, `cutting-edge`, `compact`, `tl5` | Mfg | `utilities: 5, luxury: 3` |
+| 34 | Immortality Tech | 400,000 | 800 | TL5 | `medical`, `maltech`, `compact`, `tl5` | Mfg | `luxury: 5, military: 2` |
 
 ---
 
@@ -131,7 +131,7 @@ FMG's market and treasury arithmetic.
 ### Phase 2 — System/Burg-Level Resource & Production Pipeline
 
 1. **`src/model/economy/goods-generator.ts`**:
-   - Add `isAstralCatalogue(): boolean` (detects if `options.map.goods` is the Astral catalogue by checking for `Metawheat` / `astronautic` / `postech` tags).
+   - Add `isAstralCatalogue(): boolean` (detects if `options.map.goods` is the Astral catalogue by checking for `astral` / `astronautic` / `advanced` / `cutting-edge` tags).
    - Update `GoodsModule.generate()`:
      - When `isAstralCatalogue()` is true, zero out `this.cells.good = new Uint16Array(this.cells.i.length)`.
      - Skip the cell terrain/biome placement loop.
@@ -146,7 +146,7 @@ FMG's market and treasury arithmetic.
      - When `Goods.isAstralCatalogue()` is true and `cellId` has a burg, apply a **World Type Modifier** computed from `ASTRAL_WORLD_TYPES[worldTypeFor(burg)]`:
        - Negative cargo-tag modifiers (abundant local supply, e.g. `-2` or `-1`) boost production (`1.6x` for `-2`, `1.3x` for `-1`).
        - Presence on the world's 1d10 Trade Table grants a `1.35x` specialization multiplier.
-       - `Primitive` and `Savage` worlds penalize `postech`/`pretech` manufacturing (`0.2x`), except for `Pretech Junk` salvage.
+       - `Primitive` and `Savage` worlds penalize `advanced`/`cutting-edge` manufacturing (`0.2x`), except for `Relic Tech, Salvage` salvage.
 3. **`src/model/economy/markets-generator.ts`**:
    - In `collectRuralProduction()`:
      - When `Goods.isAstralCatalogue()` is true, skip iterating rural non-burg cells and only collect system-level resource output at `burg.cell` into the system's market hub.

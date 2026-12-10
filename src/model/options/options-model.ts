@@ -1,10 +1,12 @@
 // All app configuration options, options.map saved to `.map` file as settings; docs/architecture/configuration.md
 
+import { ASTRAL_GOODS_DATA, isAstralGoodsCatalogue } from "@/data/astral-goods";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, isSameEraList, LEGACY_ASTRAL_ERAS } from "@/data/development";
 import { clearEntityMultipliers } from "@/data/goods";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { heightmapTemplates } from "@/data/heightmap-templates";
+import { getSettingPack } from "@/data/settings";
 import { DEFAULT_TRADE_ANIMATION } from "@/data/trade-animation-options";
 import { DEFAULT_THREE_D } from "@/data/view-3d-options";
 import { Labels } from "@/model/annotations/labels-generator";
@@ -406,9 +408,50 @@ class OptionsModel {
     if (!map.transports.length) map.transports = defaults.transports;
     if (!map.eras.length) map.eras = defaults.eras;
     if (isSameEraList(map.eras, LEGACY_ASTRAL_ERAS)) map.eras = ASTRAL_ERAS.map(era => ({ ...era }));
+    repairLegacyAstralGoods(map.goods);
 
     Burgs.ensureDefaultGroup(map.burgs.groups);
     Labels.restoreMissingTypes(map.labels.groups);
+  }
+}
+
+const LEGACY_ASTRAL_GOOD_NAMES: Record<string, string> = {
+  Metawheat: "Grain, Engineered",
+  "Livestock, Gengineered": "Livestock, Engineered",
+  Slaves: "Indentured Labor",
+  "Pretech Junk": "Relic Tech, Salvage",
+  "Housewares, Postech": "Housewares, Advanced",
+  "Housewares, Pretech": "Housewares, Cutting-Edge",
+  "Medical Supplies, Postech": "Medical Supplies, Advanced",
+  "Medical Supplies, Pretech": "Medical Supplies, Cutting-Edge",
+  "Parts, Pretech Industry": "Parts, Advanced Industry",
+  "Small Arms, Pretech": "Small Arms, Advanced",
+  "Postech Building Material": "Composite Building Material",
+  "Ghoul Immortality Tech": "Immortality Tech",
+  "Longevity Treatment": "Immortality Tech"
+};
+const LEGACY_ASTRAL_TAGS: Record<string, string> = { postech: "advanced", pretech: "cutting-edge" };
+const ASTRAL_CARRIAGE_BY_NAME = new Map(ASTRAL_GOODS_DATA.map(good => [good.name, good.carriage]));
+
+function repairLegacyAstralGoods(goods: MapData["goods"]): void {
+  const hasLegacy = goods.some(
+    good => good.name in LEGACY_ASTRAL_GOOD_NAMES || good.tags?.some(tag => tag in LEGACY_ASTRAL_TAGS)
+  );
+  if (!hasLegacy && !isAstralGoodsCatalogue(goods)) return;
+  const setting = typeof options === "undefined" ? undefined : options.generation?.setting;
+  const settingRenames = getSettingPack(setting).goods;
+  for (const good of goods) {
+    const genericName = LEGACY_ASTRAL_GOOD_NAMES[good.name];
+    const hasLegacyTag = good.tags?.some(tag => tag in LEGACY_ASTRAL_TAGS);
+    if (genericName) good.name = settingRenames[genericName] ?? genericName;
+    if (hasLegacyTag) {
+      good.tags = [...new Set(good.tags.map(tag => LEGACY_ASTRAL_TAGS[tag] ?? tag))];
+    }
+    if (good.tags && !good.tags.includes("astral")) good.tags.unshift("astral");
+    if (genericName || hasLegacyTag) {
+      const carriage = ASTRAL_CARRIAGE_BY_NAME.get(genericName ?? good.name);
+      if (carriage !== undefined) good.carriage = carriage;
+    }
   }
 }
 

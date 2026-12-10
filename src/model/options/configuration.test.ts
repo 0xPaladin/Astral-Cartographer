@@ -283,6 +283,65 @@ describe("the definition sets carry to the next map", () => {
     expect(options.map.eras.find(era => era.level === 78)?.name).toBe("Galactic (TL5)");
   });
 
+  it("normalizes legacy SWN astral good names and tags on load", () => {
+    load(
+      savedFile(map => {
+        map.goods = [
+          {
+            i: 1,
+            name: "Pretech Junk",
+            tags: ["pretech", "rare", "tl0"],
+            value: 15,
+            carriage: 1,
+            unit: "ton",
+            icon: "goods-unknown",
+            color: "#f59e0b"
+          },
+          {
+            i: 2,
+            name: "Housewares, Postech",
+            tags: ["consumer", "postech", "tl4"],
+            value: 8,
+            carriage: 1,
+            unit: "ton",
+            icon: "goods-glass",
+            color: "#06b6d4"
+          },
+          {
+            i: 3,
+            name: "Ghoul Immortality Tech",
+            tags: ["medical", "maltech", "compact", "tl5"],
+            value: 24,
+            carriage: 1,
+            unit: "ton",
+            icon: "goods-candles",
+            color: "#4c1d95"
+          },
+          {
+            i: 4,
+            name: "Parts, Starship Maintenance",
+            tags: ["postech", "astronautic", "rare", "tl4"],
+            value: 14,
+            carriage: 1,
+            unit: "ton",
+            icon: "goods-ships",
+            color: "#2563eb"
+          }
+        ];
+      })
+    );
+    expect(options.map.goods.map(g => g.name)).toEqual([
+      "Relic Tech, Salvage",
+      "Housewares, Advanced",
+      "Immortality Tech",
+      "Parts, Starship Maintenance"
+    ]);
+    expect(options.map.goods[0].tags).toContain("cutting-edge");
+    expect(options.map.goods[1].tags).toContain("advanced");
+    expect(options.map.goods[1].carriage).toBe(2.5);
+    expect(options.map.goods[2].carriage).toBe(0.1);
+  });
+
   it("never leaves a set empty: the module that owns it answers for what it must hold", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     load(savedFile(map => (map.transports = [])));
