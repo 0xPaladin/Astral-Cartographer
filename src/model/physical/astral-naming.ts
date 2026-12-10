@@ -4,7 +4,7 @@
 import { getSettingPack } from "@/data/settings";
 import { worldTagsFor } from "@/model/story/world-tags";
 import { createRng } from "./astral-system/rng";
-import { generateStar, SPECTRAL_TABLE } from "./astral-system/stars";
+import { SPECTRAL_TABLE } from "./astral-system/stars";
 import { pickWeighted } from "./astral-system/util";
 
 export {
@@ -172,23 +172,21 @@ export function religionSystemPeople(religionId: number): number {
  * forceHabitable: true without forcing a star type, rolling an F, G, or K star from the system seed.
  * Fringe worlds roll from the standard spectral distribution (minus O group).
  */
+const HABITABLE_TYPES = ["F", "G", "K"];
+const HABITABLE_WEIGHTS = [25, 45, 30];
+const FRINGE_STARS = SPECTRAL_TABLE.filter(star => star.type !== "O");
+const FRINGE_TYPES = FRINGE_STARS.map(star => star.type);
+const FRINGE_WEIGHTS = FRINGE_STARS.map(star => star.weight);
+
 export function starClassFor(burg: { i: number; population?: number; capital?: number; state?: number }): StarClass {
   if (isCoreOrCapital(burg)) {
-    const star = generateStar(createRng(`${options?.map?.seed ?? ""}/astral/system/${burg.i}/star`), {
-      forceHabitable: true,
-      forcedLumClass: "V"
-    });
-    const cls = star.primary.spectral;
+    const rng = createRng(`${options?.map?.seed ?? ""}/astral/system/${burg.i}/star`);
+    const cls = pickWeighted(rng, HABITABLE_TYPES, HABITABLE_WEIGHTS);
     return { class: cls, name: CLASS_NAMES[cls] };
   }
 
   const rng = createRng(`${options?.map?.seed ?? ""}/astral/class/${burg.i}/fringe`);
-  const fringe = SPECTRAL_TABLE.filter(star => star.type !== "O");
-  const cls = pickWeighted(
-    rng,
-    fringe.map(star => star.type),
-    fringe.map(star => star.weight)
-  );
+  const cls = pickWeighted(rng, FRINGE_TYPES, FRINGE_WEIGHTS);
   return { class: cls, name: CLASS_NAMES[cls] };
 }
 
@@ -253,9 +251,9 @@ export interface StarSystem {
 
 /** One system, read from one burg */
 export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
-  const population = peopleOf(burg);
-  const { class: starType, name: className } = starClassFor(burg);
   const meta = resolveSystemSocietyMeta(burg.i);
+  const population = systemPeopleFor(burg.population ?? 0, meta?.settingId, meta?.regime);
+  const { class: starType, name: className } = starClassFor(burg);
   const fallbackSetting = typeof options === "undefined" ? undefined : options.generation?.setting;
   return {
     id: burg.i,

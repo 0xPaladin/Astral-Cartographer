@@ -5,7 +5,7 @@
 import { Controllers } from "@/controllers";
 import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
-import { type StarSystem, systemsOf } from "@/model/physical/astral-naming";
+import { type StarSystem, systemsOf, toSystem } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
 import type { SystemCultureRegime } from "@/model/system/system-society";
 import { forSystemBurg } from "@/model/system/system-stats";
@@ -87,6 +87,10 @@ function sourceNote(authority: string | undefined): string {
 
 type FilterState = { search: string; stateId: number; cultureId: number };
 let filterState: FilterState;
+let cachedSystems: StarSystem[] | null = null;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+const getSystems = (): StarSystem[] => (cachedSystems ??= systemsOf());
 
 const columns: EditorColumn<StarSystem>[] = [
   { key: "locate", width: "0.8em", permanent: true },
@@ -327,14 +331,18 @@ function renderDialog(): void {
   ensureEl("astralExport").addEventListener("click", downloadSystemsData);
   ensureEl("astralFilterState").addEventListener("change", onFilterChange);
   ensureEl("astralFilterCulture").addEventListener("change", onFilterChange);
-  ensureEl("astralSearch").addEventListener("input", onFilterChange);
+  ensureEl("astralSearch").addEventListener("input", onSearchInput);
 }
 
 function closeStarSystems(): void {
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
+  cachedSystems = null;
   Dialog.destroy(dialogId);
 }
 
 function refreshSystems(): void {
+  cachedSystems = null;
   updateFilter();
   systemsTable.reset();
 }
@@ -364,7 +372,14 @@ function updateFilter(): void {
   dialogState.set(dialogId, "filters", filterState);
 }
 
+function onSearchInput(): void {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(onFilterChange, 120);
+}
+
 function onFilterChange(): void {
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
   filterState.search = ensureEl<HTMLInputElement>("astralSearch").value;
   filterState.stateId = +ensureEl<HTMLSelectElement>("astralFilterState").value;
   filterState.cultureId = +ensureEl<HTMLSelectElement>("astralFilterCulture").value;
@@ -374,7 +389,7 @@ function onFilterChange(): void {
 
 function getFilteredSystems(): StarSystem[] {
   const searchText = filterState.search.toLowerCase().trim();
-  let filtered = systemsOf();
+  let filtered = getSystems();
 
   if (searchText) {
     filtered = filtered.filter(system => {
@@ -500,7 +515,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
   }
   body.insertAdjacentHTML("beforeend", lines);
 
-  ensureEl("astralCount").textContent = `${view.all.length} of ${systemsOf().length}`;
+  ensureEl("astralCount").textContent = `${view.all.length} of ${getSystems().length}`;
   ensureEl("astralAvgPopulation").textContent = view.all.length
     ? si(Math.round(totalPopulation / view.all.length))
     : "0";
@@ -535,6 +550,10 @@ function onRegimeChange(this: HTMLSelectElement): void {
   if (!burgId) return;
   astralShell.setSectorSystemRegime(burgId, this.value as SystemCultureRegime);
   this.classList.toggle("autoRegime", this.value === "auto");
+  if (cachedSystems && pack.burgs[burgId]) {
+    const idx = cachedSystems.findIndex(s => s.id === burgId);
+    if (idx !== -1) cachedSystems[idx] = toSystem(pack.burgs[burgId]);
+  }
 }
 
 function onSystemHighlightOn(event: Event): void {
@@ -585,6 +604,7 @@ function triggerSystemRemove(this: HTMLElement): void {
     confirm: t("Remove"),
     onConfirm: () => {
       Burgs.remove(burgId);
+      cachedSystems = null;
       closeEntityDialogs();
       removeEmblem("burg", burgId);
       systemsTable.refresh();
@@ -604,7 +624,7 @@ function openSystemEditor(this: HTMLElement): void {
 }
 
 function downloadSystemsData(): void {
-  const rows = systemsOf().map(system => {
+  const rows = getSystems().map(system => {
     const b = pack.burgs[system.id];
     const provId = b ? pack.cells.province[b.cell] : 0;
     const province = provId ? pack.provinces[provId]?.name || "" : "";

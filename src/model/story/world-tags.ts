@@ -12,7 +12,7 @@ import {
   worldTag
 } from "@/data/world-tags";
 import { isCapital, isCoreOrCapital } from "@/model/physical/astral-naming";
-import { capitalize, escapeHtml } from "@/utils/string-utils";
+import { escapeHtml } from "@/utils/string-utils";
 
 export interface SystemWorldTags {
   burgId: number;
@@ -52,9 +52,11 @@ interface TagRead {
 
 /** The system's two tags: its stored pair when valid, else the chart's seeded roll. */
 export function worldTagsFor(burgId: number): SystemWorldTags | null {
-  const read = readFor(burgId);
-  if (!read) return null;
-  return { burgId, ids: read.ids, tags: [worldTag(read.ids[0])!, worldTag(read.ids[1])!] };
+  if (typeof pack === "undefined" || !pack?.burgs?.[burgId]) return null;
+  const burg = pack.burgs[burgId] as TaggedBurg | undefined;
+  if (!burg || burg.removed) return null;
+  const ids = storedIds(burg) ?? rollTags(burgId, 0, chartFacts(burg));
+  return { burgId, ids, tags: [worldTag(ids[0])!, worldTag(ids[1])!] };
 }
 
 /** A fresh seeded pair that differs from the system's current one, for the Roll button. */
@@ -118,7 +120,7 @@ function chartFacts(burg: TaggedBurg): ChartFacts {
   const development = pack.cells?.development?.[burg.cell] ?? pack.cultures?.[burg.culture ?? 0]?.development ?? 0;
   const state = pack.states?.[stateId];
   return {
-    anomaly: anomaliesNear(burg.cell, burg.x, burg.y).length > 0,
+    anomaly: hasAnomalyNear(burg.cell, burg.x, burg.y),
     border: neighbors.some(neighbor => stateAt(neighbor) !== stateId),
     capital: Boolean(burg.capital) || isCapital(burg),
     highTech: development >= ADVANCED_DEVELOPMENT,
@@ -192,16 +194,16 @@ function laneCount(cell: number): number {
   return links ? Object.keys(links).length : 0;
 }
 
-/** Anomalies on the system's own cell or within a short hop of it. */
-function anomaliesNear(cell: number, x: number, y: number): string[] {
+/** Whether an anomaly marker sits on the system's own cell or within a short hop of it. */
+function hasAnomalyNear(cell: number, x: number, y: number): boolean {
   const reach = (typeof options === "undefined" ? 1000 : (options?.map?.graph?.width ?? 1000)) * 0.06;
-  const found = new Set<string>();
+  const reachSq = reach * reach;
   for (const marker of pack.markers ?? []) {
-    if (marker.hidden) continue;
-    const reading = readingOf(marker.type);
-    if (!reading) continue;
-    if (marker.cell !== cell && Math.hypot(marker.x - x, marker.y - y) > reach) continue;
-    found.add(capitalize(reading.reading));
+    if (marker.hidden || !readingOf(marker.type)) continue;
+    if (marker.cell === cell) return true;
+    const dx = marker.x - x;
+    const dy = marker.y - y;
+    if (dx * dx + dy * dy <= reachSq) return true;
   }
-  return [...found];
+  return false;
 }
