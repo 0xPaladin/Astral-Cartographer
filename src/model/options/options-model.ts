@@ -416,7 +416,19 @@ class OptionsModel {
 }
 
 const LEGACY_ASTRAL_GOOD_NAMES: Record<string, string> = {
-  Metawheat: "Grain, Engineered",
+  Metawheat: "Basic Rations & Organics",
+  "Grain, Engineered": "Basic Rations & Organics",
+  "Livestock, Common": "Basic Rations & Organics",
+  "Drugs, Raw Materials": "Basic Rations & Organics",
+  "Metal Ingots, Common": "Common Metals & Feedstock",
+  "Reaction Fuel": "Common Metals & Feedstock",
+  "Industrial Polymers": "Common Metals & Feedstock",
+  Clothing: "Basic Consumer & Tooling",
+  "Housewares, Basic": "Basic Consumer & Tooling",
+  "Tools, Basic Hand Tools": "Basic Consumer & Tooling",
+  "Parts, Basic Industry": "Basic Consumer & Tooling",
+  "Colonial Materials": "Basic Consumer & Tooling",
+  "Small Arms, Projectile": "Conventional Munitions",
   "Livestock, Gengineered": "Livestock, Engineered",
   Slaves: "Indentured Labor",
   "Pretech Junk": "Relic Tech, Salvage",

@@ -15,19 +15,17 @@ const PILLAGED_OUTPUT = 0.25; // pillaged land loses most of its commercial outp
 
 // Living World Builder improvements boost the goods their land grows (docs/plans/upstream-economy-alignment.md §3.1)
 const IMPROVEMENT_GOODS: Record<string, readonly string[]> = {
-  farm: [
-    "Grain",
-    "Wine",
-    "Olives",
-    "Dates",
-    "Hemp",
-    "Sugar",
-    "Tea",
-    "Tobacco",
-    "Grain, Engineered",
-    "Drugs, Raw Materials"
+  farm: ["Grain", "Wine", "Olives", "Dates", "Hemp", "Sugar", "Tea", "Tobacco", "Basic Rations & Organics"],
+  pasture: [
+    "Cattle",
+    "Wool",
+    "Horses",
+    "Camels",
+    "Cheese",
+    "Leather",
+    "Basic Rations & Organics",
+    "Livestock, Engineered"
   ],
-  pasture: ["Cattle", "Wool", "Horses", "Camels", "Cheese", "Leather", "Livestock, Common", "Livestock, Engineered"],
   mine: [
     "Iron",
     "Copper",
@@ -38,22 +36,12 @@ const IMPROVEMENT_GOODS: Record<string, readonly string[]> = {
     "Salt",
     "Saltpeter",
     "Gemstones",
-    "Metal Ingots, Common",
+    "Common Metals & Feedstock",
     "Metal Ingots, Rare Alloys",
-    "Reaction Fuel",
-    "Industrial Polymers",
     "Exotic Jewels",
     "Relic Tech, Salvage"
   ],
-  quarry: [
-    "Stone",
-    "Marble",
-    "Clay",
-    "White sand",
-    "Colonial Materials",
-    "Composite Building Material",
-    "Industrial Polymers"
-  ],
+  quarry: ["Stone", "Marble", "Clay", "White sand", "Basic Consumer & Tooling", "Composite Building Material"],
   plantation: [
     "Silk",
     "Spices",
@@ -64,10 +52,10 @@ const IMPROVEMENT_GOODS: Record<string, readonly string[]> = {
     "Tobacco",
     "Wine",
     "Olives",
-    "Drugs, Raw Materials"
+    "Basic Rations & Organics"
   ],
   camp: ["Game", "Furs", "Ivory", "Honey", "Amber", "Livestock, Luxury Pets", "Relic Tech, Salvage"],
-  lumber_mill: ["Wood", "Mahogany", "Tar", "Colonial Materials"],
+  lumber_mill: ["Wood", "Mahogany", "Tar", "Basic Consumer & Tooling"],
   fishing_boats: ["Fish", "Pearls", "Blubber", "Livestock, Engineered"]
 };
 const IMPROVEMENT_BOOST: Record<string, number> = {

@@ -66,8 +66,8 @@ export const PROJECTS: readonly ProjectDef[] = [
       { name: "Clay", units: 4 }
     ],
     astralGoods: [
-      { name: "Colonial Materials", units: 6 },
-      { name: "Grain, Engineered", units: 4 }
+      { name: "Basic Consumer & Tooling", units: 6 },
+      { name: "Basic Rations & Organics", units: 4 }
     ],
     effect: { line: { label: "Granary", value: 2 } },
     affinity: { civic: 1, pious: 0.5 }
@@ -88,7 +88,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     ],
     astralGoods: [
       { name: "Composite Building Material", units: 6 },
-      { name: "Colonial Materials", units: 4 }
+      { name: "Basic Consumer & Tooling", units: 4 }
     ],
     effect: { line: { label: "Aqueduct", value: 3 } },
     affinity: { civic: 1.2, pious: 0.3 }
@@ -109,7 +109,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     ],
     astralGoods: [
       { name: "Composite Building Material", units: 5 },
-      { name: "Colonial Materials", units: 5 }
+      { name: "Basic Consumer & Tooling", units: 5 }
     ],
     effect: { line: { label: "Royal roads", value: 2 }, route: true },
     affinity: { civic: 1, martial: 0.6 }
@@ -179,7 +179,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     ],
     astralGoods: [
       { name: "Composite Building Material", units: 6 },
-      { name: "Metal Ingots, Common", units: 5 }
+      { name: "Common Metals & Feedstock", units: 5 }
     ],
     needsCoast: true,
     effect: { line: { label: "Harbor works", value: 2 }, burgFlag: "port" },
@@ -257,7 +257,7 @@ export const PROJECTS: readonly ProjectDef[] = [
       { name: "Tools", units: 2 }
     ],
     astralGoods: [
-      { name: "Colonial Materials", units: 4 },
+      { name: "Basic Consumer & Tooling", units: 4 },
       { name: "Tools, Industrial", units: 2 }
     ],
     effect: { line: { label: "Guild hall", value: 3 } },
@@ -274,7 +274,7 @@ export const PROJECTS: readonly ProjectDef[] = [
     seasons: 2,
     treasury: 70,
     goods: [{ name: "Wood", units: 4 }],
-    astralGoods: [{ name: "Colonial Materials", units: 4 }],
+    astralGoods: [{ name: "Basic Consumer & Tooling", units: 4 }],
     effect: { line: { label: "Land improvement", value: 2 }, improvement: true },
     affinity: { civic: 0.9, martial: 0.3 }
   },
@@ -293,7 +293,7 @@ export const PROJECTS: readonly ProjectDef[] = [
       { name: "Tools", units: 2 }
     ],
     astralGoods: [
-      { name: "Metal Ingots, Common", units: 3 },
+      { name: "Common Metals & Feedstock", units: 3 },
       { name: "Small Arms, Energy", units: 2 }
     ],
     effect: { line: { label: "Army camp", value: 1 }, militaryCamp: true },

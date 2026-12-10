@@ -18,76 +18,28 @@ type AstralGoodRawSpec = {
 
 const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
   {
-    name: "Grain, Engineered",
-    tags: ["common", "agricultural", "bulky", "tl0"],
+    name: "Basic Rations & Organics",
+    tags: ["domestic", "common", "agricultural", "livestock", "biotech", "bulky", "tl0"],
     value: 1,
     carriage: 1.5,
-    deposits: [4, 7],
-    distribution: "biome(4, 6) && (river() || random(30))",
-    biomeOutput: { 4: 0.06, 6: 0.06, 16: 0.02, 20: 0.02, 23: 0.03 },
+    deposits: [5, 8],
+    distribution: "biome(3, 4, 6, 7, 8) || (biome(16, 20, 23, 24) && random(35))",
+    biomeOutput: { 3: 0.03, 4: 0.06, 5: 0.02, 6: 0.06, 7: 0.03, 8: 0.02, 16: 0.02, 20: 0.02, 23: 0.03, 24: 0.02 },
     icon: "goods-grain",
     color: "#c8ad55",
     demandCoverage: { food: 3 }
   },
   {
-    name: "Metal Ingots, Common",
-    tags: ["common", "mineral", "bulky", "tl1"],
+    name: "Common Metals & Feedstock",
+    tags: ["domestic", "common", "mineral", "fuel", "bulky", "tl1"],
     value: 2,
     carriage: 1.8,
-    deposits: [4, 8],
-    distribution: "minHeight(45) || (biome(12, 13, 17, 26) && nth(5))",
-    biomeOutput: { 12: 0.04, 13: 0.04, 14: 0.03, 17: 0.04, 19: 0.04, 26: 0.04 },
+    deposits: [5, 9],
+    distribution: "minHeight(45) || biome(12, 13, 14, 15, 17, 22, 24, 26)",
+    biomeOutput: { 12: 0.04, 13: 0.04, 14: 0.04, 15: 0.03, 17: 0.04, 19: 0.04, 22: 0.04, 24: 0.03, 26: 0.04 },
     icon: "goods-iron",
     color: "#707982",
-    demandCoverage: {}
-  },
-  {
-    name: "Reaction Fuel",
-    tags: ["fuel", "mineral", "bulky", "tl2"],
-    value: 2,
-    carriage: 1.6,
-    deposits: [4, 7],
-    distribution: "biome(1, 2, 10, 14, 15, 22, 24) || (shore(1, 2) && random(35))",
-    biomeOutput: { 14: 0.04, 15: 0.03, 22: 0.04, 24: 0.03 },
-    icon: "goods-oil",
-    color: "#0ea5e9",
     demandCoverage: { utilities: 1, construction: 1 }
-  },
-  {
-    name: "Industrial Polymers",
-    tags: ["common", "mineral", "bulky", "tl2"],
-    value: 2,
-    carriage: 1.6,
-    deposits: [4, 7],
-    distribution: "biome(7, 8, 12, 17, 23, 26) || (biome(3, 4) && random(25))",
-    biomeOutput: { 7: 0.03, 8: 0.03, 17: 0.04, 23: 0.03, 26: 0.04 },
-    icon: "goods-tar",
-    color: "#4b5563",
-    demandCoverage: {}
-  },
-  {
-    name: "Livestock, Common",
-    tags: ["common", "livestock", "bulky", "tl0"],
-    value: 3,
-    carriage: 2,
-    deposits: [3, 5],
-    distribution: "(biome(3, 4) && !elevation()) || (biome(6) && random(70))",
-    biomeOutput: { 3: 0.03, 4: 0.04, 23: 0.02 },
-    icon: "goods-cattle",
-    color: "#8c6747",
-    demandCoverage: { food: 2, utilities: 1 }
-  },
-  {
-    name: "Drugs, Raw Materials",
-    tags: ["agricultural", "biotech", "bulky", "tl0"],
-    value: 3,
-    carriage: 1.5,
-    deposits: [3, 5],
-    distribution: "biome(5, 7, 8, 12, 23, 24, 27)",
-    biomeOutput: { 5: 0.02, 7: 0.03, 8: 0.02, 23: 0.02, 24: 0.02, 27: 0.02 },
-    icon: "goods-tobacco",
-    color: "#3e7d58",
-    demandCoverage: {}
   },
   {
     name: "Metal Ingots, Rare Alloys",
@@ -173,34 +125,24 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     demandCoverage: {}
   },
   {
-    name: "Clothing",
-    tags: ["common", "low-tech", "cultural", "bulky", "tl0"],
-    value: 3,
-    carriage: 2,
-    icon: "goods-garments",
-    color: "#3b82f6",
-    demandCoverage: { utilities: 2, luxury: 1 },
-    recipes: [{ "Grain, Engineered": 1 }, { "Livestock, Common": 0.5 }, { "Industrial Polymers": 0.5 }]
-  },
-  {
-    name: "Housewares, Basic",
-    tags: ["low-tech", "consumer", "bulky", "tl1"],
-    value: 3,
-    carriage: 2,
-    icon: "goods-ceramics",
-    color: "#f97316",
-    demandCoverage: { utilities: 2 },
-    recipes: [{ "Metal Ingots, Common": 0.5 }, { "Industrial Polymers": 0.5 }]
-  },
-  {
-    name: "Tools, Basic Hand Tools",
-    tags: ["low-tech", "tool", "component", "bulky", "tl1"],
+    name: "Basic Consumer & Tooling",
+    tags: ["domestic", "low-tech", "consumer", "tool", "component", "structural", "bulky", "tl1"],
     value: 4,
-    carriage: 2,
+    carriage: 2.5,
     icon: "goods-tools",
-    color: "#71717a",
-    demandCoverage: { utilities: 2, construction: 1 },
-    recipes: [{ "Metal Ingots, Common": 1 }]
+    color: "#64748b",
+    demandCoverage: { utilities: 3, construction: 3 },
+    recipes: [{ "Common Metals & Feedstock": 1 }, { "Basic Rations & Organics": 1, "Common Metals & Feedstock": 0.5 }]
+  },
+  {
+    name: "Conventional Munitions",
+    tags: ["domestic", "military", "low-tech", "tl3"],
+    value: 6,
+    carriage: 2,
+    icon: "goods-gunpowder",
+    color: "#dc2626",
+    demandCoverage: { military: 2 },
+    recipes: [{ "Common Metals & Feedstock": 1, "Basic Consumer & Tooling": 0.5 }]
   },
   {
     name: "Fine Liquor",
@@ -210,27 +152,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     icon: "goods-liquor",
     color: "#991b1b",
     demandCoverage: { luxury: 3, food: 1 },
-    recipes: [{ "Grain, Engineered": 2 }]
-  },
-  {
-    name: "Parts, Basic Industry",
-    tags: ["low-tech", "tool", "component", "bulky", "tl2"],
-    value: 5,
-    carriage: 2,
-    icon: "goods-tools",
-    color: "#64748b",
-    demandCoverage: { construction: 3 },
-    recipes: [{ "Metal Ingots, Common": 1 }, { "Metal Ingots, Common": 0.5, "Industrial Polymers": 0.5 }]
-  },
-  {
-    name: "Colonial Materials",
-    tags: ["survival", "common", "structural", "bulky", "tl2"],
-    value: 4,
-    carriage: 2.5,
-    icon: "goods-sand",
-    color: "#eab308",
-    demandCoverage: { construction: 2, utilities: 1 },
-    recipes: [{ "Metal Ingots, Common": 0.5, "Industrial Polymers": 0.5 }, { "Metal Ingots, Common": 1 }]
+    recipes: [{ "Basic Rations & Organics": 2 }]
   },
   {
     name: "Composite Building Material",
@@ -241,19 +163,9 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     color: "#475569",
     demandCoverage: { construction: 4 },
     recipes: [
-      { "Colonial Materials": 1, "Metal Ingots, Common": 1 },
-      { "Metal Ingots, Common": 1, "Industrial Polymers": 1, "Metal Ingots, Rare Alloys": 0.25 }
+      { "Basic Consumer & Tooling": 1, "Common Metals & Feedstock": 1 },
+      { "Common Metals & Feedstock": 2, "Metal Ingots, Rare Alloys": 0.25 }
     ]
-  },
-  {
-    name: "Small Arms, Projectile",
-    tags: ["military", "low-tech", "tl3"],
-    value: 6,
-    carriage: 1.5,
-    icon: "goods-gunpowder",
-    color: "#dc2626",
-    demandCoverage: { military: 2 },
-    recipes: [{ "Metal Ingots, Common": 1, "Parts, Basic Industry": 0.5 }]
   },
   {
     name: "Bio-Synthetics",
@@ -263,7 +175,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     icon: "goods-hemp",
     color: "#22c55e",
     demandCoverage: { food: 2, utilities: 2 },
-    recipes: [{ "Drugs, Raw Materials": 1, "Grain, Engineered": 1 }, { "Livestock, Engineered": 0.5 }]
+    recipes: [{ "Basic Rations & Organics": 2 }, { "Livestock, Engineered": 0.5 }]
   },
   {
     name: "Semiconductors & Avionics",
@@ -274,8 +186,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     color: "#6366f1",
     demandCoverage: { utilities: 2, construction: 2 },
     recipes: [
-      { "Metal Ingots, Common": 1, "Industrial Polymers": 1, "Metal Ingots, Rare Alloys": 0.25 },
-      { "Metal Ingots, Common": 1, "Exotic Jewels": 0.25 }
+      { "Common Metals & Feedstock": 1, "Metal Ingots, Rare Alloys": 0.5 },
+      { "Common Metals & Feedstock": 1, "Exotic Jewels": 0.25 }
     ]
   },
   {
@@ -286,7 +198,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     icon: "goods-incense",
     color: "#ec4899",
     demandCoverage: { luxury: 4 },
-    recipes: [{ "Drugs, Raw Materials": 3 }, { "Bio-Synthetics": 1, "Drugs, Raw Materials": 1 }]
+    recipes: [{ "Basic Rations & Organics": 3 }, { "Bio-Synthetics": 1, "Basic Rations & Organics": 1 }]
   },
   {
     name: "Colonial Supplies",
@@ -297,8 +209,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     color: "#84cc16",
     demandCoverage: { food: 2, utilities: 2 },
     recipes: [
-      { "Grain, Engineered": 1, "Livestock, Common": 0.5, "Industrial Polymers": 0.5 },
-      { "Bio-Synthetics": 0.5, "Industrial Polymers": 0.5 }
+      { "Basic Rations & Organics": 1, "Common Metals & Feedstock": 1 },
+      { "Bio-Synthetics": 0.5, "Common Metals & Feedstock": 0.5 }
     ]
   },
   {
@@ -310,8 +222,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     color: "#06b6d4",
     demandCoverage: { utilities: 3, luxury: 1 },
     recipes: [
-      { "Housewares, Basic": 1, "Parts, Basic Industry": 0.5 },
-      { "Industrial Polymers": 1, "Semiconductors & Avionics": 0.5 }
+      { "Basic Consumer & Tooling": 1, "Common Metals & Feedstock": 1 },
+      { "Common Metals & Feedstock": 1, "Semiconductors & Avionics": 0.5 }
     ]
   },
   {
@@ -323,8 +235,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     color: "#0284c7",
     demandCoverage: { construction: 4, utilities: 2, military: 3 },
     recipes: [
-      { "Parts, Basic Industry": 1, "Metal Ingots, Rare Alloys": 0.5, "Reaction Fuel": 1 },
-      { "Parts, Basic Industry": 1, "Semiconductors & Avionics": 0.5, "Reaction Fuel": 0.5 }
+      { "Basic Consumer & Tooling": 1, "Metal Ingots, Rare Alloys": 0.5, "Common Metals & Feedstock": 1 },
+      { "Basic Consumer & Tooling": 1, "Semiconductors & Avionics": 0.5, "Common Metals & Feedstock": 0.5 }
     ]
   },
   {
@@ -336,8 +248,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     color: "#ef4444",
     demandCoverage: { military: 3 },
     recipes: [
-      { "Small Arms, Projectile": 1, "Metal Ingots, Rare Alloys": 0.5 },
-      { "Parts, Basic Industry": 0.5, "Semiconductors & Avionics": 0.5, "Reaction Fuel": 0.5 }
+      { "Conventional Munitions": 1, "Metal Ingots, Rare Alloys": 0.5 },
+      { "Basic Consumer & Tooling": 0.5, "Semiconductors & Avionics": 0.5, "Common Metals & Feedstock": 1 }
     ]
   },
   {
@@ -348,10 +260,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     icon: "goods-tools",
     color: "#0d9488",
     demandCoverage: { construction: 3, utilities: 2 },
-    recipes: [
-      { "Tools, Basic Hand Tools": 1, "Parts, Basic Industry": 1 },
-      { "Parts, Basic Industry": 0.5, "Semiconductors & Avionics": 0.5 }
-    ]
+    recipes: [{ "Basic Consumer & Tooling": 2 }, { "Basic Consumer & Tooling": 1, "Semiconductors & Avionics": 0.5 }]
   },
   {
     name: "Medical Supplies, Advanced",
@@ -361,7 +270,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     icon: "goods-saltpeter",
     color: "#10b981",
     demandCoverage: { utilities: 4 },
-    recipes: [{ "Drugs, Raw Materials": 2 }, { "Bio-Synthetics": 1 }]
+    recipes: [{ "Basic Rations & Organics": 2, "Common Metals & Feedstock": 1 }, { "Bio-Synthetics": 1 }]
   },
   {
     name: "Parts, Starship Maintenance",
@@ -372,8 +281,8 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     color: "#2563eb",
     demandCoverage: { construction: 3, military: 2 },
     recipes: [
-      { "Parts, Basic Industry": 1, "Metal Ingots, Rare Alloys": 1 },
-      { "Parts, Basic Industry": 0.5, "Semiconductors & Avionics": 0.5, "Reaction Fuel": 1 }
+      { "Basic Consumer & Tooling": 1, "Metal Ingots, Rare Alloys": 1 },
+      { "Basic Consumer & Tooling": 0.5, "Semiconductors & Avionics": 0.5, "Common Metals & Feedstock": 1 }
     ]
   },
   {
@@ -464,7 +373,7 @@ const ASTRAL_COMMODITIES_SPECS: AstralGoodRawSpec[] = [
     demandCoverage: { luxury: 5, military: 2 },
     recipes: [
       { "Medical Supplies, Cutting-Edge": 0.5, "Indentured Labor": 1 },
-      { "Medical Supplies, Cutting-Edge": 0.5, "Bio-Synthetics": 1, "Drugs, Raw Materials": 1 }
+      { "Medical Supplies, Cutting-Edge": 0.5, "Bio-Synthetics": 1, "Basic Rations & Organics": 1 }
     ]
   },
   {

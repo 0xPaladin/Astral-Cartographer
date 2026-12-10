@@ -3,8 +3,8 @@ import { ASTRAL_GOODS_DATA, isAstralGoodsCatalogue } from "@/data/astral-goods";
 import { PROJECTS } from "@/data/living-projects";
 
 describe("astral goods data", () => {
-  it("defines 40 sci-fi & post-scarcity commodities with valid properties, deposits, TL gating, and recipes", () => {
-    expect(ASTRAL_GOODS_DATA).toHaveLength(40);
+  it("defines 32 sci-fi & post-scarcity commodities with valid properties, deposits, TL gating, and recipes", () => {
+    expect(ASTRAL_GOODS_DATA).toHaveLength(32);
 
     for (let i = 0; i < ASTRAL_GOODS_DATA.length; i++) {
       const good = ASTRAL_GOODS_DATA[i];
@@ -65,8 +65,14 @@ describe("astral goods data", () => {
 
     // Bulky/low-tech staples stay local while compact/cutting-edge goods clear the offworld threshold
     const byGood = new Map(ASTRAL_GOODS_DATA.map(g => [g.name, g]));
-    expect(byGood.get("Grain, Engineered")!.value / byGood.get("Grain, Engineered")!.carriage).toBeLessThan(2);
-    expect(byGood.get("Housewares, Basic")!.value / byGood.get("Housewares, Basic")!.carriage).toBeLessThan(2);
+    expect(
+      byGood.get("Basic Rations & Organics")!.value / byGood.get("Basic Rations & Organics")!.carriage
+    ).toBeLessThan(2);
+    expect(
+      byGood.get("Basic Consumer & Tooling")!.value / byGood.get("Basic Consumer & Tooling")!.carriage
+    ).toBeLessThan(2);
+    expect(byGood.get("Basic Rations & Organics")!.tags).toContain("domestic");
+    expect(byGood.get("Conventional Munitions")!.tags).toContain("domestic");
     expect(
       byGood.get("Medical Supplies, Cutting-Edge")!.value / byGood.get("Medical Supplies, Cutting-Edge")!.carriage
     ).toBeGreaterThanOrEqual(8);

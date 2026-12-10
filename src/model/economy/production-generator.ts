@@ -2,6 +2,7 @@ import { sum } from "d3";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
 import { noExpenses } from "@/data/expenses";
 import { getSettingPack } from "@/data/settings";
+import { applySectorAutarky, stripDomesticRural } from "@/model/astral/sector-autarky";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
 import { Development } from "@/model/society/development-generator";
 import type { DealKind, Good, Market, Transaction } from "@/types/economy";
@@ -43,14 +44,13 @@ const FORGE_GOODS = new Set([
   "Bronze",
   "Gunpowder",
   "Coins",
-  "Parts, Basic Industry",
+  "Basic Consumer & Tooling",
   "Parts, Starship Maintenance",
   "Parts, Advanced Industry",
-  "Tools, Basic Hand Tools",
   "Tools, Industrial",
   "Tools, Astronautic",
   "Fusion Plants",
-  "Small Arms, Projectile",
+  "Conventional Munitions",
   "Small Arms, Energy",
   "Small Arms, Advanced",
   "Matter Compiler Matrix",
@@ -59,7 +59,7 @@ const FORGE_GOODS = new Set([
 const ARMORY_GOODS = new Set([
   "Arms",
   "Artillery",
-  "Small Arms, Projectile",
+  "Conventional Munitions",
   "Small Arms, Energy",
   "Small Arms, Advanced",
   "Fusion Plants"
@@ -93,6 +93,7 @@ type BurgDay = {
   market: Market;
   workers: number; // its workforce
   inventory: number[];
+  domesticReserve: number[];
   produced: number[]; // by good, what its deposit yielded included
   deposit: Good | undefined; // the good of the burg's cell, worked in place of its recipes
   depositLeft: number; // units the deposit can still yield this run
@@ -277,6 +278,7 @@ export class ProductionModule {
     Trade.billLicenses();
 
     const rural = Output.getRural();
+    if (Goods.isAstralCatalogue()) stripDomesticRural(rural);
     Trade.collectRuralProduction(rural);
     Trade.initializeMarketPrices();
     Trade.measureRoutes();
@@ -304,6 +306,11 @@ export class ProductionModule {
     for (const { market, workers } of days) {
       index.marketWorkforce[market.i] = (index.marketWorkforce[market.i] || 0) + workers;
       index.worldWorkforce += workers;
+    }
+    if (Goods.isAstralCatalogue()) {
+      applySectorAutarky(days, index.demandGoodsByCategory, index.demandCoverageByGood, burg =>
+        Boolean(getRealmEconomy(burg)?.consumerOnly)
+      );
     }
     // a few workers a turn, so the first in line cannot drain a market alone
     let working = days;
@@ -456,6 +463,7 @@ export class ProductionModule {
       market,
       workers,
       inventory: [],
+      domesticReserve: [],
       produced: [],
       log: recording ? [] : undefined,
       deposit,
@@ -553,6 +561,11 @@ export class ProductionModule {
       recipe.push({ goodId: ingredient.goodId, units: rn(amount, 2) });
       const left = (day.inventory[ingredient.goodId] || 0) - amount;
       day.inventory[ingredient.goodId] = left < 0.01 ? 0 : left; // a purchase rounded up leaves crumbs, not stock
+      if (day.domesticReserve[ingredient.goodId])
+        day.domesticReserve[ingredient.goodId] = Math.min(
+          day.domesticReserve[ingredient.goodId],
+          day.inventory[ingredient.goodId]
+        );
     }
 
     if (!ingredients.length) day.depositLeft -= produced;
@@ -691,15 +704,15 @@ export class ProductionModule {
     const { taxRate } = day;
 
     for (let goodId = 0; goodId < day.inventory.length; goodId++) {
-      const units = day.inventory[goodId];
-      if (!units || units <= 0 || !sells(goodId)) continue;
+      const units = (day.inventory[goodId] || 0) - (day.domesticReserve[goodId] || 0);
+      if (units < 0.01 || !sells(goodId)) continue;
 
       const good = Goods.get(goodId)!;
       const market = this.getOutlet(index, day, good)?.market ?? day.market;
       const trade = Trade.sell({ burg: day.burg, good, units, taxRate, market, terms: index.tradeTerms });
       if (!trade) continue;
       sold = true;
-      const left = units - trade.units;
+      const left = (day.inventory[goodId] || 0) - trade.units;
       day.inventory[goodId] = left < 0.01 ? 0 : left;
       day.outlets.quotes[goodId] = undefined; // the sale moved its price
       if (market !== day.market) day.sources.quotes[goodId] = undefined; // and that market's stock

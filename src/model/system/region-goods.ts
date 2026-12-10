@@ -82,24 +82,24 @@ const ANY_FUTURE: readonly RegionGoodRegime[] = ["sectorColony", "nearFuture", "
 
 export const REGION_GOODS: readonly RegionGood[] = [
   // Shared future staples
-  define("grainEngineered", "Grain, Engineered", ANY_FUTURE),
-  define("metalCommon", "Metal Ingots, Common", ANY_FUTURE),
+  define("grainEngineered", "Basic Rations & Organics", ANY_FUTURE),
+  define("metalCommon", "Common Metals & Feedstock", ANY_FUTURE),
   define("fuelCells", "Fusion Plants", ANY_FUTURE),
   define("medicineAdvanced", "Medical Supplies, Advanced", ANY_FUTURE),
 
   // Imperial / near-future industry
   define("machineryIndustrial", "Tools, Industrial", IMPERIAL),
-  define("housewaresBasic", "Housewares, Basic", IMPERIAL_FUTURE),
+  define("housewaresBasic", "Basic Consumer & Tooling", IMPERIAL_FUTURE),
   define("electronics", "Exotic Circuitry & AI Cores", IMPERIAL_FUTURE),
   define("luxuryAdvanced", "Housewares, Advanced", IMPERIAL),
   define("colonialSupplies", "Colonial Supplies", IMPERIAL_FUTURE),
   define("smallArmsEnergy", "Small Arms, Energy", IMPERIAL),
 
   // Near-future colonies
-  define("livestockCommon", "Livestock, Common", NEAR_FUTURE),
-  define("partsBasic", "Parts, Basic Industry", NEAR_FUTURE),
-  define("clothing", "Clothing", NEAR_FUTURE),
-  define("smallArmsProjectile", "Small Arms, Projectile", FUTURE_REMNANT),
+  define("livestockCommon", "Basic Rations & Organics", NEAR_FUTURE),
+  define("partsBasic", "Basic Consumer & Tooling", NEAR_FUTURE),
+  define("clothing", "Basic Consumer & Tooling", NEAR_FUTURE),
+  define("smallArmsProjectile", "Conventional Munitions", FUTURE_REMNANT),
 
   // Sword and planet
   define("grain", "Grain", SWORD),
@@ -117,11 +117,13 @@ export const REGION_GOODS: readonly RegionGood[] = [
 
   // Remnant salvage
   define("scrap", "Relic Tech, Salvage", REMNANT),
-  define("toolsBasic", "Tools, Basic Hand Tools", REMNANT)
+  define("toolsBasic", "Basic Consumer & Tooling", REMNANT)
 ];
 
 const BY_ID = new Map(REGION_GOODS.map(good => [good.id, good]));
-const BY_SURFACE_NAME = new Map(REGION_GOODS.map(good => [good.surfaceName, good.id]));
+const BY_SURFACE_NAME = new Map<string, RegionGoodId>();
+for (const good of REGION_GOODS)
+  if (!BY_SURFACE_NAME.has(good.surfaceName)) BY_SURFACE_NAME.set(good.surfaceName, good.id);
 
 function goodList(regime: RegionGoodRegime): readonly RegionGood[] {
   return REGION_GOODS.filter(good => good.regimes.includes(regime));

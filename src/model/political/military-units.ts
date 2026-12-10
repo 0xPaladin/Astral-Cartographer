@@ -124,7 +124,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "melee",
       separate: 0,
-      goods: ["Small Arms, Projectile", "Small Arms, Energy", "Small Arms, Advanced"]
+      goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
       icon: "🔫",
@@ -135,7 +135,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "ranged",
       separate: 0,
-      goods: ["Small Arms, Projectile", "Small Arms, Energy", "Small Arms, Advanced"]
+      goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
       icon: "🛸",
