@@ -734,7 +734,7 @@ describe("SystemSociety generator (Phase 1)", () => {
       port: 1,
       product: 1000
     };
-    const make = (regime: "auto" | "nearFuture") =>
+    const make = (regime: "auto" | "nearFuture", sectorPolicy = policy) =>
       generateSystemSociety({
         systemSeed: `tax-${regime}`,
         bodies: [fakeWorld("w0", 1, 1)],
@@ -743,7 +743,7 @@ describe("SystemSociety generator (Phase 1)", () => {
         systemPeople: 1000,
         originContext,
         sectorProfile: profile,
-        sectorPolicy: policy
+        sectorPolicy
       });
 
     const auto = make("auto").bodies.w0!;
@@ -757,10 +757,13 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(auto.regionMap!.regions.some(region => (region.product ?? 0) > 0)).toBe(true);
 
     const wild = make("nearFuture").bodies.w0!;
+    const wildHighSectorGraft = make("nearFuture", { ...policy, corruption: 80 }).bodies.w0!;
     expect(wild.policy).toBeUndefined();
     expect(wild.profile?.taxBurden).toBe(0);
-    expect(wild.profile?.corruption).toBe(0);
     expect(wild.profile?.treasury).toBe(0);
+    expect(wild.profile?.corruption).toBeGreaterThan(0);
+    expect(wild.profile?.corruption).toBeLessThan(100);
+    expect(wild.profile?.corruption).toBe(wildHighSectorGraft.profile?.corruption);
   });
 
   it("attaches a detail-aware region map and reports requested vs produced counts", () => {

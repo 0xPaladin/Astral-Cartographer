@@ -350,7 +350,9 @@ export function buildBodyRegionMap(
   cultureBases?: Record<string, string>,
   regime?: SystemCultureRegime,
   orogen?: OrogenRegionRaster,
-  landBias = society.landBias
+  landBias = society.landBias,
+  cultureDevelopments?: ReadonlyMap<string, number>,
+  defaultDevelopment?: number
 ): void {
   const regionMap = generateRegionMap({
     bodyId: body.id,
@@ -366,6 +368,7 @@ export function buildBodyRegionMap(
     population: society.population ?? 0,
     burgs,
     regime,
+    ...(defaultDevelopment !== undefined ? { development: defaultDevelopment } : {}),
     cultures: society.cultures.map(share => ({
       id: share.cultureId,
       base: cultureBases?.[share.cultureId],
@@ -374,7 +377,12 @@ export function buildBodyRegionMap(
     states: society.polities.map(polity => ({
       id: polity.id,
       cultureId: polity.cultureId,
-      share: polity.share
+      share: polity.share,
+      kind: polity.kind,
+      ...(cultureDevelopments?.get(polity.cultureId) !== undefined
+        ? { development: cultureDevelopments.get(polity.cultureId) }
+        : {}),
+      offworldOrigin: polity.originBodyId !== body.id
     }))
   });
   society.detail = detail;
@@ -423,7 +431,14 @@ function seedPolityProfiles(
         ? baseline.development
         : (developmentByCulture.get(polity.cultureId) ?? baseline?.development ?? 50);
     const taxBurden = topDown && policy ? taxBurdenFromPolicy(policy, people, product) : 0;
-    const corruption = topDown && policy ? policy.corruption : 0;
+    const regionCorruption = claimed.length
+      ? weightedAverage(
+          claimed,
+          region => (region.corruption ?? 0) * 100,
+          region => region.population
+        )
+      : null;
+    const corruption = topDown && policy ? policy.corruption : Math.round((regionCorruption ?? 0) * 10) / 10;
     const prosperity = clamp(prosperityBase, 0, 1);
     const stability = topDown ? (baseline?.stability ?? null) : wildlandStability(prosperity, corruption);
     profiles.set(polity, {
@@ -459,12 +474,24 @@ function seedPolityProfiles(
           region => region.prosperity ?? 0,
           region => region.population
         ) ?? 0;
+      const frontierCorruption =
+        weightedAverage(
+          frontier,
+          region => (region.corruption ?? 0) * 100,
+          region => region.population
+        ) ?? 0;
       const totalPeople = profile.people + frontierPeople;
       const totalProduct = profile.product + frontierProduct;
       profile.prosperity =
         totalPeople > 0
           ? ((profile.prosperity ?? 0) * profile.people + frontierProsperity * frontierPeople) / totalPeople
           : profile.prosperity;
+      if (!topDown && totalPeople > 0) {
+        profile.corruption =
+          Math.round(((profile.corruption * profile.people + frontierCorruption * frontierPeople) / totalPeople) * 10) /
+          10;
+        profile.stability = wildlandStability(profile.prosperity ?? 0, profile.corruption);
+      }
       profile.people = Math.round(totalPeople);
       profile.product = Math.round(totalProduct);
       profile.productPerPerson = totalPeople > 0 ? totalProduct / totalPeople : 0;
@@ -617,7 +644,15 @@ function bodyProfileFromPolities(
         profile => profile.corruption,
         profile => profile.people
       ) ?? 0)
-    : 0;
+    : topDown
+      ? 0
+      : Math.round(
+          (weightedAverage(
+            regions,
+            region => (region.corruption ?? 0) * 100,
+            region => region.population
+          ) ?? 0) * 10
+        ) / 10;
   const treasury = polities.length
     ? polities.reduce((sum, profile) => sum + (profile.treasury ?? 0), 0)
     : (baseline?.treasury ?? 0);
@@ -1413,7 +1448,11 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         regionDetail,
         bodies[body.id]!.targetBurgs,
         cultureBases,
-        regime
+        regime,
+        undefined,
+        undefined,
+        developmentByCulture,
+        development
       );
       continue;
     }
@@ -1602,7 +1641,11 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       regionDetail,
       bodies[body.id]!.targetBurgs,
       cultureBases,
-      regime
+      regime,
+      undefined,
+      undefined,
+      developmentByCulture,
+      development
     );
   }
 

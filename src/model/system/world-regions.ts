@@ -55,8 +55,8 @@ export interface WorldTradeFlow {
 
 export interface RegionEconomy {
   regime: SystemCultureRegime;
-  /** where the block came from: a local simulation or the system snapshot */
-  source?: "generated" | "system";
+  /** where the block came from: a local simulation, the system snapshot, or qualitative wildlands */
+  source?: "generated" | "system" | "wildland";
   goods: RegionGoodId[];
   /** region ids that act as markets, or as ports for a system snapshot */
   markets: string[];
@@ -76,9 +76,11 @@ export interface WorldRegion {
   /** 0–100: how well people can live here; sealed sites score as habitat viability */
   suitability: number;
   terrain: RegionTerrain;
-  /** the primary economy role in a system snapshot */
+  /** the primary economy role in a system snapshot or wildland gateway */
   economyRole?: RegionEconomyRole;
   resource?: RegionGoodId;
+  produces?: RegionGoodId[];
+  needs?: RegionGoodId[];
   exportGoods?: RegionGoodId[];
   importGoods?: RegionGoodId[];
   marketId?: string;
@@ -93,6 +95,9 @@ export interface WorldRegion {
   stock?: Record<RegionGoodId, number>;
   /** 0–1 */
   prosperity?: number;
+  /** 0–1 */
+  corruption?: number;
+  offworldLinks?: string[];
   /** abstract region credits */
   product?: number;
   neighbours: string[];
@@ -311,6 +316,9 @@ export function validateRegionMap(map: WorldRegionMap): string[] {
     if (region.marketId && !byId.has(region.marketId)) errors.push(`${region.id}: missing market ${region.marketId}`);
     if (region.prosperity !== undefined && !(region.prosperity >= 0 && region.prosperity <= 1)) {
       errors.push(`${region.id}: bad prosperity`);
+    }
+    if (region.corruption !== undefined && !(region.corruption >= 0 && region.corruption <= 1)) {
+      errors.push(`${region.id}: bad corruption`);
     }
     if (region.product !== undefined && !(region.product >= 0)) errors.push(`${region.id}: bad product`);
   }

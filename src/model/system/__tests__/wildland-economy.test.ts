@@ -6,6 +6,8 @@ import {
   bodyOrbitAU,
   canShipGoodOffworld,
   canTradeOffworld,
+  computeRegionCorruption,
+  computeRegionProsperity,
   gravityCostForBody,
   gravityCostForStructure,
   type OffworldGateway,
@@ -189,5 +191,45 @@ describe("wildland economy primitives", () => {
     expect(canShipGoodOffworld(metal, belt, station, "nearFuture")).toBe(true);
     expect(canShipGoodOffworld(metal, belt, earth, "nearFuture")).toBe(false);
     expect(canShipGoodOffworld(grain, belt, station, "nearFuture")).toBe(false);
+  });
+
+  it("scores regional prosperity and FMG-aligned corruption", () => {
+    const highProsperity = computeRegionProsperity({
+      localCoverage: 1,
+      offworldCoverage: 1,
+      access: 1,
+      suitability: 80
+    });
+    const isolatedProsperity = computeRegionProsperity({
+      localCoverage: 0.5,
+      offworldCoverage: 0,
+      access: 0.65,
+      suitability: 30
+    });
+    expect(highProsperity).toBeGreaterThan(0.9);
+    expect(isolatedProsperity).toBeLessThan(highProsperity);
+
+    const capitalNation = computeRegionCorruption({
+      regime: "nearFuture",
+      polityKind: "nation",
+      remoteness: 0,
+      diverse: false,
+      isPort: false,
+      development: 70
+    });
+    const remoteCharterPort = computeRegionCorruption({
+      regime: "shattered",
+      polityKind: "charter",
+      remoteness: 0.8,
+      offworldOrigin: true,
+      offworldGated: false,
+      diverse: true,
+      isPort: true,
+      development: 35
+    });
+    expect(capitalNation).toBeGreaterThan(0);
+    expect(capitalNation).toBeLessThan(0.25);
+    expect(remoteCharterPort).toBeGreaterThan(capitalNation);
+    expect(remoteCharterPort).toBeLessThanOrEqual(1);
   });
 });

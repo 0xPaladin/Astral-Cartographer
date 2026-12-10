@@ -2,9 +2,9 @@
 // Pure over system bodies, belts, structures, and RegionMaps; never touches PackedGraph.
 import type { Belt } from "@/model/physical/astral-system/system";
 import type { PlanetaryArchetype } from "@/types/planetary";
-import { isOffworldGood, regionGood } from "./region-goods";
+import { isOffworldGood, normalizeRegionRegime, regionGood } from "./region-goods";
 import type { CelestialBody } from "./solar-system";
-import type { BeltSociety, BodySociety, SystemCultureRegime } from "./system-society";
+import type { BeltSociety, BodySociety, SystemCultureRegime, SystemPolityKind } from "./system-society";
 import type { StationRole, SystemStructure } from "./system-structures";
 import type { RegionGood, RegionGoodId } from "./world-regions";
 
@@ -235,4 +235,71 @@ export function canShipGoodOffworld(
   const zeroGOnly = from.gravityCost === 0 && to.gravityCost === 0;
   if (!isOffworldGood(good, { regime, zeroGOnly })) return false;
   return good.value >= transferCost(from, to) * OFFWORLD_VALUE_THRESHOLD;
+}
+
+export interface RegionProsperityInput {
+  localCoverage: number;
+  offworldCoverage: number;
+  access: number;
+  suitability: number;
+}
+
+export interface RegionCorruptionInput {
+  regime: SystemCultureRegime;
+  polityKind?: SystemPolityKind;
+  remoteness: number;
+  offworldOrigin?: boolean;
+  offworldGated?: boolean;
+  diverse: boolean;
+  isPort: boolean;
+  development: number;
+}
+
+const POLITY_BASE_CORRUPTION: Record<SystemPolityKind, number> = {
+  syndicate: 0.45,
+  charter: 0.35,
+  possession: 0.3,
+  house: 0.25,
+  nation: 0.18,
+  freehold: 0.15
+};
+
+/** Baseline regional development fallback when a caller omits explicit culture/polity development. */
+export function wildlandDefaultDevelopment(regime: SystemCultureRegime | undefined): number {
+  const resolved = normalizeRegionRegime(regime ?? "nearFuture");
+  if (resolved === "shattered") return 30;
+  if (resolved === "swordAndPlanet") return 35;
+  return 55;
+}
+
+/** Wildland regional prosperity (0–1) from local coverage, offworld fulfillment, access, and suitability. */
+export function computeRegionProsperity(input: RegionProsperityInput): number {
+  return round3(
+    clamp(
+      0.45 * clamp(input.localCoverage, 0, 1) +
+        0.25 * clamp(input.offworldCoverage, 0, 1) +
+        0.15 * clamp(input.access, 0, 1) +
+        0.15 * clamp(input.suitability / 100, 0, 1),
+      0,
+      1
+    )
+  );
+}
+
+/** FMG-aligned regional corruption (0–1): polity/regime baseline, remoteness, diversity, chokepoints, and curb. */
+export function computeRegionCorruption(input: RegionCorruptionInput): number {
+  const regime = normalizeRegionRegime(input.regime);
+  const base = input.polityKind ? POLITY_BASE_CORRUPTION[input.polityKind] : 0.3;
+  const regimeMod = regime === "shattered" ? 0.15 : regime === "swordAndPlanet" ? 0.05 : 0;
+  const offworldTerm = input.offworldOrigin ? (input.offworldGated ? 0.4 : 0.25) : 0;
+  const remotenessTerm = clamp(input.remoteness, 0, 1) * 0.35 + offworldTerm;
+  const diversityTerm = input.diverse ? 0.15 : 0;
+  const chokepoint = input.isPort
+    ? input.polityKind === "charter" || input.polityKind === "syndicate"
+      ? 0.12
+      : 0.08
+    : 0;
+  const adminRate = input.polityKind === "nation" || input.polityKind === "freehold" ? 1 : 0.6;
+  const curb = 1 - 0.4 * clamp(input.development / 100, 0, 1) * adminRate;
+  return round3(clamp((base + regimeMod + remotenessTerm + diversityTerm + chokepoint) * curb, 0, 1));
 }

@@ -1,7 +1,7 @@
 // Region-level society: burgs, cultures, states, routes and population on the RegionMap.
 // Pure and deterministic: the foundation already supplies the seeded regions and variation.
 import { Names } from "@/model/society/names/names-generator";
-import type { SystemCultureRegime } from "@/model/system/system-society";
+import type { SystemCultureRegime, SystemPolityKind } from "@/model/system/system-society";
 import {
   buildRegionFoundation,
   burgCount,
@@ -10,14 +10,13 @@ import {
   type RegionGoodId,
   type WorldBurg,
   type WorldRegion,
-  type WorldRegionMap,
-  type WorldTradeFlow
+  type WorldRegionMap
 } from "@/model/system/world-regions";
-import type { DemandCategory } from "@/types/economy";
 import { seeded } from "@/utils/probability-utils";
 import { createRng } from "@/utils/rng";
 import { normalizeRegionRegime, regionGoodsForRegime } from "./region-goods";
 import { usesSystemEconomy } from "./system-economy";
+import { computeRegionCorruption, computeRegionProsperity, wildlandDefaultDevelopment } from "./wildland-economy";
 
 export interface RegionCultureSeed {
   id: string;
@@ -32,6 +31,9 @@ export interface RegionStateSeed {
   cultureId: string;
   /** the share of the world's regions the state claims; the rest is frontier */
   share?: number;
+  kind?: SystemPolityKind;
+  development?: number;
+  offworldOrigin?: boolean;
 }
 
 export interface RegionGeneratorInput extends RegionFoundationInput {
@@ -41,6 +43,7 @@ export interface RegionGeneratorInput extends RegionFoundationInput {
   capitalRegionId?: string;
   /** the system's requested regime; decides the goods catalog */
   regime?: SystemCultureRegime;
+  development?: number;
   cultures: readonly RegionCultureSeed[];
   states: readonly RegionStateSeed[];
 }
@@ -62,7 +65,7 @@ export function generateRegionMap(input: RegionGeneratorInput): WorldRegionMap {
   distributePopulation(map, input.population);
   upgradeBurgKinds(map);
   connectBurgs(map);
-  if (!usesSystemEconomy(input.regime)) buildRegionEconomy(map, input.regime ?? "auto");
+  if (!usesSystemEconomy(input.regime)) buildWildlandRegionEconomy(map, input);
   return map;
 }
 
@@ -369,19 +372,24 @@ function distributePopulation(map: WorldRegionMap, people: number): void {
   }
 }
 
-/** Build the lightweight regional economy: production, demand, markets, one-shot trade and prosperity. */
-function buildRegionEconomy(map: WorldRegionMap, regime: SystemCultureRegime): void {
+/** Build qualitative wildland niches, gateway ports, intra-world links, prosperity, and corruption. */
+function buildWildlandRegionEconomy(map: WorldRegionMap, input: RegionGeneratorInput): void {
+  const regime = normalizeRegionRegime(input.regime ?? "nearFuture");
   const goods = regionGoodsForRegime(regime);
   if (!goods.length) return;
   const byId = new Map(goods.map(good => [good.id, good]));
   const regionById = new Map(map.regions.map(region => [region.id, region]));
   const burgById = new Map(map.burgs.map(burg => [burg.id, burg]));
+  const stateById = new Map(input.states.map(state => [state.id, state]));
   const rng = createRng(`${map.seed}/${map.bodyId}/economy`);
   const has = (id: RegionGoodId): boolean => byId.has(id);
   const pick = (preferences: readonly RegionGoodId[]): RegionGoodId => preferences.find(has) ?? goods[0]!.id;
+  const available = (candidates: readonly RegionGoodId[]): RegionGoodId[] => candidates.filter(has);
+  const defaultDev = input.development ?? wildlandDefaultDevelopment(regime);
 
   const economy: RegionEconomy = {
-    regime: normalizeRegionRegime(regime),
+    regime,
+    source: "wildland",
     goods: goods.map(good => good.id),
     markets: [],
     trade: [],
@@ -389,8 +397,22 @@ function buildRegionEconomy(map: WorldRegionMap, regime: SystemCultureRegime): v
   };
   map.economy = economy;
 
-  // Each region exports its terrain resource and, on good land, one secondary good.
+  const hasLand = map.regions.some(region => region.terrain !== "sea");
   for (const region of map.regions) {
+    if (region.terrain === "sea" && hasLand) {
+      region.produces = [];
+      region.needs = [];
+      continue;
+    }
+    if (input.role === "ruins" || region.population <= 0) {
+      if (regime === "shattered" && has("scrap") && region.terrain !== "sea") {
+        region.resource = "scrap";
+        region.produces = ["scrap"];
+      } else {
+        region.produces = [];
+      }
+      continue;
+    }
     const primary = pick(TERRAIN_RESOURCE[region.terrain] ?? []);
     const secondaryPool = goods.filter(good => good.id !== primary);
     const secondary =
@@ -398,72 +420,60 @@ function buildRegionEconomy(map: WorldRegionMap, regime: SystemCultureRegime): v
         ? rng.choice(secondaryPool).id
         : undefined;
     region.resource = primary;
-    region.exportGoods = secondary ? [primary, secondary] : [primary];
-    const base = Math.max(
-      region.population > 0 ? 1 : 0,
-      Math.round((region.population / 500) * (0.4 + region.suitability / 200))
-    );
-    region.production = { [primary]: base };
-    if (secondary) region.production[secondary] = Math.round(base * 0.35);
+    region.produces = secondary ? [primary, secondary] : [primary];
   }
 
-  // Burgs add site production and become (or attach to) a market region.
   for (const burg of map.burgs) {
     const region = regionById.get(burg.regionId);
-    if (!region) continue;
-    const good = pick(SITE_RESOURCE[burg.site] ?? []);
-    const units = Math.max(burg.population > 0 ? 1 : 0, Math.round(burg.population / 1500));
-    burg.production = { [good]: units };
-    region.production![good] = (region.production![good] ?? 0) + units;
+    if (!region || region.population <= 0) continue;
+    const siteGood = pick(SITE_RESOURCE[burg.site] ?? []);
+    const list = region.produces ?? [];
+    if (!list.includes(siteGood)) list.push(siteGood);
+    region.produces = list;
   }
+
+  const foodPool = available(["grainEngineered", "grain", "fish", "cattle"]);
+  const utilityPool = available(["housewaresBasic", "toolsBasic", "cloth", "salt", "wood", "clothing"]);
+  const survivalPool = available(["fuelCells", "colonialSupplies", "medicineAdvanced"]);
+  const industryPool = available(["machineryIndustrial", "partsBasic", "tools", "metalCommon", "iron", "stone"]);
+  const highPool = available([
+    "electronics",
+    "smallArmsEnergy",
+    "smallArmsProjectile",
+    "arms",
+    "wine",
+    "luxuryAdvanced",
+    "scrap"
+  ]);
 
   for (const region of map.regions) {
-    region.product = Math.round(
-      Object.entries(region.production ?? {}).reduce(
-        (sum, [goodId, units]) => sum + units * (byId.get(goodId)?.value ?? 1),
-        0
-      )
-    );
+    if (region.population <= 0 || (region.terrain === "sea" && hasLand)) {
+      region.needs = [];
+      continue;
+    }
+    const needs = new Set<RegionGoodId>();
+    if (foodPool.length) needs.add(rng.choice(foodPool));
+    if (utilityPool.length) needs.add(rng.choice(utilityPool));
+    if (input.hi >= 3 || region.terrain === "sealed") {
+      for (const goodId of survivalPool.slice(0, 2)) needs.add(goodId);
+    }
+    const burg = region.burgId ? burgById.get(region.burgId) : undefined;
+    const dev = (region.stateId ? stateById.get(region.stateId)?.development : undefined) ?? defaultDev;
+    if ((burg || input.role === "cradle" || input.role === "colony_multi" || dev >= 45) && industryPool.length) {
+      needs.add(rng.choice(industryPool));
+    }
+    if (burg && (input.role === "cradle" || burg.kind === "capital" || dev >= 55) && highPool.length) {
+      needs.add(rng.choice(highPool));
+    }
+    region.needs = [...needs];
   }
 
-  const categoryDemand: Record<DemandCategory, number> = {
-    food: 1,
-    utilities: 0.5,
-    construction: 0.25,
-    military: 0.1,
-    luxury: 0.05
-  };
-  const coverage = new Map<DemandCategory, number>();
-  for (const good of goods) {
-    for (const [category, amount] of Object.entries(good.demand) as [DemandCategory, number][]) {
-      coverage.set(category, (coverage.get(category) ?? 0) + amount);
-    }
-  }
-
-  for (const region of map.regions) {
-    const demand: Record<RegionGoodId, number> = {};
-    for (const good of goods) {
-      let units = 0;
-      for (const [category, amount] of Object.entries(good.demand) as [DemandCategory, number][]) {
-        const total = coverage.get(category) ?? 0;
-        if (total > 0) units += (region.population / 1000) * categoryDemand[category] * (amount / total);
-      }
-      if (units > 0) demand[good.id] = Math.round(units);
-    }
-    region.demand = demand;
-    region.stock = {};
-    for (const burg of map.burgs) {
-      if (burg.regionId !== region.id) continue;
-      const share = region.population > 0 ? burg.population / region.population : 0;
-      burg.demand = Object.fromEntries(
-        Object.entries(demand).map(([goodId, units]) => [goodId, Math.round(units * share)])
-      );
-    }
-  }
-
-  // A burg-bearing region is a market; when a world has no burgs, every region is one.
+  // Every burg-bearing region is a market; when a world has no burgs, settled land regions act as markets.
   const marketRegions = map.regions.filter(region => region.burgId);
-  if (!marketRegions.length) marketRegions.push(...map.regions);
+  if (!marketRegions.length) {
+    const land = map.regions.filter(region => region.terrain !== "sea");
+    marketRegions.push(...(land.length ? land : map.regions));
+  }
   economy.markets = marketRegions.map(region => region.id);
   for (const region of map.regions) {
     const market = marketRegions.includes(region)
@@ -472,78 +482,163 @@ function buildRegionEconomy(map: WorldRegionMap, regime: SystemCultureRegime): v
           distance(region, candidate) < distance(region, best) ? candidate : best
         );
     region.marketId = market.id;
-    if (region.marketId === region.id) region.stock = {};
   }
   for (const burg of map.burgs) burg.marketId = regionById.get(burg.regionId)?.marketId;
 
-  const totals = new Map(
-    marketRegions.map(market => [
-      market.id,
-      {
-        production: {} as Record<RegionGoodId, number>,
-        demand: {} as Record<RegionGoodId, number>,
-        incoming: {} as Record<RegionGoodId, number>,
-        outgoing: {} as Record<RegionGoodId, number>,
-        stock: {} as Record<RegionGoodId, number>
-      }
-    ])
-  );
+  const portCount = (input.role === "cradle" || input.role === "colony_multi") && marketRegions.length >= 4 ? 2 : 1;
+  const portCandidates = marketRegions
+    .filter(region => region.terrain !== "sea" || !hasLand)
+    .map(region => {
+      const burg = region.burgId ? burgById.get(region.burgId) : undefined;
+      const hubFactor =
+        burg?.site === "sealed-habitat"
+          ? 3
+          : burg?.site === "harbor" || region.terrain === "coast"
+            ? 2.5
+            : burg?.kind === "capital"
+              ? 1.8
+              : 1;
+      const score = (region.suitability + 10) * hubFactor * (1 + Math.log1p(region.population) / 10);
+      return { region, score };
+    })
+    .sort((a, b) => b.score - a.score || a.region.id.localeCompare(b.region.id));
+  const portIds = new Set(portCandidates.slice(0, portCount).map(entry => entry.region.id));
+
   for (const region of map.regions) {
-    const total = totals.get(region.marketId ?? "");
-    if (!total) continue;
-    for (const [goodId, units] of Object.entries(region.production ?? {})) {
-      total.production[goodId] = (total.production[goodId] ?? 0) + units;
+    if (region.terrain === "sea" && hasLand) continue;
+    if (portIds.has(region.id)) {
+      region.economyRole = "port";
+    } else if ((region.produces ?? []).some(id => byId.get(id)?.kind === "manufactured")) {
+      region.economyRole = "mfg";
+    } else if ((region.produces ?? []).length > 0) {
+      region.economyRole = "local";
+    } else {
+      region.economyRole = "rural";
     }
-    for (const [goodId, units] of Object.entries(region.demand ?? {})) {
-      total.demand[goodId] = (total.demand[goodId] ?? 0) + units;
-    }
+  }
+
+  const clusterProduces = new Map(marketRegions.map(market => [market.id, new Set<RegionGoodId>()]));
+  const clusterNeeds = new Map(marketRegions.map(market => [market.id, new Set<RegionGoodId>()]));
+  for (const region of map.regions) {
+    const prodSet = clusterProduces.get(region.marketId ?? "");
+    const needSet = clusterNeeds.get(region.marketId ?? "");
+    for (const id of region.produces ?? []) prodSet?.add(id);
+    for (const id of region.needs ?? []) needSet?.add(id);
   }
 
   const adjacency = marketGraph(map, marketRegions, burgById, regionById);
-  for (const good of goods) {
-    const flows = tradeGood(good.id, marketRegions, totals, adjacency);
-    for (const flow of flows) economy.trade.push(flow);
-  }
+  const marketPaths = new Map(marketRegions.map(market => [market.id, shortestPaths(adjacency, market.id)]));
+  const marketIncoming = new Map(marketRegions.map(market => [market.id, new Set<RegionGoodId>()]));
+  const marketExported = new Map(marketRegions.map(market => [market.id, new Set<RegionGoodId>()]));
 
-  for (const market of marketRegions) {
-    const total = totals.get(market.id)!;
-    market.stock = {};
-    market.importGoods = [];
-    for (const good of goods) {
-      const production = total.production[good.id] ?? 0;
-      const demand = total.demand[good.id] ?? 0;
-      const incoming = total.incoming[good.id] ?? 0;
-      const outgoing = total.outgoing[good.id] ?? 0;
-      market.stock[good.id] = Math.max(0, production + incoming - outgoing - demand);
-      if (incoming > 0) market.importGoods.push(good.id);
+  const orderedMarkets = [...marketRegions].sort((a, b) => a.id.localeCompare(b.id));
+  for (const target of orderedMarkets) {
+    const localSet = clusterProduces.get(target.id)!;
+    const paths = marketPaths.get(target.id)!;
+    for (const goodId of [...clusterNeeds.get(target.id)!].sort()) {
+      if (localSet.has(goodId)) continue;
+      let bestSource: string | undefined;
+      let bestCost = Infinity;
+      for (const source of orderedMarkets) {
+        if (source.id === target.id) continue;
+        if (!clusterProduces.get(source.id)!.has(goodId)) continue;
+        const path = paths.get(source.id);
+        if (!path || path.cost >= bestCost) continue;
+        bestSource = source.id;
+        bestCost = path.cost;
+      }
+      if (!bestSource || !Number.isFinite(bestCost)) continue;
+      economy.trade.push({
+        fromRegionId: bestSource,
+        toRegionId: target.id,
+        goodId,
+        units: 0,
+        cost: bestCost
+      });
+      marketIncoming.get(target.id)!.add(goodId);
+      marketExported.get(bestSource)!.add(goodId);
     }
   }
 
+  const capitalByState = stateCapitalRegions(map);
   for (const region of map.regions) {
-    const total = totals.get(region.marketId ?? "");
-    if (!total) {
+    const produces = region.produces ?? [];
+    const needs = region.needs ?? [];
+    const exported = marketExported.get(region.marketId ?? "");
+    region.exportGoods = produces.filter(
+      id => id === region.resource || Boolean(byId.get(id)?.offworld) || Boolean(exported?.has(id))
+    );
+    region.importGoods = needs.filter(id => !produces.includes(id));
+
+    if ((region.terrain === "sea" && hasLand) || region.population <= 0) {
       region.prosperity = 0;
+      region.corruption = 0;
       region.product = 0;
       continue;
     }
-    let demanded = 0;
-    let supplied = 0;
-    for (const good of goods) {
-      const demand = total.demand[good.id] ?? 0;
-      if (demand <= 0) continue;
-      demanded += demand;
-      supplied += Math.min(demand, (total.production[good.id] ?? 0) + (total.incoming[good.id] ?? 0));
-    }
-    const coverageRatio = demanded > 0 ? supplied / demanded : 1;
-    const access = region.marketId === region.id ? 1 : 0.8;
-    region.prosperity = clamp(0.55 * coverageRatio + 0.25 * access + 0.2 * (region.suitability / 100), 0, 1);
-    region.product = Math.round(
-      Object.entries(region.production ?? {}).reduce(
-        (sum, [goodId, units]) => sum + units * (byId.get(goodId)?.value ?? 1),
-        0
-      )
+
+    const localCluster = clusterProduces.get(region.marketId ?? "");
+    const incoming = marketIncoming.get(region.marketId ?? "");
+    const isMet = (id: RegionGoodId) =>
+      produces.includes(id) || Boolean(localCluster?.has(id)) || Boolean(incoming?.has(id));
+    const localNeeds = needs.filter(id => !byId.get(id)?.offworld);
+    const offworldNeeds = needs.filter(id => byId.get(id)?.offworld);
+    const localCoverage = localNeeds.length ? localNeeds.filter(isMet).length / localNeeds.length : 1;
+    const offworldCoverage = offworldNeeds.length ? offworldNeeds.filter(isMet).length / offworldNeeds.length : 1;
+    const connectedMarket = region.marketId
+      ? (adjacency.get(region.marketId)?.size ?? 0) > 0 || marketRegions.length <= 1
+      : false;
+    const access = region.economyRole === "port" || region.marketId === region.id ? 1 : connectedMarket ? 0.85 : 0.65;
+    region.prosperity = computeRegionProsperity({
+      localCoverage,
+      offworldCoverage,
+      access,
+      suitability: region.suitability
+    });
+
+    const stateSeed = region.stateId ? stateById.get(region.stateId) : undefined;
+    const capRegion = region.stateId ? capitalByState.get(region.stateId) : undefined;
+    const remoteness = capRegion ? clamp(distance(region, capRegion) / 2, 0, 1) : 0.35;
+    const diverse = Boolean(stateSeed && region.cultureId && region.cultureId !== stateSeed.cultureId);
+    const dev = stateSeed?.development ?? defaultDev;
+    region.corruption = computeRegionCorruption({
+      regime,
+      polityKind: stateSeed?.kind,
+      remoteness,
+      offworldOrigin: stateSeed?.offworldOrigin,
+      diverse,
+      isPort: region.economyRole === "port",
+      development: dev
+    });
+
+    const avgValue = produces.length
+      ? produces.reduce((sum, id) => sum + (byId.get(id)?.value ?? 1), 0) / produces.length
+      : 1;
+    region.product = Math.max(
+      produces.length ? 1 : 0,
+      Math.round((region.population / 1000) * avgValue * (0.6 + region.prosperity * 0.8))
     );
   }
+}
+
+function stateCapitalRegions(map: WorldRegionMap): Map<string, WorldRegion> {
+  const regionById = new Map(map.regions.map(region => [region.id, region]));
+  const result = new Map<string, WorldRegion>();
+  for (const burg of map.burgs) {
+    if (!burg.stateId) continue;
+    const region = regionById.get(burg.regionId);
+    if (!region) continue;
+    const current = result.get(burg.stateId);
+    if (!current || burg.kind === "capital" || region.population > current.population) {
+      result.set(burg.stateId, region);
+    }
+  }
+  for (const region of map.regions) {
+    if (!region.stateId) continue;
+    const current = result.get(region.stateId);
+    if (!current || region.population > current.population) result.set(region.stateId, region);
+  }
+  return result;
 }
 
 const TERRAIN_RESOURCE: Partial<Record<WorldRegion["terrain"], readonly RegionGoodId[]>> = {
@@ -582,14 +677,6 @@ function distance(a: WorldRegion, b: WorldRegion): number {
   return regionDistance(a, b);
 }
 
-type MarketTotals = {
-  production: Record<RegionGoodId, number>;
-  demand: Record<RegionGoodId, number>;
-  incoming: Record<RegionGoodId, number>;
-  outgoing: Record<RegionGoodId, number>;
-  stock: Record<RegionGoodId, number>;
-};
-
 /** Market adjacency from burg routes; disconnected markets also get their nearest-neighbour link. */
 function marketGraph(
   map: WorldRegionMap,
@@ -626,53 +713,6 @@ function marketGraph(
     if (nearest) add(market.id, nearest.id, Math.max(0.05, distance(market, nearest)));
   }
   return adjacency;
-}
-
-/** Move one good from surplus markets to deficit markets along the cheapest market paths. */
-function tradeGood(
-  goodId: RegionGoodId,
-  markets: readonly WorldRegion[],
-  totals: ReadonlyMap<string, MarketTotals>,
-  adjacency: ReadonlyMap<string, ReadonlyMap<string, number>>
-): WorldTradeFlow[] {
-  const flows: WorldTradeFlow[] = [];
-  const net = new Map(
-    markets.map(market => {
-      const total = totals.get(market.id)!;
-      return [market.id, (total.production[goodId] ?? 0) - (total.demand[goodId] ?? 0)];
-    })
-  );
-  const deficits = markets
-    .filter(market => (net.get(market.id) ?? 0) < 0)
-    .sort((a, b) => (net.get(a.id) ?? 0) - (net.get(b.id) ?? 0));
-  for (const target of deficits) {
-    let need = Math.max(0, -(net.get(target.id) ?? 0));
-    const paths = shortestPaths(adjacency, target.id);
-    while (need > 0) {
-      let source: string | undefined;
-      let cost = Infinity;
-      for (const market of markets) {
-        if ((net.get(market.id) ?? 0) <= 0) continue;
-        const path = paths.get(market.id);
-        if (!path || path.cost >= cost) continue;
-        source = market.id;
-        cost = path.cost;
-      }
-      if (!source || !Number.isFinite(cost)) break;
-      const available = net.get(source) ?? 0;
-      const units = Math.min(need, available);
-      if (units <= 0) break;
-      net.set(source, available - units);
-      net.set(target.id, (net.get(target.id) ?? 0) + units);
-      need -= units;
-      const sourceTotal = totals.get(source)!;
-      const targetTotal = totals.get(target.id)!;
-      sourceTotal.outgoing[goodId] = (sourceTotal.outgoing[goodId] ?? 0) + units;
-      targetTotal.incoming[goodId] = (targetTotal.incoming[goodId] ?? 0) + units;
-      flows.push({ fromRegionId: source, toRegionId: target.id, goodId, units, cost });
-    }
-  }
-  return flows;
 }
 
 function shortestPaths(

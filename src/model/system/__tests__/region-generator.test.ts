@@ -107,30 +107,29 @@ describe("generateRegionMap", () => {
     expect(first.burgs.map(burg => burg.name)).toEqual(second.burgs.map(burg => burg.name));
   });
 
-  it("builds region production, markets, trade and prosperity for a wildland", () => {
+  it("builds qualitative region niches, ports, prosperity and corruption for a wildland", () => {
     const map = generateRegionMap(input({ regime: "swordAndPlanet" }));
     const economy = map.economy!;
     expect(economy).toBeTruthy();
+    expect(economy.source).toBe("wildland");
     expect(economy.goods.length).toBeGreaterThan(0);
     expect(economy.markets).toEqual(map.regions.filter(region => region.burgId).map(region => region.id));
     expect(map.regions.every(region => Boolean(region.marketId))).toBe(true);
     expect(map.burgs.every(burg => Boolean(burg.marketId))).toBe(true);
+    expect(map.regions.some(region => region.economyRole === "port")).toBe(true);
+    expect(map.regions.every(region => region.production === undefined && region.demand === undefined)).toBe(true);
+    expect(map.regions.every(region => Array.isArray(region.produces) && Array.isArray(region.needs))).toBe(true);
     expect(map.regions.every(region => region.prosperity !== undefined)).toBe(true);
     expect(map.regions.every(region => (region.prosperity ?? -1) >= 0 && (region.prosperity ?? 2) <= 1)).toBe(true);
+    expect(map.regions.every(region => region.corruption !== undefined)).toBe(true);
+    expect(map.regions.every(region => (region.corruption ?? -1) >= 0 && (region.corruption ?? 2) <= 1)).toBe(true);
     expect(map.regions.every(region => (region.product ?? 0) >= 0)).toBe(true);
 
-    const surplus = map.regions.some(region =>
-      Object.entries(region.production ?? {}).some(([goodId, units]) => units > (region.demand?.[goodId] ?? 0))
-    );
-    const deficit = map.regions.some(region =>
-      Object.entries(region.demand ?? {}).some(([goodId, units]) => units > (region.production?.[goodId] ?? 0))
-    );
-    expect(surplus).toBe(true);
-    expect(deficit).toBe(true);
+    expect(map.regions.some(region => (region.exportGoods?.length ?? 0) > 0)).toBe(true);
+    expect(map.regions.some(region => (region.importGoods?.length ?? 0) > 0)).toBe(true);
 
-    expect(economy.trade.length).toBeGreaterThan(0);
     for (const flow of economy.trade) {
-      expect(flow.units).toBeGreaterThan(0);
+      expect(flow.units).toBe(0);
       expect(flow.cost).toBeGreaterThan(0);
       expect(map.regions.some(region => region.id === flow.fromRegionId)).toBe(true);
       expect(map.regions.some(region => region.id === flow.toRegionId)).toBe(true);

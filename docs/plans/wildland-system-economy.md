@@ -1,6 +1,6 @@
 # Plan — Wildland system economy: gated offworld big-ticket trade and dynamic world bridge
 
-Updated: 2026-12-10. **Status: Proposed.**
+Updated: 2026-12-10. **Status: Phases 1–2 shipped; Phase 3 next.**
 
 Complements [region-economy.md](region-economy.md), which handles top-down Auto (`auto` / `sectorColony`)
 snapshots. This plan covers **non-auto (wildland) systems** (`nearFuture`, `swordAndPlanet`,
@@ -320,9 +320,9 @@ qualitative model:
    `canTradeOffworld()` / `transferCost()` in a pure `wildland-economy.ts` (or extension of
    `system-economy.ts`). Unit tests for regime good filtering, big-ticket gating, and orbital/gravity
    costs.
-2. **Qualitative region economy & corruption.** Replace numeric `buildRegionEconomy()` for
+2. **Qualitative region economy & corruption — shipped.** Replaced numeric `buildRegionEconomy()` for
    wildlands with qualitative `produces`/`needs`/`exportGoods`/`importGoods`, `"port"` gateway
-   selection, regional `prosperity`, and FMG-aligned regional `corruption`. Wire into
+   selection, regional `prosperity`, and FMG-aligned regional `corruption`. Wired into
    `generateRegionMap()` and `SystemSociety` polity/body profile roll-ups.
 3. **System offworld reconciliation.** Build `reconcileSystemOffworldEconomy(systemSociety)` across
    bodies, belts, and structures; propagate offworld fulfillment and gate status back into unpromoted

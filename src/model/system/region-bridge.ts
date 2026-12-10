@@ -88,7 +88,11 @@ export function seedSurfaceEconomy(pack: PackedGraph, regionMap: WorldRegionMap)
     if (!market) continue;
     const served = regionMap.regions.filter(region => region.marketId === marketId);
     for (const region of served) {
-      for (const [goodId, units] of Object.entries(region.production ?? {})) {
+      const entries = Object.entries(region.production ?? {});
+      const list = entries.length
+        ? entries
+        : (region.produces ?? region.exportGoods ?? []).map(goodId => [goodId, 1] as const);
+      for (const [goodId, units] of list) {
         if (units <= 0) continue;
         const name = regionGood(goodId)?.surfaceName;
         const good = name ? byName.get(name) : undefined;
