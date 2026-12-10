@@ -1,16 +1,16 @@
-/* World RegionMap preview: a flat Voronoi disk with a read-only inspector. */
+/* World RegionMap preview: Natural Earth 1 map with Voronoi overlay and inspector. */
 .astral-regions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 17em;
+  grid-template-columns: minmax(0, 620px) 17em;
   gap: var(--ac-space-6);
-  min-width: 38em;
+  min-width: min(92vw, 52em);
   color: var(--ac-text);
   font-family: var(--ac-font);
   font-size: var(--ac-text-md);
 }
 
 .astral-regions__map {
-  width: 420px;
+  width: 620px;
   max-width: 100%;
   min-width: 0;
 }
@@ -24,6 +24,17 @@
 
 .astral-regions__disk {
   fill: var(--ac-well);
+}
+
+.astral-regions__bg {
+  pointer-events: none;
+}
+
+.astral-regions__graticule {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.16);
+  stroke-width: 0.6;
+  pointer-events: none;
 }
 
 .astral-regions__rim {
@@ -116,6 +127,20 @@
   gap: var(--ac-space-1);
   color: var(--ac-muted);
   font-size: var(--ac-text-sm);
+}
+
+.astral-regions__bias {
+  flex: 1 1 100%;
+}
+
+.astral-regions__bias span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+}
+
+.astral-regions__bias input[type="range"] {
+  width: 100%;
 }
 
 .astral-regions__authoring select,

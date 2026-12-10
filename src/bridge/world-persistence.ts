@@ -162,6 +162,8 @@ const WorldRegionSchema = z.object({
   name: z.string().optional(),
   x: z.number(),
   y: z.number(),
+  lon: z.number().optional(),
+  lat: z.number().optional(),
   areaKm2: z.number().nonnegative(),
   suitability: z.number().min(0).max(100),
   terrain: z.enum(["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"]),
@@ -193,7 +195,10 @@ const WorldRegionMapSchema = z.object({
   cultures: z.array(z.string()),
   states: z.array(z.string()),
   routes: z.array(z.object({ from: z.string(), to: z.string(), kind: z.enum(["road", "sea", "orbital"]) })),
-  measured: z.boolean()
+  measured: z.boolean(),
+  centerLonDeg: z.number().optional(),
+  terrainSource: z.enum(["abstract", "orogen"]).optional(),
+  landBias: z.number().min(0).max(1).optional()
 });
 
 const BodySocietySchema = z.object({
@@ -216,6 +221,7 @@ const BodySocietySchema = z.object({
   profile: StatProfileSchema.optional(),
   policy: PolityPolicySchema.optional(),
   detail: z.enum(["sector", "standard", "authored"]).optional(),
+  landBias: z.number().min(0).max(1).optional(),
   requestedBurgs: z.number().int().nonnegative().optional(),
   producedBurgs: z.number().int().nonnegative().optional(),
   requestedStates: z.number().int().nonnegative().optional(),

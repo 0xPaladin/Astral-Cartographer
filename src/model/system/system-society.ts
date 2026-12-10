@@ -22,7 +22,7 @@ import {
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import { statOwnership } from "@/model/system/system-stats";
 import type { SystemStructure } from "@/model/system/system-structures";
-import type { RegionDetail, WorldRegion, WorldRegionMap } from "@/model/system/world-regions";
+import type { OrogenRegionRaster, RegionDetail, WorldRegion, WorldRegionMap } from "@/model/system/world-regions";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
 import { minmax } from "@/utils/number-utils";
@@ -103,6 +103,7 @@ export interface BodySociety {
   policy?: PolityPolicy;
   /** the region-level world representation */
   detail?: RegionDetail;
+  landBias?: number;
   requestedBurgs?: number;
   producedBurgs?: number;
   requestedStates?: number;
@@ -346,7 +347,9 @@ export function buildBodyRegionMap(
   detail: RegionDetail,
   burgs = society.targetBurgs,
   cultureBases?: Record<string, string>,
-  regime?: SystemCultureRegime
+  regime?: SystemCultureRegime,
+  orogen?: OrogenRegionRaster,
+  landBias = society.landBias
 ): void {
   const regionMap = generateRegionMap({
     bodyId: body.id,
@@ -356,6 +359,8 @@ export function buildBodyRegionMap(
     archetype: body.archetype,
     landAreaKm2: society.landAreaKm2 ?? bodyLandAreaKm2(body),
     hydrographics: body.astro.hydrographics,
+    orogen,
+    landBias,
     role: society.role,
     population: society.population ?? 0,
     burgs,
@@ -372,6 +377,7 @@ export function buildBodyRegionMap(
     }))
   });
   society.detail = detail;
+  if (landBias !== undefined) society.landBias = landBias;
   society.targetBurgs = burgs;
   society.requestedBurgs = burgs;
   society.producedBurgs = regionMap.burgs.length;

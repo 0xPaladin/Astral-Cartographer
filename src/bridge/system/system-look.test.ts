@@ -11,6 +11,7 @@ import {
   isGiantBody,
   mixColor,
   paintGasGiantDisc,
+  projectEquirectToNaturalEarth1,
   projectEquirectToOrthographic,
   shadeColor,
   skinPalette,
@@ -187,6 +188,41 @@ describe("system-look", () => {
       // Left-of-center faces west (red); right-of-center faces east (blue).
       const leftIdx = 4 * (16 * 32 + 10);
       const rightIdx = 4 * (16 * 32 + 21);
+      expect(px[leftIdx + 3]).toBe(255);
+      expect(px[leftIdx]!).toBeGreaterThan(px[leftIdx + 2]!);
+      expect(px[rightIdx + 3]).toBe(255);
+      expect(px[rightIdx + 2]!).toBeGreaterThan(px[rightIdx]!);
+    });
+
+    it("projects a 2:1 equirectangular canvas onto a Natural Earth 1 oval with transparent corners", () => {
+      const makeCanvas = installSoftwareCanvas();
+      const src = makeCanvas();
+      src.width = 64;
+      src.height = 32;
+      const srcCtx = src.getContext("2d")!;
+      const img = srcCtx.createImageData(64, 32);
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 64; x++) {
+          const o = 4 * (y * 64 + x);
+          img.data[o] = x < 32 ? 220 : 20;
+          img.data[o + 1] = 40;
+          img.data[o + 2] = x < 32 ? 20 : 220;
+          img.data[o + 3] = 255;
+        }
+      }
+      srcCtx.putImageData(img, 0, 0);
+
+      const ne = projectEquirectToNaturalEarth1(src, 124, 64, { centerLonDeg: 0 }) as HTMLCanvasElement & {
+        _pixels: () => Uint8ClampedArray;
+      };
+      const px = ne._pixels();
+      expect(ne.width).toBe(124);
+      expect(ne.height).toBe(64);
+      // Corner is outside the Natural Earth oval.
+      expect(px[3]).toBe(0);
+      // Left of center is west (red); right of center is east (blue).
+      const leftIdx = 4 * (32 * 124 + 40);
+      const rightIdx = 4 * (32 * 124 + 84);
       expect(px[leftIdx + 3]).toBe(255);
       expect(px[leftIdx]!).toBeGreaterThan(px[leftIdx + 2]!);
       expect(px[rightIdx + 3]).toBe(255);

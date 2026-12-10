@@ -29,17 +29,20 @@ describe("layoutRegionMap", () => {
     expect(first.polygons.size).toBe(map.regions.length);
     expect(first.centers.size).toBe(map.regions.length);
     expect(first.burgs.size).toBe(map.burgs.length);
-    expect(first.size).toBe(420);
-    expect(first.radius).toBe(200);
+    expect(first.width).toBe(620);
+    expect(first.height).toBe(320);
+    expect(first.spherePath).toContain("M");
   });
 
-  it("finds each region at its own center and nothing outside the disk", () => {
+  it("finds each region at its own center and nothing outside the Natural Earth oval", () => {
     const map = world();
     const layout = layoutRegionMap(map);
     for (const region of map.regions) {
       const center = layout.centers.get(region.id)!;
       expect(regionAt(layout, center.x, center.y)).toBe(region.id);
     }
+    // Corner (2, 2) is outside the Natural Earth oval.
+    expect(regionAt(layout, 2, 2)).toBeUndefined();
     expect(regionAt(layout, -100, -100)).toBeUndefined();
     expect(regionAt(layout, 999, 999)).toBeUndefined();
   });
@@ -69,6 +72,6 @@ describe("layoutRegionMap", () => {
     });
     const layout = layoutRegionMap(map, 200);
     expect(layout.polygons.size).toBe(1);
-    expect(regionAt(layout, 100, 100)).toBe("region-0");
+    expect(regionAt(layout, layout.width / 2, layout.height / 2)).toBe("region-0");
   });
 });
