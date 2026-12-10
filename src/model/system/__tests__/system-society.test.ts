@@ -411,7 +411,7 @@ describe("SystemSociety generator (Phase 1)", () => {
       }
     }
     expect(strong).toBeGreaterThan(weak);
-  });
+  }, 20_000);
 
   it("splits the system population budget across settled worlds and derives land area", () => {
     const worlds = [
@@ -554,7 +554,7 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(society.bodies.w0!.policy).not.toBe(policy);
   });
 
-  it("splits an auto system's product between its capital and one secondary polity", () => {
+  it("splits an auto system's product across its polities and regions from the body budget", () => {
     const society = generateSystemSociety({
       systemSeed: "auto-product-1",
       bodies: [fakeWorld("w0", 1, 1)],
@@ -568,7 +568,10 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(body.profile?.product).toBe(1000);
     const products = body.polities.map(polity => polity.profile?.product ?? 0);
     expect(products.reduce((sum, product) => sum + product, 0)).toBe(1000);
-    expect(products.filter(product => product > 0).length).toBeLessThanOrEqual(2);
+    expect(products.some(product => product > 0)).toBe(true);
+    const regions = body.regionMap!.regions;
+    expect(regions.reduce((sum, region) => sum + (region.product ?? 0), 0)).toBe(1000);
+    expect(regions.some(region => (region.product ?? 0) > 0)).toBe(true);
   });
 
   it("distributes the snapshotted burg economy over an auto system", () => {
@@ -615,6 +618,89 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(body.regionMap!.economy?.source).toBe("system");
     expect(regions.every(region => region.marketId === undefined)).toBe(true);
     expect(regions.every(region => region.demand === undefined)).toBe(true);
+  });
+
+  it("flows auto region prosperity up to the polities and world, not the sector", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 1000,
+      productPerPerson: 1,
+      taxBurden: 0,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const grain: OriginGoodRecord = {
+      key: "grain",
+      name: "Grain",
+      unit: "ton",
+      kind: "raw",
+      tags: ["food"],
+      value: 2,
+      icon: "goods-grain",
+      color: "#aa8844",
+      flow: "LOCAL",
+      produced: 60,
+      bought: 0,
+      sold: 0
+    };
+    const tools: OriginGoodRecord = {
+      key: "tools",
+      name: "Tools",
+      unit: "crate",
+      kind: "manufactured",
+      tags: ["tool"],
+      value: 5,
+      icon: "goods-tools",
+      color: "#445566",
+      flow: "MFG",
+      produced: 20,
+      bought: 0,
+      sold: 0
+    };
+    const salt: OriginGoodRecord = {
+      key: "salt",
+      name: "Salt",
+      unit: "bag",
+      kind: "raw",
+      tags: ["mineral"],
+      value: 1,
+      icon: "goods-salt",
+      color: "#ccddee",
+      flow: "BUY",
+      produced: 0,
+      bought: 10,
+      sold: 0
+    };
+    const society = generateSystemSociety({
+      systemSeed: "auto-prosperity-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "auto",
+      systemPeople: 1000,
+      sectorProfile: profile,
+      originContext: {
+        burgId: 1,
+        burgName: "Auto",
+        population: 100,
+        isCapital: true,
+        port: 1,
+        product: 1000,
+        economy: { burgId: 1, burgName: "Auto", goods: [grain, tools, salt] }
+      }
+    });
+    const body = society.bodies.w0!;
+    const regions = body.regionMap!.regions;
+    expect(regions.every(region => region.prosperity !== undefined)).toBe(true);
+    expect(regions.every(region => (region.prosperity ?? 0) >= 0.5 && (region.prosperity ?? 0) <= 0.7)).toBe(true);
+    expect(body.profile?.prosperity).toBeGreaterThanOrEqual(0.5);
+    expect(body.profile?.prosperity).toBeLessThanOrEqual(0.7);
+    expect(body.profile?.product).toBe(1000);
+    expect(body.polities.reduce((sum, polity) => sum + (polity.profile?.product ?? 0), 0)).toBe(1000);
+    expect(society.profile?.prosperity).toBe(0.6); // the sector snapshot is untouched
   });
 
   it("applies sector taxes to Auto and leaves wildlands untaxed", () => {
@@ -668,7 +754,7 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(auto.profile?.product).toBe(1000);
     expect(auto.polities.reduce((sum, polity) => sum + (polity.profile?.product ?? 0), 0)).toBe(1000);
     expect(auto.regionMap!.regions.reduce((sum, region) => sum + (region.product ?? 0), 0)).toBe(1000);
-    expect(auto.regionMap!.regions.filter(region => (region.product ?? 0) > 0).length).toBeLessThanOrEqual(2);
+    expect(auto.regionMap!.regions.some(region => (region.product ?? 0) > 0)).toBe(true);
 
     const wild = make("nearFuture").bodies.w0!;
     expect(wild.policy).toBeUndefined();

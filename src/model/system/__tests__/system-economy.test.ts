@@ -156,6 +156,32 @@ describe("distributeSystemEconomy", () => {
     expect(regions.filter(entry => entry.economyRole === "rural").length).toBeGreaterThan(0);
   });
 
+  it("sets prosperity from the role around the snapshot baseline", () => {
+    const { w0, w1 } = fixture();
+    const regions = [...w0.regionMap!.regions, ...w1.regionMap!.regions];
+    const expected = { port: 0.6, mfg: 0.5, local: 0.46, rural: 0.4 } as const;
+    for (const region of regions) {
+      expect(region.prosperity).toBeCloseTo(expected[region.economyRole!], 6);
+    }
+    expect(new Set(regions.map(region => region.economyRole))).toEqual(new Set(["port", "mfg", "local", "rural"]));
+  });
+
+  it("clamps role prosperity and still gives a snapshotless world rural regions", () => {
+    const w0 = body("w0", [region("r0", "coast")]);
+    distributeSystemEconomy({
+      bodies: { w0 },
+      snapshot: snapshot([good({ key: "grain", produced: 5, tags: ["food"] })]),
+      cradleBodyId: "w0",
+      prosperity: 0.98
+    });
+    expect(w0.regionMap!.regions[0]!.prosperity).toBe(1);
+
+    const w1 = body("w1", [region("r1", "plain")]);
+    distributeSystemEconomy({ bodies: { w1 }, cradleBodyId: "w1", prosperity: 1 });
+    expect(w1.regionMap!.regions[0]!.economyRole).toBe("rural");
+    expect(w1.regionMap!.regions[0]!.prosperity).toBe(0.9);
+  });
+
   it("writes a system economy block with the ports as its markets", () => {
     const { w0 } = fixture();
     expect(w0.regionMap!.economy).toMatchObject({

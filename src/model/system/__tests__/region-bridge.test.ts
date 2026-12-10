@@ -122,6 +122,20 @@ describe("seedSurfaceEconomy", () => {
   });
 });
 
+describe("system snapshots", () => {
+  it("neither seeds nor measures a surface from a system economy", () => {
+    setSurfaceGoods();
+    const { pack, body, regionMap } = fixture();
+    regionMap.economy = { ...regionMap.economy!, source: "system" };
+    const market = pack.markets![0]!;
+    const before = market.goods[1]!.stock;
+    seedSurfaceEconomy(pack, regionMap);
+    expect(market.goods[1]!.stock).toBe(before);
+    summarizeSurfaceIntoRegions(pack, body, "fantasy");
+    expect(regionMap.measured).toBe(false);
+  });
+});
+
 describe("summarizeSurfaceIntoRegions", () => {
   it("writes area, people and dominant ownership back to the regions", () => {
     const { pack, body, regionMap } = fixture();

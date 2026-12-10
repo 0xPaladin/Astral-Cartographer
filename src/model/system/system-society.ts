@@ -10,7 +10,7 @@ import { Cultures } from "@/model/society/cultures-generator";
 import { Names } from "@/model/society/names/names-generator";
 import { generateRegionMap } from "@/model/system/region-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
-import { distributeSystemEconomy } from "@/model/system/system-economy";
+import { distributeSystemEconomy, splitAmount } from "@/model/system/system-economy";
 import {
   bodyCapacity,
   bodyLandAreaKm2,
@@ -408,7 +408,9 @@ function seedPolityProfiles(
       : (society.population ?? 0) * polity.share;
     const product = claimed.length
       ? claimed.reduce((sum, region) => sum + (region.product ?? 0), 0)
-      : people * (baseline?.productPerPerson ?? 0);
+      : topDown
+        ? 0
+        : people * (baseline?.productPerPerson ?? 0);
     const prosperityBase = claimed.length
       ? (weightedAverage(
           claimed,
@@ -422,7 +424,7 @@ function seedPolityProfiles(
         : (developmentByCulture.get(polity.cultureId) ?? baseline?.development ?? 50);
     const taxBurden = topDown && policy ? taxBurdenFromPolicy(policy, people, product) : 0;
     const corruption = topDown && policy ? policy.corruption : 0;
-    const prosperity = clamp(prosperityBase - (topDown ? taxDrag(taxBurden, corruption) : 0), 0, 1);
+    const prosperity = clamp(prosperityBase, 0, 1);
     const stability = topDown ? (baseline?.stability ?? null) : wildlandStability(prosperity, corruption);
     profiles.set(polity, {
       people: Math.round(people),
@@ -519,44 +521,40 @@ function taxBurdenFromPolicy(policy: PolityPolicy, people: number, product: numb
   return product > 0 ? clamp(taxes / product, 0, 1) : 0;
 }
 
-function taxDrag(taxBurden: number, corruption: number): number {
-  return clamp(taxBurden * 0.2 + (corruption / 100) * 0.1, 0, 0.3);
-}
-
 function wildlandStability(prosperity: number, corruption: number): number {
   return clamp(0.35 + prosperity * 0.5 - corruption / 200, 0, 1);
 }
 
-/** Concentrate the system's product on its capital region and one secondary holding. */
-function scaleRegionProducts(society: BodySociety, budget: number | undefined): void {
-  const map = society.regionMap;
-  const regions = map?.regions;
-  if (!map || !regions?.length || budget === undefined) return;
+/** Split the body's product budget across its regions by production value, then people. */
+function applyRegionProducts(
+  society: BodySociety,
+  budget: number | undefined,
+  goodValues: ReadonlyMap<string, number>
+): void {
+  const regions = society.regionMap?.regions;
+  if (!regions?.length || budget === undefined) return;
   const target = Math.max(0, Math.round(budget));
-  const capitalBurg = map.burgs.find(burg => burg.kind === "capital");
-  const capitalRegion = capitalBurg ? regions.find(region => region.id === capitalBurg.regionId) : undefined;
-  const ranked = regions
-    .filter(region => region !== capitalRegion)
-    .sort((a, b) => (b.product ?? 0) - (a.product ?? 0) || b.population - a.population);
-  const chosen = capitalRegion
-    ? [capitalRegion, ranked[0]].filter((region): region is WorldRegion => Boolean(region))
-    : ranked.slice(0, 2);
-  for (const region of regions) region.product = 0;
-  if (!chosen.length) return;
-  if (chosen.length === 1) chosen[0]!.product = target;
-  else {
-    const first = Math.round(target * 0.6);
-    chosen[0]!.product = first;
-    chosen[1]!.product = target - first;
-  }
+  const weights = regions.map(region =>
+    region.terrain === "sea" ? 0 : productionValue(region, goodValues) || region.population || 1
+  );
+  const shares = splitAmount(target, weights);
+  for (const [index, region] of regions.entries()) region.product = shares[index] ?? 0;
 }
 
-/** Aggregate the body profile from its polities, falling back to the region totals. */
+/** What a region's snapshot goods are worth: units times the good's value. */
+function productionValue(region: WorldRegion, goodValues: ReadonlyMap<string, number>): number {
+  let value = 0;
+  for (const [key, units] of Object.entries(region.production ?? {})) value += units * (goodValues.get(key) ?? 1);
+  return value;
+}
+
+/** Build a body profile from its polities: top-down product/people, region-led prosperity. */
 function bodyProfileFromPolities(
   society: BodySociety,
   baseline: StatProfile | undefined,
   developmentByCulture: ReadonlyMap<string, number>,
-  topDown: boolean
+  topDown: boolean,
+  productBudget?: number
 ): StatProfile {
   const regions = society.regionMap?.regions ?? [];
   const polities = society.polities
@@ -564,10 +562,14 @@ function bodyProfileFromPolities(
     .filter((profile): profile is StatProfile => Boolean(profile));
   const regionPeople = regions.reduce((sum, region) => sum + region.population, 0);
   const regionProduct = regions.reduce((sum, region) => sum + (region.product ?? 0), 0);
-  const people = polities.length
-    ? polities.reduce((sum, profile) => sum + profile.people, 0)
-    : regionPeople || society.population || 0;
-  const product = polities.length ? polities.reduce((sum, profile) => sum + profile.product, 0) : regionProduct;
+  const people = topDown
+    ? (society.population ??
+      (polities.length ? polities.reduce((sum, profile) => sum + profile.people, 0) : regionPeople))
+    : polities.length
+      ? polities.reduce((sum, profile) => sum + profile.people, 0)
+      : regionPeople || society.population || 0;
+  const product =
+    productBudget ?? (polities.length ? polities.reduce((sum, profile) => sum + profile.product, 0) : regionProduct);
   const totalShare = society.cultures.reduce((sum, share) => sum + share.share, 0);
   const cultureDevelopment =
     totalShare > 0
@@ -654,9 +656,9 @@ function weightedNullable<T>(
 }
 
 /**
- * Auto worlds inherit the sector policy and scale their region product to the sector burg's
- * product budget; wildlands keep their own region economy. The body profile is then the sum of
- * its polities, so region → polity → body totals add up.
+ * Auto worlds inherit the sector policy: the body budget is split over regions by production,
+ * while prosperity flows the other way from regions to polity to world. Wildlands keep their own
+ * region economy and aggregate upward.
  */
 function seedTopDownStats(
   society: BodySociety,
@@ -664,14 +666,21 @@ function seedTopDownStats(
   policy: PolityPolicy | undefined,
   topDown: boolean,
   developmentByCulture: ReadonlyMap<string, number>,
-  productBudget?: number
+  productBudget?: number,
+  goodValues: ReadonlyMap<string, number> = new Map()
 ): void {
   if (topDown) {
     if (policy) society.policy = structuredClone(policy);
-    scaleRegionProducts(society, productBudget ?? profile?.product);
+    applyRegionProducts(society, productBudget ?? profile?.product, goodValues);
   }
   seedPolityProfiles(society, profile, developmentByCulture, policy, topDown);
-  society.profile = bodyProfileFromPolities(society, profile, developmentByCulture, topDown);
+  society.profile = bodyProfileFromPolities(
+    society,
+    profile,
+    developmentByCulture,
+    topDown,
+    topDown ? (productBudget ?? profile?.product) : undefined
+  );
 }
 
 /** Extract a clean stem from a body name (e.g. "Mars" -> "Mars", "Altair III b" -> "Altair"). */
@@ -1359,14 +1368,6 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         producedStates: 0,
         summary: "Gas/Ice Giant — no solid surface"
       };
-      seedTopDownStats(
-        bodies[body.id]!,
-        topDown ? sectorProfile : undefined,
-        topDown ? sectorPolicy : undefined,
-        topDown,
-        developmentByCulture,
-        productFor(body.id)
-      );
       continue;
     }
 
@@ -1413,14 +1414,6 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         bodies[body.id]!.targetBurgs,
         cultureBases,
         regime
-      );
-      seedTopDownStats(
-        bodies[body.id]!,
-        topDown ? sectorProfile : undefined,
-        topDown ? sectorPolicy : undefined,
-        topDown,
-        developmentByCulture,
-        productFor(body.id)
       );
       continue;
     }
@@ -1611,13 +1604,28 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       cultureBases,
       regime
     );
+  }
+
+  if (topDown) {
+    distributeSystemEconomy({
+      bodies,
+      cradleBodyId,
+      snapshot: input.originContext?.economy,
+      ...(sectorProfile?.prosperity !== undefined && sectorProfile.prosperity !== null
+        ? { prosperity: sectorProfile.prosperity }
+        : {})
+    });
+  }
+  const goodValues = new Map((input.originContext?.economy?.goods ?? []).map(good => [good.key, good.value]));
+  for (const [bodyId, society] of Object.entries(bodies)) {
     seedTopDownStats(
-      bodies[body.id]!,
+      society,
       topDown ? sectorProfile : undefined,
       topDown ? sectorPolicy : undefined,
       topDown,
       developmentByCulture,
-      productFor(body.id)
+      productFor(bodyId),
+      goodValues
     );
   }
 
@@ -1660,10 +1668,6 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       ...(settledFraction > 0 ? { settledFraction } : {}),
       summary: `${role.replace("_", " ")} · Unclaimed`
     };
-  }
-
-  if (topDown) {
-    distributeSystemEconomy({ bodies, cradleBodyId, snapshot: input.originContext?.economy });
   }
 
   return {

@@ -8,6 +8,8 @@ export interface SystemEconomyInput {
   bodies: Record<string, BodySociety>;
   snapshot?: OriginBurgEconomy;
   cradleBodyId: string;
+  /** the sector's prosperity, the baseline the regional roles move from */
+  prosperity?: number;
 }
 
 interface Candidate {
@@ -22,6 +24,8 @@ export function usesSystemEconomy(regime: string | undefined): boolean {
 }
 
 const ROLE_RANK: Record<RegionEconomyRole, number> = { rural: 0, local: 1, mfg: 2, port: 3 };
+
+const ROLE_PROSPERITY: Record<RegionEconomyRole, number> = { port: 0.1, mfg: 0, local: -0.04, rural: -0.1 };
 
 const TAG_TERRAIN: Record<string, Partial<Record<RegionTerrain, number>>> = {
   agricultural: { plain: 2.4, coast: 1.2, forest: 1.0 },
@@ -96,15 +100,16 @@ const BIOME_TERRAIN: Record<number, RegionTerrain> = {
 };
 
 /** Copy the snapshot over the RegionMaps: roles, ports, production and deposits. */
-export function distributeSystemEconomy({ bodies, snapshot, cradleBodyId }: SystemEconomyInput): void {
+export function distributeSystemEconomy({ bodies, snapshot, cradleBodyId, prosperity }: SystemEconomyInput): void {
   const entries = Object.entries(bodies).filter(([, body]) => Boolean(body.regionMap?.regions.length));
   clearEconomies(entries);
-  if (!snapshot?.goods.length || !entries.length) return;
+  if (!entries.length) return;
+  const base = clamp(prosperity ?? 0.5, 0, 1);
 
-  const ports = selectPorts(entries, cradleBodyId);
+  const ports = snapshot?.goods.length ? selectPorts(entries, cradleBodyId) : [];
   for (const port of ports) assignRole(port, "port");
 
-  for (const good of snapshot.goods) {
+  for (const good of snapshot?.goods ?? []) {
     if (good.produced > 0) distributeProduction(good, entries, cradleBodyId);
     if (good.bought > 0 || good.sold > 0) routeTrade(good, ports, entries, cradleBodyId);
   }
@@ -113,12 +118,13 @@ export function distributeSystemEconomy({ bodies, snapshot, cradleBodyId }: Syst
     const regions = body.regionMap!.regions;
     for (const region of regions) {
       if (!region.economyRole) region.economyRole = "rural";
-      if (region.production) {
+      region.prosperity = clamp(base + ROLE_PROSPERITY[region.economyRole], 0, 1);
+      if (region.production && snapshot) {
         region.exportGoods = Object.keys(region.production).sort();
         region.resource = bestGood(region.production, snapshot);
       }
     }
-    writeEconomyBlock(body);
+    if (snapshot?.goods.length) writeEconomyBlock(body);
   }
 }
 
@@ -176,7 +182,7 @@ function distributeProduction(good: OriginGoodRecord, entries: [string, BodySoci
   const chosen = chooseRegions(good, entries, cradleBodyId);
   if (!chosen.length) return;
   const weights = chosen.map(candidate => candidate.score);
-  const units = splitTotal(good.produced, weights);
+  const units = splitAmount(good.produced, weights);
   const role: RegionEconomyRole = good.kind === "manufactured" ? "mfg" : "local";
   chosen.forEach(({ region }, index) => {
     const amount = units[index] ?? 0;
@@ -186,7 +192,7 @@ function distributeProduction(good: OriginGoodRecord, entries: [string, BodySoci
   });
 
   if (good.deposits && good.deposits > 0) {
-    const deposits = splitTotal(good.deposits, weights);
+    const deposits = splitAmount(good.deposits, weights);
     chosen.forEach(({ region }, index) => {
       const amount = deposits[index] ?? 0;
       if (amount <= 0) return;
@@ -206,14 +212,14 @@ function routeTrade(
   if (!hubs.length) return;
   const weights = hubs.map(region => tradeWeight(region, entries));
   if (good.bought > 0) {
-    splitTotal(good.bought, weights).forEach((amount, index) => {
+    splitAmount(good.bought, weights).forEach((amount, index) => {
       const region = hubs[index]!;
       if (amount <= 0) return;
       region.imports = { ...(region.imports ?? {}), [good.key]: (region.imports?.[good.key] ?? 0) + amount };
     });
   }
   if (good.sold > 0) {
-    splitTotal(good.sold, weights).forEach((amount, index) => {
+    splitAmount(good.sold, weights).forEach((amount, index) => {
       const region = hubs[index]!;
       if (amount <= 0) return;
       region.exports = { ...(region.exports ?? {}), [good.key]: (region.exports?.[good.key] ?? 0) + amount };
@@ -306,7 +312,7 @@ function writeEconomyBlock(body: BodySociety): void {
 }
 
 /** Split an amount by weight, with largest-remainder rounding that preserves the total. */
-function splitTotal(total: number, weights: readonly number[]): number[] {
+export function splitAmount(total: number, weights: readonly number[]): number[] {
   if (!weights.length) return [];
   if (weights.length === 1) return [total];
   const sum = weights.reduce((value, weight) => value + Math.max(0, weight), 0);
@@ -338,3 +344,5 @@ function splitTotal(total: number, weights: readonly number[]): number[] {
 function byScore(a: Candidate, b: Candidate): number {
   return b.score - a.score || a.region.id.localeCompare(b.region.id);
 }
+
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));

@@ -44,6 +44,7 @@ import {
   seedSurfaceEconomy,
   summarizeSurfaceIntoRegions
 } from "@/model/system/region-bridge";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { BodySociety, SystemSociety } from "@/model/system/system-society";
 import { applySectorPolicy, measureBodyProfile, seedCultureDevelopment } from "@/model/system/system-stats";
 import type { GridGraph } from "@/types/grid-graph";
@@ -68,6 +69,10 @@ export interface OrogenGenerationContext {
   bodyAstro?: Planet | Moon;
   bodyName?: string;
 }
+
+/** Auto worlds are top-down: the surface neither seeds nor writes back the region economy. */
+const isSystemEconomy = (society: SystemSociety | undefined): boolean =>
+  Boolean(society && usesSystemEconomy(society.regime));
 
 /** A skin body classifies through FMG's archetype biomes (13..27), not through a Köppen climate. */
 function skinBiomes(): void {
@@ -159,8 +164,8 @@ const civilizationSteps = [
   { id: "markets", run: () => Markets.generate() },
   {
     id: "seedRegionEconomy",
-    run: ({ bodySociety }) => {
-      if (!bodySociety?.regionMap) return;
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.regionMap || isSystemEconomy(systemSociety)) return;
       seedSurfaceEconomy(globalThis.pack, bodySociety.regionMap);
     }
   },
@@ -168,15 +173,15 @@ const civilizationSteps = [
   { id: "taxes", run: () => Taxes.collect() },
   {
     id: "measureSocietyStats",
-    run: ({ bodySociety }) => {
-      if (!bodySociety) return;
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety || isSystemEconomy(systemSociety)) return;
       measureBodyProfile(globalThis.pack, bodySociety);
     }
   },
   {
     id: "summarizeRegionSurface",
     run: ({ bodySociety, systemSociety }) => {
-      if (!bodySociety?.regionMap) return;
+      if (!bodySociety?.regionMap || isSystemEconomy(systemSociety)) return;
       summarizeSurfaceIntoRegions(globalThis.pack, bodySociety, systemSociety?.settingId);
     }
   },

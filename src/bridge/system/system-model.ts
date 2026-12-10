@@ -1021,7 +1021,10 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
     distributeSystemEconomy({
       bodies: { ...model.society.bodies, [bodyId]: nextBody },
       snapshot: model.originEconomy ?? model.originContext?.economy,
-      cradleBodyId: model.society.cradleBodyId
+      cradleBodyId: model.society.cradleBodyId,
+      ...(model.sectorProfile?.prosperity !== undefined && model.sectorProfile?.prosperity !== null
+        ? { prosperity: model.sectorProfile.prosperity }
+        : {})
     });
   }
 

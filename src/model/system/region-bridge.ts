@@ -73,7 +73,7 @@ export function seedRegionCapitals(
 export function seedSurfaceEconomy(pack: PackedGraph, regionMap: WorldRegionMap): void {
   const economy = regionMap.economy;
   const bounds = mapBounds(pack);
-  if (!economy || !bounds) return;
+  if (!economy || economy.source === "system" || !bounds) return;
   const goods = typeof options !== "undefined" ? (options.map.goods ?? []) : [];
   if (!goods.length) return;
   const byName = new Map(goods.map(good => [good.name, good]));
@@ -110,7 +110,7 @@ export function seedSurfaceEconomy(pack: PackedGraph, regionMap: WorldRegionMap)
 export function summarizeSurfaceIntoRegions(pack: PackedGraph, body: BodySociety, settingId?: string): void {
   const regionMap = body.regionMap;
   const bounds = mapBounds(pack);
-  if (!regionMap || !bounds || !regionMap.regions.length) return;
+  if (!regionMap || regionMap.economy?.source === "system" || !bounds || !regionMap.regions.length) return;
 
   const count = regionMap.regions.length;
   const areas = new Float64Array(count);
