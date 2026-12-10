@@ -18,6 +18,8 @@ import type { BattleSideReport, BattleSummary } from "./events";
 export interface BattleSide {
   factionId: number;
   armyId: string | null; // null = settlement garrison
+  /** Display name of the regiment or fleet; armyId stays the stable tactical key. */
+  name?: string;
   units: ArmyUnit[];
 }
 

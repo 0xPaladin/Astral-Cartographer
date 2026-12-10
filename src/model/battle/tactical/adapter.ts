@@ -58,7 +58,7 @@ const troopsOf = (units: ArmyUnit[]): Record<string, number> => {
 const toBattleRegiment = (side: BattleSide, units: ArmyUnit[], options: TacticalOptions): BattleRegiment => ({
   state: side.factionId,
   i: 0,
-  name: side.armyId ?? `Regiment ${side.factionId}`,
+  name: side.name ?? side.armyId ?? `Regiment ${side.factionId}`,
   icon: "",
   troops: troopsOf(units),
   upkeep: options.upkeep ?? 1,

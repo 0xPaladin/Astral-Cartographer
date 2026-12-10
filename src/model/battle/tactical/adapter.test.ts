@@ -23,6 +23,7 @@ describe("tactical adapter", () => {
   it("builds the tactical setup from the fork's session", () => {
     const { attackers, defenders } = armies();
     const session = makeSession(attackers, defenders);
+    session.attacker.name = "1st Army";
     const setup = toTacticalSetup(session, {
       field: Battlefields.createEmpty(),
       seed: 7,
@@ -33,6 +34,7 @@ describe("tactical adapter", () => {
     expect(setup.type).toBe("field");
     expect(setup.seed).toBe(7);
     expect(setup.populationScale).toBe(1000);
+    expect(setup.attackers[0]!.name).toBe("1st Army");
     expect(setup.attackers[0]!.troops).toEqual({ infantry: 900, archers: 300 });
     expect(setup.defenders[0]!.troops).toEqual({ infantry: 800, archers: 200 });
     expect(setup.units.map(unit => unit.name).sort()).toEqual(["archers", "infantry"]);

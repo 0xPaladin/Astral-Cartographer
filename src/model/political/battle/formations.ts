@@ -19,6 +19,7 @@ export interface Tactic {
   riders: "wings" | "strike" | "behind" | "wedge"; // a wedge of their own, apart from the line
   ring?: boolean; // a ring facing out, the riders and the reserve inside
   ends?: boolean; // the reserve stands behind the ends of the line, to turn out at them
+  column?: boolean; // one battalion behind another: a column, not a line
 }
 
 export type TacticName =
@@ -154,7 +155,17 @@ export const TACTICS: Record<TacticName, Tactic> = {
     riders: "behind"
   },
   // of a battle type
-  column: { lines: 1, reserve: 0, span: 1, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "wings" },
+  column: {
+    lines: 1,
+    reserve: 0,
+    span: 1,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "behind",
+    riders: "wings",
+    column: true
+  },
   ambuscadeBothSides: {
     lines: 1,
     reserve: 0,
@@ -179,6 +190,13 @@ export const TACTICS: Record<TacticName, Tactic> = {
   ring: { lines: 1, reserve: 0, span: 1, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "behind" },
   garrison: { lines: 1, reserve: 0, span: 1, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "behind" },
   waves: { lines: 2, reserve: 0, span: 0.8, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "behind" }
+};
+
+/** Space fleets have no ground to follow: each tactic keeps a shape of its own so the line reads at a glance */
+export const SPACE_SHAPES: Partial<Record<TacticName, Tactic>> = {
+  defensiveLine: { ...TACTICS.defensiveLine, span: 0.75, bow: 0.8 },
+  refusedFlanks: { ...TACTICS.refusedFlanks, bow: -1.8 },
+  feignedRetreat: { ...TACTICS.feignedRetreat, span: 0.7, bow: 0.4 }
 };
 
 /** A battalion's place: across the formation from its middle, to the right, and along it from the first line, ahead */
@@ -282,7 +300,11 @@ class FormationModule {
     const abreast = ahead ? [...line, ...shooters] : line;
     const count = Math.max(Math.ceil(widthOf(abreast) / span), Math.min(tactic.lines, Math.floor(line.length / 2)), 1);
     const first = Math.ceil(line.length / count);
-    const lines = [line.slice(0, first), ...wrap(line.slice(first), widthOf(line.slice(0, first)))];
+    const lines = tactic.column
+      ? line.length
+        ? line.map((battalion): Battalion[] => [battalion])
+        : [[]]
+      : [line.slice(0, first), ...wrap(line.slice(first), widthOf(line.slice(0, first)))];
     const front0 = ahead ? this.mingle(arrange(lines[0]), shooters) : arrange(lines[0]);
     const half = widthOf(front0) / 2;
     const aside = (row: Battalion[]): number => (tactic.massed ? strike * (half - widthOf(row) / 2) : 0); // behind the massed wing

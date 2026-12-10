@@ -31,7 +31,7 @@ disagree by design.
   `BattleSceneView`, `BattleOverlayView` and `BattleCamera`; it offers play/pause, step, step-back,
   speed, click-to-select battalions, task orders, side orders, morale and pre-battle tactics,
   stance, fortify, weather and hour.
-- Pauses on `clash`, `rout`, `surrender`, `breach` and `broken`.
+- Pauses on the playback events enabled in the battle options (`clash`, `rout`, `surrender`, `breach` and `broken`); none by default.
 - Step-back replays the recorded interventions; a new order after a step-back discards the
   abandoned future.
 - Sector-scale maps (`options.map.astral`) use a space theatre: a seeded starfield at 1 unit = 100

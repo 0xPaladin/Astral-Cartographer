@@ -6,6 +6,7 @@ import { type Battle, type BattleRegiment, Battles } from "./battle";
 import { BattleRules, type BattleType, PHASES, POSTURES } from "./battle-rules";
 import type { BattleUnit } from "./battle-unit";
 import { Battlefields } from "./battlefield";
+import type { TacticName } from "./formations";
 import { Generals } from "./general";
 import { SpaceCombat } from "./space";
 
@@ -107,6 +108,39 @@ describe("space battle rules", () => {
     const battle = make("void");
     expect(battle.field.front).toBeGreaterThan(10);
     expect(battle.battalions[0]!.width).toBeGreaterThan(10);
+  });
+
+  it("redraws a space fleet when a tactic is picked", () => {
+    const battle = make("void");
+    const before = battle.battalions
+      .filter(battalion => battalion.side === "attackers")
+      .map(battalion => [battalion.x, battalion.y]);
+    Battles.intervene(battle, { tick: 0, kind: "tactic", side: "attackers", tactic: "wedge" });
+    const after = battle.battalions
+      .filter(battalion => battalion.side === "attackers")
+      .map(battalion => [battalion.x, battalion.y]);
+    expect(battle.attackers.plan.tactic).toBe("wedge");
+    expect(after).not.toEqual(before);
+  });
+
+  it("gives every space tactic a lineup of its own", () => {
+    const lineup = (tactic: TacticName): number[][] => {
+      const battle = make("void");
+      Battles.intervene(battle, { tick: 0, kind: "tactic", side: "attackers", tactic });
+      return battle.battalions
+        .filter(battalion => battalion.side === "attackers")
+        .map(battalion => [battalion.x, battalion.y]);
+    };
+    const lines = lineup("lines");
+    for (const tactic of [
+      "column",
+      "defensiveLine",
+      "refusedFlanks",
+      "wedge",
+      "envelopment",
+      "feignedRetreat"
+    ] as TacticName[])
+      expect(lineup(tactic)).not.toEqual(lines);
   });
 
   it("runs a line battle to a result", () => {

@@ -723,6 +723,7 @@ class BattleModule {
       battle.log.push({ tick: battle.tick, event: "die", side: change.side, params: { die: String(die) } });
     } else if (change.kind === "type") {
       battle.type = change.type;
+      if (battle.theatre === "space") battle.doctrine = change.type === "missile" ? "missile" : "line";
       battle.interventions = battle.interventions.filter(c => (c.kind !== "order" && c.kind !== "tactic") || c.tick); // given for the old type
       for (const side of SIDES) battle[side].phase = PHASES[battle.type][side][0];
     } else if (change.kind === "withdraw") {
