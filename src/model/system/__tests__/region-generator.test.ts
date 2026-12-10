@@ -107,6 +107,46 @@ describe("generateRegionMap", () => {
     expect(first.burgs.map(burg => burg.name)).toEqual(second.burgs.map(burg => burg.name));
   });
 
+  it("builds region production, markets, trade and prosperity", () => {
+    const map = generateRegionMap(input());
+    const economy = map.economy!;
+    expect(economy).toBeTruthy();
+    expect(economy.goods.length).toBeGreaterThan(0);
+    expect(economy.markets).toEqual(map.regions.filter(region => region.burgId).map(region => region.id));
+    expect(map.regions.every(region => Boolean(region.marketId))).toBe(true);
+    expect(map.burgs.every(burg => Boolean(burg.marketId))).toBe(true);
+    expect(map.regions.every(region => region.prosperity !== undefined)).toBe(true);
+    expect(map.regions.every(region => (region.prosperity ?? -1) >= 0 && (region.prosperity ?? 2) <= 1)).toBe(true);
+    expect(map.regions.every(region => (region.product ?? 0) >= 0)).toBe(true);
+
+    const surplus = map.regions.some(region =>
+      Object.entries(region.production ?? {}).some(([goodId, units]) => units > (region.demand?.[goodId] ?? 0))
+    );
+    const deficit = map.regions.some(region =>
+      Object.entries(region.demand ?? {}).some(([goodId, units]) => units > (region.production?.[goodId] ?? 0))
+    );
+    expect(surplus).toBe(true);
+    expect(deficit).toBe(true);
+
+    expect(economy.trade.length).toBeGreaterThan(0);
+    for (const flow of economy.trade) {
+      expect(flow.units).toBeGreaterThan(0);
+      expect(flow.cost).toBeGreaterThan(0);
+      expect(map.regions.some(region => region.id === flow.fromRegionId)).toBe(true);
+      expect(map.regions.some(region => region.id === flow.toRegionId)).toBe(true);
+    }
+    expect(validateRegionMap(map)).toEqual([]);
+  });
+
+  it("uses the regime's goods catalog", () => {
+    const sword = generateRegionMap(input({ regime: "swordAndPlanet" })).economy!;
+    const future = generateRegionMap(input({ regime: "nearFuture" })).economy!;
+    expect(sword.goods).toContain("grain");
+    expect(sword.goods).not.toContain("electronics");
+    expect(future.goods).toContain("electronics");
+    expect(future.goods).not.toContain("grain");
+  });
+
   it("still distributes people and cultures when no burgs are requested", () => {
     const map = generateRegionMap(input({ burgs: 0, population: 10_000 }));
     expect(map.burgs).toEqual([]);

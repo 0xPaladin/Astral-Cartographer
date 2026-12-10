@@ -343,7 +343,8 @@ export function buildBodyRegionMap(
   systemSeed: string,
   detail: RegionDetail,
   burgs = society.targetBurgs,
-  cultureBases?: Record<string, string>
+  cultureBases?: Record<string, string>,
+  regime?: SystemCultureRegime
 ): void {
   const regionMap = generateRegionMap({
     bodyId: body.id,
@@ -356,6 +357,7 @@ export function buildBodyRegionMap(
     role: society.role,
     population: society.population ?? 0,
     burgs,
+    regime,
     cultures: society.cultures.map(share => ({
       id: share.cultureId,
       base: cultureBases?.[share.cultureId],
@@ -1220,7 +1222,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         input.systemSeed,
         regionDetail,
         bodies[body.id]!.targetBurgs,
-        cultureBases
+        cultureBases,
+        regime
       );
       seedTopDownStats(
         bodies[body.id]!,
@@ -1416,7 +1419,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       input.systemSeed,
       regionDetail,
       bodies[body.id]!.targetBurgs,
-      cultureBases
+      cultureBases,
+      regime
     );
     seedTopDownStats(
       bodies[body.id]!,

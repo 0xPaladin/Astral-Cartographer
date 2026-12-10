@@ -1,6 +1,6 @@
 # Plan — Region economy: goods, markets and economy sheets
 
-Updated: 2026-12-09. **Status: Phase 1 shipped; Phase 2 next.** Option C: a lightweight regional economy that reuses
+Updated: 2026-12-09. **Status: Phases 1–2 shipped; Phase 3 next.** Option C: a lightweight regional economy that reuses
 the **algorithms and vocabulary** of the surface economy, but runs on the RegionMap graph and only
 becomes a full daily simulation when a world is promoted to a surface.
 Inputs: [system-region-generation.md](system-region-generation.md),
@@ -289,8 +289,11 @@ This is the same “estimate → measure” rule as the stat layer.
    `surfaceGoodNameFor`. `world-regions.ts` carries the optional economy fields and validates
    market/trade references. Tests cover unique ids, per-regime coverage, regime differences,
    surface-name mapping and determinism.
-2. **Production and markets.** Region resources, exports, demand, market regions, one-shot trade,
-   prosperity. Region-map tests for determinism, surplus/deficit and route cost.
+2. **Production and markets — shipped.** `region-generator.ts` picks terrain/site resources, writes
+   region and burg production and demand, makes every burg-bearing region a market, attaches rural
+   regions to the nearest market, moves surplus between markets over the route graph, and writes
+   stock, imports, product and prosperity. Tests cover surplus/deficit, market assignment, trade
+   cost/references, regime catalogs and determinism.
 3. **Profile integration.** Region → polity → body products, Auto taxes vs wildland baseline,
    treasury. Tests that totals add up.
 4. **Sheets.** Region Goods, Region Markets and Region Economy dialogs; filters, CSV, sorting,
