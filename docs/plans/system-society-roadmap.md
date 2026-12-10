@@ -24,6 +24,7 @@ bridge and authoring. In short:
 | 8 | Stat readouts & sheets | Stats 5 | Stats 4, Regions 4 | **shipped** | Systems/States/Economy/Stability read the facade with source badges |
 | 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | **shipped** | Region → surface seeding; surface → region summary; measured profiles |
 | 10 | Authoring | Regions 6 | all above | **shipped** | Promote/edit/regenerate/persist region maps; stat-policy editing optional |
+| 11 | Region economy | [region-economy.md](region-economy.md) | Regions 1–6, Stats 4–5 | **planned** | Regime goods, region markets, lightweight trade, prosperity; Goods/Markets/Economy sheets |
 
 After each phase: run `tsc`, the relevant unit tests and `npm run lint`, then **commit and push**
 before starting the next phase.

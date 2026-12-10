@@ -131,6 +131,7 @@ The Regional Map is a **preview and ownership map**, not an economy run.
 
 - [Astral Cartographer](Astral-Cartographer.md)
 - [system-region-generation.md](../plans/system-region-generation.md) — design and phases
+- [region-economy.md](../plans/region-economy.md) — planned region goods, markets and economy sheets
 - [system-society-stats.md](../plans/system-society-stats.md) — world/polity stat contract
 - [system-society-population.md](../plans/system-society-population.md) — population and claims
 - [Pointmaps](Pointmaps.md) — the unrelated marker/dungeon node maps
