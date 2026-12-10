@@ -1,6 +1,6 @@
 # Plan — Region economy: goods, markets and economy sheets
 
-Updated: 2026-12-09. **Status: planned.** Option C: a lightweight regional economy that reuses
+Updated: 2026-12-09. **Status: Phase 1 shipped; Phase 2 next.** Option C: a lightweight regional economy that reuses
 the **algorithms and vocabulary** of the surface economy, but runs on the RegionMap graph and only
 becomes a full daily simulation when a world is promoted to a surface.
 Inputs: [system-region-generation.md](system-region-generation.md),
@@ -284,8 +284,11 @@ This is the same “estimate → measure” rule as the stat layer.
 
 ## 7. Phases
 
-1. **Contract and catalog.** `region-goods.ts`, `RegionEconomy` types, regime filters, determinism
-   tests. No UI yet.
+1. **Contract and catalog — shipped.** `region-goods.ts` defines `RegionGood`, the regime-filtered
+   catalog, `REGION_GOODS_BY_REGIME`, `regionGoodsForRegime`, `regionGood` and
+   `surfaceGoodNameFor`. `world-regions.ts` carries the optional economy fields and validates
+   market/trade references. Tests cover unique ids, per-regime coverage, regime differences,
+   surface-name mapping and determinism.
 2. **Production and markets.** Region resources, exports, demand, market regions, one-shot trade,
    prosperity. Region-map tests for determinism, surplus/deficit and route cost.
 3. **Profile integration.** Region → polity → body products, Auto taxes vs wildland baseline,
@@ -312,8 +315,8 @@ Each phase runs `tsc`, its tests, the full unit suite for model phases and lint 
 
 ## 9. Open questions
 
-- **Good-id mapping.** Region goods use string ids; the surface catalog uses numeric `Good.i`.
-  Phase 1 must ship a mapping table and a fallback for custom goods.
+- **Good-id mapping.** Region goods use string ids and carry a `surfaceName`; Phase 1 ships the
+  name map and a custom-good fallback. Phase 5 resolves names to the surface `Good.i` at promotion.
 - **Route distance.** Use straight-line region distance or route-path distance? Recommendation:
   route-path when connected, straight-line × 1.5 otherwise.
 - **Product scale.** One region credit = one abstract unit of value. Document the relation to

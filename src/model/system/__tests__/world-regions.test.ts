@@ -161,4 +161,34 @@ describe("validateRegionMap", () => {
     expect(errors.some(error => error.includes("asymmetric"))).toBe(true);
     expect(errors.some(error => error.includes("missing region"))).toBe(true);
   });
+
+  it("catches broken economy references and values", () => {
+    const map = buildRegionFoundation({
+      bodyId: "planet-7",
+      seed: "economy-validation",
+      hi: 1,
+      archetype: "terran",
+      landAreaKm2: EARTH_LAND,
+      detail: "sector"
+    });
+    map.regions[0]!.prosperity = 1.2;
+    map.regions[0]!.product = -1;
+    map.regions[0]!.marketId = "region-missing";
+    map.economy = {
+      regime: "auto",
+      goods: ["grainEngineered"],
+      markets: ["region-missing"],
+      trade: [{ fromRegionId: "region-missing", toRegionId: map.regions[1]!.id, goodId: "iron", units: -2, cost: -1 }],
+      measured: false
+    };
+
+    const errors = validateRegionMap(map);
+    expect(errors.some(error => error.includes("bad prosperity"))).toBe(true);
+    expect(errors.some(error => error.includes("bad product"))).toBe(true);
+    expect(errors.some(error => error.includes("missing market"))).toBe(true);
+    expect(errors.some(error => error.includes("trade: missing source"))).toBe(true);
+    expect(errors.some(error => error.includes("trade: missing good"))).toBe(true);
+    expect(errors.some(error => error.includes("trade: bad units"))).toBe(true);
+    expect(errors.some(error => error.includes("trade: bad cost"))).toBe(true);
+  });
 });

@@ -1,12 +1,48 @@
 // A lightweight world: a handful of regions with variation, before any surface map exists.
 // This module is pure: no pack, cells, renderers or ambient map state.
 import Delaunator from "delaunator";
+import type { DemandCategory } from "@/types/economy";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createRng } from "@/utils/rng";
+import type { SystemCultureRegime } from "./system-society";
 
 export type RegionDetail = "sector" | "standard" | "authored";
 export type RegionTerrain = "coast" | "plain" | "forest" | "highland" | "desert" | "ice" | "sea" | "sealed";
 export type RegionRole = "cradle" | "colony_multi" | "native_romantic" | "charter" | "outpost" | "ruins";
+export type RegionGoodId = string;
+
+export interface RegionGood {
+  id: RegionGoodId;
+  name: string;
+  unit: string;
+  tags: string[];
+  /** relative value per unit, for sorting and product aggregation only */
+  value: number;
+  demand: Partial<Record<DemandCategory, number>>;
+  icon: string;
+  color: string;
+  /** the surface good name this region good maps to when a world is promoted */
+  surfaceName: string;
+  regimes: readonly Exclude<SystemCultureRegime, "auto">[];
+}
+
+export interface WorldTradeFlow {
+  fromRegionId: string;
+  toRegionId: string;
+  goodId: RegionGoodId;
+  units: number;
+  /** road / sea / orbital × region-graph distance */
+  cost: number;
+}
+
+export interface RegionEconomy {
+  regime: SystemCultureRegime;
+  goods: RegionGoodId[];
+  /** region ids that act as markets */
+  markets: string[];
+  trade: WorldTradeFlow[];
+  measured: boolean;
+}
 
 export interface WorldRegion {
   id: string;
@@ -17,7 +53,17 @@ export interface WorldRegion {
   /** 0–100: how well people can live here; sealed sites score as habitat viability */
   suitability: number;
   terrain: RegionTerrain;
-  resource?: string;
+  resource?: RegionGoodId;
+  exportGoods?: RegionGoodId[];
+  importGoods?: RegionGoodId[];
+  marketId?: string;
+  production?: Record<RegionGoodId, number>;
+  demand?: Record<RegionGoodId, number>;
+  stock?: Record<RegionGoodId, number>;
+  /** 0–1 */
+  prosperity?: number;
+  /** abstract region credits */
+  product?: number;
   neighbours: string[];
   cultureId?: string;
   stateId?: string;
@@ -34,6 +80,9 @@ export interface WorldBurg {
   cultureId?: string;
   stateId?: string;
   site: "harbor" | "river" | "mine" | "farmland" | "crossroads" | "sealed-habitat";
+  production?: Record<RegionGoodId, number>;
+  demand?: Record<RegionGoodId, number>;
+  marketId?: string;
 }
 
 export interface WorldRoute {
@@ -51,6 +100,7 @@ export interface WorldRegionMap {
   cultures: string[];
   states: string[];
   routes: WorldRoute[];
+  economy?: RegionEconomy;
   measured: boolean;
 }
 
@@ -202,6 +252,27 @@ export function validateRegionMap(map: WorldRegionMap): string[] {
     if (burgIds.has(burg.id)) errors.push(`duplicate burg ${burg.id}`);
     burgIds.add(burg.id);
     if (!byId.has(burg.regionId)) errors.push(`${burg.id}: missing region ${burg.regionId}`);
+    if (burg.marketId && !byId.has(burg.marketId)) errors.push(`${burg.id}: missing market ${burg.marketId}`);
+  }
+  for (const region of map.regions) {
+    if (region.marketId && !byId.has(region.marketId)) errors.push(`${region.id}: missing market ${region.marketId}`);
+    if (region.prosperity !== undefined && !(region.prosperity >= 0 && region.prosperity <= 1)) {
+      errors.push(`${region.id}: bad prosperity`);
+    }
+    if (region.product !== undefined && !(region.product >= 0)) errors.push(`${region.id}: bad product`);
+  }
+  if (map.economy) {
+    const goods = new Set(map.economy.goods);
+    for (const market of map.economy.markets) {
+      if (!byId.has(market)) errors.push(`economy: missing market ${market}`);
+    }
+    for (const flow of map.economy.trade) {
+      if (!byId.has(flow.fromRegionId)) errors.push(`trade: missing source ${flow.fromRegionId}`);
+      if (!byId.has(flow.toRegionId)) errors.push(`trade: missing target ${flow.toRegionId}`);
+      if (!goods.has(flow.goodId)) errors.push(`trade: missing good ${flow.goodId}`);
+      if (!(flow.units >= 0)) errors.push("trade: bad units");
+      if (!(flow.cost >= 0)) errors.push("trade: bad cost");
+    }
   }
   return errors;
 }
