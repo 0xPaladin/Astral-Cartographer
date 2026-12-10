@@ -4,6 +4,7 @@ import { listSystemNodes } from "@/bridge/system/system-nodes";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
+import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { Burgs } from "@/model/political/burgs-generator";
 import { worldTagsFor, worldTagsHtml } from "@/model/story/world-tags";
@@ -122,6 +123,12 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return "";
   const burg = pack.burgs[burgId]!;
   const { class: starClass, name: starClassName } = starClassFor(burg);
+  const starColor =
+    (typeof styles !== "undefined"
+      ? styles?.systems?.groups?.[starClass as keyof typeof styles.systems.groups]?.attrs?.fill
+      : undefined) ??
+    starTypeData[starClass]?.color ??
+    "#fff3c4";
   const stateObj = pack.states?.[burg.state ?? 0];
   const empireName = stateObj?.fullName || stateObj?.name || "Independent";
   const provinceId = pack.cells?.province?.[burg.cell];
@@ -163,18 +170,22 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   else if (burg.waystation === 2) features.push("Derelict Waystation");
 
   return /* html */ `
-    <div class="astral-caption">Star System · ${escapeHtml(starClass)}-class ${escapeHtml(starClassName)}</div>
-    <div class="astral-inspector__title">${escapeHtml(burg.name ?? `System ${burgId}`)}</div>
+    <div class="astral-inspector__head">
+      <div class="astral-inspector__title-row">
+        <span class="astral-inspector__dot" style="background:${escapeHtml(starColor)}" title="${escapeHtml(starClass)}-class ${escapeHtml(starClassName)}"></span>
+        <div class="astral-inspector__title">${escapeHtml(burg.name ?? `System ${burgId}`)}</div>
+      </div>
+      <div class="astral-inspector__actions">
+        <button type="button" class="astral-btn astral-btn--icon astral-inspector__globe" data-enter-system="${burgId}" title="Enter System" aria-label="Enter System"><i class="icon-search"></i></button>
+        <button type="button" class="astral-btn astral-btn--icon astral-inspector__globe" data-edit-system="${burgId}" title="System Editor" aria-label="System Editor"><i class="icon-pencil"></i></button>
+      </div>
+    </div>
     <div class="astral-inspector__grid">
       <span class="astral-inspector__key">Empire</span><span>${escapeHtml(empireName)}</span>
       ${sectorName ? `<span class="astral-inspector__key">Sector</span><span>${escapeHtml(sectorName)}</span>` : ""}
       <span class="astral-inspector__key">People</span><span>${escapeHtml(cultureName)}</span>
       <span class="astral-inspector__key">Population</span><span>${si(peopleOf(burg))}</span>
       ${features.length ? `<span class="astral-inspector__key">Facilities</span><span>${escapeHtml(features.join(", "))}</span>` : ""}
-    </div>
-    <div class="astral-row astral-row--split">
-      <button type="button" class="astral-btn astral-btn--primary" data-enter-system="${burgId}">Enter System</button>
-      <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
     </div>
     ${tagsHtml}
   `;

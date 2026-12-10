@@ -6,6 +6,7 @@ import { select } from "d3";
 import { Controllers } from "@/controllers";
 import { conflictsOf, WORLD_TAG_IDS, type WorldTag, type WorldTagGroup, worldTag } from "@/data/world-tags";
 import { Markets } from "@/model/economy/markets-generator";
+import { Prosperity } from "@/model/economy/prosperity";
 import {
   isCoreOrCapital,
   peopleOf,
@@ -20,6 +21,8 @@ import { Names } from "@/model/society/names-generator";
 import { worldTagBodyHtml, worldTagsFor } from "@/model/story/world-tags";
 import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
+import { forSystemBurg } from "@/model/system/system-stats";
+import { getMoneySymbol } from "@/model/units";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
 import { removeEmblem } from "@/renderers/draw-emblems";
 import { Layers } from "@/renderers/layers";
@@ -41,6 +44,7 @@ import type { Market } from "@/types/economy";
 import type { StylesData } from "@/types/styles";
 import { Dialog } from "@/ui/dialog/dialog";
 import { noteButton } from "@/ui/dialog/dialog-helpers";
+import { renderProsperityPercent } from "@/ui/economy-view";
 import { applyDefaultViewboxEvents } from "@/ui/map/viewbox-events";
 import { zoomTo } from "@/ui/map/zoom";
 import { clearMainTip, tip } from "@/ui/tooltips";
@@ -198,6 +202,7 @@ function renderDialog(): void {
                 <span id="systemWaystationDerelict" data-tip="Derelict Precursor Waystation: inactive relic / planar hazard anomaly" class="burgFeature pointer" style="font-size: 1.1em">⚠️</span>
               </span>
             </div>
+            <div id="systemEconomyLine" class="pointer" data-tip="Open Burg Economy" style="display: flex; align-items: center; gap: 0.3em"></div>
           </div>
         </div>
       </div>
@@ -320,6 +325,7 @@ function renderDialog(): void {
   ensureEl("systemEditLabel").addEventListener("click", editLabel);
   ensureEl("systemEditEmblem").addEventListener("click", editEmblem);
   ensureEl("systemLocate").addEventListener("click", zoomIntoSystem);
+  ensureEl("systemEconomyLine").addEventListener("click", showProductionOverview);
   ensureEl("systemProductionOverview").addEventListener("click", showProductionOverview);
   ensureEl("systemView3d").addEventListener("click", openSystemOrrery);
   ensureEl("systemRelocate").addEventListener("click", toggleRelocateSystem);
@@ -365,6 +371,13 @@ function updateSystemValues(): void {
   ensureEl("systemWaystationActive").classList.toggle("inactive", !isWsActive);
   ensureEl("systemWaystationDerelict").classList.toggle("inactive", !isWsDerelict);
   ensureEl("systemPrecursorLine").style.display = isGate || isWsActive || isWsDerelict ? "inline-flex" : "none";
+
+  const profile = forSystemBurg(burg.i)?.profile;
+  const prosperity = profile?.prosperity ?? (profile ? null : Prosperity.getBurg(burg.i)?.prosperity) ?? null;
+  const product = profile ? rn(profile.product, 2) : rn(burg.product || 0, 2);
+  const prosperityText = prosperity == null ? "—" : renderProsperityPercent(prosperity);
+  ensureEl("systemEconomyLine").innerHTML =
+    `<span class="label">Prosperity:</span> <span>${prosperityText}</span> • <span>${getMoneySymbol()}${product}/day</span>`;
 
   updateStar();
   updateLockIcon();

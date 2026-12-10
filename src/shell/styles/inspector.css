@@ -43,6 +43,18 @@
   min-width: 0;
 }
 
+.astral-inspector__title-row > .astral-inspector__dot {
+  margin-right: 0;
+  flex-shrink: 0;
+}
+
+.astral-inspector__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  flex-shrink: 0;
+}
+
 .astral-inspector__globe {
   min-width: 1.6em;
   min-height: 1.6em;

@@ -1012,12 +1012,13 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain(tags.tags[0].name);
     expect(inspector.textContent).toContain(tags.tags[1].name);
     expect(inspector.textContent).toContain("Terran");
-    expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
+    expect(inspector.querySelector('[data-edit-system="1"] .icon-pencil')).not.toBeNull();
 
-    // The entry row splits 50/50 and lands in the 2D chart
+    // The header row splits name/dot on the left and enter/edit icon actions on the right
     const enterBtn = inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!;
-    expect(enterBtn.textContent).toBe("Enter System");
-    expect(enterBtn.classList.contains("astral-btn--primary")).toBe(true);
+    expect(enterBtn.querySelector(".icon-search")).not.toBeNull();
+    expect(inspector.querySelector(".astral-inspector__title-row .astral-inspector__dot")).not.toBeNull();
+    expect(inspector.textContent).not.toContain("Star System ·");
 
     // The tags are an accordion: collapsed by default, toggled by its caption row
     const tagsBody = inspector.querySelector<HTMLElement>("[data-tags-body]")!;
