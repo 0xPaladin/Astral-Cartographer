@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ASTRAL_GOODS_DATA } from "@/data/astral-goods";
 import { GOODS_DATA } from "@/data/goods";
 import {
+  isOffworldGood,
   isRegionGoodForRegime,
   normalizeRegionRegime,
   REGION_GOODS,
@@ -58,5 +59,24 @@ describe("region goods catalog", () => {
     expect(normalizeRegionRegime("swordAndPlanet")).toBe("swordAndPlanet");
     expect(isRegionGoodForRegime("grain", "swordAndPlanet")).toBe(true);
     expect(isRegionGoodForRegime("grain", "nearFuture")).toBe(false);
+  });
+
+  it("classifies big-ticket offworld goods vs bulky local staples", () => {
+    for (const good of REGION_GOODS) expect(good.carriage).toBeGreaterThan(0);
+
+    expect(regionGood("electronics")?.offworld).toBe(true);
+    expect(regionGood("medicineAdvanced")?.offworld).toBe(true);
+    expect(regionGood("scrap")?.offworld).toBe(true);
+    expect(regionGood("wine")?.offworld).toBe(true);
+    expect(regionGood("grain")?.offworld).toBe(false);
+    expect(regionGood("grainEngineered")?.offworld).toBe(false);
+    expect(regionGood("wood")?.offworld).toBe(false);
+    expect(regionGood("metalCommon")?.offworld).toBe(false);
+
+    // Zero-g orbital/belt hops in nearFuture allow mineral/tool bulk goods, but not agricultural grain.
+    expect(isOffworldGood(regionGood("metalCommon")!, { regime: "nearFuture", zeroGOnly: true })).toBe(true);
+    expect(isOffworldGood(regionGood("fuelCells")!, { regime: "nearFuture", zeroGOnly: true })).toBe(true);
+    expect(isOffworldGood(regionGood("grainEngineered")!, { regime: "nearFuture", zeroGOnly: true })).toBe(false);
+    expect(isOffworldGood(regionGood("metalCommon")!, { regime: "shattered", zeroGOnly: true })).toBe(false);
   });
 });

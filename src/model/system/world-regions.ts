@@ -34,6 +34,8 @@ export interface RegionGood {
   tags: string[];
   /** relative value per unit, for sorting and product aggregation only */
   value: number;
+  carriage: number;
+  offworld: boolean;
   demand: Partial<Record<DemandCategory, number>>;
   icon: string;
   color: string;

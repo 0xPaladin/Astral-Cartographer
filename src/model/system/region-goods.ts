@@ -13,10 +13,37 @@ interface SurfaceGood {
   unit: string;
   tags: string[];
   value: number;
+  carriage?: number;
   recipes?: Record<string, number>[];
   demandCoverage?: Partial<Record<DemandCategory, number>>;
   icon: string;
   color: string;
+}
+
+const OFFWORLD_TAGS = new Set(["compact", "rare", "cutting-edge", "astronautic", "maltech"]);
+const ZERO_G_BULK_TAGS = new Set(["fuel", "mineral", "survival", "tool"]);
+const OFFWORLD_VALUE_CARRIAGE_MIN = 8;
+
+export interface OffworldGoodOptions {
+  regime?: SystemCultureRegime;
+  zeroGOnly?: boolean;
+}
+
+/** True when a good is compact or valuable enough to cross offworld routes. */
+export function isOffworldGood(
+  good: Pick<RegionGood, "tags" | "value" | "carriage">,
+  options: OffworldGoodOptions = {}
+): boolean {
+  const { regime, zeroGOnly = false } = options;
+  if (good.tags.includes("bulky")) {
+    return (
+      zeroGOnly &&
+      normalizeRegionRegime(regime ?? "nearFuture") === "nearFuture" &&
+      good.tags.some(tag => ZERO_G_BULK_TAGS.has(tag))
+    );
+  }
+  if (good.tags.some(tag => OFFWORLD_TAGS.has(tag))) return true;
+  return good.value / Math.max(good.carriage, 0.1) >= OFFWORLD_VALUE_CARRIAGE_MIN;
 }
 
 const SURFACE_GOODS = new Map<string, SurfaceGood>();
@@ -25,13 +52,18 @@ for (const good of [...GOODS_DATA, ...ASTRAL_GOODS_DATA]) SURFACE_GOODS.set(good
 /** Build a region good from a surface catalog name, falling back to safe placeholders. */
 function define(id: RegionGoodId, surfaceName: string, regimes: readonly RegionGoodRegime[]): RegionGood {
   const surface = SURFACE_GOODS.get(surfaceName);
+  const tags = [...(surface?.tags ?? [])];
+  const value = surface?.value ?? 1;
+  const carriage = surface?.carriage ?? 1;
   return {
     id,
     name: surface?.name ?? surfaceName,
     unit: surface?.unit ?? "unit",
     kind: surface?.recipes?.length ? "manufactured" : "raw",
-    tags: [...(surface?.tags ?? [])],
-    value: surface?.value ?? 1,
+    tags,
+    value,
+    carriage,
+    offworld: isOffworldGood({ tags, value, carriage }),
     demand: { ...(surface?.demandCoverage ?? {}) },
     icon: surface?.icon ?? "goods-wood",
     color: surface?.color ?? "#94a3b8",
