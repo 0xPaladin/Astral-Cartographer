@@ -260,7 +260,11 @@ function applyAstralMoneyUnit(): void {
 
 function applyAstralGoods(): void {
   if (!pack?.cells) return;
-  if (!Goods.isAstralCatalogue()) {
+  const hasCurrentAstral =
+    Goods.isAstralCatalogue() &&
+    options.map.goods.some(good => good.tags?.includes("domestic")) &&
+    new Set(options.map.goods.map(good => good.name)).size === options.map.goods.length;
+  if (!hasCurrentAstral) {
     const previousIds = (options.map.goods ?? []).map(good => good.i);
     Goods.switchToAstralGoods();
     States.pruneTariffs({ goods: previousIds.filter(id => !Goods.get(id)) });

@@ -6,7 +6,7 @@ import { ASTRAL_ERAS, isSameEraList, LEGACY_ASTRAL_ERAS } from "@/data/developme
 import { clearEntityMultipliers } from "@/data/goods";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { heightmapTemplates } from "@/data/heightmap-templates";
-import { getSettingPack } from "@/data/settings";
+import { applySettingGoods, getSettingPack } from "@/data/settings";
 import { DEFAULT_TRADE_ANIMATION } from "@/data/trade-animation-options";
 import { DEFAULT_THREE_D } from "@/data/view-3d-options";
 import { Labels } from "@/model/annotations/labels-generator";
@@ -330,6 +330,13 @@ class OptionsModel {
     map.cultures.set = cultures.set;
     options.map = map;
     this.repairSets();
+    if (
+      isAstralGoodsCatalogue(map.goods) &&
+      (!map.goods.some(g => g.tags?.includes("domestic")) ||
+        new Set(map.goods.map(g => g.name)).size !== map.goods.length)
+    ) {
+      map.goods = applySettingGoods(structuredClone(ASTRAL_GOODS_DATA));
+    }
 
     const { climate, units, lore } = map;
     const { temperature } = climate;
@@ -443,7 +450,7 @@ const LEGACY_ASTRAL_GOOD_NAMES: Record<string, string> = {
   "Longevity Treatment": "Immortality Tech"
 };
 const LEGACY_ASTRAL_TAGS: Record<string, string> = { postech: "advanced", pretech: "cutting-edge" };
-const ASTRAL_CARRIAGE_BY_NAME = new Map(ASTRAL_GOODS_DATA.map(good => [good.name, good.carriage]));
+const ASTRAL_BY_NAME = new Map(ASTRAL_GOODS_DATA.map(good => [good.name, good]));
 
 function repairLegacyAstralGoods(goods: MapData["goods"]): void {
   const hasLegacy = goods.some(
@@ -460,9 +467,12 @@ function repairLegacyAstralGoods(goods: MapData["goods"]): void {
       good.tags = [...new Set(good.tags.map(tag => LEGACY_ASTRAL_TAGS[tag] ?? tag))];
     }
     if (good.tags && !good.tags.includes("astral")) good.tags.unshift("astral");
-    if (genericName || hasLegacyTag) {
-      const carriage = ASTRAL_CARRIAGE_BY_NAME.get(genericName ?? good.name);
-      if (carriage !== undefined) good.carriage = carriage;
+    const canonical = ASTRAL_BY_NAME.get(genericName ?? good.name);
+    if (canonical?.tags?.includes("domestic") && good.tags && !good.tags.includes("domestic")) {
+      good.tags.push("domestic");
+    }
+    if ((genericName || hasLegacyTag) && canonical) {
+      good.carriage = canonical.carriage;
     }
   }
 }

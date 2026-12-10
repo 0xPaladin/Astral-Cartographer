@@ -937,6 +937,7 @@ export class ProductionModule {
 
     const targets = getDemandTargets(burg.population || 0);
     const affluence = Math.max(1, this.getAffluence(index, day));
+    const isAstral = Goods.isAstralCatalogue();
     let left = budget;
     DEMAND_PRIORITY.forEach((category, categoryIndex) => {
       // wealth wants take what the capped wants leave
@@ -945,6 +946,7 @@ export class ProductionModule {
       const cap = () => targets[categoryIndex] * (1 + limit) - day.covered[categoryIndex];
       if (money <= 0.01 || cap() <= 0.001) return;
       const options = index.demandGoodsByCategory[categoryIndex]
+        .filter(candidate => !(isAstral && candidate.good.tags?.includes("domestic")))
         .map(candidate => {
           const quote = this.quote(index, day, candidate.goodId);
           const price =

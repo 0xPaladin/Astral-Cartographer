@@ -32,7 +32,7 @@ const INDUSTRY_CRISIS_TAGS = new Set([
 const CRISIS_FOOD_FACTOR = 0.35;
 const CRISIS_INDUSTRY_FACTOR = 0.45;
 const MIN_AUTARKY_FACTOR = 0.2;
-const FEEDSTOCK_PER_WORKER = 0.5;
+const FEEDSTOCK_PER_WORKER = 2.5;
 
 export interface SectorAutarkyDay {
   burg: Burg;
@@ -145,7 +145,8 @@ export function applySectorAutarky(
     // Seed capped domestic feedstock for local factories; kept out of sellInventoryToMarket
     for (const good of domesticGoods) {
       if (!recipeInputs.has(good.i) || dev < (good.development ?? 0)) continue;
-      const reserve = rn(day.workers * FEEDSTOCK_PER_WORKER * factors.industry, 2);
+      const factor = good.tags?.includes("agricultural") ? factors.food : factors.industry;
+      const reserve = rn(day.workers * FEEDSTOCK_PER_WORKER * factor, 2);
       if (reserve < 0.01) continue;
       day.inventory[good.i] = (day.inventory[good.i] || 0) + reserve;
       day.domesticReserve[good.i] = (day.domesticReserve[good.i] || 0) + reserve;

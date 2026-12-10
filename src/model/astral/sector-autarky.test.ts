@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ASTRAL_GOODS_DATA } from "@/data/astral-goods";
 import { DEAL_KINDS } from "@/model/economy/deals";
 import { DEMAND_PRIORITY, getDemandTargets } from "@/model/economy/demand";
+import { Goods } from "@/model/economy/goods-generator";
+import { Markets } from "@/model/economy/markets-generator";
+import { ProductionModule } from "@/model/economy/production-generator";
+import { Prosperity } from "@/model/economy/prosperity";
 import { Trade } from "@/model/economy/trade";
 import type { Burg } from "@/model/political/burgs-generator";
+import { noFinance } from "@/model/political/states-generator";
 import type { Market } from "@/types/economy";
 import { applySectorAutarky, type SectorAutarkyDay, sectorAutarkyFactors, stripDomesticRural } from "./sector-autarky";
 
@@ -54,7 +59,7 @@ describe("sector autarky", () => {
       },
       markers: [],
       deals: [],
-      history: { living: { enabled: false, cells: {} } }
+      history: { living: { enabled: false, cells: {}, burgs: {} } }
     } as unknown as typeof pack;
   });
 
@@ -115,9 +120,78 @@ describe("sector autarky", () => {
 
     // Domestic feedstock reserve is seeded for local factories
     const metalsId = goods.find(g => g.name === "Common Metals & Feedstock")!.i;
-    expect(haven.domesticReserve[metalsId]).toBe(10);
-    expect(haven.inventory[metalsId]).toBe(10);
+    expect(haven.domesticReserve[metalsId]).toBe(50);
+    expect(haven.inventory[metalsId]).toBe(50);
     expect(recordDeal).toHaveBeenCalled();
     expect(pack.deals.every(d => d[3] === DEAL_KINDS.kept && d[8] === 0)).toBe(true);
+  });
+
+  it("runs full ProductionModule.regenerate() with astral autarky and prosperity", () => {
+    const goods = structuredClone(ASTRAL_GOODS_DATA);
+    options.map.goods = goods;
+    options.map.graph = { width: 1000, height: 1000 } as never;
+    Goods.sync();
+    globalThis.grid = { spacing: 10 } as typeof grid;
+    globalThis.pack = {
+      burgs: [
+        { i: 0 },
+        { i: 1, name: "Prime Prime", cell: 1, x: 10, y: 10, state: 1, culture: 1, population: 12 },
+        { i: 2, name: "Ash Storehouse", cell: 2, x: 20, y: 20, state: 1, culture: 1, population: 5.579 }
+      ],
+      states: [
+        { i: 0, economy: noFinance() },
+        { i: 1, name: "Fed", economy: { ...noFinance(), salesTax: 0.05 } }
+      ],
+      cultures: [{ i: 0 }, { i: 1, name: "Terran", development: 77 }],
+      markets: [{ i: 1, centerBurgId: 1, name: "Prime Prime", goods: {}, margin: 0.05 }],
+      cells: {
+        i: [0, 1, 2],
+        h: new Uint8Array([0, 30, 30]),
+        biome: new Uint8Array([0, 4, 4]),
+        pop: new Float32Array([0, 0, 0]),
+        good: new Uint16Array([0, 0, 0]),
+        market: new Uint16Array([0, 1, 1]),
+        development: new Uint8Array([0, 77, 77]),
+        c: [[], [2], [1]],
+        state: new Uint16Array([0, 1, 1]),
+        culture: new Uint16Array([0, 1, 1]),
+        religion: new Uint16Array([0, 0, 0]),
+        province: new Uint16Array([0, 0, 0]),
+        burg: new Uint16Array([0, 1, 2]),
+        routes: [undefined, { 2: 1 }, { 1: 1 }]
+      },
+      routes: [
+        {
+          i: 1,
+          group: "roads",
+          points: [
+            [10, 10, 1],
+            [20, 20, 2]
+          ]
+        }
+      ],
+      markers: [],
+      deals: [],
+      provinces: [{ i: 0 }],
+      history: { living: { enabled: false, cells: {}, burgs: {} } }
+    } as unknown as typeof pack;
+    Markets.sync();
+
+    const production = new ProductionModule();
+    production.regenerate();
+
+    const ashProsperity = Prosperity.getBurg(2);
+    expect(ashProsperity).not.toBeNull();
+    expect(ashProsperity!.needs).toBeGreaterThan(0.95);
+    const keptDeals = pack.deals.filter(([b, , , k]) => b === 2 && k === DEAL_KINDS.kept);
+    expect(keptDeals.length).toBeGreaterThan(0);
+
+    // 100%-needs-met systems do not buy domestic staples on the market (neither for wants nor local crafts)
+    const domesticIds = new Set(goods.filter(g => g.tags?.includes("domestic")).map(g => g.i));
+    const domesticPurchases = pack.deals.filter(
+      ([b, , goodId, kind]) =>
+        b === 2 && domesticIds.has(goodId) && (kind === DEAL_KINDS.demand || kind === DEAL_KINDS.input)
+    );
+    expect(domesticPurchases).toEqual([]);
   });
 });

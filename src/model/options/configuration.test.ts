@@ -326,6 +326,16 @@ describe("the definition sets carry to the next map", () => {
             unit: "ton",
             icon: "goods-ships",
             color: "#2563eb"
+          },
+          {
+            i: 5,
+            name: "Grain, Engineered",
+            tags: ["common", "agricultural", "bulky", "tl0"],
+            value: 1,
+            carriage: 0.5,
+            unit: "ton",
+            icon: "goods-grain",
+            color: "#c8ad55"
           }
         ];
       })
@@ -334,12 +344,15 @@ describe("the definition sets carry to the next map", () => {
       "Relic Tech, Salvage",
       "Housewares, Advanced",
       "Immortality Tech",
-      "Parts, Starship Maintenance"
+      "Parts, Starship Maintenance",
+      "Basic Rations & Organics"
     ]);
     expect(options.map.goods[0].tags).toContain("cutting-edge");
     expect(options.map.goods[1].tags).toContain("advanced");
     expect(options.map.goods[1].carriage).toBe(2.5);
     expect(options.map.goods[2].carriage).toBe(0.1);
+    expect(options.map.goods[4].tags).toContain("domestic");
+    expect(options.map.goods[4].carriage).toBe(1.5);
   });
 
   it("never leaves a set empty: the module that owns it answers for what it must hold", () => {
