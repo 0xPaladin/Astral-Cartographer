@@ -310,6 +310,15 @@ describe("world-persistence", () => {
           areaKm2: 100,
           suitability: 80,
           terrain: "plain" as const,
+          resource: "grainEngineered",
+          exportGoods: ["grainEngineered"],
+          importGoods: ["electronics"],
+          marketId: "region-0",
+          production: { grainEngineered: 12 },
+          demand: { electronics: 4 },
+          stock: { grainEngineered: 3 },
+          prosperity: 0.6,
+          product: 24,
           neighbours: [],
           population: 10
         }
@@ -318,6 +327,13 @@ describe("world-persistence", () => {
       cultures: ["culture-0"],
       states: [],
       routes: [],
+      economy: {
+        regime: "sectorColony" as const,
+        goods: ["grainEngineered", "electronics"],
+        markets: ["region-0"],
+        trade: [{ fromRegionId: "region-0", toRegionId: "region-0", goodId: "grainEngineered", units: 2, cost: 0.5 }],
+        measured: false
+      },
       measured: false
     };
     const parsed = AstralSystemRecordSchema.parse({
@@ -354,6 +370,11 @@ describe("world-persistence", () => {
     });
     expect(parsed.societyOverride?.bodies[bodyId]?.regionMap?.regions[0]?.id).toBe("region-0");
     expect(parsed.societyOverride?.bodies[bodyId]?.regionMapAuthored).toBe(true);
+    const parsedRegionMap = parsed.societyOverride?.bodies[bodyId]?.regionMap;
+    expect(parsedRegionMap?.regions[0]?.production?.grainEngineered).toBe(12);
+    expect(parsedRegionMap?.regions[0]?.prosperity).toBe(0.6);
+    expect(parsedRegionMap?.economy?.regime).toBe("sectorColony");
+    expect(parsedRegionMap?.economy?.trade[0]?.goodId).toBe("grainEngineered");
   });
 
   it("persists authored bodies and body removals", () => {

@@ -1,6 +1,6 @@
 # Plan — Region economy: goods, markets and economy sheets
 
-Updated: 2026-12-09. **Status: Phases 1–4 shipped; Phase 5 next.** Option C: a lightweight regional economy that reuses
+Updated: 2026-12-09. **Status: Phases 1–5 shipped; Phase 6 polish next.** Option C: a lightweight regional economy that reuses
 the **algorithms and vocabulary** of the surface economy, but runs on the RegionMap graph and only
 becomes a full daily simulation when a world is promoted to a surface.
 Inputs: [system-region-generation.md](system-region-generation.md),
@@ -303,8 +303,12 @@ This is the same “estimate → measure” rule as the stat layer.
    Region Economy dialogs with search/polity/type filters, sorting, pagination, footer totals and CSV
    export. They open from the World Regions dialog and the world info card. Shell tests mount each
    sheet and open each dialog.
-5. **Persistence and bridge.** Persist authored economy blocks; seed the surface and summarize
-   back. Round-trip and bridge tests.
+5. **Persistence and bridge — shipped.** The authored region map schema now round-trips resources,
+   production/demand/stock, prosperity, product and the full economy block. After the surface markets
+   generate, `seedSurfaceEconomy` seeds opening stock for region exports; after the run,
+   `summarizeSurfaceIntoRegions` writes measured production, stock, product and cell prosperity back
+   into the regions and marks the economy measured. Tests cover the schema round-trip, seeding and
+   measured write-back.
 6. **Polish.** Wiki page, changelog, arena/quality checks, column visibility defaults.
 
 Each phase runs `tsc`, its tests, the full unit suite for model phases and lint before commit.

@@ -41,6 +41,7 @@ import {
 import {
   seedRegionCapitals,
   seedRegionCultureCenters,
+  seedSurfaceEconomy,
   summarizeSurfaceIntoRegions
 } from "@/model/system/region-bridge";
 import type { BodySociety, SystemSociety } from "@/model/system/system-society";
@@ -156,6 +157,13 @@ const civilizationSteps = [
   { id: "riversSpecify", run: () => Rivers.specify() },
   { id: "featureNames", run: () => Features.defineNames() },
   { id: "markets", run: () => Markets.generate() },
+  {
+    id: "seedRegionEconomy",
+    run: ({ bodySociety }) => {
+      if (!bodySociety?.regionMap) return;
+      seedSurfaceEconomy(globalThis.pack, bodySociety.regionMap);
+    }
+  },
   { id: "production", run: () => Production.produce() },
   { id: "taxes", run: () => Taxes.collect() },
   {

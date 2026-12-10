@@ -1,8 +1,9 @@
 // The bridge between the abstract RegionMap and a full surface map. Region centres seed
 // cultures and capitals; a generated surface writes measured areas, people and ownership back.
 import { peopleOf } from "@/model/physical/astral-naming";
+import { regionGood, regionGoodIdForSurfaceName } from "@/model/system/region-goods";
 import type { BodySociety, SystemPolityRecord } from "@/model/system/system-society";
-import type { WorldRegion, WorldRegionMap } from "@/model/system/world-regions";
+import type { RegionGoodId, WorldRegion, WorldRegionMap } from "@/model/system/world-regions";
 import type { PackedGraph } from "@/types/packed-graph";
 
 interface Bounds {
@@ -65,6 +66,43 @@ export function seedRegionCapitals(
 }
 
 /**
+ * Seed the generated surface's markets from the region economy: market centers at the nearest
+ * surface burg and opening stock for that market's export goods. Called after Markets.generate.
+ */
+export function seedSurfaceEconomy(pack: PackedGraph, regionMap: WorldRegionMap): void {
+  const economy = regionMap.economy;
+  const bounds = mapBounds(pack);
+  if (!economy || !bounds) return;
+  const goods = typeof options !== "undefined" ? (options.map.goods ?? []) : [];
+  if (!goods.length) return;
+  const byName = new Map(goods.map(good => [good.name, good]));
+
+  for (const marketId of economy.markets) {
+    const marketRegion = regionMap.regions.find(region => region.id === marketId);
+    if (!marketRegion) continue;
+    const burg = nearestSurfaceBurg(pack, marketRegion, bounds);
+    if (!burg) continue;
+    const surfaceMarketId = pack.cells.market?.[burg.cell];
+    const market = pack.markets?.find(entry => entry.i === surfaceMarketId);
+    if (!market) continue;
+    const served = regionMap.regions.filter(region => region.marketId === marketId);
+    for (const region of served) {
+      for (const [goodId, units] of Object.entries(region.production ?? {})) {
+        if (units <= 0) continue;
+        const name = regionGood(goodId)?.surfaceName;
+        const good = name ? byName.get(name) : undefined;
+        if (!good) continue;
+        const existing = market.goods[good.i];
+        market.goods[good.i] = {
+          stock: (existing?.stock ?? 0) + units,
+          price: existing?.price ?? good.value
+        };
+      }
+    }
+  }
+}
+
+/**
  * Summarize a generated surface by nearest region: land area, people, and the dominant culture
  * and state on its cells. The measured body profile already comes from measureBodyProfile.
  */
@@ -78,6 +116,16 @@ export function summarizeSurfaceIntoRegions(pack: PackedGraph, body: BodySociety
   const people = new Float64Array(count);
   const cultureCounts = Array.from({ length: count }, () => new Map<string, number>());
   const stateCounts = Array.from({ length: count }, () => new Map<string, number>());
+  const prosperitySum = new Float64Array(count);
+  const prosperityCount = new Uint32Array(count);
+  const production = Array.from({ length: count }, () => ({}) as Record<RegionGoodId, number>);
+  const stock = Array.from({ length: count }, () => ({}) as Record<RegionGoodId, number>);
+  const surfaceGoods = typeof options !== "undefined" ? (options.map.goods ?? []) : [];
+  const surfaceById = new Map(surfaceGoods.map(good => [good.i, good]));
+  const regionGoodIdOf = (id: number): RegionGoodId | undefined => {
+    const good = surfaceById.get(id);
+    return good ? regionGoodIdForSurfaceName(good.name) : undefined;
+  };
   const regionIndex = (x: number, y: number): number =>
     nearestRegion(
       regionMap.regions,
@@ -93,12 +141,30 @@ export function summarizeSurfaceIntoRegions(pack: PackedGraph, body: BodySociety
     if (culture) cultureCounts[index]!.set(culture, (cultureCounts[index]!.get(culture) ?? 0) + 1);
     const state = body.polities[pack.cells.state[cell] - 1]?.id;
     if (state) stateCounts[index]!.set(state, (stateCounts[index]!.get(state) ?? 0) + 1);
+    const cellProsperity = pack.cells.prosperity?.[cell];
+    if (cellProsperity !== undefined) {
+      prosperitySum[index] += cellProsperity;
+      prosperityCount[index] += 1;
+    }
   }
 
   for (const burg of pack.burgs ?? []) {
     if (!burg?.i || burg.removed) continue;
     const index = regionIndex(burg.x, burg.y);
     people[index] += peopleOf(burg, settingId);
+    for (const [goodId, units] of burg.production ?? []) {
+      const id = regionGoodIdOf(goodId);
+      if (id) production[index]![id] = (production[index]![id] ?? 0) + units;
+    }
+  }
+  for (const market of pack.markets ?? []) {
+    const center = pack.burgs?.[market.centerBurgId];
+    if (!center || center.removed) continue;
+    const index = regionIndex(center.x, center.y);
+    for (const [goodId, row] of Object.entries(market.goods ?? {})) {
+      const id = regionGoodIdOf(Number(goodId));
+      if (id) stock[index]![id] = (stock[index]![id] ?? 0) + row.stock;
+    }
   }
 
   const totalArea = areas.reduce((sum, area) => sum + area, 0);
@@ -119,7 +185,17 @@ export function summarizeSurfaceIntoRegions(pack: PackedGraph, body: BodySociety
     const state = dominant(stateCounts[index]!);
     if (state) region.stateId = state;
     else delete region.stateId;
+    region.production = production[index];
+    region.stock = stock[index];
+    region.product = Math.round(
+      Object.entries(production[index]!).reduce(
+        (sum, [goodId, units]) => sum + units * (regionGood(goodId)?.value ?? 1),
+        0
+      )
+    );
+    if (prosperityCount[index]) region.prosperity = prosperitySum[index]! / prosperityCount[index]! / 100;
   }
+  if (regionMap.economy) regionMap.economy.measured = true;
   regionMap.measured = true;
 }
 
@@ -179,6 +255,26 @@ function mapBounds(pack: PackedGraph): Bounds | null {
     if (y > maxY) maxY = y;
   }
   return maxX > minX && maxY > minY ? { minX, minY, maxX, maxY } : null;
+}
+
+function nearestSurfaceBurg(
+  pack: PackedGraph,
+  region: WorldRegion,
+  bounds: Bounds
+): (typeof pack.burgs)[number] | undefined {
+  const targetX = bounds.minX + ((region.x + 1) / 2) * (bounds.maxX - bounds.minX);
+  const targetY = bounds.minY + ((region.y + 1) / 2) * (bounds.maxY - bounds.minY);
+  let best: (typeof pack.burgs)[number] | undefined;
+  let bestDistance = Infinity;
+  for (const burg of pack.burgs ?? []) {
+    if (!burg?.i || burg.removed) continue;
+    const distance = (burg.x - targetX) ** 2 + (burg.y - targetY) ** 2;
+    if (distance < bestDistance) {
+      best = burg;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }
 
 function nearestCell(

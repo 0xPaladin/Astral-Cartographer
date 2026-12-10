@@ -89,6 +89,7 @@ export const REGION_GOODS: readonly RegionGood[] = [
 ];
 
 const BY_ID = new Map(REGION_GOODS.map(good => [good.id, good]));
+const BY_SURFACE_NAME = new Map(REGION_GOODS.map(good => [good.surfaceName, good.id]));
 
 function goodList(regime: RegionGoodRegime): readonly RegionGood[] {
   return REGION_GOODS.filter(good => good.regimes.includes(regime));
@@ -121,6 +122,11 @@ export function regionGood(id: RegionGoodId): RegionGood | undefined {
 /** The surface catalog name to match on promotion; undefined for a custom good. */
 export function surfaceGoodNameFor(id: RegionGoodId): string | undefined {
   return BY_ID.get(id)?.surfaceName;
+}
+
+/** The region good a surface catalog name maps to; undefined for a custom surface good. */
+export function regionGoodIdForSurfaceName(name: string): RegionGoodId | undefined {
+  return BY_SURFACE_NAME.get(name);
 }
 
 export function isRegionGoodForRegime(id: RegionGoodId, regime: SystemCultureRegime): boolean {

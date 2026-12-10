@@ -52,6 +52,10 @@ The region map has its own lightweight economy, separate from the full surface r
 Open them from the **Goods / Markets / Economy** buttons in the World Regions dialog, or from the
 world info card. They are separate resizable dialogs with sorting, filters and CSV export.
 
+Authored region maps save their economy with the map. When a full surface is generated, the region
+exports seed opening market stock; after the surface economy run, measured production, stock,
+product and cell prosperity are written back into the regions.
+
 ## How it is generated
 
 ### 1. Region count

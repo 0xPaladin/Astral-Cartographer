@@ -166,6 +166,14 @@ const WorldRegionSchema = z.object({
   suitability: z.number().min(0).max(100),
   terrain: z.enum(["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"]),
   resource: z.string().optional(),
+  exportGoods: z.array(z.string()).optional(),
+  importGoods: z.array(z.string()).optional(),
+  marketId: z.string().optional(),
+  production: z.record(z.string(), z.number().nonnegative()).optional(),
+  demand: z.record(z.string(), z.number().nonnegative()).optional(),
+  stock: z.record(z.string(), z.number().nonnegative()).optional(),
+  prosperity: z.number().min(0).max(1).optional(),
+  product: z.number().nonnegative().optional(),
   neighbours: z.array(z.string()),
   cultureId: z.string().optional(),
   stateId: z.string().optional(),
@@ -181,7 +189,26 @@ const WorldBurgSchema = z.object({
   kind: z.enum(["capital", "city", "town", "port", "station", "outpost"]),
   cultureId: z.string().optional(),
   stateId: z.string().optional(),
-  site: z.enum(["harbor", "river", "mine", "farmland", "crossroads", "sealed-habitat"])
+  site: z.enum(["harbor", "river", "mine", "farmland", "crossroads", "sealed-habitat"]),
+  production: z.record(z.string(), z.number().nonnegative()).optional(),
+  demand: z.record(z.string(), z.number().nonnegative()).optional(),
+  marketId: z.string().optional()
+});
+
+const WorldTradeFlowSchema = z.object({
+  fromRegionId: z.string().min(1),
+  toRegionId: z.string().min(1),
+  goodId: z.string().min(1),
+  units: z.number().nonnegative(),
+  cost: z.number().nonnegative()
+});
+
+const RegionEconomySchema = z.object({
+  regime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]),
+  goods: z.array(z.string()),
+  markets: z.array(z.string()),
+  trade: z.array(WorldTradeFlowSchema),
+  measured: z.boolean()
 });
 
 const WorldRegionMapSchema = z.object({
@@ -193,6 +220,7 @@ const WorldRegionMapSchema = z.object({
   cultures: z.array(z.string()),
   states: z.array(z.string()),
   routes: z.array(z.object({ from: z.string(), to: z.string(), kind: z.enum(["road", "sea", "orbital"]) })),
+  economy: RegionEconomySchema.optional(),
   measured: z.boolean()
 });
 
