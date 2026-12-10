@@ -26,6 +26,7 @@ import { mountStoryStudio, type StoryStudioHandle } from "./story/studio-panel";
 import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
+import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./tabs/region-economy";
 import { openSystemBeltsEditor, openSystemStructuresEditor } from "./tabs/system-editors";
 import { openWorldRegions } from "./tabs/world-regions";
 
@@ -73,6 +74,15 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
   const regionsLine = regionMap
     ? `<div class="astral-inspector__line" data-role="body-regions"><button type="button" class="astral-inspector__link" data-open-regions="${body.id}" title="Edit regions">${regionMap.regions.length} regions · ${regionMap.burgs.length} burgs · ${regionMap.states.length} states</button></div>`
     : "";
+  const economyLine = regionMap
+    ? `<div class="astral-inspector__line astral-inspector__economy">
+        <button type="button" class="astral-inspector__link" data-region-goods="${body.id}">Goods</button>
+        <span>·</span>
+        <button type="button" class="astral-inspector__link" data-region-markets="${body.id}">Markets</button>
+        <span>·</span>
+        <button type="button" class="astral-inspector__link" data-region-economy="${body.id}">Economy</button>
+      </div>`
+    : "";
 
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
   const pinned = controller.isPinned(body.id);
@@ -100,6 +110,7 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
     <div class="astral-inspector__line"><span class="astral-inspector__dot" style="background:${hiColor}"></span>HI ${astro.HI} — ${escapeHtml(astro.description)}</div>
     ${politiesLine}
     ${regionsLine}
+    ${economyLine}
     ${actions}
   `;
 }
@@ -524,6 +535,21 @@ export function mountAstralShell(
     const regions = target.closest<HTMLButtonElement>("[data-open-regions]");
     if (regions?.dataset.openRegions) {
       openWorldRegions(controller, regions.dataset.openRegions);
+      return;
+    }
+    const goods = target.closest<HTMLButtonElement>("[data-region-goods]");
+    if (goods?.dataset.regionGoods) {
+      openRegionGoods(controller, goods.dataset.regionGoods);
+      return;
+    }
+    const markets = target.closest<HTMLButtonElement>("[data-region-markets]");
+    if (markets?.dataset.regionMarkets) {
+      openRegionMarkets(controller, markets.dataset.regionMarkets);
+      return;
+    }
+    const economy = target.closest<HTMLButtonElement>("[data-region-economy]");
+    if (economy?.dataset.regionEconomy) {
+      openRegionEconomy(controller, economy.dataset.regionEconomy);
       return;
     }
     const pin = target.closest<HTMLButtonElement>("[data-pin-body]");

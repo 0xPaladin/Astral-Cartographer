@@ -13,6 +13,7 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
 **Astral Cartographer fork**
+- Systems: region maps now have their own goods, markets and economy sheets, opened from the World Regions dialog or the world info card.
 - Systems: the Star Systems overview's **Regime** column is a select (Auto, Near Future, Sword and Planet, Remnant). Non-Auto systems are wildlands outside all empire totals; **Auto** snapshots the system's product and the sector's policy, then splits the system's output between its capital and one secondary holding.
 - Systems: all system editors resize and their tables fill the window; Planets, Moons and Polities show local world/polity stats, with people and product summed and rates averaged.
 - Systems: the world info card links its region summary and title globe to the region and world editors; region detail and burg count apply immediately, and regions and burgs are named from their culture's name base.

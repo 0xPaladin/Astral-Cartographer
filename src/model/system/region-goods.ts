@@ -13,6 +13,7 @@ interface SurfaceGood {
   unit: string;
   tags: string[];
   value: number;
+  recipes?: Record<string, number>[];
   demandCoverage?: Partial<Record<DemandCategory, number>>;
   icon: string;
   color: string;
@@ -28,6 +29,7 @@ function define(id: RegionGoodId, surfaceName: string, regimes: readonly RegionG
     id,
     name: surface?.name ?? surfaceName,
     unit: surface?.unit ?? "unit",
+    kind: surface?.recipes?.length ? "manufactured" : "raw",
     tags: [...(surface?.tags ?? [])],
     value: surface?.value ?? 1,
     demand: { ...(surface?.demandCoverage ?? {}) },

@@ -38,6 +38,20 @@ Regions and burgs share stable ids (`region-0`, `burg-0`). The map never creates
 state list: it references the system's existing `SystemCultureRecord` and `SystemPolityRecord`
 entries.
 
+## Economy sheets
+
+The region map has its own lightweight economy, separate from the full surface run:
+
+- **Region Goods** — what each regime can produce, units produced, stock, price, demand coverage,
+  producing/importing regions and tags.
+- **Region Markets** — every burg-bearing region as a market, the regions and burgs it serves,
+  production, demand, stock, surplus, prosperity and trade links.
+- **Region Economy** — a region-by-region ledger with population, production, demand, surplus,
+  stock, prosperity and product, plus the selected polity's tax, corruption and treasury totals.
+
+Open them from the **Goods / Markets / Economy** buttons in the World Regions dialog, or from the
+world info card. They are separate resizable dialogs with sorting, filters and CSV export.
+
 ## How it is generated
 
 ### 1. Region count
@@ -126,6 +140,7 @@ The Regional Map is a **preview and ownership map**, not an economy run.
 | Flat Voronoi renderer and read-only inspector | shipped |
 | Region → surface seeding and surface → region summary | shipped |
 | Promote and author regions, burgs and ownership | shipped |
+| Region goods, markets and economy sheets | shipped |
 
 ## See also
 

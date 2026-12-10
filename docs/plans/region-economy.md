@@ -1,6 +1,6 @@
 # Plan — Region economy: goods, markets and economy sheets
 
-Updated: 2026-12-09. **Status: Phases 1–3 shipped; Phase 4 next.** Option C: a lightweight regional economy that reuses
+Updated: 2026-12-09. **Status: Phases 1–4 shipped; Phase 5 next.** Option C: a lightweight regional economy that reuses
 the **algorithms and vocabulary** of the surface economy, but runs on the RegionMap graph and only
 becomes a full daily simulation when a world is promoted to a surface.
 Inputs: [system-region-generation.md](system-region-generation.md),
@@ -299,8 +299,10 @@ This is the same “estimate → measure” rule as the stat layer.
    and Auto worlds scale region product to the sector burg budget. Auto applies the sector
    tax/tariff/corruption policy and distributes treasury; wildlands keep local zero-policy rates
    and derive stability from prosperity. `StatProfile` now carries an optional treasury.
-4. **Sheets.** Region Goods, Region Markets and Region Economy dialogs; filters, CSV, sorting,
-   resizing. Shell tests for opening each sheet.
+4. **Sheets — shipped.** `region-economy.ts` adds separate resizable Region Goods, Region Markets and
+   Region Economy dialogs with search/polity/type filters, sorting, pagination, footer totals and CSV
+   export. They open from the World Regions dialog and the world info card. Shell tests mount each
+   sheet and open each dialog.
 5. **Persistence and bridge.** Persist authored economy blocks; seed the surface and summarize
    back. Round-trip and bridge tests.
 6. **Polish.** Wiki page, changelog, arena/quality checks, column visibility defaults.

@@ -6,6 +6,7 @@ import { ensureEl } from "@/utils/node-utils";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController } from "../shell-state";
+import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./region-economy";
 
 const DIALOG_ID = "worldRegionsDialog" as const;
 const MAP_SIZE = 420;
@@ -35,6 +36,11 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
             mode =>
               `<button type="button" class="astral-btn astral-btn--ghost" data-region-mode="${mode.id}">${mode.label}</button>`
           ).join("")}</div>
+          <div class="astral-row astral-regions__modes">
+            <button type="button" class="astral-btn astral-btn--ghost" data-region-goods>Goods</button>
+            <button type="button" class="astral-btn astral-btn--ghost" data-region-markets>Markets</button>
+            <button type="button" class="astral-btn astral-btn--ghost" data-region-economy>Economy</button>
+          </div>
           <div class="astral-regions__authoring" data-regions-authoring>
             <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
               .map(
@@ -109,6 +115,18 @@ export function mountWorldRegionsPanel(
     if (modeButton?.dataset.regionMode) {
       mode = modeButton.dataset.regionMode as RegionMapViewMode;
       render();
+      return;
+    }
+    if (target.closest("[data-region-goods]")) {
+      openRegionGoods(controller, bodyId);
+      return;
+    }
+    if (target.closest("[data-region-markets]")) {
+      openRegionMarkets(controller, bodyId);
+      return;
+    }
+    if (target.closest("[data-region-economy]")) {
+      openRegionEconomy(controller, bodyId);
       return;
     }
     const svg = target.closest<SVGSVGElement>(".astral-regions__svg");

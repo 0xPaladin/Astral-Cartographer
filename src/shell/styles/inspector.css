@@ -71,6 +71,12 @@
   text-decoration: underline;
 }
 
+.astral-inspector__economy {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
 .astral-inspector__line {
   font-size: var(--ac-text-sm);
   color: var(--ac-text);

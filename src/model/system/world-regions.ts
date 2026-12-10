@@ -15,6 +15,7 @@ export interface RegionGood {
   id: RegionGoodId;
   name: string;
   unit: string;
+  kind: "raw" | "manufactured";
   tags: string[];
   /** relative value per unit, for sorting and product aggregation only */
   value: number;
