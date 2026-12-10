@@ -1,28 +1,31 @@
 import { describe, expect, it } from "vitest";
+import { DEAL_KINDS } from "@/model/economy/deals";
 import { peopleOf } from "@/model/physical/astral-naming";
 import {
   seedRegionCapitals,
   seedRegionCultureCenters,
   seedSurfaceEconomy,
+  seedWildlandDeposits,
   summarizeSurfaceIntoRegions
 } from "@/model/system/region-bridge";
 import { generateRegionMap } from "@/model/system/region-generator";
 import type { BodySociety, SystemPolityRecord } from "@/model/system/system-society";
+import type { SystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { PackedGraph } from "@/types/packed-graph";
 import "@/model/globals";
 
 function setSurfaceGoods(): void {
   globalThis.options.map.goods = [
-    { i: 1, name: "Grain, Engineered", value: 1 },
-    { i: 2, name: "Metal Ingots, Common", value: 2 },
-    { i: 3, name: "Fusion Plants", value: 8 },
-    { i: 4, name: "Medical Supplies, Advanced", value: 9 },
-    { i: 5, name: "Tools, Industrial", value: 7 },
-    { i: 6, name: "Housewares, Basic", value: 4 },
-    { i: 7, name: "Exotic Circuitry & AI Cores", value: 14 },
-    { i: 8, name: "Housewares, Advanced", value: 10 },
-    { i: 9, name: "Colonial Supplies", value: 5 },
-    { i: 10, name: "Small Arms, Energy", value: 12 }
+    { i: 1, name: "Grain, Engineered", value: 1, distribution: "biome(4)" },
+    { i: 2, name: "Metal Ingots, Common", value: 2, distribution: "minHeight(45)" },
+    { i: 3, name: "Fusion Plants", value: 8, recipes: [{ 2: 1 }] },
+    { i: 4, name: "Medical Supplies, Advanced", value: 9, recipes: [{ 1: 1 }] },
+    { i: 5, name: "Tools, Industrial", value: 7, recipes: [{ 2: 1 }] },
+    { i: 6, name: "Housewares, Basic", value: 4, recipes: [{ 2: 1 }] },
+    { i: 7, name: "Exotic Circuitry & AI Cores", value: 14, recipes: [{ 3: 1 }] },
+    { i: 8, name: "Housewares, Advanced", value: 10, recipes: [{ 6: 1 }] },
+    { i: 9, name: "Colonial Supplies", value: 5, recipes: [{ 1: 1 }] },
+    { i: 10, name: "Small Arms, Energy", value: 12, recipes: [{ 2: 1 }] }
   ] as never;
 }
 
@@ -111,6 +114,17 @@ describe("seedRegionCapitals", () => {
   });
 });
 
+describe("seedWildlandDeposits", () => {
+  it("places raw deposits matching region produces without overwriting existing cells or manufactured goods", () => {
+    setSurfaceGoods();
+    const { pack, regionMap } = fixture();
+    for (const region of regionMap.regions) region.produces = ["grainEngineered", "electronics"];
+    seedWildlandDeposits(pack, regionMap);
+    expect(Array.from(pack.cells.good ?? []).some(id => id === 1)).toBe(true);
+    expect(Array.from(pack.cells.good ?? []).some(id => id === 7)).toBe(false);
+  });
+});
+
 describe("seedSurfaceEconomy", () => {
   it("seeds region production as opening stock in the matching market", () => {
     setSurfaceGoods();
@@ -119,6 +133,39 @@ describe("seedSurfaceEconomy", () => {
     const before = market.goods[1]!.stock;
     seedSurfaceEconomy(pack, regionMap);
     expect(market.goods[1]!.stock).toBeGreaterThan(before);
+  });
+
+  it("injects big-ticket offworld import supply and export price signals at the spaceport market", () => {
+    setSurfaceGoods();
+    const { pack, regionMap } = fixture();
+    const portRegion = regionMap.regions.find(r => r.economyRole === "port") ?? regionMap.regions[0]!;
+    const offworld: SystemOffworldEconomy = {
+      gateways: {
+        "bridge-body": {
+          nodeId: "bridge-body",
+          kind: "body",
+          name: "Bridge",
+          orbitAU: 1,
+          gravityCost: 1,
+          offworldCapable: true,
+          gateReason: "settled world",
+          gatewayRegionIds: [portRegion.id],
+          exports: ["electronics"],
+          imports: ["medicineAdvanced"],
+          measured: false
+        }
+      },
+      routes: [
+        { fromId: "other-body", toId: "bridge-body", goodId: "medicineAdvanced", cost: 1 },
+        { fromId: "bridge-body", toId: "other-body", goodId: "electronics", cost: 1 }
+      ]
+    };
+
+    seedSurfaceEconomy(pack, regionMap, offworld);
+    const portMarket = pack.markets![0]!;
+    expect(portMarket.goods[4]!.stock).toBeGreaterThanOrEqual(4);
+    expect(portMarket.goods[4]!.price).toBeLessThan(9);
+    expect(portMarket.goods[7]!.price).toBeGreaterThan(14);
   });
 });
 
@@ -147,15 +194,25 @@ describe("summarizeSurfaceIntoRegions", () => {
     expect(regionMap.regions.some(region => region.stateId === "state-0")).toBe(true);
   });
 
-  it("writes measured production, stock, product and prosperity back into the economy", () => {
+  it("writes measured production, stock, product, prosperity, qualitative flows and corruption back", () => {
     setSurfaceGoods();
     const { pack, body, regionMap } = fixture();
+    pack.states[1] = { i: 1, capital: 1, center: 0, economy: { budget: { corruption: 18 } } } as never;
+    pack.deals = [
+      [1, 1, 7, DEAL_KINDS.sale, 3, 14, 0, 0, 0],
+      [1, 1, 4, DEAL_KINDS.input, 2, 12, 0, 0, 0]
+    ] as never;
+    pack.markets![0]!.goods[4] = { stock: 0, price: 14 };
+
     summarizeSurfaceIntoRegions(pack, body, "fantasy");
     expect(regionMap.economy?.measured).toBe(true);
     expect(regionMap.regions.some(region => Object.keys(region.production ?? {}).length > 0)).toBe(true);
     expect(regionMap.regions.some(region => Object.keys(region.stock ?? {}).length > 0)).toBe(true);
     expect(regionMap.regions.some(region => (region.product ?? 0) > 0)).toBe(true);
     expect(regionMap.regions.some(region => region.prosperity !== undefined)).toBe(true);
+    expect(regionMap.regions.some(region => region.exportGoods?.includes("electronics"))).toBe(true);
+    expect(regionMap.regions.some(region => region.importGoods?.includes("medicineAdvanced"))).toBe(true);
+    expect(regionMap.regions.some(region => Math.abs((region.corruption ?? 0) - 0.18) < 1e-6)).toBe(true);
   });
 
   it("aligns region summary with geographic lon/lat coordinates when present", () => {

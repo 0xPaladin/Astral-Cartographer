@@ -120,7 +120,9 @@ import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
+import { summarizeSurfaceIntoRegions } from "@/model/system/region-bridge";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { SystemRoute } from "@/model/system/system-routes";
 import {
   type BeltSociety,
@@ -138,11 +140,13 @@ import {
 import { societyTotals } from "@/model/system/system-society-readout";
 import {
   aggregateSocietyProfile,
+  measureBodyProfile,
   type StatView,
   setSystemStatResolver,
   statOwnership
 } from "@/model/system/system-stats";
 import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
+import { reconcileSystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster } from "@/model/system/world-regions";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
@@ -1375,6 +1379,7 @@ export class AstralShellController {
           ...(surface.kind === "orogen" ? { spec: surface.spec } : {})
         });
         this.hydrateRegionMapFromWorld(bodyId, world);
+        this.syncWildlandSurface(bodyId, false);
         this.attachJournal(world, recipe, { base: "recipe", replay: true });
         if (recipe?.unjournaled) {
           notify(`${body.name} rebuilt from its recipe: snapshot-only edits are not in this world`, "warn", 4500);
@@ -2893,6 +2898,7 @@ export class AstralShellController {
         generating: false,
         progress: { stage: "done", pct: 100, label: "World ready" }
       });
+      if (keepSystem && this.state.activeBodyId) this.syncWildlandSurface(this.state.activeBodyId, false);
       this.attachJournal(world, undefined, { base: "recipe" });
       this.markBaseline(world);
       return world;
@@ -3614,6 +3620,7 @@ export class AstralShellController {
         }
       });
       this.civSeeds.set(world.spec.seed, seed);
+      if (this.state.activeBodyId) this.syncWildlandSurface(this.state.activeBodyId, false);
       await this.viewportBridge?.refreshFmgLayers();
       this.update({
         generating: false,
@@ -3747,12 +3754,26 @@ export class AstralShellController {
     model.society.profile = aggregateSocietyProfile(model.society);
   }
 
+  /** Reconcile a promoted wildland world's surface changes back into its region map and offworld partners. */
+  private syncWildlandSurface(bodyId: string, summarize = true): void {
+    const model = this.state.system;
+    if (!model?.society || usesSystemEconomy(model.society.regime)) return;
+    const body = model.society.bodies[bodyId];
+    if (!body?.regionMap) return;
+    if (summarize && typeof globalThis.pack !== "undefined" && globalThis.pack?.cells?.i) {
+      measureBodyProfile(globalThis.pack, body);
+      summarizeSurfaceIntoRegions(globalThis.pack, body, model.society.settingId);
+    }
+    reconcileSystemOffworldEconomy(model.society, { belts: model.belts, structures: model.structures });
+    this.syncSystemProfile();
+  }
+
   /** Park the open world by its surface seed, so opening that exact world again is instant and lossless. */
   private parkCurrent(bodyId: string): void {
     const world = this.state.world;
     if (!world) return;
     this.syncBodyPopulation(bodyId);
-    this.syncSystemProfile();
+    this.syncWildlandSurface(bodyId, true);
     this.refreshDirty(bodyId);
     this.parked.set(world.spec.seed, {
       bodyId,

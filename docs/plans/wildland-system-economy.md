@@ -1,6 +1,6 @@
 # Plan — Wildland system economy: gated offworld big-ticket trade and dynamic world bridge
 
-Updated: 2026-12-10. **Status: Phases 1–3 shipped; Phase 4 next.**
+Updated: 2026-12-10. **Status: Phases 1–4 shipped; Phase 5 next.**
 
 Complements [region-economy.md](region-economy.md), which handles top-down Auto (`auto` / `sectorColony`)
 snapshots. This plan covers **non-auto (wildland) systems** (`nearFuture`, `swordAndPlanet`,
@@ -329,10 +329,13 @@ qualitative model:
    unpromoted regions' `prosperity`, `importGoods`/`exportGoods`, and `offworldLinks`. Added unit
    tests for `nearFuture`, `swordAndPlanet` (closed until structure/tech unlock), `shattered`
    (`ruins` scrap extraction via active stations), and measured-surface preservation.
-4. **Dynamic surface bridge.** Extend `seedSurfaceEconomy()` to bias wildland deposits and inject
-   big-ticket offworld quotes at the spaceport burg; extend `summarizeSurfaceIntoRegions()` to write
-   back measured qualitative `exportGoods`/`importGoods`, `prosperity`, and `Corruption` (0–1), then
-   trigger `reconcileSystemOffworldEconomy()` in `shell-state.ts` / `orogen-pipeline.ts`.
+4. **Dynamic surface bridge — shipped.** Added `seedWildlandDeposits()` to bias wildland cell
+   deposits toward region `produces` and extended `seedSurfaceEconomy()` to inject big-ticket
+   offworld supply and export price signals at the spaceport market. Extended
+   `summarizeSurfaceIntoRegions()` to write back measured qualitative `produces`/`exportGoods`,
+   `needs`/`importGoods`, `prosperity`, and `Corruption` (`0–1`), and wired
+   `reconcileSystemOffworldEconomy()` into `shell-state.ts` (`syncWildlandSurface()` on generation,
+   regen, and `parkCurrent()`).
 5. **Persistence & editors.** Update `WorldRegionMapSchema` / `SystemSociety` serialization in
    `world-persistence.ts` for `produces`, `needs`, `corruption`, `offworldLinks`, and
    `SystemOffworldEconomy`. Update `system-editors.ts` (`System Goods` wildland mode, `System Regions`

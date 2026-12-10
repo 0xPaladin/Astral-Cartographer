@@ -42,6 +42,7 @@ import {
   seedRegionCapitals,
   seedRegionCultureCenters,
   seedSurfaceEconomy,
+  seedWildlandDeposits,
   summarizeSurfaceIntoRegions
 } from "@/model/system/region-bridge";
 import { usesSystemEconomy } from "@/model/system/system-economy";
@@ -86,6 +87,13 @@ const civilizationSteps = [
     run: ({ world, civSeed }) => Goods.generate({ randomSeed: Number(world.numericSeed) || civSeed?.length || 1 })
   },
   { id: "orogenDeposits", run: ({ world }) => applyOrogenDeposits(world) },
+  {
+    id: "seedWildlandDeposits",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.regionMap || isSystemEconomy(systemSociety)) return;
+      seedWildlandDeposits(globalThis.pack, bodySociety.regionMap);
+    }
+  },
   { id: "rankCells", run: () => Population.rankCells() },
   { id: "orogenFarming", run: ({ world }) => applyOrogenFarming(world) },
   {
@@ -166,7 +174,7 @@ const civilizationSteps = [
     id: "seedRegionEconomy",
     run: ({ bodySociety, systemSociety }) => {
       if (!bodySociety?.regionMap || isSystemEconomy(systemSociety)) return;
-      seedSurfaceEconomy(globalThis.pack, bodySociety.regionMap);
+      seedSurfaceEconomy(globalThis.pack, bodySociety.regionMap, systemSociety?.offworld);
     }
   },
   { id: "production", run: () => Production.produce() },
