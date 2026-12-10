@@ -28,6 +28,7 @@ import { astralShell } from "@/shell/shell-state";
 import {
   openSystemBeltsEditor,
   openSystemCulturesEditor,
+  openSystemGoodsEditor,
   openSystemMoonsEditor,
   openSystemPlanetsEditor,
   openSystemPolitiesEditor,
@@ -240,6 +241,7 @@ function renderDialog(): void {
             <button type="button" data-sys-editor="structures">Structures</button>
             <button type="button" data-sys-editor="cultures">Cultures</button>
             <button type="button" data-sys-editor="polities">Polities</button>
+            <button type="button" data-sys-editor="goods">Goods</button>
             <button type="button" data-sys-editor="routes">Routes</button>
             <button type="button" data-sys-editor="portals">Portals</button>
             <button type="button" data-sys-editor="chart2d">2D Chart</button>
@@ -273,6 +275,7 @@ function renderDialog(): void {
     structures: () => openSystemStructuresEditor(astralShell),
     cultures: () => openSystemCulturesEditor(astralShell),
     polities: () => openSystemPolitiesEditor(astralShell),
+    goods: () => openSystemGoodsEditor(astralShell),
     routes: () => openSystemRoutesEditor(astralShell),
     portals: () => openSystemPortalsEditor(astralShell),
     chart2d: () => {

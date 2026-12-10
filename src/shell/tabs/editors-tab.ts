@@ -4,6 +4,7 @@ import type { TabPanelHandle } from "./create-tab";
 import {
   openSystemBeltsEditor,
   openSystemCulturesEditor,
+  openSystemGoodsEditor,
   openSystemMoonsEditor,
   openSystemPlanetsEditor,
   openSystemPolitiesEditor,
@@ -156,6 +157,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           <button type="button" class="astral-btn astral-chip" data-system-editor="structures">Structures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="goods">Goods</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="routes">Routes</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="portals">Portals</button>
         </div>
@@ -223,6 +225,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     structures: openSystemStructuresEditor,
     cultures: openSystemCulturesEditor,
     polities: openSystemPolitiesEditor,
+    goods: openSystemGoodsEditor,
     routes: openSystemRoutesEditor,
     portals: openSystemPortalsEditor
   };
@@ -253,7 +256,10 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
 
     editSysBtn.disabled = state.activeSystemBurgId === null || state.generating;
     root.querySelectorAll<HTMLButtonElement>("[data-system-editor]").forEach(btn => {
-      const needsSociety = btn.dataset.systemEditor === "cultures" || btn.dataset.systemEditor === "polities";
+      const needsSociety =
+        btn.dataset.systemEditor === "cultures" ||
+        btn.dataset.systemEditor === "polities" ||
+        btn.dataset.systemEditor === "goods";
       btn.disabled = !state.system || state.generating || (needsSociety && !state.system.society);
     });
 

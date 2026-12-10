@@ -5,8 +5,10 @@ import { listSystemNodes, resolveNodeOrbitAU } from "@/bridge/system/system-node
 import { Controllers } from "@/controllers";
 import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { CULTURE_TYPES, type CultureType } from "@/data/culture-types";
+import { DEMAND_CATEGORY_ICONS, DEMAND_PRIORITY } from "@/model/economy/demand";
 import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import { hohmannTransfer, type SystemRoute } from "@/model/system/system-routes";
 import type {
   BeltSociety,
@@ -40,8 +42,10 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
-import type { RegionDetail } from "@/model/system/world-regions";
-import type { PlanetaryArchetype } from "@/types/planetary";
+import type { RegionDetail, WorldRegion } from "@/model/system/world-regions";
+import { Tags } from "@/model/tags";
+import { goodBadge } from "@/renderers/draw-goods";
+import type { OriginGoodFlow, OriginGoodRecord, PlanetaryArchetype } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -53,9 +57,10 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { BADGE_COLORS } from "@/ui/economy-view";
 import type { FillBoxElement } from "@/ui/elements/fill-box";
 import { ensureEl } from "@/utils/node-utils";
-import { si } from "@/utils/number-utils";
+import { rn, si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
 import { openWorldRegions } from "./world-regions";
@@ -1896,6 +1901,426 @@ export function mountSystemPortalsEditorPanel(
     if (suppressRef.active) return;
     if (!state.system) return;
     table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+// ============================================================================
+// System Goods Editors
+// ============================================================================
+
+const goodsDialogId = "systemGoodsEditor" as const;
+const goodDialogId = "systemGoodEditor" as const;
+
+interface SystemGoodRow {
+  good: OriginGoodRecord;
+  regions: number;
+}
+
+const flowBadge = (flow: OriginGoodFlow): string => {
+  const [background, color] = BADGE_COLORS[flow.toLowerCase() as keyof typeof BADGE_COLORS];
+  return `<span style="background:${background};color:${color};border-radius:3px;padding:0 .35em;font-size:.85em;font-weight:bold">${flow}</span>`;
+};
+
+const amount = (value: number): string => (value ? rn(value, 2).toLocaleString() : "—");
+
+const coverageText = (demand: OriginGoodRecord["demand"]): string =>
+  DEMAND_PRIORITY.flatMap(category => {
+    const share = demand?.[category];
+    return share ? [`${DEMAND_CATEGORY_ICONS[category]} ${rn(share, 2)}`] : [];
+  }).join(" ");
+
+const goodColumns: EditorColumn<SystemGoodRow>[] = [
+  { key: "display", width: "1.6em" },
+  { key: "name", label: "Good", width: "12em", permanent: true, sortBy: row => row.good.name, sortType: "alpha" },
+  { key: "type", label: "Type", width: "5.5em", permanent: true, sortBy: row => row.good.flow, sortType: "alpha" },
+  { key: "unit", label: "Unit", width: "5.5em", sortBy: row => row.good.unit, sortType: "alpha" },
+  {
+    key: "produced",
+    label: "Produced",
+    width: "7em",
+    defaultSort: "desc",
+    sortBy: row => row.good.produced
+  },
+  { key: "bought", label: "Bought", width: "6em", sortBy: row => row.good.bought },
+  { key: "sold", label: "Sold", width: "6em", sortBy: row => row.good.sold },
+  { key: "stock", label: "Stock", width: "6em", hidden: true, sortBy: row => row.good.stock ?? 0 },
+  {
+    key: "price",
+    label: "Price",
+    width: "5.5em",
+    sortBy: row => row.good.price ?? row.good.value
+  },
+  {
+    key: "deposits",
+    label: "Deposits",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.good.deposits ?? 0
+  },
+  {
+    key: "coverage",
+    label: "Demand Coverage",
+    width: "9em",
+    hidden: true,
+    sortBy: row => Object.values(row.good.demand ?? {}).reduce((sum, share) => sum + (share ?? 0), 0)
+  },
+  {
+    key: "tags",
+    label: "Tags",
+    width: "9em",
+    hidden: true,
+    sortBy: row => Tags.format(row.good.tags),
+    sortType: "alpha"
+  },
+  { key: "regions", label: "Regions", width: "5em", hidden: true, sortBy: row => row.regions }
+];
+
+function systemGoods(controller: AstralShellController): OriginGoodRecord[] {
+  const model = controller.getState().system;
+  if (!model) return [];
+  if (model.society && !usesSystemEconomy(model.society.regime)) return [];
+  return model.originEconomy?.goods ?? model.originContext?.economy?.goods ?? [];
+}
+
+function goodRegionCounts(controller: AstralShellController): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const body of Object.values(controller.getState().system?.society?.bodies ?? {})) {
+    for (const region of body.regionMap?.regions ?? []) {
+      const keys = new Set([
+        ...Object.keys(region.production ?? {}),
+        ...Object.keys(region.imports ?? {}),
+        ...Object.keys(region.exports ?? {})
+      ]);
+      for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** Open the tier-wide System Goods Editor: one row per good in the system snapshot. */
+export function openSystemGoodsEditor(controller: AstralShellController): void {
+  if (!controller.getState().system) return;
+  Dialog.close(goodsDialogId);
+  Dialog.destroy(goodsDialogId);
+  const html = /* html */ `<div id="${goodsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(goodsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemGoodsEditorPanel(controller, mountEl);
+  Dialog.open(goodsDialogId, {
+    title: "System Goods Editor",
+    width: "fit-content",
+    resizable: true,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Goods table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemGoodsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
+  const filterState = dialogState.get(goodsDialogId, "filters", () => ({ search: "", flow: "all" }));
+  if (Dialog.isOpen(goodsDialogId)) Dialog.close(goodsDialogId);
+
+  const getRows = (): SystemGoodRow[] => {
+    const counts = goodRegionCounts(controller);
+    const query = filterState.search.trim().toLowerCase();
+    return systemGoods(controller)
+      .map(good => ({ good, regions: counts.get(good.key) ?? 0 }))
+      .filter(row => filterState.flow === "all" || row.good.flow === filterState.flow)
+      .filter(row => !query || `${row.good.name} ${row.good.tags.join(" ")}`.toLowerCase().includes(query));
+  };
+
+  const emptyMessage = (): string => {
+    const model = controller.getState().system;
+    if (model?.society && !usesSystemEconomy(model.society.regime)) {
+      return "System goods are a top-down snapshot for Auto systems.";
+    }
+    return "No economy snapshot. Run the sector economy, then re-enter this system.";
+  };
+
+  const renderRows = (view: TableView<SystemGoodRow>) => {
+    const body = ensureEl("sysGoodsBody");
+    for (const entry of Array.from(body.querySelectorAll(":scope > .states, :scope > .empty"))) entry.remove();
+    if (!view.rows.length) {
+      body.insertAdjacentHTML("beforeend", `<div class="empty astral-caption">${escapeHtml(emptyMessage())}</div>`);
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(
+            ({
+              good,
+              regions
+            }) => /* html */ `<div class="states pointer" data-id="${escapeHtml(good.key)}" data-good="${escapeHtml(good.key)}">
+              <div data-col="display"><svg width="18" height="18">${goodBadge(good)}</svg></div>
+              <div data-col="name">${escapeHtml(good.name)}</div>
+              <div data-col="type">${flowBadge(good.flow)}</div>
+              <div data-col="unit">${escapeHtml(good.unit)}</div>
+              <div data-col="produced">${amount(good.produced)}</div>
+              <div data-col="bought">${amount(good.bought)}</div>
+              <div data-col="sold">${amount(good.sold)}</div>
+              <div data-col="stock">${amount(good.stock ?? 0)}</div>
+              <div data-col="price">${amount(good.price ?? good.value)}</div>
+              <div data-col="deposits">${good.deposits ?? "—"}</div>
+              <div data-col="coverage">${escapeHtml(coverageText(good.demand))}</div>
+              <div data-col="tags">${escapeHtml(Tags.format(good.tags))}</div>
+              <div data-col="regions">${regions}</div>
+            </div>`
+          )
+          .join("")
+      );
+    }
+    const sum = (pick: (row: SystemGoodRow) => number) => view.all.reduce((total, row) => total + pick(row), 0);
+    ensureEl("sysGoodsCount").textContent = String(view.all.length);
+    ensureEl("sysGoodsProduced").textContent = amount(sum(row => row.good.produced));
+    ensureEl("sysGoodsBought").textContent = amount(sum(row => row.good.bought));
+    ensureEl("sysGoodsSold").textContent = amount(sum(row => row.good.sold));
+    renderEditorPagination(ensureEl("sysGoodsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<SystemGoodRow>({
+    dialogId: goodsDialogId,
+    getData: () => sortDataByColumns(goodsDialogId, getRows(), goodColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodsBody" class="table">${renderEditorHeader({ dialogId: goodsDialogId, columns: goodColumns })}</div>
+    <div id="sysGoodsFilters" class="editorFilters">
+      <label for="sysGoodsSearch">Search: <input id="sysGoodsSearch" type="search" autocomplete="off" /></label>
+      <label for="sysGoodsFlow">Type: <select id="sysGoodsFlow">
+        <option value="all">All</option>
+        <option value="LOCAL">LOCAL</option>
+        <option value="MFG">MFG</option>
+        <option value="BUY">BUY</option>
+        <option value="SELL">SELL</option>
+      </select></label>
+    </div>
+    <div id="sysGoodsFooter" class="totalLine">
+      <div style="margin-left: 5px">Goods:&nbsp;<span id="sysGoodsCount">0</span></div>
+      <div style="margin-left: 12px" data-col="produced">Produced:&nbsp;<span id="sysGoodsProduced">—</span></div>
+      <div style="margin-left: 12px" data-col="bought">Bought:&nbsp;<span id="sysGoodsBought">—</span></div>
+      <div style="margin-left: 12px" data-col="sold">Sold:&nbsp;<span id="sysGoodsSold">—</span></div>
+    </div>
+    <div id="sysGoodsBottom" class="editorToolbar">
+      <button id="sysGoodsRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodsSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("sysGoodsFlow").value = filterState.flow;
+
+  bindColumnSorting(goodsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodsDialogId,
+    columns: goodColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodsDialogId)) Dialog.update(goodsDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodsBody").addEventListener("click", event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>(".states[data-good]");
+    const key = row?.dataset.good;
+    if (key) openSystemGoodEditor(controller, key);
+  });
+  ensureEl("sysGoodsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsFlow").addEventListener("change", event => {
+    filterState.flow = (event.target as HTMLSelectElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+interface GoodRegionRow {
+  id: string;
+  region: WorldRegion;
+  location: string;
+  produced: number;
+  deposits: number;
+  direction?: "import" | "export";
+}
+
+const goodRegionColumns: EditorColumn<GoodRegionRow>[] = [
+  {
+    key: "region",
+    label: "Region",
+    width: "12em",
+    permanent: true,
+    sortBy: row => row.region.name ?? row.region.id,
+    sortType: "alpha"
+  },
+  { key: "location", label: "Location", width: "9em", sortBy: row => row.location, sortType: "alpha" },
+  { key: "produced", label: "Produced", width: "7em", defaultSort: "desc", sortBy: row => row.produced },
+  { key: "deposits", label: "Deposits", width: "6em", sortBy: row => row.deposits }
+];
+
+/** Open one good's split: the regions producing it, or the ports trading it. */
+export function openSystemGoodEditor(controller: AstralShellController, key: string): void {
+  const good = systemGoods(controller).find(entry => entry.key === key);
+  if (!good) return;
+  Dialog.close(goodDialogId);
+  Dialog.destroy(goodDialogId);
+  const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(goodDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemGoodEditorPanel(controller, mountEl, good);
+  Dialog.open(goodDialogId, {
+    title: `${good.name} Editor`,
+    width: "fit-content",
+    resizable: true,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed one good's region split table; refresh or tear it down via the returned handle. */
+export function mountSystemGoodEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement,
+  good: OriginGoodRecord
+): EditorPanelMount {
+  const filterState = dialogState.get(goodDialogId, "filters", () => ({ search: "" }));
+  if (Dialog.isOpen(goodDialogId)) Dialog.close(goodDialogId);
+
+  const getRows = (): GoodRegionRow[] => {
+    const model = controller.getState().system;
+    if (!model) return [];
+    const names = nodeNameMap(model);
+    const query = filterState.search.trim().toLowerCase();
+    const rows: GoodRegionRow[] = [];
+    for (const body of Object.values(model.society?.bodies ?? {})) {
+      const location = names.get(body.bodyId) ?? body.bodyId;
+      for (const region of body.regionMap?.regions ?? []) {
+        if (good.produced > 0) {
+          const produced = region.production?.[good.key] ?? 0;
+          if (produced <= 0) continue;
+          rows.push({ id: region.id, region, location, produced, deposits: region.deposits?.[good.key] ?? 0 });
+        } else {
+          const imported = region.imports?.[good.key] ?? 0;
+          const exported = region.exports?.[good.key] ?? 0;
+          if (imported > 0)
+            rows.push({
+              id: `import-${region.id}`,
+              region,
+              location,
+              produced: imported,
+              deposits: 0,
+              direction: "import"
+            });
+          if (exported > 0)
+            rows.push({
+              id: `export-${region.id}`,
+              region,
+              location,
+              produced: exported,
+              deposits: 0,
+              direction: "export"
+            });
+        }
+      }
+    }
+    return rows.filter(
+      row => !query || `${row.region.name ?? row.region.id} ${row.location}`.toLowerCase().includes(query)
+    );
+  };
+
+  const renderRows = (view: TableView<GoodRegionRow>) => {
+    const body = ensureEl("sysGoodRegionBody");
+    for (const entry of Array.from(body.querySelectorAll(":scope > .states, :scope > .empty"))) entry.remove();
+    if (!view.rows.length) {
+      const message = good.produced > 0 ? "No region produces this good" : "No port trades this good";
+      body.insertAdjacentHTML("beforeend", `<div class="empty astral-caption">${escapeHtml(message)}</div>`);
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(({ id, region, location, produced, deposits, direction }) => {
+            const [background, color] = direction === "import" ? BADGE_COLORS.buy : BADGE_COLORS.sell;
+            const badge = direction
+              ? `<span style="background:${background};color:${color};border-radius:3px;padding:0 .35em;font-size:.8em;margin-left:.35em">${direction === "import" ? "Import" : "Export"}</span>`
+              : "";
+            return /* html */ `<div class="states" data-id="${escapeHtml(id)}">
+              <div data-col="region">${escapeHtml(region.name ?? region.id)}${badge}</div>
+              <div data-col="location">${escapeHtml(location)}</div>
+              <div data-col="produced">${amount(produced)}</div>
+              <div data-col="deposits">${deposits ? deposits : "—"}</div>
+            </div>`;
+          })
+          .join("")
+      );
+    }
+    const produced = view.all.reduce((sum, row) => sum + row.produced, 0);
+    const deposits = view.all.reduce((sum, row) => sum + row.deposits, 0);
+    ensureEl("sysGoodRegionCount").textContent = String(view.all.length);
+    ensureEl("sysGoodRegionProduced").textContent = amount(produced);
+    ensureEl("sysGoodRegionDeposits").textContent = deposits ? String(deposits) : "—";
+    renderEditorPagination(ensureEl("sysGoodRegionFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<GoodRegionRow>({
+    dialogId: goodDialogId,
+    getData: () => sortDataByColumns(goodDialogId, getRows(), goodRegionColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodRegionBody" class="table">${renderEditorHeader({ dialogId: goodDialogId, columns: goodRegionColumns })}</div>
+    <div id="sysGoodRegionFilters" class="editorFilters">
+      <label for="sysGoodRegionSearch">Search: <input id="sysGoodRegionSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysGoodRegionFooter" class="totalLine">
+      <div style="margin-left: 5px">Regions:&nbsp;<span id="sysGoodRegionCount">0</span></div>
+      <div style="margin-left: 12px" data-col="produced">Produced:&nbsp;<span id="sysGoodRegionProduced">—</span></div>
+      <div style="margin-left: 12px" data-col="deposits">Deposits:&nbsp;<span id="sysGoodRegionDeposits">—</span></div>
+    </div>
+    <div id="sysGoodRegionBottom" class="editorToolbar">
+      <button id="sysGoodRegionRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodRegionSearch").value = filterState.search;
+
+  bindColumnSorting(goodDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodDialogId,
+    columns: goodRegionColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodDialogId)) Dialog.update(goodDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodRegionSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodRegionRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
   });
   return {
     refresh: () => table.refresh(),
