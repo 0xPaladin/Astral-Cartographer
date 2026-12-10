@@ -17,6 +17,7 @@ import type { DemandCategory } from "@/types/economy";
 import { seeded } from "@/utils/probability-utils";
 import { createRng } from "@/utils/rng";
 import { normalizeRegionRegime, regionGoodsForRegime } from "./region-goods";
+import { usesSystemEconomy } from "./system-economy";
 
 export interface RegionCultureSeed {
   id: string;
@@ -61,7 +62,7 @@ export function generateRegionMap(input: RegionGeneratorInput): WorldRegionMap {
   distributePopulation(map, input.population);
   upgradeBurgKinds(map);
   connectBurgs(map);
-  buildRegionEconomy(map, input.regime ?? "auto");
+  if (!usesSystemEconomy(input.regime)) buildRegionEconomy(map, input.regime ?? "auto");
   return map;
 }
 

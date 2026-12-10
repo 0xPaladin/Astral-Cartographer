@@ -38,7 +38,7 @@ function controllerFor(bodyId: string): AstralShellController {
     hydrographics: 60,
     population: 120_000,
     burgs: 10,
-    regime: "sectorColony",
+    regime: "nearFuture",
     cultures: [{ id: "culture-0", base: "english" }],
     states: [{ id: "state-0", cultureId: "culture-0", share: 0.4 }]
   });

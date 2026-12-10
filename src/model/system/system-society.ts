@@ -10,6 +10,7 @@ import { Cultures } from "@/model/society/cultures-generator";
 import { Names } from "@/model/society/names/names-generator";
 import { generateRegionMap } from "@/model/system/region-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { distributeSystemEconomy } from "@/model/system/system-economy";
 import {
   bodyCapacity,
   bodyLandAreaKm2,
@@ -1659,6 +1660,10 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       ...(settledFraction > 0 ? { settledFraction } : {}),
       summary: `${role.replace("_", " ")} · Unclaimed`
     };
+  }
+
+  if (topDown) {
+    distributeSystemEconomy({ bodies, cradleBodyId, snapshot: input.originContext?.economy });
   }
 
   return {

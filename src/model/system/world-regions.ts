@@ -9,6 +9,7 @@ import type { SystemCultureRegime } from "./system-society";
 export type RegionDetail = "sector" | "standard" | "authored";
 export type RegionTerrain = "coast" | "plain" | "forest" | "highland" | "desert" | "ice" | "sea" | "sealed";
 export type RegionRole = "cradle" | "colony_multi" | "native_romantic" | "charter" | "outpost" | "ruins";
+export type RegionEconomyRole = "port" | "mfg" | "local" | "rural";
 export type RegionGoodId = string;
 
 export const DEFAULT_REGION_LAND_BIAS = 0.8;
@@ -52,8 +53,10 @@ export interface WorldTradeFlow {
 
 export interface RegionEconomy {
   regime: SystemCultureRegime;
+  /** where the block came from: a local simulation or the system snapshot */
+  source?: "generated" | "system";
   goods: RegionGoodId[];
-  /** region ids that act as markets */
+  /** region ids that act as markets, or as ports for a system snapshot */
   markets: string[];
   trade: WorldTradeFlow[];
   measured: boolean;
@@ -71,11 +74,19 @@ export interface WorldRegion {
   /** 0–100: how well people can live here; sealed sites score as habitat viability */
   suitability: number;
   terrain: RegionTerrain;
+  /** the primary economy role in a system snapshot */
+  economyRole?: RegionEconomyRole;
   resource?: RegionGoodId;
   exportGoods?: RegionGoodId[];
   importGoods?: RegionGoodId[];
   marketId?: string;
   production?: Record<RegionGoodId, number>;
+  /** mapped sector deposit counts for the goods this region produces */
+  deposits?: Record<RegionGoodId, number>;
+  /** units of a good landed through this port */
+  imports?: Record<RegionGoodId, number>;
+  /** units of a good shipped through this port */
+  exports?: Record<RegionGoodId, number>;
   demand?: Record<RegionGoodId, number>;
   stock?: Record<RegionGoodId, number>;
   /** 0–1 */

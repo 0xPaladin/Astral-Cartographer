@@ -167,11 +167,15 @@ const WorldRegionSchema = z.object({
   areaKm2: z.number().nonnegative(),
   suitability: z.number().min(0).max(100),
   terrain: z.enum(["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"]),
+  economyRole: z.enum(["port", "mfg", "local", "rural"]).optional(),
   resource: z.string().optional(),
   exportGoods: z.array(z.string()).optional(),
   importGoods: z.array(z.string()).optional(),
   marketId: z.string().optional(),
   production: z.record(z.string(), z.number().nonnegative()).optional(),
+  deposits: z.record(z.string(), z.number().nonnegative()).optional(),
+  imports: z.record(z.string(), z.number().nonnegative()).optional(),
+  exports: z.record(z.string(), z.number().nonnegative()).optional(),
   demand: z.record(z.string(), z.number().nonnegative()).optional(),
   stock: z.record(z.string(), z.number().nonnegative()).optional(),
   prosperity: z.number().min(0).max(1).optional(),
@@ -207,6 +211,7 @@ const WorldTradeFlowSchema = z.object({
 
 const RegionEconomySchema = z.object({
   regime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]),
+  source: z.enum(["generated", "system"]).optional(),
   goods: z.array(z.string()),
   markets: z.array(z.string()),
   trade: z.array(WorldTradeFlowSchema),

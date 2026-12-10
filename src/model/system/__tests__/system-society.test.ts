@@ -12,7 +12,7 @@ import {
 import { bodyClaimReadout, bodyLandAreaKm2, societyTotals } from "@/model/system/system-society-readout";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import { createDefaultStructure } from "@/model/system/system-structures";
-import type { SystemOriginContext } from "@/types/planetary";
+import type { OriginGoodRecord, SystemOriginContext } from "@/types/planetary";
 
 function fakeWorld(id: string, orbitAU: number, hi: number): CelestialBody {
   return {
@@ -569,6 +569,52 @@ describe("SystemSociety generator (Phase 1)", () => {
     const products = body.polities.map(polity => polity.profile?.product ?? 0);
     expect(products.reduce((sum, product) => sum + product, 0)).toBe(1000);
     expect(products.filter(product => product > 0).length).toBeLessThanOrEqual(2);
+  });
+
+  it("distributes the snapshotted burg economy over an auto system", () => {
+    const grain: OriginGoodRecord = {
+      key: "grain",
+      name: "Grain",
+      unit: "ton",
+      kind: "raw",
+      tags: ["food"],
+      value: 2,
+      icon: "goods-grain",
+      color: "#aa8844",
+      flow: "LOCAL",
+      produced: 60,
+      bought: 0,
+      sold: 0,
+      deposits: 3,
+      depositBiomes: { 4: 3 }
+    };
+    const society = generateSystemSociety({
+      systemSeed: "auto-economy-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "auto",
+      systemPeople: 1000,
+      originContext: {
+        burgId: 1,
+        burgName: "Auto",
+        population: 100,
+        isCapital: true,
+        port: 1,
+        product: 1000,
+        economy: { burgId: 1, burgName: "Auto", goods: [grain] }
+      }
+    });
+    const body = society.bodies.w0!;
+    const regions = body.regionMap!.regions;
+    expect(regions.reduce((sum, region) => sum + (region.production?.grain ?? 0), 0)).toBe(60);
+    expect(regions.reduce((sum, region) => sum + (region.deposits?.grain ?? 0), 0)).toBe(3);
+    expect(regions.every(region => Boolean(region.economyRole))).toBe(true);
+    expect(regions.some(region => region.economyRole === "port")).toBe(true);
+    const producer = regions.find(region => (region.production?.grain ?? 0) > 0)!;
+    expect(["port", "local"]).toContain(producer.economyRole);
+    expect(body.regionMap!.economy?.source).toBe("system");
+    expect(regions.every(region => region.marketId === undefined)).toBe(true);
+    expect(regions.every(region => region.demand === undefined)).toBe(true);
   });
 
   it("applies sector taxes to Auto and leaves wildlands untaxed", () => {

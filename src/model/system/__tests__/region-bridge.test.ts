@@ -36,6 +36,7 @@ function fixture() {
     detail: "sector",
     population: 150_000,
     burgs: 2,
+    regime: "nearFuture",
     cultures: [{ id: "culture-0" }, { id: "culture-1" }],
     states: [{ id: "state-0", cultureId: "culture-0", share: 0.5 }]
   });

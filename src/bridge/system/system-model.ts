@@ -5,6 +5,7 @@ import { type Belt, recomputePlanetOrbit, type System } from "@/model/physical/a
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
+import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/system-economy";
 import { generateSystemRoutes, type SystemRoute } from "@/model/system/system-routes";
 import {
   type BeltSociety,
@@ -1015,6 +1016,14 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
     if (patch.authored ?? true) nextBody.regionMapAuthored = true;
   }
   if (patch.authored) nextBody.regionMapAuthored = true;
+
+  if (usesSystemEconomy(model.society.regime)) {
+    distributeSystemEconomy({
+      bodies: { ...model.society.bodies, [bodyId]: nextBody },
+      snapshot: model.originEconomy ?? model.originContext?.economy,
+      cradleBodyId: model.society.cradleBodyId
+    });
+  }
 
   const nextSociety: SystemSociety = {
     ...model.society,

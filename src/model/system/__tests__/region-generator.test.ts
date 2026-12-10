@@ -107,8 +107,8 @@ describe("generateRegionMap", () => {
     expect(first.burgs.map(burg => burg.name)).toEqual(second.burgs.map(burg => burg.name));
   });
 
-  it("builds region production, markets, trade and prosperity", () => {
-    const map = generateRegionMap(input());
+  it("builds region production, markets, trade and prosperity for a wildland", () => {
+    const map = generateRegionMap(input({ regime: "swordAndPlanet" }));
     const economy = map.economy!;
     expect(economy).toBeTruthy();
     expect(economy.goods.length).toBeGreaterThan(0);
@@ -135,6 +135,15 @@ describe("generateRegionMap", () => {
       expect(map.regions.some(region => region.id === flow.fromRegionId)).toBe(true);
       expect(map.regions.some(region => region.id === flow.toRegionId)).toBe(true);
     }
+    expect(validateRegionMap(map)).toEqual([]);
+  });
+
+  it("leaves an auto region map to the system snapshot", () => {
+    const map = generateRegionMap(input({ regime: "auto" }));
+    expect(map.economy).toBeUndefined();
+    expect(map.regions.every(region => region.production === undefined)).toBe(true);
+    expect(map.regions.every(region => region.marketId === undefined)).toBe(true);
+    expect(map.regions.every(region => region.prosperity === undefined)).toBe(true);
     expect(validateRegionMap(map)).toEqual([]);
   });
 
