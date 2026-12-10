@@ -13,6 +13,7 @@ import {
   openSystemBeltsEditor,
   openSystemGoodsEditor,
   openSystemPolitiesEditor,
+  openSystemRegionsEditor,
   openSystemStructuresEditor
 } from "./system-editors";
 
@@ -80,6 +81,39 @@ describe("system-editors (Belts & Structures)", () => {
     expect(tab.element.querySelector('[data-system-editor="belts"]')).toBeTruthy();
     expect(tab.element.querySelector('[data-system-editor="structures"]')).toBeTruthy();
     expect(tab.element.querySelector('[data-system-editor="goods"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-system-editor="regions"]')).toBeTruthy();
+  });
+
+  it("lists every region and filters it by world", async () => {
+    const controller = await createSystemController("RegionsEditorSys");
+    const model = controller.getState().system!;
+    const worlds = Object.entries(model.society!.bodies).filter(([, body]) => body.regionMap?.regions.length);
+    expect(worlds.length).toBeGreaterThan(0);
+    const total = worlds.reduce((sum, [, body]) => sum + (body.regionMap?.regions.length ?? 0), 0);
+
+    openSystemRegionsEditor(controller);
+    expect(document.querySelectorAll("#sysRegionsBody .states")).toHaveLength(Math.min(total, 100));
+
+    const [firstBodyId, firstBody] = worlds[0]!;
+    const worldFilter = document.getElementById("sysRegionsWorld") as HTMLSelectElement;
+    worldFilter.value = firstBodyId;
+    worldFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelectorAll("#sysRegionsBody .states")).toHaveLength(
+      Math.min(firstBody.regionMap!.regions.length, 100)
+    );
+
+    const firstRow = document.querySelector<HTMLElement>("#sysRegionsBody .states")!;
+    expect(firstRow.querySelector('[data-col="region"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="location"]')?.textContent).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="terrain"]')?.textContent).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="culture"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="state"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="burg"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="population"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="area"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="role"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="prosperity"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="map"].icon-globe')).toBeTruthy();
   });
 
   it("lists the system goods snapshot and opens one good's region split", async () => {

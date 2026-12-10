@@ -33,6 +33,7 @@ import {
   openSystemPlanetsEditor,
   openSystemPolitiesEditor,
   openSystemPortalsEditor,
+  openSystemRegionsEditor,
   openSystemRoutesEditor,
   openSystemStructuresEditor
 } from "@/shell/tabs/system-editors";
@@ -242,6 +243,7 @@ function renderDialog(): void {
             <button type="button" data-sys-editor="cultures">Cultures</button>
             <button type="button" data-sys-editor="polities">Polities</button>
             <button type="button" data-sys-editor="goods">Goods</button>
+            <button type="button" data-sys-editor="regions">Regions</button>
             <button type="button" data-sys-editor="routes">Routes</button>
             <button type="button" data-sys-editor="portals">Portals</button>
             <button type="button" data-sys-editor="chart2d">2D Chart</button>
@@ -276,6 +278,7 @@ function renderDialog(): void {
     cultures: () => openSystemCulturesEditor(astralShell),
     polities: () => openSystemPolitiesEditor(astralShell),
     goods: () => openSystemGoodsEditor(astralShell),
+    regions: () => openSystemRegionsEditor(astralShell),
     routes: () => openSystemRoutesEditor(astralShell),
     portals: () => openSystemPortalsEditor(astralShell),
     chart2d: () => {

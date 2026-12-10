@@ -107,7 +107,7 @@ function ensureDialogsHost(): HTMLElement {
 }
 
 function clearTableRows(body: HTMLElement): void {
-  for (const el of Array.from(body.querySelectorAll(":scope > .states"))) {
+  for (const el of Array.from(body.querySelectorAll(":scope > .states, :scope > .empty"))) {
     el.remove();
   }
 }
@@ -2317,6 +2317,242 @@ export function mountSystemGoodEditorPanel(
     table.reset();
   });
   ensureEl("sysGoodRegionRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+// ============================================================================
+// System Regions Editor
+// ============================================================================
+
+const regionsDialogId = "systemRegionsEditor" as const;
+
+interface SystemRegionRow {
+  id: string;
+  bodyId: string;
+  region: WorldRegion;
+  location: string;
+  culture: string;
+  state: string;
+  burg: string;
+}
+
+const regionColumns: EditorColumn<SystemRegionRow>[] = [
+  { key: "map", width: "1.1em" },
+  {
+    key: "region",
+    label: "Region",
+    width: "11em",
+    permanent: true,
+    sortBy: row => row.region.name ?? row.region.id,
+    sortType: "alpha"
+  },
+  { key: "location", label: "Location", width: "9em", sortBy: row => row.location, sortType: "alpha" },
+  { key: "terrain", label: "Terrain", width: "6.5em", sortBy: row => row.region.terrain, sortType: "alpha" },
+  { key: "culture", label: "Culture", width: "9em", sortBy: row => row.culture, sortType: "alpha" },
+  { key: "state", label: "State", width: "9em", sortBy: row => row.state, sortType: "alpha" },
+  { key: "burg", label: "Burg", width: "9em", sortBy: row => row.burg, sortType: "alpha" },
+  {
+    key: "population",
+    label: "Population",
+    width: "7em",
+    defaultSort: "desc",
+    sortBy: row => row.region.population
+  },
+  { key: "area", label: "Area", width: "7em", sortBy: row => row.region.areaKm2 },
+  {
+    key: "role",
+    label: "Role",
+    width: "5.5em",
+    hidden: true,
+    sortBy: row => row.region.economyRole ?? "",
+    sortType: "alpha"
+  },
+  {
+    key: "prosperity",
+    label: "Prosperity",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.region.prosperity ?? -1
+  }
+];
+
+function regionWorldOptions(controller: AstralShellController): Array<{ id: string; name: string }> {
+  const model = controller.getState().system;
+  if (!model?.society) return [];
+  const names = nodeNameMap(model);
+  return Object.entries(model.society.bodies)
+    .filter(([, body]) => Boolean(body.regionMap?.regions.length))
+    .map(([id]) => ({ id, name: names.get(id) ?? id }));
+}
+
+/** Open the tier-wide System Regions Editor. */
+export function openSystemRegionsEditor(controller: AstralShellController): void {
+  if (!controller.getState().system) return;
+  Dialog.close(regionsDialogId);
+  Dialog.destroy(regionsDialogId);
+  const html = /* html */ `<div id="${regionsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(regionsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemRegionsEditorPanel(controller, mountEl);
+  Dialog.open(regionsDialogId, {
+    title: "System Regions Editor",
+    width: "fit-content",
+    resizable: true,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Regions table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemRegionsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
+  const filterState = dialogState.get(regionsDialogId, "filters", () => ({ search: "", bodyId: "all" }));
+  if (Dialog.isOpen(regionsDialogId)) Dialog.close(regionsDialogId);
+
+  const getRows = (): SystemRegionRow[] => {
+    const model = controller.getState().system;
+    if (!model?.society) return [];
+    const names = nodeNameMap(model);
+    const cultures = new Map(model.society.cultures.map(culture => [culture.id, culture.name]));
+    const polities = new Map<string, string>();
+    for (const body of Object.values(model.society.bodies)) {
+      for (const polity of body.polities) polities.set(polity.id, polity.name);
+    }
+    for (const belt of Object.values(model.society.belts ?? {})) {
+      for (const polity of belt.polities) polities.set(polity.id, polity.name);
+    }
+    for (const structure of Object.values(model.society.structures ?? {})) {
+      for (const polity of structure.polities) polities.set(polity.id, polity.name);
+    }
+    const query = filterState.search.trim().toLowerCase();
+    return Object.entries(model.society.bodies)
+      .filter(([, body]) => Boolean(body.regionMap?.regions.length))
+      .filter(([bodyId]) => filterState.bodyId === "all" || filterState.bodyId === bodyId)
+      .flatMap(([bodyId, body]) => {
+        const location = names.get(bodyId) ?? bodyId;
+        const burgs = new Map((body.regionMap?.burgs ?? []).map(burg => [burg.id, burg.name]));
+        return (body.regionMap?.regions ?? []).map(region => ({
+          id: `${bodyId}:${region.id}`,
+          bodyId,
+          region,
+          location,
+          culture: region.cultureId ? (cultures.get(region.cultureId) ?? region.cultureId) : "—",
+          state: region.stateId ? (polities.get(region.stateId) ?? region.stateId) : "—",
+          burg: region.burgId ? (burgs.get(region.burgId) ?? region.burgId) : "—"
+        }));
+      })
+      .filter(
+        row =>
+          !query ||
+          `${row.region.name ?? row.region.id} ${row.location} ${row.region.terrain} ${row.culture} ${row.state} ${row.burg}`
+            .toLowerCase()
+            .includes(query)
+      );
+  };
+
+  const renderRows = (view: TableView<SystemRegionRow>) => {
+    const body = ensureEl("sysRegionsBody");
+    clearTableRows(body);
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="empty astral-caption">${escapeHtml("No regions for this system")}</div>`
+      );
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(
+            row => /* html */ `<div class="states" data-id="${escapeHtml(row.id)}" data-body="${escapeHtml(row.bodyId)}">
+              <span data-col="map" data-tip="Edit regions" class="icon-globe pointer"></span>
+              <div data-col="region">${escapeHtml(row.region.name ?? row.region.id)}</div>
+              <div data-col="location">${escapeHtml(row.location)}</div>
+              <div data-col="terrain">${escapeHtml(row.region.terrain)}</div>
+              <div data-col="culture">${escapeHtml(row.culture)}</div>
+              <div data-col="state">${escapeHtml(row.state)}</div>
+              <div data-col="burg">${escapeHtml(row.burg)}</div>
+              <div data-col="population">${formatPeople(row.region.population)}</div>
+              <div data-col="area">${formatArea(row.region.areaKm2)}</div>
+              <div data-col="role">${escapeHtml(row.region.economyRole ?? "—")}</div>
+              <div data-col="prosperity">${row.region.prosperity !== undefined ? `${rn(row.region.prosperity * 100, 0)}%` : "—"}</div>
+            </div>`
+          )
+          .join("")
+      );
+    }
+    const sum = (pick: (row: SystemRegionRow) => number) => view.all.reduce((total, row) => total + pick(row), 0);
+    ensureEl("sysRegionsCount").textContent = String(view.all.length);
+    ensureEl("sysRegionsPeople").textContent = formatPeople(sum(row => row.region.population));
+    ensureEl("sysRegionsArea").textContent = formatArea(sum(row => row.region.areaKm2));
+    renderEditorPagination(ensureEl("sysRegionsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<SystemRegionRow>({
+    dialogId: regionsDialogId,
+    getData: () => sortDataByColumns(regionsDialogId, getRows(), regionColumns),
+    onUpdate: renderRows
+  });
+
+  const bodyOptions = regionWorldOptions(controller)
+    .map(world => `<option value="${escapeHtml(world.id)}">${escapeHtml(world.name)}</option>`)
+    .join("");
+
+  container.innerHTML = /* html */ `
+    <div id="sysRegionsBody" class="table">${renderEditorHeader({ dialogId: regionsDialogId, columns: regionColumns })}</div>
+    <div id="sysRegionsFilters" class="editorFilters">
+      <label for="sysRegionsSearch">Search: <input id="sysRegionsSearch" type="search" autocomplete="off" /></label>
+      <label for="sysRegionsWorld">World: <select id="sysRegionsWorld"><option value="all">All</option>${bodyOptions}</select></label>
+    </div>
+    <div id="sysRegionsFooter" class="totalLine">
+      <div style="margin-left: 5px">Regions:&nbsp;<span id="sysRegionsCount">0</span></div>
+      <div style="margin-left: 12px" data-col="population">Population:&nbsp;<span id="sysRegionsPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysRegionsArea">—</span></div>
+    </div>
+    <div id="sysRegionsBottom" class="editorToolbar">
+      <button id="sysRegionsRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysRegionsSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("sysRegionsWorld").value = filterState.bodyId;
+
+  bindColumnSorting(regionsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: regionsDialogId,
+    columns: regionColumns,
+    onUpdate: () => {
+      if (document.getElementById(regionsDialogId)) Dialog.update(regionsDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysRegionsBody").addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    if (!target.classList.contains("icon-globe")) return;
+    const bodyId = target.closest<HTMLElement>(".states[data-body]")?.dataset.body;
+    if (bodyId) openWorldRegions(controller, bodyId);
+  });
+  ensureEl("sysRegionsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(regionsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysRegionsWorld").addEventListener("change", event => {
+    filterState.bodyId = (event.target as HTMLSelectElement).value;
+    dialogState.set(regionsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysRegionsRefresh").addEventListener("click", () => table.refresh());
 
   table.reset();
   const unsub = controller.subscribe(state => {

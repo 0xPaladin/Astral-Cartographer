@@ -9,6 +9,7 @@ import {
   openSystemPlanetsEditor,
   openSystemPolitiesEditor,
   openSystemPortalsEditor,
+  openSystemRegionsEditor,
   openSystemRoutesEditor,
   openSystemStructuresEditor
 } from "./system-editors";
@@ -158,6 +159,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="goods">Goods</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="regions">Regions</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="routes">Routes</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="portals">Portals</button>
         </div>
@@ -226,6 +228,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     cultures: openSystemCulturesEditor,
     polities: openSystemPolitiesEditor,
     goods: openSystemGoodsEditor,
+    regions: openSystemRegionsEditor,
     routes: openSystemRoutesEditor,
     portals: openSystemPortalsEditor
   };
@@ -259,7 +262,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
       const needsSociety =
         btn.dataset.systemEditor === "cultures" ||
         btn.dataset.systemEditor === "polities" ||
-        btn.dataset.systemEditor === "goods";
+        btn.dataset.systemEditor === "goods" ||
+        btn.dataset.systemEditor === "regions";
       btn.disabled = !state.system || state.generating || (needsSociety && !state.system.society);
     });
 
