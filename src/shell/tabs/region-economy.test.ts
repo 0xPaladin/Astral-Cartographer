@@ -103,6 +103,20 @@ describe("region economy sheets", () => {
     container.remove();
   });
 
+  it("filters goods by type", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const panel = mountRegionGoodsPanel(controllerFor("panel-world"), "panel-world", container);
+    const kind = container.querySelector<HTMLSelectElement>("#regionGoodsKind")!;
+    kind.value = "manufactured";
+    kind.dispatchEvent(new Event("change", { bubbles: true }));
+    const kinds = [...container.querySelectorAll('.states [data-col="kind"]')].map(cell => cell.textContent);
+    expect(kinds.length).toBeGreaterThan(0);
+    expect(kinds.every(value => value === "manufactured")).toBe(true);
+    panel.destroy();
+    container.remove();
+  });
+
   it("opens each sheet in its own dialog", () => {
     document.body.insertAdjacentHTML("beforeend", '<svg id="svg"></svg><div id="dialogs"></div>');
     const controller = controllerFor("panel-world");

@@ -108,14 +108,22 @@ const goodsColumns: EditorColumn<GoodsRow>[] = [
     sortType: "alpha"
   },
   { key: "kind", label: t("Type"), width: "7em", sortBy: row => row.good.kind, sortType: "alpha" },
-  { key: "unit", label: t("Unit"), width: "6em", sortBy: row => row.good.unit },
+  { key: "unit", label: t("Unit"), width: "6em", mobileHidden: true, sortBy: row => row.good.unit },
   { key: "produced", label: t("Produced"), width: "7em", defaultSort: "desc", sortBy: row => row.produced },
   { key: "stock", label: t("Stock"), width: "6em", sortBy: row => row.stock },
   { key: "price", label: t("Price"), width: "5em", sortBy: row => row.good.value },
-  { key: "coverage", label: t("Coverage"), width: "6em", sortBy: row => row.coverage },
+  { key: "coverage", label: t("Coverage"), width: "6em", hidden: true, sortBy: row => row.coverage },
   { key: "producers", label: t("Regions"), width: "5.5em", sortBy: row => row.producers },
-  { key: "importers", label: t("Importers"), width: "6em", sortBy: row => row.importers },
-  { key: "tags", label: t("Tags"), width: "12em", sortBy: row => row.tags, sortType: "alpha" }
+  { key: "importers", label: t("Importers"), width: "6em", hidden: true, sortBy: row => row.importers },
+  {
+    key: "tags",
+    label: t("Tags"),
+    width: "12em",
+    hidden: true,
+    mobileHidden: true,
+    sortBy: row => row.tags,
+    sortType: "alpha"
+  }
 ];
 
 function goodsRows(ctx: EconomyContext): GoodsRow[] {
@@ -139,6 +147,12 @@ function goodsRows(ctx: EconomyContext): GoodsRow[] {
         tags: good.tags.join(", ")
       };
     });
+}
+
+function clearRows(body: HTMLElement): void {
+  body.querySelectorAll(":scope > .states, :scope > .astral-caption").forEach(row => {
+    row.remove();
+  });
 }
 
 function regionGoodIcon(good: RegionGood): string {
@@ -191,10 +205,14 @@ export function mountRegionGoodsPanel(
   const table = initEditorTable<GoodsRow>({ dialogId: GOODS_ID, getData, onUpdate: view => render(view) });
   const render = (view: TableView<GoodsRow>) => {
     const body = ensureEl("regionGoodsBody");
-    body.querySelectorAll(":scope > .states").forEach(row => {
-      row.remove();
-    });
+    clearRows(body);
     body.insertAdjacentHTML("beforeend", view.rows.map(goodsRowHtml).join(""));
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="astral-caption">${escapeHtml(t("No region goods data"))}</div>`
+      );
+    }
     ensureEl("regionGoodsCount").textContent = String(view.all.length);
     ensureEl("regionGoodsProduced").textContent = String(view.all.reduce((sum, row) => sum + row.produced, 0));
     ensureEl("regionGoodsStock").textContent = String(view.all.reduce((sum, row) => sum + row.stock, 0));
@@ -289,13 +307,13 @@ const marketColumns: EditorColumn<MarketRow>[] = [
   { key: "burg", label: t("Burg"), width: "10em", sortBy: row => row.burg, sortType: "alpha" },
   { key: "owner", label: t("Owner"), width: "10em", sortBy: row => row.owner, sortType: "alpha" },
   { key: "servedRegions", label: t("Regions"), width: "5.5em", sortBy: row => row.servedRegions },
-  { key: "servedBurgs", label: t("Burgs"), width: "5em", sortBy: row => row.servedBurgs },
+  { key: "servedBurgs", label: t("Burgs"), width: "5em", mobileHidden: true, sortBy: row => row.servedBurgs },
   { key: "production", label: t("Produced"), width: "7em", sortBy: row => row.production },
   { key: "demand", label: t("Demand"), width: "6.5em", sortBy: row => row.demand },
   { key: "stock", label: t("Stock"), width: "6em", sortBy: row => row.stock },
   { key: "net", label: t("Surplus"), width: "6em", defaultSort: "desc", sortBy: row => row.net },
   { key: "prosperity", label: t("Prosperity"), width: "7em", sortBy: row => row.prosperity },
-  { key: "flows", label: t("Trade links"), width: "7em", sortBy: row => row.flows }
+  { key: "flows", label: t("Trade links"), width: "7em", hidden: true, mobileHidden: true, sortBy: row => row.flows }
 ];
 
 function marketRows(ctx: EconomyContext): MarketRow[] {
@@ -377,10 +395,14 @@ export function mountRegionMarketsPanel(
   const table = initEditorTable<MarketRow>({ dialogId: MARKETS_ID, getData, onUpdate: view => render(view) });
   const render = (view: TableView<MarketRow>) => {
     const body = ensureEl("regionMarketsBody");
-    body.querySelectorAll(":scope > .states").forEach(row => {
-      row.remove();
-    });
+    clearRows(body);
     body.insertAdjacentHTML("beforeend", view.rows.map(marketRowHtml).join(""));
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="astral-caption">${escapeHtml(t("No region market data"))}</div>`
+      );
+    }
     ensureEl("regionMarketsCount").textContent = String(view.all.length);
     ensureEl("regionMarketsProduction").textContent = String(view.all.reduce((sum, row) => sum + row.production, 0));
     ensureEl("regionMarketsDemand").textContent = String(view.all.reduce((sum, row) => sum + row.demand, 0));
@@ -489,13 +511,13 @@ const economyColumns: EditorColumn<EconomyRow>[] = [
     sortBy: row => regionName(row.region),
     sortType: "alpha"
   },
-  { key: "burg", label: t("Burg"), width: "10em", sortBy: row => row.burg, sortType: "alpha" },
-  { key: "owner", label: t("Owner"), width: "10em", sortBy: row => row.owner, sortType: "alpha" },
+  { key: "burg", label: t("Burg"), width: "10em", mobileHidden: true, sortBy: row => row.burg, sortType: "alpha" },
+  { key: "owner", label: t("Owner"), width: "10em", mobileHidden: true, sortBy: row => row.owner, sortType: "alpha" },
   { key: "population", label: t("Population"), width: "8em", sortBy: row => row.population },
   { key: "production", label: t("Produced"), width: "7em", sortBy: row => row.production },
   { key: "demand", label: t("Demand"), width: "6.5em", sortBy: row => row.demand },
-  { key: "surplus", label: t("Surplus"), width: "6.5em", sortBy: row => row.surplus },
-  { key: "stock", label: t("Stock"), width: "6em", sortBy: row => row.stock },
+  { key: "surplus", label: t("Surplus"), width: "6.5em", mobileHidden: true, sortBy: row => row.surplus },
+  { key: "stock", label: t("Stock"), width: "6em", hidden: true, sortBy: row => row.stock },
   { key: "prosperity", label: t("Prosperity"), width: "7em", sortBy: row => row.prosperity },
   { key: "product", label: t("Product"), width: "7em", defaultSort: "desc", sortBy: row => row.product }
 ];
@@ -560,10 +582,14 @@ export function mountRegionEconomyPanel(
   const table = initEditorTable<EconomyRow>({ dialogId: ECONOMY_ID, getData, onUpdate: view => render(view) });
   const render = (view: TableView<EconomyRow>) => {
     const body = ensureEl("regionEconomyBody");
-    body.querySelectorAll(":scope > .states").forEach(row => {
-      row.remove();
-    });
+    clearRows(body);
     body.insertAdjacentHTML("beforeend", view.rows.map(economyRowHtml).join(""));
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="astral-caption">${escapeHtml(t("No region economy data"))}</div>`
+      );
+    }
     const people = view.all.reduce((sum, row) => sum + row.population, 0);
     const product = view.all.reduce((sum, row) => sum + row.product, 0);
     const prosperity =
