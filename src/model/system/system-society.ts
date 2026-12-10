@@ -23,6 +23,7 @@ import {
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import { statOwnership } from "@/model/system/system-stats";
 import type { SystemStructure } from "@/model/system/system-structures";
+import { reconcileSystemOffworldEconomy, type SystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster, RegionDetail, WorldRegion, WorldRegionMap } from "@/model/system/world-regions";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { getSectorColor } from "@/utils/color-utils";
@@ -166,6 +167,7 @@ export interface SystemSociety {
   cultures: SystemCultureRecord[];
   bodies: Record<string, BodySociety>;
   effectiveBodies: CelestialBody[];
+  offworld?: SystemOffworldEconomy;
 }
 
 export interface SystemSocietyInput {
@@ -1713,7 +1715,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     };
   }
 
-  return {
+  const society: SystemSociety = {
     seed: input.systemSeed,
     requestedRegime: input.regime ?? "auto",
     regime,
@@ -1732,4 +1734,11 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     bodies,
     effectiveBodies
   };
+  if (!topDown) {
+    reconcileSystemOffworldEconomy(society, {
+      belts: input.belts,
+      structures: input.structures
+    });
+  }
+  return society;
 }

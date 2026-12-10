@@ -30,6 +30,7 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
+import { reconcileSystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { OriginBurgEconomy, PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
@@ -505,6 +506,9 @@ function rebuildModelSociety(
     isSolPreset: opts.isSolPreset
   });
   const society = opts.societyOverride ? applySocietyOverride(generated, opts.societyOverride) : generated;
+  if (!usesSystemEconomy(society.regime)) {
+    reconcileSystemOffworldEconomy(society, { belts: opts.belts, structures: opts.structures });
+  }
   const effectiveBodies = society.effectiveBodies.map(entry => {
     const manualArchetype = opts.bodyArchetypes?.[entry.id];
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
@@ -932,6 +936,9 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
     };
   }
   const nextSociety: SystemSociety = { ...model.society, cultures, bodies, belts, structures };
+  if (!usesSystemEconomy(nextSociety.regime)) {
+    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+  }
   const routes =
     model.routesOverride ??
     generateSystemRoutes(model.bodies, nextSociety, model.star, { belts: model.belts, structures: model.structures });
@@ -1032,6 +1039,9 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
     ...model.society,
     bodies: { ...model.society.bodies, [bodyId]: nextBody }
   };
+  if (!usesSystemEconomy(nextSociety.regime)) {
+    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+  }
   return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
 }
 
@@ -1101,6 +1111,9 @@ export function updateModelSystemPolities(
     }
   }
   const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
+  if (!usesSystemEconomy(nextSociety.regime)) {
+    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+  }
   const routes =
     model.routesOverride ??
     generateSystemRoutes(model.bodies, nextSociety, model.star, { belts: model.belts, structures: model.structures });

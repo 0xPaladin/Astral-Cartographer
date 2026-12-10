@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { Belt } from "@/model/physical/astral-system/system";
 import { regionGood } from "@/model/system/region-goods";
+import type { CelestialBody } from "@/model/system/solar-system";
+import { generateSystemSociety } from "@/model/system/system-society";
 import { createDefaultStructure, type StationStructure } from "@/model/system/system-structures";
 import {
   beltOrbitAU,
@@ -12,9 +15,28 @@ import {
   gravityCostForStructure,
   type OffworldGateway,
   type OrbitCarrier,
+  reconcileSystemOffworldEconomy,
   structureOrbitAU,
   transferCost
 } from "@/model/system/wildland-economy";
+
+const worldBody = (
+  id: string,
+  orbitAU: number,
+  hi: number,
+  archetype: CelestialBody["archetype"] = "terran"
+): CelestialBody =>
+  ({
+    id,
+    name: id,
+    kind: "planet",
+    parentId: null,
+    archetype,
+    astro: { kind: "planet", HI: hi, radius: archetype === "lunar" ? 1.737 : 6.371, hydrographics: hi <= 2 ? 60 : 5 },
+    orbit: { semiMajorAxisAU: orbitAU, eccentricity: 0.01, angleRad: 0, periodDays: 365.25 * orbitAU ** 1.5 },
+    colonizable: archetype !== "gas_giant",
+    materialized: false
+  }) as unknown as CelestialBody;
 
 const gateway = (overrides: Partial<OffworldGateway> = {}): OffworldGateway => ({
   nodeId: "node-1",
@@ -231,5 +253,158 @@ describe("wildland economy primitives", () => {
     expect(capitalNation).toBeLessThan(0.25);
     expect(remoteCharterPort).toBeGreaterThan(capitalNation);
     expect(remoteCharterPort).toBeLessThanOrEqual(1);
+  });
+
+  it("reconciles nearFuture big-ticket routes across bodies, belts, and stations", () => {
+    const earth = worldBody("earth", 1, 1, "terran");
+    const luna = worldBody("luna", 1.05, 4, "lunar");
+    const belt: Belt = { id: "belt-0", name: "Main Belt", innerAU: 2.2, outerAU: 3.0, composition: "metallic" };
+    const station = createDefaultStructure("station", {
+      id: "st-hub",
+      name: "Belt Refinery",
+      anchor: { type: "belt", beltId: belt.id },
+      status: "active"
+    }) as StationStructure;
+    station.role = "shipyard";
+    station.gravity = "zero_g";
+
+    const society = generateSystemSociety({
+      systemSeed: "nf-offworld-1",
+      bodies: [earth, luna],
+      homeworldId: "earth",
+      regime: "nearFuture",
+      systemPeople: 200_000,
+      belts: [belt],
+      structures: [station]
+    });
+
+    const offworld = society.offworld!;
+    expect(offworld.gateways.earth?.offworldCapable).toBe(true);
+    expect(offworld.gateways.luna?.offworldCapable).toBe(true);
+    expect(offworld.gateways["st-hub"]?.offworldCapable).toBe(true);
+    expect(offworld.routes.length).toBeGreaterThan(0);
+    expect(offworld.routes.every(route => route.goodId !== "grainEngineered")).toBe(true);
+
+    // Unpromoted port regions record partner links from active offworld routes.
+    const port = society.bodies.earth!.regionMap!.regions.find(r => r.economyRole === "port");
+    expect(port?.offworldLinks).toBeDefined();
+    if (offworld.gateways["belt-0"]?.offworldCapable) {
+      expect(
+        offworld.routes.some(
+          r => r.fromId === "belt-0" && r.toId === "st-hub" && (r.goodId === "metalCommon" || r.goodId === "partsBasic")
+        )
+      ).toBe(true);
+    }
+  });
+
+  it("keeps swordAndPlanet surface-bound until an active structure unlocks offworld trade", () => {
+    const jasoom = worldBody("jasoom", 1, 1, "terran");
+    const barsoom = worldBody("barsoom", 1.2, 2, "martian");
+
+    const closed = generateSystemSociety({
+      systemSeed: "sp-gated-1",
+      bodies: [jasoom, barsoom],
+      homeworldId: "jasoom",
+      regime: "swordAndPlanet",
+      systemPeople: 150_000,
+      coreWorlds: "several"
+    });
+
+    expect(closed.offworld?.gateways.jasoom?.offworldCapable).toBe(false);
+    expect(closed.offworld?.gateways.barsoom?.offworldCapable).toBe(false);
+    expect(closed.offworld?.routes).toEqual([]);
+
+    // Force an unmet offworld need on barsoom's port to verify prosperity responds when the gate opens.
+    for (const region of closed.bodies.barsoom!.regionMap!.regions) {
+      region.produces = (region.produces ?? []).filter(id => id !== "tools");
+    }
+    const barsoomPort = closed.bodies.barsoom!.regionMap!.regions.find(r => r.economyRole === "port")!;
+    barsoomPort.produces = ["grain"];
+    barsoomPort.needs = ["tools"];
+    const jasoomPort = closed.bodies.jasoom!.regionMap!.regions.find(r => r.economyRole === "port")!;
+    jasoomPort.produces = ["tools"];
+    reconcileSystemOffworldEconomy(closed, {});
+    const closedProsperity = barsoomPort.prosperity!;
+    expect(closed.offworld?.routes).toEqual([]);
+
+    const skyHub = createDefaultStructure("orbital", {
+      id: "orb-0",
+      name: "Ether Dock",
+      anchor: { type: "star", orbitAU: 1 },
+      status: "active"
+    });
+    const opened = reconcileSystemOffworldEconomy(closed, { structures: [skyHub] });
+    expect(opened.gateways.jasoom?.offworldCapable).toBe(true);
+    expect(opened.gateways.barsoom?.offworldCapable).toBe(true);
+    expect(opened.routes.some(r => r.fromId === "jasoom" && r.toId === "barsoom" && r.goodId === "tools")).toBe(true);
+    expect(barsoomPort.prosperity!).toBeGreaterThan(closedProsperity);
+    expect(barsoomPort.offworldLinks).toContain("jasoom");
+  });
+
+  it("allows shattered active stations to extract scrap from ruins while blocking ruins imports", () => {
+    const cradle = worldBody("haven", 1, 2, "terran");
+    const tomb = worldBody("tomb", 1.3, 5, "lunar");
+    const scavenger = createDefaultStructure("station", {
+      id: "st-scav",
+      name: "Scavenger Relay",
+      anchor: { type: "body", parentId: tomb.id, zone: "low" },
+      status: "active"
+    }) as StationStructure;
+    scavenger.role = "mining";
+    const research = createDefaultStructure("station", {
+      id: "st-lab",
+      name: "Dead Lab",
+      anchor: { type: "star", orbitAU: 1.8 },
+      status: "active"
+    }) as StationStructure;
+    research.role = "research";
+
+    const society = generateSystemSociety({
+      systemSeed: "shattered-scav-1",
+      bodies: [cradle, tomb],
+      homeworldId: "haven",
+      regime: "shattered",
+      systemPeople: 40_000,
+      structures: [scavenger, research]
+    });
+
+    const offworld = society.offworld!;
+    expect(offworld.gateways.tomb?.offworldCapable).toBe(false);
+    expect(offworld.gateways.tomb?.gateReason).toContain("ruins");
+    expect(offworld.gateways.tomb?.imports).toEqual([]);
+    expect(offworld.gateways["st-scav"]?.offworldCapable).toBe(true);
+    expect(offworld.gateways["st-lab"]?.offworldCapable).toBe(false);
+    expect(offworld.routes.some(r => r.fromId === "tomb" && r.toId === "st-scav" && r.goodId === "scrap")).toBe(true);
+  });
+
+  it("preserves measured surface prosperity while propagating measured exports to unpromoted bodies", () => {
+    const home = worldBody("home", 1, 1, "terran");
+    const colony = worldBody("colony", 1.2, 4, "lunar");
+    const society = generateSystemSociety({
+      systemSeed: "measured-sync-1",
+      bodies: [home, colony],
+      homeworldId: "home",
+      regime: "nearFuture",
+      systemPeople: 120_000
+    });
+
+    const homeMap = society.bodies.home!.regionMap!;
+    const homePort = homeMap.regions.find(r => r.economyRole === "port")!;
+    homeMap.measured = true;
+    homePort.prosperity = 0.42;
+    homePort.produces = ["electronics"];
+    homePort.exportGoods = ["electronics"];
+
+    const colonyPort = society.bodies.colony!.regionMap!.regions.find(r => r.economyRole === "port")!;
+    colonyPort.produces = ["fuelCells"];
+    colonyPort.needs = ["electronics"];
+
+    const offworld = reconcileSystemOffworldEconomy(society, {});
+    expect(homePort.prosperity).toBe(0.42);
+    expect(offworld.gateways.home?.measured).toBe(true);
+    expect(offworld.routes.some(r => r.fromId === "home" && r.toId === "colony" && r.goodId === "electronics")).toBe(
+      true
+    );
+    expect(colonyPort.offworldLinks).toContain("home");
   });
 });

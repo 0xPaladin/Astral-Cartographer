@@ -517,6 +517,27 @@ function buildWildlandRegionEconomy(map: WorldRegionMap, input: RegionGeneratorI
     }
   }
 
+  // Ensure settled worlds give their primary port a regime big-ticket niche and import need.
+  const primaryPort = portCandidates[0]?.region;
+  if (primaryPort && primaryPort.population > 0 && input.role !== "ruins") {
+    const offworldGoods = goods.filter(good => good.offworld);
+    const hasOffworldProduce = map.regions.some(region => (region.produces ?? []).some(id => byId.get(id)?.offworld));
+    if (!hasOffworldProduce && offworldGoods.length) {
+      const specialtyOrder: RegionGoodId[] =
+        input.role === "cradle" || input.role === "colony_multi"
+          ? ["electronics", "tools", "wine", "scrap", "medicineAdvanced"]
+          : ["medicineAdvanced", "scrap", "cloth", "wine", "tools", "electronics"];
+      const specialty = specialtyOrder.find(id => byId.get(id)?.offworld) ?? offworldGoods[0]!.id;
+      primaryPort.produces = [...(primaryPort.produces ?? []), specialty];
+    }
+    const hasOffworldNeed = map.regions.some(region => (region.needs ?? []).some(id => byId.get(id)?.offworld));
+    if (!hasOffworldNeed && offworldGoods.length) {
+      const producedHere = new Set(primaryPort.produces ?? []);
+      const desired = offworldGoods.find(good => !producedHere.has(good.id)) ?? offworldGoods[0]!;
+      primaryPort.needs = [...(primaryPort.needs ?? []), desired.id];
+    }
+  }
+
   const clusterProduces = new Map(marketRegions.map(market => [market.id, new Set<RegionGoodId>()]));
   const clusterNeeds = new Map(marketRegions.map(market => [market.id, new Set<RegionGoodId>()]));
   for (const region of map.regions) {

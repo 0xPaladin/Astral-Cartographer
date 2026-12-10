@@ -1,6 +1,6 @@
 # Plan — Wildland system economy: gated offworld big-ticket trade and dynamic world bridge
 
-Updated: 2026-12-10. **Status: Phases 1–2 shipped; Phase 3 next.**
+Updated: 2026-12-10. **Status: Phases 1–3 shipped; Phase 4 next.**
 
 Complements [region-economy.md](region-economy.md), which handles top-down Auto (`auto` / `sectorColony`)
 snapshots. This plan covers **non-auto (wildland) systems** (`nearFuture`, `swordAndPlanet`,
@@ -324,11 +324,11 @@ qualitative model:
    wildlands with qualitative `produces`/`needs`/`exportGoods`/`importGoods`, `"port"` gateway
    selection, regional `prosperity`, and FMG-aligned regional `corruption`. Wired into
    `generateRegionMap()` and `SystemSociety` polity/body profile roll-ups.
-3. **System offworld reconciliation.** Build `reconcileSystemOffworldEconomy(systemSociety)` across
-   bodies, belts, and structures; propagate offworld fulfillment and gate status back into unpromoted
-   regions' `prosperity`, `importGoods`, and `offworldLinks`. Unit tests for `nearFuture`,
-   `swordAndPlanet` (closed until structure/tech unlock), and `shattered` (`ruins` scrap
-   extraction via active stations).
+3. **System offworld reconciliation — shipped.** Built `reconcileSystemOffworldEconomy(systemSociety)`
+   across bodies, belts, and structures; propagated offworld fulfillment and gate status back into
+   unpromoted regions' `prosperity`, `importGoods`/`exportGoods`, and `offworldLinks`. Added unit
+   tests for `nearFuture`, `swordAndPlanet` (closed until structure/tech unlock), `shattered`
+   (`ruins` scrap extraction via active stations), and measured-surface preservation.
 4. **Dynamic surface bridge.** Extend `seedSurfaceEconomy()` to bias wildland deposits and inject
    big-ticket offworld quotes at the spaceport burg; extend `summarizeSurfaceIntoRegions()` to write
    back measured qualitative `exportGoods`/`importGoods`, `prosperity`, and `Corruption` (0–1), then
