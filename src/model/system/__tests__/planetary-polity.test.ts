@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NEAR_FUTURE_ERAS, SWORD_AND_PLANET_ERAS } from "@/data/development";
+import { DEAL_KINDS } from "@/model/economy/deals";
 import { Options } from "@/model/options/options-model";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { Province } from "@/model/political/provinces-generator";
@@ -169,8 +170,10 @@ describe("planetary-polity module", () => {
         { i: 0, centerBurgId: 5, color: "#fff", goods: { 1: { stock: 3, price: 2 }, 2: { stock: 1, price: 6 } } }
       ],
       deals: [
-        [5, 0, 3, 1, 7, 1, 0, 0, 0],
-        [5, 0, 2, 0, 2, 6, 0, 0, 0]
+        [5, 0, 3, DEAL_KINDS.input, 7, 1, 0, 0, 0],
+        [5, 0, 2, DEAL_KINDS.sale, 2, 6, 0, 0, 0],
+        [5, 0, 1, DEAL_KINDS.kept, 3, 2, 0, 0, 0],
+        [5, 0, 3, DEAL_KINDS.demand, 4, 1, 0, 0, 0]
       ],
       cells
     } as unknown as PackedGraph;
@@ -183,6 +186,7 @@ describe("planetary-polity module", () => {
     const grain = economy.goods.find(good => good.key === "grain")!;
     expect(grain.flow).toBe("LOCAL");
     expect(grain.produced).toBe(10);
+    expect(grain.sold).toBe(0);
     expect(grain.deposits).toBe(2);
     expect(grain.depositBiomes).toEqual({ 4: 2 });
     expect(grain.stock).toBe(3);
@@ -195,7 +199,8 @@ describe("planetary-polity module", () => {
 
     const salt = economy.goods.find(good => good.key === "salt")!;
     expect(salt.flow).toBe("BUY");
-    expect(salt.bought).toBe(7);
+    expect(salt.bought).toBe(11);
+    expect(salt.sold).toBe(0);
     expect(salt.deposits).toBeUndefined();
   });
 

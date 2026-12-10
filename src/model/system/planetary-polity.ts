@@ -1,4 +1,5 @@
 import { getSettingEras, getSettingPack } from "@/data/settings";
+import { DEAL_KINDS } from "@/model/economy/deals";
 import type { OptionsData } from "@/model/options/options-schema";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Emblems } from "@/model/political/emblems-generator";
@@ -81,11 +82,6 @@ export function extractSystemOriginContext(pack: PackedGraph, burgId: number): S
   };
 }
 
-const DEAL_SALE = 0;
-const DEAL_INPUT = 1;
-const DEAL_DEMAND = 2;
-const DEAL_KEPT = 3;
-
 const goodKey = (name: string): string =>
   name
     .toLowerCase()
@@ -144,8 +140,8 @@ function snapshotBurgEconomy(pack: PackedGraph, burgId: number): Pick<SystemOrig
     if (dealBurg !== burgId || units <= 0) continue;
     const record = recordFor(goodId);
     if (!record) continue;
-    if (kind === DEAL_INPUT) record.bought += units;
-    else if (kind === DEAL_SALE || kind === DEAL_DEMAND || kind === DEAL_KEPT) record.sold += units;
+    if (kind === DEAL_KINDS.input || kind === DEAL_KINDS.demand) record.bought += units;
+    else if (kind === DEAL_KINDS.sale) record.sold += units;
   }
   if (!records.size) return {};
 
