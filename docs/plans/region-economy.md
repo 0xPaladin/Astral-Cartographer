@@ -1,6 +1,6 @@
 # Plan — Region economy: goods, markets and economy sheets
 
-Updated: 2026-12-09. **Status: Phases 1–2 shipped; Phase 3 next.** Option C: a lightweight regional economy that reuses
+Updated: 2026-12-09. **Status: Phases 1–3 shipped; Phase 4 next.** Option C: a lightweight regional economy that reuses
 the **algorithms and vocabulary** of the surface economy, but runs on the RegionMap graph and only
 becomes a full daily simulation when a world is promoted to a surface.
 Inputs: [system-region-generation.md](system-region-generation.md),
@@ -294,8 +294,11 @@ This is the same “estimate → measure” rule as the stat layer.
    regions to the nearest market, moves surplus between markets over the route graph, and writes
    stock, imports, product and prosperity. Tests cover surplus/deficit, market assignment, trade
    cost/references, regime catalogs and determinism.
-3. **Profile integration.** Region → polity → body products, Auto taxes vs wildland baseline,
-   treasury. Tests that totals add up.
+3. **Profile integration — shipped.** Region products feed their polities; the body profile is the
+   sum of its polities (frontier output goes to the system capital), prosperity is people-weighted,
+   and Auto worlds scale region product to the sector burg budget. Auto applies the sector
+   tax/tariff/corruption policy and distributes treasury; wildlands keep local zero-policy rates
+   and derive stability from prosperity. `StatProfile` now carries an optional treasury.
 4. **Sheets.** Region Goods, Region Markets and Region Economy dialogs; filters, CSV, sorting,
    resizing. Shell tests for opening each sheet.
 5. **Persistence and bridge.** Persist authored economy blocks; seed the surface and summarize
@@ -322,7 +325,8 @@ Each phase runs `tsc`, its tests, the full unit suite for model phases and lint 
   name map and a custom-good fallback. Phase 5 resolves names to the surface `Good.i` at promotion.
 - **Route distance.** Use straight-line region distance or route-path distance? Recommendation:
   route-path when connected, straight-line × 1.5 otherwise.
-- **Product scale.** One region credit = one abstract unit of value. Document the relation to
-  sector credits when the body product is linked to a sector burg.
+- **Product scale.** Auto worlds scale their region product to the sector burg's product budget and
+  concentrate it on the capital plus one secondary region; wildlands keep their own abstract credits.
+  One region credit is one abstract unit of value.
 - **Stock lifetime.** Region stock is a per-generation snapshot; it is not carried between
   regenerations unless the map is authored.

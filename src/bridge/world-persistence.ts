@@ -114,6 +114,7 @@ const StatProfileSchema = z.object({
   productPerPerson: z.number().nonnegative(),
   taxBurden: z.number().nonnegative(),
   corruption: z.number().nonnegative(),
+  treasury: z.number().optional(),
   stabilityParts: z.record(z.string(), z.number()).optional(),
   living: z.object({ urban: LivingRowSchema.nullable(), rural: LivingRowSchema.nullable() }).optional(),
   authority: z.enum(["sector", "system", "world", "estimate"]),

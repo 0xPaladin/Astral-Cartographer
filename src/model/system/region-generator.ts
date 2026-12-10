@@ -370,7 +370,10 @@ function buildRegionEconomy(map: WorldRegionMap, regime: SystemCultureRegime): v
         : undefined;
     region.resource = primary;
     region.exportGoods = secondary ? [primary, secondary] : [primary];
-    const base = Math.max(0, Math.round((region.population / 500) * (0.4 + region.suitability / 200)));
+    const base = Math.max(
+      region.population > 0 ? 1 : 0,
+      Math.round((region.population / 500) * (0.4 + region.suitability / 200))
+    );
     region.production = { [primary]: base };
     if (secondary) region.production[secondary] = Math.round(base * 0.35);
   }
@@ -380,9 +383,18 @@ function buildRegionEconomy(map: WorldRegionMap, regime: SystemCultureRegime): v
     const region = regionById.get(burg.regionId);
     if (!region) continue;
     const good = pick(SITE_RESOURCE[burg.site] ?? []);
-    const units = Math.max(0, Math.round(burg.population / 1500));
+    const units = Math.max(burg.population > 0 ? 1 : 0, Math.round(burg.population / 1500));
     burg.production = { [good]: units };
     region.production![good] = (region.production![good] ?? 0) + units;
+  }
+
+  for (const region of map.regions) {
+    region.product = Math.round(
+      Object.entries(region.production ?? {}).reduce(
+        (sum, [goodId, units]) => sum + units * (byId.get(goodId)?.value ?? 1),
+        0
+      )
+    );
   }
 
   const categoryDemand: Record<DemandCategory, number> = {
@@ -420,9 +432,9 @@ function buildRegionEconomy(map: WorldRegionMap, regime: SystemCultureRegime): v
     }
   }
 
-  // A burg-bearing region is a market; rural regions attach to the nearest one.
+  // A burg-bearing region is a market; when a world has no burgs, every region is one.
   const marketRegions = map.regions.filter(region => region.burgId);
-  if (!marketRegions.length) return;
+  if (!marketRegions.length) marketRegions.push(...map.regions);
   economy.markets = marketRegions.map(region => region.id);
   for (const region of map.regions) {
     const market = marketRegions.includes(region)

@@ -38,6 +38,8 @@ export interface StatProfile {
   productPerPerson: number;
   taxBurden: number;
   corruption: number;
+  /** the polity's treasury balance, when the layer tracks one */
+  treasury?: number;
   stabilityParts?: Record<StabilityPart, number>;
   living?: { urban: GroupLiving | null; rural: GroupLiving | null };
   authority: StatAuthority;
@@ -121,6 +123,7 @@ function emptyProfile(authority: StatAuthority = "estimate"): StatProfile {
     productPerPerson: 0,
     taxBurden: 0,
     corruption: 0,
+    treasury: 0,
     living: { urban: null, rural: null },
     authority,
     measured: false
@@ -167,6 +170,7 @@ export function profileFromState(stateId: number, authority: StatAuthority = "se
     productPerPerson: people > 0 ? product / people : (accounts?.wealth ?? 0),
     taxBurden: accounts && product > 0 ? (accounts.taxes ?? 0) / product : 0,
     corruption: policy?.corruption ?? 0,
+    treasury: policy?.treasury ?? 0,
     ...(stability ? { stabilityParts: { ...stability.parts } } : {}),
     living: accounts?.living ?? { urban: null, rural: null },
     authority,
@@ -318,6 +322,9 @@ export function aggregateProfiles(
         profile => profile.corruption,
         profile => profile.people
       ) ?? 0,
+    ...(list.some(profile => profile.treasury !== undefined)
+      ? { treasury: list.reduce((sum, profile) => sum + (profile.treasury ?? 0), 0) }
+      : {}),
     ...(stabilityParts ? { stabilityParts } : {}),
     living: { urban: aggregateLiving(list, "urban"), rural: aggregateLiving(list, "rural") },
     authority,
@@ -396,6 +403,7 @@ export function estimateProfile(input: {
     productPerPerson,
     taxBurden: baseline?.taxBurden ?? 0,
     corruption: baseline?.corruption ?? 0,
+    treasury: baseline?.treasury ?? 0,
     living: baseline?.living ?? { urban: null, rural: null },
     authority: input.authority ?? "estimate",
     measured: false

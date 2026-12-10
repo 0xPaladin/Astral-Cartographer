@@ -571,6 +571,66 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(products.filter(product => product > 0).length).toBeLessThanOrEqual(2);
   });
 
+  it("applies sector taxes to Auto and leaves wildlands untaxed", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 1000,
+      productPerPerson: 1,
+      taxBurden: 0,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [],
+      tariffs: [],
+      treasury: 500
+    };
+    const originContext: SystemOriginContext = {
+      burgId: 1,
+      burgName: "Taxed",
+      population: 100,
+      isCapital: true,
+      port: 1,
+      product: 1000
+    };
+    const make = (regime: "auto" | "nearFuture") =>
+      generateSystemSociety({
+        systemSeed: `tax-${regime}`,
+        bodies: [fakeWorld("w0", 1, 1)],
+        homeworldId: "w0",
+        regime,
+        systemPeople: 1000,
+        originContext,
+        sectorProfile: profile,
+        sectorPolicy: policy
+      });
+
+    const auto = make("auto").bodies.w0!;
+    expect(auto.policy).toMatchObject({ salesTax: 0.1, corruption: 5 });
+    expect(auto.profile?.taxBurden).toBeGreaterThan(0);
+    expect(auto.profile?.corruption).toBe(5);
+    expect(auto.profile?.treasury).toBeCloseTo(500, 0);
+    expect(auto.profile?.product).toBe(1000);
+    expect(auto.polities.reduce((sum, polity) => sum + (polity.profile?.product ?? 0), 0)).toBe(1000);
+    expect(auto.regionMap!.regions.reduce((sum, region) => sum + (region.product ?? 0), 0)).toBe(1000);
+    expect(auto.regionMap!.regions.filter(region => (region.product ?? 0) > 0).length).toBeLessThanOrEqual(2);
+
+    const wild = make("nearFuture").bodies.w0!;
+    expect(wild.policy).toBeUndefined();
+    expect(wild.profile?.taxBurden).toBe(0);
+    expect(wild.profile?.corruption).toBe(0);
+    expect(wild.profile?.treasury).toBe(0);
+  });
+
   it("attaches a detail-aware region map and reports requested vs produced counts", () => {
     const worlds = [sizedWorld("earthlike", 1, 1, 6371, 70), sizedWorld("hostile", 2, 4, 1800, 5)];
     const society = generateSystemSociety({
