@@ -1,6 +1,6 @@
 # Plan — Wildland system economy: gated offworld big-ticket trade and dynamic world bridge
 
-Updated: 2026-12-10. **Status: Phases 1–5 shipped; Phase 6 next.**
+Updated: 2026-12-10. **Status: Phases 1–6 shipped.**
 
 Complements [region-economy.md](region-economy.md), which handles top-down Auto (`auto` / `sectorColony`)
 snapshots. This plan covers **non-auto (wildland) systems** (`nearFuture`, `swordAndPlanet`,
@@ -342,7 +342,7 @@ qualitative model:
    (including gateway breakdown dialog) and `Corruption` + `Offworld` columns to `System Regions`
    in `system-editors.ts`. Updated `region-economy.ts` sheets for qualitative wildland rows with
    live refresh subscriptions, plus persistence and shell unit tests.
-6. **Docs & polish.** Update [Regional-Map.md](../wiki/Regional-Map.md),
+6. **Docs & polish — shipped.** Updated [Regional-Map.md](../wiki/Regional-Map.md),
    [system-society-roadmap.md](system-society-roadmap.md), and [Changelog.md](../wiki/Changelog.md).
 
 Each phase runs `tsc`, targeted unit/shell tests, the full unit suite for model phases, and Biome

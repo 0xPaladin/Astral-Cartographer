@@ -1,6 +1,6 @@
 # Plan — System society roadmap
 
-Updated: 2026-12-09. **Status: Stats Phases 1–5 and Region Phases 1–6 shipped; stat-policy authoring optional.**
+Updated: 2026-12-10. **Status: Stats Phases 1–5, Region Phases 1–6, Region Economy, and Wildland System Economy shipped; stat-policy authoring optional.**
 Source plans: [system-society-population.md](system-society-population.md),
 [system-society-stats.md](system-society-stats.md),
 [system-region-generation.md](system-region-generation.md).
@@ -24,7 +24,8 @@ bridge and authoring. In short:
 | 8 | Stat readouts & sheets | Stats 5 | Stats 4, Regions 4 | **shipped** | Systems/States/Economy/Stability read the facade with source badges |
 | 9 | Surface bridge | Regions 5 | Regions 3–4, Stats 4 | **shipped** | Region → surface seeding; surface → region summary; measured profiles |
 | 10 | Authoring | Regions 6 | all above | **shipped** | Promote/edit/regenerate/persist region maps; stat-policy editing optional |
-| 11 | Region economy | [region-economy.md](region-economy.md) | Regions 1–6, Stats 4–5 | **shipped** | Auto snapshot and region split, ports, role prosperity, System Goods/Regions editors; wildland local economy |
+| 11 | Region economy | [region-economy.md](region-economy.md) | Regions 1–6, Stats 4–5 | **shipped** | Auto snapshot and region split, ports, role prosperity, System Goods/Regions editors |
+| 12 | Wildland system economy | [wildland-system-economy.md](wildland-system-economy.md) | 11 | **shipped** | Qualitative niches, gated big-ticket offworld trade, regional corruption, dynamic surface bridge & sheets |
 
 After each phase: run `tsc`, the relevant unit tests and `npm run lint`, then **commit and push**
 before starting the next phase.

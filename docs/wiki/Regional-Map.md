@@ -63,23 +63,29 @@ Editor. Goods opens each good's region/produced/deposits split; Regions lists ev
 world, terrain, owners, burg, people and area. The old World Regions Goods/Markets/Economy sheets
 are hidden for Auto.
 
-### Wildlands: their own local economy
+### Wildlands: gated offworld & qualitative local economy
 
-Near Future, Sword and Planet and Remnant worlds keep the lightweight local economy:
+Near Future, Sword and Planet and Remnant worlds run a qualitative regional economy paired with
+gated system-wide offworld trade:
 
-- **Region Goods** — what each regime can produce, units produced, stock, price, demand coverage,
-  producing/importing regions and tags.
-- **Region Markets** — every burg-bearing region as a market, the regions and burgs it serves,
-  production, demand, stock, surplus, prosperity and trade links.
-- **Region Economy** — a region-by-region ledger with population, production, demand, surplus,
-  stock, prosperity and product, plus the selected polity's tax, corruption and treasury totals.
+- **Big-ticket offworld routes** — bulk staples stay local; only compact, rare, cutting-edge or
+  high-value goods travel between bodies, belts and active stations, gated by regime, active ports
+  or orbital hubs, and gravity-well transfer cost.
+- **Region Goods** — regime catalog with `Local` vs `Offworld` scope, producing/needing region
+  counts, `Cleared` / `Blocked` / `Unmet` status and tags.
+- **Region Markets** — every burg-bearing region as a market (`Port` gateway vs `Market`), qualitative
+  produces/needs, unmet count, prosperity, corruption and offworld partner links.
+- **Region Economy** — regional produces/exports, needs/imports, offworld gate status, prosperity,
+  corruption and product estimate, plus the selected polity's summary totals.
 
 Open them from the **Goods / Markets / Economy** buttons in the World Regions dialog, or from the
-world info card. They are separate resizable dialogs with sorting, filters and CSV export.
+world info card, and open **System Goods** / **System Regions** for the system-wide offworld hub
+view and regional corruption/offworld columns.
 
-Authored region maps save their economy with the map. For wildlands, a full surface seeds opening
-market stock from the region exports and writes measured production, stock, product and cell
-prosperity back after its economy run.
+Authored region maps save their economy (and system offworld state) with the map. When a wildland
+world promotes to a full surface, its deposits and spaceport gateway quotes are seeded from the
+region map and offworld routes, and measured exports, deficits, prosperity and corruption roll back
+into the system dynamically.
 
 ## How it is generated
 
@@ -150,8 +156,9 @@ The Regional Map is a **preview and ownership map**, not a daily economy run.
 - Region population and suitability are estimates.
 - **Auto** goods and prosperity are top-down. The sector burg economy is the source, the region
   split is deterministic, and no surface run writes back into the regions.
-- **Wildlands** keep their own local economy. A full surface run seeds opening stock and writes
-  measured production, stock, product and prosperity back into their regions.
+- **Wildlands** track qualitative regional niches, prosperity, corruption and gated big-ticket
+  offworld routes. Promoting or editing a world seeds deposits and spaceport gateway quotes, then
+  writes measured exports, deficits, prosperity and corruption back to dynamically update partners.
 - A full surface remains an optional higher-detail realization of the same world. The bridge seeds its
   culture centres and state capitals from the regions.
 - Generated maps are deterministic and are not saved into `.map` files. Detail level and requested
@@ -171,12 +178,14 @@ The Regional Map is a **preview and ownership map**, not a daily economy run.
 | Auto snapshot, region split, ports and prosperity | shipped |
 | System Goods and System Regions editors | shipped |
 | Wildland region goods, markets and economy sheets | shipped |
+| Wildland gated offworld trade, corruption and dynamic bridge | shipped |
 
 ## See also
 
 - [Astral Cartographer](Astral-Cartographer.md)
 - [system-region-generation.md](../plans/system-region-generation.md) — design and phases
-- [region-economy.md](../plans/region-economy.md) — the Auto snapshot and the wildland local economy
+- [region-economy.md](../plans/region-economy.md) — the Auto snapshot and region split
+- [wildland-system-economy.md](../plans/wildland-system-economy.md) — wildland offworld gating, corruption and dynamic bridge
 - [system-society-stats.md](../plans/system-society-stats.md) — world/polity stat contract
 - [system-society-population.md](../plans/system-society-population.md) — population and claims
 - [Pointmaps](Pointmaps.md) — the unrelated marker/dungeon node maps

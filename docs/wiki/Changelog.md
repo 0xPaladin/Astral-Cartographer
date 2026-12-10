@@ -13,6 +13,7 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
 **Astral Cartographer fork**
+- Systems: Wildlands (`Near Future`, `Sword and Planet`, `Remnant`) now use qualitative goods niches, regional corruption scores, and gated big-ticket offworld trade across worlds, belts and stations; **System Goods** and the wildland **Goods / Markets / Economy** sheets reflect live gateway status and sync dynamically when any world surface is promoted or edited.
 - Systems: Auto systems copy the sector burg's economy down as a snapshot. **Goods** and **Regions** in the system editors show each good's region split, ports and deposits; region prosperity follows its role and rolls up to the polity and world. Wildlands keep their own goods, markets and economy sheets.
 - Systems: the Star Systems overview's **Regime** column is a select (Auto, Near Future, Sword and Planet, Remnant). Non-Auto systems are wildlands outside all empire totals; **Auto** snapshots the system's product and the sector's policy, then distributes production and trade over its regions.
 - Systems: all system editors resize and their tables fill the window; Planets, Moons and Polities show local world/polity stats, with people and product summed and rates averaged.
