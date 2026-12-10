@@ -11,6 +11,7 @@ import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
 import { Options } from "@/model/options/options-model";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
+import { worldTagsFor } from "@/model/story/world-tags";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
 
@@ -1006,9 +1007,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(inspector.textContent).toContain("Altair");
     expect(inspector.textContent).toContain("Sol Republic");
     expect(inspector.textContent).toContain("Core Sector");
-    expect(inspector.textContent).toContain("Dossier");
+    const tags = worldTagsFor(1)!;
+    expect(inspector.textContent).toContain("Tags");
+    expect(inspector.textContent).toContain(tags.tags[0].name);
+    expect(inspector.textContent).toContain(tags.tags[1].name);
     expect(inspector.textContent).toContain("Terran");
-    expect(inspector.textContent).toContain("Pressure");
     expect(inspector.querySelector('[data-edit-system="1"]')).not.toBeNull();
 
     // The entry row splits 50/50 and lands in the 2D chart
@@ -1016,28 +1019,24 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(enterBtn.textContent).toBe("Enter System");
     expect(enterBtn.classList.contains("astral-btn--primary")).toBe(true);
 
-    // The dossier is an accordion: collapsed by default, toggled by its caption row
-    const dossierBody = inspector.querySelector<HTMLElement>("[data-dossier-body]")!;
-    const dossierToggle = inspector.querySelector<HTMLButtonElement>("[data-dossier-toggle]")!;
-    expect(dossierBody.hidden).toBe(true);
-    dossierToggle.click();
-    expect(dossierBody.hidden).toBe(false);
-    dossierToggle.click();
-    expect(dossierBody.hidden).toBe(true);
-    // the reroll and lock icons live in the caption row; the old buttons are gone
-    expect(inspector.querySelector('[data-dossier-action="reroll"] .icon-cw')).not.toBeNull();
-    expect(inspector.querySelector('[data-dossier-action="keep"] .icon-lock-open')).not.toBeNull();
-    expect(inspector.querySelectorAll("[data-dossier-action]").length).toBe(2);
+    // The tags are an accordion: collapsed by default, toggled by its caption row
+    const tagsBody = inspector.querySelector<HTMLElement>("[data-tags-body]")!;
+    const tagsToggle = inspector.querySelector<HTMLButtonElement>("[data-tags-toggle]")!;
+    expect(tagsBody.hidden).toBe(true);
+    tagsToggle.click();
+    expect(tagsBody.hidden).toBe(false);
+    tagsToggle.click();
+    expect(tagsBody.hidden).toBe(true);
+    // the roll icon lives in the caption row; the pair reads from the chart until it is rolled
+    expect(inspector.querySelector('[data-tags-action="roll"] .icon-cw')).not.toBeNull();
+    expect(inspector.querySelectorAll("[data-tags-action]").length).toBe(1);
 
-    // The dossier drafts from the chart and only writes to the note on Keep
+    // Rolling writes a new stored pair onto the burg
     const burg = pack.burgs[1]!;
-    expect(burg.note).toBeUndefined();
-    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="keep"]')!.click();
-    expect(burg.note).toContain("<strong>Dossier</strong>");
-    expect(burg.note).toContain("<hr>");
-    const kept = burg.note;
-    inspector.querySelector<HTMLButtonElement>('[data-dossier-action="reroll"]')!.click();
-    expect(burg.note).not.toBe(kept);
+    expect(burg.worldTags).toBeUndefined();
+    inspector.querySelector<HTMLButtonElement>('[data-tags-action="roll"]')!.click();
+    expect(burg.worldTags).toBeDefined();
+    expect(burg.worldTags).not.toEqual(tags.ids);
 
     // Clicking "Enter System" switches to System scale (landing in the 2D chart) and reveals System menus & 3-tier breadcrumb
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
@@ -1396,14 +1395,14 @@ describe("AstralShell 3-tab UI & controller", () => {
     const rerollSocBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-reroll-society"]')!;
     const summaryEl = mounted.root.querySelector<HTMLElement>('[data-role="system-society-summary"]')!;
 
-    expect(summaryEl.textContent).toContain("Near-Future Colonies");
+    expect(summaryEl.textContent).toContain("Near Future");
 
     regimeSelect.value = "swordAndPlanet";
     regimeSelect.dispatchEvent(new Event("change"));
     expect(controller.getState().system?.society?.regime).toBe("swordAndPlanet");
     expect(controller.getState().viewLevel).toBe("system");
     expect(boostBtn.classList.contains("astral-chip--active")).toBe(true);
-    expect(summaryEl.textContent).toContain("Sword & Planet");
+    expect(summaryEl.textContent).toContain("Sword and Planet");
 
     const localCultBtn = mounted.root.querySelector<HTMLButtonElement>('[data-action="system-local-cultures"]')!;
     expect(localCultBtn.classList.contains("astral-chip--active")).toBe(false);
@@ -1450,7 +1449,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     controller.focusBody(sibling.id);
     const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
     expect(inspector.textContent).toContain(sibling.name);
-    expect(inspector.textContent).toContain("Edit World");
+    expect(inspector.querySelector(`[data-open-body="${sibling.id}"]`)).not.toBeNull();
     const polities = controller.getState().system!.society!.bodies[sibling.id]?.polities ?? [];
     const bodySocCard = mounted.root.querySelector<HTMLElement>('[data-role="body-society"]');
     if (polities.length > 0) {
@@ -1695,6 +1694,11 @@ describe("AstralShell 3-tab UI & controller", () => {
     planetNameInput.dispatchEvent(new Event("input", { bubbles: true }));
     expect(controller.getState().system?.bodies.find(b => b.id === editedPlanetId)?.name).toBe("Renamed World");
     expect(planetRow.querySelector('[data-col="lock"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="detail"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="burgs"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="development"]')).not.toBeNull();
+    expect(planetRow.querySelector('[data-col="remove"]')).not.toBeNull();
+    expect(document.getElementById("sysPlanetsAdd")).not.toBeNull();
 
     // 4. Moons editor (planet filter below Search)
     editorsSys.querySelector<HTMLButtonElement>('[data-system-editor="moons"]')!.click();
@@ -1704,6 +1708,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     const moonsFilterLabels = [...moonsDialog.querySelectorAll("#sysMoonsFilters > label")];
     expect(moonsFilterLabels[0]?.textContent).toContain("Search");
     expect(moonsFilterLabels[1]?.textContent).toContain("Planet");
+    expect(document.getElementById("sysMoonsAdd")).not.toBeNull();
     if (moonsDialog.querySelector(".table > .states")) {
       expect(moonsDialog.querySelector('.table > .states [data-col="lock"]')).not.toBeNull();
     }

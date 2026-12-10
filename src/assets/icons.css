@@ -1,3 +1,4 @@
+@charset "UTF-8";
 /* FontAwesome icons, see license https://github.com/FortAwesome/Font-Awesome/blob/master/LICENSE.txt */
 @font-face {
   font-family: 'icons';
@@ -252,14 +253,14 @@
 .icon-disrupt:before {font-weight: bold;content:'⥄';}
 .icon-if:before {font-style: italic; font-weight: bold;content:'if';}
 .icon-coa:before {content:'\f3ed'; font-size: .9em; color: #999;} /* '' */
-.icon-half:before {font-weight: bold;content:'½';}
+.icon-half:before {font-weight: bold;content:'\00bd';}
 .icon-voice:before {content:'🔊';}
 .icon-robot:before {content:'🤖';}
 .icon-die:before {content:'🎲';}
 .icon-button-die:before {content:'🎲'; padding-right: .4em;}
 .icon-button-power:before {content:'💪'; padding-right: .6em;}
 
-.icon-button-melee:before {content:'⚔️'; padding-right: .4em;}
+.icon-button-melee:before {content:'\2694\fe0e'; padding-right: .4em;}
 .icon-button-skirmish:before {content:'🎯'; padding-right: .4em;}
 .icon-button-pursue:before {content:'🐎'; padding-right: .4em;}
 .icon-button-retreat:before {content:'🏳️'; padding-right: .4em;}

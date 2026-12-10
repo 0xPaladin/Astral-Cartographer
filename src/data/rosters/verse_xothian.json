@@ -14,7 +14,15 @@
         "missile": 0,
         "cost": 16,
         "upkeep": 0.12,
-        "capacityCost": { "m": 3, "w": 1, "s": 1, "c": 0 }
+        "capacityCost": { "m": 3, "w": 1, "s": 1, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.14,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.08,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "bile_symbiotes": {
         "name": "Bio-Plasma Symbiote Gunners",
@@ -26,7 +34,15 @@
         "missile": 15,
         "cost": 18,
         "upkeep": 0.14,
-        "capacityCost": { "m": 2, "w": 2, "s": 1, "c": 0 }
+        "capacityCost": { "m": 2, "w": 2, "s": 1, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.16,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.28,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "void_swarmer_pods": {
         "name": "Chitinous Void-Swarmer Boarding Pods",
@@ -38,7 +54,15 @@
         "missile": 8,
         "cost": 26,
         "upkeep": 0.21,
-        "capacityCost": { "m": 3, "w": 2, "s": 1, "c": 0 }
+        "capacityCost": { "m": 3, "w": 2, "s": 1, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.12,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.1,
+          "salvo": 0,
+          "heat": 0.09
+        }
       },
       "bio_plasma_cruisers": {
         "name": "Living Bio-Plasma Spore Cruisers",
@@ -51,7 +75,15 @@
         "cost": 42,
         "upkeep": 0.34,
         "capacityCost": { "m": 3, "w": 3, "s": 2, "c": 0 },
-        "powers": { "terror": 0.07 }
+        "powers": { "terror": 0.07 },
+        "space": {
+          "role": "capital",
+          "shield": 0.4,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.2,
+          "salvo": 8,
+          "heat": 0.18
+        }
       },
       "star_spawn_leviathan": {
         "name": "Void-Born Star-Spawn World-Devourer",
@@ -64,7 +96,15 @@
         "cost": 66,
         "upkeep": 0.53,
         "capacityCost": { "m": 4, "w": 3, "s": 4, "c": 0 },
-        "powers": { "terror": 0.12, "heal": 8 }
+        "powers": { "terror": 0.12, "heal": 8 },
+        "space": {
+          "role": "capital",
+          "shield": 0.52,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.24,
+          "salvo": 9,
+          "heat": 0.2
+        }
       },
       "brood_synapse_chorus": {
         "name": "Xothian Telepathic Brood-Chorus",
@@ -77,7 +117,15 @@
         "cost": 38,
         "upkeep": 0.3,
         "capacityCost": { "m": 1, "w": 2, "s": 4, "c": 1 },
-        "powers": { "hex": 0.08, "terror": 0.06 }
+        "powers": { "hex": 0.08, "terror": 0.06 },
+        "space": {
+          "role": "support",
+          "shield": 0.28,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.36,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "cultist_thralls": {
         "name": "Void-Crazed Cultist Thralls",
@@ -89,7 +137,15 @@
         "missile": 0,
         "cost": 4,
         "upkeep": 0.025,
-        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 }
+        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.05,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.06,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "spore_slingers": {
         "name": "Mutant Spore-Slingers",
@@ -101,7 +157,15 @@
         "missile": 7,
         "cost": 4,
         "upkeep": 0.025,
-        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 }
+        "capacityCost": { "m": 1, "w": 0, "s": 0, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.08,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.2,
+          "salvo": 0,
+          "heat": 0.06
+        }
       }
     },
     "recruitable": [

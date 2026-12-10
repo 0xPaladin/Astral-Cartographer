@@ -313,6 +313,9 @@ export const mapSchema = z.strictObject({
   }),
   labels: z.strictObject({ groups: z.array(labelGroup) }),
   military: z.strictObject({ units: z.array(militaryUnit) }),
+  battle: z.strictObject({
+    spaceDoctrine: z.enum(["line", "missile"]).default("line")
+  }),
   transports: z.array(transport),
   eras,
   networks,

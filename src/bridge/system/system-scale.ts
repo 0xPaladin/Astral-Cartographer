@@ -1,10 +1,8 @@
-/** The system's compressed scene scale: orbits, bodies, the star, and the camera distance that frames it. */
+/** The system's scene scale: linear AU orbits, bodies, the star, and the camera distance that frames it. */
 export const SYSTEM_SCALE = {
   /** scene units of a 1 AU orbit */
   refAU: 1,
   refUnits: 20,
-  /** the log curve's sharpness: a higher value spreads the inner system more */
-  curve: 3,
   /** the star's scene radius at one solar mass */
   starRadius: 3.2,
   minBodyRadius: 0.4,
@@ -16,12 +14,12 @@ export const SYSTEM_SCALE = {
   tierIn: 6,
   tierOut: 14,
   /** the camera's limit and the far plane while a system exists */
-  maxDistance: 130,
-  farPlane: 400,
+  maxDistance: 2000,
+  farPlane: 6000,
   /** framing distance: a multiple of the active body's orbit, clamped */
   framingFactor: 2.2,
   framingMin: 24,
-  framingMax: 110,
+  framingMax: 1600,
   /** the vendor's own globe zoom limit; the system tier begins beyond it */
   vendorMaxDistance: 8,
   /** how far off the view axis the framing camera puts the star, and how far it tilts up */
@@ -46,10 +44,9 @@ export const SYSTEM_SCALE = {
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
-/** Compressed orbital radius in scene units (monotonic; 1 AU → refUnits). */
+/** Linear orbital radius in scene units (1 AU → refUnits). */
 export function orbitSceneRadius(au: number): number {
-  const { refUnits, curve } = SYSTEM_SCALE;
-  return (refUnits * Math.log1p(curve * Math.max(0, au))) / Math.log1p(curve);
+  return SYSTEM_SCALE.refUnits * Math.max(0, au);
 }
 
 /** A body's drawn radius, from its size in Earth radii: giants are compressed so orbits stay readable. */

@@ -25,18 +25,18 @@ const FEAT_TYPES: readonly { id: FateFeatType; label: string }[] = [
 export function fateSheetStyle(scopeSelector: string): string {
   return /* css */ `
     ${scopeSelector} .fateBody { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-    ${scopeSelector} .fateSection { border: 1px solid #e2e2e2; border-radius: 4px; padding: 5px 7px; background: #fafafa; }
+    ${scopeSelector} .fateSection { border: 1px solid var(--ac-border, #e2e2e2); border-radius: var(--ac-radius-md, 4px); padding: 5px 7px; background: var(--ac-well-soft, #fafafa); color: var(--ac-text, inherit); }
     ${scopeSelector} .fateSectionHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-weight: 600; font-size: 0.9em; }
     ${scopeSelector} .fateList { display: flex; flex-direction: column; gap: 4px; }
     ${scopeSelector} .fateRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
     ${scopeSelector} .fateRow input, ${scopeSelector} .fateRow select { min-width: 0; }
     ${scopeSelector} .fateGrow { flex: 1 1 auto; }
-    ${scopeSelector} .fateSkillRow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 3px 0; border-bottom: 1px solid #eee; }
+    ${scopeSelector} .fateSkillRow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 3px 0; border-bottom: 1px solid var(--ac-border-soft, #eee); }
     ${scopeSelector} .fateSkillRow:last-child { border-bottom: 0; }
     ${scopeSelector} .fateSkillChips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1 1 14em; }
     ${scopeSelector} .fateSkillChip {
-      display: inline-flex; align-items: center; gap: 3px; background: #e3f2fd;
-      border: 1px solid #90caf9; color: #0d47a1; border-radius: 1em; padding: 0 0.45em; font-size: 0.88em;
+      display: inline-flex; align-items: center; gap: 3px; background: var(--ac-accent-tint, #e3f2fd);
+      border: 1px solid var(--ac-accent, #90caf9); color: var(--ac-text-bright, #0d47a1); border-radius: 1em; padding: 0 0.45em; font-size: 0.88em;
     }
     ${scopeSelector} .fateSkillNew { width: 8.5em; }
     ${scopeSelector} .fateFeatName { flex: 0 1 11em; }
@@ -45,13 +45,13 @@ export function fateSheetStyle(scopeSelector: string): string {
     ${scopeSelector} .fateStressTrack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     ${scopeSelector} .fateStressItem { display: inline-flex; align-items: center; gap: 2px; }
     ${scopeSelector} .fateStressBox {
-      min-width: 2em; height: 2em; border: 2px solid #5c6bc0; border-radius: 4px;
-      background: #fff; color: #1a237e; font-weight: 700; cursor: pointer; padding: 0 4px;
+      min-width: 2em; height: 2em; border: 2px solid var(--ac-accent, #5c6bc0); border-radius: 4px;
+      background: var(--ac-well, #fff); color: var(--ac-text-bright, #1a237e); font-weight: 700; cursor: pointer; padding: 0 4px;
     }
-    ${scopeSelector} .fateStressBox.filled { background: #1e88e5; border-color: #0d47a1; color: #fff; }
+    ${scopeSelector} .fateStressBox.filled { background: var(--ac-accent-strong, #1e88e5); border-color: var(--ac-accent, #0d47a1); color: var(--ac-text-bright, #fff); }
     ${scopeSelector} .fateStressVal { width: 3em; text-align: center; font-size: 0.85em; }
     ${scopeSelector} .fateDescription { width: 100%; min-height: 4em; resize: vertical; box-sizing: border-box; }
-    ${scopeSelector} .fateRemoveBtn { border: 0; background: none; color: #b71c1c; cursor: pointer; font-weight: 700; padding: 0 4px; }
+    ${scopeSelector} .fateRemoveBtn { border: 0; background: none; color: var(--ac-danger-text, #b71c1c); cursor: pointer; font-weight: 700; padding: 0 4px; }
     ${scopeSelector} .fateMuted { opacity: 0.65; font-size: 0.88em; font-style: italic; }
   `;
 }

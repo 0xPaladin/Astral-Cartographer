@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { createDefaultOrogenSpec, hashOrogenSpec, type OrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import { AstralShellController } from "@/shell/shell-state";
 import {
   ASTRAL_PERSISTENCE_VERSION,
   ASTRAL_RECORD_PREFIX,
+  AstralSystemRecordSchema,
   buildEnvelopeFromSpec,
   extractAstralEnvelopeFromMapLines,
   notifyLoadedAstralEnvelope,
@@ -231,6 +233,261 @@ describe("world-persistence", () => {
     expect(parsed.system?.orbitScale).toBe(1.6);
     expect(parsed.system?.orbitOverrides).toEqual({ "planet-0": 2.25 });
     expect(parsed.system?.bodyArchetypes).toEqual({ "planet-0": "martian" });
+  });
+
+  it("round-trips sector stat profiles and accepts old records without them", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 10_000,
+      productPerPerson: 10,
+      taxBurden: 0.1,
+      corruption: 5,
+      stabilityParts: {
+        base: 0.5,
+        prosperity: 0.2,
+        court: 0,
+        army: 0,
+        remoteness: 0,
+        diversity: 0,
+        corruption: 0,
+        burden: 0,
+        adjustments: 0
+      },
+      living: {
+        urban: null,
+        rural: { people: 1000, needs: 0.9, comfort: 1.2, variety: 3, infrastructure: 0.4, prosperity: 0.6 }
+      },
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      form: "Republic",
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [{ name: "Festival", value: 5 }],
+      tariffs: [{ states: "all", goods: [1], rate: 0.1 }],
+      treasury: 500
+    };
+    const world = makeStubWorld("sys-stats");
+    const envelope = buildEnvelopeFromSpec(world.spec, {
+      system: {
+        systemSeed: "sys-stats",
+        activeBodyId: "planet-0",
+        sectorProfile: profile,
+        sectorPolicy: policy
+      }
+    });
+    const parsed = parseAstralRecord(serializeAstralEnvelope(envelope))!;
+    expect(parsed.system?.sectorProfile).toEqual(profile);
+    expect(parsed.system?.sectorPolicy).toEqual(policy);
+
+    const old = parseAstralRecord(
+      serializeAstralEnvelope(
+        buildEnvelopeFromSpec(world.spec, { system: { systemSeed: "sys-stats", activeBodyId: "planet-0" } })
+      )
+    )!;
+    expect(old.system?.sectorProfile).toBeUndefined();
+    expect(old.system?.sectorPolicy).toBeUndefined();
+  });
+
+  it("persists an authored RegionMap inside a body override", () => {
+    const bodyId = "planet-0";
+    const regionMap = {
+      bodyId,
+      seed: "authored",
+      detail: "authored" as const,
+      regions: [
+        {
+          id: "region-0",
+          x: 0,
+          y: 0,
+          areaKm2: 100,
+          suitability: 80,
+          terrain: "plain" as const,
+          resource: "grainEngineered",
+          produces: ["grainEngineered"],
+          needs: ["electronics"],
+          exportGoods: ["grainEngineered"],
+          importGoods: ["electronics"],
+          marketId: "region-0",
+          production: { grainEngineered: 12 },
+          demand: { electronics: 4 },
+          stock: { grainEngineered: 3 },
+          prosperity: 0.6,
+          corruption: 0.22,
+          offworldLinks: ["planet-1"],
+          product: 24,
+          neighbours: [],
+          population: 10
+        }
+      ],
+      burgs: [],
+      cultures: ["culture-0"],
+      states: [],
+      routes: [],
+      economy: {
+        regime: "sectorColony" as const,
+        source: "wildland" as const,
+        goods: ["grainEngineered", "electronics"],
+        markets: ["region-0"],
+        trade: [{ fromRegionId: "region-0", toRegionId: "region-0", goodId: "grainEngineered", units: 2, cost: 0.5 }],
+        measured: false
+      },
+      measured: false
+    };
+    const parsed = AstralSystemRecordSchema.parse({
+      systemSeed: "authored-system",
+      activeBodyId: bodyId,
+      originEconomy: {
+        burgId: 5,
+        burgName: "New Earth",
+        goods: [
+          {
+            key: "grain",
+            name: "Grain",
+            unit: "ton",
+            kind: "raw",
+            tags: ["food"],
+            value: 2,
+            icon: "goods-grain",
+            color: "#aa8844",
+            flow: "LOCAL",
+            produced: 10,
+            bought: 0,
+            sold: 0,
+            price: 2,
+            stock: 3,
+            demand: { food: 1 },
+            deposits: 2,
+            depositBiomes: { 4: 2 }
+          }
+        ]
+      },
+      societyOverride: {
+        cradleBodyId: bodyId,
+        cores: [bodyId],
+        cultures: [],
+        bodies: {
+          [bodyId]: {
+            bodyId,
+            role: "cradle",
+            effectiveArchetype: "terran",
+            effectiveHI: 1,
+            cultures: [],
+            polities: [],
+            targetStates: 0,
+            targetBurgs: 1,
+            population: 10,
+            landAreaKm2: 100,
+            detail: "authored",
+            requestedBurgs: 1,
+            producedBurgs: 0,
+            requestedStates: 0,
+            producedStates: 0,
+            regionMap,
+            regionMapAuthored: true,
+            summary: ""
+          }
+        },
+        belts: {},
+        offworld: {
+          gateways: {
+            [bodyId]: {
+              nodeId: bodyId,
+              kind: "body",
+              name: "Terra",
+              orbitAU: 1,
+              gravityCost: 1,
+              offworldCapable: true,
+              gateReason: "settled world",
+              gatewayRegionIds: ["region-0"],
+              exports: ["electronics"],
+              imports: ["medicineAdvanced"],
+              measured: true
+            }
+          },
+          routes: [{ fromId: "planet-1", toId: bodyId, goodId: "medicineAdvanced", cost: 1.5 }]
+        }
+      }
+    });
+    expect(parsed.societyOverride?.bodies[bodyId]?.regionMap?.regions[0]?.id).toBe("region-0");
+    expect(parsed.societyOverride?.bodies[bodyId]?.regionMapAuthored).toBe(true);
+    const parsedRegionMap = parsed.societyOverride?.bodies[bodyId]?.regionMap;
+    expect(parsedRegionMap?.regions[0]?.production?.grainEngineered).toBe(12);
+    expect(parsedRegionMap?.regions[0]?.produces).toEqual(["grainEngineered"]);
+    expect(parsedRegionMap?.regions[0]?.needs).toEqual(["electronics"]);
+    expect(parsedRegionMap?.regions[0]?.prosperity).toBe(0.6);
+    expect(parsedRegionMap?.regions[0]?.corruption).toBe(0.22);
+    expect(parsedRegionMap?.regions[0]?.offworldLinks).toEqual(["planet-1"]);
+    expect(parsedRegionMap?.economy?.regime).toBe("sectorColony");
+    expect(parsedRegionMap?.economy?.source).toBe("wildland");
+    expect(parsedRegionMap?.economy?.trade[0]?.goodId).toBe("grainEngineered");
+    expect(parsed.societyOverride?.offworld?.gateways[bodyId]?.measured).toBe(true);
+    expect(parsed.societyOverride?.offworld?.routes[0]?.goodId).toBe("medicineAdvanced");
+    expect(parsed.originEconomy?.goods[0]).toMatchObject({
+      key: "grain",
+      flow: "LOCAL",
+      produced: 10,
+      deposits: 2,
+      depositBiomes: { 4: 2 }
+    });
+  });
+
+  it("persists authored bodies and body removals", () => {
+    const astro = {
+      kind: "planet" as const,
+      parentSeed: null,
+      seed: "custom/planet-0",
+      i: 3,
+      orbit: 9,
+      eccentricity: 0.01,
+      minorAxis: 9,
+      insolation: 0.1,
+      rmin: 0.9,
+      rmax: 1.1,
+      type: "rocky",
+      radius: 6371,
+      density: 5.5,
+      hydrographics: 40,
+      atmosphere: "Breathable",
+      color: ["#345"],
+      orbits: [],
+      moons: [],
+      moonHI: [[], [], [], [], []],
+      periodDays: 1200,
+      HI: 2,
+      description: "cold",
+      g: "1.00",
+      albedo: 0.2,
+      tempC: "-20.0",
+      temp: "cold"
+    };
+    const parsed = AstralSystemRecordSchema.parse({
+      systemSeed: "custom-bodies",
+      activeBodyId: "custom-planet-1",
+      customBodies: [
+        {
+          id: "custom-planet-1",
+          name: "New Planet",
+          kind: "planet",
+          parentId: null,
+          archetype: "terran",
+          astro,
+          orbit: { semiMajorAxisAU: 9, eccentricity: 0.01, angleRad: 0, periodDays: 1200 },
+          colonizable: true,
+          materialized: false
+        }
+      ],
+      bodyOverrides: { "planet-1": { removed: true, lock: true } }
+    });
+    expect(parsed.customBodies?.[0]?.id).toBe("custom-planet-1");
+    expect(parsed.bodyOverrides?.["planet-1"]?.removed).toBe(true);
   });
 
   it("round-trips beltOverrides, customBelts, and non-planetoid structures", () => {

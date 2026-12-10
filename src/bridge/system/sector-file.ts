@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StoryBundleSchema } from "@/model/story/if-schema";
 import { SurfaceSchema } from "../world-data";
 import { AstralSystemRecordSchema } from "../world-persistence";
 import { WorldRecipeSchema } from "./world-recipe";
@@ -23,6 +24,9 @@ export const SectorChartSchema = z.object({
 export type SectorChart = z.infer<typeof SectorChartSchema>;
 
 const SystemOptionsSchema = AstralSystemRecordSchema.pick({
+  systemPoints: true,
+  sectorProfile: true,
+  sectorPolicy: true,
   starClass: true,
   forceHabitable: true,
   planetCount: true,
@@ -30,15 +34,18 @@ const SystemOptionsSchema = AstralSystemRecordSchema.pick({
   orbitOverrides: true,
   bodyArchetypes: true,
   bodyOverrides: true,
+  customBodies: true,
   beltOverrides: true,
   customBelts: true,
   structures: true,
   cultureRegime: true,
+  cultureSet: true,
   coreWorlds: true,
   habitabilityBoost: true,
   localCultures: true,
   societySeed: true,
   societyOverride: true,
+  originEconomy: true,
   routesOverride: true,
   portals: true
 });
@@ -65,7 +72,8 @@ export const SectorFileSchema = z
     exportedAt: z.string(),
     chart: SectorChartSchema.optional(),
     systems: z.array(SectorSystemSchema),
-    worlds: z.array(SectorWorldSnapshotSchema)
+    worlds: z.array(SectorWorldSnapshotSchema),
+    story: StoryBundleSchema.optional()
   })
   .refine(
     file => new Set(file.systems.map(system => system.key)).size === file.systems.length,
@@ -118,10 +126,12 @@ export function parseSectorFile(text: string): SectorFile {
           ...(record.orbitOverrides ? { orbitOverrides: record.orbitOverrides } : {}),
           ...(record.bodyArchetypes ? { bodyArchetypes: record.bodyArchetypes } : {}),
           ...(record.bodyOverrides ? { bodyOverrides: record.bodyOverrides } : {}),
+          ...(record.customBodies ? { customBodies: record.customBodies } : {}),
           ...(record.beltOverrides ? { beltOverrides: record.beltOverrides } : {}),
           ...(record.customBelts ? { customBelts: record.customBelts } : {}),
           ...(record.structures ? { structures: record.structures } : {}),
           ...(record.cultureRegime !== undefined ? { cultureRegime: record.cultureRegime } : {}),
+          ...(record.cultureSet !== undefined ? { cultureSet: record.cultureSet } : {}),
           ...(record.coreWorlds !== undefined ? { coreWorlds: record.coreWorlds } : {}),
           ...(record.habitabilityBoost !== undefined ? { habitabilityBoost: record.habitabilityBoost } : {}),
           ...(record.localCultures !== undefined ? { localCultures: record.localCultures } : {}),

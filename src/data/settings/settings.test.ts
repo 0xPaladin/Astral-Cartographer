@@ -12,7 +12,6 @@ import {
   getSettingDevelopment,
   getSettingEras,
   getSettingPack,
-  resolveDossier,
   resolveTerms,
   SETTING_PACKS,
   SYSTEM_SETTING_PACKS
@@ -53,33 +52,18 @@ describe("setting packs", () => {
     expect(grimdark.commodities.food).toBe("Food");
   });
 
-  it("resolves the shared dossier core for every pack", () => {
-    const trek = resolveDossier("astralTrek");
-    expect(trek.slots.place.length).toBeGreaterThan(0);
-    expect(trek.hooks.shipyard.length).toBeGreaterThan(0);
-    expect(trek.hookLabels.border).toBe("Border");
-    expect(trek.worldTypes.capital).toBe("capital world");
-
-    const fantasy = resolveDossier("fantasy");
-    expect(fantasy.slots.people).toEqual(trek.slots.people);
-  });
-
   it("resolves the Verse, Imperium and Relay registers", () => {
     expect(resolveTerms("verse").roles.ruler).toBe("Sovereign");
     expect(resolveTerms("verse").roles.general).toBe("Archon");
     expect(resolveTerms("verse").skills.magic).toBe("Esoteric");
     expect(resolveTerms("verse").capitals.magic).toBe("Essence");
     expect(resolveTerms("verse").governments.thaumocracy).toBe("Esoteric Directorate");
-    expect(resolveDossier("verse").worldTypes.capital).toBe("throne world");
-    expect(resolveDossier("verse").hookLabels.border).toBe("Frontier");
 
     expect(resolveTerms("astralImperium").roles.ruler).toBe("Sovereign");
     expect(resolveTerms("astralImperium").capitals.influence).toBe("Patronage");
-    expect(resolveDossier("astralImperium").worldTypes.capital).toBe("subsector capital");
 
     expect(resolveTerms("astralRelay").capitals.magic).toBe("Biotics");
     expect(resolveTerms("astralRelay").skills.magic).toBe("Biotics");
-    expect(resolveDossier("astralRelay").worldTypes.trade).toBe("relay hub");
   });
 
   it("gives every sci-fi setting its own system-population scale", () => {

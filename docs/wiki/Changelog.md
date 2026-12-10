@@ -13,6 +13,17 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
 **Astral Cartographer fork**
+- Systems: Wildlands (`Near Future`, `Sword and Planet`, `Remnant`) now use qualitative goods niches, regional corruption scores, and gated big-ticket offworld trade across worlds, belts and stations; **System Goods** and the wildland **Goods / Markets / Economy** sheets reflect live gateway status and sync dynamically when any world surface is promoted or edited.
+- Systems: Auto systems copy the sector burg's economy down as a snapshot. **Goods** and **Regions** in the system editors show each good's region split, ports and deposits; region prosperity follows its role and rolls up to the polity and world. Wildlands keep their own goods, markets and economy sheets.
+- Systems: the Star Systems overview's **Regime** column is a select (Auto, Near Future, Sword and Planet, Remnant). Non-Auto systems are wildlands outside all empire totals; **Auto** snapshots the system's product and the sector's policy, then distributes production and trade over its regions.
+- Systems: all system editors resize and their tables fill the window; Planets, Moons and Polities show local world/polity stats, with people and product summed and rates averaged.
+- Systems: the world info card links its region summary and title globe to the region and world editors; region detail and burg count apply immediately, and regions and burgs are named from their culture's name base.
+- Systems: a world's RegionMap can be promoted to authored, regenerated with a chosen detail and burg count, and edited (culture/state ownership and burg names); authored maps are saved with the map.
+- Systems: full worlds seed culture centres and state capitals from their RegionMap, then summarize measured area, population and ownership back into it.
+- Systems: stat columns and the Economy/Stability views show whether a value comes from the sector target, a world run, a system aggregate or an estimate; top-down systems show target → local deviation.
+- Systems: `sectorColony` and `shattered` worlds inherit their sector's taxes, budget, corruption, tariffs, treasury and development, with a visible **Sector policy** stability line.
+- Systems: every world now has a region-level map of regions, burgs, cultures, states and routes; **Regions** in the world inspector opens a flat Voronoi preview with Terrain/Culture/State tints. See the [Regional Map](Regional-Map.md) page.
+- Systems: worlds split the system's population by carrying capacity; polities and cultures show their people and claimed km², with area-derived settlement counts and habitable-world core/cradle choice.
 - Names: places are named from a meaning that fits the site, and each culture's name base renders it in its own language.
 - Names: the Name Editor edits a name, its meaning and how another base would say it; the Namesbase Editor edits 125 bases in four tabs.
 - Names: bases download and upload as `.json`; old `.txt` files still load; edited and custom bases are saved with the map.

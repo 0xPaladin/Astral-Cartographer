@@ -10,6 +10,7 @@ import { Taxes } from "@/model/economy/taxes";
 import { GraphOverride } from "@/model/graph/graph-override";
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import { systemPopulationScale } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
@@ -21,6 +22,7 @@ import { Pipeline, type PipelineStep } from "@/model/pipeline";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
+import { scaleBurgsToPeople } from "@/model/political/population-summary";
 import { Provinces } from "@/model/political/provinces-generator";
 import { States } from "@/model/political/states-generator";
 import { Zones } from "@/model/political/zones-generator";
@@ -36,7 +38,16 @@ import {
   preparePlanetaryGenerationConfig,
   seedPlanetaryCultures
 } from "@/model/system/planetary-polity";
+import {
+  seedRegionCapitals,
+  seedRegionCultureCenters,
+  seedSurfaceEconomy,
+  seedWildlandDeposits,
+  summarizeSurfaceIntoRegions
+} from "@/model/system/region-bridge";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { BodySociety, SystemSociety } from "@/model/system/system-society";
+import { applySectorPolicy, measureBodyProfile, seedCultureDevelopment } from "@/model/system/system-stats";
 import type { GridGraph } from "@/types/grid-graph";
 import type { SystemOriginContext } from "@/types/planetary";
 import { applyOrogenBiomesAndIce } from "./biome-bridge";
@@ -60,6 +71,10 @@ export interface OrogenGenerationContext {
   bodyName?: string;
 }
 
+/** Auto worlds are top-down: the surface neither seeds nor writes back the region economy. */
+const isSystemEconomy = (society: SystemSociety | undefined): boolean =>
+  Boolean(society && usesSystemEconomy(society.regime));
+
 /** A skin body classifies through FMG's archetype biomes (13..27), not through a Köppen climate. */
 function skinBiomes(): void {
   Biomes.generate();
@@ -72,6 +87,13 @@ const civilizationSteps = [
     run: ({ world, civSeed }) => Goods.generate({ randomSeed: Number(world.numericSeed) || civSeed?.length || 1 })
   },
   { id: "orogenDeposits", run: ({ world }) => applyOrogenDeposits(world) },
+  {
+    id: "seedWildlandDeposits",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.regionMap || isSystemEconomy(systemSociety)) return;
+      seedWildlandDeposits(globalThis.pack, bodySociety.regionMap);
+    }
+  },
   { id: "rankCells", run: () => Population.rankCells() },
   { id: "orogenFarming", run: ({ world }) => applyOrogenFarming(world) },
   {
@@ -84,6 +106,14 @@ const civilizationSteps = [
       if (originContext || bodySociety) {
         seedPlanetaryCultures(globalThis.pack, originContext, { bodySociety, systemSociety });
       }
+      if (bodySociety?.policy) seedCultureDevelopment(bodySociety.profile);
+    }
+  },
+  {
+    id: "seedRegionCultures",
+    run: ({ bodySociety }) => {
+      if (!bodySociety?.regionMap) return;
+      seedRegionCultureCenters(globalThis.pack, bodySociety.regionMap, bodySociety.cultures);
     }
   },
   { id: "cultures", run: () => Cultures.generate() },
@@ -91,10 +121,30 @@ const civilizationSteps = [
   { id: "burgs", run: () => Burgs.generate() },
   { id: "realmHubs", run: () => Burgs.assignRealmHubs() },
   { id: "states", run: () => States.generate() },
+  {
+    id: "seedRegionCapitals",
+    run: ({ bodySociety }) => {
+      if (!bodySociety?.regionMap) return;
+      seedRegionCapitals(globalThis.pack, bodySociety.regionMap, bodySociety.polities);
+    }
+  },
   { id: "routes", run: () => Routes.generate() },
   { id: "development", run: () => Development.generate() },
   { id: "religions", run: () => Religions.generate() },
   { id: "burgsSpecify", run: () => Burgs.specify() },
+  {
+    id: "bodyPopulation",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.population || !systemSociety) return;
+      const settingId = systemSociety.settingId;
+      if (!systemPopulationScale(settingId)) return;
+      scaleBurgsToPeople(
+        globalThis.pack.burgs.filter(burg => burg?.i && !burg.removed),
+        bodySociety.population,
+        settingId
+      );
+    }
+  },
   { id: "stateStatistics", run: () => States.collectStatistics() },
   { id: "stateForms", run: () => States.defineStateForms() },
   { id: "provinces", run: () => Provinces.generate() },
@@ -109,12 +159,40 @@ const civilizationSteps = [
       });
     }
   },
+  {
+    id: "seedSocietyPolicy",
+    run: ({ bodySociety }) => {
+      if (!bodySociety?.policy) return;
+      applySectorPolicy(globalThis.pack, bodySociety.policy, bodySociety.profile);
+    }
+  },
   { id: "provincePoles", run: () => Provinces.getPoles() },
   { id: "riversSpecify", run: () => Rivers.specify() },
   { id: "featureNames", run: () => Features.defineNames() },
   { id: "markets", run: () => Markets.generate() },
+  {
+    id: "seedRegionEconomy",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.regionMap || isSystemEconomy(systemSociety)) return;
+      seedSurfaceEconomy(globalThis.pack, bodySociety.regionMap, systemSociety?.offworld);
+    }
+  },
   { id: "production", run: () => Production.produce() },
   { id: "taxes", run: () => Taxes.collect() },
+  {
+    id: "measureSocietyStats",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety || isSystemEconomy(systemSociety)) return;
+      measureBodyProfile(globalThis.pack, bodySociety);
+    }
+  },
+  {
+    id: "summarizeRegionSurface",
+    run: ({ bodySociety, systemSociety }) => {
+      if (!bodySociety?.regionMap || isSystemEconomy(systemSociety)) return;
+      summarizeSurfaceIntoRegions(globalThis.pack, bodySociety, systemSociety?.settingId);
+    }
+  },
   { id: "military", run: () => Military.generate() },
   { id: "markers", run: () => Markers.generate() },
   { id: "factions", run: () => Factions.generate() },

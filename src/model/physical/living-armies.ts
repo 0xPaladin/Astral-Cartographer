@@ -315,12 +315,13 @@ export const BATTLE_STRENGTH = 1000;
  */
 export function toBattleUnits(units: ArmyBlock[]): ArmyUnit[] {
   return units
-    .filter(u => u.hp > 0)
+    .filter(u => u.hp > 0 && u.type !== "fleet")
     .map(u => ({ type: u.type, count: Math.max(1, Math.round(u.hp * BATTLE_STRENGTH)), exp: u.exp }));
 }
 
 export function fromBattleUnits(units: ArmyUnit[]): ArmyBlock[] {
   return units
+    .filter(u => u.type !== "fleet")
     .map(u => ({ type: u.type, hp: Math.min(1, Math.max(0, u.count / BATTLE_STRENGTH)), exp: u.exp }))
     .filter(u => u.hp > 0);
 }
@@ -333,7 +334,7 @@ export function fromBattleUnits(units: ArmyUnit[]): ArmyBlock[] {
  */
 export function toBattleUnitsMen(units: ArmyBlock[], types: Record<string, UnitType>): ArmyUnit[] {
   return units
-    .filter(u => u.hp > 0)
+    .filter(u => u.hp > 0 && u.type !== "fleet")
     .map(u => ({
       type: u.type,
       count: Math.max(1, Math.round(u.hp * (types[u.type]?.quantity ?? 100))),
@@ -343,6 +344,7 @@ export function toBattleUnitsMen(units: ArmyBlock[], types: Record<string, UnitT
 
 export function fromBattleUnitsMen(units: ArmyUnit[], types: Record<string, UnitType>): ArmyBlock[] {
   return units
+    .filter(u => u.type !== "fleet")
     .map(u => ({
       type: u.type,
       hp: Math.min(1, Math.max(0, u.count / (types[u.type]?.quantity ?? 100))),

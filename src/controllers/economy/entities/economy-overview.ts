@@ -11,6 +11,7 @@ import { stateStashSummary } from "@/model/physical/living-stash";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import { States } from "@/model/political/states-generator";
+import { forState } from "@/model/system/system-stats";
 import { formatPrice } from "@/model/units";
 import { goodBadge } from "@/renderers/draw-goods";
 import { Csv } from "@/services/io/csv";
@@ -206,6 +207,7 @@ function renderState(stateId: number): string {
   const trade = Accounts.getTrade(stateId);
   const prosperityButton = `<button type="button" class="icon-list-bullet prosperityTable" data-tip="${t("Show prosperity statistics")}"></button>`;
   return [
+    renderSocietyBanner(stateId),
     renderStateCards(stateId, accounts, world, trade.exports, trade.imports),
     renderSectors(accounts, world, t("World")),
     renderLiving(accounts, prosperityButton),
@@ -213,6 +215,33 @@ function renderState(stateId: number): string {
     `<div class="columns">${renderGoods(t("Main exports"), trade.exported, tableButton("exports"))}${renderGoods(t("Main imports"), trade.imported, tableButton("imports"))}</div>`,
     `<div class="columns">${renderGoods(t("Most valuable goods made"), Accounts.getOutput(stateId), tableButton("made"))}${renderPartners(trade.partners)}</div>`
   ].join("");
+}
+
+const PROFILE_SOURCE: Record<string, string> = {
+  sector: "sector target",
+  system: "system aggregate",
+  world: "world run",
+  estimate: "estimate"
+};
+
+function renderSocietyBanner(stateId: number): string {
+  const stat = stateId ? forState(stateId) : undefined;
+  if (!stat) return "";
+  const profile = stat.profile;
+  const pct = (value: number | null | undefined) => (value == null ? "—" : `${rn(value * 100)}%`);
+  const source = PROFILE_SOURCE[profile.authority] ?? profile.authority;
+  if (!stat.target || !stat.local) {
+    return `<div class="muted" style="margin-bottom: 4px">${t("Society")}: ${escapeHtml(source)} · ${t("prosperity")} ${pct(
+      profile.prosperity
+    )} · ${t("stability")} ${pct(profile.stability)}</div>`;
+  }
+  const delta = (target: number | null, local: number | null) =>
+    target == null || local == null ? "—" : `${local - target >= 0 ? "+" : "−"}${rn(Math.abs(local - target) * 100)}%`;
+  return `<div class="muted" style="margin-bottom: 4px">${t("Sector target")}: ${t("prosperity")} ${pct(
+    stat.target.prosperity
+  )} · ${t("local")} ${pct(stat.local.prosperity)} (${delta(stat.target.prosperity, stat.local.prosperity)}) · ${t(
+    "stability"
+  )} ${pct(stat.target.stability)} → ${pct(stat.local.stability)} (${delta(stat.target.stability, stat.local.stability)})</div>`;
 }
 
 function stateRuler(stateId: number) {
@@ -234,10 +263,15 @@ function renderStateCards(
   imports: number
 ): string {
   const treasury = pack.states[stateId].economy.treasury || 0;
+  const stat = stateId ? forState(stateId) : undefined;
+  const profile = stat?.profile;
+  const prosperity = profile?.prosperity ?? accounts.prosperity;
+  const product = profile?.product ?? accounts.product;
+  const wealth = profile?.productPerPerson ?? accounts.wealth;
   const burden = accounts.product ? rn((accounts.taxes / accounts.product) * 100, 1) : 0;
   const balance = exports - imports;
   const population = people(accounts);
-  const share = world.product ? rn((accounts.product / world.product) * 100, 1) : 0;
+  const share = world.product ? rn((product / world.product) * 100, 1) : 0;
   const accountsOf = (id: number) => Accounts.ofState(id);
 
   const treasuryCard = stateId
@@ -294,9 +328,9 @@ function renderStateCards(
     ${card(t("Trade balance"), `<span class="${tone(balance)}">${formatPrice(balance)}</span>`, [`${t("Exports")}: ${formatPrice(exports)}`, `${t("Imports")}: ${formatPrice(imports)}`], t("Trade balance: exports less imports, at market prices"))}
     ${treasuryCard}
     ${stashCard}
-    ${card(t("Prosperity"), prosperityPercent(accounts.prosperity), [stateRank(stateId, id => accountsOf(id)?.prosperity ?? 0), `${t("World")}: ${prosperityText(world.prosperity)}`], EconomyTerms.prosperity())}
-    ${card(t("Product"), formatPrice(accounts.product), [stateRank(stateId, id => accountsOf(id)?.product ?? 0), t("{{share}}% of the world", { share })], EconomyTerms.stateProduct())}
-    ${card(t("Wealth"), formatPrice(accounts.wealth), [stateRank(stateId, id => accountsOf(id)?.wealth ?? 0), `${t("World")}: ${formatPrice(world.wealth)}`], EconomyTerms.wealth())}
+    ${card(t("Prosperity"), prosperityPercent(prosperity), [stateRank(stateId, id => accountsOf(id)?.prosperity ?? 0), `${t("World")}: ${prosperityText(world.prosperity)}`], EconomyTerms.prosperity())}
+    ${card(t("Product"), formatPrice(product), [stateRank(stateId, id => accountsOf(id)?.product ?? 0), t("{{share}}% of the world", { share })], EconomyTerms.stateProduct())}
+    ${card(t("Wealth"), formatPrice(wealth), [stateRank(stateId, id => accountsOf(id)?.wealth ?? 0), `${t("World")}: ${formatPrice(world.wealth)}`], EconomyTerms.wealth())}
   </div>`;
 }
 

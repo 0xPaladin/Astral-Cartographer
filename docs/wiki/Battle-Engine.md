@@ -31,11 +31,15 @@ disagree by design.
   `BattleSceneView`, `BattleOverlayView` and `BattleCamera`; it offers play/pause, step, step-back,
   speed, click-to-select battalions, task orders, side orders, morale and pre-battle tactics,
   stance, fortify, weather and hour.
-- Pauses on `clash`, `rout`, `surrender`, `breach` and `broken`.
+- Pauses on the playback events enabled in the battle options (`clash`, `rout`, `surrender`, `breach` and `broken`); none by default.
 - Step-back replays the recorded interventions; a new order after a step-back discards the
   abandoned future.
-- Sector-scale maps (`options.map.astral`) use an abstract orbital field: a star chart measured in
-  light-years cannot be read as a metre-scale battlefield.
+- Sector-scale maps (`options.map.astral`) use a space theatre: a seeded starfield at 1 unit = 100
+  km. The battle dialog picks **Line of Battle** (`void`) or **Missile Duel** (`missile`) and
+  remembers the choice in `options.map.battle.spaceDoctrine`. `SpaceCombat` gives ships shields,
+  and a missile duel adds salvo reloads, heat, point defence and closing-speed fire control. Space
+  generals draw up only in fleet tactics and use `SPACE_MATCHUP` by `spaceRole`. A star chart
+  measured in light-years cannot be read as a metre-scale battlefield.
 
 ### Magic and matchup in the tactical engine
 

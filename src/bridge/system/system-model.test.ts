@@ -2,20 +2,25 @@ import { describe, expect, it } from "vitest";
 import "@/model/globals";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
 import {
   addModelBelt,
+  addModelMoon,
+  addModelPlanet,
   addModelStructure,
   adoptSystem,
   isLandable,
   persistedSystemOverrides,
   removeModelBelt,
+  removeModelBody,
   removeModelStructure,
   restoreProceduralBelts,
   surfaceForBody,
   updateModelBelt,
   updateModelBodyArchetype,
+  updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
   updateModelRoutes,
@@ -149,7 +154,7 @@ describe("system-model", () => {
     const model = adoptSystem(homeworld, { cultureRegime: "nearFuture" });
     expect(model.society?.regime).toBe("nearFuture");
     expect(model.society?.settingId).toBe("nearFuture");
-    expect(model.society?.bodies[model.homeworldId]?.role).toBe("cradle");
+    expect(model.society?.bodies[model.society.cradleBodyId]?.role).toBe("cradle");
 
     const romantic = updateModelSociety(model, { cultureRegime: "swordAndPlanet" });
     expect(romantic.society?.regime).toBe("swordAndPlanet");
@@ -158,6 +163,94 @@ describe("system-model", () => {
     const boosted = romantic.bodies.filter(body => isLandable(body) && body.astro.HI <= 2);
     expect(boosted.length).toBeGreaterThanOrEqual(
       model.bodies.filter(body => isLandable(body) && body.astro.HI <= 2).length
+    );
+  });
+
+  it("carries the sector profile and policy through adoption and society rebuilds", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 10_000,
+      productPerPerson: 10,
+      taxBurden: 0.1,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      form: "Republic",
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [],
+      tariffs: [],
+      treasury: 500
+    };
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysStats-1") };
+    const model = adoptSystem(homeworld, { sectorProfile: profile, sectorPolicy: policy });
+    expect(model.sectorProfile).toEqual(profile);
+    expect(model.sectorPolicy).toEqual(policy);
+    expect(model.society?.profile).toEqual(profile);
+    expect(model.society?.policy).toEqual(policy);
+
+    const rebuilt = updateModelSociety(model, { cultureRegime: "nearFuture" });
+    expect(rebuilt.sectorProfile).toEqual(profile);
+    expect(rebuilt.sectorPolicy).toEqual(policy);
+    expect(rebuilt.society?.profile).toEqual(profile);
+    expect(rebuilt.society?.policy).toEqual(policy);
+  });
+
+  it("keeps deterministic region maps out of overrides but reports their counts", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("RegionOverride-1") };
+    const model = adoptSystem(homeworld);
+    const bodyId = model.homeworldId;
+    const body = model.society!.bodies[bodyId]!;
+    expect(body.regionMap).toBeTruthy();
+    expect(body.detail).toBe("standard");
+    expect(body.producedBurgs).toBe(body.regionMap!.burgs.length);
+
+    const next = updateModelSystemCultures(model, model.society!.cultures);
+    const override = next.societyOverride?.bodies[bodyId];
+    if (!override) throw new Error("expected a locked body override");
+    expect(override.regionMap).toBeUndefined();
+    expect(override.detail).toBe(body.detail);
+    expect(override.requestedBurgs).toBe(body.requestedBurgs);
+    expect(override.producedBurgs).toBe(body.producedBurgs);
+
+    const rebuilt = updateModelSociety(next, { cultureRegime: "nearFuture" });
+    expect(rebuilt.society?.bodies[bodyId]?.regionMap).toBeTruthy();
+    expect(rebuilt.society?.bodies[bodyId]?.detail).toBe("standard");
+  });
+
+  it("promotes, regenerates and edits one world's RegionMap with persistence", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("RegionAuthoring-1") };
+    const model = adoptSystem(homeworld);
+    const bodyId = model.homeworldId;
+    const original = model.society!.bodies[bodyId]!;
+    expect(original.regionMap).toBeTruthy();
+
+    const promoted = updateModelBodyRegion(model, bodyId, { authored: true });
+    expect(promoted.society!.bodies[bodyId]!.regionMapAuthored).toBe(true);
+    expect(promoted.societyOverride?.bodies[bodyId]?.regionMap).toEqual(original.regionMap);
+
+    const regenerated = updateModelBodyRegion(promoted, bodyId, { detail: "authored", burgs: 5 });
+    const body = regenerated.society!.bodies[bodyId]!;
+    expect(body.detail).toBe("authored");
+    expect(body.regionMap!.burgs.length).toBeLessThanOrEqual(5);
+    expect(regenerated.societyOverride?.bodies[bodyId]?.regionMap).toEqual(body.regionMap);
+
+    const edited = structuredClone(body.regionMap!);
+    edited.regions[0]!.cultureId = body.cultures[0]!.cultureId;
+    const result = updateModelBodyRegion(regenerated, bodyId, { regionMap: edited });
+    expect(result.society!.bodies[bodyId]!.regionMap!.regions[0]!.cultureId).toBe(body.cultures[0]!.cultureId);
+    const persisted = result.societyOverride?.bodies[bodyId]?.regionMap;
+    expect(persisted?.regions[0]?.cultureId).toBe(body.cultures[0]!.cultureId);
+    expect(persistedSystemOverrides(result).societyOverride?.bodies[bodyId]?.regionMap?.regions[0]?.cultureId).toBe(
+      body.cultures[0]!.cultureId
     );
   });
 
@@ -380,5 +473,41 @@ describe("system-model", () => {
       { id: "p-bad", fromBodyId: base.homeworldId, toBodyId: "missing-node" }
     ]);
     expect(portaled.portals).toEqual([{ id: "p-ok", fromBodyId: base.homeworldId, toBodyId: orbitalId }]);
+  });
+
+  it("adds, persists and restores authored planets and moons", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("CustomBodies-1") };
+    const base = adoptSystem(homeworld);
+    const planet = addModelPlanet(base);
+    expect(planet.bodies.length).toBe(base.bodies.length + 1);
+    const added = planet.bodies.at(-1)!;
+    expect(added.kind).toBe("planet");
+    expect(added.id.startsWith("custom-planet-")).toBe(true);
+    expect(planet.customBodies?.some(body => body.id === added.id)).toBe(true);
+    expect(persistedSystemOverrides(planet).customBodies?.some(body => body.id === added.id)).toBe(true);
+
+    const withMoon = addModelMoon(planet, added.id);
+    const moon = withMoon.bodies.at(-1)!;
+    expect(moon.kind).toBe("moon");
+    expect(moon.parentId).toBe(added.id);
+    expect((withMoon.bodies.find(body => body.id === added.id)!.astro as Planet).moons.length).toBe(1);
+
+    const restored = adoptSystem(homeworld, {
+      systemSeed: withMoon.systemSeed,
+      customBodies: persistedSystemOverrides(withMoon).customBodies
+    });
+    expect(restored.bodies.some(body => body.id === added.id)).toBe(true);
+    expect(restored.bodies.some(body => body.id === moon.id)).toBe(true);
+  });
+
+  it("tombstones a removed procedural body and protects the homeworld", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("CustomBodies-2") };
+    const base = adoptSystem(homeworld);
+    const target = base.bodies.find(body => body.id !== base.homeworldId)!;
+    const removed = removeModelBody(base, target.id);
+    expect(removed.bodies.some(body => body.id === target.id)).toBe(false);
+    expect(removed.bodyOverrides?.[target.id]?.removed).toBe(true);
+    expect(persistedSystemOverrides(removed).bodyOverrides?.[target.id]?.removed).toBe(true);
+    expect(removeModelBody(base, base.homeworldId)).toBe(base);
   });
 });

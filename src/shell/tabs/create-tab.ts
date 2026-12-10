@@ -3,7 +3,11 @@ import { isLandable } from "@/bridge/system/system-model";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { getPointsNumber } from "@/data/graph-density";
 import { SETTING_PACKS } from "@/data/settings";
-import type { CoreWorldsOption, SystemCultureRegime } from "@/model/system/system-society";
+import {
+  type CoreWorldsOption,
+  defaultSystemCultureSetForRegime,
+  type SystemCultureRegime
+} from "@/model/system/system-society";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import {
   type AstralShellController,
@@ -25,10 +29,10 @@ const UPSCALE_LABELS: Record<OrogenQuality, string> = {
 };
 
 const SYSTEM_REGIME_LABELS: Record<string, string> = {
-  nearFuture: "Near-Future Colonies",
-  swordAndPlanet: "Sword & Planet",
+  nearFuture: "Near Future",
+  swordAndPlanet: "Sword and Planet",
   sectorColony: "Sector Imperial",
-  shattered: "Shattered Remnant"
+  shattered: "Remnant"
 };
 
 const PLANET_TYPES: Array<{ id: PlanetaryArchetype; label: string }> = [
@@ -153,13 +157,20 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
         </button>
         <div class="astral-fold__body">
           <div class="astral-field">
-            <label class="astral-field__label">Culture Regime</label>
+            <label class="astral-field__label">Regime</label>
             <select class="astral-control" data-bind="systemCultureRegime">
               <option value="auto">Auto (from Sector / Preset)</option>
-              <option value="nearFuture">Near-Future Colonies</option>
-              <option value="swordAndPlanet">Sword &amp; Planet (Barsoomian)</option>
-              <option value="sectorColony">Sector Imperial</option>
-              <option value="shattered">Shattered Remnant</option>
+              <option value="nearFuture">Near Future</option>
+              <option value="swordAndPlanet">Sword and Planet</option>
+              <option value="shattered">Remnant</option>
+            </select>
+          </div>
+          <div class="astral-field">
+            <label class="astral-field__label">Culture Set</label>
+            <select class="astral-control" data-bind="systemCultureSet">
+              ${Object.entries(CULTURE_SETS)
+                .map(([id, set]) => `<option value="${id}">${set.name}</option>`)
+                .join("")}
             </select>
           </div>
           <div class="astral-field">
@@ -580,6 +591,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
   const planetCountNumber = el<HTMLInputElement>('[data-number="systemPlanetCount"]');
   const rerollBtn = el<HTMLButtonElement>('[data-action="system-reroll"]');
   const cultureRegimeSelect = el<HTMLSelectElement>('[data-bind="systemCultureRegime"]');
+  const systemCultureSetSelect = el<HTMLSelectElement>('[data-bind="systemCultureSet"]');
   const coreWorldsBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-system-core]"));
   const habitabilityBoostBtn = el<HTMLButtonElement>('[data-action="system-habitability-boost"]');
   const localCulturesBtn = el<HTMLButtonElement>('[data-action="system-local-cultures"]');
@@ -698,8 +710,25 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     });
   });
   cultureRegimeSelect.addEventListener("change", () => {
+    const nextRegime = cultureRegimeSelect.value as SystemCultureRegime;
+    const s = controller.getState();
+    const nextCultureSet =
+      nextRegime === "auto"
+        ? null
+        : defaultSystemCultureSetForRegime(nextRegime, {
+            sectorSetting: s.civSetting,
+            originContext: s.system?.originContext,
+            isSolPreset: s.system?.isSolPreset,
+            fallback: s.civCultureSet
+          });
     controller.setSystemSocietyOptions({
-      cultureRegime: cultureRegimeSelect.value as SystemCultureRegime
+      cultureRegime: nextRegime,
+      cultureSet: nextCultureSet
+    });
+  });
+  systemCultureSetSelect.addEventListener("change", () => {
+    controller.setSystemSocietyOptions({
+      cultureSet: systemCultureSetSelect.value
     });
   });
   for (const btn of coreWorldsBtns) {
@@ -761,6 +790,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     civSection.hidden = scale === "system";
     genBtn.hidden = scale !== "planet";
     regenCivBtn.hidden = scale !== "planet";
+    livingBtn.hidden = scale !== "planet";
     planetRealms.hidden = scale !== "planet";
 
     const isSector = scale === "sector";
@@ -771,7 +801,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     labelBindings.freeBurgs.textContent = isSector ? "Independent Systems" : "Free Burgs";
     labelBindings.provincesRatio.textContent = isSector ? "Galactic Sectors %" : "Provinces Ratio";
     labelBindings.burgs.textContent = isSector ? "Star Systems" : "Burgs";
-    livingBtn.textContent = isSector ? "Living Sector" : "Living World";
+    livingBtn.textContent = "Living World";
     livingBtn.classList.toggle("astral-chip--active", state.livingWorld);
 
     if (document.activeElement !== sectorSeedInput) sectorSeedInput.value = state.sectorSeed;
@@ -841,6 +871,17 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
 
     const activeRegimeChoice = state.system?.cultureRegime ?? state.systemCultureRegime;
     cultureRegimeSelect.value = activeRegimeChoice;
+    const isAutoRegime = activeRegimeChoice === "auto";
+    const defaultCultureSet = defaultSystemCultureSetForRegime(activeRegimeChoice, {
+      sectorSetting: state.civSetting,
+      originContext: state.system?.originContext,
+      isSolPreset: state.system?.isSolPreset,
+      fallback: state.civCultureSet
+    });
+    systemCultureSetSelect.disabled = state.generating || isAutoRegime;
+    systemCultureSetSelect.value = isAutoRegime
+      ? defaultCultureSet
+      : (state.system?.cultureSet ?? state.systemCultureSet ?? defaultCultureSet);
     const activeCoreChoice = state.system?.coreWorlds ?? state.systemCoreWorlds;
     for (const btn of coreWorldsBtns) {
       btn.classList.toggle("astral-segmented__option--active", btn.dataset.systemCore === activeCoreChoice);

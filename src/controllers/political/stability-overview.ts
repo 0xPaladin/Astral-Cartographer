@@ -6,6 +6,7 @@ import { Provinces } from "@/model/political/provinces-generator";
 import { STABILITY_PARTS, Stability, type StabilityPart } from "@/model/political/stability";
 import { States } from "@/model/political/states-generator";
 import { Markers } from "@/model/story/markers-generator";
+import { forState } from "@/model/system/system-stats";
 import { getDecima } from "@/model/units";
 import { Dialog } from "@/ui/dialog/dialog";
 import { ECONOMY_COLORS, EconomyTerms, mountAdjustments, renderSimAdjustments, tone } from "@/ui/economy-view";
@@ -46,9 +47,11 @@ function open(stateId: number): void {
 
   const id = `${dialogPrefix}${stateId}`;
   Dialog.destroy(id);
+  const stat = forState(stateId);
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
     /* html */ `<div id="${id}" class="dialog stable stabilityDialog">${STYLE}
+      ${renderSocietyProfile(stat)}
       <div id="stabilityParts${stateId}">${renderParts(stability)}</div>
       <div id="stabilityAdjustments${stateId}"></div>
       <div id="stabilitySimAdjustments${stateId}"></div>
@@ -113,6 +116,39 @@ function openProvince(provinceId: number): void {
 }
 
 const formatPct = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${rn(Math.abs(value), 1)}%`;
+
+const SOURCE_LABELS: Record<string, string> = {
+  sector: "sector target",
+  system: "system aggregate",
+  world: "world run",
+  estimate: "estimate"
+};
+
+function renderSocietyProfile(stat: ReturnType<typeof forState>): string {
+  if (!stat) return "";
+  const pct = (value: number | null | undefined) => (value == null ? "—" : `${rn(value * 100)}%`);
+  const deviation = (target: number | null | undefined, local: number | null | undefined) =>
+    target == null || local == null ? "—" : `${local - target >= 0 ? "+" : "−"}${rn(Math.abs(local - target) * 100)}%`;
+  const profile = stat.profile;
+  const source = SOURCE_LABELS[profile.authority] ?? profile.authority;
+  if (!stat.target || !stat.local) {
+    return `<div class="row plain"><span>${t("Society")}</span><span>${escapeHtml(source)}</span></div>`;
+  }
+  return `<h4>${t("Sector target and local realization")}</h4>
+    <div class="row plain"><span>${t("Stability")}</span><span>${pct(stat.target.stability)} → ${pct(stat.local.stability)} (${deviation(
+      stat.target.stability,
+      stat.local.stability
+    )})</span></div>
+    <div class="row plain"><span>${t("Prosperity")}</span><span>${pct(stat.target.prosperity)} → ${pct(stat.local.prosperity)} (${deviation(
+      stat.target.prosperity,
+      stat.local.prosperity
+    )})</span></div>
+    <div class="row plain"><span>${t("Development")}</span><span>${rn(stat.target.development)} → ${rn(
+      stat.local.development
+    )} (${stat.local.development - stat.target.development >= 0 ? "+" : "−"}${rn(
+      Math.abs(stat.local.development - stat.target.development)
+    )})</span></div>`;
+}
 
 function mountStabilityAdjustments(stateId: number): void {
   const state = pack.states[stateId];

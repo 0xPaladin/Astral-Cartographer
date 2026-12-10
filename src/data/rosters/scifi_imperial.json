@@ -14,7 +14,15 @@
         "missile": 0,
         "cost": 22,
         "upkeep": 0.18,
-        "capacityCost": { "m": 3, "w": 2, "s": 0, "c": 0 }
+        "capacityCost": { "m": 3, "w": 2, "s": 0, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.16,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.08,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "ascendancy_legionaries": {
         "name": "Power-Armored Coilgun Legionaries",
@@ -26,7 +34,15 @@
         "missile": 16,
         "cost": 24,
         "upkeep": 0.19,
-        "capacityCost": { "m": 2, "w": 2, "s": 0, "c": 0 }
+        "capacityCost": { "m": 2, "w": 2, "s": 0, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.2,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.32,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "torpedo_gunboats": {
         "name": "Apex Torpedo Gunboats & Boarding Rams",
@@ -38,7 +54,15 @@
         "missile": 12,
         "cost": 32,
         "upkeep": 0.25,
-        "capacityCost": { "m": 2, "w": 3, "s": 0, "c": 0 }
+        "capacityCost": { "m": 2, "w": 3, "s": 0, "c": 0 },
+        "space": {
+          "role": "corvette",
+          "shield": 0.24,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.28,
+          "salvo": 3,
+          "heat": 0.09
+        }
       },
       "rail_battlecruisers": {
         "name": "Ascendancy Spinal Rail-Battlecruisers",
@@ -50,7 +74,15 @@
         "missile": 20,
         "cost": 44,
         "upkeep": 0.35,
-        "capacityCost": { "m": 2, "w": 4, "s": 0, "c": 0 }
+        "capacityCost": { "m": 2, "w": 4, "s": 0, "c": 0 },
+        "space": {
+          "role": "capital",
+          "shield": 0.46,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.2,
+          "salvo": 8,
+          "heat": 0.2
+        }
       },
       "iron_superdreadnought": {
         "name": "Mazani & Ascendancy Siege Superdreadnought",
@@ -63,7 +95,15 @@
         "cost": 60,
         "upkeep": 0.48,
         "capacityCost": { "m": 4, "w": 5, "s": 0, "c": 0 },
-        "powers": { "terror": 0.06 }
+        "powers": { "terror": 0.06 },
+        "space": {
+          "role": "capital",
+          "shield": 0.55,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.24,
+          "salvo": 9,
+          "heat": 0.2
+        }
       },
       "magitech_astrogators": {
         "name": "Magitech Barrier & Tactical Astrogators",
@@ -76,7 +116,15 @@
         "cost": 34,
         "upkeep": 0.27,
         "capacityCost": { "m": 1, "w": 2, "s": 3, "c": 1 },
-        "powers": { "ward": 0.1 }
+        "powers": { "ward": 0.1 },
+        "space": {
+          "role": "support",
+          "shield": 0.3,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.38,
+          "salvo": 0,
+          "heat": 0.06
+        }
       },
       "trench_cuirassiers": {
         "name": "Trench-Line Ballistic Militia",
@@ -88,7 +136,15 @@
         "missile": 0,
         "cost": 6,
         "upkeep": 0.04,
-        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 }
+        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 },
+        "space": {
+          "role": "assault",
+          "shield": 0.08,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.08,
+          "salvo": 0,
+          "heat": 0.08
+        }
       },
       "bunker_needlers": {
         "name": "Perimeter Coil-Rifle Garrison",
@@ -100,7 +156,15 @@
         "missile": 9,
         "cost": 6,
         "upkeep": 0.04,
-        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 }
+        "capacityCost": { "m": 0, "w": 1, "s": 0, "c": 0 },
+        "space": {
+          "role": "support",
+          "shield": 0.12,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.24,
+          "salvo": 0,
+          "heat": 0.06
+        }
       }
     },
     "recruitable": [

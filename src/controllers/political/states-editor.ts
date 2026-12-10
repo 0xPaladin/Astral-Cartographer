@@ -19,6 +19,7 @@ import { Development } from "@/model/society/development-generator";
 import { Meanings } from "@/model/society/names/meanings";
 import { NameBases } from "@/model/society/names/name-bases";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
+import { forState } from "@/model/system/system-stats";
 import { Tags } from "@/model/tags";
 import { formatPrice, getArea, getAreaUnit, getMoneySymbol } from "@/model/units";
 import { redrawEmblem, removeEmblem } from "@/renderers/draw-emblems";
@@ -217,7 +218,7 @@ const columns: EditorColumn<State>[] = [
     width: "6em",
     mobileHidden: true,
     tip: sentences(EconomyTerms.prosperity(), EconomyTerms.openValue()),
-    sortBy: s => Accounts.ofState(s.i)?.prosperity ?? -1
+    sortBy: s => forState(s.i)?.profile.prosperity ?? Accounts.ofState(s.i)?.prosperity ?? -1
   },
   {
     key: "stability",
@@ -225,7 +226,7 @@ const columns: EditorColumn<State>[] = [
     width: "6em",
     mobileHidden: true,
     tip: sentences(EconomyTerms.stability(), t("Click a value to open the stability overview")),
-    sortBy: s => Stability.get(s.i)?.stability ?? -1
+    sortBy: s => forState(s.i)?.profile.stability ?? Stability.get(s.i)?.stability ?? -1
   },
   {
     key: "product",
@@ -234,7 +235,7 @@ const columns: EditorColumn<State>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(EconomyTerms.stateProduct(), EconomyTerms.openValue()),
-    sortBy: s => Accounts.ofState(s.i)?.product ?? 0
+    sortBy: s => forState(s.i)?.profile.product ?? Accounts.ofState(s.i)?.product ?? 0
   },
   {
     key: "wealth",
@@ -243,7 +244,7 @@ const columns: EditorColumn<State>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(EconomyTerms.wealth(), EconomyTerms.openValue()),
-    sortBy: s => Accounts.ofState(s.i)?.wealth ?? 0
+    sortBy: s => forState(s.i)?.profile.productPerPerson ?? Accounts.ofState(s.i)?.wealth ?? 0
   },
   {
     key: "development",
@@ -252,7 +253,7 @@ const columns: EditorColumn<State>[] = [
     hidden: true,
     mobileHidden: true,
     tip: t("Development: the people's average technology, 0–100, and its era"),
-    sortBy: s => development[s.i] ?? -1
+    sortBy: s => forState(s.i)?.profile.development ?? development[s.i] ?? -1
   },
   {
     key: "type",
@@ -559,6 +560,14 @@ function renderStatesPage(view: TableView<State>): void {
     );
     const accounts = s.i ? Accounts.ofState(s.i) : null;
     const stability = Stability.get(s.i);
+    const stat = s.i ? forState(s.i) : undefined;
+    const profile = stat?.profile;
+    const prosperity = profile?.prosperity ?? accounts?.prosperity ?? null;
+    const stabilityValue = profile?.stability ?? stability?.stability ?? null;
+    const product = profile?.product ?? accounts?.product ?? 0;
+    const wealth = profile?.productPerPerson ?? accounts?.wealth ?? 0;
+    const developmentValue = profile?.development ?? development[s.i];
+    const source = profile ? ` · ${profile.authority}` : "";
     const burden = taxBurden(s);
     const expenses = s.economy.budget;
     const neutrals = s.i ? null : Accounts.ofState(0);
@@ -664,9 +673,9 @@ function renderStatesPage(view: TableView<State>): void {
       data-burgs=${s.burgs}
       data-treasury="${s.economy.treasury}"
       data-stash="${s.economy.stash ?? 0}"
-      data-prosperity="${accounts?.prosperity ?? ""}"
-      data-product="${accounts?.product ?? ""}"
-      data-wealth="${accounts?.wealth ?? ""}"
+      data-prosperity="${prosperity ?? ""}"
+      data-product="${product}"
+      data-wealth="${wealth}"
       data-culture=${pack.cultures[s.culture].name}
       data-alignment="${s.alignment || ""}"
       data-type=${s.type}
@@ -711,11 +720,11 @@ function renderStatesPage(view: TableView<State>): void {
       <div data-tip="${sentences(t("Tax burden: the taxes' share of the product"), EconomyTerms.open())}" class="stateEconomy pointer" data-col="burden">${burden === null ? "—" : `${rn(burden, 1)}%`}</div>
       <div data-tip="${sentences(EconomyTerms.corruption(), t("Before administration: {{rate}}%", { rate: rn(Corruption.getStateTendency(s)) }), EconomyTerms.open())}" class="stateEconomy pointer" data-col="corruption">${rn(Corruption.ofState(s, s.economy.collected))}%</div>
       ${EXPENSES.map(expense => `<div data-tip="${sentences(EconomyTerms.expenseTip(expense), EconomyTerms.open())}" class="stateEconomy pointer" data-col="${expense}">${expenses[expense]}%</div>`).join("")}
-      <div data-tip="${accounts?.prosperity == null ? EconomyTerms.noData() : sentences(prosperityTip(accounts.prosperity), EconomyTerms.open())}" class="stateEconomy stateProsperity pointer" data-col="prosperity">${accounts?.prosperity == null ? "—" : renderProsperityPercent(accounts.prosperity)}</div>
-      <div data-tip="${stability ? sentences(EconomyTerms.stability(), t("Click to open the stability overview")) : EconomyTerms.noData()}" class="stateStability pointer" data-col="stability">${stability ? `${rn(stability.stability * 100)}%` : "—"}</div>
-      <div data-tip="${sentences(EconomyTerms.stateProduct(), EconomyTerms.open())}" class="stateEconomy stateProduct pointer" data-col="product">${getMoneySymbol()} ${si(accounts?.product ?? 0)}</div>
-      <div data-tip="${sentences(EconomyTerms.wealth(), EconomyTerms.open())}" class="stateEconomy stateWealth pointer" data-col="wealth">${getMoneySymbol()} ${rn(accounts?.wealth ?? 0, 2)}</div>
-      ${renderDevelopmentCell(development[s.i])}
+      <div data-tip="${prosperity == null ? EconomyTerms.noData() : sentences(prosperityTip(prosperity), EconomyTerms.open()) + source}" class="stateEconomy stateProsperity pointer" data-col="prosperity">${prosperity == null ? "—" : renderProsperityPercent(prosperity)}</div>
+      <div data-tip="${stabilityValue == null ? EconomyTerms.noData() : sentences(EconomyTerms.stability(), t("Click to open the stability overview")) + source}" class="stateStability pointer" data-col="stability">${stabilityValue == null ? "—" : `${rn(stabilityValue * 100)}%`}</div>
+      <div data-tip="${sentences(EconomyTerms.stateProduct(), EconomyTerms.open())}${source}" class="stateEconomy stateProduct pointer" data-col="product">${getMoneySymbol()} ${si(product)}</div>
+      <div data-tip="${sentences(EconomyTerms.wealth(), EconomyTerms.open())}${source}" class="stateEconomy stateWealth pointer" data-col="wealth">${getMoneySymbol()} ${rn(wealth, 2)}</div>
+      ${renderDevelopmentCell(developmentValue)}
       <select data-tip="${sentences(t("State type"), t("Defines growth model"), t("Click to change"))}" class="cultureType" data-col="type">${getTypeOptions(
         s.type
       )}</select>
@@ -768,8 +777,10 @@ function renderStatesPage(view: TableView<State>): void {
   ensureEl("statesFooterTreasury").innerHTML = `${getMoneySymbol()} ${si(shown.length ? treasury / shown.length : 0)}`;
   // by people, as a state's own prosperity is
   const lived = shown.flatMap(s => {
+    const profile = forState(s.i)?.profile;
     const accounts = Accounts.ofState(s.i);
-    return accounts?.prosperity == null ? [] : [{ people: accounts.people, prosperity: accounts.prosperity }];
+    const prosperity = profile?.prosperity ?? accounts?.prosperity;
+    return prosperity == null ? [] : [{ people: profile?.people ?? accounts?.people ?? 0, prosperity }];
   });
   const people = lived.reduce((sum, row) => sum + row.people, 0);
   ensureEl("statesFooterProsperity").innerHTML = people

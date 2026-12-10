@@ -5,8 +5,10 @@ import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
 import { peopleOf, starClassFor } from "@/model/physical/astral-naming";
 import type { Belt } from "@/model/physical/astral-system/system";
-import { buildDossier, dossierSalt, keepDossier, keptDossier, rerollDossier } from "@/model/story/dossier";
+import { Burgs } from "@/model/political/burgs-generator";
+import { worldTagsFor, worldTagsHtml } from "@/model/story/world-tags";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { SystemStructure } from "@/model/system/system-structures";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
@@ -19,15 +21,22 @@ import {
   type ShellTabId,
   type ViewScaleLevel
 } from "./shell-state";
+import { mountPlayHud } from "./story/play-hud";
+import { StoryPlayController } from "./story/play-session";
+import { mountStoryStudio, type StoryStudioHandle } from "./story/studio-panel";
 import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
+import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./tabs/region-economy";
 import { openSystemBeltsEditor, openSystemStructuresEditor } from "./tabs/system-editors";
+import { openWorldRegions } from "./tabs/world-regions";
 
 export interface MountedShell {
   root: HTMLElement;
   viewport: HTMLElement;
   controller: AstralShellController;
+  play: StoryPlayController;
+  studio: StoryStudioHandle;
   dispose: () => void;
 }
 
@@ -62,6 +71,22 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
         .join(" · ")}</div>`
     : "";
 
+  const regionMap = bodySociety?.regionMap;
+  const regionsLine = regionMap
+    ? `<div class="astral-inspector__line" data-role="body-regions"><button type="button" class="astral-inspector__link" data-open-regions="${body.id}" title="Edit regions">${regionMap.regions.length} regions · ${regionMap.burgs.length} burgs · ${regionMap.states.length} states</button></div>`
+    : "";
+  const systemEconomy = Boolean(system?.society && usesSystemEconomy(system.society.regime));
+  const economyLine =
+    regionMap && !systemEconomy
+      ? `<div class="astral-inspector__line astral-inspector__economy">
+        <button type="button" class="astral-inspector__link" data-region-goods="${body.id}">Goods</button>
+        <span>·</span>
+        <button type="button" class="astral-inspector__link" data-region-markets="${body.id}">Markets</button>
+        <span>·</span>
+        <button type="button" class="astral-inspector__link" data-region-economy="${body.id}">Economy</button>
+      </div>`
+      : "";
+
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
   const pinned = controller.isPinned(body.id);
   const canPin = controller.canPinBody(body.id);
@@ -70,22 +95,25 @@ function formatBodyInspectorHtml(body: CelestialBody, controller: AstralShellCon
     : `<button type="button" class="astral-btn astral-btn--ghost" data-pin-body="${body.id}"${canPin ? "" : " disabled"} title="${
         canPin ? "Save this world's full snapshot into the sector file" : "Open the world first, then pin it"
       }">${pinned ? "Pinned" : "Pin"}</button>`;
-  const actions = giant
-    ? `<div class="astral-caption">No solid surface</div>`
-    : `<div class="astral-row">
-        <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-body="${body.id}">Edit World</button>
-        ${body.archetype === "terran" ? "" : `<button type="button" class="astral-btn" data-terraform-body="${body.id}">Terraform</button>`}
-      </div>`;
+  const actions = giant ? `<div class="astral-caption">No solid surface</div>` : "";
+  const editWorld = giant
+    ? ""
+    : `<button type="button" class="astral-btn astral-btn--icon astral-inspector__globe" data-open-body="${body.id}" title="Edit world" aria-label="Edit world"><i class="icon-globe"></i></button>`;
 
   return /* html */ `
     <div class="astral-inspector__head">
-      <div class="astral-inspector__title">${escapeHtml(body.name)}</div>
+      <div class="astral-inspector__title-row">
+        <div class="astral-inspector__title">${escapeHtml(body.name)}</div>
+        ${editWorld}
+      </div>
       ${pinAction}
     </div>
     <div class="astral-inspector__line">${escapeHtml(archetypeLabel(body))} · ${orbitText} · ${radiusText}</div>
     <div class="astral-inspector__line">${escapeHtml(astro.atmosphere)} · ${astro.g} g · ${astro.tempC} °C (${escapeHtml(astro.temp)})</div>
     <div class="astral-inspector__line"><span class="astral-inspector__dot" style="background:${hiColor}"></span>HI ${astro.HI} — ${escapeHtml(astro.description)}</div>
     ${politiesLine}
+    ${regionsLine}
+    ${economyLine}
     ${actions}
   `;
 }
@@ -100,33 +128,25 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
   const sectorObj = provinceId ? pack.provinces?.[provinceId] : undefined;
   const sectorName = sectorObj?.fullName || sectorObj?.name || "";
   const cultureName = pack.cultures?.[burg.culture ?? 0]?.name || "Unknown";
-  const dossier = buildDossier(burgId, dossierSalt(burgId));
-  const kept = keptDossier(burgId) !== null;
-  const dossierHtml = dossier
-    ? `<div class="astral-inspector__dossier">
-        <div class="astral-inspector__dossier-head">
-          <button type="button" class="astral-fold__toggle" data-dossier-toggle aria-expanded="false">
-            <span class="astral-caption">Dossier${kept ? " · Kept" : ""}</span>
+  const tags = worldTagsFor(burgId);
+  const tagsHtml = tags
+    ? `<div class="astral-inspector__tags">
+        <div class="astral-inspector__tags-head">
+          <button type="button" class="astral-fold__toggle" data-tags-toggle aria-expanded="false">
+            <span class="astral-caption">Tags · ${escapeHtml(tags.tags[0].name)} · ${escapeHtml(tags.tags[1].name)}</span>
             <span class="astral-fold__chevron" aria-hidden="true">▾</span>
           </button>
-          <span class="astral-inspector__dossier-actions">
+          <span class="astral-inspector__tags-actions">
             <button
               type="button"
               class="astral-btn astral-btn--icon"
-              data-dossier-action="reroll"
-              data-dossier-burg="${burgId}"
-              title="Generate a new dossier from this system's chart facts"
+              data-tags-action="roll"
+              data-tags-burg="${burgId}"
+              title="Roll a new pair of world tags for this system"
             ><i class="icon-cw"></i></button>
-            <button
-              type="button"
-              class="astral-btn astral-btn--icon"
-              data-dossier-action="keep"
-              data-dossier-burg="${burgId}"
-              title="${kept ? "This dossier is kept in the system's notes" : "Keep this dossier in the system's notes"}"
-            ><i class="icon-${kept ? "lock" : "lock-open"}"></i></button>
           </span>
         </div>
-        <div class="astral-inspector__dossier-body" data-dossier-body hidden>${dossier.html}</div>
+        <div class="astral-inspector__tags-body" data-tags-body hidden>${worldTagsHtml(tags.tags)}</div>
       </div>`
     : "";
 
@@ -156,7 +176,7 @@ function formatSystemBurgInspectorHtml(burgId: number): string {
       <button type="button" class="astral-btn astral-btn--primary" data-enter-system="${burgId}">Enter System</button>
       <button type="button" class="astral-btn" data-edit-system="${burgId}">System Editor</button>
     </div>
-    ${dossierHtml}
+    ${tagsHtml}
   `;
 }
 
@@ -303,8 +323,8 @@ export function mountAstralShell(
       onPortalClick: portalId => controller.setSelectedPortal(portalId),
       onBackground: () => controller.clearChartSelection(),
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
-      onBodyPreview: (systemSeed, bodyId, canvas, centerLonDeg, previewKey) =>
-        controller.setBodyPreview(systemSeed, bodyId, canvas, centerLonDeg, previewKey),
+      onBodyPreview: (systemSeed, bodyId, canvas, centerLonDeg, previewKey, terrain) =>
+        controller.setBodyPreview(systemSeed, bodyId, canvas, centerLonDeg, previewKey, terrain),
       onSystemTime: years => controller.syncSystemTime(years),
       onModeChange: () => {
         // Keep shell state aligned if another trigger changes mode
@@ -392,6 +412,9 @@ export function mountAstralShell(
   host.appendChild(root);
 
   const tabBody = root.querySelector<HTMLElement>('[data-role="tab-body"]')!;
+  const playController = new StoryPlayController(controller);
+  const playHud = mountPlayHud(root, controller, playController);
+  const storyStudio = mountStoryStudio(root, controller, playController);
   const panels: Record<ShellTabId, TabPanelHandle> = {
     create: createCreateTab(controller),
     layers: createLayersTab(controller),
@@ -466,26 +489,23 @@ export function mountAstralShell(
       controller.renamePortal(portalId, nameInput?.value ?? "");
       return;
     }
-    const dossierAction = target.closest<HTMLButtonElement>("[data-dossier-action]");
-    if (dossierAction?.dataset.dossierAction && dossierAction.dataset.dossierBurg) {
-      const burgId = Number(dossierAction.dataset.dossierBurg);
-      if (dossierAction.dataset.dossierAction === "reroll") rerollDossier(burgId);
-      else if (dossierAction.dataset.dossierAction === "keep") keepDossier(burgId);
-      controller.setSelectedSystemBurg(burgId); // re-renders the dossier with the new reading
+    const tagsAction = target.closest<HTMLButtonElement>("[data-tags-action]");
+    if (tagsAction?.dataset.tagsAction === "roll" && tagsAction.dataset.tagsBurg) {
+      const burgId = Number(tagsAction.dataset.tagsBurg);
+      if (worldTagsFor(burgId)) Burgs.rollWorldTags(burgId);
+      controller.setSelectedSystemBurg(burgId); // re-renders the card with the new pair
       // the user was reading it: the refreshed accordion opens instead of collapsing
-      const bodyEl = inspectorEl.querySelector<HTMLElement>("[data-dossier-body]");
+      const bodyEl = inspectorEl.querySelector<HTMLElement>("[data-tags-body]");
       if (bodyEl) bodyEl.hidden = false;
-      inspectorEl.querySelector<HTMLElement>("[data-dossier-toggle]")?.setAttribute("aria-expanded", "true");
+      inspectorEl.querySelector<HTMLElement>("[data-tags-toggle]")?.setAttribute("aria-expanded", "true");
       return;
     }
-    const dossierToggle = target.closest<HTMLElement>("[data-dossier-toggle]");
-    if (dossierToggle) {
-      const bodyEl = dossierToggle
-        .closest(".astral-inspector__dossier")
-        ?.querySelector<HTMLElement>("[data-dossier-body]");
+    const tagsToggle = target.closest<HTMLElement>("[data-tags-toggle]");
+    if (tagsToggle) {
+      const bodyEl = tagsToggle.closest(".astral-inspector__tags")?.querySelector<HTMLElement>("[data-tags-body]");
       if (bodyEl) {
         bodyEl.hidden = !bodyEl.hidden;
-        dossierToggle.setAttribute("aria-expanded", String(!bodyEl.hidden));
+        tagsToggle.setAttribute("aria-expanded", String(!bodyEl.hidden));
       }
       return;
     }
@@ -515,9 +535,26 @@ export function mountAstralShell(
       void controller.openBody(open.dataset.openBody);
       return;
     }
-    const terraform = target.closest<HTMLButtonElement>("[data-terraform-body]");
-    if (terraform?.dataset.terraformBody)
-      void controller.openBody(terraform.dataset.terraformBody, { terraform: true });
+    const regions = target.closest<HTMLButtonElement>("[data-open-regions]");
+    if (regions?.dataset.openRegions) {
+      openWorldRegions(controller, regions.dataset.openRegions);
+      return;
+    }
+    const goods = target.closest<HTMLButtonElement>("[data-region-goods]");
+    if (goods?.dataset.regionGoods) {
+      openRegionGoods(controller, goods.dataset.regionGoods);
+      return;
+    }
+    const markets = target.closest<HTMLButtonElement>("[data-region-markets]");
+    if (markets?.dataset.regionMarkets) {
+      openRegionMarkets(controller, markets.dataset.regionMarkets);
+      return;
+    }
+    const economy = target.closest<HTMLButtonElement>("[data-region-economy]");
+    if (economy?.dataset.regionEconomy) {
+      openRegionEconomy(controller, economy.dataset.regionEconomy);
+      return;
+    }
     const pin = target.closest<HTMLButtonElement>("[data-pin-body]");
     if (pin?.dataset.pinBody) controller.togglePin(pin.dataset.pinBody);
   });
@@ -552,7 +589,9 @@ export function mountAstralShell(
       event.preventDefault();
       controller.toggleDrawer();
     } else if (event.code === "Escape") {
-      if (controller.getState().leaveGuard) controller.cancelLeave();
+      if (playController.getState().activeModal) playController.closeModal();
+      else if (storyStudio.isOpen()) storyStudio.close();
+      else if (controller.getState().leaveGuard) controller.cancelLeave();
       else controller.setDrawerOpen(false);
     }
   };
@@ -582,15 +621,65 @@ export function mountAstralShell(
   document.addEventListener("astral:system-enter", onSystemEnter);
   document.addEventListener("astral:system-planet", onSystemPlanet);
 
+  const onStoryStudioOpen = () => storyStudio.open();
+  const onStoryPlayOpen = () => {
+    const bundle = controller.getState().storyBundle;
+    if (bundle) {
+      storyStudio.close();
+      void playController.loadBundle(bundle, { mode: "play" });
+    }
+  };
+  document.addEventListener("astral:story-studio-open", onStoryStudioOpen);
+  document.addEventListener("astral:story-play-open", onStoryPlayOpen);
+
+  let prevPlayMode = playController.getState().mode;
+  let lastAutoCoverBundle: ShellState["storyBundle"] = null;
+  let autoLoadingCover = false;
+
   const sync = (state: ShellState) => {
-    drawerEl.hidden = !state.drawerOpen;
-    triggerBtn.hidden = state.drawerOpen;
+    if (
+      !autoLoadingCover &&
+      state.storyBundle &&
+      state.storyMode === "cover" &&
+      state.storyBundle !== lastAutoCoverBundle &&
+      playController.getState().bundle !== state.storyBundle
+    ) {
+      lastAutoCoverBundle = state.storyBundle;
+      autoLoadingCover = true;
+      storyStudio.close();
+      void playController.loadBundle(state.storyBundle, { mode: "cover" }).finally(() => {
+        autoLoadingCover = false;
+      });
+    }
+    const playState = playController.getState();
+    const isPlayMode = state.storyMode !== "off";
+    const isPlayLocked = Boolean(
+      state.storyBundle?.meta.playOnly || state.storyMode === "play" || state.storyMode === "cover"
+    );
+    const hideDrawerForCover = state.storyMode === "cover";
+
+    drawerEl.hidden = hideDrawerForCover || !state.drawerOpen;
+    triggerBtn.hidden = hideDrawerForCover || state.drawerOpen;
+
+    const actionsBar = root.querySelector<HTMLElement>(".astral-actions");
+    if (actionsBar) actionsBar.hidden = Boolean(state.storyBundle?.meta.playOnly);
+
+    const scaleBaseLabels: Record<ViewScaleLevel, string> = {
+      sector: "Sector",
+      system: "System",
+      planet: "World"
+    };
 
     root.querySelectorAll<HTMLButtonElement>("[data-scale]").forEach(btn => {
       const scale = btn.dataset.scale as ViewScaleLevel;
       const active = state.viewLevel === scale;
       btn.classList.toggle("astral-scalebar__step--active", active);
       btn.setAttribute("aria-current", active ? "step" : "false");
+      const leadCount = isPlayMode ? playState.crossScaleLeads[scale] : 0;
+      btn.innerHTML =
+        leadCount > 0
+          ? `${scaleBaseLabels[scale]}<span class="astral-scalebar__lead">${leadCount}</span>`
+          : scaleBaseLabels[scale];
       if (state.generating) {
         btn.disabled = true;
       } else if (scale === "system") {
@@ -609,15 +698,19 @@ export function mountAstralShell(
       }
     });
 
+    const effectiveTab: ShellTabId = isPlayLocked && state.activeTab !== "layers" ? "layers" : state.activeTab;
+
     root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
-      const isActive = btn.dataset.tab === state.activeTab;
+      const tabId = btn.dataset.tab as ShellTabId;
+      btn.hidden = isPlayLocked && tabId !== "layers";
+      const isActive = tabId === effectiveTab;
       btn.classList.toggle("astral-tabs__tab--active", isActive);
       btn.setAttribute("aria-selected", String(isActive));
     });
 
     (Object.keys(panels) as ShellTabId[]).forEach(tabId => {
       const panel = panels[tabId];
-      panel.element.hidden = tabId !== state.activeTab;
+      panel.element.hidden = tabId !== effectiveTab;
       panel.sync(state);
     });
 
@@ -664,7 +757,9 @@ export function mountAstralShell(
     const portal = state.selectedPortalId
       ? state.system?.portals.find(entry => entry.id === state.selectedPortalId)
       : undefined;
-    if (portal && state.system) {
+    if (isPlayLocked && (state.storyBundle?.declarations.spoilerPolicy.hideRawEntityNotes ?? true)) {
+      inspectorEl.hidden = true;
+    } else if (portal && state.system) {
       inspectorEl.hidden = false;
       const nodeNames = new Map(listSystemNodes(state.system).map(node => [node.id, node.name]));
       const fromName = nodeNames.get(portal.fromBodyId) ?? portal.fromBodyId;
@@ -710,16 +805,31 @@ export function mountAstralShell(
   };
 
   const unsubscribe = controller.subscribe(sync);
+  const unsubscribePlay = playController.subscribe(playState => {
+    if (prevPlayMode === "playtest" && playState.mode === "off" && !playState.playOnly) {
+      storyStudio.open();
+    }
+    prevPlayMode = playState.mode;
+    sync(controller.getState());
+  });
   const unregisterPersistence = controller.registerPersistence();
 
   return {
     root,
     viewport,
     controller,
+    play: playController,
+    studio: storyStudio,
     dispose: () => {
       unregisterPersistence();
+      unsubscribePlay();
       unsubscribe();
+      storyStudio.dispose();
+      playHud.dispose();
+      playController.dispose();
       document.removeEventListener("keyup", onKeyUp);
+      document.removeEventListener("astral:story-studio-open", onStoryStudioOpen);
+      document.removeEventListener("astral:story-play-open", onStoryPlayOpen);
       document.removeEventListener("astral:system-select", onSystemSelect);
       document.removeEventListener("astral:system-enter", onSystemEnter);
       document.removeEventListener("astral:system-planet", onSystemPlanet);

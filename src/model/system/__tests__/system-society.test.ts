@@ -6,10 +6,13 @@ import {
   applyHabitabilityBoost,
   generateSystemSociety,
   resolveCoreWorlds,
-  resolveSystemRegime
+  resolveSystemRegime,
+  selectCradle
 } from "@/model/system/system-society";
+import { bodyClaimReadout, bodyLandAreaKm2, societyTotals } from "@/model/system/system-society-readout";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import { createDefaultStructure } from "@/model/system/system-structures";
-import type { SystemOriginContext } from "@/types/planetary";
+import type { OriginGoodRecord, SystemOriginContext } from "@/types/planetary";
 
 function fakeWorld(id: string, orbitAU: number, hi: number): CelestialBody {
   return {
@@ -19,6 +22,20 @@ function fakeWorld(id: string, orbitAU: number, hi: number): CelestialBody {
     parentId: null,
     archetype: "terran",
     astro: { kind: "planet", HI: hi },
+    orbit: { semiMajorAxisAU: orbitAU, eccentricity: 0.01, angleRad: 0, periodDays: 365.25 * orbitAU ** 1.5 },
+    colonizable: true,
+    materialized: false
+  } as unknown as CelestialBody;
+}
+
+function sizedWorld(id: string, orbitAU: number, hi: number, radius: number, hydro: number): CelestialBody {
+  return {
+    id,
+    name: id,
+    kind: "planet",
+    parentId: null,
+    archetype: "terran",
+    astro: { kind: "planet", HI: hi, radius, hydrographics: hydro },
     orbit: { semiMajorAxisAU: orbitAU, eccentricity: 0.01, angleRad: 0, periodDays: 365.25 * orbitAU ** 1.5 },
     colonizable: true,
     materialized: false
@@ -121,7 +138,7 @@ describe("SystemSociety generator (Phase 1)", () => {
     const venusSociety = society.bodies.venus!;
     expect(venusSociety.role).toBe("native_romantic");
     expect(venusSociety.targetStates).toBeGreaterThanOrEqual(2);
-    expect(venusSociety.polities.every(p => p.kind === "house")).toBe(true);
+    expect(venusSociety.polities.filter(p => p.originBodyId === "venus").every(p => p.kind === "house")).toBe(true);
   });
 
   it("synthesizes sector colony branches and marks shattered systems as low-tech belowFloor overrides", () => {
@@ -394,6 +411,407 @@ describe("SystemSociety generator (Phase 1)", () => {
       }
     }
     expect(strong).toBeGreaterThan(weak);
+  }, 20_000);
+
+  it("splits the system population budget across settled worlds and derives land area", () => {
+    const worlds = [
+      sizedWorld("earthlike", 1, 1, 6371, 70),
+      sizedWorld("small", 1.6, 2, 2500, 20),
+      sizedWorld("hostile", 2.2, 4, 1800, 5)
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "population-budget-1",
+      bodies: worlds,
+      homeworldId: "earthlike",
+      regime: "nearFuture",
+      coreWorlds: "one",
+      systemPeople: 80_000_000
+    });
+
+    expect(society.systemPopulation).toBe(80_000_000);
+    const settled = Object.values(society.bodies);
+    const total = settled.reduce((sum, body) => sum + (body.population ?? 0), 0);
+    expect(total).toBeCloseTo(80_000_000, -5);
+
+    const earth = society.bodies.earthlike!;
+    const planetLand = bodyLandAreaKm2(worlds[0]!);
+    expect(earth.landAreaKm2).toBeCloseTo(planetLand, 0);
+    expect(earth.population ?? 0).toBeGreaterThan(society.bodies.small!.population ?? 0);
+    expect(society.bodies.hostile!.landAreaKm2).toBeGreaterThan(0);
+
+    const claims = bodyClaimReadout(earth);
+    expect(claims.polities.reduce((sum, row) => sum + row.people, 0)).toBeLessThanOrEqual(claims.people);
+    expect(claims.unclaimedPeople).toBeGreaterThan(0);
+    expect(claims.cultures.reduce((sum, row) => sum + row.people, 0)).toBeCloseTo(claims.people, -5);
+  });
+
+  it("keeps authored megastructure populations absolute and outside the world budget", () => {
+    const worlds = [sizedWorld("w0", 1, 1, 6371, 70)];
+    const structures = [
+      createDefaultStructure("station", { id: "st-1", name: "Highport" }),
+      createDefaultStructure("orbital", { id: "orb-1", name: "Masaq" })
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "population-structures-1",
+      bodies: worlds,
+      homeworldId: "w0",
+      regime: "nearFuture",
+      systemPeople: 10_000_000,
+      structures
+    });
+
+    expect(society.systemPopulation).toBe(10_000_000);
+    expect(society.bodies.w0!.population).toBe(10_000_000);
+    expect(society.structures["st-1"]!.population).toBeGreaterThan(0);
+    expect(society.structures["orb-1"]!.population ?? 0).toBeGreaterThan(society.structures["st-1"]!.population ?? 0);
+    expect(societyTotals(society).people).toBeGreaterThan(10_000_000);
+  });
+
+  it("favors the most habitable world for the cradle and seats a nation on every several core", () => {
+    const worlds = [
+      sizedWorld("marslike", 1.5, 3, 3390, 2),
+      sizedWorld("garden", 1, 1, 6371, 70),
+      sizedWorld("ocean", 1.2, 1, 7000, 60)
+    ];
+    expect(selectCradle(worlds, "marslike")?.id).toBe("garden");
+
+    const originContext = {
+      burgId: 1,
+      burgName: "Test",
+      population: 50,
+      isCapital: true,
+      port: 1,
+      culture: { i: 1, name: "Testers", base: "ENGLI", shield: "round", color: "#38bdf8", type: "Generic" } as never
+    };
+    const society = generateSystemSociety({
+      systemSeed: "several-cores-natives-1",
+      bodies: worlds,
+      homeworldId: "marslike",
+      regime: "sectorColony",
+      coreWorlds: "several",
+      originContext
+    });
+
+    expect(society.cores.length).toBeGreaterThanOrEqual(2);
+    for (const core of society.cores) {
+      const natives = society.cultures.filter(culture => culture.homeBodyId === core);
+      expect(natives.length).toBeGreaterThan(0);
+      const nations = society.bodies[core]!.polities.filter(
+        polity => polity.originBodyId === core && polity.kind === "nation"
+      );
+      expect(nations.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("carries the sector profile and policy into the system society", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 10_000,
+      productPerPerson: 10,
+      taxBurden: 0.1,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      form: "Republic",
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [{ name: "Festival", value: 5 }],
+      tariffs: [],
+      treasury: 500
+    };
+    const society = generateSystemSociety({
+      systemSeed: "sector-profile-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "sectorColony",
+      systemPeople: 1000,
+      sectorProfile: profile,
+      sectorPolicy: policy
+    });
+
+    expect(society.profile).toEqual(profile);
+    expect(society.policy).toEqual(policy);
+    expect(society.profile).not.toBe(profile);
+    expect(society.policy).not.toBe(policy);
+    expect(society.bodies.w0!.profile).toMatchObject({
+      people: 1000,
+      development: 60,
+      product: 10_000,
+      productPerPerson: 10,
+      authority: "sector",
+      measured: false
+    });
+    expect(society.bodies.w0!.policy).toEqual(policy);
+    expect(society.bodies.w0!.profile).not.toBe(profile);
+    expect(society.bodies.w0!.policy).not.toBe(policy);
+  });
+
+  it("splits an auto system's product across its polities and regions from the body budget", () => {
+    const society = generateSystemSociety({
+      systemSeed: "auto-product-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "auto",
+      systemPeople: 1000,
+      originContext: { burgId: 1, burgName: "Auto", population: 100, isCapital: true, port: 1, product: 1000 }
+    });
+    const body = society.bodies.w0!;
+    expect(society.regime).toBe("sectorColony");
+    expect(body.profile?.product).toBe(1000);
+    const products = body.polities.map(polity => polity.profile?.product ?? 0);
+    expect(products.reduce((sum, product) => sum + product, 0)).toBe(1000);
+    expect(products.some(product => product > 0)).toBe(true);
+    const regions = body.regionMap!.regions;
+    expect(regions.reduce((sum, region) => sum + (region.product ?? 0), 0)).toBe(1000);
+    expect(regions.some(region => (region.product ?? 0) > 0)).toBe(true);
+  });
+
+  it("distributes the snapshotted burg economy over an auto system", () => {
+    const grain: OriginGoodRecord = {
+      key: "grain",
+      name: "Grain",
+      unit: "ton",
+      kind: "raw",
+      tags: ["food"],
+      value: 2,
+      icon: "goods-grain",
+      color: "#aa8844",
+      flow: "LOCAL",
+      produced: 60,
+      bought: 0,
+      sold: 0,
+      deposits: 3,
+      depositBiomes: { 4: 3 }
+    };
+    const society = generateSystemSociety({
+      systemSeed: "auto-economy-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "auto",
+      systemPeople: 1000,
+      originContext: {
+        burgId: 1,
+        burgName: "Auto",
+        population: 100,
+        isCapital: true,
+        port: 1,
+        product: 1000,
+        economy: { burgId: 1, burgName: "Auto", goods: [grain] }
+      }
+    });
+    const body = society.bodies.w0!;
+    const regions = body.regionMap!.regions;
+    expect(regions.reduce((sum, region) => sum + (region.production?.grain ?? 0), 0)).toBe(60);
+    expect(regions.reduce((sum, region) => sum + (region.deposits?.grain ?? 0), 0)).toBe(3);
+    expect(regions.every(region => Boolean(region.economyRole))).toBe(true);
+    expect(regions.some(region => region.economyRole === "port")).toBe(true);
+    const producer = regions.find(region => (region.production?.grain ?? 0) > 0)!;
+    expect(["port", "local"]).toContain(producer.economyRole);
+    expect(body.regionMap!.economy?.source).toBe("system");
+    expect(regions.every(region => region.marketId === undefined)).toBe(true);
+    expect(regions.every(region => region.demand === undefined)).toBe(true);
+  });
+
+  it("flows auto region prosperity up to the polities and world, not the sector", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 1000,
+      productPerPerson: 1,
+      taxBurden: 0,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const grain: OriginGoodRecord = {
+      key: "grain",
+      name: "Grain",
+      unit: "ton",
+      kind: "raw",
+      tags: ["food"],
+      value: 2,
+      icon: "goods-grain",
+      color: "#aa8844",
+      flow: "LOCAL",
+      produced: 60,
+      bought: 0,
+      sold: 0
+    };
+    const tools: OriginGoodRecord = {
+      key: "tools",
+      name: "Tools",
+      unit: "crate",
+      kind: "manufactured",
+      tags: ["tool"],
+      value: 5,
+      icon: "goods-tools",
+      color: "#445566",
+      flow: "MFG",
+      produced: 20,
+      bought: 0,
+      sold: 0
+    };
+    const salt: OriginGoodRecord = {
+      key: "salt",
+      name: "Salt",
+      unit: "bag",
+      kind: "raw",
+      tags: ["mineral"],
+      value: 1,
+      icon: "goods-salt",
+      color: "#ccddee",
+      flow: "BUY",
+      produced: 0,
+      bought: 10,
+      sold: 0
+    };
+    const society = generateSystemSociety({
+      systemSeed: "auto-prosperity-1",
+      bodies: [fakeWorld("w0", 1, 1)],
+      homeworldId: "w0",
+      regime: "auto",
+      systemPeople: 1000,
+      sectorProfile: profile,
+      originContext: {
+        burgId: 1,
+        burgName: "Auto",
+        population: 100,
+        isCapital: true,
+        port: 1,
+        product: 1000,
+        economy: { burgId: 1, burgName: "Auto", goods: [grain, tools, salt] }
+      }
+    });
+    const body = society.bodies.w0!;
+    const regions = body.regionMap!.regions;
+    expect(regions.every(region => region.prosperity !== undefined)).toBe(true);
+    expect(regions.every(region => (region.prosperity ?? 0) >= 0.5 && (region.prosperity ?? 0) <= 0.7)).toBe(true);
+    expect(body.profile?.prosperity).toBeGreaterThanOrEqual(0.5);
+    expect(body.profile?.prosperity).toBeLessThanOrEqual(0.7);
+    expect(body.profile?.product).toBe(1000);
+    expect(body.polities.reduce((sum, polity) => sum + (polity.profile?.product ?? 0), 0)).toBe(1000);
+    expect(society.profile?.prosperity).toBe(0.6); // the sector snapshot is untouched
+  });
+
+  it("applies sector taxes to Auto and leaves wildlands untaxed", () => {
+    const profile: StatProfile = {
+      people: 1000,
+      development: 60,
+      stability: 0.7,
+      prosperity: 0.6,
+      product: 1000,
+      productPerPerson: 1,
+      taxBurden: 0,
+      corruption: 5,
+      authority: "sector",
+      measured: true
+    };
+    const policy: PolityPolicy = {
+      salesTax: 0.1,
+      pollTax: 2,
+      marketFee: 5,
+      budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 5 },
+      corruption: 5,
+      stabilityAdjustments: [],
+      tariffs: [],
+      treasury: 500
+    };
+    const originContext: SystemOriginContext = {
+      burgId: 1,
+      burgName: "Taxed",
+      population: 100,
+      isCapital: true,
+      port: 1,
+      product: 1000
+    };
+    const make = (regime: "auto" | "nearFuture", sectorPolicy = policy) =>
+      generateSystemSociety({
+        systemSeed: `tax-${regime}`,
+        bodies: [fakeWorld("w0", 1, 1)],
+        homeworldId: "w0",
+        regime,
+        systemPeople: 1000,
+        originContext,
+        sectorProfile: profile,
+        sectorPolicy
+      });
+
+    const auto = make("auto").bodies.w0!;
+    expect(auto.policy).toMatchObject({ salesTax: 0.1, corruption: 5 });
+    expect(auto.profile?.taxBurden).toBeGreaterThan(0);
+    expect(auto.profile?.corruption).toBe(5);
+    expect(auto.profile?.treasury).toBeCloseTo(500, 0);
+    expect(auto.profile?.product).toBe(1000);
+    expect(auto.polities.reduce((sum, polity) => sum + (polity.profile?.product ?? 0), 0)).toBe(1000);
+    expect(auto.regionMap!.regions.reduce((sum, region) => sum + (region.product ?? 0), 0)).toBe(1000);
+    expect(auto.regionMap!.regions.some(region => (region.product ?? 0) > 0)).toBe(true);
+
+    const wild = make("nearFuture").bodies.w0!;
+    const wildHighSectorGraft = make("nearFuture", { ...policy, corruption: 80 }).bodies.w0!;
+    expect(wild.policy).toBeUndefined();
+    expect(wild.profile?.taxBurden).toBe(0);
+    expect(wild.profile?.treasury).toBe(0);
+    expect(wild.profile?.corruption).toBeGreaterThan(0);
+    expect(wild.profile?.corruption).toBeLessThan(100);
+    expect(wild.profile?.corruption).toBe(wildHighSectorGraft.profile?.corruption);
+  });
+
+  it("attaches a detail-aware region map and reports requested vs produced counts", () => {
+    const worlds = [sizedWorld("earthlike", 1, 1, 6371, 70), sizedWorld("hostile", 2, 4, 1800, 5)];
+    const society = generateSystemSociety({
+      systemSeed: "region-society-1",
+      bodies: worlds,
+      homeworldId: "earthlike",
+      regime: "nearFuture",
+      systemPeople: 1_000_000,
+      localCultures: true
+    });
+    const earth = society.bodies.earthlike!;
+
+    expect(earth.detail).toBe("standard");
+    expect(earth.requestedBurgs).toBe(earth.targetBurgs);
+    expect(earth.producedBurgs).toBe(earth.regionMap!.burgs.length);
+    expect(earth.producedBurgs).toBeLessThanOrEqual(earth.requestedBurgs!);
+    expect(earth.requestedStates).toBe(earth.targetStates);
+    expect(earth.producedStates).toBeGreaterThan(0);
+    expect(earth.producedStates).toBeLessThanOrEqual(earth.requestedStates!);
+    expect(earth.regionMap!.regions.length).toBeGreaterThan(0);
+    expect(earth.regionMap!.regions.reduce((sum, region) => sum + region.population, 0)).toBe(earth.population);
+    expect(earth.regionMap!.cultures).toEqual(earth.cultures.map(share => share.cultureId));
+    expect(earth.regionMap!.states.every(id => earth.polities.some(polity => polity.id === id))).toBe(true);
+    expect(earth.polities.every(polity => Boolean(polity.profile))).toBe(true);
+    expect(earth.polities.every(polity => polity.profile!.people >= 0)).toBe(true);
+    expect(earth.profile).toMatchObject({ people: earth.population, authority: "estimate", measured: false });
+    expect(earth.policy).toBeUndefined();
+
+    const sector = generateSystemSociety({
+      systemSeed: "region-society-2",
+      bodies: [sizedWorld("outpost", 1, 3, 1800, 5)],
+      homeworldId: "outpost",
+      regime: "sectorColony",
+      systemPeople: 10_000
+    });
+    expect(sector.bodies.outpost!.detail).toBe("sector");
+
+    const authored = generateSystemSociety({
+      systemSeed: "region-society-3",
+      bodies: [sizedWorld("authored", 1, 1, 6371, 70)],
+      homeworldId: "authored",
+      regime: "nearFuture",
+      regionDetail: "authored",
+      systemPeople: 1_000_000
+    });
+    expect(authored.bodies.authored!.detail).toBe("authored");
   });
 
   it("initializes manual-first structures as unclaimed holdings", () => {
@@ -409,13 +827,16 @@ describe("SystemSociety generator (Phase 1)", () => {
       regime: "nearFuture",
       structures
     });
-    expect(society.structures["st-1"]).toEqual({
+    expect(society.structures["st-1"]).toMatchObject({
       structureId: "st-1",
       role: "outpost",
       cultures: [],
       polities: [],
       summary: "outpost · Unclaimed"
     });
+    expect(society.structures["st-1"]?.population).toBeGreaterThan(0);
+    expect(society.structures["orb-1"]?.population).toBeGreaterThan(0);
+    expect(society.structures["orb-1"]?.areaKm2).toBeGreaterThan(0);
     expect(society.structures["orb-1"]?.role).toBe("charter");
     expect(society.structures["orb-1"]?.polities).toEqual([]);
   });

@@ -18,6 +18,7 @@ import { cultureTypeLabel, virtueLabel } from "@/data/settings/terms";
 import { Pack } from "@/model/graph/pack-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
+import { culturePopulationSummary } from "@/model/political/population-summary";
 import { type Culture, Cultures } from "@/model/society/cultures-generator";
 import { Development } from "@/model/society/development-generator";
 import { NameBases } from "@/model/society/names/name-bases";
@@ -373,21 +374,15 @@ function culturesEditorAddLines(view: TableView<Culture>): void {
   // totals span the full filtered set, not just the current page
   for (const c of view.all) {
     totalArea += getArea(c.area ?? 0);
-    totalPopulation += rn(
-      (c.rural ?? 0) * options.map.units.population.scale +
-        (c.urban ?? 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate
-    );
+    totalPopulation += culturePopulationSummary(c).total;
   }
 
   for (const c of view.rows) {
     const area = getArea(c.area ?? 0);
-    const rural = (c.rural ?? 0) * options.map.units.population.scale;
-    const urban = (c.urban ?? 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate;
-    const population = rn(rural + urban);
+    const { total: population, rural, urban, bySystems } = culturePopulationSummary(c);
     const populationTip = sentences(
       `${t("Total population")}: ${si(population)}`,
-      `${t("Rural population")}: ${si(rural)}`,
-      `${t("Urban population")}: ${si(urban)}`,
+      ...(bySystems ? [] : [`${t("Rural population")}: ${si(rural)}`, `${t("Urban population")}: ${si(urban)}`]),
       t("Click to edit")
     );
 

@@ -213,7 +213,8 @@ and every pinned world. Version 1 files (one system) still load.
   ],
   "worlds": [
     { "systemKey": "Sector-1/astral/system/12", "bodyId": "planet-3", "name": "…", "surface": {…}, "hash": "…", "map": "…full .map text…" }
-  ]
+  ],
+  "story": { "schemaVersion": 1, "meta": {…}, "clock": {…}, "declarations": {…}, "chapters": […] }
 }
 ```
 
@@ -231,6 +232,7 @@ and every pinned world. Version 1 files (one system) still load.
   stays on the sector view; an old v1 file opens its single system's active world as before. Pinned
   chunks are unpacked lazily when their body is opened, and unpinned worlds rebuild from their
   recipe, generation/settings snapshot, journal and authored sheets.
+- **`story`** (optional) holds an embedded [Interactive Fiction](Interactive-Fiction.md) `StoryBundle` spanning the sector, systems, and worlds. In standalone `.map` files, the same `StoryBundle` travels as an optional `__ASTRAL_STORY_V1__:{...json...}` trailer line (`src/bridge/story-persistence.ts`).
 - Re-saving an imported sector keeps unopened pinned chunks byte-for-byte and preserves systems that
   were never visited.
 

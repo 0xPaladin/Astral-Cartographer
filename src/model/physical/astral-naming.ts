@@ -2,6 +2,7 @@
 // The content (the name bases and their groups) lives in src/data/name-bases.ts; this module
 // only reads it and applies it. See docs/wiki/Astral-Cartographer.md
 import { getSettingPack } from "@/data/settings";
+import { worldTagsFor } from "@/model/story/world-tags";
 import { createRng } from "./astral-system/rng";
 import { generateStar, SPECTRAL_TABLE } from "./astral-system/stars";
 import { pickWeighted } from "./astral-system/util";
@@ -64,16 +65,40 @@ export function isCoreOrCapital(burg: { i: number; population?: number; capital?
   return core || isCapital(burg);
 }
 
+export interface SystemSocietyScaleMeta {
+  settingId: string;
+  regime: string;
+  /** the user's requested regime key: auto, nearFuture, swordAndPlanet or shattered */
+  requestedRegime?: string;
+  cultureSet: string;
+  cultureRegimeLabel: string;
+  cultureSetLabel: string;
+}
+
+type SystemSocietyResolver = (burgId: number) => SystemSocietyScaleMeta | undefined;
+let systemSocietyResolver: SystemSocietyResolver | undefined;
+
+/** Register a shell resolver so population and overview readouts follow each system's Culture Regime and Culture Set. */
+export function setSystemSocietyResolver(resolver: SystemSocietyResolver | undefined): void {
+  systemSocietyResolver = resolver;
+}
+
+/** Resolve the effective setting/regime metadata for a burg if the shell has registered a resolver. */
+export function resolveSystemSocietyMeta(burgId?: number): SystemSocietyScaleMeta | undefined {
+  return burgId ? systemSocietyResolver?.(burgId) : undefined;
+}
+
 /** The active setting's system-population scale, or undefined for the fantasy units. */
-export function systemPopulationScale() {
-  const setting = typeof options === "undefined" ? undefined : options.generation?.setting;
+export function systemPopulationScale(settingId?: string) {
+  const setting = settingId ?? (typeof options === "undefined" ? undefined : options.generation?.setting);
   return getSettingPack(setting).systemPopulation;
 }
 
 /** System people from FMG population points, through the setting's scale. */
-export function systemPeopleFor(points: number): number {
-  const system = systemPopulationScale();
-  if (system) return Math.round(system.peopleAtOne * Math.max(0, points) ** system.exponent);
+export function systemPeopleFor(points: number, settingId?: string, regime?: string): number {
+  const system = systemPopulationScale(settingId);
+  const factor = regime === "shattered" ? 0.25 : 1;
+  if (system) return Math.round(system.peopleAtOne * factor * Math.max(0, points) ** system.exponent);
   const popUnits = typeof options === "undefined" ? undefined : options?.map?.units?.population;
   const scale = popUnits?.scale ?? 1000;
   const rate = popUnits?.urbanization?.rate ?? 1;
@@ -88,10 +113,11 @@ export function ruralPeopleFor(points: number): number {
 }
 
 /** FMG population points from system people, the inverse of systemPeopleFor. */
-export function systemPointsForPeople(people: number): number {
-  const system = systemPopulationScale();
+export function systemPointsForPeople(people: number, settingId?: string, regime?: string): number {
+  const system = systemPopulationScale(settingId);
   const count = Math.max(0, people);
-  if (system) return (count / system.peopleAtOne) ** (1 / system.exponent);
+  const factor = regime === "shattered" ? 0.25 : 1;
+  if (system) return (count / (system.peopleAtOne * factor)) ** (1 / system.exponent);
   const popUnits = typeof options === "undefined" ? undefined : options?.map?.units?.population;
   const scale = popUnits?.scale ?? 1000;
   const rate = popUnits?.urbanization?.rate ?? 1;
@@ -114,6 +140,26 @@ export function provinceSystemPeople(provinceId: number): number {
   return pack.burgs.reduce(
     (total, burg) =>
       burg?.i && !burg.removed && provinces?.[burg.cell] === provinceId ? total + peopleOf(burg) : total,
+    0
+  );
+}
+
+/** System people living in a culture's burgs. */
+export function cultureSystemPeople(cultureId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  return pack.burgs.reduce(
+    (total, burg) => (burg?.i && !burg.removed && burg.culture === cultureId ? total + peopleOf(burg) : total),
+    0
+  );
+}
+
+/** System people living in a religion's burgs. */
+export function religionSystemPeople(religionId: number): number {
+  if (typeof pack === "undefined" || !pack?.burgs) return 0;
+  const religions = pack.cells?.religion;
+  return pack.burgs.reduce(
+    (total, burg) =>
+      burg?.i && !burg.removed && religions?.[burg.cell] === religionId ? total + peopleOf(burg) : total,
     0
   );
 }
@@ -147,8 +193,9 @@ export function starClassFor(burg: { i: number; population?: number; capital?: n
 }
 
 /** How many people live in a system, in people */
-export function peopleOf(burg: { population?: number }): number {
-  return systemPeopleFor(burg.population ?? 0);
+export function peopleOf(burg: { i?: number; population?: number }, settingId?: string, regime?: string): number {
+  const meta = settingId === undefined && regime === undefined ? resolveSystemSocietyMeta(burg.i) : undefined;
+  return systemPeopleFor(burg.population ?? 0, settingId ?? meta?.settingId, regime ?? meta?.regime);
 }
 
 /** The installations, in FMG's words and in ours */
@@ -194,16 +241,22 @@ export interface StarSystem {
   population: number;
   /** the installations that make the system what it is */
   traits: string[];
+  /** the two world tags that set the system apart */
+  tags: string[];
   state: number;
   culture: number;
   capital: boolean;
   port: boolean;
+  cultureRegime: string;
+  cultureSet: string;
 }
 
 /** One system, read from one burg */
 export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
   const population = peopleOf(burg);
   const { class: starType, name: className } = starClassFor(burg);
+  const meta = resolveSystemSocietyMeta(burg.i);
+  const fallbackSetting = typeof options === "undefined" ? undefined : options.generation?.setting;
   return {
     id: burg.i,
     name: burg.name ?? "",
@@ -213,10 +266,13 @@ export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
     className,
     population,
     traits: systemTraits(burg),
+    tags: worldTagsFor(burg.i)?.tags.map(tag => tag.name) ?? [],
     state: burg.state ?? 0,
     culture: burg.culture ?? 0,
     capital: !!burg.capital,
-    port: !!burg.port
+    port: !!burg.port,
+    cultureRegime: meta?.requestedRegime ?? "auto",
+    cultureSet: meta?.cultureSetLabel ?? getSettingPack(fallbackSetting).cultureSet ?? ""
   };
 }
 

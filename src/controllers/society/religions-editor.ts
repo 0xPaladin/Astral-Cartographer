@@ -3,6 +3,7 @@ import { editJournal } from "@/bridge/edit-journal";
 import { Controllers } from "@/controllers";
 import { RELIGION_EXPANSION_LABELS, RELIGION_TYPE_LABELS } from "@/data/id-labels";
 import { Pack } from "@/model/graph/pack-generator";
+import { religionPopulationSummary } from "@/model/political/population-summary";
 import type { Religion } from "@/model/society/religions-generator";
 import { Religions } from "@/model/society/religions-generator";
 import { Tags } from "@/model/tags";
@@ -289,23 +290,20 @@ function religionsEditorAddLines(view: TableView<Religion>): void {
   // totals span the full filtered set, not just the current page
   for (const r of view.all) {
     totalArea += getArea(r.area ?? 0);
-    totalPopulation += rn(
-      (r.rural ?? 0) * options.map.units.population.scale +
-        (r.urban ?? 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate
-    );
+    totalPopulation += religionPopulationSummary(r).total;
   }
 
   for (const r of view.rows) {
     const area = getArea(r.area ?? 0);
-    const rural = (r.rural ?? 0) * options.map.units.population.scale;
-    const urban = (r.urban ?? 0) * options.map.units.population.scale * options.map.units.population.urbanization.rate;
-    const population = rn(rural + urban);
+    const { total: population, rural, urban, bySystems } = religionPopulationSummary(r);
     const populationTip = sentences(
-      t("Believers: {{total}}; Rural areas: {{rural}}; Urban areas: {{urban}}", {
-        total: si(population),
-        rural: si(rural),
-        urban: si(urban)
-      }),
+      bySystems
+        ? `${t("Believers")}: ${si(population)}`
+        : t("Believers: {{total}}; Rural areas: {{rural}}; Urban areas: {{urban}}", {
+            total: si(population),
+            rural: si(rural),
+            urban: si(urban)
+          }),
       t("Click to change")
     );
 

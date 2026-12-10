@@ -105,6 +105,7 @@ class OptionsModel {
         },
         labels: { groups: Labels.getDefaultGroups() },
         military: { units: getDefaultMilitaryUnits() },
+        battle: { spaceDoctrine: "line" },
         transports: Transports.getDefaults(),
         eras: Development.getDefaultEras(),
         networks: [],
@@ -312,6 +313,7 @@ class OptionsModel {
     map.population = previous.population;
     map.labels.groups = previous.labels.groups;
     map.military.units = previous.military.units;
+    map.battle = previous.battle;
     map.transports = previous.transports;
     map.eras = previous.eras;
     map.customIcons = previous.customIcons;

@@ -18,6 +18,15 @@ import {
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
 import { defaultSkinSpec, type SkinArchetype, type SkinSpec } from "@/bridge/skin/skin-spec";
+import {
+  auditStoryBundleDependencies,
+  compileStoryBundleForExport,
+  type DependencyAuditIssue,
+  registerStoryPersistenceProvider,
+  type SectorDependencyContext,
+  STORY_RECORD_PREFIX,
+  withStoryOverride
+} from "@/bridge/story-persistence";
 import { applyAuthored, authoredKey, captureAuthored } from "@/bridge/system/authored-state";
 import {
   parseSectorFile,
@@ -31,23 +40,30 @@ import type { SystemChartStage } from "@/bridge/system/system-chart-stage";
 import type { SystemToggles } from "@/bridge/system/system-layer";
 import {
   canvasToPngDataUrl,
+  extractRegionTerrainRaster,
   gasGiantVariantFor,
   isGiantBody,
   paintGasGiantDisc,
   paintWorldCanvas,
   paintWorldDiscCanvas,
+  projectEquirectToNaturalEarth1,
   projectEquirectToOrthographic,
+  worldCenterLonDeg,
   worldPalette
 } from "@/bridge/system/system-look";
 import {
   type AddStructureInput,
   addModelBelt,
+  addModelMoon,
+  addModelPlanet,
   addModelStructure,
   adoptSystem,
   type BodyParamOverride,
+  type BodyRegionPatch,
   isLandable,
   persistedSystemOverrides,
   removeModelBelt,
+  removeModelBody,
   removeModelStructure,
   restoreProceduralBelts,
   type SystemModel,
@@ -57,13 +73,15 @@ import {
   updateModelBelt,
   updateModelBodyArchetype,
   updateModelBodyParams,
+  updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
   updateModelRoutes,
   updateModelSociety,
   updateModelStructure,
   updateModelSystemCultures,
-  updateModelSystemPolities
+  updateModelSystemPolities,
+  updateModelSystemPopulations
 } from "@/bridge/system/system-model";
 import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
@@ -80,30 +98,56 @@ import {
   withEnvelopeOverride
 } from "@/bridge/world-persistence";
 import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
+import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { getSettingEras, getSettingPack } from "@/data/settings";
+import { Pack } from "@/model/graph/pack-generator";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
-import { isCoreOrCapital, starClassFor } from "@/model/physical/astral-naming";
+import {
+  isCoreOrCapital,
+  peopleOf,
+  type SystemSocietyScaleMeta,
+  setSystemSocietyResolver,
+  starClassFor,
+  systemPointsForPeople,
+  systemPopulationScale
+} from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
+import { summarizeSurfaceIntoRegions } from "@/model/system/region-bridge";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { SystemRoute } from "@/model/system/system-routes";
-import type {
-  BeltSociety,
-  BodySociety,
-  CoreWorldsOption,
-  StructureSociety,
-  SystemCultureRecord,
-  SystemCultureRegime,
-  SystemSociety
+import {
+  type BeltSociety,
+  type BodySociety,
+  type CoreWorldsOption,
+  defaultSystemCultureSetForRegime,
+  isWildlandRegime,
+  resolveSettingForRegime,
+  resolveSystemRegime,
+  type StructureSociety,
+  type SystemCultureRecord,
+  type SystemCultureRegime,
+  type SystemSociety
 } from "@/model/system/system-society";
+import { societyTotals } from "@/model/system/system-society-readout";
+import {
+  aggregateSocietyProfile,
+  measureBodyProfile,
+  type StatView,
+  setSystemStatResolver,
+  statOwnership
+} from "@/model/system/system-stats";
 import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
+import { reconcileSystemOffworldEconomy } from "@/model/system/wildland-economy";
+import type { OrogenRegionRaster } from "@/model/system/world-regions";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -111,6 +155,7 @@ import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
+import type { StoryBundle } from "@/types/story";
 import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
 import { invokeActiveZooming, resetZoom } from "@/ui/map/zoom";
@@ -125,6 +170,7 @@ const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", 
 
 export type ShellTabId = "create" | "layers" | "editors";
 export type ViewScaleLevel = "sector" | "system" | "planet";
+export type StoryShellMode = "off" | "cover" | "play" | "playtest";
 export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious";
 export type SectorStylePresetId = "astral" | "astralSchematic";
 
@@ -142,11 +188,11 @@ export type InspectedPick = GlobePickResult | SystemPick;
 /** A recipe or snapshot belongs to one system: body ids repeat across systems. */
 const sectorKey = (systemKey: string, bodyId: string): string => `${systemKey}\u0000${bodyId}`;
 
-/** The chart is saved as a plain `.map`: a world's Astral envelope must not ride on it. */
+/** The chart is saved as a plain `.map`: a world's Astral or Story trailer must not ride on it. */
 const stripEnvelope = (map: string): string =>
   map
     .split(/\r?\n/)
-    .filter(line => !line.startsWith("__ASTRAL_OROGEN_V1__:"))
+    .filter(line => !line.startsWith("__ASTRAL_OROGEN_V1__:") && !line.startsWith(STORY_RECORD_PREFIX))
     .join("\r\n");
 
 /** Parked 2D star sector map while visiting a system or standalone planet. */
@@ -207,7 +253,11 @@ interface ParkedWorld {
 function systemOptionsFromRecord(record: AstralSystemRecord) {
   return {
     systemSeed: record.systemSeed,
+    systemPoints: record.systemPoints,
+    sectorProfile: record.sectorProfile,
+    sectorPolicy: record.sectorPolicy,
     societySeed: record.societySeed,
+    originEconomy: record.originEconomy,
     starClass: record.starClass,
     name: record.name,
     forceHabitable: record.forceHabitable,
@@ -216,6 +266,7 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     orbitOverrides: record.orbitOverrides,
     bodyArchetypes: record.bodyArchetypes,
     bodyOverrides: record.bodyOverrides,
+    customBodies: record.customBodies,
     beltOverrides: record.beltOverrides,
     customBelts: record.customBelts,
     structures: record.structures,
@@ -406,6 +457,7 @@ export interface ShellState {
   systemPlanetCount: number | null;
   systemOrbitScale: number;
   systemCultureRegime: SystemCultureRegime;
+  systemCultureSet?: string;
   systemCoreWorlds: CoreWorldsOption;
   systemHabitabilityBoost: boolean | null;
   systemLocalCultures: boolean;
@@ -451,6 +503,8 @@ export interface ShellState {
   realmHordeBurgs: boolean;
   wanderers: number;
   livingWorld: boolean;
+  storyBundle: StoryBundle | null;
+  storyMode: StoryShellMode;
 }
 
 export interface SectorGenerationRequest {
@@ -519,6 +573,16 @@ export class AstralShellController {
   private readonly thumbnailCache = new Map<string, { world: PlanetWorldData; url: string }>();
   /** painted orthographic thumbnails from fast background terrain previews */
   private readonly bodyPreviews = new Map<string, { key: string; url: string }>();
+  /** 512x256 equirectangular canvases & terrain rasters from background previews */
+  private readonly bodyEquirectPreviews = new Map<
+    string,
+    { key: string; canvas: HTMLCanvasElement; centerLonDeg: number; terrain?: OrogenRegionRaster }
+  >();
+  private readonly naturalEarthCache = new Map<string, string>();
+  private readonly worldEquirectCache = new WeakMap<
+    PlanetWorldData,
+    { canvas: HTMLCanvasElement; centerLonDeg: number; terrain: OrogenRegionRaster }
+  >();
   /** painted turbulent-band orthographic thumbnails for gas and ice giants */
   private readonly giantThumbnailCache = new Map<string, string>();
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
@@ -549,6 +613,8 @@ export class AstralShellController {
   private sectorPark: ParkedSector | null = null;
   /** per-burg parked system sessions so revisiting a sector star restores its planets */
   private readonly systemParks = new Map<number, ParkedSystemSession>();
+  /** per-system regime overrides chosen in the Star Systems overview */
+  private readonly sectorSystemRegimes = new Map<number, SystemCultureRegime>();
   /** sector polity/culture/religion context bound to worlds opened from a star system */
   private activeOriginContext: SystemOriginContext | undefined;
   private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
@@ -564,6 +630,8 @@ export class AstralShellController {
 
   constructor(deps: ShellControllerDeps = {}) {
     installEditJournal();
+    setSystemSocietyResolver(burgId => this.getSystemSocietyMeta(burgId));
+    setSystemStatResolver(burgId => this.getSystemStatView(burgId));
     this.deps = {
       generatePlanet: deps.generatePlanet ?? ((spec, opts) => orogenService.generate(spec, opts)),
       generateSkin:
@@ -665,6 +733,7 @@ export class AstralShellController {
       systemPlanetCount: null,
       systemOrbitScale: 1,
       systemCultureRegime: "auto",
+      systemCultureSet: undefined,
       systemCoreWorlds: "auto",
       systemHabitabilityBoost: null,
       systemLocalCultures: false,
@@ -702,7 +771,9 @@ export class AstralShellController {
       realmTitanBurgs: false,
       realmHordeBurgs: false,
       wanderers: 2,
-      livingWorld: false
+      livingWorld: false,
+      storyBundle: null,
+      storyMode: "off"
     };
   }
 
@@ -717,7 +788,7 @@ export class AstralShellController {
   }
 
   registerPersistence(): () => void {
-    return registerAstralPersistenceProvider({
+    const unregAstral = registerAstralPersistenceProvider({
       getEnvelope: () => this.getPersistenceEnvelope(),
       applyLoadedEnvelope: async envelope => {
         if (envelope) {
@@ -727,6 +798,17 @@ export class AstralShellController {
         }
       }
     });
+    const unregStory = registerStoryPersistenceProvider({
+      getStory: () => this.state.storyBundle,
+      applyLoadedStory: bundle => {
+        if (this.preserveSectorOnRestore && !bundle) return;
+        this.setStoryBundle(bundle, bundle?.meta.playOnly ? "cover" : "off");
+      }
+    });
+    return () => {
+      unregStory();
+      unregAstral();
+    };
   }
 
   getPersistenceEnvelope(): AstralPersistenceEnvelope | null {
@@ -1296,6 +1378,8 @@ export class AstralShellController {
           painter: nextPainter,
           ...(surface.kind === "orogen" ? { spec: surface.spec } : {})
         });
+        this.hydrateRegionMapFromWorld(bodyId, world);
+        this.syncWildlandSurface(bodyId, false);
         this.attachJournal(world, recipe, { base: "recipe", replay: true });
         if (recipe?.unjournaled) {
           notify(`${body.name} rebuilt from its recipe: snapshot-only edits are not in this world`, "warn", 4500);
@@ -1345,6 +1429,7 @@ export class AstralShellController {
       planetCount?: number | null;
       orbitScale?: number;
       cultureRegime?: SystemCultureRegime;
+      cultureSet?: string;
       coreWorlds?: CoreWorldsOption;
       habitabilityBoost?: boolean | null;
       localCultures?: boolean;
@@ -1370,6 +1455,7 @@ export class AstralShellController {
     const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
     const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
     const cultureRegime = patch.cultureRegime ?? model?.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureSet = patch.cultureSet ?? model?.cultureSet ?? this.state.systemCultureSet;
     const coreWorlds = patch.coreWorlds ?? model?.coreWorlds ?? this.state.systemCoreWorlds;
     const portals = model?.portals;
     const habitabilityBoost =
@@ -1379,12 +1465,16 @@ export class AstralShellController {
     const localCultures = patch.localCultures ?? model?.localCultures ?? this.state.systemLocalCultures;
     const next = adoptSystem(model?.homeworldSurface ?? current, {
       systemSeed: patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed,
+      ...(model?.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+      ...(model?.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+      ...(model?.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
       starClass: patch.starClass ?? model?.starClass,
       name: patch.name ?? model?.name,
       forceHabitable,
       planetCount,
       orbitScale,
       cultureRegime,
+      ...(cultureSet !== undefined ? { cultureSet } : {}),
       coreWorlds,
       ...(portals?.length ? { portals } : {}),
       ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
@@ -1406,6 +1496,7 @@ export class AstralShellController {
       systemPlanetCount: planetCount ?? null,
       systemOrbitScale: orbitScale,
       systemCultureRegime: cultureRegime,
+      systemCultureSet: cultureSet,
       systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       systemLocalCultures: localCultures,
@@ -1424,6 +1515,7 @@ export class AstralShellController {
     planetCount?: number | null;
     orbitScale?: number;
     cultureRegime?: SystemCultureRegime;
+    cultureSet?: string | null;
     coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean | null;
     localCultures?: boolean;
@@ -1433,22 +1525,93 @@ export class AstralShellController {
       ...(patch.planetCount !== undefined ? { systemPlanetCount: patch.planetCount } : {}),
       ...(patch.orbitScale !== undefined ? { systemOrbitScale: patch.orbitScale } : {}),
       ...(patch.cultureRegime !== undefined ? { systemCultureRegime: patch.cultureRegime } : {}),
+      ...(patch.cultureSet !== undefined
+        ? { systemCultureSet: patch.cultureSet === null ? undefined : patch.cultureSet }
+        : {}),
       ...(patch.coreWorlds !== undefined ? { systemCoreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined ? { systemHabitabilityBoost: patch.habitabilityBoost } : {}),
       ...(patch.localCultures !== undefined ? { systemLocalCultures: patch.localCultures } : {})
     });
   }
 
+  /** Resolve the effective Culture Regime, Culture Set, and population scale for a sector star system burg. */
+  getSystemSocietyMeta(burgId: number): SystemSocietyScaleMeta | undefined {
+    if (this.state.viewLevel !== "sector") return undefined;
+    const parked = this.systemParks.get(burgId)?.model;
+    const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
+    const requestedRegime: SystemCultureRegime =
+      this.sectorSystemRegimes.get(burgId) ??
+      active?.cultureRegime ??
+      parked?.cultureRegime ??
+      this.state.systemCultureRegime;
+    const originContext =
+      active?.originContext ??
+      parked?.originContext ??
+      (typeof pack !== "undefined" ? extractSystemOriginContext(pack, burgId) : undefined);
+    const isSolPreset = active?.isSolPreset ?? parked?.isSolPreset;
+    const sectorSetting = this.state.civSetting;
+    const resolvedRegime = resolveSystemRegime(requestedRegime, { sectorSetting, originContext, isSolPreset });
+    const settingId = resolveSettingForRegime(resolvedRegime, sectorSetting);
+    const explicitSet = active?.cultureSet ?? parked?.cultureSet ?? this.state.systemCultureSet;
+    const cultureSet =
+      requestedRegime === "auto" || !explicitSet
+        ? defaultSystemCultureSetForRegime(requestedRegime, {
+            sectorSetting,
+            originContext,
+            isSolPreset,
+            fallback: this.state.civCultureSet
+          })
+        : explicitSet;
+    const regimeLabels: Record<string, string> = {
+      nearFuture: "Near Future",
+      swordAndPlanet: "Sword and Planet",
+      sectorColony: "Sector Imperial",
+      shattered: "Remnant"
+    };
+    return {
+      settingId,
+      regime: resolvedRegime,
+      requestedRegime: requestedRegime === "sectorColony" ? "auto" : requestedRegime,
+      cultureSet,
+      cultureRegimeLabel: requestedRegime === "auto" ? "Auto" : (regimeLabels[resolvedRegime] ?? resolvedRegime),
+      cultureSetLabel: CULTURE_SETS[cultureSet]?.name ?? cultureSet
+    };
+  }
+
+  /** Effective profile for a sector system: the sector target for top-down regimes, the world aggregate for bottom-up. */
+  getSystemStatView(burgId: number): StatView | undefined {
+    if (this.state.viewLevel !== "sector") return undefined;
+    const parked = this.systemParks.get(burgId)?.model;
+    const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
+    const society = active?.society ?? parked?.society;
+    if (!society?.profile) return undefined;
+    if (isWildlandRegime(society.requestedRegime)) return undefined;
+    const topDown = statOwnership(society.regime).stability === "sector";
+    const target = topDown ? society.profile : undefined;
+    const local = topDown ? aggregateSocietyProfile(society) : society.profile;
+    return { profile: target ?? local, ...(target ? { target } : {}), ...(local ? { local } : {}) };
+  }
+
+  /** Set a sector system's requested regime from the Star Systems overview. */
+  setSectorSystemRegime(burgId: number, regime: SystemCultureRegime): void {
+    this.sectorSystemRegimes.set(burgId, regime);
+    const park = this.systemParks.get(burgId);
+    if (park)
+      this.systemParks.set(burgId, { ...park, model: updateModelSociety(park.model, { cultureRegime: regime }) });
+  }
+
   /** Update the active system's culture regime, core worlds, or habitability and recompute its society live. */
   setSystemSocietyOptions(patch: {
     societySeed?: string;
     cultureRegime?: SystemCultureRegime;
+    cultureSet?: string | null;
     coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean | null;
     localCultures?: boolean;
   }): void {
     this.updateSystemGenOptions({
       ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.cultureSet !== undefined ? { cultureSet: patch.cultureSet } : {}),
       ...(patch.coreWorlds !== undefined ? { coreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined ? { habitabilityBoost: patch.habitabilityBoost } : {}),
       ...(patch.localCultures !== undefined ? { localCultures: patch.localCultures } : {})
@@ -1458,6 +1621,9 @@ export class AstralShellController {
     const next = updateModelSociety(model, {
       ...(patch.societySeed !== undefined ? { societySeed: patch.societySeed } : {}),
       ...(patch.cultureRegime !== undefined ? { cultureRegime: patch.cultureRegime } : {}),
+      ...(patch.cultureSet !== undefined
+        ? { cultureSet: patch.cultureSet === null ? undefined : patch.cultureSet }
+        : {}),
       ...(patch.coreWorlds !== undefined ? { coreWorlds: patch.coreWorlds } : {}),
       ...(patch.habitabilityBoost !== undefined
         ? { habitabilityBoost: patch.habitabilityBoost === null ? undefined : patch.habitabilityBoost }
@@ -1677,6 +1843,7 @@ export class AstralShellController {
     const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
     const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
     const saved = this.importedSystems.get(systemSeed);
+    const originEconomy = saved?.options.originEconomy ?? originContext?.economy;
     const forceHabitable = saved?.options.forceHabitable ?? isCoreOrCapital(burg);
     const starClass = saved?.options.starClass ?? (forceHabitable ? undefined : starClassFor(burg).class);
     const systemName = saved?.name ?? burg.name ?? undefined;
@@ -1723,7 +1890,9 @@ export class AstralShellController {
             };
     }
 
-    const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureRegime =
+      this.sectorSystemRegimes.get(burgId) ?? saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureSet = saved?.options.cultureSet ?? this.state.systemCultureSet;
     const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =
       saved?.options.habitabilityBoost ??
@@ -1733,20 +1902,28 @@ export class AstralShellController {
       ? this.state.system!
       : adoptSystem(homeworldSurface, {
           systemSeed,
+          ...(this.state.activeSystemBurgId !== null &&
+          typeof pack !== "undefined" &&
+          pack.burgs?.[this.state.activeSystemBurgId]
+            ? { systemPoints: pack.burgs[this.state.activeSystemBurgId]!.population }
+            : {}),
           starClass,
           name: systemName,
           forceHabitable,
           cultureRegime,
+          ...(cultureSet !== undefined ? { cultureSet } : {}),
           coreWorlds,
           ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
           ...(localCultures ? { localCultures } : {}),
           sectorSetting: this.state.civSetting,
           originContext,
+          ...(originEconomy ? { originEconomy } : {}),
           ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
           ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
           ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
           ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
           ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
+          ...(saved?.options.customBodies ? { customBodies: saved.options.customBodies } : {}),
           ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
           ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
           ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
@@ -1779,6 +1956,7 @@ export class AstralShellController {
       systemPlanetCount: saved?.options.planetCount ?? null,
       systemOrbitScale: saved?.options.orbitScale ?? 1,
       systemCultureRegime: cultureRegime,
+      systemCultureSet: cultureSet,
       systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       systemLocalCultures: localCultures,
@@ -1831,6 +2009,7 @@ export class AstralShellController {
     const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
     const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
     const saved = this.importedSystems.get(systemSeed);
+    const originEconomy = saved?.options.originEconomy ?? originContext?.economy;
     const forceHabitable = saved?.options.forceHabitable ?? isCoreOrCapital(burg);
     const starClass = saved?.options.starClass ?? (forceHabitable ? undefined : starClassFor(burg).class);
     const systemName = saved?.name ?? burg.name ?? undefined;
@@ -1869,7 +2048,9 @@ export class AstralShellController {
             )
           };
 
-    const cultureRegime = saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureRegime =
+      this.sectorSystemRegimes.get(burgId) ?? saved?.options.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureSet = saved?.options.cultureSet ?? this.state.systemCultureSet;
     const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
     const habitabilityBoost =
       saved?.options.habitabilityBoost ??
@@ -1877,20 +2058,24 @@ export class AstralShellController {
     const localCultures = saved?.options.localCultures ?? this.state.systemLocalCultures;
     const model = adoptSystem(homeworldSurface, {
       systemSeed,
+      systemPoints: burg.population,
       starClass,
       name: systemName,
       forceHabitable,
       cultureRegime,
+      ...(cultureSet !== undefined ? { cultureSet } : {}),
       coreWorlds,
       ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
       ...(localCultures ? { localCultures } : {}),
       sectorSetting: this.state.civSetting,
       originContext,
+      ...(originEconomy ? { originEconomy } : {}),
       ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
       ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
       ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
       ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
       ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
+      ...(saved?.options.customBodies ? { customBodies: saved.options.customBodies } : {}),
       ...(saved?.options.beltOverrides ? { beltOverrides: saved.options.beltOverrides } : {}),
       ...(saved?.options.customBelts ? { customBelts: saved.options.customBelts } : {}),
       ...(saved?.options.structures ? { structures: saved.options.structures } : {}),
@@ -1913,6 +2098,7 @@ export class AstralShellController {
       systemPlanetCount: saved?.options.planetCount ?? null,
       systemOrbitScale: saved?.options.orbitScale ?? 1,
       systemCultureRegime: cultureRegime,
+      systemCultureSet: cultureSet,
       systemCoreWorlds: coreWorlds,
       systemHabitabilityBoost: habitabilityBoost ?? null,
       systemLocalCultures: localCultures,
@@ -1924,6 +2110,7 @@ export class AstralShellController {
   async returnToSector(): Promise<void> {
     if (this.state.generating) return;
     if (this.state.viewLevel === "sector") return;
+    const returningBurgId = this.state.activeSystemBurgId;
     if (this.state.mode === "chart2d") {
       this.update({ mode: "globe3d" });
       await this.viewportBridge?.setMode("globe3d");
@@ -1961,6 +2148,17 @@ export class AstralShellController {
     globalThis.pack = park.pack;
     globalThis.options = park.options;
     globalThis.styles = park.styles;
+    const system = this.state.system;
+    if (system?.societyOverride && system.society && returningBurgId !== null) {
+      const totals = societyTotals(system.society);
+      const points = systemPointsForPeople(totals.people, system.society.settingId, system.society.regime);
+      const burg = globalThis.pack.burgs?.[returningBurgId];
+      if (burg) {
+        burg.population = Math.round(points * 1e4) / 1e4;
+        system.systemPoints = burg.population;
+        Pack.markChanged();
+      }
+    }
     setAstralView(true);
     await this.setHaloSafe(true);
     if (hasDom) {
@@ -2131,19 +2329,118 @@ export class AstralShellController {
     bodyId: string,
     equirectCanvas: HTMLCanvasElement,
     centerLonDeg: number,
-    previewKey: string
+    previewKey: string,
+    terrain?: OrogenRegionRaster
   ): void {
+    const key = sectorKey(systemSeed, bodyId);
+    this.bodyEquirectPreviews.delete(key);
+    this.bodyEquirectPreviews.set(key, { key: previewKey, canvas: equirectCanvas, centerLonDeg, terrain });
+    if (this.bodyEquirectPreviews.size > 64) {
+      const oldest = this.bodyEquirectPreviews.keys().next().value;
+      if (oldest !== undefined) this.bodyEquirectPreviews.delete(oldest);
+    }
+
     const disc = projectEquirectToOrthographic(equirectCanvas, 128, { centerLonDeg, tiltDeg: 12 });
     const url = canvasToPngDataUrl(disc);
-    if (!url) return;
-    const key = sectorKey(systemSeed, bodyId);
-    this.bodyPreviews.delete(key);
-    this.bodyPreviews.set(key, { key: previewKey, url });
-    if (this.bodyPreviews.size > 96) {
-      const oldest = this.bodyPreviews.keys().next().value;
-      if (oldest !== undefined) this.bodyPreviews.delete(oldest);
+    if (url) {
+      this.bodyPreviews.delete(key);
+      this.bodyPreviews.set(key, { key: previewKey, url });
+      if (this.bodyPreviews.size > 96) {
+        const oldest = this.bodyPreviews.keys().next().value;
+        if (oldest !== undefined) this.bodyPreviews.delete(oldest);
+      }
+    }
+
+    if (terrain && this.state.system?.systemSeed === systemSeed) {
+      const bodySociety = this.state.system.society?.bodies[bodyId];
+      if (
+        bodySociety &&
+        !bodySociety.regionMapAuthored &&
+        !bodySociety.regionMap?.measured &&
+        bodySociety.regionMap?.terrainSource !== "orogen"
+      ) {
+        const next = updateModelBodyRegion(this.state.system, bodyId, { orogen: terrain, authored: false });
+        if (next !== this.state.system) this.update({ system: next });
+      }
     }
     if (this.state.system?.systemSeed === systemSeed) this.syncChart();
+  }
+
+  private materializedWorldFor(bodyId: string): PlanetWorldData | undefined {
+    if (this.state.world && this.state.activeBodyId === bodyId) return this.state.world;
+    return this.parked.get(bodyId)?.world;
+  }
+
+  private cachedEquirectForWorld(world: PlanetWorldData): {
+    canvas: HTMLCanvasElement;
+    centerLonDeg: number;
+    terrain: OrogenRegionRaster;
+  } {
+    const existing = this.worldEquirectCache.get(world);
+    if (existing) return existing;
+    const entry = {
+      canvas: paintWorldCanvas(world, 512),
+      centerLonDeg: worldCenterLonDeg(world),
+      terrain: extractRegionTerrainRaster(world)
+    };
+    this.worldEquirectCache.set(world, entry);
+    return entry;
+  }
+
+  private hydrateRegionMapFromWorld(bodyId: string, world: PlanetWorldData): void {
+    const model = this.state.system;
+    const bodySociety = model?.society?.bodies[bodyId];
+    if (
+      !model ||
+      !bodySociety ||
+      bodySociety.regionMapAuthored ||
+      bodySociety.regionMap?.measured ||
+      bodySociety.regionMap?.terrainSource === "orogen"
+    ) {
+      return;
+    }
+    const next = updateModelBodyRegion(model, bodyId, {
+      orogen: this.cachedEquirectForWorld(world).terrain,
+      authored: false
+    });
+    if (next !== model) this.update({ system: next });
+  }
+
+  /** Cached Orogen terrain raster for `bodyId` (materialized world or 512px background survey). */
+  getBodyTerrainRaster(bodyId: string): OrogenRegionRaster | undefined {
+    const world = this.materializedWorldFor(bodyId);
+    if (world) return this.cachedEquirectForWorld(world).terrain;
+    const systemSeed = this.state.system?.systemSeed;
+    if (!systemSeed) return undefined;
+    return this.bodyEquirectPreviews.get(sectorKey(systemSeed, bodyId))?.terrain;
+  }
+
+  /** Project the cached 512px equirectangular preview onto Natural Earth 1 for the Region Map. */
+  getRegionBackgroundUrl(bodyId: string, width = 620, height = 320): string | undefined {
+    const world = this.materializedWorldFor(bodyId);
+    let source: { key: string; canvas: HTMLCanvasElement; centerLonDeg: number } | undefined;
+    if (world) {
+      const entry = this.cachedEquirectForWorld(world);
+      source = { key: world.cacheKey, canvas: entry.canvas, centerLonDeg: entry.centerLonDeg };
+    } else {
+      const systemSeed = this.state.system?.systemSeed;
+      if (systemSeed) source = this.bodyEquirectPreviews.get(sectorKey(systemSeed, bodyId));
+    }
+    if (!source) return undefined;
+    const cacheKey = `${source.key}:${Math.round(source.centerLonDeg * 100)}:${width}x${height}`;
+    const cached = this.naturalEarthCache.get(cacheKey);
+    if (cached) return cached;
+    const projected = projectEquirectToNaturalEarth1(source.canvas, width, height, {
+      centerLonDeg: source.centerLonDeg
+    });
+    const url = canvasToPngDataUrl(projected);
+    if (!url) return undefined;
+    this.naturalEarthCache.set(cacheKey, url);
+    if (this.naturalEarthCache.size > 64) {
+      const oldest = this.naturalEarthCache.keys().next().value;
+      if (oldest !== undefined) this.naturalEarthCache.delete(oldest);
+    }
+    return url;
   }
 
   /** Painted orthographic disc thumbnails for the chart: mapped worlds, gas/ice giants, and terrain-only previews. */
@@ -2210,6 +2507,15 @@ export class AstralShellController {
 
   setSelectedBody(bodyId: string | null): void {
     this.update({ selectedBodyId: bodyId });
+  }
+
+  setStoryBundle(bundle: StoryBundle | null, mode?: StoryShellMode): void {
+    const nextMode = mode ?? (bundle ? (bundle.meta.playOnly ? "cover" : this.state.storyMode) : "off");
+    this.update({ storyBundle: bundle, storyMode: nextMode });
+  }
+
+  setStoryMode(mode: StoryShellMode): void {
+    this.update({ storyMode: mode });
   }
 
   /** Select a body in the 3D System Orrery, show its card, and fly the camera to it without generating it. */
@@ -2347,6 +2653,59 @@ export class AstralShellController {
     if (!model || this.state.generating) return;
     const next = updateModelSystemPolities(model, patch);
     this.update({ system: next });
+  }
+
+  /** Override the estimated population of worlds, belts or structures. */
+  setSystemPopulations(patch: {
+    bodies?: Record<string, number>;
+    belts?: Record<string, number>;
+    structures?: Record<string, number>;
+  }): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateModelSystemPopulations(model, patch);
+    this.update({ system: next });
+  }
+
+  /** Promote, regenerate or author one world's RegionMap. */
+  setSystemBodyRegion(bodyId: string, patch: BodyRegionPatch): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const needsTerrain =
+      patch.orogen === undefined &&
+      (patch.detail !== undefined || patch.burgs !== undefined || patch.landBias !== undefined);
+    const effectivePatch = needsTerrain ? { ...patch, orogen: this.getBodyTerrainRaster(bodyId) } : patch;
+    const next = updateModelBodyRegion(model, bodyId, effectivePatch);
+    if (next !== model) this.update({ system: next });
+  }
+
+  /** Append a user-authored planet to the active system. */
+  addSystemPlanet(): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addModelPlanet(model);
+    if (next !== model) this.applySystemNodeChange(next, next.bodies.at(-1)?.id ?? null);
+  }
+
+  /** Append a user-authored moon to `parentId`. */
+  addSystemMoon(parentId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addModelMoon(model, parentId);
+    if (next !== model) this.applySystemNodeChange(next, next.bodies.at(-1)?.id ?? null);
+  }
+
+  /** Delete a planet or moon; the homeworld is protected. */
+  removeSystemBody(bodyId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = removeModelBody(model, bodyId);
+    if (next === model) return;
+    const activeBodyId =
+      this.state.activeBodyId && this.state.activeBodyId !== bodyId ? this.state.activeBodyId : next.homeworldId;
+    const selectedBodyId = this.state.selectedBodyId === bodyId ? next.homeworldId : this.state.selectedBodyId;
+    this.update({ system: next, activeBodyId, selectedBodyId });
+    this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
   }
 
   /** Replace the active system's delta-V routes, or pass null to reset back to procedural lanes. */
@@ -2539,6 +2898,7 @@ export class AstralShellController {
         generating: false,
         progress: { stage: "done", pct: 100, label: "World ready" }
       });
+      if (keepSystem && this.state.activeBodyId) this.syncWildlandSurface(this.state.activeBodyId, false);
       this.attachJournal(world, undefined, { base: "recipe" });
       this.markBaseline(world);
       return world;
@@ -2665,6 +3025,8 @@ export class AstralShellController {
           dirty: [],
           leaveGuard: null,
           sectorExport: null,
+          storyBundle: sector.story ?? null,
+          storyMode: sector.story?.meta.playOnly ? "cover" : "off",
           progress: { stage: "done", pct: 100, label: "Sector loaded" }
         });
         notify(`Sector loaded: ${sector.systems.length} systems · chart restored`, "success", 4000);
@@ -2705,6 +3067,8 @@ export class AstralShellController {
         generating: false,
         pinned: [...this.pinnedIntent],
         sectorExport: null,
+        storyBundle: sector.story ?? null,
+        storyMode: sector.story?.meta.playOnly ? "cover" : "off",
         progress: { stage: "cache", pct: 15, label: "Opening the sector's active world..." }
       });
 
@@ -2813,7 +3177,9 @@ export class AstralShellController {
    * The sector file: the chart itself plus every visited system's recipes and pinned snapshots.
    * The file grows with what the user authored, not with what they visited.
    */
-  async buildSectorFile(): Promise<{ filename: string; file: SectorFile; text: string } | null> {
+  async buildSectorFile(
+    storyOverride?: StoryBundle | null
+  ): Promise<{ filename: string; file: SectorFile; text: string } | null> {
     const model = this.state.system;
     const activeId = this.state.activeBodyId ?? model?.homeworldId;
     if (activeId && this.state.world) this.parkCurrent(activeId);
@@ -2881,16 +3247,86 @@ export class AstralShellController {
       }
     }
 
+    const story = storyOverride !== undefined ? storyOverride : this.state.storyBundle;
     const file: SectorFile = {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       ...(chart ? { chart } : {}),
       systems,
-      worlds
+      worlds,
+      ...(story ? { story } : {})
     };
     const seed = chart?.seed ?? this.state.sectorSeed;
     const filename = `sector-${seed.replace(/[^a-z0-9_-]+/gi, "-")}.sector.gz`;
     return { filename, file, text: JSON.stringify(file) };
+  }
+
+  auditStoryBundle(bundle: StoryBundle): DependencyAuditIssue[] {
+    return auditStoryBundleDependencies(bundle, this.buildSectorDependencyContext());
+  }
+
+  async exportStoryCartridge(
+    bundle: StoryBundle,
+    opts: { playOnly?: boolean; compiledOnly?: boolean } = {}
+  ): Promise<void> {
+    const prepared = compileStoryBundleForExport(bundle, opts);
+    if (this.state.hasSector || this.state.system) {
+      const built = await this.buildSectorFile(prepared);
+      if (built) {
+        const blob = await gzipText(built.text);
+        const name = prepared.meta.playOnly
+          ? built.filename.replace(/\.sector\.gz$/, "-play.sector.gz")
+          : built.filename;
+        downloadFile(blob, name, "application/gzip");
+        notify(`Exported story cartridge (${formatBytes(blob.size)})`, "success", 3500);
+        return;
+      }
+    }
+    const serialize = this.deps.serializeMap ?? (await import("@/services/io/save")).Save.prepareMapData;
+    const mapText = withStoryOverride(prepared, () => serialize());
+    const slug = (prepared.meta.title || prepared.meta.id).replace(/[^a-z0-9_-]+/gi, "-").toLowerCase() || "story";
+    const filename = `${slug}${prepared.meta.playOnly ? "-play" : ""}.map`;
+    downloadFile(mapText, filename, "text/plain;charset=utf-8");
+    notify(`Exported ${filename}`, "success", 3500);
+  }
+
+  private buildSectorDependencyContext(): SectorDependencyContext | undefined {
+    if (!this.state.hasSector && !this.state.system) return undefined;
+    const knownSystemBurgIds = new Set<number>();
+    if (this.sectorPark) {
+      for (const b of this.sectorPark.pack.burgs ?? []) {
+        if (b && !b.removed) knownSystemBurgIds.add(b.i);
+      }
+    } else if (this.state.viewLevel === "sector" && typeof pack !== "undefined") {
+      for (const b of pack.burgs ?? []) {
+        if (b && !b.removed) knownSystemBurgIds.add(b.i);
+      }
+    }
+    const resolveModel = (systemBurgId: number): SystemModel | undefined => {
+      if (this.state.activeSystemBurgId === systemBurgId && this.state.system) return this.state.system;
+      return this.systemParks.get(systemBurgId)?.model;
+    };
+    return {
+      hasSector: this.state.hasSector,
+      knownSystemBurgIds,
+      hasSystemBody: (systemBurgId, bodyId) => {
+        const model = resolveModel(systemBurgId);
+        if (!model || !bodyId) return true;
+        return model.bodies.some(b => b.id === bodyId);
+      },
+      isWorldStable: (systemBurgId, bodyId) => {
+        const model = resolveModel(systemBurgId);
+        if (!model || !bodyId) return true;
+        const body = model.bodies.find(b => b.id === bodyId);
+        if (!body) return false;
+        if (this.state.system === model && this.state.pinned.includes(bodyId)) return true;
+        const parkedSession = this.systemParks.get(systemBurgId);
+        if (parkedSession?.pinned.includes(bodyId)) return true;
+        const seed = surfaceForBody(model, body, this.state.spec.quality)?.spec.seed;
+        if (!seed) return true;
+        return !this.state.dirty.includes(bodyId) || editJournal.canRebuild(seed);
+      }
+    };
   }
 
   /** The chart's own `.map`, written from the parked chart globals and stripped of a world envelope. */
@@ -2928,6 +3364,7 @@ export class AstralShellController {
           ...(locked.orbitOverrides ? { orbitOverrides: locked.orbitOverrides } : {}),
           ...(locked.bodyArchetypes ? { bodyArchetypes: locked.bodyArchetypes } : {}),
           ...(locked.bodyOverrides ? { bodyOverrides: locked.bodyOverrides } : {}),
+          ...(locked.customBodies ? { customBodies: locked.customBodies } : {}),
           ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
           ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
           ...(locked.structures ? { structures: locked.structures } : {}),
@@ -2939,6 +3376,10 @@ export class AstralShellController {
           ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
           ...(model.localCultures !== undefined ? { localCultures: model.localCultures } : {}),
           ...(model.societySeed !== undefined ? { societySeed: model.societySeed } : {}),
+          ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+          ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+          ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
+          ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
           activeBodyId
         },
         homeworld: existing?.homeworld ?? { bodyId: model.homeworldId, surface: model.homeworldSurface },
@@ -3017,12 +3458,14 @@ export class AstralShellController {
       ...(locked.orbitOverrides ? { orbitOverrides: locked.orbitOverrides } : {}),
       ...(locked.bodyArchetypes ? { bodyArchetypes: locked.bodyArchetypes } : {}),
       ...(locked.bodyOverrides ? { bodyOverrides: locked.bodyOverrides } : {}),
+      ...(locked.customBodies ? { customBodies: locked.customBodies } : {}),
       ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
       ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
       ...(locked.structures ? { structures: locked.structures } : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
       ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
       ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
+      ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
       ...(locked.routesOverride !== undefined ? { routesOverride: locked.routesOverride } : {}),
       ...(locked.portals.length ? { portals: locked.portals } : {}),
       ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
@@ -3177,6 +3620,7 @@ export class AstralShellController {
         }
       });
       this.civSeeds.set(world.spec.seed, seed);
+      if (this.state.activeBodyId) this.syncWildlandSurface(this.state.activeBodyId, false);
       await this.viewportBridge?.refreshFmgLayers();
       this.update({
         generating: false,
@@ -3285,10 +3729,51 @@ export class AstralShellController {
     invokeActiveZooming();
   }
 
+  /** A materialized world's burgs are the source of truth after the user edits them. */
+  private syncBodyPopulation(bodyId: string): void {
+    const model = this.state.system;
+    if (!model?.society) return;
+    const settingId = model.society.settingId;
+    if (!systemPopulationScale(settingId)) return;
+    const body = model.society.bodies[bodyId];
+    if (!body) return;
+    const burgs = globalThis.pack?.burgs;
+    if (!burgs?.length) return;
+    const people = burgs.reduce((sum, burg) => (burg?.i && !burg.removed ? sum + peopleOf(burg, settingId) : sum), 0);
+    if (people <= 0) return;
+    const current = body.population ?? 0;
+    if (current > 0 && Math.abs(people - current) / current < 0.02) return;
+    this.update({ system: updateModelSystemPopulations(model, { bodies: { [bodyId]: people } }) });
+  }
+
+  /** Bottom-up systems aggregate their worlds; top-down systems keep the sector target. */
+  private syncSystemProfile(): void {
+    const model = this.state.system;
+    if (!model?.society) return;
+    if (statOwnership(model.society.regime).stability !== "world") return;
+    model.society.profile = aggregateSocietyProfile(model.society);
+  }
+
+  /** Reconcile a promoted wildland world's surface changes back into its region map and offworld partners. */
+  private syncWildlandSurface(bodyId: string, summarize = true): void {
+    const model = this.state.system;
+    if (!model?.society || usesSystemEconomy(model.society.regime)) return;
+    const body = model.society.bodies[bodyId];
+    if (!body?.regionMap) return;
+    if (summarize && typeof globalThis.pack !== "undefined" && globalThis.pack?.cells?.i) {
+      measureBodyProfile(globalThis.pack, body);
+      summarizeSurfaceIntoRegions(globalThis.pack, body, model.society.settingId);
+    }
+    reconcileSystemOffworldEconomy(model.society, { belts: model.belts, structures: model.structures });
+    this.syncSystemProfile();
+  }
+
   /** Park the open world by its surface seed, so opening that exact world again is instant and lossless. */
   private parkCurrent(bodyId: string): void {
     const world = this.state.world;
     if (!world) return;
+    this.syncBodyPopulation(bodyId);
+    this.syncWildlandSurface(bodyId, true);
     this.refreshDirty(bodyId);
     this.parked.set(world.spec.seed, {
       bodyId,

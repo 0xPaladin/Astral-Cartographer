@@ -3,10 +3,21 @@
 // overview editor (full-width table, bottom filters and buttons, column sorting).
 
 import { Controllers } from "@/controllers";
+import { Markets } from "@/model/economy/markets-generator";
+import { Prosperity } from "@/model/economy/prosperity";
 import { type StarSystem, systemsOf } from "@/model/physical/astral-naming";
+import { Burgs } from "@/model/political/burgs-generator";
+import type { SystemCultureRegime } from "@/model/system/system-society";
+import { forSystemBurg } from "@/model/system/system-stats";
 import { Tags } from "@/model/tags";
+import { getMoneySymbol } from "@/model/units";
+import { removeEmblem } from "@/renderers/draw-emblems";
+import { Layers } from "@/renderers/layers";
 import { Csv } from "@/services/io/csv";
+import { astralShell } from "@/shell/shell-state";
+import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
+import { closeEntityDialogs } from "@/ui/dialog/dialog-helpers";
 import { applyLineHighlighting } from "@/ui/dialog/highlighting";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -18,22 +29,60 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { EconomyTerms, prosperityTip, renderProsperityPercent } from "@/ui/economy-view";
 import { zoomTo } from "@/ui/map/zoom";
 import { tip } from "@/ui/tooltips";
 import { ensureEl, escapeHtml } from "@/utils";
-import { t } from "@/utils/i18n";
-import { si } from "@/utils/number-utils";
+import { sentences, t } from "@/utils/i18n";
+import { rn, si } from "@/utils/number-utils";
 
 const dialogId = "astralSystems" as const;
 const position = { my: "right top", at: "right-10 top+10", of: "svg", collision: "fit" };
-const CSV_COLUMNS = ["Id", "System", "Class", "State", "Culture", "Population", "Capital", "Port", "Traits"];
+const CSV_COLUMNS = [
+  "Id",
+  "System",
+  "Class",
+  "Province",
+  "State",
+  "Culture",
+  "Group",
+  "Regime",
+  "Culture Set",
+  "Population",
+  "Product",
+  "Prosperity",
+  "Development",
+  "Wealth",
+  "Balance",
+  "Capital",
+  "Port",
+  "Market",
+  "Traits",
+  "Tags"
+];
+
+const REGIME_OPTIONS: { id: string; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "nearFuture", label: "Near Future" },
+  { id: "swordAndPlanet", label: "Sword and Planet" },
+  { id: "shattered", label: "Remnant" }
+];
+const regimeLabel = (id: string): string => REGIME_OPTIONS.find(option => option.id === id)?.label ?? id;
 const CLASS_RANK: Record<string, number> = { O: 0, B: 1, A: 2, F: 3, G: 4, K: 5, M: 6 };
 
-function featureSortKey(system: StarSystem): string {
-  if (system.capital && system.port) return "a-capital-port";
-  if (system.capital) return "c-capital";
-  if (system.port) return "p-port";
-  return "z-none";
+function getCenteredMarket(burgId: number) {
+  return pack.markets?.find(market => market.centerBurgId === burgId);
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  sector: "sector policy",
+  system: "system",
+  world: "world run",
+  estimate: "estimate"
+};
+
+function sourceNote(authority: string | undefined): string {
+  return authority ? ` · ${SOURCE_LABELS[authority] ?? authority}` : "";
 }
 
 type FilterState = { search: string; stateId: number; cultureId: number };
@@ -44,7 +93,7 @@ const columns: EditorColumn<StarSystem>[] = [
   {
     key: "name",
     label: t("System"),
-    width: "9em",
+    width: "8em",
     permanent: true,
     sortBy: system => system.name || "",
     sortType: "alpha"
@@ -52,23 +101,61 @@ const columns: EditorColumn<StarSystem>[] = [
   {
     key: "class",
     label: t("Class"),
-    width: "5em",
+    width: "4.5em",
     sortBy: system => CLASS_RANK[system.class] ?? 99,
     tip: t("Spectral class of the primary star")
   },
   {
+    key: "province",
+    label: t("Province"),
+    width: "8em",
+    hidden: true,
+    mobileHidden: true,
+    sortType: "alpha",
+    sortBy: system => {
+      const b = pack.burgs[system.id];
+      const p = b ? pack.cells.province[b.cell] : 0;
+      return p ? pack.provinces[p]?.name || "" : "";
+    }
+  },
+  {
     key: "state",
     label: t("State"),
-    width: "8em",
+    width: "7em",
     sortBy: system => pack.states[system.state]?.name || "",
     sortType: "alpha"
   },
   {
     key: "culture",
     label: t("Culture"),
-    width: "9em",
+    width: "7em",
     mobileHidden: true,
     sortBy: system => pack.cultures[system.culture]?.name || "",
+    sortType: "alpha"
+  },
+  {
+    key: "group",
+    label: t("Group"),
+    width: "7em",
+    hidden: true,
+    mobileHidden: true,
+    sortBy: system => pack.burgs[system.id]?.group || "",
+    sortType: "alpha"
+  },
+  {
+    key: "cultureRegime",
+    label: t("Regime"),
+    width: "10em",
+    mobileHidden: true,
+    sortBy: system => system.cultureRegime || "",
+    sortType: "alpha"
+  },
+  {
+    key: "cultureSet",
+    label: t("Culture Set"),
+    width: "8em",
+    mobileHidden: true,
+    sortBy: system => system.cultureSet || "",
     sortType: "alpha"
   },
   {
@@ -79,20 +166,100 @@ const columns: EditorColumn<StarSystem>[] = [
     sortBy: system => system.population
   },
   {
-    key: "features",
-    label: t("Features"),
-    width: "3.5em",
-    sortType: "alpha",
-    sortBy: featureSortKey
+    key: "grossproduct",
+    label: t("Product"),
+    width: "6.5em",
+    hidden: true,
+    mobileHidden: true,
+    sortBy: system => forSystemBurg(system.id)?.profile.product ?? rn(pack.burgs[system.id]?.product || 0, 2)
+  },
+  {
+    key: "prosperity",
+    label: t("Prosperity"),
+    width: "6.5em",
+    hidden: true,
+    mobileHidden: true,
+    tip: sentences(EconomyTerms.prosperity(), EconomyTerms.openValue()),
+    sortBy: system => forSystemBurg(system.id)?.profile.prosperity ?? Prosperity.getBurg(system.id)?.prosperity ?? -1
+  },
+  {
+    key: "development",
+    label: t("Development"),
+    width: "7.5em",
+    hidden: true,
+    mobileHidden: true,
+    tip: t("Development of the system's land, 0–100, and its era"),
+    sortBy: system => {
+      const profile = forSystemBurg(system.id)?.profile;
+      if (profile) return profile.development;
+      const b = pack.burgs[system.id];
+      return b ? (pack.cells.development?.[b.cell] ?? -1) : -1;
+    }
+  },
+  {
+    key: "productpercapita",
+    label: t("Wealth"),
+    width: "6.5em",
+    hidden: true,
+    mobileHidden: true,
+    tip: sentences(EconomyTerms.wealth(), EconomyTerms.openValue()),
+    sortBy: system => {
+      const profile = forSystemBurg(system.id)?.profile;
+      if (profile) return profile.productPerPerson;
+      const b = pack.burgs[system.id];
+      return b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0;
+    }
+  },
+  {
+    key: "treasury",
+    label: t("Balance"),
+    width: "6.5em",
+    hidden: true,
+    mobileHidden: true,
+    sortBy: system => rn(pack.burgs[system.id]?.treasury || 0, 2)
+  },
+  {
+    key: "capital",
+    label: t("Capital"),
+    icon: "icon-star-empty",
+    width: "2.2em",
+    mobileHidden: true,
+    sortBy: system => (system.capital ? 1 : 0)
+  },
+  {
+    key: "port",
+    label: t("Port"),
+    icon: "icon-anchor",
+    width: "2.2em",
+    mobileHidden: true,
+    sortBy: system => (system.port ? 1 : 0)
+  },
+  {
+    key: "market",
+    label: t("Market"),
+    icon: "icon-store",
+    width: "2.2em",
+    mobileHidden: true,
+    sortBy: system => (getCenteredMarket(system.id) ? 1 : 0)
   },
   {
     key: "traits",
     label: t("Traits"),
-    width: "14em",
+    width: "12em",
     sortBy: system => system.traits.join(", "),
     sortType: "alpha"
   },
-  { key: "edit", width: "1.1em" }
+  {
+    key: "tags",
+    label: t("Tags"),
+    width: "12em",
+    mobileHidden: true,
+    sortBy: system => system.tags.join(", "),
+    sortType: "alpha"
+  },
+  { key: "edit", width: "1.1em" },
+  { key: "lock", width: "1.1em" },
+  { key: "remove", width: "1.4em", permanent: true }
 ];
 
 const systemsTable = initEditorTable<StarSystem>({
@@ -123,7 +290,7 @@ function renderDialog(): void {
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
     <div id="astralBody" class="table">${renderEditorHeader({ dialogId, columns })}</div>
     <div id="astralFilters" data-tip="${t("Apply a filter")}" class="editorFilters">
-      <label for="astralSearch" data-tip="${t("Filter by name, class, world type, trait, state or culture")}"
+      <label for="astralSearch" data-tip="${t("Filter by name, class, world type, trait, tag, state or culture")}"
         >${t("Search")}: <input id="astralSearch" type="search"
       /></label>
       <label for="astralFilterState">${t("State")}: <select id="astralFilterState"></select></label>
@@ -213,7 +380,12 @@ function getFilteredSystems(): StarSystem[] {
     filtered = filtered.filter(system => {
       const state = pack.states[system.state]?.name || "";
       const culture = pack.cultures[system.culture]?.name || "";
-      return Tags.matches(searchText, system.name, system.traits, [state, culture, system.class, system.className]);
+      return Tags.matches(
+        searchText,
+        system.name,
+        [...system.traits, ...system.tags],
+        [state, culture, system.class, system.className]
+      );
     });
   }
   if (filterState.stateId !== -1) filtered = filtered.filter(system => system.state === filterState.stateId);
@@ -233,38 +405,97 @@ function renderSystemRows(view: TableView<StarSystem>): void {
 
   for (const system of view.all) totalPopulation += system.population;
 
+  const openTip = EconomyTerms.open();
+  const treasuryTip = EconomyTerms.treasury();
   for (const system of view.rows) {
+    const b = pack.burgs[system.id];
+    const provId = b ? pack.cells.province[b.cell] : 0;
+    const province = provId ? pack.provinces[provId]?.name || "" : "";
     const state = pack.states[system.state]?.name || "";
     const culture = pack.cultures[system.culture]?.name || "";
+    const group = b?.group || "";
     const population = si(system.population);
+    const stat = forSystemBurg(system.id);
+    const profile = stat?.profile;
+    const source = sourceNote(profile?.authority);
+    const grossProduct = profile ? rn(profile.product, 2) : rn(b?.product || 0, 2);
+    const productPerCapita = profile
+      ? rn(profile.productPerPerson, 2)
+      : b && b.population! > 0
+        ? rn((b.product || 0) / b.population!, 2)
+        : 0;
+    const treasury = rn(b?.treasury || 0, 2);
+    const living = profile ? null : Prosperity.getBurg(system.id);
+    const prosperity = profile?.prosperity ?? living?.prosperity ?? null;
+    const development = profile?.development ?? (b ? pack.cells.development?.[b.cell] : undefined);
+    const market = getCenteredMarket(system.id);
 
     lines += /* html */ `<div
         class="states"
         data-id="${system.id}"
         data-name="${escapeHtml(system.name)}"
         data-class="${escapeHtml(system.class)}"
+        data-province="${escapeHtml(province)}"
         data-state="${escapeHtml(state)}"
         data-culture="${escapeHtml(culture)}"
+        data-group="${escapeHtml(group)}"
+        data-cultureregime="${escapeHtml(system.cultureRegime)}"
+        data-cultureset="${escapeHtml(system.cultureSet)}"
         data-population="${system.population}"
-        data-features="${featureSortKey(system)}"
+        data-grossproduct="${grossProduct}"
+        data-prosperity="${prosperity == null ? "" : rn(prosperity * 100)}"
+        data-productpercapita="${productPerCapita}"
+        data-treasury="${treasury}"
         data-traits="${escapeHtml(system.traits.join(", "))}"
+        data-tags="${escapeHtml(system.tags.join(", "))}"
       >
         <span data-tip="${t("Click to zoom")}" class="icon-dot-circled pointer" data-col="locate"></span>
         <input data-tip="${t("Name")}" class="astralName" value="${escapeHtml(system.name)}" data-col="name" disabled />
         <input data-tip="${t("Spectral class")}" value="${escapeHtml(system.class)}" data-col="class" disabled />
+        <input data-tip="${t("Province")}" value="${escapeHtml(province)}" data-col="province" disabled />
         <input data-tip="${t("State")}" value="${escapeHtml(state)}" data-col="state" disabled />
         <input data-tip="${t("Dominant culture")}" value="${escapeHtml(culture)}" data-col="culture" disabled />
+        <input data-tip="${t("Group")}" value="${escapeHtml(group)}" data-col="group" disabled />
+        <select data-tip="${t("Regime")}" data-col="cultureRegime"${system.cultureRegime === "auto" ? ' class="autoRegime"' : ""}>${REGIME_OPTIONS.map(
+          option =>
+            `<option value="${option.id}"${option.id === system.cultureRegime ? " selected" : ""}>${option.label}</option>`
+        ).join("")}</select>
+        <input data-tip="${t("Culture Set")}" value="${escapeHtml(system.cultureSet)}" data-col="cultureSet" disabled />
         <input data-tip="${t("Population")}" value="${population}" data-col="population" disabled />
-        <div data-col="features">
-          <span
-            data-tip="${system.capital ? t("Capital") : t("Not a capital")}"
-            class="icon-star-empty${system.capital ? "" : " inactive"}" style="padding: 0 1px;"></span>
-          <span
-            data-tip="${system.port ? t("Port") : t("Not a port")}"
-            class="icon-anchor${system.port ? "" : " inactive"}" style="font-size: .9em; padding: 0 1px;"></span>
+        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.product(), openTip)}${escapeHtml(source)}">
+          <span>${getMoneySymbol()}</span>
+          <input class="pointer" value="${grossProduct}" readonly />
         </div>
+        <div data-col="prosperity" class="burgEconomy pointer" data-tip="${prosperity == null ? EconomyTerms.noData() : `${sentences(prosperityTip(prosperity), openTip)}${escapeHtml(source)}`}">
+          ${prosperity == null ? "—" : renderProsperityPercent(prosperity)}
+        </div>
+        ${
+          development !== undefined
+            ? `<div data-tip="${developmentTip(development)}${escapeHtml(source)}" data-col="development">${development}</div>`
+            : `<div class="placeholder" data-col="development"></div>`
+        }
+        <div data-col="productpercapita" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.wealth(), openTip)}${escapeHtml(source)}">
+          <span>${getMoneySymbol()}</span>
+          <input class="pointer" value="${productPerCapita}" readonly />
+        </div>
+        <div data-col="treasury" class="burgEconomy pointer" data-tip="${sentences(treasuryTip, openTip)}">
+          <span>${getMoneySymbol()}</span>
+          <input class="pointer" value="${treasury}" readonly />
+        </div>
+        <span data-col="capital"
+          data-tip="${system.capital ? t("Capital") : t("Not a capital")}"
+          class="icon-star-empty${system.capital ? "" : " inactive"}"></span>
+        <span data-col="port"
+          data-tip="${system.port ? t("Port") : t("Not a port")}"
+          class="icon-anchor${system.port ? "" : " inactive"}"></span>
+        <span data-col="market"
+          data-tip="${market ? t("Center of the {{market}} market. Click to open", { market: Markets.getName(market) }) : t("This system is NOT a market center")}"
+          class="icon-store${market ? " pointer" : " inactive"}" data-market="${market?.i ?? ""}"></span>
         <input data-tip="${t("Traits")}" value="${escapeHtml(system.traits.join(", "))}" data-col="traits" disabled />
+        <input data-tip="${t("World tags")}" value="${escapeHtml(system.tags.join(", "))}" data-col="tags" disabled />
         <span data-col="edit" data-tip="${t("Open the System Editor")}" class="icon-pencil"></span>
+        <span data-col="lock" class="locks pointer ${b?.lock ? "icon-lock" : "icon-lock-open inactive"}" data-lock-tip></span>
+        <span data-col="remove" data-tip="${t("Remove")}" class="icon-trash-empty"></span>
       </div>`;
   }
   body.insertAdjacentHTML("beforeend", lines);
@@ -281,7 +512,29 @@ function renderSystemRows(view: TableView<StarSystem>): void {
     .querySelectorAll("div.states")
     .forEach(el => void el.addEventListener("mouseleave", () => onSystemHighlightOff()));
   body.querySelectorAll("div > span.icon-dot-circled").forEach(el => void el.addEventListener("click", zoomIntoSystem));
+  body.querySelectorAll("div > span.locks").forEach(el => void el.addEventListener("click", toggleSystemLockStatus));
   body.querySelectorAll("div > span.icon-pencil").forEach(el => void el.addEventListener("click", openSystemEditor));
+  body.querySelectorAll<HTMLElement>(".burgEconomy").forEach(el => {
+    el.addEventListener("click", () =>
+      Controllers.BurgEconomyOverview.open(+(el.closest(".states") as HTMLElement).dataset.id!)
+    );
+  });
+  body.querySelectorAll<HTMLElement>("span.icon-store[data-market]").forEach(el => {
+    if (el.dataset.market) el.addEventListener("click", () => Controllers.MarketOverview.open(+el.dataset.market!));
+  });
+  body
+    .querySelectorAll("div > span.icon-trash-empty")
+    .forEach(el => void el.addEventListener("click", triggerSystemRemove));
+  body
+    .querySelectorAll<HTMLSelectElement>('select[data-col="cultureRegime"]')
+    .forEach(el => void el.addEventListener("change", onRegimeChange));
+}
+
+function onRegimeChange(this: HTMLSelectElement): void {
+  const burgId = Number((this.closest(".states") as HTMLElement).dataset.id);
+  if (!burgId) return;
+  astralShell.setSectorSystemRegime(burgId, this.value as SystemCultureRegime);
+  this.classList.toggle("autoRegime", this.value === "auto");
 }
 
 function onSystemHighlightOn(event: Event): void {
@@ -304,6 +557,42 @@ function zoomIntoSystem(this: HTMLElement): void {
   zoomTo(burgObject.x, burgObject.y, 8, 2000);
 }
 
+function toggleSystemLockStatus(this: HTMLElement): void {
+  const burgId = +(this.closest(".states") as HTMLElement).dataset.id!;
+  Burgs.setLocked(burgId, !pack.burgs[burgId]?.lock);
+  if (this.classList.contains("icon-lock")) {
+    this.classList.remove("icon-lock");
+    this.classList.add("icon-lock-open", "inactive");
+  } else {
+    this.classList.remove("icon-lock-open", "inactive");
+    this.classList.add("icon-lock");
+  }
+}
+
+function triggerSystemRemove(this: HTMLElement): void {
+  const burgId = +(this.closest(".states") as HTMLElement).dataset.id!;
+  if (pack.burgs[burgId]?.capital) {
+    tip(sentences(t("You cannot remove the capital"), t("You must change the state capital first")), false, "error");
+    return;
+  }
+  if (pack.markets?.some(m => m.centerBurgId === burgId)) {
+    tip(t("You cannot remove a market center system. Please remove the market first"), false, "error");
+    return;
+  }
+  Dialog.confirm({
+    title: t("Remove"),
+    message: `${t("Are you sure you want to remove the system?")}<br>${t("This action cannot be reverted")}`,
+    confirm: t("Remove"),
+    onConfirm: () => {
+      Burgs.remove(burgId);
+      closeEntityDialogs();
+      removeEmblem("burg", burgId);
+      systemsTable.refresh();
+      Layers.draw("systems", "burgIcons", "labels", "goods", "trade");
+    }
+  });
+}
+
 function openSystemEditor(this: HTMLElement): void {
   const line = this.closest<HTMLElement>(".states")!;
   const burg = Number(line.dataset.id);
@@ -316,18 +605,36 @@ function openSystemEditor(this: HTMLElement): void {
 
 function downloadSystemsData(): void {
   const rows = systemsOf().map(system => {
+    const b = pack.burgs[system.id];
+    const provId = b ? pack.cells.province[b.cell] : 0;
+    const province = provId ? pack.provinces[provId]?.name || "" : "";
     const state = pack.states[system.state]?.name || "";
     const culture = pack.cultures[system.culture]?.name || "";
+    const living = Prosperity.getBurg(system.id);
+    const profile = forSystemBurg(system.id)?.profile;
+    const prosperity = profile?.prosperity ?? living?.prosperity;
+    const market = getCenteredMarket(system.id);
     return [
       system.id,
       system.name,
       `${system.class} ${system.className}`,
+      province,
       state,
       culture,
+      b?.group || "",
+      regimeLabel(system.cultureRegime),
+      system.cultureSet,
       system.population,
+      profile ? rn(profile.product, 2) : rn(b?.product || 0, 2),
+      prosperity == null ? "" : rn(prosperity * 100),
+      profile?.development ?? (b && pack.cells.development ? pack.cells.development[b.cell] : ""),
+      profile ? rn(profile.productPerPerson, 2) : b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0,
+      rn(b?.treasury || 0, 2),
       system.capital ? "capital" : "",
       system.port ? "port" : "",
-      system.traits.join("; ")
+      market ? Markets.getName(market) : "",
+      system.traits.join("; "),
+      system.tags.join("; ")
     ];
   });
   Csv.download("Star Systems", CSV_COLUMNS, rows);

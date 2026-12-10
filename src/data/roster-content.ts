@@ -82,6 +82,18 @@ export interface UnitPowers {
  */
 export const MEN_PER_BLOCK = 1000;
 
+export type SpaceRole = "fighter" | "corvette" | "capital" | "carrier" | "support" | "assault";
+
+/** Space battle stats; absent fields fall back to the land stats in `mapping.ts`. */
+export interface SpaceUnitStats {
+  role?: SpaceRole;
+  shield?: number; // 0..0.9
+  shieldRegen?: number; // per tick
+  pointDefence?: number; // 0..0.8
+  salvo?: number; // ticks between salvos; 0 = continuous
+  heat?: number; // 0..1 added per shot
+}
+
 /** A recruitable/garrison unit archetype (rosters define these in JSON). */
 export interface UnitType {
   id: string;
@@ -144,6 +156,8 @@ export interface UnitType {
   requiresWallTier?: number;
   /** Battle powers; valid on any category, so monsters and elites can carry them. */
   powers?: UnitPowers;
+  /** Space battle stats; absent fields fall back to the land stats. */
+  space?: SpaceUnitStats;
   /** 0..1 damping of enemy `hex`, `terror` and `arcaneSiege`. */
   resistArcane?: number;
   /** Role in resolving provincial obstacles and troubles */
@@ -463,6 +477,16 @@ export const MATCHUP: Record<UnitCategory, Record<UnitCategory, number>> = {
   spellcaster: { melee: 1.25, ranged: 1.0, cavalry: 0.5, artillery: 1.2, monster: 1.1, spellcaster: 1.0 }
 };
 
+/** Space matchup by role: a fighter or corvette hunts capitals, a capital mauls escorts, a carrier feeds its screen. */
+export const SPACE_MATCHUP: Record<SpaceRole, Record<SpaceRole, number>> = {
+  fighter: { fighter: 1, corvette: 1.1, capital: 1.25, carrier: 1.2, support: 1.3, assault: 1.1 },
+  corvette: { fighter: 1.2, corvette: 1, capital: 1.15, carrier: 1.1, support: 1.2, assault: 1.3 },
+  capital: { fighter: 0.8, corvette: 0.9, capital: 1, carrier: 1.05, support: 1.25, assault: 1.4 },
+  carrier: { fighter: 0.9, corvette: 0.95, capital: 1, carrier: 1, support: 1.2, assault: 1.3 },
+  support: { fighter: 0.8, corvette: 0.8, capital: 0.8, carrier: 0.85, support: 1, assault: 1.1 },
+  assault: { fighter: 1.1, corvette: 1.2, capital: 1.35, carrier: 1.25, support: 1.3, assault: 1 }
+};
+
 export function didYouMean(input: string, candidates: string[]): string {
   const lower = input.toLowerCase();
   let best: string | null = null;
@@ -607,6 +631,28 @@ function parsePowers(file: string, raw: unknown, v: Validator, warnings: string[
   return out;
 }
 
+const SPACE_ROLES: SpaceRole[] = ["fighter", "corvette", "capital", "carrier", "support", "assault"];
+
+function parseSpace(file: string, raw: unknown, v: Validator, warnings: string[]): SpaceUnitStats {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    v.warn(file, "field 'space' must be an object");
+    return {};
+  }
+  const body = raw as Record<string, unknown>;
+  v.unknownKeys(file, body, ["role", "shield", "shieldRegen", "pointDefence", "salvo", "heat"], warnings);
+  const out: SpaceUnitStats = {};
+  if (typeof body.role === "string") {
+    if (SPACE_ROLES.includes(body.role as SpaceRole)) out.role = body.role as SpaceRole;
+    else v.warn(file, `field 'space.role' must be one of ${SPACE_ROLES.join(", ")}`);
+  }
+  for (const key of ["shield", "shieldRegen", "pointDefence", "heat"] as const) {
+    if (body[key] === undefined) continue;
+    out[key] = unitFraction(file, body, key, v);
+  }
+  if (body.salvo !== undefined) out.salvo = v.num(file, body, "salvo");
+  return out;
+}
+
 function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[]): RawRoster | null {
   const root = doc as Record<string, unknown>;
   const body = (root?.roster as Record<string, unknown> | undefined) ?? root;
@@ -636,6 +682,7 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
     "requiresGood",
     "requiresWallTier",
     "powers",
+    "space",
     "resistArcane",
     "troubleRole",
     "requiredTech",
@@ -712,6 +759,7 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
         ? { requiresWallTier: v.num(`${file}#${uid}`, d, "requiresWallTier", 1) }
         : {}),
       ...(d.powers !== undefined ? { powers: parsePowers(`${file}#${uid}`, d.powers, v, warnings) } : {}),
+      ...(d.space !== undefined ? { space: parseSpace(`${file}#${uid}`, d.space, v, warnings) } : {}),
       ...(d.resistArcane !== undefined ? { resistArcane: unitFraction(`${file}#${uid}`, d, "resistArcane", v) } : {}),
       ...(typeof d.troubleRole === "string" ? { troubleRole: d.troubleRole as TroubleUnitRole } : {}),
       ...(typeof d.requiredTech === "string" && d.requiredTech ? { requiredTech: d.requiredTech } : {}),

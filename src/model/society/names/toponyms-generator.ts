@@ -341,22 +341,23 @@ class ToponymsGenerator {
       neighbor?: { root: Token; modifier: Concept };
     }
   ): Token[] | undefined {
-    const generic = () => by.settled ?? Sites.pickConcept("built", site, base)!;
+    const generic = () => by.settled ?? Sites.pickConcept("built", site, base) ?? settlementOf(undefined);
     if (pattern === "feature") return [by.landmark!];
     if (pattern === "owner-generic") return [`~${Names.getPerson(base.id)}`, generic()];
     if (pattern === "relative") return [by.neighbor!.modifier, by.neighbor!.root];
     const numbered = (counted: Concept) => isCountable(counted) && P(NUMBERED);
     const numeral = () => pickBy(Lexicon.spoken(base, conceptsOf("numeral")), weightOf);
-    const modifier = (place: Concept) => Sites.pickConcept("modifier", site, base, 0, impliedBy(place))!;
+    const modifier = (place: Concept) => Sites.pickConcept("modifier", site, base, 0, impliedBy(place));
     if (pattern === "compound") {
       const first = numbered(by.terrain!) ? numeral() : modifier(by.terrain!);
-      return [first, by.terrain!, by.settlement!];
+      return first ? [first, by.terrain!, by.settlement!] : undefined;
     }
     if (pattern === "modifier-generic") {
       const place = generic();
       if (!by.settled && numbered(place)) return [numeral(), place]; // Three Towers
       const named = by.settled && by.landmark && P(LANDMARK) ? by.landmark : modifier(place);
-      return [named, place];
+      // a bare settlement word is no name: a person's name stands in when nothing describes the place
+      return [named ?? `~${Names.getPerson(base.id)}`, place];
     }
     const byWater = by.settled ?? Sites.pickConcept(by.water!.pool, site, base);
     return byWater && [byWater, by.water!.root];

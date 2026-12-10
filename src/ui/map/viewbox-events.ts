@@ -11,6 +11,7 @@ import { debounce } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
 import { findEl } from "@/utils/node-utils";
 import { handleMouseMove } from "./map-tooltip";
+import { handleStoryCanvasClick, isStoryPlayLocked } from "./story-navigation";
 import { applyZoomBehavior } from "./zoom";
 
 const onMouseMove = debounce(handleMouseMove, 100);
@@ -161,6 +162,8 @@ export function openEditor(element: Element): boolean {
 
 function onClick(event: MouseEvent): void {
   if (!event?.target || options.map.viewOnly) return;
+  if (handleStoryCanvasClick(event.target as Element)) return;
+  if (isStoryPlayLocked()) return;
   const handled = openEditor(event.target as Element);
   if (!handled && isShellManagedAstral()) {
     document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: null } }));
@@ -169,6 +172,7 @@ function onClick(event: MouseEvent): void {
 
 function onDblClick(event: MouseEvent): void {
   if (!event?.target || options.map.viewOnly || !isShellManagedAstral()) return;
+  if (isStoryPlayLocked()) return;
   const systemId = resolveStarSystemId(event.target as Element);
   if (systemId === null) return;
   event.stopPropagation();
@@ -177,7 +181,7 @@ function onDblClick(event: MouseEvent): void {
 
 /** Right-click on the map belongs to the context menu; Shift+right-click keeps the browser's own */
 function onContextMenu(event: MouseEvent): void {
-  if (event.shiftKey || options.app.mode || options.map.viewOnly) return;
+  if (event.shiftKey || options.app.mode || options.map.viewOnly || isStoryPlayLocked()) return;
   event.preventDefault();
   Controllers.ContextMenu.open(event);
 }

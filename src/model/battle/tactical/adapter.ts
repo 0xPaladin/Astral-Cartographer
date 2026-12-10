@@ -1,4 +1,11 @@
-import { type BattleSettings, DEFAULT_BATTLE_SETTINGS } from "@/data/battle-options";
+import {
+  type BattleSettings,
+  type BattleTheatre,
+  DEFAULT_BATTLE_SETTINGS,
+  DEFAULT_SPACE_DOCTRINE,
+  SPACE_POPULATION_SCALE,
+  type SpaceDoctrine
+} from "@/data/battle-options";
 import {
   aggregateSideMagic,
   type BattleResultOverride,
@@ -17,7 +24,7 @@ import type { BattleType } from "@/model/political/battle/battle-rules";
 import type { Battlefield } from "@/model/political/battle/battlefield";
 import type { ArmyUnit } from "@/types/battle";
 import { toBattleUnits } from "./mapping";
-import { createField, defineBattleType } from "./type";
+import { createField, defineBattleType, defineSpaceType } from "./type";
 
 export interface TacticalOptions {
   seed?: number;
@@ -32,8 +39,10 @@ export interface TacticalOptions {
   stability?: number;
   name?: string;
   place?: string | null;
-  /** Use an abstract field: the sector chart is not a metre-scale battlefield. */
+  /** @deprecated use `theatre: "space"`. */
   astral?: boolean;
+  theatre?: BattleTheatre;
+  doctrine?: SpaceDoctrine;
   /** Override the magic aggregated from the session's rosters. */
   magic?: BattleMagic;
 }
@@ -49,7 +58,7 @@ const troopsOf = (units: ArmyUnit[]): Record<string, number> => {
 const toBattleRegiment = (side: BattleSide, units: ArmyUnit[], options: TacticalOptions): BattleRegiment => ({
   state: side.factionId,
   i: 0,
-  name: side.armyId ?? `Regiment ${side.factionId}`,
+  name: side.name ?? side.armyId ?? `Regiment ${side.factionId}`,
   icon: "",
   troops: troopsOf(units),
   upkeep: options.upkeep ?? 1,
@@ -59,13 +68,16 @@ const toBattleRegiment = (side: BattleSide, units: ArmyUnit[], options: Tactical
 
 /** The fork's battle session as the tactical engine's setup; it does not mutate either side. */
 export function toTacticalSetup(session: BattleSession, options: TacticalOptions = {}): BattleSetup {
-  const type = options.type ?? defineBattleType(session, { astral: options.astral });
+  const space = options.theatre === "space" || options.astral === true;
+  const doctrine = space ? (options.doctrine ?? DEFAULT_SPACE_DOCTRINE) : null;
+  const type = options.type ?? (space ? defineSpaceType(doctrine ?? undefined) : defineBattleType(session));
   const x = options.x ?? 0;
   const y = options.y ?? 0;
-  const units = toBattleUnits(session.unitTypes, [
-    ...session.attackerUnits.map(unit => unit.type),
-    ...session.defenderUnits.map(unit => unit.type)
-  ]);
+  const units = toBattleUnits(
+    session.unitTypes,
+    [...session.attackerUnits.map(unit => unit.type), ...session.defenderUnits.map(unit => unit.type)],
+    { space, doctrine: doctrine ?? undefined }
+  );
   const magic =
     options.magic ??
     ({
@@ -75,16 +87,18 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
 
   return {
     type,
+    theatre: space ? "space" : (options.theatre ?? "ground"),
+    doctrine,
     name: options.name ?? `Battle at cell ${session.cell}`,
     place: options.place ?? null,
     x,
     y,
     cell: session.cell,
     axis: options.axis ?? 0,
-    field: options.field ?? createField(type, x, y, { astral: options.astral }),
+    field: options.field ?? createField(type, x, y, { space, seed: options.seed }),
     units,
     magic,
-    populationScale: options.populationScale ?? 1000,
+    populationScale: options.populationScale ?? (space ? SPACE_POPULATION_SCALE : 1000),
     settings: { ...DEFAULT_BATTLE_SETTINGS, ...options.settings },
     seed: options.seed ?? 0,
     attackers: [toBattleRegiment(session.attacker, session.attackerUnits, options)],

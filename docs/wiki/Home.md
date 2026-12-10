@@ -69,12 +69,14 @@ To report a problem or propose a feature, see [Reporting bugs and suggesting ide
 [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World) ·
 [Battle Engine](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Battle-Engine) ·
 [Astral Cartographer](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Astral-Cartographer) ·
+[Regional Map](Regional-Map.md) ·
 [Setting packs](Setting-Packs.md) ·
 [Non-land burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Non-land-burgs) ·
 [Mobile burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Mobile-burgs) ·
 [History](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/History) ·
 [Legends browser](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Legends) ·
 [Pointmaps](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Pointmaps) ·
+[Interactive Fiction](Interactive-Fiction.md) ·
 [Orogen V2 Planet Engine & 3D Globe](Orogen-Globe.md) ·
 [Globe generation and use](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Globe-generation-and-use)
 

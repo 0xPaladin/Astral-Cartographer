@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NEAR_FUTURE_ERAS, SWORD_AND_PLANET_ERAS } from "@/data/development";
+import { DEAL_KINDS } from "@/model/economy/deals";
 import { Options } from "@/model/options/options-model";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { Province } from "@/model/political/provinces-generator";
 import type { State } from "@/model/political/states-generator";
+import { noFinance } from "@/model/political/states-generator";
 import type { Culture } from "@/model/society/cultures-generator";
 import type { Religion } from "@/model/society/religions-generator";
 import { SolarSystem } from "@/model/system/solar-system";
@@ -92,6 +94,177 @@ describe("planetary-polity module", () => {
     expect(ctx!.province?.name).toBe("Core Province");
     expect(ctx!.religion?.name).toBe("Solar Creed");
     expect(ctx!.isCapital).toBe(true);
+  });
+
+  it("snapshots the burg economy, its deposits and its market quotes", () => {
+    globalThis.options.map.goods = [
+      {
+        i: 1,
+        name: "Grain",
+        unit: "ton",
+        tags: ["food"],
+        value: 2,
+        carriage: 0.5,
+        icon: "goods-grain",
+        color: "#aa8844",
+        distribution: "biome(4)",
+        demandCoverage: { food: 1 }
+      },
+      {
+        i: 2,
+        name: "Tools, Basic",
+        unit: "crate",
+        tags: ["tool"],
+        value: 5,
+        carriage: 1,
+        icon: "goods-tools",
+        color: "#445566",
+        recipes: [{ 1: 1 }]
+      },
+      {
+        i: 3,
+        name: "Salt",
+        unit: "bag",
+        tags: ["mineral"],
+        value: 1,
+        carriage: 0.2,
+        icon: "goods-salt",
+        color: "#ccddee"
+      }
+    ];
+    const cells = {
+      i: Array.from({ length: 11 }, (_, index) => index),
+      province: new Uint16Array(11),
+      religion: new Uint16Array(11),
+      good: Uint16Array.from([0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+      biome: Uint16Array.from([0, 4, 0, 4, 0, 0, 0, 0, 0, 0, 0]),
+      market: new Uint16Array(11)
+    };
+    const pack = {
+      burgs: [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          i: 5,
+          name: "New Earth",
+          cell: 1,
+          culture: 1,
+          state: 1,
+          capital: 1,
+          population: 35,
+          port: 1,
+          production: [
+            [1, 10],
+            [2, 4]
+          ]
+        }
+      ],
+      cultures: [null, { i: 1, name: "Terran", base: "ENGLI", color: "#112233", origins: [0] }],
+      states: [null, { i: 1, name: "Sol Alliance", form: "Republic", color: "#334455" }],
+      provinces: [null, { i: 1, name: "Core Province", state: 1 }],
+      religions: [null, { i: 1, name: "Solar Creed", type: "Organized", color: "#eedd22" }],
+      markets: [
+        { i: 0, centerBurgId: 5, color: "#fff", goods: { 1: { stock: 3, price: 2 }, 2: { stock: 1, price: 6 } } }
+      ],
+      deals: [
+        [5, 0, 3, DEAL_KINDS.input, 7, 1, 0, 0, 0],
+        [5, 0, 2, DEAL_KINDS.sale, 2, 6, 0, 0, 0],
+        [5, 0, 1, DEAL_KINDS.kept, 3, 2, 0, 0, 0],
+        [5, 0, 3, DEAL_KINDS.demand, 4, 1, 0, 0, 0]
+      ],
+      cells
+    } as unknown as PackedGraph;
+
+    const ctx = extractSystemOriginContext(pack, 5)!;
+    const economy = ctx.economy!;
+    expect(economy.burgId).toBe(5);
+    expect(economy.goods.map(good => good.key)).toEqual(["tools-basic", "grain", "salt"]);
+
+    const grain = economy.goods.find(good => good.key === "grain")!;
+    expect(grain.flow).toBe("LOCAL");
+    expect(grain.produced).toBe(10);
+    expect(grain.sold).toBe(0);
+    expect(grain.deposits).toBe(2);
+    expect(grain.depositBiomes).toEqual({ 4: 2 });
+    expect(grain.stock).toBe(3);
+    expect(grain.price).toBe(2);
+
+    const tools = economy.goods.find(good => good.key === "tools-basic")!;
+    expect(tools.flow).toBe("MFG");
+    expect(tools.produced).toBe(4);
+    expect(tools.sold).toBe(2);
+
+    const salt = economy.goods.find(good => good.key === "salt")!;
+    expect(salt.flow).toBe("BUY");
+    expect(salt.bought).toBe(11);
+    expect(salt.sold).toBe(0);
+    expect(salt.deposits).toBeUndefined();
+  });
+
+  it("snapshots the active sector state's profile and policy into the origin context", () => {
+    const previous = globalThis.pack;
+    const state = {
+      i: 1,
+      name: "Sol Alliance",
+      form: "Republic",
+      rural: 10,
+      urban: 5,
+      economy: {
+        ...noFinance(),
+        salesTax: 0.1,
+        pollTax: 2,
+        marketFee: 5,
+        budget: { court: 10, administration: 20, infrastructure: 30, military: 40, corruption: 7 },
+        stabilityAdjustments: [{ name: "Festival", value: 5 }],
+        treasury: 500
+      }
+    } as unknown as State;
+    const activePack = {
+      burgs: [
+        null,
+        null,
+        null,
+        null,
+        null,
+        { i: 5, name: "New Earth", cell: 10, culture: 1, state: 1, capital: 1, population: 35, port: 1 }
+      ],
+      cultures: [null, { i: 1, name: "Terran", base: "ENGLI", color: "#112233", origins: [0] }],
+      states: [null, state],
+      provinces: [null, { i: 1, name: "Core Province", state: 1 }],
+      religions: [null, { i: 1, name: "Solar Creed", type: "Organized", color: "#eedd22" }],
+      cells: {
+        province: new Uint16Array(11),
+        religion: new Uint16Array(11)
+      }
+    } as unknown as PackedGraph;
+    globalThis.pack = activePack;
+    try {
+      const ctx = extractSystemOriginContext(activePack, 5)!;
+      expect(ctx.profile).toMatchObject({
+        people: 15,
+        development: 0,
+        stability: null,
+        prosperity: null,
+        corruption: 7,
+        authority: "sector",
+        measured: false
+      });
+      expect(ctx.policy).toMatchObject({
+        form: "Republic",
+        salesTax: 0.1,
+        pollTax: 2,
+        marketFee: 5,
+        corruption: 7,
+        treasury: 500
+      });
+      expect(ctx.policy?.budget.infrastructure).toBe(30);
+      expect(ctx.policy?.stabilityAdjustments).toEqual([{ name: "Festival", value: 5 }]);
+    } finally {
+      globalThis.pack = previous;
+    }
   });
 
   it("prepares generation config based on habitability and polity context", () => {

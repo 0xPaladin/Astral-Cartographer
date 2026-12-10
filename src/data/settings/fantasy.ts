@@ -8,6 +8,5 @@ export const FANTASY_PACK: SettingPack = {
   nameBases: [],
   vocabulary: {},
   goods: {},
-  commodityFor: {},
-  dossier: {}
+  commodityFor: {}
 };

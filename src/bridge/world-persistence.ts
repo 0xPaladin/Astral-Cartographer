@@ -96,6 +96,55 @@ const SystemCultureRecordSchema = z.object({
   lock: z.boolean().optional()
 });
 
+const LivingRowSchema = z.object({
+  people: z.number().nonnegative(),
+  needs: z.number(),
+  comfort: z.number(),
+  variety: z.number(),
+  infrastructure: z.number(),
+  prosperity: z.number()
+});
+
+const StatProfileSchema = z.object({
+  people: z.number().nonnegative(),
+  development: z.number().min(0).max(100),
+  stability: z.number().min(0).max(1).nullable(),
+  prosperity: z.number().min(0).max(1).nullable(),
+  product: z.number().nonnegative(),
+  productPerPerson: z.number().nonnegative(),
+  taxBurden: z.number().nonnegative(),
+  corruption: z.number().nonnegative(),
+  treasury: z.number().optional(),
+  stabilityParts: z.record(z.string(), z.number()).optional(),
+  living: z.object({ urban: LivingRowSchema.nullable(), rural: LivingRowSchema.nullable() }).optional(),
+  authority: z.enum(["sector", "system", "world", "estimate"]),
+  measured: z.boolean()
+});
+
+const TariffRuleSchema = z.object({
+  states: z.union([z.array(z.number()), z.literal("all")]),
+  goods: z.union([z.array(z.number()), z.literal("all")]),
+  rate: z.union([z.number(), z.literal("embargo")])
+});
+
+const PolityPolicySchema = z.object({
+  form: z.string().optional(),
+  salesTax: z.number(),
+  pollTax: z.number(),
+  marketFee: z.number(),
+  budget: z.object({
+    court: z.number(),
+    administration: z.number(),
+    infrastructure: z.number(),
+    military: z.number(),
+    corruption: z.number()
+  }),
+  corruption: z.number(),
+  stabilityAdjustments: z.array(z.object({ name: z.string(), value: z.number() })),
+  tariffs: z.array(TariffRuleSchema),
+  treasury: z.number()
+});
+
 const SystemPolityRecordSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -104,7 +153,89 @@ const SystemPolityRecordSchema = z.object({
   originBodyId: z.string().min(1),
   share: z.number().min(0).max(1),
   color: z.string().min(1),
-  lock: z.boolean().optional()
+  lock: z.boolean().optional(),
+  profile: StatProfileSchema.optional()
+});
+
+const WorldRegionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().optional(),
+  x: z.number(),
+  y: z.number(),
+  lon: z.number().optional(),
+  lat: z.number().optional(),
+  areaKm2: z.number().nonnegative(),
+  suitability: z.number().min(0).max(100),
+  terrain: z.enum(["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"]),
+  economyRole: z.enum(["port", "mfg", "local", "rural"]).optional(),
+  resource: z.string().optional(),
+  produces: z.array(z.string()).optional(),
+  needs: z.array(z.string()).optional(),
+  exportGoods: z.array(z.string()).optional(),
+  importGoods: z.array(z.string()).optional(),
+  marketId: z.string().optional(),
+  production: z.record(z.string(), z.number().nonnegative()).optional(),
+  deposits: z.record(z.string(), z.number().nonnegative()).optional(),
+  imports: z.record(z.string(), z.number().nonnegative()).optional(),
+  exports: z.record(z.string(), z.number().nonnegative()).optional(),
+  demand: z.record(z.string(), z.number().nonnegative()).optional(),
+  stock: z.record(z.string(), z.number().nonnegative()).optional(),
+  prosperity: z.number().min(0).max(1).optional(),
+  corruption: z.number().min(0).max(1).optional(),
+  offworldLinks: z.array(z.string()).optional(),
+  product: z.number().nonnegative().optional(),
+  neighbours: z.array(z.string()),
+  cultureId: z.string().optional(),
+  stateId: z.string().optional(),
+  burgId: z.string().optional(),
+  population: z.number().nonnegative()
+});
+
+const WorldBurgSchema = z.object({
+  id: z.string().min(1),
+  regionId: z.string().min(1),
+  name: z.string().min(1),
+  population: z.number().nonnegative(),
+  kind: z.enum(["capital", "city", "town", "port", "station", "outpost"]),
+  cultureId: z.string().optional(),
+  stateId: z.string().optional(),
+  site: z.enum(["harbor", "river", "mine", "farmland", "crossroads", "sealed-habitat"]),
+  production: z.record(z.string(), z.number().nonnegative()).optional(),
+  demand: z.record(z.string(), z.number().nonnegative()).optional(),
+  marketId: z.string().optional()
+});
+
+const WorldTradeFlowSchema = z.object({
+  fromRegionId: z.string().min(1),
+  toRegionId: z.string().min(1),
+  goodId: z.string().min(1),
+  units: z.number().nonnegative(),
+  cost: z.number().nonnegative()
+});
+
+const RegionEconomySchema = z.object({
+  regime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]),
+  source: z.enum(["generated", "system", "wildland"]).optional(),
+  goods: z.array(z.string()),
+  markets: z.array(z.string()),
+  trade: z.array(WorldTradeFlowSchema),
+  measured: z.boolean()
+});
+
+const WorldRegionMapSchema = z.object({
+  bodyId: z.string().min(1),
+  seed: z.string().min(1),
+  detail: z.enum(["sector", "standard", "authored"]),
+  regions: z.array(WorldRegionSchema),
+  burgs: z.array(WorldBurgSchema),
+  cultures: z.array(z.string()),
+  states: z.array(z.string()),
+  routes: z.array(z.object({ from: z.string(), to: z.string(), kind: z.enum(["road", "sea", "orbital"]) })),
+  economy: RegionEconomySchema.optional(),
+  measured: z.boolean(),
+  centerLonDeg: z.number().optional(),
+  terrainSource: z.enum(["abstract", "orogen"]).optional(),
+  landBias: z.number().min(0).max(1).optional()
 });
 
 const BodySocietySchema = z.object({
@@ -122,6 +253,18 @@ const BodySocietySchema = z.object({
   polities: z.array(SystemPolityRecordSchema),
   targetStates: z.number(),
   targetBurgs: z.number(),
+  population: z.number().nonnegative().optional(),
+  landAreaKm2: z.number().nonnegative().optional(),
+  profile: StatProfileSchema.optional(),
+  policy: PolityPolicySchema.optional(),
+  detail: z.enum(["sector", "standard", "authored"]).optional(),
+  landBias: z.number().min(0).max(1).optional(),
+  requestedBurgs: z.number().int().nonnegative().optional(),
+  producedBurgs: z.number().int().nonnegative().optional(),
+  requestedStates: z.number().int().nonnegative().optional(),
+  producedStates: z.number().int().nonnegative().optional(),
+  regionMap: WorldRegionMapSchema.optional(),
+  regionMapAuthored: z.boolean().optional(),
   summary: z.string()
 });
 
@@ -136,7 +279,37 @@ const StructureSocietySchema = z.object({
     })
   ),
   polities: z.array(SystemPolityRecordSchema),
+  population: z.number().nonnegative().optional(),
+  areaKm2: z.number().nonnegative().optional(),
+  settledFraction: z.number().min(0).max(1).optional(),
+  profile: StatProfileSchema.optional(),
   summary: z.string()
+});
+
+const OffworldGatewaySchema = z.object({
+  nodeId: z.string().min(1),
+  kind: z.enum(["body", "belt", "structure"]),
+  name: z.string(),
+  orbitAU: z.number(),
+  gravityCost: z.number().nonnegative(),
+  offworldCapable: z.boolean(),
+  gateReason: z.string(),
+  gatewayRegionIds: z.array(z.string()),
+  exports: z.array(z.string()),
+  imports: z.array(z.string()),
+  measured: z.boolean()
+});
+
+const OffworldTradeRouteSchema = z.object({
+  fromId: z.string().min(1),
+  toId: z.string().min(1),
+  goodId: z.string().min(1),
+  cost: z.number().nonnegative()
+});
+
+const SystemOffworldEconomySchema = z.object({
+  gateways: z.record(z.string(), OffworldGatewaySchema),
+  routes: z.array(OffworldTradeRouteSchema)
 });
 
 const SystemSocietyOverrideSchema = z.object({
@@ -148,10 +321,15 @@ const SystemSocietyOverrideSchema = z.object({
     z.string(),
     z.object({
       beltId: z.string().min(1),
-      polities: z.array(SystemPolityRecordSchema)
+      polities: z.array(SystemPolityRecordSchema),
+      population: z.number().nonnegative().optional(),
+      profile: StatProfileSchema.optional()
     })
   ),
-  structures: z.record(z.string(), StructureSocietySchema).optional()
+  structures: z.record(z.string(), StructureSocietySchema).optional(),
+  profile: StatProfileSchema.optional(),
+  policy: PolityPolicySchema.optional(),
+  offworld: SystemOffworldEconomySchema.optional()
 });
 
 const SystemRouteSchema = z.object({
@@ -175,7 +353,88 @@ const BodyParamOverrideSchema = z.object({
   hydrographics: z.number().min(0).max(100).optional(),
   atmosphere: z.string().optional(),
   HI: z.number().int().min(1).max(6).optional(),
+  removed: z.boolean().optional(),
   lock: z.boolean().optional()
+});
+
+const LayoutPositionSchema = z.object({
+  au: z.number(),
+  angleDeg: z.number(),
+  x: z.number(),
+  y: z.number()
+});
+
+const HabitabilityFields = {
+  HI: z.number(),
+  description: z.string(),
+  g: z.string(),
+  albedo: z.number(),
+  tempC: z.string(),
+  temp: z.string()
+};
+
+const MoonAstroSchema = z.object({
+  kind: z.literal("moon"),
+  parentSeed: z.string().nullable(),
+  seed: z.string(),
+  i: z.number(),
+  orbit: z.number(),
+  eccentricity: z.number(),
+  minorAxis: z.number(),
+  insolation: z.number(),
+  rmin: z.number(),
+  rmax: z.number(),
+  ...HabitabilityFields,
+  type: z.string(),
+  color: z.string(),
+  radius: z.number(),
+  density: z.number(),
+  hydrographics: z.number(),
+  atmosphere: z.string(),
+  pos: LayoutPositionSchema
+});
+
+const PlanetAstroSchema = z.object({
+  kind: z.literal("planet"),
+  parentSeed: z.string().nullable(),
+  seed: z.string(),
+  i: z.number(),
+  orbit: z.number(),
+  eccentricity: z.number(),
+  minorAxis: z.number(),
+  insolation: z.number(),
+  rmin: z.number(),
+  rmax: z.number(),
+  ...HabitabilityFields,
+  type: z.string(),
+  radius: z.number(),
+  density: z.number(),
+  hydrographics: z.number(),
+  atmosphere: z.string(),
+  color: z.union([z.string(), z.array(z.string())]),
+  orbits: z.array(z.number()),
+  moons: z.array(MoonAstroSchema),
+  moonHI: z.array(z.array(z.number())),
+  periodDays: z.number().optional(),
+  subtype: z.string().optional(),
+  pos: LayoutPositionSchema.optional()
+});
+
+const CelestialBodySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(["planet", "moon"]),
+  parentId: z.string().nullable(),
+  archetype: z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic", "gas_giant"]),
+  astro: z.discriminatedUnion("kind", [PlanetAstroSchema, MoonAstroSchema]),
+  orbit: z.object({
+    semiMajorAxisAU: z.number(),
+    eccentricity: z.number(),
+    angleRad: z.number(),
+    periodDays: z.number()
+  }),
+  colonizable: z.boolean(),
+  materialized: z.boolean()
 });
 
 const BeltCompositionSchema = z.enum(BELT_COMPOSITIONS);
@@ -269,9 +528,46 @@ const SystemStructureSchema = z.discriminatedUnion("kind", [
   })
 ]);
 
+const DemandCoverageSchema = z.object({
+  food: z.number().optional(),
+  utilities: z.number().optional(),
+  construction: z.number().optional(),
+  military: z.number().optional(),
+  luxury: z.number().optional()
+});
+
+const OriginGoodRecordSchema = z.object({
+  key: z.string().min(1),
+  name: z.string().min(1),
+  unit: z.string(),
+  kind: z.enum(["raw", "manufactured"]),
+  tags: z.array(z.string()),
+  value: z.number(),
+  icon: z.string(),
+  color: z.string(),
+  flow: z.enum(["LOCAL", "BUY", "MFG", "SELL"]),
+  produced: z.number().nonnegative(),
+  bought: z.number().nonnegative(),
+  sold: z.number().nonnegative(),
+  price: z.number().nonnegative().optional(),
+  stock: z.number().nonnegative().optional(),
+  demand: DemandCoverageSchema.optional(),
+  deposits: z.number().int().nonnegative().optional(),
+  depositBiomes: z.record(z.string(), z.number().nonnegative()).optional()
+});
+
+const OriginBurgEconomySchema = z.object({
+  burgId: z.number().int().nonnegative(),
+  burgName: z.string(),
+  goods: z.array(OriginGoodRecordSchema)
+});
+
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
+  systemPoints: z.number().nonnegative().optional(),
+  sectorProfile: StatProfileSchema.optional(),
+  sectorPolicy: PolityPolicySchema.optional(),
   starClass: z.string().optional(),
   name: z.string().optional(),
   forceHabitable: z.boolean().optional(),
@@ -282,15 +578,19 @@ export const AstralSystemRecordSchema = z.object({
     .record(z.string(), z.enum(["terran", "lunar", "martian", "icy_moon", "titan", "volcanic"]))
     .optional(),
   bodyOverrides: z.record(z.string(), BodyParamOverrideSchema).optional(),
+  customBodies: z.array(CelestialBodySchema).optional(),
   beltOverrides: z.record(z.string(), BeltOverrideSchema).optional(),
   customBelts: z.array(CustomBeltSchema).optional(),
   structures: z.array(SystemStructureSchema).optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
+  cultureSet: z.string().optional(),
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),
   habitabilityBoost: z.boolean().optional(),
   localCultures: z.boolean().optional(),
   societySeed: z.string().min(1).optional(),
   societyOverride: SystemSocietyOverrideSchema.optional(),
+  /** the burg economy copied down when the system was adopted */
+  originEconomy: OriginBurgEconomySchema.optional(),
   routesOverride: z.array(SystemRouteSchema).optional(),
   /** hand-placed portal chords on the system chart, keyed by stable body ids */
   portals: z

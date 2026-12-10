@@ -17,11 +17,11 @@ import {
 } from "./system-scale";
 
 describe("system-scale", () => {
-  it("compresses orbits logarithmically and anchors 1 AU at the reference distance", () => {
+  it("scales orbits linearly in AU and anchors 1 AU at the reference distance", () => {
     expect(orbitSceneRadius(1)).toBeCloseTo(SYSTEM_SCALE.refUnits, 6);
     expect(orbitSceneRadius(0)).toBe(0);
-    expect(orbitSceneRadius(0.1)).toBeCloseTo(3.79, 1);
-    expect(orbitSceneRadius(77)).toBeLessThan(90);
+    expect(orbitSceneRadius(0.1)).toBeCloseTo(0.1 * SYSTEM_SCALE.refUnits, 6);
+    expect(orbitSceneRadius(10)).toBeCloseTo(10 * SYSTEM_SCALE.refUnits, 6);
     for (const [near, far] of [
       [0.1, 0.5],
       [0.5, 1],

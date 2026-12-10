@@ -5,8 +5,11 @@ import { listSystemNodes, resolveNodeOrbitAU } from "@/bridge/system/system-node
 import { Controllers } from "@/controllers";
 import { ALIGNMENT_COLORS, ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { CULTURE_TYPES, type CultureType } from "@/data/culture-types";
+import { DEMAND_CATEGORY_ICONS, DEMAND_PRIORITY } from "@/model/economy/demand";
 import type { Belt } from "@/model/physical/astral-system/system";
+import { regionGood, regionGoodsForRegime } from "@/model/system/region-goods";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { usesSystemEconomy } from "@/model/system/system-economy";
 import { hohmannTransfer, type SystemRoute } from "@/model/system/system-routes";
 import type {
   BeltSociety,
@@ -16,6 +19,13 @@ import type {
   SystemPolityKind,
   SystemPolityRecord
 } from "@/model/system/system-society";
+import {
+  beltClaimReadout,
+  bodyClaimReadout,
+  cultureTotals,
+  structureClaimReadout
+} from "@/model/system/system-society-readout";
+import type { StatProfile } from "@/model/system/system-stats";
 import {
   BELT_COMPOSITIONS,
   BELT_DENSITIES,
@@ -33,7 +43,11 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
-import type { PlanetaryArchetype } from "@/types/planetary";
+import type { OffworldGateway } from "@/model/system/wildland-economy";
+import type { RegionDetail, WorldRegion } from "@/model/system/world-regions";
+import { Tags } from "@/model/tags";
+import { goodBadge } from "@/renderers/draw-goods";
+import type { OriginGoodFlow, OriginGoodRecord, PlanetaryArchetype } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
 import { dialogState } from "@/ui/dialog/state";
@@ -45,12 +59,18 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { BADGE_COLORS } from "@/ui/economy-view";
 import type { FillBoxElement } from "@/ui/elements/fill-box";
 import { ensureEl } from "@/utils/node-utils";
+import { rn, si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
+import { openWorldRegions } from "./world-regions";
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
+
+const formatPeople = (people: number): string => (people > 0 ? si(people) : "—");
+const formatArea = (areaKm2: number): string => (areaKm2 > 0 ? `${si(areaKm2)} km²` : "—");
 
 const POLITY_KINDS: readonly SystemPolityKind[] = ["nation", "house", "charter", "freehold", "syndicate", "possession"];
 
@@ -89,7 +109,7 @@ function ensureDialogsHost(): HTMLElement {
 }
 
 function clearTableRows(body: HTMLElement): void {
-  for (const el of Array.from(body.querySelectorAll(":scope > .states"))) {
+  for (const el of Array.from(body.querySelectorAll(":scope > .states, :scope > .empty"))) {
     el.remove();
   }
 }
@@ -202,13 +222,16 @@ function movePolityClaim(
       const cur = society.bodies[id];
       if (cur) bodies[id] = { ...cur, polities };
     } else if (scope === "belt") {
-      belts[id] = { beltId: id, polities };
+      const cur = society.belts[id] ?? { beltId: id, population: 0, polities: [] };
+      belts[id] = { ...cur, polities };
     } else {
       const cur = society.structures?.[id] ?? {
         structureId: id,
         role: "outpost" as const,
         cultures: [],
         polities: [],
+        population: 0,
+        areaKm2: 0,
         summary: ""
       };
       structures[id] = { ...cur, polities };
@@ -279,6 +302,8 @@ interface SystemCultureRow {
   homeName: string;
   lineageText: string;
   claims: number;
+  people: number;
+  areaKm2: number;
 }
 
 const cultureColumns: EditorColumn<SystemCultureRow>[] = [
@@ -320,17 +345,22 @@ const cultureColumns: EditorColumn<SystemCultureRow>[] = [
     sortType: "alpha"
   },
   {
-    key: "development",
-    label: "Dev",
-    width: "4.5em",
-    defaultSort: "desc",
-    sortBy: r => r.culture.development
-  },
-  {
     key: "claims",
     label: "Claims",
     width: "4.5em",
     sortBy: r => r.claims
+  },
+  {
+    key: "people",
+    label: "Population",
+    width: "6.5em",
+    sortBy: r => r.people
+  },
+  {
+    key: "area",
+    label: "Area",
+    width: "7em",
+    sortBy: r => r.areaKm2
   },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -348,7 +378,7 @@ export function openSystemCulturesEditor(controller: AstralShellController): voi
   Dialog.open(culturesDialogId, {
     title: "System Cultures Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -385,16 +415,20 @@ export function mountSystemCulturesEditorPanel(
         claimCounts.set(polity.cultureId, (claimCounts.get(polity.cultureId) ?? 0) + 1);
     }
     const query = filterState.search.trim().toLowerCase();
+    const totals = cultureTotals(society);
     return society.cultures
       .map(culture => {
         const p1 = culture.parentCultureId ? cultNames.get(culture.parentCultureId) : undefined;
         const p2 = culture.coParentCultureId ? cultNames.get(culture.coParentCultureId) : undefined;
         const lineageText = p1 ? (p2 ? `${p1} + ${p2}` : p1) : "Root";
+        const total = totals.get(culture.id);
         return {
           culture,
           homeName: names.get(culture.homeBodyId) ?? culture.homeBodyId,
           lineageText,
-          claims: claimCounts.get(culture.id) ?? 0
+          claims: claimCounts.get(culture.id) ?? 0,
+          people: Math.round(total?.people ?? 0),
+          areaKm2: total?.areaKm2 ?? 0
         };
       })
       .filter(row => {
@@ -412,7 +446,7 @@ export function mountSystemCulturesEditorPanel(
     if (!model?.society) return;
     const canDelete = model.society.cultures.length > 1;
     let lines = "";
-    for (const { culture, homeName, claims } of view.rows) {
+    for (const { culture, homeName, claims, people, areaKm2 } of view.rows) {
       const lineageOptions = [
         `<option value=""${!culture.parentCultureId ? " selected" : ""}>Root</option>`,
         ...model.society.cultures
@@ -433,8 +467,9 @@ export function mountSystemCulturesEditorPanel(
         <select data-col="alignment" class="cultureAlignment" style="color:${ALIGNMENT_COLORS[culture.alignment]}">${ALIGNMENTS.map(
           al => `<option value="${al}"${al === culture.alignment ? " selected" : ""}>${al}</option>`
         ).join("")}</select>
-        <input data-col="development" class="cultureDev" type="number" min="0" max="100" step="1" value="${Math.round(culture.development)}" />
         <div data-col="claims" class="cultureClaims pointer" data-tip="Click to edit claims for this culture">${claims}</div>
+        <div data-col="people" data-tip="People living under this culture">${formatPeople(people)}</div>
+        <div data-col="area" data-tip="Land held by this culture">${formatArea(areaKm2)}</div>
         ${lockCellHtml(culture.lock)}
         <span data-col="remove" data-tip="Remove culture" class="icon-trash-empty pointer${canDelete ? "" : " placeholder"}"></span>
       </div>`;
@@ -447,6 +482,8 @@ export function mountSystemCulturesEditorPanel(
       : 0;
     ensureEl("sysCulturesCount").textContent = String(view.all.length);
     ensureEl("sysCulturesAvgDev").textContent = String(avgDev);
+    ensureEl("sysCulturesPeople").textContent = formatPeople(view.all.reduce((sum, row) => sum + row.people, 0));
+    ensureEl("sysCulturesArea").textContent = formatArea(view.all.reduce((sum, row) => sum + row.areaKm2, 0));
     renderEditorPagination(footer, view, page => table.goto(page));
   };
 
@@ -464,6 +501,8 @@ export function mountSystemCulturesEditorPanel(
     <div id="sysCulturesFooter" class="totalLine">
       <div style="margin-left: 5px">Cultures:&nbsp;<span id="sysCulturesCount">0</span></div>
       <div style="margin-left: 12px" data-col="development">Avg Dev:&nbsp;<span id="sysCulturesAvgDev">0</span></div>
+      <div style="margin-left: 12px" data-col="people">Population:&nbsp;<span id="sysCulturesPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysCulturesArea">—</span></div>
     </div>
     <div id="sysCulturesBottom" class="editorToolbar">
       <button id="sysCulturesRefresh" data-tip="Refresh" class="icon-cw"></button>
@@ -496,9 +535,6 @@ export function mountSystemCulturesEditorPanel(
     if (!id) return;
     if (target.dataset.col === "name") {
       updateCulture(id, { name: target.value }, true);
-    } else if (target.dataset.col === "development" && Number.isFinite(target.valueAsNumber)) {
-      const dev = Math.min(100, Math.max(0, Math.round(target.valueAsNumber)));
-      updateCulture(id, { development: dev }, true);
     }
   });
   bodyEl.addEventListener("change", event => {
@@ -595,6 +631,8 @@ interface CultureClaimRow {
   targetId: string;
   targetName: string;
   polity: SystemPolityRecord;
+  people: number;
+  areaKm2: number;
 }
 
 const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
@@ -628,6 +666,8 @@ const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
     defaultSort: "desc",
     sortBy: r => r.polity.share
   },
+  { key: "people", label: "Population", width: "6.5em", sortBy: r => r.people },
+  { key: "area", label: "Area", width: "7em", sortBy: r => r.areaKm2 },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -651,25 +691,55 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     const rows: CultureClaimRow[] = [];
     for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
       const targetName = bodyNames.get(bodyId) ?? bodyId;
+      const claims = new Map(bodyClaimReadout(bodySoc).polities.map(row => [row.polity.id, row]));
       for (const polity of bodySoc.polities) {
         if (polity.cultureId === cultureId) {
-          rows.push({ id: polity.id, scope: "body", targetId: bodyId, targetName, polity });
+          const claim = claims.get(polity.id);
+          rows.push({
+            id: polity.id,
+            scope: "body",
+            targetId: bodyId,
+            targetName,
+            polity,
+            people: claim?.people ?? 0,
+            areaKm2: claim?.areaKm2 ?? 0
+          });
         }
       }
     }
     for (const [beltId, beltSoc] of Object.entries(society.belts)) {
       const targetName = `${beltNames.get(beltId) ?? beltId} (Belt)`;
+      const claims = new Map(beltClaimReadout(beltSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of beltSoc.polities) {
         if (polity.cultureId === cultureId) {
-          rows.push({ id: polity.id, scope: "belt", targetId: beltId, targetName, polity });
+          const claim = claims.get(polity.id);
+          rows.push({
+            id: polity.id,
+            scope: "belt",
+            targetId: beltId,
+            targetName,
+            polity,
+            people: claim?.people ?? 0,
+            areaKm2: claim?.areaKm2 ?? 0
+          });
         }
       }
     }
     for (const [structureId, structSoc] of Object.entries(society.structures ?? {})) {
       const targetName = `${structNames.get(structureId) ?? structureId} (Structure)`;
+      const claims = new Map(structureClaimReadout(structSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of structSoc.polities) {
         if (polity.cultureId === cultureId) {
-          rows.push({ id: polity.id, scope: "structure", targetId: structureId, targetName, polity });
+          const claim = claims.get(polity.id);
+          rows.push({
+            id: polity.id,
+            scope: "structure",
+            targetId: structureId,
+            targetName,
+            polity,
+            people: claim?.people ?? 0,
+            areaKm2: claim?.areaKm2 ?? 0
+          });
         }
       }
     }
@@ -696,6 +766,8 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
           kind => `<option value="${kind}"${kind === p.kind ? " selected" : ""}>${kind}</option>`
         ).join("")}</select>
         <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${Math.round(p.share * 100)}" />
+        <div data-col="people">${formatPeople(row.people)}</div>
+        <div data-col="area">${formatArea(row.areaKm2)}</div>
         ${lockCellHtml(p.lock)}
         <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
       </div>`;
@@ -708,6 +780,8 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
       : 0;
     ensureEl("sysCultClaimsCount").textContent = String(view.all.length);
     ensureEl("sysCultClaimsAvgShare").textContent = `${avgShare}%`;
+    ensureEl("sysCultClaimsPeople").textContent = formatPeople(view.all.reduce((sum, row) => sum + row.people, 0));
+    ensureEl("sysCultClaimsArea").textContent = formatArea(view.all.reduce((sum, row) => sum + row.areaKm2, 0));
     renderEditorPagination(footer, view, page => table.goto(page));
   };
 
@@ -726,6 +800,8 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
     <div id="sysCultClaimsFooter" class="totalLine">
       <div style="margin-left: 5px">Claims:&nbsp;<span id="sysCultClaimsCount">0</span></div>
       <div style="margin-left: 12px" data-col="share">Avg share:&nbsp;<span id="sysCultClaimsAvgShare">0%</span></div>
+      <div style="margin-left: 12px" data-col="people">Population:&nbsp;<span id="sysCultClaimsPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysCultClaimsArea">—</span></div>
     </div>
     <div id="sysCultClaimsBottom" class="editorToolbar">
       <button id="sysCultClaimsRefresh" data-tip="Refresh" class="icon-cw"></button>
@@ -757,14 +833,16 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
         if (!cur) return;
         controller.setSystemPolities({ bodies: { [targetId]: { ...cur, polities: fn(cur.polities) } } });
       } else if (scope === "belt") {
-        const cur = society.belts[targetId] ?? { beltId: targetId, polities: [] };
-        controller.setSystemPolities({ belts: { [targetId]: { beltId: targetId, polities: fn(cur.polities) } } });
+        const cur = society.belts[targetId] ?? { beltId: targetId, population: 0, polities: [] };
+        controller.setSystemPolities({ belts: { [targetId]: { ...cur, polities: fn(cur.polities) } } });
       } else {
         const cur = society.structures?.[targetId] ?? {
           structureId: targetId,
           role: "outpost" as const,
           cultures: [],
           polities: [],
+          population: 0,
+          areaKm2: 0,
           summary: ""
         };
         controller.setSystemPolities({
@@ -865,7 +943,7 @@ export function openCultureClaimsEditor(controller: AstralShellController, cultu
   Dialog.open(cultureClaimsDialogId, {
     title: `${initialCulture.name} — Claims`,
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: { my: "left top", at: "left+10 top+10", of: window },
     onClose
   });
@@ -885,6 +963,9 @@ interface PolityClaimRow {
   cultureName: string;
   patronName: string;
   polity: SystemPolityRecord;
+  people: number;
+  areaKm2: number;
+  profile?: StatProfile;
 }
 
 const polityColumns: EditorColumn<PolityClaimRow>[] = [
@@ -932,6 +1013,19 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
     defaultSort: "desc",
     sortBy: r => r.polity.share
   },
+  {
+    key: "people",
+    label: "Population",
+    width: "6.5em",
+    sortBy: r => r.people
+  },
+  {
+    key: "area",
+    label: "Area",
+    width: "7em",
+    sortBy: r => r.areaKm2
+  },
+  ...profileStatColumns<PolityClaimRow>(),
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
@@ -948,7 +1042,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
   Dialog.open(politiesDialogId, {
     title: "System Polities & Claims Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -995,9 +1089,11 @@ export function mountSystemPolitiesEditorPanel(
 
     for (const [bodyId, bodySoc] of Object.entries(society.bodies)) {
       const targetName = bodyNames.get(bodyId) ?? bodyId;
+      const claims = new Map(bodyClaimReadout(bodySoc).polities.map(row => [row.polity.id, row]));
       for (const polity of bodySoc.polities) {
         const isNative = polity.kind === "nation" || polity.originBodyId === bodyId || !polity.originBodyId;
         const patronName = isNative ? "none" : formatPatronLabel(model, polity.originBodyId, polity.cultureId);
+        const claim = claims.get(polity.id);
         rows.push({
           id: polity.id,
           scope: "body",
@@ -1005,15 +1101,20 @@ export function mountSystemPolitiesEditorPanel(
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
           patronName,
-          polity
+          polity,
+          people: claim?.people ?? 0,
+          areaKm2: claim?.areaKm2 ?? 0,
+          profile: polity.profile
         });
       }
     }
     for (const [beltId, beltSoc] of Object.entries(society.belts)) {
       const targetName = `${beltNames.get(beltId) ?? beltId} (Belt)`;
+      const claims = new Map(beltClaimReadout(beltSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of beltSoc.polities) {
         const isNative = polity.kind === "nation" || polity.originBodyId === beltId || !polity.originBodyId;
         const patronName = isNative ? "none" : formatPatronLabel(model, polity.originBodyId, polity.cultureId);
+        const claim = claims.get(polity.id);
         rows.push({
           id: polity.id,
           scope: "belt",
@@ -1021,15 +1122,20 @@ export function mountSystemPolitiesEditorPanel(
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
           patronName,
-          polity
+          polity,
+          people: claim?.people ?? 0,
+          areaKm2: claim?.areaKm2 ?? 0,
+          profile: polity.profile
         });
       }
     }
     for (const [structureId, structSoc] of Object.entries(society.structures ?? {})) {
       const targetName = `${structNames.get(structureId) ?? structureId} (Structure)`;
+      const claims = new Map(structureClaimReadout(structSoc).polities.map(row => [row.polity.id, row]));
       for (const polity of structSoc.polities) {
         const isNative = polity.kind === "nation" || polity.originBodyId === structureId || !polity.originBodyId;
         const patronName = isNative ? "none" : formatPatronLabel(model, polity.originBodyId, polity.cultureId);
+        const claim = claims.get(polity.id);
         rows.push({
           id: polity.id,
           scope: "structure",
@@ -1037,7 +1143,10 @@ export function mountSystemPolitiesEditorPanel(
           targetName,
           cultureName: cultureNames.get(polity.cultureId) ?? polity.cultureId,
           patronName,
-          polity
+          polity,
+          people: claim?.people ?? 0,
+          areaKm2: claim?.areaKm2 ?? 0,
+          profile: polity.profile
         });
       }
     }
@@ -1087,6 +1196,9 @@ export function mountSystemPolitiesEditorPanel(
           )
           .join("")}</select>
         <input data-col="share" class="polityShare" type="number" min="1" max="100" step="1" value="${pct}" />
+        <div data-col="people" data-tip="People in this holding">${formatPeople(row.people)}</div>
+        <div data-col="area" data-tip="Land claimed by this holding">${formatArea(row.areaKm2)}</div>
+        ${statCells(row.profile)}
         ${lockCellHtml(p.lock)}
         <span data-col="remove" data-tip="Remove claim" class="icon-trash-empty pointer"></span>
       </div>`;
@@ -1099,6 +1211,8 @@ export function mountSystemPolitiesEditorPanel(
       : 0;
     ensureEl("sysPolitiesCount").textContent = String(view.all.length);
     ensureEl("sysPolitiesAvgShare").textContent = `${avgShare}%`;
+    ensureEl("sysPolitiesPeople").textContent = formatPeople(view.all.reduce((sum, row) => sum + row.people, 0));
+    ensureEl("sysPolitiesArea").textContent = formatArea(view.all.reduce((sum, row) => sum + row.areaKm2, 0));
     renderEditorPagination(footer, view, page => table.goto(page));
   };
 
@@ -1118,6 +1232,8 @@ export function mountSystemPolitiesEditorPanel(
     <div id="sysPolitiesFooter" class="totalLine">
       <div style="margin-left: 5px">Claims:&nbsp;<span id="sysPolitiesCount">0</span></div>
       <div style="margin-left: 12px" data-col="share">Avg share:&nbsp;<span id="sysPolitiesAvgShare">0%</span></div>
+      <div style="margin-left: 12px" data-col="people">Population:&nbsp;<span id="sysPolitiesPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysPolitiesArea">—</span></div>
     </div>
     <div id="sysPolitiesBottom" class="editorToolbar">
       <button id="sysPolitiesRefresh" data-tip="Refresh" class="icon-cw"></button>
@@ -1150,8 +1266,8 @@ export function mountSystemPolitiesEditorPanel(
         const updated: BodySociety = { ...current, polities: fn(current.polities, society.cultures) };
         controller.setSystemPolities({ bodies: { [targetId]: updated } });
       } else if (scope === "belt") {
-        const current = society.belts[targetId] ?? { beltId: targetId, polities: [] };
-        const updated: BeltSociety = { beltId: targetId, polities: fn(current.polities, society.cultures) };
+        const current = society.belts[targetId] ?? { beltId: targetId, population: 0, polities: [] };
+        const updated: BeltSociety = { ...current, polities: fn(current.polities, society.cultures) };
         controller.setSystemPolities({ belts: { [targetId]: updated } });
       } else {
         const current = society.structures?.[targetId] ?? {
@@ -1159,6 +1275,8 @@ export function mountSystemPolitiesEditorPanel(
           role: "outpost" as const,
           cultures: [],
           polities: [],
+          population: 0,
+          areaKm2: 0,
           summary: ""
         };
         const updated: StructureSociety = {
@@ -1393,7 +1511,7 @@ export function openSystemRoutesEditor(controller: AstralShellController): void 
   Dialog.open(routesDialogId, {
     title: "System Routes Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1630,7 +1748,7 @@ export function openSystemPortalsEditor(controller: AstralShellController): void
   Dialog.open(portalsDialogId, {
     title: "System Portals Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -1795,17 +1913,1101 @@ export function mountSystemPortalsEditorPanel(
 }
 
 // ============================================================================
+// System Goods Editors
+// ============================================================================
+
+const goodsDialogId = "systemGoodsEditor" as const;
+const goodDialogId = "systemGoodEditor" as const;
+
+interface SystemGoodRow {
+  good: OriginGoodRecord;
+  regions: number;
+}
+
+const flowBadge = (flow: OriginGoodFlow): string => {
+  const [background, color] = BADGE_COLORS[flow.toLowerCase() as keyof typeof BADGE_COLORS];
+  return `<span style="background:${background};color:${color};border-radius:3px;padding:0 .35em;font-size:.85em;font-weight:bold">${flow}</span>`;
+};
+
+const amount = (value: number): string => (value ? rn(value, 2).toLocaleString() : "—");
+
+const coverageText = (demand: OriginGoodRecord["demand"]): string =>
+  DEMAND_PRIORITY.flatMap(category => {
+    const share = demand?.[category];
+    return share ? [`${DEMAND_CATEGORY_ICONS[category]} ${rn(share, 2)}`] : [];
+  }).join(" ");
+
+const goodColumns: EditorColumn<SystemGoodRow>[] = [
+  { key: "display", width: "1.6em" },
+  { key: "name", label: "Good", width: "12em", permanent: true, sortBy: row => row.good.name, sortType: "alpha" },
+  { key: "type", label: "Type", width: "5.5em", permanent: true, sortBy: row => row.good.flow, sortType: "alpha" },
+  { key: "unit", label: "Unit", width: "5.5em", sortBy: row => row.good.unit, sortType: "alpha" },
+  {
+    key: "produced",
+    label: "Produced",
+    width: "7em",
+    defaultSort: "desc",
+    sortBy: row => row.good.produced
+  },
+  { key: "bought", label: "Bought", width: "6em", sortBy: row => row.good.bought },
+  { key: "sold", label: "Sold", width: "6em", sortBy: row => row.good.sold },
+  { key: "stock", label: "Stock", width: "6em", hidden: true, sortBy: row => row.good.stock ?? 0 },
+  {
+    key: "price",
+    label: "Price",
+    width: "5.5em",
+    sortBy: row => row.good.price ?? row.good.value
+  },
+  {
+    key: "deposits",
+    label: "Deposits",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.good.deposits ?? 0
+  },
+  {
+    key: "coverage",
+    label: "Demand Coverage",
+    width: "9em",
+    hidden: true,
+    sortBy: row => Object.values(row.good.demand ?? {}).reduce((sum, share) => sum + (share ?? 0), 0)
+  },
+  {
+    key: "tags",
+    label: "Tags",
+    width: "9em",
+    hidden: true,
+    sortBy: row => Tags.format(row.good.tags),
+    sortType: "alpha"
+  },
+  { key: "regions", label: "Regions", width: "5em", hidden: true, sortBy: row => row.regions }
+];
+
+function systemGoods(controller: AstralShellController): OriginGoodRecord[] {
+  const model = controller.getState().system;
+  if (!model) return [];
+  if (model.society && !usesSystemEconomy(model.society.regime)) return [];
+  return model.originEconomy?.goods ?? model.originContext?.economy?.goods ?? [];
+}
+
+function isWildlandGoodsMode(controller: AstralShellController): boolean {
+  const society = controller.getState().system?.society;
+  return Boolean(society && !usesSystemEconomy(society.regime));
+}
+
+interface WildlandGoodRow {
+  id: string;
+  name: string;
+  unit: string;
+  kind: "raw" | "manufactured";
+  value: number;
+  icon: string;
+  color: string;
+  tags: string[];
+  status: "Active" | "Gated" | "Local";
+  producers: number;
+  importers: number;
+  routes: number;
+  measured: boolean;
+}
+
+const wildlandGoodColumns: EditorColumn<WildlandGoodRow>[] = [
+  { key: "display", width: "1.6em" },
+  { key: "name", label: "Good", width: "12em", permanent: true, sortBy: row => row.name, sortType: "alpha" },
+  { key: "status", label: "Status", width: "5.5em", permanent: true, sortBy: row => row.status, sortType: "alpha" },
+  { key: "unit", label: "Unit", width: "5.5em", sortBy: row => row.unit, sortType: "alpha" },
+  { key: "producers", label: "Producers", width: "6em", sortBy: row => row.producers },
+  { key: "importers", label: "Importers", width: "6em", sortBy: row => row.importers },
+  { key: "routes", label: "Routes", width: "5.5em", defaultSort: "desc", sortBy: row => row.routes },
+  { key: "value", label: "Value", width: "5em", sortBy: row => row.value },
+  { key: "source", label: "Source", width: "6em", sortBy: row => (row.measured ? "Measured" : "Estimated") },
+  {
+    key: "tags",
+    label: "Tags",
+    width: "9em",
+    hidden: true,
+    sortBy: row => Tags.format(row.tags),
+    sortType: "alpha"
+  }
+];
+
+function statusBadge(status: WildlandGoodRow["status"]): string {
+  const tone = status === "Active" ? BADGE_COLORS.sell : status === "Gated" ? BADGE_COLORS.buy : BADGE_COLORS.local;
+  return `<span style="background:${tone[0]};color:${tone[1]};border-radius:3px;padding:0 .35em;font-size:.85em;font-weight:bold">${status}</span>`;
+}
+
+function wildlandSystemGoodRows(controller: AstralShellController): WildlandGoodRow[] {
+  const society = controller.getState().system?.society;
+  if (!society) return [];
+  const offworld = society.offworld;
+  const gateways = Object.values(offworld?.gateways ?? {});
+  const routes = offworld?.routes ?? [];
+  const activeIds = new Set<string>();
+  for (const gateway of gateways) {
+    for (const id of gateway.exports) activeIds.add(id);
+    for (const id of gateway.imports) activeIds.add(id);
+  }
+  for (const route of routes) activeIds.add(route.goodId);
+
+  return regionGoodsForRegime(society.regime)
+    .filter(good => good.offworld || activeIds.has(good.id))
+    .map(good => {
+      const producerNodes = gateways.filter(gw => gw.exports.includes(good.id));
+      const importerNodes = gateways.filter(gw => gw.imports.includes(good.id));
+      const goodRoutes = routes.filter(route => route.goodId === good.id);
+      const blocked = [...producerNodes, ...importerNodes].some(gw => !gw.offworldCapable);
+      const status: WildlandGoodRow["status"] = goodRoutes.length > 0 ? "Active" : blocked ? "Gated" : "Local";
+      const measured = [...producerNodes, ...importerNodes].some(gw => gw.measured);
+      return {
+        id: good.id,
+        name: good.name,
+        unit: good.unit,
+        kind: good.kind,
+        value: good.value,
+        icon: good.icon,
+        color: good.color,
+        tags: good.tags,
+        status,
+        producers: producerNodes.length,
+        importers: importerNodes.length,
+        routes: goodRoutes.length,
+        measured
+      };
+    });
+}
+
+function goodRegionCounts(controller: AstralShellController): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const body of Object.values(controller.getState().system?.society?.bodies ?? {})) {
+    for (const region of body.regionMap?.regions ?? []) {
+      const keys = new Set([
+        ...Object.keys(region.production ?? {}),
+        ...Object.keys(region.imports ?? {}),
+        ...Object.keys(region.exports ?? {})
+      ]);
+      for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** Open the tier-wide System Goods Editor: one row per good in the system snapshot. */
+export function openSystemGoodsEditor(controller: AstralShellController): void {
+  if (!controller.getState().system) return;
+  Dialog.close(goodsDialogId);
+  Dialog.destroy(goodsDialogId);
+  const html = /* html */ `<div id="${goodsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(goodsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemGoodsEditorPanel(controller, mountEl);
+  Dialog.open(goodsDialogId, {
+    title: "System Goods Editor",
+    width: "fit-content",
+    resizable: true,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Goods table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemGoodsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
+  if (isWildlandGoodsMode(controller)) return mountWildlandGoodsPanel(controller, container);
+  const filterState = dialogState.get(goodsDialogId, "filters", () => ({ search: "", flow: "all" }));
+  if (Dialog.isOpen(goodsDialogId)) Dialog.close(goodsDialogId);
+
+  const getRows = (): SystemGoodRow[] => {
+    const counts = goodRegionCounts(controller);
+    const query = filterState.search.trim().toLowerCase();
+    return systemGoods(controller)
+      .map(good => ({ good, regions: counts.get(good.key) ?? 0 }))
+      .filter(row => filterState.flow === "all" || row.good.flow === filterState.flow)
+      .filter(row => !query || `${row.good.name} ${row.good.tags.join(" ")}`.toLowerCase().includes(query));
+  };
+
+  const emptyMessage = (): string => {
+    const model = controller.getState().system;
+    if (model?.society && !usesSystemEconomy(model.society.regime)) {
+      return "System goods are a top-down snapshot for Auto systems.";
+    }
+    return "No economy snapshot. Run the sector economy, then re-enter this system.";
+  };
+
+  const renderRows = (view: TableView<SystemGoodRow>) => {
+    const body = ensureEl("sysGoodsBody");
+    for (const entry of Array.from(body.querySelectorAll(":scope > .states, :scope > .empty"))) entry.remove();
+    if (!view.rows.length) {
+      body.insertAdjacentHTML("beforeend", `<div class="empty astral-caption">${escapeHtml(emptyMessage())}</div>`);
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(
+            ({
+              good,
+              regions
+            }) => /* html */ `<div class="states pointer" data-id="${escapeHtml(good.key)}" data-good="${escapeHtml(good.key)}">
+              <div data-col="display"><svg width="18" height="18">${goodBadge(good)}</svg></div>
+              <div data-col="name">${escapeHtml(good.name)}</div>
+              <div data-col="type">${flowBadge(good.flow)}</div>
+              <div data-col="unit">${escapeHtml(good.unit)}</div>
+              <div data-col="produced">${amount(good.produced)}</div>
+              <div data-col="bought">${amount(good.bought)}</div>
+              <div data-col="sold">${amount(good.sold)}</div>
+              <div data-col="stock">${amount(good.stock ?? 0)}</div>
+              <div data-col="price">${amount(good.price ?? good.value)}</div>
+              <div data-col="deposits">${good.deposits ?? "—"}</div>
+              <div data-col="coverage">${escapeHtml(coverageText(good.demand))}</div>
+              <div data-col="tags">${escapeHtml(Tags.format(good.tags))}</div>
+              <div data-col="regions">${regions}</div>
+            </div>`
+          )
+          .join("")
+      );
+    }
+    const sum = (pick: (row: SystemGoodRow) => number) => view.all.reduce((total, row) => total + pick(row), 0);
+    ensureEl("sysGoodsCount").textContent = String(view.all.length);
+    ensureEl("sysGoodsProduced").textContent = amount(sum(row => row.good.produced));
+    ensureEl("sysGoodsBought").textContent = amount(sum(row => row.good.bought));
+    ensureEl("sysGoodsSold").textContent = amount(sum(row => row.good.sold));
+    renderEditorPagination(ensureEl("sysGoodsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<SystemGoodRow>({
+    dialogId: goodsDialogId,
+    getData: () => sortDataByColumns(goodsDialogId, getRows(), goodColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodsBody" class="table">${renderEditorHeader({ dialogId: goodsDialogId, columns: goodColumns })}</div>
+    <div id="sysGoodsFilters" class="editorFilters">
+      <label for="sysGoodsSearch">Search: <input id="sysGoodsSearch" type="search" autocomplete="off" /></label>
+      <label for="sysGoodsFlow">Type: <select id="sysGoodsFlow">
+        <option value="all">All</option>
+        <option value="LOCAL">LOCAL</option>
+        <option value="MFG">MFG</option>
+        <option value="BUY">BUY</option>
+        <option value="SELL">SELL</option>
+      </select></label>
+    </div>
+    <div id="sysGoodsFooter" class="totalLine">
+      <div style="margin-left: 5px">Goods:&nbsp;<span id="sysGoodsCount">0</span></div>
+      <div style="margin-left: 12px" data-col="produced">Produced:&nbsp;<span id="sysGoodsProduced">—</span></div>
+      <div style="margin-left: 12px" data-col="bought">Bought:&nbsp;<span id="sysGoodsBought">—</span></div>
+      <div style="margin-left: 12px" data-col="sold">Sold:&nbsp;<span id="sysGoodsSold">—</span></div>
+    </div>
+    <div id="sysGoodsBottom" class="editorToolbar">
+      <button id="sysGoodsRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodsSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("sysGoodsFlow").value = filterState.flow;
+
+  bindColumnSorting(goodsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodsDialogId,
+    columns: goodColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodsDialogId)) Dialog.update(goodsDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodsBody").addEventListener("click", event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>(".states[data-good]");
+    const key = row?.dataset.good;
+    if (key) openSystemGoodEditor(controller, key);
+  });
+  ensureEl("sysGoodsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsFlow").addEventListener("change", event => {
+    filterState.flow = (event.target as HTMLSelectElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+function mountWildlandGoodsPanel(controller: AstralShellController, container: HTMLElement): EditorPanelMount {
+  const filterState = dialogState.get(goodsDialogId, "filters", () => ({ search: "", status: "all" }));
+  const currentStatus = filterState.status ?? "all";
+  if (Dialog.isOpen(goodsDialogId)) Dialog.close(goodsDialogId);
+
+  const getRows = (): WildlandGoodRow[] => {
+    const query = filterState.search.trim().toLowerCase();
+    const status = filterState.status ?? "all";
+    return wildlandSystemGoodRows(controller)
+      .filter(row => status === "all" || row.status === status)
+      .filter(row => !query || `${row.name} ${row.tags.join(" ")}`.toLowerCase().includes(query));
+  };
+
+  const renderRows = (view: TableView<WildlandGoodRow>) => {
+    const body = ensureEl("sysGoodsBody");
+    clearTableRows(body);
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="empty astral-caption">${escapeHtml("No offworld big-ticket goods in this system")}</div>`
+      );
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(
+            row => /* html */ `<div class="states pointer" data-id="${escapeHtml(row.id)}" data-good="${escapeHtml(row.id)}">
+              <div data-col="display"><svg width="18" height="18">${goodBadge(row)}</svg></div>
+              <div data-col="name">${escapeHtml(row.name)}</div>
+              <div data-col="status">${statusBadge(row.status)}</div>
+              <div data-col="unit">${escapeHtml(row.unit)}</div>
+              <div data-col="producers">${row.producers}</div>
+              <div data-col="importers">${row.importers}</div>
+              <div data-col="routes">${row.routes}</div>
+              <div data-col="value">${amount(row.value)}</div>
+              <div data-col="source">${row.measured ? "Measured" : "Estimated"}</div>
+              <div data-col="tags">${escapeHtml(Tags.format(row.tags))}</div>
+            </div>`
+          )
+          .join("")
+      );
+    }
+    ensureEl("sysGoodsCount").textContent = String(view.all.length);
+    ensureEl("sysGoodsRoutes").textContent = String(view.all.reduce((sum, row) => sum + row.routes, 0));
+    ensureEl("sysGoodsActive").textContent = String(view.all.filter(row => row.status === "Active").length);
+    renderEditorPagination(ensureEl("sysGoodsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<WildlandGoodRow>({
+    dialogId: goodsDialogId,
+    getData: () => sortDataByColumns(goodsDialogId, getRows(), wildlandGoodColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodsBody" class="table">${renderEditorHeader({ dialogId: goodsDialogId, columns: wildlandGoodColumns })}</div>
+    <div id="sysGoodsFilters" class="editorFilters">
+      <label for="sysGoodsSearch">Search: <input id="sysGoodsSearch" type="search" autocomplete="off" /></label>
+      <label for="sysGoodsStatus">Status: <select id="sysGoodsStatus">
+        <option value="all">All</option>
+        <option value="Active">Active</option>
+        <option value="Gated">Gated</option>
+        <option value="Local">Local</option>
+      </select></label>
+    </div>
+    <div id="sysGoodsFooter" class="totalLine">
+      <div style="margin-left: 5px">Goods:&nbsp;<span id="sysGoodsCount">0</span></div>
+      <div style="margin-left: 12px">Routes:&nbsp;<span id="sysGoodsRoutes">0</span></div>
+      <div style="margin-left: 12px">Active:&nbsp;<span id="sysGoodsActive">0</span></div>
+    </div>
+    <div id="sysGoodsBottom" class="editorToolbar">
+      <button id="sysGoodsRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodsSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("sysGoodsStatus").value = currentStatus;
+
+  bindColumnSorting(goodsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodsDialogId,
+    columns: wildlandGoodColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodsDialogId)) Dialog.update(goodsDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodsBody").addEventListener("click", event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>(".states[data-good]");
+    const key = row?.dataset.good;
+    if (key) openSystemGoodEditor(controller, key);
+  });
+  ensureEl("sysGoodsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsStatus").addEventListener("change", event => {
+    filterState.status = (event.target as HTMLSelectElement).value;
+    dialogState.set(goodsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodsRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+interface GoodRegionRow {
+  id: string;
+  region: WorldRegion;
+  location: string;
+  produced: number;
+  deposits: number;
+  direction?: "import" | "export";
+}
+
+const goodRegionColumns: EditorColumn<GoodRegionRow>[] = [
+  {
+    key: "region",
+    label: "Region",
+    width: "12em",
+    permanent: true,
+    sortBy: row => row.region.name ?? row.region.id,
+    sortType: "alpha"
+  },
+  { key: "location", label: "Location", width: "9em", sortBy: row => row.location, sortType: "alpha" },
+  { key: "produced", label: "Produced", width: "7em", defaultSort: "desc", sortBy: row => row.produced },
+  { key: "deposits", label: "Deposits", width: "6em", sortBy: row => row.deposits }
+];
+
+/** Open one good's split: the regions producing it, or the ports/gateways trading it. */
+export function openSystemGoodEditor(controller: AstralShellController, key: string): void {
+  if (isWildlandGoodsMode(controller)) {
+    const good = regionGood(key);
+    if (!good) return;
+    Dialog.close(goodDialogId);
+    Dialog.destroy(goodDialogId);
+    const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+    ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+    const mountEl = ensureEl(goodDialogId).querySelector<HTMLElement>(".editorMount")!;
+    const panel = mountWildlandGoodEditorPanel(controller, mountEl, good.id, good.name);
+    Dialog.open(goodDialogId, {
+      title: `${good.name} Gateways`,
+      width: "fit-content",
+      resizable: true,
+      position: DIALOG_POSITION,
+      onClose: () => panel.destroy()
+    });
+    return;
+  }
+  const good = systemGoods(controller).find(entry => entry.key === key);
+  if (!good) return;
+  Dialog.close(goodDialogId);
+  Dialog.destroy(goodDialogId);
+  const html = /* html */ `<div id="${goodDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(goodDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemGoodEditorPanel(controller, mountEl, good);
+  Dialog.open(goodDialogId, {
+    title: `${good.name} Editor`,
+    width: "fit-content",
+    resizable: true,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed one good's region split table; refresh or tear it down via the returned handle. */
+export function mountSystemGoodEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement,
+  good: OriginGoodRecord
+): EditorPanelMount {
+  const filterState = dialogState.get(goodDialogId, "filters", () => ({ search: "" }));
+  if (Dialog.isOpen(goodDialogId)) Dialog.close(goodDialogId);
+
+  const getRows = (): GoodRegionRow[] => {
+    const model = controller.getState().system;
+    if (!model) return [];
+    const names = nodeNameMap(model);
+    const query = filterState.search.trim().toLowerCase();
+    const rows: GoodRegionRow[] = [];
+    for (const body of Object.values(model.society?.bodies ?? {})) {
+      const location = names.get(body.bodyId) ?? body.bodyId;
+      for (const region of body.regionMap?.regions ?? []) {
+        if (good.produced > 0) {
+          const produced = region.production?.[good.key] ?? 0;
+          if (produced <= 0) continue;
+          rows.push({ id: region.id, region, location, produced, deposits: region.deposits?.[good.key] ?? 0 });
+        } else {
+          const imported = region.imports?.[good.key] ?? 0;
+          const exported = region.exports?.[good.key] ?? 0;
+          if (imported > 0)
+            rows.push({
+              id: `import-${region.id}`,
+              region,
+              location,
+              produced: imported,
+              deposits: 0,
+              direction: "import"
+            });
+          if (exported > 0)
+            rows.push({
+              id: `export-${region.id}`,
+              region,
+              location,
+              produced: exported,
+              deposits: 0,
+              direction: "export"
+            });
+        }
+      }
+    }
+    return rows.filter(
+      row => !query || `${row.region.name ?? row.region.id} ${row.location}`.toLowerCase().includes(query)
+    );
+  };
+
+  const renderRows = (view: TableView<GoodRegionRow>) => {
+    const body = ensureEl("sysGoodRegionBody");
+    for (const entry of Array.from(body.querySelectorAll(":scope > .states, :scope > .empty"))) entry.remove();
+    if (!view.rows.length) {
+      const message = good.produced > 0 ? "No region produces this good" : "No port trades this good";
+      body.insertAdjacentHTML("beforeend", `<div class="empty astral-caption">${escapeHtml(message)}</div>`);
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(({ id, region, location, produced, deposits, direction }) => {
+            const [background, color] = direction === "import" ? BADGE_COLORS.buy : BADGE_COLORS.sell;
+            const badge = direction
+              ? `<span style="background:${background};color:${color};border-radius:3px;padding:0 .35em;font-size:.8em;margin-left:.35em">${direction === "import" ? "Import" : "Export"}</span>`
+              : "";
+            return /* html */ `<div class="states" data-id="${escapeHtml(id)}">
+              <div data-col="region">${escapeHtml(region.name ?? region.id)}${badge}</div>
+              <div data-col="location">${escapeHtml(location)}</div>
+              <div data-col="produced">${amount(produced)}</div>
+              <div data-col="deposits">${deposits ? deposits : "—"}</div>
+            </div>`;
+          })
+          .join("")
+      );
+    }
+    const produced = view.all.reduce((sum, row) => sum + row.produced, 0);
+    const deposits = view.all.reduce((sum, row) => sum + row.deposits, 0);
+    ensureEl("sysGoodRegionCount").textContent = String(view.all.length);
+    ensureEl("sysGoodRegionProduced").textContent = amount(produced);
+    ensureEl("sysGoodRegionDeposits").textContent = deposits ? String(deposits) : "—";
+    renderEditorPagination(ensureEl("sysGoodRegionFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<GoodRegionRow>({
+    dialogId: goodDialogId,
+    getData: () => sortDataByColumns(goodDialogId, getRows(), goodRegionColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodRegionBody" class="table">${renderEditorHeader({ dialogId: goodDialogId, columns: goodRegionColumns })}</div>
+    <div id="sysGoodRegionFilters" class="editorFilters">
+      <label for="sysGoodRegionSearch">Search: <input id="sysGoodRegionSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysGoodRegionFooter" class="totalLine">
+      <div style="margin-left: 5px">Regions:&nbsp;<span id="sysGoodRegionCount">0</span></div>
+      <div style="margin-left: 12px" data-col="produced">Produced:&nbsp;<span id="sysGoodRegionProduced">—</span></div>
+      <div style="margin-left: 12px" data-col="deposits">Deposits:&nbsp;<span id="sysGoodRegionDeposits">—</span></div>
+    </div>
+    <div id="sysGoodRegionBottom" class="editorToolbar">
+      <button id="sysGoodRegionRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodRegionSearch").value = filterState.search;
+
+  bindColumnSorting(goodDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodDialogId,
+    columns: goodRegionColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodDialogId)) Dialog.update(goodDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodRegionSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodRegionRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+interface WildlandGatewayRow {
+  id: string;
+  gateway: OffworldGateway;
+  direction: "Export" | "Import";
+  routeCost: number | null;
+}
+
+const wildlandGatewayColumns: EditorColumn<WildlandGatewayRow>[] = [
+  {
+    key: "node",
+    label: "Hub",
+    width: "12em",
+    permanent: true,
+    sortBy: row => row.gateway.name,
+    sortType: "alpha"
+  },
+  { key: "kind", label: "Kind", width: "6em", sortBy: row => row.gateway.kind, sortType: "alpha" },
+  { key: "direction", label: "Role", width: "5.5em", sortBy: row => row.direction, sortType: "alpha" },
+  { key: "orbit", label: "Orbit", width: "5.5em", defaultSort: "asc", sortBy: row => row.gateway.orbitAU },
+  { key: "gate", label: "Gate", width: "11em", sortBy: row => row.gateway.gateReason, sortType: "alpha" },
+  { key: "cost", label: "Route cost", width: "6em", sortBy: row => row.routeCost ?? 999 }
+];
+
+function mountWildlandGoodEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement,
+  goodId: string,
+  goodName: string
+): EditorPanelMount {
+  const filterState = dialogState.get(goodDialogId, "filters", () => ({ search: "" }));
+  if (Dialog.isOpen(goodDialogId)) Dialog.close(goodDialogId);
+
+  const getRows = (): WildlandGatewayRow[] => {
+    const offworld = controller.getState().system?.society?.offworld;
+    if (!offworld) return [];
+    const query = filterState.search.trim().toLowerCase();
+    const rows: WildlandGatewayRow[] = [];
+    for (const gateway of Object.values(offworld.gateways)) {
+      if (gateway.exports.includes(goodId)) {
+        const route = offworld.routes.find(r => r.goodId === goodId && r.fromId === gateway.nodeId);
+        rows.push({ id: `exp-${gateway.nodeId}`, gateway, direction: "Export", routeCost: route?.cost ?? null });
+      }
+      if (gateway.imports.includes(goodId)) {
+        const route = offworld.routes.find(r => r.goodId === goodId && r.toId === gateway.nodeId);
+        rows.push({ id: `imp-${gateway.nodeId}`, gateway, direction: "Import", routeCost: route?.cost ?? null });
+      }
+    }
+    return rows.filter(
+      row => !query || `${row.gateway.name} ${row.gateway.gateReason} ${row.direction}`.toLowerCase().includes(query)
+    );
+  };
+
+  const renderRows = (view: TableView<WildlandGatewayRow>) => {
+    const body = ensureEl("sysGoodRegionBody");
+    clearTableRows(body);
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="empty astral-caption">${escapeHtml(`No gateway produces or imports ${goodName}`)}</div>`
+      );
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(({ id, gateway, direction, routeCost }) => {
+            const [background, color] = direction === "Import" ? BADGE_COLORS.buy : BADGE_COLORS.sell;
+            const gateText = gateway.offworldCapable ? "Open" : `Gated (${gateway.gateReason})`;
+            return /* html */ `<div class="states" data-id="${escapeHtml(id)}">
+              <div data-col="node">${escapeHtml(gateway.name)}</div>
+              <div data-col="kind">${escapeHtml(gateway.kind)}</div>
+              <div data-col="direction"><span style="background:${background};color:${color};border-radius:3px;padding:0 .35em;font-size:.85em">${direction}</span></div>
+              <div data-col="orbit">${rn(gateway.orbitAU, 2)} AU</div>
+              <div data-col="gate">${escapeHtml(gateText)}</div>
+              <div data-col="cost">${routeCost !== null ? rn(routeCost, 2) : "—"}</div>
+            </div>`;
+          })
+          .join("")
+      );
+    }
+    ensureEl("sysGoodRegionCount").textContent = String(view.all.length);
+    ensureEl("sysGoodRegionActive").textContent = String(view.all.filter(row => row.routeCost !== null).length);
+    renderEditorPagination(ensureEl("sysGoodRegionFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<WildlandGatewayRow>({
+    dialogId: goodDialogId,
+    getData: () => sortDataByColumns(goodDialogId, getRows(), wildlandGatewayColumns),
+    onUpdate: renderRows
+  });
+
+  container.innerHTML = /* html */ `
+    <div id="sysGoodRegionBody" class="table">${renderEditorHeader({ dialogId: goodDialogId, columns: wildlandGatewayColumns })}</div>
+    <div id="sysGoodRegionFilters" class="editorFilters">
+      <label for="sysGoodRegionSearch">Search: <input id="sysGoodRegionSearch" type="search" autocomplete="off" /></label>
+    </div>
+    <div id="sysGoodRegionFooter" class="totalLine">
+      <div style="margin-left: 5px">Gateways:&nbsp;<span id="sysGoodRegionCount">0</span></div>
+      <div style="margin-left: 12px">Active:&nbsp;<span id="sysGoodRegionActive">0</span></div>
+    </div>
+    <div id="sysGoodRegionBottom" class="editorToolbar">
+      <button id="sysGoodRegionRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysGoodRegionSearch").value = filterState.search;
+
+  bindColumnSorting(goodDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: goodDialogId,
+    columns: wildlandGatewayColumns,
+    onUpdate: () => {
+      if (document.getElementById(goodDialogId)) Dialog.update(goodDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysGoodRegionSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(goodDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysGoodRegionRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+// ============================================================================
+// System Regions Editor
+// ============================================================================
+
+const regionsDialogId = "systemRegionsEditor" as const;
+
+interface SystemRegionRow {
+  id: string;
+  bodyId: string;
+  region: WorldRegion;
+  location: string;
+  culture: string;
+  state: string;
+  burg: string;
+  offworld: string;
+}
+
+const regionColumns: EditorColumn<SystemRegionRow>[] = [
+  { key: "map", width: "1.1em" },
+  {
+    key: "region",
+    label: "Region",
+    width: "11em",
+    permanent: true,
+    sortBy: row => row.region.name ?? row.region.id,
+    sortType: "alpha"
+  },
+  { key: "location", label: "Location", width: "9em", sortBy: row => row.location, sortType: "alpha" },
+  { key: "terrain", label: "Terrain", width: "6.5em", sortBy: row => row.region.terrain, sortType: "alpha" },
+  { key: "culture", label: "Culture", width: "9em", sortBy: row => row.culture, sortType: "alpha" },
+  { key: "state", label: "State", width: "9em", sortBy: row => row.state, sortType: "alpha" },
+  { key: "burg", label: "Burg", width: "9em", sortBy: row => row.burg, sortType: "alpha" },
+  {
+    key: "population",
+    label: "Population",
+    width: "7em",
+    defaultSort: "desc",
+    sortBy: row => row.region.population
+  },
+  { key: "area", label: "Area", width: "7em", sortBy: row => row.region.areaKm2 },
+  {
+    key: "role",
+    label: "Role",
+    width: "5.5em",
+    hidden: true,
+    sortBy: row => row.region.economyRole ?? "",
+    sortType: "alpha"
+  },
+  {
+    key: "prosperity",
+    label: "Prosperity",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.region.prosperity ?? -1
+  },
+  {
+    key: "corruption",
+    label: "Corruption",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.region.corruption ?? -1
+  },
+  {
+    key: "offworld",
+    label: "Offworld",
+    width: "6em",
+    hidden: true,
+    sortBy: row => row.offworld,
+    sortType: "alpha"
+  }
+];
+
+function regionWorldOptions(controller: AstralShellController): Array<{ id: string; name: string }> {
+  const model = controller.getState().system;
+  if (!model?.society) return [];
+  const names = nodeNameMap(model);
+  return Object.entries(model.society.bodies)
+    .filter(([, body]) => Boolean(body.regionMap?.regions.length))
+    .map(([id]) => ({ id, name: names.get(id) ?? id }));
+}
+
+/** Open the tier-wide System Regions Editor. */
+export function openSystemRegionsEditor(controller: AstralShellController): void {
+  if (!controller.getState().system) return;
+  Dialog.close(regionsDialogId);
+  Dialog.destroy(regionsDialogId);
+  const html = /* html */ `<div id="${regionsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  ensureDialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(regionsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemRegionsEditorPanel(controller, mountEl);
+  Dialog.open(regionsDialogId, {
+    title: "System Regions Editor",
+    width: "fit-content",
+    resizable: true,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the System Regions table in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemRegionsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
+  const filterState = dialogState.get(regionsDialogId, "filters", () => ({ search: "", bodyId: "all" }));
+  if (Dialog.isOpen(regionsDialogId)) Dialog.close(regionsDialogId);
+
+  const getRows = (): SystemRegionRow[] => {
+    const model = controller.getState().system;
+    if (!model?.society) return [];
+    const names = nodeNameMap(model);
+    const cultures = new Map(model.society.cultures.map(culture => [culture.id, culture.name]));
+    const polities = new Map<string, string>();
+    for (const body of Object.values(model.society.bodies)) {
+      for (const polity of body.polities) polities.set(polity.id, polity.name);
+    }
+    for (const belt of Object.values(model.society.belts ?? {})) {
+      for (const polity of belt.polities) polities.set(polity.id, polity.name);
+    }
+    for (const structure of Object.values(model.society.structures ?? {})) {
+      for (const polity of structure.polities) polities.set(polity.id, polity.name);
+    }
+    const query = filterState.search.trim().toLowerCase();
+    return Object.entries(model.society.bodies)
+      .filter(([, body]) => Boolean(body.regionMap?.regions.length))
+      .filter(([bodyId]) => filterState.bodyId === "all" || filterState.bodyId === bodyId)
+      .flatMap(([bodyId, body]) => {
+        const location = names.get(bodyId) ?? bodyId;
+        const burgs = new Map((body.regionMap?.burgs ?? []).map(burg => [burg.id, burg.name]));
+        const gateway = model.society?.offworld?.gateways[bodyId];
+        return (body.regionMap?.regions ?? []).map(region => {
+          const offworld =
+            region.economyRole !== "port"
+              ? "—"
+              : !gateway
+                ? "Port"
+                : gateway.offworldCapable
+                  ? `Port (${region.offworldLinks?.length ?? 0})`
+                  : "Gated";
+          return {
+            id: `${bodyId}:${region.id}`,
+            bodyId,
+            region,
+            location,
+            culture: region.cultureId ? (cultures.get(region.cultureId) ?? region.cultureId) : "—",
+            state: region.stateId ? (polities.get(region.stateId) ?? region.stateId) : "—",
+            burg: region.burgId ? (burgs.get(region.burgId) ?? region.burgId) : "—",
+            offworld
+          };
+        });
+      })
+      .filter(
+        row =>
+          !query ||
+          `${row.region.name ?? row.region.id} ${row.location} ${row.region.terrain} ${row.culture} ${row.state} ${row.burg}`
+            .toLowerCase()
+            .includes(query)
+      );
+  };
+
+  const renderRows = (view: TableView<SystemRegionRow>) => {
+    const body = ensureEl("sysRegionsBody");
+    clearTableRows(body);
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="empty astral-caption">${escapeHtml("No regions for this system")}</div>`
+      );
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(
+            row => /* html */ `<div class="states" data-id="${escapeHtml(row.id)}" data-body="${escapeHtml(row.bodyId)}">
+              <span data-col="map" data-tip="Edit regions" class="icon-globe pointer"></span>
+              <div data-col="region">${escapeHtml(row.region.name ?? row.region.id)}</div>
+              <div data-col="location">${escapeHtml(row.location)}</div>
+              <div data-col="terrain">${escapeHtml(row.region.terrain)}</div>
+              <div data-col="culture">${escapeHtml(row.culture)}</div>
+              <div data-col="state">${escapeHtml(row.state)}</div>
+              <div data-col="burg">${escapeHtml(row.burg)}</div>
+              <div data-col="population">${formatPeople(row.region.population)}</div>
+              <div data-col="area">${formatArea(row.region.areaKm2)}</div>
+              <div data-col="role">${escapeHtml(row.region.economyRole ?? "—")}</div>
+              <div data-col="prosperity">${row.region.prosperity !== undefined ? `${rn(row.region.prosperity * 100, 0)}%` : "—"}</div>
+              <div data-col="corruption">${row.region.corruption !== undefined ? `${rn(row.region.corruption * 100, 0)}%` : "—"}</div>
+              <div data-col="offworld">${escapeHtml(row.offworld)}</div>
+            </div>`
+          )
+          .join("")
+      );
+    }
+    const sum = (pick: (row: SystemRegionRow) => number) => view.all.reduce((total, row) => total + pick(row), 0);
+    ensureEl("sysRegionsCount").textContent = String(view.all.length);
+    ensureEl("sysRegionsPeople").textContent = formatPeople(sum(row => row.region.population));
+    ensureEl("sysRegionsArea").textContent = formatArea(sum(row => row.region.areaKm2));
+    renderEditorPagination(ensureEl("sysRegionsFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<SystemRegionRow>({
+    dialogId: regionsDialogId,
+    getData: () => sortDataByColumns(regionsDialogId, getRows(), regionColumns),
+    onUpdate: renderRows
+  });
+
+  const bodyOptions = regionWorldOptions(controller)
+    .map(world => `<option value="${escapeHtml(world.id)}">${escapeHtml(world.name)}</option>`)
+    .join("");
+
+  container.innerHTML = /* html */ `
+    <div id="sysRegionsBody" class="table">${renderEditorHeader({ dialogId: regionsDialogId, columns: regionColumns })}</div>
+    <div id="sysRegionsFilters" class="editorFilters">
+      <label for="sysRegionsSearch">Search: <input id="sysRegionsSearch" type="search" autocomplete="off" /></label>
+      <label for="sysRegionsWorld">World: <select id="sysRegionsWorld"><option value="all">All</option>${bodyOptions}</select></label>
+    </div>
+    <div id="sysRegionsFooter" class="totalLine">
+      <div style="margin-left: 5px">Regions:&nbsp;<span id="sysRegionsCount">0</span></div>
+      <div style="margin-left: 12px" data-col="population">Population:&nbsp;<span id="sysRegionsPeople">—</span></div>
+      <div style="margin-left: 12px" data-col="area">Area:&nbsp;<span id="sysRegionsArea">—</span></div>
+    </div>
+    <div id="sysRegionsBottom" class="editorToolbar">
+      <button id="sysRegionsRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysRegionsSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("sysRegionsWorld").value = filterState.bodyId;
+
+  bindColumnSorting(regionsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: regionsDialogId,
+    columns: regionColumns,
+    onUpdate: () => {
+      if (document.getElementById(regionsDialogId)) Dialog.update(regionsDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysRegionsBody").addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    if (!target.classList.contains("icon-globe")) return;
+    const bodyId = target.closest<HTMLElement>(".states[data-body]")?.dataset.body;
+    if (bodyId) openWorldRegions(controller, bodyId);
+  });
+  ensureEl("sysRegionsSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(regionsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysRegionsWorld").addEventListener("change", event => {
+    filterState.bodyId = (event.target as HTMLSelectElement).value;
+    dialogState.set(regionsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysRegionsRefresh").addEventListener("click", () => table.refresh());
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (state.system) table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+    }
+  };
+}
+
+// ============================================================================
 // System Planets & Moons Editors
 // ============================================================================
 
 interface CelestialRow {
   body: CelestialBody;
   planetName: string;
+  population: number;
+  profile?: StatProfile;
+  detail?: RegionDetail;
+  targetBurgs: number;
 }
 
 const planetsDialogId = "systemPlanetsEditor" as const;
 
+function profileStatColumns<T extends { profile?: StatProfile }>(withDevelopment = true): EditorColumn<T>[] {
+  return [
+    ...(withDevelopment
+      ? [{ key: "development", label: "Dev", width: "4.5em", sortBy: (r: T) => r.profile?.development ?? -1 }]
+      : []),
+    { key: "stability", label: "Stability", width: "5.5em", sortBy: r => r.profile?.stability ?? -1 },
+    { key: "prosperity", label: "Prosperity", width: "5.5em", sortBy: r => r.profile?.prosperity ?? -1 },
+    { key: "product", label: "Product", width: "5.5em", sortBy: r => r.profile?.product ?? -1 },
+    { key: "wealth", label: "Wealth", width: "5.5em", sortBy: r => r.profile?.productPerPerson ?? -1 },
+    { key: "tax", label: "Tax", width: "4.5em", hidden: true, sortBy: r => r.profile?.taxBurden ?? -1 },
+    { key: "corruption", label: "Corruption", width: "5.5em", hidden: true, sortBy: r => r.profile?.corruption ?? -1 },
+    {
+      key: "authority",
+      label: "Source",
+      width: "6em",
+      hidden: true,
+      sortBy: r => r.profile?.authority ?? "",
+      sortType: "alpha"
+    }
+  ];
+}
+
+const celestialStatColumns: EditorColumn<CelestialRow>[] = [
+  {
+    key: "detail",
+    label: "Regions",
+    width: "6.5em",
+    sortBy: r => r.detail ?? "",
+    sortType: "alpha",
+    tip: "Region map detail for this world"
+  },
+  {
+    key: "burgs",
+    label: "Burgs",
+    width: "4.5em",
+    sortBy: r => r.targetBurgs,
+    tip: "Target burg count for the region map"
+  },
+  ...profileStatColumns<CelestialRow>()
+];
+
 const planetColumns: EditorColumn<CelestialRow>[] = [
+  { key: "locate", width: "1.1em" },
+  { key: "globe", width: "1.1em" },
   { key: "color", width: "1.2em", permanent: true },
   { key: "name", label: "Planet", width: "9.5em", permanent: true, sortBy: r => r.body.name, sortType: "alpha" },
   {
@@ -1856,15 +3058,19 @@ const planetColumns: EditorColumn<CelestialRow>[] = [
     sortType: "alpha"
   },
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
+  ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true },
+  { key: "remove", width: "1.4em", permanent: true }
 ];
 
 const moonsDialogId = "systemMoonsEditor" as const;
 
 const moonColumns: EditorColumn<CelestialRow>[] = [
+  { key: "locate", width: "1.1em" },
+  { key: "globe", width: "1.1em" },
   { key: "color", width: "1.2em", permanent: true },
   { key: "name", label: "Moon", width: "9.5em", permanent: true, sortBy: r => r.body.name, sortType: "alpha" },
   { key: "planet", label: "Planet", width: "7.5em", sortBy: r => r.planetName, sortType: "alpha" },
@@ -1876,13 +3082,15 @@ const moonColumns: EditorColumn<CelestialRow>[] = [
   { key: "hydro", label: "Hydro %", width: "5em", sortBy: r => r.body.astro.hydrographics },
   { key: "atmosphere", label: "Atmosphere", width: "7em", sortBy: r => r.body.astro.atmosphere, sortType: "alpha" },
   { key: "hi", label: "HI", width: "3.5em", sortBy: r => r.body.astro.HI },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
+  ...celestialStatColumns,
   { key: "gravity", label: "g", width: "4em", hidden: true, sortBy: r => Number(r.body.astro.g) || 0 },
   { key: "temp", label: "Temp", width: "4.5em", hidden: true, sortBy: r => Number(r.body.astro.tempC) || 0 },
-  { key: "locate", width: "1.1em" },
-  { key: "lock", width: "1.4em", permanent: true }
+  { key: "lock", width: "1.4em", permanent: true },
+  { key: "remove", width: "1.4em", permanent: true }
 ];
 
-function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: boolean): string {
+function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: boolean, canDelete: boolean): string {
   const b = row.body;
   const archetypeCell =
     b.archetype === "gas_giant"
@@ -1894,6 +3102,8 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: 
     ? ATMOSPHERES
     : ([b.astro.atmosphere, ...ATMOSPHERES] as readonly string[]);
   return /* html */ `<div class="states" data-id="${escapeHtml(b.id)}">
+    <span data-col="locate" data-tip="Focus body" class="icon-dot-circled pointer"></span>
+    <span data-col="globe" data-tip="Edit regions" class="icon-globe pointer"></span>
     <fill-box fill="${escapeHtml(bodySwatchColor(b))}" data-col="color" disabled></fill-box>
     <input data-col="name" class="bodyName" value="${escapeHtml(b.name)}" />
     ${kind === "moon" ? `<div data-col="planet">${escapeHtml(row.planetName)}</div>` : ""}
@@ -1910,11 +3120,41 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: 
       )
       .join("")}</select>
     <input data-col="hi" type="number" min="1" max="6" step="1" value="${b.astro.HI}" />
+    <input data-col="population" type="number" min="0" step="1000" value="${Math.round(row.population)}" />
+    ${regionCells(row)}
+    ${statCells(row.profile)}
     <div data-col="gravity">${escapeHtml(b.astro.g)}</div>
     <div data-col="temp">${escapeHtml(b.astro.tempC)}°C</div>
-    <span data-col="locate" data-tip="Focus body" class="icon-dot-circled pointer"></span>
     ${lockCellHtml(locked)}
+    <span data-col="remove" data-tip="${canDelete ? "Remove body" : "Homeworld"}" class="icon-trash-empty${
+      canDelete ? " pointer" : " placeholder"
+    }"></span>
   </div>`;
+}
+
+function regionCells(row: CelestialRow): string {
+  if (!row.detail) {
+    return `<div data-col="detail">—</div><div data-col="burgs">—</div>`;
+  }
+  return `<select data-col="detail">${(["sector", "standard", "authored"] as const)
+    .map(detail => `<option value="${detail}"${detail === row.detail ? " selected" : ""}>${detail}</option>`)
+    .join("")}</select>
+    <input data-col="burgs" type="number" min="0" max="120" step="1" value="${row.targetBurgs}"${
+      row.detail === "authored" ? "" : " disabled"
+    } />`;
+}
+
+function statCells(profile: StatProfile | undefined, withDevelopment = true): string {
+  const value = (input: number | null | undefined, format: (n: number) => string = n => String(Math.round(n))) =>
+    input === null || input === undefined ? "—" : format(input);
+  return `${withDevelopment ? `<div data-col="development">${value(profile?.development)}</div>` : ""}
+    <div data-col="stability">${value(profile?.stability)}</div>
+    <div data-col="prosperity">${value(profile?.prosperity)}</div>
+    <div data-col="product">${value(profile?.product, si)}</div>
+    <div data-col="wealth">${value(profile?.productPerPerson, n => n.toFixed(2))}</div>
+    <div data-col="tax">${value(profile?.taxBurden, n => n.toFixed(2))}</div>
+    <div data-col="corruption">${value(profile?.corruption, n => n.toFixed(2))}</div>
+    <div data-col="authority">${profile?.authority ?? "—"}</div>`;
 }
 
 function bindCelestialTableEvents(
@@ -1944,14 +3184,23 @@ function bindCelestialTableEvents(
     else if (col === "density") patchBody(id, { density: Math.max(0.1, val) }, true);
     else if (col === "hydro") patchBody(id, { hydrographics: Math.min(100, Math.max(0, val)) }, true);
     else if (col === "hi") patchBody(id, { HI: Math.min(6, Math.max(1, Math.round(val))) }, true);
+    else if (col === "population") {
+      withSuppressed(suppressRef, () => controller.setSystemPopulations({ bodies: { [id]: Math.max(0, val) } }));
+    }
   });
 
   bodyEl.addEventListener("change", event => {
-    const target = event.target as HTMLSelectElement;
+    const target = event.target as HTMLInputElement | HTMLSelectElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
     if (target.dataset.col === "archetype") patchBody(id, { archetype: target.value as PlanetaryArchetype }, false);
     else if (target.dataset.col === "atmosphere") patchBody(id, { atmosphere: target.value }, false);
+    else if (target.dataset.col === "detail") {
+      controller.setSystemBodyRegion(id, { detail: target.value as RegionDetail });
+    } else if (target.dataset.col === "burgs") {
+      const val = (target as HTMLInputElement).valueAsNumber;
+      if (Number.isFinite(val)) controller.setSystemBodyRegion(id, { burgs: Math.max(0, Math.round(val)) });
+    }
   });
 
   bodyEl.addEventListener("click", event => {
@@ -1960,6 +3209,10 @@ function bindCelestialTableEvents(
     if (!id) return;
     if (target.classList.contains("icon-dot-circled")) {
       controller.focusBody(id);
+    } else if (target.dataset.col === "globe") {
+      openWorldRegions(controller, id);
+    } else if (target.classList.contains("icon-trash-empty") && target.classList.contains("pointer")) {
+      controller.removeSystemBody(id);
     } else if (target.dataset.col === "lock") {
       const locked = Boolean(controller.getState().system?.bodyOverrides?.[id]?.lock);
       patchBody(id, { lock: !locked }, false);
@@ -1979,7 +3232,7 @@ export function openSystemPlanetsEditor(controller: AstralShellController): void
   Dialog.open(planetsDialogId, {
     title: "System Planets Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2001,7 +3254,17 @@ export function mountSystemPlanetsEditorPanel(
     const query = filterState.search.trim().toLowerCase();
     return model.bodies
       .filter(b => b.kind === "planet")
-      .map(body => ({ body, planetName: body.name }))
+      .map(body => {
+        const society = model.society?.bodies[body.id];
+        return {
+          body,
+          planetName: body.name,
+          population: society?.population ?? 0,
+          profile: society?.profile,
+          detail: society?.detail,
+          targetBurgs: society?.targetBurgs ?? society?.requestedBurgs ?? 0
+        };
+      })
       .filter(r => {
         if (!query) return true;
         return `${r.body.name} ${r.body.archetype} ${r.body.astro.atmosphere}`.toLowerCase().includes(query);
@@ -2011,10 +3274,13 @@ export function mountSystemPlanetsEditorPanel(
   const renderRows = (view: TableView<CelestialRow>) => {
     const body = ensureEl("sysPlanetsBody");
     const overrides = controller.getState().system?.bodyOverrides;
+    const homeworldId = controller.getState().system?.homeworldId;
     clearTableRows(body);
     body.insertAdjacentHTML(
       "beforeend",
-      view.rows.map(r => renderCelestialRow(r, "planet", Boolean(overrides?.[r.body.id]?.lock))).join("")
+      view.rows
+        .map(r => renderCelestialRow(r, "planet", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId))
+        .join("")
     );
     ensureEl("sysPlanetsCount").textContent = String(view.all.length);
     renderEditorPagination(ensureEl("sysPlanetsFooter"), view, page => table.goto(page));
@@ -2036,6 +3302,7 @@ export function mountSystemPlanetsEditorPanel(
     </div>
     <div id="sysPlanetsBottom" class="editorToolbar">
       <button id="sysPlanetsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysPlanetsAdd" data-tip="Add planet" class="icon-plus"></button>
     </div>`;
   ensureEl<HTMLInputElement>("sysPlanetsSearch").value = filterState.search;
 
@@ -2055,6 +3322,7 @@ export function mountSystemPlanetsEditorPanel(
     table.reset();
   });
   ensureEl("sysPlanetsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysPlanetsAdd").addEventListener("click", () => controller.addSystemPlanet());
 
   table.reset();
   const unsub = controller.subscribe(state => {
@@ -2082,7 +3350,7 @@ export function openSystemMoonsEditor(controller: AstralShellController): void {
   Dialog.open(moonsDialogId, {
     title: "System Moons Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2115,7 +3383,17 @@ export function mountSystemMoonsEditorPanel(
     const query = filterState.search.trim().toLowerCase();
     return model.bodies
       .filter(b => b.kind === "moon")
-      .map(body => ({ body, planetName: names.get(body.parentId ?? "") ?? "Unknown" }))
+      .map(body => {
+        const society = model.society?.bodies[body.id];
+        return {
+          body,
+          planetName: names.get(body.parentId ?? "") ?? "Unknown",
+          population: society?.population ?? 0,
+          profile: society?.profile,
+          detail: society?.detail,
+          targetBurgs: society?.targetBurgs ?? society?.requestedBurgs ?? 0
+        };
+      })
       .filter(r => {
         if (filterState.planetId !== "all" && r.body.parentId !== filterState.planetId) return false;
         if (!query) return true;
@@ -2128,10 +3406,13 @@ export function mountSystemMoonsEditorPanel(
   const renderRows = (view: TableView<CelestialRow>) => {
     const body = ensureEl("sysMoonsBody");
     const overrides = controller.getState().system?.bodyOverrides;
+    const homeworldId = controller.getState().system?.homeworldId;
     clearTableRows(body);
     body.insertAdjacentHTML(
       "beforeend",
-      view.rows.map(r => renderCelestialRow(r, "moon", Boolean(overrides?.[r.body.id]?.lock))).join("")
+      view.rows
+        .map(r => renderCelestialRow(r, "moon", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId))
+        .join("")
     );
     ensureEl("sysMoonsCount").textContent = String(view.all.length);
     renderEditorPagination(ensureEl("sysMoonsFooter"), view, page => table.goto(page));
@@ -2155,6 +3436,7 @@ export function mountSystemMoonsEditorPanel(
     </div>
     <div id="sysMoonsBottom" class="editorToolbar">
       <button id="sysMoonsRefresh" data-tip="Refresh" class="icon-cw"></button>
+      <button id="sysMoonsAdd" data-tip="Add moon" class="icon-plus"></button>
     </div>`;
   ensureEl<HTMLInputElement>("sysMoonsSearch").value = filterState.search;
 
@@ -2179,6 +3461,13 @@ export function mountSystemMoonsEditorPanel(
     table.reset();
   });
   ensureEl("sysMoonsRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysMoonsAdd").addEventListener("click", () => {
+    const model = controller.getState().system;
+    if (!model) return;
+    const parentId =
+      filterState.planetId !== "all" ? filterState.planetId : model.bodies.find(body => body.kind === "planet")?.id;
+    if (parentId) controller.addSystemMoon(parentId);
+  });
 
   table.reset();
   const unsub = controller.subscribe(state => {
@@ -2255,6 +3544,7 @@ interface BeltRow {
   composition: BeltComposition;
   density: BeltDensity;
   midpointAU: number;
+  population: number;
 }
 
 const beltColumns: EditorColumn<BeltRow>[] = [
@@ -2264,6 +3554,7 @@ const beltColumns: EditorColumn<BeltRow>[] = [
   { key: "outerAU", label: "Outer (AU)", width: "5.5em", sortBy: r => r.belt.outerAU },
   { key: "composition", label: "Composition", width: "6.5em", sortBy: r => r.composition, sortType: "alpha" },
   { key: "density", label: "Density", width: "6em", sortBy: r => r.density, sortType: "alpha" },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -2281,7 +3572,7 @@ export function openSystemBeltsEditor(controller: AstralShellController): void {
   Dialog.open(beltsDialogId, {
     title: "System Belts Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2306,7 +3597,8 @@ export function mountSystemBeltsEditorPanel(
         belt,
         composition: belt.composition ?? "silicate",
         density: belt.density ?? "moderate",
-        midpointAU: (belt.innerAU + belt.outerAU) / 2
+        midpointAU: (belt.innerAU + belt.outerAU) / 2,
+        population: model.society?.belts[belt.id]?.population ?? 0
       }))
       .filter(row => {
         if (!query) return true;
@@ -2321,7 +3613,12 @@ export function mountSystemBeltsEditorPanel(
       "beforeend",
       view.rows
         .map(
-          ({ belt, composition, density }) => /* html */ `<div class="states" data-id="${escapeHtml(belt.id)}">
+          ({
+            belt,
+            composition,
+            density,
+            population
+          }) => /* html */ `<div class="states" data-id="${escapeHtml(belt.id)}">
           <fill-box fill="${BELT_SWATCH[composition]}" data-col="color" disabled></fill-box>
           <input data-col="name" class="beltName" value="${escapeHtml(belt.name)}" />
           <input data-col="innerAU" type="number" min="0.05" max="100" step="0.05" value="${belt.innerAU.toFixed(2)}" />
@@ -2332,6 +3629,7 @@ export function mountSystemBeltsEditorPanel(
           <select data-col="density">${BELT_DENSITIES.map(
             d => `<option value="${d}"${d === density ? " selected" : ""}>${d}</option>`
           ).join("")}</select>
+          <input data-col="population" type="number" min="0" step="1000" value="${Math.round(population)}" />
           <span data-col="locate" data-tip="Select belt" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(belt.lock)}
           <span data-col="remove" data-tip="Remove belt" class="icon-trash-empty pointer"></span>
@@ -2381,6 +3679,12 @@ export function mountSystemBeltsEditorPanel(
     if (!id || !col) return;
     if (col === "name") {
       withSuppressed(suppressRef, () => controller.updateSystemBelt(id, { name: target.value }));
+      return;
+    }
+    if (col === "population") {
+      const people = target.valueAsNumber;
+      if (!Number.isFinite(people)) return;
+      withSuppressed(suppressRef, () => controller.setSystemPopulations({ belts: { [id]: Math.max(0, people) } }));
       return;
     }
     const val = target.valueAsNumber;
@@ -2479,6 +3783,8 @@ interface StructureRow {
   structure: SystemStructure;
   anchorLabel: string;
   orbitAU: number;
+  population: number;
+  areaKm2: number;
 }
 
 const structureColumns: EditorColumn<StructureRow>[] = [
@@ -2513,6 +3819,8 @@ const structureColumns: EditorColumn<StructureRow>[] = [
     sortBy: r => r.structure.status,
     sortType: "alpha"
   },
+  { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
+  { key: "area", label: "Area", width: "7em", sortBy: r => r.areaKm2 },
   { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -2589,7 +3897,7 @@ export function openSystemStructuresEditor(controller: AstralShellController): v
   Dialog.open(structuresDialogId, {
     title: "System Structures Editor",
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => panel.destroy()
   });
@@ -2621,7 +3929,9 @@ export function mountSystemStructuresEditorPanel(
         return {
           structure,
           anchorLabel,
-          orbitAU: resolveNodeOrbitAU(model, structure.id) ?? 0
+          orbitAU: resolveNodeOrbitAU(model, structure.id) ?? 0,
+          population: model.society?.structures?.[structure.id]?.population ?? 0,
+          areaKm2: model.society?.structures?.[structure.id]?.areaKm2 ?? 0
         };
       })
       .filter(row => {
@@ -2642,7 +3952,7 @@ export function mountSystemStructuresEditorPanel(
       "beforeend",
       view.rows
         .map(
-          ({ structure }) => /* html */ `<div class="states" data-id="${escapeHtml(structure.id)}">
+          ({ structure, population, areaKm2 }) => /* html */ `<div class="states" data-id="${escapeHtml(structure.id)}">
           <fill-box fill="${STRUCTURE_SWATCH[structure.kind]}" data-col="color" disabled></fill-box>
           <input data-col="name" class="structName" value="${escapeHtml(structure.name)}" />
           <div data-col="kind">${STRUCTURE_KIND_LABELS[structure.kind]}</div>
@@ -2651,6 +3961,8 @@ export function mountSystemStructuresEditorPanel(
           <select data-col="status">${STRUCTURE_STATUSES.map(
             s => `<option value="${s}"${s === structure.status ? " selected" : ""}>${s}</option>`
           ).join("")}</select>
+          <input data-col="population" type="number" min="0" step="1000" value="${Math.round(population)}" />
+          <div data-col="area">${formatArea(areaKm2)}</div>
           <span data-col="locate" data-tip="Focus structure" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(structure.lock)}
           <span data-col="remove" data-tip="Remove structure" class="icon-trash-empty pointer"></span>
@@ -2708,6 +4020,12 @@ export function mountSystemStructuresEditorPanel(
     if (!id || !col) return;
     if (col === "name") {
       withSuppressed(suppressRef, () => controller.updateSystemStructure(id, { name: target.value }));
+      return;
+    }
+    if (col === "population") {
+      const people = target.valueAsNumber;
+      if (!Number.isFinite(people)) return;
+      withSuppressed(suppressRef, () => controller.setSystemPopulations({ structures: { [id]: Math.max(0, people) } }));
       return;
     }
     const val = target.valueAsNumber;

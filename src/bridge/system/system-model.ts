@@ -1,15 +1,17 @@
 import { HI as computeHabitability } from "@/model/physical/astral-system/astrophysics";
-import type { Planet } from "@/model/physical/astral-system/planet";
+import { generateMoon, generatePlanet, type Moon, type Planet } from "@/model/physical/astral-system/planet";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import { type Belt, recomputePlanetOrbit, type System } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
+import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/system-economy";
 import { generateSystemRoutes, type SystemRoute } from "@/model/system/system-routes";
 import {
   type BeltSociety,
   type BodyCultureShare,
   type BodySociety,
+  buildBodyRegionMap,
   type CoreWorldsOption,
   generateSystemSociety,
   type StructureSociety,
@@ -18,6 +20,7 @@ import {
   type SystemPolityRecord,
   type SystemSociety
 } from "@/model/system/system-society";
+import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import {
   type BeltOverride,
   createDefaultStructure,
@@ -27,7 +30,9 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
-import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
+import { reconcileSystemOffworldEconomy, type SystemOffworldEconomy } from "@/model/system/wildland-economy";
+import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
+import type { OriginBurgEconomy, PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, hashSkinSpec, type SkinArchetype } from "../skin/skin-spec";
 import type { Surface } from "../world-data";
@@ -52,6 +57,9 @@ export interface SystemSocietyOverride {
   bodies: Record<string, BodySociety>;
   belts: Record<string, BeltSociety>;
   structures?: Record<string, StructureSociety>;
+  profile?: StatProfile;
+  policy?: PolityPolicy;
+  offworld?: SystemOffworldEconomy;
 }
 
 /** Fine-grained per-body parameter overrides edited in the Planet / Moon table editors. */
@@ -65,6 +73,8 @@ export interface BodyParamOverride {
   hydrographics?: number;
   atmosphere?: string;
   HI?: number;
+  /** tombstone a procedural body; pinned so it stays gone */
+  removed?: boolean;
   lock?: boolean;
 }
 
@@ -73,6 +83,12 @@ export interface SystemModel {
   /** the user's system seed; the astro port reads `${systemSeed}/astral/system` */
   systemSeed: string;
   societySeed?: string;
+  /** the sector burg's population points: the budget the system's worlds split */
+  systemPoints?: number;
+  /** the sector state's stat snapshot, used as the system's initial profile */
+  sectorProfile?: StatProfile;
+  /** the sector state's fiscal policy, used by top-down regimes */
+  sectorPolicy?: PolityPolicy;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -81,12 +97,17 @@ export interface SystemModel {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
+  /** user-authored planets and moons, persisted by id like custom belts */
+  customBodies?: CelestialBody[];
   cultureRegime?: SystemCultureRegime;
+  cultureSet?: string;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
   localCultures?: boolean;
   sectorSetting?: string;
   originContext?: SystemOriginContext;
+  /** the burg economy snapshot copied down at adoption; never re-read from the sector */
+  originEconomy?: OriginBurgEconomy;
   isSolPreset?: boolean;
   society?: SystemSociety;
   /** non-empty only when the user manually edited cultures or polities */
@@ -113,6 +134,9 @@ export interface SystemModel {
 export interface AdoptSystemOptions {
   systemSeed?: string;
   societySeed?: string;
+  systemPoints?: number;
+  sectorProfile?: StatProfile;
+  sectorPolicy?: PolityPolicy;
   starClass?: string;
   name?: string;
   forceHabitable?: boolean;
@@ -121,7 +145,10 @@ export interface AdoptSystemOptions {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
+  /** user-authored planets and moons, persisted by id like custom belts */
+  customBodies?: CelestialBody[];
   cultureRegime?: SystemCultureRegime;
+  cultureSet?: string;
   coreWorlds?: CoreWorldsOption;
   habitabilityBoost?: boolean;
   localCultures?: boolean;
@@ -136,6 +163,8 @@ export interface AdoptSystemOptions {
   structures?: SystemStructure[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
+  /** the burg economy snapshot; defaults to `originContext.economy` */
+  originEconomy?: OriginBurgEconomy;
   isSolPreset?: boolean;
 }
 
@@ -203,19 +232,26 @@ function extractSocietyOverride(society: SystemSociety): SystemSocietyOverride {
     cores: [...society.cores],
     cultures: society.cultures.map(c => ({ ...c, values: [...c.values] })),
     bodies: Object.fromEntries(
-      Object.entries(society.bodies).map(([id, b]) => [
-        id,
-        {
-          ...b,
-          cultures: b.cultures.map(c => ({ ...c })),
-          polities: b.polities.map(p => ({ ...p }))
-        }
-      ])
+      Object.entries(society.bodies).map(([id, b]) => {
+        const { regionMap, ...rest } = b;
+        return [
+          id,
+          {
+            ...rest,
+            ...(b.regionMapAuthored && regionMap ? { regionMap } : {}),
+            cultures: b.cultures.map(c => ({ ...c })),
+            polities: b.polities.map(p => ({ ...p }))
+          }
+        ];
+      })
     ),
     belts: Object.fromEntries(
       Object.entries(society.belts).map(([id, belt]) => [id, { ...belt, polities: belt.polities.map(p => ({ ...p })) }])
     ),
-    ...(Object.keys(structures).length ? { structures } : {})
+    ...(Object.keys(structures).length ? { structures } : {}),
+    ...(society.profile ? { profile: structuredClone(society.profile) } : {}),
+    ...(society.policy ? { policy: structuredClone(society.policy) } : {}),
+    ...(society.offworld ? { offworld: structuredClone(society.offworld) } : {})
   };
 }
 
@@ -256,6 +292,16 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     const polities = rawPolities.filter(entry => knownCultures.has(entry.cultureId));
     bodies[bodyId] = {
       ...custom,
+      population: custom.population ?? baseBody.population,
+      landAreaKm2: custom.landAreaKm2 ?? baseBody.landAreaKm2 ?? 0,
+      detail: custom.detail ?? baseBody.detail,
+      landBias: custom.landBias ?? baseBody.landBias,
+      requestedBurgs: custom.requestedBurgs ?? baseBody.requestedBurgs,
+      producedBurgs: custom.producedBurgs ?? baseBody.producedBurgs,
+      requestedStates: custom.requestedStates ?? baseBody.requestedStates,
+      producedStates: custom.producedStates ?? baseBody.producedStates,
+      regionMap: custom.regionMap ?? baseBody.regionMap,
+      regionMapAuthored: custom.regionMapAuthored ?? baseBody.regionMapAuthored,
       polities,
       cultures: lockedOnlyPolities
         ? syncCulturesFromPolities(bodyId, custom.cultures, polities, cultures, base.cradleBodyId)
@@ -277,6 +323,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     const rawPolities = lockedOnlyPolities ? mergeById(baseBelt.polities, custom.polities) : custom.polities;
     belts[beltId] = {
       ...custom,
+      population: custom.population ?? baseBelt.population,
       polities: rawPolities.filter(entry => knownCultures.has(entry.cultureId))
     };
   }
@@ -297,6 +344,9 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     const polities = rawPolities.filter(entry => knownCultures.has(entry.cultureId));
     structures[structureId] = {
       ...custom,
+      population: custom.population ?? baseStruct.population,
+      areaKm2: custom.areaKm2 ?? baseStruct.areaKm2,
+      settledFraction: custom.settledFraction ?? baseStruct.settledFraction,
       polities,
       cultures: lockedOnlyPolities
         ? syncCulturesFromPolities(structureId, custom.cultures, polities, cultures, base.cradleBodyId)
@@ -313,7 +363,10 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     cultures,
     bodies,
     belts,
-    structures
+    structures,
+    ...(override.profile ? { profile: structuredClone(override.profile) } : {}),
+    ...(override.policy ? { policy: structuredClone(override.policy) } : {}),
+    ...(override.offworld ? { offworld: structuredClone(override.offworld) } : {})
   };
 }
 
@@ -377,6 +430,39 @@ function applyBodyParamOverrides(
   }
 }
 
+/** A body without its generated surface state; persisted custom bodies rebuild on load. */
+function stripRuntimeBody(body: CelestialBody): CelestialBody {
+  const { snapshot: _snapshot, textureUrl: _textureUrl, ...rest } = body;
+  return { ...rest, materialized: false };
+}
+
+/** Append authored bodies, replacing any procedural body with the same id. */
+function mergeCustomBodies(bodies: CelestialBody[], customBodies?: readonly CelestialBody[]): CelestialBody[] {
+  if (!customBodies?.length) return bodies;
+  const byId = new Map(customBodies.map(body => [body.id, structuredClone(body)]));
+  const merged = bodies.map(body => byId.get(body.id) ?? body);
+  const present = new Set(merged.map(body => body.id));
+  for (const body of customBodies) {
+    if (!present.has(body.id)) merged.push(structuredClone(body));
+  }
+  return merged;
+}
+
+/** Drop tombstoned bodies and any moon whose parent is gone. */
+function dropRemovedBodies(
+  bodies: CelestialBody[],
+  bodyOverrides?: Record<string, BodyParamOverride>
+): CelestialBody[] {
+  if (!bodyOverrides) return bodies;
+  const removed = new Set(
+    Object.entries(bodyOverrides)
+      .filter(([, override]) => override.removed)
+      .map(([id]) => id)
+  );
+  if (!removed.size) return bodies;
+  return bodies.filter(body => !removed.has(body.id) && !(body.parentId && removed.has(body.parentId)));
+}
+
 function rebuildModelSociety(
   bodies: CelestialBody[],
   star: SystemModel["star"],
@@ -385,7 +471,11 @@ function rebuildModelSociety(
     SystemModel,
     | "systemSeed"
     | "societySeed"
+    | "systemPoints"
+    | "sectorProfile"
+    | "sectorPolicy"
     | "cultureRegime"
+    | "cultureSet"
     | "coreWorlds"
     | "habitabilityBoost"
     | "localCultures"
@@ -402,9 +492,13 @@ function rebuildModelSociety(
   const generated = generateSystemSociety({
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
+    systemPoints: opts.systemPoints,
+    sectorProfile: opts.sectorProfile,
+    sectorPolicy: opts.sectorPolicy,
     bodies,
     homeworldId,
     regime: opts.cultureRegime,
+    cultureSet: opts.cultureSet,
     coreWorlds: opts.coreWorlds,
     habitabilityBoost: opts.habitabilityBoost,
     localCultures: opts.localCultures,
@@ -415,6 +509,9 @@ function rebuildModelSociety(
     isSolPreset: opts.isSolPreset
   });
   const society = opts.societyOverride ? applySocietyOverride(generated, opts.societyOverride) : generated;
+  if (!usesSystemEconomy(society.regime)) {
+    reconcileSystemOffworldEconomy(society, { belts: opts.belts, structures: opts.structures });
+  }
   const effectiveBodies = society.effectiveBodies.map(entry => {
     const manualArchetype = opts.bodyArchetypes?.[entry.id];
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
@@ -508,6 +605,9 @@ function resolveStructures(
 /** Build the catalog around the active planet, pinning it as the homeworld. */
 export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptions = {}): SystemModel {
   const systemSeed = options.systemSeed?.trim() || homeworldSurface.spec.seed;
+  const sectorProfile = options.sectorProfile ?? options.originContext?.profile;
+  const sectorPolicy = options.sectorPolicy ?? options.originContext?.policy;
+  const originEconomy = options.originEconomy ?? options.originContext?.economy;
   const forceHabitable = options.forceHabitable ?? true;
   SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
     primaryType: options.starClass,
@@ -538,7 +638,14 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   }
   const bodyOverrides = options.bodyOverrides ? structuredClone(options.bodyOverrides) : undefined;
   applyBodyParamOverrides(bodies, star, bodyOverrides, bodyArchetypes);
-  const homeworldId = SolarSystem.homeworldId ?? bodies.find(body => isLandable(body))?.id ?? bodies[0]?.id ?? "";
+  const resolvedBodies = dropRemovedBodies(mergeCustomBodies(bodies, options.customBodies), bodyOverrides);
+  bodies.splice(0, bodies.length, ...resolvedBodies);
+  const preferredHomeworld = SolarSystem.homeworldId;
+  const homeworldId =
+    (preferredHomeworld && bodies.some(body => body.id === preferredHomeworld) ? preferredHomeworld : null) ??
+    bodies.find(body => isLandable(body))?.id ??
+    bodies[0]?.id ??
+    "";
   const structures = resolveStructures(options.structures, bodies, belts);
   // node ids are stable across rerolls, so surviving portals keep their endpoints; orphans drop
   const known = knownNodeIds({ bodies, belts, structures });
@@ -552,7 +659,11 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   } = rebuildModelSociety(bodies, star, homeworldId, {
     systemSeed,
     societySeed: options.societySeed,
+    systemPoints: options.systemPoints,
+    sectorProfile,
+    sectorPolicy,
     cultureRegime: options.cultureRegime,
+    cultureSet: options.cultureSet,
     coreWorlds: options.coreWorlds,
     habitabilityBoost: options.habitabilityBoost,
     localCultures: options.localCultures,
@@ -568,6 +679,9 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   return {
     systemSeed,
     ...(options.societySeed !== undefined ? { societySeed: options.societySeed } : {}),
+    ...(options.systemPoints !== undefined ? { systemPoints: options.systemPoints } : {}),
+    ...(sectorProfile ? { sectorProfile } : {}),
+    ...(sectorPolicy ? { sectorPolicy } : {}),
     starClass: options.starClass,
     name: options.name,
     forceHabitable,
@@ -576,14 +690,17 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(orbitOverrides && Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(bodyArchetypes && Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(bodyOverrides && Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
+    ...(options.customBodies?.length ? { customBodies: structuredClone(options.customBodies) } : {}),
     ...(beltOverrides && Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(customBelts?.length ? { customBelts } : {}),
     ...(options.cultureRegime !== undefined ? { cultureRegime: options.cultureRegime } : {}),
+    ...(options.cultureSet !== undefined ? { cultureSet: options.cultureSet } : {}),
     ...(options.coreWorlds !== undefined ? { coreWorlds: options.coreWorlds } : {}),
     ...(options.habitabilityBoost !== undefined ? { habitabilityBoost: options.habitabilityBoost } : {}),
     ...(options.localCultures !== undefined ? { localCultures: options.localCultures } : {}),
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
+    ...(originEconomy ? { originEconomy } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
     ...(options.societyOverride ? { societyOverride: options.societyOverride } : {}),
     ...(options.routesOverride ? { routesOverride: routes } : {}),
@@ -603,6 +720,7 @@ export function persistedSystemOverrides(model: SystemModel): {
   orbitOverrides?: Record<string, number>;
   bodyArchetypes?: Record<string, PlanetaryArchetype>;
   bodyOverrides?: Record<string, BodyParamOverride>;
+  customBodies?: CelestialBody[];
   beltOverrides?: Record<string, BeltOverride>;
   customBelts?: Belt[];
   structures?: SystemStructure[];
@@ -634,7 +752,9 @@ export function persistedSystemOverrides(model: SystemModel): {
     const bodies: Record<string, BodySociety> = {};
     for (const [id, body] of Object.entries(model.societyOverride.bodies)) {
       const polities = body.polities.filter(p => p.lock);
-      if (polities.length > 0) bodies[id] = { ...body, polities };
+      if (polities.length > 0 || (body.regionMap && body.regionMapAuthored)) {
+        bodies[id] = { ...body, polities };
+      }
     }
     const belts: Record<string, BeltSociety> = {};
     for (const [id, belt] of Object.entries(model.societyOverride.belts)) {
@@ -662,6 +782,7 @@ export function persistedSystemOverrides(model: SystemModel): {
     ...(Object.keys(orbitOverrides).length ? { orbitOverrides } : {}),
     ...(Object.keys(bodyArchetypes).length ? { bodyArchetypes } : {}),
     ...(Object.keys(bodyOverrides).length ? { bodyOverrides } : {}),
+    ...(model.customBodies?.length ? { customBodies: model.customBodies.map(stripRuntimeBody) } : {}),
     ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(customBelts.length ? { customBelts } : {}),
     ...(structures.length ? { structures } : {}),
@@ -677,6 +798,7 @@ export function updateModelSociety(
   patch: {
     societySeed?: string;
     cultureRegime?: SystemCultureRegime;
+    cultureSet?: string;
     coreWorlds?: CoreWorldsOption;
     habitabilityBoost?: boolean;
     localCultures?: boolean;
@@ -687,6 +809,9 @@ export function updateModelSociety(
   const locked = persistedSystemOverrides(model);
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
+    ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+    ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+    ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
     societySeed: "societySeed" in patch ? patch.societySeed : model.societySeed,
     starClass: model.starClass,
     name: model.name,
@@ -696,15 +821,18 @@ export function updateModelSociety(
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
     bodyOverrides: model.bodyOverrides,
+    ...(model.customBodies?.length ? { customBodies: model.customBodies } : {}),
     ...(model.beltOverrides ? { beltOverrides: model.beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
+    cultureSet: "cultureSet" in patch ? patch.cultureSet : model.cultureSet,
     coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
     habitabilityBoost: "habitabilityBoost" in patch ? patch.habitabilityBoost : model.habitabilityBoost,
     localCultures: "localCultures" in patch ? patch.localCultures : model.localCultures,
     sectorSetting: "sectorSetting" in patch ? patch.sectorSetting : model.sectorSetting,
     originContext: "originContext" in patch ? patch.originContext : model.originContext,
+    ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
     isSolPreset: model.isSolPreset,
     ...(locked.societyOverride ? { societyOverride: locked.societyOverride } : {}),
     ...(model.portals.length ? { portals: model.portals } : {}),
@@ -811,6 +939,9 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
     };
   }
   const nextSociety: SystemSociety = { ...model.society, cultures, bodies, belts, structures };
+  if (!usesSystemEconomy(nextSociety.regime)) {
+    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+  }
   const routes =
     model.routesOverride ??
     generateSystemRoutes(model.bodies, nextSociety, model.star, { belts: model.belts, structures: model.structures });
@@ -820,6 +951,101 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
     societyOverride: extractSocietyOverride(nextSociety),
     routes
   };
+}
+
+/** Set an authored population for worlds, belts or structures; the estimate is the default. */
+export function updateModelSystemPopulations(
+  model: SystemModel,
+  patch: {
+    bodies?: Record<string, number>;
+    belts?: Record<string, number>;
+    structures?: Record<string, number>;
+  }
+): SystemModel {
+  if (!model.society) return model;
+  const bodies = { ...model.society.bodies };
+  for (const [bodyId, people] of Object.entries(patch.bodies ?? {})) {
+    const body = bodies[bodyId];
+    if (!body) continue;
+    bodies[bodyId] = { ...body, population: Math.max(0, Math.round(people)) };
+  }
+  const belts = { ...model.society.belts };
+  for (const [beltId, people] of Object.entries(patch.belts ?? {})) {
+    const belt = belts[beltId];
+    if (!belt) continue;
+    belts[beltId] = { ...belt, population: Math.max(0, Math.round(people)) };
+  }
+  const structures = { ...(model.society.structures ?? {}) };
+  for (const [structureId, people] of Object.entries(patch.structures ?? {})) {
+    const structure = structures[structureId];
+    if (!structure) continue;
+    structures[structureId] = { ...structure, population: Math.max(0, Math.round(people)) };
+  }
+  const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
+  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+}
+
+/** Promote, re-key or replace one world's RegionMap; authored maps persist in the society override. */
+export interface BodyRegionPatch {
+  detail?: RegionDetail;
+  burgs?: number;
+  landBias?: number;
+  orogen?: OrogenRegionRaster;
+  regionMap?: WorldRegionMap;
+  authored?: boolean;
+}
+
+export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch: BodyRegionPatch): SystemModel {
+  if (!model.society) return model;
+  const body = model.bodies.find(entry => entry.id === bodyId);
+  const current = model.society.bodies[bodyId];
+  if (!body || !current) return model;
+
+  const nextBody: BodySociety = { ...current };
+  if (patch.regionMap) {
+    nextBody.regionMap = structuredClone(patch.regionMap);
+    nextBody.regionMapAuthored = patch.authored ?? true;
+  } else if (
+    !nextBody.regionMap ||
+    patch.detail !== undefined ||
+    patch.burgs !== undefined ||
+    patch.landBias !== undefined ||
+    patch.orogen !== undefined
+  ) {
+    buildBodyRegionMap(
+      nextBody,
+      body,
+      model.systemSeed,
+      patch.detail ?? nextBody.detail ?? "sector",
+      patch.burgs ?? nextBody.targetBurgs,
+      Object.fromEntries(model.society.cultures.map(culture => [culture.id, culture.base])),
+      model.society.regime,
+      patch.orogen,
+      patch.landBias ?? nextBody.landBias
+    );
+    if (patch.authored ?? true) nextBody.regionMapAuthored = true;
+  }
+  if (patch.authored) nextBody.regionMapAuthored = true;
+
+  if (usesSystemEconomy(model.society.regime)) {
+    distributeSystemEconomy({
+      bodies: { ...model.society.bodies, [bodyId]: nextBody },
+      snapshot: model.originEconomy ?? model.originContext?.economy,
+      cradleBodyId: model.society.cradleBodyId,
+      ...(model.sectorProfile?.prosperity !== undefined && model.sectorProfile?.prosperity !== null
+        ? { prosperity: model.sectorProfile.prosperity }
+        : {})
+    });
+  }
+
+  const nextSociety: SystemSociety = {
+    ...model.society,
+    bodies: { ...model.society.bodies, [bodyId]: nextBody }
+  };
+  if (!usesSystemEconomy(nextSociety.regime)) {
+    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+  }
+  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
 }
 
 /** Update polities/claims on system bodies, belts, or structures and keep culture shares & lanes aligned. */
@@ -888,6 +1114,9 @@ export function updateModelSystemPolities(
     }
   }
   const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
+  if (!usesSystemEconomy(nextSociety.regime)) {
+    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+  }
   const routes =
     model.routesOverride ??
     generateSystemRoutes(model.bodies, nextSociety, model.star, { belts: model.belts, structures: model.structures });
@@ -1044,6 +1273,9 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
   const locked = persistedSystemOverrides(model);
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
+    ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+    ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
+    ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
     societySeed: model.societySeed,
     starClass: model.starClass,
     name: model.name,
@@ -1053,10 +1285,12 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
     orbitOverrides: model.orbitOverrides,
     bodyArchetypes: model.bodyArchetypes,
     bodyOverrides: model.bodyOverrides,
+    ...(model.customBodies?.length ? { customBodies: model.customBodies } : {}),
     ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
     cultureRegime: model.cultureRegime,
+    ...(model.cultureSet !== undefined ? { cultureSet: model.cultureSet } : {}),
     coreWorlds: model.coreWorlds,
     habitabilityBoost: model.habitabilityBoost,
     localCultures: model.localCultures,
@@ -1121,6 +1355,128 @@ export function removeModelStructure(model: SystemModel, structureId: string): S
   if (!model.structures.some(s => s.id === structureId)) return model;
   const structures = model.structures.filter(s => s.id !== structureId);
   return rebuildBeltsAndStructures(model, model.belts, structures, model.beltOverrides, model.customBelts);
+}
+
+const MAX_SYSTEM_PLANETS = 12;
+const EARTH_DENSITY_GCC = 5.51;
+const EARTH_RADIUS_KM = 6371;
+const AU_IN_KM = 149_598_000;
+
+/** Rebuild the model around an explicit body list, keeping links and the homeworld valid. */
+function rebuildSystemBodies(model: SystemModel, bodies: CelestialBody[], customBodies: CelestialBody[]): SystemModel {
+  const homeworldId = bodies.some(body => body.id === model.homeworldId)
+    ? model.homeworldId
+    : (bodies.find(isLandable)?.id ?? bodies[0]?.id ?? "");
+  const { portals, routesOverride } = pruneOrphanLinks({ ...model, bodies }, model.belts, model.structures);
+  const {
+    bodies: effectiveBodies,
+    society,
+    routes
+  } = rebuildModelSociety(bodies, model.star, homeworldId, {
+    ...model,
+    ...(routesOverride ? { routesOverride } : {})
+  });
+  const next: SystemModel = { ...model, homeworldId, bodies: effectiveBodies, society, routes, portals };
+  if (customBodies.length) next.customBodies = customBodies;
+  else delete next.customBodies;
+  if (routesOverride) next.routesOverride = routesOverride;
+  else delete next.routesOverride;
+  return next;
+}
+
+function moonPeriodDays(planet: Planet, moon: Moon): number {
+  const massSolar = ((planet.density / EARTH_DENSITY_GCC) * (planet.radius / EARTH_RADIUS_KM) ** 3) / 332946;
+  const orbitAU = Math.max((moon.orbit * planet.radius) / AU_IN_KM, 1e-8);
+  return +Math.max(365.25 * Math.sqrt(orbitAU ** 3 / Math.max(massSolar, 1e-12)), 0.01).toFixed(2);
+}
+
+/** Add a user-authored rocky planet beyond the current outermost orbit. */
+export function addModelPlanet(model: SystemModel): SystemModel {
+  if (!model.star) return model;
+  const planets = model.bodies.filter(body => body.kind === "planet");
+  if (planets.length >= MAX_SYSTEM_PLANETS || !planets.length) return model;
+  const used = new Set([...model.bodies.map(body => body.id), ...Object.keys(model.bodyOverrides ?? {})]);
+  const id = nextUniqueId("custom-planet", used);
+  const outer = Math.max(...planets.map(body => body.orbit.semiMajorAxisAU), 0.2);
+  const orbitAU = +(outer + Math.max(0.6, outer * 0.4)).toFixed(3);
+  const astro = generatePlanet(
+    { seed: `${model.systemSeed}/custom/${id}`, star: model.star, orbits: [orbitAU] },
+    { i: planets.length, classification: "rocky", orbit: orbitAU, moons: 0 }
+  );
+  const body: CelestialBody = {
+    id,
+    name: `New Planet ${planets.length + 1}`,
+    kind: "planet",
+    parentId: null,
+    archetype: resolveArchetype(astro),
+    astro,
+    orbit: {
+      semiMajorAxisAU: astro.orbit,
+      eccentricity: astro.eccentricity,
+      angleRad: (planets.length * 137.508 * Math.PI) / 180,
+      periodDays: astro.periodDays ?? 365.25
+    },
+    colonizable: true,
+    materialized: false
+  };
+  return rebuildSystemBodies(model, [...model.bodies, body], [...(model.customBodies ?? []), body]);
+}
+
+/** Add a user-authored moon around `parentId`, after its existing moons. */
+export function addModelMoon(model: SystemModel, parentId: string): SystemModel {
+  if (!model.star) return model;
+  const parent = model.bodies.find(body => body.id === parentId && body.kind === "planet");
+  if (!parent) return model;
+  const parentAstro = parent.astro as Planet;
+  const used = new Set([...model.bodies.map(body => body.id), ...Object.keys(model.bodyOverrides ?? {})]);
+  const id = nextUniqueId(`${parentId}-custom-moon`, used);
+  const moons = parentAstro.moons ?? [];
+  const orbit = moons.length ? Math.max(...moons.map(moon => moon.orbit)) + 0.4 : parentAstro.rmin + 0.4;
+  const astro = generateMoon(
+    { seed: parentAstro.seed, orbits: [orbit], insolation: parentAstro.insolation, type: parentAstro.type },
+    { i: moons.length, orbit, isMinor: false, insolation: parentAstro.insolation }
+  );
+  parentAstro.moons = [...moons, astro];
+  recomputePlanetOrbit(parentAstro, model.star, parent.orbit.semiMajorAxisAU);
+  const body: CelestialBody = {
+    id,
+    name: `New Moon ${moons.length + 1}`,
+    kind: "moon",
+    parentId,
+    archetype: resolveArchetype(astro),
+    astro,
+    orbit: {
+      semiMajorAxisAU: astro.orbit,
+      eccentricity: astro.eccentricity,
+      angleRad: (moons.length * 137.508 * Math.PI) / 180,
+      periodDays: moonPeriodDays(parentAstro, astro)
+    },
+    colonizable: true,
+    materialized: false
+  };
+  const bodies = model.bodies.map(body => (body.id === parentId ? { ...body, astro: parentAstro } : body));
+  bodies.push(body);
+  return rebuildSystemBodies(model, bodies, [...(model.customBodies ?? []), body]);
+}
+
+/** Remove a body; a planet takes its moons with it, and the homeworld can never be removed. */
+export function removeModelBody(model: SystemModel, bodyId: string): SystemModel {
+  const target = model.bodies.find(body => body.id === bodyId);
+  if (!target || bodyId === model.homeworldId) return model;
+  const bodyOverrides: Record<string, BodyParamOverride> = {
+    ...model.bodyOverrides,
+    [bodyId]: { ...model.bodyOverrides?.[bodyId], removed: true, lock: true }
+  };
+  const customBodies = (model.customBodies ?? []).filter(body => body.id !== bodyId && body.parentId !== bodyId);
+  const bodies = model.bodies.filter(
+    body => body.id !== bodyId && !(target.kind === "planet" && body.parentId === bodyId)
+  );
+  const next = rebuildSystemBodies(model, bodies, customBodies);
+  return {
+    ...next,
+    bodyOverrides,
+    customBodies: next.customBodies?.filter(body => body.id !== bodyId && body.parentId !== bodyId)
+  };
 }
 
 /** Update a planet's semi-major axis (AU) in the system model, recomputing insolation, period, and HI. */

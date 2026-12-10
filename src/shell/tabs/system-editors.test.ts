@@ -4,13 +4,16 @@ import "@/model/globals";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
 import { mountAstralShell } from "@/shell/shell-mount";
 import { AstralShellController } from "@/shell/shell-state";
+import type { OriginGoodRecord } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { createEditorsTab } from "./editors-tab";
 import {
   mountSystemEditorPanel,
   openCultureClaimsEditor,
   openSystemBeltsEditor,
+  openSystemGoodsEditor,
   openSystemPolitiesEditor,
+  openSystemRegionsEditor,
   openSystemStructuresEditor
 } from "./system-editors";
 
@@ -77,6 +80,134 @@ describe("system-editors (Belts & Structures)", () => {
     const tab = createEditorsTab(controller);
     expect(tab.element.querySelector('[data-system-editor="belts"]')).toBeTruthy();
     expect(tab.element.querySelector('[data-system-editor="structures"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-system-editor="goods"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-system-editor="regions"]')).toBeTruthy();
+  });
+
+  it("lists every region and filters it by world", async () => {
+    const controller = await createSystemController("RegionsEditorSys");
+    const model = controller.getState().system!;
+    const worlds = Object.entries(model.society!.bodies).filter(([, body]) => body.regionMap?.regions.length);
+    expect(worlds.length).toBeGreaterThan(0);
+    const total = worlds.reduce((sum, [, body]) => sum + (body.regionMap?.regions.length ?? 0), 0);
+
+    openSystemRegionsEditor(controller);
+    expect(document.querySelectorAll("#sysRegionsBody .states")).toHaveLength(Math.min(total, 100));
+
+    const [firstBodyId, firstBody] = worlds[0]!;
+    const worldFilter = document.getElementById("sysRegionsWorld") as HTMLSelectElement;
+    worldFilter.value = firstBodyId;
+    worldFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelectorAll("#sysRegionsBody .states")).toHaveLength(
+      Math.min(firstBody.regionMap!.regions.length, 100)
+    );
+
+    const firstRow = document.querySelector<HTMLElement>("#sysRegionsBody .states")!;
+    expect(firstRow.querySelector('[data-col="region"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="location"]')?.textContent).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="terrain"]')?.textContent).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="culture"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="state"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="burg"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="population"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="area"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="role"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="prosperity"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="corruption"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="offworld"]')).toBeTruthy();
+    expect(firstRow.querySelector('[data-col="map"].icon-globe')).toBeTruthy();
+  });
+
+  it("lists wildland big-ticket offworld goods and opens gateway status breakdown", async () => {
+    const controller = await createSystemController("WildlandGoodsEditorSys");
+    await controller.rerollSystem({ cultureRegime: "nearFuture" });
+    const society = controller.getState().system!.society!;
+    const offworld = society.offworld!;
+    expect(Object.keys(offworld.gateways).length).toBeGreaterThan(0);
+
+    openSystemGoodsEditor(controller);
+    const rows = document.querySelectorAll("#sysGoodsBody .states");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(document.querySelector("#sysGoodsBody .states [data-col='status']")).toBeTruthy();
+    expect(document.querySelector("#sysGoodsBody .states [data-col='routes']")).toBeTruthy();
+
+    document.querySelector<HTMLElement>("#sysGoodsBody .states[data-good='electronics']")!.click();
+    expect(document.querySelector("#systemGoodEditor")).toBeTruthy();
+    expect(document.querySelector("#sysGoodRegionBody")).toBeTruthy();
+  });
+
+  it("lists the system goods snapshot and opens one good's region split", async () => {
+    const controller = await createSystemController("GoodsEditorSys");
+    const model = controller.getState().system!;
+    const grain: OriginGoodRecord = {
+      key: "grain",
+      name: "Grain",
+      unit: "ton",
+      kind: "raw",
+      tags: ["food"],
+      value: 2,
+      icon: "goods-grain",
+      color: "#aa8844",
+      flow: "LOCAL",
+      produced: 10,
+      bought: 0,
+      sold: 0,
+      deposits: 2
+    };
+    const tools: OriginGoodRecord = {
+      key: "tools",
+      name: "Tools",
+      unit: "crate",
+      kind: "manufactured",
+      tags: ["tool"],
+      value: 5,
+      icon: "goods-tools",
+      color: "#445566",
+      flow: "MFG",
+      produced: 4,
+      bought: 0,
+      sold: 0
+    };
+    const salt: OriginGoodRecord = {
+      key: "salt",
+      name: "Salt",
+      unit: "bag",
+      kind: "raw",
+      tags: ["mineral"],
+      value: 1,
+      icon: "goods-salt",
+      color: "#ccddee",
+      flow: "BUY",
+      produced: 0,
+      bought: 7,
+      sold: 0
+    };
+    model.originEconomy = { burgId: 1, burgName: "Altair", goods: [grain, tools, salt] };
+    model.originContext = undefined;
+    model.society!.regime = "sectorColony";
+    const body = Object.values(model.society!.bodies).find(entry => entry.regionMap?.regions.length)!;
+    const regions = body.regionMap!.regions;
+    regions[0]!.production = { grain: 10 };
+    regions[0]!.deposits = { grain: 2 };
+    regions[1]!.production = { tools: 4 };
+    regions[2]!.imports = { salt: 7 };
+
+    openSystemGoodsEditor(controller);
+    expect(document.querySelectorAll("#sysGoodsBody .states")).toHaveLength(3);
+    expect(document.querySelector("#sysGoodsBody .states[data-good='tools'] [data-col='type']")?.textContent).toBe(
+      "MFG"
+    );
+
+    const flow = document.getElementById("sysGoodsFlow") as HTMLSelectElement;
+    flow.value = "MFG";
+    flow.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelectorAll("#sysGoodsBody .states")).toHaveLength(1);
+
+    document.querySelector<HTMLElement>("#sysGoodsBody .states[data-good='tools']")!.click();
+    expect(document.querySelector("#systemGoodEditor")).toBeTruthy();
+    expect(document.querySelectorAll("#sysGoodRegionBody .states")).toHaveLength(1);
+    expect(document.querySelector("#sysGoodRegionBody .states [data-col='produced']")?.textContent).toBe("4");
+    expect(document.querySelector("#sysGoodRegionBody .states [data-col='deposits']")?.textContent).toBe("—");
   });
 
   it("adds, updates, focuses, and removes belts via controller and Belts Editor", async () => {

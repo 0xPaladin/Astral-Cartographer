@@ -2,6 +2,7 @@
 
 import type { BattleLook } from "@/data/battle-options";
 import { VIEW_ASPECT } from "@/model/political/battle/battle-scale";
+import type { FieldScale } from "@/model/political/battle/battlefield";
 import { getLengthUnit } from "@/model/units";
 import { escapeHtml } from "@/utils/string-utils";
 
@@ -15,8 +16,10 @@ const RESCALE = 0.03; // the scale bar is redrawn when the view's width changed 
 export interface OverlayState {
   title: string;
   clock: string;
-  viewWidth: number; // metres in sight across
+  viewWidth: number; // field units in sight across
   look: BattleLook;
+  space?: boolean;
+  scale?: FieldScale;
 }
 
 const NORTH = /* html */ `<g transform="translate(${OVERLAY_WIDTH - 28} 34)" fill="none" stroke="${INK}" stroke-width="1.5">
@@ -28,7 +31,7 @@ class BattleOverlayRenderer {
   private readonly markups = new WeakMap<Element, string>();
 
   /** Each part is drawn anew only when it changes, so an animation records it as switches */
-  draw(svg: SVGSVGElement, { title, clock, viewWidth, look }: OverlayState): void {
+  draw(svg: SVGSVGElement, { title, clock, viewWidth, look, space = false, scale }: OverlayState): void {
     if (!svg.childElementCount) {
       svg.setAttribute("viewBox", `0 0 ${OVERLAY_WIDTH} ${OVERLAY_HEIGHT}`);
       svg.innerHTML = ["Title", "Clock", "Scale", "North"].map(part => `<g id="battleOverlay${part}"></g>`).join("");
@@ -40,9 +43,9 @@ class BattleOverlayRenderer {
     const text = (y: number, size: number, value: string, bold = false): string =>
       `<text x="14" y="${y}" font-size="${size}" ${bold ? `font-weight="bold"` : ""} fill="${INK}" ${HALO}>${escapeHtml(value)}</text>`;
     this.put(svg, "#battleOverlayTitle", look.title ? text(26, 16, title, true) : "");
-    this.put(svg, "#battleOverlayClock", look.title ? text(44, 13, clock) : "");
-    this.put(svg, "#battleOverlayScale", look.scale ? this.getScaleBar(width) : "");
-    this.put(svg, "#battleOverlayNorth", look.north ? NORTH : "");
+    this.put(svg, "#battleOverlayClock", look.title && !space ? text(44, 13, clock) : "");
+    this.put(svg, "#battleOverlayScale", look.scale ? this.getScaleBar(width, scale) : "");
+    this.put(svg, "#battleOverlayNorth", look.north && !space ? NORTH : "");
   }
 
   private put(svg: SVGSVGElement, selector: string, markup: string): void {
@@ -53,12 +56,14 @@ class BattleOverlayRenderer {
   }
 
   /** A round length in the user's units near a sixth of the view, ticked at its ends and middle, by the North arrow */
-  private getScaleBar(viewWidth: number): string {
-    const most = viewWidth / 6;
-    const unit = getLengthUnit(most);
-    const power = 10 ** Math.floor(Math.log10(most / unit.metres));
+  private getScaleBar(viewWidth: number, scale?: FieldScale): string {
+    const factor = scale?.metresPerUnit ?? 1;
+    const real = (viewWidth / 6) * factor;
+    const unit = scale ? { name: scale.unit, metres: scale.unit === "km" ? 1000 : 1 } : getLengthUnit(real);
+    const most = real / unit.metres;
+    const power = 10 ** Math.floor(Math.log10(most));
     const count = [5, 2, 1].map(k => k * power).find(size => size * unit.metres <= most) ?? power;
-    const span = (count * unit.metres * OVERLAY_WIDTH) / viewWidth;
+    const span = (count * unit.metres * OVERLAY_WIDTH) / (viewWidth * factor);
     return /* html */ `<g transform="translate(${(OVERLAY_WIDTH - 52 - span).toFixed(1)} 46)" fill="none" stroke="${INK}" stroke-width="1.5">
         <path d="M0 -5V0H${span.toFixed(1)}V-5M${(span / 2).toFixed(1)} 0V-3"/>
         <text x="${(span / 2).toFixed(1)}" y="-9" text-anchor="middle" font-size="12" fill="${INK}" stroke="none">${+count.toPrecision(3)} ${unit.name}</text>

@@ -71,7 +71,7 @@ interface PlanetoidOptions {
   insolation?: number;
 }
 
-interface MoonParent {
+export interface MoonParent {
   seed: string;
   orbits: number[];
   insolation: number;
@@ -105,7 +105,7 @@ function generatePlanetoid(parent: PlanetParent, i: number, opts: PlanetoidOptio
   };
 }
 
-function generateMoon(parent: MoonParent, opts: MoonOptions): Moon {
+export function generateMoon(parent: MoonParent, opts: MoonOptions): Moon {
   const { i, isMinor } = opts;
   const base = generatePlanetoid(parent, i, opts);
 

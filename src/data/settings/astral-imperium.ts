@@ -94,50 +94,6 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
     "fabricator matrix": "lumber",
     "regenerative treatment": "luxuries"
   },
-  dossier: {
-    worldTypes: {
-      advanced: "high-tech world",
-      agricultural: "agri-world",
-      capital: "subsector capital",
-      frontier: "frontier world",
-      industrial: "industrial world",
-      mining: "mining world",
-      settled: "settled world",
-      subject: "client world",
-      trade: "trade station",
-      wilderness: "vacant world"
-    },
-    hookLabels: {
-      border: "Subsector border",
-      deadEnd: "Dead end",
-      fallback: "Quiet",
-      independent: "Independent",
-      junction: "Junction",
-      province: "New claim"
-    },
-    pressures: {
-      border: "a disputed subsector",
-      deadEnd: "isolation at the end of a jump lane",
-      deposits: "wealth under a noble's claim",
-      independent: "independence under an imperial eye",
-      junction: "traffic every house wants to tax",
-      lowTech: "a widening technology gap",
-      province: "a claim newer than its chart",
-      shipyard: "a fleet yard without a fortress"
-    },
-    hooks: {
-      border: [
-        "Two subsector lords claim {system}, and the Imperial court has not ruled.",
-        "The boundary runs through {system}; every hull is logged and taxed twice.",
-        "A garrison holds {system} for a house that cannot defend it alone."
-      ],
-      province: [
-        "The {sector} was chartered only lately, and {system} is its thin edge.",
-        "{system} was folded into the {sector} by warrant; the old loyalties remain.",
-        "A new subsector needs a garrison, and {system} has not got one."
-      ]
-    }
-  },
   systemPopulation: { peopleAtOne: 2_000_000, exponent: 2, corePoints: 8 },
   development: { min: 34, max: 96, baseline: 72, spread: 12, feral: { min: 3, max: 24 } }
 };

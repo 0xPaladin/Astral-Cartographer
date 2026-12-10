@@ -585,8 +585,10 @@ Added `src/controllers/political/battle/tactical-battle.ts`:
 - On finish the battle dialog runs `applyTacticalResult` → `finalizeBattle(..., resolved)` →
   the existing `applyResults` path, so the map and regiments get the tactical outcome.
 
-Sector-scale fix: `options.map.astral` sends the tactical setup to an **abstract sky field**
-(`createEmpty("sky")`) instead of the map ground. The sector chart is measured in light-years per
+Sector-scale fix: `options.map.astral` sends the tactical setup to a **space theatre** instead of
+the map ground: `Battlefields.createSpace(seed)` gives a seeded starfield at 1 field unit = 100 km,
+and the battle dialog picks the **Line of Battle** (`void`) or **Missile Duel** (`missile`)
+doctrine. See [space-battles.md](space-battles.md). The sector chart is measured in light-years per
 pixel, so `Battlefields.build()` cannot read it at metre scale; its route smoothing tried to
 subdivide a segment across trillions of metres and froze the browser. `Battlefields.smooth()` now
 also caps subdivision at 2,000 steps for any pathological map scale.

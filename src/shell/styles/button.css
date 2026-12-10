@@ -79,7 +79,7 @@
   width: 100%;
 }
 
-/* An icon-only compact button, e.g. the dossier's reroll and lock */
+/* An icon-only compact button, e.g. the tags roll */
 .astral-btn--icon {
   padding: var(--ac-space-1) var(--ac-space-2);
 }
