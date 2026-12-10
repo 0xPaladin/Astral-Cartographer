@@ -40,12 +40,15 @@ import type { SystemChartStage } from "@/bridge/system/system-chart-stage";
 import type { SystemToggles } from "@/bridge/system/system-layer";
 import {
   canvasToPngDataUrl,
+  extractRegionTerrainRaster,
   gasGiantVariantFor,
   isGiantBody,
   paintGasGiantDisc,
   paintWorldCanvas,
   paintWorldDiscCanvas,
+  projectEquirectToNaturalEarth1,
   projectEquirectToOrthographic,
+  worldCenterLonDeg,
   worldPalette
 } from "@/bridge/system/system-look";
 import {
@@ -140,6 +143,7 @@ import {
   statOwnership
 } from "@/model/system/system-stats";
 import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
+import type { OrogenRegionRaster } from "@/model/system/world-regions";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -564,6 +568,16 @@ export class AstralShellController {
   private readonly thumbnailCache = new Map<string, { world: PlanetWorldData; url: string }>();
   /** painted orthographic thumbnails from fast background terrain previews */
   private readonly bodyPreviews = new Map<string, { key: string; url: string }>();
+  /** 512x256 equirectangular canvases & terrain rasters from background previews */
+  private readonly bodyEquirectPreviews = new Map<
+    string,
+    { key: string; canvas: HTMLCanvasElement; centerLonDeg: number; terrain?: OrogenRegionRaster }
+  >();
+  private readonly naturalEarthCache = new Map<string, string>();
+  private readonly worldEquirectCache = new WeakMap<
+    PlanetWorldData,
+    { canvas: HTMLCanvasElement; centerLonDeg: number; terrain: OrogenRegionRaster }
+  >();
   /** painted turbulent-band orthographic thumbnails for gas and ice giants */
   private readonly giantThumbnailCache = new Map<string, string>();
   /** the civ seed each opened world was generated with (defaults to the surface seed) */
@@ -1359,6 +1373,7 @@ export class AstralShellController {
           painter: nextPainter,
           ...(surface.kind === "orogen" ? { spec: surface.spec } : {})
         });
+        this.hydrateRegionMapFromWorld(bodyId, world);
         this.attachJournal(world, recipe, { base: "recipe", replay: true });
         if (recipe?.unjournaled) {
           notify(`${body.name} rebuilt from its recipe: snapshot-only edits are not in this world`, "warn", 4500);
@@ -2304,19 +2319,118 @@ export class AstralShellController {
     bodyId: string,
     equirectCanvas: HTMLCanvasElement,
     centerLonDeg: number,
-    previewKey: string
+    previewKey: string,
+    terrain?: OrogenRegionRaster
   ): void {
+    const key = sectorKey(systemSeed, bodyId);
+    this.bodyEquirectPreviews.delete(key);
+    this.bodyEquirectPreviews.set(key, { key: previewKey, canvas: equirectCanvas, centerLonDeg, terrain });
+    if (this.bodyEquirectPreviews.size > 64) {
+      const oldest = this.bodyEquirectPreviews.keys().next().value;
+      if (oldest !== undefined) this.bodyEquirectPreviews.delete(oldest);
+    }
+
     const disc = projectEquirectToOrthographic(equirectCanvas, 128, { centerLonDeg, tiltDeg: 12 });
     const url = canvasToPngDataUrl(disc);
-    if (!url) return;
-    const key = sectorKey(systemSeed, bodyId);
-    this.bodyPreviews.delete(key);
-    this.bodyPreviews.set(key, { key: previewKey, url });
-    if (this.bodyPreviews.size > 96) {
-      const oldest = this.bodyPreviews.keys().next().value;
-      if (oldest !== undefined) this.bodyPreviews.delete(oldest);
+    if (url) {
+      this.bodyPreviews.delete(key);
+      this.bodyPreviews.set(key, { key: previewKey, url });
+      if (this.bodyPreviews.size > 96) {
+        const oldest = this.bodyPreviews.keys().next().value;
+        if (oldest !== undefined) this.bodyPreviews.delete(oldest);
+      }
+    }
+
+    if (terrain && this.state.system?.systemSeed === systemSeed) {
+      const bodySociety = this.state.system.society?.bodies[bodyId];
+      if (
+        bodySociety &&
+        !bodySociety.regionMapAuthored &&
+        !bodySociety.regionMap?.measured &&
+        bodySociety.regionMap?.terrainSource !== "orogen"
+      ) {
+        const next = updateModelBodyRegion(this.state.system, bodyId, { orogen: terrain, authored: false });
+        if (next !== this.state.system) this.update({ system: next });
+      }
     }
     if (this.state.system?.systemSeed === systemSeed) this.syncChart();
+  }
+
+  private materializedWorldFor(bodyId: string): PlanetWorldData | undefined {
+    if (this.state.world && this.state.activeBodyId === bodyId) return this.state.world;
+    return this.parked.get(bodyId)?.world;
+  }
+
+  private cachedEquirectForWorld(world: PlanetWorldData): {
+    canvas: HTMLCanvasElement;
+    centerLonDeg: number;
+    terrain: OrogenRegionRaster;
+  } {
+    const existing = this.worldEquirectCache.get(world);
+    if (existing) return existing;
+    const entry = {
+      canvas: paintWorldCanvas(world, 512),
+      centerLonDeg: worldCenterLonDeg(world),
+      terrain: extractRegionTerrainRaster(world)
+    };
+    this.worldEquirectCache.set(world, entry);
+    return entry;
+  }
+
+  private hydrateRegionMapFromWorld(bodyId: string, world: PlanetWorldData): void {
+    const model = this.state.system;
+    const bodySociety = model?.society?.bodies[bodyId];
+    if (
+      !model ||
+      !bodySociety ||
+      bodySociety.regionMapAuthored ||
+      bodySociety.regionMap?.measured ||
+      bodySociety.regionMap?.terrainSource === "orogen"
+    ) {
+      return;
+    }
+    const next = updateModelBodyRegion(model, bodyId, {
+      orogen: this.cachedEquirectForWorld(world).terrain,
+      authored: false
+    });
+    if (next !== model) this.update({ system: next });
+  }
+
+  /** Cached Orogen terrain raster for `bodyId` (materialized world or 512px background survey). */
+  getBodyTerrainRaster(bodyId: string): OrogenRegionRaster | undefined {
+    const world = this.materializedWorldFor(bodyId);
+    if (world) return this.cachedEquirectForWorld(world).terrain;
+    const systemSeed = this.state.system?.systemSeed;
+    if (!systemSeed) return undefined;
+    return this.bodyEquirectPreviews.get(sectorKey(systemSeed, bodyId))?.terrain;
+  }
+
+  /** Project the cached 512px equirectangular preview onto Natural Earth 1 for the Region Map. */
+  getRegionBackgroundUrl(bodyId: string, width = 620, height = 320): string | undefined {
+    const world = this.materializedWorldFor(bodyId);
+    let source: { key: string; canvas: HTMLCanvasElement; centerLonDeg: number } | undefined;
+    if (world) {
+      const entry = this.cachedEquirectForWorld(world);
+      source = { key: world.cacheKey, canvas: entry.canvas, centerLonDeg: entry.centerLonDeg };
+    } else {
+      const systemSeed = this.state.system?.systemSeed;
+      if (systemSeed) source = this.bodyEquirectPreviews.get(sectorKey(systemSeed, bodyId));
+    }
+    if (!source) return undefined;
+    const cacheKey = `${source.key}:${Math.round(source.centerLonDeg * 100)}:${width}x${height}`;
+    const cached = this.naturalEarthCache.get(cacheKey);
+    if (cached) return cached;
+    const projected = projectEquirectToNaturalEarth1(source.canvas, width, height, {
+      centerLonDeg: source.centerLonDeg
+    });
+    const url = canvasToPngDataUrl(projected);
+    if (!url) return undefined;
+    this.naturalEarthCache.set(cacheKey, url);
+    if (this.naturalEarthCache.size > 64) {
+      const oldest = this.naturalEarthCache.keys().next().value;
+      if (oldest !== undefined) this.naturalEarthCache.delete(oldest);
+    }
+    return url;
   }
 
   /** Painted orthographic disc thumbnails for the chart: mapped worlds, gas/ice giants, and terrain-only previews. */
@@ -2547,7 +2661,11 @@ export class AstralShellController {
   setSystemBodyRegion(bodyId: string, patch: BodyRegionPatch): void {
     const model = this.state.system;
     if (!model || this.state.generating) return;
-    const next = updateModelBodyRegion(model, bodyId, patch);
+    const needsTerrain =
+      patch.orogen === undefined &&
+      (patch.detail !== undefined || patch.burgs !== undefined || patch.landBias !== undefined);
+    const effectivePatch = needsTerrain ? { ...patch, orogen: this.getBodyTerrainRaster(bodyId) } : patch;
+    const next = updateModelBodyRegion(model, bodyId, effectivePatch);
     if (next !== model) this.update({ system: next });
   }
 

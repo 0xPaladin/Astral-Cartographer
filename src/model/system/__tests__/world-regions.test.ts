@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRegionFoundation,
   burgCount,
+  type OrogenRegionRaster,
   type RegionCountInput,
   regionCount,
   validateRegionMap
@@ -127,6 +128,71 @@ describe("buildRegionFoundation", () => {
       detail: "sector"
     });
     expect(airless.regions).toEqual([]);
+  });
+});
+
+function syntheticOrogenRaster(w = 64, h = 32): OrogenRegionRaster {
+  const heightM = new Int16Array(w * h);
+  const ocean = new Uint8Array(w * h);
+  const water = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const lat = 90 - ((y + 0.5) / h) * 180;
+    for (let x = 0; x < w; x++) {
+      const lon = ((x + 0.5) / w) * 360 - 180;
+      const idx = y * w + x;
+      // One central continent in [-50..50] lon, [-50..50] lat with a highland spine, surrounded by ocean.
+      const onContinent = Math.abs(lon) <= 50 && Math.abs(lat) <= 50;
+      if (!onContinent) {
+        ocean[idx] = 1;
+        heightM[idx] = -2500;
+      } else {
+        ocean[idx] = 0;
+        heightM[idx] = Math.abs(lon) < 12 ? 2200 : 350;
+      }
+    }
+  }
+  return { w, h, antimeridianLon: -180, heightM, ocean, water };
+}
+
+describe("buildRegionFoundation with Orogen", () => {
+  it("maps regions to Orogen terrain, allocates land area, and respects landBias", () => {
+    const orogen = syntheticOrogenRaster();
+    const zeroBias = buildRegionFoundation({
+      bodyId: "orogen-planet",
+      seed: "orogen-seed",
+      hi: 1,
+      archetype: "terran",
+      landAreaKm2: EARTH_LAND,
+      detail: "standard",
+      hydrographics: 65,
+      orogen,
+      landBias: 0
+    });
+    const fullBias = buildRegionFoundation({
+      bodyId: "orogen-planet",
+      seed: "orogen-seed",
+      hi: 1,
+      archetype: "terran",
+      landAreaKm2: EARTH_LAND,
+      detail: "standard",
+      hydrographics: 65,
+      orogen,
+      landBias: 1
+    });
+
+    expect(fullBias.terrainSource).toBe("orogen");
+    expect(fullBias.centerLonDeg).toBe(0);
+    expect(validateRegionMap(zeroBias)).toEqual([]);
+    expect(validateRegionMap(fullBias)).toEqual([]);
+
+    const zeroSeaCount = zeroBias.regions.filter(r => r.terrain === "sea").length;
+    const fullSeaCount = fullBias.regions.filter(r => r.terrain === "sea").length;
+    expect(zeroSeaCount).toBeGreaterThan(fullSeaCount);
+    expect(fullSeaCount).toBe(0);
+    expect(fullBias.regions.some(r => r.terrain === "highland")).toBe(true);
+    expect(fullBias.regions.some(r => r.terrain === "coast")).toBe(true);
+    expect(zeroBias.regions.reduce((sum, r) => sum + r.areaKm2, 0)).toBeCloseTo(EARTH_LAND);
+    expect(fullBias.regions.reduce((sum, r) => sum + r.areaKm2, 0)).toBeCloseTo(EARTH_LAND);
   });
 });
 

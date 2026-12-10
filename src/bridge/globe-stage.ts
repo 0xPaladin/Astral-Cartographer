@@ -9,6 +9,7 @@ import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { SystemStructure } from "@/model/system/system-structures";
+import type { OrogenRegionRaster } from "@/model/system/world-regions";
 import { getMarkerContent } from "@/renderers/draw-markers";
 import { Layers } from "@/renderers/layers";
 import type { Faction } from "@/types/factions";
@@ -30,7 +31,13 @@ import { DEFAULT_PAINTER_OPTIONS, type OrogenPainterOptions, paintOrogenPhysical
 import { orogenService } from "./orogen-service";
 import { inspectOrogenPoint, type OrogenCellInspection } from "./resource-bridge";
 import { SystemLayer } from "./system/system-layer";
-import { bodySwatchColor, paintWorldCanvas, worldCenterLonDeg, worldPalette } from "./system/system-look";
+import {
+  bodySwatchColor,
+  extractRegionTerrainRaster,
+  paintWorldCanvas,
+  worldCenterLonDeg,
+  worldPalette
+} from "./system/system-look";
 import { isLandable, type SystemModel, surfaceForBody, surfacePreviewKey } from "./system/system-model";
 import { SYSTEM_SCALE, systemTierMix } from "./system/system-scale";
 import type { PlanetWorldData } from "./world-data";
@@ -82,13 +89,14 @@ export interface GlobeStageOptions {
   onClick?: (pick: HoverPick) => void;
   /** survey progress of a system's sibling previews */
   onSurveyProgress?: (done: number, total: number) => void;
-  /** fast terrain-only preview painted for a system body, shared with the 2D chart */
+  /** fast terrain-only preview painted for a system body, shared with the 2D chart and region map */
   onBodyPreview?: (
     systemSeed: string,
     bodyId: string,
     canvas: HTMLCanvasElement,
     centerLonDeg: number,
-    previewKey: string
+    previewKey: string,
+    terrain?: OrogenRegionRaster
   ) => void;
   /** the system clock, reported while orbital motion runs */
   onSystemTime?: (years: number) => void;
@@ -164,7 +172,10 @@ export class GlobeStage {
   private readonly onClick?: (pick: HoverPick) => void;
   private readonly onSurveyProgress?: (done: number, total: number) => void;
   private readonly onBodyPreview?: GlobeStageOptions["onBodyPreview"];
-  private readonly previewCache = new Map<string, { canvas: HTMLCanvasElement; centerLonDeg: number }>();
+  private readonly previewCache = new Map<
+    string,
+    { canvas: HTMLCanvasElement; centerLonDeg: number; terrain: OrogenRegionRaster }
+  >();
   private readonly projVec = new THREE.Vector3();
   private readonly camDir = new THREE.Vector3();
 
@@ -345,7 +356,7 @@ export class GlobeStage {
       this.previewCache.delete(key);
       this.previewCache.set(key, cached);
       if (body.id !== activeBodyId) this.systemLayer.setBodyTexture(body.id, cached.canvas);
-      this.onBodyPreview?.(model.systemSeed, body.id, cached.canvas, cached.centerLonDeg, key);
+      this.onBodyPreview?.(model.systemSeed, body.id, cached.canvas, cached.centerLonDeg, key, cached.terrain);
     }
     if (this.world === null) {
       const activeBody = model.bodies.find(body => body.id === activeBodyId);
@@ -935,24 +946,25 @@ export class GlobeStage {
             surface.kind === "skin"
               ? await orogenService.generateSkin(surface.spec, {
                   priority: "background",
-                  rasterWidth: 256,
+                  rasterWidth: 512,
                   skipCache: true
                 })
               : await orogenService.generateTerrain(surface.spec, {
                   priority: "background",
-                  rasterWidth: 256,
+                  rasterWidth: 512,
                   skipCache: true
                 });
           if (this.systemModel !== model) return;
           const canvas = paintWorldCanvas(world, 512);
           const centerLonDeg = worldCenterLonDeg(world);
+          const terrain = extractRegionTerrainRaster(world);
           this.previewCache.delete(key);
-          this.previewCache.set(key, { canvas, centerLonDeg });
+          this.previewCache.set(key, { canvas, centerLonDeg, terrain });
           if (this.previewCache.size > 64) {
             const oldest = this.previewCache.keys().next().value;
             if (oldest !== undefined) this.previewCache.delete(oldest);
           }
-          this.onBodyPreview?.(model.systemSeed, body.id, canvas, centerLonDeg, key);
+          this.onBodyPreview?.(model.systemSeed, body.id, canvas, centerLonDeg, key, terrain);
           if (isActiveAnchor && this.world === null) {
             this.previewedActiveKey = key;
             this.paintActivePreview(world);

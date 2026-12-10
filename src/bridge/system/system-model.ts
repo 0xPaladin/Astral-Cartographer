@@ -29,7 +29,7 @@ import {
   type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
-import type { RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
+import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, hashSkinSpec, type SkinArchetype } from "../skin/skin-spec";
@@ -287,6 +287,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
       population: custom.population ?? baseBody.population,
       landAreaKm2: custom.landAreaKm2 ?? baseBody.landAreaKm2 ?? 0,
       detail: custom.detail ?? baseBody.detail,
+      landBias: custom.landBias ?? baseBody.landBias,
       requestedBurgs: custom.requestedBurgs ?? baseBody.requestedBurgs,
       producedBurgs: custom.producedBurgs ?? baseBody.producedBurgs,
       requestedStates: custom.requestedStates ?? baseBody.requestedStates,
@@ -970,6 +971,8 @@ export function updateModelSystemPopulations(
 export interface BodyRegionPatch {
   detail?: RegionDetail;
   burgs?: number;
+  landBias?: number;
+  orogen?: OrogenRegionRaster;
   regionMap?: WorldRegionMap;
   authored?: boolean;
 }
@@ -983,8 +986,14 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
   const nextBody: BodySociety = { ...current };
   if (patch.regionMap) {
     nextBody.regionMap = structuredClone(patch.regionMap);
-    nextBody.regionMapAuthored = true;
-  } else if (!nextBody.regionMap || patch.detail !== undefined || patch.burgs !== undefined) {
+    nextBody.regionMapAuthored = patch.authored ?? true;
+  } else if (
+    !nextBody.regionMap ||
+    patch.detail !== undefined ||
+    patch.burgs !== undefined ||
+    patch.landBias !== undefined ||
+    patch.orogen !== undefined
+  ) {
     buildBodyRegionMap(
       nextBody,
       body,
@@ -992,9 +1001,11 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
       patch.detail ?? nextBody.detail ?? "sector",
       patch.burgs ?? nextBody.targetBurgs,
       Object.fromEntries(model.society.cultures.map(culture => [culture.id, culture.base])),
-      model.society.regime
+      model.society.regime,
+      patch.orogen,
+      patch.landBias ?? nextBody.landBias
     );
-    nextBody.regionMapAuthored = true;
+    if (patch.authored ?? true) nextBody.regionMapAuthored = true;
   }
   if (patch.authored) nextBody.regionMapAuthored = true;
 

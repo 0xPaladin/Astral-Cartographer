@@ -69,11 +69,13 @@ export function generateRegionMap(input: RegionGeneratorInput): WorldRegionMap {
 function placeBurgs(map: WorldRegionMap, count: number, capitalRegionId?: string): void {
   if (count <= 0) return;
   const preferred = capitalRegionId ? map.regions.find(region => region.id === capitalRegionId) : undefined;
-  addBurg(map, preferred ?? bestRegion(map.regions), true);
+  const land = map.regions.filter(region => region.terrain !== "sea");
+  addBurg(map, preferred ?? bestRegion(land.length ? land : map.regions), true);
   for (let index = 1; index < count; index++) {
     const remaining = map.regions.filter(region => !region.burgId);
     if (!remaining.length) break;
-    addBurg(map, bestBurgRegion(map, remaining), false);
+    const landRemaining = remaining.filter(region => region.terrain !== "sea");
+    addBurg(map, bestBurgRegion(map, landRemaining.length ? landRemaining : remaining), false);
   }
 }
 
@@ -114,7 +116,7 @@ function burgScore(map: WorldRegionMap, region: WorldRegion): number {
   for (const burg of map.burgs) {
     const other = regionForBurg(map, burg);
     if (!other) continue;
-    const distance = Math.hypot(region.x - other.x, region.y - other.y);
+    const distance = regionDistance(region, other);
     score -= Math.max(0, 1 - distance / 0.5) * 30;
   }
   return score;
@@ -136,6 +138,8 @@ function terrainBurgBonus(terrain: WorldRegion["terrain"]): number {
       return -3;
     case "ice":
       return -5;
+    case "sea":
+      return -40;
     default:
       return 0;
   }
@@ -143,7 +147,7 @@ function terrainBurgBonus(terrain: WorldRegion["terrain"]): number {
 
 function siteFor(region: WorldRegion, capital: boolean): WorldBurg["site"] {
   if (region.terrain === "sealed") return "sealed-habitat";
-  if (region.terrain === "coast") return "harbor";
+  if (region.terrain === "coast" || region.terrain === "sea") return "harbor";
   if (region.terrain === "highland") return "mine";
   if (region.terrain === "plain" || region.terrain === "forest") return capital ? "crossroads" : "farmland";
   if (region.terrain === "ice") return "sealed-habitat";
@@ -154,7 +158,12 @@ function siteFor(region: WorldRegion, capital: boolean): WorldBurg["site"] {
 function growCultures(map: WorldRegionMap, cultures: readonly RegionCultureSeed[]): void {
   if (!cultures.length) return;
   const seeds = new Map<string, string>(); // culture id -> region id
-  const available = [...map.regions].sort((a, b) => b.suitability - a.suitability || a.id.localeCompare(b.id));
+  const available = [...map.regions].sort(
+    (a, b) =>
+      Number(b.terrain !== "sea") - Number(a.terrain !== "sea") ||
+      b.suitability - a.suitability ||
+      a.id.localeCompare(b.id)
+  );
   for (const culture of cultures) {
     const region = available.find(candidate => !candidate.cultureId);
     if (!region) break;
@@ -197,18 +206,22 @@ function growCultures(map: WorldRegionMap, cultures: readonly RegionCultureSeed[
   }
 
   function cultureScore(region: WorldRegion, cultureId: string): number {
-    return region.suitability + (expansion.get(cultureId) ?? 1) * 10 + (region.burgId ? 4 : 0);
+    const seaPenalty = region.terrain === "sea" ? -15 : 0;
+    return region.suitability + (expansion.get(cultureId) ?? 1) * 10 + (region.burgId ? 4 : 0) + seaPenalty;
   }
 }
 
-/** Seed states at burgs, then grow them across regions, respecting each state's share. */
+/** Seed states at burgs, then grow them across land regions, crossing sea straits without claiming open ocean. */
 function growStates(map: WorldRegionMap, states: readonly RegionStateSeed[]): void {
   if (!states.length || !map.burgs.length) return;
+  const habitable = map.regions.filter(region => region.terrain !== "sea");
+  const allSea = habitable.length === 0;
   const seeds = new Map<string, string>(); // state id -> region id
   const burgs = [...map.burgs].sort((a, b) => {
     const aRegion = regionForBurg(map, a);
     const bRegion = regionForBurg(map, b);
     return (
+      Number(bRegion?.terrain !== "sea") - Number(aRegion?.terrain !== "sea") ||
       Number(b.kind === "capital") - Number(a.kind === "capital") ||
       (bRegion?.suitability ?? 0) - (aRegion?.suitability ?? 0)
     );
@@ -216,7 +229,7 @@ function growStates(map: WorldRegionMap, states: readonly RegionStateSeed[]): vo
   for (const state of states) {
     const burg = burgs.find(candidate => {
       const region = regionForBurg(map, candidate);
-      return region && !region.stateId;
+      return region && !region.stateId && (allSea || region.terrain !== "sea");
     });
     if (!burg) break;
     const region = regionForBurg(map, burg)!;
@@ -225,13 +238,17 @@ function growStates(map: WorldRegionMap, states: readonly RegionStateSeed[]): vo
   }
   if (!seeds.size) return;
 
-  const targets = stateTargets(map.regions.length, states, seeds);
+  const targets = stateTargets(allSea ? map.regions.length : habitable.length, states, seeds);
   const counts = new Map([...seeds.keys()].map(id => [id, 1]));
+  const traversed = new Map([...seeds.keys()].map(id => [id, new Set<string>([seeds.get(id)!])]));
   const frontier: { regionId: string; stateId: string; score: number }[] = [];
   for (const [stateId, regionId] of seeds) {
     const region = map.regions.find(entry => entry.id === regionId)!;
     for (const neighbour of neighboursOf(map, region)) {
-      if (!neighbour.stateId) frontier.push({ regionId: neighbour.id, stateId, score: stateScore(neighbour, stateId) });
+      if (!neighbour.stateId) {
+        traversed.get(stateId)!.add(neighbour.id);
+        frontier.push({ regionId: neighbour.id, stateId, score: stateScore(neighbour, stateId) });
+      }
     }
   }
 
@@ -241,18 +258,28 @@ function growStates(map: WorldRegionMap, states: readonly RegionStateSeed[]): vo
     const region = map.regions.find(entry => entry.id === next.regionId)!;
     if (region.stateId) continue;
     if ((counts.get(next.stateId) ?? 0) >= (targets.get(next.stateId) ?? 0)) continue;
-    region.stateId = next.stateId;
-    counts.set(next.stateId, (counts.get(next.stateId) ?? 0) + 1);
+    const isSea = !allSea && region.terrain === "sea";
+    if (!isSea) {
+      region.stateId = next.stateId;
+      counts.set(next.stateId, (counts.get(next.stateId) ?? 0) + 1);
+    }
+    const seen = traversed.get(next.stateId)!;
     for (const neighbour of neighboursOf(map, region)) {
-      if (!neighbour.stateId)
-        frontier.push({ regionId: neighbour.id, stateId: next.stateId, score: stateScore(neighbour, next.stateId) });
+      if (neighbour.stateId || seen.has(neighbour.id)) continue;
+      seen.add(neighbour.id);
+      frontier.push({
+        regionId: neighbour.id,
+        stateId: next.stateId,
+        score: stateScore(neighbour, next.stateId) + (isSea ? -18 : 0)
+      });
     }
   }
 
   function stateScore(region: WorldRegion, stateId: string): number {
     const state = states.find(entry => entry.id === stateId);
     const cultureMatch = state && region.cultureId === state.cultureId ? 15 : 0;
-    return region.suitability + cultureMatch + (region.burgId ? 6 : 0);
+    const seaPenalty = !allSea && region.terrain === "sea" ? -18 : 0;
+    return region.suitability + cultureMatch + (region.burgId ? 6 : 0) + seaPenalty;
   }
 }
 
@@ -326,6 +353,7 @@ function stateTargets(
 function distributePopulation(map: WorldRegionMap, people: number): void {
   const budget = Math.max(0, Math.round(people));
   const weights = map.regions.map(region => {
+    if (region.terrain === "sea") return 0;
     const base = Math.max(0, region.suitability) + (region.burgId ? 25 : 0) + (region.cultureId ? 3 : 0);
     return region.terrain === "sealed" ? base + 5 : base;
   });
@@ -537,8 +565,20 @@ const SITE_RESOURCE: Partial<Record<WorldBurg["site"], readonly RegionGoodId[]>>
   "sealed-habitat": ["fuelCells", "colonialSupplies", "scrap"]
 };
 
-function distance(a: WorldRegion, b: WorldRegion): number {
+function regionDistance(a: WorldRegion, b: WorldRegion): number {
+  if (a.lon !== undefined && a.lat !== undefined && b.lon !== undefined && b.lat !== undefined) {
+    const toRad = Math.PI / 180;
+    const lat1 = a.lat * toRad;
+    const lat2 = b.lat * toRad;
+    const dLon = (b.lon - a.lon) * toRad;
+    const dot = Math.sin(lat1) * Math.sin(lat2) + Math.cos(lat1) * Math.cos(lat2) * Math.cos(dLon);
+    return (Math.acos(clamp(dot, -1, 1)) * 2) / Math.PI;
+  }
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function distance(a: WorldRegion, b: WorldRegion): number {
+  return regionDistance(a, b);
 }
 
 type MarketTotals = {
@@ -700,7 +740,7 @@ function connectBurgs(map: WorldRegionMap): void {
       edges.set(key, {
         from: map.burgs[a]!.id,
         to: map.burgs[b]!.id,
-        distance: Math.hypot(first.x - second.x, first.y - second.y)
+        distance: regionDistance(first, second)
       });
     }
   }

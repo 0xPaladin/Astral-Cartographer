@@ -142,4 +142,14 @@ describe("summarizeSurfaceIntoRegions", () => {
     expect(regionMap.regions.some(region => (region.product ?? 0) > 0)).toBe(true);
     expect(regionMap.regions.some(region => region.prosperity !== undefined)).toBe(true);
   });
+
+  it("aligns region summary with geographic lon/lat coordinates when present", () => {
+    const { pack, body, regionMap } = fixture();
+    regionMap.centerLonDeg = 0;
+    regionMap.regions[0]!.lon = -90;
+    regionMap.regions[0]!.lat = 45;
+    summarizeSurfaceIntoRegions(pack, body, "fantasy");
+    expect(regionMap.measured).toBe(true);
+    expect(regionMap.regions.reduce((sum, region) => sum + region.areaKm2, 0)).toBeCloseTo(400);
+  });
 });

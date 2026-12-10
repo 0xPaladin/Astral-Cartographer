@@ -1,12 +1,17 @@
+import { KOPPEN_CLASSES } from "@orogen/v2/js/climate/koppen.js";
+import { type GeoRawProjection, geoNaturalEarth1, geoNaturalEarth1Raw } from "d3";
 import { PLANETARY_BIOMES } from "@/data/planetary-biomes";
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
 import type { CelestialBody } from "@/model/system/solar-system";
+import type { OrogenRegionRaster } from "@/model/system/world-regions";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import type { OrogenPaletteId } from "../orogen-layer-painter";
 import { paintOrogenPhysicalCanvas } from "../orogen-layer-painter";
 import type { SkinArchetype } from "../skin/skin-spec";
 import type { PlanetWorldData } from "../world-data";
 import { type GasGiantVariant, paintGasGiantDisc } from "./gas-giant-material";
+
+const naturalEarthRaw = geoNaturalEarth1Raw as unknown as GeoRawProjection;
 
 const SKIN_PALETTES: Record<SkinArchetype, OrogenPaletteId> = {
   lunar: "grey",
@@ -67,6 +72,44 @@ export function worldCenterLonDeg(world: PlanetWorldData): number {
   return (((world.numericSeed % 360) + 360) % 360) - 180;
 }
 
+function writeBilinearPixel(
+  srcData: Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  u: number,
+  v: number,
+  out: Uint8ClampedArray,
+  offset: number,
+  alpha: number
+): void {
+  const fx = u * srcW - 0.5;
+  const fy = v * srcH - 0.5;
+  const x0 = ((Math.floor(fx) % srcW) + srcW) % srcW;
+  const x1 = (x0 + 1) % srcW;
+  const y0 = Math.max(0, Math.min(srcH - 1, Math.floor(fy)));
+  const y1 = Math.max(0, Math.min(srcH - 1, y0 + 1));
+  const tx = fx - Math.floor(fx);
+  const ty = fy - Math.floor(fy);
+
+  const i00 = 4 * (y0 * srcW + x0);
+  const i10 = 4 * (y0 * srcW + x1);
+  const i01 = 4 * (y1 * srcW + x0);
+  const i11 = 4 * (y1 * srcW + x1);
+  const w00 = (1 - tx) * (1 - ty);
+  const w10 = tx * (1 - ty);
+  const w01 = (1 - tx) * ty;
+  const w11 = tx * ty;
+
+  out[offset] = Math.round(srcData[i00]! * w00 + srcData[i10]! * w10 + srcData[i01]! * w01 + srcData[i11]! * w11);
+  out[offset + 1] = Math.round(
+    srcData[i00 + 1]! * w00 + srcData[i10 + 1]! * w10 + srcData[i01 + 1]! * w01 + srcData[i11 + 1]! * w11
+  );
+  out[offset + 2] = Math.round(
+    srcData[i00 + 2]! * w00 + srcData[i10 + 2]! * w10 + srcData[i01 + 2]! * w01 + srcData[i11 + 2]! * w11
+  );
+  out[offset + 3] = Math.round(255 * alpha);
+}
+
 /** Project a 2:1 equirectangular canvas onto a square orthographic hemisphere disc. */
 export function projectEquirectToOrthographic(
   src: HTMLCanvasElement,
@@ -111,38 +154,117 @@ export function projectEquirectToOrthographic(
       const lon = lon0 + Math.atan2(vy, vx);
       const u = (((lon / (2 * Math.PI) + 0.5) % 1) + 1) % 1;
       const v = Math.max(0, Math.min(1, 0.5 - lat / Math.PI));
-
-      const fx = u * srcW - 0.5;
-      const fy = v * srcH - 0.5;
-      const x0 = ((Math.floor(fx) % srcW) + srcW) % srcW;
-      const x1 = (x0 + 1) % srcW;
-      const y0 = Math.max(0, Math.min(srcH - 1, Math.floor(fy)));
-      const y1 = Math.max(0, Math.min(srcH - 1, y0 + 1));
-      const tx = fx - Math.floor(fx);
-      const ty = fy - Math.floor(fy);
-
-      const i00 = 4 * (y0 * srcW + x0);
-      const i10 = 4 * (y0 * srcW + x1);
-      const i01 = 4 * (y1 * srcW + x0);
-      const i11 = 4 * (y1 * srcW + x1);
-      const w00 = (1 - tx) * (1 - ty);
-      const w10 = tx * (1 - ty);
-      const w01 = (1 - tx) * ty;
-      const w11 = tx * ty;
-
-      const o = 4 * (py * size + px);
-      out[o] = Math.round(srcData[i00]! * w00 + srcData[i10]! * w10 + srcData[i01]! * w01 + srcData[i11]! * w11);
-      out[o + 1] = Math.round(
-        srcData[i00 + 1]! * w00 + srcData[i10 + 1]! * w10 + srcData[i01 + 1]! * w01 + srcData[i11 + 1]! * w11
-      );
-      out[o + 2] = Math.round(
-        srcData[i00 + 2]! * w00 + srcData[i10 + 2]! * w10 + srcData[i01 + 2]! * w01 + srcData[i11 + 2]! * w11
-      );
-      out[o + 3] = Math.round(255 * alpha);
+      writeBilinearPixel(srcData, srcW, srcH, u, v, out, 4 * (py * size + px), alpha);
     }
   }
   dstCtx.putImageData(dstImage, 0, 0);
   return dst;
+}
+
+/** Project a canonical [-180..+180) 2:1 equirectangular canvas onto a Natural Earth 1 globe oval. */
+export function projectEquirectToNaturalEarth1(
+  src: HTMLCanvasElement,
+  width = 620,
+  height = 320,
+  options: { centerLonDeg?: number; padding?: number } = {}
+): HTMLCanvasElement {
+  const dst = document.createElement("canvas");
+  dst.width = width;
+  dst.height = height;
+  const srcCtx = src.getContext("2d");
+  const dstCtx = dst.getContext("2d");
+  if (!srcCtx || !dstCtx || !src.width || !src.height) return dst;
+
+  const srcW = src.width;
+  const srcH = src.height;
+  const srcData = srcCtx.getImageData(0, 0, srcW, srcH).data;
+  const dstImage = dstCtx.createImageData(width, height);
+  const out = dstImage.data;
+
+  const centerLonDeg = options.centerLonDeg ?? 0;
+  const pad = options.padding ?? 8;
+  const proj = geoNaturalEarth1()
+    .rotate([-centerLonDeg, 0])
+    .fitExtent(
+      [
+        [pad, pad],
+        [width - pad, height - pad]
+      ],
+      { type: "Sphere" }
+    );
+  const scale = proj.scale();
+  const [tx, ty] = proj.translate();
+  const centerLonRad = (centerLonDeg * Math.PI) / 180;
+  const halfPi = Math.PI / 2;
+
+  for (let py = 0; py < height; py++) {
+    const yNorm = (ty - (py + 0.5)) / scale;
+    const raw = naturalEarthRaw.invert?.(0, yNorm);
+    if (!raw) continue;
+    const phi = raw[1];
+    if (Math.abs(phi) > halfPi + 1e-4) continue;
+    const clampedPhi = Math.max(-halfPi, Math.min(halfPi, phi));
+    const [xEdge] = naturalEarthRaw(Math.PI, clampedPhi);
+    if (xEdge <= 0) continue;
+    const v = Math.max(0, Math.min(1, 0.5 - clampedPhi / Math.PI));
+
+    for (let px = 0; px < width; px++) {
+      const xNorm = (px + 0.5 - tx) / scale;
+      const edgeDist = (xEdge - Math.abs(xNorm)) * scale + 0.5;
+      const alpha = Math.max(0, Math.min(1, edgeDist));
+      if (alpha <= 0) continue;
+
+      const lambda = Math.max(-Math.PI, Math.min(Math.PI, (xNorm / xEdge) * Math.PI));
+      const lon = lambda + centerLonRad;
+      const u = (((lon / (2 * Math.PI) + 0.5) % 1) + 1) % 1;
+      writeBilinearPixel(srcData, srcW, srcH, u, v, out, 4 * (py * width + px), alpha);
+    }
+  }
+  dstCtx.putImageData(dstImage, 0, 0);
+  return dst;
+}
+
+function koppenToTerrainCode(koppenId: number): number {
+  const code = KOPPEN_CLASSES[koppenId]?.code;
+  if (!code || code === "Ocean") return 0;
+  if (code === "EF" || code === "ET") return 1;
+  if (code === "BWh" || code === "BWk" || code === "BSh") return 2;
+  if (
+    code === "Aw" ||
+    code === "BSk" ||
+    code === "Csa" ||
+    code === "Csb" ||
+    code === "Csc" ||
+    code === "Dsa" ||
+    code === "Dsb" ||
+    code === "Dwa" ||
+    code === "Dwb"
+  ) {
+    return 4;
+  }
+  return 3;
+}
+
+/** Extract a pure terrain-sampling raster from an Orogen or Skin world for region generation. */
+export function extractRegionTerrainRaster(world: PlanetWorldData): OrogenRegionRaster {
+  const { w, h, heightM, ocean, water } = world.raster;
+  let climateTerrain: Uint8Array | undefined;
+  const climateRaster = world.kind === "orogen" ? world.climate?.raster : null;
+  if (climateRaster?.koppen?.length && climateRaster.w === w && climateRaster.h === h) {
+    climateTerrain = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      climateTerrain[i] = koppenToTerrainCode(climateRaster.koppen[i] ?? 0);
+    }
+  }
+  return {
+    w,
+    h,
+    antimeridianLon: world.antimeridianLon,
+    heightM,
+    ocean,
+    water,
+    ...(climateTerrain ? { climateTerrain } : {})
+  };
 }
 
 /** Paint a world directly as an orthographic hemisphere disc for the 2D chart. */

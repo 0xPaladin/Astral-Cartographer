@@ -55,4 +55,29 @@ describe("renderRegionMapSvg", () => {
     expect(burg).toContain('class="astral-regions__burg is-selected"');
     expect(burg).toContain("astral-regions__burg-label");
   });
+
+  it("renders a Natural Earth background image and low-opacity terrain tint when provided", () => {
+    const svg = renderRegionMapSvg(map, layout, {
+      mode: "terrain",
+      colors,
+      backgroundUrl: "data:image/png;base64,TEST"
+    });
+    expect(svg).toContain('class="astral-regions__bg"');
+    expect(svg).toContain('href="data:image/png;base64,TEST"');
+    expect(svg).toContain('fill-opacity="0.24"');
+    expect(svg).toContain('class="astral-regions__graticule"');
+  });
+
+  it("keeps sea cells nearly transparent in state/culture mode over an Orogen backdrop", () => {
+    const withSea = structuredClone(map);
+    withSea.regions[0]!.terrain = "sea";
+    const svg = renderRegionMapSvg(withSea, layout, {
+      mode: "state",
+      colors,
+      backgroundUrl: "data:image/png;base64,TEST"
+    });
+    expect(svg).toContain('data-region-id="region-0"');
+    expect(svg).toContain('fill-opacity="0.06"');
+    expect(svg).toContain('fill-opacity="0.48"');
+  });
 });

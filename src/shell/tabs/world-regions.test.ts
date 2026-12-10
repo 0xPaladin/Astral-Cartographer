@@ -53,6 +53,8 @@ function host(): HTMLElement {
     <div data-regions-authoring>
       <select data-region-detail></select>
       <input data-region-burgs type="number" />
+      <span data-region-land-bias-value></span>
+      <input data-region-land-bias type="range" min="0" max="100" step="5" value="80" />
     </div>
     <div data-regions-details></div>`;
   return container;
@@ -81,6 +83,28 @@ describe("mountWorldRegionsPanel", () => {
     culture.click();
     expect(culture.getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelector('[data-region-id="region-0"]')?.getAttribute("fill")).toMatch(/^#[0-9a-f]{6}$/);
+    panel.destroy();
+  });
+
+  it("updates land bias via slider and notifies setSystemBodyRegion", () => {
+    const container = host();
+    const base = controllerFor("panel-world");
+    const calls: unknown[] = [];
+    const controller = {
+      ...base,
+      setSystemBodyRegion: (id: string, patch: unknown) => calls.push([id, patch]),
+      getRegionBackgroundUrl: () => "data:image/png;base64,BG"
+    } as unknown as AstralShellController;
+
+    const panel = mountWorldRegionsPanel(controller, "panel-world", container);
+    expect(container.querySelector("image.astral-regions__bg")?.getAttribute("href")).toBe("data:image/png;base64,BG");
+
+    const slider = container.querySelector<HTMLInputElement>("[data-region-land-bias]")!;
+    slider.value = "40";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(container.querySelector("[data-region-land-bias-value]")?.textContent).toBe("40%");
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(calls).toEqual([["panel-world", { landBias: 0.4 }]]);
     panel.destroy();
   });
 });

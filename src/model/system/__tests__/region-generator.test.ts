@@ -172,4 +172,35 @@ describe("generateRegionMap", () => {
     expect(map.burgs[0]!.kind).toBe("capital");
     expect(map.states).toEqual([]);
   });
+
+  it("avoids placing burgs, population or states on sea regions when Orogen land exists", () => {
+    const w = 64;
+    const h = 32;
+    const heightM = new Int16Array(w * h);
+    const ocean = new Uint8Array(w * h);
+    const water = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const lat = 90 - ((y + 0.5) / h) * 180;
+      for (let x = 0; x < w; x++) {
+        const lon = ((x + 0.5) / w) * 360 - 180;
+        const idx = y * w + x;
+        const onLand = Math.abs(lon) <= 45 && Math.abs(lat) <= 45;
+        ocean[idx] = onLand ? 0 : 1;
+        heightM[idx] = onLand ? 300 : -2000;
+      }
+    }
+    const map = generateRegionMap(
+      input({
+        detail: "standard",
+        burgs: 6,
+        orogen: { w, h, antimeridianLon: -180, heightM, ocean, water },
+        landBias: 0.5
+      })
+    );
+    const seaIds = new Set(map.regions.filter(r => r.terrain === "sea").map(r => r.id));
+    expect(seaIds.size).toBeGreaterThan(0);
+    expect(map.burgs.every(b => !seaIds.has(b.regionId))).toBe(true);
+    expect(map.regions.filter(r => seaIds.has(r.id)).every(r => r.population === 0 && !r.stateId)).toBe(true);
+    expect(map.regions.every(r => Boolean(r.cultureId))).toBe(true);
+  });
 });

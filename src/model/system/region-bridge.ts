@@ -25,7 +25,7 @@ export function seedRegionCultureCenters(
   for (const [index, share] of cultures.entries()) {
     const region = regionMap.regions.find(entry => entry.cultureId === share.cultureId);
     if (!region) continue;
-    const cell = nearestCell(pack, region, bounds);
+    const cell = nearestCell(pack, region, bounds, regionMap.centerLonDeg);
     const culture = pack.cultures?.[index + 1];
     if (cell >= 0 && culture && !culture.removed) culture.center = cell;
   }
@@ -50,6 +50,7 @@ export function seedRegionCapitals(
       pack,
       region,
       bounds,
+      regionMap.centerLonDeg,
       candidate =>
         pack.cells.state[candidate] === state.i &&
         (!pack.cells.burg[candidate] || pack.cells.burg[candidate] === capital.i)
@@ -126,12 +127,21 @@ export function summarizeSurfaceIntoRegions(pack: PackedGraph, body: BodySociety
     const good = surfaceById.get(id);
     return good ? regionGoodIdForSurfaceName(good.name) : undefined;
   };
-  const regionIndex = (x: number, y: number): number =>
-    nearestRegion(
+  const hasGeo = regionMap.regions.some(region => region.lon !== undefined && region.lat !== undefined);
+  const centerLon = regionMap.centerLonDeg ?? 0;
+  const antimeridianLon = wrapLon(centerLon - 180);
+  const regionIndex = (x: number, y: number): number => {
+    if (hasGeo) {
+      const lon = wrapLon(antimeridianLon + ((x - bounds.minX) / (bounds.maxX - bounds.minX)) * 360);
+      const lat = 90 - ((y - bounds.minY) / (bounds.maxY - bounds.minY)) * 180;
+      return nearestGeoRegion(regionMap.regions, lon, lat);
+    }
+    return nearestRegion(
       regionMap.regions,
       ((x - bounds.minX) / (bounds.maxX - bounds.minX)) * 2 - 1,
       ((y - bounds.minY) / (bounds.maxY - bounds.minY)) * 2 - 1
     );
+  };
 
   for (const cell of pack.cells.i) {
     if (pack.cells.h[cell] < 20) continue;
@@ -229,6 +239,31 @@ function dominant(counts: ReadonlyMap<string, number>): string | undefined {
   return best;
 }
 
+function nearestGeoRegion(regions: readonly WorldRegion[], lon: number, lat: number): number {
+  const rad = Math.PI / 180;
+  const latRad = lat * rad;
+  const lonRad = lon * rad;
+  const ux = Math.cos(latRad) * Math.cos(lonRad);
+  const uy = Math.cos(latRad) * Math.sin(lonRad);
+  const uz = Math.sin(latRad);
+  let best = 0;
+  let bestDot = -2;
+  for (const [index, region] of regions.entries()) {
+    const rLat = (region.lat ?? -region.y * 90) * rad;
+    const rLon = (region.lon ?? region.x * 180) * rad;
+    const dot = ux * Math.cos(rLat) * Math.cos(rLon) + uy * Math.cos(rLat) * Math.sin(rLon) + uz * Math.sin(rLat);
+    if (dot > bestDot) {
+      bestDot = dot;
+      best = index;
+    }
+  }
+  return best;
+}
+
+function wrapLon(lonDeg: number): number {
+  return ((((lonDeg + 180) % 360) + 360) % 360) - 180;
+}
+
 function nearestRegion(regions: readonly WorldRegion[], x: number, y: number): number {
   let best = 0;
   let bestDistance = Infinity;
@@ -281,10 +316,19 @@ function nearestCell(
   pack: PackedGraph,
   region: WorldRegion,
   bounds: Bounds,
+  centerLonDeg = 0,
   filter?: (cell: number) => boolean
 ): number {
-  const targetX = bounds.minX + ((region.x + 1) / 2) * (bounds.maxX - bounds.minX);
-  const targetY = bounds.minY + ((region.y + 1) / 2) * (bounds.maxY - bounds.minY);
+  const spanX = Math.max(1e-6, bounds.maxX - bounds.minX);
+  const spanY = Math.max(1e-6, bounds.maxY - bounds.minY);
+  const antimeridianLon = wrapLon(centerLonDeg - 180);
+  const relLon = region.lon !== undefined ? (((region.lon - antimeridianLon) % 360) + 360) % 360 : (region.x + 1) * 180;
+  const targetX =
+    region.lon !== undefined ? bounds.minX + (relLon / 360) * spanX : bounds.minX + ((region.x + 1) / 2) * spanX;
+  const targetY =
+    region.lat !== undefined
+      ? bounds.minY + ((90 - region.lat) / 180) * spanY
+      : bounds.minY + ((region.y + 1) / 2) * spanY;
   let best = -1;
   let bestDistance = Infinity;
   for (const cell of pack.cells.i) {
