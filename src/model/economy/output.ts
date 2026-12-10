@@ -40,10 +40,20 @@ const IMPROVEMENT_GOODS: Record<string, readonly string[]> = {
     "Gemstones",
     "Metal Ingots, Common",
     "Metal Ingots, Rare Alloys",
+    "Reaction Fuel",
+    "Industrial Polymers",
     "Exotic Jewels",
     "Relic Tech, Salvage"
   ],
-  quarry: ["Stone", "Marble", "Clay", "White sand", "Colonial Materials", "Composite Building Material"],
+  quarry: [
+    "Stone",
+    "Marble",
+    "Clay",
+    "White sand",
+    "Colonial Materials",
+    "Composite Building Material",
+    "Industrial Polymers"
+  ],
   plantation: [
     "Silk",
     "Spices",

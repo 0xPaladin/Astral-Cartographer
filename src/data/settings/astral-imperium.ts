@@ -85,7 +85,7 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
   goods: {
     "Drugs, Recreational": "Recreational Pharmacopoeia",
     "Exotic Circuitry & AI Cores": "Crystal Circuitry & AI Cores",
-    "Longevity Treatment": "Regenerative Treatment",
+    "Immortality Tech": "Regenerative Treatment",
     "Matter Compiler Matrix": "Fabricator Matrix",
     "Native Artwork": "Provincial Artwork"
   },

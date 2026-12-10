@@ -111,7 +111,7 @@ export const VERSE_PACK: SettingPack = {
   },
   goods: {
     "Exotic Circuitry & AI Cores": "Esoteric Circuitry & VI Cores",
-    "Longevity Treatment": "Immortality Treatment",
+    "Immortality Tech": "Immortality Treatment",
     "Matter Compiler Matrix": "Fabricator Matrix",
     "Native Artwork": "Baroque Artwork"
   },

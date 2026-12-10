@@ -140,7 +140,7 @@ describe("setting packs", () => {
       expect(renameFor("verse")).toContain("Esoteric Circuitry & VI Cores");
       expect(renameFor("astralImperium")).toContain("Regenerative Treatment");
       expect(renameFor("astralRelay")).toContain("Gene-Mod Treatment");
-      expect(renameFor("fantasy")).toContain("Longevity Treatment");
+      expect(renameFor("fantasy")).toContain("Immortality Tech");
     } finally {
       vi.unstubAllGlobals();
     }

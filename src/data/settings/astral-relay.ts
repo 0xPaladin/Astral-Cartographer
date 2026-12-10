@@ -86,7 +86,7 @@ export const ASTRAL_RELAY_PACK: SettingPack = {
   },
   goods: {
     "Exotic Circuitry & AI Cores": "Exotic Circuitry & Combat VI Cores",
-    "Longevity Treatment": "Gene-Mod Treatment",
+    "Immortality Tech": "Gene-Mod Treatment",
     "Matter Compiler Matrix": "Universal Fabricator Matrix",
     "Native Artwork": "Colony Artwork"
   },

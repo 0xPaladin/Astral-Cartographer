@@ -195,7 +195,7 @@ Make the catalogue setting-neutral and mark it so detection no longer depends on
 | Parts, Pretech Industry | Parts, Advanced Industry |
 | Small Arms, Pretech | Small Arms, Advanced |
 | Postech Building Material | Composite Building Material |
-| Ghoul Immortality Tech | Longevity Treatment |
+| Ghoul Immortality Tech | Immortality Tech |
 | Esoteric Circuitry & VI Cores | Exotic Circuitry & AI Cores |
 
 - Tier tags `postech` / `pretech` became `advanced` / `cutting-edge`; `tl0`–`tl5` stay. Every good
