@@ -5,6 +5,7 @@ export const Controllers = createRegistry(
   {
     AiGenerator: () => import("@/controllers/ai-generator").then(m => m.AiGenerator),
     AstralMarkers: () => import("@/controllers/astral-markers").then(m => m.AstralMarkers),
+    AstralMegastructures: () => import("@/controllers/astral-megastructures").then(m => m.AstralMegastructures),
     AstralMode: () => import("@/controllers/astral-mode").then(m => m.AstralMode),
     AstralNames: () => import("@/controllers/astral-names").then(m => m.AstralNames),
     AstralNetworks: () => import("@/controllers/astral-networks").then(m => m.AstralNetworks),

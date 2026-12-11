@@ -214,6 +214,9 @@ and every pinned world. Version 1 files (one system) still load.
   "worlds": [
     { "systemKey": "Sector-1/astral/system/12", "bodyId": "planet-3", "name": "…", "surface": {…}, "hash": "…", "map": "…full .map text…" }
   ],
+  "vessels": [
+    { "id": "vessel-1", "name": "Grand Horizon", "vesselClass": "worldship", "status": "active", "location": { "kind": "sector", "x": 420, "y": 180 }, "governance": "autonomous_ai", "lengthKm": 60, "widthKm": 20, "bays": 24, "speedLyPerDay": 8, "population": 500000000, "capabilities": ["habitat", "shipyard", "foundry", "trade_hub"] }
+  ],
   "story": { "schemaVersion": 1, "meta": {…}, "clock": {…}, "declarations": {…}, "chapters": […] }
 }
 ```
@@ -228,6 +231,9 @@ and every pinned world. Version 1 files (one system) still load.
   unchanged, and unpinned worlds rebuild from their recipe with the restored `SystemSociety` context.
 - **`worlds`** holds a full `.map` only for pinned worlds; each snapshot names its system so body
   ids (`planet-3`) cannot collide across systems.
+- **`vessels`** (optional) holds sector-level mobile megaships (`SectorVessel` records defined in
+  `src/model/astral/sector-vessels.ts`), each tracking its `vesselClass`, specs, governance,
+  capabilities, and `location` (`system`, `sector`, or `transit`).
 - **Load Sector** accepts `.sector.gz` (gzip) or plain JSON. With a `chart`, it restores the chart and
   stays on the sector view; an old v1 file opens its single system's active world as before. Pinned
   chunks are unpacked lazily when their body is opened, and unpinned worlds rebuild from their

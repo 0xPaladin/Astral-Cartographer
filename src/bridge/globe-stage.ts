@@ -1,6 +1,7 @@
 import { GlobeView } from "@orogen/v2/js/app/globe-view.js";
 import { cloudFields, cloudStorms } from "@orogen/v2/js/view/clouds.js";
 import * as THREE from "three";
+import type { SectorVessel } from "@/model/astral/sector-vessels";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import type { Belt } from "@/model/physical/astral-system/system";
@@ -63,7 +64,8 @@ export interface GlobePickResult {
 export type SystemPick =
   | { kind: "body"; body: CelestialBody; clientX: number; clientY: number }
   | { kind: "belt"; belt: Belt; clientX: number; clientY: number }
-  | { kind: "structure"; structure: SystemStructure; clientX: number; clientY: number };
+  | { kind: "structure"; structure: SystemStructure; clientX: number; clientY: number }
+  | { kind: "vessel"; vessel: SectorVessel; clientX: number; clientY: number };
 
 export type HoverPick = GlobePickResult | SystemPick | null;
 

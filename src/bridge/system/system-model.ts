@@ -1,3 +1,4 @@
+import type { SectorVessel } from "@/model/astral/sector-vessels";
 import { HI as computeHabitability } from "@/model/physical/astral-system/astrophysics";
 import { generateMoon, generatePlanet, type Moon, type Planet } from "@/model/physical/astral-system/planet";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
@@ -130,6 +131,8 @@ export interface SystemModel {
   customBelts?: Belt[];
   /** user-authored stations, Orbitals, Ringworlds, and Dyson structures */
   structures: SystemStructure[];
+  /** transient projection of docked sector megaships; persisted in SectorFile.vessels, never SystemOverrides */
+  dockedVessels?: SectorVessel[];
   /** the user's hand-placed portals; saved with the system */
   portals: SystemPortal[];
   bodies: CelestialBody[];
@@ -169,6 +172,7 @@ export interface AdoptSystemOptions {
   beltOverrides?: Record<string, BeltOverride>;
   customBelts?: Belt[];
   structures?: SystemStructure[];
+  dockedVessels?: SectorVessel[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
   /** the burg economy snapshot; defaults to `originContext.economy` */
@@ -492,6 +496,7 @@ function rebuildModelSociety(
     | "localCultures"
     | "belts"
     | "structures"
+    | "dockedVessels"
     | "sectorSetting"
     | "originContext"
     | "isSolPreset"
@@ -521,13 +526,22 @@ function rebuildModelSociety(
   });
   const society = opts.societyOverride ? applySocietyOverride(generated, opts.societyOverride) : generated;
   if (!usesSystemEconomy(society.regime)) {
-    reconcileSystemOffworldEconomy(society, { belts: opts.belts, structures: opts.structures });
+    reconcileSystemOffworldEconomy(society, {
+      belts: opts.belts,
+      structures: opts.structures,
+      vessels: opts.dockedVessels
+    });
   }
   const effectiveBodies = society.effectiveBodies.map(entry => {
     const manualArchetype = opts.bodyArchetypes?.[entry.id];
     return manualArchetype && isLandable(entry) ? { ...entry, archetype: manualArchetype } : entry;
   });
-  const known = knownNodeIds({ bodies: effectiveBodies, belts: opts.belts, structures: opts.structures });
+  const known = knownNodeIds({
+    bodies: effectiveBodies,
+    belts: opts.belts,
+    structures: opts.structures,
+    dockedVessels: opts.dockedVessels
+  });
   const generatedRoutes = generateSystemRoutes(effectiveBodies, society, star, {
     belts: opts.belts,
     structures: opts.structures
@@ -680,6 +694,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     localCultures: options.localCultures,
     belts,
     structures,
+    dockedVessels: options.dockedVessels,
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
     isSolPreset: options.isSolPreset,
@@ -720,6 +735,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     routes,
     belts,
     structures,
+    ...(options.dockedVessels?.length ? { dockedVessels: options.dockedVessels } : {}),
     bodies: effectiveBodies,
     star,
     homeworldId,
@@ -836,6 +852,7 @@ export function updateModelSociety(
     ...(model.beltOverrides ? { beltOverrides: model.beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
+    ...(model.dockedVessels?.length ? { dockedVessels: model.dockedVessels } : {}),
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
     cultureSet: "cultureSet" in patch ? patch.cultureSet : model.cultureSet,
     coreWorlds: "coreWorlds" in patch ? patch.coreWorlds : model.coreWorlds,
@@ -951,7 +968,11 @@ export function updateModelSystemCultures(model: SystemModel, nextCultures: Syst
   }
   const nextSociety: SystemSociety = { ...model.society, cultures, bodies, belts, structures };
   if (!usesSystemEconomy(nextSociety.regime)) {
-    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+    reconcileSystemOffworldEconomy(nextSociety, {
+      belts: model.belts,
+      structures: model.structures,
+      vessels: model.dockedVessels
+    });
   }
   const routes =
     model.routesOverride ??
@@ -1143,9 +1164,31 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
     bodies: { ...model.society.bodies, [bodyId]: nextBody }
   };
   if (!usesSystemEconomy(nextSociety.regime)) {
-    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+    reconcileSystemOffworldEconomy(nextSociety, {
+      belts: model.belts,
+      structures: model.structures,
+      vessels: model.dockedVessels
+    });
   }
   return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+}
+
+/** Project docked sector megaships onto a system model and reconcile its wildland economy. */
+export function syncModelDockedVessels(model: SystemModel, dockedVessels: SectorVessel[]): SystemModel {
+  const society = model.society ? structuredClone(model.society) : model.society;
+  if (society && !usesSystemEconomy(society.regime)) {
+    reconcileSystemOffworldEconomy(society, {
+      belts: model.belts,
+      structures: model.structures,
+      vessels: dockedVessels
+    });
+  }
+  const { dockedVessels: _prev, ...rest } = model;
+  return {
+    ...rest,
+    ...(society ? { society } : {}),
+    ...(dockedVessels.length ? { dockedVessels: [...dockedVessels] } : {})
+  };
 }
 
 /** Update polities/claims on system bodies, belts, or structures and keep culture shares & lanes aligned. */
@@ -1215,7 +1258,11 @@ export function updateModelSystemPolities(
   }
   const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
   if (!usesSystemEconomy(nextSociety.regime)) {
-    reconcileSystemOffworldEconomy(nextSociety, { belts: model.belts, structures: model.structures });
+    reconcileSystemOffworldEconomy(nextSociety, {
+      belts: model.belts,
+      structures: model.structures,
+      vessels: model.dockedVessels
+    });
   }
   const routes =
     model.routesOverride ??

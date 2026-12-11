@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { VESSEL_CAPABILITIES, VESSEL_CLASSES, VESSEL_GOVERNANCES } from "@/model/astral/sector-vessels";
 import { StoryBundleSchema } from "@/model/story/if-schema";
+import { STRUCTURE_STATUSES } from "@/model/system/system-structures";
 import { SurfaceSchema } from "../world-data";
-import { AstralSystemRecordSchema } from "../world-persistence";
+import { AstralSystemRecordSchema, StructureAnchorSchema } from "../world-persistence";
 import { WorldRecipeSchema } from "./world-recipe";
 
 /** One pinned world's full snapshot inside a sector file. */
@@ -65,6 +67,47 @@ export const SectorSystemSchema = z.object({
 });
 export type SectorSystem = z.infer<typeof SectorSystemSchema>;
 
+const VesselLocationSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("system"),
+    burgId: z.number().int().positive(),
+    anchor: StructureAnchorSchema
+  }),
+  z.object({
+    kind: z.literal("sector"),
+    x: z.number().finite(),
+    y: z.number().finite()
+  }),
+  z.object({
+    kind: z.literal("transit"),
+    fromBurgId: z.number().int().positive(),
+    toBurgId: z.number().int().positive(),
+    progress: z.number().min(0).max(1)
+  })
+]);
+
+/** One mobile mega-capital vessel tracked at sector scale. */
+export const SectorVesselSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  vesselClass: z.enum(VESSEL_CLASSES),
+  subClass: z.string().optional(),
+  status: z.enum(STRUCTURE_STATUSES),
+  location: VesselLocationSchema,
+  governance: z.enum(VESSEL_GOVERNANCES),
+  commandName: z.string().optional(),
+  lengthKm: z.number().positive(),
+  widthKm: z.number().positive(),
+  bays: z.number().int().nonnegative(),
+  speedLyPerDay: z.number().nonnegative(),
+  population: z.number().int().nonnegative(),
+  capabilities: z.array(z.enum(VESSEL_CAPABILITIES)),
+  stateId: z.number().int().nonnegative().optional(),
+  cultureId: z.number().int().nonnegative().optional(),
+  notes: z.string().optional(),
+  lock: z.boolean().optional()
+});
+
 /** v2: the chart plus every visited system. The file grows with what the GM authored. */
 export const SectorFileSchema = z
   .object({
@@ -73,6 +116,7 @@ export const SectorFileSchema = z
     chart: SectorChartSchema.optional(),
     systems: z.array(SectorSystemSchema),
     worlds: z.array(SectorWorldSnapshotSchema),
+    vessels: z.array(SectorVesselSchema).optional(),
     story: StoryBundleSchema.optional()
   })
   .refine(
@@ -82,6 +126,10 @@ export const SectorFileSchema = z
   .refine(
     file => new Set(file.worlds.map(world => `${world.systemKey}|${world.bodyId}`)).size === file.worlds.length,
     "a sector file may hold one snapshot per body"
+  )
+  .refine(
+    file => !file.vessels || new Set(file.vessels.map(vessel => vessel.id)).size === file.vessels.length,
+    "a sector file may hold one entry per vessel"
   );
 export type SectorFile = z.infer<typeof SectorFileSchema>;
 

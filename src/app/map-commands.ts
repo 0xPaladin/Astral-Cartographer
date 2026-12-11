@@ -389,6 +389,12 @@ export const MAP_COMMANDS: MapCommand[] = [
     run: () => Controllers.AstralSystems.open()
   },
   {
+    id: "openMegastructures",
+    name: "Open Megastructures Editor",
+    aliases: "astral megastructures stations orbitals ringworlds dyson structures sci-fi",
+    run: () => Controllers.AstralMegastructures.open()
+  },
+  {
     id: "transports",
     name: t("Transport Types"),
     link: true,

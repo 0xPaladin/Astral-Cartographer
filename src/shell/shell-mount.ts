@@ -3,6 +3,7 @@ import { archetypeLabel } from "@/bridge/system/system-look";
 import { listSystemNodes } from "@/bridge/system/system-nodes";
 import { ViewportModeBridge } from "@/bridge/viewport-mode-bridge";
 import { Controllers } from "@/controllers";
+import type { SectorVessel } from "@/model/astral/sector-vessels";
 import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
@@ -179,10 +180,41 @@ function formatStructureInspectorHtml(structure: SystemStructure, controller: As
   `;
 }
 
+function formatVesselInspectorHtml(vessel: SectorVessel, controller: AstralShellController): string {
+  const system = controller.getState().system;
+  const loc = vessel.location;
+  let anchorText = "Deep space";
+  if (loc.kind === "system") {
+    const anchor = loc.anchor;
+    anchorText =
+      anchor.type === "star"
+        ? `Star · ${anchor.orbitAU.toFixed(2)} AU`
+        : anchor.type === "body"
+          ? `Orbiting ${system?.bodies.find(b => b.id === anchor.parentId)?.name ?? anchor.parentId} (${anchor.zone})`
+          : `In ${system?.belts.find(b => b.id === anchor.beltId)?.name ?? anchor.beltId}`;
+  }
+  const className = vessel.vesselClass.replace(/_/g, " ");
+  const sub = vessel.subClass ? ` · ${vessel.subClass}` : "";
+  const caps = vessel.capabilities.length ? ` · ${vessel.capabilities.map(c => c.replace(/_/g, " ")).join(", ")}` : "";
+  return /* html */ `
+    <div class="astral-inspector__head">
+      <div class="astral-inspector__title">${escapeHtml(vessel.name)}</div>
+    </div>
+    <div class="astral-inspector__line">${escapeHtml(className)}${escapeHtml(sub)} · ${escapeHtml(vessel.status)}</div>
+    <div class="astral-inspector__line">${escapeHtml(anchorText)}</div>
+    <div class="astral-inspector__line">${vessel.lengthKm} × ${vessel.widthKm} km · ${vessel.bays} bays · ${vessel.speedLyPerDay} ly/d</div>
+    <div class="astral-inspector__line">Pop ${vessel.population.toLocaleString()}${escapeHtml(caps)}</div>
+    <div class="astral-row">
+      <button type="button" class="astral-btn astral-btn--primary astral-btn--block" data-open-megastructures-editor>Open Sector Megastructures</button>
+    </div>
+  `;
+}
+
 function formatInspectorHtml(pick: InspectedPick, controller: AstralShellController): string {
   if (pick.kind === "body") return formatBodyInspectorHtml(pick.body, controller);
   if (pick.kind === "belt") return formatBeltInspectorHtml(pick.belt, controller);
   if (pick.kind === "structure") return formatStructureInspectorHtml(pick.structure, controller);
+  if (pick.kind === "vessel") return formatVesselInspectorHtml(pick.vessel, controller);
   const { orogen } = pick;
   const latStr = `${Math.abs(pick.latDeg).toFixed(1)}°${pick.latDeg >= 0 ? "N" : "S"}`;
   const lonStr = `${Math.abs(pick.lonDeg).toFixed(1)}°${pick.lonDeg >= 0 ? "E" : "W"}`;
@@ -245,6 +277,10 @@ export function mountAstralShell(
         }
         if (pick?.kind === "structure") {
           controller.focusNode(pick.structure.id);
+          return;
+        }
+        if (pick?.kind === "vessel") {
+          controller.focusNode(pick.vessel.id);
           return;
         }
         if (controller.getState().viewLevel === "system" && !pick) {
@@ -448,6 +484,11 @@ export function mountAstralShell(
     const openStructs = target.closest<HTMLButtonElement>("[data-open-structures-editor]");
     if (openStructs) {
       openSystemStructuresEditor(controller);
+      return;
+    }
+    const openMegas = target.closest<HTMLButtonElement>("[data-open-megastructures-editor]");
+    if (openMegas) {
+      Controllers.AstralMegastructures.open(controller);
       return;
     }
     const open = target.closest<HTMLButtonElement>("[data-open-body]");
@@ -663,6 +704,10 @@ export function mountAstralShell(
       selectedId && !selectedBody && !selectedBelt
         ? state.system?.structures.find(structure => structure.id === selectedId)
         : undefined;
+    const selectedVessel =
+      selectedId && !selectedBody && !selectedBelt && !selectedStructure
+        ? state.system?.dockedVessels?.find(vessel => vessel.id === selectedId)
+        : undefined;
     const pick: InspectedPick | null =
       state.inspectedPick ??
       (selectedBody
@@ -671,7 +716,9 @@ export function mountAstralShell(
           ? ({ kind: "belt", belt: selectedBelt, clientX: 0, clientY: 0 } as SystemPick)
           : selectedStructure
             ? ({ kind: "structure", structure: selectedStructure, clientX: 0, clientY: 0 } as SystemPick)
-            : null);
+            : selectedVessel
+              ? ({ kind: "vessel", vessel: selectedVessel, clientX: 0, clientY: 0 } as SystemPick)
+              : null);
     const portal = state.selectedPortalId
       ? state.system?.portals.find(entry => entry.id === state.selectedPortalId)
       : undefined;

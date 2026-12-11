@@ -34,15 +34,10 @@ import {
   type BeltComposition,
   type BeltDensity,
   DYSON_VARIANTS,
-  type DysonVariant,
   STATION_ROLES,
-  STRUCTURE_ANCHOR_ZONES,
   STRUCTURE_KINDS,
   STRUCTURE_STATUSES,
-  type StationRole,
-  type StructureAnchorZone,
   type StructureKind,
-  type StructureStatus,
   type SystemStructure
 } from "@/model/system/system-structures";
 import type { OffworldGateway } from "@/model/system/wildland-economy";
@@ -67,6 +62,15 @@ import { ensureEl } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
+import {
+  applyStructureChangePatch,
+  applyStructureInputPatch,
+  defaultStructureAnchor,
+  renderStructureAnchorCell,
+  STRUCTURE_KIND_LABELS,
+  STRUCTURE_SWATCH,
+  structureAnchorLabel
+} from "./structure-editor-helpers";
 import { openSystemNodeView, openWorldRegions } from "./world-regions";
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
@@ -3934,20 +3938,6 @@ export function mountSystemBeltsEditorPanel(
 
 const structuresDialogId = "systemStructuresEditor" as const;
 
-const STRUCTURE_SWATCH: Record<StructureKind, string> = {
-  station: "#38bdf8",
-  orbital: "#22c55e",
-  ringworld: "#eab308",
-  dyson: "#f59e0b"
-};
-
-const STRUCTURE_KIND_LABELS: Record<StructureKind, string> = {
-  station: "Station",
-  orbital: "Orbital",
-  ringworld: "Ringworld",
-  dyson: "Dyson"
-};
-
 interface StructureRow {
   structure: SystemStructure;
   anchorLabel: string;
@@ -4000,43 +3990,6 @@ const structureColumns: EditorColumn<StructureRow>[] = [
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
 ];
-
-function anchorTargetOptionsHtml(model: SystemModel, structure: SystemStructure): string {
-  const anchor = structure.anchor;
-  if (structure.kind !== "station") {
-    return `<option value="star" selected>Star</option>`;
-  }
-  const currentVal =
-    anchor.type === "star" ? "star" : anchor.type === "body" ? `body:${anchor.parentId}` : `belt:${anchor.beltId}`;
-  const bodyOpts = model.bodies.map(
-    b =>
-      `<option value="body:${escapeHtml(b.id)}"${currentVal === `body:${b.id}` ? " selected" : ""}>${escapeHtml(b.name)}</option>`
-  );
-  const beltOpts = model.belts.map(
-    b =>
-      `<option value="belt:${escapeHtml(b.id)}"${currentVal === `belt:${b.id}` ? " selected" : ""}>${escapeHtml(b.name)}</option>`
-  );
-  return `<option value="star"${currentVal === "star" ? " selected" : ""}>Star (AU)</option>${
-    bodyOpts.length ? `<optgroup label="Worlds">${bodyOpts.join("")}</optgroup>` : ""
-  }${beltOpts.length ? `<optgroup label="Belts">${beltOpts.join("")}</optgroup>` : ""}`;
-}
-
-function renderStructureAnchorCell(model: SystemModel, structure: SystemStructure): string {
-  const anchor = structure.anchor;
-  const targetSelect =
-    structure.kind === "station"
-      ? `<select data-col="anchorTarget" style="max-width: 7em">${anchorTargetOptionsHtml(model, structure)}</select>`
-      : `<span class="astral-caption">Star</span>`;
-  const subControl =
-    anchor.type === "star"
-      ? `<input data-col="orbitAU" type="number" min="0.05" max="100" step="0.05" value="${anchor.orbitAU.toFixed(2)}" style="width: 4.4em" />`
-      : anchor.type === "body"
-        ? `<select data-col="zone" style="width: 4.8em">${STRUCTURE_ANCHOR_ZONES.map(
-            z => `<option value="${z}"${z === anchor.zone ? " selected" : ""}>${z}</option>`
-          ).join("")}</select>`
-        : `<span class="astral-caption">belt</span>`;
-  return `<div data-col="anchor" style="display:flex;align-items:center;gap:0.25em">${targetSelect}${subControl}</div>`;
-}
 
 function renderStructureDetailCell(structure: SystemStructure): string {
   switch (structure.kind) {
@@ -4095,16 +4048,10 @@ export function mountSystemStructuresEditorPanel(
     const query = filterState.search.trim().toLowerCase();
     return model.structures
       .map(structure => {
-        const anchorLabel =
-          structure.anchor.type === "star"
-            ? `Star ${structure.anchor.orbitAU.toFixed(2)} AU`
-            : structure.anchor.type === "body"
-              ? `${names.get(structure.anchor.parentId) ?? structure.anchor.parentId} (${structure.anchor.zone})`
-              : `${names.get(structure.anchor.beltId) ?? structure.anchor.beltId}`;
         const society = model.society?.structures?.[structure.id];
         return {
           structure,
-          anchorLabel,
+          anchorLabel: structureAnchorLabel(model, structure, names),
           orbitAU: resolveNodeOrbitAU(model, structure.id) ?? 0,
           population: society?.population ?? 0,
           populationShare: society?.populationShare ?? 0,
@@ -4222,21 +4169,7 @@ export function mountSystemStructuresEditorPanel(
     const val = target.valueAsNumber;
     if (!Number.isFinite(val)) return;
     withSuppressed(suppressRef, () =>
-      controller.updateSystemStructure(id, current => {
-        if (col === "orbitAU" && current.anchor.type === "star") {
-          return { ...current, anchor: { type: "star", orbitAU: Math.max(0.05, val) } };
-        }
-        if (col === "widthKm" && (current.kind === "orbital" || current.kind === "ringworld")) {
-          return { ...current, widthKm: Math.max(10, val) };
-        }
-        if (col === "hi" && (current.kind === "orbital" || current.kind === "ringworld")) {
-          return { ...current, HI: Math.min(6, Math.max(1, Math.round(val))) };
-        }
-        if (col === "completionPct" && current.kind === "dyson") {
-          return { ...current, completionPct: Math.min(100, Math.max(0, Math.round(val))) };
-        }
-        return current;
-      })
+      controller.updateSystemStructure(id, current => applyStructureInputPatch(current, col, val))
     );
   });
 
@@ -4258,29 +4191,7 @@ export function mountSystemStructuresEditorPanel(
       setStructureOwner(controller, id, `${structName} Charter`, { cultureId: target.value });
       return;
     }
-    controller.updateSystemStructure(id, current => {
-      if (col === "status") return { ...current, status: target.value as StructureStatus };
-      if (col === "role" && current.kind === "station") {
-        return { ...current, role: target.value as StationRole };
-      }
-      if (col === "variant" && current.kind === "dyson") {
-        return { ...current, variant: target.value as DysonVariant };
-      }
-      if (col === "zone" && current.kind === "station" && current.anchor.type === "body") {
-        return { ...current, anchor: { ...current.anchor, zone: target.value as StructureAnchorZone } };
-      }
-      if (col === "anchorTarget" && current.kind === "station") {
-        if (target.value === "star") return { ...current, anchor: { type: "star", orbitAU: 1 } };
-        const [prefix, targetId] = target.value.split(":");
-        if (prefix === "body" && targetId) {
-          return { ...current, anchor: { type: "body", parentId: targetId, zone: "high" } };
-        }
-        if (prefix === "belt" && targetId) {
-          return { ...current, anchor: { type: "belt", beltId: targetId } };
-        }
-      }
-      return current;
-    });
+    controller.updateSystemStructure(id, current => applyStructureChangePatch(current, col, target));
   });
 
   bodyEl.addEventListener("click", event => {
@@ -4312,15 +4223,7 @@ export function mountSystemStructuresEditorPanel(
     const model = controller.getState().system;
     if (!model) return;
     const kind = ensureEl<HTMLSelectElement>("sysStructsAddKind").value as StructureKind;
-    const home = model.bodies.find(b => b.id === model.homeworldId);
-    const homeAU = home?.orbit.semiMajorAxisAU ?? 1;
-    const anchor =
-      kind === "station" && model.homeworldId
-        ? ({ type: "body", parentId: model.homeworldId, zone: "high" } as const)
-        : kind === "dyson"
-          ? ({ type: "star", orbitAU: 0.35 } as const)
-          : ({ type: "star", orbitAU: +(homeAU + 0.15).toFixed(2) } as const);
-    controller.addSystemStructure({ kind, anchor, lock: true });
+    controller.addSystemStructure({ kind, anchor: defaultStructureAnchor(model, kind), lock: true });
   });
 
   table.reset();

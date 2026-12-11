@@ -407,4 +407,57 @@ describe("wildland economy primitives", () => {
     );
     expect(colonyPort.offworldLinks).toContain("home");
   });
+
+  it("integrates active docked port vessels into body gravity cost, belt gates, and vessel gateways", async () => {
+    const { createDefaultVessel } = await import("@/model/astral/sector-vessels");
+    const home = worldBody("home", 1, 1, "terran");
+    const belts = [{ id: "belt-0", name: "Ore Ring", innerAU: 2.2, outerAU: 2.8, composition: "metallic" as const }];
+    const society = generateSystemSociety({
+      systemSeed: "vessel-econ-1",
+      bodies: [home],
+      homeworldId: "home",
+      regime: "shattered",
+      systemPeople: 40_000,
+      belts
+    });
+
+    const baseline = reconcileSystemOffworldEconomy(society, { belts });
+    const baseHomeGravity = baseline.gateways.home!.gravityCost;
+    expect(baseline.gateways["belt-0"]?.offworldCapable).toBe(false);
+
+    const portVessel = createDefaultVessel("worldship", {
+      id: "vessel-dock",
+      name: "Vanguard Hull",
+      location: { kind: "system", burgId: 1, anchor: { type: "body", parentId: "home", zone: "high" } }
+    });
+    const dormantVessel = createDefaultVessel("foundry", {
+      id: "vessel-dormant",
+      name: "Dead Hulk",
+      status: "derelict",
+      location: { kind: "system", burgId: 1, anchor: { type: "belt", beltId: "belt-0" } }
+    });
+
+    const withDormant = reconcileSystemOffworldEconomy(society, {
+      belts,
+      vessels: [portVessel, dormantVessel]
+    });
+
+    expect(withDormant.gateways["vessel-dock"]).toMatchObject({
+      nodeId: "vessel-dock",
+      kind: "vessel",
+      name: "Vanguard Hull",
+      gravityCost: 0,
+      offworldCapable: true
+    });
+    expect(withDormant.gateways["vessel-dormant"]?.offworldCapable).toBe(false);
+    expect(withDormant.gateways.home?.gravityCost).toBeLessThan(baseHomeGravity);
+    expect(withDormant.gateways["belt-0"]?.offworldCapable).toBe(false);
+
+    const activeBeltVessel = { ...dormantVessel, id: "vessel-belt-active", status: "active" as const };
+    const withActiveBelt = reconcileSystemOffworldEconomy(society, {
+      belts,
+      vessels: [portVessel, activeBeltVessel]
+    });
+    expect(withActiveBelt.gateways["belt-0"]?.offworldCapable).toBe(true);
+  });
 });

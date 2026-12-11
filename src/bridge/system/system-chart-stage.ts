@@ -735,6 +735,19 @@ export class SystemChartStage {
         }),
         svgEl("circle", { cx: x.toFixed(2), cy: y.toFixed(2), r: (r * 0.28).toFixed(2), fill: "#fef08a" })
       );
+    } else if (kind === "megaship") {
+      const pts = [
+        [x + r * 0.92, y],
+        [x - r * 0.68, y - r * 0.56],
+        [x - r * 0.36, y],
+        [x - r * 0.68, y + r * 0.56]
+      ]
+        .map(([px, py]) => `${px!.toFixed(2)},${py!.toFixed(2)}`)
+        .join(" ");
+      g.append(
+        svgEl("polygon", { points: pts, fill: shadeColor(color, -0.35), stroke: color, "stroke-width": "2" }),
+        svgEl("circle", { cx: (x - r * 0.1).toFixed(2), cy: y.toFixed(2), r: (r * 0.24).toFixed(2), fill: color })
+      );
     } else {
       // dyson swarm / shell
       const hex = Array.from({ length: 6 }, (_, i) => {
