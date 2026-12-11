@@ -1,4 +1,5 @@
 import type { ZodType } from "zod";
+import type { ChapterAst, LocationRef, StoryClockConfig, StoryDeclarations, StoryScalar } from "./story";
 import { STORY_ENTITY_KINDS } from "./story";
 
 /** Entity kinds the script runtime can address: story kinds plus the Astral scales. */
@@ -80,4 +81,150 @@ export interface ScriptRunOptions {
   mode?: MutationMode;
   scope?: ScriptScope;
   host?: unknown;
+}
+
+export type ScriptKind = "action" | "simulation" | "story" | "pipeline";
+
+export type ScriptValueType = "boolean" | "number" | "string" | "entity";
+
+export interface ScriptInputDecl {
+  type: ScriptValueType;
+  required?: boolean;
+  default?: StoryScalar;
+  label?: string;
+  min?: number;
+  max?: number;
+  choices?: readonly StoryScalar[];
+}
+
+export interface ScriptOutputDecl {
+  type: ScriptValueType;
+  label?: string;
+}
+
+export interface ScriptStoreDecl {
+  type: ScriptValueType;
+  initial?: StoryScalar;
+  label?: string;
+}
+
+export type ScriptBinding = { fromInput: string } | { fromOutput: string } | { fromStore: string };
+
+export type ScriptArgValue =
+  | StoryScalar
+  | ScriptBinding
+  | ScriptEntityRef
+  | ScriptArgValue[]
+  | { [key: string]: ScriptArgValue };
+
+export type ScriptStep =
+  | { kind: "verb"; id: string; verb: string; args: Record<string, ScriptArgValue> }
+  | { kind: "call"; id: string; scriptId: string; inputs?: Record<string, ScriptArgValue>; output?: string }
+  | { kind: "set"; id: string; output: string; value: ScriptArgValue }
+  | {
+      kind: "if";
+      id: string;
+      when: { left: ScriptArgValue; op: "==" | "!=" | "<" | "<=" | ">" | ">="; right: ScriptArgValue };
+      thenSteps: ScriptStep[];
+      elseSteps?: ScriptStep[];
+    };
+
+export interface ScriptProgram {
+  steps: ScriptStep[];
+}
+
+export interface ScriptModuleRecord {
+  id: string;
+  title?: string;
+  defaultPov?: number;
+  tags?: string[];
+  source?: string;
+  ast?: ChapterAst;
+  program?: ScriptProgram;
+}
+
+export interface PipelineStepRef {
+  id: string;
+  scriptId: string;
+  enabled: boolean;
+  inputs?: Record<string, ScriptArgValue>;
+}
+
+export interface PipelinePhase {
+  id: string;
+  label: string;
+  mode: "direct" | "plan";
+  budgetVar?: string;
+  standbyLimit?: number;
+  steps: PipelineStepRef[];
+}
+
+export interface ScriptPipelineConfig {
+  mode: "sequential" | "phased";
+  steps?: PipelineStepRef[];
+  phases?: PipelinePhase[];
+  defaults?: Record<string, StoryScalar>;
+}
+
+export interface ScriptMeta {
+  id: string;
+  title: string;
+  author?: string;
+  version: string;
+  description?: string;
+  kind: ScriptKind;
+  scopes: readonly ScriptScale[];
+  portable: boolean;
+  tags: readonly string[];
+  builtin?: boolean;
+  contentHash: string;
+}
+
+export interface ScriptStoryConfig {
+  entryScene: string;
+  coverStage?: LocationRef;
+  playOnly: boolean;
+  compiledOnly: boolean;
+}
+
+export interface ScriptPackage {
+  schemaVersion: 1;
+  meta: ScriptMeta;
+  clock?: StoryClockConfig;
+  declarations?: StoryDeclarations;
+  modules: ScriptModuleRecord[];
+  inputs?: Record<string, ScriptInputDecl>;
+  outputs?: Record<string, ScriptOutputDecl>;
+  stores?: Record<string, ScriptStoreDecl>;
+  pipeline?: ScriptPipelineConfig;
+  story?: ScriptStoryConfig;
+}
+
+export interface ScriptWorkspaceBundle {
+  schemaVersion: 1;
+  packages: ScriptPackage[];
+  activePackageId?: string;
+  stores?: Record<string, Record<string, Record<string, StoryScalar>>>;
+}
+
+export type ScriptRunValue = StoryScalar | readonly ScriptRunValue[] | { readonly [key: string]: ScriptRunValue };
+
+export type ScriptScalar = StoryScalar;
+
+export interface ScriptRunResult {
+  scriptId: string;
+  mode: MutationMode;
+  ok: boolean;
+  outputs: Record<string, ScriptRunValue>;
+  ops: readonly CapabilityOp[];
+  labels: readonly string[];
+  calls: readonly ScriptRunResult[];
+  error?: string;
+  durationMs: number;
+}
+
+export interface ScriptPreviewRow {
+  verb: string;
+  label: string;
+  args: Record<string, unknown>;
 }

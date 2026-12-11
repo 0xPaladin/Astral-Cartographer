@@ -66,7 +66,7 @@ export const LocationRefSchema: z.ZodType<LocationRef> = z.discriminatedUnion("s
   })
 ]);
 
-const StoryClockConfigSchema = z.object({
+export const StoryClockConfigSchema = z.object({
   unitSingular: z.string().min(1),
   unitPlural: z.string().min(1),
   startTick: z.number().int(),
@@ -115,7 +115,7 @@ const StorySpoilerPolicySchema = z.object({
   hiddenPointmapNodes: z.record(z.string(), z.array(z.number().int().positive())).optional()
 });
 
-const StoryDeclarationsSchema = z.object({
+export const StoryDeclarationsSchema = z.object({
   vars: z.record(z.string(), StoryVarDeclSchema),
   clocks: z.record(z.string(), StoryClockDeclSchema),
   cast: StoryCastConfigSchema,

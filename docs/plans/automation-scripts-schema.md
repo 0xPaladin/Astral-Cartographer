@@ -1,7 +1,7 @@
 # Spec — Capability Registry, `ScriptPackage`, Pipelines & Persistence
 
 **Created:** 2026-12-11  
-**Status:** Draft — Capability Registry shipped in Phase 1; `ScriptPackage`, pipelines and persistence planned  
+**Status:** Phase 2 shipped — `ScriptPackage`, headless runner, library, `.acscript.json` and `.map` / `.sector.gz` persistence; DSL and UI planned  
 **Parent Plan:** [automation-scripts.md](automation-scripts.md)  
 **Companion Specs:** [automation-scripts-dsl.md](automation-scripts-dsl.md), [interactive-fiction-schema.md](interactive-fiction-schema.md)
 

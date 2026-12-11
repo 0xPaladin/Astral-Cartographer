@@ -1,5 +1,6 @@
 import { CapabilityRegistry, ScriptCapabilityRun } from "@/model/scripting/registry";
-import type { ScriptRunOptions } from "@/types/scripting";
+import { ScriptRunner } from "@/model/scripting/script-runner";
+import type { ScriptPackage, ScriptRunOptions } from "@/types/scripting";
 import { registerSectorCapabilities } from "./sector-capabilities";
 import { registerSiteCapabilities } from "./site-capabilities";
 import { registerSystemCapabilities } from "./system-capabilities";
@@ -19,6 +20,11 @@ export function createScriptingRegistry(): CapabilityRegistry {
 
 export function createScriptRun(options: ScriptRunOptions = {}): ScriptCapabilityRun {
   return new ScriptCapabilityRun(createScriptingRegistry(), options);
+}
+
+/** Headless runner bound to the app's full capability registry. */
+export function createScriptRunner(resolve?: (id: string) => ScriptPackage | undefined): ScriptRunner {
+  return new ScriptRunner(scriptingRegistry, resolve);
 }
 
 /** The shared registry the story bridge and app-level runners use. */

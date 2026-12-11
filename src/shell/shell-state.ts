@@ -17,6 +17,7 @@ import {
   type OrogenTerrainDetail,
   type OrogenWorldData
 } from "@/bridge/orogen-spec";
+import { registerScriptPersistenceProvider } from "@/bridge/scripting/script-persistence";
 import { defaultSkinSpec, type SkinArchetype, type SkinSpec } from "@/bridge/skin/skin-spec";
 import {
   auditStoryBundleDependencies,
@@ -168,6 +169,7 @@ import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
+import type { ScriptWorkspaceBundle } from "@/types/scripting";
 import type { StoryBundle } from "@/types/story";
 import type { StylesData } from "@/types/styles";
 import { applyGraphSize, fitMapToScreen } from "@/ui/map/canvas";
@@ -561,6 +563,7 @@ export interface ShellState {
   wanderers: number;
   livingWorld: boolean;
   storyBundle: StoryBundle | null;
+  scriptWorkspace: ScriptWorkspaceBundle | null;
   storyMode: StoryShellMode;
 }
 
@@ -835,6 +838,7 @@ export class AstralShellController {
       wanderers: 2,
       livingWorld: false,
       storyBundle: null,
+      scriptWorkspace: null,
       storyMode: "off"
     };
   }
@@ -867,7 +871,15 @@ export class AstralShellController {
         this.setStoryBundle(bundle, bundle?.meta.playOnly ? "cover" : "off");
       }
     });
+    const unregScripts = registerScriptPersistenceProvider({
+      getWorkspace: () => this.state.scriptWorkspace,
+      applyLoadedWorkspace: workspace => {
+        if (this.preserveSectorOnRestore && !workspace) return;
+        this.update({ scriptWorkspace: workspace });
+      }
+    });
     return () => {
+      unregScripts();
       unregStory();
       unregAstral();
     };
@@ -2565,6 +2577,10 @@ export class AstralShellController {
     this.update({ storyBundle: bundle, storyMode: nextMode });
   }
 
+  setScriptWorkspace(workspace: ScriptWorkspaceBundle | null): void {
+    this.update({ scriptWorkspace: workspace });
+  }
+
   setStoryMode(mode: StoryShellMode): void {
     this.update({ storyMode: mode });
   }
@@ -3474,6 +3490,7 @@ export class AstralShellController {
           leaveGuard: null,
           sectorExport: null,
           storyBundle: sector.story ?? null,
+          scriptWorkspace: sector.scripts ?? null,
           storyMode: sector.story?.meta.playOnly ? "cover" : "off",
           progress: { stage: "done", pct: 100, label: "Sector loaded" }
         });
@@ -3516,6 +3533,7 @@ export class AstralShellController {
         pinned: [...this.pinnedIntent],
         sectorExport: null,
         storyBundle: sector.story ?? null,
+        scriptWorkspace: sector.scripts ?? null,
         storyMode: sector.story?.meta.playOnly ? "cover" : "off",
         progress: { stage: "cache", pct: 15, label: "Opening the sector's active world..." }
       });
@@ -3698,6 +3716,7 @@ export class AstralShellController {
     }
 
     const story = storyOverride !== undefined ? storyOverride : this.state.storyBundle;
+    const scripts = this.state.scriptWorkspace;
     const file: SectorFile = {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
@@ -3705,7 +3724,8 @@ export class AstralShellController {
       systems,
       worlds,
       ...(vessels.length ? { vessels } : {}),
-      ...(story ? { story } : {})
+      ...(story ? { story } : {}),
+      ...(scripts ? { scripts } : {})
     };
     const seed = chart?.seed ?? this.state.sectorSeed;
     const filename = `sector-${seed.replace(/[^a-z0-9_-]+/gi, "-")}.sector.gz`;
