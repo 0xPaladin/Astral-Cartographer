@@ -1,0 +1,120 @@
+/* AC styling for Factions & Characters overview tables, faction ledger/sub-tabs,
+   and character sheets (both sector/world FMG dialogs and system-level dialogs). */
+
+body.astral-shell-active .dialog-window .editorDialog .badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--ac-radius-full);
+  border: 1px solid var(--ac-border);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-size: var(--ac-text-sm);
+  line-height: 1.4;
+}
+
+body.astral-shell-active .dialog-window .editorDialog .badge.pointer:hover {
+  border-color: var(--ac-accent);
+  background: var(--ac-accent-tint);
+  color: var(--ac-text-bright);
+}
+
+/* Faction outposts / assets / forces detail dialog */
+
+body.astral-shell-active .dialog-window #factionOutpostsDialog .header,
+body.astral-shell-active .dialog-window #systemFactionDetailsDialog .header {
+  background: var(--ac-well);
+  color: var(--ac-muted);
+  border-bottom: 1px solid var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window #factionOutpostsDialog .table > .states:nth-child(even),
+body.astral-shell-active .dialog-window #systemFactionDetailsDialog .table > .states:nth-child(even) {
+  background-color: rgba(148, 163, 184, 0.08);
+}
+
+body.astral-shell-active .dialog-window #factionOutpostsDialog .table > .states:hover,
+body.astral-shell-active .dialog-window #systemFactionDetailsDialog .table > .states:hover {
+  background-image: linear-gradient(to right, rgba(56, 189, 248, 0.1), rgba(56, 189, 248, 0.18));
+  border-color: var(--ac-accent);
+}
+
+body.astral-shell-active .dialog-window .dialogTabs {
+  border-bottom: 1px solid var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window .dialogTabs .tabBtn {
+  color: var(--ac-muted);
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: transparent;
+}
+
+body.astral-shell-active .dialog-window .dialogTabs .tabBtn:hover {
+  background: var(--ac-accent-tint);
+  color: var(--ac-text);
+}
+
+body.astral-shell-active .dialog-window .dialogTabs .tabBtn.active {
+  background: var(--ac-raised);
+  border-color: var(--ac-border);
+  border-bottom: 2px solid var(--ac-accent);
+  color: var(--ac-accent);
+}
+
+body.astral-shell-active .dialog-window .factionLedger h4 {
+  color: var(--ac-text);
+  border-bottom-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window .factionLedger .bar {
+  background: var(--ac-well);
+}
+
+body.astral-shell-active .dialog-window .factionLedger .total {
+  border-top-color: var(--ac-border);
+}
+
+body.astral-shell-active .dialog-window .factionLedger .muted {
+  color: var(--ac-muted);
+}
+
+/* Characters overview & sheet */
+
+body.astral-shell-active .dialog-window #charactersEditor .characterSchemeBtn {
+  color: var(--ac-accent);
+}
+
+body.astral-shell-active .dialog-window #charactersEditor .characterMuted {
+  color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .editorSection {
+  margin-bottom: var(--ac-space-5);
+  padding: var(--ac-space-4);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-raised);
+}
+
+body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .editorSection h4 {
+  margin: 0 0 var(--ac-space-3);
+  padding-bottom: var(--ac-space-2);
+  border-bottom: 1px solid var(--ac-border);
+  color: var(--ac-text-bright);
+  font-size: var(--ac-text-md);
+  letter-spacing: 0.03em;
+}
+
+body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .characterTable th {
+  border-bottom-color: var(--ac-border);
+  color: var(--ac-muted);
+}
+
+body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) .characterTable td {
+  border-bottom-color: var(--ac-border-soft);
+}
+
+body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemCharacterDetailsDialog) label {
+  color: var(--ac-muted);
+  gap: 2px;
+}

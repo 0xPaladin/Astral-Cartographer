@@ -82,6 +82,14 @@ export const ASTRAL_RELAY_PACK: SettingPack = {
       decisive: "decisive",
       ingenious: "inventive",
       resourceful: "improvising"
+    },
+    factionArchetypes: {
+      arcane_college: "Biotic Conclave",
+      ranger_wardens: "Citadel Spectre Corps"
+    },
+    heroArchetypes: {
+      warlock: "Biotic Adept",
+      ranger: "Spectre"
     }
   },
   goods: {

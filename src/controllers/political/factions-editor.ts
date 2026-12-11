@@ -1,6 +1,7 @@
 import { Controllers } from "@/controllers";
 import { ALIGNMENTS, type Alignment } from "@/data/culture-traits";
 import { FACTION_ASSETS_CATALOG, getFactionAsset } from "@/data/faction-assets";
+import { factionAssetLabel, factionCategoryLabel } from "@/data/settings/terms";
 import {
   COMMERCIAL_ASSETS,
   COMMISSION_PER_ASSET,
@@ -14,6 +15,7 @@ import { Factions, syncFactionState } from "@/model/political/factions-generator
 import type { Regiment } from "@/model/political/military-generator";
 import { formatPrice, getMoneySymbol } from "@/model/units";
 import { Layers } from "@/renderers/layers";
+import { isAstralView } from "@/renderers/view-mode";
 import { Csv } from "@/services/io/csv";
 import type {
   Faction,
@@ -51,7 +53,7 @@ import { minmax, rn } from "@/utils/number-utils";
 import { capitalize, escapeHtml } from "@/utils/string-utils";
 
 const dialogId = "factionsEditor" as const;
-const position = { my: "right top", at: "right-10 top+10", of: "svg" };
+const position = { my: "right top", at: "right-10 top+10", of: window } as const;
 
 const CSV_COLUMNS = [
   "Id",
@@ -470,12 +472,12 @@ function renderDialog(): void {
           >${t("Category")}:
           <select id="factionsCategoryFilter">
             <option value="all">${t("All")}</option>
-            <option value="commercial">${t("Commercial")}</option>
-            <option value="adventuring">${t("Adventuring")}</option>
-            <option value="underworld">${t("Underworld")}</option>
-            <option value="religious">${t("Religious")}</option>
-            <option value="political">${t("Political")}</option>
-            <option value="martial">${t("Martial")}</option>
+            <option value="commercial">${escapeHtml(factionCategoryLabel("commercial"))}</option>
+            <option value="adventuring">${escapeHtml(factionCategoryLabel("adventuring"))}</option>
+            <option value="underworld">${escapeHtml(factionCategoryLabel("underworld"))}</option>
+            <option value="religious">${escapeHtml(factionCategoryLabel("religious"))}</option>
+            <option value="political">${escapeHtml(factionCategoryLabel("political"))}</option>
+            <option value="martial">${escapeHtml(factionCategoryLabel("martial"))}</option>
           </select>
         </label>
         <label for="factionsAllegianceFilter"
@@ -556,6 +558,10 @@ function renderDialog(): void {
   ensureEl("addFactionButton").addEventListener("click", addNewFaction);
   ensureEl("regenerateFactionsButton").addEventListener("click", regenerateAllFactions);
   ensureEl("exportFactionsCsv").addEventListener("click", exportCsv);
+
+  const rowsBody = ensureEl("factionsRows");
+  rowsBody.addEventListener("click", handleTableClick);
+  rowsBody.addEventListener("change", handleTableChange);
 }
 
 function updateFilters(): void {
@@ -603,7 +609,10 @@ function renderFactionsPage(view: TableView<Faction>): void {
           : `Cell ${f.hq.cell}`;
 
       const catOptions = categories
-        .map(c => `<option value="${c}" ${f.category === c ? "selected" : ""}>${capitalize(c)}</option>`)
+        .map(
+          c =>
+            `<option value="${c}" ${f.category === c ? "selected" : ""}>${escapeHtml(factionCategoryLabel(c))}</option>`
+        )
         .join("");
 
       const allgOptions = allegiances
@@ -655,10 +664,6 @@ function renderFactionsPage(view: TableView<Faction>): void {
   container.innerHTML = rows;
 
   renderEditorPagination(ensureEl("factionsFooter"), view, factionsTable.goto);
-
-  // Event delegation on table body
-  container.addEventListener("click", handleTableClick);
-  container.addEventListener("change", handleTableChange);
 }
 
 function handleTableClick(event: MouseEvent): void {
@@ -749,15 +754,23 @@ function zoomToFaction(faction: Faction): void {
 }
 
 function addNewFaction(): void {
-  const defaultCell = pack.burgs?.[1]?.cell ?? pack.states?.[1]?.center ?? 0;
-  const defaultBurg = pack.burgs?.[1]?.i;
+  const firstBurg = pack.burgs?.find(b => b?.i && !b.removed);
+  const firstState = pack.states?.find(s => s?.i && !s.removed);
+  const defaultCell = firstBurg?.cell ?? firstState?.center ?? 0;
+  const defaultBurg = firstBurg?.i;
 
   const newFaction = Factions.add({
     name: "New Faction",
     category: "commercial",
     type: "merchant_consortium",
     allegiance: "autonomous",
-    hq: { cell: defaultCell, burgId: defaultBurg, fortified: false, secrecy: 0, assets: ["trade_depot"] },
+    hq: {
+      cell: defaultCell,
+      ...(defaultBurg !== undefined ? { burgId: defaultBurg } : {}),
+      fortified: false,
+      secrecy: 0,
+      assets: ["trade_depot"]
+    },
     treasury: 150,
     influence: 30
   });
@@ -867,10 +880,12 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
       : `<span class="muted">—</span>`;
   };
 
-  const nodeBurgNameHtml = (node: FactionHq | FactionOutpost, name: string): string =>
-    node.burgId
-      ? `<span class="openBurgBtn pointer" data-burg="${node.burgId}" data-tip="${t("Click to open the Burg Editor")}" style="text-decoration: underline;">${escapeHtml(name)}</span>`
+  const nodeBurgNameHtml = (node: FactionHq | FactionOutpost, name: string): string => {
+    const tipText = isAstralView() ? t("Click to open the System Editor") : t("Click to open the Burg Editor");
+    return node.burgId
+      ? `<span class="openBurgBtn pointer" data-burg="${node.burgId}" data-tip="${tipText}" style="text-decoration: underline;">${escapeHtml(name)}</span>`
       : escapeHtml(name);
+  };
 
   const nodeStaffHtml = (node: FactionHq | FactionOutpost, kind: "hq" | number): string => {
     let crew = 0;
@@ -1008,7 +1023,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   (faction.hq.assets ?? []).forEach((aid, idx) => {
     const def = getFactionAsset(aid);
     assetEntries.push({
-      name: def?.name ?? aid,
+      name: factionAssetLabel(aid, def?.name ?? aid),
       location: `⭐ ${hqName}`,
       progress: "100%",
       statusTone: "#4ade80",
@@ -1026,7 +1041,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
     (op.assets ?? []).forEach((aid, aIdx) => {
       const def = getFactionAsset(aid);
       assetEntries.push({
-        name: def?.name ?? aid,
+        name: factionAssetLabel(aid, def?.name ?? aid),
         location: burgName,
         progress: "100%",
         statusTone: "#4ade80",
@@ -1077,7 +1092,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
         const seasons = projectedAssetSeasons(a.cost, projectDaily);
         const durationLabel =
           seasons !== null ? `${seasons} ${seasons === 1 ? t("season") : t("seasons")}` : t("no revenue");
-        return `<option value="${a.id}">${escapeHtml(a.name)} (${durationLabel})</option>`;
+        return `<option value="${a.id}">${escapeHtml(factionAssetLabel(a.id, a.name))} (${durationLabel})</option>`;
       })
       .join("");
 
@@ -1162,7 +1177,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
         #${dialogDomId} .dialogTabs {
           display: flex;
           gap: 4px;
-          border-bottom: 2px solid rgba(0, 0, 0, 0.1);
+          border-bottom: 2px solid var(--ac-border, rgba(0, 0, 0, 0.1));
           margin-bottom: 12px;
           padding: 0 4px;
         }
@@ -1179,18 +1194,18 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
           transition: all 0.15s ease;
         }
         #${dialogDomId} .tabBtn:hover {
-          background-color: rgba(94, 79, 162, 0.06);
+          background-color: var(--ac-accent-tint, rgba(94, 79, 162, 0.06));
         }
         #${dialogDomId} .tabBtn.active {
           font-weight: bold;
-          background-color: rgba(94, 79, 162, 0.12);
-          border-color: rgba(94, 79, 162, 0.4);
-          border-bottom: 2px solid #5e4fa2;
-          color: #5e4fa2;
+          background-color: var(--ac-raised, rgba(94, 79, 162, 0.12));
+          border-color: var(--ac-border, rgba(94, 79, 162, 0.4));
+          border-bottom: 2px solid var(--ac-accent, #5e4fa2);
+          color: var(--ac-accent, #5e4fa2);
         }
         #${dialogDomId} .table > .states:nth-child(even) {
           background-image: none;
-          background-color: rgba(0, 0, 0, 0.04);
+          background-color: var(--ac-well-soft, rgba(0, 0, 0, 0.04));
         }
         #${dialogDomId} .table > .states:nth-child(odd) {
           background-image: none;
@@ -1198,8 +1213,8 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
         }
         #${dialogDomId} .table > .states:hover {
           background-image: none;
-          background-color: rgba(94, 79, 162, 0.08);
-          border-color: #c4c4c4;
+          background-color: var(--ac-accent-tint, rgba(94, 79, 162, 0.08));
+          border-color: var(--ac-accent, #c4c4c4);
         }
         #${dialogDomId} .header {
           position: sticky;
@@ -1207,7 +1222,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
           z-index: 1;
           width: auto;
           line-height: 2em;
-          background: #f3f4f7;
+          background: var(--ac-well, #f3f4f7);
           border: 1px solid transparent;
           padding: 0 0.2em;
           font-weight: 600;
@@ -1223,7 +1238,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
         }
         #${dialogDomId} .factionLedger h4 {
           margin: 0.2em 0 0.3em;
-          border-bottom: 1px solid var(--dark-solid);
+          border-bottom: 1px solid var(--ac-border, var(--dark-solid));
           display: flex;
           justify-content: space-between;
           align-items: center;
@@ -1254,7 +1269,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
         }
         #${dialogDomId} .factionLedger .bar {
           height: 0.7em;
-          background: #eee;
+          background: var(--ac-well, #eee);
         }
         #${dialogDomId} .factionLedger .right {
           text-align: right;
@@ -1263,11 +1278,11 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
         }
         #${dialogDomId} .factionLedger .total {
           font-weight: bold;
-          border-top: 1px solid #ccc;
+          border-top: 1px solid var(--ac-border, #ccc);
         }
         #${dialogDomId} .factionLedger .muted {
           font-size: 0.85em;
-          color: #666;
+          color: var(--ac-muted, #666);
         }
         #${dialogDomId} .factionLedger .swatch {
           display: inline-block;
@@ -1304,7 +1319,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
       <div class="tabPanel" data-panel="outposts" style="display: ${activeTab === "outposts" ? "block" : "none"}; width: 0; min-width: 100%; margin-bottom: 12px;">
         <div id="outpostsTable" class="table" style="--table-columns: minmax(9em, 1.4fr) 6em 5.5em 6.9em 6.9em minmax(8em, 1fr) 9.5em 2.5em; width: 0; min-width: 100%;">
           <div class="header">
-            <div>${t("Burg")}</div>
+            <div>${isAstralView() ? t("System") : t("Burg")}</div>
             <div style="justify-content: center; text-align: center;">${t("Influence")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Daily gold the node draws from its host's economy")}">${t("Income")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Staff paid by administration, court and infrastructure")}">${t("Staff")}</div>
@@ -1373,7 +1388,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
     width: "auto",
     minWidth: 860,
     maxHeight: Math.round((window.innerHeight || 800) * 0.85),
-    position: { my: "center", at: "center", of: "svg" },
+    position: { my: "center", at: "center", of: window },
     onClose: () => Dialog.destroy(dialogDomId)
   });
 
@@ -1490,7 +1505,9 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
     .forEach(element => {
       element.addEventListener("click", () => {
         const burgId = Number(element.dataset.burg);
-        if (burgId) void Controllers.BurgEditor.open(burgId);
+        if (!burgId) return;
+        if (isAstralView()) void Controllers.AstralSystemEditor.open(burgId);
+        else void Controllers.BurgEditor.open(burgId);
       });
     });
 

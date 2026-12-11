@@ -27,6 +27,7 @@
 @import "./styles/legacy-content.css";
 @import "./styles/table.css";
 @import "./styles/form.css";
+@import "./styles/factions-characters.css";
 @import "./styles/story-hud.css";
 @import "./styles/story-dock.css";
 @import "./styles/story-studio.css";

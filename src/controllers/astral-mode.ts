@@ -15,6 +15,7 @@ import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { pickFor, sectorWordFor } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
+import { generateFactionName } from "@/model/political/factions-generator";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   getAstralMilitaryUnits,
@@ -36,6 +37,7 @@ import { refreshEditors } from "@/ui/dialog/dialog-helpers";
 import { invokeActiveZooming } from "@/ui/map/zoom";
 import { tip } from "@/ui/tooltips";
 import { capitalize, findEl } from "@/utils";
+import { createRng } from "@/utils/rng";
 
 const PROFILE_KEY = "fmg-astral-previous-profile";
 const POLITICAL_LAYERS = [
@@ -131,6 +133,11 @@ interface MarkerSnapshot {
   note?: string;
 }
 
+interface FactionSnapshot {
+  i: number;
+  name: string;
+}
+
 interface StoredProfile {
   stylePreset: string;
   styled: boolean;
@@ -146,6 +153,7 @@ interface Profile extends StoredProfile {
   goods?: Good[];
   cellsGood?: Uint16Array;
   markers?: MarkerSnapshot[];
+  factions?: FactionSnapshot[];
   eras?: Era[];
   cellsDevelopment?: Uint8Array;
   culturesDevelopment?: { i: number; development?: number }[];
@@ -303,6 +311,27 @@ function applyAstralMarkers(): void {
   Layers.draw("markers");
 }
 
+function applyAstralFactions(): void {
+  if (!pack?.factions) return;
+  const seed = options?.map?.seed ?? "astral-factions";
+  for (const faction of pack.factions) {
+    if (!faction?.i || faction.removed || faction.lock) continue;
+    const hqBurgName = faction.hq?.burgId ? pack.burgs?.[faction.hq.burgId]?.name : undefined;
+    const hqMarkerName = faction.hq?.markerId !== undefined ? pack.markers?.[faction.hq.markerId]?.name : undefined;
+    const rng = createRng(`${seed}/astral/faction/${faction.i}`);
+    faction.name = generateFactionName(
+      faction.category,
+      faction.type,
+      faction.culture,
+      hqBurgName,
+      hqMarkerName,
+      rng,
+      true
+    );
+  }
+  if (Layers.state.active.includes("factions")) Layers.draw("factions");
+}
+
 function reverseAstralState(previous: Profile | null): void {
   if (!pack) return;
 
@@ -414,6 +443,14 @@ function reverseAstralState(previous: Profile | null): void {
   }
   Layers.draw("markers");
 
+  if (previous?.factions && pack.factions) {
+    for (const snap of previous.factions) {
+      const faction = pack.factions.find(entry => entry?.i === snap.i);
+      if (faction) faction.name = snap.name;
+    }
+    if (Layers.state.active.includes("factions")) Layers.draw("factions");
+  }
+
   const money = options.map?.units?.money;
   if (money) {
     if (previous?.moneyUnit !== undefined) {
@@ -522,6 +559,10 @@ async function enter(): Promise<void> {
     note: m.note
   }));
 
+  const factionsSnapshot: FactionSnapshot[] = (pack.factions ?? [])
+    .filter(f => Boolean(f?.i))
+    .map(f => ({ i: f.i, name: f.name }));
+
   const next: Profile = {
     stylePreset: options.map.style.preset,
     styled,
@@ -534,6 +575,7 @@ async function enter(): Promise<void> {
     goods: goodsSnapshot,
     cellsGood: cellsGoodSnapshot,
     markers: markersSnapshot,
+    factions: factionsSnapshot,
     eras: erasSnapshot,
     cellsDevelopment: cellsDevSnapshot,
     culturesDevelopment: culturesDevSnapshot,
@@ -559,6 +601,7 @@ async function enter(): Promise<void> {
   applyAstralGoods();
   applyAstralMilitary();
   applyAstralMarkers();
+  applyAstralFactions();
   refreshEditors();
 
   if (!styled) return;

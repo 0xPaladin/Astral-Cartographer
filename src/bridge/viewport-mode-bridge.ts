@@ -34,6 +34,8 @@ export interface ViewportModeBridgeOptions {
   onChartSelect?: (bodyId: string) => void;
   onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
   onPortalClick?: (portalId: string) => void;
+  onFactionClick?: (factionId: string) => void;
+  onCharacterClick?: (characterId: string) => void;
   onBackground?: () => void;
   onSurveyProgress?: GlobeStageOptions["onSurveyProgress"];
   onBodyPreview?: GlobeStageOptions["onBodyPreview"];
@@ -85,13 +87,17 @@ export class ViewportModeBridge {
       onClick: opts.onClick,
       onSurveyProgress: opts.onSurveyProgress,
       onBodyPreview: opts.onBodyPreview,
-      onSystemTime: opts.onSystemTime
+      onSystemTime: opts.onSystemTime,
+      onSystemFactionClick: opts.onFactionClick,
+      onSystemCharacterClick: opts.onCharacterClick
     });
     this.chartStage = new SystemChartStage({
       container: opts.globeContainer,
       onSelect: opts.onChartSelect,
       onPortalCreate: opts.onPortalCreate,
       onPortalClick: opts.onPortalClick,
+      onFactionClick: opts.onFactionClick,
+      onCharacterClick: opts.onCharacterClick,
       onBackground: opts.onBackground
     });
 

@@ -271,13 +271,16 @@ describe("CharactersEditor", () => {
     expect(Characters.get(character.i)?.cell).toBe(12);
   });
 
-  it("offers a hero the delve flow from the sheet", () => {
+  it("strips delve and uses native checkboxes and table-wrapped header for AC styling", () => {
     const character = Characters.add({ name: "Mara", culture: 1, birth: 940, hero: true, manual: true });
     openCharacterDetails(character.i);
-    delveOpen.mockClear();
 
-    document.querySelector<HTMLElement>("#delveCharacterButton")!.click();
-    expect(delveOpen).toHaveBeenCalledWith(character.i);
+    expect(document.querySelector("#delveCharacterButton")).toBeNull();
+    expect(document.querySelector("#characterManual")?.classList.contains("native")).toBe(true);
+    expect(document.querySelector("#characterLock")?.classList.contains("native")).toBe(true);
+
+    CharactersEditor.open();
+    expect(document.querySelector("#charactersBodySection.table #charactersEditorHeader")).not.toBeNull();
   });
 
   it("lays the hero stats out in rows without Push or progression fields", () => {

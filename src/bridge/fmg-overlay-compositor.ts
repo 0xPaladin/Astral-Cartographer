@@ -25,7 +25,7 @@ const PHYSICAL_AND_CHROME_LAYER_IDS = [
 const LABEL_LAYER_IDS = ["labels", "textPaths", "burgIcons"] as const;
 
 // likewise, these render as globe pins (and their 2D groups stay untouched)
-const PIN_LAYER_IDS = ["markers", "armies", "factions"] as const;
+const PIN_LAYER_IDS = ["markers", "armies", "factions", "characters"] as const;
 
 export interface FmgOverlayOptions {
   mapWidth: number;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CORE_VOCABULARY } from "./core-sci-fi";
 import { getSettingPack, resolveTerms, SETTING_PACKS } from "./index";
+import { factionArchetypeLabel, factionAssetLabel, factionCategoryLabel, heroArchetypeLabel, roleName } from "./terms";
 
 describe("setting vocabulary", () => {
   it("relabels the tone-specific catalog entries in the core", () => {
@@ -17,6 +18,13 @@ describe("setting vocabulary", () => {
     expect(terms.roles.magister).toBe("Psionic Advisor");
     expect(terms.rooms.scriptorium).toBe("Data Archive");
     expect(terms.virtues.chaste).toBe("disciplined");
+    expect(factionCategoryLabel("adventuring", "astralTrek")).toBe("Expeditionary");
+    expect(factionArchetypeLabel("merchant_consortium", "Grand Merchant Consortium", "astralTrek")).toBe(
+      "Grand Trade Consortium"
+    );
+    expect(factionAssetLabel("trade_depot", "Trade Depot", "astralTrek")).toBe("Orbital Depot");
+    expect(heroArchetypeLabel("warlock", "Warlock", "astralTrek")).toBe("Psion");
+    expect(roleName("general", "General", "astralTrek")).toBe("Admiral");
   });
 
   it("keeps every core relabel inside its group's key space", () => {

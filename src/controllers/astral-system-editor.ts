@@ -24,7 +24,9 @@ import { enterAstralSystemView, isAstralView } from "@/renderers/view-mode";
 import { astralShell } from "@/shell/shell-state";
 import {
   openSystemBeltsEditor,
+  openSystemCharactersEditor,
   openSystemCulturesEditor,
+  openSystemFactionsEditor,
   openSystemGoodsEditor,
   openSystemMoonsEditor,
   openSystemPlanetsEditor,
@@ -254,6 +256,8 @@ function renderDialog(): void {
             <button type="button" data-sys-editor="structures">Structures</button>
             <button type="button" data-sys-editor="cultures">Cultures</button>
             <button type="button" data-sys-editor="polities">Polities</button>
+            <button type="button" data-sys-editor="factions">Factions</button>
+            <button type="button" data-sys-editor="characters">Characters</button>
             <button type="button" data-sys-editor="goods">Goods</button>
             <button type="button" data-sys-editor="regions">Regions</button>
             <button type="button" data-sys-editor="routes">Routes</button>
@@ -289,6 +293,8 @@ function renderDialog(): void {
     structures: () => openSystemStructuresEditor(astralShell),
     cultures: () => openSystemCulturesEditor(astralShell),
     polities: () => openSystemPolitiesEditor(astralShell),
+    factions: () => openSystemFactionsEditor(astralShell),
+    characters: () => openSystemCharactersEditor(astralShell),
     goods: () => openSystemGoodsEditor(astralShell),
     regions: () => openSystemRegionsEditor(astralShell),
     routes: () => openSystemRoutesEditor(astralShell),

@@ -25,7 +25,12 @@ import { createCreateTab, type TabPanelHandle } from "./tabs/create-tab";
 import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
 import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./tabs/region-economy";
-import { openSystemBeltsEditor, openSystemStructuresEditor } from "./tabs/system-editors";
+import {
+  openSystemBeltsEditor,
+  openSystemCharacterDetails,
+  openSystemFactionDetails,
+  openSystemStructuresEditor
+} from "./tabs/system-editors";
 import { openSystemNodeView, openWorldRegions } from "./tabs/world-regions";
 
 export interface MountedShell {
@@ -305,6 +310,8 @@ export function mountAstralShell(
       },
       onPortalCreate: (fromBodyId, toBodyId) => controller.addPortal(fromBodyId, toBodyId),
       onPortalClick: portalId => controller.setSelectedPortal(portalId),
+      onFactionClick: factionId => openSystemFactionDetails(controller, factionId),
+      onCharacterClick: characterId => openSystemCharacterDetails(controller, characterId),
       onBackground: () => controller.clearChartSelection(),
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),
       onBodyPreview: (systemSeed, bodyId, canvas, centerLonDeg, previewKey, terrain) =>

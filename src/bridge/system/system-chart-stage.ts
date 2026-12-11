@@ -15,7 +15,19 @@ import type { SystemModel } from "./system-model";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const NEUTRAL_FILL = "#141d2e";
 
-const LAYERS = ["cells", "ties", "lanes", "portals", "claims", "cultures", "moons", "worlds", "labels"] as const;
+const LAYERS = [
+  "cells",
+  "ties",
+  "lanes",
+  "portals",
+  "claims",
+  "cultures",
+  "moons",
+  "worlds",
+  "factions",
+  "characters",
+  "labels"
+] as const;
 type LayerId = (typeof LAYERS)[number];
 
 export interface SystemChartStageOptions {
@@ -26,6 +38,10 @@ export interface SystemChartStageOptions {
   onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
   /** a click on a portal chord opens its inspector row */
   onPortalClick?: (portalId: string) => void;
+  /** a click on a faction HQ or outpost pin */
+  onFactionClick?: (factionId: string) => void;
+  /** a click on a character pin */
+  onCharacterClick?: (characterId: string) => void;
   /** a click on empty chart space clears the selection */
   onBackground?: () => void;
 }
@@ -39,6 +55,8 @@ export class SystemChartStage {
   private readonly onSelect?: (bodyId: string) => void;
   private readonly onPortalCreate?: (fromBodyId: string, toBodyId: string) => void;
   private readonly onPortalClick?: (portalId: string) => void;
+  private readonly onFactionClick?: (factionId: string) => void;
+  private readonly onCharacterClick?: (characterId: string) => void;
   private readonly onBackground?: () => void;
   private readonly root: HTMLElement;
   private readonly svg: SVGSVGElement;
@@ -66,6 +84,8 @@ export class SystemChartStage {
     this.onSelect = options.onSelect;
     this.onPortalCreate = options.onPortalCreate;
     this.onPortalClick = options.onPortalClick;
+    this.onFactionClick = options.onFactionClick;
+    this.onCharacterClick = options.onCharacterClick;
     this.onBackground = options.onBackground;
 
     this.root = document.createElement("div");
@@ -483,7 +503,141 @@ export class SystemChartStage {
         );
     }
 
+    this.renderSystemPins(layout, worlds);
+
     this.applyView();
+  }
+
+  private renderSystemPins(layout: ChartLayout, worlds: ChartWorld[]): void {
+    const model = this.model;
+    if (!model) return;
+    const nodePos = new Map<string, { x: number; y: number; r: number }>();
+    for (const world of worlds) {
+      nodePos.set(world.bodyId, { x: world.x, y: world.y, r: world.radius });
+    }
+    for (const cell of layout.cells) {
+      if (cell.kind === "belt" && !nodePos.has(cell.id)) {
+        nodePos.set(cell.id, { x: cell.centroid.x, y: cell.centroid.y, r: 16 });
+      }
+    }
+
+    if (this.toggles.factions && model.factions?.length) {
+      const counts = new Map<string, number>();
+      const activeFactions = model.factions.filter(f => !f.removed);
+      const pins: Array<{
+        nodeId: string;
+        factionId: string;
+        isHq: boolean;
+        color: string;
+        label: string;
+        tip: string;
+        badge: string;
+      }> = [];
+      for (const f of activeFactions) {
+        pins.push({
+          nodeId: f.hqNodeId,
+          factionId: f.id,
+          isHq: true,
+          color: f.color,
+          label: f.icon || "⚔️",
+          badge: "",
+          tip: `${f.name} (HQ) · ${f.category} · ${f.allegiance}`
+        });
+        for (const op of f.outposts) {
+          if (op.pillaged) continue;
+          pins.push({
+            nodeId: op.nodeId,
+            factionId: f.id,
+            isHq: false,
+            color: f.color,
+            label: String(op.tier),
+            badge: "op",
+            tip: `${f.name} (Outpost T${op.tier}) · ${op.influence}% influence`
+          });
+        }
+      }
+      for (const pin of pins) {
+        const pos = nodePos.get(pin.nodeId);
+        if (!pos) continue;
+        const idx = counts.get(pin.nodeId) ?? 0;
+        counts.set(pin.nodeId, idx + 1);
+        const angle = -Math.PI * 0.72 + idx * 0.42;
+        const dist = pos.r + 22;
+        const px = pos.x + Math.cos(angle) * dist;
+        const py = pos.y + Math.sin(angle) * dist;
+
+        const g = document.createElementNS(SVG_NS, "g");
+        g.dataset.chartFaction = pin.factionId;
+        g.style.cursor = "pointer";
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("cx", px.toFixed(2));
+        circle.setAttribute("cy", py.toFixed(2));
+        circle.setAttribute("r", pin.isHq ? "9" : "7");
+        circle.setAttribute("fill", pin.color);
+        circle.setAttribute("stroke", "#0f172a");
+        circle.setAttribute("stroke-width", "1.6");
+        const glyph = document.createElementNS(SVG_NS, "text");
+        glyph.setAttribute("x", px.toFixed(2));
+        glyph.setAttribute("y", (py + 0.5).toFixed(2));
+        glyph.setAttribute("text-anchor", "middle");
+        glyph.setAttribute("dominant-baseline", "central");
+        glyph.setAttribute("font-size", pin.isHq ? "10" : "8.5");
+        glyph.setAttribute("font-weight", "700");
+        glyph.setAttribute("fill", "#f8fafc");
+        glyph.textContent = pin.label;
+        const title = document.createElementNS(SVG_NS, "title");
+        title.textContent = pin.tip;
+        g.append(circle, glyph, title);
+        g.addEventListener("click", event => {
+          event.stopPropagation();
+          this.onFactionClick?.(pin.factionId);
+        });
+        this.layers.get("factions")?.append(g);
+      }
+    }
+
+    if (this.toggles.characters && model.characters?.length) {
+      const counts = new Map<string, number>();
+      for (const c of model.characters) {
+        if (c.removed || c.death !== undefined || !c.locationNodeId) continue;
+        const pos = nodePos.get(c.locationNodeId);
+        if (!pos) continue;
+        const idx = counts.get(c.locationNodeId) ?? 0;
+        counts.set(c.locationNodeId, idx + 1);
+        const angle = Math.PI * 0.28 + idx * 0.36;
+        const dist = pos.r + 22;
+        const px = pos.x + Math.cos(angle) * dist;
+        const py = pos.y + Math.sin(angle) * dist;
+
+        const g = document.createElementNS(SVG_NS, "g");
+        g.dataset.chartCharacter = c.id;
+        g.style.cursor = "pointer";
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("cx", px.toFixed(2));
+        circle.setAttribute("cy", py.toFixed(2));
+        circle.setAttribute("r", c.hero ? "8" : "6.5");
+        circle.setAttribute("fill", c.hero ? "#f59e0b" : "#38bdf8");
+        circle.setAttribute("stroke", "#0f172a");
+        circle.setAttribute("stroke-width", "1.4");
+        const glyph = document.createElementNS(SVG_NS, "text");
+        glyph.setAttribute("x", px.toFixed(2));
+        glyph.setAttribute("y", (py + 0.5).toFixed(2));
+        glyph.setAttribute("text-anchor", "middle");
+        glyph.setAttribute("dominant-baseline", "central");
+        glyph.setAttribute("font-size", c.hero ? "9.5" : "8");
+        glyph.setAttribute("font-weight", "700");
+        glyph.setAttribute("fill", "#0f172a");
+        glyph.textContent = c.hero ? "★" : "•";
+        const title = document.createElementNS(SVG_NS, "title");
+        title.textContent = `${c.name}${c.hero ? " (Hero)" : ""}`;
+        g.append(circle, glyph, title);
+        g.addEventListener("click", event => {
+          event.stopPropagation();
+          this.onCharacterClick?.(c.id);
+        });
+        this.layers.get("characters")?.append(g);
+      }
+    }
   }
 
   private worldGroup(
