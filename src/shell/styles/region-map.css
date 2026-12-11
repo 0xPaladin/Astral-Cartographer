@@ -6,7 +6,7 @@
   width: 100%;
   max-width: 100%;
   max-height: calc(100vh - 8em);
-  min-width: min(92vw, 52em);
+  min-width: min(92vw, 1120px);
   overflow-y: auto;
   color: var(--ac-text);
   font-family: var(--ac-font);
@@ -54,8 +54,7 @@
 }
 
 .astral-regions__map {
-  flex: 1 1 auto;
-  width: 100%;
+  flex: 1 1 0;
   min-width: 500px;
   max-width: none;
   align-self: flex-start;
