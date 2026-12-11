@@ -25,7 +25,7 @@ import { createEditorsTab } from "./tabs/editors-tab";
 import { createLayersTab } from "./tabs/layers-tab";
 import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./tabs/region-economy";
 import { openSystemBeltsEditor, openSystemStructuresEditor } from "./tabs/system-editors";
-import { openWorldRegions } from "./tabs/world-regions";
+import { openSystemNodeView, openWorldRegions } from "./tabs/world-regions";
 
 export interface MountedShell {
   root: HTMLElement;
@@ -254,12 +254,7 @@ export function mountAstralShell(
       },
       onChartSelect: nodeId => {
         const state = controller.getState();
-        const body = state.system?.bodies.find(entry => entry.id === nodeId);
-        const hasRegions = Boolean(state.system?.society?.bodies[nodeId]?.regionMap);
-        if (state.mode === "chart2d" && body && hasRegions) {
-          openWorldRegions(controller, nodeId);
-          return;
-        }
+        if (state.mode === "chart2d" && openSystemNodeView(controller, nodeId)) return;
         controller.focusNode(nodeId);
       },
       onPortalCreate: (fromBodyId, toBodyId) => controller.addPortal(fromBodyId, toBodyId),
@@ -692,6 +687,9 @@ export function mountAstralShell(
           <button type="button" class="astral-btn astral-btn--primary" data-portal-action="rename" data-portal-id="${portal.id}">Rename</button>
           <button type="button" class="astral-btn" data-portal-action="remove" data-portal-id="${portal.id}">Remove</button>
         </div>`;
+    } else if (state.mode === "chart2d") {
+      // the chart opens editors; it has no bottom-right info bar
+      inspectorEl.hidden = true;
     } else if (pick) {
       inspectorEl.hidden = false;
       inspectorEl.innerHTML = formatInspectorHtml(pick, controller);

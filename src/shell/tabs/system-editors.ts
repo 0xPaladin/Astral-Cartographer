@@ -66,7 +66,7 @@ import { ensureEl } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController, ShellState } from "../shell-state";
-import { openWorldRegions } from "./world-regions";
+import { openSystemNodeView, openWorldRegions } from "./world-regions";
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
 
@@ -3260,7 +3260,7 @@ function bindCelestialTableEvents(
     if (target.classList.contains("icon-dot-circled")) {
       controller.focusBody(id);
     } else if (target.dataset.col === "globe") {
-      openWorldRegions(controller, id);
+      openSystemNodeView(controller, id);
     } else if (target.classList.contains("icon-trash-empty") && target.classList.contains("pointer")) {
       controller.removeSystemBody(id);
     } else if (target.dataset.col === "lock") {

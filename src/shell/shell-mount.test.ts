@@ -297,8 +297,8 @@ describe("AstralShell 3-tab UI & controller", () => {
     controller.focusBody(firstBody.id);
     expect(controller.getState().selectedBodyId).toBe(firstBody.id);
     const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
-    expect(inspector.hidden).toBe(false);
-    expect(inspector.textContent).toContain("HI ");
+    // the 2D chart opens editors; its bottom-right info bar is gone
+    expect(inspector.hidden).toBe(true);
 
     const claimsChip = layers.querySelector<HTMLButtonElement>('[data-chart-toggle="claims"]')!;
     expect(claimsChip.classList.contains("astral-chip--active")).toBe(true);

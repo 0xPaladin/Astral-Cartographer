@@ -314,8 +314,10 @@ tie may end on a belt's annulus.
 - **Display tab.** In chart mode the Solar System fold swaps the orrery chips and the time scrub
   for the chart's chips: Claims, Cultures, Patronage, Lineage, Lanes, Portals, Moons, Orbits, Zones,
   Labels. Claims is on by default.
-- **Picking.** Hover shows a tooltip. A click on a world selects it and opens the inspector card as
-  today, without a camera flight; body-list rows select instead of focusing in chart mode.
+- **Picking.** Hover shows a tooltip. A click opens the node's editor: a settled world's regions, a
+  gas giant's body sheet (map and stats, no regions), or a belt's asteroid-sector sheet (map, stats
+  and sector table). The chart has no bottom-right inspector card; portals still open their inline
+  rename/remove row. Body-list rows select instead of focusing in chart mode.
 - **Pan and zoom** on the chart's own SVG, with a `Fit` control for the whole system.
 - **Portals.** An `Add portal` button starts a two-click placement, origin world then destination.
   A click on a portal opens an inspector row with rename and remove. The legacy `toggleMapPlacement`

@@ -1,3 +1,4 @@
+import { gasGiantColorsFor } from "@/bridge/system/gas-giant-material";
 import {
   burgAt,
   DEFAULT_REGION_MAP_HEIGHT,
@@ -5,9 +6,13 @@ import {
   layoutRegionMap,
   regionAt
 } from "@/bridge/system/region-map-layout";
-import { archetypeLabel } from "@/bridge/system/system-look";
+import { buildChartLayout, type ChartCell } from "@/bridge/system/system-chart-layout";
+import { archetypeLabel, gasGiantVariantFor, isGiantBody, shadeColor } from "@/bridge/system/system-look";
+import type { SystemModel } from "@/bridge/system/system-model";
+import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
+import { allocateShares, normalizedShares } from "@/model/system/system-population";
 import type { BodySociety } from "@/model/system/system-society";
 import {
   DEFAULT_REGION_LAND_BIAS,
@@ -20,11 +25,14 @@ import { type RegionMapSelection, renderRegionMapSvg } from "@/renderers/astral/
 import { Dialog } from "@/ui/dialog/dialog";
 import { ensureEl } from "@/utils/node-utils";
 import { si } from "@/utils/number-utils";
+import { createRng } from "@/utils/rng";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController } from "../shell-state";
 import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./region-economy";
 
 const DIALOG_ID = "worldRegionsDialog" as const;
+const GIANT_DIALOG_ID = "systemGiantPlanetDialog" as const;
+const BELT_DIALOG_ID = "systemBeltDialog" as const;
 const MAP_WIDTH = DEFAULT_REGION_MAP_WIDTH;
 const MAP_HEIGHT = DEFAULT_REGION_MAP_HEIGHT;
 const TERRAINS: RegionTerrain[] = ["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"];
@@ -40,6 +48,29 @@ const REGION_COLUMNS = [
   { key: "burg", label: "Burg", width: "9em" }
 ] as const;
 const REGION_TRACKS = REGION_COLUMNS.map(column => `minmax(${column.width}, 1fr)`).join(" ");
+
+/** Open the chart's node as an editor: regions for worlds, a body sheet for giants, a belt sheet for belts. */
+export function openSystemNodeView(controller: AstralShellController, nodeId: string): boolean {
+  const model = controller.getState().system;
+  if (!model) return false;
+  const body = model.bodies.find(entry => entry.id === nodeId);
+  if (body) {
+    if (isGiantBody(body)) {
+      openGiantPlanetEditor(controller, body.id);
+      return true;
+    }
+    if (model.society?.bodies[body.id]?.regionMap) {
+      openWorldRegions(controller, body.id);
+      return true;
+    }
+    return false;
+  }
+  if (model.belts.some(belt => belt.id === nodeId)) {
+    openBeltEditor(controller, nodeId);
+    return true;
+  }
+  return false;
+}
 
 /** Open the world regions editor for one world. */
 export function openWorldRegions(controller: AstralShellController, bodyId: string): void {
@@ -103,6 +134,65 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
     resizable: true,
     position: { my: "center center", at: "center center", of: "svg" },
     onClose: () => panel.destroy()
+  });
+}
+
+/** A giant has no land: show its banded disc and the body sheet, without regions. */
+export function openGiantPlanetEditor(controller: AstralShellController, bodyId: string): void {
+  const body = controller.getState().system?.bodies.find(entry => entry.id === bodyId);
+  if (!body || !isGiantBody(body)) return;
+
+  Dialog.closeAll();
+  Dialog.destroy(GIANT_DIALOG_ID);
+  ensureEl("dialogs").insertAdjacentHTML(
+    "beforeend",
+    /* html */ `<div id="${GIANT_DIALOG_ID}" class="dialog stable editorDialog">
+      <div class="astral-regions">
+        <div class="astral-regions__top astral-regions__top--single">
+          <div class="astral-regions__info" data-giant-info>${bodyStatsHtml(body)}<div class="astral-caption">No solid surface · orbital access only</div></div>
+        </div>
+        <div class="astral-regions__body astral-regions__body--single">
+          <div class="astral-regions__map" data-giant-map>${giantMapSvg(body)}</div>
+        </div>
+      </div>
+    </div>`
+  );
+  Dialog.open(GIANT_DIALOG_ID, {
+    title: body.name,
+    width: "fit-content",
+    resizable: true,
+    position: { my: "center center", at: "center center", of: "svg" }
+  });
+}
+
+/** A belt has no surface: show its asteroid sectors, the belt sheet, and the sector table. */
+export function openBeltEditor(controller: AstralShellController, beltId: string): void {
+  const model = controller.getState().system;
+  const belt = model?.belts.find(entry => entry.id === beltId);
+  if (!model || !belt) return;
+  const cell = beltCell(model, belt.id);
+
+  Dialog.closeAll();
+  Dialog.destroy(BELT_DIALOG_ID);
+  ensureEl("dialogs").insertAdjacentHTML(
+    "beforeend",
+    /* html */ `<div id="${BELT_DIALOG_ID}" class="dialog stable editorDialog">
+      <div class="astral-regions">
+        <div class="astral-regions__top astral-regions__top--single">
+          <div class="astral-regions__info" data-belt-info>${beltInfoHtml(model, belt)}</div>
+        </div>
+        <div class="astral-regions__body">
+          <div class="astral-regions__map" data-belt-map>${beltMapSvg(belt, cell)}</div>
+          <div class="astral-regions__table-host" data-belt-regions>${beltRegionTableHtml(model, belt, cell)}</div>
+        </div>
+      </div>
+    </div>`
+  );
+  Dialog.open(BELT_DIALOG_ID, {
+    title: belt.name,
+    width: "fit-content",
+    resizable: true,
+    position: { my: "center center", at: "center center", of: "svg" }
   });
 }
 
@@ -319,19 +409,192 @@ function burgsLocked(detail: RegionDetail): boolean {
   return detail === "sector" || detail === "standard";
 }
 
-function bodyInfoHtml(body: CelestialBody, bodySociety: BodySociety, map: WorldRegionMap): string {
+function bodyStatsHtml(body: CelestialBody): string {
   const astro = body.astro;
   const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
   const days = body.orbit.periodDays ? ` (${Math.round(body.orbit.periodDays).toLocaleString()} d)` : "";
   const orbitText = `${body.orbit.semiMajorAxisAU.toFixed(2)} AU${days}`;
   const radiusText = radiusKm ? `${Math.round(radiusKm).toLocaleString()} km` : "—";
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
-  const people = bodySociety.population ?? map.regions.reduce((sum, region) => sum + region.population, 0);
   return /* html */ `<div class="astral-regions__title">${escapeHtml(body.name)}</div>
     <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${escapeHtml(orbitText)} · ${escapeHtml(radiusText)}</div>
     <div class="astral-caption">${escapeHtml(astro.atmosphere)} · ${astro.g} g · ${astro.tempC} °C (${escapeHtml(astro.temp)})</div>
-    <div class="astral-caption"><span class="astral-regions__dot" style="background:${hiColor}"></span>HI ${astro.HI} — ${escapeHtml(astro.description)}</div>
+    <div class="astral-caption"><span class="astral-regions__dot" style="background:${hiColor}"></span>HI ${astro.HI} — ${escapeHtml(astro.description)}</div>`;
+}
+
+function bodyInfoHtml(body: CelestialBody, bodySociety: BodySociety, map: WorldRegionMap): string {
+  const people = bodySociety.population ?? map.regions.reduce((sum, region) => sum + region.population, 0);
+  return `${bodyStatsHtml(body)}
     <div class="astral-caption">${map.regions.length} regions · ${map.burgs.length} burgs · ${map.states.length} states · ${si(people)} people</div>`;
+}
+
+function giantMapSvg(body: CelestialBody): string {
+  const colors = gasGiantColorsFor(body.id, gasGiantVariantFor(body));
+  const rng = createRng(`giant-map:${body.id}`);
+  const width = 560;
+  const height = 360;
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = 128;
+  const clipId = `giant-map-${body.id.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  const bands = 7 + rng.int(0, 3);
+  const bandHeight = (2 * radius) / bands;
+  const bandRects = Array.from({ length: bands }, (_, index) => {
+    const y = cy - radius + index * bandHeight;
+    const fill = index % 2 === 0 ? colors.mainColor2 : colors.darkColor;
+    return `<rect x="${cx - radius}" y="${y.toFixed(1)}" width="${2 * radius}" height="${(bandHeight + 0.6).toFixed(
+      1
+    )}" fill="${fill}" opacity="${(0.35 + rng.next() * 0.3).toFixed(2)}" />`;
+  }).join("");
+  const spotX = cx + (rng.next() * 1.2 - 0.6) * radius;
+  const spotY = cy + (rng.next() * 1 - 0.5) * radius * 0.7;
+  return /* html */ `<svg class="astral-regions__svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(
+    body.name
+  )}">
+    <defs><clipPath id="${clipId}"><circle cx="${cx}" cy="${cy}" r="${radius}" /></clipPath></defs>
+    <rect class="astral-regions__space" x="0" y="0" width="${width}" height="${height}" rx="12" />
+    <g clip-path="url(#${clipId})">
+      <rect x="${cx - radius}" y="${cy - radius}" width="${2 * radius}" height="${2 * radius}" fill="${
+        colors.mainColor1
+      }" />
+      ${bandRects}
+      <ellipse cx="${spotX.toFixed(1)}" cy="${spotY.toFixed(1)}" rx="${(radius * 0.32).toFixed(
+        1
+      )}" ry="${(radius * 0.17).toFixed(1)}" fill="${shadeColor(colors.darkColor, -0.28)}" opacity="0.7" />
+    </g>
+    <circle class="astral-regions__rim" cx="${cx}" cy="${cy}" r="${radius}" />
+  </svg>`;
+}
+
+function beltCell(model: SystemModel, beltId: string): ChartCell | undefined {
+  const layout = buildChartLayout(model, new Map(), "horizontal", 960, 560);
+  return layout.cells.find(cell => cell.kind === "belt" && cell.id === beltId);
+}
+
+function beltMapSvg(belt: Belt, cell: ChartCell | undefined): string {
+  const regions = cell?.belt?.regions ?? [];
+  if (!regions.length) return fallbackBeltMapSvg(belt);
+  const points = regions.flatMap(region => region.polygon);
+  const xs = points.map(point => point.x);
+  const ys = points.map(point => point.y);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const width = Math.max(1, Math.max(...xs) - minX);
+  const height = Math.max(1, Math.max(...ys) - minY);
+  const pad = Math.max(width, height) * 0.06;
+  const territories = regions
+    .map(
+      region =>
+        `<path class="astral-regions__territory" d="M ${region.polygon
+          .map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`)
+          .join(" L ")} Z" fill="${region.fill}" fill-opacity="0.24" />`
+    )
+    .join("");
+  const asteroids = regions
+    .flatMap(region => region.asteroids)
+    .map(
+      asteroid =>
+        `<polygon class="astral-regions__asteroid" points="${asteroid.polygon
+          .map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`)
+          .join(" ")}" fill="${asteroid.shade}" />`
+    )
+    .join("");
+  return /* html */ `<svg class="astral-regions__svg" viewBox="${(minX - pad).toFixed(1)} ${(minY - pad).toFixed(
+    1
+  )} ${(width + pad * 2).toFixed(1)} ${(height + pad * 2).toFixed(1)}" role="img" aria-label="${escapeHtml(belt.name)}">
+    <rect class="astral-regions__space" x="${(minX - pad).toFixed(1)}" y="${(minY - pad).toFixed(
+      1
+    )}" width="${(width + pad * 2).toFixed(1)}" height="${(height + pad * 2).toFixed(1)}" rx="12" />
+    ${territories}
+    ${asteroids}
+  </svg>`;
+}
+
+function fallbackBeltMapSvg(belt: Belt): string {
+  const rng = createRng(`belt-map:${belt.id}`);
+  const shades = ["#64748b", "#71717a", "#78716c", "#57534e", "#6b7280"] as const;
+  const width = 560;
+  const height = 360;
+  const asteroids = Array.from({ length: rng.int(9, 15) }, (_, index) => {
+    const cx = rng.range(40, width - 40);
+    const cy = rng.range(40, height - 40);
+    const radius = rng.range(8, 22);
+    const sides = rng.int(5, 8);
+    const points = Array.from({ length: sides }, (_, pointIndex) => {
+      const angle = (pointIndex / sides) * Math.PI * 2 + rng.range(-0.2, 0.2);
+      const distance = radius * rng.range(0.65, 1);
+      return `${(cx + Math.cos(angle) * distance).toFixed(1)},${(cy + Math.sin(angle) * distance).toFixed(1)}`;
+    }).join(" ");
+    return `<polygon class="astral-regions__asteroid" points="${points}" fill="${shades[index % shades.length]}" />`;
+  }).join("");
+  return /* html */ `<svg class="astral-regions__svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(
+    belt.name
+  )}">
+    <rect class="astral-regions__space" x="0" y="0" width="${width}" height="${height}" rx="12" />
+    ${asteroids}
+  </svg>`;
+}
+
+function beltInfoHtml(model: SystemModel, belt: Belt): string {
+  const society = model.society?.belts[belt.id];
+  const composition = belt.composition ?? "silicate";
+  const density = belt.density ?? "moderate";
+  const polities = society?.polities ?? [];
+  const holdings = polities.length
+    ? `<div class="astral-caption">${polities
+        .map(
+          polity =>
+            `<span class="astral-regions__polity"><span class="astral-regions__dot" style="background:${escapeHtml(
+              polity.color
+            )}"></span>${escapeHtml(polity.name)}</span>`
+        )
+        .join(" · ")}</div>`
+    : "";
+  return /* html */ `<div class="astral-regions__title">${escapeHtml(belt.name)}</div>
+    <div class="astral-caption">Asteroid Belt · ${belt.innerAU.toFixed(2)}–${belt.outerAU.toFixed(2)} AU</div>
+    <div class="astral-caption">${escapeHtml(composition)} · ${escapeHtml(density)} density</div>
+    <div class="astral-caption">${si(society?.population ?? 0)} people</div>
+    ${holdings}`;
+}
+
+function beltRegionTableHtml(model: SystemModel, belt: Belt, cell: ChartCell | undefined): string {
+  const regions = cell?.belt?.regions ?? [];
+  if (!regions.length) return `<div class="astral-caption">No sectors for this belt.</div>`;
+  const claims = cell?.belt?.claims ?? [];
+  const shares = normalizedShares(regions.map(region => region.asteroids.length));
+  const people = allocateShares(model.society?.belts[belt.id]?.population ?? 0, shares);
+  const header = [
+    ["region", "Region"],
+    ["asteroids", "Asteroids"],
+    ["claim", "Claim"],
+    ["people", "People"],
+    ["share", "% Pop"]
+  ]
+    .map(([key, label]) => `<div data-col="${key}"><span>${label}</span></div>`)
+    .join("");
+  const rows = regions
+    .map((region, index) => {
+      const claim = claims.length ? claims[index % claims.length] : undefined;
+      return /* html */ `<div class="states">
+        <div>Sector ${index + 1}</div>
+        <div>${region.asteroids.length}</div>
+        <div>${
+          claim
+            ? `<span class="astral-regions__polity"><span class="astral-regions__dot" style="background:${escapeHtml(
+                claim.color
+              )}"></span>${escapeHtml(claim.name)}</span>`
+            : "Unclaimed"
+        }</div>
+        <div>${si(people[index] ?? 0)}</div>
+        <div>${((shares[index] ?? 0) * 100).toFixed(1)}%</div>
+      </div>`;
+    })
+    .join("");
+  return /* html */ `<div class="astral-caption">Belt sectors</div>
+    <div class="table" style="--table-columns: minmax(7em, 1.2fr) 5em minmax(7em, 1fr) 6em 5em">
+      <div class="header">${header}</div>
+      ${rows}
+    </div>`;
 }
 
 function regionTableHtml(map: WorldRegionMap, context: PanelContext): string {

@@ -502,7 +502,9 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   `.sector.gz` exports (orphans drop when a reroll removes their worlds). The chart's layout is a
   **voronoi treemap that fills the viewport**: one cell per world or belt, worlds ordered into
   cells by orbit rank (nearest the sun first), claimed moons subdividing their planet's cell, and
-  a choropleth tint per controlling power. The design is
+  a choropleth tint per controlling power. Clicking a cell opens its editor rather than an inspector:
+  a settled world opens its region sheet, a gas giant its banded body sheet, and a belt its
+  asteroid-sector sheet with the sector table. The design is
   in [`docs/plans/system-chart.md`](../plans/system-chart.md).
 
 ---

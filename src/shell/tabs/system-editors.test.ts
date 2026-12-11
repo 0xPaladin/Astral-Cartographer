@@ -16,6 +16,7 @@ import {
   openSystemRegionsEditor,
   openSystemStructuresEditor
 } from "./system-editors";
+import { openSystemNodeView } from "./world-regions";
 
 function makeFakeWorld(seed = "EditorsTest"): OrogenWorldData {
   const spec = createDefaultOrogenSpec(seed, { quality: "preview" });
@@ -241,6 +242,38 @@ describe("system-editors (Belts & Structures)", () => {
     document.querySelector<HTMLElement>(`#sysBeltsBody .states[data-id="${added.id}"] [data-col="remove"]`)!.click();
     expect(controller.getState().system!.belts).toHaveLength(initialCount);
     expect(controller.getState().selectedBodyId).toBeNull();
+  });
+
+  it("opens a giant sheet and a belt sector sheet from system nodes", async () => {
+    document.body.innerHTML = '<div id="dialogs"></div>';
+    const controller = await createSystemController("NodeSheetsSys");
+    const model = controller.getState().system!;
+    const target = model.bodies.find(body => body.kind === "planet" && body.id !== model.homeworldId)!;
+    const giantBody = { ...target, archetype: "gas_giant" as const, colonizable: false };
+    const giantModel = { ...model, bodies: model.bodies.map(body => (body.id === target.id ? giantBody : body)) };
+    const giantController = {
+      getState: () => ({ ...controller.getState(), system: giantModel })
+    } as unknown as AstralShellController;
+
+    expect(openSystemNodeView(giantController, target.id)).toBe(true);
+    const giant = document.getElementById("systemGiantPlanetDialog")!;
+    expect(giant).toBeTruthy();
+    expect(giant.querySelector("[data-giant-info]")?.textContent).toContain(target.name);
+    expect(giant.querySelector("[data-giant-map] svg")).toBeTruthy();
+    expect(giant.querySelector("[data-regions-authoring]")).toBeNull();
+    expect(giant.querySelector("[data-regions-table]")).toBeNull();
+    Dialog.closeAll();
+
+    controller.addSystemBelt({ name: "Table Belt", innerAU: 2.2, outerAU: 3.4, composition: "metallic" });
+    const belt = controller.getState().system!.belts.find(entry => entry.name === "Table Belt")!;
+    expect(openSystemNodeView(controller, belt.id)).toBe(true);
+    const beltSheet = document.getElementById("systemBeltDialog")!;
+    expect(beltSheet.querySelector("[data-belt-info]")?.textContent).toContain("Table Belt");
+    expect(beltSheet.querySelector("[data-belt-map] svg")).toBeTruthy();
+    expect(beltSheet.querySelector("[data-belt-map] .astral-regions__asteroid")).toBeTruthy();
+    expect(beltSheet.querySelector("[data-belt-regions] .table .header")).toBeTruthy();
+    expect(beltSheet.querySelectorAll("[data-belt-regions] .states").length).toBeGreaterThan(0);
+    Dialog.closeAll();
   });
 
   it("adds, updates, and removes structures via Structures Editor", async () => {
