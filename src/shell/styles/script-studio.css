@@ -1,0 +1,222 @@
+/* Script Studio: library rail, DSL editor, chain builder, quick run and plan preview. */
+
+.astral-script-studio {
+  position: fixed;
+  top: var(--ac-edge);
+  right: var(--ac-edge);
+  bottom: var(--ac-edge);
+  z-index: var(--ac-z-panel-above);
+  display: flex;
+  flex-direction: column;
+  width: min(780px, calc(100vw - 2 * var(--ac-edge)));
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.astral-script-studio__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border-bottom: 1px solid var(--ac-border);
+  background: var(--ac-well);
+}
+
+.astral-script-studio__title {
+  font-size: var(--ac-text-lg);
+  font-weight: 700;
+  color: var(--ac-text-bright);
+}
+
+.astral-script-studio__layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+
+.astral-script-studio__rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--ac-border);
+  background: var(--ac-well-soft);
+}
+
+.astral-script-studio__rail-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3);
+  border-bottom: 1px solid var(--ac-border);
+}
+
+.astral-script-studio__rail-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ac-space-2);
+}
+
+.astral-script-studio__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1);
+  margin-bottom: var(--ac-space-3);
+}
+
+.astral-script-studio__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ac-radius-sm);
+  background: transparent;
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  text-align: left;
+}
+
+.astral-script-studio__item:hover,
+.astral-script-studio__item--active {
+  background: var(--ac-chip-bg);
+  border-color: var(--ac-border);
+}
+
+.astral-script-studio__item--active {
+  border-color: var(--ac-accent);
+}
+
+.astral-script-studio__item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.astral-script-studio__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.astral-script-studio__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.astral-script-studio__write {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3);
+}
+
+.astral-script-studio__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.astral-script-studio__inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+}
+
+.astral-script-studio__source {
+  flex: 1;
+  min-height: 220px;
+  resize: none;
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well);
+  color: var(--ac-text);
+  font-family: var(--ac-font-mono, monospace);
+  font-size: var(--ac-text-sm);
+  line-height: 1.5;
+}
+
+.astral-script-studio__diagnostics {
+  max-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.astral-script-studio__diag {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--ac-radius-sm);
+  background: transparent;
+  color: var(--ac-danger, #ff8a8a);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  text-align: left;
+}
+
+.astral-script-studio__diag--warning {
+  color: var(--ac-warning, #ffd166);
+}
+
+.astral-script-studio__result,
+.astral-script-studio__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-well);
+}
+
+.astral-script-studio__error {
+  color: var(--ac-danger, #ff8a8a);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-script-studio__plan-row,
+.astral-script-studio__chain-row,
+.astral-script-studio__outline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2);
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-well-soft);
+  color: var(--ac-text);
+  font-family: var(--ac-font);
+  font-size: var(--ac-text-sm);
+  text-align: left;
+}
+
+.astral-script-studio__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-3);
+}
+
+.astral-script-studio__outline-row {
+  width: 100%;
+  cursor: pointer;
+}

@@ -265,6 +265,12 @@ function validateScriptDsl(
   }
 }
 
+export function validateScriptModule(chapter: ChapterAst, lookup?: StoryWorldLookup): StoryDiagnostic[] {
+  const diagnostics = [...chapter.diagnostics];
+  validateScriptDsl([chapter], diag => diagnostics.push(diag), lookup);
+  return diagnostics;
+}
+
 export function validateStoryBundle(bundle: StoryBundle, lookup?: StoryWorldLookup): ValidatedStory {
   const chapters: ChapterAst[] = bundle.chapters.map(ch =>
     ch.source !== undefined ? parseChapter(ch.id, ch.source) : ch.ast!
