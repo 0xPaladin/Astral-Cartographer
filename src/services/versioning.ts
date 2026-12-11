@@ -122,10 +122,13 @@ function announceVersion(): void {
 
   const storedVersion = localStorage.getItem("version");
   if (!storedVersion || compareVersions(storedVersion, VERSION, { major: true, minor: true, patch: false }).isOlder) {
-    setTimeout(() => {
-      localStorage.setItem("version", VERSION); // stored once shown, so the window opens once
-      Services.ReleaseNotes.open({ afterUpdate: true });
-    }, 6000);
+    // no popup in tests: the deferred dialog outlives the test DOM
+    if (import.meta.env.MODE !== "test") {
+      setTimeout(() => {
+        localStorage.setItem("version", VERSION); // stored once shown, so the window opens once
+        Services.ReleaseNotes.open({ afterUpdate: true });
+      }, 6000);
+    }
   } else if (compareVersions(storedVersion, VERSION).isOlder) {
     localStorage.setItem("version", VERSION);
     tip(t("Updated to v{{version}}. Reload the page if you get errors", { version: VERSION }), true, "success", 6000);

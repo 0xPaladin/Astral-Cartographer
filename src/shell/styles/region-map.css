@@ -3,7 +3,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-5);
-  width: min(94vw, 84em);
+  width: 100%;
+  max-width: 100%;
   max-height: calc(100vh - 8em);
   min-width: min(92vw, 52em);
   overflow-y: auto;
@@ -37,13 +38,14 @@
 .astral-regions__layout {
   display: flex;
   align-items: flex-start;
+  width: 100%;
   gap: var(--ac-space-5);
 }
 
 .astral-regions__side {
   display: flex;
   flex-direction: column;
-  flex: 1 1 50%;
+  flex: 1 1 600px;
   gap: var(--ac-space-5);
   min-width: 0;
   max-width: 600px;
@@ -52,9 +54,10 @@
 }
 
 .astral-regions__map {
-  flex: 1 1 50%;
+  flex: 1 1 auto;
   width: 100%;
-  min-width: 0;
+  min-width: 500px;
+  max-width: none;
   align-self: flex-start;
 }
 
@@ -141,10 +144,36 @@
 }
 
 .astral-regions__table-host {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+.astral-regions__table-tools {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 1.6em;
+}
+
+.astral-regions__table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.astral-regions__table-scroll .table {
+  min-width: 100%;
+}
+
+.astral-regions__table-scroll input,
+.astral-regions__table-scroll select {
+  width: 100%;
+  min-width: 0;
 }
 
 .astral-regions__info {

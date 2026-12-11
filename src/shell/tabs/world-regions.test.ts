@@ -242,6 +242,9 @@ describe("mountWorldRegionsPanel", () => {
     expect(style?.textContent).toContain('[data-col="population"]');
     expect(style?.textContent).not.toContain('[data-col="burg"]');
     expect(document.getElementById("worldRegionsDialogColumnsButton")).toBeTruthy();
+    expect(
+      document.querySelector("[data-regions-table] [data-regions-table-tools] #worldRegionsDialogColumnsButton")
+    ).toBeTruthy();
   });
 
   it("writes a table edit back into the region map", () => {

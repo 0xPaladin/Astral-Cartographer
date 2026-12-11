@@ -41,14 +41,14 @@ const MAP_WIDTH = DEFAULT_REGION_MAP_WIDTH;
 const MAP_HEIGHT = DEFAULT_REGION_MAP_HEIGHT;
 const TERRAINS: RegionTerrain[] = ["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"];
 const REGION_COLUMNS: EditorColumn[] = [
-  { key: "name", label: "Region", width: "11em", permanent: true },
-  { key: "burg", label: "Burg", width: "9em" },
-  { key: "culture", label: "Culture", width: "9em" },
-  { key: "state", label: "State", width: "9em" },
-  { key: "terrain", label: "Terrain", width: "6.5em", hidden: true },
-  { key: "suitability", label: "Suitability", width: "5em", hidden: true },
-  { key: "populationShare", label: "% Pop", width: "5em" },
-  { key: "population", label: "People", width: "7em", hidden: true }
+  { key: "name", label: "Region", width: "5em", permanent: true },
+  { key: "burg", label: "Burg", width: "4.5em" },
+  { key: "culture", label: "Culture", width: "4.5em" },
+  { key: "state", label: "State", width: "4.5em" },
+  { key: "terrain", label: "Terrain", width: "4.5em", hidden: true },
+  { key: "suitability", label: "Suitability", width: "4em", hidden: true },
+  { key: "populationShare", label: "% Pop", width: "4em" },
+  { key: "population", label: "People", width: "4.5em", hidden: true }
 ];
 
 /** Open the chart's node as an editor: regions for worlds, a body sheet for giants. */
@@ -207,6 +207,15 @@ export function mountWorldRegionsPanel(
     return { model, map, body, bodySociety, colors, context, backgroundUrl };
   };
 
+  const pinColumnsControls = () => {
+    const tools = container.querySelector<HTMLElement>("[data-regions-table-tools]");
+    if (!tools) return;
+    const button = container.querySelector<HTMLElement>(`#${DIALOG_ID}ColumnsButton`);
+    if (button) tools.append(button);
+    const popup = container.querySelector<HTMLElement>(`#${DIALOG_ID}ColumnsPicker`);
+    if (popup) tools.append(popup);
+  };
+
   const renderMap = (snap: NonNullable<ReturnType<typeof currentSnapshot>>) => {
     const mapEl = container.querySelector<HTMLElement>("[data-regions-map]");
     if (!mapEl) return;
@@ -237,7 +246,8 @@ export function mountWorldRegionsPanel(
         rowsEl.innerHTML = regionRowsHtml(snap.map, snap.context, topDown);
       } else {
         tableEl.innerHTML = regionTableHtml(snap.map, snap.context, topDown);
-        initColumnVisibility({ dialogId: DIALOG_ID, columns: REGION_COLUMNS });
+        initColumnVisibility({ dialogId: DIALOG_ID, columns: REGION_COLUMNS, onUpdate: pinColumnsControls });
+        pinColumnsControls();
       }
     }
 
@@ -476,9 +486,12 @@ function giantMapSvg(body: CelestialBody): string {
 
 function regionTableHtml(map: WorldRegionMap, context: PanelContext, topDown: boolean): string {
   if (!map.regions.length) return `<div class="astral-caption">No regions for this world.</div>`;
-  return /* html */ `<div class="table">
-      ${renderEditorHeader({ dialogId: DIALOG_ID, columns: REGION_COLUMNS })}
-      <div data-region-rows>${regionRowsHtml(map, context, topDown)}</div>
+  return /* html */ `<div class="astral-regions__table-tools" data-regions-table-tools></div>
+    <div class="astral-regions__table-scroll">
+      <div class="table">
+        ${renderEditorHeader({ dialogId: DIALOG_ID, columns: REGION_COLUMNS })}
+        <div data-region-rows>${regionRowsHtml(map, context, topDown)}</div>
+      </div>
     </div>`;
 }
 
