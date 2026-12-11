@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Living } from "@/model/physical/living-generator";
 import { LocalDB } from "@/services/local-db";
 import { mountAstralShell } from "@/shell/shell-mount";
 import { AstralShellController } from "@/shell/shell-state";
@@ -28,6 +29,7 @@ describe("Script Studio", () => {
   });
 
   afterEach(() => {
+    Living.resetPreset();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -85,6 +87,24 @@ describe("Script Studio", () => {
 
     mounted.root.querySelector<HTMLButtonElement>("[data-script-close]")!.click();
     expect(mounted.scripts.isOpen()).toBe(false);
+    mounted.dispose();
+  });
+
+  it("applies a cloned/toggled Living World phase chain to the running preset", async () => {
+    const controller = new AstralShellController();
+    const mounted = mountAstralShell(controller, { mountTarget: document.body, attachWebGL: false });
+    mounted.scripts.open();
+
+    await vi.waitFor(() => expect(mounted.root.querySelector('[data-script-select="living/classic"]')).not.toBeNull());
+    mounted.root.querySelector<HTMLButtonElement>('[data-script-select="living/classic"]')!.click();
+    mounted.root.querySelector<HTMLButtonElement>('[data-script-tab="chain"]')!.click();
+
+    const toggle = mounted.root.querySelector<HTMLInputElement>('[data-chain-phase="0"]')!;
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event("change", { bubbles: true }));
+    mounted.root.querySelector<HTMLButtonElement>("[data-script-apply-living]")!.click();
+
+    expect(Living.getPreset().steps.find(step => step.id === "calendar")?.enabled).toBe(false);
     mounted.dispose();
   });
 });

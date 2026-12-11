@@ -216,6 +216,7 @@ function renderDialog(): void {
             <input id="livingPlanBeats" type="number" min="1" max="8" step="1" style="width: 3em" />
           </label>
           <button id="livingPlanReplan" type="button" class="btn" data-tip="${t("Ask the director to plan the season again")}">${t("Re-plan")}</button>
+          <button id="livingPlanScripts" type="button" class="btn" data-tip="${t("Open the Living World phase scripts")}">${t("Scripts")}</button>
         </div>
         <div style="display: flex; gap: 4px; align-items: center;">
           <select id="livingPlanAddActor" data-tip="${t("Who acts")}" style="max-width: 12em;"></select>
@@ -262,6 +263,9 @@ function renderDialog(): void {
   ensureEl("livingPlanPlay4").addEventListener("click", () => play(4));
   ensureEl("livingPlanReplan").addEventListener("click", replan);
   ensureEl("livingPlanDate").addEventListener("click", () => void Controllers.LegendsOverview.open());
+  ensureEl("livingPlanScripts").addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("astral:open-script-studio", { detail: { id: "living/classic" } }));
+  });
   ensureEl<HTMLInputElement>("livingPlanBeats").addEventListener("change", function () {
     setBeatBudget(Number(this.value));
   });

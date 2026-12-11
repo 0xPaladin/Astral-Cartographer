@@ -598,9 +598,15 @@ export function mountAstralShell(
       return undefined;
     });
   };
+  const onOpenScriptStudio = (event: Event) => {
+    const detail = (event as CustomEvent<{ id?: string }>).detail;
+    scriptStudio?.open();
+    if (detail?.id) scriptStudio?.select(detail.id);
+  };
   document.addEventListener("astral:system-select", onSystemSelect);
   document.addEventListener("astral:system-enter", onSystemEnter);
   document.addEventListener("astral:system-planet", onSystemPlanet);
+  document.addEventListener("astral:open-script-studio", onOpenScriptStudio);
 
   let prevPlayMode = playController.getState().mode;
   let lastAutoCoverBundle: ShellState["storyBundle"] = null;
@@ -816,6 +822,7 @@ export function mountAstralShell(
       document.removeEventListener("astral:system-select", onSystemSelect);
       document.removeEventListener("astral:system-enter", onSystemEnter);
       document.removeEventListener("astral:system-planet", onSystemPlanet);
+      document.removeEventListener("astral:open-script-studio", onOpenScriptStudio);
       bridge?.dispose();
       root.remove();
       document.body.classList.remove("astral-shell-active", "astral-boot-loading", "astral-boot-fading");

@@ -1,7 +1,7 @@
 # Plan — Migrating Living World to Automation Scripts (Strangler-Fig)
 
 **Created:** 2026-12-11  
-**Status:** Draft — Decomposition & incremental migration roadmap  
+**Status:** Phase 5 implemented — the seasonal tick runs as a named, toggleable phase preset; per-subsystem file extraction remains an optional cleanup follow-up  
 **Parent Plan:** [automation-scripts.md](automation-scripts.md)  
 **Companion Specs:** [automation-scripts-dsl.md](automation-scripts-dsl.md), [automation-scripts-schema.md](automation-scripts-schema.md), [living-action-plan.md](living-action-plan.md)
 

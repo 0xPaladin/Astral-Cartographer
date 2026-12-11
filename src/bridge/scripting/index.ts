@@ -1,6 +1,7 @@
 import { CapabilityRegistry, ScriptCapabilityRun } from "@/model/scripting/registry";
 import { ScriptRunner } from "@/model/scripting/script-runner";
 import type { CapabilityContext, CapabilityResult, ScriptPackage, ScriptRunOptions } from "@/types/scripting";
+import { registerLivingCapabilities } from "./living-capabilities";
 import { registerSectorCapabilities } from "./sector-capabilities";
 import { registerSiteCapabilities } from "./site-capabilities";
 import { registerSystemCapabilities } from "./system-capabilities";
@@ -15,6 +16,7 @@ export function createScriptingRegistry(): CapabilityRegistry {
   registerSystemCapabilities(registry);
   registerWorldCapabilities(registry);
   registerSiteCapabilities(registry);
+  registerLivingCapabilities(registry);
   return registry;
 }
 

@@ -1,7 +1,7 @@
 # Spec — Unified Script Studio, Library & Action Plan Runner UI (`src/shell/`)
 
 **Created:** 2026-12-11  
-**Status:** Phase 4 implemented — Script Studio, library rail, Quick Run, Chain Builder and Action Plan preview; phased simulation transport and per-row editing remain Phase 5  
+**Status:** Phase 4 implemented — Script Studio, library rail, Quick Run, Chain Builder and Action Plan preview; per-row Action Plan editing remains in the Living editor and the generic transport stays a follow-up  
 **Parent Plan:** [automation-scripts.md](automation-scripts.md)  
 **Companion Specs:** [automation-scripts-dsl.md](automation-scripts-dsl.md), [automation-scripts-schema.md](automation-scripts-schema.md), [interactive-fiction-ui.md](interactive-fiction-ui.md)
 

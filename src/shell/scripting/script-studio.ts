@@ -1,5 +1,7 @@
 import { createScriptingRegistry, queryCapability, runPositionalCapability } from "@/bridge/scripting";
 import { createStoryWorldHost, worldScopeKey } from "@/bridge/story-world-bridge";
+import { Living } from "@/model/physical/living-generator";
+import { livingStepIdFromPackage } from "@/model/physical/living-primitives/preset";
 import { ScriptLibrary } from "@/model/scripting/script-library";
 import { ScriptRunner } from "@/model/scripting/script-runner";
 import { type StoryProposal, StoryRuntime, type StoryRuntimeHost } from "@/model/story/if-runtime";
@@ -34,6 +36,7 @@ export interface ScriptStudioHandle {
   open: () => void;
   close: () => void;
   toggle: () => void;
+  select: (id: string) => void;
   isOpen: () => boolean;
   dispose: () => void;
 }
@@ -89,9 +92,12 @@ export function mountScriptStudio(
   };
 
   const updatePackage = (next: ScriptPackage): void => {
-    const pkg = next.meta.kind === "story" ? next : resealPackage(next);
+    const normalized = next.meta.kind === "story" ? next : resealPackage(next);
+    const pkg = normalized.meta.builtin ? { ...normalized, meta: { ...normalized.meta, builtin: false } } : normalized;
     if (user.some(entry => entry.meta.id === pkg.meta.id)) {
       user = user.map(entry => (entry.meta.id === pkg.meta.id ? pkg : entry));
+    } else if (next.meta.builtin) {
+      user = [pkg, ...user];
     }
     if (isPinned(pkg.meta.id)) {
       setWorkspace(
@@ -106,6 +112,24 @@ export function mountScriptStudio(
     inputValues = {};
     lastRun = null;
     sourceDirty = false;
+    render();
+  };
+
+  const applyLivingPreset = (pkg: ScriptPackage): void => {
+    const refs = (pkg.pipeline?.phases ?? []).flatMap(phase => phase.steps).concat(pkg.pipeline?.steps ?? []);
+    const steps = refs.flatMap(ref => {
+      const stepId = livingStepIdFromPackage(ref.scriptId);
+      return stepId ? [{ id: stepId, label: stepId, enabled: ref.enabled }] : [];
+    });
+    if (!steps.length) return;
+    Living.setPreset({ id: pkg.meta.id, title: pkg.meta.title, steps });
+    lastRun = {
+      ok: true,
+      outputs: {},
+      labels: [`Applied ${steps.length} Living World phases`],
+      ops: [],
+      proposals: []
+    };
     render();
   };
 
@@ -450,7 +474,23 @@ export function mountScriptStudio(
     if (!pkg.pipeline)
       return `<div class="astral-script-studio__scroll"><p class="astral-modal__text">This script is not a chain. Create a Chain or switch the kind in Setup.</p></div>`;
     if (pkg.pipeline.mode === "phased") {
-      return `<div class="astral-script-studio__scroll">${(pkg.pipeline.phases ?? []).map(phase => `<div class="astral-script-studio__card"><div class="astral-caption">${escapeHtml(phase.label)} · ${phase.mode}</div>${phase.steps.map(step => `<div class="astral-script-studio__plan-row"><span>${escapeHtml(step.scriptId)}</span><span class="astral-caption">${step.enabled ? "enabled" : "disabled"}</span></div>`).join("")}</div>`).join("")}</div>`;
+      return `<div class="astral-script-studio__scroll">${(pkg.pipeline.phases ?? [])
+        .map(
+          (phase, phaseIndex) => /* html */ `<div class="astral-script-studio__card">
+            <div class="astral-caption">${escapeHtml(phase.label)} · ${phase.mode}</div>
+            ${phase.steps
+              .map(
+                (step, stepIndex) => /* html */ `<label class="astral-script-studio__plan-row">
+                  <span><input type="checkbox" class="native" data-chain-phase="${phaseIndex}" data-chain-step="${stepIndex}"${step.enabled ? " checked" : ""}/> ${escapeHtml(step.scriptId)}</span>
+                  <span class="astral-caption">${step.enabled ? "enabled" : "disabled"}</span>
+                </label>`
+              )
+              .join("")}
+          </div>`
+        )
+        .join(
+          ""
+        )}${pkg.meta.id.startsWith("living/") ? `<button type="button" class="astral-btn astral-btn--primary" data-script-apply-living>Apply to Living World</button>` : ""}</div>`;
     }
     const steps = pkg.pipeline.steps ?? [];
     const options = allPackages().filter(entry => entry.meta.id !== pkg.meta.id);
@@ -506,6 +546,7 @@ export function mountScriptStudio(
             <button type="button" class="astral-btn" data-script-pin>${isPinned(pkg.meta.id) ? "Unpin" : "Pin to Map"}</button>
             <button type="button" class="astral-btn" data-script-import>Import</button>
           </div>
+          ${pkg.meta.id.startsWith("living/") ? `<button type="button" class="astral-btn astral-btn--primary" data-script-apply-living>Apply to Living World</button>` : ""}
           <div class="astral-caption">Chain dependencies: ${dependencies}. Export bundles every resolvable non-builtin dependency.</div>
           <div class="astral-caption">Hash: ${escapeHtml(pkg.meta.contentHash)}</div>
         </div>
@@ -620,6 +661,11 @@ export function mountScriptStudio(
       root.querySelector<HTMLInputElement>("[data-script-import-file]")?.click();
       return;
     }
+    if (target.closest("[data-script-apply-living]")) {
+      const pkg = activePackage();
+      if (pkg) applyLivingPreset(pkg);
+      return;
+    }
     const jump = target.closest<HTMLElement>("[data-script-jump-line]");
     if (jump?.dataset.scriptJumpLine) {
       jumpToLine(Number(jump.dataset.scriptJumpLine));
@@ -723,6 +769,24 @@ export function mountScriptStudio(
       sourceDirty = true;
       return;
     }
+    if (target instanceof HTMLInputElement && target.dataset.chainPhase !== undefined) {
+      const phaseIndex = Number(target.dataset.chainPhase);
+      const stepIndex = Number(target.dataset.chainStep);
+      if (!pkg.pipeline?.phases?.[phaseIndex]?.steps[stepIndex]) return;
+      const phases = pkg.pipeline.phases.map((phase, index) =>
+        index === phaseIndex
+          ? {
+              ...phase,
+              steps: phase.steps.map((step, inner) =>
+                inner === stepIndex ? { ...step, enabled: target.checked } : step
+              )
+            }
+          : phase
+      );
+      updatePackage({ ...pkg, pipeline: { ...pkg.pipeline, phases } });
+      render();
+      return;
+    }
     if (target instanceof HTMLInputElement && target.dataset.scriptImportFile !== undefined) {
       importFile(target);
     }
@@ -750,6 +814,10 @@ export function mountScriptStudio(
     open,
     close,
     toggle: () => (openState ? close() : open()),
+    select: (id: string) => {
+      openState = true;
+      selectPackage(id);
+    },
     isOpen: () => openState,
     dispose: () => {
       root.removeEventListener("click", click);
