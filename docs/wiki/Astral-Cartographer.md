@@ -391,6 +391,16 @@ placement, node count and link count, and can locate, edit, regenerate or remove
 removes its links from the Routes store too. Networks are saved in the `.map` settings block and the
 Networks button on the Layers tab toggles the whole overlay.
 
+### Megastructures & Mobile Megaships
+
+Astral Cartographer tracks both stationary system megastructures and sector-scale mobile megaships in one place (`Menu > Sector > Editors > Megastructures`, or `Editors > Megastructures` in the studio drawer):
+
+- **Stationary Megastructures (`station`, `orbital`, `ringworld`, `dyson`)**: Authored inside any star system (star-anchored, planet/moon-anchored, or belt-anchored) via the System Structures Editor. Each structure renders a dedicated vector glyph in the 2D System Chart, a 3D mesh in the Orrery (orbital torus, ringworld band, Dyson cage, or station octahedron), an inspector card with polity claims, and offworld trade/gravity-well bonuses in wildland economies.
+- **Mobile Megaships (`worldship`, `ark`, `foundry`, `fleet_carrier`, `dreadnought`, `survey_cruiser`)**: Self-contained sector-scale capital vessels stored once in `SectorFile.vessels` with class, subclass, operational status (`active`, `construction`, `derelict`, `ruin`), governance (`autonomous_ai`, `council`, `command_crew`, `collective`, `corporate`, `imperial`), dimensions, hangar bays, FTL speed (`ly/d`), population, and capabilities (`habitat`, `shipyard`, `foundry`, `trade_hub`, `research`, `military`, `diplomatic`).
+  - **Three Location Modes**: **Docked** inside a star system (`system`, anchored to a star, body, or belt), cruising in **Deep Space** (`sector` coordinates), or in interstellar **Transit** (`fromBurgId → toBurgId` with progress `0–1`).
+  - **2D Sector Map & Interactive Course Plotting**: Toggle the **Vessels** (`vessels`) layer to display directional megaship markers, docking tethers, and dashed transit vectors with hover tooltips and click-to-edit. Use **Plot** in the Sector Megastructures Editor and click the map to place a ship in deep space, click a star to dock it, or `Shift+click` a destination star to plot an interstellar transit.
+  - **Docked System Projection**: When a megaship is docked in a star system, it projects automatically into that system's `SystemModel`, renders a sleek chevron glyph on the 2D System Chart and an elongated hull mesh in the 3D Orrery, opens a vessel Inspector card with a shortcut to the Sector Megastructures Editor, and grants orbital port / gravity-well bonuses when equipped with active `shipyard`, `trade_hub`, or `foundry` capabilities—without duplicating records into `SectorSystem.options.structures`. See [`docs/plans/system-non-planetoids.md`](../plans/system-non-planetoids.md) and [`docs/plans/mobile-megastructures.md`](../plans/mobile-megastructures.md).
+
 ## Astral Military Forces
 
 Entering Astral view swaps `options.map.military.units`, polity tactical rosters, and generated regiments to a fleet-centric sci-fi military model (and restores the previous fantasy units, rosters, and regiments on exit):
@@ -405,7 +415,7 @@ Entering Astral view swaps `options.map.military.units`, polity tactical rosters
 _Options_ → _Layers_ → **View mode** → **Astral** turns the map into a star chart of one chosen
 sector. The fantasy layer buttons are replaced by the Astral list — Population (`starDensity`),
 Gravity Shoals (`dustDensity`), Nebulae (`lakes`), Hyperspace Currents (`rivers`), Systems, Empires,
-Sectors, Borders, Hyperlanes, Networks, Cargo, Markets, Trade, Anomalies, Labels, Sensor Grid and
+Sectors, Borders, Hyperlanes, Networks, Vessels, Cargo, Markets, Trade, Anomalies, Labels, Sensor Grid and
 Scale Bar — and the map takes the Astral style: the void becomes deep space, the land becomes a
 starry dust sheet, Gravity Shoals highlight mass-shadow ridges, Nebulae glow in interior basins,
 Hyperspace Currents trace natural slipstreams, and every burg is drawn as a class-coloured star.
@@ -504,6 +514,18 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   cells by orbit rank (nearest the sun first), claimed moons subdividing their planet's cell, and
   a choropleth tint per controlling power. The design is
   in [`docs/plans/system-chart.md`](../plans/system-chart.md).
+- **Shipped (non-planetoid megastructures)**: stationary `station`, `orbital`, `ringworld`, and
+  `dyson` structures with 2D System Chart glyphs, 3D Orrery meshes, System Inspector cards,
+  wildland offworld trade & gravity-well bonuses, and the Sector Megastructures Editor
+  (`Menu > Sector > Editors > Megastructures`). The design is in
+  [`docs/plans/system-non-planetoids.md`](../plans/system-non-planetoids.md).
+- **Shipped (mobile megaships)**: sector-scale capital vessels (`worldship`, `ark`, `foundry`,
+  `fleet_carrier`, `dreadnought`, `survey_cruiser`) persisted in `SectorFile.vessels`, managed
+  alongside stationary structures in the unified Sector Megastructures Editor, rendered on the 2D
+  Sector Map (`vessels` layer with interactive click/Shift+click course plotting), and projected at
+  runtime into docked star systems across `SystemModel`, the 2D System Chart, 3D Orrery, Inspector
+  cards, and offworld trade gateways. The design is in
+  [`docs/plans/mobile-megastructures.md`](../plans/mobile-megastructures.md).
 
 ---
 *For upstream merge tracking, see [MERGING.md](../../MERGING.md).*
