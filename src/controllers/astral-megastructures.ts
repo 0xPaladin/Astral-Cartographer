@@ -1,6 +1,7 @@
 // Sector Megastructures Editor: aggregates all stationary structures (stations, Orbitals,
 // Ringworlds, Dyson) and mobile megaships across the sector into one editable table.
 
+import { select } from "d3";
 import "@/ui/elements/fill-box";
 import { listSystemNodes, resolveNodeOrbitAU } from "@/bridge/system/system-nodes";
 import { Controllers } from "@/controllers";
@@ -14,6 +15,7 @@ import {
   type VesselGovernance
 } from "@/model/astral/sector-vessels";
 import { STRUCTURE_KINDS, type StructureKind, type SystemStructure } from "@/model/system/system-structures";
+import { Layers } from "@/renderers/layers";
 import { Csv } from "@/services/io/csv";
 import { type AstralShellController, astralShell, type SectorMegastructureEntry } from "@/shell/shell-state";
 import {
@@ -42,9 +44,11 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { applyDefaultViewboxEvents, resolveStarSystemId } from "@/ui/map/viewbox-events";
 import { zoomTo } from "@/ui/map/zoom";
+import { clearMainTip, tip } from "@/ui/tooltips";
 import { t } from "@/utils/i18n";
-import { ensureEl } from "@/utils/node-utils";
+import { ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn, si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 
@@ -282,6 +286,7 @@ const columns: EditorColumn<MegastructureRow>[] = [
     sortBy: r => r.notes,
     sortType: "alpha"
   },
+  { key: "plot", width: "1.2em" },
   { key: "editSystem", width: "1.2em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -292,6 +297,7 @@ let filterState: FilterState = { search: "", kind: "all", status: "all", burgId:
 let unsubscribeShell: (() => void) | null = null;
 const suppressRef = { active: false };
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let plottingVesselId: string | null = null;
 
 function vesselAnchorLabel(vessel: SectorVessel): string {
   const { location } = vessel;
@@ -577,6 +583,7 @@ function renderVesselRow(row: MegastructureRow): string {
     </div>
     <select data-col="vesselCultureId" title="Primary culture">${cultureOpts}</select>
     <input data-col="notes" placeholder="${t("Notes...")}" value="${escapeHtml(vessel.notes ?? "")}" />
+    <span data-col="plot" data-tip="${t("Plot course or relocate on sector map (Shift+click system for transit)")}" class="icon-map-pin pointer${plottingVesselId === vessel.id ? " pressed" : ""}"></span>
     <span data-col="editSystem" data-tip="${burgId !== null ? t("Open the System Editor") : t("Not docked in a star system")}" class="icon-pencil ${burgId !== null ? "pointer" : "inactive"}"></span>
     ${lockCellHtml(vessel.lock)}
     <span data-col="remove" data-tip="${t("Remove megaship")}" class="icon-trash-empty pointer"></span>
@@ -695,6 +702,7 @@ function renderDialog(): void {
 }
 
 function closeDialog(): void {
+  stopPlotVessel(false);
   clearTimeout(searchTimer);
   searchTimer = undefined;
   unsubscribeShell?.();
@@ -826,6 +834,7 @@ function renderStructureRow(row: MegastructureRow): string {
     <div data-col="polities" title="${escapeHtml(politiesLabel)}">${escapeHtml(politiesLabel || "Unclaimed")}</div>
     <div data-col="cultures" title="${escapeHtml(culturesLabel)}">${escapeHtml(culturesLabel || "—")}</div>
     <input data-col="notes" placeholder="${t("Notes...")}" value="${escapeHtml(structure.notes ?? "")}" />
+    <span data-col="plot" class="icon-map-pin inactive"></span>
     <span data-col="editSystem" data-tip="${t("Open the System Editor")}" class="icon-pencil pointer"></span>
     ${lockCellHtml(structure.lock)}
     <span data-col="remove" data-tip="${t("Remove structure")}" class="icon-trash-empty pointer"></span>
@@ -964,7 +973,7 @@ function onVesselChange(id: string, col: string, target: HTMLInputElement | HTML
   }
   if (col === "fromBurgId" || col === "toBurgId") {
     const vessel = activeController.listSectorVessels().find(v => v.id === id);
-    if (!vessel || vessel.location.kind !== "transit") return;
+    if (vessel?.location.kind !== "transit") return;
     const nextBurg = Number(val);
     if (nextBurg <= 0) return;
     activeController.plotVesselTransit(
@@ -1076,12 +1085,15 @@ function onRowClick(event: Event): void {
     if (col === "locate") {
       const pos = activeController.resolveVesselSectorPosition(vessel);
       if (pos) zoomTo(pos.x, pos.y, 8, 2000);
+    } else if (col === "plot") {
+      togglePlotVessel(vessel.id);
     } else if (col === "editSystem" && rowTarget.burgId !== null) {
       const burg = typeof pack !== "undefined" ? pack.burgs?.[rowTarget.burgId] : undefined;
       if (burg && !burg.removed) Controllers.AstralSystemEditor.open(rowTarget.burgId);
     } else if (col === "lock") {
       activeController.updateSectorVessel(vessel.id, { lock: !vessel.lock });
     } else if (col === "remove") {
+      if (plottingVesselId === vessel.id) stopPlotVessel();
       activeController.removeSectorVessel(vessel.id);
     }
     return;
@@ -1121,6 +1133,69 @@ function clearLabelHighlight(): void {
   document.querySelectorAll("text[data-label-type='burg'].drag").forEach(label => {
     label.classList.remove("drag");
   });
+}
+
+function stopPlotVessel(shouldRefresh = true): void {
+  if (!plottingVesselId) return;
+  plottingVesselId = null;
+  if (findEl("viewbox")) {
+    clearMainTip();
+    applyDefaultViewboxEvents();
+  }
+  if (shouldRefresh) megastructuresTable.refresh();
+}
+
+function togglePlotVessel(vesselId: string): void {
+  if (plottingVesselId === vesselId) {
+    stopPlotVessel();
+    return;
+  }
+  plottingVesselId = vesselId;
+  if (findEl("vessels") && typeof Layers !== "undefined" && !Layers.isOn("vessels")) {
+    Layers.show("vessels");
+  }
+  if (findEl("viewbox")) {
+    select<SVGGElement, unknown>("#viewbox").style("cursor", "crosshair").on("click", plotOnMapClick);
+    tip(
+      t(
+        "Click sector map to place in deep space, click a star system to dock, or Shift+click a system to plot transit"
+      ),
+      true
+    );
+  }
+  megastructuresTable.refresh();
+}
+
+function plotOnMapClick(this: SVGGElement, event: MouseEvent): void {
+  const vesselId = plottingVesselId;
+  if (!vesselId) return;
+  const vessel = activeController.listSectorVessels().find(v => v.id === vesselId);
+  if (!vessel) {
+    stopPlotVessel();
+    return;
+  }
+  const targetBurgId = resolveStarSystemId(event.target as Element);
+  if (targetBurgId !== null) {
+    if (event.shiftKey) {
+      const originCandidate =
+        vessel.location.kind === "system" && vessel.location.burgId !== targetBurgId
+          ? vessel.location.burgId
+          : vessel.location.kind === "transit" && vessel.location.fromBurgId !== targetBurgId
+            ? vessel.location.fromBurgId
+            : (livingBurgs().find(b => b.i !== targetBurgId)?.i ?? null);
+      if (originCandidate !== null) {
+        activeController.plotVesselTransit(vesselId, originCandidate, targetBurgId, 0);
+      } else {
+        activeController.relocateVesselToSystem(vesselId, targetBurgId);
+      }
+    } else {
+      activeController.relocateVesselToSystem(vesselId, targetBurgId);
+    }
+  } else {
+    const [x, y] = getPointer(event, this);
+    activeController.placeVesselInDeepSpace(vesselId, rn(x, 2), rn(y, 2));
+  }
+  stopPlotVessel();
 }
 
 function addMegastructure(): void {

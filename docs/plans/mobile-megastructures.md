@@ -1,6 +1,6 @@
 # Plan — Mobile Megastructures (Worldships & Capital Vessels)
 
-Updated: 2026-12-11. **Status: Phase 1–3 shipped; Phase 4–5 planned.**
+Updated: 2026-12-11. **Status: Phase 1–4 shipped; Phase 5 planned.**
 Inputs: [system-non-planetoids.md](system-non-planetoids.md), `src/model/system/system-structures.ts`, `src/bridge/system/sector-file.ts`, `src/shell/shell-state.ts`, `src/controllers/astral-megastructures.ts`, `src/bridge/system/system-chart-stage.ts`, `src/bridge/system/system-layer.ts`, `src/model/system/wildland-economy.ts`.
 
 ## 1. Goal
@@ -175,8 +175,10 @@ Defaults helper `createDefaultVessel(vesselClass, options)` + `normalizeVessel(v
 3. **Phase 3 — Sector Megastructures Editor Integration — shipped**
    - Extended `src/controllers/astral-megastructures.ts` to aggregate, filter, sort, create, edit, relocate, export to CSV, and remove both stationary system structures and mobile megaships in one table (`Location` mode `Docked` / `Deep Space` / `Transit`, vessel class/specs, governance/command, population, empire/culture ownership, capabilities toggle, and toolbar creation targeting either a star system or Deep Space).
    - Unit tests in `src/controllers/astral-megastructures.test.ts` covering mixed tables, filtering, creation, inline editing, relocation, and deletion.
-4. **Phase 4 — 2D Sector Map Rendering & Interactive Course Plotting**
-   - Render vessels and transit vectors on the 2D Sector SVG map; wire `Locate` and interactive map-click relocation/course plotting from the editor.
+4. **Phase 4 — 2D Sector Map Rendering & Interactive Course Plotting — shipped**
+   - Added `src/renderers/astral/draw-vessels.ts` (`vessels` viewport layer registered in `src/renderers/layers.ts`, `src/renderers/viewport/viewport.ts`, and `src/data/astral-layer-labels.ts`) rendering directional megaship markers, docked tethers, dashed transit vectors, destination rings, and zoom-scaled labels.
+   - Wired vessel hover tooltips (`src/ui/map/map-tooltip.ts`), click-to-open (`src/ui/map/viewbox-events.ts`), layer auto-sync (`src/shell/shell-state.ts`), and interactive map-click relocation / `Shift+click` transit plotting (`plot` action in `src/controllers/astral-megastructures.ts`).
+   - Unit tests in `src/renderers/astral/draw-vessels.test.ts` and `src/controllers/astral-megastructures.test.ts`.
 5. **Phase 5 — Docked System Projection, 2D Chart / 3D Orrery & Economy**
    - Project docked vessels into `SystemModel` (chart glyphs, 3D hull meshes, inspector cards, and `wildland-economy.ts` port/foundry bonuses).
    - Optional Living World transit progression hook.

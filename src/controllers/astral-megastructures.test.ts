@@ -385,4 +385,48 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     expect(controller.listSectorVessels()).toHaveLength(1);
     expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
   });
+
+  it("supports interactive map-click relocation and Shift+click transit plotting", async () => {
+    document.body.innerHTML = `<svg id="map"><g id="viewbox"><g id="systems"><g id="system1" data-id="1"></g><g id="system2" data-id="2"></g></g><g id="vessels"></g></g></svg>`;
+    const controller = await createSectorController("PlotSector");
+    controller.addSectorVessel({
+      vesselClass: "worldship",
+      name: "Navigator",
+      location: { kind: "sector", x: 50, y: 50 },
+      lock: true
+    });
+
+    AstralMegastructures.open(controller);
+    const plotBtn = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-entry-kind="vessel"][data-id="vessel-1"] [data-col="plot"]'
+    )!;
+    plotBtn.click();
+    expect(
+      document
+        .querySelector<HTMLElement>(
+          '#sectorMegastructBody .states[data-entry-kind="vessel"][data-id="vessel-1"] [data-col="plot"]'
+        )
+        ?.classList.contains("pressed")
+    ).toBe(true);
+
+    // Click system 1 to dock
+    const sys1 = document.getElementById("system1")!;
+    sys1.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(controller.listSectorVessels()[0]!.location).toMatchObject({ kind: "system", burgId: 1 });
+
+    // Activate plot again and Shift+click system 2 to plot transit from system 1 -> system 2
+    document
+      .querySelector<HTMLElement>(
+        '#sectorMegastructBody .states[data-entry-kind="vessel"][data-id="vessel-1"] [data-col="plot"]'
+      )!
+      .click();
+    const sys2 = document.getElementById("system2")!;
+    sys2.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    expect(controller.listSectorVessels()[0]!.location).toEqual({
+      kind: "transit",
+      fromBurgId: 1,
+      toBurgId: 2,
+      progress: 0
+    });
+  });
 });

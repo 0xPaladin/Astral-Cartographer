@@ -21,7 +21,8 @@ const FIXED_ZOOM_CURVES = {
   factions: "geometric",
   characters: "geometric",
   systems: "natural",
-  networks: "natural"
+  networks: "natural",
+  vessels: "natural"
 } as const;
 type FixedZoomedLayer = keyof typeof FIXED_ZOOM_CURVES;
 export const FIXED_ZOOMED_LAYERS = Object.keys(FIXED_ZOOM_CURVES) as FixedZoomedLayer[];

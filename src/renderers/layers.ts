@@ -3,6 +3,7 @@ import { drawDustDensity } from "@/renderers/astral/draw-dust-density";
 import { drawNetworks, removeNetworks } from "@/renderers/astral/draw-networks";
 import { drawStarDensity } from "@/renderers/astral/draw-star-density";
 import { drawSystems } from "@/renderers/astral/draw-systems";
+import { drawVessels, removeVessels } from "@/renderers/astral/draw-vessels";
 import { drawBiomes } from "@/renderers/draw-biomes";
 import { drawBorders } from "@/renderers/draw-borders";
 import { drawBurgIcons } from "@/renderers/draw-burg-icons";
@@ -455,6 +456,7 @@ const mapLayers = [
   }),
   new Layer({ id: "burgIcons", parent: "viewbox", draw: drawBurgIcons }),
   new Layer({ id: "systems", parent: "viewbox", draw: drawSystems }),
+  new Layer({ id: "vessels", parent: "viewbox", draw: drawVessels, erase: removeVessels }),
   new Layer({
     id: "labels",
     parent: "viewbox",

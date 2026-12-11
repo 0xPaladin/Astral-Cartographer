@@ -88,7 +88,7 @@ function isShellManagedAstral(): boolean {
   return isAstralView() && typeof document !== "undefined" && document.body.classList.contains("astral-shell-active");
 }
 
-function resolveStarSystemId(element: Element): number | null {
+export function resolveStarSystemId(element: Element): number | null {
   const label = element.closest<SVGTextElement>('#labels text[data-label-type="burg"]');
   if (label) {
     const id = Number(label.dataset.id);
@@ -111,6 +111,11 @@ function resolveStarSystemId(element: Element): number | null {
 
 /** Open the editor for a map element, as a click on it does; false when it has none */
 export function openEditor(element: Element): boolean {
+  if (element.closest("#vessels [data-vessel]")) {
+    Controllers.AstralMegastructures.open();
+    return true;
+  }
+
   if (isShellManagedAstral()) {
     const systemId = resolveStarSystemId(element);
     if (systemId !== null) {

@@ -184,6 +184,18 @@ function getElementTip({ group, target, event, path, cellId }: TipContext): stri
     return withHint(sentences(escapeHtml(network.name), label, nodes));
   }
 
+  const vesselEl = target.closest<SVGElement>("#vessels [data-vessel]");
+  if (vesselEl) {
+    const name = vesselEl.dataset.name ?? "Vessel";
+    const cls = vesselEl.dataset.class ?? "Megaship";
+    const loc = vesselEl.dataset.location ?? "";
+    const status = vesselEl.dataset.status ?? "";
+    return withHint(
+      sentences(escapeHtml(name), escapeHtml(cls), escapeHtml(status), escapeHtml(loc)),
+      t("Click to open the Megastructures editor")
+    );
+  }
+
   if (group === "terrain" || group === "ice") return withHint();
 
   if (group === "markers" || target.closest("#markers")) {

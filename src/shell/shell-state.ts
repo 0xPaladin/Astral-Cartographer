@@ -158,6 +158,7 @@ import {
 import type { BeltOverride, StructureAnchor, SystemStructure } from "@/model/system/system-structures";
 import { reconcileSystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster } from "@/model/system/world-regions";
+import { setSectorVesselsProvider } from "@/renderers/astral/draw-vessels";
 import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
@@ -688,6 +689,9 @@ export class AstralShellController {
     installEditJournal();
     setSystemSocietyResolver(burgId => this.getSystemSocietyMeta(burgId));
     setSystemStatResolver(burgId => this.getSystemStatView(burgId));
+    setSectorVesselsProvider(() =>
+      this.sectorVessels.map(vessel => ({ vessel, pos: this.resolveVesselSectorPosition(vessel) }))
+    );
     this.deps = {
       generatePlanet: deps.generatePlanet ?? ((spec, opts) => orogenService.generate(spec, opts)),
       generateSkin:
@@ -3003,6 +3007,16 @@ export class AstralShellController {
     });
   }
 
+  private syncVesselsLayer(showIfMissing = false): void {
+    if (this.state.viewLevel !== "sector" || typeof Layers === "undefined" || typeof document === "undefined") return;
+    if (!document.getElementById("vessels")) return;
+    if (showIfMissing && !Layers.isOn("vessels")) {
+      Layers.show("vessels");
+      return;
+    }
+    if (Layers.isOn("vessels")) Layers.draw("vessels");
+  }
+
   /** List all mobile megaships tracked in the current star sector. */
   listSectorVessels(): SectorVessel[] {
     return this.sectorVessels.map(vessel => ({
@@ -3035,6 +3049,7 @@ export class AstralShellController {
       lock: input.lock ?? true
     });
     this.sectorVessels = [...this.sectorVessels, merged];
+    this.syncVesselsLayer(true);
     this.emit();
     return merged;
   }
@@ -3047,6 +3062,7 @@ export class AstralShellController {
     const raw = typeof patch === "function" ? patch(current) : { ...current, ...patch, id: current.id };
     const updated = normalizeVessel({ ...raw, id: current.id });
     this.sectorVessels = this.sectorVessels.map(v => (v.id === vesselId ? updated : v));
+    this.syncVesselsLayer(false);
     this.emit();
   }
 
@@ -3054,6 +3070,7 @@ export class AstralShellController {
   removeSectorVessel(vesselId: string): void {
     if (!this.sectorVessels.some(v => v.id === vesselId)) return;
     this.sectorVessels = this.sectorVessels.filter(v => v.id !== vesselId);
+    this.syncVesselsLayer(false);
     this.emit();
   }
 
@@ -3373,6 +3390,7 @@ export class AstralShellController {
         this.installSectorCaches(sector);
         this.captureSectorPark();
         setAstralView(options.map.astral === true);
+        if (this.sectorVessels.length) this.syncVesselsLayer(true);
         this.update({
           sectorSeed: sector.chart.seed,
           hasSector: true,
