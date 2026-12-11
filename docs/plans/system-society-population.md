@@ -147,15 +147,17 @@ In **Auto** systems the budget is not spread over every surface body. The settle
 - every planet/moon with **HI 1 or 2**, plus
 - a seeded random draw of **2–4 planets/moons with HI 3 or 4**.
 
-Other planets and moons are left **uninhabited**: no outposts, charters, polities, cultures, states,
-burgs or region map. Shattered regimes keep a 0-people ruins map so scrap can still be scavenged. The
-selected worlds split the budget by the capacity weights above with largest-remainder rounding, so
-their populations sum exactly to the top-level system population, and each world's region map sums
-exactly to its allocation.
+Other planets and moons are left **uninhabited**: no outposts, charters, polities, cultures, states or
+burgs. They keep a 0-people region map for the regions editor, and shattered ruins keep scavengeable
+scrap. The selected worlds split the budget by the capacity weights above with largest-remainder
+rounding, so their populations sum exactly to the top-level system population, and each world's region
+map sums exactly to its allocation.
 
-When the user edits a materialized world, write back a `population` override on its `BodySociety`,
-then update the sector burg's points on return (`systemPointsForPeople(sum of overrides)`). This keeps
-intentional edits and the sector readout consistent.
+Auto systems are strictly **top-down**: the sector burg's people are parsed down into worlds and
+regions. Region, world or surface edits are never written back to the burg, the system total or the
+other worlds. Non-auto systems (an explicit One or Several cores choice) keep the write-back rule:
+a materialized world writes a `population` override on its `BodySociety`, and returning to the sector
+updates the burg's points with `systemPointsForPeople(sum of overrides)`.
 
 ### 3.4 What the absolute model looks like (for option B later)
 

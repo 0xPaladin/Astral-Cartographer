@@ -2149,7 +2149,9 @@ export class AstralShellController {
     globalThis.options = park.options;
     globalThis.styles = park.styles;
     const system = this.state.system;
-    if (system?.societyOverride && system.society && returningBurgId !== null) {
+    // auto systems are top-down: world/region edits never write back to the sector burg
+    const autoSystem = (system?.coreWorlds ?? "auto") === "auto";
+    if (!autoSystem && system?.societyOverride && system.society && returningBurgId !== null) {
       const totals = societyTotals(system.society);
       const points = systemPointsForPeople(totals.people, system.society.settingId, system.society.regime);
       const burg = globalThis.pack.burgs?.[returningBurgId];
@@ -2677,30 +2679,6 @@ export class AstralShellController {
     const effectivePatch = needsTerrain ? { ...patch, orogen: this.getBodyTerrainRaster(bodyId) } : patch;
     const next = updateModelBodyRegion(model, bodyId, effectivePatch);
     if (next !== model) this.update({ system: next });
-  }
-
-  /** Re-derive a world's population from its regions; keep the system total and burg points in step. */
-  setSystemWorldPopulationFromRegions(bodyId: string): void {
-    const model = this.state.system;
-    const body = model?.society?.bodies[bodyId];
-    if (!model?.society || !body?.regionMap) return;
-    const people = body.regionMap.regions.reduce((sum, region) => sum + Math.max(0, region.population), 0);
-    let next = updateModelSystemPopulations(model, { bodies: { [bodyId]: people } });
-    const society = next.society;
-    if (!society) return;
-    const total = Object.values(society.bodies).reduce((sum, entry) => sum + (entry.population ?? 0), 0);
-    next = { ...next, society: { ...society, systemPopulation: total } };
-    const burgId = this.state.activeSystemBurgId;
-    if (burgId !== null && typeof pack !== "undefined") {
-      const burg = pack.burgs?.[burgId];
-      if (burg) {
-        const points = systemPointsForPeople(total, society.settingId, society.regime);
-        burg.population = Math.round(points * 1e4) / 1e4;
-        next.systemPoints = burg.population;
-        Pack.markChanged();
-      }
-    }
-    this.update({ system: next });
   }
 
   /** Append a user-authored planet to the active system. */
@@ -3757,6 +3735,8 @@ export class AstralShellController {
   private syncBodyPopulation(bodyId: string): void {
     const model = this.state.system;
     if (!model?.society) return;
+    // auto systems only flow down: a materialized world cannot raise its budget
+    if ((model.coreWorlds ?? "auto") === "auto") return;
     const settingId = model.society.settingId;
     if (!systemPopulationScale(settingId)) return;
     const body = model.society.bodies[bodyId];
@@ -3786,7 +3766,9 @@ export class AstralShellController {
     if (!body?.regionMap) return;
     if (summarize && typeof globalThis.pack !== "undefined" && globalThis.pack?.cells?.i) {
       measureBodyProfile(globalThis.pack, body);
-      summarizeSurfaceIntoRegions(globalThis.pack, body, model.society.settingId);
+      summarizeSurfaceIntoRegions(globalThis.pack, body, model.society.settingId, {
+        preservePopulation: (model.coreWorlds ?? "auto") === "auto"
+      });
     }
     reconcileSystemOffworldEconomy(model.society, { belts: model.belts, structures: model.structures });
     this.syncSystemProfile();

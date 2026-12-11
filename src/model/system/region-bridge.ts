@@ -195,7 +195,12 @@ export function seedSurfaceEconomy(
  * Summarize a generated surface by nearest region: land area, people, and the dominant culture
  * and state on its cells. The measured body profile already comes from measureBodyProfile.
  */
-export function summarizeSurfaceIntoRegions(pack: PackedGraph, body: BodySociety, settingId?: string): void {
+export function summarizeSurfaceIntoRegions(
+  pack: PackedGraph,
+  body: BodySociety,
+  settingId?: string,
+  opts: { preservePopulation?: boolean } = {}
+): void {
   const regionMap = body.regionMap;
   const bounds = mapBounds(pack);
   if (!regionMap || regionMap.economy?.source === "system" || !bounds || !regionMap.regions.length) return;
@@ -291,7 +296,7 @@ export function summarizeSurfaceIntoRegions(pack: PackedGraph, body: BodySociety
   for (const [index, region] of regionMap.regions.entries()) {
     if (totalArea > 0 && body.landAreaKm2 !== undefined)
       region.areaKm2 = (body.landAreaKm2 * areas[index]!) / totalArea;
-    region.population = Math.round(allocated[index]!);
+    if (!opts.preservePopulation) region.population = Math.round(allocated[index]!);
     const culture = dominant(cultureCounts[index]!);
     if (culture) region.cultureId = culture;
     else delete region.cultureId;

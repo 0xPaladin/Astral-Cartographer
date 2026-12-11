@@ -53,6 +53,7 @@ function controllerFor(bodyId: string, regime = "nearFuture"): AstralShellContro
           bodies: {
             [bodyId]: {
               detail: "standard",
+              population: 120_000,
               polities: [{ id: "state-0", name: "First State", color: "#0000ff" }],
               regionMap
             }
@@ -107,6 +108,7 @@ describe("mountWorldRegionsPanel", () => {
     expect(container.querySelector("[data-burg-id]")).toBeTruthy();
     expect(container.querySelector("[data-regions-info]")?.textContent).toContain("Test World");
     expect(container.querySelector("[data-regions-info]")?.textContent).toContain("10 burgs");
+    expect(container.querySelector("[data-regions-info]")?.textContent).not.toContain("First State");
     expect(container.querySelector("[data-regions-table]")?.textContent).toContain("Region");
     expect(container.querySelector("[data-regions-table] .table .header")).toBeTruthy();
     expect(container.querySelector("[data-regions-table] .table .states")).toBeTruthy();
@@ -135,6 +137,25 @@ describe("mountWorldRegionsPanel", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]![0]).toBe("panel-world");
     expect(calls[0]![1].regionMap?.regions[0]?.name).toBe("Renamed");
+    panel.destroy();
+  });
+
+  it("keeps an edited region population local instead of flowing back up", () => {
+    const container = host();
+    const base = controllerFor("panel-world");
+    const calls: Array<[string, { regionMap?: { regions: Array<{ id: string; population: number }> } }]> = [];
+    const controller = {
+      ...base,
+      setSystemBodyRegion: (id: string, patch: unknown) => calls.push([id, patch as never])
+    } as unknown as AstralShellController;
+
+    const panel = mountWorldRegionsPanel(controller, "panel-world", container);
+    const input = container.querySelector<HTMLInputElement>('[data-region-field="population"]')!;
+    input.value = "123456";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![1].regionMap?.regions[0]?.population).toBe(123456);
     panel.destroy();
   });
 

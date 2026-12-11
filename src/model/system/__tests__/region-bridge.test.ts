@@ -184,6 +184,14 @@ describe("system snapshots", () => {
 });
 
 describe("summarizeSurfaceIntoRegions", () => {
+  it("preserves region populations when a top-down surface is summarized", () => {
+    const { pack, body, regionMap } = fixture();
+    const before = regionMap.regions.map(region => region.population);
+    summarizeSurfaceIntoRegions(pack, body, "fantasy", { preservePopulation: true });
+    expect(regionMap.measured).toBe(true);
+    expect(regionMap.regions.map(region => region.population)).toEqual(before);
+  });
+
   it("writes area, people and dominant ownership back to the regions", () => {
     const { pack, body, regionMap } = fixture();
     summarizeSurfaceIntoRegions(pack, body, "fantasy");

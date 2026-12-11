@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSettingDevelopment } from "@/data/settings";
+import { systemPeopleFor } from "@/model/physical/astral-naming";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import {
@@ -518,6 +519,25 @@ describe("SystemSociety generator (Phase 1)", () => {
       const regionPeople = body.regionMap!.regions.reduce((sum, region) => sum + region.population, 0);
       expect(regionPeople).toBe(body.population);
     }
+  });
+
+  it("derives the whole auto budget from the sector burg points", () => {
+    const worlds = [
+      sizedWorld("h1", 1, 1, 6371, 70),
+      sizedWorld("h2", 1.3, 2, 5000, 30),
+      sizedWorld("h3", 1.6, 3, 4000, 10)
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "auto-budget-points-1",
+      bodies: worlds,
+      homeworldId: "h1",
+      regime: "nearFuture",
+      systemPoints: 12
+    });
+
+    const expected = systemPeopleFor(12, society.settingId, society.regime);
+    expect(society.systemPopulation).toBe(expected);
+    expect(Object.values(society.bodies).reduce((sum, body) => sum + (body.population ?? 0), 0)).toBe(expected);
   });
 
   it("keeps authored megastructure populations absolute and outside the world budget", () => {

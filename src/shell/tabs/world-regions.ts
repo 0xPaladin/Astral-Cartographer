@@ -8,6 +8,7 @@ import {
 import { archetypeLabel } from "@/bridge/system/system-look";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
+import type { BodySociety } from "@/model/system/system-society";
 import {
   DEFAULT_REGION_LAND_BIAS,
   type RegionDetail,
@@ -165,7 +166,7 @@ export function mountWorldRegionsPanel(
     renderMap(snap);
     const infoEl = container.querySelector<HTMLElement>("[data-regions-info]");
     const tableEl = container.querySelector<HTMLElement>("[data-regions-table]");
-    if (infoEl) infoEl.innerHTML = bodyInfoHtml(snap.body, snap.map);
+    if (infoEl) infoEl.innerHTML = bodyInfoHtml(snap.body, snap.bodySociety, snap.map);
     if (tableEl) tableEl.innerHTML = regionTableHtml(snap.map, snap.context);
 
     const biasPct = Math.round((snap.bodySociety.landBias ?? snap.map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100);
@@ -277,7 +278,6 @@ export function mountWorldRegionsPanel(
       else delete region.stateId;
     }
     controller.setSystemBodyRegion(bodyId, { regionMap: next });
-    if (field === "population") controller.setSystemWorldPopulationFromRegions(bodyId);
     render();
   };
 
@@ -315,14 +315,14 @@ function burgsLocked(detail: RegionDetail): boolean {
   return detail === "sector" || detail === "standard";
 }
 
-function bodyInfoHtml(body: CelestialBody, map: WorldRegionMap): string {
+function bodyInfoHtml(body: CelestialBody, bodySociety: BodySociety, map: WorldRegionMap): string {
   const astro = body.astro;
   const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
   const days = body.orbit.periodDays ? ` (${Math.round(body.orbit.periodDays).toLocaleString()} d)` : "";
   const orbitText = `${body.orbit.semiMajorAxisAU.toFixed(2)} AU${days}`;
   const radiusText = radiusKm ? `${Math.round(radiusKm).toLocaleString()} km` : "—";
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
-  const people = map.regions.reduce((sum, region) => sum + region.population, 0);
+  const people = bodySociety.population ?? map.regions.reduce((sum, region) => sum + region.population, 0);
   return /* html */ `<div class="astral-regions__title">${escapeHtml(body.name)}</div>
     <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${escapeHtml(orbitText)} · ${escapeHtml(radiusText)}</div>
     <div class="astral-caption">${escapeHtml(astro.atmosphere)} · ${astro.g} g · ${astro.tempC} °C (${escapeHtml(astro.temp)})</div>
