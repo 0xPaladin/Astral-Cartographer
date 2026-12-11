@@ -1,6 +1,6 @@
 # Plan — Mobile Megastructures (Worldships & Capital Vessels)
 
-Updated: 2026-12-11. **Status: Phase 1 shipped; Phase 2–5 planned.**
+Updated: 2026-12-11. **Status: Phase 1–2 shipped; Phase 3–5 planned.**
 Inputs: [system-non-planetoids.md](system-non-planetoids.md), `src/model/system/system-structures.ts`, `src/bridge/system/sector-file.ts`, `src/shell/shell-state.ts`, `src/controllers/astral-megastructures.ts`, `src/bridge/system/system-chart-stage.ts`, `src/bridge/system/system-layer.ts`, `src/model/system/wildland-economy.ts`.
 
 ## 1. Goal
@@ -168,10 +168,10 @@ Defaults helper `createDefaultVessel(vesselClass, options)` + `normalizeVessel(v
    - Added `src/model/astral/sector-vessels.ts` (`SectorVessel`, defaults, normalization).
    - Exported `StructureAnchorSchema` from `src/bridge/world-persistence.ts` and added `SectorVesselSchema` + optional `vessels` field to `SectorFileSchema` in `src/bridge/system/sector-file.ts`.
    - Unit tests in `src/model/astral/sector-vessels.test.ts` and `src/bridge/system/sector-file.test.ts`.
-2. **Phase 2 — `AstralShellController` Vessel State & Unified Query**
-   - Add `sectorVessels` state, CRUD/relocation/transit methods, and unified `listSectorMegastructures()` in `src/shell/shell-state.ts`.
-   - Clean up `resetSystemState()`, `generateSector()`, `importSector()`, and `buildSectorFile()`.
-   - Unit tests for vessel relocation, transit interpolation, and save/load persistence.
+2. **Phase 2 — `AstralShellController` Vessel State & Unified Query — shipped**
+   - Added `sectorVessels` state, CRUD (`listSectorVessels`, `addSectorVessel`, `updateSectorVessel`, `removeSectorVessel`), relocation/transit helpers (`relocateVesselToSystem`, `plotVesselTransit`, `placeVesselInDeepSpace`, `resolveVesselSectorPosition`), and unified `listSectorMegastructures()` in `src/shell/shell-state.ts`.
+   - Wired `generateSector()`, `importSector()`, and `buildSectorFile()` persistence for locked vessels (`lock !== false`).
+   - Unit tests in `src/shell/shell-vessels.test.ts`.
 3. **Phase 3 — Sector Megastructures Editor Integration**
    - Extend `src/controllers/astral-megastructures.ts` to display and edit both stationary megastructures and mobile megaships (location mode, course/transit, class/dimensions/bays/speed, governance/command, population, empire/culture, CSV export, toolbar creation).
    - Unit tests in `src/controllers/astral-megastructures.test.ts` covering mixed tables, filtering, editing, relocation, and deletion.

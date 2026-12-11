@@ -105,6 +105,12 @@ import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { getSettingEras, getSettingPack } from "@/data/settings";
+import {
+  createDefaultVessel,
+  normalizeVessel,
+  type SectorVessel,
+  type VesselClass
+} from "@/model/astral/sector-vessels";
 import { Pack } from "@/model/graph/pack-generator";
 import { registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
@@ -149,7 +155,7 @@ import {
   setSystemStatResolver,
   statOwnership
 } from "@/model/system/system-stats";
-import type { BeltOverride, SystemStructure } from "@/model/system/system-structures";
+import type { BeltOverride, StructureAnchor, SystemStructure } from "@/model/system/system-structures";
 import { reconcileSystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster } from "@/model/system/world-regions";
 import { Hatches } from "@/renderers/hatches";
@@ -202,6 +208,29 @@ export interface SectorStructureEntry {
   structure: SystemStructure;
   society?: StructureSociety;
 }
+
+/** Unified entry for both stationary system structures and mobile sector vessels. */
+export type SectorMegastructureEntry =
+  | ({ entryKind: "structure" } & SectorStructureEntry)
+  | {
+      entryKind: "vessel";
+      vessel: SectorVessel;
+      burgId: number | null;
+      systemName: string;
+      starClass: string;
+      stateId: number;
+      stateName: string;
+      provinceName: string;
+      coords: { x: number; y: number } | null;
+    };
+
+export type AddVesselInput = Omit<Partial<SectorVessel>, "vesselClass"> & { vesselClass: VesselClass };
+
+const nextUniqueVesselId = (existing: ReadonlySet<string>): string => {
+  let index = 1;
+  while (existing.has(`vessel-${index}`)) index += 1;
+  return `vessel-${index}`;
+};
 
 const parseBurgIdFromSeed = (seed: string): number | null => {
   const match = /\/astral\/system\/(\d+)$/.exec(seed);
@@ -640,6 +669,8 @@ export class AstralShellController {
   private readonly systemParks = new Map<number, ParkedSystemSession>();
   /** per-system regime overrides chosen in the Star Systems overview */
   private readonly sectorSystemRegimes = new Map<number, SystemCultureRegime>();
+  /** mobile mega-capital vessels tracked across the active star sector */
+  private sectorVessels: SectorVessel[] = [];
   /** sector polity/culture/religion context bound to worlds opened from a star system */
   private activeOriginContext: SystemOriginContext | undefined;
   private readonly deps: Required<Omit<ShellControllerDeps, "serializeMap">> & {
@@ -1760,6 +1791,7 @@ export class AstralShellController {
     this.systemParks.clear();
     this.importedSystems.clear();
     this.pinnedBySystem.clear();
+    this.sectorVessels = [];
     this.activeOriginContext = undefined;
     this.sectorPark = null;
 
@@ -2971,6 +3003,157 @@ export class AstralShellController {
     });
   }
 
+  /** List all mobile megaships tracked in the current star sector. */
+  listSectorVessels(): SectorVessel[] {
+    return this.sectorVessels.map(vessel => ({
+      ...vessel,
+      capabilities: [...vessel.capabilities]
+    }));
+  }
+
+  /** Add a new mobile megaship to the current star sector. */
+  addSectorVessel(input: AddVesselInput): SectorVessel {
+    const usedIds = new Set(this.sectorVessels.map(v => v.id));
+    const id = input.id && !usedIds.has(input.id) ? input.id : nextUniqueVesselId(usedIds);
+    const base = createDefaultVessel(input.vesselClass, {
+      id,
+      name: input.name,
+      subClass: input.subClass,
+      status: input.status,
+      location: input.location,
+      governance: input.governance,
+      commandName: input.commandName,
+      stateId: input.stateId,
+      cultureId: input.cultureId,
+      notes: input.notes,
+      lock: input.lock ?? true
+    });
+    const merged = normalizeVessel({
+      ...base,
+      ...input,
+      id,
+      lock: input.lock ?? true
+    });
+    this.sectorVessels = [...this.sectorVessels, merged];
+    this.emit();
+    return merged;
+  }
+
+  /** Update a mobile megaship in place and notify subscribers. */
+  updateSectorVessel(vesselId: string, patch: Partial<SectorVessel> | ((cur: SectorVessel) => SectorVessel)): void {
+    const index = this.sectorVessels.findIndex(v => v.id === vesselId);
+    if (index < 0) return;
+    const current = this.sectorVessels[index]!;
+    const raw = typeof patch === "function" ? patch(current) : { ...current, ...patch, id: current.id };
+    const updated = normalizeVessel({ ...raw, id: current.id });
+    this.sectorVessels = this.sectorVessels.map(v => (v.id === vesselId ? updated : v));
+    this.emit();
+  }
+
+  /** Remove a mobile megaship from the current star sector. */
+  removeSectorVessel(vesselId: string): void {
+    if (!this.sectorVessels.some(v => v.id === vesselId)) return;
+    this.sectorVessels = this.sectorVessels.filter(v => v.id !== vesselId);
+    this.emit();
+  }
+
+  /** Dock or station a mobile megaship inside a sector star system. */
+  relocateVesselToSystem(
+    vesselId: string,
+    burgId: number,
+    anchor: StructureAnchor = { type: "star", orbitAU: 1 }
+  ): void {
+    const sectorPack = this.getSectorPack();
+    const burg = sectorPack?.burgs?.[burgId];
+    if (sectorPack?.burgs?.length && (!burg || burg.removed)) return;
+    this.updateSectorVessel(vesselId, { location: { kind: "system", burgId, anchor } });
+  }
+
+  /** Plot an interstellar transit vector between two sector star systems. */
+  plotVesselTransit(vesselId: string, fromBurgId: number, toBurgId: number, progress = 0): void {
+    const sectorPack = this.getSectorPack();
+    if (sectorPack?.burgs?.length) {
+      const from = sectorPack.burgs[fromBurgId];
+      const to = sectorPack.burgs[toBurgId];
+      if (!from || from.removed || !to || to.removed) return;
+    }
+    this.updateSectorVessel(vesselId, {
+      location: { kind: "transit", fromBurgId, toBurgId, progress: Math.min(1, Math.max(0, progress)) }
+    });
+  }
+
+  /** Place a mobile megaship in deep space at sector chart coordinates. */
+  placeVesselInDeepSpace(vesselId: string, x: number, y: number): void {
+    this.updateSectorVessel(vesselId, { location: { kind: "sector", x, y } });
+  }
+
+  /** Resolve a mobile megaship's 2D sector chart coordinates (docked, deep space, or interpolated transit). */
+  resolveVesselSectorPosition(vessel: SectorVessel): { x: number; y: number } | null {
+    const sectorPack = this.getSectorPack();
+    const { location } = vessel;
+    if (location.kind === "sector") return { x: location.x, y: location.y };
+    if (location.kind === "system") {
+      const burg = sectorPack?.burgs?.[location.burgId];
+      return burg && !burg.removed ? { x: burg.x, y: burg.y } : null;
+    }
+    const from = sectorPack?.burgs?.[location.fromBurgId];
+    const to = sectorPack?.burgs?.[location.toBurgId];
+    if (!from || from.removed || !to || to.removed) return null;
+    const t = Math.min(1, Math.max(0, location.progress));
+    return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+  }
+
+  /** Unified sector-wide view of all stationary system structures and mobile megaships. */
+  listSectorMegastructures(): SectorMegastructureEntry[] {
+    const sectorPack = this.getSectorPack();
+    const structures: SectorMegastructureEntry[] = this.listSectorStructures().map(entry => ({
+      entryKind: "structure" as const,
+      ...entry
+    }));
+    const vessels: SectorMegastructureEntry[] = this.sectorVessels.map(vessel => {
+      const { location } = vessel;
+      const dockedBurgId = location.kind === "system" ? location.burgId : null;
+      const dockedBurg =
+        dockedBurgId !== null && sectorPack?.burgs?.[dockedBurgId] && !sectorPack.burgs[dockedBurgId]!.removed
+          ? sectorPack.burgs[dockedBurgId]!
+          : null;
+      const burgId = dockedBurg ? dockedBurgId : null;
+      const model =
+        burgId !== null
+          ? this.state.system && this.state.activeSystemBurgId === burgId
+            ? this.state.system
+            : this.systemParks.get(burgId)?.model
+          : undefined;
+      let systemName = "Deep Space";
+      if (dockedBurg) {
+        systemName = model?.name ?? dockedBurg.name ?? `System #${burgId}`;
+      } else if (location.kind === "system") {
+        systemName = `System #${location.burgId}`;
+      } else if (location.kind === "transit") {
+        const fromName = sectorPack?.burgs?.[location.fromBurgId]?.name ?? `System #${location.fromBurgId}`;
+        const toName = sectorPack?.burgs?.[location.toBurgId]?.name ?? `System #${location.toBurgId}`;
+        systemName = `${fromName} → ${toName}`;
+      }
+      const starClass = model?.star?.primary.spectral ?? (dockedBurg ? starClassFor(dockedBurg).class : "");
+      const stateId = vessel.stateId ?? dockedBurg?.state ?? 0;
+      const stateName = stateId ? (sectorPack?.states?.[stateId]?.name ?? "") : "";
+      const provId = dockedBurg ? (sectorPack?.cells?.province?.[dockedBurg.cell] ?? 0) : 0;
+      const provinceName = provId ? (sectorPack?.provinces?.[provId]?.name ?? "") : "";
+      return {
+        entryKind: "vessel" as const,
+        vessel,
+        burgId,
+        systemName,
+        starClass,
+        stateId,
+        stateName,
+        provinceName,
+        coords: this.resolveVesselSectorPosition(vessel)
+      };
+    });
+    return [...structures, ...vessels];
+  }
+
   async sync2dToGlobe(): Promise<void> {
     await this.viewportBridge?.refreshFmgLayers();
   }
@@ -3269,6 +3452,7 @@ export class AstralShellController {
   private installSectorCaches(sector: SectorFile): void {
     this.importedSystems = new Map(sector.systems.map(system => [system.key, system]));
     this.pinnedBySystem = new Map(sector.systems.map(system => [system.key, [...system.pinned]]));
+    this.sectorVessels = (sector.vessels ?? []).map(normalizeVessel);
     this.sectorRecipes = new Map();
     this.sectorChunks = new Map();
     for (const system of sector.systems) {
@@ -3370,7 +3554,8 @@ export class AstralShellController {
     const serialize = this.deps.serializeMap ?? (await import("@/services/io/save")).Save.prepareMapData;
     const chart = this.buildChartRecord(serialize);
     const systems = this.buildSectorSystems(model && activeId ? { model, activeId } : null);
-    if (!chart && !systems.length) return null;
+    const vessels = this.sectorVessels.filter(vessel => vessel.lock !== false);
+    if (!chart && !systems.length && !vessels.length) return null;
 
     this.pendingAuthoredBaselines.clear();
     for (const system of systems) {
@@ -3437,6 +3622,7 @@ export class AstralShellController {
       ...(chart ? { chart } : {}),
       systems,
       worlds,
+      ...(vessels.length ? { vessels } : {}),
       ...(story ? { story } : {})
     };
     const seed = chart?.seed ?? this.state.sectorSeed;
