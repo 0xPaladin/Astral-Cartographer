@@ -38,12 +38,16 @@ export interface SystemToggles {
   habitableZone: boolean;
   snowLine: boolean;
   moons: boolean;
+  factions?: boolean;
+  characters?: boolean;
 }
 
 export interface SystemLayerOptions {
   container: HTMLElement;
   /** the scrub position after motion advances it, throttled */
   onTime?: (years: number) => void;
+  onFactionClick?: (factionId: string) => void;
+  onCharacterClick?: (characterId: string) => void;
 }
 
 const ORBIT_SEGMENTS = 160;
@@ -98,6 +102,14 @@ interface LabelRecord {
   band: "system" | "moon";
 }
 
+interface SystemPinRecord {
+  element: HTMLButtonElement;
+  kind: "faction" | "character";
+  nodeId: string;
+  dx: number;
+  dy: number;
+}
+
 interface MovingBody {
   mesh: THREE.Mesh;
   radius: number;
@@ -124,6 +136,9 @@ export class SystemLayer {
   private readonly bodyGroup = new THREE.Group();
   private readonly moonGroup = new THREE.Group();
   private readonly labels = new Map<string, LabelRecord>();
+  private readonly systemPins: SystemPinRecord[] = [];
+  private readonly nodeAnchors = new Map<string, THREE.Object3D>();
+  private readonly originAnchor = new THREE.Object3D();
   private readonly bodyMeshes = new Map<string, THREE.Mesh>();
   private readonly bodyTextures = new Map<string, HTMLCanvasElement>();
   private readonly planetMeshes = new Map<string, THREE.Mesh>();
@@ -140,7 +155,15 @@ export class SystemLayer {
 
   private model: SystemModel | null = null;
   private activeBodyId: string | null = null;
-  private toggles: SystemToggles = { orbits: true, labels: true, habitableZone: true, snowLine: true, moons: true };
+  private toggles: SystemToggles = {
+    orbits: true,
+    labels: true,
+    habitableZone: true,
+    snowLine: true,
+    moons: true,
+    factions: true,
+    characters: true
+  };
   private bodies: MovingBody[] = [];
   private moons: MovingBody[] = [];
   private giants: THREE.Mesh[] = [];
@@ -156,6 +179,8 @@ export class SystemLayer {
   private lastTick = 0;
   private lastReport = 0;
   private readonly onTime?: (years: number) => void;
+  private readonly onFactionClick?: (factionId: string) => void;
+  private readonly onCharacterClick?: (characterId: string) => void;
   private flight: Flight | null = null;
   private focusBodyId: string | null = null;
   private focusedPlanetId: string | null = null;
@@ -216,8 +241,10 @@ export class SystemLayer {
     this.globeView = globeView;
     this.container = options.container;
     this.onTime = options.onTime;
+    this.onFactionClick = options.onFactionClick;
+    this.onCharacterClick = options.onCharacterClick;
 
-    this.root.add(this.moonGroup, this.frame);
+    this.root.add(this.moonGroup, this.frame, this.originAnchor);
     this.frame.add(
       this.starGroup,
       this.orbitGroup,
@@ -297,6 +324,8 @@ export class SystemLayer {
     this.buildBelts(model);
     this.buildStructures(model);
     this.buildBodies(model, active, parent);
+    this.nodeAnchors.set(active.id, this.originAnchor);
+    this.buildSystemPins(model);
     this.moonGroup.visible = false;
 
     this.applyTime();
@@ -743,6 +772,7 @@ export class SystemLayer {
       const labelAnchor = new THREE.Object3D();
       labelAnchor.position.set(rMid * Math.cos(0.45), 0, rMid * Math.sin(0.45));
       this.beltGroup.add(labelAnchor);
+      this.nodeAnchors.set(belt.id, labelAnchor);
       this.addLabel(belt.id, belt.name, labelAnchor, "system", color);
     }
   }
@@ -770,6 +800,7 @@ export class SystemLayer {
           const labelAnchor = new THREE.Object3D();
           labelAnchor.position.set(r, 0.3, 0);
           this.structureGroup.add(labelAnchor);
+          this.nodeAnchors.set(structure.id, labelAnchor);
           this.addLabel(structure.id, structure.name, labelAnchor, "system", color);
           continue;
         }
@@ -792,6 +823,7 @@ export class SystemLayer {
           const labelAnchor = new THREE.Object3D();
           labelAnchor.position.set(0, shellR * 0.75, 0);
           this.structureGroup.add(labelAnchor);
+          this.nodeAnchors.set(structure.id, labelAnchor);
           this.addLabel(structure.id, structure.name, labelAnchor, "system", color);
           continue;
         }
@@ -955,6 +987,100 @@ export class SystemLayer {
       this.track(ring);
     }
     this.addLabel(body.id, body.name, mesh, "system", bodySwatchColor(body));
+    this.nodeAnchors.set(body.id, mesh);
+  }
+
+  private buildSystemPins(model: SystemModel): void {
+    const factionCounts = new Map<string, number>();
+    for (const faction of model.factions ?? []) {
+      if (faction.removed) continue;
+      const nodes = [
+        { nodeId: faction.hqNodeId, isHq: true, label: faction.icon || "⚔️", title: `${faction.name} (HQ)` },
+        ...faction.outposts
+          .filter(op => !op.pillaged)
+          .map(op => ({
+            nodeId: op.nodeId,
+            isHq: false,
+            label: String(op.tier),
+            title: `${faction.name} (Outpost T${op.tier})`
+          }))
+      ];
+      for (const item of nodes) {
+        const idx = factionCounts.get(item.nodeId) ?? 0;
+        factionCounts.set(item.nodeId, idx + 1);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.title = item.title;
+        btn.textContent = item.label;
+        Object.assign(btn.style, {
+          position: "absolute",
+          transform: "translate(-50%, -50%)",
+          display: "none",
+          pointerEvents: "auto",
+          cursor: "pointer",
+          background: faction.color,
+          color: "#f8fafc",
+          border: "1px solid rgba(15, 23, 42, 0.9)",
+          borderRadius: "999px",
+          fontSize: item.isHq ? "10px" : "9px",
+          fontWeight: "700",
+          lineHeight: "1",
+          padding: item.isHq ? "2px 5px" : "2px 4px",
+          boxShadow: "0 1px 4px rgba(0, 0, 0, 0.65)"
+        });
+        btn.addEventListener("click", event => {
+          event.stopPropagation();
+          this.onFactionClick?.(faction.id);
+        });
+        this.labelHost.appendChild(btn);
+        this.systemPins.push({
+          element: btn,
+          kind: "faction",
+          nodeId: item.nodeId,
+          dx: (idx - 0.5) * 18,
+          dy: -16
+        });
+      }
+    }
+
+    const charCounts = new Map<string, number>();
+    for (const character of model.characters ?? []) {
+      if (character.removed || character.death !== undefined || !character.locationNodeId) continue;
+      const idx = charCounts.get(character.locationNodeId) ?? 0;
+      charCounts.set(character.locationNodeId, idx + 1);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.title = `${character.name}${character.hero ? " (Hero)" : ""}`;
+      btn.textContent = character.hero ? "★" : "•";
+      Object.assign(btn.style, {
+        position: "absolute",
+        transform: "translate(-50%, -50%)",
+        display: "none",
+        pointerEvents: "auto",
+        cursor: "pointer",
+        background: character.hero ? "#f59e0b" : "#38bdf8",
+        color: "#0f172a",
+        border: "1px solid rgba(15, 23, 42, 0.9)",
+        borderRadius: "999px",
+        fontSize: character.hero ? "10px" : "9px",
+        fontWeight: "700",
+        lineHeight: "1",
+        padding: "2px 5px",
+        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.65)"
+      });
+      btn.addEventListener("click", event => {
+        event.stopPropagation();
+        this.onCharacterClick?.(character.id);
+      });
+      this.labelHost.appendChild(btn);
+      this.systemPins.push({
+        element: btn,
+        kind: "character",
+        nodeId: character.locationNodeId,
+        dx: (idx - 0.5) * 16,
+        dy: 16
+      });
+    }
   }
 
   private ensureMoonsFor(hostPlanet: CelestialBody): void {
@@ -1156,6 +1282,39 @@ export class SystemLayer {
       label.element.style.top = `${y.toFixed(1)}px`;
       label.element.style.opacity = String(Math.min(1, mix * 1.4));
     }
+
+    for (const pin of this.systemPins) {
+      const enabled = pin.kind === "faction" ? this.toggles.factions !== false : this.toggles.characters !== false;
+      if (!enabled || othersMix < 0.15) {
+        pin.element.style.display = "none";
+        continue;
+      }
+      const body = this.model?.bodies.find(b => b.id === pin.nodeId);
+      const anchor =
+        this.nodeAnchors.get(pin.nodeId) ??
+        this.structureMeshes.get(pin.nodeId) ??
+        (body?.parentId ? this.nodeAnchors.get(body.parentId) : undefined);
+      if (!anchor) {
+        pin.element.style.display = "none";
+        continue;
+      }
+      anchor.getWorldPosition(this.proj);
+      this.proj.project(camera);
+      if (this.proj.z > 1) {
+        pin.element.style.display = "none";
+        continue;
+      }
+      const x = (this.proj.x * 0.5 + 0.5) * width + pin.dx;
+      const y = (-this.proj.y * 0.5 + 0.5) * height + pin.dy;
+      if (x < -40 || x > width + 40 || y < -20 || y > height + 20) {
+        pin.element.style.display = "none";
+        continue;
+      }
+      pin.element.style.display = "block";
+      pin.element.style.left = `${x.toFixed(1)}px`;
+      pin.element.style.top = `${y.toFixed(1)}px`;
+      pin.element.style.opacity = String(Math.min(1, othersMix * 1.4));
+    }
   }
 
   private aimLights(mix: number): void {
@@ -1250,6 +1409,8 @@ export class SystemLayer {
   private clearContent(): void {
     for (const label of this.labels.values()) label.element.remove();
     this.labels.clear();
+    for (const pin of this.systemPins.splice(0)) pin.element.remove();
+    this.nodeAnchors.clear();
     this.bodyMeshes.clear();
     this.bodyTextures.clear();
     this.planetMeshes.clear();

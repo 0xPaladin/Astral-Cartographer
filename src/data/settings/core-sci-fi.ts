@@ -37,7 +37,16 @@ export const CORE_VOCABULARY: Vocabulary = {
   charters: {},
   governments: { thaumocracy: "Technocracy" },
   heartlands: {},
-  roles: { magister: "Psionic Advisor" },
+  roles: {
+    ruler: "Chancellor",
+    general: "Admiral",
+    prophet: "Seer",
+    rebel: "Insurgent",
+    adventurer: "Pathfinder",
+    specialist: "Specialist",
+    agent: "Operative",
+    magister: "Psionic Advisor"
+  },
   structures: {
     alchemyLaboratory: "Exotic Laboratory",
     arcanistsTower: "Savant's Tower",
@@ -81,5 +90,59 @@ export const CORE_VOCABULARY: Vocabulary = {
     Naval: "Orbital",
     Nomadic: "Nomadic"
   },
-  virtues: { chaste: "disciplined", temperate: "measured", zealous: "driven" }
+  virtues: { chaste: "disciplined", temperate: "measured", zealous: "driven" },
+  factionCategories: {
+    commercial: "Commercial",
+    adventuring: "Expeditionary",
+    underworld: "Syndicate",
+    religious: "Creed",
+    political: "Political",
+    martial: "Naval"
+  },
+  factionArchetypes: {
+    merchant_consortium: "Grand Trade Consortium",
+    adventurer_guild: "Surveyors' Conclave",
+    arcane_college: "Science & Psionic Directorate",
+    ranger_wardens: "Frontier Patrol Order",
+    holy_order: "Crusade Armada",
+    heretical_cult: "Void Cult",
+    shadow_syndicate: "Shadow Syndicate",
+    noble_league: "Senatorial Bloc",
+    mercenary_company: "Free Fleet Company",
+    dread_host: "Corsair Armada"
+  },
+  factionAssets: {
+    trade_depot: "Orbital Depot",
+    counting_house: "Credit Clearinghouse",
+    grand_exchange: "Sector Exchange",
+    chapter_lodge: "Survey Outpost",
+    seeker_archives: "Xenolore Archive",
+    grand_conclave: "Grand Directorate",
+    safe_house: "Clandestine Safehouse",
+    smuggler_tunnel: "Smuggler Conduit",
+    shadow_court: "Black Market Hub",
+    wayside_shrine: "Sanctuary Beacon",
+    monastic_scriptorium: "Data Scriptorium",
+    ritual_sanctum: "Void Sanctum",
+    informant_ring: "Listening Post",
+    printing_cell: "Broadcast Cell",
+    shadow_directorate: "Intelligence Directorate",
+    muster_camp: "Muster Yard",
+    armory_forge: "Shipwright Foundry",
+    war_citadel: "Fleet Bastion",
+    alchemical_lab: "Biotech & Exotic Lab",
+    subterranean_delve: "Deep Core Rig"
+  },
+  heroArchetypes: {
+    warden: "Vanguard",
+    ranger: "Pathfinder",
+    scholar: "Xenologist",
+    priest: "Chaplain",
+    shadow: "Operative",
+    factor: "Quartermaster",
+    envoy: "Ambassador",
+    alchemist: "Chief Engineer",
+    warlock: "Psion",
+    freeblade: "Freelancer"
+  }
 };

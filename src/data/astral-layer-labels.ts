@@ -18,6 +18,8 @@ export const ASTRAL_LAYER_TOGGLES = new Map<LayerId, LayerButton>([
   ["goods", { label: "Cargo" }],
   ["markets", { label: "<u>M</u>arkets", shortcut: "KeyM" }],
   ["military", { label: "Military" }],
+  ["factions", { label: "Factions" }],
+  ["characters", { label: "Characters" }],
   ["markers", { label: "<u>A</u>nomalies", shortcut: "KeyA" }],
   ["labels", { label: "<u>L</u>abels", shortcut: "KeyL" }],
   ["coordinates", { label: "Sensor <u>G</u>rid", shortcut: "KeyG" }],

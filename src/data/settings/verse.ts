@@ -107,6 +107,15 @@ export const VERSE_PACK: SettingPack = {
       loyal: "oathbound",
       protective: "watchful",
       zealous: "fervent"
+    },
+    factionArchetypes: {
+      arcane_college: "Esoteric Conclave",
+      heretical_cult: "Xothian Cult",
+      noble_league: "Celestial Directorate"
+    },
+    heroArchetypes: {
+      warlock: "Esoteric",
+      priest: "Mender"
     }
   },
   goods: {

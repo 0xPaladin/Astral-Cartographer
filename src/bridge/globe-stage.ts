@@ -8,6 +8,7 @@ import type { Belt } from "@/model/physical/astral-system/system";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
+import { Characters } from "@/model/society/characters";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { OrogenRegionRaster } from "@/model/system/world-regions";
@@ -77,7 +78,7 @@ export interface GlobePinItem {
   title?: string;
   lonDeg: number;
   latDeg: number;
-  kind: "capital" | "burg" | "state" | "marker" | "military" | "factionHq" | "factionOutpost";
+  kind: "capital" | "burg" | "state" | "marker" | "military" | "factionHq" | "factionOutpost" | "character";
   color?: string;
   /** inline svg or glyph markup drawn before the label (icon art, faction emblem) */
   icon?: string;
@@ -102,6 +103,8 @@ export interface GlobeStageOptions {
   ) => void;
   /** the system clock, reported while orbital motion runs */
   onSystemTime?: (years: number) => void;
+  onSystemFactionClick?: (factionId: string) => void;
+  onSystemCharacterClick?: (characterId: string) => void;
   textureWidth?: number;
 }
 
@@ -266,7 +269,9 @@ export class GlobeStage {
 
     this.systemLayer = new SystemLayer(this.globeView, {
       container: this.container,
-      onTime: options.onSystemTime
+      onTime: options.onSystemTime,
+      onFactionClick: options.onSystemFactionClick,
+      onCharacterClick: options.onSystemCharacterClick
     });
 
     this.bindPointerEvents();
@@ -601,6 +606,25 @@ export class GlobeStage {
       }
     }
 
+    if (Layers.isOn("characters")) {
+      for (const character of Characters.active()) {
+        if (character.cell === undefined) continue;
+        const point = pack.cells?.p?.[character.cell];
+        if (!point) continue;
+        const [lonDeg, latDeg] = fmgPointToLonLat(point[0], point[1], width, height, this.world.antimeridianLon);
+        nextPins.push({
+          id: `character-${character.i}`,
+          label: character.hero ? character.name : "",
+          title: `${character.name}${character.hero ? " (Hero)" : ""}`,
+          lonDeg,
+          latDeg,
+          kind: "character",
+          color: character.hero ? "#f59e0b" : "#38bdf8",
+          icon: character.hero ? "★" : "•"
+        });
+      }
+    }
+
     this.setPins(nextPins);
   }
 
@@ -651,6 +675,16 @@ export class GlobeStage {
           border: "1px solid rgba(15,23,42,0.8)",
           borderRadius: "999px",
           padding: "1px 4px"
+        });
+      else if (pin.kind === "character")
+        Object.assign(el.style, {
+          fontWeight: "600",
+          background: pin.color ?? "#38bdf8",
+          color: "#0f172a",
+          textShadow: "none",
+          border: "1px solid rgba(15,23,42,0.85)",
+          borderRadius: "999px",
+          padding: "1px 5px"
         });
 
       if (pin.kind === "capital" || pin.kind === "burg") {

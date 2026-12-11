@@ -20,6 +20,10 @@ export interface Vocabulary {
   managers: Record<string, string>;
   cultureTypes: Record<string, string>;
   virtues: Record<string, string>;
+  factionCategories: Record<string, string>;
+  factionArchetypes: Record<string, string>;
+  factionAssets: Record<string, string>;
+  heroArchetypes: Record<string, string>;
 }
 
 export type VocabularyOverrides = { [K in keyof Vocabulary]?: Partial<Vocabulary[K]> };

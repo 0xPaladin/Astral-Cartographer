@@ -80,6 +80,22 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
       honorable: "honorbound",
       steadfast: "unbending",
       zealous: "devout"
+    },
+    factionCategories: {
+      political: "Great House",
+      adventuring: "Warrant Order",
+      martial: "Armada"
+    },
+    factionArchetypes: {
+      merchant_consortium: "Guild Cartel",
+      noble_league: "Great House League",
+      holy_order: "Imperial Knightly Order",
+      arcane_college: "Psionic Schola"
+    },
+    heroArchetypes: {
+      warden: "Knight-Warden",
+      warlock: "Court Psion",
+      envoy: "Herald-Envoy"
     }
   },
   goods: {

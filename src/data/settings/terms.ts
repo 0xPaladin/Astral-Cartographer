@@ -1,4 +1,5 @@
 // Setting-aware display names: the pack's words over the shared core, then the catalog's own name.
+import { isAstralView } from "@/renderers/view-mode";
 import { capitalize } from "@/utils/string-utils";
 import { resolveTerms, type Vocabulary } from "./index";
 
@@ -9,8 +10,15 @@ type Group = keyof Vocabulary;
 let cachedSetting: string | null = null;
 let cachedTerms: Vocabulary | null = null;
 
-function terms(): Vocabulary {
-  const setting = typeof options === "undefined" ? "fantasy" : (options.generation?.setting ?? "fantasy");
+function activeSettingId(explicit?: string): string {
+  if (explicit) return explicit;
+  const raw = typeof options === "undefined" ? "fantasy" : (options.generation?.setting ?? "fantasy");
+  if (raw === "fantasy" && isAstralView()) return "astralTrek";
+  return raw;
+}
+
+function terms(explicit?: string): Vocabulary {
+  const setting = activeSettingId(explicit);
   if (cachedSetting !== setting || !cachedTerms) {
     cachedTerms = resolveTerms(setting);
     cachedSetting = setting;
@@ -19,8 +27,8 @@ function terms(): Vocabulary {
 }
 
 /** The setting's word for a catalog entry, or the catalog's own name when the setting has none. */
-export function term(group: Group, id: string, fallback: string): string {
-  return terms()[group][id] ?? fallback;
+export function term(group: Group, id: string, fallback: string, settingId?: string): string {
+  return terms(settingId)[group][id] ?? fallback;
 }
 
 export const skillName = (id: string): string => term("skills", id, capitalize(id));
@@ -28,15 +36,35 @@ export const commodityLabel = (id: string): string => term("commodities", id, ca
 export const capitalLabel = (id: string): string => term("capitals", id, id);
 export const cultureTypeLabel = (id: string): string => term("cultureTypes", id, id);
 export const virtueLabel = (word: string): string => term("virtues", word, word);
-export const structureName = (id: string, fallback = id): string => term("structures", id, fallback);
-export const activityName = (id: string, fallback = id): string => term("activities", id, fallback);
-export const eventName = (id: string, fallback = id): string => term("events", id, fallback);
-export const teamName = (id: string, fallback = id): string => term("teams", id, fallback);
-export const organizationName = (id: string, fallback = id): string => term("organizations", id, fallback);
-export const roomName = (id: string, fallback = id): string => term("rooms", id, fallback);
-export const buildingName = (id: string, fallback = id): string => term("buildings", id, fallback);
-export const managerName = (id: string, fallback = id): string => term("managers", id, fallback);
-export const roleName = (id: string, fallback = id): string => term("roles", id, fallback);
-export const charterName = (id: string, fallback = id): string => term("charters", id, fallback);
-export const governmentName = (id: string, fallback = id): string => term("governments", id, fallback);
-export const heartlandName = (id: string, fallback = id): string => term("heartlands", id, fallback);
+export const structureName = (id: string, fallback = id, settingId?: string): string =>
+  term("structures", id, fallback, settingId);
+export const activityName = (id: string, fallback = id, settingId?: string): string =>
+  term("activities", id, fallback, settingId);
+export const eventName = (id: string, fallback = id, settingId?: string): string =>
+  term("events", id, fallback, settingId);
+export const teamName = (id: string, fallback = id, settingId?: string): string =>
+  term("teams", id, fallback, settingId);
+export const organizationName = (id: string, fallback = id, settingId?: string): string =>
+  term("organizations", id, fallback, settingId);
+export const roomName = (id: string, fallback = id, settingId?: string): string =>
+  term("rooms", id, fallback, settingId);
+export const buildingName = (id: string, fallback = id, settingId?: string): string =>
+  term("buildings", id, fallback, settingId);
+export const managerName = (id: string, fallback = id, settingId?: string): string =>
+  term("managers", id, fallback, settingId);
+export const roleName = (id: string, fallback = id, settingId?: string): string =>
+  term("roles", id, fallback, settingId);
+export const charterName = (id: string, fallback = id, settingId?: string): string =>
+  term("charters", id, fallback, settingId);
+export const governmentName = (id: string, fallback = id, settingId?: string): string =>
+  term("governments", id, fallback, settingId);
+export const heartlandName = (id: string, fallback = id, settingId?: string): string =>
+  term("heartlands", id, fallback, settingId);
+export const factionCategoryLabel = (id: string, settingId?: string): string =>
+  term("factionCategories", id, capitalize(id), settingId);
+export const factionArchetypeLabel = (id: string, fallback = id, settingId?: string): string =>
+  term("factionArchetypes", id, fallback, settingId);
+export const factionAssetLabel = (id: string, fallback = id, settingId?: string): string =>
+  term("factionAssets", id, fallback, settingId);
+export const heroArchetypeLabel = (id: string, fallback = id, settingId?: string): string =>
+  term("heroArchetypes", id, fallback, settingId);

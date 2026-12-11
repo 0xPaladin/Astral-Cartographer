@@ -49,6 +49,8 @@ const SystemOptionsSchema = AstralSystemRecordSchema.pick({
   societyOverride: true,
   originEconomy: true,
   routesOverride: true,
+  factionsOverride: true,
+  charactersOverride: true,
   portals: true
 });
 

@@ -11,6 +11,8 @@ import {
   mountSystemEditorPanel,
   openCultureClaimsEditor,
   openSystemBeltsEditor,
+  openSystemCharactersEditor,
+  openSystemFactionsEditor,
   openSystemGoodsEditor,
   openSystemMoonsEditor,
   openSystemPlanetsEditor,
@@ -475,5 +477,43 @@ describe("system-editors (Belts & Structures)", () => {
     const afterBelt = controller.getState().system!.society!;
     expect(afterBelt.structures["st-claim"]!.polities.some(p => p.id === firstPolity.id)).toBe(false);
     expect(afterBelt.belts["belt-claim"]!.polities.some(p => p.id === firstPolity.id)).toBe(true);
+  });
+
+  it("exposes Factions and Characters editors across sector, system, and planet scales", () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => makeFakeWorld()),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const tab = createEditorsTab(controller);
+    expect(tab.element.querySelector('[data-sector-editor="sector-factions"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-sector-editor="sector-characters"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-system-editor="factions"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-system-editor="characters"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-editor="factions"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-editor="characters"]')).toBeTruthy();
+  });
+
+  it("opens and edits System Factions and System Characters", async () => {
+    const controller = await createSystemController("SysFactionsChars");
+    const sys = controller.getState().system!;
+    expect(sys.factions?.length).toBeGreaterThan(0);
+    expect(sys.characters?.length).toBeGreaterThan(0);
+
+    openSystemFactionsEditor(controller);
+    expect(document.querySelector("#systemFactionsEditor")).toBeTruthy();
+    expect(document.querySelectorAll("#sysFactionsRows .states").length).toBeGreaterThan(0);
+
+    document.getElementById("sysFactionsAdd")!.click();
+    expect(document.querySelector("#systemFactionDetailsDialog")).toBeTruthy();
+    expect(controller.getState().system!.factions!.some(f => f.name === "New Faction" && f.lock)).toBe(true);
+    Dialog.close("systemFactionsEditor");
+
+    openSystemCharactersEditor(controller);
+    expect(document.querySelector("#systemCharactersEditor")).toBeTruthy();
+    expect(document.querySelectorAll("#sysCharactersRows .states").length).toBeGreaterThan(0);
+
+    document.getElementById("sysCharactersAdd")!.click();
+    expect(document.querySelector("#systemCharacterDetailsDialog")).toBeTruthy();
+    expect(controller.getState().system!.characters!.some(c => c.name === "New Character" && c.manual)).toBe(true);
   });
 });

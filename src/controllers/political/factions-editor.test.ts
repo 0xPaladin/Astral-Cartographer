@@ -5,6 +5,7 @@ vi.mock("@/renderers/layers", () => ({ Layers: { show: vi.fn(), draw: vi.fn(), h
 vi.mock("@/ui/map/zoom", () => ({ zoomTo: vi.fn() }));
 vi.mock("@/controllers", () => ({
   Controllers: {
+    AstralSystemEditor: { open: vi.fn() },
     BurgEditor: { open: vi.fn() },
     ColorPicker: { open: vi.fn(), close: vi.fn() },
     IconPicker: { open: vi.fn() }
@@ -14,6 +15,7 @@ vi.mock("@/controllers", () => ({
 import { Controllers } from "@/controllers";
 import { Living } from "@/model/physical/living-generator";
 import { Factions, syncFactionState } from "@/model/political/factions-generator";
+import { setAstralView } from "@/renderers/view-mode";
 import type { Faction } from "@/types/factions";
 import { dialogState } from "@/ui/dialog/state";
 import { FactionsEditor, formatAssetBenefits, openOutpostsDialog } from "./factions-editor";
@@ -440,5 +442,27 @@ describe("FactionsEditor", () => {
 
     expect(faction.military?.length).toBe(0);
     expect(document.querySelector("#forcesTable")?.innerHTML).toContain("No military forces mustered yet");
+  });
+
+  it("adapts HQ links and header labels in Astral view", () => {
+    setAstralView(true);
+    try {
+      const faction = Factions.add({
+        name: "Stellar Combine",
+        category: "commercial",
+        type: "merchant_consortium",
+        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+      });
+
+      openOutpostsDialog(faction.i);
+      const dialog = document.querySelector("#factionOutpostsDialog")!;
+      const header = dialog.querySelector("#outpostsTable .header")!;
+      expect(header.firstElementChild?.textContent?.trim()).toBe("System");
+
+      dialog.querySelector<HTMLElement>("#outpostsTable .openBurgBtn[data-burg='1']")!.click();
+      expect(Controllers.AstralSystemEditor.open).toHaveBeenCalledWith(1);
+    } finally {
+      setAstralView(false);
+    }
   });
 });

@@ -359,4 +359,73 @@ describe("SystemChartStage", () => {
 
     stage.dispose();
   });
+
+  it("renders clickable faction and character pins on the 2D system chart", () => {
+    const container = document.createElement("div");
+    const onFactionClick = vi.fn();
+    const onCharacterClick = vi.fn();
+    const stage = new SystemChartStage({ container, onFactionClick, onCharacterClick });
+    const bodies = [planet("p0", 1), planet("p1", 2)];
+    const society = generateSystemSociety({ systemSeed: "stage-pins", bodies, homeworldId: "p0" });
+    stage.setModel(
+      {
+        systemSeed: "stage-pins",
+        bodies,
+        belts: [],
+        structures: [],
+        society,
+        star,
+        homeworldId: "p0",
+        portals: [],
+        factions: [
+          {
+            id: "f-1",
+            name: "Orbital Combine",
+            category: "commercial",
+            type: "merchant_consortium",
+            allegiance: "chartered",
+            alignment: "lawful",
+            color: "#38bdf8",
+            icon: "💰",
+            hqNodeId: "p0",
+            hqInfluence: 70,
+            hqSecrecy: 0,
+            hqAssets: [],
+            outposts: [],
+            treasury: 100,
+            influence: 40,
+            forceStrength: 0,
+            memberIds: [],
+            relations: {}
+          }
+        ],
+        characters: [
+          {
+            id: "c-1",
+            name: "Kaelen Vance",
+            birth: 970,
+            locationNodeId: "p0",
+            roles: [],
+            factionIds: ["f-1"]
+          }
+        ]
+      } as unknown as SystemModel,
+      new Map()
+    );
+
+    const factionPin = container.querySelector<SVGGElement>("[data-chart-faction='f-1']")!;
+    const charPin = container.querySelector<SVGGElement>("[data-chart-character='c-1']")!;
+    expect(factionPin).toBeTruthy();
+    expect(charPin).toBeTruthy();
+
+    factionPin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    charPin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onFactionClick).toHaveBeenCalledWith("f-1");
+    expect(onCharacterClick).toHaveBeenCalledWith("c-1");
+
+    stage.setToggles({ ...DEFAULT_CHART_TOGGLES, factions: false, characters: false });
+    expect(container.querySelector("[data-chart-faction='f-1']")).toBeNull();
+    expect(container.querySelector("[data-chart-character='c-1']")).toBeNull();
+    stage.dispose();
+  });
 });

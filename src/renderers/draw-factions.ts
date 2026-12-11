@@ -1,5 +1,6 @@
 import { Controllers } from "@/controllers";
 import { Factions } from "@/model/political/factions-generator";
+import { formatPrice } from "@/model/units";
 import { Layers } from "@/renderers/layers";
 import { zoomFontSize } from "@/renderers/viewport/viewport";
 import { ViewportLayers, type ViewportRenderContext } from "@/renderers/viewport/viewport-renderer";
@@ -106,7 +107,7 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
           ? (pack.markers?.[faction.hq.markerId]?.note ?? `Marker ${faction.hq.markerId}`)
           : `Cell ${faction.hq.cell}`;
       const pillagedBadge = faction.hq.pillaged ? `<br/>${t("Pillaged")}` : "";
-      const hqTip = `<b>${escapeHtml(faction.name)}</b><br/>${capitalize(faction.category)} • ${capitalize(faction.alignment)}<br/>${t("Allegiance")}: ${capitalize(faction.allegiance)}<br/>HQ: ${escapeHtml(hqLocationName)}${pillagedBadge}<br/>${t("Treasury")}: ${faction.treasury}g • ${t("Influence")}: ${faction.influence}`;
+      const hqTip = `<b>${escapeHtml(faction.name)}</b><br/>${capitalize(faction.category)} • ${capitalize(faction.alignment)}<br/>${t("Allegiance")}: ${capitalize(faction.allegiance)}<br/>HQ: ${escapeHtml(hqLocationName)}${pillagedBadge}<br/>${t("Treasury")}: ${formatPrice(faction.treasury)} • ${t("Influence")}: ${faction.influence}`;
 
       hqsMarkup.push(
         `<svg id="faction-hq-${faction.i}" class="faction-hq" data-id="${faction.i}" data-type="faction" data-tip="${hqTip}" viewBox="0 0 32 38" width="${drawn}px" height="${(drawn * 38) / 32}px" x="${hx - drawn / 2}" y="${hy - (drawn * 38) / 32}" overflow="visible" style="cursor: pointer;" pointer-events="all">` +

@@ -9,6 +9,7 @@ import {
   STRUCTURE_ANCHOR_ZONES,
   STRUCTURE_STATUSES
 } from "@/model/system/system-structures";
+import { DICE } from "@/types/character-actions";
 import type { OrogenPainterOptions } from "./orogen-layer-painter";
 import { orogenService } from "./orogen-service";
 import { type OrogenSpec, OrogenSpecSchema } from "./orogen-spec";
@@ -566,6 +567,134 @@ const OriginBurgEconomySchema = z.object({
   goods: z.array(OriginGoodRecordSchema)
 });
 
+const FactionCategorySchema = z.enum(["commercial", "adventuring", "underworld", "religious", "political", "martial"]);
+const FactionAllegianceSchema = z.enum(["state_arm", "chartered", "autonomous", "clandestine", "hostile"]);
+const FactionRelationSchema = z.enum(["Ally", "Friendly", "Neutral", "Suspicion", "Rival", "Enemy"]);
+const AlignmentSchema = z.enum(["good", "lawful", "neutral", "chaotic", "evil"]);
+
+const SystemFactionRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  category: FactionCategorySchema,
+  type: z.string().min(1),
+  allegiance: FactionAllegianceSchema,
+  alignment: AlignmentSchema,
+  color: z.string().min(1),
+  icon: z.string(),
+  cultureId: z.string().optional(),
+  patronPolityId: z.string().optional(),
+  hqNodeId: z.string().min(1),
+  hqInfluence: z.number(),
+  hqSecrecy: z.number(),
+  hqAssets: z.array(z.string()),
+  outposts: z.array(
+    z.object({
+      nodeId: z.string().min(1),
+      tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      influence: z.number(),
+      secrecy: z.number(),
+      assets: z.array(z.string()),
+      pillaged: z.boolean().optional()
+    })
+  ),
+  treasury: z.number(),
+  influence: z.number(),
+  forceStrength: z.number(),
+  leaderId: z.string().optional(),
+  memberIds: z.array(z.string()),
+  relations: z.record(z.string(), FactionRelationSchema),
+  note: z.string().optional(),
+  lock: z.boolean().optional(),
+  removed: z.boolean().optional()
+});
+
+const DieSchema = z.enum(DICE);
+const HeroActionsSchema = z.object({
+  strike: DieSchema,
+  guard: DieSchema,
+  maneuver: DieSchema,
+  scout: DieSchema,
+  infiltrate: DieSchema,
+  survive: DieSchema,
+  investigate: DieSchema,
+  craft: DieSchema,
+  treat: DieSchema,
+  persuade: DieSchema,
+  deceive: DieSchema,
+  command: DieSchema
+});
+
+const HeroSheetSchema = z.object({
+  archetype: z
+    .enum(["warden", "ranger", "scholar", "priest", "shadow", "factor", "envoy", "alchemist", "warlock", "freeblade"])
+    .optional(),
+  attributes: z.object({
+    might: z.number(),
+    agility: z.number(),
+    wits: z.number(),
+    presence: z.number()
+  }),
+  actions: HeroActionsSchema,
+  abilities: z.array(z.string()).optional(),
+  inventory: z.array(z.string()).optional(),
+  xp: z.number(),
+  progression: z
+    .object({
+      appliedLevel: z.number().optional(),
+      pendingChoices: z.number().optional(),
+      picks: z.array(z.string()).optional(),
+      choiceSinceTick: z.number().optional()
+    })
+    .optional(),
+  condition: z
+    .object({
+      resolve: z.number(),
+      stamina: z.number(),
+      maxResolve: z.number(),
+      maxStamina: z.number(),
+      injuries: z.array(z.object({ kind: z.enum(["wounded", "shaken", "lost"]), untilTick: z.number().optional() })),
+      downUntilTick: z.number().optional(),
+      push: z.boolean().optional()
+    })
+    .optional(),
+  doctrine: z.enum(["hunt_lairs", "hunt_troubles", "excavate", "support", "patrol", "manual"]).optional(),
+  temperament: z
+    .object({ boldness: z.number(), caution: z.number(), teamplay: z.number(), greed: z.number() })
+    .optional(),
+  cooldownUntil: z.number().optional()
+});
+
+const SystemCharacterRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  cultureId: z.string().optional(),
+  birth: z.number(),
+  death: z.number().optional(),
+  gender: z.string().optional(),
+  alignment: AlignmentSchema.optional(),
+  virtues: z.array(z.string()).optional(),
+  vices: z.array(z.string()).optional(),
+  locationNodeId: z.string().optional(),
+  roles: z.array(
+    z.object({
+      type: z.enum(["ruler", "general", "prophet", "rebel", "adventurer", "specialist", "agent"]),
+      targetKind: z.enum(["polity", "body", "belt", "structure", "faction", "culture"]),
+      targetId: z.string().min(1),
+      from: z.number(),
+      to: z.number().optional(),
+      specialty: z.string().optional()
+    })
+  ),
+  factionIds: z.array(z.string()),
+  relations: z.record(z.string(), FactionRelationSchema).optional(),
+  hero: HeroSheetSchema.optional(),
+  tags: z.array(z.string()).optional(),
+  note: z.string().optional(),
+  manual: z.boolean().optional(),
+  lock: z.boolean().optional(),
+  removed: z.boolean().optional()
+});
+
 /** The generated system a saved world belongs to; bodies rebuild from `systemSeed`. */
 export const AstralSystemRecordSchema = z.object({
   systemSeed: z.string().trim().min(1),
@@ -596,6 +725,8 @@ export const AstralSystemRecordSchema = z.object({
   /** the burg economy copied down when the system was adopted */
   originEconomy: OriginBurgEconomySchema.optional(),
   routesOverride: z.array(SystemRouteSchema).optional(),
+  factionsOverride: z.array(SystemFactionRecordSchema).optional(),
+  charactersOverride: z.array(SystemCharacterRecordSchema).optional(),
   /** hand-placed portal chords on the system chart, keyed by stable body ids */
   portals: z
     .array(

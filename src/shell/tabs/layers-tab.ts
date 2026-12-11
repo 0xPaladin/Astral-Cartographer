@@ -58,7 +58,8 @@ const FMG_OVERLAY_LAYERS: Array<{ id: LayerId; label: string }> = [
   { id: "military", label: "Military" },
   { id: "markers", label: "Markers" },
   { id: "zones", label: "Zones" },
-  { id: "factions", label: "Factions" }
+  { id: "factions", label: "Factions" },
+  { id: "characters", label: "Characters" }
 ];
 
 function stripMnemonicTags(label: string): string {
@@ -137,6 +138,8 @@ export function createLayersTab(controller: AstralShellController): TabPanelHand
           <button type="button" class="astral-btn astral-chip" data-chart-toggle="orbits">Orbits</button>
           <button type="button" class="astral-btn astral-chip" data-chart-toggle="zones">Zones</button>
           <button type="button" class="astral-btn astral-chip" data-chart-toggle="labels">Labels</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="factions">Factions</button>
+          <button type="button" class="astral-btn astral-chip" data-chart-toggle="characters">Characters</button>
         </div>
       </div>
     </div>

@@ -3,7 +3,9 @@ import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
 import {
   openSystemBeltsEditor,
+  openSystemCharactersEditor,
   openSystemCulturesEditor,
+  openSystemFactionsEditor,
   openSystemGoodsEditor,
   openSystemMoonsEditor,
   openSystemPlanetsEditor,
@@ -51,6 +53,8 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "sector-cultures", label: "Species & Cultures", open: () => Controllers.CulturesEditor.open() },
       { id: "sector-namesbase", label: "Namebase Editor", open: () => Controllers.NamesbasesOverview.open() },
       { id: "sector-religions", label: "Creeds", open: () => Controllers.ReligionsEditor.open() },
+      { id: "sector-factions", label: "Factions", open: () => Controllers.FactionsEditor.open() },
+      { id: "sector-characters", label: "Characters", open: () => Controllers.CharactersEditor.open() },
       { id: "sector-labels", label: "Labels", open: () => Controllers.LabelsOverview.open() },
       { id: "sector-emblems", label: "Emblems", open: () => Controllers.EmblemsEditor.openDefault() },
       { id: "sector-measurers", label: "Rulers", open: () => Controllers.MeasurersEditor.open() },
@@ -151,6 +155,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           <button type="button" class="astral-btn astral-chip" data-system-editor="structures">Structures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="factions">Factions</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="characters">Characters</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="goods">Goods</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="regions">Regions</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="routes">Routes</button>
@@ -211,6 +217,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     structures: openSystemStructuresEditor,
     cultures: openSystemCulturesEditor,
     polities: openSystemPolitiesEditor,
+    factions: openSystemFactionsEditor,
+    characters: openSystemCharactersEditor,
     goods: openSystemGoodsEditor,
     regions: openSystemRegionsEditor,
     routes: openSystemRoutesEditor,
@@ -246,6 +254,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
       const needsSociety =
         btn.dataset.systemEditor === "cultures" ||
         btn.dataset.systemEditor === "polities" ||
+        btn.dataset.systemEditor === "factions" ||
+        btn.dataset.systemEditor === "characters" ||
         btn.dataset.systemEditor === "goods" ||
         btn.dataset.systemEditor === "regions";
       btn.disabled = !state.system || state.generating || (needsSociety && !state.system.society);

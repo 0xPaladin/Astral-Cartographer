@@ -4,6 +4,7 @@ import { getLairArchetypeForMarker, isDangerMarker } from "@/data/danger-markers
 import { getFactionAsset } from "@/data/faction-assets";
 import { EPIC_FACTION_IDS, FACTIONS_CATALOG, getFactionArchetype } from "@/data/factions-catalog";
 import { assignStateRoster } from "@/data/roster-content";
+import { getSettingPack } from "@/data/settings";
 import {
   defaultFactionBudget,
   defaultFactionRevenueRates,
@@ -15,6 +16,7 @@ import {
   reconcileRegimentBlocks,
   syncRegimentTotals
 } from "@/model/political/military-generator";
+import { isAstralView } from "@/renderers/view-mode";
 import type {
   Faction,
   FactionAllegiance,
@@ -170,17 +172,114 @@ function pickOne<T>(arr: readonly T[], rng: Rng): T {
   return arr[Math.floor(rng.next() * arr.length)];
 }
 
-function generateFactionName(
+const ASTRAL_ADJECTIVES = [
+  "Solar",
+  "Stellar",
+  "Orbital",
+  "Astral",
+  "Vanguard",
+  "Quantum",
+  "Void",
+  "Radiant",
+  "Aegis",
+  "Nebula",
+  "Apex",
+  "Zenith"
+];
+
+const ASTRAL_CORP_NOUNS = ["Consortium", "Combine", "Cartel", "Logistics", "Syndicate", "Exchange"];
+const ASTRAL_ORDER_NOUNS = ["Directorate", "Conclave", "Initiative", "Survey Corps", "Vanguard", "Command"];
+
+function isSciFiFactionContext(): boolean {
+  if (isAstralView()) return true;
+  const setting = typeof options !== "undefined" ? options?.generation?.setting : undefined;
+  return Boolean(setting && getSettingPack(setting).sciFi);
+}
+
+export function generateFactionName(
   category: FactionCategory,
   _type: string,
   cultureId: number,
   burgName: string | undefined,
   markerName: string | undefined,
-  rng: Rng
+  rng: Rng,
+  sciFi = isSciFiFactionContext()
 ): string {
   const cultureName = cultureId && pack?.cultures?.[cultureId]?.name;
   const baseName = burgName || cultureName || pickOne(REGIONAL_EPONYMS, rng);
   const place = burgName || markerName || baseName;
+
+  if (sciFi) {
+    const sciAdj = pickOne(ASTRAL_ADJECTIVES, rng);
+    const corpNoun = pickOne(ASTRAL_CORP_NOUNS, rng);
+    const orderNoun = pickOne(ASTRAL_ORDER_NOUNS, rng);
+    switch (category) {
+      case "commercial":
+        return pickOne(
+          [
+            `${place} Trade ${corpNoun}`,
+            `${sciAdj} Star ${corpNoun}`,
+            `${baseName} Stellar ${corpNoun}`,
+            `${place} Orbital Clearinghouse`,
+            `${sciAdj} Meridian Combine`
+          ],
+          rng
+        );
+      case "adventuring":
+        return pickOne(
+          [
+            `${place} ${orderNoun}`,
+            `${sciAdj} Pathfinders`,
+            `${baseName} Frontier Survey`,
+            `Sector ${place} Rangers`,
+            `The ${sciAdj} Horizon Corps`
+          ],
+          rng
+        );
+      case "underworld":
+        return pickOne(
+          [
+            `${place} Void Syndicate`,
+            `The ${sciAdj} Smuggler Ring`,
+            `${baseName} Black Cartel`,
+            `Nebula ${baseName} Brokers`,
+            `The Eclipse Syndicate`
+          ],
+          rng
+        );
+      case "religious":
+        return pickOne(
+          [
+            `Covenant of ${place}`,
+            `${sciAdj} Creed Directorate`,
+            `Watchers of the ${sciAdj} Void`,
+            `${place} Sanctuary Order`,
+            `Acolytes of ${baseName}`
+          ],
+          rng
+        );
+      case "political":
+        return pickOne(
+          [
+            `House ${baseName}`,
+            `${place} Senatorial Bloc`,
+            `${baseName} Autonomy Front`,
+            `Council of ${place}`,
+            `${sciAdj} Coalition`
+          ],
+          rng
+        );
+      default:
+        if (markerName) {
+          return pickOne([`${markerName} Raider Fleet`, `${sciAdj} Corsair Armada`, `${markerName} Strike Group`], rng);
+        }
+        return pickOne(
+          [`${sciAdj} Free Fleet`, `${place} Defense Armada`, `${baseName} Privateer Flotilla`, `${sciAdj} Task Force`],
+          rng
+        );
+    }
+  }
+
   const adj = pickOne(ADJECTIVES, rng);
   const heroNoun = pickOne(HEROIC_NOUNS, rng);
   const beastNoun = pickOne(BEAST_NOUNS, rng);

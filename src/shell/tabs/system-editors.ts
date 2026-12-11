@@ -71,7 +71,26 @@ import {
   STRUCTURE_SWATCH,
   structureAnchorLabel
 } from "./structure-editor-helpers";
+import {
+  mountSystemCharactersEditorPanel,
+  openSystemCharacterDetails,
+  openSystemCharactersEditor
+} from "./system-characters-editor";
+import {
+  mountSystemFactionsEditorPanel,
+  openSystemFactionDetails,
+  openSystemFactionsEditor
+} from "./system-factions-editor";
 import { openSystemNodeView, openWorldRegions } from "./world-regions";
+
+export {
+  mountSystemCharactersEditorPanel,
+  mountSystemFactionsEditorPanel,
+  openSystemCharacterDetails,
+  openSystemCharactersEditor,
+  openSystemFactionDetails,
+  openSystemFactionsEditor
+};
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
 
@@ -3646,6 +3665,8 @@ export type SystemEditorPanelId =
   | "structures"
   | "cultures"
   | "polities"
+  | "factions"
+  | "characters"
   | "routes"
   | "portals";
 
@@ -3669,6 +3690,10 @@ export function mountSystemEditorPanel(
       return mountSystemCulturesEditorPanel(controller, container);
     case "polities":
       return mountSystemPolitiesEditorPanel(controller, container);
+    case "factions":
+      return mountSystemFactionsEditorPanel(controller, container);
+    case "characters":
+      return mountSystemCharactersEditorPanel(controller, container);
     case "routes":
       return mountSystemRoutesEditorPanel(controller, container);
     case "portals":

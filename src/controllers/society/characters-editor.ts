@@ -5,10 +5,12 @@ import { ACTION_DEFS, ACTIONS, DICE, heroStartingPackage, rollHeroAttributes } f
 import { ALIGNMENTS, type Alignment, rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { HERO_ARCHETYPE_IDS, HERO_ARCHETYPES } from "@/data/hero-archetypes";
 import { defaultHeroCondition, figureLevel } from "@/data/hero-vitals";
+import { heroArchetypeLabel, roleName } from "@/data/settings/terms";
 import { ensureHeroGuildState } from "@/model/physical/living-heroes";
 import { Characters } from "@/model/society/characters";
 import { Schemes } from "@/model/story/schemes-generator";
 import { Layers } from "@/renderers/layers";
+import { isAstralView } from "@/renderers/view-mode";
 import { Csv } from "@/services/io/csv";
 import type { CharacterStatus, HeroCondition, HeroSheet } from "@/types/character";
 import type { ActionId, Die } from "@/types/character-actions";
@@ -35,7 +37,7 @@ import { capitalize, escapeHtml } from "@/utils/string-utils";
 
 const dialogId = "charactersEditor";
 const detailsId = "characterDetailsDialog";
-const position = { my: "right top", at: "right-10 top+10", of: "svg" };
+const position = { my: "right top", at: "right-10 top+10", of: window } as const;
 
 const CSV_COLUMNS = [
   "Id",
@@ -127,7 +129,7 @@ function openRole(character: HistoricalFigure): HistoricalRole | undefined {
 function roleSummary(character: HistoricalFigure): string {
   const role = openRole(character);
   if (!role) return "";
-  return `${capitalize(role.type)} ${targetName(role.target)}`;
+  return `${roleName(role.type, capitalize(role.type))} ${targetName(role.target)}`;
 }
 
 function traitSummary(character: HistoricalFigure): string {
@@ -250,8 +252,10 @@ function renderDialog(): void {
     "beforeend",
     /* html */ `
     <div id="${dialogId}" class="dialog stable editorDialog">
-      ${renderEditorHeader({ dialogId, columns })}
-      <div id="charactersBodySection" class="table" data-type="absolute" style="max-height: 480px; overflow-y: auto;"></div>
+      <div id="charactersBodySection" class="table" data-type="absolute" style="max-height: 480px; overflow-y: auto;">
+        ${renderEditorHeader({ dialogId, columns })}
+        <div id="charactersRows"></div>
+      </div>
       <div id="charactersFilters" class="editorFilters" data-tip="${t("Apply a filter")}">
         <label for="charactersSearch">${t("Search")}: <input id="charactersSearch" type="search" /></label>
         <label for="charactersStatusFilter">${t("Status")}:
@@ -268,13 +272,13 @@ function renderDialog(): void {
           </select>
         </label>
       </div>
-      <div id="charactersFooter" class="totalLine" style="display: flex; justify-content: space-between; align-items: center; padding: 6px;">
-        <div>${t("Characters")}:&nbsp;<span id="charactersFooterCount">0</span> | ${t("Heroes")}:&nbsp;<span id="charactersFooterHeroes">0</span></div>
-        <div style="display: flex; gap: 4px;">
-          <button id="addCharacterButton" class="btn" data-tip="${t("Add a background character")}">${t("+ Character")}</button>
-          <button id="importCharactersCsv" class="btn" data-tip="${t("Import characters from CSV")}">${t("Import")}</button>
-          <button id="exportCharactersCsv" class="btn icon-download" data-tip="${t("Download CSV data")}"></button>
-        </div>
+      <div id="charactersFooter" class="totalLine">
+        <div style="margin-left: 5px">${t("Characters")}:&nbsp;<span id="charactersFooterCount">0</span> | ${t("Heroes")}:&nbsp;<span id="charactersFooterHeroes">0</span></div>
+      </div>
+      <div id="charactersBottom" class="editorToolbar">
+        <button id="addCharacterButton" data-tip="${t("Add a background character")}">${t("+ Character")}</button>
+        <button id="importCharactersCsv" data-tip="${t("Import characters from CSV")}">${t("Import")}</button>
+        <button id="exportCharactersCsv" class="icon-download" data-tip="${t("Download CSV data")}"></button>
       </div>
     </div>`
   );
@@ -298,7 +302,7 @@ function renderDialog(): void {
   ensureEl("importCharactersCsv").addEventListener("click", importCsv);
   ensureEl("exportCharactersCsv").addEventListener("click", exportCsv);
 
-  const body = ensureEl("charactersBodySection");
+  const body = ensureEl("charactersRows");
   body.addEventListener("click", handleTableClick);
   body.addEventListener("change", handleTableChange);
   renderEditorPagination(ensureEl("charactersFooter"), charactersTable.view(), page => charactersTable.goto(page));
@@ -311,7 +315,7 @@ function updateFilters(): void {
 }
 
 function renderCharactersPage(view: TableView<HistoricalFigure>): void {
-  const container = findEl("charactersBodySection");
+  const container = findEl("charactersRows");
   if (!container) return;
 
   ensureEl("charactersFooterCount").textContent = String(view.all.length);
@@ -331,8 +335,8 @@ function renderRow(character: HistoricalFigure): string {
     : "—";
   const scheme = villainScheme(character);
   const villain = scheme
-    ? `<button type="button" data-action="scheme" data-scheme="${scheme.i}" data-tip="${t("Open this villain's scheme")}" style="border:none;background:none;padding:0;color:#3d5a99;text-decoration:underline;cursor:pointer;font-size:inherit;">${t("Yes")}</button>`
-    : `<span style="color:#888;">${t("No")}</span>`;
+    ? `<button type="button" class="characterSchemeBtn" data-action="scheme" data-scheme="${scheme.i}" data-tip="${t("Open this villain's scheme")}" style="border:none;background:none;padding:0;color:var(--ac-accent, #3d5a99);text-decoration:underline;cursor:pointer;font-size:inherit;">${t("Yes")}</button>`
+    : `<span class="characterMuted" style="color:var(--ac-muted, #888);">${t("No")}</span>`;
   const traits = traitSummary(character) || "—";
   const locate = character.cell !== undefined ? "icon-dot-circled" : "";
   const removedClass = character.removed ? " removed" : "";
@@ -451,7 +455,11 @@ function locate(character: HistoricalFigure): void {
 }
 
 function addCharacter(): void {
-  const culture = pack.cultures?.find(entry => entry?.i && !entry.removed)?.i ?? 0;
+  const culture = pack.cultures?.find(entry => entry?.i && !entry.removed)?.i ?? (pack.cultures?.[0] ? 0 : -1);
+  if (culture < 0) {
+    Dialog.message({ title: t("Cannot add character"), message: t("No cultures exist on this map yet.") });
+    return;
+  }
   try {
     const character = Characters.add({
       name: t("New Character"),
@@ -486,10 +494,15 @@ export function openCharacterDetails(characterId: number): void {
   ensureEl("deleteCharacterButton").addEventListener("click", () => deleteCharacter(characterId));
   ensureEl("addRoleButton").addEventListener("click", () => appendRoleRow());
   ensureEl("addRelationButton").addEventListener("click", () => appendRelationRow());
-  findEl("rerollHeroButton")?.addEventListener("click", () => rerollHero(characterId));
-  findEl("delveCharacterButton")?.addEventListener("click", () => {
-    void Controllers.DelveScreen.openPartyPickerForCharacter(characterId);
+  ensureEl("characterRolesRows").addEventListener("click", event => {
+    const btn = (event.target as HTMLElement)?.closest("[data-remove-role]");
+    btn?.closest("tr")?.remove();
   });
+  ensureEl("characterRelationsRows").addEventListener("click", event => {
+    const btn = (event.target as HTMLElement)?.closest("[data-remove-relation]");
+    btn?.closest("tr")?.remove();
+  });
+  findEl("rerollHeroButton")?.addEventListener("click", () => rerollHero(characterId));
 
   const locationKind = findEl<HTMLSelectElement>("characterLocationKind");
   locationKind?.addEventListener("change", () => {
@@ -548,10 +561,11 @@ function locationFields(cell?: number): string {
     )
     .join("");
 
+  const astral = isAstralView();
   return `<label style="flex:1; display:flex; flex-direction:column;">${t("Location")}<select id="characterLocationKind">
       <option value="none" ${kind === "none" ? "selected" : ""}>${t("None")}</option>
-      <option value="burg" ${kind === "burg" ? "selected" : ""}>${t("Burg")}</option>
-      <option value="marker" ${kind === "marker" ? "selected" : ""}>${t("Marker")}</option>
+      <option value="burg" ${kind === "burg" ? "selected" : ""}>${astral ? t("System") : t("Burg")}</option>
+      <option value="marker" ${kind === "marker" ? "selected" : ""}>${astral ? t("Anomaly") : t("Marker")}</option>
     </select></label>
     <label style="flex:2; display:flex; flex-direction:column;">${t("Place")}<select id="characterLocationTarget" ${kind === "none" ? "disabled" : ""}>${options}</select></label>`;
 }
@@ -569,8 +583,8 @@ function renderDetails(character: HistoricalFigure): string {
     <div id="${detailsId}" class="dialog stable" style="padding: 8px; font-size: 0.85em;">
       <style>
         #${detailsId} .characterTable { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-        #${detailsId} .characterTable th { text-align: left; border-bottom: 1px solid var(--dark-solid); padding: 2px 4px; }
-        #${detailsId} .characterTable td { padding: 2px 4px; border-bottom: 1px solid #e5e5e5; }
+        #${detailsId} .characterTable th { text-align: left; border-bottom: 1px solid var(--ac-border, var(--dark-solid)); padding: 2px 4px; }
+        #${detailsId} .characterTable td { padding: 2px 4px; border-bottom: 1px solid var(--ac-border-soft, #e5e5e5); }
         #${detailsId} .characterTable td input, #${detailsId} .characterTable td select { width: 100%; margin: 0; }
         #${detailsId} .characterTable th:last-child, #${detailsId} .characterTable td:last-child { width: 1.6em; text-align: right; }
       </style>
@@ -589,8 +603,8 @@ function renderDetails(character: HistoricalFigure): string {
           ${locationFields(character.cell)}
         </div>
         <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 4px;">
-          <label><input id="characterManual" type="checkbox" ${character.manual ? "checked" : ""}/> ${t("Manual")}</label>
-          <label><input id="characterLock" type="checkbox" ${character.lock ? "checked" : ""}/> ${t("Locked")}</label>
+          <label><input id="characterManual" class="native" type="checkbox" ${character.manual ? "checked" : ""}/> ${t("Manual")}</label>
+          <label><input id="characterLock" class="native" type="checkbox" ${character.lock ? "checked" : ""}/> ${t("Locked")}</label>
         </div>
         <label style="display: flex; flex-direction: column;">${t("Tags")}<input id="characterTags" value="${escapeHtml((character.tags ?? []).join(", "))}" style="width: 100%;" /></label>
         <label style="display: flex; flex-direction: column;">${t("Notes")}<textarea id="characterNote" style="width: 100%; height: 2.5em;">${escapeHtml(character.note ?? "")}</textarea></label>
@@ -637,7 +651,6 @@ function renderDetails(character: HistoricalFigure): string {
         <span style="flex: 1;"></span>
         <button id="cancelCharacterButton" class="btn">${t("Cancel")}</button>
         ${character.hero ? "" : `<button id="promoteCharacterButton" class="btn">${t("Promote to hero")}</button>`}
-        ${character.hero ? `<button id="delveCharacterButton" class="btn">${t("Delve")}</button>` : ""}
         <button id="saveCharacterButton" class="btn">${t("Save")}</button>
       </div>
     </div>`;
@@ -646,7 +659,7 @@ function renderDetails(character: HistoricalFigure): string {
 function renderHeroSection(hero: HeroSheet): string {
   const archetypes = HERO_ARCHETYPE_IDS.map(
     id =>
-      `<option value="${id}" ${hero.archetype === id ? "selected" : ""}>${escapeHtml(HERO_ARCHETYPES[id].name)}</option>`
+      `<option value="${id}" ${hero.archetype === id ? "selected" : ""}>${escapeHtml(heroArchetypeLabel(id, HERO_ARCHETYPES[id].name))}</option>`
   ).join("");
   const attributes = (["might", "agility", "wits", "presence"] as const)
     .map(
@@ -684,7 +697,7 @@ function renderHeroSection(hero: HeroSheet): string {
 function roleRow(role: HistoricalRole): string {
   return /* html */ `
     <tr class="characterRoleRow" data-role-row>
-      <td><select data-role="type">${ROLE_TYPES.map(type => `<option value="${type}" ${role.type === type ? "selected" : ""}>${capitalize(type)}</option>`).join("")}</select></td>
+      <td><select data-role="type">${ROLE_TYPES.map(type => `<option value="${type}" ${role.type === type ? "selected" : ""}>${escapeHtml(roleName(type, capitalize(type)))}</option>`).join("")}</select></td>
       <td><select data-role="targetKind">${REF_KINDS.map(kind => `<option value="${kind}" ${role.target.kind === kind ? "selected" : ""}>${capitalize(kind)}</option>`).join("")}</select></td>
       <td><input data-role="targetId" type="number" min="0" value="${role.target.id}"/></td>
       <td><input data-role="from" type="number" value="${role.from}"/></td>

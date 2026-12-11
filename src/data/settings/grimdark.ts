@@ -9,7 +9,25 @@ export const GRIMDARK_PACK: SettingPack = {
   nameBases: ["GRMCO", "GRMGO", "GRMIR", "GRMCH"],
   vocabulary: {
     skills: { magic: "Warp" },
-    capitals: { magic: "Warp" }
+    capitals: { magic: "Warp" },
+    roles: {
+      ruler: "Lord Commander",
+      general: "Warmaster",
+      prophet: "Confessor",
+      adventurer: "Rogue Trader",
+      agent: "Inquisitor"
+    },
+    factionArchetypes: {
+      merchant_consortium: "Rogue Trader Dynasty",
+      holy_order: "Crusade Chapter",
+      heretical_cult: "Ruinous Cult",
+      arcane_college: "Mechanicum Forge-Conclave"
+    },
+    heroArchetypes: {
+      priest: "Confessor",
+      warlock: "Sanctioned Psyker",
+      freeblade: "Rogue Trader"
+    }
   },
   goods: {},
   commodityFor: {},

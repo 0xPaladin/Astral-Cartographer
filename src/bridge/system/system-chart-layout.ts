@@ -20,6 +20,8 @@ export interface ChartToggles {
   orbits: boolean;
   zones: boolean;
   labels: boolean;
+  factions: boolean;
+  characters: boolean;
 }
 
 export const DEFAULT_CHART_TOGGLES: ChartToggles = {
@@ -32,7 +34,9 @@ export const DEFAULT_CHART_TOGGLES: ChartToggles = {
   moons: true,
   orbits: true,
   zones: true,
-  labels: true
+  labels: true,
+  factions: true,
+  characters: true
 };
 
 export interface ChartShare {
