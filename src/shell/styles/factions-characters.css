@@ -118,3 +118,360 @@ body.astral-shell-active .dialog-window :is(#characterDetailsDialog, #systemChar
   color: var(--ac-muted);
   gap: 2px;
 }
+
+/* Shared Pathfinder Organizations & Facilities cards across 1x Burgs, 10x System/World, and 100x Sector */
+
+.boSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: 0.35em 1em;
+  border-bottom: 1px solid var(--ac-border, #d4d4d4);
+  padding-bottom: 6px;
+  font-size: 0.95em;
+}
+
+.boSummary > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.boSummary > :nth-child(2) {
+  text-align: center;
+}
+
+.boSummaryRight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+
+.boBadge {
+  border: 1px solid var(--ac-border, #d4d4d4);
+  border-radius: 1em;
+  padding: 0 0.5em;
+  background: var(--ac-well, #f7f7f7);
+  color: var(--ac-text, inherit);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.boBadge.good {
+  color: var(--ac-ok-text, #1b5e20);
+  border-color: var(--ac-ok-border, #a5d6a7);
+  background: var(--ac-ok-bg, #e8f5e9);
+}
+
+.boBadge.warn {
+  color: var(--ac-warn-text, #8a5a00);
+  border-color: var(--ac-warn-border, #ffcc80);
+  background: var(--ac-warn-bg, #fff3e0);
+}
+
+.boCard {
+  border: 1px solid var(--ac-border, #d4d4d4);
+  border-radius: 4px;
+  padding: 6px;
+  margin: 8px 0;
+  background: var(--ac-raised, #fff);
+  color: var(--ac-text, inherit);
+  overflow: hidden;
+}
+
+.boOrgHead,
+.boBuildingHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5em;
+}
+
+.boOrgIdentity,
+.boBuildingIdentity {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.boOrgIdentity input,
+.boBuildingIdentity input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  font-weight: bold;
+}
+
+.boOrgIdentity select {
+  flex: 0 1 9em;
+  min-width: 0;
+}
+
+.boOrgToggle,
+.boBuildingToggle {
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0 0.1em;
+  cursor: pointer;
+}
+
+.boOrgMeta,
+.boBuildingMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-width: 0;
+  font-size: 0.9em;
+}
+
+.boOrgMeta select,
+.boBuildingMeta select {
+  max-width: 11em;
+  min-width: 0;
+}
+
+.boOrgActions,
+.boBuildingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+  justify-content: flex-end;
+}
+
+.boOrgNote {
+  width: 100%;
+  min-height: 2.6em;
+  resize: vertical;
+  margin-top: 4px;
+  box-sizing: border-box;
+}
+
+.boOrgFacts {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 0.5em;
+  margin: 0.35em 0;
+  font-size: 0.92em;
+}
+
+.boOrgHqLine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.boOrgFacts > .boOrgCost {
+  justify-self: end;
+  text-align: right;
+}
+
+.boBuildingToggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+}
+
+.boBuildingFacts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.3em 0.8em;
+  margin: 0.35em 0;
+  font-size: 0.92em;
+}
+
+.boBuildingFacts > div {
+  text-align: center;
+}
+
+.boBuildingFacts > div:first-child {
+  text-align: left;
+}
+
+.boBuildingFacts > div:last-child {
+  text-align: right;
+}
+
+.boBuildingBody,
+.boOrgBody {
+  margin-top: 0.35em;
+}
+
+.boTreasuryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 1em;
+  margin-top: 6px;
+  font-size: 0.92em;
+}
+
+.boTreasuryRow label {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+
+.boTreasuryRow input {
+  width: 5em;
+}
+
+.boIncomeCard,
+.boManagersCard {
+  border: 1px solid var(--ac-border, #e0e0e0);
+  border-radius: 4px;
+  padding: 5px;
+  margin-top: 6px;
+  background: var(--ac-well, #fafafa);
+}
+
+.boIncomeTitle {
+  font-weight: bold;
+  margin-bottom: 2px;
+}
+
+.boManagerAdd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 1em;
+  align-items: center;
+  margin: 0.35em 0;
+  font-size: 0.92em;
+}
+
+.boManagerAdd input,
+.boManagerAdd select,
+.boManagersTable input {
+  min-width: 0;
+}
+
+.boManagersTable input {
+  width: 100%;
+}
+
+.boIncomeNetRow td {
+  border-top: 1px solid var(--ac-border, #d4d4d4);
+}
+
+.boTogglePill {
+  border: 1px solid var(--ac-border, #d4d4d4);
+  border-radius: 1em;
+  background: var(--ac-well, #f7f7f7);
+  color: var(--ac-text, inherit);
+  padding: 0 0.55em;
+  cursor: pointer;
+  font-size: 0.85em;
+  line-height: 1.6;
+}
+
+.boTogglePill.active {
+  background: var(--ac-ok-bg, #e8f5e9);
+  border-color: var(--ac-ok-border, #a5d6a7);
+  color: var(--ac-ok-text, #1b5e20);
+}
+
+.boTogglePill.private.active {
+  background: var(--ac-warn-bg, #fff3e0);
+  border-color: var(--ac-warn-border, #ffcc80);
+  color: var(--ac-warn-text, #8a5a00);
+}
+
+.boTogglePill.broken.active {
+  background: var(--ac-danger-bg, #ffebee);
+  border-color: var(--ac-danger-border, #ef9a9a);
+  color: var(--ac-danger-text, #b71c1c);
+}
+
+.boMuted {
+  opacity: 0.72;
+  font-size: 0.9em;
+}
+
+.boTable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0.35em 0;
+}
+
+.boTable th,
+.boTable td {
+  border-bottom: 1px solid var(--ac-border-soft, #eee);
+  padding: 2px 4px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.boTable th {
+  font-weight: 600;
+  font-size: 0.85em;
+  color: var(--ac-muted, inherit);
+}
+
+.boTable th:first-child,
+.boTable td:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.boTable select {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.boQuick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.boQuick input,
+.boQuick select {
+  max-width: 34em;
+  min-width: 0;
+}
+
+.boQuickInline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.boQuickInline input {
+  width: 5em;
+}
+
+.boEmpty {
+  font-style: italic;
+  opacity: 0.72;
+  margin: 6px 0;
+}
+
+body.astral-shell-active {
+  --ac-ok-bg: rgba(34, 197, 94, 0.16);
+  --ac-ok-border: rgba(34, 197, 94, 0.45);
+  --ac-ok-text: #86efac;
+  --ac-warn-bg: rgba(245, 158, 11, 0.18);
+  --ac-warn-border: rgba(245, 158, 11, 0.45);
+  --ac-warn-text: #fcd34d;
+  --ac-danger-bg: rgba(239, 68, 68, 0.18);
+  --ac-danger-border: rgba(239, 68, 68, 0.45);
+  --ac-danger-text: #fca5a5;
+}

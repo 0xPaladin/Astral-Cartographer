@@ -103,11 +103,13 @@ describe("FactionsGenerator", () => {
     expect(brigandFaction?.military[0].cell).toBe(15);
   });
 
-  it("generates factions without scale or tier", () => {
+  it("generates factions with 10x Pathfinder teams/buildings and without legacy tier", () => {
     Factions.generate();
     for (const faction of pack.factions.slice(1)) {
       expect(faction).toBeDefined();
-      expect((faction as unknown as { scale?: unknown }).scale).toBeUndefined();
+      expect(faction.scale).toBe(10);
+      expect(faction.hq.teams?.length).toBeGreaterThan(0);
+      expect(faction.hq.building?.rooms.length).toBeGreaterThan(0);
       expect((faction as unknown as { tier?: unknown }).tier).toBeUndefined();
     }
   });

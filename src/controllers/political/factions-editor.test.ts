@@ -134,7 +134,13 @@ describe("FactionsEditor", () => {
     const dialog = document.querySelector("#factionOutpostsDialog");
     expect(dialog).not.toBeNull();
     expect(dialog?.innerHTML).toContain("Wayfarers");
-    expect(dialog?.innerHTML).toContain("HQ & Outposts");
+    expect(dialog?.innerHTML).toContain("HQ &amp; Branches");
+    expect(dialog?.querySelector('[data-pf-node="hq"]')).toBeTruthy();
+
+    // Add a PF team and verify 10x scaling updates HQ personnel
+    const beforeTeams = faction.hq.teams?.length ?? 0;
+    dialog!.querySelector<HTMLButtonElement>('.pfAddTeamBtn[data-node="hq"]')!.click();
+    expect(faction.hq.teams?.length).toBe(beforeTeams + 1);
 
     // Staff and guards have a column each, with the host adjustments after the host impact
     const header = dialog!.querySelector("#outpostsTable .header")!;

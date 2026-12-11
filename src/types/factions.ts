@@ -2,6 +2,13 @@ import type { Alignment } from "@/data/culture-traits";
 import type { Regiment } from "@/model/political/military-generator";
 import type { Emblem } from "@/types/emblems";
 import type { BurgSimState } from "@/types/living";
+import type {
+  BurgBuilding,
+  BurgManagerAssignment,
+  BurgTeamInstance,
+  DowntimeCapitalPool,
+  DowntimeScale
+} from "@/types/pathfinder-downtime";
 
 export type FactionCategory = "commercial" | "adventuring" | "underworld" | "religious" | "political" | "martial";
 
@@ -53,6 +60,9 @@ export interface FactionHq {
   hostAdjustments?: FactionHostAdjustments;
   assets: string[];
   sim?: BurgSimState;
+  teams?: BurgTeamInstance[];
+  building?: BurgBuilding;
+  managers?: BurgManagerAssignment[];
 }
 
 export type FactionNodeKey = "hq" | `outpost:${number}`;
@@ -69,6 +79,9 @@ export interface FactionOutpost {
   establishedYear: number;
   pillaged?: boolean;
   sim?: BurgSimState;
+  teams?: BurgTeamInstance[];
+  building?: BurgBuilding;
+  managers?: BurgManagerAssignment[];
 }
 
 export interface FactionProject {
@@ -152,6 +165,11 @@ export interface Faction {
   lock?: boolean;
   removed?: boolean;
   note?: string;
+  /** Pathfinder Downtime scale: 10x on World maps, 100x on Sector view. */
+  scale?: DowntimeScale;
+  pfTemplateId?: string;
+  capital?: DowntimeCapitalPool;
+  parentFactionId?: number;
 }
 
 export type FactionAssetLocation = "any" | "burg" | "wilderness" | "hq_only";

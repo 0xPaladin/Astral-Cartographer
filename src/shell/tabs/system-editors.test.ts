@@ -517,19 +517,24 @@ describe("system-editors (Belts & Structures)", () => {
     expect(tab.element.querySelector('[data-editor="characters"]')).toBeTruthy();
   });
 
-  it("opens and edits System Factions and System Characters", async () => {
+  it("opens and edits 10x System Organizations (regions + non-planetoids) and System Characters", async () => {
+    if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
     const controller = await createSystemController("SysFactionsChars");
     const sys = controller.getState().system!;
-    expect(sys.factions?.length).toBeGreaterThan(0);
+    expect(sys.organizations?.organizations.length).toBeGreaterThan(0);
     expect(sys.characters?.length).toBeGreaterThan(0);
 
     openSystemFactionsEditor(controller);
     expect(document.querySelector("#systemFactionsEditor")).toBeTruthy();
-    expect(document.querySelectorAll("#sysFactionsRows .states").length).toBeGreaterThan(0);
+    expect(document.querySelectorAll("[data-sys-org-rows] .boOrgRow").length).toBeGreaterThan(0);
 
-    document.getElementById("sysFactionsAdd")!.click();
+    document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "Belt Brewers";
+    document.querySelector<HTMLButtonElement>("[data-sys-org-add]")!.click();
     expect(document.querySelector("#systemFactionDetailsDialog")).toBeTruthy();
-    expect(controller.getState().system!.factions!.some(f => f.name === "New Faction" && f.lock)).toBe(true);
+    expect(
+      controller.getState().system!.organizations!.organizations.some(o => o.name === "Belt Brewers" && o.lock)
+    ).toBe(true);
+    Dialog.close("systemFactionDetailsDialog");
     Dialog.close("systemFactionsEditor");
 
     openSystemCharactersEditor(controller);

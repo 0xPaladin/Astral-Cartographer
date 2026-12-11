@@ -1,3 +1,4 @@
+import { resolveAnchorNodeId } from "@/model/system/system-organizations";
 import type { PackedGraph } from "@/types/packed-graph";
 import { createRng } from "@/utils/rng";
 import type { ChartOrientation } from "./system-chart-layout";
@@ -521,41 +522,52 @@ export class SystemChartStage {
       }
     }
 
-    if (this.toggles.factions && model.factions?.length) {
+    if (this.toggles.factions && model.organizations?.organizations.length) {
       const counts = new Map<string, number>();
-      const activeFactions = model.factions.filter(f => !f.removed);
+      const activeOrgs = model.organizations.organizations.filter(o => !o.removed);
+      const bodyParent = new Map<string, string>();
+      for (const b of model.bodies) {
+        if (b.parentId) bodyParent.set(b.id, b.parentId);
+      }
+      for (const cell of layout.cells) {
+        if (cell.world && !nodePos.has(cell.world.bodyId)) {
+          nodePos.set(cell.world.bodyId, { x: cell.world.x, y: cell.world.y, r: cell.world.radius });
+        }
+        for (const m of cell.moonCells) {
+          if (!nodePos.has(m.world.bodyId)) {
+            nodePos.set(m.world.bodyId, { x: m.world.x, y: m.world.y, r: m.world.radius });
+          }
+        }
+      }
+
+      const pinCoords = new Map<string, { x: number; y: number }>();
       const pins: Array<{
+        orgId: string;
         nodeId: string;
-        factionId: string;
+        parentOrgId?: string;
         isHq: boolean;
         color: string;
         label: string;
         tip: string;
-        badge: string;
       }> = [];
-      for (const f of activeFactions) {
+
+      for (const org of activeOrgs) {
+        const rawNodeId = resolveAnchorNodeId(org.anchor);
+        const nodeId = nodePos.has(rawNodeId) ? rawNodeId : (bodyParent.get(rawNodeId) ?? rawNodeId);
+        const isHq = !org.parentOrgId;
+        const facCount = org.buildingIds.length;
         pins.push({
-          nodeId: f.hqNodeId,
-          factionId: f.id,
-          isHq: true,
-          color: f.color,
-          label: f.icon || "⚔️",
-          badge: "",
-          tip: `${f.name} (HQ) · ${f.category} · ${f.allegiance}`
+          orgId: org.id,
+          nodeId,
+          parentOrgId: org.parentOrgId,
+          isHq,
+          color: org.color ?? "#38bdf8",
+          label: isHq ? org.icon || "★" : "◆",
+          tip: `${org.name} (${isHq ? "HQ" : "Branch"} · 10×)${facCount ? ` · ${facCount} facilities` : ""}`
         });
-        for (const op of f.outposts) {
-          if (op.pillaged) continue;
-          pins.push({
-            nodeId: op.nodeId,
-            factionId: f.id,
-            isHq: false,
-            color: f.color,
-            label: String(op.tier),
-            badge: "op",
-            tip: `${f.name} (Outpost T${op.tier}) · ${op.influence}% influence`
-          });
-        }
       }
+
+      const layer = this.layers.get("factions");
       for (const pin of pins) {
         const pos = nodePos.get(pin.nodeId);
         if (!pos) continue;
@@ -563,22 +575,42 @@ export class SystemChartStage {
         counts.set(pin.nodeId, idx + 1);
         const angle = -Math.PI * 0.72 + idx * 0.42;
         const dist = pos.r + 22;
-        const px = pos.x + Math.cos(angle) * dist;
-        const py = pos.y + Math.sin(angle) * dist;
+        pinCoords.set(pin.orgId, { x: pos.x + Math.cos(angle) * dist, y: pos.y + Math.sin(angle) * dist });
+      }
 
+      for (const pin of pins) {
+        if (!pin.parentOrgId) continue;
+        const from = pinCoords.get(pin.parentOrgId);
+        const to = pinCoords.get(pin.orgId);
+        if (!from || !to || (Math.abs(from.x - to.x) < 1 && Math.abs(from.y - to.y) < 1)) continue;
+        const line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("x1", from.x.toFixed(2));
+        line.setAttribute("y1", from.y.toFixed(2));
+        line.setAttribute("x2", to.x.toFixed(2));
+        line.setAttribute("y2", to.y.toFixed(2));
+        line.setAttribute("stroke", pin.color);
+        line.setAttribute("stroke-width", "1.3");
+        line.setAttribute("stroke-dasharray", "3 3");
+        line.setAttribute("opacity", "0.75");
+        layer?.append(line);
+      }
+
+      for (const pin of pins) {
+        const c = pinCoords.get(pin.orgId);
+        if (!c) continue;
         const g = document.createElementNS(SVG_NS, "g");
-        g.dataset.chartFaction = pin.factionId;
+        g.dataset.chartFaction = pin.orgId;
         g.style.cursor = "pointer";
         const circle = document.createElementNS(SVG_NS, "circle");
-        circle.setAttribute("cx", px.toFixed(2));
-        circle.setAttribute("cy", py.toFixed(2));
+        circle.setAttribute("cx", c.x.toFixed(2));
+        circle.setAttribute("cy", c.y.toFixed(2));
         circle.setAttribute("r", pin.isHq ? "9" : "7");
         circle.setAttribute("fill", pin.color);
         circle.setAttribute("stroke", "#0f172a");
         circle.setAttribute("stroke-width", "1.6");
         const glyph = document.createElementNS(SVG_NS, "text");
-        glyph.setAttribute("x", px.toFixed(2));
-        glyph.setAttribute("y", (py + 0.5).toFixed(2));
+        glyph.setAttribute("x", c.x.toFixed(2));
+        glyph.setAttribute("y", (c.y + 0.5).toFixed(2));
         glyph.setAttribute("text-anchor", "middle");
         glyph.setAttribute("dominant-baseline", "central");
         glyph.setAttribute("font-size", pin.isHq ? "10" : "8.5");
@@ -590,9 +622,9 @@ export class SystemChartStage {
         g.append(circle, glyph, title);
         g.addEventListener("click", event => {
           event.stopPropagation();
-          this.onFactionClick?.(pin.factionId);
+          this.onFactionClick?.(pin.orgId);
         });
-        this.layers.get("factions")?.append(g);
+        layer?.append(g);
       }
     }
 

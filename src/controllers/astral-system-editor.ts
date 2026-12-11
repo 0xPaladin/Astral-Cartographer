@@ -256,7 +256,7 @@ function renderDialog(): void {
             <button type="button" data-sys-editor="structures">Structures</button>
             <button type="button" data-sys-editor="cultures">Cultures</button>
             <button type="button" data-sys-editor="polities">Polities</button>
-            <button type="button" data-sys-editor="factions">Factions</button>
+            <button type="button" data-sys-editor="factions">Organizations</button>
             <button type="button" data-sys-editor="characters">Characters</button>
             <button type="button" data-sys-editor="goods">Goods</button>
             <button type="button" data-sys-editor="regions">Regions</button>

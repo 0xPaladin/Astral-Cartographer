@@ -54,6 +54,33 @@ export const NEAR_FUTURE_PACK: SettingPack = {
       wallStone: "Pressure Bulkhead",
       wallWooden: "Perimeter Fence"
     },
+    teams: {
+      mage: "Netrunner",
+      priest: "Counselor",
+      driver: "Pilot"
+    },
+    organizations: {
+      cabal: "R&D Directorate",
+      caravan_crew: "Rover Convoy",
+      ship_crew: "Orbital Flight Crew"
+    },
+    rooms: {
+      alchemy_lab: "Cleanroom Lab",
+      scriptorium: "Server Rack"
+    },
+    buildings: {
+      alchemist: "Cleanroom Lab",
+      casters_tower: "Comms Array",
+      inn: "Hab Quarters",
+      tavern: "Commissary",
+      river_barge: "Orbital Tug",
+      sailing_ship: "Bulk Freighter",
+      warship: "Patrol Cutter",
+      wagon: "Pressurized Rover",
+      caravan: "Surface Convoy",
+      coach: "Orbital Shuttle"
+    },
+    vehicleKinds: { ship: "Spacecraft", ships: "Spacecraft", caravan: "Rover Convoy", caravans: "Rover Convoys" },
     cultureTypes: {
       Generic: "Terrestrial",
       Hunting: "Prospecting",

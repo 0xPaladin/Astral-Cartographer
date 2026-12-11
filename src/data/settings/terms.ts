@@ -33,7 +33,23 @@ export function term(group: Group, id: string, fallback: string, settingId?: str
 
 export const skillName = (id: string): string => term("skills", id, capitalize(id));
 export const commodityLabel = (id: string): string => term("commodities", id, capitalize(id));
-export const capitalLabel = (id: string): string => term("capitals", id, id);
+export const capitalLabel = (id: string, settingId?: string): string => term("capitals", id, id, settingId);
+
+const CAPITAL_SHORT_OVERRIDES: Record<string, string> = {
+  Patronage: "Pt",
+  Psionics: "Ps",
+  Warp: "Wp",
+  Biotics: "Bt",
+  Compute: "Cm",
+  Essence: "Es",
+  Aether: "Ae"
+};
+
+/** Compact badge/cost code for one of the five Pathfinder capital types. */
+export function capitalShortLabel(id: string, settingId?: string): string {
+  const full = term("capitals", id, id, settingId);
+  return CAPITAL_SHORT_OVERRIDES[full] ?? full.slice(0, 1).toUpperCase();
+}
 export const cultureTypeLabel = (id: string): string => term("cultureTypes", id, id);
 export const virtueLabel = (word: string): string => term("virtues", word, word);
 export const structureName = (id: string, fallback = id, settingId?: string): string =>
@@ -52,6 +68,10 @@ export const buildingName = (id: string, fallback = id, settingId?: string): str
   term("buildings", id, fallback, settingId);
 export const managerName = (id: string, fallback = id, settingId?: string): string =>
   term("managers", id, fallback, settingId);
+export const vehicleKindLabel = (id: string, fallback = id, settingId?: string): string =>
+  term("vehicleKinds", id, fallback, settingId);
+export const scaleLabel = (id: string, fallback = id, settingId?: string): string =>
+  term("scaleLabels", id, fallback, settingId);
 export const roleName = (id: string, fallback = id, settingId?: string): string =>
   term("roles", id, fallback, settingId);
 export const charterName = (id: string, fallback = id, settingId?: string): string =>

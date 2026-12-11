@@ -29,7 +29,7 @@ import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./tabs/re
 import {
   openSystemBeltsEditor,
   openSystemCharacterDetails,
-  openSystemFactionDetails,
+  openSystemOrganizationDetails,
   openSystemStructuresEditor
 } from "./tabs/system-editors";
 import { openSystemNodeView, openWorldRegions } from "./tabs/world-regions";
@@ -312,7 +312,7 @@ export function mountAstralShell(
       },
       onPortalCreate: (fromBodyId, toBodyId) => controller.addPortal(fromBodyId, toBodyId),
       onPortalClick: portalId => controller.setSelectedPortal(portalId),
-      onFactionClick: factionId => openSystemFactionDetails(controller, factionId),
+      onFactionClick: factionId => openSystemOrganizationDetails(controller, factionId),
       onCharacterClick: characterId => openSystemCharacterDetails(controller, characterId),
       onBackground: () => controller.clearChartSelection(),
       onSurveyProgress: (done, total) => controller.setSurveyProgress(done, total),

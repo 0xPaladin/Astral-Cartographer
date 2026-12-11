@@ -69,6 +69,10 @@ describe("BurgOrganizationsEditor", () => {
     expect(dialog().textContent).toContain("Psion");
     expect(dialog().textContent).toContain("Apprentice"); // generic names stay
     expect(dialog().textContent).not.toContain("Mage");
+    expect(dialog().textContent).toContain("Conclave");
+    expect(dialog().textContent).toContain("Escort Cruiser");
+    const groups = [...dialog().querySelectorAll("#boNewBuildingTemplate optgroup")].map(g => g.getAttribute("label"));
+    expect(groups).toEqual(expect.arrayContaining(["Structures", "Vessels", "Convoys"]));
   });
 
   it("creates an organization from a template without an HQ selector", () => {

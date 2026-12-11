@@ -265,12 +265,14 @@ describe("AstralMode automatic transition and reversal", () => {
     expect(isAstralView()).toBe(true);
     expect(pack.burgs[1].name).not.toBe(originalBurg1Name);
     expect(pack.factions[1]!.name).not.toBe("Merchant Guild of Oakhaven");
+    expect(pack.factions[1]!.scale).toBe(100);
 
     await AstralMode.exit();
 
     expect(isAstralView()).toBe(false);
     expect(options.map.astral).toBe(false);
     expect(pack.factions[1]!.name).toBe("Merchant Guild of Oakhaven");
+    expect(pack.factions[1]!.scale).toBe(10);
 
     // 1. Names reversed back to standard FMG
     expect(pack.burgs[1].name).toBe(originalBurg1Name);

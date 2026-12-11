@@ -65,8 +65,20 @@ export const ASTRAL_RELAY_PACK: SettingPack = {
     },
     activities: { supernaturalSolution: "Biotic Solution" },
     events: { undeadUprising: "Synthetic Uprising" },
-    teams: { mage: "Biotic" },
-    rooms: { scriptorium: "Archive Room" },
+    teams: { mage: "Biotic", priest: "Adept" },
+    organizations: { cabal: "Biotic Conclave", mercenary_company: "Private Security Corps" },
+    rooms: { scriptorium: "Archive Room", alchemy_lab: "Biotics Lab" },
+    buildings: {
+      alchemist: "Biotics Lab",
+      casters_tower: "Citadel Spire",
+      magic_shop: "Biotic Supply",
+      magical_academy: "Biotic Academy",
+      smithy: "Fabrication Bay",
+      stable: "Vehicle Bay",
+      sailing_ship: "Freighter",
+      warship: "Frigate"
+    },
+    vehicleKinds: { ship: "Starship", ships: "Starships" },
     cultureTypes: {
       Generic: "Cosmopolitan",
       Hunting: "Frontier",

@@ -33,7 +33,7 @@ import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { createRng } from "@/utils/rng";
 import { capitalize, escapeHtml } from "@/utils/string-utils";
-import type { EditorPanelMount } from "./system-factions-editor";
+import type { EditorPanelMount } from "./system-organizations-editor";
 
 const dialogId = "systemCharactersEditor" as const;
 const detailsId = "systemCharacterDetailsDialog" as const;
@@ -94,7 +94,7 @@ function roleTargetName(controller: AstralShellController, kind: SystemRoleTarge
   const model = controller.getState().system;
   if (!model) return id;
   if (kind === "culture") return model.society?.cultures.find(c => c.id === id)?.name ?? id;
-  if (kind === "faction") return model.factions?.find(f => f.id === id)?.name ?? id;
+  if (kind === "faction") return model.organizations?.organizations.find(o => o.id === id)?.name ?? id;
   if (kind === "polity") {
     for (const b of Object.values(model.society?.bodies ?? {})) {
       const p = b.polities.find(entry => entry.id === id);
@@ -112,8 +112,8 @@ function roleSummary(controller: AstralShellController, character: SystemCharact
 }
 
 function factionSummary(controller: AstralShellController, character: SystemCharacterRecord): string {
-  const factions = controller.getState().system?.factions ?? [];
-  return character.factionIds.map(id => factions.find(f => f.id === id)?.name ?? id).join(", ");
+  const orgs = controller.getState().system?.organizations?.organizations ?? [];
+  return character.factionIds.map(id => orgs.find(o => o.id === id)?.name ?? id).join(", ");
 }
 
 function traitSummary(character: SystemCharacterRecord): string {
@@ -444,7 +444,7 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
   const settingId = settingOf(controller);
   const cultures = model.society?.cultures ?? [];
   const nodes = listSystemNodes(model);
-  const factions = (model.factions ?? []).filter(f => !f.removed);
+  const factions = (model.organizations?.organizations ?? []).filter(f => !f.removed);
 
   const roleRowHtml = (role: SystemCharacterRole): string => /* html */ `
     <tr data-sys-role-row>

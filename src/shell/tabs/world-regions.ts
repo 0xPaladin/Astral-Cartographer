@@ -33,6 +33,7 @@ import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import type { AstralShellController } from "../shell-state";
 import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./region-economy";
+import { openSystemOrganizationDetails } from "./system-organizations-editor";
 
 const DIALOG_ID = "worldRegionsDialog" as const;
 const GIANT_DIALOG_ID = "systemGiantPlanetDialog" as const;
@@ -45,6 +46,7 @@ const REGION_COLUMNS: EditorColumn[] = [
   { key: "burg", label: "Burg", width: "4.5em" },
   { key: "culture", label: "Culture", width: "4.5em" },
   { key: "state", label: "State", width: "4.5em" },
+  { key: "orgs", label: "Orgs (10×)", width: "6em" },
   { key: "terrain", label: "Terrain", width: "4.5em", hidden: true },
   { key: "suitability", label: "Suitability", width: "4em", hidden: true },
   { key: "populationShare", label: "% Pop", width: "4em" },
@@ -195,13 +197,21 @@ export function mountWorldRegionsPanel(
       cultures: Object.fromEntries(society.cultures.map(culture => [culture.id, culture.color])),
       states: Object.fromEntries(bodySociety.polities.map(polity => [polity.id, polity.color]))
     };
+    const orgsByRegion = new Map<string, Array<{ id: string; name: string; color?: string }>>();
+    for (const org of model.organizations?.organizations ?? []) {
+      if (org.removed || org.anchor.kind !== "region" || org.anchor.bodyId !== bodyId) continue;
+      const list = orgsByRegion.get(org.anchor.regionId) ?? [];
+      list.push({ id: org.id, name: org.name, color: org.color });
+      orgsByRegion.set(org.anchor.regionId, list);
+    }
     const context: PanelContext = {
       bodyId,
       detail: bodySociety.detail ?? "sector",
       cultureIds: society.cultures.map(culture => culture.id),
       stateIds: bodySociety.polities.map(polity => polity.id),
       cultureNames: new Map(society.cultures.map(culture => [culture.id, culture.name])),
-      stateNames: new Map(bodySociety.polities.map(polity => [polity.id, polity.name]))
+      stateNames: new Map(bodySociety.polities.map(polity => [polity.id, polity.name])),
+      orgsByRegion
     };
     const backgroundUrl = controller.getRegionBackgroundUrl?.(bodyId, MAP_WIDTH, MAP_HEIGHT);
     return { model, map, body, bodySociety, colors, context, backgroundUrl };
@@ -260,6 +270,11 @@ export function mountWorldRegionsPanel(
 
   const onClick = (event: Event) => {
     const target = event.target as HTMLElement;
+    const orgChip = target.closest<HTMLElement>("[data-region-org]");
+    if (orgChip?.dataset.regionOrg) {
+      openSystemOrganizationDetails(controller, orgChip.dataset.regionOrg);
+      return;
+    }
     if (target.closest("[data-region-goods]")) {
       openRegionGoods(controller, bodyId);
       return;
@@ -400,6 +415,7 @@ interface PanelContext {
   stateIds: string[];
   cultureNames: Map<string, string>;
   stateNames: Map<string, string>;
+  orgsByRegion: Map<string, Array<{ id: string; name: string; color?: string }>>;
 }
 
 function burgsLocked(detail: RegionDetail): boolean {
@@ -514,6 +530,14 @@ function regionRowHtml(map: WorldRegionMap, context: PanelContext, region: World
       }</div>
       <div data-col="culture">${ownerSelect("culture", region.cultureId, context, region.id)}</div>
       <div data-col="state">${ownerSelect("state", region.stateId, context, region.id)}</div>
+      <div data-col="orgs">${
+        (context.orgsByRegion.get(region.id) ?? [])
+          .map(
+            org =>
+              `<button type="button" class="boBadge" data-region-org="${escapeHtml(org.id)}" style="border-color:${escapeHtml(org.color ?? "#38bdf8")};cursor:pointer;">${escapeHtml(org.name)}</button>`
+          )
+          .join(" ") || `<span class="astral-caption">—</span>`
+      }</div>
       <div data-col="terrain"><select data-region-id="${escapeHtml(region.id)}" data-region-field="terrain">${TERRAINS.map(
         terrain => `<option value="${terrain}"${terrain === region.terrain ? " selected" : ""}>${terrain}</option>`
       ).join("")}</select></div>

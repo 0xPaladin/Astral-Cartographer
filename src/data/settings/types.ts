@@ -18,6 +18,8 @@ export interface Vocabulary {
   rooms: Record<string, string>;
   buildings: Record<string, string>;
   managers: Record<string, string>;
+  vehicleKinds: Record<string, string>;
+  scaleLabels: Record<string, string>;
   cultureTypes: Record<string, string>;
   virtues: Record<string, string>;
   factionCategories: Record<string, string>;

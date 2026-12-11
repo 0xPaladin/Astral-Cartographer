@@ -3,13 +3,21 @@ import { rollAlignment, rollValues, traitsRng } from "@/data/culture-traits";
 import { getLairArchetypeForMarker, isDangerMarker } from "@/data/danger-markers";
 import { getFactionAsset } from "@/data/faction-assets";
 import { EPIC_FACTION_IDS, FACTIONS_CATALOG, getFactionArchetype } from "@/data/factions-catalog";
+import { getPfBuilding, getPfOrganization, getPfTeam, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
 import { assignStateRoster } from "@/data/roster-content";
 import { getSettingPack } from "@/data/settings";
+import { buildingName } from "@/data/settings/terms";
 import {
   defaultFactionBudget,
   defaultFactionRevenueRates,
   seedNodeFactionPersonnel
 } from "@/model/physical/living-faction-economy";
+import {
+  computeSubtreeRollup,
+  createRoomInstance,
+  createTeamInstance,
+  zeroCapitalPool
+} from "@/model/political/downtime-engine";
 import {
   Military,
   type Regiment,
@@ -28,6 +36,14 @@ import type {
   FactionRevenueRates
 } from "@/types/factions";
 import type { BurgSimState } from "@/types/living";
+import type {
+  BurgBuilding,
+  BurgDowntimeState,
+  BurgOrganization,
+  BurgTeamInstance,
+  DowntimeScale,
+  OrgSubtreeRollup
+} from "@/types/pathfinder-downtime";
 import { minmax } from "@/utils/number-utils";
 import { createRng, type Rng } from "@/utils/rng";
 import { requireAdjustments } from "@/utils/validation-utils";
@@ -65,17 +81,195 @@ export function ensureFactionNodeSim(node: FactionHq | FactionOutpost, isHq: boo
   return node.sim;
 }
 
-/** Reconcile a Faction's HQ/Outpost BurgSimState nodes and ArmyBlock[] regiments */
+const PF_PRESET_BY_ARCHETYPE: Record<
+  string,
+  { orgId: string; hqBuilding: string; opBuilding: string; managerId: string }
+> = {
+  merchant_consortium: {
+    orgId: "artisans_guild",
+    hqBuilding: "guildhall",
+    opBuilding: "trade_shop",
+    managerId: "guildmaster_artisans"
+  },
+  adventurer_guild: { orgId: "bounty_hunters", hqBuilding: "guildhall", opBuilding: "tavern", managerId: "captain" },
+  arcane_college: { orgId: "cabal", hqBuilding: "casters_tower", opBuilding: "library", managerId: "headmaster" },
+  ranger_wardens: { orgId: "hunting_party", hqBuilding: "watchtower", opBuilding: "fort", managerId: "lieutenant" },
+  holy_order: { orgId: "cult", hqBuilding: "temple", opBuilding: "shrine", managerId: "abbot" },
+  heretical_cult: { orgId: "cult", hqBuilding: "temple", opBuilding: "shrine", managerId: "abbot" },
+  shadow_syndicate: {
+    orgId: "thieves_guild",
+    hqBuilding: "black_market",
+    opBuilding: "tavern",
+    managerId: "guildmaster_thieves"
+  },
+  noble_league: { orgId: "entourage", hqBuilding: "mansion", opBuilding: "town_hall", managerId: "steward" },
+  mercenary_company: {
+    orgId: "mercenary_company",
+    hqBuilding: "barracks",
+    opBuilding: "garrison",
+    managerId: "lieutenant"
+  },
+  dread_host: { orgId: "mercenary_company", hqBuilding: "fort", opBuilding: "watchtower", managerId: "underboss" },
+  monster_nest: {
+    orgId: "brute_squad",
+    hqBuilding: "watchtower",
+    opBuilding: "shack" in PF_BUILDINGS_CATALOG ? "shack" : "watchtower",
+    managerId: "underboss"
+  }
+};
+
+const ASSET_TO_PF_BUILDING: Record<string, string> = {
+  trade_depot: "trade_shop",
+  counting_house: "bank",
+  grand_exchange: "guildhall",
+  chapter_lodge: "guildhall",
+  seeker_archives: "library",
+  grand_conclave: "academy",
+  safe_house: "house",
+  smuggler_tunnel: "black_market",
+  shadow_court: "black_market",
+  wayside_shrine: "shrine",
+  monastic_scriptorium: "monastery",
+  ritual_sanctum: "temple",
+  informant_ring: "tavern",
+  printing_cell: "bureau",
+  shadow_directorate: "town_hall",
+  muster_camp: "barracks",
+  armory_forge: "smithy",
+  war_citadel: "castle",
+  alchemical_lab: "alchemist",
+  subterranean_delve: "fort"
+};
+
+function seedPfNode(faction: Faction, node: FactionHq | FactionOutpost, isHq: boolean): void {
+  const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
+  if (!node.teams) {
+    const orgTpl = getPfOrganization(preset.orgId);
+    const teams: BurgTeamInstance[] = [];
+    if (isHq && orgTpl) {
+      for (const r of orgTpl.teams) {
+        if (!getPfTeam(r.teamId)) continue;
+        for (let k = 0; k < r.count; k++) teams.push(createTeamInstance(teams, r.teamId));
+      }
+    } else {
+      const baseTeam =
+        preset.orgId === "thieves_guild" ? "cutpurses" : preset.orgId === "mercenary_company" ? "soldiers" : "guards";
+      teams.push(createTeamInstance(teams, baseTeam));
+    }
+    node.teams = teams;
+  }
+  if (!node.building && !node.pillaged) {
+    const mappedAsset = node.assets?.map(a => ASSET_TO_PF_BUILDING[a]).find(Boolean);
+    const bldId = mappedAsset ?? (isHq ? preset.hqBuilding : preset.opBuilding);
+    const tpl = getPfBuilding(bldId) ?? PF_BUILDINGS_CATALOG.guildhall!;
+    const building: BurgBuilding = {
+      id: isHq ? "hq-bld" : `op-bld-${node.burgId ?? node.cell}`,
+      name: buildingName(tpl.id, tpl.name),
+      templateId: tpl.id,
+      rooms: []
+    };
+    if (tpl.vehicleKind) {
+      building.vehicle = {
+        kind: tpl.vehicleKind,
+        status: "docked",
+        ...(node.burgId ? { currentBurgId: node.burgId } : {})
+      };
+    }
+    for (const r of tpl.rooms) {
+      for (let k = 0; k < r.count; k++) building.rooms.push(createRoomInstance(building.rooms, r.roomId, r));
+    }
+    node.building = building;
+  }
+  if (isHq && !node.managers?.length) {
+    node.managers = [
+      {
+        id: "m1",
+        managerId: preset.managerId,
+        active: true,
+        ...(faction.leaderId !== undefined ? { characterId: faction.leaderId } : {})
+      }
+    ];
+  }
+}
+
+/** Build a BurgDowntimeState view of a Faction (HQ root org + outpost child orgs referencing HQ via parent). */
+export function factionDowntimeState(faction: Faction): BurgDowntimeState {
+  const scale: DowntimeScale = faction.scale ?? (isAstralView() ? 100 : 10);
+  const buildings: BurgBuilding[] = [];
+  if (faction.hq?.building) buildings.push(faction.hq.building);
+  const organizations: BurgOrganization[] = [
+    {
+      id: "hq",
+      name: `${faction.name} HQ`,
+      templateId: faction.pfTemplateId,
+      scale,
+      teams: faction.hq?.teams ?? [],
+      buildingIds: faction.hq?.building ? [faction.hq.building.id] : [],
+      managers: faction.hq?.managers,
+      color: faction.color,
+      icon: faction.icon,
+      allegiance: faction.allegiance
+    }
+  ];
+  for (const [idx, op] of (faction.outposts ?? []).entries()) {
+    if (op.pillaged) continue;
+    if (op.building) buildings.push(op.building);
+    const opName =
+      op.burgId && pack?.burgs?.[op.burgId]?.name
+        ? `${faction.name} — ${pack.burgs[op.burgId].name}`
+        : `${faction.name} Branch ${idx + 1}`;
+    organizations.push({
+      id: `outpost:${idx}`,
+      name: opName,
+      templateId: faction.pfTemplateId,
+      scale,
+      teams: op.teams ?? [],
+      buildingIds: op.building ? [op.building.id] : [],
+      parent: { burgId: faction.hq?.burgId ?? 0, organizationId: "hq" },
+      managers: op.managers,
+      color: faction.color,
+      allegiance: faction.allegiance
+    });
+  }
+  return { organizations, buildings, capital: faction.capital };
+}
+
+/** Quantifiable scaled Pathfinder metrics (headcount, facilities, Take-10 net/day) across HQ + child branches. */
+export function factionDowntimeMetrics(faction: Faction): OrgSubtreeRollup & { scale: DowntimeScale } {
+  const scale: DowntimeScale = faction.scale ?? (isAstralView() ? 100 : 10);
+  const state = factionDowntimeState(faction);
+  const [hq, ...branches] = state.organizations;
+  if (!hq) {
+    return { scale, branchCount: 0, buildingCount: 0, vehicleCount: 0, headcount: 0, netTake10GpPerDay: 0 };
+  }
+  const rollup = computeSubtreeRollup(
+    hq,
+    branches,
+    org =>
+      org.buildingIds.map(id => state.buildings.find(b => b.id === id)).filter((b): b is BurgBuilding => Boolean(b)),
+    scale
+  );
+  return { scale, ...rollup };
+}
+
+/** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and ArmyBlock[] regiments */
 export function syncFactionState(faction: Faction): void {
+  const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
+  faction.scale ??= isAstralView() ? 100 : 10;
+  faction.pfTemplateId ??= preset.orgId;
+  faction.capital ??= zeroCapitalPool();
+
   if (!faction.rosterId) {
     faction.rosterId =
       faction.stateRosterId || assignStateRoster({ culture: faction.culture || 0, type: "Generic" }, pack?.cultures);
   }
   if (faction.hq) {
     ensureFactionNodeSim(faction.hq, true);
+    seedPfNode(faction, faction.hq, true);
   }
   for (const outpost of faction.outposts ?? []) {
     ensureFactionNodeSim(outpost, false);
+    seedPfNode(faction, outpost, false);
   }
 
   const unitTypes = Military.getUnitTypes();

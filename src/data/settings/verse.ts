@@ -90,7 +90,19 @@ export const VERSE_PACK: SettingPack = {
       undeadUprising: "Thrall Uprising"
     },
     teams: { mage: "Esoteric", priest: "Mender" },
-    rooms: { scriptorium: "Archive Vault" },
+    organizations: { cabal: "Esoteric Conclave", entourage: "Celestial Court" },
+    rooms: {
+      alchemy_lab: "Esoteric Lab",
+      scriptorium: "Archive Vault",
+      throne_room: "Audience Chamber"
+    },
+    buildings: {
+      alchemist: "Esoteric Laboratory",
+      casters_tower: "Esoteric Spire",
+      magic_shop: "Esoteric Shop",
+      stable: "Hangar",
+      warship: "Corsair"
+    },
     cultureTypes: {
       Generic: "Cosmopolitan",
       Hunting: "Frontier",

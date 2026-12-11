@@ -8,7 +8,11 @@ import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import { generateSystemCharacters, type SystemCharacterRecord } from "@/model/system/system-characters";
 import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/system-economy";
-import { generateSystemFactions, type SystemFactionRecord } from "@/model/system/system-factions";
+import {
+  generateSystemOrganizations,
+  migrateLegacySystemFactions,
+  resolveAnchorNodeId
+} from "@/model/system/system-organizations";
 import {
   allocateShares,
   isTopDownPopulation,
@@ -45,6 +49,7 @@ import {
 } from "@/model/system/system-structures";
 import { reconcileSystemOffworldEconomy, type SystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
+import type { SystemDowntimeState, SystemOrgAnchor } from "@/types/pathfinder-downtime";
 import type { OriginBurgEconomy, PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
 import { defaultSkinSpec, hashSkinSpec, type SkinArchetype } from "../skin/skin-spec";
@@ -129,10 +134,10 @@ export interface SystemModel {
   routes: SystemRoute[];
   /** non-empty only when the user manually edited system routes */
   routesOverride?: SystemRoute[];
-  /** system-level factions (procedural + overrides) */
-  factions?: SystemFactionRecord[];
-  /** authored or locked system factions persisted across reloads */
-  factionsOverride?: SystemFactionRecord[];
+  /** system-level 10x Pathfinder organizations and facilities (procedural + overrides) */
+  organizations?: SystemDowntimeState;
+  /** authored or locked system organizations persisted across reloads */
+  organizationsOverride?: SystemDowntimeState;
   /** system-level characters (procedural + overrides) */
   characters?: SystemCharacterRecord[];
   /** authored or locked system characters persisted across reloads */
@@ -179,8 +184,10 @@ export interface AdoptSystemOptions {
   societyOverride?: SystemSocietyOverride;
   /** hand-authored routes persisted from the system routes editor */
   routesOverride?: SystemRoute[];
-  /** hand-authored or locked system factions */
-  factionsOverride?: SystemFactionRecord[];
+  /** hand-authored or locked system organizations */
+  organizationsOverride?: SystemDowntimeState;
+  /** legacy pre-unification system factions override (auto-upgraded on adopt) */
+  factionsOverride?: readonly Parameters<typeof migrateLegacySystemFactions>[0][number][];
   /** hand-authored or locked system characters */
   charactersOverride?: SystemCharacterRecord[];
   /** hand-placed portals; any whose worlds no longer exist are dropped on adopt */
@@ -519,14 +526,14 @@ function rebuildModelSociety(
     | "bodyArchetypes"
     | "societyOverride"
     | "routesOverride"
-    | "factionsOverride"
+    | "organizationsOverride"
     | "charactersOverride"
-  >
+  > & { factionsOverride?: AdoptSystemOptions["factionsOverride"] }
 ): {
   bodies: CelestialBody[];
   society: SystemSociety;
   routes: SystemRoute[];
-  factions: SystemFactionRecord[];
+  organizations: SystemDowntimeState;
   characters: SystemCharacterRecord[];
 } {
   const generated = generateSystemSociety({
@@ -581,31 +588,50 @@ function rebuildModelSociety(
     routes = generatedRoutes;
   }
 
-  const generatedFactions = generateSystemFactions({
+  const generatedOrgs = generateSystemOrganizations({
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
     society,
     belts: opts.belts,
     structures: opts.structures
   });
-  let factions: SystemFactionRecord[];
-  if (opts.factionsOverride) {
-    const valid = opts.factionsOverride.map(f => ({
-      ...f,
-      hqNodeId: known.has(f.hqNodeId) ? f.hqNodeId : homeworldId,
-      outposts: f.outposts.filter(op => known.has(op.nodeId))
-    }));
-    const lockedOnly = valid.length > 0 && valid.every(f => f.lock);
-    factions = lockedOnly ? mergeById(generatedFactions, valid) : valid;
+  const sanitizeAnchor = (anchor: SystemOrgAnchor): SystemOrgAnchor => {
+    const nodeId = resolveAnchorNodeId(anchor);
+    if (!known.has(nodeId)) return { kind: "node", nodeId: homeworldId };
+    if (anchor.kind === "region") {
+      const hasReg = society.bodies[anchor.bodyId]?.regionMap?.regions.some(r => r.id === anchor.regionId);
+      return hasReg ? anchor : { kind: "node", nodeId: anchor.bodyId };
+    }
+    return anchor;
+  };
+  let organizations: SystemDowntimeState;
+  const rawOverride =
+    opts.organizationsOverride ??
+    (opts.factionsOverride?.length ? migrateLegacySystemFactions(opts.factionsOverride, society.settingId) : undefined);
+  if (rawOverride) {
+    const validOrgs = rawOverride.organizations.map(o => ({ ...o, anchor: sanitizeAnchor(o.anchor) }));
+    const validBuildings = rawOverride.buildings.map(b => ({ ...b, anchor: sanitizeAnchor(b.anchor) }));
+    const lockedOnly = validOrgs.length > 0 && validOrgs.every(o => o.lock);
+    organizations = lockedOnly
+      ? {
+          organizations: mergeById(generatedOrgs.organizations, validOrgs),
+          buildings: mergeById(generatedOrgs.buildings, validBuildings),
+          ...(rawOverride.capital ? { capital: rawOverride.capital } : {})
+        }
+      : {
+          organizations: validOrgs,
+          buildings: validBuildings,
+          ...(rawOverride.capital ? { capital: rawOverride.capital } : {})
+        };
   } else {
-    factions = generatedFactions;
+    organizations = generatedOrgs;
   }
 
   const generatedCharacters = generateSystemCharacters({
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
     society,
-    factions: factions.filter(f => !f.removed)
+    organizations: organizations.organizations.filter(o => !o.removed)
   });
   let characters: SystemCharacterRecord[];
   if (opts.charactersOverride) {
@@ -619,7 +645,7 @@ function rebuildModelSociety(
     characters = generatedCharacters;
   }
 
-  return { bodies: effectiveBodies, society, routes, factions, characters };
+  return { bodies: effectiveBodies, society, routes, organizations, characters };
 }
 
 function normalizeBeltBounds(innerAU: number, outerAU: number): { innerAU: number; outerAU: number } {
@@ -744,7 +770,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters
   } = rebuildModelSociety(bodies, star, homeworldId, {
     systemSeed,
@@ -766,6 +792,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     bodyArchetypes,
     societyOverride: options.societyOverride,
     routesOverride: options.routesOverride,
+    organizationsOverride: options.organizationsOverride,
     factionsOverride: options.factionsOverride,
     charactersOverride: options.charactersOverride
   });
@@ -797,12 +824,12 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
     ...(options.societyOverride ? { societyOverride: options.societyOverride } : {}),
     ...(options.routesOverride ? { routesOverride: routes } : {}),
-    ...(options.factionsOverride ? { factionsOverride: factions } : {}),
+    ...(options.organizationsOverride || options.factionsOverride ? { organizationsOverride: organizations } : {}),
     ...(options.charactersOverride ? { charactersOverride: characters } : {}),
     portals,
     society,
     routes,
-    factions,
+    organizations,
     characters,
     belts,
     structures,
@@ -824,7 +851,7 @@ export function persistedSystemOverrides(model: SystemModel): {
   structures?: SystemStructure[];
   societyOverride?: SystemSocietyOverride;
   routesOverride?: SystemRoute[];
-  factionsOverride?: SystemFactionRecord[];
+  organizationsOverride?: SystemDowntimeState;
   charactersOverride?: SystemCharacterRecord[];
   portals: SystemPortal[];
 } {
@@ -877,7 +904,16 @@ export function persistedSystemOverrides(model: SystemModel): {
     }
   }
   const lockedRoutes = model.routesOverride?.filter(r => r.lock) ?? [];
-  const lockedFactions = model.factionsOverride?.filter(f => f.lock || f.removed) ?? [];
+  const lockedOrgs = model.organizationsOverride?.organizations.filter(o => o.lock || o.removed) ?? [];
+  const lockedOrgBuildingIds = new Set(lockedOrgs.flatMap(o => o.buildingIds));
+  const lockedBuildings = model.organizationsOverride?.buildings.filter(b => lockedOrgBuildingIds.has(b.id)) ?? [];
+  const lockedOrganizations: SystemDowntimeState | undefined = lockedOrgs.length
+    ? {
+        organizations: lockedOrgs,
+        buildings: lockedBuildings,
+        ...(model.organizationsOverride?.capital ? { capital: model.organizationsOverride.capital } : {})
+      }
+    : undefined;
   const lockedCharacters = model.charactersOverride?.filter(c => c.lock || c.manual || c.removed) ?? [];
   const portals = model.portals.filter(p => p.lock);
   return {
@@ -890,7 +926,7 @@ export function persistedSystemOverrides(model: SystemModel): {
     ...(structures.length ? { structures } : {}),
     ...(societyOverride ? { societyOverride } : {}),
     ...(lockedRoutes.length ? { routesOverride: lockedRoutes } : {}),
-    ...(lockedFactions.length ? { factionsOverride: lockedFactions } : {}),
+    ...(lockedOrganizations ? { organizationsOverride: lockedOrganizations } : {}),
     ...(lockedCharacters.length ? { charactersOverride: lockedCharacters } : {}),
     portals
   };
@@ -942,7 +978,7 @@ export function updateModelSociety(
     ...(locked.societyOverride ? { societyOverride: locked.societyOverride } : {}),
     ...(model.portals.length ? { portals: model.portals } : {}),
     ...(model.routesOverride ? { routesOverride: model.routesOverride } : {}),
-    ...(locked.factionsOverride ? { factionsOverride: locked.factionsOverride } : {}),
+    ...(locked.organizationsOverride ? { organizationsOverride: locked.organizationsOverride } : {}),
     ...(locked.charactersOverride ? { charactersOverride: locked.charactersOverride } : {})
   });
 }
@@ -1470,36 +1506,56 @@ export function updateModelRoutes(model: SystemModel, routes: SystemRoute[] | nu
   return { ...model, routesOverride: cleaned, routes: cleaned };
 }
 
-/** Replace or reset system-level factions; `null` regenerates unlocked entries from society. */
-export function updateModelFactions(model: SystemModel, factions: SystemFactionRecord[] | null): SystemModel {
-  if (factions === null) {
-    const locked = (model.factions ?? []).filter(f => f.lock || f.removed);
+/** Replace or reset system-level 10x Pathfinder organizations; `null` regenerates unlocked entries from society. */
+export function updateModelOrganizations(model: SystemModel, nextState: SystemDowntimeState | null): SystemModel {
+  if (nextState === null) {
+    const curOrgs = model.organizations?.organizations ?? [];
+    const curBuildings = model.organizations?.buildings ?? [];
+    const lockedOrgs = curOrgs.filter(o => o.lock || o.removed);
+    const lockedBldIds = new Set(lockedOrgs.flatMap(o => o.buildingIds));
+    const lockedBuildings = curBuildings.filter(b => lockedBldIds.has(b.id));
     const generated = model.society
-      ? generateSystemFactions({
+      ? generateSystemOrganizations({
           systemSeed: model.systemSeed,
           societySeed: model.societySeed,
           society: model.society,
           belts: model.belts,
           structures: model.structures
         })
-      : [];
-    const next = locked.length ? mergeById(generated, locked) : generated;
-    if (!locked.length) {
-      const { factionsOverride: _dropped, ...rest } = model;
-      return { ...rest, factions: next };
+      : { organizations: [], buildings: [] };
+    const organizations: SystemDowntimeState = lockedOrgs.length
+      ? {
+          organizations: mergeById(generated.organizations, lockedOrgs),
+          buildings: mergeById(generated.buildings, lockedBuildings),
+          ...(model.organizations?.capital ? { capital: model.organizations.capital } : {})
+        }
+      : generated;
+    if (!lockedOrgs.length) {
+      const { organizationsOverride: _dropped, ...rest } = model;
+      return { ...rest, organizations };
     }
-    return { ...model, factionsOverride: locked, factions: next };
+    const organizationsOverride: SystemDowntimeState = { organizations: lockedOrgs, buildings: lockedBuildings };
+    return { ...model, organizationsOverride, organizations };
   }
   const known = knownNodeIds(model);
-  const cleaned = factions.map(f => ({
-    ...f,
-    hqNodeId: known.has(f.hqNodeId) ? f.hqNodeId : model.homeworldId,
-    outposts: f.outposts.filter(op => known.has(op.nodeId))
-  }));
-  return { ...model, factionsOverride: cleaned, factions: cleaned };
+  const fixAnchor = (anchor: SystemOrgAnchor): SystemOrgAnchor => {
+    const nodeId = resolveAnchorNodeId(anchor);
+    if (!known.has(nodeId)) return { kind: "node", nodeId: model.homeworldId };
+    if (anchor.kind === "region") {
+      const hasReg = model.society?.bodies[anchor.bodyId]?.regionMap?.regions.some(r => r.id === anchor.regionId);
+      return hasReg ? anchor : { kind: "node", nodeId: anchor.bodyId };
+    }
+    return anchor;
+  };
+  const cleaned: SystemDowntimeState = {
+    organizations: nextState.organizations.map(o => ({ ...o, anchor: fixAnchor(o.anchor) })),
+    buildings: nextState.buildings.map(b => ({ ...b, anchor: fixAnchor(b.anchor) })),
+    ...(nextState.capital ? { capital: nextState.capital } : {})
+  };
+  return { ...model, organizationsOverride: cleaned, organizations: cleaned };
 }
 
-/** Replace or reset system-level characters; `null` regenerates unlocked entries from society/factions. */
+/** Replace or reset system-level characters; `null` regenerates unlocked entries from society/organizations. */
 export function updateModelCharacters(model: SystemModel, characters: SystemCharacterRecord[] | null): SystemModel {
   if (characters === null) {
     const locked = (model.characters ?? []).filter(c => c.lock || c.manual || c.removed);
@@ -1508,7 +1564,7 @@ export function updateModelCharacters(model: SystemModel, characters: SystemChar
           systemSeed: model.systemSeed,
           societySeed: model.societySeed,
           society: model.society,
-          factions: (model.factions ?? []).filter(f => !f.removed)
+          organizations: (model.organizations?.organizations ?? []).filter(o => !o.removed)
         })
       : [];
     const next = locked.length ? mergeById(generated, locked) : generated;
@@ -1560,7 +1616,7 @@ function rebuildBeltsAndStructures(
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters
   } = rebuildModelSociety(model.bodies, model.star, model.homeworldId, {
     ...model,
@@ -1576,7 +1632,7 @@ function rebuildBeltsAndStructures(
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters
   };
   if (beltOverrides && Object.keys(beltOverrides).length) next.beltOverrides = beltOverrides;
@@ -1685,7 +1741,7 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
     ...(locked.societyOverride ? { societyOverride: locked.societyOverride } : {}),
     ...(model.portals.length ? { portals: model.portals } : {}),
     ...(model.routesOverride ? { routesOverride: model.routesOverride } : {}),
-    ...(locked.factionsOverride ? { factionsOverride: locked.factionsOverride } : {}),
+    ...(locked.organizationsOverride ? { organizationsOverride: locked.organizationsOverride } : {}),
     ...(locked.charactersOverride ? { charactersOverride: locked.charactersOverride } : {})
   });
 }
@@ -1759,7 +1815,7 @@ function rebuildSystemBodies(model: SystemModel, bodies: CelestialBody[], custom
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters
   } = rebuildModelSociety(bodies, model.star, homeworldId, {
     ...model,
@@ -1771,7 +1827,7 @@ function rebuildSystemBodies(model: SystemModel, bodies: CelestialBody[], custom
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters,
     portals
   };
@@ -1886,7 +1942,7 @@ export function updateModelOrbit(model: SystemModel, bodyId: string, orbitAU: nu
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters
   } = rebuildModelSociety(bodies, model.star, model.homeworldId, model);
   return {
@@ -1894,7 +1950,7 @@ export function updateModelOrbit(model: SystemModel, bodyId: string, orbitAU: nu
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters,
     orbitOverrides: { ...model.orbitOverrides, [bodyId]: applied }
   };
@@ -1915,7 +1971,7 @@ export function updateModelBodyArchetype(
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters
   } = rebuildModelSociety(bodies, model.star, model.homeworldId, {
     ...model,
@@ -1926,7 +1982,7 @@ export function updateModelBodyArchetype(
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters,
     bodyArchetypes
   };
@@ -1948,7 +2004,7 @@ export function updateModelBodyParams(model: SystemModel, bodyId: string, patch:
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters
   } = rebuildModelSociety(bodies, model.star, model.homeworldId, {
     ...model,
@@ -1959,7 +2015,7 @@ export function updateModelBodyParams(model: SystemModel, bodyId: string, patch:
     bodies: effectiveBodies,
     society,
     routes,
-    factions,
+    organizations,
     characters,
     bodyOverrides,
     ...(bodyArchetypes ? { bodyArchetypes } : {})

@@ -1,5 +1,8 @@
-// Pathfinder 1e downtime state and catalog shapes. See docs/plans/pathfinder-burg-organizations.md
+// Pathfinder 1e downtime state and catalog shapes across World (1x), System (10x), and Sector (100x).
+import type { Alignment } from "@/data/culture-traits";
+import type { FactionAllegiance, FactionRelation } from "@/types/factions";
 
+export type DowntimeScale = 1 | 10 | 100;
 export type DowntimeCapitalType = "gp" | "goods" | "influence" | "labor" | "magic";
 
 /** Create cost of a room, team, building or organization, in capital. */
@@ -37,6 +40,8 @@ export interface BurgManagerAssignment {
   customName?: string;
   wageGp?: number;
   active: boolean;
+  /** Bound character id (World figure number or System/Sector character id) when staffed by a named character. */
+  characterId?: string | number;
 }
 
 export type PfVehicleKind = "ship" | "caravan";
@@ -46,6 +51,8 @@ export interface BurgVehicle {
   kind: PfVehicleKind;
   status: BurgVehicleStatus;
   currentBurgId?: number;
+  currentNodeId?: string;
+  currentRegionId?: string;
 }
 
 export interface BurgBuilding {
@@ -65,6 +72,9 @@ export interface DowntimeOrganizationRef {
   organizationId: string;
 }
 
+/** Where a System-scale (10x) organization or facility lives: a planetary region OR any system node (including non-planetoids). */
+export type SystemOrgAnchor = { kind: "region"; bodyId: string; regionId: string } | { kind: "node"; nodeId: string };
+
 export interface BurgTeamInstance {
   id: string;
   teamId: string;
@@ -77,6 +87,7 @@ export interface BurgOrganization {
   id: string;
   name: string;
   templateId?: string;
+  scale?: DowntimeScale;
   teams: BurgTeamInstance[];
   buildingIds: string[];
   parent?: DowntimeOrganizationRef;
@@ -85,12 +96,44 @@ export interface BurgOrganization {
   treasury?: DowntimeCapitalPool;
   managers?: BurgManagerAssignment[];
   note?: string;
+  // Macro identity, diplomacy, and simulation fields (10x/100x or World orgs):
+  color?: string;
+  icon?: string;
+  allegiance?: FactionAllegiance;
+  patronStateId?: number;
+  patronPolityId?: string;
+  relations?: Record<string, FactionRelation>;
+  remitPercent?: number;
+  culture?: number;
+  religion?: number;
+  foundedYear?: number;
+  alignment?: Alignment;
+  values?: string[];
+  tags?: string[];
+  lock?: boolean;
+  removed?: boolean;
+}
+
+export interface SystemOrganization extends BurgOrganization {
+  anchor: SystemOrgAnchor;
+  parentOrgId?: string;
+}
+
+export interface SystemBuilding extends BurgBuilding {
+  anchor: SystemOrgAnchor;
 }
 
 /** The downtime state stored on `Burg.downtime`. */
 export interface BurgDowntimeState {
   organizations: BurgOrganization[];
   buildings: BurgBuilding[];
+  capital?: DowntimeCapitalPool;
+}
+
+/** The 10x downtime state stored on `SystemModel.organizations`. */
+export interface SystemDowntimeState {
+  organizations: SystemOrganization[];
+  buildings: SystemBuilding[];
   capital?: DowntimeCapitalPool;
 }
 
@@ -196,6 +239,7 @@ export interface DowntimeCapitalEarnings {
 export interface DowntimeOrganizationBreakdown {
   organizationId: string;
   name: string;
+  scale?: DowntimeScale;
   teamCount: number;
   headcount: number;
   hasBuilding: boolean;
@@ -207,6 +251,14 @@ export interface DowntimeOrganizationBreakdown {
   dailyManagerWageGp: number;
   netTake10GpPerDay: number;
   attritionStatus: "protected" | "unmanaged";
+}
+
+export interface OrgSubtreeRollup {
+  branchCount: number;
+  buildingCount: number;
+  vehicleCount: number;
+  headcount: number;
+  netTake10GpPerDay: number;
 }
 
 export interface DowntimeBuildingBreakdown {

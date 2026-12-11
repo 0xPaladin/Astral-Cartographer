@@ -608,6 +608,96 @@ const SystemFactionRecordSchema = z.object({
   removed: z.boolean().optional()
 });
 
+const DowntimeCapitalTypeSchema = z.enum(["gp", "goods", "influence", "labor", "magic"]);
+const DowntimeCapitalPoolSchema = z.object({
+  gp: z.number(),
+  goods: z.number(),
+  influence: z.number(),
+  labor: z.number(),
+  magic: z.number()
+});
+const SystemOrgAnchorSchema = z.union([
+  z.object({ kind: z.literal("region"), bodyId: z.string().min(1), regionId: z.string().min(1) }),
+  z.object({ kind: z.literal("node"), nodeId: z.string().min(1) })
+]);
+const ManagerAssignmentSchema = z.object({
+  id: z.string().min(1),
+  managerId: z.string().min(1),
+  customName: z.string().optional(),
+  wageGp: z.number().optional(),
+  active: z.boolean(),
+  characterId: z.union([z.string(), z.number()]).optional()
+});
+const SystemOrganizationSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  templateId: z.string().optional(),
+  scale: z.union([z.literal(1), z.literal(10), z.literal(100)]).optional(),
+  anchor: SystemOrgAnchorSchema,
+  parentOrgId: z.string().optional(),
+  teams: z.array(
+    z.object({
+      id: z.string().min(1),
+      teamId: z.string().min(1),
+      customName: z.string().optional(),
+      targetCapital: DowntimeCapitalTypeSchema,
+      private: z.boolean().optional()
+    })
+  ),
+  buildingIds: z.array(z.string()),
+  private: z.boolean().optional(),
+  syncToEconomy: z.boolean().optional(),
+  treasury: DowntimeCapitalPoolSchema.optional(),
+  managers: z.array(ManagerAssignmentSchema).optional(),
+  note: z.string().optional(),
+  color: z.string().optional(),
+  icon: z.string().optional(),
+  allegiance: FactionAllegianceSchema.optional(),
+  patronPolityId: z.string().optional(),
+  relations: z.record(z.string(), FactionRelationSchema).optional(),
+  remitPercent: z.number().optional(),
+  alignment: AlignmentSchema.optional(),
+  tags: z.array(z.string()).optional(),
+  lock: z.boolean().optional(),
+  removed: z.boolean().optional()
+});
+const SystemBuildingSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  templateId: z.string().optional(),
+  anchor: SystemOrgAnchorSchema,
+  rooms: z.array(
+    z.object({
+      id: z.string().min(1),
+      roomId: z.string().min(1),
+      customName: z.string().optional(),
+      targetCapital: DowntimeCapitalTypeSchema,
+      private: z.boolean().optional(),
+      furnished: z.boolean().optional(),
+      fortified: z.boolean().optional(),
+      broken: z.boolean().optional()
+    })
+  ),
+  private: z.boolean().optional(),
+  broken: z.boolean().optional(),
+  managers: z.array(ManagerAssignmentSchema).optional(),
+  vehicle: z
+    .object({
+      kind: z.enum(["ship", "caravan"]),
+      status: z.enum(["docked", "traveling", "away"]),
+      currentBurgId: z.number().optional(),
+      currentNodeId: z.string().optional(),
+      currentRegionId: z.string().optional()
+    })
+    .optional(),
+  note: z.string().optional()
+});
+const SystemDowntimeStateSchema = z.object({
+  organizations: z.array(SystemOrganizationSchema),
+  buildings: z.array(SystemBuildingSchema),
+  capital: DowntimeCapitalPoolSchema.optional()
+});
+
 const DieSchema = z.enum(DICE);
 const HeroActionsSchema = z.object({
   strike: DieSchema,
@@ -725,6 +815,7 @@ export const AstralSystemRecordSchema = z.object({
   /** the burg economy copied down when the system was adopted */
   originEconomy: OriginBurgEconomySchema.optional(),
   routesOverride: z.array(SystemRouteSchema).optional(),
+  organizationsOverride: SystemDowntimeStateSchema.optional(),
   factionsOverride: z.array(SystemFactionRecordSchema).optional(),
   charactersOverride: z.array(SystemCharacterRecordSchema).optional(),
   /** hand-placed portal chords on the system chart, keyed by stable body ids */

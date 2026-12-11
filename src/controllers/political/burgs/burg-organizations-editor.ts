@@ -10,9 +10,21 @@ import {
   PF_ROOMS_CATALOG,
   PF_TEAMS_CATALOG
 } from "@/data/pathfinder-downtime";
-import { buildingName, capitalLabel, managerName, organizationName, roomName, teamName } from "@/data/settings/terms";
+import { getSettingPack } from "@/data/settings";
+import {
+  buildingName,
+  capitalLabel,
+  capitalShortLabel,
+  managerName,
+  organizationName,
+  roomName,
+  scaleLabel,
+  teamName,
+  vehicleKindLabel
+} from "@/data/settings/terms";
 import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
+import { buildingCreateCost, organizationCreateCost, zeroCapitalPool } from "@/model/political/downtime-engine";
 import { FateSheets } from "@/model/political/fate-sheets";
 import { getMoneySymbol } from "@/model/units";
 import type { FateOrganization } from "@/types/fate";
@@ -131,33 +143,32 @@ function close(): void {
 function markup(burg: Burg): string {
   return /* html */ `<div id="${DIALOG_ID}" class="dialog" data-burg-id="${burg.i}">
     <style>
-      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--bg-dialogs, #fafafa); box-sizing: border-box; }
+      #${DIALOG_ID} { width: 0; min-width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--ac-bg, var(--bg-dialogs, #fafafa)); color: var(--ac-text, inherit); box-sizing: border-box; }
       #${DIALOG_ID} > div { width: auto; }
       #${DIALOG_ID} .dialogTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
-      #${DIALOG_ID} .tabBtn { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 2px 7px; cursor: pointer; }
-      #${DIALOG_ID} .tabBtn.active { background: #e3e3e3; font-weight: bold; }
+      #${DIALOG_ID} .tabBtn { border: 1px solid var(--ac-border, #d4d4d4); background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); padding: 2px 7px; cursor: pointer; }
+      #${DIALOG_ID} .tabBtn.active { background: var(--ac-raised, #e3e3e3); border-color: var(--ac-accent, #d4d4d4); font-weight: bold; }
       #${DIALOG_ID} .boPanels { width: auto; overflow-y: auto; overflow-x: hidden; max-height: calc(85vh - 11em); min-height: 0; padding-right: 0.25em; scrollbar-gutter: stable; box-sizing: border-box; }
       #${DIALOG_ID} .tabPanel { width: auto; }
-      #${DIALOG_ID} .boSummary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: center; gap: 0.35em 1em; border-bottom: 1px solid #d4d4d4; padding-bottom: 5px; font-size: 0.95em; }
+      #${DIALOG_ID} .boSummary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: center; gap: 0.35em 1em; border-bottom: 1px solid var(--ac-border, #d4d4d4); padding-bottom: 5px; font-size: 0.95em; }
       #${DIALOG_ID} .boSummary > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #${DIALOG_ID} .boSummary > :nth-child(2) { text-align: center; }
       #${DIALOG_ID} .boSummaryRight { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; flex-wrap: wrap; }
-      #${DIALOG_ID} .boBadge { border: 1px solid #d4d4d4; border-radius: 1em; padding: 0 0.5em; background: #f7f7f7; font-size: 0.9em; white-space: nowrap; }
-      #${DIALOG_ID} .boBadge.good { color: #1b5e20; border-color: #a5d6a7; background: #e8f5e9; }
-      #${DIALOG_ID} .boBadge.warn { color: #8a5a00; border-color: #ffcc80; background: #fff3e0; }
-      #${DIALOG_ID} .boCard { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px; margin: 8px 0; background: #fff; overflow: hidden; }
+      #${DIALOG_ID} .boBadge { border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; padding: 0 0.5em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); font-size: 0.9em; white-space: nowrap; }
+      #${DIALOG_ID} .boBadge.good { color: var(--ac-ok-text, #1b5e20); border-color: var(--ac-ok-border, #a5d6a7); background: var(--ac-ok-bg, #e8f5e9); }
+      #${DIALOG_ID} .boBadge.warn { color: var(--ac-warn-text, #8a5a00); border-color: var(--ac-warn-border, #ffcc80); background: var(--ac-warn-bg, #fff3e0); }
+      #${DIALOG_ID} .boCard { border: 1px solid var(--ac-border, #d4d4d4); border-radius: 4px; padding: 6px; margin: 8px 0; background: var(--ac-raised, #fff); color: var(--ac-text, inherit); overflow: hidden; }
       #${DIALOG_ID} .boCardHead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
       #${DIALOG_ID} .boCardHead input { font-weight: bold; width: 14em; max-width: 100%; }
       #${DIALOG_ID} .boOrgHead, #${DIALOG_ID} .boBuildingHead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: 0.5em; }
       #${DIALOG_ID} .boOrgIdentity, #${DIALOG_ID} .boBuildingIdentity { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
       #${DIALOG_ID} .boOrgIdentity input, #${DIALOG_ID} .boBuildingIdentity input { flex: 1 1 auto; width: 100%; min-width: 0; font-weight: bold; }
       #${DIALOG_ID} .boOrgIdentity select { flex: 0 1 8em; min-width: 0; }
-      #${DIALOG_ID} .boOrgToggle, #${DIALOG_ID} .boBuildingToggle { flex: 0 0 auto; border: 0; background: none; padding: 0 0.1em; cursor: pointer; }
+      #${DIALOG_ID} .boOrgToggle, #${DIALOG_ID} .boBuildingToggle { flex: 0 0 auto; border: 0; background: none; color: inherit; padding: 0 0.1em; cursor: pointer; }
       #${DIALOG_ID} .boOrgMeta, #${DIALOG_ID} .boBuildingMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; font-size: 0.9em; }
       #${DIALOG_ID} .boOrgMeta select, #${DIALOG_ID} .boBuildingMeta select { max-width: 10em; min-width: 0; }
       #${DIALOG_ID} .boOrgActions, #${DIALOG_ID} .boBuildingActions { display: flex; flex-wrap: wrap; gap: 0.3em; justify-content: flex-end; }
       #${DIALOG_ID} .boOrgNote { width: 100%; min-height: 3em; resize: vertical; margin-top: 4px; box-sizing: border-box; }
-      
       #${DIALOG_ID} .boOrgFacts { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 0.5em; margin: 0.35em 0; font-size: 0.92em; }
       #${DIALOG_ID} .boOrgHqLine { display: flex; align-items: center; justify-content: center; gap: 0.3em; flex-wrap: wrap; min-width: 0; }
       #${DIALOG_ID} .boOrgFacts > .boOrgCost { justify-self: end; text-align: right; }
@@ -170,23 +181,23 @@ function markup(burg: Burg): string {
       #${DIALOG_ID} .boTreasuryRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em 1em; margin-top: 6px; font-size: 0.92em; }
       #${DIALOG_ID} .boTreasuryRow label { display: flex; align-items: center; gap: 0.3em; }
       #${DIALOG_ID} .boTreasuryRow input { width: 5em; }
-      #${DIALOG_ID} .boIncomeCard, #${DIALOG_ID} .boManagersCard { border: 1px solid #e0e0e0; border-radius: 4px; padding: 5px; margin-top: 6px; background: #fafafa; }
+      #${DIALOG_ID} .boIncomeCard, #${DIALOG_ID} .boManagersCard { border: 1px solid var(--ac-border, #e0e0e0); border-radius: 4px; padding: 5px; margin-top: 6px; background: var(--ac-well, #fafafa); }
       #${DIALOG_ID} .boIncomeTitle { font-weight: bold; margin-bottom: 2px; }
       #${DIALOG_ID} .boManagerAdd { display: flex; flex-wrap: wrap; gap: 0.35em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
       #${DIALOG_ID} .boManagerAdd input, #${DIALOG_ID} .boManagerAdd select { min-width: 0; }
       #${DIALOG_ID} .boManagersTable input { width: 100%; min-width: 0; }
-      #${DIALOG_ID} .boIncomeNetRow td { border-top: 1px solid #d4d4d4; }
-      #${DIALOG_ID} .boTogglePill { border: 1px solid #d4d4d4; border-radius: 1em; background: #f7f7f7; padding: 0 0.55em; cursor: pointer; font-size: 0.85em; line-height: 1.6; }
-      #${DIALOG_ID} .boTogglePill.active { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
-      #${DIALOG_ID} .boTogglePill.private.active { background: #fff3e0; border-color: #ffcc80; color: #8a5a00; }
-      #${DIALOG_ID} .boTogglePill.broken.active { background: #ffebee; border-color: #ef9a9a; color: #b71c1c; }
+      #${DIALOG_ID} .boIncomeNetRow td { border-top: 1px solid var(--ac-border, #d4d4d4); }
+      #${DIALOG_ID} .boTogglePill { border: 1px solid var(--ac-border, #d4d4d4); border-radius: 1em; background: var(--ac-well, #f7f7f7); color: var(--ac-text, inherit); padding: 0 0.55em; cursor: pointer; font-size: 0.85em; line-height: 1.6; }
+      #${DIALOG_ID} .boTogglePill.active { background: var(--ac-ok-bg, #e8f5e9); border-color: var(--ac-ok-border, #a5d6a7); color: var(--ac-ok-text, #1b5e20); }
+      #${DIALOG_ID} .boTogglePill.private.active { background: var(--ac-warn-bg, #fff3e0); border-color: var(--ac-warn-border, #ffcc80); color: var(--ac-warn-text, #8a5a00); }
+      #${DIALOG_ID} .boTogglePill.broken.active { background: var(--ac-danger-bg, #ffebee); border-color: var(--ac-danger-border, #ef9a9a); color: var(--ac-danger-text, #b71c1c); }
       #${DIALOG_ID} .boOrgCost { text-align: right; }
       #${DIALOG_ID} .boOrgHqLine select { max-width: 12em; }
       #${DIALOG_ID} .boOrgBody { margin-top: 0.35em; }
       #${DIALOG_ID} .boMuted { opacity: 0.7; font-size: 0.9em; }
       #${DIALOG_ID} .boRow { display: flex; flex-wrap: wrap; gap: 0.5em 1em; align-items: center; margin: 0.35em 0; font-size: 0.92em; }
       #${DIALOG_ID} .boTable { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0.35em 0; }
-      #${DIALOG_ID} .boTable th, #${DIALOG_ID} .boTable td { border-bottom: 1px solid #eee; padding: 2px 4px; text-align: left; vertical-align: middle; }
+      #${DIALOG_ID} .boTable th, #${DIALOG_ID} .boTable td { border-bottom: 1px solid var(--ac-border-soft, #eee); padding: 2px 4px; text-align: left; vertical-align: middle; }
       #${DIALOG_ID} .boTable th { font-weight: 600; font-size: 0.85em; opacity: 0.8; }
       #${DIALOG_ID} .boTable th:first-child, #${DIALOG_ID} .boTable td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #${DIALOG_ID} .boTable select { width: 100%; max-width: none; min-width: 0; }
@@ -202,7 +213,7 @@ function markup(burg: Burg): string {
     <div id="boSummary"></div>
     <div class="dialogTabs">
       <button type="button" class="tabBtn active" data-tab="organizations">${t("Organizations & Teams")}</button>
-      <button type="button" class="tabBtn" data-tab="buildings">${t("Buildings & Rooms")}</button>
+      <button type="button" class="tabBtn" data-tab="buildings">${escapeHtml(scaleLabel("buildings_1", t("Buildings")))} & ${escapeHtml(scaleLabel("rooms_1", t("Rooms")))}</button>
     </div>
     <div class="boPanels">
       <div class="tabPanel" data-panel="organizations">
@@ -272,8 +283,8 @@ function renderSummary(burg: Burg): string {
     `<span class="boBadge">${breakdown.headcount} ${t("people")} <i class="icon-user"></i></span>`
   ].join(" • ");
   const right = [
-    t("{{count}} Buildings", { count: buildings }),
-    t("{{count}} Rooms", { count: rooms }),
+    `${buildings} ${t(scaleLabel("buildings_1", "Buildings"))}`,
+    `${rooms} ${t(scaleLabel("rooms_1", "Rooms"))}`,
     ...(pool ? [`${t("Pool")}: ${pool}`] : [])
   ].join(" • ");
 
@@ -293,7 +304,7 @@ function renderPool(pool: DowntimeCapitalPool): string {
 function renderOrgQuick(): string {
   const templateOptions = ORGANIZATIONS.map(
     organization =>
-      `<option value="${organization.id}">${escapeHtml(organizationName(organization.id, organization.name))} · ${organization.createCost.gp} gp · ${organization.teams
+      `<option value="${organization.id}">${escapeHtml(organizationName(organization.id, organization.name))} · ${formatGp(organization.createCost.gp)} · ${organization.teams
         .map(recipe => `${recipe.count}× ${teamName(recipe.teamId, getPfTeam(recipe.teamId)?.name ?? recipe.teamId)}`)
         .join(", ")}</option>`
   ).join("");
@@ -451,7 +462,7 @@ function renderOrganizationCard(burg: Burg, organization: BurgOrganization): str
 }
 
 function renderOrganizationTreasury(organization: BurgOrganization): string {
-  const treasury = organization.treasury ?? zeroCost();
+  const treasury = organization.treasury ?? zeroCapitalPool();
   const fields = CAPITAL_TYPES.map(
     type =>
       `<label>${capitalShort(type)} <input type="number" class="boOrgTreasury" data-org="${organization.id}" data-resource="${type}" value="${treasury[type]}" step="1" /></label>`
@@ -569,7 +580,7 @@ function managerOptions(selectedId?: string): string {
     `<option value="">${t("None")}</option>`,
     ...MANAGERS.map(
       manager =>
-        `<option value="${manager.id}" ${selectedId === manager.id ? "selected" : ""}>${escapeHtml(managerName(manager.id, manager.name))} (${manager.wageGp} gp/day)</option>`
+        `<option value="${manager.id}" ${selectedId === manager.id ? "selected" : ""}>${escapeHtml(managerName(manager.id, manager.name))} (${formatGp(manager.wageGp)}/${t("day")})</option>`
     )
   ].join("");
 }
@@ -579,7 +590,7 @@ function managerAddOptions(): string {
     `<option value="">${t("Select manager")}</option>`,
     ...MANAGERS.map(
       manager =>
-        `<option value="${manager.id}">${escapeHtml(managerName(manager.id, manager.name))} (${manager.wageGp} gp/day)</option>`
+        `<option value="${manager.id}">${escapeHtml(managerName(manager.id, manager.name))} (${formatGp(manager.wageGp)}/${t("day")})</option>`
     )
   ].join("");
 }
@@ -594,7 +605,7 @@ function renderIncomeRow(
   source: string,
   contributions: readonly { capitalType: DowntimeCapitalType; modifier: number }[]
 ): string {
-  const modifiers = zeroCost();
+  const modifiers = zeroCapitalPool();
   for (const contribution of contributions) modifiers[contribution.capitalType] += contribution.modifier;
   const take10: string[] = [];
   if (modifiers.gp > 0) take10.push(formatGp((10 + modifiers.gp) / 10));
@@ -647,11 +658,12 @@ function renderTeamRow(
 }
 
 function renderBuildingQuick(): string {
+  const roomWord = scaleLabel("rooms_1", t("rooms")).toLowerCase();
   const buildingOptions = (buildings: typeof BUILDINGS) =>
     buildings
       .map(
         building =>
-          `<option value="${building.id}">${escapeHtml(buildingName(building.id, building.name))} · ${building.referenceCost.gp} gp · ${building.rooms.reduce((sum, room) => sum + room.count, 0)} ${t("rooms")}</option>`
+          `<option value="${building.id}">${escapeHtml(buildingName(building.id, building.name))} · ${formatGp(building.referenceCost.gp)} · ${building.rooms.reduce((sum, room) => sum + room.count, 0)} ${escapeHtml(roomWord)}</option>`
       )
       .join("");
   const structures = BUILDINGS.filter(building => !building.vehicleKind);
@@ -659,8 +671,12 @@ function renderBuildingQuick(): string {
   const caravans = BUILDINGS.filter(building => building.vehicleKind === "caravan");
   const groups = [
     `<optgroup label="${t("Structures")}">${buildingOptions(structures)}</optgroup>`,
-    ships.length ? `<optgroup label="${t("Ships")}">${buildingOptions(ships)}</optgroup>` : "",
-    caravans.length ? `<optgroup label="${t("Caravans")}">${buildingOptions(caravans)}</optgroup>` : ""
+    ships.length
+      ? `<optgroup label="${escapeHtml(vehicleKindLabel("ships", t("Ships")))}">${buildingOptions(ships)}</optgroup>`
+      : "",
+    caravans.length
+      ? `<optgroup label="${escapeHtml(vehicleKindLabel("caravans", t("Caravans")))}">${buildingOptions(caravans)}</optgroup>`
+      : ""
   ].join("");
   const organizationOptions = (state()?.organizations ?? [])
     .map(
@@ -707,8 +723,14 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
   const collapsed = collapsedBuildings.has(building.id);
   const toggleIcon = collapsed ? "icon-right-open" : "icon-down-open";
   const vehicle = building.vehicle;
+  const isSciFi = getSettingPack(typeof options === "undefined" ? undefined : options.generation?.setting).sciFi;
+  const shipIcon = isSciFi ? "🚀" : "🚢";
+  const caravanIcon = isSciFi ? "🚚" : "🛞";
+  const vehicleLabel = vehicle
+    ? vehicleKindLabel(vehicle.kind, vehicle.kind === "ship" ? t("Ship") : t("Caravan"))
+    : "";
   const vehicleBadge = vehicle
-    ? `<span class="boBadge">${vehicle.kind === "ship" ? "🚢" : "🛞"} ${t(vehicle.kind === "ship" ? "Ship" : "Caravan")}</span>`
+    ? `<span class="boBadge">${vehicle.kind === "ship" ? shipIcon : caravanIcon} ${escapeHtml(vehicleLabel)}</span>`
     : "";
   const vehicleStatus = vehicle
     ? `<select class="boVehicleStatus" data-building="${building.id}" data-tip="${t("Vehicle status")}">${(
@@ -1158,45 +1180,19 @@ function run(edit: () => void): boolean {
 }
 
 function organizationCost(organization: BurgOrganization): DowntimeCapitalCost {
-  const total = zeroCost();
-  for (const team of organization.teams) {
-    const definition = getPfTeam(team.teamId);
-    if (definition) addCost(total, definition.createCost);
-  }
-  return total;
+  return organizationCreateCost(organization, organization.scale ?? 1);
 }
 
 function buildingCost(building: BurgBuilding): DowntimeCapitalCost {
-  const total = zeroCost();
-  for (const room of building.rooms) {
-    const definition = getPfRoom(room.roomId);
-    if (definition) addCost(total, definition.createCost);
-    if (room.furnished) {
-      const furnishings = getPfRoom("furnishings");
-      if (furnishings) addCost(total, furnishings.createCost);
-    }
-    if (room.fortified) {
-      const fortification = getPfRoom("fortification");
-      if (fortification) addCost(total, fortification.createCost);
-    }
-  }
-  return total;
-}
-
-function addCost(target: DowntimeCapitalCost, cost: DowntimeCapitalCost): void {
-  for (const type of CAPITAL_TYPES) target[type] += cost[type];
-}
-
-function zeroCost(): DowntimeCapitalCost {
-  return { gp: 0, goods: 0, influence: 0, labor: 0, magic: 0 };
+  return buildingCreateCost(building, 1);
 }
 
 function formatCost(cost: DowntimeCapitalCost): string {
   const parts: string[] = [];
-  if (cost.goods) parts.push(`${cost.goods} G`);
-  if (cost.influence) parts.push(`${cost.influence} I`);
-  if (cost.labor) parts.push(`${cost.labor} L`);
-  if (cost.magic) parts.push(`${cost.magic} M`);
+  if (cost.goods) parts.push(`${cost.goods} ${capitalShortLabel("goods")}`);
+  if (cost.influence) parts.push(`${cost.influence} ${capitalShortLabel("influence")}`);
+  if (cost.labor) parts.push(`${cost.labor} ${capitalShortLabel("labor")}`);
+  if (cost.magic) parts.push(`${cost.magic} ${capitalShortLabel("magic")}`);
   parts.push(formatGp(cost.gp));
   return parts.join(" · ");
 }
@@ -1228,7 +1224,7 @@ function deltaLabel(
   from: { createCost: DowntimeCapitalCost; timeDays: number },
   to: { createCost: DowntimeCapitalCost; timeDays: number }
 ): string {
-  const delta = zeroCost();
+  const delta = zeroCapitalPool();
   for (const type of CAPITAL_TYPES) delta[type] = Math.max(0, to.createCost[type] - from.createCost[type]);
   const time = Math.max(0, to.timeDays - from.timeDays);
   return `${formatCost(delta)}${time ? ` · ${time}${t("d")}` : ""}`;

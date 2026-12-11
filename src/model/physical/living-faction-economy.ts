@@ -2,6 +2,7 @@
 // retainers and tithes read off the last economy run rather than abstract cell yields.
 
 import { getFactionAsset } from "@/data/faction-assets";
+import { getPfTeam } from "@/data/pathfinder-downtime";
 import { Corruption } from "@/model/economy/corruption";
 import { Deals } from "@/model/economy/deals";
 import { Prosperity } from "@/model/economy/prosperity";
@@ -477,15 +478,38 @@ const FACTION_CORRUPTION_BASE: Record<FactionCategory, number> = {
 
 const FACTION_NEED = { administration: 0.06, court: 0.05, infrastructure: 0.03, guard: 0.05 }; // 🪙/head/day
 
-/** Effective personnel across active nodes: what their completed assets require plus the stored extras */
+const MARTIAL_TEAMS = new Set([
+  "archers",
+  "cavalry",
+  "cavalry_archers",
+  "elite_archers",
+  "elite_guards",
+  "elite_soldiers",
+  "guards",
+  "robbers",
+  "soldiers"
+]);
+
+/** Effective personnel across active nodes: Pathfinder teams scaled by 10x/100x plus any node extras */
 export function factionPersonnel(faction: Faction): { staff: number; guards: number } {
   let staff = 0;
   let guards = 0;
+  const scale = faction.scale ?? 10;
   const add = (node: FactionHq | FactionOutpost) => {
-    for (const aid of node.assets ?? []) {
-      const def = getFactionAsset(aid);
-      staff += def?.crew ?? 1;
-      guards += def?.garrison ?? 0;
+    if (node.teams?.length) {
+      for (const team of node.teams) {
+        const def = getPfTeam(team.teamId);
+        if (!def) continue;
+        const headcount = def.sizePeople * scale;
+        if (MARTIAL_TEAMS.has(def.id)) guards += headcount;
+        else staff += headcount;
+      }
+    } else {
+      for (const aid of node.assets ?? []) {
+        const def = getFactionAsset(aid);
+        staff += def?.crew ?? 1;
+        guards += def?.garrison ?? 0;
+      }
     }
     staff += node.personnel?.extraStaff ?? 0;
     guards += node.personnel?.extraGuards ?? 0;

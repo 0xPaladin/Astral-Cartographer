@@ -360,7 +360,7 @@ describe("SystemChartStage", () => {
     stage.dispose();
   });
 
-  it("renders clickable faction and character pins on the 2D system chart", () => {
+  it("renders clickable 10x organization (regions + non-planetoids) and character pins on the 2D system chart", () => {
     const container = document.createElement("div");
     const onFactionClick = vi.fn();
     const onCharacterClick = vi.fn();
@@ -371,34 +371,39 @@ describe("SystemChartStage", () => {
       {
         systemSeed: "stage-pins",
         bodies,
-        belts: [],
+        belts: [{ id: "belt-0", name: "Main Belt", innerAU: 2.5, outerAU: 3.1, mass: 0.1, composition: "metallic" }],
         structures: [],
         society,
         star,
         homeworldId: "p0",
         portals: [],
-        factions: [
-          {
-            id: "f-1",
-            name: "Orbital Combine",
-            category: "commercial",
-            type: "merchant_consortium",
-            allegiance: "chartered",
-            alignment: "lawful",
-            color: "#38bdf8",
-            icon: "💰",
-            hqNodeId: "p0",
-            hqInfluence: 70,
-            hqSecrecy: 0,
-            hqAssets: [],
-            outposts: [],
-            treasury: 100,
-            influence: 40,
-            forceStrength: 0,
-            memberIds: [],
-            relations: {}
-          }
-        ],
+        organizations: {
+          organizations: [
+            {
+              id: "org-1",
+              name: "Orbital Combine",
+              templateId: "artisans_guild",
+              scale: 10,
+              anchor: { kind: "node", nodeId: "p0" },
+              color: "#38bdf8",
+              icon: "★",
+              teams: [],
+              buildingIds: []
+            },
+            {
+              id: "org-2",
+              name: "Belt Refinery Branch",
+              templateId: "caravan_crew",
+              scale: 10,
+              anchor: { kind: "node", nodeId: "belt-0" },
+              parentOrgId: "org-1",
+              color: "#38bdf8",
+              teams: [],
+              buildingIds: []
+            }
+          ],
+          buildings: []
+        },
         characters: [
           {
             id: "c-1",
@@ -406,25 +411,29 @@ describe("SystemChartStage", () => {
             birth: 970,
             locationNodeId: "p0",
             roles: [],
-            factionIds: ["f-1"]
+            factionIds: ["org-1"]
           }
         ]
       } as unknown as SystemModel,
       new Map()
     );
 
-    const factionPin = container.querySelector<SVGGElement>("[data-chart-faction='f-1']")!;
+    const orgPin = container.querySelector<SVGGElement>("[data-chart-faction='org-1']")!;
+    const branchPin = container.querySelector<SVGGElement>("[data-chart-faction='org-2']")!;
     const charPin = container.querySelector<SVGGElement>("[data-chart-character='c-1']")!;
-    expect(factionPin).toBeTruthy();
+    expect(orgPin).toBeTruthy();
+    expect(branchPin).toBeTruthy();
     expect(charPin).toBeTruthy();
 
-    factionPin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    orgPin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    branchPin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     charPin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(onFactionClick).toHaveBeenCalledWith("f-1");
+    expect(onFactionClick).toHaveBeenCalledWith("org-1");
+    expect(onFactionClick).toHaveBeenCalledWith("org-2");
     expect(onCharacterClick).toHaveBeenCalledWith("c-1");
 
     stage.setToggles({ ...DEFAULT_CHART_TOGGLES, factions: false, characters: false });
-    expect(container.querySelector("[data-chart-faction='f-1']")).toBeNull();
+    expect(container.querySelector("[data-chart-faction='org-1']")).toBeNull();
     expect(container.querySelector("[data-chart-character='c-1']")).toBeNull();
     stage.dispose();
   });
