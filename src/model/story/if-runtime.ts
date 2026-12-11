@@ -10,6 +10,8 @@ import type {
   PlaySave,
   PovRuntimeState,
   SceneAst,
+  ScriptHandlerAst,
+  ScriptProposalAst,
   StageSpec,
   StoryBundle,
   StoryEntityRef,
@@ -36,6 +38,35 @@ import { buildStoryIndex, type IndexedScene, resolveSceneTarget, type StoryScene
 
 const MAX_TRANSCRIPT = 200;
 const MAX_AUTO_JUMPS = 32;
+const MAX_EVENT_CHAIN = 32;
+
+export interface StoryProposal {
+  id: string;
+  chapterId: string;
+  line: number;
+  actor?: StoryEntityRef;
+  kind?: string;
+  action: string;
+  target?: unknown;
+  score?: number;
+  reason?: string;
+  budget?: string;
+  editable?: boolean;
+}
+
+export interface HandlerRunOptions {
+  event?: string;
+  inputs?: Record<string, StoryScalar>;
+  payload?: Record<string, unknown>;
+}
+
+export interface HandlerRunResult {
+  ok: boolean;
+  outputs: Record<string, StoryScalar>;
+  proposals: StoryProposal[];
+  emitted: Array<{ event: string; payload: Record<string, unknown> }>;
+  error?: string;
+}
 
 export interface StoryRuntimeHost {
   mapId: string;
@@ -50,6 +81,14 @@ export interface StoryRuntimeHost {
   onLayersChange?: (action: "show" | "hide", layers: string[]) => void;
   onToast?: (message: string) => void;
   createRng?: (seed: string) => Rng;
+  query?: (collection: string) => readonly unknown[];
+  runCapability?: (verb: string, args: unknown[]) => unknown;
+  runScript?: (
+    scriptId: string,
+    inputs: Record<string, StoryScalar>
+  ) => { ok: boolean; outputs?: Record<string, StoryScalar>; error?: string } | undefined;
+  emit?: (event: string, payload: Record<string, unknown>) => void;
+  onPropose?: (proposal: StoryProposal) => boolean | undefined;
 }
 
 export type PresentedBlock =
@@ -191,6 +230,14 @@ export class StoryRuntime {
   private transcript: TranscriptEntry[];
   private activeChoiceMap = new Map<string, ChoiceAst>();
   private lastScene: PresentedScene | null = null;
+  private readonly handlers: Array<{ chapterId: string; handler: ScriptHandlerAst }>;
+  private sceneLocals: Record<string, unknown> = {};
+  private scriptOutputs: Record<string, StoryScalar> = {};
+  private scriptStores: Record<string, StoryScalar> = {};
+  private proposals: StoryProposal[] = [];
+  private emitted: Array<{ event: string; payload: Record<string, unknown> }> = [];
+  private eventDepth = 0;
+  private rngCounter = 0;
 
   constructor(
     private readonly bundle: StoryBundle,
@@ -199,6 +246,14 @@ export class StoryRuntime {
   ) {
     const chapters = bundle.chapters.map(ch => ch.ast ?? parseChapter(ch.id, ch.source ?? ""));
     this.index = buildStoryIndex(chapters);
+    this.handlers = chapters.flatMap(chapter =>
+      (chapter.handlers ?? []).map(handler => ({ chapterId: chapter.id, handler }))
+    );
+    for (const chapter of chapters) {
+      for (const [name, decl] of Object.entries(chapter.stores ?? {})) {
+        if (decl.initial !== undefined) this.scriptStores[name] = decl.initial;
+      }
+    }
     const fallbackStage = defaultStage(bundle);
 
     if (save) {
@@ -293,6 +348,109 @@ export class StoryRuntime {
       return this.buildNonSceneView();
     }
     return this.enterTarget({ kind: "scene", ...this.splitSceneRef(this.cursor.currentScene) });
+  }
+
+  getProposals(): readonly StoryProposal[] {
+    return this.proposals;
+  }
+
+  getScriptOutputs(): Readonly<Record<string, StoryScalar>> {
+    return this.scriptOutputs;
+  }
+
+  getScriptStores(): Readonly<Record<string, StoryScalar>> {
+    return this.scriptStores;
+  }
+
+  /** Run a headless module handler (`@run`, `@on`, `@plan`) without presenting a scene. */
+  runHandler(kind: ScriptHandlerAst["kind"], opts: HandlerRunOptions = {}): HandlerRunResult {
+    const inputs = opts.inputs ?? {};
+    const payload = opts.payload ?? {};
+    const locals: Record<string, unknown> = {
+      ...inputs,
+      ...payload,
+      input: { ...inputs },
+      payload: { ...payload }
+    };
+    const previous = this.sceneLocals;
+    this.sceneLocals = locals;
+    this.scriptOutputs = {};
+    this.proposals = [];
+    this.emitted = [];
+
+    try {
+      for (const { handler } of this.handlers) {
+        if (handler.kind !== kind) continue;
+        if (kind === "on" && handler.event !== opts.event) continue;
+        if (handler.when && !isTruthy(evaluateConditionExpr(handler.when, this.evalContext(locals)))) continue;
+        this.executeBlocks(handler.body, [], [], locals);
+      }
+      return {
+        ok: true,
+        outputs: this.scriptOutputs,
+        proposals: this.proposals,
+        emitted: this.emitted
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        outputs: this.scriptOutputs,
+        proposals: this.proposals,
+        emitted: this.emitted,
+        error: error instanceof Error ? error.message : String(error)
+      };
+    } finally {
+      this.sceneLocals = previous;
+    }
+  }
+
+  private dispatchEvent(event: string, payload: Record<string, unknown>, locals: Record<string, unknown>): void {
+    this.emitted.push({ event, payload });
+    if (this.eventDepth >= MAX_EVENT_CHAIN) return;
+    this.eventDepth += 1;
+    try {
+      for (const { handler } of this.handlers) {
+        if (handler.kind !== "on" || handler.event !== event) continue;
+        const eventLocals = { ...locals, ...payload, payload };
+        if (handler.when && !isTruthy(evaluateConditionExpr(handler.when, this.evalContext(eventLocals)))) continue;
+        this.executeBlocks(handler.body, [], [], eventLocals);
+      }
+    } finally {
+      this.eventDepth -= 1;
+    }
+    this.host.emit?.(event, payload);
+  }
+
+  private evalRng(fn: string, args: unknown[]): unknown {
+    const rng = (this.host.createRng ?? createRng)(`${this.bundle.meta.id}:${this.state.tick}:${this.rngCounter++}`);
+    switch (fn) {
+      case "float":
+        return rng.next();
+      case "chance":
+        return rng.chance(Number(args[0] ?? 0));
+      case "int":
+        return rng.int(Number(args[0] ?? 0), Number(args[1] ?? 0));
+      case "pick": {
+        const list = Array.isArray(args[0]) ? args[0] : [];
+        return list.length ? rng.choice(list) : undefined;
+      }
+      case "weighted": {
+        const list = Array.isArray(args[0]) ? args[0] : [];
+        const weighted = list
+          .map(entry => (Array.isArray(entry) ? { value: entry[0], weight: Number(entry[1] ?? 1) } : null))
+          .filter((entry): entry is { value: unknown; weight: number } => Boolean(entry) && entry!.weight > 0);
+        if (!weighted.length) return list.length ? rng.choice(list) : undefined;
+        const total = weighted.reduce((sum, entry) => sum + entry.weight, 0);
+        let roll = rng.next() * total;
+        for (const entry of weighted) {
+          roll -= entry.weight;
+          if (roll <= 0) return entry.value;
+        }
+        return weighted[weighted.length - 1]!.value;
+      }
+      default:
+        return undefined;
+    }
   }
 
   debugNudgeTick(delta: number): PresentedScene {
@@ -488,16 +646,20 @@ export class StoryRuntime {
               : "fail";
 
       const branch = choice.outcomes[outcome]!;
-      const res = this.runBlocksAndTransition(branch.body, branch.target);
+      const res = this.runBlocksAndTransition(branch.body, branch.target, this.sceneLocals);
       return { checkResult: { ...raw, outcome }, scene: res };
     }
 
-    return { scene: this.runBlocksAndTransition(choice.body, choice.target) };
+    return { scene: this.runBlocksAndTransition(choice.body, choice.target, this.sceneLocals) };
   }
 
-  private runBlocksAndTransition(blocks: readonly BlockNode[], explicitTarget?: TargetRef): PresentedScene {
+  private runBlocksAndTransition(
+    blocks: readonly BlockNode[],
+    explicitTarget?: TargetRef,
+    locals: Record<string, unknown> = this.sceneLocals
+  ): PresentedScene {
     const preBlocks: PresentedBlock[] = [];
-    const { jump, tickChanged, clockChanged } = this.executeBlocks(blocks, preBlocks, []);
+    const { jump, tickChanged, clockChanged } = this.executeBlocks(blocks, preBlocks, [], locals);
 
     const interrupt =
       (tickChanged ? this.findTimeTrigger("tick") : null) ?? (clockChanged ? this.findTimeTrigger("clock") : null);
@@ -556,7 +718,9 @@ export class StoryRuntime {
 
     const blocks: PresentedBlock[] = [...preamble];
     const choices: ChoiceAst[] = [];
-    const { jump, tickChanged, clockChanged } = this.executeBlocks(scene.body, blocks, choices);
+    this.sceneLocals = {};
+    const locals = this.sceneLocals;
+    const { jump, tickChanged, clockChanged } = this.executeBlocks(scene.body, blocks, choices, locals);
 
     const interrupt =
       (tickChanged ? this.findTimeTrigger("tick") : null) ?? (clockChanged ? this.findTimeTrigger("clock") : null);
@@ -569,7 +733,7 @@ export class StoryRuntime {
     }
 
     choices.push(...scene.choices);
-    const presentedChoices = this.presentChoices(choices);
+    const presentedChoices = this.presentChoices(choices, locals);
 
     this.lastScene = {
       mode: "scene",
@@ -587,13 +751,15 @@ export class StoryRuntime {
   private executeBlocks(
     blocks: readonly BlockNode[],
     outBlocks: PresentedBlock[],
-    outChoices: ChoiceAst[]
-  ): { jump?: TargetRef; tickChanged: boolean; clockChanged: boolean } {
+    outChoices: ChoiceAst[],
+    locals: Record<string, unknown>,
+    it?: unknown
+  ): { jump?: TargetRef; tickChanged: boolean; clockChanged: boolean; loop?: "break" | "continue" } {
     let tickChanged = false;
     let clockChanged = false;
 
     for (const block of blocks) {
-      const ctx = this.evalContext();
+      const ctx = this.evalContext(locals, it);
       if (block.kind === "prose") {
         outBlocks.push({
           kind: "prose",
@@ -616,20 +782,43 @@ export class StoryRuntime {
             ...(block.alias ? { alias: block.alias } : {})
           });
         }
+      } else if (block.kind === "let") {
+        locals[block.name] = evaluateConditionExpr(block.value, ctx);
+      } else if (block.kind === "for") {
+        const iterable = evaluateConditionExpr(block.iterable, ctx);
+        for (const item of Array.isArray(iterable) ? iterable : []) {
+          const loopLocals = { ...locals, [block.item]: item };
+          const sub = this.executeBlocks(block.body, outBlocks, outChoices, loopLocals, item);
+          if (sub.tickChanged) tickChanged = true;
+          if (sub.clockChanged) clockChanged = true;
+          if (sub.jump) return { jump: sub.jump, tickChanged, clockChanged };
+          if (sub.loop === "break") break;
+        }
+      } else if (block.kind === "propose") {
+        const proposal = this.toStoryProposal(block.proposal, block.line, ctx);
+        this.proposals.push(proposal);
+        if (!this.host.onPropose?.(proposal)) {
+          const sub = this.executeBlocks(block.body, outBlocks, outChoices, locals, it);
+          if (sub.tickChanged) tickChanged = true;
+          if (sub.clockChanged) clockChanged = true;
+          if (sub.jump) return { jump: sub.jump, tickChanged, clockChanged };
+        }
       } else if (block.kind === "effect") {
-        const res = this.applyEffect(block.effect);
+        const res = this.applyEffect(block.effect, locals, it);
         if (res.tickChanged) tickChanged = true;
         if (res.clockChanged) clockChanged = true;
+        if (res.loop) return { tickChanged, clockChanged, loop: res.loop };
       } else if (block.kind === "jump") {
         return { jump: block.target, tickChanged, clockChanged };
       } else if (block.kind === "condition") {
         for (const br of block.branches) {
           if (!br.condition || isTruthy(evaluateConditionExpr(br.condition, ctx))) {
-            const sub = this.executeBlocks(br.body, outBlocks, outChoices);
+            const sub = this.executeBlocks(br.body, outBlocks, outChoices, locals, it);
             if (sub.tickChanged) tickChanged = true;
             if (sub.clockChanged) clockChanged = true;
             outChoices.push(...br.choices);
             if (sub.jump) return { jump: sub.jump, tickChanged, clockChanged };
+            if (sub.loop) return { tickChanged, clockChanged, loop: sub.loop };
             break;
           }
         }
@@ -639,8 +828,30 @@ export class StoryRuntime {
     return { tickChanged, clockChanged };
   }
 
-  private presentChoices(choices: readonly ChoiceAst[]): PresentedChoice[] {
-    const ctx = this.evalContext();
+  private toStoryProposal(proposal: ScriptProposalAst, line: number, ctx: StoryEvalContext): StoryProposal {
+    const actor = proposal.actor ? evaluateConditionExpr(proposal.actor, ctx) : undefined;
+    return {
+      id: proposal.id,
+      chapterId: this.splitSceneRef(this.cursor.currentScene).chapterId ?? this.bundle.chapters[0]?.id ?? "",
+      line,
+      ...(actor && typeof actor === "object" && "kind" in actor && "id" in actor
+        ? { actor: actor as StoryEntityRef }
+        : {}),
+      ...(proposal.kind ? { kind: proposal.kind } : {}),
+      action: proposal.action,
+      ...(proposal.target ? { target: evaluateConditionExpr(proposal.target, ctx) } : {}),
+      ...(proposal.score ? { score: Number(evaluateConditionExpr(proposal.score, ctx)) } : {}),
+      ...(proposal.reason ? { reason: proposal.reason } : {}),
+      ...(proposal.budget ? { budget: proposal.budget } : {}),
+      ...(proposal.editable ? { editable: true } : {})
+    };
+  }
+
+  private presentChoices(
+    choices: readonly ChoiceAst[],
+    locals: Record<string, unknown> = this.sceneLocals
+  ): PresentedChoice[] {
+    const ctx = this.evalContext(locals);
     this.activeChoiceMap.clear();
     const out: PresentedChoice[] = [];
 
@@ -663,9 +874,47 @@ export class StoryRuntime {
     return out;
   }
 
-  private applyEffect(effect: EffectOp): { tickChanged: boolean; clockChanged: boolean } {
-    const ctx = this.evalContext();
+  private applyEffect(
+    effect: EffectOp,
+    locals: Record<string, unknown> = this.sceneLocals,
+    it?: unknown
+  ): { tickChanged: boolean; clockChanged: boolean; loop?: "break" | "continue" } {
+    const ctx = this.evalContext(locals, it);
     switch (effect.kind) {
+      case "setOutput":
+      case "setStore": {
+        const target = effect.kind === "setOutput" ? this.scriptOutputs : this.scriptStores;
+        const rhs = evaluateConditionExpr(effect.value, ctx);
+        const cur = target[effect.name];
+        if (effect.op === "=") target[effect.name] = rhs as StoryScalar;
+        else if (effect.op === "+=") target[effect.name] = Number(cur ?? 0) + Number(rhs ?? 0);
+        else target[effect.name] = Number(cur ?? 0) - Number(rhs ?? 0);
+        return { tickChanged: false, clockChanged: false };
+      }
+      case "callScript": {
+        const args: Record<string, StoryScalar> = {};
+        for (const [name, expr] of Object.entries(effect.args)) {
+          args[name] = evaluateConditionExpr(expr, ctx) as StoryScalar;
+        }
+        const result = this.host.runScript?.(effect.scriptId, args);
+        if (result && !result.ok)
+          throw new Error(`Script '${effect.scriptId}' failed: ${result.error ?? "unknown error"}`);
+        if (effect.output) locals[effect.output] = result?.outputs ?? {};
+        return { tickChanged: false, clockChanged: false };
+      }
+      case "emit": {
+        const payload: Record<string, unknown> = {};
+        for (const [name, expr] of Object.entries(effect.payload)) payload[name] = evaluateConditionExpr(expr, ctx);
+        this.dispatchEvent(effect.event, payload, locals);
+        return { tickChanged: false, clockChanged: false };
+      }
+      case "capability": {
+        const args = effect.args.map(expr => evaluateConditionExpr(expr, ctx));
+        this.host.runCapability?.(effect.verb, args);
+        return { tickChanged: false, clockChanged: false };
+      }
+      case "loopControl":
+        return { tickChanged: false, clockChanged: false, loop: effect.action };
       case "setVar": {
         const rhs = evaluateConditionExpr(effect.value, ctx);
         const cur = this.state.vars[effect.name];
@@ -866,7 +1115,7 @@ export class StoryRuntime {
     return matches[0]!;
   }
 
-  private evalContext(): StoryEvalContext {
+  private evalContext(locals: Record<string, unknown> = this.sceneLocals, it?: unknown): StoryEvalContext {
     return {
       tick: this.state.tick,
       clock: this.bundle.clock,
@@ -874,6 +1123,11 @@ export class StoryRuntime {
       clocks: this.state.clocks,
       activePovId: this.cursor.activePov,
       povName: this.host.readEntityName({ kind: "character", id: this.cursor.activePov }),
+      locals,
+      ...(it !== undefined ? { it } : {}),
+      stores: this.scriptStores,
+      query: collection => this.host.query?.(collection) ?? [],
+      rng: (fn, args) => this.evalRng(fn, args),
       readPovField: (charId, segments) => this.readPovField(charId, segments),
       readEntityField: (ref, segments) => this.host.readEntityField(ref, segments),
       readEntityName: ref => this.host.readEntityName(ref),

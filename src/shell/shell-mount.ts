@@ -10,6 +10,7 @@ import { usesSystemEconomy } from "@/model/system/system-economy";
 import type { SystemStructure } from "@/model/system/system-structures";
 import { escapeHtml } from "@/utils/string-utils";
 import "./shell.css";
+import { mountScriptStudio, type ScriptStudioHandle } from "./scripting/script-studio";
 import {
   type AstralShellController,
   astralShell,
@@ -39,6 +40,7 @@ export interface MountedShell {
   controller: AstralShellController;
   play: StoryPlayController;
   studio: StoryStudioHandle;
+  scripts: ScriptStudioHandle;
   dispose: () => void;
 }
 
@@ -407,7 +409,21 @@ export function mountAstralShell(
   const scriptingTab = root.querySelector<HTMLButtonElement>("[data-scripting-tab]")!;
   const playController = new StoryPlayController(controller);
   const playHud = mountPlayHud(root, controller, playController);
-  const storyStudio = mountStoryStudio(root, controller, playController, () => sync(controller.getState()));
+  let scriptStudio: ScriptStudioHandle | null = null;
+  const storyStudio = mountStoryStudio(
+    root,
+    controller,
+    playController,
+    () => sync(controller.getState()),
+    () => scriptStudio?.open()
+  );
+  scriptStudio = mountScriptStudio(root, controller, {
+    onOpenStory: () => {
+      scriptStudio?.close();
+      storyStudio.open();
+    },
+    onOpenChange: () => sync(controller.getState())
+  });
   const panels: Record<ShellTabId, TabPanelHandle> = {
     create: createCreateTab(controller),
     layers: createLayersTab(controller),
@@ -462,7 +478,7 @@ export function mountAstralShell(
       controller.setTab(btn.dataset.tab as ShellTabId);
     });
   });
-  scriptingTab.addEventListener("click", () => storyStudio.open());
+  scriptingTab.addEventListener("click", () => scriptStudio?.open());
 
   root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -558,6 +574,7 @@ export function mountAstralShell(
       controller.toggleDrawer();
     } else if (event.code === "Escape") {
       if (playController.getState().activeModal) playController.closeModal();
+      else if (scriptStudio?.isOpen()) scriptStudio.close();
       else if (storyStudio.isOpen()) storyStudio.close();
       else if (controller.getState().leaveGuard) controller.cancelLeave();
       else controller.setDrawerOpen(false);
@@ -588,9 +605,15 @@ export function mountAstralShell(
       return undefined;
     });
   };
+  const onOpenScriptStudio = (event: Event) => {
+    const detail = (event as CustomEvent<{ id?: string }>).detail;
+    scriptStudio?.open();
+    if (detail?.id) scriptStudio?.select(detail.id);
+  };
   document.addEventListener("astral:system-select", onSystemSelect);
   document.addEventListener("astral:system-enter", onSystemEnter);
   document.addEventListener("astral:system-planet", onSystemPlanet);
+  document.addEventListener("astral:open-script-studio", onOpenScriptStudio);
 
   let prevPlayMode = playController.getState().mode;
   let lastAutoCoverBundle: ShellState["storyBundle"] = null;
@@ -607,6 +630,7 @@ export function mountAstralShell(
       lastAutoCoverBundle = state.storyBundle;
       autoLoadingCover = true;
       storyStudio.close();
+      scriptStudio?.close();
       void playController.loadBundle(state.storyBundle, { mode: "cover" }).finally(() => {
         autoLoadingCover = false;
       });
@@ -659,7 +683,8 @@ export function mountAstralShell(
     });
 
     const effectiveTab: ShellTabId = isPlayLocked && state.activeTab !== "layers" ? "layers" : state.activeTab;
-    const scriptingActive = storyStudio.isOpen() && !state.storyBundle?.meta.playOnly;
+    const scriptingActive =
+      (storyStudio.isOpen() || scriptStudio?.isOpen() === true) && !state.storyBundle?.meta.playOnly;
 
     root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(btn => {
       const tabId = btn.dataset.tab as ShellTabId;
@@ -791,10 +816,12 @@ export function mountAstralShell(
     controller,
     play: playController,
     studio: storyStudio,
+    scripts: scriptStudio!,
     dispose: () => {
       unregisterPersistence();
       unsubscribePlay();
       unsubscribe();
+      scriptStudio?.dispose();
       storyStudio.dispose();
       playHud.dispose();
       playController.dispose();
@@ -802,6 +829,7 @@ export function mountAstralShell(
       document.removeEventListener("astral:system-select", onSystemSelect);
       document.removeEventListener("astral:system-enter", onSystemEnter);
       document.removeEventListener("astral:system-planet", onSystemPlanet);
+      document.removeEventListener("astral:open-script-studio", onOpenScriptStudio);
       bridge?.dispose();
       root.remove();
       document.body.classList.remove("astral-shell-active", "astral-boot-loading", "astral-boot-fading");

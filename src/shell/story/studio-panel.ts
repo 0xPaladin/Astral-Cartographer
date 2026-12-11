@@ -50,7 +50,8 @@ export function mountStoryStudio(
   host: HTMLElement,
   shell: AstralShellController,
   play: StoryPlayController,
-  onOpenChange?: (open: boolean) => void
+  onOpenChange?: (open: boolean) => void,
+  onOpenScripts?: () => void
 ): StoryStudioHandle {
   const root = document.createElement("aside");
   root.className = "astral-panel astral-story-studio";
@@ -362,6 +363,7 @@ export function mountStoryStudio(
       <header class="astral-story-studio__head">
         <span class="astral-story-studio__title">Story Studio · ${escapeHtml(draft.meta.title)}</span>
         <div class="astral-row">
+          <button type="button" class="astral-btn" data-open-script-studio>Scripts</button>
           <button type="button" class="astral-btn astral-btn--primary" data-studio-play-all>Play</button>
           <button type="button" class="astral-btn astral-btn--ghost" data-studio-close>✕</button>
         </div>
@@ -490,6 +492,12 @@ export function mountStoryStudio(
 
     if (target.closest("[data-studio-close]")) {
       api.close();
+      return;
+    }
+
+    if (target.closest("[data-open-script-studio]")) {
+      api.close();
+      onOpenScripts?.();
       return;
     }
 

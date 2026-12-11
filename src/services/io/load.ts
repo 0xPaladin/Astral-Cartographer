@@ -1,4 +1,5 @@
 import { editJournal } from "@/bridge/edit-journal";
+import { extractScriptWorkspaceFromMapLines, notifyLoadedScriptWorkspace } from "@/bridge/scripting/script-persistence";
 import { extractStoryBundleFromMapLines, notifyLoadedStoryBundle } from "@/bridge/story-persistence";
 import { extractAstralEnvelopeFromMapLines, notifyLoadedAstralEnvelope } from "@/bridge/world-persistence";
 import { Controllers } from "@/controllers";
@@ -324,7 +325,8 @@ async function parseLoadedData(
   editJournal.detach();
   let isLogGroupOpen = false;
   const { cleanLines: afterAstral, astral } = extractAstralEnvelopeFromMapLines(rawData);
-  const { cleanLines: data, story } = extractStoryBundleFromMapLines(afterAstral);
+  const { cleanLines: afterStory, story } = extractStoryBundleFromMapLines(afterAstral);
+  const { cleanLines: data, scripts } = extractScriptWorkspaceFromMapLines(afterStory);
 
   try {
     const isOutdated = compareVersions(mapVersion, VERSION).isOlder;
@@ -496,6 +498,7 @@ async function parseLoadedData(
 
     await notifyLoadedAstralEnvelope(astral);
     await notifyLoadedStoryBundle(story);
+    await notifyLoadedScriptWorkspace(scripts);
 
     if (!opts.quiet) {
       const mapCreatedAt = +data[0].split("|")[6] || Date.now();

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { VESSEL_CAPABILITIES, VESSEL_CLASSES, VESSEL_GOVERNANCES } from "@/model/astral/sector-vessels";
+import { ScriptWorkspaceBundleSchema } from "@/model/scripting/script-schema";
 import { StoryBundleSchema } from "@/model/story/if-schema";
 import { STRUCTURE_STATUSES } from "@/model/system/system-structures";
 import { SurfaceSchema } from "../world-data";
@@ -119,7 +120,8 @@ export const SectorFileSchema = z
     systems: z.array(SectorSystemSchema),
     worlds: z.array(SectorWorldSnapshotSchema),
     vessels: z.array(SectorVesselSchema).optional(),
-    story: StoryBundleSchema.optional()
+    story: StoryBundleSchema.optional(),
+    scripts: ScriptWorkspaceBundleSchema.optional()
   })
   .refine(
     file => new Set(file.systems.map(system => system.key)).size === file.systems.length,

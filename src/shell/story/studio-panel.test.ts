@@ -27,8 +27,9 @@ describe("Story Studio & Playtest Debug Strip", () => {
     const controller = new AstralShellController();
     const mounted = mountAstralShell(controller, { mountTarget: document.body, attachWebGL: false });
 
-    // Open Story Studio via the Scripting tab
+    // Open Story Studio through the Scripting tab -> Script Studio -> Story Studio
     mounted.root.querySelector<HTMLButtonElement>("[data-scripting-tab]")!.click();
+    mounted.root.querySelector<HTMLButtonElement>("[data-script-open-story]")!.click();
     expect(mounted.studio.isOpen()).toBe(true);
     expect(mounted.root.querySelector<HTMLElement>(".astral-story-studio")!.hidden).toBe(false);
     expect(

@@ -14,7 +14,7 @@ import type {
   TargetRef,
   TriggerAst
 } from "@/types/story";
-import { formatEntityRef } from "./if-expr";
+import { formatEntityRef, parseEntityRef } from "./if-expr";
 import { parseChapter } from "./if-parser";
 
 const ACTION_SET = new Set<string>(ACTIONS);
@@ -38,6 +38,8 @@ export interface StoryWorldLookup {
   hasLayer?: (layerId: string) => boolean;
   /** Returns false if a referenced sector world has unpinned non-journaled edits. */
   isWorldStable?: (systemBurgId: number, bodyId?: string) => boolean;
+  hasCapability?: (verb: string) => boolean;
+  hasScript?: (scriptId: string) => boolean;
 }
 
 export interface IndexedScene {
@@ -111,6 +113,162 @@ function stageContext(stage?: StageSpec | LocationRef): { systemBurgId?: number;
     ...(stage.systemBurgId !== undefined ? { systemBurgId: stage.systemBurgId } : {}),
     ...(stage.bodyId ? { bodyId: stage.bodyId } : {})
   };
+}
+
+function walkExpr(expr: ConditionExpr, visit: (node: ConditionExpr) => void): void {
+  visit(expr);
+  switch (expr.kind) {
+    case "query":
+      if (expr.where) walkExpr(expr.where, visit);
+      if (expr.orderBy) walkExpr(expr.orderBy, visit);
+      if (expr.top) walkExpr(expr.top, visit);
+      return;
+    case "builtin":
+    case "rng":
+      for (const arg of expr.args) walkExpr(arg, visit);
+      return;
+    case "not":
+      walkExpr(expr.operand, visit);
+      return;
+    case "logic":
+    case "compare":
+    case "arith":
+      walkExpr(expr.left, visit);
+      walkExpr(expr.right, visit);
+      return;
+    case "literal":
+    case "die":
+    case "path":
+    case "local":
+    case "call":
+      return;
+  }
+}
+
+function effectExprs(effect: EffectOp): ConditionExpr[] {
+  switch (effect.kind) {
+    case "setVar":
+    case "setOutput":
+    case "setStore":
+      return [effect.value];
+    case "callScript":
+      return Object.values(effect.args);
+    case "emit":
+      return Object.values(effect.payload);
+    case "capability":
+      return effect.args;
+    default:
+      return [];
+  }
+}
+
+function validateScriptDsl(
+  chapters: ChapterAst[],
+  pushDiag: (diag: StoryDiagnostic) => void,
+  lookup?: StoryWorldLookup
+): void {
+  for (const chapter of chapters) {
+    const portable = chapter.script?.portable === true;
+    const report = (line: number, code: string, message: string, severity: StoryDiagnostic["severity"] = "error") =>
+      pushDiag({ severity, code, message, chapterId: chapter.id, line });
+
+    const checkExpr = (expr: ConditionExpr, scope: ReadonlySet<string>, line: number): void => {
+      walkExpr(expr, node => {
+        if (node.kind === "local" && !scope.has(node.name)) {
+          report(line, "UNBOUND_LOCAL", `Local '$${node.name}' is not declared in this scope`);
+        }
+        if (portable && node.kind === "path") {
+          const ref = parseEntityRef(node.segments[0] ?? "");
+          if (ref && typeof ref.id === "number") {
+            report(
+              line,
+              "PORTABLE_HARDCODED_ENTITY",
+              `Portable script hardcodes '${formatEntityRef(ref)}'; use an input or query instead`,
+              "warning"
+            );
+          }
+        }
+      });
+    };
+
+    const checkEffect = (effect: EffectOp, scope: Set<string>, line: number, inLoop: boolean): void => {
+      for (const expr of effectExprs(effect)) checkExpr(expr, scope, line);
+      if (effect.kind === "loopControl" && !inLoop) {
+        report(line, "LOOP_CONTROL_OUTSIDE_LOOP", `'! ${effect.action}' is only valid inside a for loop`);
+      }
+      if (effect.kind === "callScript" && effect.output) scope.add(effect.output);
+      if (effect.kind === "capability" && lookup?.hasCapability && !lookup.hasCapability(effect.verb)) {
+        report(line, "UNKNOWN_CAPABILITY", `Unknown capability '${effect.verb}'`);
+      }
+      if (effect.kind === "callScript" && lookup?.hasScript && !lookup.hasScript(effect.scriptId)) {
+        report(line, "UNKNOWN_CALL_TARGET", `Unknown script '${effect.scriptId}'`);
+      }
+    };
+
+    const checkBlocks = (
+      blocks: BlockNode[],
+      inheritedScope: ReadonlySet<string>,
+      inLoop: boolean,
+      sceneId?: string
+    ): void => {
+      const scope = new Set(inheritedScope);
+      for (const block of blocks) {
+        if (block.kind === "let") {
+          checkExpr(block.value, scope, block.line);
+          scope.add(block.name);
+        } else if (block.kind === "for") {
+          checkExpr(block.iterable, scope, block.line);
+          const child = new Set(scope);
+          child.add(block.item);
+          checkBlocks(block.body, child, true, sceneId);
+        } else if (block.kind === "propose") {
+          if (chapter.script?.kind === "action") {
+            report(block.line, "PROPOSE_IN_DIRECT_SCRIPT", "Propose belongs in a simulation plan", "warning");
+          }
+          if (block.proposal.actor) checkExpr(block.proposal.actor, scope, block.line);
+          if (block.proposal.target) checkExpr(block.proposal.target, scope, block.line);
+          if (block.proposal.score) checkExpr(block.proposal.score, scope, block.line);
+          checkBlocks(block.body, scope, inLoop, sceneId);
+        } else if (block.kind === "condition") {
+          for (const branch of block.branches) {
+            if (branch.condition) checkExpr(branch.condition, scope, branch.line);
+            checkBlocks(branch.body, scope, inLoop, sceneId);
+            for (const choice of branch.choices) {
+              if (choice.condition) checkExpr(choice.condition, scope, choice.line);
+              checkBlocks(choice.body, scope, inLoop, sceneId);
+            }
+          }
+        } else if (block.kind === "effect") {
+          checkEffect(block.effect, scope, block.line, inLoop);
+        }
+      }
+    };
+
+    const baseScope = new Set<string>();
+    for (const handler of chapter.handlers ?? []) {
+      if (handler.when) checkExpr(handler.when, baseScope, handler.line);
+      checkBlocks(handler.body, baseScope, false);
+    }
+    for (const scene of chapter.scenes) {
+      const scope = new Set(baseScope);
+      checkBlocks(scene.body, scope, false, scene.id);
+      for (const choice of scene.choices) {
+        if (choice.condition) checkExpr(choice.condition, scope, choice.line);
+        checkBlocks(choice.body, scope, false, scene.id);
+        if (choice.outcomes) {
+          for (const branch of Object.values(choice.outcomes)) {
+            if (branch) checkBlocks(branch.body, scope, false, scene.id);
+          }
+        }
+      }
+    }
+  }
+}
+
+export function validateScriptModule(chapter: ChapterAst, lookup?: StoryWorldLookup): StoryDiagnostic[] {
+  const diagnostics = [...chapter.diagnostics];
+  validateScriptDsl([chapter], diag => diagnostics.push(diag), lookup);
+  return diagnostics;
 }
 
 export function validateStoryBundle(bundle: StoryBundle, lookup?: StoryWorldLookup): ValidatedStory {
@@ -524,6 +682,9 @@ export function validateStoryBundle(bundle: StoryBundle, lookup?: StoryWorldLook
       for (const choice of scene.choices) checkChoice(choice, ch.id, scene.id, ctx);
     }
   }
+
+  // Script DSL checks: locals, capabilities, portability and loop control
+  validateScriptDsl(chapters, pushDiag, lookup);
 
   // Warn on unreachable scenes
   for (const ch of chapters) {

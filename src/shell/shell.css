@@ -31,6 +31,7 @@
 @import "./styles/story-hud.css";
 @import "./styles/story-dock.css";
 @import "./styles/story-studio.css";
+@import "./styles/script-studio.css";
 
 /* Keep the shader star loading stage visible above the map/controls until the boot map is fully loaded */
 body.astral-shell-active #optionsTrigger,

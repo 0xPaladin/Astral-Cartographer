@@ -1,18 +1,111 @@
-import { Burgs } from "@/model/political/burgs-generator";
-import { Military } from "@/model/political/military-generator";
-import { States } from "@/model/political/states-generator";
 import { Characters } from "@/model/society/characters";
 import type { StoryRuntime, StoryRuntimeHost } from "@/model/story/if-runtime";
 import type { StoryWorldLookup } from "@/model/story/if-validator";
-import { Journeys } from "@/model/story/journeys/journeys-generator";
-import { Pointmaps } from "@/model/story/pointmap";
 import { type LayerId, Layers } from "@/renderers/layers";
 import type { CharacterRelations, HeroSheet } from "@/types/character";
+import type { CapabilityContext, ScriptScope } from "@/types/scripting";
 import type { LocationRef, StoryEntityRef, WorldDeltaOp } from "@/types/story";
 import { editJournal } from "./edit-journal";
+import { createScriptingRegistry } from "./scripting";
 import { EDIT_JOURNAL_MODELS, type EditJournalEntry, type JournalModel } from "./system/edit-journal-schema";
 
 const JOURNAL_MODEL_SET = new Set<string>(EDIT_JOURNAL_MODELS);
+const scripting = createScriptingRegistry();
+
+interface MappedOp {
+  verb: string;
+  args: Record<string, unknown>;
+  scope: ScriptScope;
+}
+
+function commit(verb: string, args: Record<string, unknown>, scope: ScriptScope): void {
+  const ctx: CapabilityContext = { mode: "commit", scope };
+  scripting.run(verb, args, ctx);
+}
+
+function mapJournalEntry(entry: {
+  model: string;
+  method: string;
+  args: (string | number | boolean | null)[];
+}): MappedOp | null {
+  const scope: ScriptScope = { scale: "world2d" };
+  const [a, b, c] = entry.args;
+  switch (`${entry.model}.${entry.method}`) {
+    case "Burgs.rename":
+      return { verb: "world.burg.rename", args: { burg: Number(a), name: String(b) }, scope };
+    case "Burgs.setPopulation":
+      return { verb: "world.burg.setPopulation", args: { burg: Number(a), people: Number(b) }, scope };
+    case "Burgs.setBuilding":
+      return {
+        verb: "world.burg.setBuilding",
+        args: { burg: Number(a), building: String(b), present: Boolean(c) },
+        scope
+      };
+    case "Burgs.setOwner":
+      return { verb: "world.burg.setOwner", args: { burg: Number(a), state: Number(b) }, scope };
+    case "States.setRelation":
+      return {
+        verb: "world.state.setRelation",
+        args: { state: Number(a), other: Number(b), relation: String(c) },
+        scope
+      };
+    case "Markers.setHidden":
+      return { verb: "world.marker.setHidden", args: { marker: Number(a), hidden: Boolean(b) }, scope };
+    default:
+      return null;
+  }
+}
+
+function mapStoryOp(op: Extract<WorldDeltaOp, { kind: "storyOp" }>): MappedOp | null {
+  const { domain, method, args } = op;
+  if (domain === "Pointmap") {
+    const markerId = Number(args[0]);
+    const scope: ScriptScope = { scale: "pointmap", markerId };
+    if (method === "revealNode")
+      return { verb: "site.node.reveal", args: { marker: markerId, node: Number(args[1]) }, scope };
+    if (method === "visitNode")
+      return { verb: "site.node.visit", args: { marker: markerId, node: Number(args[1]) }, scope };
+    if (method === "setRouteStatus") {
+      return {
+        verb: "site.route.setStatus",
+        args: { marker: markerId, route: Number(args[1]), status: String(args[2]) },
+        scope
+      };
+    }
+  }
+  if (domain === "Journeys" && method === "reveal") {
+    return {
+      verb: "world.journey.setHidden",
+      args: { journey: Number(args[0]), hidden: false },
+      scope: { scale: "world2d" }
+    };
+  }
+  if (domain === "Factions" && method === "setInfluence") {
+    return {
+      verb: "world.faction.setInfluence",
+      args: { faction: Number(args[0]), influence: Number(args[1]) },
+      scope: { scale: "world2d" }
+    };
+  }
+  if (domain === "Military" && method === "moveRegiment") {
+    const target = Number(args[1]);
+    const burg = pack?.burgs?.[target];
+    return {
+      verb: "world.regiment.move",
+      args: burg ? { regiment: String(args[0]), burg: target } : { regiment: String(args[0]), cell: target },
+      scope: { scale: "world2d" }
+    };
+  }
+  if (domain === "Characters" && method === "update") {
+    const patch = typeof args[1] === "string" ? (JSON.parse(args[1]) as Record<string, unknown>) : {};
+    return {
+      verb: "world.character.update",
+      args: { character: Number(args[0]), patch },
+      scope: { scale: "world2d" }
+    };
+  }
+  return null;
+}
 
 export function worldScopeKey(systemKey?: string, bodyId?: string): string {
   return systemKey ? `${systemKey}|${bodyId ?? "default"}` : "sector";
@@ -132,68 +225,22 @@ function readPointmapFromPack(markerRef: StoryEntityRef, targetRef: StoryEntityR
 
 export function applyStoryWorldDeltaOp(op: WorldDeltaOp): void {
   editJournal.suspend(() => {
-    if (op.kind === "journal") {
-      const { model, method, args } = op.entry;
-      if (model === "Burgs" && method === "setOwner") {
-        const [burgId, stateId] = args as [number, number];
-        const burg = pack?.burgs?.[burgId];
-        if (!burg || burg.removed) return;
-        const cell = burg.cell;
-        const stateCenter = burg.state !== undefined ? pack?.states?.[burg.state]?.center : undefined;
-        if (typeof cell === "number" && cell !== stateCenter && (pack?.cells?.h?.[cell] ?? 0) >= 20) {
-          States.setCells(stateId, [cell]);
-        } else {
-          burg.state = stateId;
-        }
-        return;
-      }
-      if (model === "Burgs" && method === "setPopulation") {
-        const [burgId, value] = args as [number, number];
-        Burgs.setPopulation(burgId, value);
-        return;
-      }
-      if (JOURNAL_MODEL_SET.has(model)) {
-        const entry: EditJournalEntry = { model: model as JournalModel, method, args };
-        editJournal.replay([entry]);
+    const mapped = op.kind === "journal" ? mapJournalEntry(op.entry) : mapStoryOp(op);
+    if (mapped) {
+      try {
+        commit(mapped.verb, mapped.args, mapped.scope);
+      } catch {
+        // The world moved on: a deleted entity or a stale target is skipped
       }
       return;
     }
-
-    const { domain, method, args } = op;
-    if (domain === "Pointmap") {
-      const markerId = Number(args[0]);
-      if (method === "revealNode") Pointmaps.updateNode(markerId, Number(args[1]), { hidden: false });
-      else if (method === "visitNode") Pointmaps.updateNode(markerId, Number(args[1]), { visited: true });
-      else if (method === "setRouteStatus") {
-        Pointmaps.updateRoute(markerId, Number(args[1]), { status: String(args[2]) as "open" | "hidden" | "locked" });
-      }
-    } else if (domain === "Journeys") {
-      if (method === "reveal") Journeys.setHidden(Number(args[0]), false);
-    } else if (domain === "Factions") {
-      if (method === "setInfluence") {
-        const faction = pack?.factions?.[Number(args[0])];
-        if (faction && !faction.removed) {
-          faction.influence = Math.max(0, Math.min(100, Number(args[1])));
-        }
-      }
-    } else if (domain === "Military") {
-      if (method === "moveRegiment") {
-        const [regStr, targetArg] = args as [string, number | string];
-        const [stateId, regId] = String(regStr).split("-").map(Number);
-        if (!Number.isFinite(stateId) || !Number.isFinite(regId)) return;
-        const targetId = Number(targetArg);
-        const burg = pack?.burgs?.[targetId];
-        if (burg && !burg.removed) {
-          Military.move(stateId!, regId!, burg.x, burg.y);
-        } else if (pack?.cells?.p?.[targetId]) {
-          const [x, y] = pack.cells.p[targetId]!;
-          Military.move(stateId!, regId!, x, y);
-        }
-      }
-    } else if (domain === "Characters") {
-      if (method === "update" && typeof args[0] === "number" && typeof args[1] === "string") {
-        Characters.update(args[0], JSON.parse(args[1]));
-      }
+    if (op.kind === "journal" && JOURNAL_MODEL_SET.has(op.entry.model)) {
+      const entry: EditJournalEntry = {
+        model: op.entry.model as JournalModel,
+        method: op.entry.method,
+        args: op.entry.args
+      };
+      editJournal.replay([entry]);
     }
   });
 }
@@ -213,6 +260,11 @@ export interface StoryWorldHostOptions {
   getScopeKey: () => string;
   onStageChange?: (stage: LocationRef) => void;
   onToast?: (message: string) => void;
+  query?: StoryRuntimeHost["query"];
+  runCapability?: StoryRuntimeHost["runCapability"];
+  runScript?: StoryRuntimeHost["runScript"];
+  emit?: StoryRuntimeHost["emit"];
+  onPropose?: StoryRuntimeHost["onPropose"];
 }
 
 export function createStoryWorldHost(opts: StoryWorldHostOptions): StoryRuntimeHost {
@@ -236,7 +288,12 @@ export function createStoryWorldHost(opts: StoryWorldHostOptions): StoryRuntimeH
       else Layers.hide(...valid);
       Layers.draw(...valid);
     },
-    onToast: opts.onToast
+    onToast: opts.onToast,
+    query: opts.query,
+    runCapability: opts.runCapability,
+    runScript: opts.runScript,
+    emit: opts.emit,
+    onPropose: opts.onPropose
   };
 }
 

@@ -192,6 +192,8 @@ import { Chronicle } from "./history-generator";
 import type { FigureCheck, HeroMissionFit } from "./living-heroes";
 import { LivingHeroes } from "./living-heroes";
 import { buildPlanIndex, planActionOptions, planArmyKey, planRowId, STANDBY_ROWS } from "./living-plan";
+import { type LivingActionPlanRow, livingActionPlanRows } from "./living-primitives/action-plan";
+import { getLivingPreset, type LivingPreset, resetLivingPreset, setLivingPreset } from "./living-primitives/preset";
 import { LivingThreats } from "./living-threats";
 
 const MAX_RECENT_NEWS = 50;
@@ -625,6 +627,12 @@ export const MIN_WAR_TURNS = 10;
 export const PEACE_TREATY_TURNS = 10;
 
 class LivingModel {
+  private livingSync: {
+    fiscalChangedStates: number[];
+    readyProjectStates: Set<number>;
+    readyConstructionStates: Set<number>;
+  } | null = null;
+
   /** Initialize or reconcile the Living World state on `pack.history.living` */
   init(opts?: { seed?: string; snapshotIntervalYears?: number }): LivingWorldState {
     LivingThreats.setHost(this);
@@ -1028,26 +1036,131 @@ class LivingModel {
     const steps = Math.max(1, Math.floor(seasons));
 
     for (let step = 0; step < steps; step++) {
-      this.ensurePlan(living);
-      living.tick += 1;
-      living.season = ((living.season + 1) % 4) as SeasonId;
-
-      if (living.season === 0) {
-        options.map.lore.calendar.year += 1;
-        const currentEra = pack.history?.eras?.at(-1);
-        if (currentEra) currentEra.to = options.map.lore.calendar.year;
+      this.livingSync = null;
+      for (const presetStep of getLivingPreset().steps) {
+        if (presetStep.enabled) this.runPresetStep(presetStep.id, living);
       }
-
-      const sync = this.stepBackgroundSync(living);
-      this.resolveRebellions(living);
-      this.resolveSchemes(living);
-      this.resolveNotable(living, sync);
-      this.syncTroubleLines(living);
-      this.stepEschaton(living);
-      this.planNextTick(living);
     }
 
     return living;
+  }
+
+  /** The active Living World phase preset; scripts may toggle, reorder or swap steps. */
+  getPreset(): LivingPreset {
+    return getLivingPreset();
+  }
+
+  setPreset(preset: LivingPreset): void {
+    setLivingPreset(preset);
+  }
+
+  resetPreset(): void {
+    resetLivingPreset();
+  }
+
+  /** The next season's plan as generic Action Plan rows. */
+  getActionPlan(living: LivingWorldState = this.getState()): LivingActionPlanRow[] {
+    return livingActionPlanRows(living.plan);
+  }
+
+  /** Run one named phase of the seasonal tick; capabilities call this directly. */
+  runPresetStep(stepId: string, living: LivingWorldState = this.init()): LivingWorldState {
+    switch (stepId) {
+      case "calendar": {
+        this.ensurePlan(living);
+        living.tick += 1;
+        living.season = ((living.season + 1) % 4) as SeasonId;
+        if (living.season === 0) {
+          options.map.lore.calendar.year += 1;
+          const currentEra = pack.history?.eras?.at(-1);
+          if (currentEra) currentEra.to = options.map.lore.calendar.year;
+        }
+        this.livingSync = {
+          fiscalChangedStates: [],
+          readyProjectStates: new Set(),
+          readyConstructionStates: new Set()
+        };
+        break;
+      }
+      case "background.sync":
+        this.syncWorld();
+        break;
+      case "background.spring":
+        if (living.season === 0) {
+          this.ensureStateRulers(living);
+          this.ensureLivingSync().fiscalChangedStates = this.stepFiscalPolicy(living, false);
+          this.stepGrudges(living);
+          this.captureSnapshot(living);
+        }
+        break;
+      case "background.factions":
+        this.stepFactionEmpire(living);
+        break;
+      case "background.development":
+        this.stepDevelopmentDiffusion(living);
+        break;
+      case "background.provinces":
+        this.stepProvinces(living);
+        break;
+      case "background.trouble":
+        this.syncTroubleLines(living);
+        break;
+      case "background.subversion":
+        this.syncFactionSubversionLines();
+        break;
+      case "background.economy":
+        this.stepEconomy(living);
+        break;
+      case "background.stash":
+        this.stepStateStash(living);
+        break;
+      case "background.diplomacy":
+        this.stepDiplomacyTimers(living);
+        break;
+      case "background.armies":
+        this.resolveArmies(living);
+        break;
+      case "background.mobile":
+        this.stepMobileBurgs(living);
+        break;
+      case "background.timers": {
+        const sync = this.stepPassiveTimers(living);
+        const context = this.ensureLivingSync();
+        context.readyProjectStates = sync.readyProjectStates;
+        context.readyConstructionStates = sync.readyConstructionStates;
+        break;
+      }
+      case "rebellions":
+        this.resolveRebellions(living);
+        break;
+      case "schemes":
+        this.resolveSchemes(living);
+        break;
+      case "notable":
+        this.resolveNotable(living, this.ensureLivingSync());
+        break;
+      case "trouble":
+        this.syncTroubleLines(living);
+        break;
+      case "eschaton":
+        this.stepEschaton(living);
+        break;
+      case "plan":
+        this.planNextTick(living);
+        break;
+      default:
+        throw new Error(`Unknown Living World phase '${stepId}'`);
+    }
+    return living;
+  }
+
+  private ensureLivingSync(): NonNullable<LivingModel["livingSync"]> {
+    this.livingSync ??= {
+      fiscalChangedStates: [],
+      readyProjectStates: new Set(),
+      readyConstructionStates: new Set()
+    };
+    return this.livingSync;
   }
 
   /** Rebellions resolve per-province from their frozen rows, outside the beat budget (phase 6 tuning). */
@@ -1124,36 +1237,6 @@ class LivingModel {
       if (item.tick === living.tick) count += 1;
     }
     return count;
-  }
-
-  /** Phase A: silent background sync (fiscal drift, trouble flavor/drain, upstream economy, movement, countdowns). */
-  private stepBackgroundSync(living: LivingWorldState): {
-    fiscalChangedStates: number[];
-    readyProjectStates: Set<number>;
-    readyConstructionStates: Set<number>;
-  } {
-    this.syncWorld();
-
-    let fiscalChangedStates: number[] = [];
-    if (living.season === 0) {
-      this.ensureStateRulers(living);
-      fiscalChangedStates = this.stepFiscalPolicy(living, false);
-      this.stepGrudges(living);
-      this.captureSnapshot(living);
-    }
-
-    this.stepFactionEmpire(living);
-    this.stepDevelopmentDiffusion(living);
-    this.stepProvinces(living);
-    this.syncTroubleLines(living);
-    this.syncFactionSubversionLines();
-    this.stepEconomy(living);
-    this.stepStateStash(living);
-    this.stepDiplomacyTimers(living);
-    this.resolveArmies(living);
-    this.stepMobileBurgs(living);
-    const { readyProjectStates, readyConstructionStates } = this.stepPassiveTimers(living);
-    return { fiscalChangedStates, readyProjectStates, readyConstructionStates };
   }
 
   /** Advance active unit disruption recovery and multi-season build/project countdowns silently. */

@@ -4,6 +4,10 @@ The _Living World_ is a seasonal simulation layered on top of a finished map. It
 
 Open it from _Options_ → _Tools_ → _Living World_, the Living World view-mode button, or type "living world" in the omnibar. The simulation is optional: old maps initialize it lazily the first time you open it or step a season, and retired OpenCiv fields are dropped on load.
 
+### Script phases
+
+The seasonal tick is a named, toggleable phase preset. In the action plan editor, **Scripts** opens Script Studio on the built-in `living/classic` chain: Calendar, Background Sync, Active Operations and Post-Tick, with one entry per phase (rulers/fiscal, development, provinces, armies, rebellions, schemes, notable beats, eschaton and so on). Toggle a phase, clone the chain to the user library, or swap a phase script, then **Apply to Living World** to run that preset for the session. The console API exposes `Living.getPreset()`, `Living.setPreset()`, `Living.resetPreset()` and `Living.getActionPlan()`; the last projects the coming season's rows into the generic Action Plan shape.
+
 ### The action plan editor
 
 Living World is one editor. Its table lists **everything the simulation intends to do next season** — one row per acting state, faction, army, villain scheme and afflicted province, plus the emergent events that are forecast to happen — and you steer the season before it resolves.

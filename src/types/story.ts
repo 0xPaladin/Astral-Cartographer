@@ -164,10 +164,40 @@ export interface SourceSpan {
 export type CompareOp = "==" | "!=" | "<" | "<=" | ">" | ">=" | "has" | "in";
 export type BinaryArithOp = "+" | "-" | "*" | "/" | "%";
 
+export type BuiltinFn =
+  | "count"
+  | "exists"
+  | "first"
+  | "last"
+  | "sum"
+  | "avg"
+  | "min"
+  | "max"
+  | "clamp"
+  | "floor"
+  | "round"
+  | "abs"
+  | "contains";
+
+export type RngFn = "float" | "chance" | "int" | "pick" | "weighted";
+
+export interface QueryExpr {
+  kind: "query";
+  collection: string;
+  where?: ConditionExpr;
+  orderBy?: ConditionExpr;
+  direction?: "asc" | "desc";
+  top?: ConditionExpr;
+}
+
 export type ConditionExpr =
-  | { kind: "literal"; value: StoryScalar }
+  | { kind: "literal"; value: StoryScalar | null }
   | { kind: "die"; value: Die }
   | { kind: "path"; segments: string[] }
+  | { kind: "local"; name: string; segments: string[] }
+  | QueryExpr
+  | { kind: "builtin"; fn: BuiltinFn; args: ConditionExpr[] }
+  | { kind: "rng"; fn: RngFn; args: ConditionExpr[] }
   | { kind: "call"; fn: "visited" | "visit_count" | "pointmap"; args: (string | StoryEntityRef)[] }
   | { kind: "not"; operand: ConditionExpr }
   | { kind: "logic"; op: "&" | "|"; left: ConditionExpr; right: ConditionExpr }
@@ -181,6 +211,8 @@ export type InlineNode =
 
 export type EffectOp =
   | { kind: "setVar"; name: string; op: "=" | "+=" | "-="; value: ConditionExpr }
+  | { kind: "setOutput"; name: string; op: "=" | "+=" | "-="; value: ConditionExpr }
+  | { kind: "setStore"; name: string; op: "=" | "+=" | "-="; value: ConditionExpr }
   | { kind: "tick"; op: "+" | "set"; value: number }
   | { kind: "clock"; id: string; op: "+" | "-" | "set"; value: number }
   | { kind: "codexUnlock"; entryId: string }
@@ -198,7 +230,11 @@ export type EffectOp =
   | { kind: "pointmapNode"; marker: StoryEntityRef; nodeId: number; action: "reveal" | "visit" }
   | { kind: "pointmapRoute"; marker: StoryEntityRef; routeId: number; status: "open" | "hidden" | "locked" }
   | { kind: "journey"; action: "reveal" | "advance"; journey: StoryEntityRef; segment?: number }
-  | { kind: "world"; domain: string; method: string; args: (StoryEntityRef | StoryScalar)[] };
+  | { kind: "world"; domain: string; method: string; args: (StoryEntityRef | StoryScalar)[] }
+  | { kind: "callScript"; scriptId: string; args: Record<string, ConditionExpr>; output?: string }
+  | { kind: "emit"; event: string; payload: Record<string, ConditionExpr> }
+  | { kind: "capability"; verb: string; args: ConditionExpr[] }
+  | { kind: "loopControl"; action: "break" | "continue" };
 
 export type TriggerAst =
   | { kind: "click"; target: StoryEntityRef; when?: ConditionExpr; line: number }
@@ -213,11 +249,26 @@ export type TargetRef =
   | { kind: "roam" }
   | { kind: "end"; title?: string };
 
+export interface ScriptProposalAst {
+  id: string;
+  actor?: ConditionExpr;
+  kind?: string;
+  action: string;
+  target?: ConditionExpr;
+  score?: ConditionExpr;
+  reason?: string;
+  budget?: string;
+  editable?: boolean;
+}
+
 export type BlockNode =
   | { kind: "prose"; inlines: InlineNode[]; quote?: boolean; divider?: boolean; line: number }
   | { kind: "speaker"; target: "pov" | StoryEntityRef | "narrator"; mood?: string; alias?: string; line: number }
   | { kind: "effect"; effect: EffectOp; line: number }
   | { kind: "jump"; target: TargetRef; line: number }
+  | { kind: "let"; name: string; value: ConditionExpr; line: number }
+  | { kind: "for"; item: string; iterable: ConditionExpr; body: BlockNode[]; line: number }
+  | { kind: "propose"; proposal: ScriptProposalAst; body: BlockNode[]; line: number }
   | {
       kind: "condition";
       branches: { condition?: ConditionExpr; body: BlockNode[]; choices: ChoiceAst[]; line: number }[];
@@ -279,6 +330,50 @@ export interface StoryDiagnostic {
   line: number;
 }
 
+export type ScriptModuleKind = "action" | "simulation" | "story" | "pipeline";
+export type ScriptHandlerKind = "run" | "on" | "plan" | "schedule";
+export type ScriptDeclType = "boolean" | "number" | "string" | "entity";
+
+export interface ScriptHeaderAst {
+  id?: string;
+  kind?: ScriptModuleKind;
+  scopes?: StoryScale[];
+  portable?: boolean;
+}
+
+export interface ScriptInputAst {
+  type: ScriptDeclType;
+  required?: boolean;
+  default?: StoryScalar;
+  label?: string;
+  min?: number;
+  max?: number;
+  choices?: StoryScalar[];
+}
+
+export interface ScriptOutputAst {
+  type: ScriptDeclType;
+  default?: StoryScalar;
+  label?: string;
+}
+
+export interface ScriptStoreAst {
+  type: ScriptDeclType;
+  initial?: StoryScalar;
+  label?: string;
+}
+
+export interface ScriptHandlerAst {
+  kind: ScriptHandlerKind;
+  event?: string;
+  phase?: string;
+  schedule?: string;
+  when?: ConditionExpr;
+  priority?: number;
+  body: BlockNode[];
+  line: number;
+}
+
 export interface ChapterAst {
   id: string;
   title?: string;
@@ -286,6 +381,11 @@ export interface ChapterAst {
   tags: string[];
   scenes: SceneAst[];
   diagnostics: StoryDiagnostic[];
+  script?: ScriptHeaderAst;
+  inputs?: Record<string, ScriptInputAst>;
+  outputs?: Record<string, ScriptOutputAst>;
+  stores?: Record<string, ScriptStoreAst>;
+  handlers?: ScriptHandlerAst[];
 }
 
 export interface StoryChapter {

@@ -11,10 +11,19 @@ import type {
   InlineNode,
   LocationRef,
   SceneAst,
+  ScriptDeclType,
+  ScriptHandlerAst,
+  ScriptHeaderAst,
+  ScriptInputAst,
+  ScriptModuleKind,
+  ScriptOutputAst,
+  ScriptProposalAst,
+  ScriptStoreAst,
   StageSpec,
   StoryDiagnostic,
   StoryEntityRef,
   StoryScalar,
+  StoryScale,
   TargetRef,
   TransitionKind,
   TriggerAst
@@ -22,6 +31,7 @@ import type {
 import { formatEntityRef, parseConditionExpr, parseEntityRef, serializeConditionExpr } from "./if-expr";
 
 const SCENE_HEADER_RE = /^===\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*===$/;
+const MODULE_HEADER_RE = /^@(?:run|on|plan|schedule|script|input|output|store|uses|chapter)\b/;
 const ACTION_SET = new Set<string>(ACTIONS);
 const TRANSITION_SET = new Set<string>(["none", "pan", "jump", "descent"]);
 
@@ -393,8 +403,11 @@ function parseTriggerLine(rest: string, line: number): TriggerAst {
 
 function parseEffectLine(rest: string): EffectOp {
   const trimmed = rest.trim();
+  if (trimmed === "break" || trimmed === "continue") {
+    return { kind: "loopControl", action: trimmed };
+  }
 
-  // ! set var.name = expr  OR  ! var.name += expr
+  // ! set var.name = expr  OR  ! output.name = expr OR ! store.name = expr
   const setMatch = trimmed.match(/^(?:set\s+)?var\.([a-zA-Z_][a-zA-Z0-9_]*)\s*(=|\+=|-=)\s*(.+)$/);
   if (setMatch) {
     return {
@@ -402,6 +415,16 @@ function parseEffectLine(rest: string): EffectOp {
       name: setMatch[1]!,
       op: setMatch[2] as "=" | "+=" | "-=",
       value: parseConditionExpr(setMatch[3]!)
+    };
+  }
+
+  const setTargetMatch = trimmed.match(/^(?:set\s+)?(output|store)\.([a-zA-Z_][a-zA-Z0-9_]*)\s*(=|\+=|-=)\s*(.+)$/);
+  if (setTargetMatch) {
+    return {
+      kind: setTargetMatch[1] === "output" ? "setOutput" : "setStore",
+      name: setTargetMatch[2]!,
+      op: setTargetMatch[3] as "=" | "+=" | "-=",
+      value: parseConditionExpr(setTargetMatch[4]!)
     };
   }
 
@@ -424,6 +447,18 @@ function parseEffectLine(rest: string): EffectOp {
   const tokens = splitArgs(trimmed);
   if (!tokens.length) throw new Error("Empty '!' effect");
   const head = tokens[0]!;
+
+  if (head === "call") {
+    const call = parseCallEffect(trimmed);
+    if (!call) throw new Error("Malformed call; expected call scriptId(name: value) -> output");
+    return call;
+  }
+  if (head === "emit" && tokens[1]) {
+    return { kind: "emit", event: tokens[1], payload: parseNamedArgs(tokens.slice(2)) };
+  }
+  if (/^(living|sector|system|site)\./.test(head)) {
+    return { kind: "capability", verb: head, args: tokens.slice(1).map(token => parseConditionExpr(token)) };
+  }
 
   if (head === "codex.unlock" && tokens[1]) return { kind: "codexUnlock", entryId: unquote(tokens[1]) };
   if (head === "toast" && tokens[1]) return { kind: "toast", message: unquote(tokens.slice(1).join(" ")) };
@@ -512,6 +547,10 @@ function parseEffectLine(rest: string): EffectOp {
   }
 
   if (head.startsWith("world.")) {
+    const dynamic = tokens.slice(1).some(token => /^\$|^(input|output|it|query|rng)\./.test(token));
+    if (dynamic) {
+      return { kind: "capability", verb: head, args: tokens.slice(1).map(token => parseConditionExpr(token)) };
+    }
     const parts = head.slice(6).split(".");
     if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error(`Invalid world effect '${head}'`);
     const args = tokens.slice(1).map(t => parseEntityRef(t) ?? parseScalar(t));
@@ -537,6 +576,221 @@ function parseSpeakerLine(rest: string, line: number): BlockNode {
     }
   }
   return { kind: "speaker", target, ...(mood ? { mood } : {}), ...(alias ? { alias } : {}), line };
+}
+
+function parseDeclLine(
+  text: string
+):
+  | { kind: "input"; name: string; decl: ScriptInputAst }
+  | { kind: "output"; name: string; decl: ScriptOutputAst }
+  | { kind: "store"; name: string; decl: ScriptStoreAst }
+  | null {
+  const match = /^@(input|output|store)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)(\?)?(.*)$/.exec(text);
+  if (!match) return null;
+  const kind = match[1] as "input" | "output" | "store";
+  const name = match[2]!;
+  const rawType = match[3]!;
+  const type: ScriptDeclType = ["boolean", "number", "string", "entity"].includes(rawType)
+    ? (rawType as ScriptDeclType)
+    : "entity";
+  const optional = Boolean(match[4]);
+  let rest = match[5]!.trim();
+
+  let defaultValue: StoryScalar | undefined;
+  const defaultMatch = /(?:^|\s)=\s*("(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^\s]+)/.exec(rest);
+  if (defaultMatch) {
+    const raw = defaultMatch[1]!;
+    defaultValue = parseScalar(raw);
+    const start = defaultMatch.index + defaultMatch[0].length - raw.length;
+    rest = (rest.slice(0, defaultMatch.index) + rest.slice(start + raw.length)).trim();
+  }
+
+  let label: string | undefined;
+  let min: number | undefined;
+  let max: number | undefined;
+  let choices: StoryScalar[] | undefined;
+  for (const token of splitArgs(rest)) {
+    const colon = token.indexOf(":");
+    if (colon <= 0) continue;
+    const key = token.slice(0, colon);
+    const value = token.slice(colon + 1);
+    if (key === "label") label = unquote(value);
+    else if (key === "min") min = Number(value);
+    else if (key === "max") max = Number(value);
+    else if (key === "choices") choices = parseList(value).map(parseScalar);
+  }
+
+  if (kind === "input") {
+    return {
+      kind,
+      name,
+      decl: {
+        type,
+        ...(optional ? { required: false } : {}),
+        ...(defaultValue !== undefined ? { default: defaultValue } : {}),
+        ...(label ? { label } : {}),
+        ...(min !== undefined && Number.isFinite(min) ? { min } : {}),
+        ...(max !== undefined && Number.isFinite(max) ? { max } : {}),
+        ...(choices ? { choices } : {})
+      }
+    };
+  }
+  if (kind === "output") {
+    return {
+      kind,
+      name,
+      decl: {
+        type,
+        ...(defaultValue !== undefined ? { default: defaultValue } : {}),
+        ...(label ? { label } : {})
+      }
+    };
+  }
+  return {
+    kind,
+    name,
+    decl: {
+      type,
+      ...(defaultValue !== undefined ? { initial: defaultValue } : {}),
+      ...(label ? { label } : {})
+    }
+  };
+}
+
+function parseScriptHeader(text: string): ScriptHeaderAst {
+  const header: ScriptHeaderAst = {};
+  for (const token of splitArgs(text.slice("@script".length))) {
+    const colon = token.indexOf(":");
+    if (colon <= 0) continue;
+    const key = token.slice(0, colon);
+    const value = token.slice(colon + 1);
+    if (key === "id") header.id = unquote(value);
+    else if (key === "kind") header.kind = unquote(value) as ScriptModuleKind;
+    else if (key === "scopes") {
+      header.scopes = parseList(value) as StoryScale[];
+    } else if (key === "portable") header.portable = value === "true";
+  }
+  return header;
+}
+
+function parseHandlerHeader(text: string, line: number): ScriptHandlerAst | null {
+  const match = /^@(run|on|plan|schedule)\b(.*)$/.exec(text);
+  if (!match) return null;
+  const kind = match[1] as ScriptHandlerAst["kind"];
+  let rest = match[2]!.trim();
+  const handler: ScriptHandlerAst = { kind, body: [], line };
+  if (kind === "run") return handler;
+  if (kind === "schedule") {
+    handler.schedule = unquote(rest);
+    return handler;
+  }
+  if (kind === "plan") {
+    const phase = /\bphase:([A-Za-z0-9_.-]+)/.exec(rest);
+    if (phase) handler.phase = phase[1];
+    const when = /\bwhen\s+([\s\S]*?)(?:\s+priority:\d+)?$/.exec(rest);
+    if (when) handler.when = parseConditionExpr(when[1]!);
+    return handler;
+  }
+
+  const priority = /\bpriority:(-?\d+)/.exec(rest);
+  if (priority) {
+    handler.priority = Number(priority[1]);
+    rest = rest.slice(0, priority.index).trim();
+  }
+  const whenIdx = rest.search(/\s+when\s+/);
+  const eventText = whenIdx === -1 ? rest : rest.slice(0, whenIdx);
+  handler.event = eventText.trim();
+  if (whenIdx !== -1) handler.when = parseConditionExpr(rest.slice(whenIdx + 6));
+  return handler;
+}
+
+function splitTopLevelCommas(input: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  let depth = 0;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i]!;
+    if (quote) {
+      current += ch;
+      if (ch === "\\") {
+        current += input[++i] ?? "";
+      } else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "(" || ch === "[") depth++;
+    else if (ch === ")" || ch === "]") depth--;
+    if (ch === "," && depth === 0) {
+      if (current.trim()) parts.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+function parseNamedArgs(tokens: readonly string[]): Record<string, ConditionExpr> {
+  const args: Record<string, ConditionExpr> = {};
+  for (const token of tokens) {
+    const colon = token.indexOf(":");
+    if (colon <= 0) continue;
+    args[token.slice(0, colon)] = parseConditionExpr(token.slice(colon + 1));
+  }
+  return args;
+}
+
+function parseCallEffect(rest: string): EffectOp | null {
+  const match = /^call\s+([A-Za-z0-9_./-]+)\s*\(([\s\S]*)\)(?:\s*->\s*\$?([A-Za-z_][A-Za-z0-9_]*))?$/.exec(rest.trim());
+  if (!match) return null;
+  const args: Record<string, ConditionExpr> = {};
+  for (const part of splitTopLevelCommas(match[2]!)) {
+    const colon = part.indexOf(":");
+    if (colon <= 0) throw new Error(`Call arguments need 'name: value', got '${part}'`);
+    args[part.slice(0, colon).trim()] = parseConditionExpr(part.slice(colon + 1));
+  }
+  return {
+    kind: "callScript",
+    scriptId: match[1]!,
+    args,
+    ...(match[3] ? { output: match[3] } : {})
+  };
+}
+
+function parseProposalHeader(text: string): ScriptProposalAst {
+  const tokens = splitArgs(text.trim().slice("propose".length));
+  const proposal: Partial<ScriptProposalAst> = {};
+  const exprs: Record<string, ConditionExpr> = {};
+  for (const token of tokens) {
+    const colon = token.indexOf(":");
+    if (colon <= 0) continue;
+    const key = token.slice(0, colon);
+    const value = token.slice(colon + 1);
+    if (key === "id") proposal.id = unquote(value);
+    else if (key === "kind") proposal.kind = unquote(value);
+    else if (key === "action") proposal.action = unquote(value);
+    else if (key === "reason") proposal.reason = unquote(value);
+    else if (key === "budget") proposal.budget = unquote(value);
+    else if (key === "editable") proposal.editable = value === "true";
+    else exprs[key] = parseConditionExpr(value);
+  }
+  return {
+    id: proposal.id ?? "proposal",
+    action: proposal.action ?? "propose",
+    ...(exprs.actor ? { actor: exprs.actor } : {}),
+    ...(proposal.kind ? { kind: proposal.kind } : {}),
+    ...(exprs.target ? { target: exprs.target } : {}),
+    ...(exprs.score ? { score: exprs.score } : {}),
+    ...(proposal.reason ? { reason: proposal.reason } : {}),
+    ...(proposal.budget ? { budget: proposal.budget } : {}),
+    ...(proposal.editable ? { editable: true } : {})
+  };
 }
 
 class ChapterParser {
@@ -572,6 +826,11 @@ class ChapterParser {
     let defaultPov: StoryEntityRef | undefined;
     let tags: string[] = [];
     const scenes: SceneAst[] = [];
+    let script: ScriptHeaderAst | undefined;
+    const inputs: Record<string, ScriptInputAst> = {};
+    const outputs: Record<string, ScriptOutputAst> = {};
+    const stores: Record<string, ScriptStoreAst> = {};
+    const handlers: ScriptHandlerAst[] = [];
 
     this.skipBlank();
     while (this.idx < this.lines.length) {
@@ -581,8 +840,10 @@ class ChapterParser {
         continue;
       }
       if (SCENE_HEADER_RE.test(cur.trimmed)) break;
-      if (cur.trimmed.startsWith("@chapter")) {
-        for (const tok of splitArgs(cur.trimmed.slice(8))) {
+
+      const text = cur.trimmed;
+      if (text.startsWith("@chapter")) {
+        for (const tok of splitArgs(text.slice(8))) {
           const colon = tok.indexOf(":");
           if (colon <= 0) continue;
           const k = tok.slice(0, colon);
@@ -591,8 +852,30 @@ class ChapterParser {
           else if (k === "pov") defaultPov = parseEntityRef(v);
           else if (k === "tags") tags = parseList(v);
         }
+      } else if (text.startsWith("@script")) {
+        try {
+          script = parseScriptHeader(text);
+        } catch (err) {
+          this.error(cur.line, "INVALID_SCRIPT_HEADER", (err as Error).message);
+        }
+      } else if (text.startsWith("@input ") || text.startsWith("@output ") || text.startsWith("@store ")) {
+        const parsed = parseDeclLine(text);
+        if (!parsed) {
+          this.error(cur.line, "INVALID_DECLARATION", `Malformed declaration '${text}'`);
+        } else if (parsed.kind === "input") inputs[parsed.name] = parsed.decl;
+        else if (parsed.kind === "output") outputs[parsed.name] = parsed.decl;
+        else stores[parsed.name] = parsed.decl;
+      } else if (text.startsWith("@uses ")) {
+        // capability usage is inferred by the linter
       } else {
-        this.error(cur.line, "UNEXPECTED_PREAMBLE", `Unexpected line outside scene: '${cur.trimmed}'`);
+        const handler = parseHandlerHeader(text, cur.line);
+        if (handler) {
+          this.idx++;
+          const { body } = this.parseSequence(0, "", false, true);
+          handlers.push({ ...handler, body });
+          continue;
+        }
+        this.error(cur.line, "UNEXPECTED_PREAMBLE", `Unexpected line outside scene: '${text}'`);
       }
       this.idx++;
     }
@@ -616,7 +899,12 @@ class ChapterParser {
       ...(defaultPov ? { defaultPov } : {}),
       tags,
       scenes,
-      diagnostics: this.diagnostics
+      diagnostics: this.diagnostics,
+      ...(script ? { script } : {}),
+      ...(Object.keys(inputs).length ? { inputs } : {}),
+      ...(Object.keys(outputs).length ? { outputs } : {}),
+      ...(Object.keys(stores).length ? { stores } : {}),
+      ...(handlers.length ? { handlers } : {})
     };
   }
 
@@ -690,7 +978,8 @@ class ChapterParser {
   private parseSequence(
     minIndent: number,
     sceneId: string,
-    stopOnBranchSibling: boolean
+    stopOnBranchSibling: boolean,
+    stopAtModuleHeaders = false
   ): { body: BlockNode[]; choices: ChoiceAst[] } {
     const body: BlockNode[] = [];
     const choices: ChoiceAst[] = [];
@@ -703,11 +992,60 @@ class ChapterParser {
         continue;
       }
       if (SCENE_HEADER_RE.test(cur.trimmed)) break;
+      if (stopAtModuleHeaders && cur.indent === 0 && MODULE_HEADER_RE.test(cur.trimmed)) break;
       if (cur.indent < minIndent) break;
       if (stopOnBranchSibling && cur.indent === minIndent && (cur.trimmed.startsWith("?:") || cur.trimmed === "-"))
         break;
 
       const t = cur.trimmed;
+      if (t.startsWith("let ")) {
+        const match = /^let\s+\$?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/.exec(t);
+        if (!match) {
+          this.error(cur.line, "INVALID_LET", `Malformed let statement '${t}'`, sceneId);
+        } else {
+          try {
+            body.push({ kind: "let", name: match[1]!, value: parseConditionExpr(match[2]!), line: cur.line });
+          } catch (err) {
+            this.error(cur.line, "INVALID_EXPR", (err as Error).message, sceneId);
+          }
+        }
+        this.idx++;
+        continue;
+      }
+      if (t.startsWith("for ")) {
+        const match = /^for\s+\$?([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([\s\S]+)$/.exec(t);
+        if (!match) {
+          this.error(cur.line, "INVALID_FOR", `Malformed for statement '${t}'`, sceneId);
+          this.idx++;
+          continue;
+        }
+        let iterable: ConditionExpr;
+        try {
+          iterable = parseConditionExpr(match[2]!);
+        } catch (err) {
+          this.error(cur.line, "INVALID_EXPR", (err as Error).message, sceneId);
+          this.idx++;
+          continue;
+        }
+        this.idx++;
+        const loop = this.parseSequence(cur.indent + 1, sceneId, false);
+        body.push({ kind: "for", item: match[1]!, iterable, body: loop.body, line: cur.line });
+        continue;
+      }
+      if (t.startsWith("propose ")) {
+        let proposal: ScriptProposalAst;
+        try {
+          proposal = parseProposalHeader(t);
+        } catch (err) {
+          this.error(cur.line, "INVALID_PROPOSE", (err as Error).message, sceneId);
+          this.idx++;
+          continue;
+        }
+        this.idx++;
+        const branch = this.parseSequence(cur.indent + 1, sceneId, false);
+        body.push({ kind: "propose", proposal, body: branch.body, line: cur.line });
+        continue;
+      }
       if (t.startsWith("? ") || t === "?") {
         body.push(this.parseConditionBlock(cur.indent, sceneId));
         continue;
@@ -775,6 +1113,9 @@ class ChapterParser {
           nt.startsWith("* ") ||
           nt.startsWith("+ ") ||
           nt.startsWith("! ") ||
+          nt.startsWith("let ") ||
+          nt.startsWith("for ") ||
+          nt.startsWith("propose ") ||
           nt.startsWith("-> ") ||
           nt.startsWith("@") ||
           nt.startsWith("> ") ||
@@ -1050,6 +1391,10 @@ function serializeEffect(effect: EffectOp): string {
   switch (effect.kind) {
     case "setVar":
       return `set var.${effect.name} ${effect.op} ${serializeConditionExpr(effect.value)}`;
+    case "setOutput":
+      return `set output.${effect.name} ${effect.op} ${serializeConditionExpr(effect.value)}`;
+    case "setStore":
+      return `set store.${effect.name} ${effect.op} ${serializeConditionExpr(effect.value)}`;
     case "tick":
       return effect.op === "+" ? `tick +${effect.value}` : `tick set ${effect.value}`;
     case "clock":
@@ -1088,6 +1433,23 @@ function serializeEffect(effect: EffectOp): string {
       return `journey.${effect.action} ${formatEntityRef(effect.journey)}${effect.segment !== undefined ? ` segment:${effect.segment}` : ""}`;
     case "world":
       return `world.${effect.domain}.${effect.method} ${effect.args.map(a => (typeof a === "object" && a !== null ? formatEntityRef(a) : typeof a === "string" ? JSON.stringify(a) : String(a))).join(" ")}`;
+    case "callScript": {
+      const args = Object.entries(effect.args)
+        .map(([key, value]) => `${key}: ${serializeConditionExpr(value)}`)
+        .join(", ");
+      const output = effect.output ? ` -> $${effect.output}` : "";
+      return `call ${effect.scriptId}(${args})${output}`;
+    }
+    case "emit": {
+      const payload = Object.entries(effect.payload)
+        .map(([key, value]) => `${key}:${serializeConditionExpr(value)}`)
+        .join(" ");
+      return `emit ${effect.event}${payload ? ` ${payload}` : ""}`;
+    }
+    case "capability":
+      return `${effect.verb}${effect.args.length ? ` ${effect.args.map(serializeConditionExpr).join(" ")}` : ""}`;
+    case "loopControl":
+      return effect.action;
   }
 }
 
@@ -1110,6 +1472,14 @@ function serializeBlocks(blocks: BlockNode[], pad: string): string[] {
       lines.push(`${pad}! ${serializeEffect(b.effect)}`);
     } else if (b.kind === "jump") {
       lines.push(`${pad}-> ${serializeTargetRef(b.target)}`);
+    } else if (b.kind === "let") {
+      lines.push(`${pad}let $${b.name} = ${serializeConditionExpr(b.value)}`);
+    } else if (b.kind === "for") {
+      lines.push(`${pad}for $${b.item} in ${serializeConditionExpr(b.iterable)}`);
+      lines.push(...serializeBlocks(b.body, `${pad}  `));
+    } else if (b.kind === "propose") {
+      lines.push(`${pad}${serializeProposal(b.proposal)}`);
+      lines.push(...serializeBlocks(b.body, `${pad}  `));
     } else if (b.kind === "condition") {
       b.branches.forEach((br, idx) => {
         if (idx === 0) lines.push(`${pad}? ${br.condition ? serializeConditionExpr(br.condition) : "true"}`);
@@ -1151,6 +1521,45 @@ function serializeChoice(choice: ChoiceAst, pad: string): string[] {
   return [`${pad}${sigil} ${condPart}${label}${targetPart}`, ...serializeBlocks(choice.body, `${pad}  `)];
 }
 
+function serializeProposal(proposal: ScriptProposalAst): string {
+  const parts = [`propose id:${JSON.stringify(proposal.id)}`, `action:${JSON.stringify(proposal.action)}`];
+  if (proposal.actor) parts.push(`actor:${serializeConditionExpr(proposal.actor)}`);
+  if (proposal.kind) parts.push(`kind:${JSON.stringify(proposal.kind)}`);
+  if (proposal.target) parts.push(`target:${serializeConditionExpr(proposal.target)}`);
+  if (proposal.score) parts.push(`score:${serializeConditionExpr(proposal.score)}`);
+  if (proposal.reason) parts.push(`reason:${JSON.stringify(proposal.reason)}`);
+  if (proposal.budget) parts.push(`budget:${JSON.stringify(proposal.budget)}`);
+  if (proposal.editable) parts.push("editable:true");
+  return parts.join(" ");
+}
+
+function serializeDecl(name: string, decl: ScriptInputAst | ScriptOutputAst | ScriptStoreAst, kind: string): string {
+  const parts = [`@${kind} ${name}: ${decl.type}`];
+  if ("required" in decl && decl.required === false) parts[0] += "?";
+  if ("default" in decl && decl.default !== undefined) parts.push(`= ${JSON.stringify(decl.default)}`);
+  if ("initial" in decl && decl.initial !== undefined) parts.push(`= ${JSON.stringify(decl.initial)}`);
+  if (decl.label) parts.push(`label:${JSON.stringify(decl.label)}`);
+  if ("min" in decl && decl.min !== undefined) parts.push(`min:${decl.min}`);
+  if ("max" in decl && decl.max !== undefined) parts.push(`max:${decl.max}`);
+  if ("choices" in decl && decl.choices) parts.push(`choices:[${decl.choices.map(String).join(",")}]`);
+  return parts.join(" ");
+}
+
+function serializeHandlerHeader(handler: ScriptHandlerAst): string {
+  if (handler.kind === "run") return "@run";
+  if (handler.kind === "schedule") return `@schedule ${handler.schedule ?? ""}`.trimEnd();
+  if (handler.kind === "plan") {
+    const parts = ["@plan"];
+    if (handler.phase) parts.push(`phase:${handler.phase}`);
+    if (handler.when) parts.push(`when ${serializeConditionExpr(handler.when)}`);
+    return parts.join(" ");
+  }
+  const parts = [`@on ${handler.event ?? ""}`];
+  if (handler.when) parts.push(`when ${serializeConditionExpr(handler.when)}`);
+  if (handler.priority !== undefined) parts.push(`priority:${handler.priority}`);
+  return parts.join(" ").trimEnd();
+}
+
 export function serializeChapterAst(chapter: ChapterAst): string {
   const lines: string[] = [];
   if (chapter.title || chapter.defaultPov || chapter.tags.length) {
@@ -1159,6 +1568,25 @@ export function serializeChapterAst(chapter: ChapterAst): string {
     if (chapter.defaultPov) parts.push(`pov:${formatEntityRef(chapter.defaultPov)}`);
     if (chapter.tags.length) parts.push(`tags:[${chapter.tags.join(",")}]`);
     lines.push(`@chapter ${parts.join(" ")}`, "");
+  }
+
+  if (chapter.script) {
+    const parts = ["@script"];
+    if (chapter.script.id) parts.push(`id:${JSON.stringify(chapter.script.id)}`);
+    if (chapter.script.kind) parts.push(`kind:${chapter.script.kind}`);
+    if (chapter.script.scopes?.length) parts.push(`scopes:[${chapter.script.scopes.join(",")}]`);
+    if (chapter.script.portable !== undefined) parts.push(`portable:${chapter.script.portable}`);
+    lines.push(parts.join(" "));
+  }
+  for (const [name, decl] of Object.entries(chapter.inputs ?? {})) lines.push(serializeDecl(name, decl, "input"));
+  for (const [name, decl] of Object.entries(chapter.outputs ?? {})) lines.push(serializeDecl(name, decl, "output"));
+  for (const [name, decl] of Object.entries(chapter.stores ?? {})) lines.push(serializeDecl(name, decl, "store"));
+  if (chapter.script || chapter.inputs || chapter.outputs || chapter.stores) lines.push("");
+
+  for (const handler of chapter.handlers ?? []) {
+    lines.push(serializeHandlerHeader(handler));
+    lines.push(...serializeBlocks(handler.body, ""));
+    lines.push("");
   }
 
   for (const scene of chapter.scenes) {

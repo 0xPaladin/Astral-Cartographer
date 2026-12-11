@@ -1,5 +1,6 @@
 // Save the whole .map project to storage, machine or cloud
 
+import { serializeCurrentScriptRecord } from "@/bridge/scripting/script-persistence";
 import { serializeCurrentStoryRecord } from "@/bridge/story-persistence";
 import { serializeCurrentAstralRecord } from "@/bridge/world-persistence";
 import { GraphOverride } from "@/model/graph/graph-override";
@@ -132,6 +133,7 @@ function prepareMapData(viewOnly = false): string {
 
   const astralRecord = serializeCurrentAstralRecord();
   const storyRecord = serializeCurrentStoryRecord();
+  const scriptRecord = serializeCurrentScriptRecord();
 
   // data format as below
   const mapData = [
@@ -195,7 +197,8 @@ function prepareMapData(viewOnly = false): string {
     history, // record 57
     ...snapshotRecords, // records 58 and up: one border snapshot per epoch
     ...(astralRecord ? [astralRecord] : []),
-    ...(storyRecord ? [storyRecord] : [])
+    ...(storyRecord ? [storyRecord] : []),
+    ...(scriptRecord ? [scriptRecord] : [])
   ].join("\r\n");
   return mapData;
 }
