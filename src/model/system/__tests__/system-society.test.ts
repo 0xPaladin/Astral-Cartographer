@@ -42,6 +42,20 @@ function sizedWorld(id: string, orbitAU: number, hi: number, radius: number, hyd
   } as unknown as CelestialBody;
 }
 
+function sizedMoon(id: string, parentId: string, hi: number, radius: number, hydro: number): CelestialBody {
+  return {
+    id,
+    name: id,
+    kind: "moon",
+    parentId,
+    archetype: "icy_moon",
+    astro: { kind: "moon", HI: hi, radius, hydrographics: hydro },
+    orbit: { semiMajorAxisAU: 0.01, eccentricity: 0.01, angleRad: 0, periodDays: 10 },
+    colonizable: true,
+    materialized: false
+  } as unknown as CelestialBody;
+}
+
 describe("SystemSociety generator (Phase 1)", () => {
   it("resolves auto regimes from preset, sector setting, and origin context", () => {
     expect(resolveSystemRegime("auto", { isSolPreset: true })).toBe("nearFuture");
@@ -73,6 +87,7 @@ describe("SystemSociety generator (Phase 1)", () => {
       bodies: SolarSystem.bodies,
       homeworldId: SolarSystem.homeworldId ?? "earth",
       regime: "auto",
+      coreWorlds: "one",
       isSolPreset: true,
       localCultures: true
     });
@@ -214,6 +229,7 @@ describe("SystemSociety generator (Phase 1)", () => {
       bodies: SolarSystem.bodies,
       homeworldId: SolarSystem.homeworldId ?? "earth",
       regime: "nearFuture",
+      coreWorlds: "one",
       isSolPreset: true,
       localCultures: true
     });
@@ -283,12 +299,11 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(dominant).toBeGreaterThan(minor * 2);
   });
 
-  it("rolls asteroid-belt syndicates weighted by the major powers", () => {
+  it("gives every belt a mining syndicate in auto systems and leaves some wild otherwise", () => {
     SolarSystem.initFromPreset();
     const belts = SolarSystem.belts;
     expect(belts.length).toBeGreaterThanOrEqual(2);
-    let syndicates = 0;
-    let empty = 0;
+
     for (let seed = 0; seed < 30; seed++) {
       const society = generateSystemSociety({
         systemSeed: `belts-${seed}`,
@@ -299,19 +314,32 @@ describe("SystemSociety generator (Phase 1)", () => {
         belts
       });
       for (const belt of Object.values(society.belts)) {
+        expect(belt.population).toBeGreaterThan(0);
+        expect(belt.polities.length).toBeGreaterThanOrEqual(1);
         expect(belt.polities.length).toBeLessThanOrEqual(2);
         expect(belt.polities.every(p => p.kind === "syndicate")).toBe(true);
         expect(belt.polities.reduce((sum, p) => sum + p.share, 0)).toBeLessThanOrEqual(0.4);
+        const presetBelt = belts.find(entry => entry.id === belt.beltId)!;
         for (const polity of belt.polities) {
-          const presetBelt = belts.find(entry => entry.id === belt.beltId)!;
           expect(polity.name.startsWith(presetBelt.name)).toBe(true);
           expect(society.cores).toContain(polity.originBodyId);
         }
-        syndicates += belt.polities.length;
-        if (belt.polities.length === 0) empty++;
       }
     }
-    expect(syndicates).toBeGreaterThan(0);
+
+    let empty = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const society = generateSystemSociety({
+        systemSeed: `wild-belts-${seed}`,
+        bodies: SolarSystem.bodies,
+        homeworldId: "earth",
+        regime: "nearFuture",
+        coreWorlds: "one",
+        isSolPreset: true,
+        belts
+      });
+      for (const belt of Object.values(society.belts)) if (belt.polities.length === 0) empty++;
+    }
     expect(empty).toBeGreaterThan(0);
   });
 
@@ -443,6 +471,53 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(claims.polities.reduce((sum, row) => sum + row.people, 0)).toBeLessThanOrEqual(claims.people);
     expect(claims.unclaimedPeople).toBeGreaterThan(0);
     expect(claims.cultures.reduce((sum, row) => sum + row.people, 0)).toBeCloseTo(claims.people, -5);
+  });
+
+  it("settles every habitable planet/moon and only 2-4 hostile moons in auto systems", () => {
+    const worlds = [
+      sizedWorld("h1", 1, 1, 6371, 70),
+      sizedWorld("h2", 1.3, 2, 5000, 30),
+      sizedMoon("m2", "h2", 2, 2400, 40),
+      sizedMoon("m3a", "h2", 3, 1800, 8),
+      sizedMoon("m3b", "h2", 3, 1600, 6),
+      sizedMoon("m4a", "h2", 4, 1400, 4),
+      sizedMoon("m5", "h2", 5, 1200, 0)
+    ];
+    const society = generateSystemSociety({
+      systemSeed: "auto-population-pool-1",
+      bodies: worlds,
+      homeworldId: "h1",
+      regime: "nearFuture",
+      systemPeople: 120_000_000
+    });
+
+    expect(society.bodies.h1!.population).toBeGreaterThan(0);
+    expect(society.bodies.h2!.population).toBeGreaterThan(0);
+    expect(society.bodies.m2!.population).toBeGreaterThan(0);
+    expect(society.bodies.m5!.population).toBe(0);
+
+    const hostile = ["m3a", "m3b", "m4a"].filter(id => (society.bodies[id]!.population ?? 0) > 0);
+    expect(hostile.length).toBeGreaterThanOrEqual(2);
+    expect(hostile.length).toBeLessThanOrEqual(3);
+
+    // worlds outside the pool have no outposts, charters, cultures, states or region maps
+    for (const id of ["m3a", "m3b", "m4a", "m5"]) {
+      const body = society.bodies[id]!;
+      if ((body.population ?? 0) > 0) continue;
+      expect(body.polities).toHaveLength(0);
+      expect(body.cultures).toHaveLength(0);
+      expect(body.targetStates).toBe(0);
+      expect(body.targetBurgs).toBe(0);
+      expect(body.regionMap?.regions.every(region => region.population === 0)).toBe(true);
+      expect(body.regionMap?.economy?.markets ?? []).toHaveLength(0);
+    }
+
+    const populated = Object.values(society.bodies).filter(body => (body.population ?? 0) > 0);
+    expect(populated.reduce((sum, body) => sum + (body.population ?? 0), 0)).toBe(society.systemPopulation);
+    for (const body of populated) {
+      const regionPeople = body.regionMap!.regions.reduce((sum, region) => sum + region.population, 0);
+      expect(regionPeople).toBe(body.population);
+    }
   });
 
   it("keeps authored megastructure populations absolute and outside the world budget", () => {

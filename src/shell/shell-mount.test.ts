@@ -8,12 +8,15 @@ import { adoptSystem, isLandable, surfaceForBody } from "@/bridge/system/system-
 import { engineVersions } from "@/bridge/system/world-recipe";
 import type { SkinWorldData } from "@/bridge/world-data";
 import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
+import { AstralSystemEditor } from "@/controllers/astral-system-editor";
 import { Options } from "@/model/options/options-model";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
-import { worldTagsFor } from "@/model/story/world-tags";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
+
+// the standalone editor needs the live SVG layer skeleton, absent in jsdom
+vi.mock("@/controllers/astral-system-editor", () => ({ AstralSystemEditor: { open: vi.fn() } }));
 
 const CIV_OPTIONS = {
   cultures: 9,
@@ -950,7 +953,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(setMode).toHaveBeenCalledWith("map2d");
   });
 
-  it("renders scale bar, star system inspector card, 3-tier breadcrumb, and context-sensitive menus", async () => {
+  it("renders scale bar, opens the system editor on a system click, 3-tier breadcrumb, and context-sensitive menus", async () => {
     const generateSectorMap = vi.fn(async req => {
       globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
       globalThis.pack = {
@@ -999,49 +1002,16 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(displayPanel.querySelector('[data-action="open-goods"]')).toBeNull();
     expect(displayPanel.querySelector('[data-action="open-military"]')).toBeNull();
 
-    // Selecting a star system enables System scale and opens Star System Inspector Card
+    // Selecting a star system enables System scale and opens the System Editor instead of an inspector card
     document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: 1 } }));
     expect(scaleSystem.disabled).toBe(false);
     const inspector = mounted.root.querySelector<HTMLElement>("#astral-inspector")!;
-    expect(inspector.hidden).toBe(false);
-    expect(inspector.textContent).toContain("Altair");
-    expect(inspector.textContent).toContain("Sol Republic");
-    expect(inspector.textContent).toContain("Core Sector");
-    const tags = worldTagsFor(1)!;
-    expect(inspector.textContent).toContain("Tags");
-    expect(inspector.textContent).toContain(tags.tags[0].name);
-    expect(inspector.textContent).toContain(tags.tags[1].name);
-    expect(inspector.textContent).toContain("Terran");
-    expect(inspector.querySelector('[data-edit-system="1"] .icon-pencil')).not.toBeNull();
+    expect(inspector.hidden).toBe(true);
+    await vi.waitFor(() => expect(vi.mocked(AstralSystemEditor.open)).toHaveBeenCalledWith(1));
 
-    // The header row splits name/dot on the left and enter/edit icon actions on the right
-    const enterBtn = inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!;
-    expect(enterBtn.querySelector(".icon-search")).not.toBeNull();
-    expect(inspector.querySelector(".astral-inspector__title-row .astral-inspector__dot")).not.toBeNull();
-    expect(inspector.textContent).not.toContain("Star System ·");
-
-    // The tags are an accordion: collapsed by default, toggled by its caption row
-    const tagsBody = inspector.querySelector<HTMLElement>("[data-tags-body]")!;
-    const tagsToggle = inspector.querySelector<HTMLButtonElement>("[data-tags-toggle]")!;
-    expect(tagsBody.hidden).toBe(true);
-    tagsToggle.click();
-    expect(tagsBody.hidden).toBe(false);
-    tagsToggle.click();
-    expect(tagsBody.hidden).toBe(true);
-    // the roll icon lives in the caption row; the pair reads from the chart until it is rolled
-    expect(inspector.querySelector('[data-tags-action="roll"] .icon-cw')).not.toBeNull();
-    expect(inspector.querySelectorAll("[data-tags-action]").length).toBe(1);
-
-    // Rolling writes a new stored pair onto the burg
-    const burg = pack.burgs[1]!;
-    expect(burg.worldTags).toBeUndefined();
-    inspector.querySelector<HTMLButtonElement>('[data-tags-action="roll"]')!.click();
-    expect(burg.worldTags).toBeDefined();
-    expect(burg.worldTags).not.toEqual(tags.ids);
-
-    // Clicking "Enter System" switches to System scale (landing in the 2D chart) and reveals System menus & 3-tier breadcrumb
+    // The System scale button enters the selected system (landing in the 2D chart) and reveals System menus & 3-tier breadcrumb
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="create"]')!.click();
-    inspector.querySelector<HTMLButtonElement>('[data-enter-system="1"]')!.click();
+    scaleSystem.click();
     await vi.waitFor(() => expect(controller.getState().viewLevel).toBe("system"));
     expect(controller.getState().mode).toBe("chart2d");
 

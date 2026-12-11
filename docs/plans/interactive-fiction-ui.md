@@ -25,7 +25,7 @@
 | Shell Element | `studio` | `playtest` | `play` / `playOnly` |
 |---|---|---|---|
 | `Create`, `Display`, `Editors` Drawer | Visible | Hidden (toggleable via Debug Strip) | `Create` & `Editors` hidden; safe Display layers only |
-| Story Studio Drawer | Openable from `Editors` / top bar | Minimized ("Back to Studio") | Hidden (`playOnly` strips Studio entry completely) |
+| Story Studio Drawer | Openable from the `Scripting` tab / top bar | Minimized ("Back to Studio") | Hidden (`playOnly` strips the Scripting tab completely) |
 | Play Mode HUD & Story Dock | Hidden | Visible | Visible |
 | Playtest Debug Strip | Hidden | Visible | Hidden |
 | Raw GM `note` Tooltips & Map Editors | Visible | Suppressed (optional toggle in debugger) | Suppressed (`spoilerPolicy.hideRawEntityNotes`) |
@@ -46,7 +46,7 @@ When a file opens with `story.meta.playOnly === true` (or the user clicks **Play
 ## 3. Story Studio (Authoring Workspace)
 
 ### 3.1 Entry & Layout
-- **Entry Point:** A **Story Studio** action in the `Editors` tab (available across all three scales—`Sector`, `System`, and `World`—unlike planet-only editors) plus a quick **Story** pill in the shell header whenever the open map/sector carries a `StoryBundle`.
+- **Entry Point:** A top-level **Scripting** tab in the main drawer, placed after `Editors` and available across all three scales (`Sector`, `System`, and `World`); clicking it opens Story Studio. A quick **Story** pill in the shell header appears whenever the open map/sector carries a `StoryBundle`.
 - **Workspace Geometry:** Opens a resizable dark-glass **Studio Drawer** (`460px–580px`, collapsible to an edge strip) docked beside the live map viewport so writers see camera moves, picked entities, and stage previews in real time.
 
 ### 3.2 Studio Sub-Tabs (`.astral-tabs`)

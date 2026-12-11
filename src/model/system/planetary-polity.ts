@@ -223,7 +223,7 @@ export function preparePlanetaryGenerationConfig(
       config.map.eras = getSettingEras(settingPack.id);
     }
 
-    if (bodySociety.role === "ruins" || bodySociety.effectiveHI >= 5) {
+    if (bodySociety.role === "ruins" || bodySociety.effectiveHI >= 5 || (bodySociety.population ?? 0) <= 0) {
       config.generation.cultures.limit = bodySociety.role === "ruins" ? 0 : bodySociety.cultures.length;
       config.generation.states.limit = 0;
       config.generation.burgs.limit = 0;

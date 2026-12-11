@@ -20,12 +20,12 @@ Astral Cartographer's **Interactive Fiction** system lets writers build branchin
 ## Getting Started: Create, Edit, and Play
 
 ### 1. Opening Story Studio
-Story tools live in the **Editors** tab of the main drawer across every scale (**Sector**, **System**, and **World**):
+Story tools live in the **Scripting** tab of the main drawer, after **Editors** and available across every scale (**Sector**, **System**, and **World**):
 
-1. Open the drawer (`Tab`) and switch to **Editors**.
-2. Under **Interactive Fiction**, click **Story Studio**.
+1. Open the drawer (`Tab`) and click **Scripting**.
+2. Story Studio opens directly.
    - If the open map or sector has no story yet, Story Studio creates a starter bundle with an opening chapter (`01_chapter`) and `=== opening ===` scene.
-   - If a story already exists, **Play Story** also appears beside **Story Studio** to launch Play Mode directly.
+   - If a story already exists, use **Play** in the Story Studio header to launch Play Mode directly.
 
 ### 2. Authoring in the `Write` Tab
 The **Write** tab keeps the live map visible beside your script:

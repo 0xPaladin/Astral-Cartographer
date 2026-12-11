@@ -1358,6 +1358,30 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const development = getSettingDevelopment(settingId)?.baseline ?? 50;
   const bodyRoles = new Map<string, BodySettlementRole>();
   const bodyCapacities = new Map<string, number>();
+  const surfaceBodies = effectiveBodies.filter(isSurfaceBody);
+
+  // Auto systems settle every habitable planet/moon plus a seeded 2-4 of the hostile
+  // planets/moons; other bodies are left uninhabited.
+  const inhabited = new Set(
+    surfaceBodies.filter(body => body.astro.HI <= 2 || cores.includes(body.id)).map(body => body.id)
+  );
+  if ((input.coreWorlds ?? "auto") === "auto") {
+    const candidates = surfaceBodies.filter(
+      body => !inhabited.has(body.id) && (body.astro.HI === 3 || body.astro.HI === 4)
+    );
+    const rng = createRng(
+      `${input.societySeed || input.systemSeed}/society/population/${regime}/${input.cultureSet ?? "auto"}`
+    );
+    const count = Math.min(candidates.length, rng.int(2, 4));
+    for (let i = 0; i < count; i += 1) {
+      const index = rng.int(0, candidates.length - 1);
+      inhabited.add(candidates[index]!.id);
+      candidates.splice(index, 1);
+    }
+  } else {
+    for (const body of surfaceBodies) inhabited.add(body.id);
+  }
+
   for (const body of effectiveBodies) {
     const surface = isSurfaceBody(body);
     const role: BodySettlementRole = !surface
@@ -1368,17 +1392,18 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
           : "cradle"
         : offWorldRole(body, regime);
     bodyRoles.set(body.id, role);
-    bodyCapacities.set(body.id, surface ? bodyCapacity(body, role, development) : 0);
+    bodyCapacities.set(body.id, surface && inhabited.has(body.id) ? bodyCapacity(body, role, development) : 0);
   }
-  const capacityTotal = [...bodyCapacities.values()].reduce((sum, capacity) => sum + capacity, 0);
+  const settledBodies = surfaceBodies.filter(body => inhabited.has(body.id));
+  const capacityWeights = settledBodies.map(body => bodyCapacities.get(body.id) ?? 0);
+  const capacityTotal = capacityWeights.reduce((sum, capacity) => sum + capacity, 0);
   const systemPopulation =
     input.systemPeople ??
     (input.systemPoints !== undefined ? systemPeopleFor(input.systemPoints, settingId, regime) : undefined) ??
     Math.round(capacityTotal);
-  const populationFor = (bodyId: string): number => {
-    if (capacityTotal <= 0) return 0;
-    return Math.round(systemPopulation * ((bodyCapacities.get(bodyId) ?? 0) / capacityTotal));
-  };
+  const allocations = capacityTotal > 0 ? splitAmount(systemPopulation, capacityWeights) : capacityWeights.map(() => 0);
+  const populationById = new Map(settledBodies.map((body, index) => [body.id, allocations[index] ?? 0]));
+  const populationFor = (bodyId: string): number => populationById.get(bodyId) ?? 0;
   const productFor = (bodyId: string): number | undefined => {
     const total = input.originContext?.product;
     if (!topDown || total === undefined || systemPopulation <= 0) return undefined;
@@ -1413,6 +1438,51 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     const coreIndex = cores.indexOf(body.id);
     const landAreaKm2 = bodyLandAreaKm2(body);
     const population = populationFor(body.id);
+
+    // worlds outside the auto settlement pool stay empty: no outposts, charters, cultures or states
+    if (population <= 0 && coreIndex < 0) {
+      bodies[body.id] = {
+        bodyId: body.id,
+        role: offWorldRole(body, regime) === "ruins" ? "ruins" : "outpost",
+        effectiveArchetype: archetype,
+        effectiveHI: hi,
+        cultures: [],
+        polities: [],
+        targetStates: 0,
+        targetBurgs: 0,
+        population: 0,
+        landAreaKm2,
+        detail: regionDetail,
+        requestedBurgs: 0,
+        producedBurgs: 0,
+        requestedStates: 0,
+        producedStates: 0,
+        summary: "Uninhabited — no settlements"
+      };
+      // a terrain map still exists for the regions editor; it carries no people, claims or markets
+      buildBodyRegionMap(
+        bodies[body.id]!,
+        body,
+        input.systemSeed,
+        regionDetail,
+        0,
+        cultureBases,
+        regime,
+        undefined,
+        undefined,
+        developmentByCulture,
+        development
+      );
+      const deserted = bodies[body.id]!.regionMap;
+      if (deserted) {
+        deserted.economy = deserted.economy ? { ...deserted.economy, markets: [], trade: [] } : deserted.economy;
+        for (const region of deserted.regions) {
+          delete region.economyRole;
+          delete region.marketId;
+        }
+      }
+      continue;
+    }
 
     if (coreIndex >= 0) {
       const polities = corePolities.get(body.id)!;
@@ -1674,11 +1744,12 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     );
   }
 
-  // Asteroid belts: mostly wild, with at most a syndicate or two backed by the major powers.
+  // Asteroid belts: auto systems always seat a mining syndicate; other systems stay mostly wild.
   const belts: Record<string, BeltSociety> = {};
+  const autoBelts = (input.coreWorlds ?? "auto") === "auto";
   for (const belt of input.belts ?? []) {
     const claimedTotal = rng.range(0.05, 0.35);
-    const count = rng.int(0, 2);
+    const count = autoBelts ? rng.int(1, 2) : rng.int(0, 2);
     const sponsors =
       count > 0 ? drawWeightedWithout(rootCultures, rootWeights, Math.min(count, rootCultures.length), rng) : [];
     const sponsorSum = sponsors.reduce((sum, cult) => sum + (coreWeights.get(cult.id) ?? 0), 0) || 1;

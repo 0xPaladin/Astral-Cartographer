@@ -57,6 +57,8 @@ const FEATURES: Feature[] = ["capital", "port", "citadel", "walls", "plaza", "te
 
 let selectedId: number | null = null;
 let isCellsLayerForced = false; // the cells layer is turned on for the relocation mode
+let unsubscribeModel: (() => void) | null = null;
+let lastReadoutModel: unknown = null;
 
 function open(id: number | string): void {
   if (options.app.mode) return;
@@ -66,6 +68,8 @@ function open(id: number | string): void {
   Layers.show("systems", "labels");
 
   selectedId = +id;
+  unsubscribeModel?.();
+  unsubscribeModel = null;
   renderDialog();
   ensureEl("astralSystemEditor").dataset.entity = `burg:${selectedId}`;
   updateSystemValues();
@@ -75,6 +79,15 @@ function open(id: number | string): void {
     resizable: true,
     onClose: closeSystemEditor,
     position: { my: "left top", at: "left+10 top+10", of: "svg" }
+  });
+
+  // once the shell hydrates the system model, show its planets instead of the generated preview
+  lastReadoutModel = astralShell.getState().system;
+  unsubscribeModel = astralShell.subscribe(state => {
+    if (selectedId === null || state.activeSystemBurgId !== selectedId || !findEl("astralSystemEditor")) return;
+    if (state.system === lastReadoutModel) return;
+    lastReadoutModel = state.system;
+    renderSystemDetails(systemDetailsFor(pack.burgs[selectedId]));
   });
 }
 
@@ -408,7 +421,31 @@ function hiDotColor(hi: number): string {
   return hi === 1 ? "#22c55e" : hi === 2 ? "#eab308" : hi === 3 ? "#f97316" : "#ef4444";
 }
 
-/** The generated star/planet readout: rendered from the details, no listeners and no cache */
+interface ReadoutPlanet {
+  name: string;
+  type: string;
+  orbitAU: number;
+  habitability: string;
+  hi: number;
+}
+
+/** The live model's planets for the selected system, once the shell has hydrated them. */
+function livePlanets(): ReadoutPlanet[] | null {
+  const state = astralShell.getState();
+  if (state.activeSystemBurgId !== getSelectedId() || !state.system) return null;
+  return state.system.bodies
+    .filter(body => body.kind === "planet")
+    .sort((a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU)
+    .map(body => ({
+      name: body.name,
+      type: body.archetype,
+      orbitAU: body.orbit.semiMajorAxisAU,
+      habitability: body.astro.description,
+      hi: body.astro.HI
+    }));
+}
+
+/** The star/planet readout: generated details, with the planets switching to the live model when present. */
 function renderSystemDetails(details: SystemDetails): void {
   const stars = details.stars
     .map(star => {
@@ -419,7 +456,7 @@ function renderSystemDetails(details: SystemDetails): void {
     .join("");
   ensureEl("systemStarsList").innerHTML = stars;
 
-  const planets = details.planets
+  const planets = (livePlanets() ?? details.planets)
     .map(
       planet =>
         `<div class="systemOverviewRow"><span style="${DOT_STYLE}${hiDotColor(planet.hi)}"></span><span>${escapeHtml(
@@ -755,6 +792,8 @@ function removeSelectedSystem(): void {
 
 function closeSystemEditor(): void {
   if (ensureEl("systemRelocate").classList.contains("pressed")) toggleRelocateSystem();
+  unsubscribeModel?.();
+  unsubscribeModel = null;
   selectedId = null;
   Dialog.destroy("astralSystemEditor");
   const editor = findEl("astralSystemEditor");

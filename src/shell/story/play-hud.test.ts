@@ -121,6 +121,7 @@ describe("play-hud & shell-mount integration", () => {
     mounted.root.querySelector<HTMLButtonElement>("[data-cover-new]")!.click();
     expect(mounted.root.querySelector<HTMLElement>('[data-tab="create"]')!.hidden).toBe(true);
     expect(mounted.root.querySelector<HTMLElement>('[data-tab="editors"]')!.hidden).toBe(true);
+    expect(mounted.root.querySelector<HTMLElement>("[data-scripting-tab]")!.hidden).toBe(true);
     expect(mounted.root.querySelector<HTMLElement>('[data-role="story-clock"]')!.textContent).toContain("Dawn");
     expect(mounted.root.querySelectorAll(".astral-story-clock-pip__dot--filled")).toHaveLength(2);
     expect(mounted.root.querySelectorAll("[data-switch-pov]")).toHaveLength(2);

@@ -202,7 +202,7 @@ Added as a dedicated **Story** workspace inside the `Editors` tab / drawer (keep
 ### 9.2 Play Mode & "Play Mode Only" Lock
 - **Runtime Shell:** Toggleable via **Play** in Studio mode, or booted automatically on load when `story.meta.playOnly === true`.
 - **Locked Cartridge Enforcement (`playOnly`):**
-  - Extends the `viewOnly` pattern in `Save-Format.md`: hides `Create`, `Editors`, Story Studio, and raw GM notes/inspectors, presenting a clean **Title / Cover Card** over `coverStage` (*New Story*, *Continue*, *Import `.play.json`*).
+  - Extends the `viewOnly` pattern in `Save-Format.md`: hides `Create`, `Editors`, `Scripting`, and raw GM notes/inspectors, presenting a clean **Title / Cover Card** over `coverStage` (*New Story*, *Continue*, *Import `.play.json`*).
   - Optional **"Publish Compiled Cartridge"** export strips raw chapter script comments/drafts and packs only compiled AST JSON + `playOnly: true`.
 - **Player HUD:**
   - **Story Dock:** Dark-glass narrative card showing POV badge, location breadcrumb, Clock/Progress pips, speaker portrait, prose with interactive map-link hover pulses, and choice buttons (with stat-check odds/dice indicators).
@@ -245,6 +245,6 @@ Added as a dedicated **Story** workspace inside the `Editors` tab / drawer (keep
 4. **Phase 4 — Story Studio Authoring Workspace & Persistence (`src/shell/` + `src/services/io/`) — shipped**
    - Implemented `__ASTRAL_STORY_V1__:` `.map` persistence provider and `.sector.gz` `story` bundling + `compileStoryBundleForExport` (`playOnly` / `compiledOnly` AST stripping) and `auditStoryBundleDependencies` (`src/bridge/story-persistence.ts`, `src/bridge/system/sector-file.ts`, `src/services/io/save.ts`, `src/services/io/load.ts`, `src/shell/shell-state.ts`).
    - Added interactive Playtest Debug Strip (`tick` / progress-clock nudge, `vars` overrides, runtime delta count, Reset, Back to Studio) to `StoryRuntime`, `StoryPlayController`, and `play-hud.ts`.
-   - Built Story Studio drawer (`Write`, `Setup`, `Outline`, `Publish`) with Chapter Rail, `@`/`[[`/`var.`/`clock.`/`pov.actions.` autocomplete, live diagnostics, *Capture Stage*, *Pick on Map*, *Preview Stage*, *Play from Here*, and scale-agnostic `Editors` tab entry (`src/shell/story/studio-helpers.ts`, `src/shell/story/studio-panel.ts`, `src/shell/styles/story-studio.css`, `src/shell/tabs/editors-tab.ts`, `src/shell/shell-mount.ts`), with tests (`story-persistence.test.ts`, `studio-panel.test.ts`).
+   - Built Story Studio drawer (`Write`, `Setup`, `Outline`, `Publish`) with Chapter Rail, `@`/`[[`/`var.`/`clock.`/`pov.actions.` autocomplete, live diagnostics, *Capture Stage*, *Pick on Map*, *Preview Stage*, *Play from Here*, and scale-agnostic `Scripting` tab entry (`src/shell/story/studio-helpers.ts`, `src/shell/story/studio-panel.ts`, `src/shell/styles/story-studio.css`, `src/shell/tabs/editors-tab.ts`, `src/shell/shell-mount.ts`), with tests (`story-persistence.test.ts`, `studio-panel.test.ts`).
 5. **Phase 5 — Visual Editor Parity (Follow-Up)**
    - Build a node-graph / card editor directly on top of the Phase 1 AST with lossless AST → markup serialization so authors can switch freely between visual wiring and text.

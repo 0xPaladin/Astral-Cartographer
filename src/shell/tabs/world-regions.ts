@@ -5,15 +5,18 @@ import {
   layoutRegionMap,
   regionAt
 } from "@/bridge/system/region-map-layout";
+import { archetypeLabel } from "@/bridge/system/system-look";
+import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
+import type { BodySociety } from "@/model/system/system-society";
 import {
   DEFAULT_REGION_LAND_BIAS,
   type RegionDetail,
-  type WorldBurg,
+  type RegionTerrain,
   type WorldRegion,
   type WorldRegionMap
 } from "@/model/system/world-regions";
-import { type RegionMapSelection, type RegionMapViewMode, renderRegionMapSvg } from "@/renderers/astral/region-map";
+import { type RegionMapSelection, renderRegionMapSvg } from "@/renderers/astral/region-map";
 import { Dialog } from "@/ui/dialog/dialog";
 import { ensureEl } from "@/utils/node-utils";
 import { si } from "@/utils/number-utils";
@@ -24,18 +27,15 @@ import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./region-
 const DIALOG_ID = "worldRegionsDialog" as const;
 const MAP_WIDTH = DEFAULT_REGION_MAP_WIDTH;
 const MAP_HEIGHT = DEFAULT_REGION_MAP_HEIGHT;
-const MODES: { id: RegionMapViewMode; label: string }[] = [
-  { id: "terrain", label: "Terrain" },
-  { id: "culture", label: "Culture" },
-  { id: "state", label: "State" }
-];
+const TERRAINS: RegionTerrain[] = ["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"];
 
-/** Open the read-only RegionMap preview for one world. */
+/** Open the world regions editor for one world. */
 export function openWorldRegions(controller: AstralShellController, bodyId: string): void {
   const model = controller.getState().system;
   const body = model?.bodies.find(entry => entry.id === bodyId);
-  const map = model?.society?.bodies[bodyId]?.regionMap;
-  if (!model?.society || !body || !map) return;
+  const bodySociety = model?.society?.bodies[bodyId];
+  const map = bodySociety?.regionMap;
+  if (!model?.society || !body || !bodySociety || !map) return;
 
   Dialog.closeAll();
   Dialog.destroy(DIALOG_ID);
@@ -46,41 +46,37 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
       <div class="astral-regions">
         <div class="astral-regions__map" data-regions-map></div>
         <aside class="astral-regions__side">
-          <div class="astral-regions__summary" data-regions-summary></div>
-          <div class="astral-row astral-regions__modes" data-regions-modes>${MODES.map(
-            mode =>
-              `<button type="button" class="astral-btn astral-btn--ghost" data-region-mode="${mode.id}">${mode.label}</button>`
-          ).join("")}</div>
+          <div class="astral-regions__info" data-regions-info></div>
+          <div class="astral-regions__authoring" data-regions-authoring>
+            <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
+              .map(
+                id =>
+                  `<option value="${id}"${id === (bodySociety.detail ?? "sector") ? " selected" : ""}>${id}</option>`
+              )
+              .join("")}</select></label>
+            <label>Burgs <input data-region-burgs type="number" min="0" max="120" step="1" value="${
+              bodySociety.requestedBurgs ?? map.burgs.length
+            }"${burgsLocked(bodySociety.detail ?? "sector") ? " disabled" : ""} /></label>
+            <label class="astral-regions__bias">
+              <span>Land bias <strong data-region-land-bias-value>${Math.round(
+                (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
+              )}%</strong></span>
+              <input data-region-land-bias type="range" min="0" max="100" step="5" value="${Math.round(
+                (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
+              )}" />
+            </label>
+          </div>
           ${
             systemEconomy
               ? ""
-              : `<div class="astral-row astral-regions__modes">
+              : `<div class="astral-row astral-regions__actions">
             <button type="button" class="astral-btn astral-btn--ghost" data-region-goods>Goods</button>
             <button type="button" class="astral-btn astral-btn--ghost" data-region-markets>Markets</button>
             <button type="button" class="astral-btn astral-btn--ghost" data-region-economy>Economy</button>
           </div>`
           }
-          <div class="astral-regions__authoring" data-regions-authoring>
-            <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
-              .map(
-                id =>
-                  `<option value="${id}"${id === (model.society?.bodies[bodyId]?.detail ?? "sector") ? " selected" : ""}>${id}</option>`
-              )
-              .join("")}</select></label>
-            <label>Burgs <input data-region-burgs type="number" min="0" max="120" step="1" value="${
-              model.society?.bodies[bodyId]?.requestedBurgs ?? map.burgs.length
-            }"${burgsLocked(model.society?.bodies[bodyId]?.detail ?? "sector") ? " disabled" : ""} /></label>
-            <label class="astral-regions__bias">
-              <span>Land bias <strong data-region-land-bias-value>${Math.round(
-                (model.society?.bodies[bodyId]?.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
-              )}%</strong></span>
-              <input data-region-land-bias type="range" min="0" max="100" step="5" value="${Math.round(
-                (model.society?.bodies[bodyId]?.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
-              )}" />
-            </label>
-          </div>
-          <div class="astral-regions__details" data-regions-details></div>
         </aside>
+        <div class="astral-regions__table-host" data-regions-table></div>
       </div>
     </div>`
   );
@@ -88,13 +84,13 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
   Dialog.open(DIALOG_ID, {
     title: `Regions of ${body.name}`,
     width: "fit-content",
-    resizable: false,
+    resizable: true,
     position: { my: "center center", at: "center center", of: "svg" },
     onClose: () => panel.destroy()
   });
 }
 
-/** Mount the preview in `container`; exported for the shell tests. */
+/** Mount the editor in `container`; exported for the shell tests. */
 export function mountWorldRegionsPanel(
   controller: AstralShellController,
   bodyId: string,
@@ -105,7 +101,6 @@ export function mountWorldRegionsPanel(
   const initialMap = initialSociety?.bodies[bodyId]?.regionMap;
   if (!initialModel || !initialSociety || !initialMap) return { refresh() {}, destroy() {} };
 
-  let mode: RegionMapViewMode = "terrain";
   let selected: RegionMapSelection | undefined;
   let currentLayout = layoutRegionMap(initialMap, { width: MAP_WIDTH, height: MAP_HEIGHT });
   let lastRenderedMap: WorldRegionMap | undefined;
@@ -114,9 +109,10 @@ export function mountWorldRegionsPanel(
   const currentSnapshot = () => {
     const model = controller.getState().system;
     const society = model?.society;
+    const body = model?.bodies.find(entry => entry.id === bodyId);
     const bodySociety = society?.bodies[bodyId];
     const map = bodySociety?.regionMap;
-    if (!model || !society || !bodySociety || !map) return null;
+    if (!model || !society || !body || !bodySociety || !map) return null;
     const colors = {
       cultures: Object.fromEntries(society.cultures.map(culture => [culture.id, culture.color])),
       states: Object.fromEntries(bodySociety.polities.map(polity => [polity.id, polity.color]))
@@ -130,48 +126,43 @@ export function mountWorldRegionsPanel(
       stateNames: new Map(bodySociety.polities.map(polity => [polity.id, polity.name]))
     };
     const backgroundUrl = controller.getRegionBackgroundUrl?.(bodyId, MAP_WIDTH, MAP_HEIGHT);
-    return { map, bodySociety, colors, context, backgroundUrl };
+    return { map, body, bodySociety, colors, context, backgroundUrl };
+  };
+
+  const renderMap = (snap: NonNullable<ReturnType<typeof currentSnapshot>>) => {
+    const mapEl = container.querySelector<HTMLElement>("[data-regions-map]");
+    if (!mapEl) return;
+    if (snap.map !== lastRenderedMap) {
+      currentLayout = layoutRegionMap(snap.map, { width: MAP_WIDTH, height: MAP_HEIGHT });
+      lastRenderedMap = snap.map;
+    }
+    lastRenderedBg = snap.backgroundUrl;
+    mapEl.innerHTML = renderRegionMapSvg(snap.map, currentLayout, {
+      mode: "terrain",
+      colors: snap.colors,
+      selected,
+      backgroundUrl: snap.backgroundUrl
+    });
   };
 
   const render = () => {
     const snap = currentSnapshot();
     if (!snap) return;
-    const { map, bodySociety, colors, context, backgroundUrl } = snap;
-    if (map !== lastRenderedMap) {
-      currentLayout = layoutRegionMap(map, { width: MAP_WIDTH, height: MAP_HEIGHT });
-      lastRenderedMap = map;
-    }
-    lastRenderedBg = backgroundUrl;
+    renderMap(snap);
+    const infoEl = container.querySelector<HTMLElement>("[data-regions-info]");
+    const tableEl = container.querySelector<HTMLElement>("[data-regions-table]");
+    if (infoEl) infoEl.innerHTML = bodyInfoHtml(snap.body, snap.bodySociety, snap.map);
+    if (tableEl) tableEl.innerHTML = regionTableHtml(snap.map, snap.context);
 
-    const mapEl = container.querySelector<HTMLElement>("[data-regions-map]");
-    const summaryEl = container.querySelector<HTMLElement>("[data-regions-summary]");
-    const detailsEl = container.querySelector<HTMLElement>("[data-regions-details]");
-    if (!mapEl || !summaryEl || !detailsEl) return;
-    mapEl.innerHTML = renderRegionMapSvg(map, currentLayout, { mode, colors, selected, backgroundUrl });
-    summaryEl.innerHTML = summaryHtml(map, context);
-    detailsEl.innerHTML = detailsHtml(map, context, selected);
-
-    const biasPct = Math.round((bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100);
+    const biasPct = Math.round((snap.bodySociety.landBias ?? snap.map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100);
     const biasInput = container.querySelector<HTMLInputElement>("[data-region-land-bias]");
     const biasLabel = container.querySelector<HTMLElement>("[data-region-land-bias-value]");
     if (biasInput) biasInput.value = String(biasPct);
     if (biasLabel) biasLabel.textContent = `${biasPct}%`;
-
-    for (const button of container.querySelectorAll<HTMLButtonElement>("[data-region-mode]")) {
-      const active = button.dataset.regionMode === mode;
-      button.classList.toggle("astral-btn--primary", active);
-      button.setAttribute("aria-pressed", String(active));
-    }
   };
 
   const onClick = (event: Event) => {
     const target = event.target as HTMLElement;
-    const modeButton = target.closest<HTMLButtonElement>("[data-region-mode]");
-    if (modeButton?.dataset.regionMode) {
-      mode = modeButton.dataset.regionMode as RegionMapViewMode;
-      render();
-      return;
-    }
     if (target.closest("[data-region-goods]")) {
       openRegionGoods(controller, bodyId);
       return;
@@ -194,16 +185,11 @@ export function mountWorldRegionsPanel(
     const pointX = x * scaleX;
     const pointY = y * scaleY;
     const burgId = burgAt(currentLayout, pointX, pointY);
-    if (burgId) {
-      selected = { kind: "burg", id: burgId };
-      render();
-      return;
-    }
-    const regionId = regionAt(currentLayout, pointX, pointY);
-    if (regionId) {
-      selected = { kind: "region", id: regionId };
-      render();
-    }
+    selected = burgId ? { kind: "burg", id: burgId } : undefined;
+    const regionId = selected ? undefined : regionAt(currentLayout, pointX, pointY);
+    if (regionId) selected = { kind: "region", id: regionId };
+    const snap = currentSnapshot();
+    if (snap) renderMap(snap);
   };
 
   const onInput = (event: Event) => {
@@ -217,13 +203,13 @@ export function mountWorldRegionsPanel(
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     if (target.dataset.regionDetail !== undefined) {
       controller.setSystemBodyRegion(bodyId, { detail: target.value as RegionDetail });
-      openWorldRegions(controller, bodyId);
+      render();
       return;
     }
     if (target.dataset.regionBurgs !== undefined) {
       const val = (target as HTMLInputElement).valueAsNumber;
       if (Number.isFinite(val)) controller.setSystemBodyRegion(bodyId, { burgs: Math.max(0, Math.round(val)) });
-      openWorldRegions(controller, bodyId);
+      render();
       return;
     }
     if (target.dataset.regionLandBias !== undefined) {
@@ -235,30 +221,50 @@ export function mountWorldRegionsPanel(
       }
       return;
     }
-    const regionId = target.dataset.regionId;
-    const burgId = target.dataset.burgId;
-    if (!regionId && !burgId) return;
+
     const current = controller.getState().system?.society?.bodies[bodyId];
     if (!current?.regionMap) return;
     const next = structuredClone(current.regionMap);
-    if (regionId) {
-      const region = next.regions.find(entry => entry.id === regionId);
-      if (!region) return;
-      if (target.dataset.regionCulture !== undefined) {
-        if (target.value) region.cultureId = target.value;
-        else delete region.cultureId;
-      } else if (target.dataset.regionState !== undefined) {
-        if (target.value) region.stateId = target.value;
-        else delete region.stateId;
-      }
-    }
+    const burgId = target.dataset.burgId;
     if (burgId && target.dataset.regionBurgName !== undefined) {
       const burg = next.burgs.find(entry => entry.id === burgId);
       if (!burg) return;
       burg.name = target.value.trim() || burg.name;
+      controller.setSystemBodyRegion(bodyId, { regionMap: next });
+      render();
+      return;
+    }
+
+    const regionId = target.dataset.regionId;
+    const field = target.dataset.regionField;
+    if (!regionId || !field) return;
+    const region = next.regions.find(entry => entry.id === regionId);
+    if (!region) return;
+    if (field === "name") {
+      const value = target.value.trim();
+      if (value) region.name = value;
+      else delete region.name;
+    } else if (field === "terrain") {
+      region.terrain = target.value as RegionTerrain;
+    } else if (field === "suitability") {
+      const value = Number(target.value);
+      if (Number.isFinite(value)) region.suitability = Math.max(0, Math.min(100, Math.round(value)));
+    } else if (field === "area") {
+      const value = Number(target.value);
+      if (Number.isFinite(value)) region.areaKm2 = Math.max(0, Math.round(value));
+    } else if (field === "population") {
+      const value = Number(target.value);
+      if (Number.isFinite(value)) region.population = Math.max(0, Math.round(value));
+    } else if (field === "culture") {
+      if (target.value) region.cultureId = target.value;
+      else delete region.cultureId;
+    } else if (field === "state") {
+      if (target.value) region.stateId = target.value;
+      else delete region.stateId;
     }
     controller.setSystemBodyRegion(bodyId, { regionMap: next });
-    openWorldRegions(controller, bodyId);
+    if (field === "population") controller.setSystemWorldPopulationFromRegions(bodyId);
+    render();
   };
 
   const unsubscribe = controller.subscribe?.(() => {
@@ -295,35 +301,73 @@ function burgsLocked(detail: RegionDetail): boolean {
   return detail === "sector" || detail === "standard";
 }
 
-function summaryHtml(map: WorldRegionMap, context: PanelContext): string {
+function bodyInfoHtml(body: CelestialBody, bodySociety: BodySociety, map: WorldRegionMap): string {
+  const astro = body.astro;
+  const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
+  const days = body.orbit.periodDays ? ` (${Math.round(body.orbit.periodDays).toLocaleString()} d)` : "";
+  const orbitText = `${body.orbit.semiMajorAxisAU.toFixed(2)} AU${days}`;
+  const radiusText = radiusKm ? `${Math.round(radiusKm).toLocaleString()} km` : "—";
+  const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
   const people = map.regions.reduce((sum, region) => sum + region.population, 0);
-  return /* html */ `<div class="astral-regions__title">${escapeHtml(context.detail)} detail</div>
+  const polities = bodySociety.polities.slice(0, 2);
+  const politiesLine = polities.length
+    ? `<div class="astral-regions__polities">${polities
+        .map(
+          polity =>
+            `<span class="astral-regions__polity"><span class="astral-regions__dot" style="background:${escapeHtml(
+              polity.color
+            )}"></span>${escapeHtml(polity.name)}</span>`
+        )
+        .join(" · ")}</div>`
+    : "";
+  return /* html */ `<div class="astral-regions__title">${escapeHtml(body.name)}</div>
+    <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${escapeHtml(orbitText)} · ${escapeHtml(radiusText)}</div>
+    <div class="astral-caption">${escapeHtml(astro.atmosphere)} · ${astro.g} g · ${astro.tempC} °C (${escapeHtml(astro.temp)})</div>
+    <div class="astral-caption"><span class="astral-regions__dot" style="background:${hiColor}"></span>HI ${astro.HI} — ${escapeHtml(astro.description)}</div>
+    ${politiesLine}
     <div class="astral-caption">${map.regions.length} regions · ${map.burgs.length} burgs · ${map.states.length} states · ${si(people)} people</div>`;
 }
 
-function detailsHtml(map: WorldRegionMap, context: PanelContext, selected?: RegionMapSelection): string {
-  if (!selected) return `<div class="astral-caption">Click a region or burg to inspect it.</div>`;
-  if (selected.kind === "region") {
-    const region = map.regions.find(entry => entry.id === selected.id);
-    return region ? regionHtml(map, context, region) : "";
-  }
-  const burg = map.burgs.find(entry => entry.id === selected.id);
-  return burg ? burgHtml(map, context, burg) : "";
+function regionTableHtml(map: WorldRegionMap, context: PanelContext): string {
+  if (!map.regions.length) return `<div class="astral-caption">No regions for this world.</div>`;
+  return /* html */ `<div class="astral-regions__table-wrap">
+      <table class="astral-regions__table">
+        <thead><tr>
+          <th>Region</th><th>Terrain</th><th>Suitability</th><th>Area km²</th><th>People</th><th>Culture</th><th>State</th><th>Burg</th>
+        </tr></thead>
+        <tbody>${map.regions.map(region => regionRowHtml(map, context, region)).join("")}</tbody>
+      </table>
+    </div>`;
 }
 
-function regionHtml(map: WorldRegionMap, context: PanelContext, region: WorldRegion): string {
-  const culture = ownerSelect("culture", region.cultureId, context, region.id);
-  const state = ownerSelect("state", region.stateId, context, region.id);
-  return /* html */ `<div class="astral-regions__title">${escapeHtml(region.name ?? `Region ${region.id}`)}</div>
-    <div class="astral-regions__facts">
-      <span>Terrain</span><span>${escapeHtml(region.terrain)}</span>
-      <span>Suitability</span><span>${region.suitability}%</span>
-      <span>Area</span><span>${si(region.areaKm2)} km²</span>
-      <span>People</span><span>${si(region.population)}</span>
-      <span>Culture</span><span>${culture}</span>
-      <span>State</span><span>${state}</span>
-      <span>Burg</span><span>${burgName(map, region.burgId)}</span>
-    </div>`;
+function regionRowHtml(map: WorldRegionMap, context: PanelContext, region: WorldRegion): string {
+  const burg = region.burgId ? map.burgs.find(entry => entry.id === region.burgId) : undefined;
+  return /* html */ `<tr data-region-row="${escapeHtml(region.id)}">
+      <td><input type="text" data-region-id="${escapeHtml(region.id)}" data-region-field="name" value="${escapeHtml(
+        region.name ?? ""
+      )}" placeholder="${escapeHtml(region.id)}" /></td>
+      <td><select data-region-id="${escapeHtml(region.id)}" data-region-field="terrain">${TERRAINS.map(
+        terrain => `<option value="${terrain}"${terrain === region.terrain ? " selected" : ""}>${terrain}</option>`
+      ).join("")}</select></td>
+      <td><input type="number" min="0" max="100" step="1" data-region-id="${escapeHtml(
+        region.id
+      )}" data-region-field="suitability" value="${region.suitability}" /></td>
+      <td><input type="number" min="0" step="1" data-region-id="${escapeHtml(
+        region.id
+      )}" data-region-field="area" value="${Math.round(region.areaKm2)}" /></td>
+      <td><input type="number" min="0" step="1" data-region-id="${escapeHtml(
+        region.id
+      )}" data-region-field="population" value="${region.population}" /></td>
+      <td>${ownerSelect("culture", region.cultureId, context, region.id)}</td>
+      <td>${ownerSelect("state", region.stateId, context, region.id)}</td>
+      <td>${
+        burg
+          ? `<input type="text" data-region-burg-name data-burg-id="${escapeHtml(burg.id)}" value="${escapeHtml(
+              burg.name
+            )}" />`
+          : `<span class="astral-caption">—</span>`
+      }</td>
+    </tr>`;
 }
 
 function ownerSelect(
@@ -335,34 +379,10 @@ function ownerSelect(
   const ids = kind === "culture" ? context.cultureIds : context.stateIds;
   const names = kind === "culture" ? context.cultureNames : context.stateNames;
   const attr = kind === "culture" ? "data-region-culture" : "data-region-state";
-  return `<select ${attr} data-region-id="${escapeHtml(regionId)}"><option value="">Frontier</option>${ids
+  return `<select ${attr} data-region-id="${escapeHtml(regionId)}" data-region-field="${kind}"><option value="">Frontier</option>${ids
     .map(
       entry =>
         `<option value="${escapeHtml(entry)}"${entry === id ? " selected" : ""}>${escapeHtml(names.get(entry) ?? entry)}</option>`
     )
     .join("")}</select>`;
-}
-
-function burgHtml(map: WorldRegionMap, context: PanelContext, burg: WorldBurg): string {
-  const region = map.regions.find(entry => entry.id === burg.regionId);
-  const name = `<input data-region-burg-name data-burg-id="${escapeHtml(burg.id)}" value="${escapeHtml(burg.name)}" />`;
-  return /* html */ `<div class="astral-regions__title">${name}</div>
-    <div class="astral-regions__facts">
-      <span>Kind</span><span>${escapeHtml(burg.kind)}</span>
-      <span>Site</span><span>${escapeHtml(burg.site)}</span>
-      <span>People</span><span>${si(burg.population)}</span>
-      <span>Region</span><span>${escapeHtml(burg.regionId)} · ${escapeHtml(region?.terrain ?? "")}</span>
-      <span>Culture</span><span>${ownerName(context, "culture", region?.cultureId)}</span>
-      <span>State</span><span>${ownerName(context, "state", region?.stateId)}</span>
-    </div>`;
-}
-
-function ownerName(context: PanelContext, kind: "culture" | "state", id: string | undefined): string {
-  if (!id) return "Frontier";
-  const names = kind === "culture" ? context.cultureNames : context.stateNames;
-  return escapeHtml(names.get(id) ?? id);
-}
-
-function burgName(map: WorldRegionMap, id: string | undefined): string {
-  return id ? escapeHtml(map.burgs.find(burg => burg.id === id)?.name ?? id) : "—";
 }

@@ -16,12 +16,12 @@ import "@/model/globals";
 
 function setSurfaceGoods(): void {
   globalThis.options.map.goods = [
-    { i: 1, name: "Grain, Engineered", value: 1, distribution: "biome(4)" },
-    { i: 2, name: "Metal Ingots, Common", value: 2, distribution: "minHeight(45)" },
+    { i: 1, name: "Basic Rations & Organics", value: 1, distribution: "biome(4)" },
+    { i: 2, name: "Common Metals & Feedstock", value: 2, distribution: "minHeight(45)" },
     { i: 3, name: "Fusion Plants", value: 8, recipes: [{ 2: 1 }] },
     { i: 4, name: "Medical Supplies, Advanced", value: 9, recipes: [{ 1: 1 }] },
     { i: 5, name: "Tools, Industrial", value: 7, recipes: [{ 2: 1 }] },
-    { i: 6, name: "Housewares, Basic", value: 4, recipes: [{ 2: 1 }] },
+    { i: 6, name: "Basic Consumer & Tooling", value: 4, recipes: [{ 2: 1 }] },
     { i: 7, name: "Exotic Circuitry & AI Cores", value: 14, recipes: [{ 3: 1 }] },
     { i: 8, name: "Housewares, Advanced", value: 10, recipes: [{ 6: 1 }] },
     { i: 9, name: "Colonial Supplies", value: 5, recipes: [{ 1: 1 }] },

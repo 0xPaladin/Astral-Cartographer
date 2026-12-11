@@ -22,7 +22,28 @@ function controllerFor(bodyId: string, regime = "nearFuture"): AstralShellContro
   return {
     getState: () => ({
       system: {
-        bodies: [{ id: bodyId, name: "Test World" }],
+        bodies: [
+          {
+            id: bodyId,
+            name: "Test World",
+            kind: "planet",
+            parentId: null,
+            archetype: "terran",
+            astro: {
+              kind: "planet",
+              HI: 1,
+              radius: 6371,
+              atmosphere: "Breathable",
+              g: 1,
+              tempC: 15,
+              temp: "temperate",
+              description: "Garden world"
+            },
+            orbit: { semiMajorAxisAU: 1, eccentricity: 0.01, angleRad: 0, periodDays: 365 },
+            colonizable: true,
+            materialized: false
+          }
+        ],
         society: {
           regime,
           cultures: [
@@ -46,19 +67,14 @@ function host(): HTMLElement {
   const container = document.createElement("div");
   container.innerHTML = `
     <div data-regions-map></div>
-    <div data-regions-summary></div>
-    <div class="astral-row" data-regions-modes>
-      <button type="button" data-region-mode="terrain"></button>
-      <button type="button" data-region-mode="culture"></button>
-      <button type="button" data-region-mode="state"></button>
-    </div>
+    <div data-regions-info></div>
     <div data-regions-authoring>
       <select data-region-detail></select>
       <input data-region-burgs type="number" />
       <span data-region-land-bias-value></span>
       <input data-region-land-bias type="range" min="0" max="100" step="5" value="80" />
     </div>
-    <div data-regions-details></div>`;
+    <div data-regions-table></div>`;
   return container;
 }
 
@@ -84,28 +100,39 @@ describe("mountWorldRegionsPanel", () => {
     expect(document.querySelector("[data-region-economy]")).toBeTruthy();
   });
 
-  it("renders the region map, summary and empty-selection hint", () => {
+  it("renders the body info and an editable region table", () => {
     const container = host();
     const panel = mountWorldRegionsPanel(controllerFor("panel-world"), "panel-world", container);
     expect(container.querySelector("[data-region-id]")).toBeTruthy();
     expect(container.querySelector("[data-burg-id]")).toBeTruthy();
-    expect(container.querySelector("[data-regions-summary]")?.textContent).toContain("10 burgs");
-    expect(container.querySelector("[data-regions-details]")?.textContent).toContain("Click a region");
+    expect(container.querySelector("[data-regions-info]")?.textContent).toContain("Test World");
+    expect(container.querySelector("[data-regions-info]")?.textContent).toContain("10 burgs");
+    expect(container.querySelector("[data-regions-table]")?.textContent).toContain("Region");
+    expect(container.querySelector('[data-region-field="population"]')).toBeTruthy();
+    expect(container.querySelector('[data-region-field="terrain"]')).toBeTruthy();
+    expect(container.querySelector('[data-region-field="culture"]')).toBeTruthy();
     expect(container.querySelector("[data-region-detail]")).toBeTruthy();
     expect(container.querySelector("[data-region-burgs]")).toBeTruthy();
-    expect(container.querySelector("[data-region-apply]")).toBeNull();
-    expect(container.querySelector("[data-region-promote]")).toBeNull();
-    expect(container.querySelector('[data-region-mode="terrain"]')?.getAttribute("aria-pressed")).toBe("true");
     panel.destroy();
   });
 
-  it("switches the tint mode and tears down its listener", () => {
+  it("writes a table edit back into the region map", () => {
     const container = host();
-    const panel = mountWorldRegionsPanel(controllerFor("panel-world"), "panel-world", container);
-    const culture = container.querySelector<HTMLButtonElement>('[data-region-mode="culture"]')!;
-    culture.click();
-    expect(culture.getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelector('[data-region-id="region-0"]')?.getAttribute("fill")).toMatch(/^#[0-9a-f]{6}$/);
+    const base = controllerFor("panel-world");
+    const calls: Array<[string, { regionMap?: { regions: Array<{ id: string; name?: string }> } }]> = [];
+    const controller = {
+      ...base,
+      setSystemBodyRegion: (id: string, patch: unknown) => calls.push([id, patch as never])
+    } as unknown as AstralShellController;
+
+    const panel = mountWorldRegionsPanel(controller, "panel-world", container);
+    const input = container.querySelector<HTMLInputElement>('[data-region-field="name"]')!;
+    input.value = "Renamed";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![0]).toBe("panel-world");
+    expect(calls[0]![1].regionMap?.regions[0]?.name).toBe("Renamed");
     panel.destroy();
   });
 

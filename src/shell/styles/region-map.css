@@ -1,18 +1,25 @@
-/* World RegionMap preview: Natural Earth 1 map with Voronoi overlay and inspector. */
+/* World regions editor: map + editable region table. Map left / info right when wide, stacked when tall. */
 .astral-regions {
   display: grid;
-  grid-template-columns: minmax(0, 620px) 17em;
-  gap: var(--ac-space-6);
+  grid-template-columns: minmax(0, 1fr) minmax(22em, 32em);
+  grid-template-areas:
+    "map side"
+    "table table";
+  gap: var(--ac-space-5);
+  width: min(94vw, 84em);
+  max-height: calc(100vh - 8em);
   min-width: min(92vw, 52em);
+  overflow-y: auto;
   color: var(--ac-text);
   font-family: var(--ac-font);
   font-size: var(--ac-text-md);
 }
 
 .astral-regions__map {
-  width: 620px;
-  max-width: 100%;
+  grid-area: map;
+  width: 100%;
   min-width: 0;
+  align-self: start;
 }
 
 .astral-regions__svg {
@@ -98,16 +105,51 @@
 }
 
 .astral-regions__side {
+  grid-area: side;
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-4);
   min-width: 0;
 }
 
-.astral-regions__modes {
-  display: flex;
-  gap: var(--ac-space-2);
-  flex-wrap: wrap;
+.astral-regions__table-host {
+  grid-area: table;
+  min-width: 0;
+}
+
+.astral-regions__info {
+  padding: var(--ac-space-4);
+  border: 1px solid var(--ac-border-soft);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-surface);
+}
+
+.astral-regions__title {
+  font-weight: 600;
+  color: var(--ac-text-bright);
+  margin-bottom: var(--ac-space-2);
+}
+
+.astral-regions__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.astral-regions__polities {
+  margin-top: var(--ac-space-2);
+  font-size: var(--ac-text-sm);
+}
+
+.astral-regions__polity {
+  white-space: nowrap;
+}
+
+.astral-regions__actions {
+  margin-top: var(--ac-space-3);
 }
 
 .astral-regions__authoring {
@@ -145,11 +187,11 @@
 
 .astral-regions__authoring select,
 .astral-regions__authoring input,
-.astral-regions__facts select,
-.astral-regions__facts input {
+.astral-regions__table input,
+.astral-regions__table select {
   min-width: 0;
-  min-height: 2.4em;
-  padding: var(--ac-space-2) var(--ac-space-3);
+  min-height: 2.2em;
+  padding: var(--ac-space-1) var(--ac-space-2);
   border: 1px solid var(--ac-border);
   border-radius: var(--ac-radius-sm);
   background: var(--ac-raised);
@@ -165,32 +207,60 @@
   cursor: not-allowed;
 }
 
-.astral-regions__facts select,
-.astral-regions__facts input {
+.astral-regions__table-wrap {
+  border: 1px solid var(--ac-border);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-raised);
+  overflow-x: auto;
+}
+
+.astral-regions__table {
   width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ac-text-sm);
 }
 
-.astral-regions__summary,
-.astral-regions__details {
-  padding: var(--ac-space-4);
-  border: 1px solid var(--ac-border-soft);
-  border-radius: var(--ac-radius-md);
-  background: var(--ac-surface);
-}
-
-.astral-regions__title {
-  font-weight: 600;
-  color: var(--ac-text-bright);
-  margin-bottom: var(--ac-space-2);
-}
-
-.astral-regions__facts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--ac-space-1) var(--ac-space-4);
-  line-height: 1.5;
-}
-
-.astral-regions__facts > span:nth-child(odd) {
+.astral-regions__table th {
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-bottom: 1px solid var(--ac-border);
+  background: var(--ac-well);
   color: var(--ac-muted);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.astral-regions__table td {
+  padding: var(--ac-space-1) var(--ac-space-2);
+  border-bottom: 1px solid var(--ac-border-soft);
+  vertical-align: middle;
+}
+
+.astral-regions__table tr:last-child td {
+  border-bottom: 0;
+}
+
+.astral-regions__table tr:hover td {
+  background: rgba(56, 189, 248, 0.06);
+}
+
+.astral-regions__table input,
+.astral-regions__table select {
+  width: 100%;
+  min-width: 5em;
+}
+
+.astral-regions__table input[type="number"] {
+  min-width: 4.5em;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .astral-regions {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "side"
+      "table"
+      "map";
+    width: min(92vw, 60em);
+  }
 }

@@ -129,7 +129,7 @@ describe("system chart layout", () => {
       moon("p0-moon-1", "p0", 0.08),
       moon("p0-moon-2", "p0", 0.11)
     ];
-    const layout = buildChartLayout(model(bodies), new Map(), "horizontal", WIDTH, HEIGHT);
+    const layout = buildChartLayout(model(bodies, "one"), new Map(), "horizontal", WIDTH, HEIGHT);
     const parent = layout.cells.find(cell => cell.world?.bodyId === "p0")!;
     expect(parent.moonCells).toHaveLength(3);
     const parentArea = polygonAreaOf(parent.polygon);

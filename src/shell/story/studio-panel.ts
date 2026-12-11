@@ -49,7 +49,8 @@ function lineStartOffset(text: string, targetLine: number): number {
 export function mountStoryStudio(
   host: HTMLElement,
   shell: AstralShellController,
-  play: StoryPlayController
+  play: StoryPlayController,
+  onOpenChange?: (open: boolean) => void
 ): StoryStudioHandle {
   const root = document.createElement("aside");
   root.className = "astral-panel astral-story-studio";
@@ -685,17 +686,21 @@ export function mountStoryStudio(
   root.addEventListener("change", onChange);
   root.addEventListener("click", onClick);
 
+  const setOpen = (open: boolean) => {
+    openState = open;
+    render();
+    onOpenChange?.(open);
+  };
+
   const api: StoryStudioHandle = {
     element: root,
     open: () => {
       ensureDraft();
-      openState = true;
-      render();
+      setOpen(true);
     },
     close: () => {
       stopPicking();
-      openState = false;
-      render();
+      setOpen(false);
     },
     toggle: () => {
       if (openState) api.close();

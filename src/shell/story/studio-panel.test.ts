@@ -23,15 +23,17 @@ describe("Story Studio & Playtest Debug Strip", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens from Editors tab, supports chapter editing, autocomplete, Capture Stage, Pick on Map, and Play from Here + Debug Strip", async () => {
+  it("opens from Scripting tab, supports chapter editing, autocomplete, Capture Stage, Pick on Map, and Play from Here + Debug Strip", async () => {
     const controller = new AstralShellController();
     const mounted = mountAstralShell(controller, { mountTarget: document.body, attachWebGL: false });
 
-    // Open Story Studio via Editors tab button
-    mounted.root.querySelector<HTMLButtonElement>('[data-tab="editors"]')!.click();
-    mounted.root.querySelector<HTMLButtonElement>('[data-action="open-story-studio"]')!.click();
+    // Open Story Studio via the Scripting tab
+    mounted.root.querySelector<HTMLButtonElement>("[data-scripting-tab]")!.click();
     expect(mounted.studio.isOpen()).toBe(true);
     expect(mounted.root.querySelector<HTMLElement>(".astral-story-studio")!.hidden).toBe(false);
+    expect(
+      mounted.root.querySelector<HTMLElement>("[data-scripting-tab]")!.classList.contains("astral-tabs__tab--active")
+    ).toBe(true);
 
     // Add a second chapter and verify autocomplete on "[["
     mounted.root.querySelector<HTMLButtonElement>("[data-add-chapter]")!.click();

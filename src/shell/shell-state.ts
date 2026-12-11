@@ -2679,6 +2679,30 @@ export class AstralShellController {
     if (next !== model) this.update({ system: next });
   }
 
+  /** Re-derive a world's population from its regions; keep the system total and burg points in step. */
+  setSystemWorldPopulationFromRegions(bodyId: string): void {
+    const model = this.state.system;
+    const body = model?.society?.bodies[bodyId];
+    if (!model?.society || !body?.regionMap) return;
+    const people = body.regionMap.regions.reduce((sum, region) => sum + Math.max(0, region.population), 0);
+    let next = updateModelSystemPopulations(model, { bodies: { [bodyId]: people } });
+    const society = next.society;
+    if (!society) return;
+    const total = Object.values(society.bodies).reduce((sum, entry) => sum + (entry.population ?? 0), 0);
+    next = { ...next, society: { ...society, systemPopulation: total } };
+    const burgId = this.state.activeSystemBurgId;
+    if (burgId !== null && typeof pack !== "undefined") {
+      const burg = pack.burgs?.[burgId];
+      if (burg) {
+        const points = systemPointsForPeople(total, society.settingId, society.regime);
+        burg.population = Math.round(points * 1e4) / 1e4;
+        next.systemPoints = burg.population;
+        Pack.markChanged();
+      }
+    }
+    this.update({ system: next });
+  }
+
   /** Append a user-authored planet to the active system. */
   addSystemPlanet(): void {
     const model = this.state.system;

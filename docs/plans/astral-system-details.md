@@ -93,7 +93,9 @@ faction code is imported, copied or called.
 ```
 
 This is stable across opens, renames, moves, edits and save/load. It changes only when the map seed
-changes (a new map). A system's detail is therefore reproducible without storing anything.
+changes (a new map). A system's detail is therefore reproducible without storing anything. The
+planets block prefills from these details and switches to the live system model once the shell has
+hydrated it (for example when the System Planets Editor opens), so the two lists agree.
 
 ### The forced class
 

@@ -136,9 +136,22 @@ worldPeople(body) = systemPeople × worldWeight / Σ worldWeight
 ```
 
 `systemPeople` is `peopleOf(sectorBurg)` at adopt time, stored on the system model so a parked
-system keeps it while the planet map is active. Worlds, belts and authored structures all enter the
-weight sum. If the sum is zero (no surface and no habitat), the budget stays on the cradle and the
-system reads as an outpost.
+system keeps it while the planet map is active. Worlds (planets and moons), belts and authored
+structures all enter the weight sum. If the sum is zero (no surface and no habitat), the budget stays
+on the cradle and the system reads as an outpost.
+
+#### Auto world selection
+
+In **Auto** systems the budget is not spread over every surface body. The settlement pool is:
+
+- every planet/moon with **HI 1 or 2**, plus
+- a seeded random draw of **2–4 planets/moons with HI 3 or 4**.
+
+Other planets and moons are left **uninhabited**: no outposts, charters, polities, cultures, states,
+burgs or region map. Shattered regimes keep a 0-people ruins map so scrap can still be scavenged. The
+selected worlds split the budget by the capacity weights above with largest-remainder rounding, so
+their populations sum exactly to the top-level system population, and each world's region map sums
+exactly to its allocation.
 
 When the user edits a materialized world, write back a `population` override on its `BodySociety`,
 then update the sector burg's points on return (`systemPointsForPeople(sum of overrides)`). This keeps
