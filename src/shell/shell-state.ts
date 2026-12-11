@@ -70,6 +70,7 @@ import {
   type SystemPortal,
   surfaceForBody,
   surfacePreviewKey,
+  syncModelDockedVessels,
   updateModelBelt,
   updateModelBodyArchetype,
   updateModelBodyParams,
@@ -106,6 +107,7 @@ import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { getSettingEras, getSettingPack } from "@/data/settings";
 import {
+  advanceVesselTransit,
   createDefaultVessel,
   normalizeVessel,
   type SectorVessel,
@@ -1859,6 +1861,8 @@ export class AstralShellController {
 
     const parkedSession = this.systemParks.get(burgId);
     if (parkedSession) {
+      const syncedModel = syncModelDockedVessels(parkedSession.model, this.dockedVesselsForBurg(burgId));
+      parkedSession.model = syncedModel;
       this.parked.clear();
       for (const [key, value] of parkedSession.parked) this.parked.set(key, value);
       this.activeOriginContext = parkedSession.originContext;
@@ -1871,26 +1875,26 @@ export class AstralShellController {
       }
       if (parkedWorld) this.restoreParked(parkedWorld);
       else this.viewportBridge?.clearWorld();
-      this.viewportBridge?.getGlobeStage().setSystem(parkedSession.model, parkedSession.activeBodyId);
+      this.viewportBridge?.getGlobeStage().setSystem(syncedModel, parkedSession.activeBodyId);
       this.viewportBridge?.getGlobeStage().flyToSystem();
       clearMainTip(); // the sector map's bottom banner does not belong to the system view
       this.update({
         ...(parkedWorld ? {} : { world: null }),
-        system: parkedSession.model,
+        system: syncedModel,
         activeBodyId: parkedSession.activeBodyId,
         activeSystemBurgId: burgId,
         selectedSystemBurgId: burgId,
         viewLevel: "system",
         mode: "globe3d",
         systemBanner: sectorBannerLine(parkedSession.originContext),
-        selectedBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
+        selectedBodyId: parkedSession.activeBodyId || syncedModel.homeworldId || null,
         selectedPortalId: null,
         portalPlacing: false,
         inspectedPick: null,
         pinned: [...parkedSession.pinned],
-        systemForceHabitable: parkedSession.model.forceHabitable ?? true,
-        systemPlanetCount: parkedSession.model.planetCount ?? null,
-        systemOrbitScale: parkedSession.model.orbitScale ?? 1
+        systemForceHabitable: syncedModel.forceHabitable ?? true,
+        systemPlanetCount: syncedModel.planetCount ?? null,
+        systemOrbitScale: syncedModel.orbitScale ?? 1
       });
       if (landingMode !== "globe3d") await this.setMode(landingMode);
       return;
@@ -2066,6 +2070,7 @@ export class AstralShellController {
       ...(saved?.options.beltOverrides ? { beltOverrides: saved.options.beltOverrides } : {}),
       ...(saved?.options.customBelts ? { customBelts: saved.options.customBelts } : {}),
       ...(saved?.options.structures ? { structures: saved.options.structures } : {}),
+      dockedVessels: this.dockedVesselsForBurg(burgId),
       ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
       ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
       ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
@@ -2109,10 +2114,12 @@ export class AstralShellController {
     // a parked session owns a model for this system already: the next entry restores it fully
     const parkedSession = this.systemParks.get(burgId);
     if (parkedSession) {
+      const syncedModel = syncModelDockedVessels(parkedSession.model, this.dockedVesselsForBurg(burgId));
+      parkedSession.model = syncedModel;
       this.systemModelBurgId = burgId;
       this.update({
-        system: parkedSession.model,
-        activeBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
+        system: syncedModel,
+        activeBodyId: parkedSession.activeBodyId || syncedModel.homeworldId || null,
         activeSystemBurgId: burgId,
         systemBanner: sectorBannerLine(parkedSession.originContext)
       });
@@ -2573,7 +2580,7 @@ export class AstralShellController {
     this.viewportBridge?.getGlobeStage().focusSystemBody(body.id);
   }
 
-  /** Select any system node (body, belt, or structure), focusing its body or host body when applicable. */
+  /** Select any system node (body, belt, structure, or docked vessel), focusing its body or host body when applicable. */
   focusNode(nodeId: string): void {
     const model = this.state.system;
     if (!model || this.state.generating) return;
@@ -2582,11 +2589,18 @@ export class AstralShellController {
       return;
     }
     const structure = model.structures.find(entry => entry.id === nodeId);
+    const vessel = model.dockedVessels?.find(entry => entry.id === nodeId && entry.location.kind === "system");
     const isBelt = model.belts.some(entry => entry.id === nodeId);
-    if (!structure && !isBelt) return;
+    if (!structure && !vessel && !isBelt) return;
     this.update({ selectedBodyId: nodeId, selectedPortalId: null, inspectedPick: null });
-    if (this.state.mode !== "chart2d" && structure?.anchor.type === "body") {
-      this.viewportBridge?.getGlobeStage().focusSystemBody(structure.anchor.parentId);
+    const bodyHostId =
+      structure?.anchor.type === "body"
+        ? structure.anchor.parentId
+        : vessel?.location.kind === "system" && vessel.location.anchor.type === "body"
+          ? vessel.location.anchor.parentId
+          : null;
+    if (this.state.mode !== "chart2d" && bodyHostId) {
+      this.viewportBridge?.getGlobeStage().focusSystemBody(bodyHostId);
     }
   }
 
@@ -3007,6 +3021,33 @@ export class AstralShellController {
     });
   }
 
+  private dockedVesselsForBurg(burgId: number): SectorVessel[] {
+    return this.sectorVessels.filter(vessel => vessel.location.kind === "system" && vessel.location.burgId === burgId);
+  }
+
+  private syncDockedVesselsIntoSystemModels(): boolean {
+    for (const [burgId, session] of this.systemParks) {
+      session.model = syncModelDockedVessels(session.model, this.dockedVesselsForBurg(burgId));
+    }
+    if (!this.state.system || this.state.activeSystemBurgId === null) return false;
+    const nextDocked = this.dockedVesselsForBurg(this.state.activeSystemBurgId);
+    const nextSystem = syncModelDockedVessels(this.state.system, nextDocked);
+    const prevWasVessel = Boolean(
+      this.state.selectedBodyId && this.state.system.dockedVessels?.some(v => v.id === this.state.selectedBodyId)
+    );
+    const stillDocked = Boolean(this.state.selectedBodyId && nextDocked.some(v => v.id === this.state.selectedBodyId));
+    const clearSel = prevWasVessel && !stillDocked ? null : undefined;
+    if (this.state.viewLevel === "system") {
+      this.applySystemNodeChange(nextSystem, clearSel);
+    } else {
+      this.update({
+        system: nextSystem,
+        ...(clearSel === null ? { selectedBodyId: null } : {})
+      });
+    }
+    return true;
+  }
+
   private syncVesselsLayer(showIfMissing = false): void {
     if (this.state.viewLevel !== "sector" || typeof Layers === "undefined" || typeof document === "undefined") return;
     if (!document.getElementById("vessels")) return;
@@ -3050,7 +3091,7 @@ export class AstralShellController {
     });
     this.sectorVessels = [...this.sectorVessels, merged];
     this.syncVesselsLayer(true);
-    this.emit();
+    if (!this.syncDockedVesselsIntoSystemModels()) this.emit();
     return merged;
   }
 
@@ -3063,7 +3104,7 @@ export class AstralShellController {
     const updated = normalizeVessel({ ...raw, id: current.id });
     this.sectorVessels = this.sectorVessels.map(v => (v.id === vesselId ? updated : v));
     this.syncVesselsLayer(false);
-    this.emit();
+    if (!this.syncDockedVesselsIntoSystemModels()) this.emit();
   }
 
   /** Remove a mobile megaship from the current star sector. */
@@ -3071,7 +3112,30 @@ export class AstralShellController {
     if (!this.sectorVessels.some(v => v.id === vesselId)) return;
     this.sectorVessels = this.sectorVessels.filter(v => v.id !== vesselId);
     this.syncVesselsLayer(false);
-    this.emit();
+    if (!this.syncDockedVesselsIntoSystemModels()) this.emit();
+  }
+
+  /** Advance all active in-transit megaships by `days` according to their speed and route distance. */
+  advanceVesselTransits(days: number, lyPerMapUnit = 0.5): void {
+    if (!Number.isFinite(days) || days <= 0) return;
+    const burgs = this.getSectorPack()?.burgs;
+    let changed = false;
+    this.sectorVessels = this.sectorVessels.map(vessel => {
+      if (vessel.location.kind !== "transit" || vessel.status !== "active" || vessel.speedLyPerDay <= 0) return vessel;
+      const from = burgs?.[vessel.location.fromBurgId];
+      const to = burgs?.[vessel.location.toBurgId];
+      const distLy =
+        from && !from.removed && to && !to.removed
+          ? Math.max(0.01, Math.hypot(to.x - from.x, to.y - from.y) * Math.max(0.01, lyPerMapUnit))
+          : 10;
+      const deltaProgress = (vessel.speedLyPerDay * days) / distLy;
+      const next = advanceVesselTransit(vessel, deltaProgress);
+      if (next !== vessel) changed = true;
+      return next;
+    });
+    if (!changed) return;
+    this.syncVesselsLayer(false);
+    if (!this.syncDockedVesselsIntoSystemModels()) this.emit();
   }
 
   /** Dock or station a mobile megaship inside a sector star system. */
@@ -4155,7 +4219,11 @@ export class AstralShellController {
         preservePopulation: (model.coreWorlds ?? "auto") === "auto"
       });
     }
-    reconcileSystemOffworldEconomy(model.society, { belts: model.belts, structures: model.structures });
+    reconcileSystemOffworldEconomy(model.society, {
+      belts: model.belts,
+      structures: model.structures,
+      vessels: model.dockedVessels
+    });
     this.syncSystemProfile();
   }
 

@@ -225,3 +225,22 @@ export function normalizeVessel(vessel: SectorVessel): SectorVessel {
     ...(vessel.lock !== undefined ? { lock: vessel.lock } : {})
   };
 }
+
+/**
+ * Advance a vessel's interstellar transit progress by deltaProgress [0..1].
+ * Arriving at progress >= 1 docks the vessel in the destination system's inner orbit.
+ */
+export function advanceVesselTransit(vessel: SectorVessel, deltaProgress: number): SectorVessel {
+  if (vessel.location.kind !== "transit" || !Number.isFinite(deltaProgress) || deltaProgress <= 0) return vessel;
+  const progress = clamp(vessel.location.progress + deltaProgress, 0, 1);
+  if (progress >= 1) {
+    return normalizeVessel({
+      ...vessel,
+      location: { kind: "system", burgId: vessel.location.toBurgId, anchor: { type: "star", orbitAU: 1 } }
+    });
+  }
+  return normalizeVessel({
+    ...vessel,
+    location: { ...vessel.location, progress }
+  });
+}

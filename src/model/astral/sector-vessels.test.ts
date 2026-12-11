@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDefaultVessel, normalizeVessel, VESSEL_CLASSES } from "./sector-vessels";
+import { advanceVesselTransit, createDefaultVessel, normalizeVessel, VESSEL_CLASSES } from "./sector-vessels";
 
 describe("sector-vessels", () => {
   it("builds valid default records for every vessel class", () => {
@@ -59,5 +59,25 @@ describe("sector-vessels", () => {
       location: { kind: "sector", x: Number.NaN, y: 240.5 }
     });
     expect(deepSpace.location).toEqual({ kind: "sector", x: 0, y: 240.5 });
+  });
+
+  it("advances transit progress and auto-docks upon arrival", () => {
+    const base = createDefaultVessel("worldship", {
+      id: "v-transit",
+      location: { kind: "transit", fromBurgId: 1, toBurgId: 4, progress: 0.25 }
+    });
+    const mid = advanceVesselTransit(base, 0.35);
+    expect(mid.location).toEqual({ kind: "transit", fromBurgId: 1, toBurgId: 4, progress: 0.6 });
+
+    const arrived = advanceVesselTransit(mid, 0.5);
+    expect(arrived.location).toEqual({
+      kind: "system",
+      burgId: 4,
+      anchor: { type: "star", orbitAU: 1 }
+    });
+
+    // Non-positive delta or non-transit vessel is unchanged
+    expect(advanceVesselTransit(arrived, 0.2)).toBe(arrived);
+    expect(advanceVesselTransit(base, 0)).toBe(base);
   });
 });

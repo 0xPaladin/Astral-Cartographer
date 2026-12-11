@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "@/model/globals";
+import { createDefaultVessel } from "@/model/astral/sector-vessels";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
@@ -18,6 +19,7 @@ import {
   removeModelStructure,
   restoreProceduralBelts,
   surfaceForBody,
+  syncModelDockedVessels,
   updateModelBelt,
   updateModelBodyArchetype,
   updateModelBodyRegion,
@@ -559,5 +561,26 @@ describe("system-model", () => {
     expect(nextBody.regionMap!.regions[0]!.populationShare).toBeCloseTo(0.5, 6);
     expect(nextBody.regionMap!.regions.reduce((sum, entry) => sum + (entry.populationShare ?? 0), 0)).toBeCloseTo(1, 6);
     expect(nextBody.regionMap!.regions.reduce((sum, entry) => sum + entry.population, 0)).toBe(nextBody.population);
+  });
+
+  it("projects docked vessels without writing them to persisted structure overrides", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysVesselProj-1") };
+    const base = adoptSystem(homeworld, { forceHabitable: true, planetCount: 3, cultureRegime: "swordAndPlanet" });
+    const docked = createDefaultVessel("worldship", {
+      id: "vessel-p1",
+      name: "Citadel Hull",
+      location: { kind: "system", burgId: 1, anchor: { type: "body", parentId: base.homeworldId, zone: "high" } }
+    });
+
+    const synced = syncModelDockedVessels(base, [docked]);
+    expect(synced.dockedVessels?.map(v => v.id)).toEqual(["vessel-p1"]);
+    expect(synced.structures).toEqual([]);
+    expect(synced.society?.offworld?.gateways["vessel-p1"]?.kind).toBe("vessel");
+
+    const updatedSociety = updateModelSociety(synced, { cultureRegime: "nearFuture" });
+    expect(updatedSociety.dockedVessels?.map(v => v.id)).toEqual(["vessel-p1"]);
+
+    const persisted = persistedSystemOverrides(updatedSociety);
+    expect(persisted.structures).toBeUndefined();
   });
 });

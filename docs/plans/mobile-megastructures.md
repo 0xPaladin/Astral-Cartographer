@@ -1,7 +1,7 @@
 # Plan — Mobile Megastructures (Worldships & Capital Vessels)
 
-Updated: 2026-12-11. **Status: Phase 1–4 shipped; Phase 5 planned.**
-Inputs: [system-non-planetoids.md](system-non-planetoids.md), `src/model/system/system-structures.ts`, `src/bridge/system/sector-file.ts`, `src/shell/shell-state.ts`, `src/controllers/astral-megastructures.ts`, `src/bridge/system/system-chart-stage.ts`, `src/bridge/system/system-layer.ts`, `src/model/system/wildland-economy.ts`.
+Updated: 2026-12-11. **Status: Phases 1–5 shipped.**
+Inputs: [system-non-planetoids.md](system-non-planetoids.md), `src/model/system/system-structures.ts`, `src/bridge/system/sector-file.ts`, `src/shell/shell-state.ts`, `src/shell/shell-mount.ts`, `src/controllers/astral-megastructures.ts`, `src/bridge/system/system-model.ts`, `src/bridge/system/system-nodes.ts`, `src/bridge/system/system-chart-layout.ts`, `src/bridge/system/system-chart-stage.ts`, `src/bridge/system/system-layer.ts`, `src/model/system/wildland-economy.ts`.
 
 ## 1. Goal
 
@@ -179,6 +179,8 @@ Defaults helper `createDefaultVessel(vesselClass, options)` + `normalizeVessel(v
    - Added `src/renderers/astral/draw-vessels.ts` (`vessels` viewport layer registered in `src/renderers/layers.ts`, `src/renderers/viewport/viewport.ts`, and `src/data/astral-layer-labels.ts`) rendering directional megaship markers, docked tethers, dashed transit vectors, destination rings, and zoom-scaled labels.
    - Wired vessel hover tooltips (`src/ui/map/map-tooltip.ts`), click-to-open (`src/ui/map/viewbox-events.ts`), layer auto-sync (`src/shell/shell-state.ts`), and interactive map-click relocation / `Shift+click` transit plotting (`plot` action in `src/controllers/astral-megastructures.ts`).
    - Unit tests in `src/renderers/astral/draw-vessels.test.ts` and `src/controllers/astral-megastructures.test.ts`.
-5. **Phase 5 — Docked System Projection, 2D Chart / 3D Orrery & Economy**
-   - Project docked vessels into `SystemModel` (chart glyphs, 3D hull meshes, inspector cards, and `wildland-economy.ts` port/foundry bonuses).
-   - Optional Living World transit progression hook.
+5. **Phase 5 — Docked System Projection, 2D Chart / 3D Orrery & Economy — shipped**
+   - Projected docked vessels (`location.kind === "system"`) into `SystemModel.dockedVessels` and `system-nodes.ts` (`"megaship"` node kind) via `syncModelDockedVessels` / `AstralShellController` without persisting duplicates into `SectorSystem.options.structures`.
+   - Integrated docked vessels into `wildland-economy.ts` (active `shipyard` / `trade_hub` / `foundry` vessels halve host gravity cost, unlock anchored belts, and emit `"vessel"` `OffworldGateway` entries supported by `OffworldGatewaySchema`).
+   - Added 2D System Chart megaship glyphs (`system-chart-layout.ts`, `system-chart-stage.ts`), 3D Orrery hull meshes & picking (`system-layer.ts`, `globe-stage.ts`), vessel Inspector cards (`shell-mount.ts`), and `advanceVesselTransit` / `advanceVesselTransits` transit progression helpers (`sector-vessels.ts`, `shell-state.ts`).
+   - Unit tests in `sector-vessels.test.ts`, `wildland-economy.test.ts`, `system-nodes.test.ts`, `system-model.test.ts`, `system-chart-stage.test.ts`, and `shell-vessels.test.ts`.

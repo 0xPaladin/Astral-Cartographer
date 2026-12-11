@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createDefaultVessel } from "@/model/astral/sector-vessels";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
@@ -96,5 +97,32 @@ describe("system-nodes", () => {
     expect(ids.has("belt-0")).toBe(true);
     expect(ids.has("struct-4")).toBe(true);
     expect(ids.has("planet-99")).toBe(false);
+  });
+
+  it("projects docked megaships into node list, orbit lookup, and known IDs", () => {
+    const dockedVessels = [
+      createDefaultVessel("worldship", {
+        id: "vessel-1",
+        name: "Far Wanderer",
+        location: { kind: "system", burgId: 1, anchor: { type: "star", orbitAU: 1.8 } }
+      }),
+      createDefaultVessel("foundry", {
+        id: "vessel-2",
+        name: "Deep Transit",
+        location: { kind: "sector", x: 100, y: 200 }
+      })
+    ];
+    const source = { bodies, belts, structures, dockedVessels };
+    expect(resolveNodeOrbitAU(source, "vessel-1")).toBe(1.8);
+    expect(resolveNodeOrbitAU(source, "vessel-2")).toBeNull();
+
+    const vesselNode = getSystemNode(source, "vessel-1");
+    expect(vesselNode?.nodeKind).toBe("megaship");
+    expect(vesselNode?.claimable).toBe(false);
+    expect(vesselNode?.routeable).toBe(true);
+
+    const ids = knownNodeIds(source);
+    expect(ids.has("vessel-1")).toBe(true);
+    expect(ids.has("vessel-2")).toBe(false);
   });
 });

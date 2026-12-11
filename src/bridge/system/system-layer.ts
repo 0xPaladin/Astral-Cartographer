@@ -1,5 +1,6 @@
 import type { GlobeView } from "@orogen/v2/js/app/globe-view.js";
 import * as THREE from "three";
+import type { SectorVessel } from "@/model/astral/sector-vessels";
 import { createRng } from "@/model/physical/astral-system/rng";
 import type { BeltComposition, BeltDensity } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
@@ -67,6 +68,18 @@ const STRUCTURE_COLORS: Record<SystemStructure["kind"], string> = {
   ringworld: "#eab308",
   dyson: "#f59e0b"
 };
+const VESSEL_COLOR = "#22d3ee";
+
+function createVesselMesh(vesselId: string, scale = 1): THREE.Mesh {
+  const geom = new THREE.ConeGeometry(0.28 * scale, 1.05 * scale, 6);
+  geom.rotateZ(Math.PI / 2);
+  const mesh = new THREE.Mesh(
+    geom,
+    new THREE.MeshPhongMaterial({ color: VESSEL_COLOR, emissive: 0x0e7490, shininess: 18 })
+  );
+  mesh.userData.vesselId = vesselId;
+  return mesh;
+}
 
 interface Flight {
   from: THREE.Quaternion;
@@ -360,7 +373,9 @@ export class SystemLayer {
         ? this.beltGroup.children.filter(obj => obj.visible && Boolean(obj.userData.beltId))
         : []),
       ...(inMoons
-        ? this.moonGroup.children.filter(obj => obj.visible && Boolean(obj.userData.bodyId || obj.userData.structureId))
+        ? this.moonGroup.children.filter(
+            obj => obj.visible && Boolean(obj.userData.bodyId || obj.userData.structureId || obj.userData.vesselId)
+          )
         : [])
     ];
     if (this.currentSystemMix >= 0.5 && this.activeBodyId && this.globeView.globe.visible) {
@@ -374,6 +389,7 @@ export class SystemLayer {
       pickedObj !== this.globeView.globe &&
       !pickedObj.userData.bodyId &&
       !pickedObj.userData.structureId &&
+      !pickedObj.userData.vesselId &&
       !pickedObj.userData.beltId
     ) {
       pickedObj = pickedObj.parent;
@@ -392,6 +408,11 @@ export class SystemLayer {
     if (structureId) {
       const structure = this.model.structures.find(entry => entry.id === structureId);
       return structure ? { kind: "structure", structure, clientX, clientY } : null;
+    }
+    const vesselId = pickedObj.userData.vesselId as string | undefined;
+    if (vesselId) {
+      const vessel = this.model.dockedVessels?.find(entry => entry.id === vesselId);
+      return vessel ? { kind: "vessel", vessel, clientX, clientY } : null;
     }
     const beltId = pickedObj.userData.beltId as string | undefined;
     if (beltId) {
@@ -832,6 +853,43 @@ export class SystemLayer {
         this.addLabel(structure.id, structure.name, mesh, "system", color);
       }
     }
+
+    const dockedVessels: SectorVessel[] = (model.dockedVessels ?? []).filter(v => v.location.kind === "system");
+    for (let idx = 0; idx < dockedVessels.length; idx++) {
+      const vessel = dockedVessels[idx]!;
+      if (vessel.location.kind !== "system") continue;
+      const anchor = vessel.location.anchor;
+      let orbitAU: number | null = null;
+      if (anchor.type === "star") {
+        orbitAU = anchor.orbitAU;
+      } else if (anchor.type === "belt") {
+        const belt = model.belts.find(b => b.id === anchor.beltId);
+        orbitAU = belt ? (belt.innerAU + belt.outerAU) / 2 : null;
+      } else if (anchor.type === "body") {
+        const host = model.bodies.find(b => b.id === anchor.parentId);
+        const isActiveGroup =
+          host && (host.id === this.activeBodyId || (host.kind === "moon" && host.parentId === this.activeBodyId));
+        if (host && !isActiveGroup) {
+          const planet = host.kind === "moon" && host.parentId ? model.bodies.find(b => b.id === host.parentId) : host;
+          orbitAU = planet?.orbit.semiMajorAxisAU ?? host.orbit.semiMajorAxisAU;
+        }
+      }
+      if (orbitAU === null || !Number.isFinite(orbitAU)) continue;
+      const r = orbitSceneRadius(orbitAU);
+      const mesh = createVesselMesh(vessel.id, 1);
+      this.structureGroup.add(mesh);
+      this.structureMeshes.set(vessel.id, mesh);
+      this.track(mesh);
+      if (anchor.type === "star") this.addOrbitRing(r, 0.01, 0.22);
+      this.bodies.push({
+        mesh,
+        radius: r,
+        eccentricity: 0.01,
+        angle0: idx * 1.45 + 0.35,
+        periodDays: Math.sqrt(Math.max(0.05, orbitAU) ** 3 / starMass) * 365.25
+      });
+      this.addLabel(vessel.id, vessel.name, mesh, "system", VESSEL_COLOR);
+    }
   }
 
   private buildOrbits(model: SystemModel, excluded: Set<string>): void {
@@ -971,6 +1029,26 @@ export class SystemLayer {
         periodDays: 14 + idx * 7
       });
       this.addLabel(station.id, station.name, mesh, "moon", STRUCTURE_COLORS.station);
+    });
+
+    const hostVessels = (model.dockedVessels ?? []).filter(v => {
+      if (v.location.kind !== "system" || v.location.anchor.type !== "body") return false;
+      const pid = v.location.anchor.parentId;
+      return pid === active.id || moons.some((_, i) => `${active.id}-moon-${i}` === pid);
+    });
+    hostVessels.forEach((vessel, idx) => {
+      const radius = moonNeighbourhoodRadius(moons.length + hostStations.length + idx);
+      const mesh = createVesselMesh(vessel.id, 0.72);
+      this.moonGroup.add(mesh);
+      this.track(mesh, this.moonDisposables);
+      this.moons.push({
+        mesh,
+        radius,
+        eccentricity: MOON_ECCENTRICITY,
+        angle0: idx * 2.3 + 1.1,
+        periodDays: 12 + idx * 5
+      });
+      this.addLabel(vessel.id, vessel.name, mesh, "moon", VESSEL_COLOR);
     });
   }
 

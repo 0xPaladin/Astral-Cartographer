@@ -1,4 +1,5 @@
 import { Delaunay } from "d3";
+import type { SectorVessel } from "@/model/astral/sector-vessels";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { StructureKind, SystemStructure } from "@/model/system/system-structures";
 import type { PackedGraph } from "@/types/packed-graph";
@@ -87,7 +88,7 @@ export interface ChartCell {
 export interface ChartWorld {
   bodyId: string;
   name: string;
-  kind: "planet" | "moon" | StructureKind;
+  kind: "planet" | "moon" | StructureKind | "megaship";
   x: number;
   y: number;
   radius: number;
@@ -244,6 +245,7 @@ const STRUCTURE_COLORS: Record<StructureKind, string> = {
   ringworld: "#eab308",
   dyson: "#f59e0b"
 };
+const VESSEL_COLOR = "#22d3ee";
 
 function planShares(model: SystemModel, nodeId: string): { claims: ChartClaim[]; cultures: ChartShare[] } {
   const society = model.society;
@@ -296,6 +298,26 @@ function chartStructureFor(
     unclaimedMoons: 0,
     claims: plan.claims,
     cultures: plan.cultures
+  };
+}
+
+function chartVesselFor(vessel: SectorVessel, radius: number, x: number, y: number, orbitAU: number): ChartWorld {
+  return {
+    bodyId: vessel.id,
+    name: vessel.name,
+    kind: "megaship",
+    x,
+    y,
+    radius,
+    color: VESSEL_COLOR,
+    archetype: vessel.vesselClass,
+    ringed: false,
+    mapped: false,
+    isCore: false,
+    orbitAU,
+    unclaimedMoons: 0,
+    claims: [],
+    cultures: []
   };
 }
 
@@ -799,6 +821,11 @@ export function buildChartLayout(
   const belts = model.belts ?? [];
   const structures = model.structures ?? [];
   const starStructures = structures.filter(s => s.anchor.type === "star");
+  const dockedVessels = (model.dockedVessels ?? []).filter(
+    (v): v is SectorVessel & { location: Extract<SectorVessel["location"], { kind: "system" }> } =>
+      v.location.kind === "system"
+  );
+  const starVessels = dockedVessels.filter(v => v.location.anchor.type === "star");
   const moonParentById = new Map(
     model.bodies.filter(b => b.kind === "moon" && b.parentId).map(m => [m.id, m.parentId!])
   );
@@ -809,6 +836,10 @@ export function buildChartLayout(
     ...planets.map(() => ({ x: rng.range(width * 0.16, width * 0.96), y: rng.range(height * 0.12, height * 0.88) })),
     ...belts.map(() => ({ x: rng.range(width * 0.16, width * 0.96), y: rng.range(height * 0.12, height * 0.88) })),
     ...starStructures.map(() => ({
+      x: rng.range(width * 0.16, width * 0.96),
+      y: rng.range(height * 0.12, height * 0.88)
+    })),
+    ...starVessels.map(() => ({
       x: rng.range(width * 0.16, width * 0.96),
       y: rng.range(height * 0.12, height * 0.88)
     }))
@@ -835,21 +866,32 @@ export function buildChartLayout(
       kind: "world" as const,
       body,
       belt: undefined,
-      structure: undefined
+      structure: undefined,
+      vessel: undefined
     })),
     ...belts.map(belt => ({
       anchorAU: belt.innerAU,
       kind: "belt" as const,
       body: undefined,
       belt,
-      structure: undefined
+      structure: undefined,
+      vessel: undefined
     })),
     ...starStructures.map(structure => ({
       anchorAU: structure.anchor.type === "star" ? structure.anchor.orbitAU : 0,
       kind: "structure" as const,
       body: undefined,
       belt: undefined,
-      structure
+      structure,
+      vessel: undefined
+    })),
+    ...starVessels.map(vessel => ({
+      anchorAU: vessel.location.anchor.type === "star" ? vessel.location.anchor.orbitAU : 0,
+      kind: "vessel" as const,
+      body: undefined,
+      belt: undefined,
+      structure: undefined,
+      vessel
     }))
   ].sort((a, b) => a.anchorAU - b.anchorAU);
   const voronoi = Delaunay.from(
@@ -895,11 +937,20 @@ export function buildChartLayout(
         const pid = s.anchor.parentId;
         return pid === body.id || moonParentById.get(pid) === body.id;
       });
-      const subItems: Array<{ kind: "moon"; body: CelestialBody } | { kind: "structure"; structure: SystemStructure }> =
-        [
-          ...claimedMoons.map(child => ({ kind: "moon" as const, body: child })),
-          ...planetStations.map(structure => ({ kind: "structure" as const, structure }))
-        ];
+      const planetVessels = dockedVessels.filter(v => {
+        if (v.location.anchor.type !== "body") return false;
+        const pid = v.location.anchor.parentId;
+        return pid === body.id || moonParentById.get(pid) === body.id;
+      });
+      const subItems: Array<
+        | { kind: "moon"; body: CelestialBody }
+        | { kind: "structure"; structure: SystemStructure }
+        | { kind: "vessel"; vessel: SectorVessel }
+      > = [
+        ...claimedMoons.map(child => ({ kind: "moon" as const, body: child })),
+        ...planetStations.map(structure => ({ kind: "structure" as const, structure })),
+        ...planetVessels.map(vessel => ({ kind: "vessel" as const, vessel }))
+      ];
       const unclaimed = children.length - claimedMoons.length;
       const world = chartWorldFor(
         body,
@@ -972,15 +1023,17 @@ export function buildChartLayout(
           const subWorld =
             sub.kind === "moon"
               ? chartWorldFor(sub.body, model, packs, subRadius, moonPos.x, moonPos.y, false)
-              : chartStructureFor(
-                  sub.structure,
-                  model,
-                  subRadius,
-                  moonPos.x,
-                  moonPos.y,
-                  false,
-                  body.orbit.semiMajorAxisAU
-                );
+              : sub.kind === "structure"
+                ? chartStructureFor(
+                    sub.structure,
+                    model,
+                    subRadius,
+                    moonPos.x,
+                    moonPos.y,
+                    false,
+                    body.orbit.semiMajorAxisAU
+                  )
+                : chartVesselFor(sub.vessel, subRadius, moonPos.x, moonPos.y, body.orbit.semiMajorAxisAU);
           moonCells.push({ polygon: clipped, centroid: moonPos, world: subWorld });
           moonWorlds.push(subWorld);
         });
@@ -1030,21 +1083,22 @@ export function buildChartLayout(
         }
       });
       const beltStations = structures.filter(s => s.anchor.type === "belt" && s.anchor.beltId === item.belt!.id);
+      const beltVessels = dockedVessels.filter(
+        v => v.location.anchor.type === "belt" && v.location.anchor.beltId === item.belt!.id
+      );
       const beltMidAU = (item.belt.innerAU + item.belt.outerAU) / 2;
-      beltStations.forEach((station, idx) => {
-        const angle = (idx / Math.max(1, beltStations.length)) * Math.PI * 2;
-        const offset = beltStations.length > 1 ? 26 : 0;
-        moons.push(
-          chartStructureFor(
-            station,
-            model,
-            12,
-            centroid.x + Math.cos(angle) * offset,
-            centroid.y + Math.sin(angle) * offset,
-            false,
-            beltMidAU
-          )
-        );
+      const beltOrbiters: Array<{ world: (x: number, y: number) => ChartWorld }> = [
+        ...beltStations.map(station => ({
+          world: (x: number, y: number) => chartStructureFor(station, model, 12, x, y, false, beltMidAU)
+        })),
+        ...beltVessels.map(vessel => ({
+          world: (x: number, y: number) => chartVesselFor(vessel, 12, x, y, beltMidAU)
+        }))
+      ];
+      beltOrbiters.forEach((orbiter, idx) => {
+        const angle = (idx / Math.max(1, beltOrbiters.length)) * Math.PI * 2;
+        const offset = beltOrbiters.length > 1 ? 26 : 0;
+        moons.push(orbiter.world(centroid.x + Math.cos(angle) * offset, centroid.y + Math.sin(angle) * offset));
       });
     } else if (item.structure) {
       const s = item.structure;
@@ -1067,6 +1121,21 @@ export function buildChartLayout(
         centroid,
         fill: dominant ? dominant.color : NEUTRAL_FILL,
         habitable,
+        world,
+        moonCells: []
+      });
+      worlds.push(world);
+    } else if (item.vessel) {
+      const v = item.vessel;
+      const radius = Math.max(14, Math.min(36, Math.sqrt(polygonArea(polygon) / Math.PI) * 0.17));
+      const world = chartVesselFor(v, radius, centroid.x, centroid.y, item.anchorAU);
+      cells.push({
+        id: v.id,
+        kind: "world",
+        polygon,
+        centroid,
+        fill: NEUTRAL_FILL,
+        habitable: false,
         world,
         moonCells: []
       });

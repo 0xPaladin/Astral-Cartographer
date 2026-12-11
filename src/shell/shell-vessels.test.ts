@@ -213,4 +213,51 @@ describe("AstralShellController mobile vessels", () => {
     await restoring.generateSector("FreshSector");
     expect(restoring.listSectorVessels()).toHaveLength(0);
   });
+
+  it("projects docked vessels into entered systems without duplicating into structure overrides and advances transits", async () => {
+    const controller = new AstralShellController({
+      generateSectorMap: vi.fn(async req => installSectorPack(req.seed)),
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    await controller.generateSector("ProjectSector");
+
+    const docked = controller.addSectorVessel({
+      vesselClass: "worldship",
+      name: "Silver Span",
+      location: { kind: "system", burgId: 1, anchor: { type: "star", orbitAU: 1.4 } }
+    });
+    const inTransit = controller.addSectorVessel({
+      vesselClass: "survey_cruiser",
+      name: "Far Pathfinder",
+      speedLyPerDay: 20,
+      location: { kind: "transit", fromBurgId: 1, toBurgId: 2, progress: 0.5 }
+    });
+
+    await controller.enterSystemFromSector(1);
+    expect(controller.getState().system?.dockedVessels?.map(v => v.id)).toEqual([docked.id]);
+    expect(controller.getState().system?.structures.some(s => s.id === docked.id)).toBe(false);
+
+    // Focusing a docked vessel selects it without mutating structure overrides
+    controller.focusNode(docked.id);
+    expect(controller.getState().selectedBodyId).toBe(docked.id);
+
+    // Relocating the vessel out clears it from the active system model & selection
+    controller.placeVesselInDeepSpace(docked.id, 300, 300);
+    expect(controller.getState().system?.dockedVessels ?? []).toEqual([]);
+    expect(controller.getState().selectedBodyId).toBeNull();
+
+    // Advancing transit docks the cruiser into burg 2; entering burg 2 projects it immediately
+    // Distance between burgs 1 (100,200) & 2 (400,200) is 300 * 0.5 = 150 ly; 5 days * 20 ly/d = 100 ly (+0.667 progress -> >= 1)
+    controller.advanceVesselTransits(5, 0.5);
+    const updatedTransit = controller.listSectorVessels().find(v => v.id === inTransit.id)!;
+    expect(updatedTransit.location.kind).toBe("system");
+    if (updatedTransit.location.kind === "system") {
+      expect(updatedTransit.location.burgId).toBe(2);
+    }
+
+    await controller.returnToSector();
+    await controller.enterSystemFromSector(2);
+    expect(controller.getState().system?.dockedVessels?.map(v => v.id)).toEqual([inTransit.id]);
+  });
 });

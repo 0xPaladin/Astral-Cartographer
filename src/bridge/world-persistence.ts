@@ -291,7 +291,7 @@ const StructureSocietySchema = z.object({
 
 const OffworldGatewaySchema = z.object({
   nodeId: z.string().min(1),
-  kind: z.enum(["body", "belt", "structure"]),
+  kind: z.enum(["body", "belt", "structure", "vessel"]),
   name: z.string(),
   orbitAU: z.number(),
   gravityCost: z.number().nonnegative(),

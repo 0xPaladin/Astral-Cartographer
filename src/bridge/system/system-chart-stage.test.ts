@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
+import { createDefaultVessel } from "@/model/astral/sector-vessels";
 import type { StarSummary } from "@/model/physical/astral-system/stars";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { generateSystemSociety } from "@/model/system/system-society";
@@ -317,6 +318,32 @@ describe("SystemChartStage", () => {
       .querySelector<SVGGElement>("[data-chart-world='orb-1']")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(onPortalCreate).toHaveBeenCalledWith("belt-0", "orb-1");
+    stage.setPlacing(false);
+    onSelect.mockClear();
+
+    const vessel = createDefaultVessel("worldship", {
+      id: "vessel-chart-1",
+      name: "Meridian Hull",
+      location: { kind: "system", burgId: 1, anchor: { type: "star", orbitAU: 1.5 } }
+    });
+    stage.setModel(
+      {
+        systemSeed: "stage-structs",
+        bodies,
+        belts,
+        structures,
+        dockedVessels: [vessel],
+        society,
+        star,
+        homeworldId: "p0",
+        portals: []
+      } as unknown as SystemModel,
+      new Map()
+    );
+    const megashipGlyph = container.querySelector<SVGGElement>("[data-chart-structure='megaship']");
+    expect(megashipGlyph).toBeTruthy();
+    megashipGlyph!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onSelect).toHaveBeenCalledWith("vessel-chart-1");
 
     stage.dispose();
   });

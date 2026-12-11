@@ -1,17 +1,18 @@
 // Gated offworld big-ticket economy primitives for non-auto (wildland) star systems.
 // Pure over system bodies, belts, structures, and RegionMaps; never touches PackedGraph.
+import type { SectorVessel, VesselCapability } from "@/model/astral/sector-vessels";
 import type { Belt, BeltComposition } from "@/model/physical/astral-system/system";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { isOffworldGood, normalizeRegionRegime, regionGood, regionGoodsForRegime } from "./region-goods";
 import type { CelestialBody } from "./solar-system";
 import { usesSystemEconomy } from "./system-economy";
 import type { BeltSociety, BodySociety, SystemCultureRegime, SystemPolityKind, SystemSociety } from "./system-society";
-import type { StationRole, SystemStructure } from "./system-structures";
+import type { StationRole, StructureAnchor, SystemStructure } from "./system-structures";
 import type { RegionGood, RegionGoodId, WorldRegion, WorldRegionMap } from "./world-regions";
 
 export interface OffworldGateway {
   nodeId: string;
-  kind: "body" | "belt" | "structure";
+  kind: "body" | "belt" | "structure" | "vessel";
   name: string;
   orbitAU: number;
   gravityCost: number;
@@ -107,13 +108,12 @@ export function beltOrbitAU(belt: Pick<Belt, "innerAU" | "outerAU">): number {
   return round3((belt.innerAU + belt.outerAU) / 2);
 }
 
-/** Heliocentric orbit in AU for a star-, body-, or belt-anchored structure. */
-export function structureOrbitAU(
-  structure: Pick<SystemStructure, "anchor">,
+/** Heliocentric orbit in AU for a star-, body-, or belt-anchored structure or vessel. */
+export function anchorOrbitAU(
+  anchor: StructureAnchor,
   bodiesById: ReadonlyMap<string, OrbitCarrier>,
   beltsById: ReadonlyMap<string, Pick<Belt, "innerAU" | "outerAU">>
 ): number {
-  const anchor = structure.anchor;
   if (anchor.type === "star") return anchor.orbitAU;
   if (anchor.type === "belt") {
     const belt = beltsById.get(anchor.beltId);
@@ -121,6 +121,15 @@ export function structureOrbitAU(
   }
   const parent = bodiesById.get(anchor.parentId);
   return parent ? bodyOrbitAU(parent, bodiesById) : 0;
+}
+
+/** Heliocentric orbit in AU for a star-, body-, or belt-anchored structure. */
+export function structureOrbitAU(
+  structure: Pick<SystemStructure, "anchor">,
+  bodiesById: ReadonlyMap<string, OrbitCarrier>,
+  beltsById: ReadonlyMap<string, Pick<Belt, "innerAU" | "outerAU">>
+): number {
+  return anchorOrbitAU(structure.anchor, bodiesById, beltsById);
 }
 
 /** Gravity-well launch penalty for a body, halved when served by an active orbital hub. */
@@ -308,6 +317,7 @@ export function computeRegionCorruption(input: RegionCorruptionInput): number {
 export interface ReconcileOffworldContext {
   belts?: readonly Belt[];
   structures?: readonly SystemStructure[];
+  vessels?: readonly SectorVessel[];
 }
 
 const BELT_EXPORTS: Record<BeltComposition, readonly RegionGoodId[]> = {
@@ -347,6 +357,34 @@ const STATION_NICHES: Record<StationRole, { exports: readonly RegionGoodId[]; im
   }
 };
 const MEGASTRUCTURE_NICHE = STATION_NICHES.habitat;
+
+const VESSEL_PORT_CAPABILITIES: ReadonlySet<VesselCapability> = new Set(["shipyard", "trade_hub", "foundry"]);
+
+const CAPABILITY_NICHES: Record<VesselCapability, StationRole> = {
+  foundry: "mining",
+  shipyard: "shipyard",
+  trade_hub: "trade_hub",
+  habitat: "habitat",
+  research: "research",
+  military: "citadel",
+  diplomatic: "waystation"
+};
+
+function vesselHasPortCapability(vessel: SectorVessel): boolean {
+  return vessel.capabilities.some(cap => VESSEL_PORT_CAPABILITIES.has(cap));
+}
+
+function vesselNiche(vessel: SectorVessel): { exports: readonly RegionGoodId[]; imports: readonly RegionGoodId[] } {
+  const exports: RegionGoodId[] = [];
+  const imports: RegionGoodId[] = [];
+  for (const cap of vessel.capabilities) {
+    const role = CAPABILITY_NICHES[cap];
+    const niche = STATION_NICHES[role];
+    for (const id of niche.exports) if (!exports.includes(id)) exports.push(id);
+    for (const id of niche.imports) if (!imports.includes(id)) imports.push(id);
+  }
+  return exports.length || imports.length ? { exports, imports } : MEGASTRUCTURE_NICHE;
+}
 
 function pickRegimeGoods(
   candidates: readonly RegionGoodId[],
@@ -516,18 +554,29 @@ export function reconcileSystemOffworldEconomy(
   const bodiesById = new Map(society.effectiveBodies.map(body => [body.id, body]));
   const beltsById = new Map((context.belts ?? []).map(belt => [belt.id, belt]));
   const structures = context.structures ?? [];
+  const dockedVessels = (context.vessels ?? []).filter(
+    (vessel): vessel is SectorVessel & { location: Extract<SectorVessel["location"], { kind: "system" }> } =>
+      vessel.location.kind === "system"
+  );
   const devByCulture = new Map(society.cultures.map(culture => [culture.id, culture.development]));
   const fallbackDev = wildlandDefaultDevelopment(regime);
 
   const activeStructures = structures.filter(structure => structure.status === "active");
-  const hasSystemOrbital = activeStructures.some(
-    structure => structure.kind === "orbital" || structure.kind === "ringworld"
+  const activePortVessels = dockedVessels.filter(
+    vessel => vessel.status === "active" && vesselHasPortCapability(vessel)
   );
+  const hasSystemOrbital =
+    activeStructures.some(structure => structure.kind === "orbital" || structure.kind === "ringworld") ||
+    activePortVessels.some(vessel => vessel.location.anchor.type === "star");
   const activeBodyAnchors = new Set<string>();
   const activeBeltAnchors = new Set<string>();
   for (const structure of activeStructures) {
     if (structure.anchor.type === "body") activeBodyAnchors.add(structure.anchor.parentId);
     else if (structure.anchor.type === "belt") activeBeltAnchors.add(structure.anchor.beltId);
+  }
+  for (const vessel of activePortVessels) {
+    if (vessel.location.anchor.type === "body") activeBodyAnchors.add(vessel.location.anchor.parentId);
+    else if (vessel.location.anchor.type === "belt") activeBeltAnchors.add(vessel.location.anchor.beltId);
   }
 
   const gateways: Record<string, OffworldGateway> = {};
@@ -613,6 +662,35 @@ export function reconcileSystemOffworldEconomy(
       gravityCost,
       offworldCapable: gate.capable,
       gateReason: gate.reason,
+      gatewayRegionIds: [],
+      exports,
+      imports,
+      measured: false
+    };
+  }
+
+  for (const vessel of dockedVessels) {
+    const capable = vessel.status === "active" && (regime !== "shattered" || vesselHasPortCapability(vessel));
+    const gateReason =
+      vessel.status !== "active"
+        ? vessel.status
+        : capable
+          ? regime === "shattered"
+            ? "docked relay"
+            : "docked megaship"
+          : "dormant hull";
+    const niche = vesselNiche(vessel);
+    const exports = pickRegimeGoods(niche.exports, byId, regime, true);
+    const exportSet = new Set(exports);
+    const imports = pickRegimeGoods(niche.imports, byId, regime, true).filter(id => !exportSet.has(id));
+    gateways[vessel.id] = {
+      nodeId: vessel.id,
+      kind: "vessel",
+      name: vessel.name,
+      orbitAU: anchorOrbitAU(vessel.location.anchor, bodiesById, beltsById),
+      gravityCost: 0,
+      offworldCapable: capable,
+      gateReason,
       gatewayRegionIds: [],
       exports,
       imports,
