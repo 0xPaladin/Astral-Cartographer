@@ -243,14 +243,15 @@ export class SystemChartStage {
           path.setAttribute("stroke", "#f8fafc");
           path.setAttribute("stroke-width", "2");
         }
-        path.addEventListener("click", event => {
+        const selectBelt = (event: Event): void => {
           event.stopPropagation();
           if (this.placing) {
             this.handlePlacementClick(cell.id);
             return;
           }
           this.onSelect?.(cell.id);
-        });
+        };
+        path.addEventListener("click", selectBelt);
         path.append(title);
         this.layers.get("cells")?.append(path);
         for (const region of cell.belt?.regions ?? []) {
@@ -266,6 +267,8 @@ export class SystemChartStage {
           regPath.setAttribute("stroke-width", "1");
           regPath.setAttribute("stroke-dasharray", "4 3");
           regPath.setAttribute("vector-effect", "non-scaling-stroke");
+          regPath.style.cursor = "pointer";
+          regPath.addEventListener("click", selectBelt);
           this.layers.get("cells")?.append(regPath);
 
           for (const asteroid of region.asteroids) {
@@ -279,6 +282,8 @@ export class SystemChartStage {
             astPath.setAttribute("stroke", "#1e293b");
             astPath.setAttribute("stroke-width", "1.1");
             astPath.setAttribute("vector-effect", "non-scaling-stroke");
+            astPath.style.cursor = "pointer";
+            astPath.addEventListener("click", selectBelt);
             const astTitle = document.createElementNS(SVG_NS, "title");
             astTitle.textContent = cellName;
             astPath.append(astTitle);
@@ -286,9 +291,9 @@ export class SystemChartStage {
           }
         }
         if (this.toggles.labels && cell.belt) {
-          this.layers
-            .get("labels")
-            ?.append(this.text(cell.centroid.x, cell.centroid.y, cell.belt.name, "#94a3b8", "middle"));
+          const label = this.text(cell.centroid.x, cell.centroid.y, cell.belt.name, "#94a3b8", "middle");
+          label.style.pointerEvents = "none";
+          this.layers.get("labels")?.append(label);
         }
       } else {
         path.append(title);

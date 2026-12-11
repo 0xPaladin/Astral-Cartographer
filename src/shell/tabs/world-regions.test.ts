@@ -121,6 +121,19 @@ describe("mountWorldRegionsPanel", () => {
     panel.destroy();
   });
 
+  it("puts the map beside a side column with the info/editor above the table", () => {
+    document.body.innerHTML = '<div id="dialogs"></div>';
+    openWorldRegions(controllerFor("panel-world"), "panel-world");
+    const layout = document.querySelector("#worldRegionsDialog .astral-regions__layout")!;
+    const [map, side] = [...layout.children] as HTMLElement[];
+    expect(map!.classList.contains("astral-regions__map")).toBe(true);
+    expect(side!.classList.contains("astral-regions__side")).toBe(true);
+    expect(side!.querySelector("[data-regions-info]")).toBeTruthy();
+    expect(side!.querySelector("[data-regions-authoring]")).toBeTruthy();
+    expect(side!.querySelector("[data-regions-table]")).toBeTruthy();
+    expect(side!.lastElementChild?.hasAttribute("data-regions-table")).toBe(true);
+  });
+
   it("writes a table edit back into the region map", () => {
     const container = host();
     const base = controllerFor("panel-world");

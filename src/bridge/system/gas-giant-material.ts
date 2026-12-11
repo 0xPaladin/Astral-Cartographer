@@ -356,6 +356,67 @@ export function paintGasGiantDisc(bodyId: string, variant: GasGiantVariant = "gi
   return canvas;
 }
 
+/** Paint a 2:1 equirectangular gas-giant texture, 512 px wide by default, matching the disc palette. */
+export function paintGasGiantEquirect(
+  bodyId: string,
+  variant: GasGiantVariant = "giant",
+  width = 512
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = width >> 1;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  const colors = gasGiantColorsFor(bodyId, variant);
+  const c1 = parseHexRgb(colors.mainColor1);
+  const c2 = parseHexRgb(colors.mainColor2);
+  const cd = parseHexRgb(colors.darkColor);
+  const seed = gasGiantSeedFor(bodyId);
+  const warpOctaves = variant === "ice" ? 3 : 5;
+
+  const lutN = 512;
+  const lutMin = -7.5;
+  const lutSpan = 15;
+  const colorLut = new Float32Array(lutN);
+  for (let i = 0; i < lutN; i++) {
+    const t = lutMin + (i / (lutN - 1)) * lutSpan;
+    colorLut[i] = fractal401(t, seed, -seed, seed, 3);
+  }
+  const sampleBand = (v: number): number => {
+    const u = Math.max(0, Math.min(lutN - 1, ((v - lutMin) / lutSpan) * (lutN - 1)));
+    const i0 = Math.floor(u);
+    const i1 = Math.min(lutN - 1, i0 + 1);
+    return colorLut[i0]! + (colorLut[i1]! - colorLut[i0]!) * (u - i0);
+  };
+
+  const height = canvas.height;
+  const image = ctx.createImageData(width, height);
+  const out = image.data;
+  for (let py = 0; py < height; py++) {
+    const lat = (0.5 - (py + 0.5) / height) * Math.PI;
+    const cosLat = Math.cos(lat);
+    const sy = Math.sin(lat);
+    for (let px = 0; px < width; px++) {
+      const lon = ((px + 0.5) / width) * Math.PI * 2;
+      const sx = cosLat * Math.cos(lon);
+      const sz = cosLat * Math.sin(lon);
+      const latitude = sy * 5;
+      const warping = fractal401(sx * 2, sy * 5, sz * 2, seed, warpOctaves) * 2;
+      const t1 = smoothstep(0.4, 0.6, sampleBand(latitude + warping));
+      const t2 = smoothstep(0.2, 0.8, sampleBand(latitude - warping));
+      const o = 4 * (py * width + px);
+      for (let ch = 0; ch < 3; ch++) {
+        const base = c1[ch]! + (cd[ch]! - c1[ch]!) * t1;
+        out[o + ch] = Math.round(base + (c2[ch]! - base) * t2);
+      }
+      out[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
 /** A lit, banded gas-giant shell; update `uniforms.starPosition` when the star moves. */
 export function createGasGiantMaterial(options: GasGiantMaterialOptions): THREE.ShaderMaterial {
   const variant = options.variant ?? "giant";

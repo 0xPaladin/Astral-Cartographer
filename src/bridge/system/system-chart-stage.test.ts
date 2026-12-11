@@ -309,6 +309,18 @@ describe("SystemChartStage", () => {
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(onSelect).toHaveBeenCalledWith("belt-0");
 
+    onSelect.mockClear();
+    container
+      .querySelector<SVGPathElement>("[data-chart-belt-region]")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onSelect).toHaveBeenCalledWith("belt-0");
+
+    onSelect.mockClear();
+    container
+      .querySelector<SVGPolygonElement>("[data-chart-asteroid]")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onSelect).toHaveBeenCalledWith("belt-0");
+
     stage.setPlacing(true);
     container
       .querySelector<SVGPathElement>("[data-chart-belt='belt-0']")!

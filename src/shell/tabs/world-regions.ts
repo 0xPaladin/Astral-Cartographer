@@ -1,4 +1,3 @@
-import { gasGiantColorsFor } from "@/bridge/system/gas-giant-material";
 import {
   burgAt,
   DEFAULT_REGION_MAP_HEIGHT,
@@ -7,7 +6,14 @@ import {
   regionAt
 } from "@/bridge/system/region-map-layout";
 import { buildChartLayout, type ChartCell } from "@/bridge/system/system-chart-layout";
-import { archetypeLabel, gasGiantVariantFor, isGiantBody, shadeColor } from "@/bridge/system/system-look";
+import {
+  archetypeLabel,
+  canvasToPngDataUrl,
+  gasGiantVariantFor,
+  isGiantBody,
+  paintGasGiantEquirect,
+  projectEquirectToNaturalEarth1
+} from "@/bridge/system/system-look";
 import type { SystemModel } from "@/bridge/system/system-model";
 import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
@@ -33,6 +39,7 @@ import { openRegionEconomy, openRegionGoods, openRegionMarkets } from "./region-
 const DIALOG_ID = "worldRegionsDialog" as const;
 const GIANT_DIALOG_ID = "systemGiantPlanetDialog" as const;
 const BELT_DIALOG_ID = "systemBeltDialog" as const;
+const giantMapCache = new Map<string, string | null>();
 const MAP_WIDTH = DEFAULT_REGION_MAP_WIDTH;
 const MAP_HEIGHT = DEFAULT_REGION_MAP_HEIGHT;
 const TERRAINS: RegionTerrain[] = ["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"];
@@ -87,42 +94,44 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
     "beforeend",
     /* html */ `<div id="${DIALOG_ID}" class="dialog stable editorDialog">
       <div class="astral-regions">
-        <div class="astral-regions__top">
-          <div class="astral-regions__info" data-regions-info></div>
-          <div class="astral-regions__editor" data-regions-authoring>
-            <div class="astral-regions__authoring">
-              <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
-                .map(
-                  id =>
-                    `<option value="${id}"${id === (bodySociety.detail ?? "sector") ? " selected" : ""}>${id}</option>`
-                )
-                .join("")}</select></label>
-              <label>Burgs <input data-region-burgs type="number" min="0" max="120" step="1" value="${
-                bodySociety.requestedBurgs ?? map.burgs.length
-              }"${burgsLocked(bodySociety.detail ?? "sector") ? " disabled" : ""} /></label>
-              <label class="astral-regions__bias">
-                <span>Land bias <strong data-region-land-bias-value>${Math.round(
-                  (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
-                )}%</strong></span>
-                <input data-region-land-bias type="range" min="0" max="100" step="5" value="${Math.round(
-                  (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
-                )}" />
-              </label>
-            </div>
-            ${
-              systemEconomy
-                ? ""
-                : `<div class="astral-row astral-regions__actions">
-              <button type="button" class="astral-btn astral-btn--ghost" data-region-goods>Goods</button>
-              <button type="button" class="astral-btn astral-btn--ghost" data-region-markets>Markets</button>
-              <button type="button" class="astral-btn astral-btn--ghost" data-region-economy>Economy</button>
-            </div>`
-            }
-          </div>
-        </div>
-        <div class="astral-regions__body">
+        <div class="astral-regions__layout">
           <div class="astral-regions__map" data-regions-map></div>
-          <div class="astral-regions__table-host" data-regions-table></div>
+          <div class="astral-regions__side">
+            <div class="astral-regions__top">
+              <div class="astral-regions__info" data-regions-info></div>
+              <div class="astral-regions__editor" data-regions-authoring>
+                <div class="astral-regions__authoring">
+                  <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
+                    .map(
+                      id =>
+                        `<option value="${id}"${id === (bodySociety.detail ?? "sector") ? " selected" : ""}>${id}</option>`
+                    )
+                    .join("")}</select></label>
+                  <label>Burgs <input data-region-burgs type="number" min="0" max="120" step="1" value="${
+                    bodySociety.requestedBurgs ?? map.burgs.length
+                  }"${burgsLocked(bodySociety.detail ?? "sector") ? " disabled" : ""} /></label>
+                  <label class="astral-regions__bias">
+                    <span>Land bias <strong data-region-land-bias-value>${Math.round(
+                      (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
+                    )}%</strong></span>
+                    <input data-region-land-bias type="range" min="0" max="100" step="5" value="${Math.round(
+                      (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
+                    )}" />
+                  </label>
+                </div>
+                ${
+                  systemEconomy
+                    ? ""
+                    : `<div class="astral-row astral-regions__actions">
+                  <button type="button" class="astral-btn astral-btn--ghost" data-region-goods>Goods</button>
+                  <button type="button" class="astral-btn astral-btn--ghost" data-region-markets>Markets</button>
+                  <button type="button" class="astral-btn astral-btn--ghost" data-region-economy>Economy</button>
+                </div>`
+                }
+              </div>
+            </div>
+            <div class="astral-regions__table-host" data-regions-table></div>
+          </div>
         </div>
       </div>
     </div>`
@@ -148,11 +157,13 @@ export function openGiantPlanetEditor(controller: AstralShellController, bodyId:
     "beforeend",
     /* html */ `<div id="${GIANT_DIALOG_ID}" class="dialog stable editorDialog">
       <div class="astral-regions">
-        <div class="astral-regions__top astral-regions__top--single">
-          <div class="astral-regions__info" data-giant-info>${bodyStatsHtml(body)}<div class="astral-caption">No solid surface · orbital access only</div></div>
-        </div>
-        <div class="astral-regions__body astral-regions__body--single">
+        <div class="astral-regions__layout">
           <div class="astral-regions__map" data-giant-map>${giantMapSvg(body)}</div>
+          <div class="astral-regions__side">
+            <div class="astral-regions__top astral-regions__top--single">
+              <div class="astral-regions__info" data-giant-info>${bodyStatsHtml(body)}<div class="astral-caption">No solid surface · orbital access only</div></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>`
@@ -178,12 +189,14 @@ export function openBeltEditor(controller: AstralShellController, beltId: string
     "beforeend",
     /* html */ `<div id="${BELT_DIALOG_ID}" class="dialog stable editorDialog">
       <div class="astral-regions">
-        <div class="astral-regions__top astral-regions__top--single">
-          <div class="astral-regions__info" data-belt-info>${beltInfoHtml(model, belt)}</div>
-        </div>
-        <div class="astral-regions__body">
+        <div class="astral-regions__layout">
           <div class="astral-regions__map" data-belt-map>${beltMapSvg(belt, cell)}</div>
-          <div class="astral-regions__table-host" data-belt-regions>${beltRegionTableHtml(model, belt, cell)}</div>
+          <div class="astral-regions__side">
+            <div class="astral-regions__top astral-regions__top--single">
+              <div class="astral-regions__info" data-belt-info>${beltInfoHtml(model, belt)}</div>
+            </div>
+            <div class="astral-regions__table-host" data-belt-regions>${beltRegionTableHtml(model, belt, cell)}</div>
+          </div>
         </div>
       </div>
     </div>`
@@ -429,40 +442,46 @@ function bodyInfoHtml(body: CelestialBody, bodySociety: BodySociety, map: WorldR
 }
 
 function giantMapSvg(body: CelestialBody): string {
-  const colors = gasGiantColorsFor(body.id, gasGiantVariantFor(body));
-  const rng = createRng(`giant-map:${body.id}`);
-  const width = 560;
-  const height = 360;
-  const cx = width / 2;
-  const cy = height / 2;
-  const radius = 128;
+  const width = MAP_WIDTH;
+  const height = MAP_HEIGHT;
+  const layout = layoutRegionMap(
+    {
+      bodyId: body.id,
+      seed: body.id,
+      detail: "sector",
+      regions: [],
+      burgs: [],
+      cultures: [],
+      states: [],
+      routes: [],
+      measured: false
+    },
+    { width, height }
+  );
+  const cacheKey = `${body.id}:${gasGiantVariantFor(body)}`;
+  let url = giantMapCache.get(cacheKey);
+  if (url === undefined) {
+    const texture = paintGasGiantEquirect(body.id, gasGiantVariantFor(body), 512);
+    const projected = projectEquirectToNaturalEarth1(texture, width, height, {
+      centerLonDeg: layout.centerLonDeg
+    });
+    url = canvasToPngDataUrl(projected);
+    giantMapCache.set(cacheKey, url);
+  }
   const clipId = `giant-map-${body.id.replace(/[^A-Za-z0-9_-]/g, "-")}`;
-  const bands = 7 + rng.int(0, 3);
-  const bandHeight = (2 * radius) / bands;
-  const bandRects = Array.from({ length: bands }, (_, index) => {
-    const y = cy - radius + index * bandHeight;
-    const fill = index % 2 === 0 ? colors.mainColor2 : colors.darkColor;
-    return `<rect x="${cx - radius}" y="${y.toFixed(1)}" width="${2 * radius}" height="${(bandHeight + 0.6).toFixed(
-      1
-    )}" fill="${fill}" opacity="${(0.35 + rng.next() * 0.3).toFixed(2)}" />`;
-  }).join("");
-  const spotX = cx + (rng.next() * 1.2 - 0.6) * radius;
-  const spotY = cy + (rng.next() * 1 - 0.5) * radius * 0.7;
+  const backdrop = url
+    ? `<image class="astral-regions__bg" href="${escapeHtml(url)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" />`
+    : "";
   return /* html */ `<svg class="astral-regions__svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(
     body.name
   )}">
-    <defs><clipPath id="${clipId}"><circle cx="${cx}" cy="${cy}" r="${radius}" /></clipPath></defs>
-    <rect class="astral-regions__space" x="0" y="0" width="${width}" height="${height}" rx="12" />
+    <defs><clipPath id="${clipId}"><path d="${layout.spherePath}" /></clipPath></defs>
+    <path class="astral-regions__disk" d="${layout.spherePath}" />
     <g clip-path="url(#${clipId})">
-      <rect x="${cx - radius}" y="${cy - radius}" width="${2 * radius}" height="${2 * radius}" fill="${
-        colors.mainColor1
-      }" />
-      ${bandRects}
-      <ellipse cx="${spotX.toFixed(1)}" cy="${spotY.toFixed(1)}" rx="${(radius * 0.32).toFixed(
-        1
-      )}" ry="${(radius * 0.17).toFixed(1)}" fill="${shadeColor(colors.darkColor, -0.28)}" opacity="0.7" />
+      ${backdrop}
+      <path class="astral-regions__graticule" d="${layout.graticulePath}" />
     </g>
-    <circle class="astral-regions__rim" cx="${cx}" cy="${cy}" r="${radius}" />
+    <path class="astral-regions__rim" d="${layout.spherePath}" />
   </svg>`;
 }
 

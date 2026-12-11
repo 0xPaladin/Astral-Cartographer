@@ -9,7 +9,7 @@ import type { OrogenPaletteId } from "../orogen-layer-painter";
 import { paintOrogenPhysicalCanvas } from "../orogen-layer-painter";
 import type { SkinArchetype } from "../skin/skin-spec";
 import type { PlanetWorldData } from "../world-data";
-import { type GasGiantVariant, paintGasGiantDisc } from "./gas-giant-material";
+import { type GasGiantVariant, paintGasGiantDisc, paintGasGiantEquirect } from "./gas-giant-material";
 
 const naturalEarthRaw = geoNaturalEarth1Raw as unknown as GeoRawProjection;
 
@@ -292,7 +292,7 @@ export function gasGiantVariantFor(body: CelestialBody): GasGiantVariant {
   return body.astro.kind === "planet" && body.astro.subtype === "Neptune-like" ? "ice" : "giant";
 }
 
-export { paintGasGiantDisc };
+export { paintGasGiantDisc, paintGasGiantEquirect };
 /** Mix a #hex colour toward white (amount > 0) or black (amount < 0), for disc shading. */
 export function shadeColor(hex: string, amount: number): string {
   const raw = hex.trim().replace("#", "");
