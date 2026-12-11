@@ -12,6 +12,8 @@ import {
   openCultureClaimsEditor,
   openSystemBeltsEditor,
   openSystemGoodsEditor,
+  openSystemMoonsEditor,
+  openSystemPlanetsEditor,
   openSystemPolitiesEditor,
   openSystemRegionsEditor,
   openSystemStructuresEditor
@@ -244,7 +246,7 @@ describe("system-editors (Belts & Structures)", () => {
     expect(controller.getState().selectedBodyId).toBeNull();
   });
 
-  it("opens a giant sheet and a belt sector sheet from system nodes", async () => {
+  it("opens a giant sheet from system nodes", async () => {
     document.body.innerHTML = '<div id="dialogs"></div>';
     const controller = await createSystemController("NodeSheetsSys");
     const model = controller.getState().system!;
@@ -263,17 +265,75 @@ describe("system-editors (Belts & Structures)", () => {
     expect(giant.querySelector("[data-regions-authoring]")).toBeNull();
     expect(giant.querySelector("[data-regions-table]")).toBeNull();
     Dialog.closeAll();
+  });
 
-    controller.addSystemBelt({ name: "Table Belt", innerAU: 2.2, outerAU: 3.4, composition: "metallic" });
-    const belt = controller.getState().system!.belts.find(entry => entry.name === "Table Belt")!;
-    expect(openSystemNodeView(controller, belt.id)).toBe(true);
-    const beltSheet = document.getElementById("systemBeltDialog")!;
-    expect(beltSheet.querySelector("[data-belt-info]")?.textContent).toContain("Table Belt");
-    expect(beltSheet.querySelector("[data-belt-map] svg")).toBeTruthy();
-    expect(beltSheet.querySelector("[data-belt-map] .astral-regions__asteroid")).toBeTruthy();
-    expect(beltSheet.querySelector("[data-belt-regions] .table .header")).toBeTruthy();
-    expect(beltSheet.querySelectorAll("[data-belt-regions] .states").length).toBeGreaterThan(0);
+  it("edits belt polity and culture from the Belts Editor", async () => {
+    const controller = await createSystemController("BeltOwnerSys");
+    controller.addSystemBelt({ name: "Owner Belt", innerAU: 2.2, outerAU: 3.4, composition: "metallic" });
+    const belt = controller.getState().system!.belts.find(entry => entry.name === "Owner Belt")!;
+    openSystemBeltsEditor(controller);
+
+    const row = document.querySelector<HTMLElement>(`#sysBeltsBody .states[data-id="${belt.id}"]`)!;
+    const polityInput = row.querySelector<HTMLInputElement>('[data-col="polity"]')!;
+    polityInput.value = "Belt Union";
+    polityInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system!.society!.belts[belt.id]!.polities[0]!.name).toBe("Belt Union");
+
+    const culture =
+      controller.getState().system!.society!.cultures[1] ?? controller.getState().system!.society!.cultures[0]!;
+    const cultureSelect = row.querySelector<HTMLSelectElement>('[data-col="culture"]')!;
+    cultureSelect.value = culture.id;
+    cultureSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(controller.getState().system!.society!.belts[belt.id]!.polities[0]!.cultureId).toBe(culture.id);
+  });
+
+  it("edits structure polity and culture from the Structures Editor", async () => {
+    const controller = await createSystemController("StructOwnerSys");
+    openSystemStructuresEditor(controller);
+    document.getElementById("sysStructsAdd")!.click();
+    const structure = controller.getState().system!.structures[0]!;
+
+    const row = document.querySelector<HTMLElement>(`#sysStructsBody .states[data-id="${structure.id}"]`)!;
+    const polityInput = row.querySelector<HTMLInputElement>('[data-col="polity"]')!;
+    polityInput.value = "Orbital Authority";
+    polityInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system!.society!.structures![structure.id]!.polities[0]!.name).toBe(
+      "Orbital Authority"
+    );
+
+    const culture =
+      controller.getState().system!.society!.cultures[1] ?? controller.getState().system!.society!.cultures[0]!;
+    const cultureSelect = row.querySelector<HTMLSelectElement>('[data-col="culture"]')!;
+    cultureSelect.value = culture.id;
+    cultureSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(controller.getState().system!.society!.structures![structure.id]!.polities[0]!.cultureId).toBe(culture.id);
+  });
+
+  it("drops the removed stat columns from the Planets and Moons editors", async () => {
+    const controller = await createSystemController("CelestialColumnsSys");
+    openSystemPlanetsEditor(controller);
+    const planetHeaders = [...document.querySelectorAll<HTMLElement>("#systemPlanetsEditorHeader [data-col]")].map(
+      el => el.dataset.col
+    );
+    expect(planetHeaders).toContain("development");
+    expect(planetHeaders).not.toContain("stability");
+    expect(planetHeaders).not.toContain("prosperity");
+    expect(planetHeaders).not.toContain("product");
+    expect(planetHeaders).not.toContain("wealth");
+    expect(planetHeaders).not.toContain("corruption");
+    expect(planetHeaders).not.toContain("tax");
     Dialog.closeAll();
+
+    openSystemMoonsEditor(controller);
+    const moonHeaders = [...document.querySelectorAll<HTMLElement>("#systemMoonsEditorHeader [data-col]")].map(
+      el => el.dataset.col
+    );
+    expect(moonHeaders).not.toContain("stability");
+    expect(moonHeaders).not.toContain("prosperity");
+    expect(moonHeaders).not.toContain("product");
+    expect(moonHeaders).not.toContain("wealth");
+    expect(moonHeaders).not.toContain("corruption");
+    expect(moonHeaders).not.toContain("tax");
   });
 
   it("adds, updates, and removes structures via Structures Editor", async () => {

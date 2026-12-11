@@ -254,7 +254,17 @@ export function mountAstralShell(
       },
       onChartSelect: nodeId => {
         const state = controller.getState();
-        if (state.mode === "chart2d" && openSystemNodeView(controller, nodeId)) return;
+        if (state.mode === "chart2d") {
+          if (openSystemNodeView(controller, nodeId)) return;
+          if (state.system?.belts.some(belt => belt.id === nodeId)) {
+            openSystemBeltsEditor(controller);
+            return;
+          }
+          if (state.system?.structures.some(structure => structure.id === nodeId)) {
+            openSystemStructuresEditor(controller);
+            return;
+          }
+        }
         controller.focusNode(nodeId);
       },
       onPortalCreate: (fromBodyId, toBodyId) => controller.addPortal(fromBodyId, toBodyId),

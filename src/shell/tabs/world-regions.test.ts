@@ -79,6 +79,82 @@ function host(): HTMLElement {
   return container;
 }
 
+function moonController(): AstralShellController {
+  const regionMap = generateRegionMap({
+    bodyId: "moon",
+    seed: "moon-seed",
+    hi: 3,
+    archetype: "lunar",
+    landAreaKm2: 38_000_000,
+    detail: "standard",
+    hydrographics: 0,
+    population: 0,
+    burgs: 0,
+    cultures: [{ id: "culture-0" }],
+    states: []
+  });
+  return {
+    getState: () => ({
+      system: {
+        bodies: [
+          {
+            id: "parent",
+            name: "Parent",
+            kind: "planet",
+            parentId: null,
+            archetype: "terran",
+            astro: {
+              kind: "planet",
+              HI: 1,
+              radius: 6371,
+              atmosphere: "Breathable",
+              g: 1,
+              tempC: 15,
+              temp: "temperate",
+              description: "Garden world"
+            },
+            orbit: { semiMajorAxisAU: 1.5, eccentricity: 0.01, angleRad: 0, periodDays: 547.5 },
+            colonizable: true,
+            materialized: false
+          },
+          {
+            id: "moon",
+            name: "Luna",
+            kind: "moon",
+            parentId: "parent",
+            archetype: "lunar",
+            astro: {
+              kind: "planet",
+              HI: 3,
+              radius: 1737,
+              atmosphere: "None",
+              g: 0.16,
+              tempC: -20,
+              temp: "cold",
+              description: "Airless rock"
+            },
+            orbit: { semiMajorAxisAU: 60.33, eccentricity: 0.05, angleRad: 0, periodDays: 27.3 },
+            colonizable: true,
+            materialized: false
+          }
+        ],
+        society: {
+          regime: "nearFuture",
+          cultures: [{ id: "culture-0", name: "First", color: "#ff0000" }],
+          bodies: {
+            moon: {
+              detail: "standard",
+              population: 0,
+              polities: [],
+              regionMap
+            }
+          }
+        }
+      }
+    })
+  } as unknown as AstralShellController;
+}
+
 afterEach(() => {
   Dialog.closeAll();
   document.body.innerHTML = "";
@@ -116,8 +192,30 @@ describe("mountWorldRegionsPanel", () => {
     expect(container.querySelector('[data-col="population"]')).toBeTruthy();
     expect(container.querySelector('[data-region-field="terrain"]')).toBeTruthy();
     expect(container.querySelector('[data-region-field="culture"]')).toBeTruthy();
+    const headerCols = [...container.querySelectorAll<HTMLElement>("[data-regions-table] .header > [data-col]")].map(
+      el => el.dataset.col
+    );
+    expect(headerCols).toEqual([
+      "name",
+      "burg",
+      "culture",
+      "state",
+      "terrain",
+      "suitability",
+      "populationShare",
+      "population"
+    ]);
     expect(container.querySelector("[data-region-detail]")).toBeTruthy();
     expect(container.querySelector("[data-region-burgs]")).toBeTruthy();
+    panel.destroy();
+  });
+
+  it("shows a moon's parent AU, parent distance in K km, and radius", () => {
+    const container = host();
+    const panel = mountWorldRegionsPanel(moonController(), "moon", container);
+    const info = container.querySelector("[data-regions-info]")?.textContent ?? "";
+    expect(info).toContain("1.50 AU | 384 K km (27 days)");
+    expect(info).toContain("R 1,737 km");
     panel.destroy();
   });
 
@@ -132,6 +230,17 @@ describe("mountWorldRegionsPanel", () => {
     expect(side!.querySelector("[data-regions-authoring]")).toBeTruthy();
     expect(side!.querySelector("[data-regions-table]")).toBeTruthy();
     expect(side!.lastElementChild?.hasAttribute("data-regions-table")).toBe(true);
+  });
+
+  it("starts with the compact region columns and exposes the standard column picker", () => {
+    document.body.innerHTML = '<div id="dialogs"></div>';
+    openWorldRegions(controllerFor("panel-world"), "panel-world");
+    const style = document.getElementById("worldRegionsDialogColumnsStyle");
+    expect(style?.textContent).toContain('[data-col="terrain"]');
+    expect(style?.textContent).toContain('[data-col="suitability"]');
+    expect(style?.textContent).toContain('[data-col="population"]');
+    expect(style?.textContent).not.toContain('[data-col="burg"]');
+    expect(document.getElementById("worldRegionsDialogColumnsButton")).toBeTruthy();
   });
 
   it("writes a table edit back into the region map", () => {
