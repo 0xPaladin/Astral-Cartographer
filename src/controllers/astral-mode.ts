@@ -6,8 +6,10 @@ import { ANOMALY_DIVIDER, astralLegend, MARKER_READINGS } from "@/data/astral-ma
 import { ASTRAL_CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, clampDevelopment, DEFAULT_ERAS, type Era, isSameEraList } from "@/data/development";
 import { isAstralBase } from "@/data/name-bases";
+import { getPfBuilding, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
 import { assignAstralStateRoster } from "@/data/roster-content";
 import { getSettingDevelopment, getSettingEras } from "@/data/settings";
+import { buildingName } from "@/data/settings/terms";
 import { Goods } from "@/model/economy/goods-generator";
 import { Production } from "@/model/economy/production-generator";
 import { Icons } from "@/model/icons";
@@ -15,7 +17,7 @@ import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { pickFor, sectorWordFor } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
-import { generateFactionName } from "@/model/political/factions-generator";
+import { generateFactionName, syncFactionState } from "@/model/political/factions-generator";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   getAstralMilitaryUnits,
@@ -32,6 +34,7 @@ import { is3dView, isAstralView, returnToAstralSector, setAstralView } from "@/r
 import { StylePresetsService } from "@/services/style-presets";
 import type { Good } from "@/types/economy";
 import type { MilitaryUnit } from "@/types/military";
+import type { DowntimeScale } from "@/types/pathfinder-downtime";
 import type { StylesData } from "@/types/styles";
 import { refreshEditors } from "@/ui/dialog/dialog-helpers";
 import { invokeActiveZooming } from "@/ui/map/zoom";
@@ -136,6 +139,9 @@ interface MarkerSnapshot {
 interface FactionSnapshot {
   i: number;
   name: string;
+  scale?: DowntimeScale;
+  hqBuildingName?: string;
+  outpostBuildingNames?: Array<string | undefined>;
 }
 
 interface StoredProfile {
@@ -315,7 +321,17 @@ function applyAstralFactions(): void {
   if (!pack?.factions) return;
   const seed = options?.map?.seed ?? "astral-factions";
   for (const faction of pack.factions) {
-    if (!faction?.i || faction.removed || faction.lock) continue;
+    if (!faction?.i || faction.removed) continue;
+    faction.scale = 100;
+    syncFactionState(faction);
+    const renameBld = (b?: { name: string; templateId?: string }) => {
+      if (!b?.templateId) return;
+      const tpl = getPfBuilding(b.templateId) ?? PF_BUILDINGS_CATALOG.guildhall;
+      if (tpl) b.name = buildingName(tpl.id, tpl.name);
+    };
+    renameBld(faction.hq?.building);
+    for (const op of faction.outposts ?? []) renameBld(op.building);
+    if (faction.lock) continue;
     const hqBurgName = faction.hq?.burgId ? pack.burgs?.[faction.hq.burgId]?.name : undefined;
     const hqMarkerName = faction.hq?.markerId !== undefined ? pack.markers?.[faction.hq.markerId]?.name : undefined;
     const rng = createRng(`${seed}/astral/faction/${faction.i}`);
@@ -446,7 +462,16 @@ function reverseAstralState(previous: Profile | null): void {
   if (previous?.factions && pack.factions) {
     for (const snap of previous.factions) {
       const faction = pack.factions.find(entry => entry?.i === snap.i);
-      if (faction) faction.name = snap.name;
+      if (!faction) continue;
+      faction.name = snap.name;
+      faction.scale = snap.scale ?? 10;
+      if (snap.hqBuildingName && faction.hq?.building) faction.hq.building.name = snap.hqBuildingName;
+      if (snap.outpostBuildingNames) {
+        (faction.outposts ?? []).forEach((op, idx) => {
+          const prevName = snap.outpostBuildingNames?.[idx];
+          if (prevName && op.building) op.building.name = prevName;
+        });
+      }
     }
     if (Layers.state.active.includes("factions")) Layers.draw("factions");
   }
@@ -561,7 +586,13 @@ async function enter(): Promise<void> {
 
   const factionsSnapshot: FactionSnapshot[] = (pack.factions ?? [])
     .filter(f => Boolean(f?.i))
-    .map(f => ({ i: f.i, name: f.name }));
+    .map(f => ({
+      i: f.i,
+      name: f.name,
+      scale: f.scale,
+      hqBuildingName: f.hq?.building?.name,
+      outpostBuildingNames: (f.outposts ?? []).map(op => op.building?.name)
+    }));
 
   const next: Profile = {
     stylePreset: options.map.style.preset,

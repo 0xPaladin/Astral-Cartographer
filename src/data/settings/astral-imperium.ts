@@ -63,8 +63,24 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
       wallWooden: "Palisade"
     },
     events: { undeadUprising: "Servitor Mutiny" },
-    teams: { mage: "Psion" },
-    rooms: { scriptorium: "Charter Vault" },
+    teams: { mage: "Psion", priest: "Prelate" },
+    organizations: {
+      artisans_guild: "Chartered Guild",
+      entourage: "House Retinue",
+      mercenary_company: "Free Lance Company"
+    },
+    rooms: { scriptorium: "Charter Vault", throne_room: "High Dais" },
+    buildings: {
+      casters_tower: "Court Spire",
+      guildhall: "Charter Hall",
+      magical_academy: "Psionic Schola",
+      noble_villa: "House Estate",
+      palace: "Imperial Palace"
+    },
+    managers: {
+      abbot: "Confessor-Prelate",
+      steward: "Lord Seneschal"
+    },
     cultureTypes: {
       Generic: "Cosmopolitan",
       Hunting: "Frontier",

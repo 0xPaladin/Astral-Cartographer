@@ -2,12 +2,13 @@ import { heroStartingPackage, rollHeroAttributes } from "@/data/character-action
 import { type Alignment, rollAlignment, rollFigureTraits } from "@/data/culture-traits";
 import { defaultHeroCondition } from "@/data/hero-vitals";
 import { Names } from "@/model/society/names-generator";
-import type { SystemFactionRecord } from "@/model/system/system-factions";
+import { resolveAnchorNodeId } from "@/model/system/system-organizations";
 import type { SystemSociety } from "@/model/system/system-society";
 import type { CharacterStatus, HeroSheet } from "@/types/character";
 import type { FactionRelation } from "@/types/factions";
 import type { HistoricalRoleType } from "@/types/history";
 import type { HeroArchetypeId } from "@/types/living";
+import type { SystemOrganization } from "@/types/pathfinder-downtime";
 import { createRng } from "@/utils/rng";
 
 export type SystemRoleTargetKind = "polity" | "body" | "belt" | "structure" | "faction" | "culture";
@@ -94,24 +95,30 @@ export function buildSystemHeroSheet(seed: string, archetype: HeroArchetypeId = 
   };
 }
 
-const ARCHETYPES_BY_CATEGORY: Record<string, HeroArchetypeId> = {
-  commercial: "factor",
-  adventuring: "ranger",
-  underworld: "shadow",
-  religious: "priest",
-  political: "envoy",
-  martial: "warden"
+const ARCHETYPES_BY_TEMPLATE: Record<string, HeroArchetypeId> = {
+  artisans_guild: "factor",
+  caravan_crew: "factor",
+  ship_crew: "ranger",
+  bounty_hunters: "ranger",
+  hunting_party: "ranger",
+  thieves_guild: "shadow",
+  vagabonds: "shadow",
+  cult: "priest",
+  entourage: "envoy",
+  mercenary_company: "warden",
+  brute_squad: "warden",
+  cabal: "warlock"
 };
 
-/** Deterministically seed system-level characters from polities and system factions. */
+/** Deterministically seed system-level characters from polities and system organizations. */
 export function generateSystemCharacters(input: {
   systemSeed: string;
   societySeed?: string;
   society: SystemSociety;
-  factions: readonly SystemFactionRecord[];
+  organizations: readonly SystemOrganization[];
   currentYear?: number;
 }): SystemCharacterRecord[] {
-  const { systemSeed, societySeed, society, factions, currentYear = 1000 } = input;
+  const { systemSeed, societySeed, society, organizations, currentYear = 1000 } = input;
   const seed = societySeed ?? systemSeed;
   const characters: SystemCharacterRecord[] = [];
   const cultureById = new Map(society.cultures.map(c => [c.id, c]));
@@ -146,47 +153,59 @@ export function generateSystemCharacters(input: {
     }
   }
 
-  // 2. Seed faction leaders / heroes
-  for (const faction of factions) {
-    if (faction.removed) continue;
-    const culture = (faction.cultureId ? cultureById.get(faction.cultureId) : undefined) ?? society.cultures[0];
-    const rng = createRng(`${seed}/sys-char/faction/${faction.id}`);
-    const alignment = rollAlignment(rng, faction.alignment ?? culture?.alignment);
+  // 2. Seed organization leaders / officers / heroes (root HQ orgs first)
+  for (const org of organizations) {
+    if (org.removed || org.parentOrgId) continue;
+    const nodeId = resolveAnchorNodeId(org.anchor);
+    const bodyPolity = org.patronPolityId
+      ? Object.values(society.bodies)
+          .flatMap(b => b.polities)
+          .find(p => p.id === org.patronPolityId)
+      : undefined;
+    const culture = (bodyPolity ? cultureById.get(bodyPolity.cultureId) : undefined) ?? society.cultures[0];
+    const rng = createRng(`${seed}/sys-char/org/${org.id}`);
+    const alignment = rollAlignment(rng, org.alignment ?? culture?.alignment);
     const { virtues, vices } = rollFigureTraits(rng, alignment);
     const age = Math.floor(24 + rng.next() * 24);
-    const isHero = faction.category === "adventuring" || faction.category === "martial" || idx <= 3;
-    const archetype = ARCHETYPES_BY_CATEGORY[faction.category] ?? "freeblade";
+    const templateId = org.templateId ?? "";
+    const isHero =
+      templateId === "bounty_hunters" || templateId === "mercenary_company" || templateId === "cabal" || idx <= 3;
+    const archetype = ARCHETYPES_BY_TEMPLATE[templateId] ?? "freeblade";
     const roleType: HistoricalRoleType =
-      faction.category === "martial"
+      templateId === "mercenary_company"
         ? "general"
-        : faction.category === "adventuring"
+        : templateId === "bounty_hunters" || templateId === "hunting_party"
           ? "adventurer"
-          : faction.category === "religious"
+          : templateId === "cult"
             ? "prophet"
-            : faction.category === "underworld"
+            : templateId === "thieves_guild" || org.allegiance === "clandestine"
               ? "agent"
               : "specialist";
 
+    const charId = `sys-char-${idx}`;
     characters.push({
-      id: `sys-char-${idx}`,
+      id: charId,
       name: generateSystemPersonName(culture?.base, `${seed}/name/${idx}`, idx - 1),
       cultureId: culture?.id,
       birth: currentYear - age,
       alignment,
       virtues,
       vices,
-      locationNodeId: faction.hqNodeId,
+      locationNodeId: nodeId,
       roles: [
         {
           type: roleType,
           targetKind: "faction",
-          targetId: faction.id,
+          targetId: org.id,
           from: currentYear - Math.min(10, age - 16)
         }
       ],
-      factionIds: [faction.id],
+      factionIds: [org.id],
       ...(isHero ? { hero: buildSystemHeroSheet(`${seed}/hero/${idx}`, archetype) } : {})
     });
+    if (org.managers?.[0] && org.managers[0].characterId === undefined) {
+      org.managers[0].characterId = charId;
+    }
     idx += 1;
   }
 

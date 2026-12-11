@@ -1,12 +1,23 @@
-import {
-  getPfBuilding,
-  getPfManager,
-  getPfOrganization,
-  getPfRoom,
-  getPfTeam,
-  PF_CAPITAL_COSTS
-} from "@/data/pathfinder-downtime";
+import { getPfBuilding, getPfManager, getPfOrganization, getPfRoom, getPfTeam } from "@/data/pathfinder-downtime";
+import { buildingName, organizationName } from "@/data/settings/terms";
 import type { Burg } from "@/model/political/burgs-generator";
+import {
+  buildingCreateCost,
+  CAPITAL_TYPES,
+  computeBuildingBreakdown,
+  computeDowntimeBreakdown,
+  computeOrganizationBreakdown,
+  computeUpgradeDelta,
+  createRoomInstance,
+  createTeamInstance,
+  creditCapital,
+  nextDowntimeId,
+  organizationCreateCost,
+  resolveScaledCheck,
+  roomInstanceCost,
+  zeroCapitalPool
+} from "@/model/political/downtime-engine";
+import { isAstralView } from "@/renderers/view-mode";
 import type {
   BurgBuilding,
   BurgDowntimeState,
@@ -17,30 +28,32 @@ import type {
   BurgVehicleStatus,
   DowntimeBuildingBreakdown,
   DowntimeBurgBreakdown,
-  DowntimeCapitalCost,
   DowntimeCapitalEarnings,
   DowntimeCapitalPool,
   DowntimeCapitalType,
   DowntimeCheckResult,
-  DowntimeContribution,
   DowntimeOrganizationBreakdown,
   DowntimeOrganizationRef,
+  DowntimeScale,
   DowntimeUpgradeDelta,
   PfRoomDef
 } from "@/types/pathfinder-downtime";
 import { rand } from "@/utils/probability-utils";
 
-const CAPITAL_TYPES = ["gp", "goods", "influence", "labor", "magic"] as const;
 const DOWNTIME_PREFIX = "Downtime: ";
 
 export interface DowntimeAddOrganizationOptions {
   name?: string;
   templateId?: string;
+  scale?: DowntimeScale;
   buildingIds?: string[];
   createBuildingTemplateId?: string;
   createBuildingName?: string;
   syncToEconomy?: boolean;
   private?: boolean;
+  color?: string;
+  icon?: string;
+  parent?: DowntimeOrganizationRef;
 }
 
 export interface DowntimeAddBuildingOptions {
@@ -65,6 +78,10 @@ export interface DowntimeOrganizationPatch {
   syncToEconomy?: boolean;
   buildingIds?: string[];
   note?: string;
+  scale?: DowntimeScale;
+  color?: string;
+  icon?: string;
+  remitPercent?: number;
 }
 
 export interface DowntimeBuildingPatch {
@@ -84,50 +101,15 @@ export interface DowntimeManagerPatch {
   customName?: string;
   wageGp?: number | null;
   active?: boolean;
-}
-
-function zeroPool(): DowntimeCapitalPool {
-  return { gp: 0, goods: 0, influence: 0, labor: 0, magic: 0 };
-}
-
-function addCost(target: DowntimeCapitalCost, cost: DowntimeCapitalCost, multiplier = 1): void {
-  for (const type of CAPITAL_TYPES) target[type] += cost[type] * multiplier;
-}
-
-function creditCapital(pool: DowntimeCapitalPool, cost: DowntimeCapitalCost, share: number): void {
-  for (const type of CAPITAL_TYPES) pool[type] += Math.floor(cost[type] * share);
-}
-
-function upgradeDelta(
-  from: DowntimeCapitalCost,
-  to: DowntimeCapitalCost,
-  fromTime: number,
-  toTime: number
-): DowntimeUpgradeDelta {
-  const createCost = zeroPool();
-  for (const type of CAPITAL_TYPES) createCost[type] = Math.max(0, to[type] - from[type]);
-  return { createCost, timeDays: Math.max(0, toTime - fromTime) };
-}
-
-function managerWageGp(managers: readonly BurgManagerAssignment[] | undefined): number {
-  return (managers ?? []).reduce(
-    (sum, manager) => sum + (manager.active ? (manager.wageGp ?? getPfManager(manager.managerId)?.wageGp ?? 0) : 0),
-    0
-  );
-}
-
-function hasActiveManager(managers: readonly BurgManagerAssignment[] | undefined): boolean {
-  return Boolean(managers?.some(manager => manager.active));
-}
-
-function nextId(prefix: string, items: readonly { id: string }[]): string {
-  const ids = new Set(items.map(item => item.id));
-  let index = 1;
-  while (ids.has(`${prefix}${index}`)) index++;
-  return `${prefix}${index}`;
+  characterId?: string | number | null;
 }
 
 class BurgDowntimeModule {
+  /** Default scale for the active cartography view: 100x at Sector chart, 1x for settlements. */
+  defaultScale(): DowntimeScale {
+    return isAstralView() ? 100 : 1;
+  }
+
   addOrganization(burgId: number, options: DowntimeAddOrganizationOptions): BurgOrganization {
     const burg = this.livingBurg(burgId);
     const template = options.templateId ? getPfOrganization(options.templateId) : undefined;
@@ -138,19 +120,25 @@ class BurgDowntimeModule {
     for (const buildingId of options.buildingIds ?? []) this.findBuilding(burg, buildingId);
 
     const state = this.getState(burg);
+    const defaultName = template ? organizationName(template.id, template.name) : "New Organization";
     const organization: BurgOrganization = {
-      id: nextId("org", state.organizations),
-      name: options.name?.trim() || template?.name || "New Organization",
+      id: nextDowntimeId("org", state.organizations),
+      name: options.name?.trim() || defaultName,
       teams: [],
       buildingIds: []
     };
+    const scale = options.scale ?? (isAstralView() ? 100 : undefined);
+    if (scale && scale !== 1) organization.scale = scale;
     if (options.templateId) organization.templateId = options.templateId;
     if (options.private) organization.private = true;
     if (options.syncToEconomy) organization.syncToEconomy = true;
+    if (options.color) organization.color = options.color;
+    if (options.icon) organization.icon = options.icon;
+    if (options.parent) organization.parent = options.parent;
     if (template) {
       for (const recipe of template.teams) {
         for (let k = 0; k < recipe.count; k++) {
-          organization.teams.push(this.createTeamInstance(organization.teams, recipe.teamId));
+          organization.teams.push(createTeamInstance(organization.teams, recipe.teamId));
         }
       }
     }
@@ -209,6 +197,13 @@ class BurgDowntimeModule {
       if (note) organization.note = note;
       else delete organization.note;
     }
+    if (patch.scale !== undefined) {
+      if (patch.scale === 1) delete organization.scale;
+      else organization.scale = patch.scale;
+    }
+    if (patch.color !== undefined) organization.color = patch.color;
+    if (patch.icon !== undefined) organization.icon = patch.icon;
+    if (patch.remitPercent !== undefined) organization.remitPercent = patch.remitPercent;
     this.commit(burg);
     return organization;
   }
@@ -221,7 +216,7 @@ class BurgDowntimeModule {
   ): BurgOrganization {
     const burg = this.livingBurg(burgId);
     const organization = this.findOrganization(burg, organizationId);
-    const treasury = organization.treasury ?? zeroPool();
+    const treasury = organization.treasury ?? zeroCapitalPool();
     for (const type of CAPITAL_TYPES) {
       const value = patch[type];
       if (value === undefined) continue;
@@ -237,18 +232,20 @@ class BurgDowntimeModule {
     burgId: number,
     target: DowntimeManagerTarget,
     managerId: string,
-    customName?: string
+    customName?: string,
+    characterId?: string | number
   ): BurgManagerAssignment {
     const burg = this.livingBurg(burgId);
     const entity = this.resolveManagerTarget(burg, target);
     if (!getPfManager(managerId)) throw new Error(`Unknown manager ${managerId}`);
     entity.managers ??= [];
     const managers = entity.managers;
-    const assignment: BurgManagerAssignment = { id: nextId("m", managers), managerId, active: true };
+    const assignment: BurgManagerAssignment = { id: nextDowntimeId("m", managers), managerId, active: true };
     if (customName !== undefined) {
       const name = customName.trim();
       if (name) assignment.customName = name;
     }
+    if (characterId !== undefined) assignment.characterId = characterId;
     managers.push(assignment);
     this.commit(burg);
     return assignment;
@@ -282,6 +279,10 @@ class BurgDowntimeModule {
       }
     }
     if (patch.active !== undefined) assignment.active = patch.active;
+    if (patch.characterId !== undefined) {
+      if (patch.characterId === null) delete assignment.characterId;
+      else assignment.characterId = patch.characterId;
+    }
     this.commit(burg);
     return assignment;
   }
@@ -318,7 +319,8 @@ class BurgDowntimeModule {
     const burg = this.livingBurg(burgId);
     const state = this.requireState(burg);
     const organization = this.findOrganization(burg, organizationId);
-    const cost = this.organizationCost(organization);
+    const scale = organization.scale ?? this.defaultScale();
+    const cost = organizationCreateCost(organization, scale);
     state.organizations = state.organizations.filter(item => item.id !== organizationId);
     for (const otherBurg of pack.burgs) {
       for (const other of otherBurg?.downtime?.organizations ?? []) {
@@ -335,7 +337,7 @@ class BurgDowntimeModule {
     const quantity = this.quantity(count);
     const created: BurgTeamInstance[] = [];
     for (let k = 0; k < quantity; k++) {
-      const team = this.createTeamInstance(organization.teams, teamId);
+      const team = createTeamInstance(organization.teams, teamId);
       organization.teams.push(team);
       created.push(team);
     }
@@ -361,7 +363,8 @@ class BurgDowntimeModule {
       throw new Error(`${targetTeamId} is not an upgrade of ${team.teamId}`);
     }
 
-    const delta = upgradeDelta(from.createCost, to.createCost, from.timeDays, to.timeDays);
+    const scale = organization.scale ?? this.defaultScale();
+    const delta = computeUpgradeDelta(from.createCost, to.createCost, from.timeDays, to.timeDays, scale);
     team.teamId = targetTeamId;
     this.repairTeamCapital(team, to);
     this.commit(burg);
@@ -429,9 +432,10 @@ class BurgDowntimeModule {
     const linkedOrganization = options.linkOrgId ? this.findOrganization(burg, options.linkOrgId) : undefined;
 
     const state = this.getState(burg);
+    const defaultName = template ? buildingName(template.id, template.name) : "New Building";
     const building: BurgBuilding = {
-      id: nextId("b", state.buildings),
-      name: options.name?.trim() || template?.name || "New Building",
+      id: nextDowntimeId("b", state.buildings),
+      name: options.name?.trim() || defaultName,
       rooms: []
     };
     if (options.templateId) building.templateId = options.templateId;
@@ -440,7 +444,7 @@ class BurgDowntimeModule {
     if (template) {
       for (const recipe of template.rooms) {
         for (let k = 0; k < recipe.count; k++) {
-          building.rooms.push(this.createRoomInstance(building.rooms, recipe.roomId, recipe));
+          building.rooms.push(createRoomInstance(building.rooms, recipe.roomId, recipe));
         }
       }
     }
@@ -493,7 +497,8 @@ class BurgDowntimeModule {
     const burg = this.livingBurg(burgId);
     const state = this.requireState(burg);
     const building = this.findBuilding(burg, buildingId);
-    const cost = this.buildingCost(building);
+    const scale = this.buildingScale(state, buildingId);
+    const cost = buildingCreateCost(building, scale);
     state.buildings = state.buildings.filter(item => item.id !== buildingId);
     for (const organization of state.organizations) {
       organization.buildingIds = organization.buildingIds.filter(id => id !== buildingId);
@@ -508,7 +513,7 @@ class BurgDowntimeModule {
     const quantity = this.quantity(count);
     const created: BurgRoomInstance[] = [];
     for (let k = 0; k < quantity; k++) {
-      const room = this.createRoomInstance(building.rooms, roomId);
+      const room = createRoomInstance(building.rooms, roomId);
       building.rooms.push(room);
       created.push(room);
     }
@@ -524,6 +529,7 @@ class BurgDowntimeModule {
     options: DowntimeUpgradeOptions = {}
   ): DowntimeUpgradeDelta {
     const burg = this.livingBurg(burgId);
+    const state = this.requireState(burg);
     const building = this.findBuilding(burg, buildingId);
     const room = this.findRoom(building, roomInstanceId);
     const from = getPfRoom(room.roomId);
@@ -534,7 +540,8 @@ class BurgDowntimeModule {
       throw new Error(`${targetRoomId} is not an upgrade of ${room.roomId}`);
     }
 
-    const delta = upgradeDelta(from.createCost, to.createCost, from.timeDays, to.timeDays);
+    const scale = this.buildingScale(state, buildingId);
+    const delta = computeUpgradeDelta(from.createCost, to.createCost, from.timeDays, to.timeDays, scale);
     room.roomId = targetRoomId;
     this.repairRoomCapital(room, to);
     this.commit(burg);
@@ -611,131 +618,54 @@ class BurgDowntimeModule {
     const state = this.requireState(burg);
     const building = this.findBuilding(burg, buildingId);
     const room = this.findRoom(building, roomInstanceId);
-    const cost = this.roomInstanceCost(room);
+    const scale = this.buildingScale(state, buildingId);
+    const cost = roomInstanceCost(room, scale);
     building.rooms = building.rooms.filter(item => item.id !== roomInstanceId);
     if (options.sell && state.capital) creditCapital(state.capital, cost, 0.5);
     this.commit(burg);
   }
 
   calculateOrganizationBreakdown(burg: Burg, organizationId: string): DowntimeOrganizationBreakdown {
-    const organization = this.findOrganization(burg, organizationId);
-    const buildings = organization.buildingIds
-      .map(id => burg.downtime?.buildings.find(building => building.id === id))
-      .filter((building): building is BurgBuilding => Boolean(building));
-    const hasBuilding = buildings.length > 0;
-    const teams = this.teamContributions(organization, hasBuilding);
-    const contributions = organization.private ? [] : [...teams.contributions];
-    if (!organization.private) {
-      for (const building of buildings) contributions.push(...this.roomContributions(building));
-    }
-    const summary = this.summarize(contributions);
-    const dailyManagerWageGp =
-      managerWageGp(organization.managers) +
-      buildings.reduce((sum, building) => sum + managerWageGp(building.managers), 0);
-    const protectedByManager =
-      hasActiveManager(organization.managers) || buildings.some(building => hasActiveManager(building.managers));
-
-    return {
-      organizationId: organization.id,
-      name: organization.name,
-      teamCount: teams.teamCount,
-      headcount: teams.headcount,
-      hasBuilding,
-      buildingIds: buildings.map(building => building.id),
-      contributions,
-      ...summary,
-      dailyManagerWageGp,
-      netTake10GpPerDay: summary.take10GpPerDay - dailyManagerWageGp,
-      attritionStatus: protectedByManager ? "protected" : "unmanaged"
-    };
+    const state = this.requireState(burg);
+    return computeOrganizationBreakdown(state.organizations, state.buildings, organizationId, this.defaultScale());
   }
 
   calculateBuildingBreakdown(burg: Burg, buildingId: string): DowntimeBuildingBreakdown {
-    const building = this.findBuilding(burg, buildingId);
-    const contributions = this.roomContributions(building);
-    const summary = this.summarize(contributions);
-    const linkedOrganizationIds = (burg.downtime?.organizations ?? [])
-      .filter(organization => organization.buildingIds.includes(buildingId))
-      .map(organization => organization.id);
-    const dailyManagerWageGp = managerWageGp(building.managers);
-
-    return {
-      buildingId: building.id,
-      name: building.name,
-      roomCount: building.rooms.length,
-      linkedOrganizationIds,
-      contributions,
-      ...summary,
-      dailyManagerWageGp,
-      netTake10GpPerDay: summary.take10GpPerDay - dailyManagerWageGp,
-      attritionStatus: hasActiveManager(building.managers) ? "protected" : "unmanaged"
-    };
+    const state = this.requireState(burg);
+    return computeBuildingBreakdown(
+      state.organizations,
+      state.buildings,
+      buildingId,
+      this.buildingScale(state, buildingId)
+    );
   }
 
   calculateBurgBreakdown(burg: Burg): DowntimeBurgBreakdown {
     const state = burg.downtime;
     if (!state) {
-      return {
-        organizations: [],
-        buildings: [],
-        contributions: [],
-        ...this.summarize([]),
-        dailyManagerWageGp: 0,
-        netTake10GpPerDay: 0,
-        attritionStatus: "unmanaged",
-        teamCount: 0,
-        headcount: 0
-      };
+      return computeDowntimeBreakdown({ organizations: [], buildings: [] }, this.defaultScale());
     }
-
-    const organizations = state.organizations.map(organization =>
-      this.calculateOrganizationBreakdown(burg, organization.id)
-    );
-    const buildings = state.buildings.map(building => this.calculateBuildingBreakdown(burg, building.id));
-    const contributions = [
-      ...organizations.flatMap(organization => organization.contributions.filter(item => item.source === "team")),
-      ...buildings.flatMap(building => building.contributions)
-    ];
-    const summary = this.summarize(contributions);
-    const dailyManagerWageGp =
-      state.organizations.reduce((sum, organization) => sum + managerWageGp(organization.managers), 0) +
-      state.buildings.reduce((sum, building) => sum + managerWageGp(building.managers), 0);
-    const protectedByManager =
-      state.organizations.some(organization => hasActiveManager(organization.managers)) ||
-      state.buildings.some(building => hasActiveManager(building.managers));
-
-    return {
-      organizations,
-      buildings,
-      contributions,
-      ...summary,
-      dailyManagerWageGp,
-      netTake10GpPerDay: summary.take10GpPerDay - dailyManagerWageGp,
-      attritionStatus: protectedByManager ? "protected" : "unmanaged",
-      teamCount: organizations.reduce((sum, organization) => sum + organization.teamCount, 0),
-      headcount: organizations.reduce((sum, organization) => sum + organization.headcount, 0)
-    };
+    return computeDowntimeBreakdown(state, this.defaultScale());
   }
 
   /** Resolve one capital check with a given d20 roll. */
-  resolveCheck(capitalType: DowntimeCapitalType, modifier: number, roll: number): DowntimeCheckResult {
-    const total = roll + modifier;
-    if (capitalType === "gp") {
-      return { capitalType, roll, modifier, total, earned: Math.max(0, total) / 10, earnedCost: 0 };
-    }
-    const points = total >= 20 ? Math.floor(total / 10) : 0;
-    return {
-      capitalType,
-      roll,
-      modifier,
-      total,
-      earned: points,
-      earnedCost: points * PF_CAPITAL_COSTS[capitalType].earned
-    };
+  resolveCheck(
+    capitalType: DowntimeCapitalType,
+    modifier: number,
+    roll: number,
+    scale: DowntimeScale = this.defaultScale()
+  ): DowntimeCheckResult {
+    return resolveScaledCheck(capitalType, modifier, roll, scale);
   }
 
-  rollCapitalChecks(breakdown: { earnings: readonly DowntimeCapitalEarnings[] }): DowntimeCheckResult[] {
-    return breakdown.earnings.map(earning => this.resolveCheck(earning.capitalType, earning.modifier, rand(1, 20)));
+  rollCapitalChecks(breakdown: {
+    earnings: readonly DowntimeCapitalEarnings[];
+    scale?: DowntimeScale;
+  }): DowntimeCheckResult[] {
+    const scale = breakdown.scale ?? this.defaultScale();
+    return breakdown.earnings.map(earning =>
+      this.resolveCheck(earning.capitalType, earning.modifier, rand(1, 20), scale)
+    );
   }
 
   /** Replace only the "Downtime: " lines in the burg's sim adjustments. */
@@ -758,129 +688,9 @@ class BurgDowntimeModule {
     if (pack.history?.living) pack.history.living.economyDirty = true;
   }
 
-  private teamContributions(
-    organization: BurgOrganization,
-    hasBuilding: boolean
-  ): { contributions: DowntimeContribution[]; teamCount: number; headcount: number } {
-    const contributions: DowntimeContribution[] = [];
-    let headcount = 0;
-
-    for (const team of organization.teams) {
-      const definition = getPfTeam(team.teamId);
-      if (!definition) continue;
-      headcount += definition.sizePeople;
-      if (organization.private || team.private) continue;
-
-      const baseBonus = definition.earningsBonus;
-      const modifier = hasBuilding ? baseBonus : Math.floor(baseBonus / 2);
-      if (modifier <= 0) continue;
-      contributions.push({
-        source: "team",
-        sourceId: team.id,
-        name: team.customName?.trim() || definition.name,
-        capitalType: this.teamCapital(team, definition.earningsTypes),
-        modifier,
-        baseBonus
-      });
-    }
-
-    return { contributions, teamCount: organization.teams.length, headcount };
-  }
-
-  private roomContributions(building: BurgBuilding): DowntimeContribution[] {
-    if (building.private) return [];
-
-    const contributions: DowntimeContribution[] = [];
-    const activeOutputs = new Map<DowntimeCapitalType, number>();
-    const buildingCapitalRooms: { room: BurgRoomInstance; definition: PfRoomDef; bonus: number; full: number }[] = [];
-
-    for (const room of building.rooms) {
-      if (room.private) continue;
-      const definition = getPfRoom(room.roomId);
-      if (!definition || definition.augmentation || definition.earningsBonus === 0) continue;
-      const { bonus, full } = this.roomBonus(building, room, definition);
-      if (bonus <= 0) continue;
-
-      if (definition.buildingCapital) {
-        buildingCapitalRooms.push({ room, definition, bonus, full });
-        continue;
-      }
-      const capitalType = this.roomCapital(room, definition);
-      contributions.push({
-        source: "room",
-        sourceId: room.id,
-        name: room.customName?.trim() || definition.name,
-        capitalType,
-        modifier: bonus,
-        baseBonus: full
-      });
-      activeOutputs.set(capitalType, (activeOutputs.get(capitalType) ?? 0) + bonus);
-    }
-
-    if (buildingCapitalRooms.length && activeOutputs.size) {
-      const primary = [...activeOutputs.entries()].sort(
-        ([typeA, bonusA], [typeB, bonusB]) =>
-          bonusB - bonusA || CAPITAL_TYPES.indexOf(typeA) - CAPITAL_TYPES.indexOf(typeB)
-      )[0][0];
-      for (const { room, definition, bonus, full } of buildingCapitalRooms) {
-        const capitalType = activeOutputs.has(room.targetCapital) ? room.targetCapital : primary;
-        contributions.push({
-          source: "room",
-          sourceId: room.id,
-          name: room.customName?.trim() || definition.name,
-          capitalType,
-          modifier: bonus,
-          baseBonus: full
-        });
-      }
-    }
-
-    return contributions;
-  }
-
-  private roomBonus(
-    building: BurgBuilding,
-    room: BurgRoomInstance,
-    definition: PfRoomDef
-  ): { bonus: number; full: number } {
-    const full = definition.earningsBonus + (room.furnished ? 5 : 0);
-    return { bonus: building.broken || room.broken ? Math.floor(full / 2) : full, full };
-  }
-
-  private summarize(contributions: readonly DowntimeContribution[]): {
-    modifiers: DowntimeCapitalPool;
-    earnings: DowntimeCapitalEarnings[];
-    take10GpPerDay: number;
-  } {
-    const modifiers = zeroPool();
-    for (const contribution of contributions) modifiers[contribution.capitalType] += contribution.modifier;
-
-    const earnings = CAPITAL_TYPES.map(capitalType => this.capitalEarnings(capitalType, modifiers[capitalType]));
-    return { modifiers, earnings, take10GpPerDay: earnings[0].take10 };
-  }
-
-  private capitalEarnings(capitalType: DowntimeCapitalType, modifier: number): DowntimeCapitalEarnings {
-    if (capitalType === "gp") {
-      return {
-        capitalType,
-        modifier,
-        take10: modifier > 0 ? (10 + modifier) / 10 : 0,
-        earnedCost: 0
-      };
-    }
-    const total = 10 + modifier;
-    const points = total >= 20 ? Math.floor(total / 10) : 0;
-    return { capitalType, modifier, take10: points, earnedCost: points * PF_CAPITAL_COSTS[capitalType].earned };
-  }
-
-  private teamCapital(team: BurgTeamInstance, earningsTypes: readonly DowntimeCapitalType[]): DowntimeCapitalType {
-    if (earningsTypes.includes(team.targetCapital)) return team.targetCapital;
-    return earningsTypes[0] ?? "gp";
-  }
-
-  private roomCapital(room: BurgRoomInstance, definition: PfRoomDef): DowntimeCapitalType {
-    if (definition.earningsTypes.includes(room.targetCapital)) return room.targetCapital;
-    return definition.earningsTypes[0] ?? "gp";
+  private buildingScale(state: BurgDowntimeState, buildingId: string): DowntimeScale {
+    const linked = state.organizations.find(org => org.buildingIds.includes(buildingId));
+    return linked?.scale ?? this.defaultScale();
   }
 
   private repairTeamCapital(
@@ -894,64 +704,6 @@ class BurgDowntimeModule {
   private repairRoomCapital(room: BurgRoomInstance, definition: PfRoomDef): void {
     if (!definition.earningsTypes.includes(room.targetCapital))
       room.targetCapital = definition.earningsTypes[0] ?? "gp";
-  }
-
-  private createTeamInstance(teams: readonly BurgTeamInstance[], teamId: string): BurgTeamInstance {
-    const definition = getPfTeam(teamId);
-    if (!definition) throw new Error(`Unknown team ${teamId}`);
-    return {
-      id: nextId("t", teams),
-      teamId,
-      targetCapital: definition.earningsTypes.includes("gp") ? "gp" : (definition.earningsTypes[0] ?? "gp")
-    };
-  }
-
-  private createRoomInstance(
-    rooms: readonly BurgRoomInstance[],
-    roomId: string,
-    flags: { furnished?: boolean; fortified?: boolean } = {}
-  ): BurgRoomInstance {
-    const definition = getPfRoom(roomId);
-    if (!definition) throw new Error(`Unknown room ${roomId}`);
-    if (definition.augmentation) throw new Error(`${definition.name} is a room augmentation, not a room`);
-    const room: BurgRoomInstance = {
-      id: nextId("r", rooms),
-      roomId,
-      targetCapital: definition.earningsTypes.includes("gp") ? "gp" : (definition.earningsTypes[0] ?? "gp")
-    };
-    if (flags.furnished) room.furnished = true;
-    if (flags.fortified) room.fortified = true;
-    return room;
-  }
-
-  private organizationCost(organization: BurgOrganization): DowntimeCapitalCost {
-    const total = zeroPool();
-    for (const team of organization.teams) {
-      const definition = getPfTeam(team.teamId);
-      if (definition) addCost(total, definition.createCost);
-    }
-    return total;
-  }
-
-  private buildingCost(building: BurgBuilding): DowntimeCapitalCost {
-    const total = zeroPool();
-    for (const room of building.rooms) addCost(total, this.roomInstanceCost(room));
-    return total;
-  }
-
-  private roomInstanceCost(room: BurgRoomInstance): DowntimeCapitalCost {
-    const total = zeroPool();
-    const definition = getPfRoom(room.roomId);
-    if (definition) addCost(total, definition.createCost);
-    if (room.furnished) {
-      const furnishings = getPfRoom("furnishings");
-      if (furnishings) addCost(total, furnishings.createCost);
-    }
-    if (room.fortified) {
-      const fortification = getPfRoom("fortification");
-      if (fortification) addCost(total, fortification.createCost);
-    }
-    return total;
   }
 
   private livingBurg(burgId: number): Burg {

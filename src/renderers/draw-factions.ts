@@ -1,5 +1,5 @@
 import { Controllers } from "@/controllers";
-import { Factions } from "@/model/political/factions-generator";
+import { Factions, factionDowntimeMetrics } from "@/model/political/factions-generator";
 import { formatPrice } from "@/model/units";
 import { Layers } from "@/renderers/layers";
 import { zoomFontSize } from "@/renderers/viewport/viewport";
@@ -70,6 +70,7 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
     const hqPoint = resolveHqCoords(faction);
     if (!hqPoint) continue;
     const [hx, hy] = hqPoint;
+    const pf = factionDowntimeMetrics(faction);
 
     // 1. Connection lines & outposts
     for (const outpost of faction.outposts) {
@@ -88,7 +89,11 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
 
       // Check viewport bounds for outpost
       if (ox + 10 >= bounds.x0 && ox - 10 <= bounds.x1 && oy + 10 >= bounds.y0 && oy - 10 <= bounds.y1) {
-        const opTip = `${escapeHtml(faction.name)} (${t("Outpost")})<br/>${t("Tier")}: ${outpost.tier} • ${t("Influence")}: ${outpost.influence}%<br/>${t("Assets")}: ${outpost.assets.join(", ") || t("None")}`;
+        const branchStaff = (outpost.teams ?? []).length ? `${outpost.teams!.length} ${t("teams")}` : t("Branch");
+        const facilityLabel = outpost.building
+          ? escapeHtml(outpost.building.name)
+          : outpost.assets.join(", ") || t("None");
+        const opTip = `${escapeHtml(faction.name)} (${t("Branch")} · ${pf.scale}×)<br/>${t("Influence")}: ${outpost.influence}% • ${branchStaff}<br/>${t("Facility")}: ${facilityLabel}`;
         outpostsMarkup.push(
           `<g class="faction-outpost" data-id="${faction.i}" data-outpost-burg="${outpost.burgId}" data-type="faction" data-tip="${opTip}" style="cursor: pointer;" pointer-events="all">` +
             `<circle cx="${ox}" cy="${oy}" r="6" fill="${faction.color}" stroke="#1e293b" stroke-width="1.2"/>` +
@@ -107,7 +112,11 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
           ? (pack.markers?.[faction.hq.markerId]?.note ?? `Marker ${faction.hq.markerId}`)
           : `Cell ${faction.hq.cell}`;
       const pillagedBadge = faction.hq.pillaged ? `<br/>${t("Pillaged")}` : "";
-      const hqTip = `<b>${escapeHtml(faction.name)}</b><br/>${capitalize(faction.category)} • ${capitalize(faction.alignment)}<br/>${t("Allegiance")}: ${capitalize(faction.allegiance)}<br/>HQ: ${escapeHtml(hqLocationName)}${pillagedBadge}<br/>${t("Treasury")}: ${formatPrice(faction.treasury)} • ${t("Influence")}: ${faction.influence}`;
+      const pfSummary =
+        pf.headcount > 0
+          ? `<br/>${pf.scale}× ${t("Staff")}: ${pf.headcount} • ${t("Facilities")}: ${pf.buildingCount}`
+          : "";
+      const hqTip = `<b>${escapeHtml(faction.name)}</b><br/>${capitalize(faction.category)} • ${capitalize(faction.alignment)}<br/>${t("Allegiance")}: ${capitalize(faction.allegiance)}<br/>HQ: ${escapeHtml(hqLocationName)}${pillagedBadge}${pfSummary}<br/>${t("Treasury")}: ${formatPrice(faction.treasury)} • ${t("Influence")}: ${faction.influence}`;
 
       hqsMarkup.push(
         `<svg id="faction-hq-${faction.i}" class="faction-hq" data-id="${faction.i}" data-type="faction" data-tip="${hqTip}" viewBox="0 0 32 38" width="${drawn}px" height="${(drawn * 38) / 32}px" x="${hx - drawn / 2}" y="${hy - (drawn * 38) / 32}" overflow="visible" style="cursor: pointer;" pointer-events="all">` +

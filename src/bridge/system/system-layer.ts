@@ -4,6 +4,7 @@ import type { SectorVessel } from "@/model/astral/sector-vessels";
 import { createRng } from "@/model/physical/astral-system/rng";
 import type { BeltComposition, BeltDensity } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { resolveAnchorNodeId } from "@/model/system/system-organizations";
 import type { SystemStructure } from "@/model/system/system-structures";
 import type { SystemPick } from "../globe-stage";
 import { createGasGiantMaterial } from "./gas-giant-material";
@@ -991,56 +992,45 @@ export class SystemLayer {
   }
 
   private buildSystemPins(model: SystemModel): void {
-    const factionCounts = new Map<string, number>();
-    for (const faction of model.factions ?? []) {
-      if (faction.removed) continue;
-      const nodes = [
-        { nodeId: faction.hqNodeId, isHq: true, label: faction.icon || "⚔️", title: `${faction.name} (HQ)` },
-        ...faction.outposts
-          .filter(op => !op.pillaged)
-          .map(op => ({
-            nodeId: op.nodeId,
-            isHq: false,
-            label: String(op.tier),
-            title: `${faction.name} (Outpost T${op.tier})`
-          }))
-      ];
-      for (const item of nodes) {
-        const idx = factionCounts.get(item.nodeId) ?? 0;
-        factionCounts.set(item.nodeId, idx + 1);
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.title = item.title;
-        btn.textContent = item.label;
-        Object.assign(btn.style, {
-          position: "absolute",
-          transform: "translate(-50%, -50%)",
-          display: "none",
-          pointerEvents: "auto",
-          cursor: "pointer",
-          background: faction.color,
-          color: "#f8fafc",
-          border: "1px solid rgba(15, 23, 42, 0.9)",
-          borderRadius: "999px",
-          fontSize: item.isHq ? "10px" : "9px",
-          fontWeight: "700",
-          lineHeight: "1",
-          padding: item.isHq ? "2px 5px" : "2px 4px",
-          boxShadow: "0 1px 4px rgba(0, 0, 0, 0.65)"
-        });
-        btn.addEventListener("click", event => {
-          event.stopPropagation();
-          this.onFactionClick?.(faction.id);
-        });
-        this.labelHost.appendChild(btn);
-        this.systemPins.push({
-          element: btn,
-          kind: "faction",
-          nodeId: item.nodeId,
-          dx: (idx - 0.5) * 18,
-          dy: -16
-        });
-      }
+    const orgCounts = new Map<string, number>();
+    for (const org of model.organizations?.organizations ?? []) {
+      if (org.removed) continue;
+      const nodeId = resolveAnchorNodeId(org.anchor);
+      const isHq = !org.parentOrgId;
+      const idx = orgCounts.get(nodeId) ?? 0;
+      orgCounts.set(nodeId, idx + 1);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.title = `${org.name} (${isHq ? "HQ" : "Branch"} · 10×)`;
+      btn.textContent = isHq ? org.icon || "★" : "◆";
+      Object.assign(btn.style, {
+        position: "absolute",
+        transform: "translate(-50%, -50%)",
+        display: "none",
+        pointerEvents: "auto",
+        cursor: "pointer",
+        background: org.color ?? "#38bdf8",
+        color: "#f8fafc",
+        border: "1px solid rgba(15, 23, 42, 0.9)",
+        borderRadius: "999px",
+        fontSize: isHq ? "10px" : "9px",
+        fontWeight: "700",
+        lineHeight: "1",
+        padding: isHq ? "2px 5px" : "2px 4px",
+        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.65)"
+      });
+      btn.addEventListener("click", event => {
+        event.stopPropagation();
+        this.onFactionClick?.(org.id);
+      });
+      this.labelHost.appendChild(btn);
+      this.systemPins.push({
+        element: btn,
+        kind: "faction",
+        nodeId,
+        dx: (idx - 0.5) * 18,
+        dy: -16
+      });
     }
 
     const charCounts = new Map<string, number>();

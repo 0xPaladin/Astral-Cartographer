@@ -7,7 +7,17 @@ export const ASTRAL_TREK_PACK: SettingPack = {
   sciFi: true,
   cultureSet: "astralTrek",
   nameBases: ["TRKCO", "TRKTE", "TRKCN", "TRKSY"],
-  vocabulary: {},
+  vocabulary: {
+    buildings: {
+      hospital: "Sickbay",
+      tavern: "Mess Lounge",
+      warship: "Escort Cruiser"
+    },
+    rooms: {
+      bar: "Mess Lounge",
+      infirmary: "Sickbay"
+    }
+  },
   goods: {},
   commodityFor: {},
   systemPopulation: { peopleAtOne: 1_000_000, exponent: 2, corePoints: 10 },

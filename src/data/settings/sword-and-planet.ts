@@ -54,6 +54,29 @@ export const SWORD_AND_PLANET_PACK: SettingPack = {
       wallStone: "Citadel Rampart",
       wallWooden: "Obsidian Palisade"
     },
+    teams: {
+      mage: "Radium Savant",
+      priest: "Hierophant",
+      sailors: "Sky-Corsairs"
+    },
+    organizations: {
+      caravan_crew: "Dune Caravan",
+      ship_crew: "Air-Corsair Crew"
+    },
+    rooms: {
+      alchemy_lab: "Radium Crucible",
+      forge: "Red-Steel Forge"
+    },
+    buildings: {
+      alchemist: "Radium Crucible",
+      casters_tower: "Observation Spire",
+      smithy: "Red-Steel Forge",
+      stable: "Skiff Docks",
+      sailing_ship: "Air-Skiff",
+      warship: "Dreadnought Flyer",
+      coach: "Baronial Barge"
+    },
+    vehicleKinds: { ship: "Air-Vessel", ships: "Air-Vessels", caravan: "Dune Caravan", caravans: "Dune Caravans" },
     cultureTypes: {
       Generic: "Highborn",
       Hunting: "Dune-Stalker",

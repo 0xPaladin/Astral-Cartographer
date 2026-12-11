@@ -17,6 +17,40 @@ export const GRIMDARK_PACK: SettingPack = {
       adventurer: "Rogue Trader",
       agent: "Inquisitor"
     },
+    teams: {
+      mage: "Sanctioned Psyker",
+      priest: "Confessor",
+      soldiers: "PDF Troopers",
+      elite_soldiers: "Tempestus Squad",
+      scofflaws: "Hive Gangers"
+    },
+    organizations: {
+      artisans_guild: "Mechanicum Factorum",
+      cabal: "Psyker Schola",
+      cult: "Heretic Cult",
+      thieves_guild: "Underhive Cartel"
+    },
+    rooms: {
+      clockwork_shop: "Cogitator Shrine",
+      forge: "Manufactorum Floor",
+      summoning_chamber: "Warp Sanctum"
+    },
+    buildings: {
+      cathedral: "Ecclesiarchy Basilica",
+      hospital: "Chirurgeon Bay",
+      smithy: "Manufactorum",
+      tannery: "Corp-Rendering Vat",
+      tavern: "Underhive Taproom",
+      temple: "Ecclesiarchy Shrine",
+      sailing_ship: "Chartist Vessel",
+      warship: "Void-Frigate"
+    },
+    managers: {
+      abbot: "Confessor-Abbot",
+      guildmaster_artisans: "Magos-Fabricator",
+      innkeeper: "Tap-Boss"
+    },
+    vehicleKinds: { ship: "Void-Ship", ships: "Void-Ships", caravan: "Crawler Convoy", caravans: "Crawler Convoys" },
     factionArchetypes: {
       merchant_consortium: "Rogue Trader Dynasty",
       holy_order: "Crusade Chapter",

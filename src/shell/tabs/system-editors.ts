@@ -79,18 +79,24 @@ import {
 } from "./system-characters-editor";
 import {
   mountSystemFactionsEditorPanel,
+  mountSystemOrganizationsEditorPanel,
   openSystemFactionDetails,
-  openSystemFactionsEditor
-} from "./system-factions-editor";
+  openSystemFactionsEditor,
+  openSystemOrganizationDetails,
+  openSystemOrganizationsEditor
+} from "./system-organizations-editor";
 import { openSystemNodeView, openWorldRegions } from "./world-regions";
 
 export {
   mountSystemCharactersEditorPanel,
   mountSystemFactionsEditorPanel,
+  mountSystemOrganizationsEditorPanel,
   openSystemCharacterDetails,
   openSystemCharactersEditor,
   openSystemFactionDetails,
-  openSystemFactionsEditor
+  openSystemFactionsEditor,
+  openSystemOrganizationDetails,
+  openSystemOrganizationsEditor
 };
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;

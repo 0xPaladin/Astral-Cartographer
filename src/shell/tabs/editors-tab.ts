@@ -53,7 +53,7 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "sector-cultures", label: "Species & Cultures", open: () => Controllers.CulturesEditor.open() },
       { id: "sector-namesbase", label: "Namebase Editor", open: () => Controllers.NamesbasesOverview.open() },
       { id: "sector-religions", label: "Creeds", open: () => Controllers.ReligionsEditor.open() },
-      { id: "sector-factions", label: "Factions", open: () => Controllers.FactionsEditor.open() },
+      { id: "sector-factions", label: "Organizations", open: () => Controllers.FactionsEditor.open() },
       { id: "sector-characters", label: "Characters", open: () => Controllers.CharactersEditor.open() },
       { id: "sector-labels", label: "Labels", open: () => Controllers.LabelsOverview.open() },
       { id: "sector-emblems", label: "Emblems", open: () => Controllers.EmblemsEditor.openDefault() },
@@ -94,7 +94,7 @@ const PLANET_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
     items: [
       { id: "markers", label: "Markers", open: () => Controllers.MarkersOverview.open() },
       { id: "characters", label: "Characters", open: () => Controllers.CharactersEditor.open() },
-      { id: "factions", label: "Factions", open: () => Controllers.FactionsEditor.open() },
+      { id: "factions", label: "Organizations", open: () => Controllers.FactionsEditor.open() },
       { id: "living", label: "Living World", open: () => Controllers.LivingPlanEditor.open() },
       { id: "journeys", label: "Journeys", open: () => Controllers.JourneysOverview.open() },
       { id: "notes", label: "Notes", open: () => Controllers.NotesEditor.open() },
@@ -155,7 +155,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           <button type="button" class="astral-btn astral-chip" data-system-editor="structures">Structures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
-          <button type="button" class="astral-btn astral-chip" data-system-editor="factions">Factions</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="factions">Organizations</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="characters">Characters</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="goods">Goods</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="regions">Regions</button>

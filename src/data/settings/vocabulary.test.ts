@@ -1,7 +1,28 @@
 import { describe, expect, it } from "vitest";
+import {
+  PF_BUILDINGS_CATALOG,
+  PF_MANAGERS_CATALOG,
+  PF_ORGANIZATIONS_CATALOG,
+  PF_ROOMS_CATALOG,
+  PF_TEAMS_CATALOG
+} from "@/data/pathfinder-downtime";
 import { CORE_VOCABULARY } from "./core-sci-fi";
-import { getSettingPack, resolveTerms, SETTING_PACKS } from "./index";
-import { factionArchetypeLabel, factionAssetLabel, factionCategoryLabel, heroArchetypeLabel, roleName } from "./terms";
+import { getSettingPack, resolveTerms, SETTING_PACKS, SYSTEM_SETTING_PACKS } from "./index";
+import {
+  buildingName,
+  capitalShortLabel,
+  factionArchetypeLabel,
+  factionAssetLabel,
+  factionCategoryLabel,
+  heroArchetypeLabel,
+  managerName,
+  organizationName,
+  roleName,
+  roomName,
+  scaleLabel,
+  teamName,
+  vehicleKindLabel
+} from "./terms";
 
 describe("setting vocabulary", () => {
   it("relabels the tone-specific catalog entries in the core", () => {
@@ -25,6 +46,30 @@ describe("setting vocabulary", () => {
     expect(factionAssetLabel("trade_depot", "Trade Depot", "astralTrek")).toBe("Orbital Depot");
     expect(heroArchetypeLabel("warlock", "Warlock", "astralTrek")).toBe("Psion");
     expect(roleName("general", "General", "astralTrek")).toBe("Admiral");
+    expect(organizationName("thieves_guild", "Thieves' Guild", "astralTrek")).toBe("Syndicate");
+    expect(buildingName("tavern", "Tavern", "astralTrek")).toBe("Mess Lounge");
+    expect(buildingName("smithy", "Smithy", "grimdark")).toBe("Manufactorum");
+    expect(managerName("smuggler", "Smuggler", "astralTrek")).toBe("Fixer");
+    expect(teamName("soldiers", "Soldiers", "grimdark")).toBe("PDF Troopers");
+    expect(roomName("alchemy_lab", "Alchemy Lab", "astralRelay")).toBe("Biotics Lab");
+    expect(vehicleKindLabel("ship", "Ship", "grimdark")).toBe("Void-Ship");
+    expect(scaleLabel("buildings_100", "Buildings", "astralTrek")).toBe("Compounds");
+    expect(capitalShortLabel("magic", "fantasy")).toBe("M");
+    expect(capitalShortLabel("magic", "astralTrek")).toBe("Ps");
+    expect(capitalShortLabel("influence", "astralImperium")).toBe("Pt");
+  });
+
+  it("keeps every core and pack downtime relabel inside the Pathfinder catalog key spaces", () => {
+    const packs = [...Object.values(SETTING_PACKS), ...Object.values(SYSTEM_SETTING_PACKS)].filter(p => p.sciFi);
+    for (const pack of packs) {
+      const resolved = resolveTerms(pack.id);
+      for (const id of Object.keys(resolved.teams)) expect(PF_TEAMS_CATALOG[id]).toBeDefined();
+      for (const id of Object.keys(resolved.organizations)) expect(PF_ORGANIZATIONS_CATALOG[id]).toBeDefined();
+      for (const id of Object.keys(resolved.rooms)) expect(PF_ROOMS_CATALOG[id]).toBeDefined();
+      for (const id of Object.keys(resolved.buildings)) expect(PF_BUILDINGS_CATALOG[id]).toBeDefined();
+      for (const id of Object.keys(resolved.managers)) expect(PF_MANAGERS_CATALOG[id]).toBeDefined();
+    }
+    expect(Object.keys(CORE_VOCABULARY.vehicleKinds).sort()).toEqual(["caravan", "caravans", "ship", "ships"]);
   });
 
   it("keeps every core relabel inside its group's key space", () => {

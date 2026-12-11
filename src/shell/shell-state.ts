@@ -76,8 +76,8 @@ import {
   updateModelBodyParams,
   updateModelBodyRegion,
   updateModelCharacters,
-  updateModelFactions,
   updateModelOrbit,
+  updateModelOrganizations,
   updateModelPortals,
   updateModelRegionPopulation,
   updateModelRegionPopulationShares,
@@ -137,7 +137,6 @@ import { summarizeSurfaceIntoRegions } from "@/model/system/region-bridge";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
 import type { SystemCharacterRecord } from "@/model/system/system-characters";
 import { usesSystemEconomy } from "@/model/system/system-economy";
-import type { SystemFactionRecord } from "@/model/system/system-factions";
 import { isTopDownPopulation } from "@/model/system/system-population";
 import type { SystemRoute } from "@/model/system/system-routes";
 import {
@@ -171,6 +170,7 @@ import { undraw } from "@/renderers/undraw";
 import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
+import type { SystemDowntimeState } from "@/types/pathfinder-downtime";
 import type { PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import type { StoryBundle } from "@/types/story";
 import type { StylesData } from "@/types/styles";
@@ -335,6 +335,7 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     coreWorlds: record.coreWorlds,
     societyOverride: record.societyOverride,
     routesOverride: record.routesOverride,
+    organizationsOverride: record.organizationsOverride,
     factionsOverride: record.factionsOverride,
     charactersOverride: record.charactersOverride,
     portals: record.portals,
@@ -2110,6 +2111,9 @@ export class AstralShellController {
       ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
       ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
       ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
+      ...(saved?.options.organizationsOverride !== undefined
+        ? { organizationsOverride: saved.options.organizationsOverride }
+        : {}),
       ...(saved?.options.factionsOverride !== undefined ? { factionsOverride: saved.options.factionsOverride } : {}),
       ...(saved?.options.charactersOverride !== undefined
         ? { charactersOverride: saved.options.charactersOverride }
@@ -2753,11 +2757,11 @@ export class AstralShellController {
     this.update({ system: next });
   }
 
-  /** Replace or reset system-level factions; `null` regenerates unlocked entries. */
-  setSystemFactions(factions: SystemFactionRecord[] | null): void {
+  /** Replace or reset system-level 10x Pathfinder organizations; `null` regenerates unlocked entries. */
+  setSystemOrganizations(organizations: SystemDowntimeState | null): void {
     const model = this.state.system;
     if (!model || this.state.generating) return;
-    const next = updateModelFactions(model, factions);
+    const next = updateModelOrganizations(model, organizations);
     this.update({ system: next });
     const activeBodyId = this.state.activeBodyId ?? next.homeworldId;
     this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
@@ -3909,7 +3913,9 @@ export class AstralShellController {
           ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
           ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
           ...(locked.routesOverride !== undefined ? { routesOverride: locked.routesOverride } : {}),
-          ...(locked.factionsOverride !== undefined ? { factionsOverride: locked.factionsOverride } : {}),
+          ...(locked.organizationsOverride !== undefined
+            ? { organizationsOverride: locked.organizationsOverride }
+            : {}),
           ...(locked.charactersOverride !== undefined ? { charactersOverride: locked.charactersOverride } : {}),
           ...(locked.portals.length ? { portals: locked.portals } : {}),
           ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),
@@ -4006,7 +4012,7 @@ export class AstralShellController {
       ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
       ...(model.originEconomy ? { originEconomy: model.originEconomy } : {}),
       ...(locked.routesOverride !== undefined ? { routesOverride: locked.routesOverride } : {}),
-      ...(locked.factionsOverride !== undefined ? { factionsOverride: locked.factionsOverride } : {}),
+      ...(locked.organizationsOverride !== undefined ? { organizationsOverride: locked.organizationsOverride } : {}),
       ...(locked.charactersOverride !== undefined ? { charactersOverride: locked.charactersOverride } : {}),
       ...(locked.portals.length ? { portals: locked.portals } : {}),
       ...(model.habitabilityBoost !== undefined ? { habitabilityBoost: model.habitabilityBoost } : {}),

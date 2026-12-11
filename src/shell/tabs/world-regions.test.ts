@@ -201,6 +201,7 @@ describe("mountWorldRegionsPanel", () => {
       "burg",
       "culture",
       "state",
+      "orgs",
       "terrain",
       "suitability",
       "populationShare",
