@@ -18,11 +18,12 @@ const stripWebOnlyTags = {
 };
 
 /**
- * `virtual:latest-update`: the newest note in docs/updates (`v1.155.0/v1.155.0 - Translations.md`), the same text
- * as the latest Patreon post. Its header image is the folder's `header.jpg` (or .png, .webp), else the note's first
- * image. Only this one image is bundled, so the update window shows it offline too
+ * `virtual:latest-update`: the newest Astral Cartographer note in `docs/updates/astral`
+ * (`v0.1.0/v0.1.0 - Astral launch.md`). Its header image is the folder's `header.jpg`
+ * (or .png, .webp), else the note's first image. Only this one image is bundled, so the
+ * update window shows it offline too.
  */
-const UPDATES = "docs/updates";
+const UPDATES = "docs/updates/astral";
 const LATEST_UPDATE = "virtual:latest-update";
 const latestUpdate = {
   name: "latest-update",

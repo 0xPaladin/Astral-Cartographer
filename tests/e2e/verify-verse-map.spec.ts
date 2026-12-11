@@ -7,7 +7,7 @@ test.describe("Verse Map Verification", () => {
 
   test("verifies loaded transformed Verse map and Precursor dialog icons", async ({ page, context }) => {
     await context.clearCookies();
-    await context.addInitScript(() => localStorage.setItem("version", "99.99.99"));
+    await context.addInitScript(() => localStorage.setItem("astral-cartographer-version", "99.99.99"));
 
     await page.goto("/");
     await page.evaluate(() => {

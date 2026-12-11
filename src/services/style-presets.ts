@@ -3,7 +3,7 @@ import { Styles } from "@/model/styles/styles";
 import { getHeightUnitRatio, heightToMeters } from "@/model/units";
 import { getContourInterval } from "@/renderers/heightmap/heightmap-contours";
 import { isLegacyPreset, isStoreStyles, normalizeStyles, presetFromLegacy } from "@/services/io/styles-legacy";
-import { VERSION } from "@/services/versioning";
+import { ASTRAL_VERSION } from "@/services/versioning";
 import type { StylesData } from "@/types/styles";
 import { t } from "@/utils/i18n";
 import { log } from "@/utils/logger";
@@ -88,7 +88,7 @@ async function fetchSystem(name: string): Promise<unknown> {
   // the default preset ships in the bundle (src/model/styles/default-styles.json)
   if (name === "default") return Styles.defaults;
   const base = import.meta.env.BASE_URL ?? "/";
-  const response = await fetch(`${base}styles/${name}.json?v=${VERSION}`);
+  const response = await fetch(`${base}styles/${name}.json?v=${ASTRAL_VERSION}`);
   if (!response.ok) throw new Error(`Style preset ${name} is not available (${response.status})`);
   return await response.json();
 }

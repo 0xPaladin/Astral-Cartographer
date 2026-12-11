@@ -32,7 +32,14 @@ import { declareFont, fonts } from "@/services/fonts";
 import { BrowserSaves } from "@/services/io/browser-saves";
 import { MapRepair } from "@/services/io/map-repair";
 import { focusOn, generateMapOnLoad } from "@/services/url-params";
-import { clearCache, compareVersions, isValidVersion, parseMapVersion, VERSION } from "@/services/versioning";
+import {
+  ASTRAL_VERSION,
+  clearCache,
+  compareVersions,
+  isValidVersion,
+  MAP_VERSION,
+  parseMapVersion
+} from "@/services/versioning";
 import { App } from "@/ui/app-commands";
 import { Dialog } from "@/ui/dialog/dialog";
 import { fitMapToScreen } from "@/ui/map/canvas";
@@ -188,16 +195,16 @@ function uploadMap(file: Blob, callback?: () => void): void {
     const isInvalid = !mapData || !isValidVersion(mapVersion!) || mapData.length < 10;
     if (isInvalid) return showUploadMessage("invalid", mapData, mapVersion);
 
-    const isUpdated = compareVersions(mapVersion!, VERSION).isEqual;
+    const isUpdated = compareVersions(mapVersion!, MAP_VERSION).isEqual;
     if (isUpdated) return showUploadMessage("updated", mapData, mapVersion);
 
     const isAncient = compareVersions(mapVersion!, "0.70.0").isOlder;
     if (isAncient) return showUploadMessage("ancient", mapData, mapVersion);
 
-    const isNewer = compareVersions(mapVersion!, VERSION).isNewer;
+    const isNewer = compareVersions(mapVersion!, MAP_VERSION).isNewer;
     if (isNewer) return showUploadMessage("newer", mapData, mapVersion);
 
-    const isOutdated = compareVersions(mapVersion!, VERSION).isOlder;
+    const isOutdated = compareVersions(mapVersion!, MAP_VERSION).isOlder;
     if (isOutdated) return showUploadMessage("outdated", mapData, mapVersion);
   };
 
@@ -296,7 +303,7 @@ function showUploadMessage(type: string, mapData: string[] | null, mapVersion: s
     message = `${t("The map version you are trying to load ({{version}}) is newer than the current version.", { version: mapVersion })}<br>${t("Please load the file in the appropriate version")}`;
     title = t("Newer file");
   } else if (type === "outdated") {
-    log.info(`Loading map. Auto-updating from ${mapVersion} to ${VERSION}`);
+    log.info(`Loading map. Auto-updating from ${mapVersion} to ${MAP_VERSION}`);
     parseLoadedData(mapData!, mapVersion);
     return;
   }
@@ -329,7 +336,7 @@ async function parseLoadedData(
   const { cleanLines: data, scripts } = extractScriptWorkspaceFromMapLines(afterStory);
 
   try {
-    const isOutdated = compareVersions(mapVersion, VERSION).isOlder;
+    const isOutdated = compareVersions(mapVersion, MAP_VERSION).isOlder;
     const autoUpdate = isOutdated ? await import("./auto-update") : null; // every migration is gated on an older version
 
     Dialog.closeAll(undefined, { minimized: true });
@@ -517,7 +524,7 @@ async function parseLoadedData(
     clearMainTip();
 
     Dialog.message({
-      message: /* html */ `${t("An error occurred while loading the map. Select a different file to load, generate a new random map or cancel the loading.")}<br>${t("Map version: {{map}}. Generator version: {{generator}}.", { map: mapVersion, generator: VERSION })}
+      message: /* html */ `${t("An error occurred while loading the map. Select a different file to load, generate a new random map or cancel the loading.")}<br>${t("Map version: {{map}}. Generator version: {{generator}}.", { map: mapVersion, generator: ASTRAL_VERSION })}
       <p id="errorBox">${parseError(error as Error)}</p>`,
       title: t("Loading error"),
       buttons: [

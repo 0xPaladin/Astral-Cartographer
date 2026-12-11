@@ -2,7 +2,7 @@ import { mapHistory } from "@/model/map-history";
 import { NameBases } from "@/model/society/names/name-bases";
 import { getFileName } from "@/services/io/file-name";
 import { savedMessage } from "@/services/platform";
-import { VERSION } from "@/services/versioning";
+import { ASTRAL_VERSION, MAP_VERSION } from "@/services/versioning";
 import { Dialog } from "@/ui/dialog/dialog";
 import { tip } from "@/ui/tooltips";
 import { t } from "@/utils/i18n";
@@ -100,8 +100,9 @@ function getGridDataJson(): string {
 
 function getMapInfo() {
   return {
-    version: VERSION,
-    description: "Azgaar's Fantasy Map Generator output: azgaar.github.io/Fantasy-map-generator",
+    version: MAP_VERSION,
+    generatorVersion: ASTRAL_VERSION,
+    description: "Astral Cartographer output: github.com/0xPaladin/Astral-Cartographer",
     exportedAt: new Date().toISOString(),
     mapName: options.map.lore.name,
     width: options.map.graph.width,

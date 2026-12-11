@@ -8,7 +8,7 @@ test.describe("Verse Map Topography Transformation", () => {
 
   test("transforms Verse_2026-11-12-12-09.map to canonical Verse topography and saves", async ({ page, context }) => {
     await context.clearCookies();
-    await context.addInitScript(() => localStorage.setItem("version", "99.99.99"));
+    await context.addInitScript(() => localStorage.setItem("astral-cartographer-version", "99.99.99"));
 
     await page.goto("/");
     await page.evaluate(() => {

@@ -12,7 +12,7 @@ import { Services } from "@/services";
 import { getUsedFonts } from "@/services/fonts";
 import { getFileName } from "@/services/io/file-name";
 import { savedMessage } from "@/services/platform";
-import { VERSION } from "@/services/versioning";
+import { MAP_VERSION } from "@/services/versioning";
 import { Dialog } from "@/ui/dialog/dialog";
 import { tip } from "@/ui/tooltips";
 import { link, parseError } from "@/utils/common-utils";
@@ -75,9 +75,9 @@ async function save(write: Writer): Promise<void> {
 function prepareMapData(viewOnly = false): string {
   const date = new Date();
   const dateString = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-  const license = "File can be loaded in azgaar.github.io/Fantasy-Map-Generator"; // file format text: never translated
+  const license = "File can be loaded in Astral Cartographer"; // file format text: never translated
   const params = [
-    VERSION,
+    MAP_VERSION,
     license,
     dateString,
     options.map.seed,
@@ -206,7 +206,7 @@ function prepareMapData(viewOnly = false): string {
 // a quick save has its own slot; autosaves rotate through theirs
 async function writeToStorage(mapData: string, kind: "quick" | "auto"): Promise<void> {
   const mapId = mapHistory.at(-1)?.created ?? 0;
-  const snapshot = { name: options.map.lore.name, mapId, version: VERSION, data: mapData };
+  const snapshot = { name: options.map.lore.name, mapId, version: MAP_VERSION, data: mapData };
   await (kind === "quick" ? Services.BrowserSaves.writeQuick(snapshot) : Services.BrowserSaves.writeAuto(snapshot));
 }
 

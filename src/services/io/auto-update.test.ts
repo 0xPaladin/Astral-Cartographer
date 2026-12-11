@@ -14,7 +14,7 @@ import { Military } from "@/model/political/military-generator";
 import { Names } from "@/model/society/names-generator";
 import { Styles } from "@/model/styles/styles";
 import * as versioning from "@/services/versioning";
-import { VERSION } from "@/services/versioning";
+import { MAP_VERSION } from "@/services/versioning";
 import { Dialog } from "@/ui/dialog/dialog";
 import { safeParseJSON } from "@/utils/string-utils";
 import { migrateLegacySettings, resolveVersionConflicts } from "./auto-update";
@@ -370,7 +370,7 @@ describe("v1.151.2 label group display cleanup", () => {
     const data: string[] = [];
     data[48] = JSON.stringify(stylesRecord("display: none"));
 
-    resolveVersionConflicts(VERSION, data);
+    resolveVersionConflicts(MAP_VERSION, data);
 
     expect(JSON.parse(data[48]).labels.groups.hamlet.attrs.style).toBe("display: none");
   });
@@ -400,7 +400,7 @@ describe("v1.153.0 empty burg style groups", () => {
     parsed.burgIcons.groups.cities.groups.icons.options.size = 6;
     data[48] = JSON.stringify(parsed);
 
-    await resolveVersionConflicts(VERSION, data);
+    await resolveVersionConflicts(MAP_VERSION, data);
     expect(Styles.parse(JSON.parse(data[48])).burgIcons.groups.cities.groups.icons.options.size).toBe(6);
   });
 
@@ -567,7 +567,7 @@ describe("v1.153.0 feature subtype and lake group styles", () => {
     const data: string[] = [];
     data[48] = JSON.stringify(stylesRecord());
 
-    resolveVersionConflicts(VERSION, data);
+    resolveVersionConflicts(MAP_VERSION, data);
 
     expect(pack.features[3].subtype).toBe("my_lakes");
     expect(JSON.parse(data[48]).lakes.groups).toBeUndefined();
@@ -1134,7 +1134,7 @@ describe("v1.156 legend migration", () => {
 
   it("never mounts the saved svg of a current map", async () => {
     pack.legends = [];
-    await load(VERSION, /* html */ `<g id="legend"><g data-legend="States" data="state1,#ff0000,Alpha"></g></g>`);
+    await load(MAP_VERSION, /* html */ `<g id="legend"><g data-legend="States" data="state1,#ff0000,Alpha"></g></g>`);
     expect(pack.legends).toEqual([]);
     expect(document.querySelector("#legend")).toBeNull(); // the live map is the beforeEach one
   });
@@ -1187,7 +1187,7 @@ describe("v1.157.0 contour spacing in height units", () => {
   it("leaves current maps alone", async () => {
     const data: string[] = [];
     data[48] = JSON.stringify(stylesRecord(20, 10));
-    await resolveVersionConflicts(VERSION, data);
+    await resolveVersionConflicts(MAP_VERSION, data);
     expect(intervals(data)).toEqual([20, 10]);
   });
 });
@@ -1439,7 +1439,7 @@ describe("realm networks backfill (unconditional)", () => {
     const data: string[] = [];
     data[48] = JSON.stringify(record);
 
-    await resolveVersionConflicts(VERSION, data);
+    await resolveVersionConflicts(MAP_VERSION, data);
 
     for (const name of REALM_GROUPS) {
       expect(

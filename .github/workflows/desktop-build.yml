@@ -62,7 +62,7 @@ jobs:
             exit 0
           fi
 
-          VERSION=$(grep -oP 'const VERSION = "\K[\d.]+' src/services/versioning.ts)
+          VERSION=$(grep -oP 'const ASTRAL_VERSION = "\K[\d.]+' src/services/versioning.ts)
           TAG="v$VERSION"
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
             echo "$TAG is already tagged, nothing to release"
@@ -99,7 +99,7 @@ jobs:
         run: npm ci
 
       # electron-builder stamps package.json's version on the installers and into latest.yml.
-      # If it lags versioning.ts, the release builds fine but no client is ever offered the update
+      # If it lags ASTRAL_VERSION, the release builds fine but no client is ever offered the update
       - name: Check the version is in sync across versioning.ts and the package files
         run: node scripts/sync-version.js --check
 

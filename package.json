@@ -1,18 +1,18 @@
 {
-  "name": "fantasy-map-generator",
-  "productName": "Fantasy Map Generator",
-  "version": "1.158.0",
-  "description": "Azgaar's _Fantasy Map Generator_ is a free web application that helps fantasy writers, game masters, and cartographers create and edit fantasy maps.",
-  "homepage": "https://github.com/Azgaar/Fantasy-Map-Generator#readme",
+  "name": "astral-cartographer",
+  "productName": "Astral Cartographer",
+  "version": "0.1.0",
+  "description": "Sector-first interstellar star-sector and planetary worldbuilding studio.",
+  "homepage": "https://github.com/0xPaladin/Astral-Cartographer#readme",
   "bugs": {
-    "url": "https://github.com/Azgaar/Fantasy-Map-Generator/issues"
+    "url": "https://github.com/0xPaladin/Astral-Cartographer/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Azgaar/Fantasy-Map-Generator.git"
+    "url": "git+https://github.com/0xPaladin/Astral-Cartographer.git"
   },
   "license": "MIT",
-  "author": "Azgaar",
+  "author": "0xPaladin and contributors",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "bun node_modules/vite/bin/vite.js",

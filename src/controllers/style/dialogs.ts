@@ -7,7 +7,7 @@ import { HeightmapColorSchemes } from "@/renderers/heightmap/heightmap-color-sch
 import { Layers } from "@/renderers/layers";
 import { addGoogleFont, addLocalFont, addWebFont, fonts } from "@/services/fonts";
 import { StylePresetsService, SYSTEM_PRESETS } from "@/services/style-presets";
-import { VERSION } from "@/services/versioning";
+import { ASTRAL_VERSION } from "@/services/versioning";
 import type { StyleElement, StyleSelection } from "@/types/styles";
 import { Dialog } from "@/ui/dialog/dialog";
 
@@ -281,7 +281,7 @@ export class PresetSelector {
       const screenshot = document.createElement("img");
       screenshot.alt = "";
       screenshot.addEventListener("error", () => screenshot.replaceWith("custom"));
-      screenshot.src = assetUrl(`./images/style-presets/${name}.avif?v=${VERSION}`);
+      screenshot.src = assetUrl(`./images/style-presets/${name}.avif?v=${ASTRAL_VERSION}`);
       image.append(screenshot);
     } else {
       image.textContent = "custom";

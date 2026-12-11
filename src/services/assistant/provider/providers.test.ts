@@ -101,7 +101,7 @@ describe("openrouter and zai providers", () => {
       });
       let headers = sent()[1].headers as Record<string, string>;
       expect(headers["HTTP-Referer"]).toBe("https://example.com");
-      expect(headers["X-Title"]).toBe("Fantasy Map Generator");
+      expect(headers["X-Title"]).toBe("Astral Cartographer");
       expect(headers.Authorization).toBe("Bearer sk-or");
 
       await completeOpenAI("https://api.z.ai/api/paas/v4", {

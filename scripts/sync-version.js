@@ -2,13 +2,11 @@
 "use strict";
 
 /**
- * Keep package.json and package-lock.json in step with the app version.
+ * Keep package.json and package-lock.json in step with the Astral product version.
  *
- * src/services/versioning.ts owns the version: it is what the app reports and what .map files
- * carry. package.json is what electron-builder stamps on the installers and writes into
- * latest.yml, which electron-updater compares against the version installed on disk. Let the
- * two drift and the desktop release still builds, but every client compares equal and is
- * never offered the update.
+ * src/services/versioning.ts owns two versions: ASTRAL_VERSION is the product version
+ * users see, MAP_VERSION is the save-format version. package.json is what electron-builder
+ * stamps on the installers and writes into latest.yml, so it follows ASTRAL_VERSION.
  *
  * Usage:
  *   node scripts/sync-version.js           # write both files
@@ -27,8 +25,8 @@ const packageLockJsonPath = path.join(repoRoot, "package-lock.json");
 
 /** The version every other file has to agree with */
 function readSourceVersion() {
-  const match = fs.readFileSync(versioningPath, "utf8").match(/const VERSION = "([\d.]+)"/);
-  if (!match) throw new Error("Could not find the VERSION constant in src/services/versioning.ts");
+  const match = fs.readFileSync(versioningPath, "utf8").match(/const ASTRAL_VERSION = "([\d.]+)"/);
+  if (!match) throw new Error("Could not find the ASTRAL_VERSION constant in src/services/versioning.ts");
   return match[1];
 }
 

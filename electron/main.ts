@@ -13,7 +13,7 @@ const APP_URL = `${SCHEME}://${HOST}/index.html`;
 const RENDERER_DIR = path.join(__dirname, "renderer");
 const ICON_PATH = path.join(__dirname, "icon.png");
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
-const WIKI_URL = "https://github.com/Azgaar/Fantasy-Map-Generator/wiki";
+const WIKI_URL = "https://github.com/0xPaladin/Astral-Cartographer/wiki";
 const DISCORD_URL = "https://discord.gg/X7E84HU";
 
 /**
@@ -244,7 +244,7 @@ function confirmOnClose(window: BrowserWindow): void {
         defaultId: 1,
         cancelId: 1,
         title: "Quit",
-        message: "Quit the Fantasy Map Generator?",
+        message: "Quit Astral Cartographer?",
         detail: "The map is autosaved to the app storage, but save it to a file to be safe"
       })
       .then(({ response }) => {

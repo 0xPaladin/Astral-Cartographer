@@ -164,7 +164,7 @@ export const bearerHeaders = (key: string): Record<string, string> => (key ? { A
 export const attributionHeaders = (providerId: ProviderSpec["id"]): Record<string, string> => {
   if (providerId !== "openrouter") return {};
   const origin = (globalThis as { location?: { origin: string } }).location?.origin ?? "";
-  return { "HTTP-Referer": origin, "X-Title": "Fantasy Map Generator" };
+  return { "HTTP-Referer": origin, "X-Title": "Astral Cartographer" };
 };
 
 export const anthropicHeaders = (key: string): Record<string, string> => ({

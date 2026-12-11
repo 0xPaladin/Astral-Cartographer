@@ -7,7 +7,7 @@ import { link } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
 
-const REPOSITORY = "https://github.com/Azgaar/Fantasy-Map-Generator";
+const REPOSITORY = "https://github.com/0xPaladin/Astral-Cartographer";
 const WIKI = `${REPOSITORY}/wiki`;
 
 const TEMPLATE = /* html */ `
@@ -30,10 +30,13 @@ const TEMPLATE = /* html */ `
   </div>
   <p>
     ${sentences(
-      t("{{- generator}} is an {{- openSource}} tool by Azgaar and Team.", {
-        generator: link(REPOSITORY, t("Fantasy Map Generator")),
-        openSource: link(`${REPOSITORY}/blob/master/LICENSE`, t("open source"))
-      }),
+      t(
+        "{{- generator}} is an {{- openSource}} tool by 0xPaladin and contributors, built on Azgaar's Fantasy Map Generator.",
+        {
+          generator: link(REPOSITORY, t("Astral Cartographer")),
+          openSource: link(`${REPOSITORY}/blob/master/LICENSE`, t("open source"))
+        }
+      ),
       t("You may use maps as they are, edit them or even create a new map from scratch."),
       t("Check out the {{- quickStart}}, {{- qaa}}, {{- video}} and {{- hotkeys}} for guidance.", {
         quickStart: link(`${WIKI}/Quick-Start-Tutorial`, t("Quick start tutorial")),
@@ -114,7 +117,7 @@ const TEMPLATE = /* html */ `
   <ul class="share-buttons">
     <li>
       <a
-        href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fazgaar.github.io%2FFantasy-Map-Generator%2F&quote="
+        href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgithub.com%2F0xPaladin%2FAstral-Cartographer&quote="
         data-tip="${t("Share on Facebook")}"
         target="_blank"
         ><img alt="${t("Share on Facebook")}" src="images/Facebook.png" loading="lazy"
@@ -122,7 +125,7 @@ const TEMPLATE = /* html */ `
     </li>
     <li>
       <a
-        href="https://twitter.com/intent/tweet?source=https%3A%2F%2Fazgaar.github.io%2FFantasy-Map-Generator&text=%23FantasyMapGenerator%0A%0Ahttps%3A//azgaar.github.io/Fantasy-Map-Generator"
+        href="https://twitter.com/intent/tweet?source=https%3A%2F%2Fgithub.com%2F0xPaladin%2FAstral-Cartographer&text=%23AstralCartographer%0A%0Ahttps%3A//github.com/0xPaladin/Astral-Cartographer"
         target="_blank"
         data-tip="${t("Tweet")}"
         ><img alt="${t("Tweet")}" src="images/Twitter.png" loading="lazy"
@@ -130,7 +133,7 @@ const TEMPLATE = /* html */ `
     </li>
     <li>
       <a
-        href="http://pinterest.com/pin/create/button/?url=https%3A%2F%2Fazgaar.github.io%2FFantasy-Map-Generator"
+        href="http://pinterest.com/pin/create/button/?url=https%3A%2F%2Fgithub.com%2F0xPaladin%2FAstral-Cartographer"
         target="_blank"
         data-tip="${t("Pin it")}"
         ><img alt="${t("Pin it")}" src="images/Pinterest.png" loading="lazy"
@@ -138,7 +141,7 @@ const TEMPLATE = /* html */ `
     </li>
     <li>
       <a
-        href="http://www.reddit.com/submit?url=https%3A%2F%2Fazgaar.github.io%2FFantasy-Map-Generator"
+        href="http://www.reddit.com/submit?url=https%3A%2F%2Fgithub.com%2F0xPaladin%2FAstral-Cartographer"
         target="_blank"
         data-tip="${t("Submit to Reddit")}"
         ><img alt="${t("Submit to Reddit")}" src="images/Reddit.png" loading="lazy"

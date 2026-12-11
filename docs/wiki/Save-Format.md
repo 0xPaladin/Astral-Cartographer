@@ -1,8 +1,9 @@
 # Save file format
 
 A `.map` file is FMG's full project: a header line, one positional record per line, and an optional
-Astral line at the end. Records are separated by `\r\n`. The format is versioned by the app version
-in the header; the loader auto-updates older layouts and rejects newer ones with a clear message.
+Astral line at the end. Records are separated by `\r\n`. The header carries the **map-format version**
+(`MAP_VERSION`), which moves independently from the Astral product version (`ASTRAL_VERSION`); the
+loader auto-updates older layouts and rejects newer ones with a clear message.
 
 Saving is implemented in `src/services/io/save.ts`, loading in `src/services/io/load.ts`. Cell
 records use `src/services/io/record-encoding.ts`. The Astral layer lives in
@@ -15,6 +16,8 @@ The first line is `|`-separated:
 ```text
 VERSION|license|date|mapSeed|graphWidth|graphHeight|mapId
 ```
+
+`VERSION` here is the map-format version, not the Astral product version.
 
 `mapId` is when the map on screen was created. `settings` (record 1) carries the rest of
 `options.map`, including the map name, graph, geography, climate, units, population, goods, style
@@ -246,9 +249,9 @@ and every pinned world. Version 1 files (one system) still load.
 ## 6. Compatibility
 
 - **Old maps:** comma cell records still load; old SVG snapshots remain available to auto-update.
-- **New maps:** binary records require this build or later. Ship them under a newer app version so
-  older builds show their usual "newer map" message; an older build of the *same* version would try
-  to read the `b64:` text as a comma list and corrupt the map.
+- **New maps:** binary records require this build or later. Ship them under a newer map-format
+  version so older builds show their usual "newer map" message; an older build of the *same* format
+  version would try to read the `b64:` text as a comma list and corrupt the map.
 - **The Astral line is optional.** A vanilla FMG map has none; a `.map` without one clears the 3D
   globe and stays in 2D.
 - **The format is positional.** Add new data at a new index or inside the Astral record; never

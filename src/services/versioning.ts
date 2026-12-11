@@ -1,19 +1,12 @@
-import { log } from "@/utils/logger";
 /**
- * Version Control Guidelines
- * --------------------------
- * We use Semantic Versioning: major.minor.patch. Refer to https://semver.org
- * Our .map file format is considered the public API.
+ * Astral Cartographer versioning
+ * ------------------------------
+ * `ASTRAL_VERSION` is the product version users see: title bar, update notes, installers.
+ * `MAP_VERSION` is the save-format compatibility version written into the `.map` header.
+ * They move independently: an Astral release can ship without changing the map format.
  *
- * Update the version before merging to master:
- * 1. MAJOR version: Incompatible changes that break existing maps
- * 2. MINOR version: Additions or changes that are backward-compatible but may require old .map files to be updated
- * 3. PATCH version: Backward-compatible bug fixes and small features that don't affect the .map file format
- *
- * Example: 1.102.2 -> Major version 1, Minor version 102, Patch version 2
- * VERSION below is the only source of truth. Edit it by hand: the pre-commit hook copies it where needed.
- *
- * Changes that may be interesting for end users go to docs/wiki/Changelog.md: the update window lists them from there.
+ * Update `ASTRAL_VERSION` before a user-facing release. Update `MAP_VERSION` only when the
+ * `.map` or `.sector.gz` data changes in a way older Astral builds cannot read.
  */
 
 import { Options } from "@/model/options/options-model";
@@ -24,9 +17,14 @@ import { dialogState } from "@/ui/dialog/state";
 import { tip } from "@/ui/tooltips";
 import { isElectron } from "@/utils/environment";
 import { sentences, t } from "@/utils/i18n";
+import { log } from "@/utils/logger";
 import { findEl } from "@/utils/node-utils";
 
-export const VERSION = "1.158.0";
+export const ASTRAL_VERSION = "0.1.0";
+export const MAP_VERSION = "2.0.0";
+export const ASTRAL_VERSION_KEY = "astral-cartographer-version";
+/** Backwards-compatible alias for the FMG global; product code should use ASTRAL_VERSION. */
+export const VERSION = ASTRAL_VERSION;
 
 export function parseMapVersion(version: string): string {
   let [major, minor, patch] = version.split(".");
@@ -105,7 +103,7 @@ export const ARROW_TIP_KEY = "fmg-disable-click-arrow-tooltip";
 export async function cleanupData(): Promise<void> {
   localStorage.clear();
   dialogState.clear();
-  localStorage.setItem("version", VERSION);
+  localStorage.setItem(ASTRAL_VERSION_KEY, ASTRAL_VERSION);
 
   Options.reset();
   Pins.clearAll();
@@ -114,24 +112,32 @@ export async function cleanupData(): Promise<void> {
 }
 
 function announceVersion(): void {
-  if (parseMapVersion(VERSION) !== VERSION) log.error("versioning: Invalid format or parsing function");
+  if (parseMapVersion(MAP_VERSION) !== MAP_VERSION) log.error("versioning: Invalid map version format");
 
-  document.title += ` v${VERSION}`;
+  document.title = `Astral Cartographer v${ASTRAL_VERSION}`;
   const loadingScreenVersion = findEl("versionText");
-  if (loadingScreenVersion) loadingScreenVersion.textContent = `v${VERSION}`;
+  if (loadingScreenVersion) loadingScreenVersion.textContent = `v${ASTRAL_VERSION}`;
 
-  const storedVersion = localStorage.getItem("version");
-  if (!storedVersion || compareVersions(storedVersion, VERSION, { major: true, minor: true, patch: false }).isOlder) {
+  const storedVersion = localStorage.getItem(ASTRAL_VERSION_KEY);
+  if (
+    !storedVersion ||
+    compareVersions(storedVersion, ASTRAL_VERSION, { major: true, minor: true, patch: false }).isOlder
+  ) {
     // no popup in tests: the deferred dialog outlives the test DOM
     if (import.meta.env.MODE !== "test") {
       setTimeout(() => {
-        localStorage.setItem("version", VERSION); // stored once shown, so the window opens once
+        localStorage.setItem(ASTRAL_VERSION_KEY, ASTRAL_VERSION); // stored once shown, so the window opens once
         Services.ReleaseNotes.open({ afterUpdate: true });
       }, 6000);
     }
-  } else if (compareVersions(storedVersion, VERSION).isOlder) {
-    localStorage.setItem("version", VERSION);
-    tip(t("Updated to v{{version}}. Reload the page if you get errors", { version: VERSION }), true, "success", 6000);
+  } else if (compareVersions(storedVersion, ASTRAL_VERSION).isOlder) {
+    localStorage.setItem(ASTRAL_VERSION_KEY, ASTRAL_VERSION);
+    tip(
+      t("Updated to v{{version}}. Reload the page if you get errors", { version: ASTRAL_VERSION }),
+      true,
+      "success",
+      6000
+    );
   }
 }
 

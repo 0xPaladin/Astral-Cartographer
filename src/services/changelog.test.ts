@@ -43,6 +43,13 @@ describe("parseChangelog", () => {
     expect(releases[0]!.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(releases.every(({ changes }) => changes.length > 0)).toBe(true);
   });
+
+  it("parses the Astral changelog with the Astral launch first", () => {
+    const markdown = readFileSync(new URL("../../docs/wiki/Astral-Changelog.md", import.meta.url), "utf8");
+    const releases = parseChangelog(markdown);
+    expect(releases[0]!.version).toBe("0.1.0");
+    expect(releases[0]!.changes.length).toBeGreaterThan(0);
+  });
 });
 
 describe("renderChanges", () => {

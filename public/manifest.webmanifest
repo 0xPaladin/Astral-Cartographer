@@ -2,12 +2,12 @@
   "background_color": "#fff",
   "display": "standalone",
   "orientation": "any",
-  "name": "Azgaar's Fantasy Map Generator",
-  "short_name": "Azgaar's Fantasy Map Generator",
-  "description": "Web application generating interactive and highly customizable maps",
+  "name": "Astral Cartographer",
+  "short_name": "Astral Cartographer",
+  "description": "Sector-first interstellar star-sector and planetary worldbuilding studio",
   "scope": "/Fantasy-Map-Generator/",
   "start_url": "/Fantasy-Map-Generator/?source=pwa",
-  "url": "https://azgaar.github.io/Fantasy-Map-Generator",
+  "url": "https://github.com/0xPaladin/Astral-Cartographer",
   "icons": [
     {
       "src": "images/icons/icon_x512.png",

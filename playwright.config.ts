@@ -17,7 +17,7 @@ export default defineConfig({
   use: {
     baseURL,
     // a first visit opens the update notice in #alert 6s after load, over whatever dialog a test is using
-    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'version', value: '99.0.0' }] }] },
+    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'astral-cartographer-version', value: '99.0.0' }] }] },
     trace: 'on-first-retry',
     // Fixed viewport to ensure consistent map rendering
     viewport: { width: 1280, height: 720 },

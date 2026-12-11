@@ -3,13 +3,14 @@
 import latestUpdate from "virtual:latest-update";
 import { Services } from "@/services";
 import { parseChangelog, renderChanges } from "@/services/changelog";
-import { compareVersions, VERSION } from "@/services/versioning";
+import { ASTRAL_VERSION, compareVersions } from "@/services/versioning";
 import { Dialog } from "@/ui/dialog/dialog";
 import { Catalog, sentences, t } from "@/utils/i18n";
-import changelog from "../../docs/wiki/Changelog.md?raw";
+import changelog from "../../docs/wiki/Astral-Changelog.md?raw";
 
-const PATREON = "https://www.patreon.com/azgaar";
-const WIKI = "https://github.com/Azgaar/Fantasy-Map-Generator/wiki";
+const GITHUB = "https://github.com/0xPaladin/Astral-Cartographer";
+const WIKI = `${GITHUB}/wiki`;
+const RELEASES = `${GITHUB}/releases`;
 const RELEASES_SHOWN = 5;
 
 const STYLE = /* html */ `<style>
@@ -41,10 +42,9 @@ const STYLE = /* html */ `<style>
 const LINKS = /* html */ `<nav class="releaseNotesLinks">
   <a href="${WIKI}/Quick-Start-Tutorial" target="_blank">${t("Tutorial")}</a>
   <a href="${WIKI}/Hotkeys" target="_blank">${t("Hotkeys")}</a>
-  <a href="https://discordapp.com/invite/X7E84HU" target="_blank">Discord</a>
-  <a href="https://www.reddit.com/r/FantasyMapGenerator" target="_blank">Reddit</a>
-  <a href="https://github.com/Azgaar/Fantasy-Map-Generator" target="_blank">GitHub</a>
-  <a href="${PATREON}" target="_blank">Patreon</a>
+  <a href="${WIKI}" target="_blank">${t("Wiki")}</a>
+  <a href="${RELEASES}" target="_blank">${t("Releases")}</a>
+  <a href="${GITHUB}" target="_blank">GitHub</a>
 </nav>`;
 
 /** `afterUpdate` adds the F1 hint: the window opens on its own once, so say how to reopen it */
@@ -55,7 +55,7 @@ function open({ afterUpdate = false } = {}): void {
 
   Dialog.message({
     id: "releaseNotes",
-    title: t("Generator update"),
+    title: t("Astral Cartographer update"),
     message: content,
     width: "min(42em, calc(100vw - 32px))", // a 16px gutter on phones
     footer: LINKS,
@@ -71,20 +71,21 @@ function open({ afterUpdate = false } = {}): void {
 
 function render(afterUpdate: boolean): string {
   const all = parseChangelog(changelog);
-  const releases = all.filter(({ version }) => !compareVersions(version, VERSION).isNewer).slice(0, RELEASES_SHOWN);
+  const releases = all
+    .filter(({ version }) => !compareVersions(version, ASTRAL_VERSION).isNewer)
+    .slice(0, RELEASES_SHOWN);
   const updateDate = all.find(({ version }) => version === latestUpdate.version)?.date;
 
-  const minor = VERSION.split(".").slice(0, 2).join(".");
   const note = t("Older maps are updated automatically when you load them");
 
   return /* html */ `
     <header>
-      <h3>${t("Azgaar's Fantasy Map Generator")} v${minor}</h3>
+      <h3>${t("Astral Cartographer")} v${ASTRAL_VERSION}</h3>
       <p>${afterUpdate ? sentences(note, t("Press F1 to open this again")) : note}</p>
     </header>
-    <a class="post" href="${PATREON}/posts" target="_blank" style="background-image: url('${latestUpdate.image}')">
+    <a class="post" href="${RELEASES}/tag/v${latestUpdate.version}" target="_blank" style="background-image: url('${latestUpdate.image}')">
       <span class="caption">
-        <small>${updateDate ? t("Latest post on Patreon, {{date}}", { date: formatDate(updateDate) }) : t("Latest post on Patreon")}</small>
+        <small>${updateDate ? t("Latest release, {{date}}", { date: formatDate(updateDate) }) : t("Latest release")}</small>
         <b>${latestUpdate.title}</b>
       </span>
     </a>
@@ -97,7 +98,7 @@ function render(afterUpdate: boolean): string {
           </section>`
         )
         .join("")}
-      <a href="${WIKI}/Changelog" target="_blank">${t("Changelog")}</a>
+      <a href="${WIKI}/Astral-Changelog" target="_blank">${t("Changelog")}</a>
     </div>`;
 }
 
