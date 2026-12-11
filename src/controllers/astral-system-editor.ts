@@ -365,7 +365,10 @@ function updateSystemValues(): void {
   const cultures = pack.cultures.filter(c => !c.removed);
   cultures.forEach(c => void peopleSelect.options.add(new Option(c.name, String(c.i), false, c.i === burg.culture)));
 
-  ensureEl<HTMLInputElement>("systemPopulation").value = String(peopleOf(burg));
+  const shell = astralShell.getState();
+  const systemPeople =
+    shell.activeSystemBurgId === getSelectedId() ? shell.system?.society?.systemPopulation : undefined;
+  ensureEl<HTMLInputElement>("systemPopulation").value = String(systemPeople ?? peopleOf(burg));
 
   for (const feature of FEATURES) {
     ensureEl(featureId(feature)).classList.toggle("inactive", !burg[feature]);
