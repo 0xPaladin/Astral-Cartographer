@@ -1,0 +1,307 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "@/model/globals";
+import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import type { SectorFile } from "@/bridge/system/sector-file";
+import { AstralShellController } from "@/shell/shell-state";
+import { createEditorsTab } from "@/shell/tabs/editors-tab";
+import { Dialog } from "@/ui/dialog/dialog";
+import { AstralMegastructures } from "./astral-megastructures";
+
+function makeFakeWorld(seed = "MegaTest"): OrogenWorldData {
+  const spec = createDefaultOrogenSpec(seed, { quality: "preview" });
+  return {
+    kind: "orogen",
+    cacheKey: `cache-${seed}`,
+    spec,
+    numericSeed: 42,
+    antimeridianLon: 0,
+    mesh: {
+      numCells: 4,
+      xyz: new Float32Array(12),
+      adjOffset: new Int32Array(5),
+      adjList: new Int32Array(0)
+    },
+    heightKm: new Float32Array(4),
+    shade: new Float32Array(4),
+    raster: {
+      w: 16,
+      h: 8,
+      heightM: new Int16Array(128),
+      ocean: new Uint8Array(128),
+      water: new Uint8Array(128),
+      geology: null,
+      farming: null
+    },
+    rivers: {
+      start: new Int32Array([0]),
+      lat: new Float32Array(0),
+      lon: new Float32Array(0),
+      q: new Float32Array(0),
+      season: new Float32Array(0)
+    },
+    climate: {} as OrogenWorldData["climate"],
+    stats: {},
+    timingsMs: {}
+  };
+}
+
+function installSectorPack(seed = "MegaSector"): void {
+  globalThis.grid = {
+    points: [
+      [100, 100],
+      [200, 150],
+      [300, 200]
+    ],
+    cells: { i: [0, 1, 2] }
+  } as never;
+  globalThis.pack = {
+    cells: { province: [1, 2, 1], religion: [1, 1, 1] },
+    cultures: [
+      { i: 0, name: "Wildlands" },
+      { i: 1, name: "Terran", base: "TRKTE", color: "#38bdf8" }
+    ],
+    states: [
+      { i: 0, name: "Neutrals" },
+      { i: 1, name: "Sol Commonwealth", form: "Republic", color: "#38bdf8" },
+      { i: 2, name: "Vega Directorate", form: "League", color: "#eab308" }
+    ],
+    provinces: [
+      { i: 0, name: "" },
+      { i: 1, name: "Core", fullName: "Core Sector" },
+      { i: 2, name: "Rim", fullName: "Rim Sector" }
+    ],
+    religions: [
+      { i: 0, name: "None" },
+      { i: 1, name: "Starlight", form: "Organized" }
+    ],
+    burgs: [
+      { i: 0 },
+      { i: 1, name: "Altair", cell: 0, x: 100, y: 100, population: 250, capital: 1, state: 1, culture: 1, port: 1 },
+      { i: 2, name: "Vega", cell: 1, x: 200, y: 150, population: 120, capital: 0, state: 2, culture: 1, port: 1 },
+      { i: 3, name: "Rigel", cell: 2, x: 300, y: 200, population: 90, capital: 0, state: 1, culture: 1, port: 0 }
+    ]
+  } as never;
+  options.map.seed = seed;
+}
+
+async function createSectorController(seed = "MegaSector"): Promise<AstralShellController> {
+  const controller = new AstralShellController({
+    generateSectorMap: vi.fn(async req => installSectorPack(req.seed)),
+    generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+    runFullPipeline: vi.fn(async () => {})
+  });
+  await controller.generateSector(seed);
+  return controller;
+}
+
+describe("AstralMegastructures (Sector Megastructures Editor)", () => {
+  afterEach(() => {
+    Dialog.closeAll();
+    document.body.innerHTML = "";
+  });
+
+  it("renders Megastructures chip in the Sector Editors tab", () => {
+    const controller = new AstralShellController({
+      generatePlanet: vi.fn(async () => makeFakeWorld()),
+      runFullPipeline: vi.fn(async () => {})
+    });
+    const tab = createEditorsTab(controller);
+    expect(tab.element.querySelector('[data-sector-editor="sector-megastructures"]')).toBeTruthy();
+  });
+
+  it("aggregates structures across parked and hydrated systems and preserves edits across system switches", async () => {
+    const controller = await createSectorController("AggSector");
+
+    // Visit system 1, create an orbital & a station, then return to sector (parked)
+    await controller.enterSystemFromSector(1);
+    controller.addSystemStructure({
+      kind: "orbital",
+      name: "Altair Plate",
+      anchor: { type: "star", orbitAU: 1.1 },
+      lock: true
+    });
+    controller.addSystemStructure({
+      kind: "station",
+      name: "Altair Highport",
+      anchor: { type: "star", orbitAU: 0.9 },
+      lock: true
+    });
+    await controller.returnToSector();
+
+    // Hydrate system 2 in sector view and create a ringworld, then hydrate system 3 (must not lose system 2!)
+    controller.ensureSystemModel(2);
+    controller.addSystemStructure({
+      kind: "ringworld",
+      name: "Vega Halo",
+      anchor: { type: "star", orbitAU: 1.0 },
+      lock: true
+    });
+    controller.ensureSystemModel(3);
+    controller.addSystemStructure({
+      kind: "dyson",
+      name: "Rigel Shell",
+      anchor: { type: "star", orbitAU: 0.4 },
+      lock: true
+    });
+
+    const listed = controller.listSectorStructures();
+    expect(listed.map(e => e.structure.name).sort()).toEqual([
+      "Altair Highport",
+      "Altair Plate",
+      "Rigel Shell",
+      "Vega Halo"
+    ]);
+
+    AstralMegastructures.open(controller);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(4);
+    expect(document.getElementById("sectorMegastructCount")?.textContent).toBe("4");
+    expect(document.getElementById("sectorMegastructSystemsCount")?.textContent).toBe("3");
+
+    // Verify all structure info controls exist in rows (station specs, orbital specs+env, ringworld shadowSquares, dyson variant)
+    const stationRow = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-burg="1"][data-id="struct-2"]'
+    )!;
+    expect(stationRow.querySelector('select[data-col="role"]')).toBeTruthy();
+    expect(stationRow.querySelector('select[data-col="tier"]')).toBeTruthy();
+    expect(stationRow.querySelector('select[data-col="gravity"]')).toBeTruthy();
+
+    const orbitalRow = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-burg="1"][data-id="struct-1"]'
+    )!;
+    expect(orbitalRow.querySelector('input[data-col="diameterKm"]')).toBeTruthy();
+    expect(orbitalRow.querySelector('input[data-col="widthKm"]')).toBeTruthy();
+    expect(orbitalRow.querySelector('input[data-col="gravityG"]')).toBeTruthy();
+    expect(orbitalRow.querySelector('select[data-col="atmosphere"]')).toBeTruthy();
+    expect(orbitalRow.querySelector('input[data-col="hydrographics"]')).toBeTruthy();
+    expect(orbitalRow.querySelector('input[data-col="hi"]')).toBeTruthy();
+
+    const ringRow = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-burg="2"][data-id="struct-1"]'
+    )!;
+    expect(ringRow.querySelector('input[data-col="rimWallKm"]')).toBeTruthy();
+    expect(ringRow.querySelector('input[data-col="shadowSquares"].native')).toBeTruthy();
+
+    const dysonRow = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-burg="3"][data-id="struct-1"]'
+    )!;
+    expect(dysonRow.querySelector('select[data-col="variant"]')).toBeTruthy();
+    expect(dysonRow.querySelector('input[data-col="completionPct"]')).toBeTruthy();
+  });
+
+  it("filters, edits, adds, and removes structures in specific systems without cross-system ID collisions", async () => {
+    const controller = await createSectorController("EditSector");
+    controller.addSectorStructure(1, { kind: "orbital", name: "Chiark", lock: true });
+    controller.addSectorStructure(2, { kind: "dyson", name: "Vega Dyson", lock: true });
+
+    AstralMegastructures.open(controller);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+
+    // Filter by kind
+    const kindFilter = document.getElementById("sectorMegastructKind") as HTMLSelectElement;
+    kindFilter.value = "dyson";
+    kindFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(1);
+    expect(document.querySelector("#sectorMegastructBody .states")?.getAttribute("data-burg")).toBe("2");
+
+    // Reset filter
+    kindFilter.value = "all";
+    kindFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+
+    // Edit system 2's struct-1 without affecting system 1's struct-1
+    const vegaRow = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-burg="2"][data-id="struct-1"]'
+    )!;
+    const nameInput = vegaRow.querySelector<HTMLInputElement>('input[data-col="name"]')!;
+    nameInput.value = "Vega Matrioshka";
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const variantSelect = vegaRow.querySelector<HTMLSelectElement>('select[data-col="variant"]')!;
+    variantSelect.value = "matrioshka";
+    variantSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const notesInput = document.querySelector<HTMLInputElement>(
+      '#sectorMegastructBody .states[data-burg="2"][data-id="struct-1"] input[data-col="notes"]'
+    )!;
+    notesInput.value = "Ancient AI core";
+    notesInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const entries = controller.listSectorStructures();
+    const s1 = entries.find(e => e.burgId === 1)!.structure;
+    const s2 = entries.find(e => e.burgId === 2)!.structure;
+    expect(s1.name).toBe("Chiark");
+    expect(s2.name).toBe("Vega Matrioshka");
+    expect(s2.kind === "dyson" && s2.variant).toBe("matrioshka");
+    expect(s2.notes).toBe("Ancient AI core");
+
+    // Add a ringworld to system 3 from toolbar
+    const addSystem = document.getElementById("sectorMegastructAddSystem") as HTMLSelectElement;
+    addSystem.value = "3";
+    const addKind = document.getElementById("sectorMegastructAddKind") as HTMLSelectElement;
+    addKind.value = "ringworld";
+    document.getElementById("sectorMegastructAdd")!.click();
+
+    expect(controller.listSectorStructures()).toHaveLength(3);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(3);
+
+    // Remove system 1's struct-1
+    document
+      .querySelector<HTMLElement>(
+        '#sectorMegastructBody .states[data-burg="1"][data-id="struct-1"] [data-col="remove"]'
+      )!
+      .click();
+    expect(controller.listSectorStructures()).toHaveLength(2);
+    expect(controller.listSectorStructures().some(e => e.burgId === 1)).toBe(false);
+  });
+
+  it("loads structures from imported .sector.gz systems without visiting them first", async () => {
+    const sector: SectorFile = {
+      schemaVersion: 2,
+      exportedAt: "2026-12-11T00:00:00.000Z",
+      chart: { seed: "ImportedSec", map: "1|chart" },
+      systems: [
+        {
+          key: "ImportedSec/astral/system/2",
+          burgId: 2,
+          name: "Vega",
+          options: {
+            activeBodyId: "planet-1",
+            structures: [
+              {
+                id: "struct-1",
+                name: "Imported Halo",
+                kind: "orbital",
+                anchor: { type: "star", orbitAU: 1.2 },
+                status: "active",
+                diameterKm: 3_000_000,
+                widthKm: 2_000,
+                gravityG: 1,
+                atmosphere: "Breathable",
+                hydrographics: 65,
+                HI: 1,
+                lock: true
+              }
+            ]
+          },
+          recipes: [],
+          pinned: []
+        }
+      ],
+      worlds: []
+    };
+
+    const controller = new AstralShellController({
+      loadSectorChunk: vi.fn(async () => installSectorPack("ImportedSec")),
+      generatePlanet: vi.fn(async spec => makeFakeWorld(spec.seed)),
+      runFullPipeline: vi.fn(async () => {})
+    });
+
+    await controller.importSector(new Blob([JSON.stringify(sector)]));
+    AstralMegastructures.open(controller);
+
+    const rows = document.querySelectorAll("#sectorMegastructBody .states");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.querySelector<HTMLInputElement>('input[data-col="name"]')?.value).toBe("Imported Halo");
+  });
+});

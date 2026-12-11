@@ -38,6 +38,7 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
     items: [
       { id: "sector-routes", label: "Hyperlanes", open: () => Controllers.RoutesOverview.open() },
       { id: "sector-networks", label: "FTL Networks", open: () => Controllers.AstralNetworks.open() },
+      { id: "sector-megastructures", label: "Megastructures", open: () => Controllers.AstralMegastructures.open() },
       { id: "sector-markets", label: "Markets", open: () => Controllers.MarketsOverview.open() },
       { id: "sector-goods", label: "Cargo & Goods", open: () => Controllers.GoodsEditor.open() },
       { id: "sector-production", label: "Production Chains", open: () => Controllers.ProductionChains.open() },

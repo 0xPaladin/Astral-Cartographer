@@ -169,6 +169,7 @@ import { downloadFile } from "@/utils/file-utils";
 import { gunzipText, gzipText } from "@/utils/gzip";
 import { notify } from "@/utils/notices";
 import { formatBytes } from "@/utils/number-utils";
+import { defaultStructureAnchor } from "./tabs/structure-editor-helpers";
 
 const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", "high"];
 
@@ -188,6 +189,26 @@ export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: str
 
 /** The point or sibling the inspector is showing. */
 export type InspectedPick = GlobePickResult | SystemPick;
+
+/** One megastructure/station entry resolved with its host star system for sector-wide editing. */
+export interface SectorStructureEntry {
+  burgId: number;
+  systemName: string;
+  starClass: string;
+  stateId: number;
+  stateName: string;
+  provinceName: string;
+  model: SystemModel;
+  structure: SystemStructure;
+  society?: StructureSociety;
+}
+
+const parseBurgIdFromSeed = (seed: string): number | null => {
+  const match = /\/astral\/system\/(\d+)$/.exec(seed);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
 
 /** A recipe or snapshot belongs to one system: body ids repeat across systems. */
 const sectorKey = (systemKey: string, bodyId: string): string => `${systemKey}\u0000${bodyId}`;
@@ -1841,98 +1862,27 @@ export class AstralShellController {
 
     // a model hydrated for the editor tabs already exists: keep it (and its edits), just enter
     const reuseExisting = Boolean(this.state.system) && this.systemModelBurgId === burgId;
-    let anchorBody: CelestialBody | null = null;
-    let homeworldSurface: Surface;
-    const originContext = extractSystemOriginContext(pack, burgId);
-    const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
-    const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
+    const built = reuseExisting ? null : this.buildSystemModelForBurg(burgId, pack);
+    if (!reuseExisting && !built) return;
+    const originContext = built ? built.originContext : extractSystemOriginContext(pack, burgId);
+    const systemSeed = built ? built.model.systemSeed : this.state.system!.systemSeed;
     const saved = this.importedSystems.get(systemSeed);
-    const originEconomy = saved?.options.originEconomy ?? originContext?.economy;
-    const forceHabitable = saved?.options.forceHabitable ?? isCoreOrCapital(burg);
-    const starClass = saved?.options.starClass ?? (forceHabitable ? undefined : starClassFor(burg).class);
-    const systemName = saved?.name ?? burg.name ?? undefined;
-
-    if (reuseExisting) {
-      anchorBody =
-        this.state.system!.bodies.find(
+    const anchorBody = reuseExisting
+      ? (this.state.system!.bodies.find(
           body => body.id === (this.state.activeBodyId ?? this.state.system!.homeworldId)
-        ) ?? null;
-      homeworldSurface = { kind: "orogen", spec: this.state.spec };
-    } else {
-      SolarSystem.initFromSeed(`${systemSeed}/astral/system`, {
-        primaryType: starClass,
-        systemName,
-        forceHabitable,
-        ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
-        ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {})
-      });
-      anchorBody = SolarSystem.homeworld ?? SolarSystem.bodies.find(body => isLandable(body)) ?? null;
-      homeworldSurface =
-        !anchorBody || anchorBody.archetype === "terran"
-          ? {
-              kind: "orogen",
-              spec: anchorBody
-                ? bodySpec(
-                    systemSeed,
-                    anchorBody,
-                    "preview",
-                    SolarSystem.star?.primary.spectral,
-                    anchorBody.orbit.periodDays
-                  )
-                : createDefaultOrogenSpec(systemSeed, {
-                    quality: "preview",
-                    terrainDetail: "preview"
-                  })
-            }
-          : {
-              kind: "skin",
-              spec: defaultSkinSpec(
-                anchorBody.archetype as SkinArchetype,
-                `${systemSeed}/${anchorBody.id}`,
-                anchorBody.astro
-              )
-            };
-    }
-
-    const cultureRegime =
-      this.sectorSystemRegimes.get(burgId) ?? saved?.options.cultureRegime ?? this.state.systemCultureRegime;
-    const cultureSet = saved?.options.cultureSet ?? this.state.systemCultureSet;
-    const coreWorlds = saved?.options.coreWorlds ?? this.state.systemCoreWorlds;
-    const habitabilityBoost =
-      saved?.options.habitabilityBoost ??
-      (this.state.systemHabitabilityBoost !== null ? this.state.systemHabitabilityBoost : undefined);
-    const localCultures = saved?.options.localCultures ?? this.state.systemLocalCultures;
-    const model = reuseExisting
-      ? this.state.system!
-      : adoptSystem(homeworldSurface, {
-          systemSeed,
-          ...(this.state.activeSystemBurgId !== null &&
-          typeof pack !== "undefined" &&
-          pack.burgs?.[this.state.activeSystemBurgId]
-            ? { systemPoints: pack.burgs[this.state.activeSystemBurgId]!.population }
-            : {}),
-          starClass,
-          name: systemName,
-          forceHabitable,
-          cultureRegime,
-          ...(cultureSet !== undefined ? { cultureSet } : {}),
-          coreWorlds,
-          ...(habitabilityBoost !== undefined ? { habitabilityBoost } : {}),
-          ...(localCultures ? { localCultures } : {}),
-          sectorSetting: this.state.civSetting,
-          originContext,
-          ...(originEconomy ? { originEconomy } : {}),
-          ...(saved?.options.planetCount !== undefined ? { planetCount: saved.options.planetCount } : {}),
-          ...(saved?.options.orbitScale !== undefined ? { orbitScale: saved.options.orbitScale } : {}),
-          ...(saved?.options.orbitOverrides ? { orbitOverrides: saved.options.orbitOverrides } : {}),
-          ...(saved?.options.bodyArchetypes ? { bodyArchetypes: saved.options.bodyArchetypes } : {}),
-          ...(saved?.options.bodyOverrides ? { bodyOverrides: saved.options.bodyOverrides } : {}),
-          ...(saved?.options.customBodies ? { customBodies: saved.options.customBodies } : {}),
-          ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
-          ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
-          ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
-          ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
-        });
+        ) ?? null)
+      : built!.anchorBody;
+    const homeworldSurface: Surface = reuseExisting
+      ? { kind: "orogen", spec: this.state.spec }
+      : built!.homeworldSurface;
+    const model = reuseExisting ? this.state.system! : built!.model;
+    const forceHabitable = model.forceHabitable ?? isCoreOrCapital(burg);
+    const cultureRegime = model.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureSet = model.cultureSet;
+    const coreWorlds = model.coreWorlds ?? this.state.systemCoreWorlds;
+    const habitabilityBoost = model.habitabilityBoost;
+    const localCultures = model.localCultures ?? this.state.systemLocalCultures;
+    const systemName = model.name ?? burg.name ?? undefined;
     if (reuseExisting) this.systemModelBurgId = null; // the model is now the live session
 
     this.resetSystemState();
@@ -1985,32 +1935,29 @@ export class AstralShellController {
     clearMainTip(); // the sector map's bottom banner does not belong to the system view
   }
 
-  /**
-   * Build the system model for a burg without leaving the current view: the System Editor's table
-   * tabs read it while the sector map stays put. The next enterSystemFromSector reuses this model,
-   * keeping any edits made through the tabs.
-   */
-  ensureSystemModel(burgId: number): void {
-    if (this.state.generating) return;
-    if (this.state.system && this.state.activeSystemBurgId === burgId) return; // already hydrated
-    if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return;
+  private getSectorPack(): PackedGraph | undefined {
+    if (this.state.viewLevel === "sector") return typeof pack !== "undefined" ? pack : undefined;
+    return this.sectorPark?.pack;
+  }
 
-    // a parked session owns a model for this system already: the next entry restores it fully
-    const parkedSession = this.systemParks.get(burgId);
-    if (parkedSession) {
-      this.systemModelBurgId = burgId;
-      this.update({
-        system: parkedSession.model,
-        activeBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
-        activeSystemBurgId: burgId,
-        systemBanner: sectorBannerLine(parkedSession.originContext)
-      });
-      return;
-    }
-
-    const burg = pack.burgs[burgId]!;
-    const originContext = extractSystemOriginContext(pack, burgId);
-    const sectorSeed = (typeof options !== "undefined" ? options?.map?.seed : undefined) || this.state.sectorSeed;
+  private buildSystemModelForBurg(
+    burgId: number,
+    sectorPack: PackedGraph | undefined = this.getSectorPack()
+  ): {
+    model: SystemModel;
+    anchorBody: CelestialBody | null;
+    activeBodyId: string;
+    homeworldSurface: Surface;
+    originContext: SystemOriginContext | undefined;
+    saved: SectorSystem | undefined;
+  } | null {
+    const burg = sectorPack?.burgs?.[burgId];
+    if (!burg || burg.removed || !sectorPack) return null;
+    const originContext = extractSystemOriginContext(sectorPack, burgId);
+    const sectorSeed =
+      this.sectorPark?.seed ||
+      (typeof options !== "undefined" ? options?.map?.seed : undefined) ||
+      this.state.sectorSeed;
     const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
     const saved = this.importedSystems.get(systemSeed);
     const originEconomy = saved?.options.originEconomy ?? originContext?.economy;
@@ -2088,9 +2035,64 @@ export class AstralShellController {
       ...(saved?.options.routesOverride !== undefined ? { routesOverride: saved.options.routesOverride } : {}),
       ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
-
     const activeBodyId = anchorBody?.id ?? model.homeworldId;
+    return { model, anchorBody, activeBodyId, homeworldSurface, originContext, saved };
+  }
+
+  private parkActiveSectorHydratedModel(nextBurgId: number): void {
+    if (
+      this.state.viewLevel !== "sector" ||
+      !this.state.system ||
+      this.state.activeSystemBurgId === null ||
+      this.state.activeSystemBurgId === nextBurgId
+    ) {
+      return;
+    }
+    const prevId = this.state.activeSystemBurgId;
+    const existing = this.systemParks.get(prevId);
+    this.systemParks.set(prevId, {
+      model: this.state.system,
+      activeBodyId: existing?.activeBodyId ?? this.state.activeBodyId ?? this.state.system.homeworldId,
+      parked: existing?.parked ?? new Map(this.parked),
+      originContext: existing?.originContext ?? this.activeOriginContext,
+      pinned: existing?.pinned ?? [...this.state.pinned]
+    });
+  }
+
+  /**
+   * Build the system model for a burg without leaving the current view: the System Editor's table
+   * tabs read it while the sector map stays put. The next enterSystemFromSector reuses this model,
+   * keeping any edits made through the tabs.
+   */
+  ensureSystemModel(burgId: number): void {
+    if (this.state.generating) return;
+    if (this.state.system && this.state.activeSystemBurgId === burgId) return; // already hydrated
+    if (typeof pack === "undefined" || !pack?.burgs?.[burgId] || pack.burgs[burgId]!.removed) return;
+    this.parkActiveSectorHydratedModel(burgId);
+
+    // a parked session owns a model for this system already: the next entry restores it fully
+    const parkedSession = this.systemParks.get(burgId);
+    if (parkedSession) {
+      this.systemModelBurgId = burgId;
+      this.update({
+        system: parkedSession.model,
+        activeBodyId: parkedSession.activeBodyId || parkedSession.model.homeworldId || null,
+        activeSystemBurgId: burgId,
+        systemBanner: sectorBannerLine(parkedSession.originContext)
+      });
+      return;
+    }
+
+    const built = this.buildSystemModelForBurg(burgId, pack);
+    if (!built) return;
+    const { model, anchorBody, activeBodyId, homeworldSurface, originContext, saved } = built;
     const effectiveAnchor = model.bodies.find(body => body.id === activeBodyId) ?? anchorBody;
+    const forceHabitable = model.forceHabitable ?? true;
+    const cultureRegime = model.cultureRegime ?? this.state.systemCultureRegime;
+    const cultureSet = model.cultureSet;
+    const coreWorlds = model.coreWorlds ?? this.state.systemCoreWorlds;
+    const habitabilityBoost = model.habitabilityBoost ?? null;
+    const localCultures = model.localCultures ?? this.state.systemLocalCultures;
     this.systemModelBurgId = burgId;
     this.update({
       ...(homeworldSurface.kind === "orogen" ? { spec: homeworldSurface.spec } : {}),
@@ -2104,7 +2106,7 @@ export class AstralShellController {
       systemCultureRegime: cultureRegime,
       systemCultureSet: cultureSet,
       systemCoreWorlds: coreWorlds,
-      systemHabitabilityBoost: habitabilityBoost ?? null,
+      systemHabitabilityBoost: habitabilityBoost,
       systemLocalCultures: localCultures,
       systemBanner: sectorBannerLine(originContext)
     });
@@ -2833,6 +2835,140 @@ export class AstralShellController {
       const clearSel = this.state.selectedBodyId === structureId ? null : undefined;
       this.applySystemNodeChange(next, clearSel);
     }
+  }
+
+  private ensureParkedSystemModel(burgId: number, sectorPack = this.getSectorPack()): SystemModel | null {
+    const existing = this.systemParks.get(burgId);
+    if (existing) return existing.model;
+    const built = this.buildSystemModelForBurg(burgId, sectorPack);
+    if (!built) return null;
+    this.systemParks.set(burgId, {
+      model: built.model,
+      activeBodyId: built.activeBodyId,
+      parked: new Map(),
+      originContext: built.originContext,
+      pinned: [...(this.pinnedBySystem.get(built.model.systemSeed) ?? [])]
+    });
+    return built.model;
+  }
+
+  private mutateSectorSystem(burgId: number, updater: (model: SystemModel) => SystemModel): SystemModel | null {
+    if (this.state.generating) return null;
+    if (this.state.system && this.state.activeSystemBurgId === burgId) {
+      const next = updater(this.state.system);
+      if (next !== this.state.system) {
+        const park = this.systemParks.get(burgId);
+        if (park) this.systemParks.set(burgId, { ...park, model: next });
+        if (this.state.viewLevel === "system") this.applySystemNodeChange(next);
+        else this.update({ system: next });
+      }
+      return next;
+    }
+    const base = this.ensureParkedSystemModel(burgId);
+    if (!base) return null;
+    const next = updater(base);
+    if (next !== base) {
+      const park = this.systemParks.get(burgId)!;
+      this.systemParks.set(burgId, { ...park, model: next });
+      this.emit();
+    }
+    return next;
+  }
+
+  /** Collect every structure/megastructure across active, parked, and imported sector systems. */
+  listSectorStructures(): SectorStructureEntry[] {
+    const sectorPack = this.getSectorPack();
+    const models = new Map<number, SystemModel>();
+    const isAlive = (burgId: number): boolean => {
+      if (!sectorPack?.burgs?.length) return true;
+      const burg = sectorPack.burgs[burgId];
+      return Boolean(burg && !burg.removed);
+    };
+
+    if (this.state.system && this.state.activeSystemBurgId !== null && isAlive(this.state.activeSystemBurgId)) {
+      models.set(this.state.activeSystemBurgId, this.state.system);
+    }
+    for (const [burgId, session] of this.systemParks) {
+      if (!models.has(burgId) && isAlive(burgId)) models.set(burgId, session.model);
+    }
+    for (const saved of this.importedSystems.values()) {
+      if (!saved.options.structures?.length) continue;
+      const burgId = saved.burgId ?? parseBurgIdFromSeed(saved.key);
+      if (burgId === null || models.has(burgId) || !isAlive(burgId)) continue;
+      const hydrated = this.ensureParkedSystemModel(burgId, sectorPack);
+      if (hydrated) models.set(burgId, hydrated);
+    }
+
+    const entries: SectorStructureEntry[] = [];
+    for (const [burgId, model] of models) {
+      if (!model.structures.length) continue;
+      const burg = sectorPack?.burgs?.[burgId];
+      const systemName = model.name ?? burg?.name ?? `System #${burgId}`;
+      const starClass = model.star?.primary.spectral ?? (burg ? starClassFor(burg).class : "");
+      const stateId = burg?.state ?? 0;
+      const stateName = stateId ? (sectorPack?.states?.[stateId]?.name ?? "") : "";
+      const provId = burg ? (sectorPack?.cells?.province?.[burg.cell] ?? 0) : 0;
+      const provinceName = provId ? (sectorPack?.provinces?.[provId]?.name ?? "") : "";
+      for (const structure of model.structures) {
+        entries.push({
+          burgId,
+          systemName,
+          starClass,
+          stateId,
+          stateName,
+          provinceName,
+          model,
+          structure,
+          society: model.society?.structures?.[structure.id]
+        });
+      }
+    }
+    return entries;
+  }
+
+  /** Add an artificial structure/megastructure to any sector star system. */
+  addSectorStructure(burgId: number, input: AddStructureInput): SystemStructure | null {
+    let added: SystemStructure | null = null;
+    this.mutateSectorSystem(burgId, model => {
+      const resolved =
+        ("anchor" in input && input.anchor) ||
+        "role" in input ||
+        "diameterKm" in input ||
+        "rimWallKm" in input ||
+        "variant" in input
+          ? input
+          : { ...input, anchor: defaultStructureAnchor(model, input.kind) };
+      const next = addModelStructure(model, resolved);
+      if (next !== model) added = next.structures.at(-1) ?? null;
+      return next;
+    });
+    return added;
+  }
+
+  /** Update an artificial structure/megastructure in any sector star system. */
+  updateSectorStructure(
+    burgId: number,
+    structureId: string,
+    patch: Partial<SystemStructure> | ((current: SystemStructure) => SystemStructure)
+  ): void {
+    this.mutateSectorSystem(burgId, model => updateModelStructure(model, structureId, patch));
+  }
+
+  /** Remove an artificial structure/megastructure from any sector star system. */
+  removeSectorStructure(burgId: number, structureId: string): void {
+    const next = this.mutateSectorSystem(burgId, model => removeModelStructure(model, structureId));
+    if (next && this.state.selectedBodyId === structureId) {
+      this.update({ selectedBodyId: null });
+    }
+  }
+
+  /** Edit one structure's share of its host system population from the sector level. */
+  setSectorStructurePopulationShare(burgId: number, structureId: string, share: number): void {
+    const clamped = Math.max(0, Math.min(1, share));
+    this.mutateSectorSystem(burgId, model => {
+      if (!model.society) return model;
+      return updateModelSystemPopulationShares(model, { kind: "structure", id: structureId, share: clamped });
+    });
   }
 
   async sync2dToGlobe(): Promise<void> {

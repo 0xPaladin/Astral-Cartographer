@@ -55,7 +55,8 @@ const REFRESHABLE_EDITORS = [
   "developmentRefresh",
   "regimentsOverviewRefresh",
   "markersOverviewRefresh",
-  "journeysOverviewRefresh"
+  "journeysOverviewRefresh",
+  "sectorMegastructRefresh"
 ];
 
 /** Close dialogs about one entity: after a regeneration their ids may name another */
