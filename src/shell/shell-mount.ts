@@ -667,6 +667,9 @@ export function mountAstralShell(
       : undefined;
     if (isPlayLocked && (state.storyBundle?.declarations.spoilerPolicy.hideRawEntityNotes ?? true)) {
       inspectorEl.hidden = true;
+    } else if (state.mode === "chart2d") {
+      // the chart opens editors; it has no bottom-right info bar
+      inspectorEl.hidden = true;
     } else if (portal && state.system) {
       inspectorEl.hidden = false;
       const nodeNames = new Map(listSystemNodes(state.system).map(node => [node.id, node.name]));
@@ -687,9 +690,6 @@ export function mountAstralShell(
           <button type="button" class="astral-btn astral-btn--primary" data-portal-action="rename" data-portal-id="${portal.id}">Rename</button>
           <button type="button" class="astral-btn" data-portal-action="remove" data-portal-id="${portal.id}">Remove</button>
         </div>`;
-    } else if (state.mode === "chart2d") {
-      // the chart opens editors; it has no bottom-right info bar
-      inspectorEl.hidden = true;
     } else if (pick) {
       inspectorEl.hidden = false;
       inspectorEl.innerHTML = formatInspectorHtml(pick, controller);
