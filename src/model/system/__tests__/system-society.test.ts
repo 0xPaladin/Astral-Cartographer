@@ -540,7 +540,7 @@ describe("SystemSociety generator (Phase 1)", () => {
     expect(Object.values(society.bodies).reduce((sum, body) => sum + (body.population ?? 0), 0)).toBe(expected);
   });
 
-  it("keeps authored megastructure populations absolute and outside the world budget", () => {
+  it("shares the system budget across worlds and authored megastructures", () => {
     const worlds = [sizedWorld("w0", 1, 1, 6371, 70)];
     const structures = [
       createDefaultStructure("station", { id: "st-1", name: "Highport" }),
@@ -556,10 +556,20 @@ describe("SystemSociety generator (Phase 1)", () => {
     });
 
     expect(society.systemPopulation).toBe(10_000_000);
-    expect(society.bodies.w0!.population).toBe(10_000_000);
+    const population =
+      (society.bodies.w0!.population ?? 0) +
+      (society.structures["st-1"]!.population ?? 0) +
+      (society.structures["orb-1"]!.population ?? 0);
+    expect(population).toBe(10_000_000);
+    const shares = [
+      society.bodies.w0!.populationShare ?? 0,
+      society.structures["st-1"]!.populationShare ?? 0,
+      society.structures["orb-1"]!.populationShare ?? 0
+    ];
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1, 6);
     expect(society.structures["st-1"]!.population).toBeGreaterThan(0);
     expect(society.structures["orb-1"]!.population ?? 0).toBeGreaterThan(society.structures["st-1"]!.population ?? 0);
-    expect(societyTotals(society).people).toBeGreaterThan(10_000_000);
+    expect(societyTotals(society).people).toBe(10_000_000);
   });
 
   it("favors the most habitable world for the cradle and seats a nation on every several core", () => {

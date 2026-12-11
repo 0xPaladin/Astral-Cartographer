@@ -76,12 +76,15 @@ import {
   updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
+  updateModelRegionPopulationShares,
   updateModelRoutes,
   updateModelSociety,
   updateModelStructure,
   updateModelSystemCultures,
   updateModelSystemPolities,
-  updateModelSystemPopulations
+  updateModelSystemPopulationShares,
+  updateModelSystemPopulations,
+  updateModelSystemPopulationTotal
 } from "@/bridge/system/system-model";
 import { bodySpec } from "@/bridge/system/system-spec";
 import { type CivOptions, engineVersions, type WorldRecipe, worldFingerprint } from "@/bridge/system/world-recipe";
@@ -113,6 +116,7 @@ import {
   type SystemSocietyScaleMeta,
   setSystemSocietyResolver,
   starClassFor,
+  systemPeopleFor,
   systemPointsForPeople,
   systemPopulationScale
 } from "@/model/physical/astral-naming";
@@ -2667,6 +2671,47 @@ export class AstralShellController {
     if (!model || this.state.generating) return;
     const next = updateModelSystemPopulations(model, patch);
     this.update({ system: next });
+  }
+
+  /** Edit one world's, belt's or structure's share of the system population. */
+  setSystemPopulationShare(patch: { kind: "body" | "belt" | "structure"; id: string; share: number }): void {
+    const model = this.state.system;
+    if (!model?.society || this.state.generating) return;
+    const next = updateModelSystemPopulationShares(model, {
+      ...patch,
+      share: Math.max(0, Math.min(1, patch.share))
+    });
+    if (next !== model) this.update({ system: next });
+  }
+
+  /** Move the sector burg's total; every world, belt, structure and region keeps its share. */
+  setSystemPopulationTotal(burgId: number, people: number): void {
+    if (!Number.isFinite(people) || people < 0) return;
+    if (typeof pack === "undefined" || !pack?.burgs?.[burgId]) return;
+    const current = this.state.system;
+    const active = this.state.activeSystemBurgId === burgId;
+    const meta = this.getSystemSocietyMeta(burgId);
+    const settingId = active ? current?.society?.settingId : meta?.settingId;
+    const regime = active ? current?.society?.regime : meta?.regime;
+    const points = systemPointsForPeople(people, settingId, regime);
+    const burg = pack.burgs[burgId]!;
+    burg.population = Math.round(points * 1e4) / 1e4;
+    Pack.markChanged();
+    this.ensureSystemModel(burgId);
+    const model = this.state.system;
+    if (!model?.society) return;
+    const total = systemPeopleFor(burg.population, model.society.settingId, model.society.regime);
+    this.update({
+      system: updateModelSystemPopulationTotal({ ...model, systemPoints: burg.population }, total)
+    });
+  }
+
+  /** Edit one region's share of its world's population. */
+  setSystemRegionPopulationShare(bodyId: string, regionId: string, share: number): void {
+    const model = this.state.system;
+    if (!model?.society || this.state.generating) return;
+    const next = updateModelRegionPopulationShares(model, bodyId, regionId, Math.max(0, Math.min(1, share)));
+    if (next !== model) this.update({ system: next });
   }
 
   /** Promote, regenerate or author one world's RegionMap. */

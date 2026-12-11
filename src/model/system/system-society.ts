@@ -11,6 +11,7 @@ import { Names } from "@/model/society/names/names-generator";
 import { generateRegionMap } from "@/model/system/region-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { distributeSystemEconomy, splitAmount } from "@/model/system/system-economy";
+import { allocateShares, normalizedShares, splitBodyRegions } from "@/model/system/system-population";
 import {
   bodyCapacity,
   bodyLandAreaKm2,
@@ -95,8 +96,10 @@ export interface BodySociety {
   polities: SystemPolityRecord[];
   targetStates: number;
   targetBurgs: number;
-  /** world population in people: the system budget split by capacity, or a user override */
+  /** world population in people, calculated from the system total and this share */
   population?: number;
+  /** share of the system population, 0..1; worlds, belts and structures sum to 1 */
+  populationShare?: number;
   /** settled land in km², derived from the body's radius and hydrographics */
   landAreaKm2?: number;
   /** the world's measured or estimated stat profile */
@@ -120,8 +123,10 @@ export interface BodySociety {
 export interface BeltSociety {
   beltId: string;
   polities: SystemPolityRecord[];
-  /** habitat and mining population in people */
+  /** habitat and mining population in people, calculated from the system total and this share */
   population?: number;
+  /** share of the system population, 0..1 */
+  populationShare?: number;
   /** the belt's measured or estimated stat profile */
   profile?: StatProfile;
 }
@@ -132,8 +137,10 @@ export interface StructureSociety {
   role: BodySettlementRole;
   cultures: BodyCultureShare[];
   polities: SystemPolityRecord[];
-  /** absolute population of the structure, in people */
+  /** population of the structure in people, calculated from the system total and this share */
   population?: number;
+  /** share of the system population, 0..1 */
+  populationShare?: number;
   /** settled land in km² (stations and Dyson swarms have none) */
   areaKm2?: number;
   /** share of the structure's surface actually inhabited */
@@ -152,7 +159,7 @@ export interface SystemSociety {
   habitabilityBoost: boolean;
   localCultures: boolean;
   cradleBodyId: string;
-  /** the people the system's worlds split; structure and belt populations are absolute extras */
+  /** the people the system's worlds, belts and structures split by population share */
   systemPopulation: number;
   /** the system's effective stat profile: sector snapshot initially, measured or aggregated later */
   profile?: StatProfile;
@@ -1395,15 +1402,38 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     bodyCapacities.set(body.id, surface && inhabited.has(body.id) ? bodyCapacity(body, role, development) : 0);
   }
   const settledBodies = surfaceBodies.filter(body => inhabited.has(body.id));
-  const capacityWeights = settledBodies.map(body => bodyCapacities.get(body.id) ?? 0);
-  const capacityTotal = capacityWeights.reduce((sum, capacity) => sum + capacity, 0);
+  const populationItems = [
+    ...settledBodies.map(body => ({
+      kind: "body" as const,
+      id: body.id,
+      weight: bodyCapacities.get(body.id) ?? 0
+    })),
+    ...(input.belts ?? []).map(belt => ({
+      kind: "belt" as const,
+      id: belt.id,
+      weight: estimateBeltPopulation(belt, development)
+    })),
+    ...(input.structures ?? []).map(structure => ({
+      kind: "structure" as const,
+      id: structure.id,
+      weight: estimateStructurePopulation(structure, development)
+    }))
+  ];
+  const weightTotal = populationItems.reduce((sum, item) => sum + item.weight, 0);
   const systemPopulation =
     input.systemPeople ??
     (input.systemPoints !== undefined ? systemPeopleFor(input.systemPoints, settingId, regime) : undefined) ??
-    Math.round(capacityTotal);
-  const allocations = capacityTotal > 0 ? splitAmount(systemPopulation, capacityWeights) : capacityWeights.map(() => 0);
-  const populationById = new Map(settledBodies.map((body, index) => [body.id, allocations[index] ?? 0]));
-  const populationFor = (bodyId: string): number => populationById.get(bodyId) ?? 0;
+    Math.round(weightTotal);
+  const shares = normalizedShares(populationItems.map(item => item.weight));
+  const allocations = allocateShares(systemPopulation, shares);
+  const populationShare = new Map(
+    populationItems.map((item, index) => [`${item.kind}:${item.id}`, shares[index] ?? 0])
+  );
+  const populationCount = new Map(
+    populationItems.map((item, index) => [`${item.kind}:${item.id}`, allocations[index] ?? 0])
+  );
+  const populationFor = (bodyId: string): number => populationCount.get(`body:${bodyId}`) ?? 0;
+  const bodyShareFor = (bodyId: string): number => populationShare.get(`body:${bodyId}`) ?? 0;
   const productFor = (bodyId: string): number | undefined => {
     const total = input.originContext?.product;
     if (!topDown || total === undefined || systemPopulation <= 0) return undefined;
@@ -1422,6 +1452,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         targetStates: 0,
         targetBurgs: 0,
         population: 0,
+        populationShare: 0,
         landAreaKm2: 0,
         detail: regionDetail,
         requestedBurgs: 0,
@@ -1451,6 +1482,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         targetStates: 0,
         targetBurgs: 0,
         population: 0,
+        populationShare: 0,
         landAreaKm2,
         detail: regionDetail,
         requestedBurgs: 0,
@@ -1481,6 +1513,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
           delete region.marketId;
         }
       }
+      bodies[body.id] = splitBodyRegions(bodies[body.id]!);
       continue;
     }
 
@@ -1510,6 +1543,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         targetStates,
         targetBurgs,
         population,
+        populationShare: bodyShareFor(body.id),
         landAreaKm2,
         summary: `${polities.length} ${regime === "swordAndPlanet" ? "sovereign houses" : "major powers"} · ${natives.length} native cultures`
       };
@@ -1526,6 +1560,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
         developmentByCulture,
         development
       );
+      bodies[body.id] = splitBodyRegions(bodies[body.id]!);
       continue;
     }
 
@@ -1703,6 +1738,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       targetStates,
       targetBurgs,
       population,
+      populationShare: bodyShareFor(body.id),
       landAreaKm2,
       summary
     };
@@ -1719,6 +1755,7 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       developmentByCulture,
       development
     );
+    bodies[body.id] = splitBodyRegions(bodies[body.id]!);
   }
 
   if (topDown) {
@@ -1755,7 +1792,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
     const sponsorSum = sponsors.reduce((sum, cult) => sum + (coreWeights.get(cult.id) ?? 0), 0) || 1;
     belts[belt.id] = {
       beltId: belt.id,
-      population: estimateBeltPopulation(belt, development),
+      population: populationCount.get(`belt:${belt.id}`) ?? 0,
+      populationShare: populationShare.get(`belt:${belt.id}`) ?? 0,
       polities: sponsors.map((cult, idx) => ({
         id: `pol-${belt.id}-${idx}`,
         name: `${belt.name} ${rng.choice(OUTPOST_SUFFIXES)}`,
@@ -1779,7 +1817,8 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
       role,
       cultures: [],
       polities: [],
-      population: estimateStructurePopulation(structure, development),
+      population: populationCount.get(`structure:${structure.id}`) ?? 0,
+      populationShare: populationShare.get(`structure:${structure.id}`) ?? 0,
       areaKm2: structureLandAreaKm2(structure, settledFraction),
       ...(settledFraction > 0 ? { settledFraction } : {}),
       summary: `${role.replace("_", " ")} · Unclaimed`

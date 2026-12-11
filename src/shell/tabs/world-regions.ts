@@ -34,6 +34,7 @@ const REGION_COLUMNS = [
   { key: "suitability", label: "Suitability", width: "5em" },
   { key: "area", label: "Area km²", width: "7em" },
   { key: "population", label: "People", width: "7em" },
+  { key: "populationShare", label: "% Pop", width: "5em" },
   { key: "culture", label: "Culture", width: "9em" },
   { key: "state", label: "State", width: "9em" },
   { key: "burg", label: "Burg", width: "9em" }
@@ -267,9 +268,12 @@ export function mountWorldRegionsPanel(
     } else if (field === "area") {
       const value = Number(target.value);
       if (Number.isFinite(value)) region.areaKm2 = Math.max(0, Math.round(value));
-    } else if (field === "population") {
+    } else if (field === "populationShare") {
       const value = Number(target.value);
-      if (Number.isFinite(value)) region.population = Math.max(0, Math.round(value));
+      if (!Number.isFinite(value)) return;
+      controller.setSystemRegionPopulationShare(bodyId, regionId, Math.min(1, Math.max(0, value / 100)));
+      render();
+      return;
     } else if (field === "culture") {
       if (target.value) region.cultureId = target.value;
       else delete region.cultureId;
@@ -356,9 +360,10 @@ function regionRowHtml(map: WorldRegionMap, context: PanelContext, region: World
       <div data-col="area"><input type="number" min="0" step="1" data-region-id="${escapeHtml(
         region.id
       )}" data-region-field="area" value="${Math.round(region.areaKm2)}" /></div>
-      <div data-col="population"><input type="number" min="0" step="1" data-region-id="${escapeHtml(
+      <div data-col="population">${si(region.population)}</div>
+      <div data-col="populationShare"><input type="number" min="0" max="100" step="0.1" data-region-id="${escapeHtml(
         region.id
-      )}" data-region-field="population" value="${region.population}" /></div>
+      )}" data-region-field="populationShare" value="${((region.populationShare ?? 0) * 100).toFixed(1)}" /></div>
       <div data-col="culture">${ownerSelect("culture", region.cultureId, context, region.id)}</div>
       <div data-col="state">${ownerSelect("state", region.stateId, context, region.id)}</div>
       <div data-col="burg">${

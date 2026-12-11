@@ -1,6 +1,6 @@
-// World population and claim readouts for a star system. Procedural worlds split the system's
-// population budget by capacity; authored megastructures carry an absolute estimate. Derived
-// values are never saved: a readout always follows the body, the shares and the development.
+// World population and claim readouts for a star system. Worlds, belts and structures split the
+// system's population budget by share; regions split each world's share again. Derived values are
+// never saved: a readout always follows the item, its share and the development.
 
 import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
@@ -168,7 +168,7 @@ export function bodyCapacity(
   return Math.max(open, sealed, ROLE_FLOOR[role] ?? 0);
 }
 
-/** Absolute population of an authored station, Orbital, Ringworld or Dyson structure. */
+/** Population weight of a station, Orbital, Ringworld or Dyson structure. */
 export function estimateStructurePopulation(structure: SystemStructure, development = 60): number {
   const status = STATUS_FACTOR[structure.status] ?? 0;
   if (!status) return 0;
@@ -184,7 +184,7 @@ export function estimateStructurePopulation(structure: SystemStructure, developm
   return Math.round(land * hiDensity(structure.HI) * developmentFactor(development) * status);
 }
 
-/** Absolute population of a belt's habitats and mining stations. */
+/** Population weight of a belt's habitats and mining stations. */
 export function estimateBeltPopulation(belt: Belt, development = 60): number {
   const base = belt.density === "dense" ? 400_000 : belt.density === "sparse" ? 20_000 : 100_000;
   return Math.round(base * developmentFactor(development));

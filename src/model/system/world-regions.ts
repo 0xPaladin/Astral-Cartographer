@@ -104,6 +104,8 @@ export interface WorldRegion {
   cultureId?: string;
   stateId?: string;
   burgId?: string;
+  /** share of the world's population, 0..1; regions sum to 1 */
+  populationShare?: number;
   population: number;
 }
 

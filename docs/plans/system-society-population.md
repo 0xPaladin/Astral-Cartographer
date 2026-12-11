@@ -1,17 +1,17 @@
 # Plan — System society population & claims
 
-Updated: 2026-12-08. **Status: shipped.** Procedural worlds split the system's population budget
-(option A); authored megastructures use an absolute estimate (option B); the generated surface is
-scaled to its allocation, and edits become an explicit population override.
+Updated: 2026-12-11. **Status: shipped.** The sector burg's people are split by percentage across
+worlds, belts and structures (all summing to 100%); each world's share is split again across its
+regions. Population numbers are always calculated; the percentages are the authored values.
 
 Decisions taken:
-1. **D, starting from A**: procedural worlds split the sector system's people by capacity; authored
-   megastructures use an absolute estimate.
-2. **The estimate is authoritative** until the user edits; an edit writes back a body/structure/belt
-   population override.
+1. **Top-down shares**: the system total comes from the sector burg; worlds, belts and structures
+   carry a `populationShare`, and their head counts are derived.
+2. **Calculated populations**: population columns in system editors are read-only. `% Pop` is
+   editable in the Planets, Moons, Belts, Structures and Regions editors.
 3. **`targetBurgs` is area-derived** instead of a role constant.
-4. **Megastructures use an explicit population field** with a derived default (and a settled
-   fraction for Orbitals and Ringworlds).
+4. **Megastructures and belts share the budget** by population weight instead of carrying an
+   absolute extra population.
 
 Inputs: `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
 `src/model/system/planetary-polity.ts`, `src/bridge/system/system-model.ts`,
@@ -131,14 +131,22 @@ meaningful share of a system without pretending it has an Earth-sized biosphere.
 ### 3.3 Sharing the system budget
 
 ```
-worldWeight(body) = max(openCapacity, sealedCapacity) × jitter(body.id)   // 0.6..1.6
-worldPeople(body) = systemPeople × worldWeight / Σ worldWeight
+itemWeight(world)     = max(openCapacity, sealedCapacity) × jitter(body.id)   // 0.6..1.6
+itemWeight(belt)      = estimateBeltPopulation(belt, development)
+itemWeight(structure) = estimateStructurePopulation(structure, development)
+
+populationShare(item) = itemWeight / Σ itemWeight       // worlds + belts + structures = 1
+people(item)          = round(systemPeople × populationShare)   // largest-remainder, exact total
+
+regionShare(region)   = regionWeight / Σ regionWeight    // per world = 1
+regionPeople(region)  = round(worldPeople × regionShare)
 ```
 
 `systemPeople` is `peopleOf(sectorBurg)` at adopt time, stored on the system model so a parked
 system keeps it while the planet map is active. Worlds (planets and moons), belts and authored
-structures all enter the weight sum. If the sum is zero (no surface and no habitat), the budget stays
-on the cradle and the system reads as an outpost.
+structures all carry a `populationShare`; their head counts are calculated, never authored directly.
+Editing one share scales the others so the system stays at 100%. If the weight sum is zero, the
+budget stays on the cradle and the system reads as an outpost.
 
 #### Auto world selection
 
@@ -149,15 +157,15 @@ In **Auto** systems the budget is not spread over every surface body. The settle
 
 Other planets and moons are left **uninhabited**: no outposts, charters, polities, cultures, states or
 burgs. They keep a 0-people region map for the regions editor, and shattered ruins keep scavengeable
-scrap. The selected worlds split the budget by the capacity weights above with largest-remainder
-rounding, so their populations sum exactly to the top-level system population, and each world's region
-map sums exactly to its allocation.
+scrap. The selected worlds, belts and structures split the budget by the weights above with
+largest-remainder rounding, so their populations sum exactly to the top-level system population, and
+each world's region map sums exactly to its allocation.
 
-Auto systems are strictly **top-down**: the sector burg's people are parsed down into worlds and
-regions. Region, world or surface edits are never written back to the burg, the system total or the
-other worlds. Non-auto systems (an explicit One or Several cores choice) keep the write-back rule:
-a materialized world writes a `population` override on its `BodySociety`, and returning to the sector
-updates the burg's points with `systemPointsForPeople(sum of overrides)`.
+Auto systems are strictly **top-down**: the sector burg's people are parsed down into worlds, belts,
+structures and regions. Region, world or surface edits are never written back to the burg, the system
+total or the other items. Non-auto systems (an explicit One or Several cores choice) keep the write-back
+rule: a materialized world writes a `population` override on its `BodySociety`, and returning to the
+sector updates the burg's points with `systemPointsForPeople(sum of overrides)`.
 
 ### 3.4 What the absolute model looks like (for option B later)
 
@@ -168,14 +176,16 @@ invented once. The budget model avoids that tuning now.
 
 ### 3.5 Megastructures and belts
 
-- **Station:** no land; capacity by tier and role (habitat/arcology carry people, shipyard/mining
+The estimate functions supply population *weights*; the system total still supplies the head count.
+
+- **Station:** no land; weight by tier and role (habitat/arcology carry people, shipyard/mining
   mostly transient crews).
 - **Orbital:** `π × diameterKm × widthKm`; use a **settled fraction** (default 5–25%) rather than
   assuming the whole band is inhabited.
 - **Ringworld:** `2π × radiusAU→km × widthKm`; default settled fraction 0.1–2%. Full-area density
   would produce quadrillions on the default 1,600,000 km-wide ring.
-- **Dyson:** population is a function of `completionPct` and variant, not area.
-- **Belt:** no land. Population comes from anchored habitats and mining stations; a belt's `share`
+- **Dyson:** weight is a function of `completionPct` and variant, not area.
+- **Belt:** no land. Weight comes from anchored habitats and mining stations; a belt's `share`
   remains a resource-extent claim, not an area claim.
 
 ## 4. From world population to claims

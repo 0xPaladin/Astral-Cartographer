@@ -6,6 +6,14 @@ import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/system-economy";
+import {
+  allocateShares,
+  populationEntries,
+  readPopulationShares,
+  rebalanceShares,
+  regionShares,
+  splitBodyRegions
+} from "@/model/system/system-population";
 import { generateSystemRoutes, type SystemRoute } from "@/model/system/system-routes";
 import {
   type BeltSociety,
@@ -293,6 +301,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     bodies[bodyId] = {
       ...custom,
       population: custom.population ?? baseBody.population,
+      populationShare: custom.populationShare ?? baseBody.populationShare,
       landAreaKm2: custom.landAreaKm2 ?? baseBody.landAreaKm2 ?? 0,
       detail: custom.detail ?? baseBody.detail,
       landBias: custom.landBias ?? baseBody.landBias,
@@ -324,6 +333,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     belts[beltId] = {
       ...custom,
       population: custom.population ?? baseBelt.population,
+      populationShare: custom.populationShare ?? baseBelt.populationShare,
       polities: rawPolities.filter(entry => knownCultures.has(entry.cultureId))
     };
   }
@@ -345,6 +355,7 @@ function applySocietyOverride(base: SystemSociety, override: SystemSocietyOverri
     structures[structureId] = {
       ...custom,
       population: custom.population ?? baseStruct.population,
+      populationShare: custom.populationShare ?? baseStruct.populationShare,
       areaKm2: custom.areaKm2 ?? baseStruct.areaKm2,
       settledFraction: custom.settledFraction ?? baseStruct.settledFraction,
       polities,
@@ -985,6 +996,93 @@ export function updateModelSystemPopulations(
   return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
 }
 
+/** Rebuild every derived population from the system total and a share per item. */
+function rebuildPopulations(model: SystemModel, shares: number[], total: number): SystemModel {
+  const society = model.society;
+  if (!society) return model;
+  const entries = populationEntries(society);
+  const allocations = allocateShares(total, shares);
+  const bodies = { ...society.bodies };
+  const belts = { ...society.belts };
+  const structures = { ...(society.structures ?? {}) };
+  entries.forEach((entry, index) => {
+    const share = Math.max(0, shares[index] ?? 0);
+    const population = allocations[index] ?? 0;
+    if (entry.kind === "body") {
+      const body = bodies[entry.id];
+      if (body) bodies[entry.id] = splitBodyRegions({ ...body, populationShare: share, population });
+    } else if (entry.kind === "belt") {
+      const belt = belts[entry.id];
+      if (belt) belts[entry.id] = { ...belt, populationShare: share, population };
+    } else {
+      const structure = structures[entry.id];
+      if (structure) structures[entry.id] = { ...structure, populationShare: share, population };
+    }
+  });
+  const nextSociety: SystemSociety = {
+    ...society,
+    systemPopulation: Math.max(0, Math.round(total)),
+    bodies,
+    belts,
+    structures
+  };
+  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+}
+
+/** Edit one item's share; the others scale to keep the system at 100%. */
+export function updateModelSystemPopulationShares(
+  model: SystemModel,
+  patch: { kind: "body" | "belt" | "structure"; id: string; share: number }
+): SystemModel {
+  const society = model.society;
+  if (!society) return model;
+  const entries = populationEntries(society);
+  const index = entries.findIndex(entry => entry.kind === patch.kind && entry.id === patch.id);
+  if (index < 0) return model;
+  const shares = rebalanceShares(readPopulationShares(entries), index, patch.share);
+  return rebuildPopulations(model, shares, society.systemPopulation);
+}
+
+/** Move the sector burg's total; every item keeps its share and is recalculated. */
+export function updateModelSystemPopulationTotal(model: SystemModel, total: number): SystemModel {
+  const society = model.society;
+  if (!society) return model;
+  return rebuildPopulations(model, readPopulationShares(populationEntries(society)), total);
+}
+
+/** Edit one region's share; the other regions of that world scale to keep 100%. */
+export function updateModelRegionPopulationShares(
+  model: SystemModel,
+  bodyId: string,
+  regionId: string,
+  share: number
+): SystemModel {
+  const society = model.society;
+  const body = society?.bodies[bodyId];
+  const map = body?.regionMap;
+  if (!society || !body || !map) return model;
+  const index = map.regions.findIndex(region => region.id === regionId);
+  if (index < 0) return model;
+  const shares = rebalanceShares(regionShares(map.regions), index, share);
+  const allocations = allocateShares(body.population ?? 0, shares);
+  const nextMap = {
+    ...map,
+    regions: map.regions.map((region, regionIndex) => ({
+      ...region,
+      populationShare: shares[regionIndex] ?? 0,
+      population: allocations[regionIndex] ?? 0
+    }))
+  };
+  const nextSociety: SystemSociety = {
+    ...society,
+    bodies: {
+      ...society.bodies,
+      [bodyId]: { ...body, regionMap: nextMap, regionMapAuthored: true }
+    }
+  };
+  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+}
+
 /** Promote, re-key or replace one world's RegionMap; authored maps persist in the society override. */
 export interface BodyRegionPatch {
   detail?: RegionDetail;
@@ -1026,6 +1124,8 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
     if (patch.authored ?? true) nextBody.regionMapAuthored = true;
   }
   if (patch.authored) nextBody.regionMapAuthored = true;
+  // a regenerated map has populations but no shares yet
+  if (nextBody.regionMap) nextBody.regionMap = splitBodyRegions(nextBody).regionMap;
 
   if (usesSystemEconomy(model.society.regime)) {
     distributeSystemEconomy({

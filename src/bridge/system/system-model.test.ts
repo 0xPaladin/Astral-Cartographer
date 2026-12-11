@@ -23,11 +23,14 @@ import {
   updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
+  updateModelRegionPopulationShares,
   updateModelRoutes,
   updateModelSociety,
   updateModelStructure,
   updateModelSystemCultures,
-  updateModelSystemPolities
+  updateModelSystemPolities,
+  updateModelSystemPopulationShares,
+  updateModelSystemPopulationTotal
 } from "./system-model";
 
 function makeBody(archetype: PlanetaryArchetype | "gas_giant", extra: Partial<CelestialBody> = {}): CelestialBody {
@@ -509,5 +512,52 @@ describe("system-model", () => {
     expect(removed.bodyOverrides?.[target.id]?.removed).toBe(true);
     expect(persistedSystemOverrides(removed).bodyOverrides?.[target.id]?.removed).toBe(true);
     expect(removeModelBody(base, base.homeworldId)).toBe(base);
+  });
+
+  it("keeps population shares at 100% and recalculates every derived figure", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("Population-Shares-1") };
+    const model = adoptSystem(homeworld, { systemPoints: 10, coreWorlds: "one" });
+    const society = model.society!;
+    const populationOf = (next: typeof model) => {
+      const current = next.society!;
+      return (
+        Object.values(current.bodies).reduce((sum, body) => sum + (body.population ?? 0), 0) +
+        Object.values(current.belts).reduce((sum, belt) => sum + (belt.population ?? 0), 0) +
+        Object.values(current.structures ?? {}).reduce((sum, structure) => sum + (structure.population ?? 0), 0)
+      );
+    };
+    const sharesOf = (next: typeof model) => {
+      const current = next.society!;
+      return [
+        ...Object.values(current.bodies).map(body => body.populationShare ?? 0),
+        ...Object.values(current.belts).map(belt => belt.populationShare ?? 0),
+        ...Object.values(current.structures ?? {}).map(structure => structure.populationShare ?? 0)
+      ];
+    };
+
+    expect(sharesOf(model).reduce((sum, share) => sum + share, 0)).toBeCloseTo(1, 6);
+    expect(populationOf(model)).toBe(society.systemPopulation);
+
+    const body = Object.values(society.bodies).find(entry => (entry.population ?? 0) > 0)!;
+    const shared = updateModelSystemPopulationShares(model, {
+      kind: "body",
+      id: body.bodyId,
+      share: 0.5
+    });
+    expect(shared.society!.bodies[body.bodyId]!.populationShare).toBeCloseTo(0.5, 6);
+    expect(sharesOf(shared).reduce((sum, share) => sum + share, 0)).toBeCloseTo(1, 6);
+    expect(populationOf(shared)).toBe(society.systemPopulation);
+
+    const moved = updateModelSystemPopulationTotal(shared, 1_000_000);
+    expect(moved.society!.systemPopulation).toBe(1_000_000);
+    expect(populationOf(moved)).toBe(1_000_000);
+
+    const regionBody = Object.values(moved.society!.bodies).find(entry => entry.regionMap?.regions.length)!;
+    const region = regionBody.regionMap!.regions[0]!;
+    const regionMoved = updateModelRegionPopulationShares(moved, regionBody.bodyId, region.id, 0.5);
+    const nextBody = regionMoved.society!.bodies[regionBody.bodyId]!;
+    expect(nextBody.regionMap!.regions[0]!.populationShare).toBeCloseTo(0.5, 6);
+    expect(nextBody.regionMap!.regions.reduce((sum, entry) => sum + (entry.populationShare ?? 0), 0)).toBeCloseTo(1, 6);
+    expect(nextBody.regionMap!.regions.reduce((sum, entry) => sum + entry.population, 0)).toBe(nextBody.population);
   });
 });

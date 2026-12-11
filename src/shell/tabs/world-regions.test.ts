@@ -112,7 +112,8 @@ describe("mountWorldRegionsPanel", () => {
     expect(container.querySelector("[data-regions-table]")?.textContent).toContain("Region");
     expect(container.querySelector("[data-regions-table] .table .header")).toBeTruthy();
     expect(container.querySelector("[data-regions-table] .table .states")).toBeTruthy();
-    expect(container.querySelector('[data-region-field="population"]')).toBeTruthy();
+    expect(container.querySelector('[data-region-field="populationShare"]')).toBeTruthy();
+    expect(container.querySelector('[data-col="population"]')).toBeTruthy();
     expect(container.querySelector('[data-region-field="terrain"]')).toBeTruthy();
     expect(container.querySelector('[data-region-field="culture"]')).toBeTruthy();
     expect(container.querySelector("[data-region-detail]")).toBeTruthy();
@@ -140,22 +141,23 @@ describe("mountWorldRegionsPanel", () => {
     panel.destroy();
   });
 
-  it("keeps an edited region population local instead of flowing back up", () => {
+  it("edits a region share without changing the world total", () => {
     const container = host();
     const base = controllerFor("panel-world");
-    const calls: Array<[string, { regionMap?: { regions: Array<{ id: string; population: number }> } }]> = [];
+    const calls: Array<[string, string, number]> = [];
     const controller = {
       ...base,
-      setSystemBodyRegion: (id: string, patch: unknown) => calls.push([id, patch as never])
+      setSystemRegionPopulationShare: (bodyId: string, regionId: string, share: number) =>
+        calls.push([bodyId, regionId, share])
     } as unknown as AstralShellController;
 
     const panel = mountWorldRegionsPanel(controller, "panel-world", container);
-    const input = container.querySelector<HTMLInputElement>('[data-region-field="population"]')!;
-    input.value = "123456";
+    const input = container.querySelector<HTMLInputElement>('[data-region-field="populationShare"]')!;
+    const regionId = input.dataset.regionId!;
+    input.value = "50";
     input.dispatchEvent(new Event("change", { bubbles: true }));
 
-    expect(calls).toHaveLength(1);
-    expect(calls[0]![1].regionMap?.regions[0]?.population).toBe(123456);
+    expect(calls).toEqual([["panel-world", regionId, 0.5]]);
     panel.destroy();
   });
 

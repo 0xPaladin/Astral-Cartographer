@@ -188,6 +188,7 @@ const WorldRegionSchema = z.object({
   cultureId: z.string().optional(),
   stateId: z.string().optional(),
   burgId: z.string().optional(),
+  populationShare: z.number().min(0).max(1).optional(),
   population: z.number().nonnegative()
 });
 
@@ -254,6 +255,7 @@ const BodySocietySchema = z.object({
   targetStates: z.number(),
   targetBurgs: z.number(),
   population: z.number().nonnegative().optional(),
+  populationShare: z.number().min(0).max(1).optional(),
   landAreaKm2: z.number().nonnegative().optional(),
   profile: StatProfileSchema.optional(),
   policy: PolityPolicySchema.optional(),
@@ -280,6 +282,7 @@ const StructureSocietySchema = z.object({
   ),
   polities: z.array(SystemPolityRecordSchema),
   population: z.number().nonnegative().optional(),
+  populationShare: z.number().min(0).max(1).optional(),
   areaKm2: z.number().nonnegative().optional(),
   settledFraction: z.number().min(0).max(1).optional(),
   profile: StatProfileSchema.optional(),
@@ -323,6 +326,7 @@ const SystemSocietyOverrideSchema = z.object({
       beltId: z.string().min(1),
       polities: z.array(SystemPolityRecordSchema),
       population: z.number().nonnegative().optional(),
+      populationShare: z.number().min(0).max(1).optional(),
       profile: StatProfileSchema.optional()
     })
   ),
