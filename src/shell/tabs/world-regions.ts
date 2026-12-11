@@ -8,7 +8,6 @@ import {
 import { archetypeLabel } from "@/bridge/system/system-look";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
-import type { BodySociety } from "@/model/system/system-society";
 import {
   DEFAULT_REGION_LAND_BIAS,
   type RegionDetail,
@@ -28,6 +27,17 @@ const DIALOG_ID = "worldRegionsDialog" as const;
 const MAP_WIDTH = DEFAULT_REGION_MAP_WIDTH;
 const MAP_HEIGHT = DEFAULT_REGION_MAP_HEIGHT;
 const TERRAINS: RegionTerrain[] = ["coast", "plain", "forest", "highland", "desert", "ice", "sea", "sealed"];
+const REGION_COLUMNS = [
+  { key: "name", label: "Region", width: "11em" },
+  { key: "terrain", label: "Terrain", width: "6.5em" },
+  { key: "suitability", label: "Suitability", width: "5em" },
+  { key: "area", label: "Area km²", width: "7em" },
+  { key: "population", label: "People", width: "7em" },
+  { key: "culture", label: "Culture", width: "9em" },
+  { key: "state", label: "State", width: "9em" },
+  { key: "burg", label: "Burg", width: "9em" }
+] as const;
+const REGION_TRACKS = REGION_COLUMNS.map(column => `minmax(${column.width}, 1fr)`).join(" ");
 
 /** Open the world regions editor for one world. */
 export function openWorldRegions(controller: AstralShellController, bodyId: string): void {
@@ -42,41 +52,45 @@ export function openWorldRegions(controller: AstralShellController, bodyId: stri
   const systemEconomy = usesSystemEconomy(model.society.regime);
   ensureEl("dialogs").insertAdjacentHTML(
     "beforeend",
-    /* html */ `<div id="${DIALOG_ID}" class="dialog stable">
+    /* html */ `<div id="${DIALOG_ID}" class="dialog stable editorDialog">
       <div class="astral-regions">
-        <div class="astral-regions__map" data-regions-map></div>
-        <aside class="astral-regions__side">
+        <div class="astral-regions__top">
           <div class="astral-regions__info" data-regions-info></div>
-          <div class="astral-regions__authoring" data-regions-authoring>
-            <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
-              .map(
-                id =>
-                  `<option value="${id}"${id === (bodySociety.detail ?? "sector") ? " selected" : ""}>${id}</option>`
-              )
-              .join("")}</select></label>
-            <label>Burgs <input data-region-burgs type="number" min="0" max="120" step="1" value="${
-              bodySociety.requestedBurgs ?? map.burgs.length
-            }"${burgsLocked(bodySociety.detail ?? "sector") ? " disabled" : ""} /></label>
-            <label class="astral-regions__bias">
-              <span>Land bias <strong data-region-land-bias-value>${Math.round(
-                (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
-              )}%</strong></span>
-              <input data-region-land-bias type="range" min="0" max="100" step="5" value="${Math.round(
-                (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
-              )}" />
-            </label>
+          <div class="astral-regions__editor" data-regions-authoring>
+            <div class="astral-regions__authoring">
+              <label>Detail <select data-region-detail>${["sector", "standard", "authored"]
+                .map(
+                  id =>
+                    `<option value="${id}"${id === (bodySociety.detail ?? "sector") ? " selected" : ""}>${id}</option>`
+                )
+                .join("")}</select></label>
+              <label>Burgs <input data-region-burgs type="number" min="0" max="120" step="1" value="${
+                bodySociety.requestedBurgs ?? map.burgs.length
+              }"${burgsLocked(bodySociety.detail ?? "sector") ? " disabled" : ""} /></label>
+              <label class="astral-regions__bias">
+                <span>Land bias <strong data-region-land-bias-value>${Math.round(
+                  (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
+                )}%</strong></span>
+                <input data-region-land-bias type="range" min="0" max="100" step="5" value="${Math.round(
+                  (bodySociety.landBias ?? map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100
+                )}" />
+              </label>
+            </div>
+            ${
+              systemEconomy
+                ? ""
+                : `<div class="astral-row astral-regions__actions">
+              <button type="button" class="astral-btn astral-btn--ghost" data-region-goods>Goods</button>
+              <button type="button" class="astral-btn astral-btn--ghost" data-region-markets>Markets</button>
+              <button type="button" class="astral-btn astral-btn--ghost" data-region-economy>Economy</button>
+            </div>`
+            }
           </div>
-          ${
-            systemEconomy
-              ? ""
-              : `<div class="astral-row astral-regions__actions">
-            <button type="button" class="astral-btn astral-btn--ghost" data-region-goods>Goods</button>
-            <button type="button" class="astral-btn astral-btn--ghost" data-region-markets>Markets</button>
-            <button type="button" class="astral-btn astral-btn--ghost" data-region-economy>Economy</button>
-          </div>`
-          }
-        </aside>
-        <div class="astral-regions__table-host" data-regions-table></div>
+        </div>
+        <div class="astral-regions__body">
+          <div class="astral-regions__map" data-regions-map></div>
+          <div class="astral-regions__table-host" data-regions-table></div>
+        </div>
       </div>
     </div>`
   );
@@ -151,7 +165,7 @@ export function mountWorldRegionsPanel(
     renderMap(snap);
     const infoEl = container.querySelector<HTMLElement>("[data-regions-info]");
     const tableEl = container.querySelector<HTMLElement>("[data-regions-table]");
-    if (infoEl) infoEl.innerHTML = bodyInfoHtml(snap.body, snap.bodySociety, snap.map);
+    if (infoEl) infoEl.innerHTML = bodyInfoHtml(snap.body, snap.map);
     if (tableEl) tableEl.innerHTML = regionTableHtml(snap.map, snap.context);
 
     const biasPct = Math.round((snap.bodySociety.landBias ?? snap.map.landBias ?? DEFAULT_REGION_LAND_BIAS) * 100);
@@ -301,7 +315,7 @@ function burgsLocked(detail: RegionDetail): boolean {
   return detail === "sector" || detail === "standard";
 }
 
-function bodyInfoHtml(body: CelestialBody, bodySociety: BodySociety, map: WorldRegionMap): string {
+function bodyInfoHtml(body: CelestialBody, map: WorldRegionMap): string {
   const astro = body.astro;
   const radiusKm = typeof astro.radius === "number" ? (astro.radius < 500 ? astro.radius * 1000 : astro.radius) : null;
   const days = body.orbit.periodDays ? ` (${Math.round(body.orbit.periodDays).toLocaleString()} d)` : "";
@@ -309,65 +323,52 @@ function bodyInfoHtml(body: CelestialBody, bodySociety: BodySociety, map: WorldR
   const radiusText = radiusKm ? `${Math.round(radiusKm).toLocaleString()} km` : "—";
   const hiColor = astro.HI === 1 ? "#22c55e" : astro.HI === 2 ? "#eab308" : astro.HI === 3 ? "#f97316" : "#ef4444";
   const people = map.regions.reduce((sum, region) => sum + region.population, 0);
-  const polities = bodySociety.polities.slice(0, 2);
-  const politiesLine = polities.length
-    ? `<div class="astral-regions__polities">${polities
-        .map(
-          polity =>
-            `<span class="astral-regions__polity"><span class="astral-regions__dot" style="background:${escapeHtml(
-              polity.color
-            )}"></span>${escapeHtml(polity.name)}</span>`
-        )
-        .join(" · ")}</div>`
-    : "";
   return /* html */ `<div class="astral-regions__title">${escapeHtml(body.name)}</div>
     <div class="astral-caption">${escapeHtml(archetypeLabel(body))} · ${escapeHtml(orbitText)} · ${escapeHtml(radiusText)}</div>
     <div class="astral-caption">${escapeHtml(astro.atmosphere)} · ${astro.g} g · ${astro.tempC} °C (${escapeHtml(astro.temp)})</div>
     <div class="astral-caption"><span class="astral-regions__dot" style="background:${hiColor}"></span>HI ${astro.HI} — ${escapeHtml(astro.description)}</div>
-    ${politiesLine}
     <div class="astral-caption">${map.regions.length} regions · ${map.burgs.length} burgs · ${map.states.length} states · ${si(people)} people</div>`;
 }
 
 function regionTableHtml(map: WorldRegionMap, context: PanelContext): string {
   if (!map.regions.length) return `<div class="astral-caption">No regions for this world.</div>`;
-  return /* html */ `<div class="astral-regions__table-wrap">
-      <table class="astral-regions__table">
-        <thead><tr>
-          <th>Region</th><th>Terrain</th><th>Suitability</th><th>Area km²</th><th>People</th><th>Culture</th><th>State</th><th>Burg</th>
-        </tr></thead>
-        <tbody>${map.regions.map(region => regionRowHtml(map, context, region)).join("")}</tbody>
-      </table>
+  const header = REGION_COLUMNS.map(column => `<div data-col="${column.key}"><span>${column.label}</span></div>`).join(
+    ""
+  );
+  return /* html */ `<div class="table" style="--table-columns: ${REGION_TRACKS}">
+      <div class="header">${header}</div>
+      ${map.regions.map(region => regionRowHtml(map, context, region)).join("")}
     </div>`;
 }
 
 function regionRowHtml(map: WorldRegionMap, context: PanelContext, region: WorldRegion): string {
   const burg = region.burgId ? map.burgs.find(entry => entry.id === region.burgId) : undefined;
-  return /* html */ `<tr data-region-row="${escapeHtml(region.id)}">
-      <td><input type="text" data-region-id="${escapeHtml(region.id)}" data-region-field="name" value="${escapeHtml(
-        region.name ?? ""
-      )}" placeholder="${escapeHtml(region.id)}" /></td>
-      <td><select data-region-id="${escapeHtml(region.id)}" data-region-field="terrain">${TERRAINS.map(
+  return /* html */ `<div class="states" data-region-row="${escapeHtml(region.id)}">
+      <div data-col="name"><input type="text" data-region-id="${escapeHtml(
+        region.id
+      )}" data-region-field="name" value="${escapeHtml(region.name ?? "")}" placeholder="${escapeHtml(region.id)}" /></div>
+      <div data-col="terrain"><select data-region-id="${escapeHtml(region.id)}" data-region-field="terrain">${TERRAINS.map(
         terrain => `<option value="${terrain}"${terrain === region.terrain ? " selected" : ""}>${terrain}</option>`
-      ).join("")}</select></td>
-      <td><input type="number" min="0" max="100" step="1" data-region-id="${escapeHtml(
+      ).join("")}</select></div>
+      <div data-col="suitability"><input type="number" min="0" max="100" step="1" data-region-id="${escapeHtml(
         region.id
-      )}" data-region-field="suitability" value="${region.suitability}" /></td>
-      <td><input type="number" min="0" step="1" data-region-id="${escapeHtml(
+      )}" data-region-field="suitability" value="${region.suitability}" /></div>
+      <div data-col="area"><input type="number" min="0" step="1" data-region-id="${escapeHtml(
         region.id
-      )}" data-region-field="area" value="${Math.round(region.areaKm2)}" /></td>
-      <td><input type="number" min="0" step="1" data-region-id="${escapeHtml(
+      )}" data-region-field="area" value="${Math.round(region.areaKm2)}" /></div>
+      <div data-col="population"><input type="number" min="0" step="1" data-region-id="${escapeHtml(
         region.id
-      )}" data-region-field="population" value="${region.population}" /></td>
-      <td>${ownerSelect("culture", region.cultureId, context, region.id)}</td>
-      <td>${ownerSelect("state", region.stateId, context, region.id)}</td>
-      <td>${
+      )}" data-region-field="population" value="${region.population}" /></div>
+      <div data-col="culture">${ownerSelect("culture", region.cultureId, context, region.id)}</div>
+      <div data-col="state">${ownerSelect("state", region.stateId, context, region.id)}</div>
+      <div data-col="burg">${
         burg
           ? `<input type="text" data-region-burg-name data-burg-id="${escapeHtml(burg.id)}" value="${escapeHtml(
               burg.name
             )}" />`
           : `<span class="astral-caption">—</span>`
-      }</td>
-    </tr>`;
+      }</div>
+    </div>`;
 }
 
 function ownerSelect(

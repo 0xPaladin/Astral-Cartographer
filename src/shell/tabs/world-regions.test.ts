@@ -108,6 +108,8 @@ describe("mountWorldRegionsPanel", () => {
     expect(container.querySelector("[data-regions-info]")?.textContent).toContain("Test World");
     expect(container.querySelector("[data-regions-info]")?.textContent).toContain("10 burgs");
     expect(container.querySelector("[data-regions-table]")?.textContent).toContain("Region");
+    expect(container.querySelector("[data-regions-table] .table .header")).toBeTruthy();
+    expect(container.querySelector("[data-regions-table] .table .states")).toBeTruthy();
     expect(container.querySelector('[data-region-field="population"]')).toBeTruthy();
     expect(container.querySelector('[data-region-field="terrain"]')).toBeTruthy();
     expect(container.querySelector('[data-region-field="culture"]')).toBeTruthy();
