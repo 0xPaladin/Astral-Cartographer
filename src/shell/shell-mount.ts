@@ -471,7 +471,7 @@ export function mountAstralShell(
       controller.setTab(btn.dataset.tab as ShellTabId);
     });
   });
-  scriptingTab.addEventListener("click", () => storyStudio.open());
+  scriptingTab.addEventListener("click", () => scriptStudio?.open());
 
   root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach(btn => {
     btn.addEventListener("click", () => {

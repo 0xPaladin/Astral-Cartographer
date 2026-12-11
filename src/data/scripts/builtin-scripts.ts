@@ -1,4 +1,7 @@
 import { LIVING_SCRIPT_PACKAGES } from "@/data/scripts/living/classic";
+import { SECTOR_LIVING_PACKAGES } from "@/data/scripts/living/sector";
+import { SYSTEM_LIVING_PACKAGES } from "@/data/scripts/living/system";
+import { UTILITY_SCRIPTS } from "@/data/scripts/utilities";
 import { sealScriptPackage } from "@/model/scripting/script-schema";
 import type { ScriptPackage } from "@/types/scripting";
 
@@ -68,4 +71,11 @@ const fortifyPipeline = sealScriptPackage({
   }
 });
 
-export const BUILTIN_SCRIPTS: readonly ScriptPackage[] = [fortifyBurg, fortifyPipeline, ...LIVING_SCRIPT_PACKAGES];
+export const BUILTIN_SCRIPTS: readonly ScriptPackage[] = [
+  fortifyBurg,
+  fortifyPipeline,
+  ...UTILITY_SCRIPTS,
+  ...LIVING_SCRIPT_PACKAGES,
+  ...SECTOR_LIVING_PACKAGES,
+  ...SYSTEM_LIVING_PACKAGES
+];

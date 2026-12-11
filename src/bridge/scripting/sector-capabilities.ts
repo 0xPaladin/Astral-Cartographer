@@ -7,6 +7,7 @@ import {
   VESSEL_GOVERNANCES
 } from "@/model/astral/sector-vessels";
 import type { CapabilityRegistry } from "@/model/scripting/registry";
+import { Markers } from "@/model/story/markers-generator";
 import type { StructureAnchor } from "@/model/system/system-structures";
 import type { CapabilityContext, QueryDef, ScriptEntityKind, ScriptScale } from "@/types/scripting";
 import type { AddSectorVesselInput, ScriptBridgeHost } from "./hosts";
@@ -245,6 +246,36 @@ export function registerSectorCapabilities(registry: CapabilityRegistry): void {
       const vessel = vesselOf(ctx, args.vessel);
       if (!vessel) return;
       patchVessel(ctx, args.vessel, advanceVesselTransit(vessel, args.progress));
+    }
+  });
+
+  registry.registerVerb<{ days: number; lyPerMapUnit?: number }>({
+    id: "sector.vessel.advanceAll",
+    scopes: SECTOR_SCOPES,
+    description: "Advance every in-transit megaship",
+    mutates: true,
+    argsSchema: z.object({ days: z.number().positive(), lyPerMapUnit: z.number().positive().optional() }),
+    validate: (_args, ctx) =>
+      hostOf(ctx)?.sector?.advanceVessels
+        ? { ok: true }
+        : { ok: false, reason: "Sector vessel transit editing is not attached" },
+    apply(args: { days: number; lyPerMapUnit?: number }, ctx: CapabilityContext) {
+      const sector = hostOf(ctx)?.sector;
+      if (!sector?.advanceVessels) throw new Error("Sector vessel transit editing is not attached");
+      sector.advanceVessels(args.days, args.lyPerMapUnit);
+    }
+  });
+
+  registry.registerVerb<Record<string, never>>({
+    id: "sector.anomaly.revealAll",
+    scopes: SECTOR_SCOPES,
+    description: "Reveal every hidden anomaly",
+    mutates: true,
+    argsSchema: z.object({}),
+    apply() {
+      for (const marker of pack.markers ?? []) {
+        if (marker?.i && marker.hidden) Markers.setHidden(marker.i, false);
+      }
     }
   });
 }

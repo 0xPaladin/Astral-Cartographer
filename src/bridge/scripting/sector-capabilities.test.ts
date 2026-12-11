@@ -7,12 +7,17 @@ import { ScriptCapabilityRun } from "@/model/scripting/registry";
 describe("sector capabilities", () => {
   let vessels: SectorVessel[];
   let host: ScriptBridgeHost;
+  let advanced: number[];
 
   beforeEach(() => {
+    advanced = [];
     vessels = [createDefaultVessel("ark", { id: "v1", name: "Exodus", location: { kind: "sector", x: 0, y: 0 } })];
     host = {
       sector: {
         listVessels: () => vessels,
+        advanceVessels: days => {
+          advanced.push(days);
+        },
         addVessel: (input: AddSectorVesselInput) => {
           const vessel = createDefaultVessel(input.vesselClass, { ...input, id: input.id ?? "v2" });
           vessels.push(vessel);
@@ -60,6 +65,21 @@ describe("sector capabilities", () => {
     expect(run.query("empires")).toHaveLength(2);
     expect(run.query("vessels")).toHaveLength(1);
     expect(run.read("vessels", vessels[0], ["name"])).toBe("Exodus");
+  });
+
+  it("advances all transits and reveals anomalies", () => {
+    pack.markers[0]!.hidden = true;
+    const run = new ScriptCapabilityRun(createScriptingRegistry(), {
+      mode: "commit",
+      scope: { scale: "sector" },
+      host
+    });
+
+    run.run("sector.vessel.advanceAll", { days: 2 });
+    run.run("sector.anomaly.revealAll", {});
+
+    expect(advanced).toEqual([2]);
+    expect(pack.markers[0]!.hidden).toBeUndefined();
   });
 
   it("plots, advances, docks and undocks megaships on commit", () => {

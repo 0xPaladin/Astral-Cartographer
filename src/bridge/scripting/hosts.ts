@@ -31,6 +31,7 @@ export interface ScriptBridgeHost {
     addVessel?(input: AddSectorVesselInput): SectorVessel;
     updateVessel?(vesselId: string, patch: Partial<SectorVessel>): void;
     removeVessel?(vesselId: string): void;
+    advanceVessels?(days: number, lyPerMapUnit?: number): void;
   };
   system?: {
     getModel(): SystemScriptModel | null;

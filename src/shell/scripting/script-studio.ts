@@ -23,6 +23,7 @@ import {
   sourceLineOffset,
   withModuleSource
 } from "./script-studio-helpers";
+import { createShellScriptHost } from "./shell-host";
 
 export type ScriptStudioTab = "write" | "setup" | "chain" | "outline" | "share";
 
@@ -171,7 +172,7 @@ export function mountScriptStudio(
 
   const runProgram = (pkg: ScriptPackage, mode: RunMode): RunOutcome => {
     const runner = new ScriptRunner(createScriptingRegistry(), id => allPackages().find(entry => entry.meta.id === id));
-    const runOptions = { inputs: currentInputs(pkg), scope: packageScope() };
+    const runOptions = { inputs: currentInputs(pkg), scope: packageScope(), host: createShellScriptHost(shell) };
     const result =
       mode === "commit" || mode === "resolve" ? runner.run(pkg, runOptions) : runner.preview(pkg, runOptions);
     return {
@@ -193,7 +194,8 @@ export function mountScriptStudio(
     const chapter = packageChapter(pkg);
     const scope = packageScope();
     const capabilityMode = mode === "commit" || mode === "resolve" ? "commit" : "sandbox";
-    const ctx = { mode: capabilityMode, scope } as const;
+    const bridgeHost = createShellScriptHost(shell);
+    const ctx = { mode: capabilityMode, scope, host: bridgeHost } as const;
     const labels: string[] = [];
     const ops: CapabilityOp[] = [];
     const proposals: StoryProposal[] = [];
@@ -211,7 +213,7 @@ export function mountScriptStudio(
         if (child.pipeline || child.modules.some(module => module.program)) {
           const result = new ScriptRunner(createScriptingRegistry(), id =>
             allPackages().find(entry => entry.meta.id === id)
-          ).run(child, { inputs, scope });
+          ).run(child, { inputs, scope, host: bridgeHost });
           return {
             ok: result.ok,
             outputs: Object.fromEntries(

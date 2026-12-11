@@ -807,6 +807,18 @@ The simulation runs on the v1.157.0 economy and writes back into it ([upstream-e
 - **Faction yields**: `FactionYieldBreakdown` is computed on demand (`Living.getFactionYieldBreakdown`) from the last run; only the rollup is stored, on `Faction.yieldsPerTurn`.
 - **Sim adjustments**: `state.economy.simAdjustments` and `burg.simAdjustments` are sim-owned named lines merged with the user's `adjustments` in `Taxes`, `Accounts`, `StateOrders` and both burg dawn balances; the user's lines are never modified.
 
+## Scripting
+
+Scripts are stored separately from the simulation state:
+
+- `ScriptPackage` (`src/types/scripting.ts`) is the shared script contract: `meta` (id, title, version, kind, scopes, portable, tags, content hash), optional story clock/declarations, modules (`source`, story `ast`, or headless `program`), typed `inputs` / `outputs` / `stores`, and an optional sequential or phased `pipeline`.
+- `StoryBundle` remains the story cartridge shape and round-trips losslessly through `scriptPackageFromStory` / `storyBundleFromScript`; `.play.json` and Play Mode are unchanged.
+- `ScriptWorkspaceBundle` holds the pinned packages, active package id and per-script stores. It serializes into the `.map` `__ASTRAL_SCRIPTS_V1__:` trailer and the `.sector.gz` optional `scripts` field. The user library is separate in IndexedDB (`astral-scripts:library`).
+- Capabilities (`QueryDef` / `VerbDef`) are the only script write path. They are registered per scale in `src/bridge/scripting/` and run through a `commit`, `plan` or `sandbox` sink.
+- The Living World tick is a `LivingPreset` of named phases (`src/model/physical/living-primitives/preset.ts`); each phase is also a `living.phase.*` capability. The built-in `living/classic` package mirrors that preset for Script Studio, and `Living.getActionPlan()` projects `PlannedRow[]` into generic Action Plan rows.
+
+See [Scripting](../wiki/Scripting.md) for the authoring language and [automation-scripts.md](../plans/automation-scripts.md) for the migration record.
+
 ## Characters
 
 Every person lives in `pack.history.figures`, the single character registry. There is no `pack.characters` and no separate hero store. `Characters` in [`characters.ts`](../../src/model/society/characters.ts) is the write path; generators and the Characters editor go through it. The registry serializes inside history (`.map` record 57: legends at 53, prosperity at 54, development at 55, factions at 56, snapshots from 58; see [upstream-economy-alignment.md](../plans/upstream-economy-alignment.md) §1.1).

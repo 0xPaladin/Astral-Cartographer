@@ -94,6 +94,20 @@ describe("system capabilities", () => {
     expect(structures[0]!.status).toBe("construction");
   });
 
+  it("activates every structure under construction", () => {
+    structures.push(
+      createDefaultStructure("station", { id: "s2", name: "Under Construction", status: "construction" })
+    );
+    const run = new ScriptCapabilityRun(createScriptingRegistry(), {
+      mode: "commit",
+      scope: { scale: "system" },
+      host
+    });
+
+    run.run("system.structure.activateAll", {});
+    expect(structures.find(structure => structure.id === "s2")?.status).toBe("active");
+  });
+
   it("does not mutate on plan and removes only through the host", () => {
     const plan = new ScriptCapabilityRun(createScriptingRegistry(), {
       mode: "plan",

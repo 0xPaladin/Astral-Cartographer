@@ -150,4 +150,23 @@ export function registerSystemCapabilities(registry: CapabilityRegistry): void {
       system.removeStructure(args.structure);
     }
   });
+
+  registry.registerVerb<Record<string, never>>({
+    id: "system.structure.activateAll",
+    scopes: SYSTEM_SCOPES,
+    description: "Commission every structure under construction",
+    mutates: true,
+    argsSchema: z.object({}),
+    validate: (_args, ctx) =>
+      hostOf(ctx)?.system?.updateStructure
+        ? { ok: true }
+        : { ok: false, reason: "System structure editing is not attached" },
+    apply(_args, ctx: CapabilityContext) {
+      const system = hostOf(ctx)?.system;
+      if (!system?.updateStructure) throw new Error("System structure editing is not attached");
+      for (const structure of modelOf(ctx)?.structures ?? []) {
+        if (structure.status === "construction") system.updateStructure(structure.id, { status: "active" });
+      }
+    }
+  });
 }

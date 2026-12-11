@@ -39,7 +39,6 @@ describe("Script Studio", () => {
     const mounted = mountAstralShell(controller, { mountTarget: document.body, attachWebGL: false });
 
     mounted.root.querySelector<HTMLButtonElement>("[data-scripting-tab]")!.click();
-    mounted.root.querySelector<HTMLButtonElement>("[data-open-script-studio]")!.click();
     expect(mounted.scripts.isOpen()).toBe(true);
     expect(mounted.root.querySelector<HTMLElement>(".astral-script-studio")!.hidden).toBe(false);
     expect(mounted.studio.isOpen()).toBe(false);
