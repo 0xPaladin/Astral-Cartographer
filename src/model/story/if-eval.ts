@@ -10,6 +10,11 @@ export interface StoryEvalContext {
   clocks: Record<string, number>;
   activePovId: number;
   povName?: string;
+  locals?: Record<string, unknown>;
+  it?: unknown;
+  stores?: Record<string, StoryScalar>;
+  query?: (collection: string) => readonly unknown[];
+  rng?: (fn: string, args: unknown[]) => unknown;
   readPovField: (charId: number, segments: readonly string[]) => unknown;
   readEntityField: (ref: StoryEntityRef, segments: readonly string[]) => unknown;
   readEntityName: (ref: StoryEntityRef) => string | undefined;
@@ -68,6 +73,89 @@ function asNumber(val: unknown): number {
 export function isTruthy(val: unknown): boolean {
   if (Array.isArray(val)) return val.length > 0;
   return Boolean(val);
+}
+
+function readValuePath(value: unknown, segments: readonly string[]): unknown {
+  let current = value;
+  for (const segment of segments) {
+    if (current === null || typeof current !== "object") return undefined;
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return current;
+}
+
+function resolveLocal(name: string, segments: readonly string[], ctx: StoryEvalContext): unknown {
+  const value = ctx.locals?.[name];
+  if (!segments.length) return value;
+  if (value && typeof value === "object" && "kind" in value && "id" in value) {
+    return ctx.readEntityField(value as StoryEntityRef, segments);
+  }
+  return readValuePath(value, segments);
+}
+
+function asList(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function evaluateBuiltin(fn: string, args: ConditionExpr[], ctx: StoryEvalContext): unknown {
+  const values = args.map(arg => evaluateConditionExpr(arg, ctx));
+  const list = asList(values[0]);
+  switch (fn) {
+    case "count":
+      return list.length;
+    case "exists":
+      return list.length > 0;
+    case "first":
+      return list[0];
+    case "last":
+      return list[list.length - 1];
+    case "sum":
+    case "avg": {
+      const mapper = args[1];
+      const mapped = mapper ? list.map(item => evaluateConditionExpr(mapper, { ...ctx, it: item })) : list;
+      const numbers = mapped.map(asNumber);
+      const total = numbers.reduce((sum, value) => sum + value, 0);
+      return fn === "avg" ? (numbers.length ? total / numbers.length : 0) : total;
+    }
+    case "min":
+    case "max": {
+      const numbers = (list.length ? list : values).map(asNumber);
+      if (!numbers.length) return undefined;
+      return fn === "min" ? Math.min(...numbers) : Math.max(...numbers);
+    }
+    case "clamp":
+      return Math.min(asNumber(values[2]), Math.max(asNumber(values[1]), asNumber(values[0])));
+    case "floor":
+      return Math.floor(asNumber(values[0]));
+    case "round": {
+      const factor = 10 ** asNumber(values[1] ?? 0);
+      return Math.round(asNumber(values[0]) * factor) / factor;
+    }
+    case "abs":
+      return Math.abs(asNumber(values[0]));
+    case "contains":
+      return values[0] instanceof Set ? (values[0] as Set<unknown>).has(values[1]) : list.includes(values[1]);
+    default:
+      return undefined;
+  }
+}
+
+function evaluateQuery(expr: Extract<ConditionExpr, { kind: "query" }>, ctx: StoryEvalContext): unknown {
+  let items = [...(ctx.query?.(expr.collection) ?? [])];
+  if (expr.where) items = items.filter(item => isTruthy(evaluateConditionExpr(expr.where!, { ...ctx, it: item })));
+  if (expr.orderBy) {
+    const direction = expr.direction === "desc" ? -1 : 1;
+    items.sort((left, right) => {
+      const a = evaluateConditionExpr(expr.orderBy!, { ...ctx, it: left });
+      const b = evaluateConditionExpr(expr.orderBy!, { ...ctx, it: right });
+      if (a === b) return 0;
+      const order =
+        typeof a === "number" && typeof b === "number" ? a - b : String(a ?? "").localeCompare(String(b ?? ""));
+      return order * direction;
+    });
+  }
+  if (expr.top) items = items.slice(0, Math.max(0, asNumber(evaluateConditionExpr(expr.top, ctx))));
+  return items;
 }
 
 function compareValues(op: string, left: unknown, right: unknown): boolean {
@@ -133,6 +221,18 @@ function resolvePath(segments: readonly string[], ctx: StoryEvalContext): unknow
   if (root === "tick") return ctx.tick;
   if (root === "var") return sub ? ctx.vars[sub] : undefined;
   if (root === "flag") return sub ? Boolean(ctx.vars[sub]) : false;
+  if (root === "store") return sub ? ctx.stores?.[sub] : undefined;
+  if (root === "it")
+    return readValuePath(
+      ctx.it,
+      [sub, ...rest].filter((segment): segment is string => Boolean(segment))
+    );
+  if (ctx.locals && Object.hasOwn(ctx.locals, root)) {
+    return readValuePath(
+      ctx.locals[root],
+      [sub, ...rest].filter((segment): segment is string => Boolean(segment))
+    );
+  }
 
   if (root === "clock") {
     if (!sub) return ctx.tick;
@@ -167,6 +267,17 @@ export function evaluateConditionExpr(expr: ConditionExpr, ctx: StoryEvalContext
       return expr.value;
     case "path":
       return resolvePath(expr.segments, ctx);
+    case "local":
+      return resolveLocal(expr.name, expr.segments, ctx);
+    case "query":
+      return evaluateQuery(expr, ctx);
+    case "builtin":
+      return evaluateBuiltin(expr.fn, expr.args, ctx);
+    case "rng":
+      return ctx.rng?.(
+        expr.fn,
+        expr.args.map(arg => evaluateConditionExpr(arg, ctx))
+      );
     case "call": {
       if (expr.fn === "visited") {
         const sceneId = String(expr.args[0] ?? "");

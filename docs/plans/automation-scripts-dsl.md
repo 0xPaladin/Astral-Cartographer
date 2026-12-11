@@ -1,7 +1,7 @@
 # Spec — Unified Script DSL v2, AST & Linter
 
 **Created:** 2026-12-11  
-**Status:** Draft — Language & AST contract  
+**Status:** DSL v2 implemented in Phase 3 — handlers, queries, loops, locals, RNG, calls, events, proposals and portable linting are live; budget/standby selection is Phase 5  
 **Parent Plan:** [automation-scripts.md](automation-scripts.md)  
 **Companion Specs:** [automation-scripts-schema.md](automation-scripts-schema.md), [interactive-fiction-markup.md](interactive-fiction-markup.md)
 

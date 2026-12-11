@@ -260,6 +260,11 @@ export interface StoryWorldHostOptions {
   getScopeKey: () => string;
   onStageChange?: (stage: LocationRef) => void;
   onToast?: (message: string) => void;
+  query?: StoryRuntimeHost["query"];
+  runCapability?: StoryRuntimeHost["runCapability"];
+  runScript?: StoryRuntimeHost["runScript"];
+  emit?: StoryRuntimeHost["emit"];
+  onPropose?: StoryRuntimeHost["onPropose"];
 }
 
 export function createStoryWorldHost(opts: StoryWorldHostOptions): StoryRuntimeHost {
@@ -283,7 +288,12 @@ export function createStoryWorldHost(opts: StoryWorldHostOptions): StoryRuntimeH
       else Layers.hide(...valid);
       Layers.draw(...valid);
     },
-    onToast: opts.onToast
+    onToast: opts.onToast,
+    query: opts.query,
+    runCapability: opts.runCapability,
+    runScript: opts.runScript,
+    emit: opts.emit,
+    onPropose: opts.onPropose
   };
 }
 
