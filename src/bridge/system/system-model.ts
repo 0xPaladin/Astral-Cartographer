@@ -9,6 +9,8 @@ import { SolarSystem } from "@/model/system/solar-system";
 import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/system-economy";
 import {
   allocateShares,
+  isTopDownPopulation,
+  normalizedShares,
   populationEntries,
   readPopulationShares,
   rebalanceShares,
@@ -1014,7 +1016,10 @@ export function updateModelSystemPopulations(
     structures[structureId] = { ...structure, population: Math.max(0, Math.round(people)) };
   }
   const nextSociety: SystemSociety = { ...model.society, bodies, belts, structures };
-  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+  const nextModel = { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+  return isTopDownPopulation(model.coreWorlds, model.society?.requestedRegime)
+    ? nextModel
+    : rebuildPopulationsBottomUp(nextModel);
 }
 
 /** Rebuild every derived population from the system total and a share per item. */
@@ -1050,11 +1055,102 @@ function rebuildPopulations(model: SystemModel, shares: number[], total: number)
   return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
 }
 
+/** Recompute worlds from their regions, then every share and the system total from the head counts. */
+function rebuildPopulationsBottomUp(model: SystemModel): SystemModel {
+  const society = model.society;
+  if (!society) return model;
+  const bodies = { ...society.bodies };
+  for (const [bodyId, body] of Object.entries(bodies)) {
+    const map = body.regionMap;
+    if (!map?.regions.length) continue;
+    const populations = map.regions.map(region => Math.max(0, Math.round(region.population)));
+    const shares = normalizedShares(populations);
+    bodies[bodyId] = {
+      ...body,
+      population: populations.reduce((sum, people) => sum + people, 0),
+      regionMap: {
+        ...map,
+        regions: map.regions.map((region, index) => ({
+          ...region,
+          population: populations[index] ?? 0,
+          populationShare: shares[index] ?? 0
+        }))
+      }
+    };
+  }
+  const belts = { ...society.belts };
+  for (const [beltId, belt] of Object.entries(belts)) {
+    belts[beltId] = { ...belt, population: Math.max(0, Math.round(belt.population ?? 0)) };
+  }
+  const structures = { ...(society.structures ?? {}) };
+  for (const [structureId, structure] of Object.entries(structures)) {
+    structures[structureId] = {
+      ...structure,
+      population: Math.max(0, Math.round(structure.population ?? 0))
+    };
+  }
+
+  const entries = populationEntries({ ...society, bodies, belts, structures });
+  const shares = normalizedShares(entries.map(entry => entry.population));
+  const total = entries.reduce((sum, entry) => sum + entry.population, 0);
+  entries.forEach((entry, index) => {
+    const share = shares[index] ?? 0;
+    if (entry.kind === "body") {
+      const body = bodies[entry.id];
+      if (body) bodies[entry.id] = { ...body, populationShare: share };
+    } else if (entry.kind === "belt") {
+      const belt = belts[entry.id];
+      if (belt) belts[entry.id] = { ...belt, populationShare: share };
+    } else {
+      const structure = structures[entry.id];
+      if (structure) structures[entry.id] = { ...structure, populationShare: share };
+    }
+  });
+
+  const nextSociety: SystemSociety = {
+    ...society,
+    systemPopulation: total,
+    bodies,
+    belts,
+    structures
+  };
+  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+}
+
+/** Edit one region's head count in a bottom-up system; every parent total and share is recalculated. */
+export function updateModelRegionPopulation(
+  model: SystemModel,
+  bodyId: string,
+  regionId: string,
+  people: number
+): SystemModel {
+  if (isTopDownPopulation(model.coreWorlds, model.society?.requestedRegime)) return model;
+  const society = model.society;
+  const body = society?.bodies[bodyId];
+  const map = body?.regionMap;
+  if (!society || !body || !map) return model;
+  const nextMap = {
+    ...map,
+    regions: map.regions.map(region =>
+      region.id === regionId ? { ...region, population: Math.max(0, Math.round(people)) } : region
+    )
+  };
+  const nextSociety: SystemSociety = {
+    ...society,
+    bodies: {
+      ...society.bodies,
+      [bodyId]: { ...body, regionMap: nextMap, regionMapAuthored: true }
+    }
+  };
+  return rebuildPopulationsBottomUp({ ...model, society: nextSociety });
+}
+
 /** Edit one item's share; the others scale to keep the system at 100%. */
 export function updateModelSystemPopulationShares(
   model: SystemModel,
   patch: { kind: "body" | "belt" | "structure"; id: string; share: number }
 ): SystemModel {
+  if (!isTopDownPopulation(model.coreWorlds, model.society?.requestedRegime)) return model;
   const society = model.society;
   if (!society) return model;
   const entries = populationEntries(society);
@@ -1066,6 +1162,7 @@ export function updateModelSystemPopulationShares(
 
 /** Move the sector burg's total; every item keeps its share and is recalculated. */
 export function updateModelSystemPopulationTotal(model: SystemModel, total: number): SystemModel {
+  if (!isTopDownPopulation(model.coreWorlds, model.society?.requestedRegime)) return model;
   const society = model.society;
   if (!society) return model;
   return rebuildPopulations(model, readPopulationShares(populationEntries(society)), total);
@@ -1078,6 +1175,7 @@ export function updateModelRegionPopulationShares(
   regionId: string,
   share: number
 ): SystemModel {
+  if (!isTopDownPopulation(model.coreWorlds, model.society?.requestedRegime)) return model;
   const society = model.society;
   const body = society?.bodies[bodyId];
   const map = body?.regionMap;
@@ -1170,7 +1268,10 @@ export function updateModelBodyRegion(model: SystemModel, bodyId: string, patch:
       vessels: model.dockedVessels
     });
   }
-  return { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+  const nextModel = { ...model, society: nextSociety, societyOverride: extractSocietyOverride(nextSociety) };
+  return isTopDownPopulation(model.coreWorlds, model.society?.requestedRegime)
+    ? nextModel
+    : rebuildPopulationsBottomUp(nextModel);
 }
 
 /** Project docked sector megaships onto a system model and reconcile its wildland economy. */

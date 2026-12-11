@@ -368,7 +368,13 @@ function updateSystemValues(): void {
   const shell = astralShell.getState();
   const systemPeople =
     shell.activeSystemBurgId === getSelectedId() ? shell.system?.society?.systemPopulation : undefined;
-  ensureEl<HTMLInputElement>("systemPopulation").value = String(systemPeople ?? peopleOf(burg));
+  const populationInput = ensureEl<HTMLInputElement>("systemPopulation");
+  populationInput.value = String(systemPeople ?? peopleOf(burg));
+  const topDown = astralShell.isSystemPopulationTopDown(getSelectedId());
+  populationInput.disabled = !topDown;
+  populationInput.title = topDown
+    ? "Set system population. The star's class follows it"
+    : "Calculated from region, belt and structure populations";
 
   for (const feature of FEATURES) {
     ensureEl(featureId(feature)).classList.toggle("inactive", !burg[feature]);

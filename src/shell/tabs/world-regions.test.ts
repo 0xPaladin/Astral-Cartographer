@@ -5,7 +5,7 @@ import type { AstralShellController } from "@/shell/shell-state";
 import { Dialog } from "@/ui/dialog/dialog";
 import { mountWorldRegionsPanel, openWorldRegions } from "./world-regions";
 
-function controllerFor(bodyId: string, regime = "nearFuture"): AstralShellController {
+function controllerFor(bodyId: string, regime = "nearFuture", coreWorlds = "auto"): AstralShellController {
   const regionMap = generateRegionMap({
     bodyId,
     seed: "panel-seed",
@@ -22,6 +22,7 @@ function controllerFor(bodyId: string, regime = "nearFuture"): AstralShellContro
   return {
     getState: () => ({
       system: {
+        coreWorlds,
         bodies: [
           {
             id: bodyId,
@@ -280,6 +281,27 @@ describe("mountWorldRegionsPanel", () => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
 
     expect(calls).toEqual([["panel-world", regionId, 0.5]]);
+    panel.destroy();
+  });
+
+  it("edits a region population and keeps % pop calculated for a bottom-up system", () => {
+    const container = host();
+    const base = controllerFor("panel-world", "nearFuture", "one");
+    const calls: Array<[string, string, number]> = [];
+    const controller = {
+      ...base,
+      setSystemRegionPopulation: (bodyId: string, regionId: string, people: number) =>
+        calls.push([bodyId, regionId, people])
+    } as unknown as AstralShellController;
+
+    const panel = mountWorldRegionsPanel(controller, "panel-world", container);
+    expect(container.querySelector('[data-region-field="populationShare"]')).toBeNull();
+    const input = container.querySelector<HTMLInputElement>('[data-region-field="population"]')!;
+    const regionId = input.dataset.regionId!;
+    input.value = "250000";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(calls).toEqual([["panel-world", regionId, 250000]]);
     panel.destroy();
   });
 

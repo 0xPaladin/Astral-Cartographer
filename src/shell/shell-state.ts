@@ -77,6 +77,7 @@ import {
   updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
+  updateModelRegionPopulation,
   updateModelRegionPopulationShares,
   updateModelRoutes,
   updateModelSociety,
@@ -120,13 +121,11 @@ import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
 import {
   isCoreOrCapital,
-  peopleOf,
   type SystemSocietyScaleMeta,
   setSystemSocietyResolver,
   starClassFor,
   systemPeopleFor,
-  systemPointsForPeople,
-  systemPopulationScale
+  systemPointsForPeople
 } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
@@ -135,6 +134,7 @@ import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/
 import { summarizeSurfaceIntoRegions } from "@/model/system/region-bridge";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
+import { isTopDownPopulation } from "@/model/system/system-population";
 import type { SystemRoute } from "@/model/system/system-routes";
 import {
   type BeltSociety,
@@ -1640,6 +1640,28 @@ export class AstralShellController {
     };
   }
 
+  /** The system's core-world choice; with the requested regime it decides top-down vs bottom-up. */
+  getSystemCoreWorlds(burgId: number): CoreWorldsOption {
+    const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
+    const parked = this.systemParks.get(burgId)?.model;
+    return active?.coreWorlds ?? parked?.coreWorlds ?? this.state.systemCoreWorlds;
+  }
+
+  getSystemRequestedRegime(burgId: number): SystemCultureRegime {
+    const active = this.state.activeSystemBurgId === burgId ? this.state.system : null;
+    const parked = this.systemParks.get(burgId)?.model;
+    return (
+      active?.society?.requestedRegime ??
+      parked?.society?.requestedRegime ??
+      this.sectorSystemRegimes.get(burgId) ??
+      this.state.systemCultureRegime
+    );
+  }
+
+  isSystemPopulationTopDown(burgId: number): boolean {
+    return isTopDownPopulation(this.getSystemCoreWorlds(burgId), this.getSystemRequestedRegime(burgId));
+  }
+
   /** Effective profile for a sector system: the sector target for top-down regimes, the world aggregate for bottom-up. */
   getSystemStatView(burgId: number): StatView | undefined {
     if (this.state.viewLevel !== "sector") return undefined;
@@ -2720,7 +2742,8 @@ export class AstralShellController {
     structures?: Record<string, number>;
   }): void {
     const model = this.state.system;
-    if (!model || this.state.generating) return;
+    if (!model || this.state.generating || isTopDownPopulation(model.coreWorlds, model.society?.requestedRegime))
+      return;
     const next = updateModelSystemPopulations(model, patch);
     this.update({ system: next });
   }
@@ -2728,7 +2751,12 @@ export class AstralShellController {
   /** Edit one world's, belt's or structure's share of the system population. */
   setSystemPopulationShare(patch: { kind: "body" | "belt" | "structure"; id: string; share: number }): void {
     const model = this.state.system;
-    if (!model?.society || this.state.generating) return;
+    if (
+      !model?.society ||
+      this.state.generating ||
+      !isTopDownPopulation(model.coreWorlds, model.society.requestedRegime)
+    )
+      return;
     const next = updateModelSystemPopulationShares(model, {
       ...patch,
       share: Math.max(0, Math.min(1, patch.share))
@@ -2740,6 +2768,7 @@ export class AstralShellController {
   setSystemPopulationTotal(burgId: number, people: number): void {
     if (!Number.isFinite(people) || people < 0) return;
     if (typeof pack === "undefined" || !pack?.burgs?.[burgId]) return;
+    if (!this.isSystemPopulationTopDown(burgId)) return;
     const current = this.state.system;
     const active = this.state.activeSystemBurgId === burgId;
     const meta = this.getSystemSocietyMeta(burgId);
@@ -2761,8 +2790,27 @@ export class AstralShellController {
   /** Edit one region's share of its world's population. */
   setSystemRegionPopulationShare(bodyId: string, regionId: string, share: number): void {
     const model = this.state.system;
-    if (!model?.society || this.state.generating) return;
+    if (
+      !model?.society ||
+      this.state.generating ||
+      !isTopDownPopulation(model.coreWorlds, model.society.requestedRegime)
+    )
+      return;
     const next = updateModelRegionPopulationShares(model, bodyId, regionId, Math.max(0, Math.min(1, share)));
+    if (next !== model) this.update({ system: next });
+  }
+
+  /** Edit one region's head count in a bottom-up system; every parent total and share follows. */
+  setSystemRegionPopulation(bodyId: string, regionId: string, people: number): void {
+    const model = this.state.system;
+    if (
+      !model?.society ||
+      this.state.generating ||
+      isTopDownPopulation(model.coreWorlds, model.society.requestedRegime)
+    )
+      return;
+    if (!Number.isFinite(people) || people < 0) return;
+    const next = updateModelRegionPopulation(model, bodyId, regionId, people);
     if (next !== model) this.update({ system: next });
   }
 
@@ -4180,25 +4228,6 @@ export class AstralShellController {
     invokeActiveZooming();
   }
 
-  /** A materialized world's burgs are the source of truth after the user edits them. */
-  private syncBodyPopulation(bodyId: string): void {
-    const model = this.state.system;
-    if (!model?.society) return;
-    // auto systems only flow down: a materialized world cannot raise its budget
-    if ((model.coreWorlds ?? "auto") === "auto") return;
-    const settingId = model.society.settingId;
-    if (!systemPopulationScale(settingId)) return;
-    const body = model.society.bodies[bodyId];
-    if (!body) return;
-    const burgs = globalThis.pack?.burgs;
-    if (!burgs?.length) return;
-    const people = burgs.reduce((sum, burg) => (burg?.i && !burg.removed ? sum + peopleOf(burg, settingId) : sum), 0);
-    if (people <= 0) return;
-    const current = body.population ?? 0;
-    if (current > 0 && Math.abs(people - current) / current < 0.02) return;
-    this.update({ system: updateModelSystemPopulations(model, { bodies: { [bodyId]: people } }) });
-  }
-
   /** Bottom-up systems aggregate their worlds; top-down systems keep the sector target. */
   private syncSystemProfile(): void {
     const model = this.state.system;
@@ -4231,7 +4260,6 @@ export class AstralShellController {
   private parkCurrent(bodyId: string): void {
     const world = this.state.world;
     if (!world) return;
-    this.syncBodyPopulation(bodyId);
     this.syncWildlandSurface(bodyId, true);
     this.refreshDirty(bodyId);
     this.parked.set(world.spec.seed, {

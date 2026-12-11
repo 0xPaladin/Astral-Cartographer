@@ -10,6 +10,7 @@ import type { Belt } from "@/model/physical/astral-system/system";
 import { regionGood, regionGoodsForRegime } from "@/model/system/region-goods";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
+import { isTopDownPopulation } from "@/model/system/system-population";
 import { hohmannTransfer, type SystemRoute } from "@/model/system/system-routes";
 import type {
   BeltSociety,
@@ -2950,6 +2951,10 @@ export function mountSystemRegionsEditorPanel(
 
   const renderRows = (view: TableView<SystemRegionRow>) => {
     const body = ensureEl("sysRegionsBody");
+    const topDown = isTopDownPopulation(
+      controller.getState().system?.coreWorlds,
+      controller.getState().system?.society?.requestedRegime
+    );
     clearTableRows(body);
     if (!view.rows.length) {
       body.insertAdjacentHTML(
@@ -2971,10 +2976,20 @@ export function mountSystemRegionsEditorPanel(
               <div data-col="culture">${escapeHtml(row.culture)}</div>
               <div data-col="state">${escapeHtml(row.state)}</div>
               <div data-col="burg">${escapeHtml(row.burg)}</div>
-              <div data-col="population">${formatPeople(row.region.population)}</div>
-              <input data-col="populationShare" type="number" min="0" max="100" step="0.1" value="${(
-                (row.region.populationShare ?? 0) * 100
-              ).toFixed(1)}" />
+              <div data-col="population">${
+                topDown
+                  ? formatPeople(row.region.population)
+                  : `<input type="number" min="0" step="1" data-region-population value="${Math.round(
+                      row.region.population
+                    )}" />`
+              }</div>
+              <div data-col="populationShare">${
+                topDown
+                  ? `<input type="number" min="0" max="100" step="0.1" data-region-population-share value="${(
+                      (row.region.populationShare ?? 0) * 100
+                    ).toFixed(1)}" />`
+                  : `${((row.region.populationShare ?? 0) * 100).toFixed(1)}%`
+              }</div>
               <div data-col="area">${formatArea(row.region.areaKm2)}</div>
               <div data-col="role">${escapeHtml(row.region.economyRole ?? "—")}</div>
               <div data-col="prosperity">${row.region.prosperity !== undefined ? `${rn(row.region.prosperity * 100, 0)}%` : "—"}</div>
@@ -3036,12 +3051,18 @@ export function mountSystemRegionsEditorPanel(
   });
   ensureEl("sysRegionsBody").addEventListener("change", event => {
     const target = event.target as HTMLInputElement;
-    if (target.dataset.col !== "populationShare") return;
     const row = target.closest<HTMLElement>(".states[data-body]");
     const bodyId = row?.dataset.body;
     const regionId = row?.dataset.region;
+    if (!bodyId || !regionId) return;
+    if (target.dataset.regionPopulation !== undefined) {
+      const people = target.valueAsNumber;
+      if (Number.isFinite(people)) controller.setSystemRegionPopulation(bodyId, regionId, Math.max(0, people));
+      return;
+    }
+    if (target.dataset.regionPopulationShare === undefined) return;
     const share = target.valueAsNumber;
-    if (!bodyId || !regionId || !Number.isFinite(share)) return;
+    if (!Number.isFinite(share)) return;
     controller.setSystemRegionPopulationShare(bodyId, regionId, Math.min(1, Math.max(0, share / 100)));
   });
   ensureEl("sysRegionsSearch").addEventListener("input", event => {
@@ -3226,7 +3247,13 @@ const moonColumns: EditorColumn<CelestialRow>[] = [
   { key: "remove", width: "1.4em", permanent: true }
 ];
 
-function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: boolean, canDelete: boolean): string {
+function renderCelestialRow(
+  row: CelestialRow,
+  kind: "planet" | "moon",
+  locked: boolean,
+  canDelete: boolean,
+  topDown: boolean
+): string {
   const b = row.body;
   const archetypeCell =
     b.archetype === "gas_giant"
@@ -3257,7 +3284,11 @@ function renderCelestialRow(row: CelestialRow, kind: "planet" | "moon", locked: 
       .join("")}</select>
     <input data-col="hi" type="number" min="1" max="6" step="1" value="${b.astro.HI}" />
     <div data-col="population">${formatPeople(row.population)}</div>
-    <input data-col="populationShare" type="number" min="0" max="100" step="0.1" value="${(row.populationShare * 100).toFixed(1)}" />
+    ${
+      topDown
+        ? `<input data-col="populationShare" type="number" min="0" max="100" step="0.1" value="${(row.populationShare * 100).toFixed(1)}" />`
+        : `<div data-col="populationShare">${(row.populationShare * 100).toFixed(1)}%</div>`
+    }
     ${regionCells(row)}
     ${celestialStatCells(row.profile)}
     <div data-col="gravity">${escapeHtml(b.astro.g)}</div>
@@ -3424,11 +3455,17 @@ export function mountSystemPlanetsEditorPanel(
     const body = ensureEl("sysPlanetsBody");
     const overrides = controller.getState().system?.bodyOverrides;
     const homeworldId = controller.getState().system?.homeworldId;
+    const topDown = isTopDownPopulation(
+      controller.getState().system?.coreWorlds,
+      controller.getState().system?.society?.requestedRegime
+    );
     clearTableRows(body);
     body.insertAdjacentHTML(
       "beforeend",
       view.rows
-        .map(r => renderCelestialRow(r, "planet", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId))
+        .map(r =>
+          renderCelestialRow(r, "planet", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId, topDown)
+        )
         .join("")
     );
     ensureEl("sysPlanetsCount").textContent = String(view.all.length);
@@ -3557,11 +3594,17 @@ export function mountSystemMoonsEditorPanel(
     const body = ensureEl("sysMoonsBody");
     const overrides = controller.getState().system?.bodyOverrides;
     const homeworldId = controller.getState().system?.homeworldId;
+    const topDown = isTopDownPopulation(
+      controller.getState().system?.coreWorlds,
+      controller.getState().system?.society?.requestedRegime
+    );
     clearTableRows(body);
     body.insertAdjacentHTML(
       "beforeend",
       view.rows
-        .map(r => renderCelestialRow(r, "moon", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId))
+        .map(r =>
+          renderCelestialRow(r, "moon", Boolean(overrides?.[r.body.id]?.lock), r.body.id !== homeworldId, topDown)
+        )
         .join("")
     );
     ensureEl("sysMoonsCount").textContent = String(view.all.length);
@@ -3768,6 +3811,7 @@ export function mountSystemBeltsEditorPanel(
   const renderRows = (view: TableView<BeltRow>) => {
     const body = ensureEl("sysBeltsBody");
     const model = controller.getState().system;
+    const topDown = isTopDownPopulation(model?.coreWorlds, model?.society?.requestedRegime);
     clearTableRows(body);
     body.insertAdjacentHTML(
       "beforeend",
@@ -3794,8 +3838,13 @@ export function mountSystemBeltsEditorPanel(
           ).join("")}</select>
           <input data-col="polity" class="beltPolity" value="${escapeHtml(polity?.name ?? "")}" placeholder="Unclaimed" />
           <select data-col="culture">${model?.society ? cultureOptionsHtml(model.society, cultureId) : ""}</select>
-          <div data-col="population">${formatPeople(population)}</div>
-          <input data-col="populationShare" type="number" min="0" max="100" step="0.1" value="${(populationShare * 100).toFixed(1)}" />
+          ${
+            topDown
+              ? `<div data-col="population">${formatPeople(population)}</div>
+          <input data-col="populationShare" type="number" min="0" max="100" step="0.1" value="${(populationShare * 100).toFixed(1)}" />`
+              : `<input data-col="population" type="number" min="0" step="1" value="${Math.round(population)}" />
+          <div data-col="populationShare">${(populationShare * 100).toFixed(1)}%</div>`
+          }
           <span data-col="locate" data-tip="Select belt" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(belt.lock)}
           <span data-col="remove" data-tip="Remove belt" class="icon-trash-empty pointer"></span>
@@ -3864,7 +3913,10 @@ export function mountSystemBeltsEditorPanel(
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
-    if (target.dataset.col === "populationShare") {
+    if (target.dataset.col === "population") {
+      const people = (target as HTMLInputElement).valueAsNumber;
+      if (Number.isFinite(people)) controller.setSystemPopulations({ belts: { [id]: Math.max(0, people) } });
+    } else if (target.dataset.col === "populationShare") {
       const share = (target as HTMLInputElement).valueAsNumber;
       if (Number.isFinite(share)) {
         controller.setSystemPopulationShare({ kind: "belt", id, share: Math.min(1, Math.max(0, share / 100)) });
@@ -4072,6 +4124,7 @@ export function mountSystemStructuresEditorPanel(
   const renderRows = (view: TableView<StructureRow>) => {
     const body = ensureEl("sysStructsBody");
     const model = controller.getState().system;
+    const topDown = isTopDownPopulation(model?.coreWorlds, model?.society?.requestedRegime);
     clearTableRows(body);
     if (!model) return;
     body.insertAdjacentHTML(
@@ -4096,8 +4149,13 @@ export function mountSystemStructuresEditorPanel(
           ).join("")}</select>
           <input data-col="polity" class="structPolity" value="${escapeHtml(polity?.name ?? "")}" placeholder="Unclaimed" />
           <select data-col="culture">${model?.society ? cultureOptionsHtml(model.society, cultureId) : ""}</select>
-          <div data-col="population">${formatPeople(population)}</div>
-          <input data-col="populationShare" type="number" min="0" max="100" step="0.1" value="${(populationShare * 100).toFixed(1)}" />
+          ${
+            topDown
+              ? `<div data-col="population">${formatPeople(population)}</div>
+          <input data-col="populationShare" type="number" min="0" max="100" step="0.1" value="${(populationShare * 100).toFixed(1)}" />`
+              : `<input data-col="population" type="number" min="0" step="1" value="${Math.round(population)}" />
+          <div data-col="populationShare">${(populationShare * 100).toFixed(1)}%</div>`
+          }
           <div data-col="area">${formatArea(areaKm2)}</div>
           <span data-col="locate" data-tip="Focus structure" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(structure.lock)}
@@ -4178,6 +4236,11 @@ export function mountSystemStructuresEditorPanel(
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     const col = target.dataset.col;
     if (!id || !col) return;
+    if (col === "population") {
+      const people = (target as HTMLInputElement).valueAsNumber;
+      if (Number.isFinite(people)) controller.setSystemPopulations({ structures: { [id]: Math.max(0, people) } });
+      return;
+    }
     if (col === "populationShare") {
       const share = (target as HTMLInputElement).valueAsNumber;
       if (Number.isFinite(share)) {

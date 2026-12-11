@@ -1,10 +1,17 @@
-// Population is a top-down budget: the sector burg's people are shared across worlds, belts and
-// structures, then each world's share is split again across its regions. Shares, not head counts,
-// are the authored values; the numbers are always derived from them.
+// Population has two directions. A fully Auto system (Auto regime and Auto core worlds) is top-down:
+// the sector burg's people are shared across worlds, belts and structures, then each world's share is
+// split again across its regions. Any explicit regime or One/Several core choice is bottom-up:
+// region, belt and structure head counts are authored and every parent total and share is derived.
+// Shares 0..1 are the authored values only in Auto.
 import { splitAmount } from "@/model/system/system-economy";
 import type { BodySociety, SystemSociety } from "@/model/system/system-society";
 
 export type PopulationKind = "body" | "belt" | "structure";
+
+/** Top-down only for the fully automatic case: Auto regime and Auto core worlds. */
+export function isTopDownPopulation(coreWorlds: string | undefined, requestedRegime: string | undefined): boolean {
+  return (coreWorlds ?? "auto") === "auto" && (requestedRegime ?? "auto") === "auto";
+}
 
 export interface PopulationEntry {
   kind: PopulationKind;

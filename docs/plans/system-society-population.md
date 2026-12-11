@@ -1,17 +1,20 @@
 # Plan — System society population & claims
 
-Updated: 2026-12-11. **Status: shipped.** The sector burg's people are split by percentage across
-worlds, belts and structures (all summing to 100%); each world's share is split again across its
-regions. Population numbers are always calculated; the percentages are the authored values.
+Updated: 2026-12-11. **Status: shipped.** Population has two explicit modes. A fully **Auto** system
+(Auto regime and Auto core worlds) is top-down: the sector burg's people are split by percentage
+across worlds, belts and structures (all summing to 100%), and each world's share is split again
+across its regions; head counts are calculated. Any explicit regime or explicit **One/Several** core
+choice is bottom-up: region, belt and structure head counts are authored, and worlds, the system
+total, the sector burg and every `% Pop` are calculated.
 
 Decisions taken:
-1. **Top-down shares**: the system total comes from the sector burg; worlds, belts and structures
-   carry a `populationShare`, and their head counts are derived.
-2. **Calculated populations**: population columns in system editors are read-only. `% Pop` is
-   editable in the Planets, Moons, Belts, Structures and Regions editors.
+1. **Top-down shares in Auto**: the system total comes from the sector burg; worlds, belts and
+   structures carry a `populationShare`, and their head counts are derived.
+2. **Bottom-up head counts otherwise**: edit population on regions, belts and structures; every
+   parent sum and share is recalculated.
 3. **`targetBurgs` is area-derived** instead of a role constant.
-4. **Megastructures and belts share the budget** by population weight instead of carrying an
-   absolute extra population.
+4. **Megastructures and belts share the top-down budget** by population weight; in bottom-up mode
+   their population is authored directly.
 
 Inputs: `src/model/system/system-society.ts`, `src/model/system/system-society-readout.ts`,
 `src/model/system/planetary-polity.ts`, `src/bridge/system/system-model.ts`,
@@ -162,10 +165,13 @@ largest-remainder rounding, so their populations sum exactly to the top-level sy
 each world's region map sums exactly to its allocation.
 
 Auto systems are strictly **top-down**: the sector burg's people are parsed down into worlds, belts,
-structures and regions. Region, world or surface edits are never written back to the burg, the system
-total or the other items. Non-auto systems (an explicit One or Several cores choice) keep the write-back
-rule: a materialized world writes a `population` override on its `BodySociety`, and returning to the
-sector updates the burg's points with `systemPointsForPeople(sum of overrides)`.
+structures and regions through the editable `% Pop` columns. Region, world or surface edits are never
+written back to the burg, the system total or the other items.
+
+Any explicit regime or **One/Several** core choice is **bottom-up**: the authored values are the
+region, belt and structure head counts. A world's population is the sum of its regions, the system
+population is the sum of worlds, belts and structures, and every `% Pop` is derived. Returning to the
+sector updates the burg's points with `systemPointsForPeople(system population)`.
 
 ### 3.4 What the absolute model looks like (for option B later)
 

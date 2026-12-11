@@ -336,6 +336,30 @@ describe("system-editors (Belts & Structures)", () => {
     expect(moonHeaders).not.toContain("tax");
   });
 
+  it("uses head-count inputs and read-only % pop in bottom-up systems", async () => {
+    const controller = await createSystemController("BottomUpEditorsSys");
+    controller.getState().system!.coreWorlds = "one";
+
+    openSystemPlanetsEditor(controller);
+    const planetRow = document.querySelector<HTMLElement>("#sysPlanetsBody .states")!;
+    expect(planetRow.querySelector('input[data-col="populationShare"]')).toBeNull();
+    expect(planetRow.querySelector('[data-col="populationShare"]')?.textContent).toContain("%");
+    Dialog.closeAll();
+
+    controller.addSystemBelt({ name: "Bottom-up Belt", innerAU: 2.2, outerAU: 3.4, composition: "metallic" });
+    openSystemBeltsEditor(controller);
+    const beltRow = document.querySelector<HTMLElement>("#sysBeltsBody .states")!;
+    expect(beltRow.querySelector('input[data-col="population"]')).toBeTruthy();
+    expect(beltRow.querySelector('input[data-col="populationShare"]')).toBeNull();
+    Dialog.closeAll();
+
+    openSystemStructuresEditor(controller);
+    document.getElementById("sysStructsAdd")!.click();
+    const structureRow = document.querySelector<HTMLElement>("#sysStructsBody .states")!;
+    expect(structureRow.querySelector('input[data-col="population"]')).toBeTruthy();
+    expect(structureRow.querySelector('input[data-col="populationShare"]')).toBeNull();
+  });
+
   it("adds, updates, and removes structures via Structures Editor", async () => {
     const controller = await createSystemController("StructsEditorSys");
 

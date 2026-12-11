@@ -16,6 +16,7 @@ import {
 import type { SystemModel } from "@/bridge/system/system-model";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { usesSystemEconomy } from "@/model/system/system-economy";
+import { isTopDownPopulation } from "@/model/system/system-population";
 import type { BodySociety } from "@/model/system/system-society";
 import {
   DEFAULT_REGION_LAND_BIAS,
@@ -229,12 +230,13 @@ export function mountWorldRegionsPanel(
     const infoEl = container.querySelector<HTMLElement>("[data-regions-info]");
     const tableEl = container.querySelector<HTMLElement>("[data-regions-table]");
     if (infoEl) infoEl.innerHTML = bodyInfoHtml(snap.body, snap.bodySociety, snap.map, snap.model);
+    const topDown = isTopDownPopulation(snap.model.coreWorlds, snap.model.society?.requestedRegime);
     if (tableEl) {
       const rowsEl = tableEl.querySelector<HTMLElement>("[data-region-rows]");
       if (rowsEl) {
-        rowsEl.innerHTML = regionRowsHtml(snap.map, snap.context);
+        rowsEl.innerHTML = regionRowsHtml(snap.map, snap.context, topDown);
       } else {
-        tableEl.innerHTML = regionTableHtml(snap.map, snap.context);
+        tableEl.innerHTML = regionTableHtml(snap.map, snap.context, topDown);
         initColumnVisibility({ dialogId: DIALOG_ID, columns: REGION_COLUMNS });
       }
     }
@@ -341,6 +343,12 @@ export function mountWorldRegionsPanel(
       const value = Number(target.value);
       if (!Number.isFinite(value)) return;
       controller.setSystemRegionPopulationShare(bodyId, regionId, Math.min(1, Math.max(0, value / 100)));
+      render();
+      return;
+    } else if (field === "population") {
+      const value = Number(target.value);
+      if (!Number.isFinite(value)) return;
+      controller.setSystemRegionPopulation(bodyId, regionId, Math.max(0, Math.round(value)));
       render();
       return;
     } else if (field === "culture") {
@@ -466,19 +474,19 @@ function giantMapSvg(body: CelestialBody): string {
   </svg>`;
 }
 
-function regionTableHtml(map: WorldRegionMap, context: PanelContext): string {
+function regionTableHtml(map: WorldRegionMap, context: PanelContext, topDown: boolean): string {
   if (!map.regions.length) return `<div class="astral-caption">No regions for this world.</div>`;
   return /* html */ `<div class="table">
       ${renderEditorHeader({ dialogId: DIALOG_ID, columns: REGION_COLUMNS })}
-      <div data-region-rows>${regionRowsHtml(map, context)}</div>
+      <div data-region-rows>${regionRowsHtml(map, context, topDown)}</div>
     </div>`;
 }
 
-function regionRowsHtml(map: WorldRegionMap, context: PanelContext): string {
-  return map.regions.map(region => regionRowHtml(map, context, region)).join("");
+function regionRowsHtml(map: WorldRegionMap, context: PanelContext, topDown: boolean): string {
+  return map.regions.map(region => regionRowHtml(map, context, region, topDown)).join("");
 }
 
-function regionRowHtml(map: WorldRegionMap, context: PanelContext, region: WorldRegion): string {
+function regionRowHtml(map: WorldRegionMap, context: PanelContext, region: WorldRegion, topDown: boolean): string {
   const burg = region.burgId ? map.burgs.find(entry => entry.id === region.burgId) : undefined;
   return /* html */ `<div class="states" data-region-row="${escapeHtml(region.id)}">
       <div data-col="name"><input type="text" data-region-id="${escapeHtml(
@@ -499,10 +507,20 @@ function regionRowHtml(map: WorldRegionMap, context: PanelContext, region: World
       <div data-col="suitability"><input type="number" min="0" max="100" step="1" data-region-id="${escapeHtml(
         region.id
       )}" data-region-field="suitability" value="${region.suitability}" /></div>
-      <div data-col="populationShare"><input type="number" min="0" max="100" step="0.1" data-region-id="${escapeHtml(
-        region.id
-      )}" data-region-field="populationShare" value="${((region.populationShare ?? 0) * 100).toFixed(1)}" /></div>
-      <div data-col="population">${si(region.population)}</div>
+      <div data-col="populationShare">${
+        topDown
+          ? `<input type="number" min="0" max="100" step="0.1" data-region-id="${escapeHtml(
+              region.id
+            )}" data-region-field="populationShare" value="${((region.populationShare ?? 0) * 100).toFixed(1)}" />`
+          : `${((region.populationShare ?? 0) * 100).toFixed(1)}%`
+      }</div>
+      <div data-col="population">${
+        topDown
+          ? si(region.population)
+          : `<input type="number" min="0" step="1" data-region-id="${escapeHtml(
+              region.id
+            )}" data-region-field="population" value="${Math.round(region.population)}" />`
+      }</div>
     </div>`;
 }
 

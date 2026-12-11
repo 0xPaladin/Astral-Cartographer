@@ -25,6 +25,7 @@ import {
   updateModelBodyRegion,
   updateModelOrbit,
   updateModelPortals,
+  updateModelRegionPopulation,
   updateModelRegionPopulationShares,
   updateModelRoutes,
   updateModelSociety,
@@ -32,6 +33,7 @@ import {
   updateModelSystemCultures,
   updateModelSystemPolities,
   updateModelSystemPopulationShares,
+  updateModelSystemPopulations,
   updateModelSystemPopulationTotal
 } from "./system-model";
 
@@ -518,7 +520,7 @@ describe("system-model", () => {
 
   it("keeps population shares at 100% and recalculates every derived figure", () => {
     const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("Population-Shares-1") };
-    const model = adoptSystem(homeworld, { systemPoints: 10, coreWorlds: "one" });
+    const model = adoptSystem(homeworld, { systemPoints: 10, coreWorlds: "auto" });
     const society = model.society!;
     const populationOf = (next: typeof model) => {
       const current = next.society!;
@@ -561,6 +563,57 @@ describe("system-model", () => {
     expect(nextBody.regionMap!.regions[0]!.populationShare).toBeCloseTo(0.5, 6);
     expect(nextBody.regionMap!.regions.reduce((sum, entry) => sum + (entry.populationShare ?? 0), 0)).toBeCloseTo(1, 6);
     expect(nextBody.regionMap!.regions.reduce((sum, entry) => sum + entry.population, 0)).toBe(nextBody.population);
+  });
+
+  it("builds population bottom-up from region, belt and structure head counts for explicit cores", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("Population-Bottom-Up-1") };
+    const model = adoptSystem(homeworld, { systemPoints: 10, coreWorlds: "one" });
+    const society = model.society!;
+    const body = Object.values(society.bodies).find(entry => entry.regionMap?.regions.length)!;
+    const region = body.regionMap!.regions[0]!;
+
+    const regionEdited = updateModelRegionPopulation(model, body.bodyId, region.id, 1_234_567);
+    const nextBody = regionEdited.society!.bodies[body.bodyId]!;
+    expect(nextBody.regionMap!.regions[0]!.population).toBe(1_234_567);
+    expect(nextBody.population).toBe(nextBody.regionMap!.regions.reduce((sum, entry) => sum + entry.population, 0));
+    expect(nextBody.regionMap!.regions.reduce((sum, entry) => sum + (entry.populationShare ?? 0), 0)).toBeCloseTo(1, 6);
+
+    const withBelt = addModelBelt(regionEdited, {
+      name: "Bottom-up Belt",
+      innerAU: 2.2,
+      outerAU: 3.4,
+      composition: "metallic"
+    });
+    const belt = Object.values(withBelt.society!.belts).at(-1)!;
+    const beltEdited = updateModelSystemPopulations(withBelt, { belts: { [belt.beltId]: 500_000 } });
+    expect(beltEdited.society!.belts[belt.beltId]!.population).toBe(500_000);
+    expect(beltEdited.society!.belts[belt.beltId]!.populationShare).toBeGreaterThan(0);
+
+    const sum = (next: typeof model) => {
+      const current = next.society!;
+      return (
+        Object.values(current.bodies).reduce((total, entry) => total + (entry.population ?? 0), 0) +
+        Object.values(current.belts).reduce((total, entry) => total + (entry.population ?? 0), 0) +
+        Object.values(current.structures ?? {}).reduce((total, entry) => total + (entry.population ?? 0), 0)
+      );
+    };
+    expect(beltEdited.society!.systemPopulation).toBe(sum(beltEdited));
+
+    expect(updateModelSystemPopulationShares(beltEdited, { kind: "body", id: body.bodyId, share: 0.5 })).toBe(
+      beltEdited
+    );
+    expect(updateModelSystemPopulationTotal(beltEdited, 999_999)).toBe(beltEdited);
+    expect(updateModelRegionPopulationShares(beltEdited, body.bodyId, region.id, 0.5)).toBe(beltEdited);
+
+    const explicit = adoptSystem(homeworld, {
+      systemPoints: 10,
+      coreWorlds: "auto",
+      cultureRegime: "nearFuture"
+    });
+    const explicitBody = Object.values(explicit.society!.bodies).find(entry => entry.regionMap?.regions.length)!;
+    expect(updateModelSystemPopulationShares(explicit, { kind: "body", id: explicitBody.bodyId, share: 0.5 })).toBe(
+      explicit
+    );
   });
 
   it("projects docked vessels without writing them to persisted structure overrides", () => {
