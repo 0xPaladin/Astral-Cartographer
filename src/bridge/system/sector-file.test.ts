@@ -195,4 +195,82 @@ describe("sector files", () => {
     };
     expect(parseSectorFile(JSON.stringify(withStructures))).toEqual(withStructures);
   });
+
+  it("round-trips mobile sector vessels across docked, deep space, and transit locations and rejects duplicates", () => {
+    const withVessels: SectorFile = {
+      ...current,
+      vessels: [
+        {
+          id: "vessel-1",
+          name: "Grand Horizon",
+          vesselClass: "worldship",
+          subClass: "Mk IV",
+          status: "active",
+          location: { kind: "system", burgId: 1, anchor: { type: "body", parentId: "planet-0", zone: "high" } },
+          governance: "autonomous_ai",
+          commandName: "Aegis Prime",
+          lengthKm: 60,
+          widthKm: 20,
+          bays: 24,
+          speedLyPerDay: 8,
+          population: 500_000_000,
+          capabilities: ["habitat", "shipyard", "foundry", "trade_hub"],
+          stateId: 1,
+          cultureId: 1,
+          notes: "Mobile capital",
+          lock: true
+        },
+        {
+          id: "vessel-2",
+          name: "Long Venture",
+          vesselClass: "survey_cruiser",
+          status: "active",
+          location: { kind: "sector", x: 420.5, y: 180.25 },
+          governance: "command_crew",
+          lengthKm: 4,
+          widthKm: 1.5,
+          bays: 4,
+          speedLyPerDay: 14,
+          population: 15_000,
+          capabilities: ["research", "diplomatic"]
+        },
+        {
+          id: "vessel-3",
+          name: "Star Forge",
+          vesselClass: "foundry",
+          status: "construction",
+          location: { kind: "transit", fromBurgId: 1, toBurgId: 2, progress: 0.45 },
+          governance: "council",
+          lengthKm: 25,
+          widthKm: 10,
+          bays: 16,
+          speedLyPerDay: 6,
+          population: 2_000_000,
+          capabilities: ["shipyard", "foundry"]
+        }
+      ]
+    };
+
+    expect(parseSectorFile(JSON.stringify(withVessels))).toEqual(withVessels);
+
+    expect(() =>
+      parseSectorFile(
+        JSON.stringify({
+          ...withVessels,
+          vessels: [withVessels.vessels![0], withVessels.vessels![0]]
+        })
+      )
+    ).toThrow();
+
+    expect(() =>
+      parseSectorFile(
+        JSON.stringify({
+          ...withVessels,
+          vessels: [
+            { ...withVessels.vessels![2], location: { kind: "transit", fromBurgId: 1, toBurgId: 2, progress: 1.5 } }
+          ]
+        })
+      )
+    ).toThrow();
+  });
 });

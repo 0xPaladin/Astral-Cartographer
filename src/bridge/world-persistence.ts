@@ -469,7 +469,7 @@ const StarAnchorSchema = z.object({
   orbitAU: z.number().positive()
 });
 
-const StructureAnchorSchema = z.discriminatedUnion("type", [
+export const StructureAnchorSchema = z.discriminatedUnion("type", [
   StarAnchorSchema,
   z.object({
     type: z.literal("body"),
