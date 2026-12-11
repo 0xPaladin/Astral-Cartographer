@@ -304,4 +304,85 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.querySelector<HTMLInputElement>('input[data-col="name"]')?.value).toBe("Imported Halo");
   });
+
+  it("displays, filters, creates, relocates, edits, and removes mobile megaships alongside structures", async () => {
+    const controller = await createSectorController("VesselEditorSector");
+    controller.addSectorStructure(1, { kind: "orbital", name: "Altair Ring", lock: true });
+    controller.addSectorVessel({
+      vesselClass: "worldship",
+      name: "Grand Horizon",
+      location: { kind: "system", burgId: 2, anchor: { type: "star", orbitAU: 1.5 } },
+      commandName: "Aegis",
+      stateId: 2,
+      lock: true
+    });
+
+    AstralMegastructures.open(controller);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+
+    // Filter to megaships only
+    const kindFilter = document.getElementById("sectorMegastructKind") as HTMLSelectElement;
+    kindFilter.value = "vessel";
+    kindFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(1);
+    const vesselRow = document.querySelector<HTMLElement>('#sectorMegastructBody .states[data-entry-kind="vessel"]')!;
+    expect(vesselRow.dataset.id).toBe("vessel-1");
+
+    // Reset filter and add a Deep Space survey cruiser from the toolbar
+    kindFilter.value = "all";
+    kindFilter.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const addKind = document.getElementById("sectorMegastructAddKind") as HTMLSelectElement;
+    const addSys = document.getElementById("sectorMegastructAddSystem") as HTMLSelectElement;
+    addKind.value = "vessel:survey_cruiser";
+    addKind.dispatchEvent(new Event("change", { bubbles: true }));
+    addSys.value = "0";
+    document.getElementById("sectorMegastructAdd")!.click();
+
+    expect(controller.listSectorVessels()).toHaveLength(2);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(3);
+
+    // Switching add kind back to stationary structure disables Deep Space option
+    addKind.value = "station";
+    addKind.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(addSys.querySelector<HTMLOptionElement>('option[value="0"]')?.disabled).toBe(true);
+    expect(addSys.value).not.toBe("0");
+
+    // Edit vessel-1 specs, command, capability, and relocate it to Transit
+    const v1Row = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-entry-kind="vessel"][data-id="vessel-1"]'
+    )!;
+    const v1Name = v1Row.querySelector<HTMLInputElement>('input[data-col="name"]')!;
+    v1Name.value = "Grand Horizon II";
+    v1Name.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const cmdInput = v1Row.querySelector<HTMLInputElement>('input[data-col="commandName"]')!;
+    cmdInput.value = "Aegis Prime";
+    cmdInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const capSelect = v1Row.querySelector<HTMLSelectElement>('select[data-col="toggleCapability"]')!;
+    capSelect.value = "military";
+    capSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const modeSelect = document.querySelector<HTMLSelectElement>(
+      '#sectorMegastructBody .states[data-entry-kind="vessel"][data-id="vessel-1"] select[data-col="locationMode"]'
+    )!;
+    modeSelect.value = "transit";
+    modeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const v1After = controller.listSectorVessels().find(v => v.id === "vessel-1")!;
+    expect(v1After.name).toBe("Grand Horizon II");
+    expect(v1After.commandName).toBe("Aegis Prime");
+    expect(v1After.capabilities).toContain("military");
+    expect(v1After.location.kind).toBe("transit");
+
+    // Remove vessel-2
+    document
+      .querySelector<HTMLElement>(
+        '#sectorMegastructBody .states[data-entry-kind="vessel"][data-id="vessel-2"] [data-col="remove"]'
+      )!
+      .click();
+    expect(controller.listSectorVessels()).toHaveLength(1);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+  });
 });
