@@ -4,7 +4,7 @@ Generation rules, unit types and regiments themselves are editable and customiza
 
 > **Living World armies.** When the _Living World_ simulation is on, a regiment is an **army stack** of up to 20 blocks, and each block is one culture-roster unit with a capability fraction (`hp` 0–1). The regiment editor's **+ / - block** buttons add or remove whole blocks at full capability, and combat stats come from the state's roster rather than the unit _Power_ field below. See [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World#armies-culture-unique-combined-arms-stacks).
 
-> **Astral military.** In Astral view, generation switches to a strategic order of battle: sector theaters, numbered fleets, field armies, task forces/divisions, garrisons and a capital reserve, with 13 force branches and regime doctrine. In Living World, formations track readiness and supply and rotate between homeports and forward stations. See [Astral Cartographer](Astral-Cartographer.md#astral-military-forces).
+> **Astral military.** In Astral view, generation switches to a strategic order of battle: sector theaters, numbered fleets, field armies, task forces/divisions, garrisons and a capital reserve, with 13 force branches and regime doctrine. In Living World, formations track readiness and supply and rotate between homeports and forward stations. See [Astral military](#astral-military) below.
 
 Regiments are displayed as state-colored boxes in a separate layer called _Military_ (<kbd>M</kbd> to toggle). To edit specific Regiment click on its box. To open Military overview screen go to _Tools_ and click on _Military_ (hotkey: <kbd>Shift</kbd> + <kbd>M</kbd>).
 
@@ -168,6 +168,94 @@ When the [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/
 - **Muster gate.** A block is raised only if the state has spare kits of the goods its unit needs: a day's consumption (`Accounts.getConsumption`) × `0.365` × the good's military coverage, less every block already in the field that needs it. Queued units finishing in a city and mustered armies pass the same check. A block short on goods spawns as the roster's **levy** instead — with a dispatch saying what it lacked, such as "its forges ran short of Arms" — or at half capability where the roster has no levy. Before the economy has run the check is unlimited, so nothing is gated on a stripped or pre-economy map.
 - **Living battle upkeep.** A state with a treasury keeps its forces at `0.5–1.15` times the old power (`Military.getLivingBattleUpkeep`, from the share of the day's military need its spending covers, raised by a martial ruler); a bankrupt state that underfunds its military falls toward `0.05`. The multiplier scales both sides' power in battles and the win odds shown on the map.
 - **Unpaid troops.** A treasury that falls below zero disbands the newest block. If the state is both broke and underfunding its military, the newest equipped elite first takes service as a levy, at half its experience, before anything is disbanded.
+
+## Astral military
+
+In Astral view the province-based levy model is replaced by a **strategic order of battle**. The same `Regiment` remains the tactical unit — troops, blocks, battle power and Living World movement — but above it sit `state.theaters` and `state.formations`, which decide where forces are based, what they are called and how they rotate. The fantasy military is untouched; entering Astral swaps the unit table and rosters, and leaving restores them and clears the Astral containers.
+
+### The order of battle
+
+```text
+State / Empire
+├─ Theater (up to four)
+│  ├─ Numbered Fleet
+│  │  ├─ Task Force (carrier, battle line, escort, patrol, survey)
+│  │  │  └─ Regiment (component)
+│  ├─ Army / Corps
+│  │  ├─ Division (marine, armored, artillery, aviation, logistics, …)
+│  │  │  └─ Regiment (component)
+│  └─ Garrison Command
+│     └─ Garrison (per system)
+└─ Strategic Reserve (capital)
+```
+
+- **Theaters.** Systems are partitioned by hyperlane distance, one command per six systems and no more than four. The command system is the highest-value, best-connected one; the capital is always a seed.
+- **Fleets and armies.** Each theater gets a numbered fleet and a field army, plus a garrison command. The capital keeps a **strategic reserve**, 15–30% of the force depending on war alert, taken from the platoons nearest the capital.
+- **Task forces and divisions.** Fleets group by void branch; armies group by ground branch. Regiments remain the components, so battle, upkeep and Living World continue to read `state.military`.
+- **Garrisons.** Militia, and garrison troops at non-border systems, stay home under a garrison command. They are hidden on the strategic map but appear in the inspector.
+
+### Force branches
+
+The Astral table has thirteen branches. Ground and support branches are generated from rural and urban population; void branches form only at a capital or shipyard system.
+
+| Branch | Domain | Role | Tech gate |
+|---|---|---|---|
+| `militia` | ground | reserve, levies, garrisons | — |
+| `marines` | ground | assault | — |
+| `garrison` | ground | defense | — |
+| `logistics` | ground | supply and sustainment | — |
+| `armor` | ground | armored breakthrough | TL3 (development 34+) |
+| `artillery` | ground | fires | TL3 (development 34+) |
+| `aviation` | ground | air support | TL4 (development 54+) |
+| `special_operations` | ground | elite strike | TL4 (development 54+) |
+| `strike_wings` | void | carrier/strike | TL3 (development 34+) |
+| `cruiser_squadrons` | void | escort | TL4 (development 54+) |
+| `void_fleets` | void | patrol and line | TL4 (development 54+) |
+| `capital_ships` | void | battle line | TL5 (78+) or capital/shipyard at TL4 |
+| `survey` | void | reconnaissance | TL4 (development 54+) |
+
+Pre-space systems (TL0–TL2) field only the ungated ground branches. Task forces and divisions are named for the branch that raised them: carrier task force, battle line, escort squadron, patrol flotilla, survey flotilla; marine, garrison, militia, armored, artillery, aviation, logistics and special-operations divisions.
+
+### Placement
+
+- **Fleet homeport** — the best shipyard/port in the theater, falling back to the command system.
+- **Forward station** — the highest-threat border system; otherwise the command system.
+- **Army home** — the theater command system; the army stations on the same forward axis as the fleet.
+- **Garrisons** — their own systems.
+- **Reserve** — the capital.
+
+The map and globe draw **one token per fleet/army** at its station; component regiments and garrisons are hidden. The token follows the formation's first live component, so a marching or patrolling formation keeps its marker with the troops. Clicking a token opens the **Formation Inspector** with echelon, role, posture, supply, theater, homeport, station, readiness, troops, power and the descendant task forces, divisions and regiments. **Editors ▸ Fleets & Armies** (or the `Armed Forces` command) lists every top-level formation and exports CSV; the Regiments overview remains the component-level drill-down.
+
+### Regime doctrine
+
+The same chart fields a different force mix depending on the polity's tech regime:
+
+- **Standard sci-fi** — balanced marine/garrison corps, armor and artillery, carrier and battle groups.
+- **Post-scarcity** — fewer mass-infantry branches, more capital ships and automated hulls; smaller, more capital-heavy fleets.
+- **Ancient bimodal** — thrall legions and relic capitals, with fewer special operations and aviation.
+- **Xothian scourge** — marine and aviation broods, reduced logistics and survey, a smaller capital-ship share.
+
+Division names follow the regime: `Sentinel Cohort`, `Thrall Legion`, `Brood Host`, and their kin. Regime doctrine multiplies unit shares; it does not replace the chart's population or equipment limits.
+
+### Living World posture
+
+Every Living World season, after army orders resolve, each formation updates its **readiness** and **supply**:
+
+- **Readiness** is 0.2–1. A deployed or engaged formation loses readiness; a home formation recovers it. Post-scarcity formations decay slower and recover faster; ancient-bimodal formations decay faster.
+- **Supply** runs from the homeport to the station along hyperlanes. Long routes, foreign stations and unreachable stations reduce it; low supply accelerates readiness loss.
+- **Rotation.** A deployed formation returns home after six seasons or below 45% readiness. It refits for two seasons and redeploys to its forward station once readiness reaches 90%. Picket/patrol formations keep their patrol wording; reserves stay at the capital.
+- **Battle power.** Readiness rides on `Regiment.formationReadiness` and multiplies the formation's power, so the Military overview, battle estimates and upkeep need follow the posture.
+
+Rotation moves the formation's component regiments and updates its child formations. If the formation is engaged or marching, the posture step leaves it in place and only adjusts readiness.
+
+### Storage and surfaces
+
+- `state.theaters` — the command partition: system ids, HQ, fleet/army/garrison formation ids.
+- `state.formations` — the containers: echelon, role, parent, homeport, station, descendant ids, readiness, posture, supply and redeploy station.
+- `state.military` — the flat tactical list. Components carry `formationId` and `formationReadiness`; the battle engine, Living World armies and old saves keep reading the same regiments.
+- Entering Astral on an older map keeps custom Astral units and appends any missing doctrine branches. Exiting clears the Astral containers and restores the previous fantasy units, rosters and regiments.
+
+The design and phase history are in [`docs/plans/astral-military.md`](../plans/astral-military.md).
 
 ## Regiment Editor
 
