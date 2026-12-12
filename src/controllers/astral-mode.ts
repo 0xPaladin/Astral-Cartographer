@@ -383,6 +383,13 @@ function reverseAstralState(previous: Profile | null): void {
     }
   }
 
+  // Astral commands and formations are generated on entry; never carry them into fantasy mode.
+  for (const state of pack.states ?? []) {
+    if (!state?.i || state.removed) continue;
+    delete state.theaters;
+    delete state.formations;
+  }
+
   if (previous?.provinces) {
     for (const p of previous.provinces) {
       const province = pack.provinces[p.i];

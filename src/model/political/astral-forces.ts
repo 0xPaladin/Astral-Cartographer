@@ -29,6 +29,7 @@ export interface Theater {
   /** formation ids; empty until Phase 2 */
   fleetIds: number[];
   armyIds: number[];
+  garrisonIds: number[];
 }
 
 export interface Formation {
@@ -44,8 +45,10 @@ export interface Formation {
   homeSystem: number;
   /** burg id where the formation is stationed */
   stationSystem: number;
-  /** components in state.military */
+  /** components in state.military; leaf formations only */
   regimentIds: number[];
+  /** child formation ids; parent formations sum their descendants */
+  childIds: number[];
   readiness: number;
   tags?: string[];
   note?: string;
@@ -174,7 +177,8 @@ export function planStateTheaters(stateId: number): Theater[] {
         systemIds: group.map(system => system.id).sort((a, b) => a - b),
         hqSystem: hq.id,
         fleetIds: [],
-        armyIds: []
+        armyIds: [],
+        garrisonIds: []
       };
     })
     .sort((a, b) => commandOf(b.hqSystem, systems) - commandOf(a.hqSystem, systems) || a.hqSystem - b.hqSystem);

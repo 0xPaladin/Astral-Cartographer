@@ -15,6 +15,13 @@ import { minmax, rn, si } from "@/utils/number-utils";
 import { gauss, ra, rand } from "@/utils/probability-utils";
 import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
+import {
+  type Formation,
+  planStateTheaters,
+  type SurveyedSystem,
+  surveyStateSystems,
+  type Theater
+} from "./astral-forces";
 import { ASTRAL_FLEET_UNIT_NAMES, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
 
@@ -25,6 +32,43 @@ const REACH = 150; // how far a platoon joins a regiment of another landmass, ma
 const REGIMENT_SIZE = 3; // regiment box height at the default style, map units; layout ignores the style
 // what the unit's forces are raised by: a change of any calls for raising them anew
 const RAISING = ["rural", "urban", "type", "separate", "biomes", "states", "cultures", "religions", "goods"] as const;
+
+const TASK_FORCE_LABELS: Record<string, string> = {
+  strike_wings: "Carrier Task Force",
+  capital_ships: "Battle Line",
+  cruiser_squadrons: "Escort Squadron",
+  void_fleets: "Patrol Flotilla"
+};
+
+const TASK_FORCE_ROLES: Record<string, Formation["role"]> = {
+  strike_wings: "strike",
+  capital_ships: "strike",
+  cruiser_squadrons: "escort",
+  void_fleets: "patrol"
+};
+
+const DIVISION_LABELS: Record<string, string> = {
+  marines: "Marine Division",
+  garrison: "Garrison Division",
+  militia: "Militia Division"
+};
+
+const DIVISION_ROLES: Record<string, Formation["role"]> = {
+  marines: "strike",
+  garrison: "garrison",
+  militia: "militia"
+};
+
+function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const groupKey = key(item);
+    const group = groups.get(groupKey);
+    if (group) group.push(item);
+    else groups.set(groupKey, [item]);
+  }
+  return groups;
+}
 
 export interface Regiment {
   i: number;
@@ -43,6 +87,7 @@ export interface Regiment {
   composition?: Record<string, Record<string, number>>; // config unit -> roster unit id -> troops
   units?: ArmyBlock[]; // concrete roster unit blocks { type, hp, exp }
   rosterId?: string; // state's assigned roster identifier
+  formationId?: number; // the formation whose token shows this regiment
   crew?: number[]; // attached figure ids (pack.history.figures): commanders of specialist units (unified-figures)
   n: number; // 0 = land regiment, 1 = naval fleet
   type?: string; // unit type
@@ -408,6 +453,7 @@ class MilitaryModule {
         military.push(...this.form(stray, state, military));
       });
     }
+    this.refreshAstralFormations(states);
   }
 
   /** Replace the roster; `origins` names the unit each new one was, null for an added one. Regiments follow the renames and lose the removed units' troops. Returns the units whose forces are raised differently now */
@@ -490,6 +536,7 @@ class MilitaryModule {
       state.military = military.filter(regiment => regiment.a || !manned.includes(regiment));
       for (const regiment of emblemed) if (state.military.includes(regiment)) regiment.icon = this.getEmblem(regiment);
     }
+    this.refreshAstralFormations(pack.states ?? []);
     return stale;
   }
 
@@ -531,6 +578,7 @@ class MilitaryModule {
 
   private raise(states: State[]): void {
     const drafts = this.draft(states);
+    const astral = isAstralMilitaryUnits(options.map.military?.units);
     const portByProvince = new Map<number, number>();
     if (pack.burgs && pack.cells.province && pack.cells.haven) {
       for (const b of pack.burgs) {
@@ -540,7 +588,395 @@ class MilitaryModule {
         if (provId && haven && !portByProvince.has(provId)) portByProvince.set(provId, haven);
       }
     }
-    for (const state of states) state.military = this.form(drafts.get(state.i)!, state, [], portByProvince);
+    for (const state of states) {
+      const platoons = drafts.get(state.i)!;
+      if (astral) {
+        const { theaters, formations, regiments } = this.formAstral(platoons, state);
+        state.theaters = theaters;
+        state.formations = formations;
+        state.military = regiments;
+      } else {
+        state.military = this.form(platoons, state, [], portByProvince);
+        delete state.theaters;
+        delete state.formations;
+      }
+    }
+  }
+
+  /**
+   * Astral order of battle: theaters, numbered fleets, armies/corps, task forces, divisions,
+   * garrisons and a capital reserve. Components stay in `state.military`; formations only hold ids.
+   */
+  private formAstral(
+    platoons: Platoon[],
+    state: State
+  ): { theaters: Theater[]; formations: Formation[]; regiments: Regiment[] } {
+    const systems = surveyStateSystems(state.i);
+    const theaters = planStateTheaters(state.i);
+    if (!systems.length || !theaters.length) {
+      return { theaters: [], formations: [], regiments: this.form(platoons, state) };
+    }
+
+    const systemById = new Map(systems.map(system => [system.id, system]));
+    const theaterBySystem = new Map<number, number>();
+    for (const theater of theaters) for (const id of theater.systemIds) theaterBySystem.set(id, theater.i);
+    const capital = systemById.get(state.capital) ?? systemById.get(theaters[0].hqSystem) ?? systems[0];
+
+    const formations: Formation[] = [];
+    const regiments: Regiment[] = [];
+    let regimentId = 0;
+
+    const systemName = (id: number) => pack.burgs?.[id]?.name ?? `system ${id}`;
+    const createFormation = (fields: {
+      theater: number;
+      parent?: number;
+      echelon: Formation["echelon"];
+      role: Formation["role"];
+      name: string;
+      icon: string;
+      homeSystem: number;
+      stationSystem: number;
+    }): Formation => {
+      const formation: Formation = {
+        i: formations.length,
+        state: state.i,
+        theater: fields.theater,
+        parent: fields.parent,
+        echelon: fields.echelon,
+        role: fields.role,
+        name: fields.name,
+        icon: fields.icon,
+        homeSystem: fields.homeSystem,
+        stationSystem: fields.stationSystem,
+        regimentIds: [],
+        childIds: [],
+        readiness: 1
+      };
+      formations.push(formation);
+      if (fields.parent !== undefined) formations[fields.parent]?.childIds.push(formation.i);
+      formation.note = `${formation.name} is based at ${systemName(formation.homeSystem)} and stationed at ${systemName(formation.stationSystem)}.`;
+      return formation;
+    };
+
+    const createRegiment = (group: Platoon[], formation: Formation): void => {
+      if (!group.length) return;
+      const station = systemById.get(formation.stationSystem) ?? this.nearestSystem(group[0], systems);
+      const main = group.reduce(
+        (best, platoon) => (platoon.a > best.a || (platoon.a === best.a && platoon.cell < best.cell) ? platoon : best),
+        group[0]
+      );
+      const u: Record<string, number> = {};
+      const composition: Record<string, Record<string, number>> = {};
+      const unitOrigins: Record<string, string> = {};
+      for (const platoon of group) {
+        u[platoon.u] = (u[platoon.u] ?? 0) + platoon.a;
+        composition[platoon.unitName] ??= {};
+        composition[platoon.unitName][platoon.u] = (composition[platoon.unitName][platoon.u] ?? 0) + platoon.a;
+        if (platoon.u !== platoon.unitName) unitOrigins[platoon.u] = platoon.unitName;
+      }
+
+      const offset = formation.regimentIds.length * 4;
+      const regiment: Regiment = {
+        i: regimentId++,
+        a: sum(Object.values(u)),
+        cell: station.cell,
+        x: rn(station.x + offset, 2),
+        y: rn(station.y + offset, 2),
+        bx: station.x,
+        by: station.y,
+        province: pack.cells.province?.[main.cell] || undefined,
+        u,
+        unitOrigins: Object.keys(unitOrigins).length ? unitOrigins : undefined,
+        composition: Object.keys(composition).length ? composition : undefined,
+        rosterId: state.rosterId,
+        n: main.n,
+        name: "",
+        icon: "",
+        state: state.i,
+        formationId: formation.i,
+        tags: []
+      };
+      const exactU = { ...regiment.u };
+      const exactA = sum(Object.values(exactU));
+      reconcileRegimentBlocks(regiment, this.getUnitTypes());
+      regiment.u = exactU;
+      regiment.a = exactA;
+      regiment.name = `${formation.name} ${nth(formation.regimentIds.length + 1)} ${regiment.n ? "Squadron" : "Regiment"}`;
+      regiment.icon = this.getEmblem(regiment, options.map.military.units);
+      this.generateNote(regiment, state);
+      formation.regimentIds.push(regiment.i);
+      regiments.push(regiment);
+    };
+
+    const addTaskForces = (parent: Formation, group: Platoon[], theater: number): void => {
+      let index = 0;
+      for (const [unitName, list] of [...groupBy(group, platoon => platoon.unitName).entries()].sort(([a], [b]) =>
+        a.localeCompare(b)
+      )) {
+        const taskForce = createFormation({
+          theater,
+          parent: parent.i,
+          echelon: "taskForce",
+          role: TASK_FORCE_ROLES[unitName] ?? "patrol",
+          name: `${nth(index + 1)} ${TASK_FORCE_LABELS[unitName] ?? `${unitName} Task Force`}`,
+          icon: unitIcon(unitName, "🚀"),
+          homeSystem: parent.homeSystem,
+          stationSystem: parent.stationSystem
+        });
+        createRegiment(list, taskForce);
+        index++;
+      }
+    };
+
+    const addDivisions = (parent: Formation, group: Platoon[], theater: number): void => {
+      let index = 0;
+      for (const [unitName, list] of [...groupBy(group, platoon => platoon.unitName).entries()].sort(([a], [b]) =>
+        a.localeCompare(b)
+      )) {
+        const division = createFormation({
+          theater,
+          parent: parent.i,
+          echelon: "division",
+          role: DIVISION_ROLES[unitName] ?? "garrison",
+          name: `${nth(index + 1)} ${DIVISION_LABELS[unitName] ?? `${unitName} Division`}`,
+          icon: unitIcon(unitName, "🛡️"),
+          homeSystem: parent.homeSystem,
+          stationSystem: parent.stationSystem
+        });
+        createRegiment(list, division);
+        index++;
+      }
+    };
+
+    const unitIcon = (unitName: string, fallback: string) =>
+      options.map.military.units.find(unit => unit.name === unitName)?.icon ?? Icons.glyph(fallback);
+
+    const fleets = platoons.filter(platoon => platoon.n);
+    const ground = platoons.filter(platoon => !platoon.n);
+    const share = this.reserveShare(state.alert);
+    const reserveFleets = this.takeReserve(fleets, sum(fleets, platoon => platoon.a) * share, capital);
+    const reserveGround = this.takeReserve(ground, sum(ground, platoon => platoon.a) * share, capital);
+
+    let fleetIndex = 0;
+    let armyIndex = 0;
+    for (const theater of theaters) {
+      const theaterSystems = theater.systemIds
+        .map(id => systemById.get(id))
+        .filter((system): system is SurveyedSystem => Boolean(system));
+      if (!theaterSystems.length) continue;
+      const hq = systemById.get(theater.hqSystem) ?? theaterSystems[0];
+      const frontier = theaterSystems
+        .filter(system => system.border)
+        .sort((a, b) => b.threat - a.threat || b.value - a.value || a.id - b.id)[0];
+      const shipyard = theaterSystems.filter(system => system.port).sort((a, b) => b.value - a.value || a.id - b.id)[0];
+      const home = shipyard ?? hq;
+      const station = frontier ?? hq;
+      const role: Formation["role"] = frontier
+        ? "frontier"
+        : theater.systemIds.includes(capital.id)
+          ? "command"
+          : "patrol";
+
+      const fleetPlatoons = reserveFleets.rest.filter(
+        platoon => this.theaterForPlatoon(platoon, systems, theaterBySystem) === theater.i
+      );
+      if (fleetPlatoons.length) {
+        const fleet = createFormation({
+          theater: theater.i,
+          echelon: "fleet",
+          role,
+          name: `${nth(fleetIndex + 1)} ${state.name} Fleet`,
+          icon: Icons.glyph("🚀"),
+          homeSystem: home.id,
+          stationSystem: station.id
+        });
+        theater.fleetIds.push(fleet.i);
+        fleetIndex++;
+        addTaskForces(fleet, fleetPlatoons, theater.i);
+      }
+
+      const groundPlatoons = reserveGround.rest.filter(
+        platoon => this.theaterForPlatoon(platoon, systems, theaterBySystem) === theater.i
+      );
+      if (!groundPlatoons.length) continue;
+      const garrisons = groundPlatoons.filter(platoon => this.isGarrisonPlatoon(platoon, systems));
+      const field = groundPlatoons.filter(platoon => !this.isGarrisonPlatoon(platoon, systems));
+      if (field.length) {
+        const army = createFormation({
+          theater: theater.i,
+          echelon: "army",
+          role,
+          name: `${nth(armyIndex + 1)} ${state.name} Army`,
+          icon: Icons.glyph("🛡️"),
+          homeSystem: hq.id,
+          stationSystem: station.id
+        });
+        theater.armyIds.push(army.i);
+        armyIndex++;
+        addDivisions(army, field, theater.i);
+      }
+      if (garrisons.length) {
+        const command = createFormation({
+          theater: theater.i,
+          echelon: "garrison",
+          role: "garrison",
+          name: `${theater.name} Garrison Command`,
+          icon: Icons.glyph("🏰"),
+          homeSystem: hq.id,
+          stationSystem: hq.id
+        });
+        theater.garrisonIds.push(command.i);
+        const groups = [...groupBy(garrisons, platoon => this.systemForPlatoon(platoon, systems).id).entries()].sort(
+          ([a], [b]) => a - b
+        );
+        for (const [systemId, list] of groups) {
+          const garrison = createFormation({
+            theater: theater.i,
+            parent: command.i,
+            echelon: "garrison",
+            role: "garrison",
+            name: `${systemName(systemId)} Garrison`,
+            icon: Icons.glyph("🏰"),
+            homeSystem: systemId,
+            stationSystem: systemId
+          });
+          createRegiment(list, garrison);
+        }
+      }
+    }
+
+    const capitalTheater = theaterBySystem.get(capital.id) ?? 0;
+    if (reserveFleets.reserve.length) {
+      const fleet = createFormation({
+        theater: capitalTheater,
+        echelon: "fleet",
+        role: "reserve",
+        name: `${state.name} Reserve Fleet`,
+        icon: Icons.glyph("🚀"),
+        homeSystem: capital.id,
+        stationSystem: capital.id
+      });
+      addTaskForces(fleet, reserveFleets.reserve, capitalTheater);
+    }
+    if (reserveGround.reserve.length) {
+      const army = createFormation({
+        theater: capitalTheater,
+        echelon: "army",
+        role: "reserve",
+        name: `${state.name} Reserve Army`,
+        icon: Icons.glyph("🛡️"),
+        homeSystem: capital.id,
+        stationSystem: capital.id
+      });
+      addDivisions(army, reserveGround.reserve, capitalTheater);
+    }
+
+    return { theaters, formations, regiments };
+  }
+
+  /** A reserve slice of the nearest platoons, 15–30% by alert. */
+  private takeReserve(
+    platoons: Platoon[],
+    target: number,
+    capital: SurveyedSystem
+  ): { reserve: Platoon[]; rest: Platoon[] } {
+    if (!platoons.length || target <= 0) return { reserve: [], rest: platoons };
+    const distance = (platoon: Platoon) => (platoon.x - capital.x) ** 2 + (platoon.y - capital.y) ** 2;
+    const ordered = [...platoons].sort((a, b) => distance(a) - distance(b) || b.a - a.a || a.cell - b.cell);
+    const reserve: Platoon[] = [];
+    let taken = 0;
+    for (const platoon of ordered) {
+      if (taken >= target) break;
+      reserve.push(platoon);
+      taken += platoon.a;
+    }
+    if (reserve.length === platoons.length && platoons.length > 1) {
+      const kept = reserve.pop()!;
+      return { reserve, rest: [kept] };
+    }
+    const reserved = new Set(reserve);
+    return { reserve, rest: platoons.filter(platoon => !reserved.has(platoon)) };
+  }
+
+  private reserveShare(alert?: number): number {
+    const value = Math.min(20, Math.max(1, alert ?? 1));
+    return 0.15 + ((value - 1) / 19) * 0.15;
+  }
+
+  private theaterForPlatoon(platoon: Platoon, systems: SurveyedSystem[], theaterBySystem: Map<number, number>): number {
+    return theaterBySystem.get(this.nearestSystem(platoon, systems).id) ?? 0;
+  }
+
+  private nearestSystem(point: { x: number; y: number }, systems: SurveyedSystem[]): SurveyedSystem {
+    let nearest = systems[0];
+    let distance = Number.POSITIVE_INFINITY;
+    for (const system of systems) {
+      const candidate = (system.x - point.x) ** 2 + (system.y - point.y) ** 2;
+      if (candidate < distance || (candidate === distance && system.id < nearest.id)) {
+        nearest = system;
+        distance = candidate;
+      }
+    }
+    return nearest;
+  }
+
+  private systemForPlatoon(platoon: Platoon, systems: SurveyedSystem[]): SurveyedSystem {
+    const burgId = pack.cells.burg?.[platoon.cell] ?? 0;
+    return systems.find(system => system.id === burgId) ?? this.nearestSystem(platoon, systems);
+  }
+
+  /** Militia always garrisons; garrison troops stay home unless their system is on a border. */
+  private isGarrisonPlatoon(platoon: Platoon, systems: SurveyedSystem[]): boolean {
+    if (platoon.unitName === "militia") return true;
+    if (platoon.unitName !== "garrison") return false;
+    return !this.systemForPlatoon(platoon, systems).border;
+  }
+
+  /** Keep formations valid after a partial re-raise or roster edit: prune stale ids, adopt new regiments. */
+  private refreshAstralFormations(states: State[]): void {
+    const astral = isAstralMilitaryUnits(options.map.military?.units);
+    for (const state of states) {
+      if (!astral) {
+        delete state.theaters;
+        delete state.formations;
+        continue;
+      }
+      const formations = state.formations;
+      if (!formations?.length) continue;
+
+      const military = state.military ?? [];
+      const byId = new Map(military.map(regiment => [regiment.i, regiment]));
+      const formationIds = new Set(formations.map(formation => formation.i));
+      for (const formation of formations) {
+        formation.regimentIds = formation.regimentIds.filter(id => byId.has(id));
+        formation.childIds = formation.childIds.filter(id => formationIds.has(id));
+      }
+
+      const removed = new Set<number>();
+      for (const formation of formations) {
+        if (formation.regimentIds.length || formation.childIds.length) continue;
+        if (formation.echelon === "fleet" || formation.echelon === "army" || formation.echelon === "garrison") continue;
+        removed.add(formation.i);
+      }
+      if (removed.size) {
+        state.formations = formations.filter(formation => !removed.has(formation.i));
+        for (const formation of state.formations)
+          formation.childIds = formation.childIds.filter(id => !removed.has(id));
+      }
+
+      const current = state.formations ?? formations;
+      const assigned = new Set(current.flatMap(formation => formation.regimentIds));
+      const topLevel = current.filter(formation => formation.parent === undefined);
+      for (const regiment of military) {
+        if (assigned.has(regiment.i)) continue;
+        const domain = regiment.n ? "fleet" : "army";
+        const target = topLevel.find(formation => formation.echelon === domain);
+        if (!target) continue;
+        regiment.formationId = target.i;
+        target.regimentIds.push(regiment.i);
+        assigned.add(regiment.i);
+      }
+    }
   }
 
   /** Runs a change of a state's regiments' troops: those on their default emblem follow it, those it empties are disbanded */

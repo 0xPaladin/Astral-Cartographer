@@ -1,8 +1,8 @@
 # Plan — Astral Military: strategic force generation and placement
 
-Updated: 2026-12-11. **Status: Phases 0–1 shipped (design locked; survey scoring and theater
-partition). Force generation, placement and the map/UI are next.** Branch `astral_military`, cut
-from `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
+Updated: 2026-12-11. **Status: Phases 0–2 shipped (design locked; survey scoring and theater
+partition; Astral formation generation). Placement, the map token and the UI are next.** Branch
+`astral_military`, cut from `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
 `src/model/political/military-units.ts`, `src/controllers/astral-mode.ts`,
 `src/data/roster-content.ts`, `src/data/rosters/*.json`, and the Astral wiki's
 [Astral Military Forces](../wiki/Astral-Cartographer.md#astral-military-forces).
@@ -126,6 +126,7 @@ export interface Theater {
   hqSystem: number; // burg id
   fleetIds: number[]; // formation ids
   armyIds: number[]; // formation ids
+  garrisonIds: number[]; // formation ids
 }
 
 export interface Formation {
@@ -139,7 +140,8 @@ export interface Formation {
   icon: string;
   homeSystem: number; // burg id
   stationSystem: number; // burg id
-  regimentIds: number[]; // components in state.military
+  regimentIds: number[]; // components in state.military; leaf formations only
+  childIds: number[]; // child formation ids; parents sum their descendants
   readiness: number; // 0..1; 1 until Phase 5
   tags?: string[];
   note?: string;
@@ -273,7 +275,7 @@ Optional Phase 4: add doctrine branches (`armor`, `artillery`, `aviation`, `logi
 |---|---|---|
 | **0** | This plan; lock decisions | `docs/plans/astral-military.md` |
 | **1** | Types, survey, theater partition — **shipped** | `Theater`/`Formation` types, `surveySystems`, `planTheaters`; no behavior change |
-| **2** | Formation generation | Reuse `draft()`, form fleets/armies/garrisons/reserve, names, `formationId`; Astral only |
+| **2** | Formation generation — **shipped** | Reuse `draft()`, form fleets/armies/garrisons/reserve, names, `formationId`; Astral only |
 | **3** | Placement and map | Homeports/stations, one token per fleet/army, Formation Inspector, Armed Forces overview |
 | **4** | Doctrine and composition | Optional new branches, task-force/division tailoring, regime variants |
 | **5** | Living World posture | Readiness, supply, patrol/rotation; deferred by decision |
@@ -284,6 +286,16 @@ Optional Phase 4: add doctrine branches (`armor`, `artillery`, `aviation`, `logi
 with a province tie-break, Euclidean fallback for disconnected charts). `writeStateTheaters()` is
 available but not called by generation yet, so the current military is unchanged. Tests cover
 scoring, full and unique assignment, determinism, the disconnected fallback, and an empty state.
+
+**Phase 2 shipped.** `Military.generate()`/`regenerate()` now form an Astral order of battle from the
+existing `draft()` platoons: one numbered fleet and army per theater, task forces by unit branch,
+divisions by ground branch, a garrison command with per-system garrisons, and a capital reserve
+(15–30% by alert, taken from the nearest platoons). Components stay in `state.military` with a
+`formationId`; formations hold only ids and are placed at their homeport/station. `raiseUnits()` and
+`setRoster()` prune stale formation references and adopt new regiments; fantasy generation deletes
+the Astral fields. Tests cover the full hierarchy, component ownership, reserve placement, the
+ground-only low-tech case and the fantasy fallback. The map still draws every component, so the
+one-token-per-fleet/army rendering is Phase 3.
 
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.

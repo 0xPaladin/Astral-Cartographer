@@ -247,6 +247,74 @@ describe("Astral military units and generator", () => {
     expect(land).toHaveLength(1);
     expect(land[0]!.a).toBe(300);
   });
+
+  it("generates theaters, fleets, armies, garrisons and a capital reserve", () => {
+    setupAstralPack(85);
+    Military.generate();
+    const state = pack.states[1]!;
+    const theaters = state.theaters ?? [];
+    const formations = state.formations ?? [];
+
+    expect(theaters).toHaveLength(1);
+    expect(theaters[0].fleetIds.length + theaters[0].armyIds.length).toBeGreaterThan(0);
+    expect(formations.length).toBeGreaterThan(0);
+
+    for (const formation of formations) {
+      expect(formation.state).toBe(1);
+      expect(formation.theater).toBeGreaterThanOrEqual(0);
+      expect(formation.theater).toBeLessThan(theaters.length);
+      expect(formation.regimentIds.every(id => state.military!.some(regiment => regiment.i === id))).toBe(true);
+      expect(formation.childIds.every(id => formations.some(child => child.i === id))).toBe(true);
+    }
+
+    for (const regiment of state.military ?? []) {
+      expect(regiment.formationId).toBeDefined();
+      expect(formations.some(formation => formation.i === regiment.formationId)).toBe(true);
+    }
+
+    const componentIds = (formation: (typeof formations)[number]): Set<number> => {
+      const ids = new Set(formation.regimentIds);
+      for (const childId of formation.childIds) {
+        const child = formations.find(candidate => candidate.i === childId);
+        if (child) for (const id of componentIds(child)) ids.add(id);
+      }
+      return ids;
+    };
+
+    const fleets = formations.filter(formation => formation.echelon === "fleet");
+    const armies = formations.filter(formation => formation.echelon === "army");
+    expect(fleets.length).toBeGreaterThan(0);
+    expect(armies.length).toBeGreaterThan(0);
+    for (const fleet of fleets) expect(componentIds(fleet).size).toBeGreaterThan(0);
+    for (const army of armies) expect(componentIds(army).size).toBeGreaterThan(0);
+
+    const reserve = formations.filter(formation => formation.role === "reserve");
+    expect(reserve.length).toBeGreaterThan(0);
+    for (const formation of reserve) {
+      expect(formation.stationSystem).toBe(1);
+      expect(formation.homeSystem).toBe(1);
+    }
+
+    const leaves = formations.flatMap(formation => formation.regimentIds);
+    expect(new Set(leaves).size).toBe(leaves.length);
+    expect(new Set(leaves)).toEqual(new Set(state.military!.map(regiment => regiment.i)));
+  });
+
+  it("keeps pre-space Astral worlds ground-only", () => {
+    setupAstralPack(30);
+    Military.generate();
+    const formations = pack.states[1]!.formations ?? [];
+    expect(formations.some(formation => formation.echelon === "fleet")).toBe(false);
+    expect(formations.some(formation => formation.echelon === "army" || formation.echelon === "garrison")).toBe(true);
+  });
+
+  it("leaves fantasy military without Astral commands", () => {
+    setupAstralPack(85);
+    options.map.military.units = getDefaultMilitaryUnits();
+    Military.generate();
+    expect(pack.states[1]!.theaters).toBeUndefined();
+    expect(pack.states[1]!.formations).toBeUndefined();
+  });
 });
 
 describe("Military.getTotal", () => {
