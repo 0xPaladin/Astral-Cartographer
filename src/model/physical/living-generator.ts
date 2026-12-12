@@ -116,6 +116,7 @@ import {
   stateStashSplendor,
   stateStashTarget
 } from "@/model/physical/living-stash";
+import { type Formation, formationComponentIds, topLevelFormations } from "@/model/political/astral-forces";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
 import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
 import {
@@ -188,6 +189,7 @@ import { minmax } from "@/utils";
 import { getRandomColor } from "@/utils/color-utils";
 import { SEA_LEVEL } from "@/utils/height-utils";
 import { createRng, type Rng } from "@/utils/rng";
+import { nextFormationPosture } from "./formation-posture";
 import { Chronicle } from "./history-generator";
 import type { FigureCheck, HeroMissionFit } from "./living-heroes";
 import { LivingHeroes } from "./living-heroes";
@@ -1119,6 +1121,7 @@ class LivingModel {
         break;
       case "background.armies":
         this.resolveArmies(living);
+        this.stepFormationPosture(living);
         break;
       case "background.mobile":
         this.stepMobileBurgs(living);
@@ -4802,6 +4805,112 @@ class LivingModel {
   private isFactionEnemyOfFaction(faction: Faction, other: Faction): boolean {
     if (faction.i === other.i) return false;
     return faction.factionRelations?.[other.i] === "Enemy" || other.factionRelations?.[faction.i] === "Enemy";
+  }
+
+  /** Strategic readiness and rotation for Astral formations; a no-op without state formations. */
+  private stepFormationPosture(living: LivingWorldState): void {
+    for (const state of pack.states) {
+      if (!state?.i || state.removed || !state.formations?.length) continue;
+      const formations = state.formations;
+      const military = state.military ?? [];
+      const regime = classifyAstralRegime(pack.cultures?.[state.culture ?? 0]);
+
+      for (const formation of topLevelFormations(state)) {
+        const regiments = formationComponentIds(formation, formations)
+          .map(id => military.find(regiment => regiment.i === id))
+          .filter((regiment): regiment is Regiment => Boolean(regiment));
+        if (!regiments.length) continue;
+
+        if (!formation.since) formation.since = living.tick;
+        const supply = this.formationSupply(state, formation);
+        const engaged = regiments.some(regiment => {
+          const army = living.armies?.[this.unitKey(state.i, regiment.i)];
+          return Boolean(army && (army.stance === "march" || army.hasFought));
+        });
+        const next = nextFormationPosture({
+          role: formation.role,
+          posture: formation.posture,
+          readiness: formation.readiness,
+          since: formation.since,
+          supply,
+          stationSystem: formation.stationSystem,
+          homeSystem: formation.homeSystem,
+          deploySystem: formation.deploySystem,
+          tick: living.tick,
+          engaged,
+          regime
+        });
+
+        if (next.stationSystem !== formation.stationSystem) {
+          this.moveFormationTo(state, formation, next.stationSystem);
+        }
+        formation.posture = next.posture;
+        formation.readiness = next.readiness;
+        formation.since = next.since;
+        formation.deploySystem = next.deploySystem;
+        formation.supply = supply;
+        for (const regiment of regiments) regiment.formationReadiness = next.readiness;
+      }
+    }
+  }
+
+  /** Supply from the homeport along hyperlanes; cut or foreign stations run leaner. */
+  private formationSupply(state: State, formation: Formation): number {
+    if (formation.stationSystem === formation.homeSystem) return 1;
+    const station = pack.burgs?.[formation.stationSystem];
+    if (!station?.i || station.removed) return 0.5;
+    if (station.state !== state.i) return 0.45;
+    const home = pack.burgs?.[formation.homeSystem];
+    if (!home?.i || home.removed) return 0.75;
+    const distance = this.hyperlaneDistance(home.cell, station.cell);
+    if (distance === null) return 0.7;
+    return minmax(1 - distance / 24, 0.55, 1);
+  }
+
+  /** Shortest hyperlane hop count between two cells, or null when no route exists. */
+  private hyperlaneDistance(from: number, to: number): number | null {
+    if (from === to) return 0;
+    const routes = pack.cells.routes;
+    if (!routes) return null;
+    const distances = new Map<number, number>([[from, 0]]);
+    const queue = [from];
+    for (let head = 0; head < queue.length; head++) {
+      const cell = queue[head];
+      const hops = distances.get(cell) ?? 0;
+      for (const neighbor of Object.keys(routes[cell] ?? {})) {
+        const id = Number(neighbor);
+        if (distances.has(id)) continue;
+        distances.set(id, hops + 1);
+        if (id === to) return hops + 1;
+        queue.push(id);
+      }
+    }
+    return distances.get(to) ?? null;
+  }
+
+  /** Move a formation and its descendants to a system, grounding the components there. */
+  private moveFormationTo(state: State, formation: Formation, systemId: number): void {
+    const system = pack.burgs?.[systemId];
+    if (!system?.i || system.removed) return;
+    const formations = state.formations ?? [];
+    const station = (target: Formation) => {
+      target.stationSystem = systemId;
+      for (const childId of target.childIds) {
+        const child = formations.find(candidate => candidate.i === childId);
+        if (child) station(child);
+      }
+    };
+    station(formation);
+
+    for (const id of formationComponentIds(formation, formations)) {
+      const regiment = state.military?.find(candidate => candidate.i === id);
+      if (!regiment) continue;
+      regiment.cell = system.cell;
+      regiment.x = system.x;
+      regiment.y = system.y;
+      regiment.bx = system.x;
+      regiment.by = system.y;
+    }
   }
 
   /** One tactical tick: army orders, battles, city strikes and replenishment. */

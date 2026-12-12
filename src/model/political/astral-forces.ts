@@ -18,6 +18,8 @@ export type FormationRole =
   | "occupation"
   | "militia";
 
+export type FormationPosture = "deployed" | "patrol" | "home" | "reserve";
+
 export interface Theater {
   i: number;
   state: number;
@@ -50,6 +52,13 @@ export interface Formation {
   /** child formation ids; parent formations sum their descendants */
   childIds: number[];
   readiness: number;
+  /** current Living World posture and the tick it began */
+  posture?: FormationPosture;
+  since?: number;
+  /** 0..1 supply state from the last posture step */
+  supply?: number;
+  /** station to return to after refit */
+  deploySystem?: number;
   tags?: string[];
   note?: string;
 }
@@ -269,8 +278,9 @@ export function formationTokens(state: {
     const troops = components.reduce((total, id) => total + (byId.get(id)?.a ?? 0), 0);
     const first = components.map(id => byId.get(id)).find(Boolean);
     const station = pack?.burgs?.[formation.stationSystem];
-    const x = station?.x ?? first?.x;
-    const y = station?.y ?? first?.y;
+    // Follow the first live component so a marching or patrolling formation keeps its token.
+    const x = first?.x ?? station?.x;
+    const y = first?.y ?? station?.y;
     if (x === undefined || y === undefined) continue;
 
     const siblings = byStation.get(formation.stationSystem) ?? [];

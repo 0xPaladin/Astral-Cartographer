@@ -1,9 +1,9 @@
 # Plan — Astral Military: strategic force generation and placement
 
-Updated: 2026-12-11. **Status: Phases 0–4 shipped (design locked; survey scoring and theater
+Updated: 2026-12-11. **Status: Phases 0–5 shipped (design locked; survey scoring and theater
 partition; Astral formation generation; one map token per fleet/army with the Formation Inspector
-and Armed Forces overview; doctrine branches, regime tailoring and origin-aware power). Living World
-readiness/patrol is next.** Branch `astral_military`, cut from `origin/dev-001`. Inputs:
+and Armed Forces overview; doctrine branches, regime tailoring and origin-aware power; Living World
+readiness, supply and rotation).** Branch `astral_military`, cut from `origin/dev-001`. Inputs:
 `src/model/political/military-generator.ts`,
 `src/model/political/military-units.ts`, `src/controllers/astral-mode.ts`,
 `src/data/roster-content.ts`, `src/data/rosters/*.json`, and the Astral wiki's
@@ -144,7 +144,11 @@ export interface Formation {
   stationSystem: number; // burg id
   regimentIds: number[]; // components in state.military; leaf formations only
   childIds: number[]; // child formation ids; parents sum their descendants
-  readiness: number; // 0..1; 1 until Phase 5
+  readiness: number; // 0..1; Living World posture and battle multiplier
+  posture?: "deployed" | "patrol" | "home" | "reserve";
+  since?: number; // tick the posture began
+  supply?: number; // 0..1, from the homeport along hyperlanes
+  deploySystem?: number; // forward station to return to after refit
   tags?: string[];
   note?: string;
 }
@@ -282,7 +286,7 @@ include the new divisions and the survey flotilla.
 | **2** | Formation generation — **shipped** | Reuse `draft()`, form fleets/armies/garrisons/reserve, names, `formationId`; Astral only |
 | **3** | Placement and map — **shipped** | Homeports/stations, one token per fleet/army, Formation Inspector, Armed Forces overview |
 | **4** | Doctrine and composition — **shipped** | New branches, task-force/division tailoring, regime variants |
-| **5** | Living World posture | Readiness, supply, patrol/rotation; deferred by decision |
+| **5** | Living World posture — **shipped** | Readiness, supply, patrol/rotation |
 
 **Phase 1 shipped.** `src/model/political/astral-forces.ts` adds the `Theater`/`Formation` types,
 `surveyStateSystems()` (capital, shipyard, junction, border, value, threat, command) and
@@ -320,6 +324,15 @@ and Xothian scourges on marine/brood swarms with little logistics or survey. Pow
 regiment's `composition`/`unitOrigins`, so the config branch that raised a block decides its power
 instead of a roster-category fallback. Tests cover the branch table, regime modifiers, low-tech
 gating and origin-aware power.
+
+**Phase 5 shipped.** Living World now steps Astral formation posture after army orders. Readiness
+falls while deployed or engaged and recovers at home; supply runs from the homeport along hyperlanes
+and is cut for foreign or unreachable stations. Formations rotate home after six seasons (or below
+45% readiness), refit for two seasons and redeploy to their forward station; reserves stay home.
+The readiness multiplier rides on `Regiment.formationReadiness`, so battle power and the upkeep need
+follow it, and the Inspector and Armed Forces overview show posture, supply and readiness. The pure
+rules live in `src/model/physical/formation-posture.ts` with tests; the seasonal step and component
+movement live in `living-generator.ts`.
 
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.

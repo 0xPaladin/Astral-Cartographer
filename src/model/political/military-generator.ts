@@ -133,6 +133,7 @@ export interface Regiment {
   units?: ArmyBlock[]; // concrete roster unit blocks { type, hp, exp }
   rosterId?: string; // state's assigned roster identifier
   formationId?: number; // the formation whose token shows this regiment
+  formationReadiness?: number; // Living World readiness multiplier for battle power
   crew?: number[]; // attached figure ids (pack.history.figures): commanders of specialist units (unified-figures)
   n: number; // 0 = land regiment, 1 = naval fleet
   type?: string; // unit type
@@ -709,7 +710,18 @@ class MilitaryModule {
         stationSystem: fields.stationSystem,
         regimentIds: [],
         childIds: [],
-        readiness: 1
+        readiness: 1,
+        posture:
+          fields.role === "reserve"
+            ? "reserve"
+            : fields.stationSystem === fields.homeSystem
+              ? "home"
+              : fields.role === "picket" || fields.role === "patrol"
+                ? "patrol"
+                : "deployed",
+        since: 0,
+        supply: 1,
+        deploySystem: fields.stationSystem !== fields.homeSystem ? fields.stationSystem : undefined
       };
       formations.push(formation);
       if (fields.parent !== undefined) formations[fields.parent]?.childIds.push(formation.i);
@@ -753,6 +765,7 @@ class MilitaryModule {
         icon: "",
         state: state.i,
         formationId: formation.i,
+        formationReadiness: formation.readiness,
         tags: []
       };
       const exactU = { ...regiment.u };
@@ -1032,6 +1045,7 @@ class MilitaryModule {
         const target = topLevel.find(formation => formation.echelon === domain);
         if (!target) continue;
         regiment.formationId = target.i;
+        regiment.formationReadiness = target.readiness;
         target.regimentIds.push(regiment.i);
         assigned.add(regiment.i);
       }
@@ -1948,7 +1962,7 @@ class MilitaryModule {
           powerOf(regiment.unitOrigins?.[unitKey], unitKey, count)
         );
 
-    return total * techMult;
+    return total * techMult * (regiment.formationReadiness ?? 1);
   }
 
   // utilize si function to make regiment total text fit regiment box

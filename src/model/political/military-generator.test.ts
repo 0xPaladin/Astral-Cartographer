@@ -212,6 +212,30 @@ describe("Astral military units and generator", () => {
     expect(capitalPower).toBeGreaterThan(marinePower * 10);
   });
 
+  it("scales battle power by formation readiness", () => {
+    setupAstralPack(85);
+    pack.states[1]!.military = [
+      {
+        i: 1,
+        name: "Test",
+        a: 100,
+        u: { cel_paladin: 100 },
+        cell: 1,
+        x: 20,
+        y: 20,
+        bx: 20,
+        by: 20,
+        n: 0,
+        state: 1,
+        icon: "⚔️",
+        formationReadiness: 1
+      }
+    ];
+    const ready = Military.getPower(1);
+    pack.states[1]!.military[0]!.formationReadiness = 0.5;
+    expect(Military.getPower(1)).toBeCloseTo(ready * 0.5, 5);
+  });
+
   it("grants post-scarcity systems full equipment in getEquipped", () => {
     setupAstralPack(110);
     const equipped = Military.getEquipped(1, { militia: 100, void_fleets: 50 });
@@ -304,6 +328,8 @@ describe("Astral military units and generator", () => {
     expect(theaters).toHaveLength(1);
     expect(theaters[0].fleetIds.length + theaters[0].armyIds.length).toBeGreaterThan(0);
     expect(formations.length).toBeGreaterThan(0);
+    expect(formations.every(formation => formation.posture)).toBe(true);
+    expect(formations.every(formation => formation.readiness === 1)).toBe(true);
 
     for (const formation of formations) {
       expect(formation.state).toBe(1);
@@ -315,6 +341,7 @@ describe("Astral military units and generator", () => {
 
     for (const regiment of state.military ?? []) {
       expect(regiment.formationId).toBeDefined();
+      expect(regiment.formationReadiness).toBe(1);
       expect(formations.some(formation => formation.i === regiment.formationId)).toBe(true);
     }
 

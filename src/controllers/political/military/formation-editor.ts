@@ -50,10 +50,12 @@ function renderDialog(state: State, formation: Formation): void {
         <div class="formationMeta" style="padding:2px 4px; display:grid; grid-template-columns:max-content 1fr; gap:2px 10px">
           <span>${t("Echelon")}</span><span>${escapeHtml(formation.echelon)}</span>
           <span>${t("Role")}</span><span>${escapeHtml(formation.role)}</span>
+          <span>${t("Posture")}</span><span>${escapeHtml(formation.posture ?? "—")}</span>
+          <span>${t("Supply")}</span><span>${Math.round((formation.supply ?? 1) * 100)}%</span>
           <span>${t("Theater")}</span><span>${escapeHtml(theater?.name ?? "—")}</span>
           <span>${t("Homeport")}</span><span>${escapeHtml(systemName(formation.homeSystem))}</span>
           <span>${t("Station")}</span><span>${escapeHtml(systemName(formation.stationSystem))}</span>
-          <span>${t("Readiness")}</span><span>${Math.round(formation.readiness * 100)}%</span>
+          <span>${t("Readiness")}</span><span>${Math.round((formation.readiness ?? 1) * 100)}%</span>
           <span>${t("Troops")}</span><span>${si(Math.round(troops))}</span>
           <span>${t("Power")}</span><span>${si(Math.round(power))}</span>
         </div>

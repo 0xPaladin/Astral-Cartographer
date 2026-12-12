@@ -20,6 +20,9 @@ interface ForceRow {
   troops: number;
   power: number;
   components: number;
+  readiness: number;
+  posture: string;
+  supply: number;
 }
 
 function open(stateId?: number): void {
@@ -58,7 +61,10 @@ function getRows(): ForceRow[] {
             formation,
             troops: formationTroops(formation, formations, military),
             power,
-            components: components.length
+            components: components.length,
+            readiness: formation.readiness ?? 1,
+            posture: formation.posture ?? "—",
+            supply: formation.supply ?? 1
           };
         });
     })
@@ -86,6 +92,9 @@ function renderDialog(): void {
             <th>${t("Formation")}</th>
             <th>${t("Echelon")}</th>
             <th>${t("Role")}</th>
+            <th>${t("Posture")}</th>
+            <th>${t("Supply")}</th>
+            <th>${t("Readiness")}</th>
             <th>${t("Homeport")}</th>
             <th>${t("Station")}</th>
             <th>${t("Troops")}</th>
@@ -97,7 +106,7 @@ function renderDialog(): void {
           ${
             rows.length
               ? rows.map(renderRow).join("")
-              : `<tr><td colspan="10" style="padding:8px; opacity:0.7">${t("No Astral formations. Enter Astral view to raise them.")}</td></tr>`
+              : `<tr><td colspan="13" style="padding:8px; opacity:0.7">${t("No Astral formations. Enter Astral view to raise them.")}</td></tr>`
           }
         </tbody>
       </table>
@@ -124,6 +133,9 @@ function renderRow(row: ForceRow): string {
     <td>${escapeHtml(row.formation.name)}</td>
     <td>${escapeHtml(row.formation.echelon)}</td>
     <td>${escapeHtml(row.formation.role)}</td>
+    <td>${escapeHtml(row.posture)}</td>
+    <td>${Math.round(row.supply * 100)}%</td>
+    <td>${Math.round(row.readiness * 100)}%</td>
     <td>${escapeHtml(systemName(row.formation.homeSystem))}</td>
     <td>${escapeHtml(systemName(row.formation.stationSystem))}</td>
     <td>${si(Math.round(row.troops))}</td>
@@ -147,13 +159,30 @@ function exportCsv(): void {
   const rows = getRows();
   Csv.download(
     "Armed Forces",
-    ["State", "Theater", "Formation", "Echelon", "Role", "Homeport", "Station", "Troops", "Power", "Components"],
+    [
+      "State",
+      "Theater",
+      "Formation",
+      "Echelon",
+      "Role",
+      "Posture",
+      "Supply",
+      "Readiness",
+      "Homeport",
+      "Station",
+      "Troops",
+      "Power",
+      "Components"
+    ],
     rows.map(row => [
       row.state.name,
       row.theater?.name ?? "",
       row.formation.name,
       row.formation.echelon,
       row.formation.role,
+      row.posture,
+      `${Math.round(row.supply * 100)}%`,
+      `${Math.round(row.readiness * 100)}%`,
       systemName(row.formation.homeSystem),
       systemName(row.formation.stationSystem),
       String(Math.round(row.troops)),
