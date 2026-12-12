@@ -42,7 +42,7 @@ function renderDialog(state: State, formation: Formation): void {
 
   const html = /* html */ `<div id="${dialogId}" class="dialog editorDialog">
     <div id="formationBody" class="table">
-      <div class="states" data-id="${formation.i}">
+      <div class="formationSummary">
         <div style="display:flex; align-items:center; gap:6px; padding:2px 4px">
           <span translate="no" style="font-size:1.3em">${Icons.html(formation.icon, undefined, 'width="16px" height="16px"')}</span>
           <strong>${escapeHtml(formation.name)}</strong>
@@ -79,7 +79,7 @@ function renderFormation(
 ): string {
   const children = formations.filter(candidate => candidate.parent === formation.i).sort((a, b) => a.i - b.i);
   const troops = formationTroops(formation, formations, military ?? []);
-  const row = /* html */ `<div class="states" data-formation-id="${formation.i}" style="padding:2px 4px 2px ${4 + depth * 14}px; cursor:pointer">
+  const row = /* html */ `<div data-formation-id="${formation.i}" style="padding:2px 4px 2px ${4 + depth * 14}px; cursor:pointer">
     <span translate="no" style="margin-right:4px">${Icons.html(formation.icon, undefined, 'width="14px" height="14px"')}</span>
     <strong>${escapeHtml(formation.name)}</strong>
     <span style="opacity:0.7"> — ${escapeHtml(formation.role)}, ${si(Math.round(troops))}</span>
