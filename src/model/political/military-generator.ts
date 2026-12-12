@@ -1882,6 +1882,29 @@ class MilitaryModule {
     return Math.max(MIN_UPKEEP, this.getUpkeep(stateId));
   }
 
+  /** Formation readiness × battle upkeep: the multiplier a regiment takes into a fight. */
+  getBattleMultiplier(regiment: Regiment): number {
+    const formations = pack.states?.[regiment.state]?.formations ?? [];
+    let readiness = regiment.formationReadiness;
+    if (readiness === undefined && regiment.formationId !== undefined) {
+      let formation = formations.find(candidate => candidate.i === regiment.formationId);
+      for (let guard = 0; formation?.parent !== undefined && guard < 16; guard++) {
+        const parent = formation.parent;
+        formation = formations.find(candidate => candidate.i === parent);
+      }
+      readiness = formation?.readiness;
+    }
+    return (readiness ?? 1) * this.getBattleUpkeep(regiment.state);
+  }
+
+  /** Reconcile Astral formation containers after casualties or manual edits. */
+  refreshFormations(stateIds?: number[]): void {
+    const states = stateIds
+      ? stateIds.map(id => pack.states?.[id]).filter((state): state is State => Boolean(state?.i && !state.removed))
+      : pack.states.filter(state => Boolean(state?.i && !state.removed));
+    this.refreshAstralFormations(states);
+  }
+
   /**
    * Battle upkeep through Living World seasons: a funded treasury holds the
    * line (0.5 at worst), but a bankrupt state's underfunded forces melt toward

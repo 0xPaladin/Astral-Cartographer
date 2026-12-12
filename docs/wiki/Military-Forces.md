@@ -224,7 +224,7 @@ Pre-space systems (TL0–TL2) field only the ungated ground branches. Task force
 - **Garrisons** — their own systems.
 - **Reserve** — the capital.
 
-The map and globe draw **one token per fleet/army** at its station; component regiments and garrisons are hidden. The token follows the formation's first live component, so a marching or patrolling formation keeps its marker with the troops. Clicking a token opens the **Formation Inspector** with echelon, role, posture, supply, theater, homeport, station, readiness, troops, power and the descendant task forces, divisions and regiments. **Editors ▸ Fleets & Armies** (or the `Armed Forces` command) lists every top-level formation and exports CSV; the Regiments overview remains the component-level drill-down.
+The map and globe draw **one token per fleet/army** at its station; component regiments and garrisons are hidden. The token follows the formation's first live component, so a marching or patrolling formation keeps its marker with the troops. Clicking a token opens the **Formation Inspector** with echelon, role, posture, supply, theater, homeport, station, readiness, troops, power and the descendant task forces, divisions and regiments. **Engage** lists enemy formations and starts a battle with every living component of both sides; the battle screen can then add more regiments. **Editors ▸ Fleets & Armies** (or the `Armed Forces` command) lists every top-level formation and exports CSV; the Regiments overview remains the component-level drill-down.
 
 ### Regime doctrine
 
@@ -244,7 +244,7 @@ Every Living World season, after army orders resolve, each formation updates its
 - **Readiness** is 0.2–1. A deployed or engaged formation loses readiness; a home formation recovers it. Post-scarcity formations decay slower and recover faster; ancient-bimodal formations decay faster.
 - **Supply** runs from the homeport to the station along hyperlanes. Long routes, foreign stations and unreachable stations reduce it; low supply accelerates readiness loss.
 - **Rotation.** A deployed formation returns home after six seasons or below 45% readiness. It refits for two seasons and redeploys to its forward station once readiness reaches 90%. Picket/patrol formations keep their patrol wording; reserves stay at the capital.
-- **Battle power.** Readiness rides on `Regiment.formationReadiness` and multiplies the formation's power, so the Military overview, battle estimates and upkeep need follow the posture.
+- **Battle power.** Readiness rides on `Regiment.formationReadiness` and, with the state's battle upkeep, multiplies the side's power. The battle screen preview, the auto-resolver and the watched tactical battle all use it, so the Military overview, battle estimates and upkeep need follow the posture. Astral auto-resolve uses the space-role matchup; the tactical battle adds shields, salvo, heat and point defence.
 
 Rotation moves the formation's component regiments and updates its child formations. If the formation is engaged or marching, the posture step leaves it in place and only adjusts readiness.
 

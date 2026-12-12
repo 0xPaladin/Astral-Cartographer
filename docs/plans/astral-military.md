@@ -334,6 +334,14 @@ follow it, and the Inspector and Armed Forces overview show posture, supply and 
 rules live in `src/model/physical/formation-posture.ts` with tests; the seasonal step and component
 movement live in `living-generator.ts`.
 
+**Battle integration (post-phase hardening).** The Formation Inspector's **Engage** action lists
+enemy fleets/armies and opens the battle screen with every living component of both formations;
+the screen can still add individual regiments. Both resolvers now use the space-role matchup when
+the session theatre is space, and formation readiness × battle upkeep is a troop-weighted side
+power multiplier in the preview, the auto-resolver and the watched tactical regiments. Living World
+Astral battles set the space theatre; battle casualties prune empty formations and redraw the
+military layer.
+
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.
 

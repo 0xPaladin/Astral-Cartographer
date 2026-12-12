@@ -4993,6 +4993,7 @@ class LivingModel {
 
     this.replenishArmies(living);
     this.stepCityStrikes(living);
+    Military.refreshFormations();
   }
 
   /** Movement points a stance grants: march 1.5x, encamp/ambush 0.7x, everything else 1x. */
@@ -5376,6 +5377,15 @@ class LivingModel {
       defenderBlocks: defenderRegiment.units?.length ?? 0
     };
 
+    const modifiers = this.armyBattleModifiers(attackerState, attackerRegiment, defenderState, defenderRegiment);
+    if (options.map.astral) {
+      modifiers.walls = 0;
+      modifiers.attackerCrossedRiver = false;
+      modifiers.defenderTerrain = false;
+    }
+    modifiers.attackerPowerMult = Military.getBattleMultiplier(attackerRegiment);
+    modifiers.defenderPowerMult = Military.getBattleMultiplier(defenderRegiment);
+
     const session = initBattleSession({
       config,
       unitTypes: toBattleTypes(types),
@@ -5392,7 +5402,8 @@ class LivingModel {
       cell: defenderRegiment.cell,
       regionId: pack.cells.province?.[defenderRegiment.cell] ?? 0,
       assault: false,
-      modifiers: this.armyBattleModifiers(attackerState, attackerRegiment, defenderState, defenderRegiment)
+      modifiers,
+      theatre: options.map.astral ? "space" : "ground"
     });
 
     const rng = this.rng("army:battle", attackerRegiment.i * 1000 + defenderRegiment.i, living.tick);

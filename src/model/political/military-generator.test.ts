@@ -236,6 +236,45 @@ describe("Astral military units and generator", () => {
     expect(Military.getPower(1)).toBeCloseTo(ready * 0.5, 5);
   });
 
+  it("reads formation readiness for the battle multiplier", () => {
+    setupAstralPack(85);
+    const regiment: Regiment = {
+      i: 1,
+      name: "Test",
+      a: 100,
+      u: { cel_paladin: 100 },
+      cell: 1,
+      x: 20,
+      y: 20,
+      bx: 20,
+      by: 20,
+      n: 0,
+      state: 1,
+      icon: "⚔️",
+      formationId: 0
+    };
+    pack.states[1]!.military = [regiment];
+    pack.states[1]!.formations = [
+      {
+        i: 0,
+        state: 1,
+        theater: 0,
+        echelon: "army",
+        role: "frontier",
+        name: "Test Army",
+        icon: "",
+        homeSystem: 1,
+        stationSystem: 1,
+        regimentIds: [1],
+        childIds: [],
+        readiness: 0.5
+      }
+    ];
+    expect(Military.getBattleMultiplier(regiment)).toBeCloseTo(0.5, 5);
+    regiment.formationReadiness = 0.8;
+    expect(Military.getBattleMultiplier(regiment)).toBeCloseTo(0.8, 5);
+  });
+
   it("grants post-scarcity systems full equipment in getEquipped", () => {
     setupAstralPack(110);
     const equipped = Military.getEquipped(1, { militia: 100, void_fleets: 50 });

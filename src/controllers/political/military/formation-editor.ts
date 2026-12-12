@@ -1,10 +1,16 @@
 import { Controllers } from "@/controllers";
 import { Icons } from "@/model/icons";
-import { type Formation, formationComponentIds, formationTroops } from "@/model/political/astral-forces";
+import {
+  type Formation,
+  formationComponentIds,
+  formationTroops,
+  topLevelFormations
+} from "@/model/political/astral-forces";
 import { Military } from "@/model/political/military-generator";
 import type { State } from "@/model/political/states-generator";
 import { Layers } from "@/renderers/layers";
 import { Dialog } from "@/ui/dialog/dialog";
+import { tip } from "@/ui/tooltips";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { si } from "@/utils/number-utils";
@@ -27,7 +33,7 @@ function open(stateId: number, formationId: number): void {
     width: "fit-content",
     position: { my: "left top", at: "left+10 top+10", of: "#map" }
   });
-  bindDialog(stateId);
+  bindDialog(stateId, formationId);
 }
 
 function renderDialog(state: State, formation: Formation): void {
@@ -65,6 +71,7 @@ function renderDialog(state: State, formation: Formation): void {
       </div>
     </div>
     <div id="formationBottom" class="editorToolbar">
+      <button id="formationEngage" data-tip="${t("Engage an enemy formation")}" class="icon-button-melee"></button>
       <button id="formationOpenTheater" data-tip="${t("Open the Armed Forces overview")}" class="icon-list-bullet"></button>
       <button id="formationClose" data-tip="${t("Close")}" class="icon-close"></button>
     </div>
@@ -101,8 +108,89 @@ function renderFormation(
   return row + children.map(child => renderFormation(child, formations, military, depth + 1)).join("");
 }
 
-function bindDialog(stateId: number): void {
+function componentRegiments(state: State, formation: Formation) {
+  const formations = state.formations ?? [];
+  const military = state.military ?? [];
+  return formationComponentIds(formation, formations)
+    .map(id => military.find(regiment => regiment.i === id))
+    .filter((regiment): regiment is NonNullable<typeof regiment> => Boolean(regiment && regiment.a > 0));
+}
+
+function openTargets(stateId: number, formationId: number): void {
+  const state = pack.states[stateId];
+  const formation = state?.formations?.find(candidate => candidate.i === formationId);
+  if (!state?.i || !formation) return;
+
+  const own = componentRegiments(state, formation);
+  if (!own.length) {
+    tip(t("This formation has no living regiments"), false, "warn");
+    return;
+  }
+  const origin = own.reduce((best, regiment) => (regiment.a > best.a ? regiment : best), own[0]!);
+
+  const targets: { state: State; formation: Formation; troops: number; distance: number }[] = [];
+  for (const other of pack.states) {
+    if (!other?.i || other.removed || other.i === stateId) continue;
+    for (const candidate of topLevelFormations(other)) {
+      const components = componentRegiments(other, candidate);
+      if (!components.length) continue;
+      const lead = components.reduce((best, regiment) => (regiment.a > best.a ? regiment : best), components[0]!);
+      targets.push({
+        state: other,
+        formation: candidate,
+        troops: components.reduce((total, regiment) => total + regiment.a, 0),
+        distance: Math.hypot(lead.x - origin.x, lead.y - origin.y)
+      });
+    }
+  }
+  if (!targets.length) {
+    tip(t("No enemy formations with living regiments"), false, "warn");
+    return;
+  }
+  targets.sort((a, b) => a.distance - b.distance || a.state.i - b.state.i || a.formation.i - b.formation.i);
+
+  Dialog.destroy("formationTargets");
+  const rows = targets
+    .map(
+      target => /* html */ `<div class="states" data-target-state="${target.state.i}" data-target-formation="${target.formation.i}" style="cursor:pointer; padding:3px 6px">
+        <strong>${escapeHtml(target.state.name)}</strong> — ${escapeHtml(target.formation.name)}
+        <span style="opacity:0.7"> · ${escapeHtml(systemName(target.formation.stationSystem))} · ${si(Math.round(target.troops))} troops · ${Math.round(target.distance)} map units</span>
+      </div>`
+    )
+    .join("");
+
+  ensureEl("dialogs").insertAdjacentHTML(
+    "beforeend",
+    /* html */ `<div id="formationTargets" class="dialog stable editorDialog">
+      <div id="formationTargetsBody" class="table">${rows}</div>
+      <div class="editorToolbar">
+        <button id="formationTargetsClose" data-tip="${t("Close")}" class="icon-close"></button>
+      </div>
+    </div>`
+  );
+  Dialog.open("formationTargets", {
+    title: t("Engage"),
+    width: "fit-content",
+    position: { my: "left top", at: "right+10 top", of: `#${dialogId}` }
+  });
+
+  findEl("formationTargetsClose")?.addEventListener("click", () => Dialog.close("formationTargets"));
+  findEl("formationTargetsBody")?.addEventListener("click", event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-target-state]");
+    if (!row) return;
+    Dialog.close("formationTargets");
+    Controllers.BattleScreen.openFormations(
+      stateId,
+      formationId,
+      Number(row.dataset.targetState),
+      Number(row.dataset.targetFormation)
+    );
+  });
+}
+
+function bindDialog(stateId: number, formationId: number): void {
   findEl("formationClose")?.addEventListener("click", () => Dialog.close(dialogId));
+  findEl("formationEngage")?.addEventListener("click", () => openTargets(stateId, formationId));
   findEl("formationOpenTheater")?.addEventListener("click", () => Controllers.AstralForcesOverview.open(stateId));
   findEl("formationBody")?.addEventListener("click", event => {
     const row = (event.target as HTMLElement).closest<HTMLElement>("[data-formation-id]");
