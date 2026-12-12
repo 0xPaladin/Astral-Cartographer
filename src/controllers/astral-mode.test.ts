@@ -47,7 +47,11 @@ vi.mock("@/ui/dialog/dialog-helpers", () => ({ refreshEditors: mocks.refresh }))
 vi.mock("@/ui/map/zoom", () => ({ invokeActiveZooming: vi.fn() }));
 
 import { Goods } from "@/model/economy/goods-generator";
-import { getDefaultMilitaryUnits, isAstralMilitaryUnits } from "@/model/political/military-units";
+import {
+  getAstralMilitaryUnits,
+  getDefaultMilitaryUnits,
+  isAstralMilitaryUnits
+} from "@/model/political/military-units";
 import { noFinance } from "@/model/political/states-generator";
 import { isAstralView, setAstralView } from "@/renderers/view-mode";
 import { AstralMode } from "./astral-mode";
@@ -238,6 +242,8 @@ describe("AstralMode automatic transition and reversal", () => {
     // 2b. Military units & state roster switched to Astral fleet-centric counterparts
     expect(isAstralMilitaryUnits(options.map.military.units)).toBe(true);
     expect(options.map.military.units.some(u => u.name === "void_fleets")).toBe(true);
+    expect(options.map.military.units.some(u => u.name === "armor")).toBe(true);
+    expect(options.map.military.units.some(u => u.name === "survey")).toBe(true);
     expect(pack.states[1].rosterId).toBe("scifiFederationBase");
 
     // 3. Markers converted to Astral anomalies
@@ -248,6 +254,19 @@ describe("AstralMode automatic transition and reversal", () => {
 
     expect(mocks.draw).toHaveBeenCalledWith("labels");
     expect(mocks.draw).toHaveBeenCalledWith("markers");
+  });
+
+  it("adds new doctrine branches to an older Astral unit table", async () => {
+    const legacy = getAstralMilitaryUnits().filter(unit =>
+      ["militia", "marines", "garrison", "strike_wings", "cruiser_squadrons", "capital_ships", "void_fleets"].includes(
+        unit.name
+      )
+    );
+    options.map.military.units = legacy;
+    await AstralMode.enter();
+    expect(options.map.military.units.some(unit => unit.name === "armor")).toBe(true);
+    expect(options.map.military.units.some(unit => unit.name === "survey")).toBe(true);
+    expect(options.map.military.units.some(unit => unit.name === "marines")).toBe(true);
   });
 
   it("reverses names, goods, and markers back to standard FMG on exiting Astral view", async () => {

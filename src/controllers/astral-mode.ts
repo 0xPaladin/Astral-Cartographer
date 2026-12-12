@@ -290,8 +290,14 @@ function applyAstralGoods(): void {
 
 function applyAstralMilitary(): void {
   if (!pack?.states || !pack?.cells) return;
-  if (!isAstralMilitaryUnits(options.map.military?.units)) {
-    options.map.military.units = getAstralMilitaryUnits();
+  const defaults = getAstralMilitaryUnits();
+  const units = options.map.military?.units;
+  if (!isAstralMilitaryUnits(units)) {
+    options.map.military.units = defaults;
+  } else {
+    // Older Astral maps keep their custom units but gain any new doctrine branches.
+    const present = new Set(units.map(unit => unit.name));
+    for (const unit of defaults) if (!present.has(unit.name)) units.push(unit);
   }
   for (const state of pack.states) {
     if (!state.i || state.removed) continue;

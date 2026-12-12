@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
+  astralDoctrineModifier,
   getAstralMilitaryUnits,
   getDefaultMilitaryUnits,
   isAstralMilitaryUnits
@@ -103,8 +104,25 @@ describe("Astral military units and generator", () => {
       "strike_wings",
       "cruiser_squadrons",
       "capital_ships",
-      "void_fleets"
+      "void_fleets",
+      "armor",
+      "artillery",
+      "aviation",
+      "logistics",
+      "special_operations",
+      "survey"
     ]);
+    expect(astral.find(unit => unit.name === "armor")?.type).toBe("armor");
+    expect(astral.find(unit => unit.name === "survey")?.type).toBe("survey");
+  });
+
+  it("applies regime doctrine modifiers to force composition", () => {
+    expect(astralDoctrineModifier("postScarcity", "capital_ships")).toBeGreaterThan(1);
+    expect(astralDoctrineModifier("postScarcity", "marines")).toBeLessThan(1);
+    expect(astralDoctrineModifier("ancientBimodal", "militia")).toBeGreaterThan(1);
+    expect(astralDoctrineModifier("ancientBimodal", "special_operations")).toBeLessThan(1);
+    expect(astralDoctrineModifier("xothianScourge", "logistics")).toBeLessThan(1);
+    expect(astralDoctrineModifier("standardSciFi", "marines")).toBe(1);
   });
 
   it("restricts TL0-2 worlds to ground forces and unlocks orbital fleets for TL3+ landlocked systems", () => {
@@ -114,6 +132,9 @@ describe("Astral military units and generator", () => {
     expect(lowTechRegs.length).toBeGreaterThan(0);
     expect(lowTechRegs.every(r => r.n === 0)).toBe(true);
     expect(lowTechRegs.reduce((sum, r) => sum + Number(Military.getTotal(r)), 0)).toBeGreaterThan(0);
+    const lowTechBranches = lowTechRegs.flatMap(regiment => Object.keys(regiment.composition ?? {}));
+    for (const branch of ["armor", "artillery", "aviation", "special_operations"])
+      expect(lowTechBranches).not.toContain(branch);
 
     setupAstralPack(85); // TL4 Interstellar
     Military.generate();
@@ -164,6 +185,31 @@ describe("Astral military units and generator", () => {
 
     expect(lowTechPower).toBeGreaterThan(0);
     expect(postScarcityPower).toBeGreaterThan(lowTechPower * 2);
+  });
+
+  it("uses the config unit origin for a regiment's power", () => {
+    setupAstralPack(85);
+    const regiment: Regiment = {
+      i: 1,
+      name: "Test",
+      a: 100,
+      u: { cel_paladin: 100 },
+      unitOrigins: { cel_paladin: "marines" },
+      cell: 1,
+      x: 20,
+      y: 20,
+      bx: 20,
+      by: 20,
+      n: 0,
+      state: 1,
+      icon: "⚔️"
+    };
+    pack.states[1]!.military = [regiment];
+    const marinePower = Military.getPower(1);
+
+    regiment.unitOrigins = { cel_paladin: "capital_ships" };
+    const capitalPower = Military.getPower(1);
+    expect(capitalPower).toBeGreaterThan(marinePower * 10);
   });
 
   it("grants post-scarcity systems full equipment in getEquipped", () => {

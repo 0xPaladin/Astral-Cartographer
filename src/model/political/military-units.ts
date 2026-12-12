@@ -3,7 +3,13 @@ import { GOODS_DATA } from "@/data/goods";
 import { Icons } from "@/model/icons";
 import type { MilitaryUnit } from "@/types/military";
 
-export const ASTRAL_FLEET_UNIT_NAMES = new Set(["strike_wings", "cruiser_squadrons", "capital_ships", "void_fleets"]);
+export const ASTRAL_FLEET_UNIT_NAMES = new Set([
+  "strike_wings",
+  "cruiser_squadrons",
+  "capital_ships",
+  "void_fleets",
+  "survey"
+]);
 
 export const FOOT_SPEED = 4.3; // km/h of troops on foot: 1.2 m/s
 const RANGE_POWER = 680; // metres of range that double the power
@@ -118,8 +124,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
     {
       icon: "⚡",
       name: "marines",
-      rural: 0.1,
-      urban: 0.12,
+      rural: 0.08,
+      urban: 0.1,
       crew: 1,
       power: 1.5,
       type: "melee",
@@ -129,8 +135,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
     {
       icon: "🔫",
       name: "garrison",
-      rural: 0.1,
-      urban: 0.14,
+      rural: 0.08,
+      urban: 0.12,
       crew: 1,
       power: 1.5,
       type: "ranged",
@@ -180,6 +186,72 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "naval",
       separate: 1,
       goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"]
+    },
+    {
+      icon: "🚙",
+      name: "armor",
+      rural: 0.04,
+      urban: 0.045,
+      crew: 8,
+      power: 18,
+      type: "armor",
+      separate: 0,
+      goods: ["Composite Building Material", "Conventional Munitions", "Parts, Starship Maintenance"]
+    },
+    {
+      icon: "💥",
+      name: "artillery",
+      rural: 0.015,
+      urban: 0.03,
+      crew: 12,
+      power: 22,
+      type: "artillery",
+      separate: 0,
+      goods: ["Conventional Munitions", "Semiconductors & Avionics", "Common Metals & Feedstock"]
+    },
+    {
+      icon: "✈️",
+      name: "aviation",
+      rural: 0.01,
+      urban: 0.025,
+      crew: 4,
+      power: 12,
+      type: "aviation",
+      separate: 0,
+      goods: ["Parts, Starship Maintenance", "Semiconductors & Avionics", "Fusion Plants"]
+    },
+    {
+      icon: "📦",
+      name: "logistics",
+      rural: 0.015,
+      urban: 0.015,
+      crew: 1,
+      power: 2,
+      type: "logistics",
+      separate: 0,
+      goods: ["Basic Rations & Organics", "Tools, Industrial", "Parts, Starship Maintenance"]
+    },
+    {
+      icon: "🎯",
+      name: "special_operations",
+      rural: 0.005,
+      urban: 0.008,
+      crew: 2,
+      power: 6,
+      type: "specialOperations",
+      separate: 0,
+      goods: ["Small Arms, Advanced", "Exotic Circuitry & AI Cores", "Medical Supplies, Advanced"]
+    },
+    {
+      icon: "🔭",
+      name: "survey",
+      rural: 0,
+      urban: 0.01,
+      crew: 20,
+      power: 10,
+      type: "survey",
+      separate: 1,
+      goods: ["Tools, Astronautic", "Semiconductors & Avionics", "Parts, Starship Maintenance"]
     }
   ];
   const goodId = (name: string) => ASTRAL_GOODS_DATA.findIndex(good => good.name === name) + 1;
@@ -190,6 +262,41 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       ...(goods && { goods: goods.map(goodId).filter(id => id > 0) })
     })
   );
+}
+
+/** Regime doctrine: who fields more of what under the same chart. */
+export function astralDoctrineModifier(regime: string | null | undefined, unitName: string): number {
+  if (regime === "postScarcity") {
+    if (unitName === "capital_ships") return 1.35;
+    if (unitName === "void_fleets") return 1.2;
+    if (unitName === "cruiser_squadrons") return 1.1;
+    if (unitName === "militia" || unitName === "marines" || unitName === "garrison") return 0.75;
+    if (unitName === "armor" || unitName === "artillery") return 0.8;
+    if (unitName === "logistics") return 0.9;
+    if (unitName === "survey") return 0.8;
+    return 1;
+  }
+  if (regime === "ancientBimodal") {
+    if (unitName === "militia") return 1.4;
+    if (unitName === "garrison") return 1.2;
+    if (unitName === "armor") return 1.2;
+    if (unitName === "artillery") return 1.1;
+    if (unitName === "capital_ships") return 1.2;
+    if (unitName === "special_operations") return 0.5;
+    if (unitName === "aviation") return 0.6;
+    if (unitName === "survey") return 0.8;
+    return 1;
+  }
+  if (regime === "xothianScourge") {
+    if (unitName === "marines") return 1.3;
+    if (unitName === "aviation") return 1.3;
+    if (unitName === "armor") return 1.1;
+    if (unitName === "cruiser_squadrons" || unitName === "void_fleets") return 1.1;
+    if (unitName === "capital_ships") return 0.7;
+    if (unitName === "logistics" || unitName === "survey") return 0.3;
+    return 1;
+  }
+  return 1;
 }
 
 export function isAstralMilitaryUnits(units?: readonly MilitaryUnit[]): boolean {

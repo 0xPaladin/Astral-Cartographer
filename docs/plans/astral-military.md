@@ -1,9 +1,10 @@
 # Plan — Astral Military: strategic force generation and placement
 
-Updated: 2026-12-11. **Status: Phases 0–3 shipped (design locked; survey scoring and theater
+Updated: 2026-12-11. **Status: Phases 0–4 shipped (design locked; survey scoring and theater
 partition; Astral formation generation; one map token per fleet/army with the Formation Inspector
-and Armed Forces overview). Living World readiness/patrol is next.** Branch `astral_military`, cut
-from `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
+and Armed Forces overview; doctrine branches, regime tailoring and origin-aware power). Living World
+readiness/patrol is next.** Branch `astral_military`, cut from `origin/dev-001`. Inputs:
+`src/model/political/military-generator.ts`,
 `src/model/political/military-units.ts`, `src/controllers/astral-mode.ts`,
 `src/data/roster-content.ts`, `src/data/rosters/*.json`, and the Astral wiki's
 [Astral Military Forces](../wiki/Astral-Cartographer.md#astral-military-forces).
@@ -244,7 +245,9 @@ Regime variants:
 - **xothianScourge** — brood fleets/legions; swarm composition, minimal logistics.
 
 Optional Phase 4: add doctrine branches (`armor`, `artillery`, `aviation`, `logistics`, `survey`,
-`specialOperations`) if the 7-branch table cannot express the intended task forces/divisions.
+`special_operations`). **Shipped:** the Astral table now has thirteen branches — the original seven
+plus armored, artillery, aviation, logistics, special-operations and survey — and role labels
+include the new divisions and the survey flotilla.
 
 ## 9. Map and UI
 
@@ -278,7 +281,7 @@ Optional Phase 4: add doctrine branches (`armor`, `artillery`, `aviation`, `logi
 | **1** | Types, survey, theater partition — **shipped** | `Theater`/`Formation` types, `surveySystems`, `planTheaters`; no behavior change |
 | **2** | Formation generation — **shipped** | Reuse `draft()`, form fleets/armies/garrisons/reserve, names, `formationId`; Astral only |
 | **3** | Placement and map — **shipped** | Homeports/stations, one token per fleet/army, Formation Inspector, Armed Forces overview |
-| **4** | Doctrine and composition | Optional new branches, task-force/division tailoring, regime variants |
+| **4** | Doctrine and composition — **shipped** | New branches, task-force/division tailoring, regime variants |
 | **5** | Living World posture | Readiness, supply, patrol/rotation; deferred by decision |
 
 **Phase 1 shipped.** `src/model/political/astral-forces.ts` adds the `Theater`/`Formation` types,
@@ -306,6 +309,17 @@ troops, power and the descendant task forces/divisions/regiments. The **Armed Fo
 top-level formation with its theater, station, troops and power, opens the inspector on click, and
 exports CSV. The Regiments overview routes an Astral row to its formation. Tests cover formation
 tokens, component summation and the one-token renderer.
+
+**Phase 4 shipped.** The Astral table grows to thirteen branches: the original seven plus `armor`,
+`artillery`, `aviation`, `logistics`, `special_operations` and `survey`. New ground branches are
+gated by development (armor/artillery at TL3, aviation/special operations at TL4; logistics is
+always available), while survey joins the fleet branches at TL4. Task forces and divisions gain
+labels for the new branches, and regime doctrine multiplies unit shares: post-scarcity leans on
+capital ships and automated hulls, ancient bimodal polities on thrall legions and relic capitals,
+and Xothian scourges on marine/brood swarms with little logistics or survey. Power now reads each
+regiment's `composition`/`unitOrigins`, so the config branch that raised a block decides its power
+instead of a roster-category fallback. Tests cover the branch table, regime modifiers, low-tech
+gating and origin-aware power.
 
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.
@@ -343,7 +357,7 @@ Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc 
    provinces into 2–5 commands by hyperlane distance.)
 2. What reserve share? (Recommended: 15–25%, scaled by War Alert.)
 3. Should garrisons be visible on the map by default? (Recommended: hidden, toggleable.)
-4. Do we add doctrine branches in Phase 4, or express roles with the existing 7? (Recommended:
-   keep 7 for Phase 2, add branches only if the composition reads poorly.)
+4. Do we add doctrine branches in Phase 4, or express roles with the existing 7? **Resolved:** 13
+   branches shipped; regime modifiers and origin-aware power are in place.
 5. Should the Armed Forces overview replace the Regiments overview in Astral, or sit beside it?
    (Recommended: replace the top-level view; keep Regiments as drill-down.)

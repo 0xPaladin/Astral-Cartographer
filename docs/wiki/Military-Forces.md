@@ -4,7 +4,7 @@ Generation rules, unit types and regiments themselves are editable and customiza
 
 > **Living World armies.** When the _Living World_ simulation is on, a regiment is an **army stack** of up to 20 blocks, and each block is one culture-roster unit with a capability fraction (`hp` 0–1). The regiment editor's **+ / - block** buttons add or remove whole blocks at full capability, and combat stats come from the state's roster rather than the unit _Power_ field below. See [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World#armies-culture-unique-combined-arms-stacks).
 
-> **Astral military.** In Astral view, generation switches to a strategic order of battle: sector theaters, numbered fleets, field armies, task forces/divisions, garrisons and a capital reserve. See [Astral Cartographer](Astral-Cartographer.md#astral-military-forces).
+> **Astral military.** In Astral view, generation switches to a strategic order of battle: sector theaters, numbered fleets, field armies, task forces/divisions, garrisons and a capital reserve, with 13 force branches and regime doctrine. See [Astral Cartographer](Astral-Cartographer.md#astral-military-forces).
 
 Regiments are displayed as state-colored boxes in a separate layer called _Military_ (<kbd>M</kbd> to toggle). To edit specific Regiment click on its box. To open Military overview screen go to _Tools_ and click on _Military_ (hotkey: <kbd>Shift</kbd> + <kbd>M</kbd>).
 

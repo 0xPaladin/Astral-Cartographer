@@ -22,7 +22,7 @@ import {
   surveyStateSystems,
   type Theater
 } from "./astral-forces";
-import { ASTRAL_FLEET_UNIT_NAMES, isAstralMilitaryUnits } from "./military-units";
+import { ASTRAL_FLEET_UNIT_NAMES, astralDoctrineModifier, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
 
 export const UPKEEP_COST = 20; // military spending a day that keeps troops of power 1, a population point's worth
@@ -37,27 +37,72 @@ const TASK_FORCE_LABELS: Record<string, string> = {
   strike_wings: "Carrier Task Force",
   capital_ships: "Battle Line",
   cruiser_squadrons: "Escort Squadron",
-  void_fleets: "Patrol Flotilla"
+  void_fleets: "Patrol Flotilla",
+  survey: "Survey Flotilla"
 };
 
 const TASK_FORCE_ROLES: Record<string, Formation["role"]> = {
   strike_wings: "strike",
   capital_ships: "strike",
   cruiser_squadrons: "escort",
-  void_fleets: "patrol"
+  void_fleets: "patrol",
+  survey: "survey"
 };
 
 const DIVISION_LABELS: Record<string, string> = {
   marines: "Marine Division",
   garrison: "Garrison Division",
-  militia: "Militia Division"
+  militia: "Militia Division",
+  armor: "Armored Division",
+  artillery: "Artillery Division",
+  aviation: "Aviation Division",
+  logistics: "Logistics Division",
+  special_operations: "Special Operations Division"
 };
 
 const DIVISION_ROLES: Record<string, Formation["role"]> = {
   marines: "strike",
   garrison: "garrison",
-  militia: "militia"
+  militia: "militia",
+  armor: "strike",
+  artillery: "strike",
+  aviation: "strike",
+  logistics: "logistics",
+  special_operations: "strike"
 };
+
+/** Regime wording for a division; the standard labels are the fallback. */
+function divisionLabelFor(unitName: string, regime: string | null): string {
+  if (regime === "postScarcity") {
+    if (unitName === "marines") return "Sentinel Cohort";
+    if (unitName === "garrison") return "Sentinel Garrison";
+    if (unitName === "militia") return "Sentinel Militia";
+    if (unitName === "armor") return "Sentinel Armor";
+    if (unitName === "artillery") return "Sentinel Fires";
+    if (unitName === "aviation") return "Sentinel Wings";
+    if (unitName === "logistics") return "Sentinel Sustainment";
+    if (unitName === "special_operations") return "Sentinel Specialists";
+  }
+  if (regime === "ancientBimodal") {
+    if (unitName === "militia" || unitName === "garrison") return "Thrall Legion";
+    if (unitName === "marines") return "Thrall Cohort";
+    if (unitName === "armor") return "Relic Armor";
+    if (unitName === "artillery") return "Relic Artillery";
+    if (unitName === "aviation") return "Thrall Aviation";
+    if (unitName === "logistics") return "Relic Sustainment";
+    if (unitName === "special_operations") return "Thrall Commandos";
+  }
+  if (regime === "xothianScourge") {
+    if (unitName === "marines") return "Brood Cohort";
+    if (unitName === "garrison" || unitName === "militia") return "Brood Host";
+    if (unitName === "armor") return "Carapace Cohort";
+    if (unitName === "artillery") return "Brood Artillery";
+    if (unitName === "aviation") return "Skybrood";
+    if (unitName === "logistics") return "Brood Tendrils";
+    if (unitName === "special_operations") return "Brood Talons";
+  }
+  return DIVISION_LABELS[unitName] ?? `${unitName} Division`;
+}
 
 function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
@@ -219,7 +264,12 @@ type RosterUnitCategory =
   | "armored"
   | "naval"
   | "spellcaster"
-  | "monster";
+  | "monster"
+  | "armor"
+  | "aviation"
+  | "logistics"
+  | "survey"
+  | "specialOperations";
 
 function astralTechPowerMultiplier(dev: number): number {
   if (dev >= POST_SCARCITY_DEVELOPMENT) return 2.0;
@@ -238,6 +288,8 @@ function isAstralUnitAllowed(unit: MilitaryUnit, dev: number, isBurg: boolean, i
     if (unit.name === "capital_ships") return dev >= 78 || (isBurg && isCapitalOrPort);
     return true;
   }
+  if (unit.name === "armor" || unit.name === "artillery") return dev >= 34;
+  if (unit.name === "aviation" || unit.name === "special_operations") return dev >= 54;
   return true;
 }
 
@@ -272,6 +324,12 @@ function selectRosterUnitForCategory(
   const coreRanged = map?.archers ?? roster.garrison?.ranged ?? "archers";
   const coreCavalry = map?.cavalry ?? "cavalry";
   const coreArtillery = map?.artillery ?? "artillery";
+
+  if (category === "armor") return coreMelee;
+  if (category === "aviation") return coreCavalry;
+  if (category === "logistics") return coreMelee;
+  if (category === "survey") return coreRanged;
+  if (category === "specialOperations") return coreMelee;
 
   if (category === "spellcaster") {
     const caster = Object.values(roster.units).find(u => u.category === "spellcaster");
@@ -621,6 +679,7 @@ class MilitaryModule {
     const theaterBySystem = new Map<number, number>();
     for (const theater of theaters) for (const id of theater.systemIds) theaterBySystem.set(id, theater.i);
     const capital = systemById.get(state.capital) ?? systemById.get(theaters[0].hqSystem) ?? systems[0];
+    const regime = classifyAstralRegime(pack.cultures?.[state.culture ?? 0]);
 
     const formations: Formation[] = [];
     const regiments: Regiment[] = [];
@@ -728,7 +787,7 @@ class MilitaryModule {
       }
     };
 
-    const addDivisions = (parent: Formation, group: Platoon[], theater: number): void => {
+    const addDivisions = (parent: Formation, group: Platoon[], theater: number, regime: string | null): void => {
       let index = 0;
       for (const [unitName, list] of [...groupBy(group, platoon => platoon.unitName).entries()].sort(([a], [b]) =>
         a.localeCompare(b)
@@ -738,7 +797,7 @@ class MilitaryModule {
           parent: parent.i,
           echelon: "division",
           role: DIVISION_ROLES[unitName] ?? "garrison",
-          name: `${nth(index + 1)} ${DIVISION_LABELS[unitName] ?? `${unitName} Division`}`,
+          name: `${nth(index + 1)} ${divisionLabelFor(unitName, regime)}`,
           icon: unitIcon(unitName, "🛡️"),
           homeSystem: parent.homeSystem,
           stationSystem: parent.stationSystem
@@ -813,7 +872,7 @@ class MilitaryModule {
         });
         theater.armyIds.push(army.i);
         armyIndex++;
-        addDivisions(army, field, theater.i);
+        addDivisions(army, field, theater.i, regime);
       }
       if (garrisons.length) {
         const command = createFormation({
@@ -868,7 +927,7 @@ class MilitaryModule {
         homeSystem: capital.id,
         stationSystem: capital.id
       });
-      addDivisions(army, reserveGround.reserve, capitalTheater);
+      addDivisions(army, reserveGround.reserve, capitalTheater, regime);
     }
 
     return { theaters, formations, regiments };
@@ -1166,7 +1225,7 @@ class MilitaryModule {
           ] || 1;
         if (unit.type === "mounted" && s.formName?.includes("Horde")) modifier *= 2;
         else if (unit.type === "naval" && s.form === "Republic") modifier *= 1.2;
-        draft.modifiers[unit.name] = modifier * (s.alert ?? 1);
+        draft.modifiers[unit.name] = modifier * (s.alert ?? 1) * astralDoctrineModifier(draft.regime, unit.name);
       }
     });
 
@@ -1858,28 +1917,38 @@ class MilitaryModule {
     const astralMode = isAstralMilitaryUnits(units);
     const techMult = astralMode ? astralTechPowerMultiplier(pack.cells?.development?.[regiment.cell] ?? 54) : 1;
 
-    return (
-      sum(Object.entries(regiment.u ?? {}), ([unitKey, count]) => {
-        if (!count) return 0;
-        let matched = units.find(u => u.name === unitKey);
-        if (!matched) {
-          const cat = this.getCategory(unitKey);
-          matched = units.find(u => {
-            if (cat === "spellcaster")
-              return u.type === "magical" || u.name === "spellcasters" || u.type === "ranged" || u.name === "archers";
-            if (cat === "monster")
-              return u.type === "armored" || u.name === "monsters" || u.type === "melee" || u.name === "infantry";
-            if (cat === "melee") return u.type === "melee" || u.name === "infantry";
-            if (cat === "ranged") return u.type === "ranged" || u.name === "archers";
-            if (cat === "cavalry") return u.type === "mounted" || u.name === "cavalry";
-            if (cat === "artillery") return u.type === "machinery" || u.name === "artillery";
-            if (cat === "naval") return u.type === "naval" || u.name === "fleet";
-            return false;
-          });
-        }
-        return (count / scale) * (+(matched?.power ?? 1) || 0);
-      }) * techMult
-    );
+    const powerOf = (origin: string | undefined, unitKey: string, count: number): number => {
+      if (!count) return 0;
+      let matched = origin ? units.find(u => u.name === origin) : undefined;
+      if (!matched) matched = units.find(u => u.name === unitKey);
+      if (!matched) {
+        const cat = this.getCategory(unitKey);
+        matched = units.find(u => {
+          if (cat === "spellcaster")
+            return u.type === "magical" || u.name === "spellcasters" || u.type === "ranged" || u.name === "archers";
+          if (cat === "monster")
+            return u.type === "armored" || u.name === "monsters" || u.type === "melee" || u.name === "infantry";
+          if (cat === "melee") return u.type === "melee" || u.name === "infantry";
+          if (cat === "ranged") return u.type === "ranged" || u.name === "archers";
+          if (cat === "cavalry") return u.type === "mounted" || u.name === "cavalry";
+          if (cat === "artillery") return u.type === "machinery" || u.name === "artillery";
+          if (cat === "naval") return u.type === "naval" || u.name === "fleet";
+          return false;
+        });
+      }
+      return (count / scale) * (+(matched?.power ?? 1) || 0);
+    };
+
+    const composition = regiment.composition;
+    const total = composition
+      ? sum(Object.entries(composition), ([origin, group]) =>
+          sum(Object.entries(group), ([unitKey, count]) => powerOf(origin, unitKey, count))
+        )
+      : sum(Object.entries(regiment.u ?? {}), ([unitKey, count]) =>
+          powerOf(regiment.unitOrigins?.[unitKey], unitKey, count)
+        );
+
+    return total * techMult;
   }
 
   // utilize si function to make regiment total text fit regiment box
