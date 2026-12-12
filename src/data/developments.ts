@@ -1,0 +1,174 @@
+// System development templates; the location layer behind the Astral installation icons.
+// See docs/plans/system-developments.md. Kingdom ids are suggestions, not requirements.
+import type { DevelopmentDef } from "@/types/development";
+
+export const DEVELOPMENTS: readonly DevelopmentDef[] = [
+  {
+    id: "spaceport",
+    name: "Spaceport",
+    icon: "icon-anchor",
+    category: "logistics",
+    allowedAnchors: ["region", "belt", "structure", "body", "star"],
+    tags: ["port", "trade"],
+    kingdomStructureId: "waterfront",
+    order: 10
+  },
+  {
+    id: "landingPier",
+    name: "Landing Pier",
+    icon: "icon-anchor",
+    category: "logistics",
+    allowedAnchors: ["region", "belt"],
+    tags: ["port"],
+    kingdomStructureId: "pier",
+    order: 20
+  },
+  {
+    id: "bastion",
+    name: "Bastion",
+    icon: "icon-chess-rook",
+    category: "military",
+    allowedAnchors: ["region", "structure", "body"],
+    tags: ["citadel", "defense"],
+    kingdomStructureId: "keep",
+    order: 30
+  },
+  {
+    id: "citadel",
+    name: "Citadel",
+    icon: "icon-chess-rook",
+    category: "military",
+    allowedAnchors: ["region", "structure"],
+    tags: ["citadel", "defense"],
+    kingdomStructureId: "castle",
+    order: 40
+  },
+  {
+    id: "shielding",
+    name: "Shielding",
+    icon: "icon-fort-awesome",
+    category: "military",
+    allowedAnchors: ["region", "structure"],
+    tags: ["walls", "defense"],
+    kingdomStructureId: "wallStone",
+    order: 50,
+    allowMultiple: true
+  },
+  {
+    id: "civicCore",
+    name: "Civic Core",
+    icon: "icon-store",
+    category: "civic",
+    allowedAnchors: ["region", "structure"],
+    tags: ["plaza", "civic"],
+    kingdomStructureId: "marketplace",
+    order: 60
+  },
+  {
+    id: "administrativeCenter",
+    name: "Administrative Center",
+    icon: "icon-store",
+    category: "civic",
+    allowedAnchors: ["region", "structure"],
+    tags: ["plaza", "civic"],
+    kingdomStructureId: "townHall",
+    order: 70
+  },
+  {
+    id: "shrine",
+    name: "Shrine",
+    icon: "icon-chess-bishop",
+    category: "faith",
+    allowedAnchors: ["region", "structure"],
+    tags: ["temple", "faith"],
+    kingdomStructureId: "shrine",
+    order: 80
+  },
+  {
+    id: "temple",
+    name: "Temple",
+    icon: "icon-chess-bishop",
+    category: "faith",
+    allowedAnchors: ["region", "structure"],
+    tags: ["temple", "faith"],
+    kingdomStructureId: "temple",
+    order: 90
+  },
+  {
+    id: "drift",
+    name: "Drift",
+    icon: "icon-campground",
+    category: "hardship",
+    allowedAnchors: ["region", "belt", "structure"],
+    tags: ["shanty", "habitat"],
+    kingdomStructureId: "tenement",
+    order: 100,
+    allowMultiple: true
+  },
+  {
+    id: "habitatCluster",
+    name: "Habitat Cluster",
+    icon: "icon-building",
+    category: "habitat",
+    allowedAnchors: ["region", "belt", "structure"],
+    tags: ["habitat"],
+    kingdomStructureId: "houses",
+    order: 110,
+    allowMultiple: true
+  },
+  {
+    id: "mine",
+    name: "Mine",
+    icon: "icon-mountain",
+    category: "industry",
+    allowedAnchors: ["region", "belt"],
+    tags: ["industry", "extraction"],
+    order: 120,
+    allowMultiple: true
+  },
+  {
+    id: "refinery",
+    name: "Refinery",
+    icon: "icon-industry",
+    category: "industry",
+    allowedAnchors: ["region", "belt", "structure"],
+    tags: ["industry"],
+    kingdomStructureId: "foundry",
+    order: 130
+  },
+  {
+    id: "researchOutpost",
+    name: "Research Outpost",
+    icon: "icon-flask",
+    category: "science",
+    allowedAnchors: ["region", "belt", "structure"],
+    tags: ["science"],
+    kingdomStructureId: "library",
+    order: 140
+  },
+  {
+    id: "shipyard",
+    name: "Shipyard",
+    icon: "icon-industry",
+    category: "logistics",
+    allowedAnchors: ["belt", "structure", "body", "star"],
+    tags: ["port", "military", "industry"],
+    kingdomStructureId: "waterfront",
+    order: 150
+  },
+  {
+    id: "defensePlatform",
+    name: "Defense Platform",
+    icon: "icon-shield-alt",
+    category: "military",
+    allowedAnchors: ["body", "star", "structure"],
+    tags: ["walls", "defense"],
+    kingdomStructureId: "watchtower",
+    order: 160,
+    allowMultiple: true
+  }
+];
+
+export const DEVELOPMENTS_BY_ID: Record<string, DevelopmentDef> = Object.fromEntries(
+  DEVELOPMENTS.map(development => [development.id, development])
+);

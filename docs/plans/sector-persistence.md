@@ -93,6 +93,8 @@ Most systems need **no recipe at all**: the catalog is deterministic from the se
 
 - The **manifest** (`system`) is authoritative for recipes and pins. Each pinned chunk's embedded
   Astral header carries only the way home, so the recipe list is not duplicated per chunk.
+- The manifest also carries the optional `structures` and `developments` arrays; both are omitted
+  when empty and round-trip through `AstralSystemRecordSchema` / `SectorSystemSchema`.
 - The **chunk** is the exact text `Save.prepareMapData()` produces for that world, serialized with
   the parked world's ambient globals and an envelope override. It restores through the existing
   single-world load path.

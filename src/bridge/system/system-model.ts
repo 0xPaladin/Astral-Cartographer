@@ -7,6 +7,7 @@ import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import { generateSystemCharacters, type SystemCharacterRecord } from "@/model/system/system-characters";
+import { resolveDevelopments } from "@/model/system/system-developments";
 import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/system-economy";
 import {
   generateSystemOrganizations,
@@ -49,6 +50,7 @@ import {
 } from "@/model/system/system-structures";
 import { reconcileSystemOffworldEconomy, type SystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
+import type { SystemDevelopment } from "@/types/development";
 import type { SystemDowntimeState, SystemOrgAnchor } from "@/types/pathfinder-downtime";
 import type { OriginBurgEconomy, PlanetaryArchetype, SystemOriginContext } from "@/types/planetary";
 import { hashOrogenSpec, type OrogenQuality } from "../orogen-spec";
@@ -148,6 +150,8 @@ export interface SystemModel {
   customBelts?: Belt[];
   /** user-authored stations, Orbitals, Ringworlds, and Dyson structures */
   structures: SystemStructure[];
+  /** location-anchored installations: regions, belts, structures, body/stellar orbits */
+  developments: SystemDevelopment[];
   /** transient projection of docked sector megaships; persisted in SectorFile.vessels, never SystemOverrides */
   dockedVessels?: SectorVessel[];
   /** the user's hand-placed portals; saved with the system */
@@ -195,6 +199,7 @@ export interface AdoptSystemOptions {
   beltOverrides?: Record<string, BeltOverride>;
   customBelts?: Belt[];
   structures?: SystemStructure[];
+  developments?: SystemDevelopment[];
   dockedVessels?: SectorVessel[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
@@ -761,6 +766,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     bodies[0]?.id ??
     "";
   const structures = resolveStructures(options.structures, bodies, belts);
+  const developments = resolveDevelopments(options.developments);
   // node ids are stable across rerolls, so surviving portals keep their endpoints; orphans drop
   const known = knownNodeIds({ bodies, belts, structures });
   const portals = (options.portals ?? []).filter(
@@ -833,6 +839,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     characters,
     belts,
     structures,
+    developments,
     ...(options.dockedVessels?.length ? { dockedVessels: options.dockedVessels } : {}),
     bodies: effectiveBodies,
     star,
@@ -849,6 +856,7 @@ export function persistedSystemOverrides(model: SystemModel): {
   beltOverrides?: Record<string, BeltOverride>;
   customBelts?: Belt[];
   structures?: SystemStructure[];
+  developments?: SystemDevelopment[];
   societyOverride?: SystemSocietyOverride;
   routesOverride?: SystemRoute[];
   organizationsOverride?: SystemDowntimeState;
@@ -873,6 +881,7 @@ export function persistedSystemOverrides(model: SystemModel): {
   }
   const customBelts = (model.customBelts ?? []).filter(belt => belt.lock);
   const structures = model.structures.filter(structure => structure.lock);
+  const developments = (model.developments ?? []).filter(development => development.lock && !development.removed);
   let societyOverride: SystemSocietyOverride | undefined;
   if (model.societyOverride) {
     const cultures = model.societyOverride.cultures.filter(c => c.lock);
@@ -924,6 +933,7 @@ export function persistedSystemOverrides(model: SystemModel): {
     ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(customBelts.length ? { customBelts } : {}),
     ...(structures.length ? { structures } : {}),
+    ...(developments.length ? { developments } : {}),
     ...(societyOverride ? { societyOverride } : {}),
     ...(lockedRoutes.length ? { routesOverride: lockedRoutes } : {}),
     ...(lockedOrganizations ? { organizationsOverride: lockedOrganizations } : {}),
@@ -965,6 +975,7 @@ export function updateModelSociety(
     ...(model.beltOverrides ? { beltOverrides: model.beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
+    ...(model.developments?.length ? { developments: model.developments } : {}),
     ...(model.dockedVessels?.length ? { dockedVessels: model.dockedVessels } : {}),
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
     cultureSet: "cultureSet" in patch ? patch.cultureSet : model.cultureSet,
@@ -1730,6 +1741,7 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
     ...(Object.keys(beltOverrides).length ? { beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
     ...(model.structures.length ? { structures: model.structures } : {}),
+    ...(model.developments?.length ? { developments: model.developments } : {}),
     cultureRegime: model.cultureRegime,
     ...(model.cultureSet !== undefined ? { cultureSet: model.cultureSet } : {}),
     coreWorlds: model.coreWorlds,

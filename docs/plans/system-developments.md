@@ -1,9 +1,13 @@
 # Plan — System Developments (Location-Anchored Installations)
 
-**Created:** 2026-12-11  
-**Status:** Proposed — design agreed, implementation not started  
+**Created:** 2026-12-11
+**Status:** Phase 1 shipped — model, catalog and persistence; UI/editor phases not started
 **Branch:** `astral-system-developments` (from `astral-settlement-buildings`)  
 **Related:** [setting-content.md](setting-content.md), [kingdom-sheet.md](kingdom-sheet.md), [astral-system-dialog.md](astral-system-dialog.md), [system-non-planetoids.md](system-non-planetoids.md), [system-region-generation.md](system-region-generation.md), [sector-persistence.md](sector-persistence.md)
+
+### Implementation status (2026-12-11)
+
+**Phase 1 shipped:** `SystemModel.developments`, the 16-entry catalog, pure add/update/remove/anchor helpers, `AdoptSystemOptions.developments`, `persistedSystemOverrides().developments`, Zod schemas and `.sector.gz`/`.map` round-trips. Existing maps load unchanged with developments absent. No editor or icon summary yet; those are Phases 2–3.
 
 ---
 
@@ -214,28 +218,28 @@ Start with the seven FMG concepts plus a few natural Astral additions. These are
 | ID | Label | Category | Allowed anchors | Tags | PF2e link |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `spaceport` | Spaceport | Logistics | region, belt, structure, body, star | `port`, `trade` | `waterfront` |
-| `landing_pier` | Landing Pier | Logistics | region, belt | `port` | `pier` |
+| `landingPier` | Landing Pier | Logistics | region, belt | `port` | `pier` |
 | `bastion` | Bastion | Military | region, structure, body | `citadel`, `defense` | `keep` |
 | `citadel` | Citadel | Military | region, structure | `citadel`, `defense` | `castle` |
 | `shielding` | Shielding | Military | region, structure | `walls`, `defense` | `wallStone` |
-| `civic_core` | Civic Core | Civic | region, structure | `plaza`, `civic` | `marketplace` |
-| `administrative_center` | Administrative Center | Civic | region, structure | `plaza`, `civic` | `townHall` |
+| `civicCore` | Civic Core | Civic | region, structure | `plaza`, `civic` | `marketplace` |
+| `administrativeCenter` | Administrative Center | Civic | region, structure | `plaza`, `civic` | `townHall` |
 | `shrine` | Shrine | Faith | region, structure | `temple`, `faith` | `shrine` |
 | `temple` | Temple | Faith | region, structure | `temple`, `faith` | `temple` |
 | `drift` | Drift | Hardship | region, belt, structure | `shanty`, `habitat` | `tenement` |
-| `habitat_cluster` | Habitat Cluster | Habitat | region, belt, structure | `habitat` | `houses` |
+| `habitatCluster` | Habitat Cluster | Habitat | region, belt, structure | `habitat` | `houses` |
 | `mine` | Mine | Industry | region, belt | `industry`, `extraction` | — |
 | `refinery` | Refinery | Industry | region, belt, structure | `industry` | `foundry` |
-| `research_outpost` | Research Outpost | Science | region, belt, structure | `science` | `library` / `university` |
+| `researchOutpost` | Research Outpost | Science | region, belt, structure | `science` | `library` / `university` |
 | `shipyard` | Shipyard | Logistics | belt, structure, body, star | `port`, `military`, `industry` | `waterfront` |
-| `defense_platform` | Defense Platform | Military | body, star, structure | `walls`, `defense` | `watchtower` |
+| `defensePlatform` | Defense Platform | Military | body, star, structure | `walls`, `defense` | `watchtower` |
 
 Catalog rules:
 
-- `capital` is **not** a development. It remains `burg.capital`; a capital can optionally have `administrative_center` or `spaceport`.
+- `capital` is **not** a development. It remains `burg.capital`; a capital can optionally have `administrativeCenter` or `spaceport`.
 - `port` remains `burg.port` for trade routes. A development tagged `port` also sets the icon summary.
 - Labels are content. If they should vary by setting, add a `developments` group to the setting vocabulary later; do not hardcode fantasy terms.
-- `allowMultiple` should be false for `bastion`, `citadel`, `civic_core`; it may be true for `drift`, `habitat_cluster`, `mine` and `shielding` if we want counts.
+- `allowMultiple` should be false for `bastion`, `citadel`, `civicCore`; it may be true for `drift`, `habitatCluster`, `mine` and `shielding` if we want counts.
 
 ---
 
@@ -441,7 +445,7 @@ Follow the existing capability registry in `src/bridge/scripting/system-capabili
 | Phase | Size | Deliverable | Depends on |
 | :--- | :--- | :--- | :--- |
 | **0 — Plan** | S | This document; locked decisions and catalog direction. | — |
-| **1 — Model & persistence** | M | Types, catalog, pure helpers, `SystemModel.developments`, `AdoptSystemOptions`, `persistedSystemOverrides`, Zod schema, sector-file field, round-trip tests. | 0 |
+| **1 — Model & persistence** | M | ✅ Types, catalog, pure helpers, `SystemModel.developments`, `AdoptSystemOptions`, `persistedSystemOverrides`, Zod schema, sector-file field, round-trip tests. | 0 |
 | **2 — Editor & entry points** | M | Developments editor; add/edit/remove from system dialog, regions, belts and structures; location tree and filters. | 1 |
 | **3 — Icon summary & legacy adoption** | S/M | Summary resolver with legacy fallback, count badges, icon-click filtering, explicit legacy adoption. | 2 |
 | **4 — Kingdom bridge** | M | Optional `kingdomLink`, PF2e `kingdomStructureId` suggestions, “Link to settlement” and explicit “Create settlement structure.” | 2 |
@@ -567,3 +571,38 @@ Build **Phases 1–3** first:
 - no economic effects, no kingdom requirement, no scripting yet.
 
 That delivers the flavor and variety immediately, keeps old maps working, and leaves the kingdom bridge and mechanics as clean follow-ups.
+
+---
+
+## 19. Phase 1 completion record (2026-12-11)
+
+**Shipped files**
+
+- `src/types/development.ts` — statuses, tiers, anchor union, catalog and instance types.
+- `src/data/developments.ts` — 16 runtime travel/defence/faith/habitat/industry/science templates, keyed by stable camelCase ids; the optional `kingdomStructureId` links point at real PF2e structure ids.
+- `src/model/system/system-developments.ts` — pure `addDevelopment` / `updateDevelopment` / `removeDevelopment`, anchor validation, anchor keys, tag/anchor filters and saved-record normalization.
+- `src/bridge/system/system-model.ts` — `SystemModel.developments`, `AdoptSystemOptions.developments`, adopt/rebuild preservation, and locked-only persistence in `persistedSystemOverrides`.
+- `src/bridge/world-persistence.ts` — `DevelopmentAnchorSchema` and `SystemDevelopmentSchema`; optional `developments` on `AstralSystemRecord`.
+- `src/bridge/system/sector-file.ts` and `src/shell/shell-state.ts` — `.sector.gz` pick/restore and envelope save/load wiring.
+
+**Behaviour**
+
+- All five anchor types (region, belt, structure, body orbit, star orbit) are stored and round-trip.
+- Invalid hosts, disallowed anchors and duplicate non-multiple templates are rejected without mutating the model.
+- Locked records persist; unlocked records stay runtime-only; generated removals are tombstoned.
+- Saved records with missing region/belt/structure hosts are not silently deleted in the model; Phase 2 surfaces them as orphans in the editor.
+- `resolveDevelopments` normalizes names/notes and drops removed, duplicate-id and unknown-template records on load.
+
+**Tests**
+
+- `src/model/system/system-developments.test.ts`: catalog integrity, all anchor types, add/update/remove, duplicates, tag/anchor filters and saved-record normalization.
+- `src/bridge/system/system-model.test.ts`: adopt, persistence, restore and society rebuild with developments.
+- `src/bridge/world-persistence.test.ts` and `src/bridge/system/sector-file.test.ts`: all anchor types through the `.map` envelope and `.sector.gz` round trip.
+- `npx tsc --noEmit` clean; targeted suites 48 tests green; full suite **442 files / 5,242 tests passed**.
+
+**Deferred to the next phases**
+
+- Developments editor and system/region/belt/structure entry points.
+- Icon summary resolver and legacy-flag adoption.
+- Orphan reassignment UI.
+- Kingdom links and numeric effects.

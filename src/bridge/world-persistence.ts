@@ -10,6 +10,7 @@ import {
   STRUCTURE_STATUSES
 } from "@/model/system/system-structures";
 import { DICE } from "@/types/character-actions";
+import { DEVELOPMENT_STATUSES, DEVELOPMENT_TIERS } from "@/types/development";
 import type { OrogenPainterOptions } from "./orogen-layer-painter";
 import { orogenService } from "./orogen-service";
 import { type OrogenSpec, OrogenSpecSchema } from "./orogen-spec";
@@ -483,6 +484,52 @@ export const StructureAnchorSchema = z.discriminatedUnion("type", [
   })
 ]);
 
+export const DevelopmentAnchorSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("region"),
+    bodyId: z.string().min(1),
+    regionId: z.string().min(1)
+  }),
+  z.object({
+    type: z.literal("belt"),
+    beltId: z.string().min(1)
+  }),
+  z.object({
+    type: z.literal("structure"),
+    structureId: z.string().min(1)
+  }),
+  z.object({
+    type: z.literal("body"),
+    bodyId: z.string().min(1),
+    zone: z.enum(STRUCTURE_ANCHOR_ZONES)
+  }),
+  z.object({
+    type: z.literal("star"),
+    orbitAU: z.number().positive()
+  })
+]);
+
+export const SystemDevelopmentSchema = z.object({
+  id: z.string().min(1),
+  defId: z.string().min(1),
+  name: z.string().optional(),
+  anchor: DevelopmentAnchorSchema,
+  status: z.enum(DEVELOPMENT_STATUSES),
+  tier: z.enum(DEVELOPMENT_TIERS).optional(),
+  ownerPolityId: z.string().optional(),
+  population: z.number().nonnegative().optional(),
+  notes: z.string().optional(),
+  lock: z.boolean().optional(),
+  removed: z.boolean().optional(),
+  source: z.enum(["manual", "kingdom", "generated", "legacy"]).optional(),
+  kingdomLink: z
+    .object({
+      burgId: z.number().int().nonnegative(),
+      structureInstanceId: z.string().min(1)
+    })
+    .optional()
+});
+
 const BaseStructureFields = {
   id: z.string().min(1),
   name: z.string().min(1),
@@ -805,6 +852,7 @@ export const AstralSystemRecordSchema = z.object({
   beltOverrides: z.record(z.string(), BeltOverrideSchema).optional(),
   customBelts: z.array(CustomBeltSchema).optional(),
   structures: z.array(SystemStructureSchema).optional(),
+  developments: z.array(SystemDevelopmentSchema).optional(),
   cultureRegime: z.enum(["auto", "nearFuture", "swordAndPlanet", "sectorColony", "shattered"]).optional(),
   cultureSet: z.string().optional(),
   coreWorlds: z.enum(["one", "several", "auto"]).optional(),

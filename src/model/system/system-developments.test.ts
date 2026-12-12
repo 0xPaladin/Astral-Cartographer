@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import type { SystemModel } from "@/bridge/system/system-model";
+import { DEVELOPMENTS, DEVELOPMENTS_BY_ID } from "@/data/developments";
+import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
+import { DEVELOPMENT_ANCHOR_TYPES } from "@/types/development";
+import {
+  addDevelopment,
+  developmentAnchorKey,
+  developmentsForAnchor,
+  developmentsWithTag,
+  removeDevelopment,
+  resolveDevelopments,
+  updateDevelopment,
+  validateDevelopmentAnchor
+} from "./system-developments";
+
+function host(): SystemModel {
+  return {
+    bodies: [{ id: "planet-1" }, { id: "planet-2" }],
+    belts: [{ id: "belt-1" }],
+    structures: [{ id: "struct-1" }],
+    society: {
+      bodies: {
+        "planet-1": { regionMap: { regions: [{ id: "region-1" }] } }
+      }
+    },
+    developments: []
+  } as unknown as SystemModel;
+}
+
+describe("system development catalog", () => {
+  it("has unique ids, valid anchors and real kingdom links", () => {
+    expect(new Set(DEVELOPMENTS.map(development => development.id)).size).toBe(DEVELOPMENTS.length);
+    for (const development of DEVELOPMENTS) {
+      expect(development.allowedAnchors.length).toBeGreaterThan(0);
+      for (const anchor of development.allowedAnchors) expect(DEVELOPMENT_ANCHOR_TYPES).toContain(anchor);
+      if (development.kingdomStructureId) expect(STRUCTURES_BY_ID[development.kingdomStructureId]).toBeDefined();
+    }
+    expect(Object.keys(DEVELOPMENTS_BY_ID)).toHaveLength(DEVELOPMENTS.length);
+  });
+});
+
+describe("system development anchors", () => {
+  it("keys every anchor stably", () => {
+    expect(developmentAnchorKey({ type: "region", bodyId: "planet-1", regionId: "region-1" })).toBe(
+      "region:planet-1/region-1"
+    );
+    expect(developmentAnchorKey({ type: "belt", beltId: "belt-1" })).toBe("belt:belt-1");
+    expect(developmentAnchorKey({ type: "structure", structureId: "struct-1" })).toBe("structure:struct-1");
+    expect(developmentAnchorKey({ type: "body", bodyId: "planet-1", zone: "high" })).toBe("body:planet-1/high");
+    expect(developmentAnchorKey({ type: "star", orbitAU: 1.2 })).toBe("star:1.2");
+  });
+
+  it("validates every anchor type against the live model", () => {
+    const model = host();
+    expect(validateDevelopmentAnchor({ type: "region", bodyId: "planet-1", regionId: "region-1" }, model)).toBeNull();
+    expect(validateDevelopmentAnchor({ type: "region", bodyId: "planet-1", regionId: "nope" }, model)).toBe(
+      "Unknown region"
+    );
+    expect(validateDevelopmentAnchor({ type: "region", bodyId: "nope", regionId: "region-1" }, model)).toBe(
+      "Unknown body"
+    );
+    expect(validateDevelopmentAnchor({ type: "belt", beltId: "belt-1" }, model)).toBeNull();
+    expect(validateDevelopmentAnchor({ type: "belt", beltId: "nope" }, model)).toBe("Unknown belt");
+    expect(validateDevelopmentAnchor({ type: "structure", structureId: "struct-1" }, model)).toBeNull();
+    expect(validateDevelopmentAnchor({ type: "structure", structureId: "nope" }, model)).toBe("Unknown structure");
+    expect(validateDevelopmentAnchor({ type: "body", bodyId: "planet-1", zone: "low" }, model)).toBeNull();
+    expect(validateDevelopmentAnchor({ type: "body", bodyId: "nope", zone: "low" }, model)).toBe("Unknown body");
+    expect(validateDevelopmentAnchor({ type: "star", orbitAU: 1.2 }, model)).toBeNull();
+    expect(validateDevelopmentAnchor({ type: "star", orbitAU: 0 }, model)).toBe("Orbit must be positive");
+  });
+});
+
+describe("system development operations", () => {
+  it("adds a development with a stable id and manual lock by default", () => {
+    const model = addDevelopment(host(), {
+      defId: "spaceport",
+      anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" }
+    });
+    expect(model.developments).toHaveLength(1);
+    expect(model.developments[0]).toMatchObject({
+      id: "dev-1",
+      defId: "spaceport",
+      status: "active",
+      lock: true,
+      source: "manual"
+    });
+  });
+
+  it("rejects an invalid host, a disallowed anchor and a duplicate template", () => {
+    const base = host();
+    expect(
+      addDevelopment(base, { defId: "spaceport", anchor: { type: "structure", structureId: "nope" } }).developments
+    ).toHaveLength(0);
+    expect(
+      addDevelopment(base, { defId: "landingPier", anchor: { type: "star", orbitAU: 1 } }).developments
+    ).toHaveLength(0);
+
+    const withPort = addDevelopment(base, {
+      defId: "spaceport",
+      anchor: { type: "belt", beltId: "belt-1" }
+    });
+    expect(
+      addDevelopment(withPort, { defId: "spaceport", anchor: { type: "belt", beltId: "belt-1" } }).developments
+    ).toHaveLength(1);
+  });
+
+  it("allows multiple copies for templates that opt in", () => {
+    let model = addDevelopment(host(), { defId: "drift", anchor: { type: "belt", beltId: "belt-1" } });
+    model = addDevelopment(model, { defId: "drift", anchor: { type: "belt", beltId: "belt-1" } });
+    expect(model.developments).toHaveLength(2);
+  });
+
+  it("updates and removes developments, tombstoning generated records", () => {
+    const model = addDevelopment(host(), {
+      defId: "shrine",
+      anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" }
+    });
+    const updated = updateDevelopment(model, "dev-1", { name: "Relay Shrine", status: "construction" });
+    expect(updated.developments[0]).toMatchObject({ name: "Relay Shrine", status: "construction" });
+
+    const invalid = updateDevelopment(updated, "dev-1", { anchor: { type: "belt", beltId: "nope" } });
+    expect(invalid.developments[0]!.anchor).toEqual({ type: "region", bodyId: "planet-1", regionId: "region-1" });
+
+    expect(removeDevelopment(updated, "dev-1").developments).toHaveLength(0);
+    const generated = { ...updated, developments: [{ ...updated.developments[0]!, source: "generated" as const }] };
+    expect(removeDevelopment(generated, "dev-1").developments[0]!.removed).toBe(true);
+  });
+
+  it("filters by anchor and tag", () => {
+    const model = addDevelopment(host(), { defId: "spaceport", anchor: { type: "belt", beltId: "belt-1" } });
+    expect(developmentsForAnchor(model, { type: "belt", beltId: "belt-1" })).toHaveLength(1);
+    expect(developmentsWithTag(model, "port")).toHaveLength(1);
+    expect(developmentsWithTag(model, "faith")).toHaveLength(0);
+  });
+
+  it("normalizes saved records and drops removed, duplicate and unknown templates", () => {
+    const input = [
+      {
+        id: "dev-1",
+        defId: "spaceport",
+        name: "  Port  ",
+        anchor: { type: "belt" as const, beltId: "belt-1" },
+        status: "active" as const
+      },
+      { id: "dev-1", defId: "shrine", anchor: { type: "belt" as const, beltId: "belt-1" }, status: "active" as const },
+      { id: "dev-2", defId: "nope", anchor: { type: "belt" as const, beltId: "belt-1" }, status: "active" as const },
+      {
+        id: "dev-3",
+        defId: "shrine",
+        anchor: { type: "belt" as const, beltId: "belt-1" },
+        status: "active" as const,
+        removed: true
+      }
+    ];
+    const resolved = resolveDevelopments(input);
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]!.name).toBe("Port");
+  });
+});
