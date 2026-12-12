@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { planStateTheaters, surveyStateSystems, writeStateTheaters } from "./astral-forces";
+
+/** A 16-cell hyperlane chain: cells 1–14 are the state's systems, 0 and 15 are neighbours. */
+function setupPack({ routes = true }: { routes?: boolean } = {}) {
+  const cells = 16;
+  const chain: Record<number, Record<number, number>> = {};
+  if (routes) {
+    for (let cell = 0; cell < cells; cell++) {
+      chain[cell] = {};
+      if (cell > 0) chain[cell][cell - 1] = 1;
+      if (cell < cells - 1) chain[cell][cell + 1] = 1;
+    }
+  }
+
+  const burgs: unknown[] = [0];
+  for (let id = 1; id <= 14; id++) {
+    burgs.push({
+      i: id,
+      cell: id,
+      x: id * 10,
+      y: 10,
+      state: 1,
+      population: id === 7 ? 80 : id === 14 ? 40 : 10 + id * 2,
+      capital: id === 7 ? 1 : 0,
+      port: id === 14 ? 1 : 0,
+      removed: false
+    });
+  }
+
+  globalThis.pack = {
+    cells: {
+      c: Array.from({ length: cells }, (_, cell) => {
+        const neighbors: number[] = [];
+        if (cell > 0) neighbors.push(cell - 1);
+        if (cell < cells - 1) neighbors.push(cell + 1);
+        return neighbors;
+      }),
+      state: new Uint16Array([2, ...Array(14).fill(1), 3]),
+      province: new Uint16Array([0, ...Array.from({ length: 14 }, (_, index) => Math.floor(index / 4) + 1), 0]),
+      development: new Uint8Array([
+        0,
+        ...Array.from({ length: 14 }, (_, index) => (index + 1 === 7 ? 95 : Math.min(100, 20 + (index + 1) * 5))),
+        0
+      ]),
+      routes: chain
+    },
+    burgs,
+    states: [
+      { i: 0, name: "Neutrals" },
+      { i: 1, name: "Test", capital: 7, alert: 10, neighbors: [2, 3], diplomacy: ["x", "x", "x"] },
+      { i: 2, name: "Rim", capital: 0, alert: 2 },
+      { i: 3, name: "Far", capital: 0, alert: 2 }
+    ]
+  } as unknown as typeof pack;
+}
+
+describe("Astral force survey and theaters", () => {
+  beforeEach(() => setupPack());
+
+  it("scores every living system for value, threat and command", () => {
+    const systems = surveyStateSystems(1);
+    expect(systems.map(system => system.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+
+    const capital = systems.find(system => system.id === 7)!;
+    const port = systems.find(system => system.id === 14)!;
+    const rim = systems.find(system => system.id === 1)!;
+    const interior = systems.find(system => system.id === 2)!;
+
+    expect(capital.capital).toBe(true);
+    expect(port.port).toBe(true);
+    expect(rim.border).toBe(true);
+    expect(port.border).toBe(true);
+    expect(capital.border).toBe(false);
+
+    expect(rim.threat).toBeGreaterThan(capital.threat);
+    expect(capital.value).toBeGreaterThan(interior.value);
+    expect(capital.command).toBeGreaterThan(interior.command);
+  });
+
+  it("partitions every system exactly once into commanded theaters", () => {
+    const theaters = planStateTheaters(1);
+    const assigned = theaters.flatMap(theater => theater.systemIds).sort((a, b) => a - b);
+
+    expect(theaters.length).toBe(3);
+    expect(assigned).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(new Set(assigned).size).toBe(assigned.length);
+    for (const theater of theaters) {
+      expect(theater.state).toBe(1);
+      expect(theater.systemIds).toContain(theater.hqSystem);
+      expect(theater.fleetIds).toEqual([]);
+      expect(theater.armyIds).toEqual([]);
+      expect(theater.name).toBe(`Test Theater ${theater.i + 1}`);
+    }
+    expect(theaters.some(theater => theater.systemIds.includes(7))).toBe(true);
+  });
+
+  it("is deterministic and writes the commands onto the state", () => {
+    const theaters = planStateTheaters(1);
+    expect(planStateTheaters(1)).toEqual(theaters);
+    expect(writeStateTheaters(1)).toEqual(theaters);
+    expect(pack.states[1].theaters).toEqual(theaters);
+  });
+
+  it("falls back to distances when the hyperlane graph is disconnected", () => {
+    setupPack({ routes: false });
+    const theaters = planStateTheaters(1);
+    expect(theaters.length).toBe(3);
+    expect(theaters.flatMap(theater => theater.systemIds)).toHaveLength(14);
+  });
+
+  it("returns nothing for a state without systems", () => {
+    expect(surveyStateSystems(2)).toEqual([]);
+    expect(planStateTheaters(2)).toEqual([]);
+  });
+});

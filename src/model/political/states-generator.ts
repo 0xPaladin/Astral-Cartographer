@@ -30,6 +30,7 @@ import { getPolesOfInaccessibility } from "@/utils/path-utils";
 import { gauss, generateSeed, P, ra, rand, rw } from "@/utils/probability-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import { requireAdjustments, requireName, requireOneOf } from "@/utils/validation-utils";
+import type { Formation, Theater } from "./astral-forces";
 import { type BurgRealm, Burgs, getBurgRealm, isSurfaceBurg } from "./burgs-generator";
 import type { Regiment } from "./military-generator";
 import type { Province } from "./provinces-generator";
@@ -70,6 +71,9 @@ export interface State {
   fullName?: string;
   form?: string;
   military?: Regiment[];
+  /** Astral strategic commands and formations; state.military stays the tactical list */
+  theaters?: Theater[];
+  formations?: Formation[];
   provinces?: number[];
   alert?: number;
   economy: StateFinance;

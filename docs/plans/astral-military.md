@@ -1,7 +1,8 @@
 # Plan — Astral Military: strategic force generation and placement
 
-Updated: 2026-12-11. **Status: Phase 0 — design locked; implementation not started.** Branch
-`astral_military`, cut from `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
+Updated: 2026-12-11. **Status: Phases 0–1 shipped (design locked; survey scoring and theater
+partition). Force generation, placement and the map/UI are next.** Branch `astral_military`, cut
+from `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
 `src/model/political/military-units.ts`, `src/controllers/astral-mode.ts`,
 `src/data/roster-content.ts`, `src/data/rosters/*.json`, and the Astral wiki's
 [Astral Military Forces](../wiki/Astral-Cartographer.md#astral-military-forces).
@@ -271,11 +272,18 @@ Optional Phase 4: add doctrine branches (`armor`, `artillery`, `aviation`, `logi
 | Phase | Scope | Output |
 |---|---|---|
 | **0** | This plan; lock decisions | `docs/plans/astral-military.md` |
-| **1** | Types, survey, theater partition | `Theater`/`Formation` types, `surveySystems`, `planTheaters`; no behavior change |
+| **1** | Types, survey, theater partition — **shipped** | `Theater`/`Formation` types, `surveySystems`, `planTheaters`; no behavior change |
 | **2** | Formation generation | Reuse `draft()`, form fleets/armies/garrisons/reserve, names, `formationId`; Astral only |
 | **3** | Placement and map | Homeports/stations, one token per fleet/army, Formation Inspector, Armed Forces overview |
 | **4** | Doctrine and composition | Optional new branches, task-force/division tailoring, regime variants |
 | **5** | Living World posture | Readiness, supply, patrol/rotation; deferred by decision |
+
+**Phase 1 shipped.** `src/model/political/astral-forces.ts` adds the `Theater`/`Formation` types,
+`surveyStateSystems()` (capital, shipyard, junction, border, value, threat, command) and
+`planStateTheaters()` (capital-first seeds, farthest-system expansion, hyperlane-hop assignment
+with a province tie-break, Euclidean fallback for disconnected charts). `writeStateTheaters()` is
+available but not called by generation yet, so the current military is unchanged. Tests cover
+scoring, full and unique assignment, determinism, the disconnected fallback, and an empty state.
 
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.
