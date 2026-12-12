@@ -20,6 +20,7 @@ import {
 import { ACTIVITIES } from "@/data/kingmaker-activities";
 import { EVENTS, type EventDef, RANDOM_EVENT_TABLE } from "@/data/kingmaker-events";
 import { STRUCTURES, type StructureDef } from "@/data/kingmaker-structures";
+import { structureName } from "@/data/settings/terms";
 import { Pack } from "@/model/graph/pack-generator";
 import {
   blockLots,
@@ -170,6 +171,8 @@ export interface TurnXpResult {
 
 export interface SettlementActionResult {
   action: "build" | "repair" | "upgrade" | "demolish";
+  /** stable catalog id when the result refers to a structure */
+  structureId?: string;
   name: string;
   /** present only when a rules check was actually rolled; GM placement leaves it out */
   check?: KingdomCheckResult;
@@ -789,7 +792,7 @@ class KingdomModule {
   ): { border?: SettlementSide } | string {
     if (!def.flags?.border) return {};
     const border = requested ?? fallback;
-    if (!border) return `Choose a border for ${def.name}`;
+    if (!border) return `Choose a border for ${structureName(def.id, def.name)}`;
     return { border };
   }
 
@@ -921,9 +924,10 @@ class KingdomModule {
 
     this.placeStructure(settlement, def, grid, lots, borderResult.border, sheet.turn);
     this.applyBorderInfrastructure(settlement, def, grid, borderResult.border);
-    this.logEntry(sheet, `Built ${def.name}`);
+    const name = structureName(def.id, def.name);
+    this.logEntry(sheet, `Built ${name}`);
     Pack.markChanged();
-    return { action: "build", name: def.name, built: true, rubble: false, applied: ["Built"] };
+    return { action: "build", structureId: def.id, name, built: true, rubble: false, applied: ["Built"] };
   }
 
   /** Place, replace or clear the structure in one lot (the Buildings table) */
@@ -946,11 +950,14 @@ class KingdomModule {
       if (!existing && value !== "rubble") return "Lot is empty";
       if (existing) this.removeStructure(settlement, existing);
       else data.lots[lot] = null;
-      this.logEntry(sheet, existing ? `Removed ${structureDef(existing)?.name ?? "structure"}` : "Cleared Rubble");
+      const existingDef = existing ? structureDef(existing) : undefined;
+      const name = existingDef ? structureName(existingDef.id, existingDef.name) : "Rubble";
+      this.logEntry(sheet, existing ? `Removed ${name}` : "Cleared Rubble");
       Pack.markChanged();
       return {
         action: "demolish",
-        name: existing ? (structureDef(existing)?.name ?? "Structure") : "Rubble",
+        structureId: existingDef?.id,
+        name,
         built: false,
         rubble: false,
         applied: [existing ? "Removed" : "Rubble cleared"]
@@ -961,7 +968,7 @@ class KingdomModule {
     if (!def) return `Unknown structure ${structureId}`;
     if (def.id === "rubble") return "Rubble is not built";
     if (existing?.structureId === def.id) return "The structure is already there";
-    if (def.lots === 0) return `${def.name} is infrastructure; use the Infrastructure table`;
+    if (def.lots === 0) return `${structureName(def.id, def.name)} is infrastructure; use the Infrastructure table`;
 
     const block = blockOfLot(lot);
     const available = blockLots(block).filter(candidate => {
@@ -973,9 +980,10 @@ class KingdomModule {
     const lots = [lot, ...available.filter(candidate => candidate !== lot)].slice(0, def.lots);
     if (existing) this.removeStructure(settlement, existing);
     this.placeStructure(settlement, def, grid, lots, undefined, sheet.turn);
-    this.logEntry(sheet, `Placed ${def.name}`);
+    const name = structureName(def.id, def.name);
+    this.logEntry(sheet, `Placed ${name}`);
     Pack.markChanged();
-    return { action: "build", name: def.name, built: true, rubble: false, applied: ["Placed"] };
+    return { action: "build", structureId: def.id, name, built: true, rubble: false, applied: ["Placed"] };
   }
 
   /** Move a wall or bridge to another side (Infrastructure table Flags) */
@@ -987,7 +995,7 @@ class KingdomModule {
     if (!instance) return "Unknown structure";
     const def = structureDef(instance);
     if (!def) return "Unknown structure";
-    if (!def.flags?.border) return `${def.name} has no border`;
+    if (!def.flags?.border) return `${structureName(def.id, def.name)} has no border`;
     const data = settlement.grids[instance.grid];
     if (!data) return "Invalid grid";
     if (instance.border) {
@@ -1013,12 +1021,13 @@ class KingdomModule {
     if (!instance) return "Unknown structure";
     const def = structureDef(instance);
     if (!def) return "Unknown structure";
-    if (!instance.damaged) return `${def.name} is not damaged`;
+    if (!instance.damaged) return `${structureName(def.id, def.name)} is not damaged`;
 
     instance.damaged = false;
-    this.logEntry(sheet, `Repaired ${def.name}`);
+    const name = structureName(def.id, def.name);
+    this.logEntry(sheet, `Repaired ${name}`);
     Pack.markChanged();
-    return { action: "repair", name: def.name, built: false, rubble: false, applied: ["Repaired"] };
+    return { action: "repair", structureId: def.id, name, built: false, rubble: false, applied: ["Repaired"] };
   }
 
   /** Replace a structure with its upgrade as the GM; no cost or check */
@@ -1037,7 +1046,8 @@ class KingdomModule {
     if (!oldDef) return "Unknown structure";
     const def = STRUCTURES.find(candidate => candidate.id === structureId);
     if (!def) return `Unknown structure ${structureId}`;
-    if (!def.upgradeFrom?.includes(oldDef.id)) return `${def.name} does not upgrade from ${oldDef.name}`;
+    if (!def.upgradeFrom?.includes(oldDef.id))
+      return `${structureName(def.id, def.name)} does not upgrade from ${structureName(oldDef.id, oldDef.name)}`;
 
     const grid = instance.grid;
     if (!settlement.grids[grid]) return "Invalid grid";
@@ -1054,9 +1064,10 @@ class KingdomModule {
       delete settlement.grids[grid].walls[oldBorder];
     }
     this.applyBorderInfrastructure(settlement, def, grid, borderResult.border);
-    this.logEntry(sheet, `Upgraded ${oldDef.name} → ${def.name}`);
+    const name = structureName(def.id, def.name);
+    this.logEntry(sheet, `Upgraded ${structureName(oldDef.id, oldDef.name)} → ${name}`);
     Pack.markChanged();
-    return { action: "upgrade", name: def.name, built: true, rubble: false, applied: ["Upgraded"] };
+    return { action: "upgrade", structureId: def.id, name, built: true, rubble: false, applied: ["Upgraded"] };
   }
 
   /** Demolish one lot (or clear Rubble) as the GM; no cost or check */
@@ -1074,7 +1085,7 @@ class KingdomModule {
     const instance = value === "rubble" ? undefined : structureAt(settlement, lot, grid);
     if (value !== "rubble" && !instance) return "Unknown structure";
     const def = instance ? structureDef(instance) : undefined;
-    const name = def?.name ?? "Rubble";
+    const name = def ? structureName(def.id, def.name) : "Rubble";
 
     if (!instance) data.lots[lot] = null;
     else this.removeStructureLot(settlement, instance, lot);
@@ -1082,6 +1093,7 @@ class KingdomModule {
     Pack.markChanged();
     return {
       action: "demolish",
+      structureId: def?.id,
       name,
       built: false,
       rubble: false,
@@ -1101,9 +1113,10 @@ class KingdomModule {
 
     this.clearInfrastructure(settlement, instance, def);
     this.removeStructure(settlement, instance);
-    this.logEntry(sheet, `Demolished ${def.name}`);
+    const name = structureName(def.id, def.name);
+    this.logEntry(sheet, `Demolished ${name}`);
     Pack.markChanged();
-    return { action: "demolish", name: def.name, built: false, rubble: false, applied: ["Demolished"] };
+    return { action: "demolish", structureId: def.id, name, built: false, rubble: false, applied: ["Demolished"] };
   }
 
   /** Grow a settlement freely; the milestone XP is awarded when the normal checklist is met */

@@ -8,6 +8,15 @@ export const ASTRAL_TREK_PACK: SettingPack = {
   cultureSet: "astralTrek",
   nameBases: ["TRKCO", "TRKTE", "TRKCN", "TRKSY"],
   vocabulary: {
+    structures: {
+      barracks: "Crew Barracks",
+      hospital: "Medical Center",
+      inn: "Crew Quarters",
+      jail: "Security Brig",
+      townHall: "Administration Hub",
+      watchtower: "Sensor Mast",
+      waterfront: "Starbase Concourse"
+    },
     buildings: {
       hospital: "Sickbay",
       tavern: "Mess Lounge",

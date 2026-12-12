@@ -153,6 +153,40 @@ describe("SettlementEditor", () => {
     expect(body).toContain("Exotic Laboratory");
     expect(body).not.toContain("Alchemy Laboratory");
     expect(body).toContain("Academy"); // generic names keep the catalog's
+    expect(body).toContain("Citadel");
+    expect(body).toContain("Cantina");
+    expect(body).not.toContain("Castle");
+  });
+
+  it("uses setting-aware structure details in the info card", () => {
+    vi.stubGlobal("options", {
+      app: { mode: null },
+      generation: { setting: "astralTrek" },
+      map: {
+        units: {
+          distance: { unit: "mi", scale: 3 },
+          population: { scale: 1000, urbanization: { rate: 0.2 } },
+          area: { unit: "square" }
+        },
+        goods: []
+      }
+    });
+    vi.stubGlobal("pack", makePack());
+    const sheet = Kingdom.create(1, {});
+    SettlementEditor.open(1);
+
+    change('[data-building-lot="0"]', "arcanistsTower");
+    expect(document.querySelector(".seOutcome")?.textContent).toContain("Savant's Tower");
+    expect(sheet.log.at(-1)?.text).toBe("Placed Savant's Tower");
+    click('[data-info-structure="arcanistsTower"]');
+    const card = document.querySelector(".seInfoCard")?.textContent ?? "";
+    expect(card).toContain("Savant's Tower");
+    expect(card).toContain("Psionics");
+    expect(card).toContain("Quell Unrest (Psionics)");
+    expect(card).toContain("esoteric items");
+    expect(card).toContain("Metals");
+    expect(card).not.toContain("Arcanist's Tower");
+    expect(card).not.toContain("Magic)");
   });
 
   it("sets borders and places a building from the building grid", () => {

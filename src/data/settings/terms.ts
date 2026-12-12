@@ -31,7 +31,7 @@ export function term(group: Group, id: string, fallback: string, settingId?: str
   return terms(settingId)[group][id] ?? fallback;
 }
 
-export const skillName = (id: string): string => term("skills", id, capitalize(id));
+export const skillName = (id: string, settingId?: string): string => term("skills", id, capitalize(id), settingId);
 export const commodityLabel = (id: string): string => term("commodities", id, capitalize(id));
 export const capitalLabel = (id: string, settingId?: string): string => term("capitals", id, id, settingId);
 

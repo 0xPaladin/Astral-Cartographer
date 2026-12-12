@@ -140,7 +140,7 @@ the catalog's word, and every helper falls back to it. Renamed in the core:
 | :--- | :--- |
 | Kingdom commodities | all 5: Food, Components, Luxuries, Metals, Structurals |
 | Kingdom skills | all 16 (agriculture → Agroponics, boating → Piloting, folklore → Xenolore, magic → Psionics, wilderness → Survival…) |
-| Structures | 16 of 76 (magicalStreetlamps → Sensor Grid, sewerSystem → Life Support, granary → Hydroponic Silo, smithy → Machine Shop, wallStone → Wall, Armored…) |
+| Structures | all 76 (castle → Citadel, tavernDive → Cantina, temple → Sanctuary, palace → Governor's Complex, sewerSystem → Life Support, granary → Hydroponic Silo…) |
 | Activities | 3 of 41 (prognostication → Forecasting, supernaturalSolution → Psionic Solution, hireAdventurers → Hire Specialists) |
 | Events | 4 of 45 (undeadUprising → Servitor Uprising, goblinBacklash → Feral Backlash, monsterActivity/Hunt → Creature …) |
 | Downtime capitals | all 5 (gp → Credits; magic → Psionics) |
@@ -168,8 +168,14 @@ the catalog's word, and every helper falls back to it. Renamed in the core:
 - Charter and government flavor text is not rendered anywhere, so the Golarion lines stay in the
   data unused; names are what the UI shows.
 - Precedence: pack, then core, then the catalog name.
+- Settlement structures are fully covered: all 76 ids have a core display name, and packs override
+  only their own register. `src/data/settings/structure-display.ts` formats item-bonus targets such
+  as `Quell Unrest (Magic)` at display time; `targetsActivity()` keeps reading the canonical string.
+  Structure `effects` text is written as setting-neutral mechanics rather than naming fantasy
+  structures or traditions.
 - **Tests:** precedence; schema default and old-map load; a recipe carries `setting`; each editor
-  renders the setting's word for astralTrek and the catalog word for fantasy.
+  renders the setting's word for astralTrek and the catalog word for fantasy; all 76 structure ids
+  resolve; the info card resolves structure, skill, commodity and bonus-target names.
 - **Acceptance:** pick a setting in Create, open an empire sheet and a system's organizations, and
   every label reads in that setting with the same numbers.
 
@@ -341,3 +347,21 @@ All original names. Labels were reviewed and kept.
 
 Assistant-written dossiers; the sector briefing export; new virtue words; the world-type trade
 tables; per-setting goods beyond renames.
+
+---
+
+## 12. Settlement structure reskin completion (2026-12-11)
+
+- `CORE_VOCABULARY.structures` now covers all 76 Pathfinder 2e settlement structure ids. Each
+  sci-fi pack adds only its own register overrides; generic names map to themselves so a new
+  structure id cannot silently fall back to a fantasy name.
+- `StructureDef.effects` no longer names fantasy structures, commodities or traditions. The info
+  card now describes neutral mechanics, and cross-references use “this structure” or “faith
+  structure” rather than Castle, Temple or Shrine.
+- `src/data/settings/structure-display.ts` resolves activity and parenthetical skill names in
+  item-bonus targets without changing the catalog strings that `targetsActivity()` parses.
+- The settlement editor uses `structureName`, `skillName`, `commodityLabel` and the target
+  formatter for options, cost, construction, item bonuses and upgrades. Kingdom results and turn
+  logs record the active setting's structure name.
+- Tests cover all 76 ids, invalid pack keys, banned fantasy vocabulary in Astral structure names
+  and effects, formatter output, and the Astral info card.

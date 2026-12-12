@@ -17,6 +17,19 @@ export const GRIMDARK_PACK: SettingPack = {
       adventurer: "Rogue Trader",
       agent: "Inquisitor"
     },
+    structures: {
+      barracks: "Home Guard Barracks",
+      castle: "Fortress Citadel",
+      cathedral: "Grand Basilica",
+      foundry: "Forge Complex",
+      guildhall: "Guild Manufactory",
+      hospital: "Surgeon's Bay",
+      jail: "Penal Block",
+      palace: "Governor's Bastion",
+      tavernDive: "Dockside Taproom",
+      temple: "Creed Shrine",
+      townHall: "Prefecture Hall"
+    },
     teams: {
       mage: "Sanctioned Psyker",
       priest: "Confessor",

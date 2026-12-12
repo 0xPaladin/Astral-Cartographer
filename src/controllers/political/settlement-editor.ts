@@ -2,9 +2,10 @@
 // Opened from the Kingdom Sheet's Settlements tab and the Burg editor.
 // Docs: docs/architecture/kingdom-sheet.md
 
-import { COMMODITY_LABELS, MILESTONES, SETTLEMENT_TYPES, SKILL_LABELS } from "@/data/kingmaker";
+import { MILESTONES, SETTLEMENT_TYPES } from "@/data/kingmaker";
 import { STRUCTURES, type StructureDef } from "@/data/kingmaker-structures";
-import { structureName } from "@/data/settings/terms";
+import { formatStructureTargets } from "@/data/settings/structure-display";
+import { commodityLabel, skillName, structureName } from "@/data/settings/terms";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Kingdom, type SettlementActionResult, type SettlementGrowthResult } from "@/model/political/kingdom";
 import {
@@ -343,11 +344,17 @@ function renderStructureInfo(id: string): string {
   const def = STRUCTURES.find(candidate => candidate.id === id);
   if (!def) return "";
   const upgradesFrom = (def.upgradeFrom ?? [])
-    .map(upgradeId => STRUCTURES.find(candidate => candidate.id === upgradeId)?.name)
+    .map(upgradeId => {
+      const upgrade = STRUCTURES.find(candidate => candidate.id === upgradeId);
+      return upgrade ? structureName(upgrade.id, upgrade.name) : undefined;
+    })
     .filter(Boolean)
     .join(", ");
   const upgradesTo = (def.upgradeTo ?? [])
-    .map(upgradeId => STRUCTURES.find(candidate => candidate.id === upgradeId)?.name)
+    .map(upgradeId => {
+      const upgrade = STRUCTURES.find(candidate => candidate.id === upgradeId);
+      return upgrade ? structureName(upgrade.id, upgrade.name) : undefined;
+    })
     .filter(Boolean)
     .join(", ");
   const rows: [string, string][] = [
@@ -357,14 +364,17 @@ function renderStructureInfo(id: string): string {
     [t("Cost"), costLabel(def.cost)],
     [
       t("Construction"),
-      `${def.construction.skills.map(skill => t(SKILL_LABELS[skill])).join("/")} (${t(
+      `${def.construction.skills.map(skill => t(skillName(skill))).join("/")} (${t(
         def.construction.rank
       )}) · ${t("DC {{dc}}", { dc: def.construction.dc })}`
     ],
     [
       t("Item bonus"),
       def.itemBonus
-        ? `${t("+{{bonus}} to {{targets}}", { bonus: def.itemBonus.bonus, targets: def.itemBonus.targets })}`
+        ? `${t("+{{bonus}} to {{targets}}", {
+            bonus: def.itemBonus.bonus,
+            targets: formatStructureTargets(def.itemBonus.targets)
+          })}`
         : "—"
     ],
     [t("Effects"), def.effects],
@@ -502,7 +512,8 @@ function renderOutcome(): string {
   if (growthNote) return `<div class="seOutcome">${escapeHtml(growthNote)}</div>`;
   if (!result) return "";
   const applied = result.applied.length ? `<span class="seMuted">${escapeHtml(result.applied.join(", "))}</span>` : "";
-  return `<div class="seOutcome"><b>${escapeHtml(result.name)}</b> ${applied}</div>`;
+  const name = result.structureId ? structureName(result.structureId, result.name) : result.name;
+  return `<div class="seOutcome"><b>${escapeHtml(name)}</b> ${applied}</div>`;
 }
 
 // --- options & labels ---
@@ -550,7 +561,7 @@ function costLabel(cost: StructureDef["cost"]): string {
   const parts = [`${cost.rp} RP`];
   for (const commodity of ["lumber", "luxuries", "ore", "stone"] as const) {
     const amount = cost[commodity] ?? 0;
-    if (amount) parts.push(`${amount} ${t(COMMODITY_LABELS[commodity])}`);
+    if (amount) parts.push(`${amount} ${t(commodityLabel(commodity))}`);
   }
   return parts.join(", ");
 }

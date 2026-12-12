@@ -70,6 +70,8 @@ The **Settlement Editor** contains:
 
 **Building is free in GM mode.** The costs, construction checks and skill requirements are informational: placing, replacing, repairing and removing a structure never spends RP or commodities, never uses an activity, and never fails a roll. The GM can put any structure in any free lots, including beyond the settlement type's usual block count. The growth checklist is likewise informational; **Grow**/Force Grow always works. The first growth to Town/City/Metropolis awards the usual milestone XP only when the checklist was actually met, so early story-driven growth does not inflate XP.
 
+Structure names, construction skills, commodity costs and item-bonus text follow the active setting pack. An Astral sector reads **Citadel**, **Cantina** and **Psionics** instead of Castle, Tavern and Magic; ids, costs, checks and effects do not change.
+
 Still handled as game state:
 
 - Damaged structures stop providing their effects until repaired.
