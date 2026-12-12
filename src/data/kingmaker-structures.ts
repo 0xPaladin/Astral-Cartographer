@@ -81,7 +81,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 18, ore: 2, stone: 5 },
     construction: { skills: ["industry"], rank: "trained", dc: 16 },
     itemBonus: { bonus: 1, targets: "Demolish" },
-    effects: "Settlement level +1 for alchemical items (stacks ×3); +1 item to Identify Alchemy",
+    effects: "Settlement level +1 for exotic items (stacks ×3); +1 item to Identify Exotics",
     flags: { settlementLevel: 1 }
   }),
   S({
@@ -94,7 +94,8 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 30, ore: 6 },
     construction: { skills: ["magic"], rank: "trained", dc: 20 },
     itemBonus: { bonus: 1, targets: "Quell Unrest (Magic)" },
-    effects: "Settlement level +1 for arcane items (stacks ×3); +1 item to Borrow an Arcane Spell / Learn a Spell",
+    effects:
+      "Settlement level +1 for esoteric items (stacks ×3); +1 item to Borrow an Esoteric Technique / Learn a Technique",
     flags: { settlementLevel: 1 }
   }),
   S({
@@ -120,7 +121,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 28, ore: 4, stone: 6 },
     construction: { skills: ["trade"], rank: "trained", dc: 20 },
     itemBonus: { bonus: 1, targets: "Tap Treasury" },
-    effects: "Capital Investment only within influence of a settlement with a Bank"
+    effects: "Capital Investment only within influence of a settlement with this structure"
   }),
   S({
     id: "barracks",
@@ -133,7 +134,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["defense"], rank: "untrained", dc: 16 },
     upgradeTo: ["garrison"],
     itemBonus: { bonus: 1, targets: "Garrison/Recover/Recruit Army (Appendix 3)" },
-    effects: "First barracks in any settlement: Unrest −1",
+    effects: "First in a settlement: Unrest −1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -146,7 +147,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 6, lumber: 2 },
     construction: { skills: ["agriculture"], rank: "untrained", dc: 15 },
     itemBonus: { bonus: 1, targets: "Establish Trade Agreement" },
-    effects: "On build: Unrest −1 if fewer than 4 breweries in the settlement"
+    effects: "On build: Unrest −1 if fewer than 4 of this structure in the settlement"
   }),
   S({
     id: "bridge",
@@ -158,7 +159,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 6, lumber: 1 },
     construction: { skills: ["engineering"], rank: "untrained", dc: 16 },
     effects:
-      "Water Borders only (1 Lumber or 1 Stone). Restores island influence, negates the island Trade penalty, eases crossing; check the Bridge box on one Water Border",
+      "Water Borders only. Restores island influence, negates the island Trade penalty, eases crossing; check the bridge flag on one Water Border",
     flags: { requiresWaterBorder: true, border: "bridge" }
   }),
   S({
@@ -176,7 +177,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       bonus: 2,
       targets: "New Leadership, Pledge of Fealty, Send Diplomatic Envoy; Garrison/Recover/Recruit Army"
     },
-    effects: "First castle each turn: Unrest −1d4. In the capital: 3 Leadership activities per PC leader",
+    effects: "First each turn: Unrest −1d4. In the capital: 3 Leadership activities per PC leader",
     flags: { firstBuildUnrest: "1d4", capitalLeadership: true }
   }),
   S({
@@ -191,7 +192,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     upgradeFrom: ["temple"],
     itemBonus: { bonus: 3, targets: "Celebrate Holiday, Provide Care, Repair Reputation (Corruption)" },
     effects:
-      "First each turn: Unrest −4. +3 item to faith Recall Knowledge/Researching. Settlement level +3 for divine items (not with Shrine/Temple)",
+      "First each turn: Unrest −4. +3 item to faith Recall Knowledge/Researching. Settlement level +3 for faith items (not with another faith structure)",
     flags: { firstBuildUnrest: "4", settlementLevel: 3 }
   }),
   S({
@@ -203,7 +204,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     lots: 1,
     cost: { rp: 4, stone: 1 },
     construction: { skills: ["folklore"], rank: "untrained", dc: 15 },
-    effects: "Unrest from dangerous settlement events there reduced by 1 per cemetery (max 4)",
+    effects: "Unrest from dangerous settlement events there reduced by 1 per copy of this structure (max 4)",
     flags: { eventUnrestReduce: 1 }
   }),
   S({
@@ -228,7 +229,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 4 },
     construction: { skills: ["industry"], rank: "untrained", dc: 16 },
     itemBonus: { bonus: 1, targets: "Demolish" },
-    effects: "Some events worsen without a dump; cannot share a block with Residential",
+    effects: "Some events worsen without this structure; cannot share a block with Residential",
     flags: { noResidentialBlock: true }
   }),
   S({
@@ -266,7 +267,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 16, lumber: 5, ore: 2, stone: 3 },
     construction: { skills: ["industry"], rank: "trained", dc: 18 },
     itemBonus: { bonus: 1, targets: "Establish Work Site (mine)" },
-    effects: "+1 max Ore capacity each; cannot share a block with Residential",
+    effects: "+1 max capacity for its commodity each; cannot share a block with Residential",
     flags: { capacity: { commodity: "ore", amount: 1 }, noResidentialBlock: true }
   }),
   S({
@@ -293,7 +294,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 8, lumber: 1 },
     construction: { skills: ["trade"], rank: "untrained", dc: 15 },
     upgradeTo: ["luxuryStore", "marketplace"],
-    effects: "Without a General Store or Marketplace: settlement level −2 for purchases",
+    effects: "Without a purchase-access structure: settlement level −2 for purchases",
     flags: { purchaseAccess: true }
   }),
   S({
@@ -358,7 +359,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["industry"], rank: "untrained", dc: 15 },
     upgradeFrom: ["tenement"],
     upgradeTo: ["mansion", "orphanage"],
-    effects: "First houses each turn: Unrest −1",
+    effects: "First each turn: Unrest −1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -397,7 +398,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 14, lumber: 4, ore: 2, stone: 4 },
     construction: { skills: ["defense"], rank: "untrained", dc: 16 },
     itemBonus: { bonus: 1, targets: "Quell Unrest (Intrigue)" },
-    effects: "First jail each turn: Crime −1"
+    effects: "First each turn: Crime −1"
   }),
   S({
     id: "keep",
@@ -409,7 +410,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 32, lumber: 8, stone: 8 },
     construction: { skills: ["defense"], rank: "trained", dc: 18 },
     itemBonus: { bonus: 1, targets: "Deploy/Garrison/Train Army (Appendix 3)" },
-    effects: "First keep each turn: Unrest −1",
+    effects: "First each turn: Unrest −1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -435,7 +436,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 16, lumber: 5, ore: 1 },
     construction: { skills: ["industry"], rank: "trained", dc: 18 },
     itemBonus: { bonus: 1, targets: "Establish Work Site (lumber camp)" },
-    effects: "+1 max Lumber capacity each; must be adjacent to a Water Border",
+    effects: "+1 max capacity for its commodity each; must be adjacent to a Water Border",
     flags: { capacity: { commodity: "lumber", amount: 1 }, requiresWaterBorder: true }
   }),
   S({
@@ -450,7 +451,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     upgradeFrom: ["generalStore"],
     upgradeTo: ["magicShop"],
     itemBonus: { bonus: 1, targets: "Establish Trade Agreement" },
-    effects: "Block must contain a Mansion or Noble Villa; settlement level +1 for luxury magic items (stacks ×3)",
+    effects: "Block must contain an elite residence; settlement level +1 for luxury esoteric items (stacks ×3)",
     flags: { blockRequires: ["mansion", "nobleVilla"], settlementLevel: 1 }
   }),
   S({
@@ -465,7 +466,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     upgradeFrom: ["luxuryStore"],
     upgradeTo: ["occultShop"],
     itemBonus: { bonus: 1, targets: "Supernatural Solution" },
-    effects: "Settlement level +1 for magic items (stacks ×3, overlaps with specific stores)",
+    effects: "Settlement level +1 for esoteric items (stacks ×3, overlaps with specific stores)",
     flags: { settlementLevel: 1 }
   }),
   S({
@@ -505,7 +506,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["trade"], rank: "trained", dc: 19 },
     upgradeFrom: ["generalStore"],
     itemBonus: { bonus: 1, targets: "Establish Trade Agreement" },
-    effects: "Without a General Store or Marketplace: settlement level −2 for purchases",
+    effects: "Without a purchase-access structure: settlement level −2 for purchases",
     flags: { purchaseAccess: true }
   }),
   S({
@@ -569,7 +570,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     lots: 1,
     cost: { rp: 6, stone: 1 },
     construction: { skills: ["arts"], rank: "trained", dc: 18 },
-    effects: "First monument each turn: Unrest −1 and one Ruin −1",
+    effects: "First each turn: Unrest −1 and one Ruin −1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -595,7 +596,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["politics"], rank: "expert", dc: 19 },
     upgradeFrom: ["mansion"],
     itemBonus: { bonus: 1, targets: "Improve Lifestyle; Quell Unrest (Politics)" },
-    effects: "First noble villa each turn: Unrest −2",
+    effects: "First each turn: Unrest −2",
     flags: { firstBuildUnrest: "2" }
   }),
   S({
@@ -609,7 +610,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["magic"], rank: "master", dc: 32 },
     upgradeFrom: ["magicShop"],
     itemBonus: { bonus: 2, targets: "Prognostication" },
-    effects: "Settlement level +1 for magic items (stacks ×3); +2 item to esoteric Research/Recall Knowledge",
+    effects: "Settlement level +1 for esoteric items (stacks ×3); +2 item to esoteric Research/Recall Knowledge",
     flags: { settlementLevel: 1 }
   }),
   S({
@@ -636,7 +637,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 6, lumber: 2 },
     construction: { skills: ["industry"], rank: "untrained", dc: 16 },
     upgradeFrom: ["houses"],
-    effects: "First orphanage each turn: Unrest −1",
+    effects: "First each turn: Unrest −1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -654,7 +655,7 @@ export const STRUCTURES: readonly StructureDef[] = [
       targets: "New Leadership, Pledge of Fealty, Send Diplomatic Envoy; Garrison/Recover/Recruit Army"
     },
     effects:
-      "Capital only. First ever: Unrest −10. 3 Leadership activities per PC leader; Ruler +3 item on Leadership activities. After a capital move: functions as a 4-lot Noble Villa",
+      "Capital only. First ever: Unrest −10. 3 Leadership activities per PC leader; Ruler +3 item on Leadership activities. After a capital move: functions as a 4-lot elite residence",
     flags: { firstBuildUnrest: "10", capitalLeadership: true, capitalOnly: true }
   }),
   S({
@@ -668,7 +669,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["wilderness"], rank: "untrained", dc: 18 },
     upgradeTo: ["menagerie"],
     itemBonus: { bonus: 1, targets: "Rest and Relax (Wilderness)" },
-    effects: "First park each turn: Unrest −1",
+    effects: "First each turn: Unrest −1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -718,7 +719,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 36 },
     construction: { skills: ["wilderness"], rank: "trained", dc: 20 },
     itemBonus: { bonus: 1, targets: "Quell Unrest (Folklore)" },
-    effects: "Settlement level +1 for primal items (stacks ×3)",
+    effects: "Settlement level +1 for natural items (stacks ×3)",
     flags: { settlementLevel: 1 }
   }),
   S({
@@ -758,7 +759,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["folklore"], rank: "trained", dc: 15 },
     upgradeTo: ["temple"],
     itemBonus: { bonus: 1, targets: "Celebrate Holiday" },
-    effects: "Settlement level +1 for divine items (stacks ×3; not with Temple/Cathedral)",
+    effects: "Settlement level +1 for faith items (stacks ×3; not with a higher-tier faith structure)",
     flags: { settlementLevel: 1 }
   }),
   S({
@@ -820,7 +821,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 16, lumber: 2 },
     construction: { skills: ["industry"], rank: "trained", dc: 18 },
     itemBonus: { bonus: 1, targets: "Establish Work Site (quarry)" },
-    effects: "+1 max Stone capacity each",
+    effects: "+1 max capacity for its commodity each",
     flags: { capacity: { commodity: "stone", amount: 1 } }
   }),
   S({
@@ -833,7 +834,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 6, lumber: 2 },
     construction: { skills: ["industry"], rank: "trained", dc: 18 },
     itemBonus: { bonus: 1, targets: "Trade Commodities" },
-    effects: "Cannot share a block with Residential (except Tenements)",
+    effects: "Cannot share a block with Residential (except high-density housing)",
     flags: { noResidentialBlock: true }
   }),
   S({
@@ -846,7 +847,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 12, lumber: 1 },
     construction: { skills: ["trade"], rank: "trained", dc: 15 },
     upgradeTo: ["tavernPopular"],
-    effects: "First dive tavern each turn: Unrest −1 but Crime +1",
+    effects: "First each turn: Unrest −1 but Crime +1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -906,7 +907,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     upgradeTo: ["cathedral"],
     itemBonus: { bonus: 1, targets: "Celebrate Holiday, Provide Care" },
     effects:
-      "First temple each turn: Unrest −2; settlement level +1 for divine items (stacks ×3; not with Shrine/Cathedral)",
+      "First each turn: Unrest −2; settlement level +1 for faith items (stacks ×3; not with another faith structure)",
     flags: { firstBuildUnrest: "2", settlementLevel: 1 }
   }),
   S({
@@ -920,7 +921,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     construction: { skills: ["industry"], rank: "untrained", dc: 14 },
     upgradeTo: ["houses"],
     ruin: { kind: "any", points: 1 },
-    effects: "First tenements each turn: Unrest −1"
+    effects: "First each turn: Unrest −1"
   }),
   S({
     id: "theater",
@@ -934,7 +935,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     upgradeFrom: ["festivalHall"],
     upgradeTo: ["operaHouse"],
     itemBonus: { bonus: 2, targets: "Celebrate Holiday" },
-    effects: "First theater each turn: Unrest −1; +2 item to Performance Earn Income",
+    effects: "First each turn: Unrest −1; +2 item to Performance Earn Income",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -960,7 +961,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 22, lumber: 4, stone: 4 },
     construction: { skills: ["defense", "industry", "magic", "statecraft"], rank: "trained", dc: 16 },
     upgradeTo: ["castle"],
-    effects: "First town hall each turn: Unrest −1; in the capital: 3 Leadership activities per PC leader",
+    effects: "First each turn: Unrest −1; in the capital: 3 Leadership activities per PC leader",
     flags: { firstBuildUnrest: "1", capitalLeadership: true }
   }),
   S({
@@ -999,7 +1000,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 4, stone: 8 },
     construction: { skills: ["defense"], rank: "trained", dc: 20 },
     upgradeFrom: ["wallWooden"],
-    effects: "First stone wall per settlement: Unrest −1; check one border's wall box",
+    effects: "First per settlement: Unrest −1; check one border's wall flag",
     flags: { border: "wall", firstBuildUnrest: "1" }
   }),
   S({
@@ -1012,7 +1013,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 2, lumber: 4 },
     construction: { skills: ["defense"], rank: "untrained", dc: 15 },
     upgradeTo: ["wallStone"],
-    effects: "First wooden wall per settlement: Unrest −1; check one border's wall box",
+    effects: "First per settlement: Unrest −1; check one border's wall flag",
     flags: { border: "wall", firstBuildUnrest: "1" }
   }),
   S({
@@ -1025,7 +1026,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 12, lumber: 4 },
     construction: { skills: ["defense"], rank: "trained", dc: 18 },
     itemBonus: { bonus: 1, targets: "Checks to resolve events affecting the settlement" },
-    effects: "First watchtower each turn: Unrest −1 (4 Lumber or 4 Stone)",
+    effects: "First each turn: Unrest −1",
     flags: { firstBuildUnrest: "1" }
   }),
   S({
@@ -1067,7 +1068,7 @@ export const STRUCTURES: readonly StructureDef[] = [
     cost: { rp: 48, lumber: 12, luxuries: 12 },
     construction: { skills: ["industry"], rank: "master", dc: 27 },
     itemBonus: { bonus: 2, targets: "Improve Lifestyle, Quell Unrest" },
-    effects: "+2 item to Gather Information / Research; unlocks The Local Paper event",
+    effects: "+2 item to Gather Information / Research; unlocks a settlement event",
     source: "companion",
     note: "Requires the completion of Linzi's companion quest (Kingmaker Companion Guide pg. 54)"
   })

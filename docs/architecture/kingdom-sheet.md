@@ -53,6 +53,8 @@ It renders a **Growth card** (title, green/red condition pills, Grow or Force Gr
 
 All building is **free in GM mode**: costs, checks and activity limits are shown in the UI for reference but are not enforced. The operations only validate the grid geometry (lots, same block, not occupied) and the structure catalog.
 
+Display names, construction skills, commodity labels and item-bonus text come from the active setting pack (`src/data/settings/`); ids, costs and effects stay canonical. `structure-display.ts` resolves activity and skill names in bonus targets without changing the strings `targetsActivity()` parses.
+
 - `buildStructure(burgId, structureId, { lots, grid, border })` — places the structure in free lots (any block), sets its infrastructure flag or wall/bridge side, and logs it. No RP/commodity spend, no construction check, no on-build Unrest/Ruin/Fame changes.
 - `repairStructure(burgId, instanceId)` — clears `damaged`; no cost or roll.
 - `upgradeStructure(burgId, instanceId, structureId)` — checks `upgradeFrom`, expands the footprint inside the block when needed, and replaces the instance in place; no cost or roll.

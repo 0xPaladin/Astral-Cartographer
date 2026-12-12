@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STRUCTURES } from "@/data/kingmaker-structures";
 import {
   PF_BUILDINGS_CATALOG,
   PF_MANAGERS_CATALOG,
@@ -8,6 +9,7 @@ import {
 } from "@/data/pathfinder-downtime";
 import { CORE_VOCABULARY } from "./core-sci-fi";
 import { getSettingPack, resolveTerms, SETTING_PACKS, SYSTEM_SETTING_PACKS } from "./index";
+import { formatStructureTargets } from "./structure-display";
 import {
   buildingName,
   capitalShortLabel,
@@ -29,7 +31,8 @@ describe("setting vocabulary", () => {
     const terms = resolveTerms("astralTrek");
     expect(terms.structures.magicalStreetlamps).toBe("Sensor Grid");
     expect(terms.structures.sewerSystem).toBe("Life Support");
-    expect(terms.structures.academy).toBeUndefined(); // generic names keep the catalog's
+    expect(terms.structures.castle).toBe("Citadel");
+    expect(terms.structures.academy).toBe("Academy"); // generic names keep the catalog's
     expect(terms.activities.supernaturalSolution).toBe("Psionic Solution");
     expect(terms.activities.prognostication).toBe("Forecasting");
     expect(terms.events.undeadUprising).toBe("Servitor Uprising");
@@ -70,6 +73,36 @@ describe("setting vocabulary", () => {
       for (const id of Object.keys(resolved.managers)) expect(PF_MANAGERS_CATALOG[id]).toBeDefined();
     }
     expect(Object.keys(CORE_VOCABULARY.vehicleKinds).sort()).toEqual(["caravan", "caravans", "ship", "ships"]);
+  });
+
+  it("covers every settlement structure in the sci-fi core", () => {
+    const ids = STRUCTURES.map(structure => structure.id).sort();
+    const terms = resolveTerms("astralTrek");
+    expect(Object.keys(terms.structures).sort()).toEqual(ids);
+    for (const structure of STRUCTURES) expect(terms.structures[structure.id]).toBeTruthy();
+
+    for (const pack of [...Object.values(SETTING_PACKS), ...Object.values(SYSTEM_SETTING_PACKS)].filter(p => p.sciFi)) {
+      for (const id of Object.keys(pack.vocabulary.structures ?? {})) expect(ids).toContain(id);
+    }
+  });
+
+  it("keeps fantasy structure names and effects out of the astral register", () => {
+    const fantasy =
+      /\b(castle|cathedral|tavern|temple|thieves|palace|noble villa|shrine|menagerie|opera house|sacred grove|magical|arcane|divine|primal|alchemical|mansion|orphanage|cemetery|jail|keep|inn)\b/i;
+    const terms = resolveTerms("astralTrek");
+    for (const structure of STRUCTURES) {
+      expect(terms.structures[structure.id]).not.toMatch(fantasy);
+      expect(structure.effects).not.toMatch(fantasy);
+    }
+  });
+
+  it("formats structure bonus targets without changing the catalog strings", () => {
+    expect(formatStructureTargets("Quell Unrest (Magic); Hire Adventurers", "astralTrek")).toBe(
+      "Quell Unrest (Psionics); Hire Specialists"
+    );
+    expect(formatStructureTargets("Rest and Relax (Scholarship)", "astralTrek")).toBe("Rest and Relax (Scholarship)");
+    expect(formatStructureTargets("Establish Work Site (mine)", "astralTrek")).toBe("Establish Work Site (mine)");
+    expect(formatStructureTargets("Quell Unrest (Magic)", "fantasy")).toBe("Quell Unrest (Magic)");
   });
 
   it("keeps every core relabel inside its group's key space", () => {
