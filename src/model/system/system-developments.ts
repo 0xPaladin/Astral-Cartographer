@@ -18,6 +18,39 @@ export interface AddDevelopmentInput {
   kingdomLink?: SystemDevelopment["kingdomLink"];
 }
 
+export const INSTALLATION_FEATURES = ["capital", "port", "citadel", "walls", "plaza", "temple", "shanty"] as const;
+export type InstallationFeature = (typeof INSTALLATION_FEATURES)[number];
+
+/** The development tag behind each legacy FMG installation icon; capital stays a burg status. */
+export const INSTALLATION_TAGS: Record<Exclude<InstallationFeature, "capital">, string> = {
+  port: "port",
+  citadel: "citadel",
+  walls: "walls",
+  plaza: "plaza",
+  temple: "temple",
+  shanty: "shanty"
+};
+
+export interface InstallationSummaryEntry {
+  active: boolean;
+  legacy: boolean;
+  /** Active developments behind the icon; legacy flags do not increment this. */
+  count: number;
+  names: string[];
+}
+
+export type InstallationSummary = Record<InstallationFeature, InstallationSummaryEntry>;
+
+export interface LegacyInstallationBurg {
+  capital?: number;
+  port?: number;
+  citadel?: number;
+  walls?: number;
+  plaza?: number;
+  temple?: number;
+  shanty?: number;
+}
+
 export function developmentDef(id: string) {
   return DEVELOPMENTS_BY_ID[id];
 }
@@ -146,6 +179,79 @@ export function developmentsWithTag(model: SystemModel, tag: string): SystemDeve
   return model.developments.filter(
     development => !development.removed && developmentDef(development.defId)?.tags.includes(tag)
   );
+}
+
+/** Resolve the FMG installation icons from active developments, falling back to legacy burg flags. */
+export function resolveInstallationSummary(
+  model: Pick<SystemModel, "developments"> | null | undefined,
+  burg: LegacyInstallationBurg
+): InstallationSummary {
+  const active = (model?.developments ?? []).filter(
+    development => !development.removed && development.status === "active"
+  );
+  const entry = (feature: Exclude<InstallationFeature, "capital">): InstallationSummaryEntry => {
+    const tag = INSTALLATION_TAGS[feature];
+    const matches = active.filter(development => developmentDef(development.defId)?.tags.includes(tag));
+    const legacy = Boolean(burg[feature]);
+    return {
+      active: matches.length > 0 || legacy,
+      legacy,
+      count: matches.length,
+      names: matches.map(
+        development => development.name ?? developmentDef(development.defId)?.name ?? development.defId
+      )
+    };
+  };
+  return {
+    capital: {
+      active: Boolean(burg.capital),
+      legacy: Boolean(burg.capital),
+      count: 0,
+      names: []
+    },
+    port: entry("port"),
+    citadel: entry("citadel"),
+    walls: entry("walls"),
+    plaza: entry("plaza"),
+    temple: entry("temple"),
+    shanty: entry("shanty")
+  };
+}
+
+/** Adopt the current legacy FMG flags as explicit development records; safe to run repeatedly. */
+export function adoptLegacyInstallations(model: SystemModel, burg: LegacyInstallationBurg): SystemModel {
+  const bodyId = model.homeworldId || model.bodies[0]?.id;
+  if (!bodyId) return model;
+  const regionId = model.society?.bodies[bodyId]?.regionMap?.regions[0]?.id;
+  const anchor: DevelopmentAnchor = regionId
+    ? { type: "region", bodyId, regionId }
+    : { type: "body", bodyId, zone: "high" };
+  const key = developmentAnchorKey(anchor);
+  const links: Array<[Exclude<InstallationFeature, "capital">, string]> = [
+    ["port", "spaceport"],
+    ["citadel", "bastion"],
+    ["walls", "shielding"],
+    ["plaza", "civicCore"],
+    ["temple", "shrine"],
+    ["shanty", "drift"]
+  ];
+  let next = model;
+  for (const [feature, defId] of links) {
+    if (!burg[feature]) continue;
+    const exists = next.developments.some(
+      development =>
+        !development.removed && development.defId === defId && developmentAnchorKey(development.anchor) === key
+    );
+    if (exists) continue;
+    next = addDevelopment(next, {
+      defId,
+      anchor,
+      status: "active",
+      source: "legacy",
+      lock: true
+    });
+  }
+  return next;
 }
 
 /** Normalize and de-duplicate saved records; anchors stay intact so the UI can report orphans. */

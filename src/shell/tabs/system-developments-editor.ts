@@ -42,6 +42,7 @@ interface DevelopmentFilters {
   search: string;
   anchorType: DevelopmentAnchorType | "all";
   locationKey: string;
+  tag: string;
   [key: string]: string;
 }
 
@@ -181,16 +182,17 @@ function anchorFromForm(type: DevelopmentAnchorType): DevelopmentAnchor | null {
 /** Open the system developments editor, optionally focused on one anchor. */
 export function openSystemDevelopmentsEditor(
   controller: AstralShellController,
-  focus?: { anchorType?: DevelopmentAnchorType; hostId?: string; regionId?: string }
+  focus?: { anchorType?: DevelopmentAnchorType; hostId?: string; regionId?: string; tag?: string; burgId?: number }
 ): void {
   if (!controller.getState().system) return;
   const filterState = dialogState.get<DevelopmentFilters>(developmentsDialogId, "filters", () => ({
     search: "",
     anchorType: "all",
-    locationKey: ""
+    locationKey: "",
+    tag: ""
   }));
-  if (focus?.anchorType) {
-    filterState.anchorType = focus.anchorType;
+  if (focus) {
+    filterState.anchorType = focus.anchorType ?? "all";
     const anchor: DevelopmentAnchor | null =
       focus.anchorType === "region" && focus.hostId && focus.regionId
         ? { type: "region", bodyId: focus.hostId, regionId: focus.regionId }
@@ -202,10 +204,12 @@ export function openSystemDevelopmentsEditor(
               ? { type: "body", bodyId: focus.hostId, zone: "high" }
               : null;
     filterState.locationKey = anchor ? developmentAnchorKey(anchor) : "";
+    filterState.tag = focus.tag ?? "";
     dialogState.set(developmentsDialogId, "filters", filterState);
   } else {
     filterState.anchorType = "all";
     filterState.locationKey = "";
+    filterState.tag = "";
     dialogState.set(developmentsDialogId, "filters", filterState);
   }
 
@@ -214,7 +218,7 @@ export function openSystemDevelopmentsEditor(
   const html = /* html */ `<div id="${developmentsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
   dialogsHost().insertAdjacentHTML("beforeend", html);
   const mountEl = ensureEl(developmentsDialogId).querySelector<HTMLElement>(".editorMount")!;
-  const panel = mountSystemDevelopmentsEditorPanel(controller, mountEl);
+  const panel = mountSystemDevelopmentsEditorPanel(controller, mountEl, focus?.burgId);
   Dialog.open(developmentsDialogId, {
     title: "System Developments Editor",
     width: "fit-content",
@@ -227,13 +231,15 @@ export function openSystemDevelopmentsEditor(
 /** Embed the developments editor in `container`; refresh or tear it down via the returned handle. */
 export function mountSystemDevelopmentsEditorPanel(
   controller: AstralShellController,
-  container: HTMLElement
+  container: HTMLElement,
+  burgId?: number
 ): EditorPanelMount {
   if (!controller.getState().system) return { refresh() {}, destroy() {} };
   const filterState = dialogState.get<DevelopmentFilters>(developmentsDialogId, "filters", () => ({
     search: "",
     anchorType: "all",
-    locationKey: ""
+    locationKey: "",
+    tag: ""
   }));
   if (Dialog.isOpen(developmentsDialogId)) Dialog.close(developmentsDialogId);
 
@@ -245,6 +251,10 @@ export function mountSystemDevelopmentsEditorPanel(
     return model.developments
       .filter(development => !development.removed)
       .filter(development => filterState.anchorType === "all" || development.anchor.type === filterState.anchorType)
+      .filter(
+        development =>
+          !filterState.tag || Boolean(DEVELOPMENTS_BY_ID[development.defId]?.tags.includes(filterState.tag))
+      )
       .filter(
         development => !filterState.locationKey || developmentAnchorKey(development.anchor) === filterState.locationKey
       )
@@ -324,9 +334,10 @@ export function mountSystemDevelopmentsEditorPanel(
     onUpdate: renderRows
   });
 
-  const activeLocation = filterState.locationKey
-    ? `<span class="astral-caption">Location filter active</span> <button type="button" id="sysDevClearLocation">Clear</button>`
-    : "";
+  const activeFilters =
+    filterState.locationKey || filterState.tag
+      ? `<span class="astral-caption">Filter active</span> <button type="button" id="sysDevClearFilters">Clear</button>`
+      : "";
 
   container.innerHTML = /* html */ `
     <div id="sysDevBody" class="table">${renderEditorHeader({ dialogId: developmentsDialogId, columns })}</div>
@@ -338,7 +349,7 @@ export function mountSystemDevelopmentsEditorPanel(
           .map(([key, label]) => `<option value="${key}">${label}</option>`)
           .join("")}
       </select></label>
-      ${activeLocation}
+      ${activeFilters}
     </div>
     <div id="sysDevAddBar" class="editorFilters">
       <label for="sysDevHost">Add to: <select id="sysDevHost"></select></label>
@@ -356,6 +367,11 @@ export function mountSystemDevelopmentsEditorPanel(
     </div>
     <div id="sysDevBottom" class="editorToolbar">
       <button id="sysDevRefresh" data-tip="Refresh" class="icon-cw"></button>
+      ${
+        burgId !== undefined
+          ? `<button id="sysDevAdoptLegacy" data-tip="Adopt the system's legacy FMG installations">Adopt legacy</button>`
+          : ""
+      }
     </div>`;
   ensureEl<HTMLInputElement>("sysDevSearch").value = filterState.search;
   ensureEl<HTMLSelectElement>("sysDevAnchorType").value = filterState.anchorType;
@@ -434,12 +450,18 @@ export function mountSystemDevelopmentsEditorPanel(
     syncAddForm();
     table.reset();
   });
-  document.getElementById("sysDevClearLocation")?.addEventListener("click", () => {
+  document.getElementById("sysDevClearFilters")?.addEventListener("click", () => {
     filterState.locationKey = "";
+    filterState.tag = "";
     dialogState.set(developmentsDialogId, "filters", filterState);
     table.reset();
   });
   ensureEl("sysDevRefresh").addEventListener("click", () => table.refresh());
+  document.getElementById("sysDevAdoptLegacy")?.addEventListener("click", () => {
+    if (burgId === undefined) return;
+    controller.adoptLegacySystemDevelopments(burgId);
+    table.refresh();
+  });
   ensureEl("sysDevAdd").addEventListener("click", () => {
     if (!controller.getState().system) return;
     const type = ensureEl<HTMLSelectElement>("sysDevAnchorType").value as DevelopmentAnchorType | "all";

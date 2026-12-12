@@ -119,6 +119,8 @@ The installations become the system's own: a port is a **shipyard**, a citadel a
 
 **Developments** are the editable layer behind those installations. Open **System Level Editors → Developments**, use the **Developments** chip in the Editors tab, or click the **Developments** count in a region, belt or structure row. A development can be anchored to a region, a belt, an existing structure, a body orbit or a star orbit, and works with or without a kingdom settlement. Region, belt and structure hosts that disappear are marked with a ⚠ orphan warning.
 
+The installation icons summarise active developments, with the old FMG flags as a fallback. An icon backed by developments opens the editor filtered to that kind; an icon backed only by a legacy flag still toggles it. **Adopt legacy** in the Developments Editor converts the old building flags into development records once, so existing maps can be migrated without changing their icons.
+
 ### Astral Goods, Currency & Trade
 
 The optional **Astral Goods** catalogue swaps the standard fantasy goods table for 32 sci-fi & post-scarcity commodities while running on the stock FMG + Living World economy (`Goods`, `Output`, `Markets`, `Production`, `Trade`, `Accounts`, `Prosperity`, and Public Works) plus sector-level domestic autarky:

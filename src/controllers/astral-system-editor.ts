@@ -15,6 +15,11 @@ import { Names } from "@/model/society/names-generator";
 import { worldTagBodyHtml, worldTagsFor } from "@/model/story/world-tags";
 import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
+import {
+  INSTALLATION_TAGS,
+  type InstallationFeature,
+  resolveInstallationSummary
+} from "@/model/system/system-developments";
 import { forSystemBurg } from "@/model/system/system-stats";
 import { getMoneySymbol } from "@/model/units";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
@@ -51,6 +56,15 @@ import { errorText } from "@/utils/string-utils";
 type ClassStyle = StylesData["systems"]["groups"][StarClassId];
 type Feature = "capital" | "port" | "citadel" | "walls" | "plaza" | "temple" | "shanty";
 const FEATURES: Feature[] = ["capital", "port", "citadel", "walls", "plaza", "temple", "shanty"];
+const FEATURE_LABELS: Record<Feature, string> = {
+  capital: "Empire capital",
+  port: "Shipyard",
+  citadel: "Bastion",
+  walls: "Shielding",
+  plaza: "Civic core",
+  temple: "Shrine",
+  shanty: "Drift"
+};
 
 let selectedId: number | null = null;
 let isCellsLayerForced = false; // the cells layer is turned on for the relocation mode
@@ -293,7 +307,7 @@ function renderDialog(): void {
     moons: () => openSystemMoonsEditor(astralShell),
     belts: () => openSystemBeltsEditor(astralShell),
     structures: () => openSystemStructuresEditor(astralShell),
-    developments: () => openSystemDevelopmentsEditor(astralShell),
+    developments: () => openSystemDevelopmentsEditor(astralShell, { burgId: selectedId ?? undefined }),
     cultures: () => openSystemCulturesEditor(astralShell),
     polities: () => openSystemPolitiesEditor(astralShell),
     factions: () => openSystemFactionsEditor(astralShell),
@@ -385,8 +399,19 @@ function updateSystemValues(): void {
     ? "Set system population. The star's class follows it"
     : "Calculated from region, belt and structure populations";
 
+  const shellState = astralShell.getState();
+  const installationSummary = resolveInstallationSummary(
+    shellState.activeSystemBurgId === burg.i ? shellState.system : null,
+    burg
+  );
   for (const feature of FEATURES) {
-    ensureEl(featureId(feature)).classList.toggle("inactive", !burg[feature]);
+    const el = ensureEl(featureId(feature));
+    const entry = installationSummary[feature];
+    el.classList.toggle("inactive", !entry.active);
+    if (entry.count > 1) el.dataset.count = String(entry.count);
+    else delete el.dataset.count;
+    const detail = entry.names.length ? entry.names.join(", ") : entry.legacy ? "legacy flag" : "inactive";
+    el.dataset.tip = `${FEATURE_LABELS[feature]} · ${detail}. Click to ${entry.count ? "edit" : "toggle"}`;
   }
 
   const isGate = Boolean(burg.spaceGate);
@@ -590,6 +615,15 @@ function toggleFeature(this: HTMLElement): void {
   if (!feature) return;
   const burgId = getSelectedId();
   const burg = pack.burgs[burgId];
+  const shellState = astralShell.getState();
+  const summary = resolveInstallationSummary(shellState.activeSystemBurgId === burg.i ? shellState.system : null, burg);
+  if (feature !== "capital" && summary[feature as InstallationFeature].count > 0) {
+    openSystemDevelopmentsEditor(astralShell, {
+      burgId,
+      tag: INSTALLATION_TAGS[feature as Exclude<InstallationFeature, "capital">]
+    });
+    return;
+  }
   const value = Number(this.classList.contains("inactive"));
 
   if (feature === "plaza" && !value) {

@@ -3091,7 +3091,12 @@ export function mountSystemRegionsEditorPanel(
       const bodyId = row?.dataset.body;
       const regionId = row?.dataset.region;
       if (bodyId && regionId)
-        openSystemDevelopmentsEditor(controller, { anchorType: "region", hostId: bodyId, regionId });
+        openSystemDevelopmentsEditor(controller, {
+          anchorType: "region",
+          hostId: bodyId,
+          regionId,
+          burgId: controller.getState().activeSystemBurgId ?? undefined
+        });
       return;
     }
     if (!target.classList.contains("icon-globe")) return;
@@ -3761,7 +3766,11 @@ export function mountSystemEditorPanel(
     case "structures":
       return mountSystemStructuresEditorPanel(controller, container);
     case "developments":
-      return mountSystemDevelopmentsEditorPanel(controller, container);
+      return mountSystemDevelopmentsEditorPanel(
+        controller,
+        container,
+        controller.getState().activeSystemBurgId ?? undefined
+      );
     case "cultures":
       return mountSystemCulturesEditorPanel(controller, container);
     case "polities":
@@ -4008,7 +4017,11 @@ export function mountSystemBeltsEditorPanel(
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
     if (target.dataset.col === "developments") {
-      openSystemDevelopmentsEditor(controller, { anchorType: "belt", hostId: id });
+      openSystemDevelopmentsEditor(controller, {
+        anchorType: "belt",
+        hostId: id,
+        burgId: controller.getState().activeSystemBurgId ?? undefined
+      });
     } else if (target.classList.contains("icon-dot-circled")) {
       controller.focusNode(id);
     } else if (target.dataset.col === "lock") {
@@ -4348,7 +4361,11 @@ export function mountSystemStructuresEditorPanel(
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
     if (target.dataset.col === "developments") {
-      openSystemDevelopmentsEditor(controller, { anchorType: "structure", hostId: id });
+      openSystemDevelopmentsEditor(controller, {
+        anchorType: "structure",
+        hostId: id,
+        burgId: controller.getState().activeSystemBurgId ?? undefined
+      });
     } else if (target.classList.contains("icon-dot-circled")) {
       controller.focusNode(id);
     } else if (target.dataset.col === "lock") {

@@ -217,7 +217,8 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     moons: openSystemMoonsEditor,
     belts: openSystemBeltsEditor,
     structures: openSystemStructuresEditor,
-    developments: openSystemDevelopmentsEditor,
+    developments: controller =>
+      openSystemDevelopmentsEditor(controller, { burgId: controller.getState().activeSystemBurgId ?? undefined }),
     cultures: openSystemCulturesEditor,
     polities: openSystemPolitiesEditor,
     factions: openSystemFactionsEditor,

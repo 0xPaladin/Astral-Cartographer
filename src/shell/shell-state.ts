@@ -140,6 +140,7 @@ import type { SystemCharacterRecord } from "@/model/system/system-characters";
 import {
   type AddDevelopmentInput,
   addDevelopment,
+  adoptLegacyInstallations,
   removeDevelopment,
   updateDevelopment
 } from "@/model/system/system-developments";
@@ -3023,6 +3024,15 @@ export class AstralShellController {
     const model = this.state.system;
     if (!model || this.state.generating) return;
     const next = removeDevelopment(model, id);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Adopt a system burg's legacy FMG installation flags as development records. */
+  adoptLegacySystemDevelopments(burgId: number): void {
+    const model = this.state.system;
+    const burg = this.getSectorPack()?.burgs[burgId];
+    if (!model || !burg || this.state.generating) return;
+    const next = adoptLegacyInstallations(model, burg);
     if (next !== model) this.applySystemNodeChange(next);
   }
 

@@ -5,11 +5,13 @@ import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
 import { DEVELOPMENT_ANCHOR_TYPES } from "@/types/development";
 import {
   addDevelopment,
+  adoptLegacyInstallations,
   developmentAnchorKey,
   developmentsForAnchor,
   developmentsWithTag,
   removeDevelopment,
   resolveDevelopments,
+  resolveInstallationSummary,
   updateDevelopment,
   validateDevelopmentAnchor
 } from "./system-developments";
@@ -132,6 +134,52 @@ describe("system development operations", () => {
     expect(developmentsForAnchor(model, { type: "belt", beltId: "belt-1" })).toHaveLength(1);
     expect(developmentsWithTag(model, "port")).toHaveLength(1);
     expect(developmentsWithTag(model, "faith")).toHaveLength(0);
+  });
+
+  it("resolves installation icons from developments with a legacy fallback", () => {
+    const base = host();
+    const legacy = resolveInstallationSummary(base, { capital: 1, port: 1, citadel: 1 });
+    expect(legacy.capital).toMatchObject({ active: true, legacy: true, count: 0 });
+    expect(legacy.port).toMatchObject({ active: true, legacy: true, count: 0 });
+    expect(legacy.temple.active).toBe(false);
+
+    let model = addDevelopment(base, {
+      defId: "shrine",
+      anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" },
+      status: "active"
+    });
+    model = addDevelopment(model, {
+      defId: "temple",
+      anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" },
+      status: "active"
+    });
+    const summary = resolveInstallationSummary(model, {});
+    expect(summary.temple).toMatchObject({ active: true, legacy: false, count: 2 });
+    expect(summary.temple.names).toEqual(["Shrine", "Temple"]);
+
+    const construction = addDevelopment(base, {
+      defId: "shrine",
+      anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" },
+      status: "construction"
+    });
+    expect(resolveInstallationSummary(construction, {}).temple.active).toBe(false);
+  });
+
+  it("adopts legacy FMG flags once and leaves the capital as a status", () => {
+    const burg = { capital: 1, port: 1, citadel: 1, walls: 1, plaza: 1, temple: 1, shanty: 1 };
+    const adopted = adoptLegacyInstallations(host(), burg);
+    expect(adopted.developments).toHaveLength(6);
+    expect(adopted.developments.every(development => development.source === "legacy")).toBe(true);
+    expect(adopted.developments.every(development => development.lock)).toBe(true);
+    expect(adopted.developments.map(development => development.defId)).toEqual([
+      "spaceport",
+      "bastion",
+      "shielding",
+      "civicCore",
+      "shrine",
+      "drift"
+    ]);
+    expect(adoptLegacyInstallations(adopted, burg).developments).toHaveLength(6);
   });
 
   it("normalizes saved records and drops removed, duplicate and unknown templates", () => {

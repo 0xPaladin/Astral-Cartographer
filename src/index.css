@@ -1716,8 +1716,27 @@ div.states span.inactive:hover {
 }
 
 .burgFeature {
+  position: relative;
   padding: 1px;
   cursor: pointer;
+}
+
+.burgFeature[data-count]::after {
+  content: attr(data-count);
+  position: absolute;
+  top: -0.55em;
+  right: -0.65em;
+  min-width: 1.25em;
+  height: 1.25em;
+  border-radius: 999px;
+  background: #3b82f6;
+  color: #fff;
+  font-family: sans-serif;
+  font-size: 0.58em;
+  font-weight: 700;
+  line-height: 1.25em;
+  text-align: center;
+  pointer-events: none;
 }
 
 .burgFeature.inactive {

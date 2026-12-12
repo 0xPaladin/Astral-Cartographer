@@ -332,6 +332,14 @@ describe("system-editors (Belts & Structures)", () => {
     expect(controller.getState().system!.developments).toHaveLength(2);
   });
 
+  it("wires the legacy adoption action in the Developments Editor", async () => {
+    const controller = await createSystemController("DevelopmentsLegacySys");
+    const adopt = vi.spyOn(controller, "adoptLegacySystemDevelopments").mockImplementation(() => {});
+    openSystemDevelopmentsEditor(controller, { burgId: 7 });
+    document.getElementById("sysDevAdoptLegacy")!.click();
+    expect(adopt).toHaveBeenCalledWith(7);
+  });
+
   it("opens developments from belt, structure and region rows", async () => {
     const controller = await createSystemController("DevelopmentsEntrySys");
     controller.addSystemBelt({ name: "Entry Belt", innerAU: 2.1, outerAU: 2.5, composition: "metallic" });
