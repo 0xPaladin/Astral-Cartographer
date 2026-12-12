@@ -1883,7 +1883,7 @@ class MilitaryModule {
   }
 
   // utilize si function to make regiment total text fit regiment box
-  getTotal(reg: Regiment) {
+  getTotal(reg: { a: number; n?: number }) {
     const troops = this.getTroops(reg.a); // whole men: the map label never shows a fraction
     return troops > (reg.n ? 999 : 99999) ? si(troops) : troops;
   }

@@ -198,6 +198,100 @@ export function writeStateTheaters(stateId: number): Theater[] {
   return theaters;
 }
 
+/** A formation's leaf component ids, depth-first. */
+export function formationComponentIds(formation: Formation, formations: Formation[]): number[] {
+  const byId = new Map(formations.map(candidate => [candidate.i, candidate]));
+  const ids = new Set<number>(formation.regimentIds);
+  const visit = (current: Formation) => {
+    for (const childId of current.childIds) {
+      const child = byId.get(childId);
+      if (!child) continue;
+      for (const id of child.regimentIds) ids.add(id);
+      visit(child);
+    }
+  };
+  visit(formation);
+  return [...ids];
+}
+
+/** Troops across a formation's descendants; components are the flat `state.military` list. */
+export function formationTroops(
+  formation: Formation,
+  formations: Formation[],
+  military: readonly { i: number; a: number }[]
+): number {
+  const byId = new Map(military.map(regiment => [regiment.i, regiment]));
+  return formationComponentIds(formation, formations).reduce((total, id) => total + (byId.get(id)?.a ?? 0), 0);
+}
+
+/** Top-level map tokens: fleets and armies, including the capital reserve. */
+export function topLevelFormations(state: { formations?: Formation[] }): Formation[] {
+  return (state.formations ?? []).filter(
+    formation => formation.parent === undefined && (formation.echelon === "fleet" || formation.echelon === "army")
+  );
+}
+
+export interface FormationToken {
+  i: number;
+  name: string;
+  a: number;
+  n: number;
+  x: number;
+  y: number;
+  icon: string;
+  state: number;
+  formation: true;
+  hidden?: boolean;
+  angle?: number;
+}
+
+/** One map token per fleet/army, placed at its station with a ring offset for shared stations. */
+export function formationTokens(state: {
+  i: number;
+  formations?: Formation[];
+  military?: readonly { i: number; a: number; x: number; y: number; n?: number }[];
+}): FormationToken[] {
+  const formations = state.formations ?? [];
+  const military = state.military ?? [];
+  const byId = new Map(military.map(regiment => [regiment.i, regiment]));
+  const fleets = topLevelFormations(state);
+  const byStation = new Map<number, Formation[]>();
+  for (const formation of fleets) {
+    const list = byStation.get(formation.stationSystem);
+    if (list) list.push(formation);
+    else byStation.set(formation.stationSystem, [formation]);
+  }
+
+  const tokens: FormationToken[] = [];
+  for (const formation of fleets) {
+    const components = formationComponentIds(formation, formations);
+    if (!components.length) continue;
+    const troops = components.reduce((total, id) => total + (byId.get(id)?.a ?? 0), 0);
+    const first = components.map(id => byId.get(id)).find(Boolean);
+    const station = pack?.burgs?.[formation.stationSystem];
+    const x = station?.x ?? first?.x;
+    const y = station?.y ?? first?.y;
+    if (x === undefined || y === undefined) continue;
+
+    const siblings = byStation.get(formation.stationSystem) ?? [];
+    const index = siblings.indexOf(formation);
+    const angle = siblings.length > 1 ? (index / siblings.length) * 2 * Math.PI : 0;
+    const offset = siblings.length > 1 ? 8 : 0;
+    tokens.push({
+      i: formation.i,
+      name: formation.name,
+      a: troops,
+      n: formation.echelon === "fleet" ? 1 : 0,
+      x: x + Math.cos(angle) * offset,
+      y: y + Math.sin(angle) * offset,
+      icon: formation.icon,
+      state: state.i,
+      formation: true
+    });
+  }
+  return tokens;
+}
+
 /** A capital first, then the systems farthest from the chosen commands. */
 function chooseSeeds(systems: SurveyedSystem[], count: number): SurveyedSystem[] {
   const byCommand = [...systems].sort((a, b) => b.command - a.command || a.id - b.id);

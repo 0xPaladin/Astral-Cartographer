@@ -1,0 +1,170 @@
+import { Controllers } from "@/controllers";
+import { type Formation, formationComponentIds, formationTroops, type Theater } from "@/model/political/astral-forces";
+import { Military } from "@/model/political/military-generator";
+import type { State } from "@/model/political/states-generator";
+import { Layers } from "@/renderers/layers";
+import { Csv } from "@/services/io/csv";
+import { Dialog } from "@/ui/dialog/dialog";
+import { t } from "@/utils/i18n";
+import { ensureEl, findEl } from "@/utils/node-utils";
+import { si } from "@/utils/number-utils";
+import { escapeHtml } from "@/utils/string-utils";
+
+const dialogId = "astralForcesOverview";
+let selectedState: number | null = null;
+
+interface ForceRow {
+  state: State;
+  theater?: Theater;
+  formation: Formation;
+  troops: number;
+  power: number;
+  components: number;
+}
+
+function open(stateId?: number): void {
+  if (options.app.mode) return;
+  selectedState = stateId ?? null;
+  Layers.show("military");
+  Dialog.destroy(dialogId);
+  renderDialog();
+  Dialog.open(dialogId, {
+    title: t("Armed Forces"),
+    width: "fit-content",
+    position: { my: "right top", at: "right-10 top+10", of: "svg" }
+  });
+  bindDialog();
+}
+
+function getRows(): ForceRow[] {
+  const states = selectedState ? [pack.states[selectedState]] : pack.states;
+  return states
+    .filter((state): state is State => Boolean(state?.i && !state.removed))
+    .flatMap(state => {
+      const formations = state.formations ?? [];
+      const military = state.military ?? [];
+      const theaters = state.theaters ?? [];
+      return formations
+        .filter(formation => formation.parent === undefined)
+        .map(formation => {
+          const components = formationComponentIds(formation, formations);
+          const power = components.reduce((total, id) => {
+            const regiment = military.find(candidate => candidate.i === id);
+            return total + (regiment ? Military.getRegimentPower(regiment) : 0);
+          }, 0);
+          return {
+            state,
+            theater: theaters.find(candidate => candidate.i === formation.theater),
+            formation,
+            troops: formationTroops(formation, formations, military),
+            power,
+            components: components.length
+          };
+        });
+    })
+    .sort(
+      (a, b) =>
+        a.state.i - b.state.i ||
+        (a.theater?.i ?? 0) - (b.theater?.i ?? 0) ||
+        a.formation.echelon.localeCompare(b.formation.echelon) ||
+        a.formation.i - b.formation.i
+    );
+}
+
+function renderDialog(): void {
+  const rows = getRows();
+  const totalTroops = rows.reduce((total, row) => total + row.troops, 0);
+  const totalPower = rows.reduce((total, row) => total + row.power, 0);
+
+  const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
+    <div id="astralForcesBody" class="table">
+      <table>
+        <thead>
+          <tr>
+            <th>${t("State")}</th>
+            <th>${t("Theater")}</th>
+            <th>${t("Formation")}</th>
+            <th>${t("Echelon")}</th>
+            <th>${t("Role")}</th>
+            <th>${t("Homeport")}</th>
+            <th>${t("Station")}</th>
+            <th>${t("Troops")}</th>
+            <th>${t("Power")}</th>
+            <th>${t("Components")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            rows.length
+              ? rows.map(renderRow).join("")
+              : `<tr><td colspan="10" style="padding:8px; opacity:0.7">${t("No Astral formations. Enter Astral view to raise them.")}</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+    <div id="astralForcesFooter" class="totalLine" style="display:flex; gap:14px; padding:2px 4px">
+      <span>${t("Formations")}: ${rows.length}</span>
+      <span>${t("Troops")}: ${si(Math.round(totalTroops))}</span>
+      <span>${t("Power")}: ${si(Math.round(totalPower))}</span>
+    </div>
+    <div id="astralForcesBottom" class="editorToolbar">
+      <button id="astralForcesRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
+      <button id="astralForcesExport" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
+      <button id="astralForcesClose" data-tip="${t("Close")}" class="icon-close"></button>
+    </div>
+  </div>`;
+
+  ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
+}
+
+function renderRow(row: ForceRow): string {
+  return /* html */ `<tr data-state="${row.state.i}" data-formation="${row.formation.i}" style="cursor:pointer">
+    <td>${escapeHtml(row.state.name)}</td>
+    <td>${escapeHtml(row.theater?.name ?? "—")}</td>
+    <td>${escapeHtml(row.formation.name)}</td>
+    <td>${escapeHtml(row.formation.echelon)}</td>
+    <td>${escapeHtml(row.formation.role)}</td>
+    <td>${escapeHtml(systemName(row.formation.homeSystem))}</td>
+    <td>${escapeHtml(systemName(row.formation.stationSystem))}</td>
+    <td>${si(Math.round(row.troops))}</td>
+    <td>${si(Math.round(row.power))}</td>
+    <td>${row.components}</td>
+  </tr>`;
+}
+
+function bindDialog(): void {
+  findEl("astralForcesClose")?.addEventListener("click", () => Dialog.close(dialogId));
+  findEl("astralForcesRefresh")?.addEventListener("click", () => open(selectedState ?? undefined));
+  findEl("astralForcesExport")?.addEventListener("click", exportCsv);
+  findEl("astralForcesBody")?.addEventListener("click", event => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>("tr[data-formation]");
+    if (!row) return;
+    Controllers.FormationEditor.open(Number(row.dataset.state), Number(row.dataset.formation));
+  });
+}
+
+function exportCsv(): void {
+  const rows = getRows();
+  Csv.download(
+    "Armed Forces",
+    ["State", "Theater", "Formation", "Echelon", "Role", "Homeport", "Station", "Troops", "Power", "Components"],
+    rows.map(row => [
+      row.state.name,
+      row.theater?.name ?? "",
+      row.formation.name,
+      row.formation.echelon,
+      row.formation.role,
+      systemName(row.formation.homeSystem),
+      systemName(row.formation.stationSystem),
+      String(Math.round(row.troops)),
+      String(Math.round(row.power)),
+      String(row.components)
+    ])
+  );
+}
+
+function systemName(systemId: number): string {
+  return pack.burgs?.[systemId]?.name ?? `#${systemId}`;
+}
+
+export const AstralForcesOverview = { open, exportCsv };

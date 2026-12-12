@@ -9,6 +9,8 @@ export const Controllers = createRegistry(
     AstralMode: () => import("@/controllers/astral-mode").then(m => m.AstralMode),
     AstralNames: () => import("@/controllers/astral-names").then(m => m.AstralNames),
     AstralNetworks: () => import("@/controllers/astral-networks").then(m => m.AstralNetworks),
+    AstralForcesOverview: () =>
+      import("@/controllers/political/military/astral-forces-overview").then(m => m.AstralForcesOverview),
     AstralSystemEditor: () => import("@/controllers/astral-system-editor").then(m => m.AstralSystemEditor),
     AstralSystems: () => import("@/controllers/astral-systems").then(m => m.AstralSystems),
     BattleScreen: () => import("@/controllers/political/military/battle-screen").then(m => m.BattleScreen),
@@ -39,6 +41,7 @@ export const Controllers = createRegistry(
     EmblemsEditor: () => import("@/controllers/political/emblems/emblems-editor").then(m => m.EmblemsEditor),
     ErasEditor: () => import("@/controllers/society/eras-editor").then(m => m.ErasEditor),
     FactionsEditor: () => import("@/controllers/political/factions-editor").then(m => m.FactionsEditor),
+    FormationEditor: () => import("@/controllers/political/military/formation-editor").then(m => m.FormationEditor),
     GoodEditor: () => import("@/controllers/economy/goods/good-editor").then(m => m.GoodEditor),
     GoodsEditor: () => import("@/controllers/economy/goods/goods-editor").then(m => m.GoodsEditor),
     FeaturesOverview: () => import("@/controllers/physical/features-overview").then(m => m.FeaturesOverview),

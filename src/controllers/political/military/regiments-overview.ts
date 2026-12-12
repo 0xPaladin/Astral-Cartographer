@@ -4,6 +4,7 @@ import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import type { Regiment } from "@/model/political/military-generator";
 import { Military } from "@/model/political/military-generator";
+import { isAstralMilitaryUnits } from "@/model/political/military-units";
 import type { State } from "@/model/political/states-generator";
 import { Tags } from "@/model/tags";
 import { drawRegiment } from "@/renderers/draw-military";
@@ -144,6 +145,15 @@ function renderDialog(): void {
 
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-edit-regiment]");
     if (!target) return;
+    const match = target.dataset.editRegiment!.match(/^regiment(\d+)-(\d+)$/);
+    if (!match) return;
+    const stateId = Number(match[1]);
+    const regId = Number(match[2]);
+    const regiment = pack.states[stateId]?.military?.find(candidate => candidate.i === regId);
+    if (isAstralMilitaryUnits(options.map.military?.units) && regiment?.formationId !== undefined) {
+      Controllers.FormationEditor.open(stateId, regiment.formationId);
+      return;
+    }
     Controllers.RegimentEditor.open(`#${target.dataset.editRegiment}`);
   });
 }

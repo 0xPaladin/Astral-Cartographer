@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { planStateTheaters, surveyStateSystems, writeStateTheaters } from "./astral-forces";
+import {
+  type Formation,
+  formationComponentIds,
+  formationTokens,
+  formationTroops,
+  planStateTheaters,
+  surveyStateSystems,
+  topLevelFormations,
+  writeStateTheaters
+} from "./astral-forces";
 
 /** A 16-cell hyperlane chain: cells 1–14 are the state's systems, 0 and 15 are neighbours. */
 function setupPack({ routes = true }: { routes?: boolean } = {}) {
@@ -112,5 +121,85 @@ describe("Astral force survey and theaters", () => {
   it("returns nothing for a state without systems", () => {
     expect(surveyStateSystems(2)).toEqual([]);
     expect(planStateTheaters(2)).toEqual([]);
+  });
+
+  it("turns top-level fleets and armies into map tokens, not garrisons", () => {
+    const formations: Formation[] = [
+      {
+        i: 0,
+        state: 1,
+        theater: 0,
+        echelon: "fleet",
+        role: "frontier",
+        name: "1st Test Fleet",
+        icon: "glyph-a",
+        homeSystem: 7,
+        stationSystem: 7,
+        regimentIds: [],
+        childIds: [1],
+        readiness: 1
+      },
+      {
+        i: 1,
+        state: 1,
+        theater: 0,
+        parent: 0,
+        echelon: "taskForce",
+        role: "strike",
+        name: "1st Carrier Task Force",
+        icon: "glyph-b",
+        homeSystem: 7,
+        stationSystem: 7,
+        regimentIds: [5],
+        childIds: [],
+        readiness: 1
+      },
+      {
+        i: 2,
+        state: 1,
+        theater: 0,
+        echelon: "army",
+        role: "frontier",
+        name: "1st Test Army",
+        icon: "glyph-c",
+        homeSystem: 7,
+        stationSystem: 7,
+        regimentIds: [6],
+        childIds: [],
+        readiness: 1
+      },
+      {
+        i: 3,
+        state: 1,
+        theater: 0,
+        echelon: "garrison",
+        role: "garrison",
+        name: "Test Garrison Command",
+        icon: "glyph-d",
+        homeSystem: 7,
+        stationSystem: 7,
+        regimentIds: [7],
+        childIds: [],
+        readiness: 1
+      }
+    ];
+    const military = [
+      { i: 5, a: 100, x: 70, y: 10 },
+      { i: 6, a: 200, x: 70, y: 10 },
+      { i: 7, a: 50, x: 70, y: 10 }
+    ];
+
+    expect(topLevelFormations({ formations }).map(formation => formation.i)).toEqual([0, 2]);
+    expect(formationComponentIds(formations[0], formations)).toEqual([5]);
+    expect(formationTroops(formations[0], formations, military)).toBe(100);
+    expect(formationTroops(formations[2], formations, military)).toBe(200);
+
+    const tokens = formationTokens({ i: 1, formations, military });
+    expect(tokens.map(token => token.i)).toEqual([0, 2]);
+    expect(tokens[0].a).toBe(100);
+    expect(tokens[1].a).toBe(200);
+    expect(tokens[0].n).toBe(1);
+    expect(tokens[1].n).toBe(0);
+    expect(tokens.every(token => token.formation)).toBe(true);
   });
 });

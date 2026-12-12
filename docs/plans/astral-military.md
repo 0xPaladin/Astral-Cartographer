@@ -1,8 +1,9 @@
 # Plan — Astral Military: strategic force generation and placement
 
-Updated: 2026-12-11. **Status: Phases 0–2 shipped (design locked; survey scoring and theater
-partition; Astral formation generation). Placement, the map token and the UI are next.** Branch
-`astral_military`, cut from `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
+Updated: 2026-12-11. **Status: Phases 0–3 shipped (design locked; survey scoring and theater
+partition; Astral formation generation; one map token per fleet/army with the Formation Inspector
+and Armed Forces overview). Living World readiness/patrol is next.** Branch `astral_military`, cut
+from `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
 `src/model/political/military-units.ts`, `src/controllers/astral-mode.ts`,
 `src/data/roster-content.ts`, `src/data/rosters/*.json`, and the Astral wiki's
 [Astral Military Forces](../wiki/Astral-Cartographer.md#astral-military-forces).
@@ -276,7 +277,7 @@ Optional Phase 4: add doctrine branches (`armor`, `artillery`, `aviation`, `logi
 | **0** | This plan; lock decisions | `docs/plans/astral-military.md` |
 | **1** | Types, survey, theater partition — **shipped** | `Theater`/`Formation` types, `surveySystems`, `planTheaters`; no behavior change |
 | **2** | Formation generation — **shipped** | Reuse `draft()`, form fleets/armies/garrisons/reserve, names, `formationId`; Astral only |
-| **3** | Placement and map | Homeports/stations, one token per fleet/army, Formation Inspector, Armed Forces overview |
+| **3** | Placement and map — **shipped** | Homeports/stations, one token per fleet/army, Formation Inspector, Armed Forces overview |
 | **4** | Doctrine and composition | Optional new branches, task-force/division tailoring, regime variants |
 | **5** | Living World posture | Readiness, supply, patrol/rotation; deferred by decision |
 
@@ -296,6 +297,15 @@ divisions by ground branch, a garrison command with per-system garrisons, and a 
 the Astral fields. Tests cover the full hierarchy, component ownership, reserve placement, the
 ground-only low-tech case and the fantasy fallback. The map still draws every component, so the
 one-token-per-fleet/army rendering is Phase 3.
+
+**Phase 3 shipped.** `drawMilitary()` and the 3D globe pins now draw one token per top-level
+fleet/army at its station, with garrisons and component regiments hidden. Clicking a token opens the
+**Formation Inspector** (`FormationEditor`): echelon, role, theater, homeport, station, readiness,
+troops, power and the descendant task forces/divisions/regiments. The **Armed Forces** overview
+(`AstralForcesOverview`, Editors ▸ Fleets & Armies and the `astralForces` command) lists every
+top-level formation with its theater, station, troops and power, opens the inspector on click, and
+exports CSV. The Regiments overview routes an Astral row to its formation. Tests cover formation
+tokens, component summation and the one-token renderer.
 
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.

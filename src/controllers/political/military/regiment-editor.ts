@@ -52,7 +52,7 @@ function editRegiment(selector: string): void {
 function bindRegiments(): void {
   const armies = select<SVGGElement, unknown>("#armies");
   armies.selectAll(":scope > g").classed("draggable", true);
-  armies.selectAll<SVGGElement, unknown>(":scope > g > g").call(drag<SVGGElement, unknown>().on("drag", dragRegiment));
+  armies.selectAll<SVGGElement, unknown>(":scope > g > g:not([data-formation])").call(drag<SVGGElement, unknown>().on("drag", dragRegiment));
 }
 
 function renderDialog(): void {

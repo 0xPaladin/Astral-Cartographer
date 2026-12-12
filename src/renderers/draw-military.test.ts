@@ -2,6 +2,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import "@/model/styles/styles";
 import type { Regiment } from "@/model/political/military-generator";
+import { getAstralMilitaryUnits } from "@/model/political/military-units";
 import { drawMilitary, drawRegiment, moveRegiment, updateRegimentIcon } from "./draw-military";
 
 vi.mock("@/model/icons", () => ({
@@ -90,4 +91,55 @@ test("keeps regiment counter compact and places regiment name as label below uni
   expect(iconBoxX + Number(iconRect.getAttribute("width"))).toBeCloseTo(baseX, 1);
   // Icon use element is inside the icon rect, to the left of the base text rect
   expect(iconX + iconW).toBeLessThanOrEqual(baseX);
+});
+
+test("draws one formation token per fleet/army in Astral mode", () => {
+  const units = getAstralMilitaryUnits();
+  globalThis.options = { map: { military: { units } } } as never;
+  const regiment = { i: 1, state: 1, icon: "glyph-a", x: 50, y: 50, n: 1, a: 100 } as Regiment;
+  const formations = [
+    {
+      i: 0,
+      state: 1,
+      theater: 0,
+      echelon: "fleet",
+      role: "frontier",
+      name: "1st Test Fleet",
+      icon: "glyph-b",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [],
+      childIds: [1],
+      readiness: 1
+    },
+    {
+      i: 1,
+      state: 1,
+      theater: 0,
+      parent: 0,
+      echelon: "taskForce",
+      role: "strike",
+      name: "1st Carrier Task Force",
+      icon: "glyph-c",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [1],
+      childIds: [],
+      readiness: 1
+    }
+  ];
+  globalThis.pack = {
+    states: [{ i: 0 }, { i: 1, color: "#888888", military: [regiment], formations }],
+    burgs: [0, { i: 1, x: 50, y: 50 }]
+  } as never;
+
+  drawMilitary();
+
+  const tokens = document.querySelectorAll<SVGGElement>("#armies g[id^='formation']");
+  expect(tokens).toHaveLength(1);
+  expect(tokens[0]!.getAttribute("data-formation")).toBe("1");
+  expect(tokens[0]!.getAttribute("data-state")).toBe("1");
+  expect(tokens[0]!.getAttribute("data-id")).toBe("0");
+  expect(document.querySelectorAll("#armies g[id^='regiment']")).toHaveLength(0);
+  expect(tokens[0]!.textContent).toContain("100");
 });

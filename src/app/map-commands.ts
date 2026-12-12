@@ -261,6 +261,13 @@ export const MAP_COMMANDS: MapCommand[] = [
     run: () => Controllers.RegimentsOverview.open()
   },
   {
+    id: "astralForces",
+    name: t("Armed Forces"),
+    link: true,
+    aliases: "fleets armies theaters formations order of battle",
+    run: () => Controllers.AstralForcesOverview.open()
+  },
+  {
     id: "editEmblemButton",
     name: t("Edit Emblem"),
     link: true,

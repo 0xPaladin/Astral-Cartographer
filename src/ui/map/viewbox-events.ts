@@ -81,7 +81,13 @@ const GREAT_EDITORS: Record<string, Opener> = {
   },
   markers: target => Controllers.MarkersEditor.open(undefined, target),
   ruler: () => Controllers.MeasurersEditor.open(),
-  armies: (_target, parent) => Controllers.RegimentEditor.open(`#${parent.id}`)
+  armies: (_target, parent) => {
+    if (parent.dataset.formation) {
+      Controllers.FormationEditor.open(Number(parent.dataset.state), Number(parent.dataset.id));
+      return;
+    }
+    Controllers.RegimentEditor.open(`#${parent.id}`);
+  }
 };
 
 function isShellManagedAstral(): boolean {
