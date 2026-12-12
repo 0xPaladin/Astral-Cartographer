@@ -294,6 +294,10 @@ describe("system-editors (Belts & Structures)", () => {
     type.dispatchEvent(new Event("change", { bubbles: true }));
     const regionDev = developments.find(development => development.anchor.type === "region")!;
     const row = document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${regionDev.id}"]`)!;
+    row.querySelector<HTMLElement>('[data-col="settlement"]')!.click();
+    expect(document.getElementById("developmentSettlementLink")).toBeTruthy();
+    Dialog.close("developmentSettlementLink");
+
     const name = row.querySelector<HTMLInputElement>('[data-col="name"]')!;
     name.value = "Relay Shrine";
     name.dispatchEvent(new Event("input", { bubbles: true }));
@@ -338,6 +342,36 @@ describe("system-editors (Belts & Structures)", () => {
     openSystemDevelopmentsEditor(controller, { burgId: 7 });
     document.getElementById("sysDevAdoptLegacy")!.click();
     expect(adopt).toHaveBeenCalledWith(7);
+  });
+
+  it("links and creates settlement structures from a development row", async () => {
+    const controller = await createSystemController("DevelopmentsSettlementLink");
+    controller.addSystemDevelopment({
+      defId: "spaceport",
+      anchor: { type: "star", orbitAU: 1.5 },
+      status: "active",
+      lock: true
+    });
+    const development = controller.getState().system!.developments[0]!;
+    vi.spyOn(controller, "listSettlementStructures").mockReturnValue([
+      { burgId: 7, name: "Haven", structures: [{ id: "settle-1", structureId: "waterfront" }] }
+    ]);
+    const link = vi.spyOn(controller, "linkSystemDevelopment").mockReturnValue(null);
+    const create = vi.spyOn(controller, "createSettlementStructureForDevelopment").mockReturnValue(null);
+    openSystemDevelopmentsEditor(controller);
+
+    document
+      .querySelector<HTMLElement>(`#sysDevBody .states[data-id="${development.id}"] [data-col="settlement"]`)!
+      .click();
+    expect(document.getElementById("developmentSettlementLink")).toBeTruthy();
+    document.getElementById("devLinkConfirm")!.click();
+    expect(link).toHaveBeenCalledWith(development.id, 7, "settle-1");
+
+    document
+      .querySelector<HTMLElement>(`#sysDevBody .states[data-id="${development.id}"] [data-col="settlement"]`)!
+      .click();
+    document.getElementById("devCreateStructure")!.click();
+    expect(create).toHaveBeenCalledWith(development.id, 7);
   });
 
   it("opens developments from belt, structure and region rows", async () => {

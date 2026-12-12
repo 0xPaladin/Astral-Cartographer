@@ -173,6 +173,8 @@ export interface SettlementActionResult {
   action: "build" | "repair" | "upgrade" | "demolish";
   /** stable catalog id when the result refers to a structure */
   structureId?: string;
+  /** placed instance id, when a build or placement created one */
+  instanceId?: string;
   name: string;
   /** present only when a rules check was actually rolled; GM placement leaves it out */
   check?: KingdomCheckResult;
@@ -922,12 +924,20 @@ class KingdomModule {
     const borderResult = this.borderFor(def, options.border);
     if (typeof borderResult === "string") return borderResult;
 
-    this.placeStructure(settlement, def, grid, lots, borderResult.border, sheet.turn);
+    const instance = this.placeStructure(settlement, def, grid, lots, borderResult.border, sheet.turn);
     this.applyBorderInfrastructure(settlement, def, grid, borderResult.border);
     const name = structureName(def.id, def.name);
     this.logEntry(sheet, `Built ${name}`);
     Pack.markChanged();
-    return { action: "build", structureId: def.id, name, built: true, rubble: false, applied: ["Built"] };
+    return {
+      action: "build",
+      structureId: def.id,
+      instanceId: instance.id,
+      name,
+      built: true,
+      rubble: false,
+      applied: ["Built"]
+    };
   }
 
   /** Place, replace or clear the structure in one lot (the Buildings table) */
@@ -979,11 +989,19 @@ class KingdomModule {
     if (available.length < def.lots) return `Needs ${def.lots} free lots in the block`;
     const lots = [lot, ...available.filter(candidate => candidate !== lot)].slice(0, def.lots);
     if (existing) this.removeStructure(settlement, existing);
-    this.placeStructure(settlement, def, grid, lots, undefined, sheet.turn);
+    const instance = this.placeStructure(settlement, def, grid, lots, undefined, sheet.turn);
     const name = structureName(def.id, def.name);
     this.logEntry(sheet, `Placed ${name}`);
     Pack.markChanged();
-    return { action: "build", structureId: def.id, name, built: true, rubble: false, applied: ["Placed"] };
+    return {
+      action: "build",
+      structureId: def.id,
+      instanceId: instance.id,
+      name,
+      built: true,
+      rubble: false,
+      applied: ["Placed"]
+    };
   }
 
   /** Move a wall or bridge to another side (Infrastructure table Flags) */

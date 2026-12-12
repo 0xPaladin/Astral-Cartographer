@@ -1,7 +1,7 @@
 # Plan — System Developments (Location-Anchored Installations)
 
 **Created:** 2026-12-11
-**Status:** Phase 3 shipped — model, persistence, editor, icon summary and legacy adoption
+**Status:** Phase 4 shipped — model, persistence, editor, icon summary, legacy adoption and optional kingdom links
 **Branch:** `astral-system-developments` (from `astral-settlement-buildings`)  
 **Related:** [setting-content.md](setting-content.md), [kingdom-sheet.md](kingdom-sheet.md), [astral-system-dialog.md](astral-system-dialog.md), [system-non-planetoids.md](system-non-planetoids.md), [system-region-generation.md](system-region-generation.md), [sector-persistence.md](sector-persistence.md)
 
@@ -12,6 +12,8 @@
 **Phase 2 shipped:** the **System Developments Editor** (add, edit, filter, remove), system-dialog and Editors-tab entry points, and Developments count columns in the Region, Belt and Structure editors. Region, belt, structure, body-orbit and star-orbit placements are all available; orphaned hosts show a warning.
 
 **Phase 3 shipped:** the system installation icons now derive from active developments with a legacy-flag fallback, show count badges when several developments back one icon, open the editor filtered by tag, and offer an explicit **Adopt legacy** action in the Developments Editor.
+
+**Phase 4 shipped:** developments can link to an existing settlement structure or create their suggested PF2e structure in a chosen settlement. Creation validates the burg, kingdom, settlement grid, lot placement, water-border and capital-only rules, then links the new instance. The link is metadata only; development and kingdom effects are not applied twice.
 
 ---
 
@@ -452,7 +454,7 @@ Follow the existing capability registry in `src/bridge/scripting/system-capabili
 | **1 — Model & persistence** | M | ✅ Types, catalog, pure helpers, `SystemModel.developments`, `AdoptSystemOptions`, `persistedSystemOverrides`, Zod schema, sector-file field, round-trip tests. | 0 |
 | **2 — Editor & entry points** | M | ✅ Developments editor; add/edit/remove from system dialog, regions, belts and structures; location filters and orphan warnings. | 1 |
 | **3 — Icon summary & legacy adoption** | S/M | ✅ Summary resolver with legacy fallback, count badges, icon-click filtering, explicit legacy adoption. | 2 |
-| **4 — Kingdom bridge** | M | Optional `kingdomLink`, PF2e `kingdomStructureId` suggestions, “Link to settlement” and explicit “Create settlement structure.” | 2 |
+| **4 — Kingdom bridge** | M | ✅ Optional `kingdomLink`, PF2e `kingdomStructureId` suggestions, “Link to settlement” and explicit “Create settlement structure.” | 2 |
 | **5 — Effects & scripting** | M/L | Numeric effects, system stat aggregation, capabilities and Action Plan support. | 3, 4 |
 
 ### Phase 1 acceptance
@@ -674,3 +676,33 @@ That delivers the flavor and variety immediately, keeps old maps working, and le
 - Explicit “Link to settlement” / “Create settlement structure.”
 - Orphan reassignment UI.
 - Numeric effects and scripting.
+
+---
+
+## 22. Phase 4 completion record (2026-12-12)
+
+**Shipped files**
+
+- `src/model/political/kingdom.ts` — `SettlementActionResult.instanceId` so a newly built structure can be linked immediately.
+- `src/shell/shell-state.ts` — `listSettlementStructures`, `linkSystemDevelopment`, `unlinkSystemDevelopment` and `createSettlementStructureForDevelopment`; sector-pack swapping keeps `Kingdom` operations on the chart while a system is open.
+- `src/shell/tabs/system-developments-editor.ts` — **Settlement** column, link/create/unlink dialog, suggested structure creation and linked-structure labels.
+- `src/model/political/kingdom.test.ts` — build results carry the placed instance id.
+
+**Behaviour**
+
+- The Settlement column shows the linked burg and structure, or `—` when unlinked.
+- **Link** associates a development with an existing `burg.kingdom` structure.
+- **Create** uses `DevelopmentDef.kingdomStructureId`, validates burg/kingdom/settlement/lots, water borders and capital-only rules, builds the structure through `Kingdom.buildStructure`, and links its new instance.
+- **Unlink** clears `kingdomLink` without touching the settlement.
+- The bridge is metadata only: development effects and kingdom structure effects are never both applied.
+
+**Tests**
+
+- `src/shell/tabs/system-editors.test.ts` — settlement dialog opens, link and create actions wire to the controller.
+- `src/model/political/kingdom.test.ts` — built structures return their instance id.
+- `npx tsc --noEmit` clean; targeted suites **63 tests green**; full suite **442 files / 5,249 tests passed**.
+
+**Still pending**
+
+- Orphan reassignment UI.
+- Numeric development effects and scripting.

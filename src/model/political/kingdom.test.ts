@@ -323,6 +323,7 @@ describe("kingdom model", () => {
     const result = Kingdom.buildStructure(1, "houses");
     if (typeof result === "string") throw new Error(result);
     expect(result).toMatchObject({ built: true, applied: ["Built"] });
+    expect(result.instanceId).toBe(settlement.structures[0]!.id);
     expect(result.check).toBeUndefined();
     expect(sheet.rp).toBe(rp);
     expect(sheet.commodities.lumber).toBe(lumber);

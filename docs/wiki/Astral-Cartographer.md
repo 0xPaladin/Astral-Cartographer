@@ -121,6 +121,8 @@ The installations become the system's own: a port is a **shipyard**, a citadel a
 
 The installation icons summarise active developments, with the old FMG flags as a fallback. An icon backed by developments opens the editor filtered to that kind; an icon backed only by a legacy flag still toggles it. **Adopt legacy** in the Developments Editor converts the old building flags into development records once, so existing maps can be migrated without changing their icons.
 
+Each development also has an optional **Settlement** link. **Link** associates it with an existing kingdom settlement structure; **Create** builds the suggested structure (validating the settlement, free lots, water border and capital-only rules) and links the new instance. The link is descriptive only — the development does not apply the structure's bonuses a second time.
+
 ### Astral Goods, Currency & Trade
 
 The optional **Astral Goods** catalogue swaps the standard fantasy goods table for 32 sci-fi & post-scarcity commodities while running on the stock FMG + Living World economy (`Goods`, `Output`, `Markets`, `Production`, `Trade`, `Accounts`, `Prosperity`, and Public Works) plus sector-level domestic autarky:

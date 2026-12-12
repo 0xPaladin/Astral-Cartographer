@@ -2,6 +2,8 @@
 // See docs/plans/system-developments.md.
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS, DEVELOPMENTS_BY_ID } from "@/data/developments";
+import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
+import { structureName } from "@/data/settings/terms";
 import { developmentAnchorKey, validateDevelopmentAnchor } from "@/model/system/system-developments";
 import {
   DEVELOPMENT_STATUSES,
@@ -29,6 +31,7 @@ import type { EditorPanelMount } from "./system-editors";
 
 const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
 const developmentsDialogId = "systemDevelopmentsEditor" as const;
+const settlementLinkDialogId = "developmentSettlementLink" as const;
 
 const ANCHOR_LABELS: Record<DevelopmentAnchorType, string> = {
   region: "Region",
@@ -53,6 +56,7 @@ interface DevelopmentRow {
   icon: string;
   location: string;
   orphan: string | null;
+  settlement: string;
 }
 
 const columns: EditorColumn<DevelopmentRow>[] = [
@@ -72,6 +76,13 @@ const columns: EditorColumn<DevelopmentRow>[] = [
   { key: "tier", label: "Tier", width: "6em", sortBy: r => r.development.tier ?? "", sortType: "alpha" },
   { key: "owner", label: "Owner", width: "9em", sortBy: r => r.development.ownerPolityId ?? "", sortType: "alpha" },
   { key: "notes", label: "Notes", width: "14em", sortBy: r => r.development.notes ?? "", sortType: "alpha" },
+  {
+    key: "settlement",
+    label: "Settlement",
+    width: "13em",
+    sortBy: r => r.settlement,
+    sortType: "alpha"
+  },
   { key: "remove", width: "1.4em", permanent: true }
 ];
 
@@ -156,6 +167,30 @@ function locationOptions(model: SystemModel, type: DevelopmentAnchorType): strin
   return "";
 }
 
+interface SettlementChoice {
+  burgId: number;
+  name: string;
+  structures: Array<{ id: string; name: string }>;
+}
+
+function settlementChoices(controller: AstralShellController): SettlementChoice[] {
+  return controller.listSettlementStructures().map(choice => ({
+    burgId: choice.burgId,
+    name: choice.name,
+    structures: choice.structures.map(structure => ({
+      id: structure.id,
+      name: structureName(structure.structureId, STRUCTURES_BY_ID[structure.structureId]?.name ?? "Structure")
+    }))
+  }));
+}
+
+function settlementLabel(development: SystemDevelopment, choices: SettlementChoice[]): string {
+  if (!development.kingdomLink) return "—";
+  const choice = choices.find(entry => entry.burgId === development.kingdomLink!.burgId);
+  const structure = choice?.structures.find(entry => entry.id === development.kingdomLink!.structureInstanceId);
+  return choice && structure ? `${choice.name} — ${structure.name}` : "Missing link";
+}
+
 function templateOptions(type: DevelopmentAnchorType): string {
   return DEVELOPMENTS.filter(development => development.allowedAnchors.includes(type))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -177,6 +212,102 @@ function anchorFromForm(type: DevelopmentAnchorType): DevelopmentAnchor | null {
   }
   const orbitAU = ensureEl<HTMLInputElement>("sysDevOrbit").valueAsNumber;
   return Number.isFinite(orbitAU) && orbitAU > 0 ? { type: "star", orbitAU } : null;
+}
+
+/** Link a development to an existing settlement structure, or create its suggested one. */
+function openDevelopmentSettlementDialog(controller: AstralShellController, developmentId: string): void {
+  const model = controller.getState().system;
+  const development = model?.developments.find(entry => entry.id === developmentId);
+  if (!development) return;
+  const def = DEVELOPMENTS_BY_ID[development.defId];
+  const suggested = def?.kingdomStructureId ? STRUCTURES_BY_ID[def.kingdomStructureId] : undefined;
+  const choices = settlementChoices(controller);
+  const current = development.kingdomLink;
+  const initialBurgId = current?.burgId ?? choices[0]?.burgId;
+
+  Dialog.close(settlementLinkDialogId);
+  Dialog.destroy(settlementLinkDialogId);
+  dialogsHost().insertAdjacentHTML(
+    "beforeend",
+    /* html */ `<div id="${settlementLinkDialogId}" class="dialog stable" style="width: 28em">
+      <div class="astral-section">
+        <div class="astral-field">
+          <label class="astral-field__label" for="devLinkSettlement">Settlement</label>
+          <select id="devLinkSettlement">
+            ${choices.length ? choices.map(choice => `<option value="${choice.burgId}">${escapeHtml(choice.name)}</option>`).join("") : `<option value="">No settlements with a kingdom</option>`}
+          </select>
+        </div>
+        <div class="astral-field">
+          <label class="astral-field__label" for="devLinkStructure">Structure</label>
+          <select id="devLinkStructure"></select>
+        </div>
+        <div id="devLinkMessage" class="astral-caption"></div>
+        <div class="astral-row astral-row--split">
+          <button type="button" id="devLinkConfirm" class="astral-btn astral-btn--primary">Link</button>
+          ${
+            suggested
+              ? `<button type="button" id="devCreateStructure" class="astral-btn">Create ${escapeHtml(
+                  structureName(suggested.id, suggested.name)
+                )}</button>`
+              : ""
+          }
+          <button type="button" id="devUnlink" class="astral-btn astral-btn--ghost">Unlink</button>
+          <button type="button" id="devLinkCancel" class="astral-btn astral-btn--ghost">Cancel</button>
+        </div>
+      </div>
+    </div>`
+  );
+
+  const settlementSelect = ensureEl<HTMLSelectElement>("devLinkSettlement");
+  const structureSelect = ensureEl<HTMLSelectElement>("devLinkStructure");
+  const message = ensureEl("devLinkMessage");
+  const syncStructures = () => {
+    const burgId = Number(settlementSelect.value);
+    const choice = choices.find(entry => entry.burgId === burgId);
+    structureSelect.innerHTML = choice?.structures.length
+      ? choice.structures
+          .map(structure => `<option value="${escapeHtml(structure.id)}">${escapeHtml(structure.name)}</option>`)
+          .join("")
+      : `<option value="">No settlement structures</option>`;
+    if (current?.burgId === burgId) structureSelect.value = current.structureInstanceId;
+  };
+  if (initialBurgId !== undefined) settlementSelect.value = String(initialBurgId);
+  syncStructures();
+
+  settlementSelect.addEventListener("change", syncStructures);
+  ensureEl("devLinkConfirm").addEventListener("click", () => {
+    const burgId = Number(settlementSelect.value);
+    const structureInstanceId = structureSelect.value;
+    if (!burgId || !structureInstanceId) {
+      message.textContent = "Choose a settlement structure";
+      return;
+    }
+    const error = controller.linkSystemDevelopment(development.id, burgId, structureInstanceId);
+    if (error) message.textContent = error;
+    else Dialog.close(settlementLinkDialogId);
+  });
+  document.getElementById("devCreateStructure")?.addEventListener("click", () => {
+    const burgId = Number(settlementSelect.value);
+    if (!burgId) {
+      message.textContent = "Choose a settlement";
+      return;
+    }
+    const error = controller.createSettlementStructureForDevelopment(development.id, burgId);
+    if (error) message.textContent = error;
+    else Dialog.close(settlementLinkDialogId);
+  });
+  ensureEl("devUnlink").addEventListener("click", () => {
+    controller.unlinkSystemDevelopment(development.id);
+    Dialog.close(settlementLinkDialogId);
+  });
+  ensureEl("devLinkCancel").addEventListener("click", () => Dialog.close(settlementLinkDialogId));
+
+  Dialog.open(settlementLinkDialogId, {
+    title: "Settlement structure",
+    width: "fit-content",
+    resizable: false,
+    position: DIALOG_POSITION
+  });
 }
 
 /** Open the system developments editor, optionally focused on one anchor. */
@@ -247,6 +378,7 @@ export function mountSystemDevelopmentsEditorPanel(
   const getRows = (): DevelopmentRow[] => {
     const model = controller.getState().system;
     if (!model) return [];
+    const settlements = settlementChoices(controller);
     const query = filterState.search.trim().toLowerCase();
     return model.developments
       .filter(development => !development.removed)
@@ -267,7 +399,8 @@ export function mountSystemDevelopmentsEditorPanel(
           category: def?.category ?? "—",
           icon: def?.icon ?? "icon-question",
           location: locationLabel(model, development.anchor),
-          orphan
+          orphan,
+          settlement: settlementLabel(development, settlements)
         };
       })
       .filter(row => {
@@ -297,7 +430,8 @@ export function mountSystemDevelopmentsEditorPanel(
               category,
               icon,
               location,
-              orphan
+              orphan,
+              settlement
             }) => /* html */ `<div class="states" data-id="${escapeHtml(development.id)}">
               <span data-col="icon" class="${escapeHtml(icon)}"></span>
               <input data-col="name" value="${escapeHtml(development.name ?? template)}" />
@@ -318,6 +452,9 @@ export function mountSystemDevelopmentsEditorPanel(
               </select>
               <input data-col="owner" value="${escapeHtml(development.ownerPolityId ?? "")}" placeholder="Unclaimed" />
               <input data-col="notes" value="${escapeHtml(development.notes ?? "")}" placeholder="Notes" />
+              <div data-col="settlement" data-tip="Link or create a settlement structure" class="pointer">${escapeHtml(
+                settlement
+              )}</div>
               <span data-col="remove" data-tip="Remove development" class="icon-trash-empty pointer"></span>
             </div>`
           )
@@ -437,7 +574,8 @@ export function mountSystemDevelopmentsEditorPanel(
   ensureEl("sysDevBody").addEventListener("click", event => {
     const target = event.target as HTMLElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
-    if (id && target.dataset.col === "remove") controller.removeSystemDevelopment(id);
+    if (id && target.dataset.col === "settlement") openDevelopmentSettlementDialog(controller, id);
+    else if (id && target.dataset.col === "remove") controller.removeSystemDevelopment(id);
   });
   ensureEl("sysDevSearch").addEventListener("input", event => {
     filterState.search = (event.target as HTMLInputElement).value;
