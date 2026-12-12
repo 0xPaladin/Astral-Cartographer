@@ -232,10 +232,10 @@ The same chart fields a different force mix depending on the polity's tech regim
 
 - **Standard sci-fi** — balanced marine/garrison corps, armor and artillery, carrier and battle groups.
 - **Post-scarcity** — fewer mass-infantry branches, more capital ships and automated hulls; smaller, more capital-heavy fleets.
-- **Ancient bimodal** — thrall legions and relic capitals, with fewer special operations and aviation.
-- **Xothian scourge** — marine and aviation broods, reduced logistics and survey, a smaller capital-ship share.
+- **Stratified** — an advanced core ruling a low-tech periphery: subject legions and legacy capitals, with fewer special operations and aviation.
+- **Alien despotism** — a dominant alien power: marine and aviation swarms, reduced logistics and survey, a smaller capital-ship share.
 
-Division names follow the regime: `Sentinel Cohort`, `Thrall Legion`, `Brood Host`, and their kin. Regime doctrine multiplies unit shares; it does not replace the chart's population or equipment limits.
+Division names follow the regime: `Sentinel Cohort`, `Subject Legion`, `Swarm Host`, and their kin. Regime doctrine multiplies unit shares; it does not replace the chart's population or equipment limits.
 
 ### Living World posture
 

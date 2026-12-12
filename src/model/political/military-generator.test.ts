@@ -119,9 +119,9 @@ describe("Astral military units and generator", () => {
   it("applies regime doctrine modifiers to force composition", () => {
     expect(astralDoctrineModifier("postScarcity", "capital_ships")).toBeGreaterThan(1);
     expect(astralDoctrineModifier("postScarcity", "marines")).toBeLessThan(1);
-    expect(astralDoctrineModifier("ancientBimodal", "militia")).toBeGreaterThan(1);
-    expect(astralDoctrineModifier("ancientBimodal", "special_operations")).toBeLessThan(1);
-    expect(astralDoctrineModifier("xothianScourge", "logistics")).toBeLessThan(1);
+    expect(astralDoctrineModifier("stratified", "militia")).toBeGreaterThan(1);
+    expect(astralDoctrineModifier("stratified", "special_operations")).toBeLessThan(1);
+    expect(astralDoctrineModifier("alienDespotism", "logistics")).toBeLessThan(1);
     expect(astralDoctrineModifier("standardSciFi", "marines")).toBe(1);
   });
 

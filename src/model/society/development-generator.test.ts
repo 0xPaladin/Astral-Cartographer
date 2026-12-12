@@ -209,7 +209,7 @@ it("generates post-scarcity TL5+/TL6 development for Celestial cultures in Astra
   expect(pack.cells.development![2]).toBeGreaterThanOrEqual(80);
 });
 
-it("enforces bimodal TL5/TL4/TL0-2 tech suppression for Verse Ancient cultures", () => {
+it("enforces stratified TL5/TL4/TL0-2 tech suppression", () => {
   stubMap();
   options.map.astral = true;
   options.map.cultures.set = "verse";
@@ -236,8 +236,8 @@ it("enforces bimodal TL5/TL4/TL0-2 tech suppression for Verse Ancient cultures",
   ];
 
   Development.generate();
-  expect(pack.cells.development![0]).toBeGreaterThanOrEqual(78); // Primary TL5
-  expect(pack.cells.development![1]).toBeGreaterThanOrEqual(54); // Thrall Hub TL4
+  expect(pack.cells.development![0]).toBeGreaterThanOrEqual(78); // Core TL5
+  expect(pack.cells.development![1]).toBeGreaterThanOrEqual(54); // Subject Hub TL4
   expect(pack.cells.development![1]).toBeLessThanOrEqual(65);
   expect(pack.cells.development![2]).toBeLessThanOrEqual(32); // Suppressed subject TL0-TL2
   expect(pack.cells.development![3]).toBeLessThanOrEqual(32); // Suppressed rural TL0-TL2

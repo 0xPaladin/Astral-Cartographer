@@ -106,7 +106,7 @@ export function fiscalProfile(state: State, events: FiscalEvents): FiscalProfile
       target.salesTax *= 0.5;
       target.budget.administration += 12;
       target.budget.infrastructure += 12;
-    } else if (regime === "ancientBimodal") {
+    } else if (regime === "stratified") {
       target.pollTax *= 1.35;
       target.budget.court += 12;
       target.corruption += 8;

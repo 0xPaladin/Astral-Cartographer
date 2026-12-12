@@ -276,7 +276,7 @@ export function astralDoctrineModifier(regime: string | null | undefined, unitNa
     if (unitName === "survey") return 0.8;
     return 1;
   }
-  if (regime === "ancientBimodal") {
+  if (regime === "stratified") {
     if (unitName === "militia") return 1.4;
     if (unitName === "garrison") return 1.2;
     if (unitName === "armor") return 1.2;
@@ -287,7 +287,7 @@ export function astralDoctrineModifier(regime: string | null | undefined, unitNa
     if (unitName === "survey") return 0.8;
     return 1;
   }
-  if (regime === "xothianScourge") {
+  if (regime === "alienDespotism") {
     if (unitName === "marines") return 1.3;
     if (unitName === "aviation") return 1.3;
     if (unitName === "armor") return 1.1;

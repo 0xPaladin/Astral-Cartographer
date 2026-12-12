@@ -97,15 +97,15 @@ export function patrolPosture(role: FormationRole): FormationPosture {
 /** How fast readiness falls while deployed or engaged. */
 export function decayFor(regime?: string | null): number {
   if (regime === "postScarcity") return 0.015;
-  if (regime === "ancientBimodal") return 0.03;
-  if (regime === "xothianScourge") return 0.02;
+  if (regime === "stratified") return 0.03;
+  if (regime === "alienDespotism") return 0.02;
   return 0.025;
 }
 
 /** How fast readiness recovers at home, per point of supply. */
 export function recoveryFor(regime?: string | null): number {
   if (regime === "postScarcity") return 0.15;
-  if (regime === "ancientBimodal") return 0.1;
-  if (regime === "xothianScourge") return 0.12;
+  if (regime === "stratified") return 0.1;
+  if (regime === "alienDespotism") return 0.12;
   return 0.12;
 }

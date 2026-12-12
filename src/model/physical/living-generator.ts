@@ -1,7 +1,7 @@
 // Living World seasonal simulation engine. See docs/plans/living-world.md
 
 import { rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
-import { ANCIENT_SUPPRESSED_CAP } from "@/data/development";
+import { STRATIFIED_SUPPRESSED_CAP } from "@/data/development";
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { getAllFactionAssets, getFactionAsset } from "@/data/faction-assets";
 import { getFactionArchetype } from "@/data/factions-catalog";
@@ -2807,8 +2807,8 @@ class LivingModel {
       if (cells.h[cell] < 20 || (!cells.pop[cell] && !cells.burg?.[cell])) continue;
 
       let local = this.localDevelopmentTarget(cell, entry.target);
-      if (astral && (entry.regime === "ancientBimodal" || entry.regime === "xothianScourge") && !cells.burg?.[cell]) {
-        local = Math.min(local, ANCIENT_SUPPRESSED_CAP);
+      if (astral && (entry.regime === "stratified" || entry.regime === "alienDespotism") && !cells.burg?.[cell]) {
+        local = Math.min(local, STRATIFIED_SUPPRESSED_CAP);
       }
       if (development[cell] < local) {
         const step = astral && entry.regime === "postScarcity" ? 2 : 1;

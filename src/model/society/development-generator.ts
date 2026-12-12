@@ -12,7 +12,7 @@ import {
 import { getSettingDevelopment } from "@/data/settings";
 import type { Culture } from "./cultures-generator";
 
-export type AstralTechRegime = "postScarcity" | "ancientBimodal" | "xothianScourge" | "standardSciFi";
+export type AstralTechRegime = "postScarcity" | "stratified" | "alienDespotism" | "standardSciFi";
 
 const ASTRAL_CULTURE_SET_IDS = new Set<string>(ASTRAL_CULTURE_SETS);
 const POST_SCARCITY_BASES = new Set([
@@ -29,7 +29,7 @@ const POST_SCARCITY_BASES = new Set([
   "verse-accord",
   "trek-synthetic"
 ]);
-const ANCIENT_BIMODAL_BASES = new Set([
+const STRATIFIED_BASES = new Set([
   "VRHEG",
   "VRMIG",
   "VRHUI",
@@ -44,12 +44,12 @@ export function classifyAstralRegime(culture?: Pick<Culture, "i" | "base" | "nam
   if (!culture?.i) return "standardSciFi";
   const base = culture.base ?? "";
   if (POST_SCARCITY_BASES.has(base) || (culture.development ?? 0) >= POST_SCARCITY_DEVELOPMENT) return "postScarcity";
-  if ((base === "VRXOT" || base === "verse-xothian") && culture.name?.includes("Xothian")) return "xothianScourge";
+  if ((base === "VRXOT" || base === "verse-xothian") && culture.name?.includes("Xothian")) return "alienDespotism";
   if (
-    ANCIENT_BIMODAL_BASES.has(base) ||
+    STRATIFIED_BASES.has(base) ||
     ((base === "VRXOT" || base === "verse-xothian") && culture.name?.includes("Thrall"))
   ) {
-    return "ancientBimodal";
+    return "stratified";
   }
   return "standardSciFi";
 }
@@ -167,7 +167,7 @@ class DevelopmentGenerator {
         if (isCore) level = Math.max(92, Math.min(100, baseDev + (isCap ? 2 : 0)));
         else if (burg) level = Math.max(85, Math.min(98, baseDev - 4 + (burg.port ? 2 : 0)));
         else level = Math.max(80, Math.min(95, baseDev - 6));
-      } else if (regime === "ancientBimodal") {
+      } else if (regime === "stratified") {
         if (isCap || (burg?.citadel && burg.port)) {
           level = Math.max(78, Math.min(92, baseDev));
         } else if (burg && (burg.citadel || burg.walls || burg.port)) {
@@ -179,7 +179,7 @@ class DevelopmentGenerator {
         } else {
           level = 24 + (h % 9);
         }
-      } else if (regime === "xothianScourge") {
+      } else if (regime === "alienDespotism") {
         level = isCap ? Math.max(75, Math.min(86, baseDev)) : 4 + (h % 11);
       } else {
         level = baseDev;

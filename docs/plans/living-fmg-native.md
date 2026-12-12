@@ -223,7 +223,7 @@ Each phase lands independently buildable with its completion record appended her
 - **Market fee drift**: rulers moving `marketFee` re-spaces markets on regen (placement reads fees) — feature or bug? Propose: cap drift, chronicle the market reshuffle.
 - **KPI drift**: hazard drains and project income shift economy KPIs 11/14 (states' cut, treasury concentration) — re-measure with the tuner after phases 4–5.
 - **Mobile burgs**: verified in Phase 1 — live wandering reads `pack.cells`/`Burgs.move`/`Routes`, never the stripped fields.
-- **Astral mode**: post-scarcity hooks read development/prosperity, not OpenCiv fields — audited in Phase 2: the astral regime still shapes diffusion caps (`ANCIENT_SUPPRESSED_CAP`) and `Output`/`Prosperity` read development unchanged.
+- **Astral mode**: post-scarcity hooks read development/prosperity, not OpenCiv fields — audited in Phase 2: the astral regime still shapes diffusion caps (`STRATIFIED_SUPPRESSED_CAP`) and `Output`/`Prosperity` read development unchanged.
 
 ### Phase 7 completion record (done)
 

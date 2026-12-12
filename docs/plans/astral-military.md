@@ -245,8 +245,8 @@ Regime variants:
 - **standardSciFi** — balanced carrier/battle groups, corps/divisions, reserve at capital.
 - **postScarcity** — fewer, elite automated fleets; smaller crews; `Sentinel` formations; reserve
   smaller but higher readiness.
-- **ancientBimodal** — relic capital ships plus mass thrall legions; asymmetric fleet/army sizes.
-- **xothianScourge** — brood fleets/legions; swarm composition, minimal logistics.
+- **stratified** — legacy capital ships plus mass subject legions; asymmetric fleet/army sizes.
+- **alienDespotism** — swarm fleets/legions; swarm composition, minimal logistics.
 
 Optional Phase 4: add doctrine branches (`armor`, `artillery`, `aviation`, `logistics`, `survey`,
 `special_operations`). **Shipped:** the Astral table now has thirteen branches — the original seven
@@ -319,8 +319,8 @@ tokens, component summation and the one-token renderer.
 gated by development (armor/artillery at TL3, aviation/special operations at TL4; logistics is
 always available), while survey joins the fleet branches at TL4. Task forces and divisions gain
 labels for the new branches, and regime doctrine multiplies unit shares: post-scarcity leans on
-capital ships and automated hulls, ancient bimodal polities on thrall legions and relic capitals,
-and Xothian scourges on marine/brood swarms with little logistics or survey. Power now reads each
+capital ships and automated hulls, stratified polities on subject legions and legacy capitals,
+and alien despotisms on marine/aviation swarms with little logistics or survey. Power now reads each
 regiment's `composition`/`unitOrigins`, so the config branch that raised a block decides its power
 instead of a roster-category fallback. Tests cover the branch table, regime modifiers, low-tech
 gating and origin-aware power.
@@ -348,7 +348,7 @@ Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc 
   `Military.getPower` is unchanged.
 - Renderer: Astral draws one token per fleet/army and no duplicate component tokens.
 - Enter/exit: formations are restored with the previous fantasy military.
-- Regime variants: post-scarcity and Xothian produce different compositions under the same chart.
+- Regime variants: post-scarcity and alien despotism produce different compositions under the same chart.
 
 ## 13. Risks and edge cases
 

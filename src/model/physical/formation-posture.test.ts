@@ -78,6 +78,6 @@ describe("formation posture", () => {
   it("lets post-scarcity formations decay more slowly and recover faster", () => {
     expect(decayFor("postScarcity")).toBeLessThan(decayFor("standardSciFi"));
     expect(recoveryFor("postScarcity")).toBeGreaterThan(recoveryFor("standardSciFi"));
-    expect(decayFor("ancientBimodal")).toBeGreaterThan(decayFor("standardSciFi"));
+    expect(decayFor("stratified")).toBeGreaterThan(decayFor("standardSciFi"));
   });
 });

@@ -83,23 +83,23 @@ function divisionLabelFor(unitName: string, regime: string | null): string {
     if (unitName === "logistics") return "Sentinel Sustainment";
     if (unitName === "special_operations") return "Sentinel Specialists";
   }
-  if (regime === "ancientBimodal") {
-    if (unitName === "militia" || unitName === "garrison") return "Thrall Legion";
-    if (unitName === "marines") return "Thrall Cohort";
-    if (unitName === "armor") return "Relic Armor";
-    if (unitName === "artillery") return "Relic Artillery";
-    if (unitName === "aviation") return "Thrall Aviation";
-    if (unitName === "logistics") return "Relic Sustainment";
-    if (unitName === "special_operations") return "Thrall Commandos";
+  if (regime === "stratified") {
+    if (unitName === "militia" || unitName === "garrison") return "Subject Legion";
+    if (unitName === "marines") return "Subject Cohort";
+    if (unitName === "armor") return "Legacy Armor";
+    if (unitName === "artillery") return "Legacy Artillery";
+    if (unitName === "aviation") return "Subject Aviation";
+    if (unitName === "logistics") return "Legacy Sustainment";
+    if (unitName === "special_operations") return "Subject Commandos";
   }
-  if (regime === "xothianScourge") {
-    if (unitName === "marines") return "Brood Cohort";
-    if (unitName === "garrison" || unitName === "militia") return "Brood Host";
+  if (regime === "alienDespotism") {
+    if (unitName === "marines") return "Swarm Cohort";
+    if (unitName === "garrison" || unitName === "militia") return "Swarm Host";
     if (unitName === "armor") return "Carapace Cohort";
-    if (unitName === "artillery") return "Brood Artillery";
-    if (unitName === "aviation") return "Skybrood";
-    if (unitName === "logistics") return "Brood Tendrils";
-    if (unitName === "special_operations") return "Brood Talons";
+    if (unitName === "artillery") return "Swarm Artillery";
+    if (unitName === "aviation") return "Sky Swarm";
+    if (unitName === "logistics") return "Swarm Sustainment";
+    if (unitName === "special_operations") return "Swarm Commandos";
   }
   return DIVISION_LABELS[unitName] ?? `${unitName} Division`;
 }
@@ -301,7 +301,7 @@ function selectRosterUnitForCategory(
   isCapital: boolean,
   walls = 0,
   hasTemple = false,
-  options?: { isThrall?: boolean; astralHighTech?: boolean }
+  options?: { isSubject?: boolean; astralHighTech?: boolean }
 ): string {
   if (category === "naval") return "fleet";
   if (!roster) {
@@ -315,7 +315,7 @@ function selectRosterUnitForCategory(
     return "infantry";
   }
 
-  if (options?.isThrall) {
+  if (options?.isSubject) {
     if (category === "melee" && roster.garrison?.melee) return roster.garrison.melee;
     if (category === "ranged" && roster.garrison?.ranged) return roster.garrison.ranged;
   }
@@ -1280,10 +1280,10 @@ class MilitaryModule {
         modifier = stateObj.type === "Naval" ? modifier / 1.2 : modifier / 1.8; // different landmass
       const type = getType(i);
       const cellDev = cells.development?.[i] ?? 0;
-      const isThrallCell =
-        astralMode && (draft.regime === "ancientBimodal" || draft.regime === "xothianScourge") && cellDev <= 32;
+      const isSubjectCell =
+        astralMode && (draft.regime === "stratified" || draft.regime === "alienDespotism") && cellDev <= 32;
       if (astralMode) {
-        if (isThrallCell) modifier *= 1.3;
+        if (isSubjectCell) modifier *= 1.3;
         else if (draft.regime === "postScarcity" || cellDev >= POST_SCARCITY_DEVELOPMENT) modifier *= 0.65;
       }
 
@@ -1326,7 +1326,7 @@ class MilitaryModule {
           false,
           0,
           false,
-          { isThrall: isThrallCell }
+          { isSubject: isSubjectCell }
         );
 
         draft.platoons.push({
@@ -1826,8 +1826,8 @@ class MilitaryModule {
         const state = pack.states?.[r.state];
         const regime = state ? classifyAstralRegime(pack.cultures?.[state.culture ?? 0]) : "standardSciFi";
         if (regime === "postScarcity") form = "Sentinel Cohort";
-        else if (regime === "ancientBimodal") form = "Thrall Legion";
-        else if (regime === "xothianScourge") form = "Brood-Host";
+        else if (regime === "stratified") form = "Subject Legion";
+        else if (regime === "alienDespotism") form = "Swarm Host";
         else form = "Defense Garrison";
       }
     }
