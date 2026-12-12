@@ -9,6 +9,7 @@ import { DEMAND_CATEGORY_ICONS, DEMAND_PRIORITY } from "@/model/economy/demand";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { regionGood, regionGoodsForRegime } from "@/model/system/region-goods";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { developmentsForAnchor } from "@/model/system/system-developments";
 import { usesSystemEconomy } from "@/model/system/system-economy";
 import { isTopDownPopulation } from "@/model/system/system-population";
 import { hohmannTransfer, type SystemRoute } from "@/model/system/system-routes";
@@ -77,6 +78,7 @@ import {
   openSystemCharacterDetails,
   openSystemCharactersEditor
 } from "./system-characters-editor";
+import { mountSystemDevelopmentsEditorPanel, openSystemDevelopmentsEditor } from "./system-developments-editor";
 import {
   mountSystemFactionsEditorPanel,
   mountSystemOrganizationsEditorPanel,
@@ -2822,6 +2824,8 @@ interface SystemRegionRow {
   state: string;
   burg: string;
   offworld: string;
+  developments: number;
+  developmentNames: string;
 }
 
 const regionColumns: EditorColumn<SystemRegionRow>[] = [
@@ -2882,6 +2886,12 @@ const regionColumns: EditorColumn<SystemRegionRow>[] = [
     hidden: true,
     sortBy: row => row.offworld,
     sortType: "alpha"
+  },
+  {
+    key: "developments",
+    label: "Developments",
+    width: "7em",
+    sortBy: row => row.developments
   }
 ];
 
@@ -2953,6 +2963,7 @@ export function mountSystemRegionsEditorPanel(
                 : gateway.offworldCapable
                   ? `Port (${region.offworldLinks?.length ?? 0})`
                   : "Gated";
+          const developments = developmentsForAnchor(model, { type: "region", bodyId, regionId: region.id });
           return {
             id: `${bodyId}:${region.id}`,
             bodyId,
@@ -2961,14 +2972,16 @@ export function mountSystemRegionsEditorPanel(
             culture: region.cultureId ? (cultures.get(region.cultureId) ?? region.cultureId) : "—",
             state: region.stateId ? (polities.get(region.stateId) ?? region.stateId) : "—",
             burg: region.burgId ? (burgs.get(region.burgId) ?? region.burgId) : "—",
-            offworld
+            offworld,
+            developments: developments.length,
+            developmentNames: developments.map(development => development.name ?? development.defId).join(", ")
           };
         });
       })
       .filter(
         row =>
           !query ||
-          `${row.region.name ?? row.region.id} ${row.location} ${row.region.terrain} ${row.culture} ${row.state} ${row.burg}`
+          `${row.region.name ?? row.region.id} ${row.location} ${row.region.terrain} ${row.culture} ${row.state} ${row.burg} ${row.developmentNames}`
             .toLowerCase()
             .includes(query)
       );
@@ -3020,6 +3033,9 @@ export function mountSystemRegionsEditorPanel(
               <div data-col="prosperity">${row.region.prosperity !== undefined ? `${rn(row.region.prosperity * 100, 0)}%` : "—"}</div>
               <div data-col="corruption">${row.region.corruption !== undefined ? `${rn(row.region.corruption * 100, 0)}%` : "—"}</div>
               <div data-col="offworld">${escapeHtml(row.offworld)}</div>
+              <div data-col="developments" data-tip="${escapeHtml(
+                row.developmentNames || "Add or edit developments"
+              )}" class="pointer">${row.developments || "+"}</div>
             </div>`
           )
           .join("")
@@ -3070,8 +3086,16 @@ export function mountSystemRegionsEditorPanel(
 
   ensureEl("sysRegionsBody").addEventListener("click", event => {
     const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>(".states[data-body]");
+    if (target.dataset.col === "developments") {
+      const bodyId = row?.dataset.body;
+      const regionId = row?.dataset.region;
+      if (bodyId && regionId)
+        openSystemDevelopmentsEditor(controller, { anchorType: "region", hostId: bodyId, regionId });
+      return;
+    }
     if (!target.classList.contains("icon-globe")) return;
-    const bodyId = target.closest<HTMLElement>(".states[data-body]")?.dataset.body;
+    const bodyId = row?.dataset.body;
     if (bodyId) openWorldRegions(controller, bodyId);
   });
   ensureEl("sysRegionsBody").addEventListener("change", event => {
@@ -3712,6 +3736,7 @@ export type SystemEditorPanelId =
   | "moons"
   | "belts"
   | "structures"
+  | "developments"
   | "cultures"
   | "polities"
   | "factions"
@@ -3735,6 +3760,8 @@ export function mountSystemEditorPanel(
       return mountSystemBeltsEditorPanel(controller, container);
     case "structures":
       return mountSystemStructuresEditorPanel(controller, container);
+    case "developments":
+      return mountSystemDevelopmentsEditorPanel(controller, container);
     case "cultures":
       return mountSystemCulturesEditorPanel(controller, container);
     case "polities":
@@ -3772,6 +3799,8 @@ interface BeltRow {
   populationShare: number;
   polity?: SystemPolityRecord;
   cultureId?: string;
+  developments: number;
+  developmentNames: string;
 }
 
 const beltColumns: EditorColumn<BeltRow>[] = [
@@ -3785,6 +3814,7 @@ const beltColumns: EditorColumn<BeltRow>[] = [
   { key: "culture", label: "Culture", width: "8em", sortBy: r => r.cultureId ?? "", sortType: "alpha" },
   { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "populationShare", label: "% Pop", width: "5em", sortBy: r => r.populationShare },
+  { key: "developments", label: "Developments", width: "7em", sortBy: r => r.developments },
   { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -3823,19 +3853,26 @@ export function mountSystemBeltsEditorPanel(
     if (!model) return [];
     const query = filterState.search.trim().toLowerCase();
     return model.belts
-      .map(belt => ({
-        belt,
-        composition: belt.composition ?? "silicate",
-        density: belt.density ?? "moderate",
-        midpointAU: (belt.innerAU + belt.outerAU) / 2,
-        population: model.society?.belts[belt.id]?.population ?? 0,
-        populationShare: model.society?.belts[belt.id]?.populationShare ?? 0,
-        polity: model.society?.belts[belt.id]?.polities[0],
-        cultureId: model.society?.belts[belt.id]?.polities[0]?.cultureId
-      }))
+      .map(belt => {
+        const developments = developmentsForAnchor(model, { type: "belt", beltId: belt.id });
+        return {
+          belt,
+          composition: belt.composition ?? "silicate",
+          density: belt.density ?? "moderate",
+          midpointAU: (belt.innerAU + belt.outerAU) / 2,
+          population: model.society?.belts[belt.id]?.population ?? 0,
+          populationShare: model.society?.belts[belt.id]?.populationShare ?? 0,
+          polity: model.society?.belts[belt.id]?.polities[0],
+          cultureId: model.society?.belts[belt.id]?.polities[0]?.cultureId,
+          developments: developments.length,
+          developmentNames: developments.map(development => development.name ?? development.defId).join(", ")
+        };
+      })
       .filter(row => {
         if (!query) return true;
-        return `${row.belt.name} ${row.composition} ${row.density}`.toLowerCase().includes(query);
+        return `${row.belt.name} ${row.composition} ${row.density} ${row.developmentNames}`
+          .toLowerCase()
+          .includes(query);
       });
   };
 
@@ -3855,7 +3892,9 @@ export function mountSystemBeltsEditorPanel(
             population,
             populationShare,
             polity,
-            cultureId
+            cultureId,
+            developments,
+            developmentNames
           }) => /* html */ `<div class="states" data-id="${escapeHtml(belt.id)}">
           <fill-box fill="${BELT_SWATCH[composition]}" data-col="color" disabled></fill-box>
           <input data-col="name" class="beltName" value="${escapeHtml(belt.name)}" />
@@ -3876,6 +3915,9 @@ export function mountSystemBeltsEditorPanel(
               : `<input data-col="population" type="number" min="0" step="1" value="${Math.round(population)}" />
           <div data-col="populationShare">${(populationShare * 100).toFixed(1)}%</div>`
           }
+          <div data-col="developments" data-tip="${escapeHtml(
+            developmentNames || "Add or edit developments"
+          )}" class="pointer">${developments || "+"}</div>
           <span data-col="locate" data-tip="Select belt" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(belt.lock)}
           <span data-col="remove" data-tip="Remove belt" class="icon-trash-empty pointer"></span>
@@ -3965,7 +4007,9 @@ export function mountSystemBeltsEditorPanel(
     const target = event.target as HTMLElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
-    if (target.classList.contains("icon-dot-circled")) {
+    if (target.dataset.col === "developments") {
+      openSystemDevelopmentsEditor(controller, { anchorType: "belt", hostId: id });
+    } else if (target.classList.contains("icon-dot-circled")) {
       controller.focusNode(id);
     } else if (target.dataset.col === "lock") {
       const belt = controller.getState().system?.belts.find(b => b.id === id);
@@ -4030,6 +4074,8 @@ interface StructureRow {
   areaKm2: number;
   polity?: SystemPolityRecord;
   cultureId?: string;
+  developments: number;
+  developmentNames: string;
 }
 
 const structureColumns: EditorColumn<StructureRow>[] = [
@@ -4069,6 +4115,7 @@ const structureColumns: EditorColumn<StructureRow>[] = [
   { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "populationShare", label: "% Pop", width: "5em", sortBy: r => r.populationShare },
   { key: "area", label: "Area", width: "7em", sortBy: r => r.areaKm2 },
+  { key: "developments", label: "Developments", width: "7em", sortBy: r => r.developments },
   { key: "locate", width: "1.1em" },
   { key: "lock", width: "1.4em", permanent: true },
   { key: "remove", width: "1.4em", permanent: true }
@@ -4132,6 +4179,7 @@ export function mountSystemStructuresEditorPanel(
     return model.structures
       .map(structure => {
         const society = model.society?.structures?.[structure.id];
+        const developments = developmentsForAnchor(model, { type: "structure", structureId: structure.id });
         return {
           structure,
           anchorLabel: structureAnchorLabel(model, structure, names),
@@ -4140,13 +4188,15 @@ export function mountSystemStructuresEditorPanel(
           populationShare: society?.populationShare ?? 0,
           areaKm2: society?.areaKm2 ?? 0,
           polity: society?.polities[0],
-          cultureId: society?.polities[0]?.cultureId
+          cultureId: society?.polities[0]?.cultureId,
+          developments: developments.length,
+          developmentNames: developments.map(development => development.name ?? development.defId).join(", ")
         };
       })
       .filter(row => {
         if (filterState.kind !== "all" && row.structure.kind !== filterState.kind) return false;
         if (!query) return true;
-        return `${row.structure.name} ${row.structure.kind} ${row.anchorLabel} ${row.structure.status}`
+        return `${row.structure.name} ${row.structure.kind} ${row.anchorLabel} ${row.structure.status} ${row.developmentNames}`
           .toLowerCase()
           .includes(query);
       });
@@ -4168,7 +4218,9 @@ export function mountSystemStructuresEditorPanel(
             populationShare,
             areaKm2,
             polity,
-            cultureId
+            cultureId,
+            developments,
+            developmentNames
           }) => /* html */ `<div class="states" data-id="${escapeHtml(structure.id)}">
           <fill-box fill="${STRUCTURE_SWATCH[structure.kind]}" data-col="color" disabled></fill-box>
           <input data-col="name" class="structName" value="${escapeHtml(structure.name)}" />
@@ -4188,6 +4240,9 @@ export function mountSystemStructuresEditorPanel(
           <div data-col="populationShare">${(populationShare * 100).toFixed(1)}%</div>`
           }
           <div data-col="area">${formatArea(areaKm2)}</div>
+          <div data-col="developments" data-tip="${escapeHtml(
+            developmentNames || "Add or edit developments"
+          )}" class="pointer">${developments || "+"}</div>
           <span data-col="locate" data-tip="Focus structure" class="icon-dot-circled pointer"></span>
           ${lockCellHtml(structure.lock)}
           <span data-col="remove" data-tip="Remove structure" class="icon-trash-empty pointer"></span>
@@ -4292,7 +4347,9 @@ export function mountSystemStructuresEditorPanel(
     const target = event.target as HTMLElement;
     const id = target.closest<HTMLElement>(".states")?.dataset.id;
     if (!id) return;
-    if (target.classList.contains("icon-dot-circled")) {
+    if (target.dataset.col === "developments") {
+      openSystemDevelopmentsEditor(controller, { anchorType: "structure", hostId: id });
+    } else if (target.classList.contains("icon-dot-circled")) {
       controller.focusNode(id);
     } else if (target.dataset.col === "lock") {
       const entry = controller.getState().system?.structures.find(s => s.id === id);

@@ -137,6 +137,12 @@ import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/
 import { summarizeSurfaceIntoRegions } from "@/model/system/region-bridge";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
 import type { SystemCharacterRecord } from "@/model/system/system-characters";
+import {
+  type AddDevelopmentInput,
+  addDevelopment,
+  removeDevelopment,
+  updateDevelopment
+} from "@/model/system/system-developments";
 import { usesSystemEconomy } from "@/model/system/system-economy";
 import { isTopDownPopulation } from "@/model/system/system-population";
 import type { SystemRoute } from "@/model/system/system-routes";
@@ -169,6 +175,7 @@ import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
 import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
+import type { SystemDevelopment } from "@/types/development";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { SystemDowntimeState } from "@/types/pathfinder-downtime";
@@ -2993,6 +3000,30 @@ export class AstralShellController {
       const clearSel = this.state.selectedBodyId === structureId ? null : undefined;
       this.applySystemNodeChange(next, clearSel);
     }
+  }
+
+  /** Add a location-anchored development to the active system. */
+  addSystemDevelopment(input: AddDevelopmentInput): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addDevelopment(model, input);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Update a development in the active system. */
+  updateSystemDevelopment(id: string, patch: Partial<Omit<SystemDevelopment, "id">>): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateDevelopment(model, id, patch);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Remove a development from the active system. */
+  removeSystemDevelopment(id: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = removeDevelopment(model, id);
+    if (next !== model) this.applySystemNodeChange(next);
   }
 
   private ensureParkedSystemModel(burgId: number, sectorPack = this.getSectorPack()): SystemModel | null {

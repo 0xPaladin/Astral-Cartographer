@@ -7,6 +7,7 @@ import { AstralShellController } from "@/shell/shell-state";
 import type { OriginGoodRecord } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { createEditorsTab } from "./editors-tab";
+import { openSystemDevelopmentsEditor } from "./system-developments-editor";
 import {
   mountSystemEditorPanel,
   openCultureClaimsEditor,
@@ -85,6 +86,7 @@ describe("system-editors (Belts & Structures)", () => {
     const tab = createEditorsTab(controller);
     expect(tab.element.querySelector('[data-system-editor="belts"]')).toBeTruthy();
     expect(tab.element.querySelector('[data-system-editor="structures"]')).toBeTruthy();
+    expect(tab.element.querySelector('[data-system-editor="developments"]')).toBeTruthy();
     expect(tab.element.querySelector('[data-system-editor="goods"]')).toBeTruthy();
     expect(tab.element.querySelector('[data-system-editor="regions"]')).toBeTruthy();
   });
@@ -246,6 +248,147 @@ describe("system-editors (Belts & Structures)", () => {
     document.querySelector<HTMLElement>(`#sysBeltsBody .states[data-id="${added.id}"] [data-col="remove"]`)!.click();
     expect(controller.getState().system!.belts).toHaveLength(initialCount);
     expect(controller.getState().selectedBodyId).toBeNull();
+  });
+
+  it("adds, edits and removes region, belt and structure developments", async () => {
+    const controller = await createSystemController("DevelopmentsEditorSys");
+    controller.addSystemBelt({ name: "Dev Belt", innerAU: 2.1, outerAU: 2.5, composition: "metallic" });
+    controller.addSystemStructure({
+      kind: "station",
+      name: "Dev Station",
+      anchor: { type: "star", orbitAU: 1.4 }
+    });
+    const model = controller.getState().system!;
+    const belt = model.belts.find(entry => entry.name === "Dev Belt")!;
+    const structure = model.structures[0]!;
+    openSystemDevelopmentsEditor(controller);
+
+    const type = document.getElementById("sysDevAnchorType") as HTMLSelectElement;
+    const host = document.getElementById("sysDevHost") as HTMLSelectElement;
+    const template = document.getElementById("sysDevTemplate") as HTMLSelectElement;
+    const add = document.getElementById("sysDevAdd")!;
+
+    type.value = "region";
+    type.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(host.options.length).toBeGreaterThan(0);
+    template.value = "shrine";
+    add.click();
+
+    type.value = "belt";
+    type.dispatchEvent(new Event("change", { bubbles: true }));
+    host.value = belt.id;
+    template.value = "mine";
+    add.click();
+
+    type.value = "structure";
+    type.dispatchEvent(new Event("change", { bubbles: true }));
+    host.value = structure.id;
+    template.value = "shipyard";
+    add.click();
+
+    const developments = controller.getState().system!.developments;
+    expect(developments).toHaveLength(3);
+    expect(developments.map(development => development.anchor.type).sort()).toEqual(["belt", "region", "structure"]);
+
+    type.value = "all";
+    type.dispatchEvent(new Event("change", { bubbles: true }));
+    const regionDev = developments.find(development => development.anchor.type === "region")!;
+    const row = document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${regionDev.id}"]`)!;
+    const name = row.querySelector<HTMLInputElement>('[data-col="name"]')!;
+    name.value = "Relay Shrine";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system!.developments.find(entry => entry.id === regionDev.id)?.name).toBe(
+      "Relay Shrine"
+    );
+
+    const status = row.querySelector<HTMLSelectElement>('[data-col="status"]')!;
+    status.value = "construction";
+    status.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(controller.getState().system!.developments.find(entry => entry.id === regionDev.id)?.status).toBe(
+      "construction"
+    );
+
+    const tier = row.querySelector<HTMLSelectElement>('[data-col="tier"]')!;
+    tier.value = "major";
+    tier.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(controller.getState().system!.developments.find(entry => entry.id === regionDev.id)?.tier).toBe("major");
+
+    const owner = row.querySelector<HTMLInputElement>('[data-col="owner"]')!;
+    owner.value = "pol-1";
+    owner.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system!.developments.find(entry => entry.id === regionDev.id)?.ownerPolityId).toBe(
+      "pol-1"
+    );
+
+    const notes = row.querySelector<HTMLInputElement>('[data-col="notes"]')!;
+    notes.value = "Keeps the relay lit";
+    notes.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(controller.getState().system!.developments.find(entry => entry.id === regionDev.id)?.notes).toBe(
+      "Keeps the relay lit"
+    );
+
+    const beltDev = controller.getState().system!.developments.find(development => development.anchor.type === "belt")!;
+    document.querySelector<HTMLElement>(`#sysDevBody .states[data-id="${beltDev.id}"] [data-col="remove"]`)!.click();
+    expect(controller.getState().system!.developments).toHaveLength(2);
+  });
+
+  it("opens developments from belt, structure and region rows", async () => {
+    const controller = await createSystemController("DevelopmentsEntrySys");
+    controller.addSystemBelt({ name: "Entry Belt", innerAU: 2.1, outerAU: 2.5, composition: "metallic" });
+    controller.addSystemStructure({
+      kind: "station",
+      name: "Entry Station",
+      anchor: { type: "star", orbitAU: 1.4 }
+    });
+    const model = controller.getState().system!;
+    const belt = model.belts.find(entry => entry.name === "Entry Belt")!;
+    const structure = model.structures[0]!;
+
+    openSystemBeltsEditor(controller);
+    const beltCell = document.querySelector<HTMLElement>(
+      `#sysBeltsBody .states[data-id="${belt.id}"] [data-col="developments"]`
+    )!;
+    expect(beltCell).toBeTruthy();
+    beltCell.click();
+    expect(document.getElementById("systemDevelopmentsEditor")).toBeTruthy();
+    Dialog.close("systemBeltsEditor");
+
+    openSystemStructuresEditor(controller);
+    const structureCell = document.querySelector<HTMLElement>(
+      `#sysStructsBody .states[data-id="${structure.id}"] [data-col="developments"]`
+    )!;
+    expect(structureCell).toBeTruthy();
+    structureCell.click();
+    expect(document.getElementById("systemDevelopmentsEditor")).toBeTruthy();
+    Dialog.close("systemStructuresEditor");
+
+    openSystemRegionsEditor(controller);
+    const regionCell = document.querySelector<HTMLElement>("#sysRegionsBody .states [data-col='developments']")!;
+    expect(regionCell).toBeTruthy();
+    regionCell.click();
+    expect(document.getElementById("systemDevelopmentsEditor")).toBeTruthy();
+  });
+
+  it("marks developments whose host disappears as orphaned", async () => {
+    const controller = await createSystemController("DevelopmentsOrphanSys");
+    controller.addSystemBelt({ name: "Orphan Belt", innerAU: 2.1, outerAU: 2.5, composition: "metallic" });
+    const belt = controller.getState().system!.belts.find(entry => entry.name === "Orphan Belt")!;
+    controller.addSystemDevelopment({
+      defId: "mine",
+      anchor: { type: "belt", beltId: belt.id },
+      status: "active",
+      lock: true
+    });
+    const development = controller.getState().system!.developments[0]!;
+    openSystemDevelopmentsEditor(controller, { anchorType: "belt", hostId: belt.id });
+    expect(
+      document.querySelector(`#sysDevBody .states[data-id="${development.id}"] [data-col="location"]`)?.textContent
+    ).not.toContain("⚠");
+
+    controller.removeSystemBelt(belt.id);
+    expect(
+      document.querySelector(`#sysDevBody .states[data-id="${development.id}"] [data-col="location"]`)?.textContent
+    ).toContain("⚠");
   });
 
   it("opens a giant sheet from system nodes", async () => {

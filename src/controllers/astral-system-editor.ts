@@ -22,6 +22,7 @@ import { removeEmblem } from "@/renderers/draw-emblems";
 import { Layers } from "@/renderers/layers";
 import { enterAstralSystemView, isAstralView } from "@/renderers/view-mode";
 import { astralShell } from "@/shell/shell-state";
+import { openSystemDevelopmentsEditor } from "@/shell/tabs/system-developments-editor";
 import {
   openSystemBeltsEditor,
   openSystemCharactersEditor,
@@ -254,6 +255,7 @@ function renderDialog(): void {
             <button type="button" data-sys-editor="moons">Moons</button>
             <button type="button" data-sys-editor="belts">Belts</button>
             <button type="button" data-sys-editor="structures">Structures</button>
+            <button type="button" data-sys-editor="developments">Developments</button>
             <button type="button" data-sys-editor="cultures">Cultures</button>
             <button type="button" data-sys-editor="polities">Polities</button>
             <button type="button" data-sys-editor="factions">Organizations</button>
@@ -291,6 +293,7 @@ function renderDialog(): void {
     moons: () => openSystemMoonsEditor(astralShell),
     belts: () => openSystemBeltsEditor(astralShell),
     structures: () => openSystemStructuresEditor(astralShell),
+    developments: () => openSystemDevelopmentsEditor(astralShell),
     cultures: () => openSystemCulturesEditor(astralShell),
     polities: () => openSystemPolitiesEditor(astralShell),
     factions: () => openSystemFactionsEditor(astralShell),

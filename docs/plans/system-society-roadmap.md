@@ -27,7 +27,7 @@ bridge and authoring. In short:
 | 11 | Region economy | [region-economy.md](region-economy.md) | Regions 1–6, Stats 4–5 | **shipped** | Auto snapshot and region split, ports, role prosperity, System Goods/Regions editors |
 | 12 | Wildland system economy | [wildland-system-economy.md](wildland-system-economy.md) | 11 | **shipped** | Qualitative niches, gated big-ticket offworld trade, regional corruption, dynamic surface bridge & sheets |
 
-**Proposed next:** [system-developments.md](system-developments.md) — location-anchored developments on regions, belts, structures and orbits, usable with or without a kingdom.
+**Proposed next:** [system-developments.md](system-developments.md) — location-anchored developments on regions, belts, structures and orbits, usable with or without a kingdom. Phases 1–2 shipped; icon summary next.
 
 After each phase: run `tsc`, the relevant unit tests and `npm run lint`, then **commit and push**
 before starting the next phase.

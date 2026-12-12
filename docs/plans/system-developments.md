@@ -1,13 +1,15 @@
 # Plan — System Developments (Location-Anchored Installations)
 
 **Created:** 2026-12-11
-**Status:** Phase 1 shipped — model, catalog and persistence; UI/editor phases not started
+**Status:** Phase 2 shipped — model, catalog, persistence and Developments editor; icon summary next
 **Branch:** `astral-system-developments` (from `astral-settlement-buildings`)  
 **Related:** [setting-content.md](setting-content.md), [kingdom-sheet.md](kingdom-sheet.md), [astral-system-dialog.md](astral-system-dialog.md), [system-non-planetoids.md](system-non-planetoids.md), [system-region-generation.md](system-region-generation.md), [sector-persistence.md](sector-persistence.md)
 
 ### Implementation status (2026-12-11)
 
-**Phase 1 shipped:** `SystemModel.developments`, the 16-entry catalog, pure add/update/remove/anchor helpers, `AdoptSystemOptions.developments`, `persistedSystemOverrides().developments`, Zod schemas and `.sector.gz`/`.map` round-trips. Existing maps load unchanged with developments absent. No editor or icon summary yet; those are Phases 2–3.
+**Phase 1 shipped:** `SystemModel.developments`, the 16-entry catalog, pure add/update/remove/anchor helpers, `AdoptSystemOptions.developments`, `persistedSystemOverrides().developments`, Zod schemas and `.sector.gz`/`.map` round-trips. Existing maps load unchanged with developments absent.
+
+**Phase 2 shipped:** the **System Developments Editor** (add, edit, filter, remove), system-dialog and Editors-tab entry points, and Developments count columns in the Region, Belt and Structure editors. Region, belt, structure, body-orbit and star-orbit placements are all available; orphaned hosts show a warning. The icon summary resolver and legacy adoption remain Phase 3.
 
 ---
 
@@ -446,7 +448,7 @@ Follow the existing capability registry in `src/bridge/scripting/system-capabili
 | :--- | :--- | :--- | :--- |
 | **0 — Plan** | S | This document; locked decisions and catalog direction. | — |
 | **1 — Model & persistence** | M | ✅ Types, catalog, pure helpers, `SystemModel.developments`, `AdoptSystemOptions`, `persistedSystemOverrides`, Zod schema, sector-file field, round-trip tests. | 0 |
-| **2 — Editor & entry points** | M | Developments editor; add/edit/remove from system dialog, regions, belts and structures; location tree and filters. | 1 |
+| **2 — Editor & entry points** | M | ✅ Developments editor; add/edit/remove from system dialog, regions, belts and structures; location filters and orphan warnings. | 1 |
 | **3 — Icon summary & legacy adoption** | S/M | Summary resolver with legacy fallback, count badges, icon-click filtering, explicit legacy adoption. | 2 |
 | **4 — Kingdom bridge** | M | Optional `kingdomLink`, PF2e `kingdomStructureId` suggestions, “Link to settlement” and explicit “Create settlement structure.” | 2 |
 | **5 — Effects & scripting** | M/L | Numeric effects, system stat aggregation, capabilities and Action Plan support. | 3, 4 |
@@ -602,7 +604,38 @@ That delivers the flavor and variety immediately, keeps old maps working, and le
 
 **Deferred to the next phases**
 
-- Developments editor and system/region/belt/structure entry points.
 - Icon summary resolver and legacy-flag adoption.
 - Orphan reassignment UI.
 - Kingdom links and numeric effects.
+
+---
+
+## 20. Phase 2 completion record (2026-12-11)
+
+**Shipped files**
+
+- `src/shell/tabs/system-developments-editor.ts` — the **System Developments Editor**: location type filter, search, add bar (location + template), inline name/status/tier/owner/notes editing, remove, and orphan warnings.
+- `src/shell/tabs/editors-tab.ts` — **Developments** chip in the system Editors panel.
+- `src/controllers/astral-system-editor.ts` — **Developments** button in the System Level Editors list and action wiring.
+- `src/shell/shell-state.ts` — `addSystemDevelopment`, `updateSystemDevelopment`, `removeSystemDevelopment`.
+- `src/shell/tabs/system-editors.ts` — Developments count columns in the Region, Belt and Structure editors; clicking a count opens the editor filtered to that host; `developments` panel dispatch.
+
+**Behaviour**
+
+- Add a shrine to a region, a mine to a belt and a shipyard to a station from one editor.
+- Switch the location filter between region, belt, structure, body orbit and star orbit.
+- Edit name, status, tier, owner and notes inline.
+- Remove a development without touching its host.
+- Open the editor from the system dialog, the Editors tab, or a region/belt/structure row.
+- A development whose host disappears shows the ⚠ orphan marker.
+
+**Tests**
+
+- `src/shell/tabs/system-editors.test.ts` — add/edit/remove across region, belt and structure anchors; entry points from each editor; orphan warning after a belt is removed.
+- `npx tsc --noEmit` clean; targeted `system-editors` suite **19 tests green**; full suite **442 files / 5,245 tests passed**.
+
+**Deferred to Phase 3**
+
+- Icon summary resolver (`capital/port/citadel/walls/plaza/temple/shanty`) with legacy fallback and count badges.
+- Legacy FMG adoption action.
+- Reassignment UI for orphans.

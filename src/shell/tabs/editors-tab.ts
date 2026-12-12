@@ -1,6 +1,7 @@
 import { Controllers } from "@/controllers";
 import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
+import { openSystemDevelopmentsEditor } from "./system-developments-editor";
 import {
   openSystemBeltsEditor,
   openSystemCharactersEditor,
@@ -153,6 +154,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           <button type="button" class="astral-btn astral-chip" data-system-editor="moons">Moons</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="belts">Belts</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="structures">Structures</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="developments">Developments</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="factions">Organizations</button>
@@ -215,6 +217,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
     moons: openSystemMoonsEditor,
     belts: openSystemBeltsEditor,
     structures: openSystemStructuresEditor,
+    developments: openSystemDevelopmentsEditor,
     cultures: openSystemCulturesEditor,
     polities: openSystemPolitiesEditor,
     factions: openSystemFactionsEditor,

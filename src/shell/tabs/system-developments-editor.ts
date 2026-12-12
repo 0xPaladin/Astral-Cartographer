@@ -1,0 +1,467 @@
+// System Developments Editor: the location layer behind the Astral installation icons.
+// See docs/plans/system-developments.md.
+import type { SystemModel } from "@/bridge/system/system-model";
+import { DEVELOPMENTS, DEVELOPMENTS_BY_ID } from "@/data/developments";
+import { developmentAnchorKey, validateDevelopmentAnchor } from "@/model/system/system-developments";
+import {
+  DEVELOPMENT_STATUSES,
+  DEVELOPMENT_TIERS,
+  type DevelopmentAnchor,
+  type DevelopmentAnchorType,
+  type DevelopmentTier,
+  type SystemDevelopment
+} from "@/types/development";
+import { Dialog } from "@/ui/dialog/dialog";
+import { bindColumnSorting, sortDataByColumns } from "@/ui/dialog/sorting";
+import { dialogState } from "@/ui/dialog/state";
+import {
+  type EditorColumn,
+  initColumnVisibility,
+  initEditorTable,
+  renderEditorHeader,
+  renderEditorPagination,
+  type TableView
+} from "@/ui/dialog/table";
+import { ensureEl } from "@/utils/node-utils";
+import { escapeHtml } from "@/utils/string-utils";
+import type { AstralShellController } from "../shell-state";
+import type { EditorPanelMount } from "./system-editors";
+
+const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } as const;
+const developmentsDialogId = "systemDevelopmentsEditor" as const;
+
+const ANCHOR_LABELS: Record<DevelopmentAnchorType, string> = {
+  region: "Region",
+  belt: "Belt",
+  structure: "Structure",
+  body: "Body orbit",
+  star: "Star orbit"
+};
+
+interface DevelopmentFilters {
+  search: string;
+  anchorType: DevelopmentAnchorType | "all";
+  locationKey: string;
+  [key: string]: string;
+}
+
+interface DevelopmentRow {
+  development: SystemDevelopment;
+  template: string;
+  category: string;
+  icon: string;
+  location: string;
+  orphan: string | null;
+}
+
+const columns: EditorColumn<DevelopmentRow>[] = [
+  { key: "icon", width: "1.2em", permanent: true },
+  {
+    key: "name",
+    label: "Development",
+    width: "12em",
+    permanent: true,
+    sortBy: r => r.development.name ?? "",
+    sortType: "alpha"
+  },
+  { key: "template", label: "Template", width: "11em", sortBy: r => r.template, sortType: "alpha" },
+  { key: "location", label: "Location", width: "15em", sortBy: r => r.location, sortType: "alpha" },
+  { key: "category", label: "Category", width: "8em", sortBy: r => r.category, sortType: "alpha" },
+  { key: "status", label: "Status", width: "7em", sortBy: r => r.development.status, sortType: "alpha" },
+  { key: "tier", label: "Tier", width: "6em", sortBy: r => r.development.tier ?? "", sortType: "alpha" },
+  { key: "owner", label: "Owner", width: "9em", sortBy: r => r.development.ownerPolityId ?? "", sortType: "alpha" },
+  { key: "notes", label: "Notes", width: "14em", sortBy: r => r.development.notes ?? "", sortType: "alpha" },
+  { key: "remove", width: "1.4em", permanent: true }
+];
+
+function dialogsHost(): HTMLElement {
+  const existing = document.getElementById("dialogs");
+  if (existing) return existing;
+  const host = document.createElement("div");
+  host.id = "dialogs";
+  document.body.appendChild(host);
+  return host;
+}
+
+function withSuppressed(suppressRef: { active: boolean }, fn: () => void): void {
+  suppressRef.active = true;
+  try {
+    fn();
+  } finally {
+    suppressRef.active = false;
+  }
+}
+
+function clearTableRows(body: HTMLElement): void {
+  body.querySelectorAll(".states").forEach(row => {
+    row.remove();
+  });
+}
+
+function bodyName(model: SystemModel, bodyId: string): string {
+  return model.bodies.find(body => body.id === bodyId)?.name ?? bodyId;
+}
+
+function locationLabel(model: SystemModel, anchor: DevelopmentAnchor): string {
+  if (anchor.type === "region") {
+    const region = model.society?.bodies[anchor.bodyId]?.regionMap?.regions.find(entry => entry.id === anchor.regionId);
+    return `${bodyName(model, anchor.bodyId)} / ${region?.name ?? anchor.regionId}`;
+  }
+  if (anchor.type === "belt") {
+    return `${model.belts.find(belt => belt.id === anchor.beltId)?.name ?? anchor.beltId} (belt)`;
+  }
+  if (anchor.type === "structure") {
+    return `${model.structures.find(structure => structure.id === anchor.structureId)?.name ?? anchor.structureId} (structure)`;
+  }
+  if (anchor.type === "body") return `${bodyName(model, anchor.bodyId)} (${anchor.zone} orbit)`;
+  return `Star orbit ${anchor.orbitAU.toFixed(2)} AU`;
+}
+
+function locationOptions(model: SystemModel, type: DevelopmentAnchorType): string {
+  if (type === "region") {
+    return Object.entries(model.society?.bodies ?? {})
+      .filter(([, body]) => Boolean(body.regionMap?.regions.length))
+      .map(([bodyId, body]) => {
+        const name = bodyName(model, bodyId);
+        return `<optgroup label="${escapeHtml(name)}">${body
+          .regionMap!.regions.map(
+            region =>
+              `<option value="${escapeHtml(`${bodyId}::${region.id}`)}">${escapeHtml(
+                region.name ?? region.id
+              )}</option>`
+          )
+          .join("")}</optgroup>`;
+      })
+      .join("");
+  }
+  if (type === "belt") {
+    return model.belts.map(belt => `<option value="${escapeHtml(belt.id)}">${escapeHtml(belt.name)}</option>`).join("");
+  }
+  if (type === "structure") {
+    return model.structures
+      .map(
+        structure =>
+          `<option value="${escapeHtml(structure.id)}">${escapeHtml(structure.name)} (${escapeHtml(
+            structure.kind
+          )})</option>`
+      )
+      .join("");
+  }
+  if (type === "body") {
+    return model.bodies
+      .map(body => `<option value="${escapeHtml(body.id)}">${escapeHtml(body.name)}</option>`)
+      .join("");
+  }
+  return "";
+}
+
+function templateOptions(type: DevelopmentAnchorType): string {
+  return DEVELOPMENTS.filter(development => development.allowedAnchors.includes(type))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map(development => `<option value="${escapeHtml(development.id)}">${escapeHtml(development.name)}</option>`)
+    .join("");
+}
+
+function anchorFromForm(type: DevelopmentAnchorType): DevelopmentAnchor | null {
+  const host = ensureEl<HTMLSelectElement>("sysDevHost").value;
+  if (type === "region") {
+    const [bodyId, regionId] = host.split("::");
+    return bodyId && regionId ? { type: "region", bodyId, regionId } : null;
+  }
+  if (type === "belt") return host ? { type: "belt", beltId: host } : null;
+  if (type === "structure") return host ? { type: "structure", structureId: host } : null;
+  if (type === "body") {
+    const zone = ensureEl<HTMLSelectElement>("sysDevZone").value as "low" | "high" | "lagrange";
+    return host ? { type: "body", bodyId: host, zone } : null;
+  }
+  const orbitAU = ensureEl<HTMLInputElement>("sysDevOrbit").valueAsNumber;
+  return Number.isFinite(orbitAU) && orbitAU > 0 ? { type: "star", orbitAU } : null;
+}
+
+/** Open the system developments editor, optionally focused on one anchor. */
+export function openSystemDevelopmentsEditor(
+  controller: AstralShellController,
+  focus?: { anchorType?: DevelopmentAnchorType; hostId?: string; regionId?: string }
+): void {
+  if (!controller.getState().system) return;
+  const filterState = dialogState.get<DevelopmentFilters>(developmentsDialogId, "filters", () => ({
+    search: "",
+    anchorType: "all",
+    locationKey: ""
+  }));
+  if (focus?.anchorType) {
+    filterState.anchorType = focus.anchorType;
+    const anchor: DevelopmentAnchor | null =
+      focus.anchorType === "region" && focus.hostId && focus.regionId
+        ? { type: "region", bodyId: focus.hostId, regionId: focus.regionId }
+        : focus.anchorType === "belt" && focus.hostId
+          ? { type: "belt", beltId: focus.hostId }
+          : focus.anchorType === "structure" && focus.hostId
+            ? { type: "structure", structureId: focus.hostId }
+            : focus.anchorType === "body" && focus.hostId
+              ? { type: "body", bodyId: focus.hostId, zone: "high" }
+              : null;
+    filterState.locationKey = anchor ? developmentAnchorKey(anchor) : "";
+    dialogState.set(developmentsDialogId, "filters", filterState);
+  } else {
+    filterState.anchorType = "all";
+    filterState.locationKey = "";
+    dialogState.set(developmentsDialogId, "filters", filterState);
+  }
+
+  Dialog.close(developmentsDialogId);
+  Dialog.destroy(developmentsDialogId);
+  const html = /* html */ `<div id="${developmentsDialogId}" class="dialog stable editorDialog" style="width: fit-content"><div class="editorMount"></div></div>`;
+  dialogsHost().insertAdjacentHTML("beforeend", html);
+  const mountEl = ensureEl(developmentsDialogId).querySelector<HTMLElement>(".editorMount")!;
+  const panel = mountSystemDevelopmentsEditorPanel(controller, mountEl);
+  Dialog.open(developmentsDialogId, {
+    title: "System Developments Editor",
+    width: "fit-content",
+    resizable: true,
+    position: DIALOG_POSITION,
+    onClose: () => panel.destroy()
+  });
+}
+
+/** Embed the developments editor in `container`; refresh or tear it down via the returned handle. */
+export function mountSystemDevelopmentsEditorPanel(
+  controller: AstralShellController,
+  container: HTMLElement
+): EditorPanelMount {
+  if (!controller.getState().system) return { refresh() {}, destroy() {} };
+  const filterState = dialogState.get<DevelopmentFilters>(developmentsDialogId, "filters", () => ({
+    search: "",
+    anchorType: "all",
+    locationKey: ""
+  }));
+  if (Dialog.isOpen(developmentsDialogId)) Dialog.close(developmentsDialogId);
+
+  const suppressRef = { active: false };
+  const getRows = (): DevelopmentRow[] => {
+    const model = controller.getState().system;
+    if (!model) return [];
+    const query = filterState.search.trim().toLowerCase();
+    return model.developments
+      .filter(development => !development.removed)
+      .filter(development => filterState.anchorType === "all" || development.anchor.type === filterState.anchorType)
+      .filter(
+        development => !filterState.locationKey || developmentAnchorKey(development.anchor) === filterState.locationKey
+      )
+      .map(development => {
+        const def = DEVELOPMENTS_BY_ID[development.defId];
+        const orphan = validateDevelopmentAnchor(development.anchor, model);
+        return {
+          development,
+          template: def?.name ?? development.defId,
+          category: def?.category ?? "—",
+          icon: def?.icon ?? "icon-question",
+          location: locationLabel(model, development.anchor),
+          orphan
+        };
+      })
+      .filter(row => {
+        if (!query) return true;
+        return `${row.development.name ?? ""} ${row.template} ${row.location} ${row.category} ${row.development.status}`
+          .toLowerCase()
+          .includes(query);
+      });
+  };
+
+  const renderRows = (view: TableView<DevelopmentRow>) => {
+    const body = ensureEl("sysDevBody");
+    clearTableRows(body);
+    if (!view.rows.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="empty astral-caption">${escapeHtml("No developments for this filter")}</div>`
+      );
+    } else {
+      body.insertAdjacentHTML(
+        "beforeend",
+        view.rows
+          .map(
+            ({
+              development,
+              template,
+              category,
+              icon,
+              location,
+              orphan
+            }) => /* html */ `<div class="states" data-id="${escapeHtml(development.id)}">
+              <span data-col="icon" class="${escapeHtml(icon)}"></span>
+              <input data-col="name" value="${escapeHtml(development.name ?? template)}" />
+              <div data-col="template">${escapeHtml(template)}</div>
+              <div data-col="location" data-tip="${escapeHtml(orphan ?? "Location")}">${escapeHtml(
+                location
+              )}${orphan ? " ⚠" : ""}</div>
+              <div data-col="category">${escapeHtml(category)}</div>
+              <select data-col="status">${DEVELOPMENT_STATUSES.map(
+                status =>
+                  `<option value="${status}"${status === development.status ? " selected" : ""}>${status}</option>`
+              ).join("")}</select>
+              <select data-col="tier">
+                <option value="">—</option>
+                ${DEVELOPMENT_TIERS.map(
+                  tier => `<option value="${tier}"${tier === development.tier ? " selected" : ""}>${tier}</option>`
+                ).join("")}
+              </select>
+              <input data-col="owner" value="${escapeHtml(development.ownerPolityId ?? "")}" placeholder="Unclaimed" />
+              <input data-col="notes" value="${escapeHtml(development.notes ?? "")}" placeholder="Notes" />
+              <span data-col="remove" data-tip="Remove development" class="icon-trash-empty pointer"></span>
+            </div>`
+          )
+          .join("")
+      );
+    }
+    ensureEl("sysDevCount").textContent = String(view.all.length);
+    renderEditorPagination(ensureEl("sysDevFooter"), view, page => table.goto(page));
+  };
+
+  const table = initEditorTable<DevelopmentRow>({
+    dialogId: developmentsDialogId,
+    getData: () => sortDataByColumns(developmentsDialogId, getRows(), columns),
+    onUpdate: renderRows
+  });
+
+  const activeLocation = filterState.locationKey
+    ? `<span class="astral-caption">Location filter active</span> <button type="button" id="sysDevClearLocation">Clear</button>`
+    : "";
+
+  container.innerHTML = /* html */ `
+    <div id="sysDevBody" class="table">${renderEditorHeader({ dialogId: developmentsDialogId, columns })}</div>
+    <div id="sysDevFilters" class="editorFilters">
+      <label for="sysDevSearch">Search: <input id="sysDevSearch" type="search" autocomplete="off" /></label>
+      <label for="sysDevAnchorType">Location type: <select id="sysDevAnchorType">
+        <option value="all">All</option>
+        ${Object.entries(ANCHOR_LABELS)
+          .map(([key, label]) => `<option value="${key}">${label}</option>`)
+          .join("")}
+      </select></label>
+      ${activeLocation}
+    </div>
+    <div id="sysDevAddBar" class="editorFilters">
+      <label for="sysDevHost">Add to: <select id="sysDevHost"></select></label>
+      <select id="sysDevZone" title="Orbit">
+        <option value="low">low orbit</option>
+        <option value="high">high orbit</option>
+        <option value="lagrange">Lagrange</option>
+      </select>
+      <input id="sysDevOrbit" type="number" min="0.01" step="0.05" value="1" title="Orbit AU" />
+      <select id="sysDevTemplate"></select>
+      <button type="button" id="sysDevAdd">Add development</button>
+    </div>
+    <div id="sysDevFooter" class="totalLine">
+      <div style="margin-left: 5px">Developments:&nbsp;<span id="sysDevCount">0</span></div>
+    </div>
+    <div id="sysDevBottom" class="editorToolbar">
+      <button id="sysDevRefresh" data-tip="Refresh" class="icon-cw"></button>
+    </div>`;
+  ensureEl<HTMLInputElement>("sysDevSearch").value = filterState.search;
+  ensureEl<HTMLSelectElement>("sysDevAnchorType").value = filterState.anchorType;
+
+  const syncAddForm = () => {
+    const type = ensureEl<HTMLSelectElement>("sysDevAnchorType").value as DevelopmentAnchorType | "all";
+    const anchorType = type === "all" ? "region" : type;
+    const host = ensureEl<HTMLSelectElement>("sysDevHost");
+    const template = ensureEl<HTMLSelectElement>("sysDevTemplate");
+    const zone = ensureEl<HTMLSelectElement>("sysDevZone");
+    const orbit = ensureEl<HTMLInputElement>("sysDevOrbit");
+    host.innerHTML = locationOptions(controller.getState().system!, anchorType);
+    template.innerHTML = templateOptions(anchorType);
+    zone.hidden = anchorType !== "body";
+    orbit.hidden = anchorType !== "star";
+    host.hidden = anchorType === "star";
+    ensureEl<HTMLButtonElement>("sysDevAdd").disabled =
+      (anchorType !== "star" && !host.options.length) || !template.options.length;
+  };
+  if (filterState.anchorType !== "all") ensureEl<HTMLSelectElement>("sysDevAnchorType").value = filterState.anchorType;
+  syncAddForm();
+
+  bindColumnSorting(developmentsDialogId, table.reset);
+  initColumnVisibility({
+    dialogId: developmentsDialogId,
+    columns,
+    onUpdate: () => {
+      if (document.getElementById(developmentsDialogId))
+        Dialog.update(developmentsDialogId, { position: DIALOG_POSITION });
+    }
+  });
+
+  ensureEl("sysDevBody").addEventListener("input", event => {
+    const target = event.target as HTMLInputElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    const col = target.dataset.col;
+    if (!id || !col || !["name", "owner", "notes"].includes(col)) return;
+    const patch =
+      col === "name"
+        ? { name: target.value }
+        : col === "owner"
+          ? { ownerPolityId: target.value }
+          : { notes: target.value };
+    withSuppressed(suppressRef, () => controller.updateSystemDevelopment(id, patch));
+  });
+  ensureEl("sysDevBody").addEventListener("change", event => {
+    const target = event.target as HTMLSelectElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    const col = target.dataset.col;
+    if (!id || !col) return;
+    if (col === "status") {
+      withSuppressed(suppressRef, () =>
+        controller.updateSystemDevelopment(id, { status: target.value as SystemDevelopment["status"] })
+      );
+    } else if (col === "tier") {
+      withSuppressed(suppressRef, () =>
+        controller.updateSystemDevelopment(id, {
+          tier: target.value ? (target.value as DevelopmentTier) : undefined
+        })
+      );
+    }
+  });
+  ensureEl("sysDevBody").addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const id = target.closest<HTMLElement>(".states")?.dataset.id;
+    if (id && target.dataset.col === "remove") controller.removeSystemDevelopment(id);
+  });
+  ensureEl("sysDevSearch").addEventListener("input", event => {
+    filterState.search = (event.target as HTMLInputElement).value;
+    dialogState.set(developmentsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysDevAnchorType").addEventListener("change", event => {
+    filterState.anchorType = (event.target as HTMLSelectElement).value as DevelopmentFilters["anchorType"];
+    dialogState.set(developmentsDialogId, "filters", filterState);
+    syncAddForm();
+    table.reset();
+  });
+  document.getElementById("sysDevClearLocation")?.addEventListener("click", () => {
+    filterState.locationKey = "";
+    dialogState.set(developmentsDialogId, "filters", filterState);
+    table.reset();
+  });
+  ensureEl("sysDevRefresh").addEventListener("click", () => table.refresh());
+  ensureEl("sysDevAdd").addEventListener("click", () => {
+    if (!controller.getState().system) return;
+    const type = ensureEl<HTMLSelectElement>("sysDevAnchorType").value as DevelopmentAnchorType | "all";
+    const anchorType = type === "all" ? "region" : type;
+    const anchor = anchorFromForm(anchorType);
+    const defId = ensureEl<HTMLSelectElement>("sysDevTemplate").value;
+    if (!anchor || !defId) return;
+    controller.addSystemDevelopment({ defId, anchor, status: "active", lock: true });
+    table.refresh();
+  });
+
+  table.reset();
+  const unsub = controller.subscribe(state => {
+    if (suppressRef.active) return;
+    if (!state.system) return;
+    table.refresh();
+  });
+  return {
+    refresh: () => table.refresh(),
+    destroy: () => {
+      unsub();
+      container.innerHTML = "";
+    }
+  };
+}

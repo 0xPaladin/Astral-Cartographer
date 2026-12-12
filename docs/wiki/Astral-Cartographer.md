@@ -117,6 +117,8 @@ A system is **top-down** only when both its **Regime** and **Core Worlds** are *
 
 The installations become the system's own: a port is a **shipyard**, a citadel a **bastion**, a plaza a **civic core**, a shanty a **drift**, a temple a **shrine**, walls are **shielding**.
 
+**Developments** are the editable layer behind those installations. Open **System Level Editors → Developments**, use the **Developments** chip in the Editors tab, or click the **Developments** count in a region, belt or structure row. A development can be anchored to a region, a belt, an existing structure, a body orbit or a star orbit, and works with or without a kingdom settlement. Region, belt and structure hosts that disappear are marked with a ⚠ orphan warning.
+
 ### Astral Goods, Currency & Trade
 
 The optional **Astral Goods** catalogue swaps the standard fantasy goods table for 32 sci-fi & post-scarcity commodities while running on the stock FMG + Living World economy (`Goods`, `Output`, `Markets`, `Production`, `Trade`, `Accounts`, `Prosperity`, and Public Works) plus sector-level domestic autarky:
