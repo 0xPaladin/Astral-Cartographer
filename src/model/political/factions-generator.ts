@@ -18,6 +18,7 @@ import {
   createTeamInstance,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
+import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
 import {
   Military,
   type Regiment,
@@ -194,7 +195,7 @@ function seedPfNode(faction: Faction, node: FactionHq | FactionOutpost, isHq: bo
 
 /** Build a BurgDowntimeState view of a Faction (HQ root org + outpost child orgs referencing HQ via parent). */
 export function factionDowntimeState(faction: Faction): BurgDowntimeState {
-  const scale: DowntimeScale = faction.scale ?? (isAstralView() ? 100 : 10);
+  const scale: DowntimeScale = faction.scale ?? defaultFactionScale();
   const buildings: BurgBuilding[] = [];
   if (faction.hq?.building) buildings.push(faction.hq.building);
   const organizations: BurgOrganization[] = [
@@ -236,7 +237,7 @@ export function factionDowntimeState(faction: Faction): BurgDowntimeState {
 
 /** Quantifiable scaled Pathfinder metrics (headcount, facilities, Take-10 net/day) across HQ + child branches. */
 export function factionDowntimeMetrics(faction: Faction): OrgSubtreeRollup & { scale: DowntimeScale } {
-  const scale: DowntimeScale = faction.scale ?? (isAstralView() ? 100 : 10);
+  const scale: DowntimeScale = faction.scale ?? defaultFactionScale();
   const state = factionDowntimeState(faction);
   const [hq, ...branches] = state.organizations;
   if (!hq) {
@@ -255,7 +256,7 @@ export function factionDowntimeMetrics(faction: Faction): OrgSubtreeRollup & { s
 /** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and ArmyBlock[] regiments */
 export function syncFactionState(faction: Faction): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
-  faction.scale ??= isAstralView() ? 100 : 10;
+  faction.scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
   faction.pfTemplateId ??= preset.orgId;
   faction.capital ??= zeroCapitalPool();
 
@@ -1243,6 +1244,13 @@ class FactionsModule {
     const f = pack.factions?.[id];
     if (!f || f.removed) return;
     f.adjustments = requireAdjustments(adjustments);
+  }
+
+  /** Set the Pathfinder scale multiplier; staff, wages and gold are derived from it */
+  setScale(id: number, scale: DowntimeScale): void {
+    const f = pack.factions?.[id];
+    if (!f || f.removed) return;
+    f.scale = normalizeFactionScale(scale) ?? defaultFactionScale();
   }
 
   /** Set 0..100 allocation shares per expense bucket (omitted buckets keep current or default profile share) */

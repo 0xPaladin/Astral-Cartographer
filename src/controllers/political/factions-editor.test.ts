@@ -467,8 +467,33 @@ describe("FactionsEditor", () => {
 
       dialog.querySelector<HTMLElement>("#outpostsTable .openBurgBtn[data-burg='1']")!.click();
       expect(Controllers.AstralSystemEditor.open).toHaveBeenCalledWith(1);
+      expect(dialog.querySelector<HTMLSelectElement>(".factionScaleSelect")?.value).toBe("1000");
     } finally {
       setAstralView(false);
     }
+  });
+
+  it("edits the Pathfinder scale from the overview and the manage dialog", () => {
+    const faction = Factions.add({
+      name: "Galactic Combine",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+    });
+
+    FactionsEditor.open();
+    const rowScale = document.querySelector<HTMLSelectElement>('#factionsRows [data-col="scale"]')!;
+    expect(rowScale.value).toBe("10");
+    rowScale.value = "10000";
+    rowScale.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(faction.scale).toBe(10000);
+
+    openOutpostsDialog(faction.i);
+    const headerScale = document.querySelector<HTMLSelectElement>("#factionOutpostsDialog .factionScaleSelect")!;
+    expect(headerScale.value).toBe("10000");
+    headerScale.value = "1000";
+    headerScale.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(faction.scale).toBe(1000);
+    expect(document.querySelector<HTMLSelectElement>("#factionOutpostsDialog .factionScaleSelect")?.value).toBe("1000");
   });
 });

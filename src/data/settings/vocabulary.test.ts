@@ -57,6 +57,8 @@ describe("setting vocabulary", () => {
     expect(roomName("alchemy_lab", "Alchemy Lab", "astralRelay")).toBe("Biotics Lab");
     expect(vehicleKindLabel("ship", "Ship", "grimdark")).toBe("Void-Ship");
     expect(scaleLabel("buildings_100", "Buildings", "astralTrek")).toBe("Compounds");
+    expect(scaleLabel("buildings_1000", "Buildings", "astralTrek")).toBe("Installations");
+    expect(scaleLabel("rooms_10000", "Rooms", "astralTrek")).toBe("Districts");
     expect(capitalShortLabel("magic", "fantasy")).toBe("M");
     expect(capitalShortLabel("magic", "astralTrek")).toBe("Ps");
     expect(capitalShortLabel("influence", "astralImperium")).toBe("Pt");

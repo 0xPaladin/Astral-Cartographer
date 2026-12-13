@@ -1,8 +1,8 @@
-// Pathfinder 1e downtime state and catalog shapes across World (1x), System (10x), and Sector (100x).
+// Pathfinder 1e downtime state and catalog shapes, from a single building (1x) to a galaxy (10000x).
 import type { Alignment } from "@/data/culture-traits";
 import type { FactionAllegiance, FactionRelation } from "@/types/factions";
 
-export type DowntimeScale = 1 | 10 | 100;
+export type DowntimeScale = 1 | 10 | 100 | 1000 | 10000;
 export type DowntimeCapitalType = "gp" | "goods" | "influence" | "labor" | "magic";
 
 /** Create cost of a room, team, building or organization, in capital. */

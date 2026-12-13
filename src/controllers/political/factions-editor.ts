@@ -38,6 +38,7 @@ import {
   nextDowntimeId,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
+import { FACTION_SCALE_WORDS, FACTION_SCALES, normalizeFactionScale } from "@/model/political/faction-scale";
 import { Factions, factionDowntimeMetrics, syncFactionState } from "@/model/political/factions-generator";
 import type { Regiment } from "@/model/political/military-generator";
 import { formatPrice, getMoneySymbol } from "@/model/units";
@@ -359,6 +360,14 @@ const columns: EditorColumn<Faction>[] = [
     sortType: "number"
   },
   {
+    key: "scale",
+    label: t("Scale"),
+    width: "5.2em",
+    tip: t("Multiplier for staff, facilities and gold"),
+    sortBy: f => factionDowntimeMetrics(f).scale,
+    sortType: "number"
+  },
+  {
     key: "headcount",
     label: t("Staff"),
     width: "5em",
@@ -675,6 +684,7 @@ function renderFactionsPage(view: TableView<Faction>): void {
         <select data-col="alignment" data-action="alignment">${alignmentOptions}</select>
         <span data-col="hq" class="pointer" data-action="locate" data-tip="${t("Click to zoom to HQ")}${escapeHtml(noteExcerpt)}" style="text-decoration: underline;">${escapeHtml(hqName)}</span>
         <span data-col="outposts" class="badge pointer" data-action="outposts" data-tip="${t("Click to manage branches and Pathfinder facilities")}">${f.outposts?.length || 0}</span>
+        <select data-col="scale" data-action="scale" data-tip="${t("Multiplier for staff, facilities and gold")}">${FACTION_SCALES.map(step => `<option value="${step}" ${step === pf.scale ? "selected" : ""}>${step}×</option>`).join("")}</select>
         <span data-col="headcount" style="text-align: center;" data-tip="${t("Pathfinder staff ({{scale}}× scale) across {{n}} facilities", { scale: pf.scale, n: pf.buildingCount })}">${pf.headcount}</span>
         <span data-col="income" style="text-align: center;">${formatDailyIncome(breakdown.dailyIncome)}</span>
         <span data-col="stash" style="text-align: center;" data-tip="${escapeHtml(
@@ -769,6 +779,14 @@ function handleTableChange(event: Event): void {
   } else if (action === "alignment") {
     faction.alignment = (target as HTMLSelectElement).value as Alignment;
     Layers.draw("factions");
+  } else if (action === "scale") {
+    const scale = normalizeFactionScale((target as HTMLSelectElement).value);
+    if (scale) {
+      Factions.setScale(id, scale);
+      Living.syncFactionEffects();
+      Layers.draw("factions");
+      factionsTable.refresh();
+    }
   }
 }
 
@@ -1187,10 +1205,10 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   syncFactionState(faction);
   const pf = factionDowntimeMetrics(faction);
   const scale = pf.scale;
-  const scaleSuffix = scale === 100 ? "100" : scale === 10 ? "10" : "1";
-  const buildingWord = scaleLabel(`building_${scaleSuffix}`, scale === 100 ? t("Compound") : t("Facility"));
-  const buildingsWord = scaleLabel(`buildings_${scaleSuffix}`, scale === 100 ? t("Compounds") : t("Facilities"));
-  const roomWord = scaleLabel(`room_${scaleSuffix}`, t("Room"));
+  const scaleWords = FACTION_SCALE_WORDS[scale];
+  const buildingWord = scaleLabel(`building_${scale}`, t(scaleWords.building));
+  const buildingsWord = scaleLabel(`buildings_${scale}`, t(scaleWords.buildings));
+  const roomWord = scaleLabel(`room_${scale}`, t(scaleWords.room));
 
   const pfTeamsList = Object.values(PF_TEAMS_CATALOG);
   const pfBuildingsList = Object.values(PF_BUILDINGS_CATALOG);
@@ -1305,7 +1323,9 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   ].join("");
 
   const renderHeaderBadges = (b: FactionYieldBreakdown) => /* html */ `
-    <span class="badge" style="margin-right: 4px;">${scale}×</span>
+    <select class="factionScaleSelect" data-tip="${t("Multiplier for staff, facilities and gold")}" style="font-size: 0.9em; margin-right: 4px; padding: 0 2px;">
+      ${FACTION_SCALES.map(step => `<option value="${step}" ${step === scale ? "selected" : ""}>${step}×</option>`).join("")}
+    </select>
     <span class="badge" style="margin-right: 4px;">${escapeHtml(factionCategoryLabel(faction.category))}</span>
     <span class="badge" style="margin-right: 4px;">${capitalize(faction.allegiance)}</span>
     <span class="badge" style="margin-right: 4px;">👥 ${pf.headcount} ${t("staff")}</span>
@@ -1734,6 +1754,17 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
 
   ensureEl(dialogDomId)?.addEventListener("change", event => {
     const target = event.target as HTMLElement;
+    if (target.classList.contains("factionScaleSelect")) {
+      const scale = normalizeFactionScale((target as HTMLSelectElement).value);
+      if (scale) {
+        Factions.setScale(factionId, scale);
+        Living.syncFactionEffects();
+        Layers.draw("factions");
+        openOutpostsDialog(factionId, currentTab);
+        factionsTable.refresh();
+      }
+      return;
+    }
     if (target.classList.contains("pfCapInput")) {
       const tp = target.dataset.cap as keyof NonNullable<Faction["capital"]> | undefined;
       const val = (target as HTMLInputElement).valueAsNumber;

@@ -8,6 +8,7 @@ import { Deals } from "@/model/economy/deals";
 import { Prosperity } from "@/model/economy/prosperity";
 import { Taxes } from "@/model/economy/taxes";
 import { figureBias } from "@/model/physical/figure-bias";
+import { defaultFactionScale } from "@/model/political/faction-scale";
 import type { State } from "@/model/political/states-generator";
 import type {
   Faction,
@@ -494,7 +495,7 @@ const MARTIAL_TEAMS = new Set([
 export function factionPersonnel(faction: Faction): { staff: number; guards: number } {
   let staff = 0;
   let guards = 0;
-  const scale = faction.scale ?? 10;
+  const scale = faction.scale ?? defaultFactionScale();
   const add = (node: FactionHq | FactionOutpost) => {
     if (node.teams?.length) {
       for (const team of node.teams) {

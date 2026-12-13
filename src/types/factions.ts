@@ -165,7 +165,7 @@ export interface Faction {
   lock?: boolean;
   removed?: boolean;
   note?: string;
-  /** Pathfinder Downtime scale: 10x on World maps, 100x on Sector view. */
+  /** Pathfinder Downtime scale: 10x on World maps, 1000x on Sector view, editable up to 10000x. */
   scale?: DowntimeScale;
   pfTemplateId?: string;
   capital?: DowntimeCapitalPool;

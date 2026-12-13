@@ -284,7 +284,7 @@ describe("AstralMode automatic transition and reversal", () => {
     expect(isAstralView()).toBe(true);
     expect(pack.burgs[1].name).not.toBe(originalBurg1Name);
     expect(pack.factions[1]!.name).not.toBe("Merchant Guild of Oakhaven");
-    expect(pack.factions[1]!.scale).toBe(100);
+    expect(pack.factions[1]!.scale).toBe(1000);
 
     await AstralMode.exit();
 
