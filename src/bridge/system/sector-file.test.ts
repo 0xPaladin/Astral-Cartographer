@@ -151,7 +151,7 @@ describe("sector files", () => {
     ]);
   });
 
-  it("round-trips beltOverrides, customBelts, and structures in v2 sector files", () => {
+  it("round-trips beltOverrides, customBelts, structures and developments in v2 sector files", () => {
     const withStructures: SectorFile = {
       ...current,
       systems: [
@@ -186,6 +186,22 @@ describe("sector files", () => {
                 hydrographics: 55,
                 HI: 1,
                 mapTopology: "strip2d",
+                lock: true
+              }
+            ],
+            developments: [
+              {
+                id: "dev-1",
+                defId: "shrine",
+                anchor: { type: "region", bodyId: "planet-0", regionId: "region-0" },
+                status: "active",
+                lock: true
+              },
+              {
+                id: "dev-2",
+                defId: "shipyard",
+                anchor: { type: "structure", structureId: "struct-1" },
+                status: "construction",
                 lock: true
               }
             ]

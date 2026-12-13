@@ -490,7 +490,7 @@ describe("world-persistence", () => {
     expect(parsed.bodyOverrides?.["planet-1"]?.removed).toBe(true);
   });
 
-  it("round-trips beltOverrides, customBelts, and non-planetoid structures", () => {
+  it("round-trips beltOverrides, customBelts, non-planetoid structures and developments", () => {
     const world = makeStubWorld("sys-non-planetoids", 0);
     const envelope = buildEnvelopeFromSpec(world.spec, {
       system: {
@@ -539,6 +539,43 @@ describe("world-persistence", () => {
             completionPct: 40,
             lock: true
           }
+        ],
+        developments: [
+          {
+            id: "dev-1",
+            defId: "spaceport",
+            anchor: { type: "region", bodyId: "planet-0", regionId: "region-0" },
+            status: "active",
+            lock: true
+          },
+          {
+            id: "dev-2",
+            defId: "mine",
+            anchor: { type: "belt", beltId: "belt-custom-1" },
+            status: "construction",
+            lock: true
+          },
+          {
+            id: "dev-3",
+            defId: "shipyard",
+            anchor: { type: "structure", structureId: "struct-1" },
+            status: "active",
+            lock: true
+          },
+          {
+            id: "dev-4",
+            defId: "shrine",
+            anchor: { type: "body", bodyId: "planet-0", zone: "high" },
+            status: "active",
+            lock: true
+          },
+          {
+            id: "dev-5",
+            defId: "temple",
+            anchor: { type: "star", orbitAU: 1.2 },
+            status: "planned",
+            lock: true
+          }
         ]
       }
     });
@@ -546,6 +583,7 @@ describe("world-persistence", () => {
     expect(parsed.system?.beltOverrides).toEqual(envelope.system!.beltOverrides);
     expect(parsed.system?.customBelts).toEqual(envelope.system!.customBelts);
     expect(parsed.system?.structures).toEqual(envelope.system!.structures);
+    expect(parsed.system?.developments).toEqual(envelope.system!.developments);
   });
 
   it("supports custom provider registration cleanup", () => {

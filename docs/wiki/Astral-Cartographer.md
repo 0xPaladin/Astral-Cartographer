@@ -117,6 +117,12 @@ A system is **top-down** only when both its **Regime** and **Core Worlds** are *
 
 The installations become the system's own: a port is a **shipyard**, a citadel a **bastion**, a plaza a **civic core**, a shanty a **drift**, a temple a **shrine**, walls are **shielding**.
 
+**Developments** are the editable layer behind those installations. Open **System Level Editors → Developments**, use the **Developments** chip in the Editors tab, or click the **Developments** count in a region, belt or structure row. A development can be anchored to a region, a belt, an existing structure, a body orbit or a star orbit, and works with or without a kingdom settlement. Region, belt and structure hosts that disappear are marked with a ⚠ orphan warning.
+
+The system dialog shows only installations that actually exist, derived from active developments with the old FMG flags as a fallback. Clicking any visible installation opens the system’s Developments Editor. **Adopt legacy** in that editor converts the old building flags into development records once, so existing maps can be migrated without changing their icons.
+
+Each development also has an optional **Settlement** link. **Link** associates it with an existing kingdom settlement structure; **Create** builds the suggested structure (validating the settlement, free lots, water border and capital-only rules) and links the new instance. The link is descriptive only — the development does not apply the structure's bonuses a second time.
+
 ### Astral Goods, Currency & Trade
 
 The optional **Astral Goods** catalogue swaps the standard fantasy goods table for 32 sci-fi & post-scarcity commodities while running on the stock FMG + Living World economy (`Goods`, `Output`, `Markets`, `Production`, `Trade`, `Accounts`, `Prosperity`, and Public Works) plus sector-level domestic autarky:

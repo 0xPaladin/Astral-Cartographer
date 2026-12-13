@@ -151,7 +151,8 @@ On `SystemModel` (`src/bridge/system/system-model.ts`):
 
 - `beltOverrides?: Record<string, BeltOverride>` (plus `customBelts?: Belt[]` or `BeltOverride` entries for `belt-custom-*`)
 - `structures: SystemStructure[]`
-- `persistedSystemOverrides(model)` exports only `lock: true` belt overrides/custom belts and `lock: true` structures (matching `bodyOverrides` and `portals` behavior).
+- `developments: SystemDevelopment[]` — the separate location-anchored development layer for regions, belts, structures and orbits; see [system-developments.md](system-developments.md). It is not a `SystemStructure` subtype.
+- `persistedSystemOverrides(model)` exports only `lock: true` belt overrides/custom belts, `lock: true` structures and `lock: true` developments (matching `bodyOverrides` and `portals` behavior).
 
 ## 4. Subsystem Integration (Full Participation)
 

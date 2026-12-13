@@ -241,6 +241,13 @@
 .icon-sort-number-up:after {font-size:.9em;margin-left: 1px;content:'\f162';}
 .icon-sort-number-down:after {font-size:.9em;margin-left: 1px;content:'\f163';}
 
+/* Text glyphs used where the icon font has no suitable mark */
+.icon-hospital:before {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-weight: 700;
+  content: "\271a";
+}
+
 /* Custom icons */
 .icon-w:before {font-style:italic;content:'w:';}
 .icon-f:before {font-style:italic;content:'f:';}

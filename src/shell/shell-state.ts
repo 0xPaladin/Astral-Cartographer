@@ -109,6 +109,7 @@ import { ASTRAL_DEFAULT_PRESET, ASTRAL_PRESETS } from "@/data/astral-layers";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
+import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
 import { getSettingEras, getSettingPack } from "@/data/settings";
 import {
   advanceVesselTransit,
@@ -132,11 +133,21 @@ import {
 } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
+import { Kingdom } from "@/model/political/kingdom";
+import { settlementHasWaterBorder } from "@/model/political/kingdom-settlements";
 import { Styles } from "@/model/styles/styles";
 import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
 import { summarizeSurfaceIntoRegions } from "@/model/system/region-bridge";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
 import type { SystemCharacterRecord } from "@/model/system/system-characters";
+import {
+  type AddDevelopmentInput,
+  addDevelopment,
+  adoptLegacyInstallations,
+  developmentDef,
+  removeDevelopment,
+  updateDevelopment
+} from "@/model/system/system-developments";
 import { usesSystemEconomy } from "@/model/system/system-economy";
 import { isTopDownPopulation } from "@/model/system/system-population";
 import type { SystemRoute } from "@/model/system/system-routes";
@@ -169,6 +180,7 @@ import { Hatches } from "@/renderers/hatches";
 import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
 import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
+import type { SystemDevelopment } from "@/types/development";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { SystemDowntimeState } from "@/types/pathfinder-downtime";
@@ -333,6 +345,7 @@ function systemOptionsFromRecord(record: AstralSystemRecord) {
     beltOverrides: record.beltOverrides,
     customBelts: record.customBelts,
     structures: record.structures,
+    developments: record.developments,
     cultureRegime: record.cultureRegime,
     coreWorlds: record.coreWorlds,
     societyOverride: record.societyOverride,
@@ -2029,6 +2042,39 @@ export class AstralShellController {
     return this.sectorPark?.pack;
   }
 
+  /** Run a global-pack model operation against the parked sector chart. */
+  private withSectorPack<T>(fn: () => T): T {
+    const sector = this.getSectorPack();
+    if (!sector || sector === globalThis.pack) return fn();
+    const previous = globalThis.pack;
+    globalThis.pack = sector;
+    try {
+      return fn();
+    } finally {
+      globalThis.pack = previous;
+    }
+  }
+
+  /** Settlements and structures available for development links, across the sector chart. */
+  listSettlementStructures(): Array<{
+    burgId: number;
+    name: string;
+    structures: Array<{ id: string; structureId: string }>;
+  }> {
+    const sector = this.getSectorPack();
+    if (!sector) return [];
+    return (sector.burgs ?? [])
+      .filter(burg => !burg.removed && burg.state && sector.states[burg.state]?.kingdom)
+      .map(burg => ({
+        burgId: burg.i,
+        name: burg.name ?? `Burg ${burg.i}`,
+        structures: (burg.kingdom?.structures ?? []).map(instance => ({
+          id: instance.id,
+          structureId: instance.structureId
+        }))
+      }));
+  }
+
   private buildSystemModelForBurg(
     burgId: number,
     sectorPack: PackedGraph | undefined = this.getSectorPack()
@@ -2119,6 +2165,7 @@ export class AstralShellController {
       ...(saved?.options.beltOverrides ? { beltOverrides: saved.options.beltOverrides } : {}),
       ...(saved?.options.customBelts ? { customBelts: saved.options.customBelts } : {}),
       ...(saved?.options.structures ? { structures: saved.options.structures } : {}),
+      ...(saved?.options.developments ? { developments: saved.options.developments } : {}),
       dockedVessels: this.dockedVesselsForBurg(burgId),
       ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
       ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
@@ -2991,6 +3038,97 @@ export class AstralShellController {
       const clearSel = this.state.selectedBodyId === structureId ? null : undefined;
       this.applySystemNodeChange(next, clearSel);
     }
+  }
+
+  /** Add a location-anchored development to the active system. */
+  addSystemDevelopment(input: AddDevelopmentInput): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = addDevelopment(model, input);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Update a development in the active system. */
+  updateSystemDevelopment(id: string, patch: Partial<Omit<SystemDevelopment, "id">>): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateDevelopment(model, id, patch);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Remove a development from the active system. */
+  removeSystemDevelopment(id: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = removeDevelopment(model, id);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Adopt a system burg's legacy FMG installation flags as development records. */
+  adoptLegacySystemDevelopments(burgId: number): void {
+    const model = this.state.system;
+    const burg = this.getSectorPack()?.burgs[burgId];
+    if (!model || !burg || this.state.generating) return;
+    const next = adoptLegacyInstallations(model, burg);
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Link one development to an existing PF2e settlement structure. */
+  linkSystemDevelopment(developmentId: string, burgId: number, structureInstanceId: string): string | null {
+    const model = this.state.system;
+    const burg = this.getSectorPack()?.burgs[burgId];
+    if (!model) return "No active system";
+    if (!burg?.kingdom?.structures.some(structure => structure.id === structureInstanceId)) {
+      return "Unknown settlement structure";
+    }
+    const next = updateDevelopment(model, developmentId, {
+      kingdomLink: { burgId, structureInstanceId }
+    });
+    if (next === model) return "Could not link that development";
+    this.applySystemNodeChange(next);
+    return null;
+  }
+
+  /** Clear a development's optional settlement link. */
+  unlinkSystemDevelopment(developmentId: string): void {
+    const model = this.state.system;
+    if (!model || this.state.generating) return;
+    const next = updateDevelopment(model, developmentId, { kingdomLink: undefined });
+    if (next !== model) this.applySystemNodeChange(next);
+  }
+
+  /** Create the development's suggested PF2e structure in a settlement, then link it. */
+  createSettlementStructureForDevelopment(developmentId: string, burgId: number): string | null {
+    const model = this.state.system;
+    const development = model?.developments.find(entry => entry.id === developmentId);
+    const def = development ? developmentDef(development.defId) : undefined;
+    const structureId = def?.kingdomStructureId;
+    if (!model || !development) return "Unknown development";
+    if (!structureId) return "This development has no settlement structure mapping";
+    const sector = this.getSectorPack();
+    const burg = sector?.burgs[burgId];
+    const state = burg?.state ? sector?.states[burg.state] : undefined;
+    if (!burg) return "Unknown settlement";
+    if (!state?.kingdom) return "Found a kingdom first";
+    const structure = STRUCTURES_BY_ID[structureId];
+    if (!structure) return "Unknown settlement structure";
+    const settlement = this.withSectorPack(() => Kingdom.ensureSettlement(burgId));
+    if (!settlement) return "Cannot create the settlement grid";
+    if (structure.flags?.requiresWaterBorder && !settlementHasWaterBorder(settlement)) {
+      return `${structure.name} requires a water border`;
+    }
+    if (structure.flags?.capitalOnly && state.capital !== burgId) {
+      return `${structure.name} can only be built in the capital`;
+    }
+    const result = this.withSectorPack(() => Kingdom.buildStructure(burgId, structureId));
+    if (typeof result === "string") return result;
+    if (!result.instanceId) return "The structure was built but not identified";
+    const next = updateDevelopment(model, developmentId, {
+      kingdomLink: { burgId, structureInstanceId: result.instanceId }
+    });
+    if (next === model) return "The structure was built but the development could not be linked";
+    this.applySystemNodeChange(next);
+    return null;
   }
 
   private ensureParkedSystemModel(burgId: number, sectorPack = this.getSectorPack()): SystemModel | null {
@@ -3929,6 +4067,7 @@ export class AstralShellController {
           ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
           ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
           ...(locked.structures ? { structures: locked.structures } : {}),
+          ...(locked.developments ? { developments: locked.developments } : {}),
           ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
           ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
           ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),
@@ -4027,6 +4166,7 @@ export class AstralShellController {
       ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
       ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
       ...(locked.structures ? { structures: locked.structures } : {}),
+      ...(locked.developments ? { developments: locked.developments } : {}),
       ...(model.cultureRegime !== undefined ? { cultureRegime: model.cultureRegime } : {}),
       ...(model.coreWorlds !== undefined ? { coreWorlds: model.coreWorlds } : {}),
       ...(locked.societyOverride !== undefined ? { societyOverride: locked.societyOverride } : {}),

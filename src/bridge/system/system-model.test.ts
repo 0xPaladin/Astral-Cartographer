@@ -3,6 +3,7 @@ import "@/model/globals";
 import { createDefaultVessel } from "@/model/astral/sector-vessels";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
+import { addDevelopment } from "@/model/system/system-developments";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
@@ -480,6 +481,56 @@ describe("system-model", () => {
       { id: "p-bad", fromBodyId: base.homeworldId, toBodyId: "missing-node" }
     ]);
     expect(portaled.portals).toEqual([{ id: "p-ok", fromBodyId: base.homeworldId, toBodyId: orbitalId }]);
+  });
+
+  it("stores, persists and restores location-anchored developments", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysDevelopments-1") };
+    const base = adoptSystem(homeworld, { forceHabitable: true, planetCount: 3 });
+    const withStructure = addModelStructure(base, {
+      kind: "station",
+      name: "Highport",
+      anchor: { type: "body", parentId: base.homeworldId, zone: "high" }
+    });
+    const structureId = withStructure.structures[0]!.id;
+    const withBelt = addModelBelt(withStructure, { name: "Test Belt", innerAU: 1.5, outerAU: 1.8 });
+    const beltId = withBelt.belts.find(belt => belt.name === "Test Belt")!.id;
+    let model = addDevelopment(withBelt, {
+      defId: "spaceport",
+      anchor: { type: "structure", structureId }
+    });
+    model = addDevelopment(model, { defId: "mine", anchor: { type: "belt", beltId } });
+    model = addDevelopment(model, {
+      defId: "bastion",
+      anchor: { type: "body", bodyId: base.homeworldId, zone: "high" }
+    });
+    model = addDevelopment(model, { defId: "shipyard", anchor: { type: "star", orbitAU: 1.1 } });
+    model = addDevelopment(model, {
+      defId: "drift",
+      anchor: { type: "belt", beltId },
+      lock: false
+    });
+    expect(model.developments).toHaveLength(5);
+
+    const persisted = persistedSystemOverrides(model);
+    expect(persisted.developments).toHaveLength(4);
+    expect(persisted.developments?.some(development => development.defId === "drift")).toBe(false);
+
+    const restored = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 3,
+      structures: model.structures,
+      developments: persisted.developments
+    });
+    expect(restored.developments).toHaveLength(4);
+    expect(restored.developments.map(development => development.defId)).toEqual([
+      "spaceport",
+      "mine",
+      "bastion",
+      "shipyard"
+    ]);
+
+    const resocietied = updateModelSociety(restored, {});
+    expect(resocietied.developments).toHaveLength(4);
   });
 
   it("adds, persists and restores authored planets and moons", () => {
