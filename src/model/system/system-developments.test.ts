@@ -39,6 +39,10 @@ describe("system development catalog", () => {
       if (development.kingdomStructureId) expect(STRUCTURES_BY_ID[development.kingdomStructureId]).toBeDefined();
     }
     expect(Object.keys(DEVELOPMENTS_BY_ID)).toHaveLength(DEVELOPMENTS.length);
+    expect(DEVELOPMENTS_BY_ID.hospital?.icon).toBe("icon-hospital");
+    expect(DEVELOPMENTS_BY_ID.habitatCluster?.icon).toBe("icon-home");
+    expect(DEVELOPMENTS_BY_ID.refinery?.icon).toBe("icon-cog");
+    expect(DEVELOPMENTS_BY_ID.shipyard?.icon).toBe("icon-ship");
   });
 });
 

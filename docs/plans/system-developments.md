@@ -1,19 +1,21 @@
 # Plan — System Developments (Location-Anchored Installations)
 
 **Created:** 2026-12-11
-**Status:** Phase 4 shipped — model, persistence, editor, icon summary, legacy adoption and optional kingdom links
+**Status:** Phase 4 + icon/UI polish shipped — model, persistence, editor, icon summary, legacy adoption, optional kingdom links and development-only installation icons
 **Branch:** `astral-system-developments` (from `astral-settlement-buildings`)  
 **Related:** [setting-content.md](setting-content.md), [kingdom-sheet.md](kingdom-sheet.md), [astral-system-dialog.md](astral-system-dialog.md), [system-non-planetoids.md](system-non-planetoids.md), [system-region-generation.md](system-region-generation.md), [sector-persistence.md](sector-persistence.md)
 
 ### Implementation status (2026-12-11)
 
-**Phase 1 shipped:** `SystemModel.developments`, the 16-entry catalog, pure add/update/remove/anchor helpers, `AdoptSystemOptions.developments`, `persistedSystemOverrides().developments`, Zod schemas and `.sector.gz`/`.map` round-trips. Existing maps load unchanged with developments absent.
+**Phase 1 shipped:** `SystemModel.developments`, the initial 16-entry catalog, pure add/update/remove/anchor helpers, `AdoptSystemOptions.developments`, `persistedSystemOverrides().developments`, Zod schemas and `.sector.gz`/`.map` round-trips. Existing maps load unchanged with developments absent.
 
 **Phase 2 shipped:** the **System Developments Editor** (add, edit, filter, remove), system-dialog and Editors-tab entry points, and Developments count columns in the Region, Belt and Structure editors. Region, belt, structure, body-orbit and star-orbit placements are all available; orphaned hosts show a warning.
 
 **Phase 3 shipped:** the system installation icons now derive from active developments with a legacy-flag fallback, show count badges when several developments back one icon, open the editor filtered by tag, and offer an explicit **Adopt legacy** action in the Developments Editor.
 
 **Phase 4 shipped:** developments can link to an existing settlement structure or create their suggested PF2e structure in a chosen settlement. Creation validates the burg, kingdom, settlement grid, lot placement, water-border and capital-only rules, then links the new instance. The link is metadata only; development and kingdom effects are not applied twice.
+
+**Icon/UI polish (2026-12-13):** the system dialog now shows only active installations and opens the system's Developments Editor on click; Hospital uses the `✚` glyph; the catalog no longer points at missing `icon-*` classes.
 
 ---
 
@@ -232,6 +234,7 @@ Start with the seven FMG concepts plus a few natural Astral additions. These are
 | `administrativeCenter` | Administrative Center | Civic | region, structure | `plaza`, `civic` | `townHall` |
 | `shrine` | Shrine | Faith | region, structure | `temple`, `faith` | `shrine` |
 | `temple` | Temple | Faith | region, structure | `temple`, `faith` | `temple` |
+| `hospital` | Hospital | Civic | region, structure | `civic`, `health` | `hospital` |
 | `drift` | Drift | Hardship | region, belt, structure | `shanty`, `habitat` | `tenement` |
 | `habitatCluster` | Habitat Cluster | Habitat | region, belt, structure | `habitat` | `houses` |
 | `mine` | Mine | Industry | region, belt | `industry`, `extraction` | — |
@@ -706,3 +709,14 @@ That delivers the flavor and variety immediately, keeps old maps working, and le
 
 - Orphan reassignment UI.
 - Numeric development effects and scripting.
+
+---
+
+## 23. Icon/UI polish (2026-12-13)
+
+- Added the `hospital` development (`kingdomStructureId: "hospital"`) with the `icon-hospital` glyph (`✚`).
+- Replaced missing catalog icons: Habitat Cluster → `icon-home`, Refinery → `icon-cog`, Shipyard → `icon-ship`; the editor fallback is `icon-help`.
+- The system dialog’s installation row now hides inactive icons. Only active developments or legacy flags are visible.
+- Clicking a visible installation opens the system’s Developments Editor. The icons are now a summary and navigation affordance, not toggles; legacy flags stay editable through legacy adoption and the Burg editor.
+- Count badges and development-name tooltips remain.
+- `npx tsc --noEmit` clean; targeted suites **32 tests green**; full suite **442 files / 5,249 tests passed**.

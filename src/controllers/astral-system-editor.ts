@@ -5,7 +5,6 @@
 import { select } from "d3";
 import { Controllers } from "@/controllers";
 import { conflictsOf, WORLD_TAG_IDS, type WorldTag, type WorldTagGroup, worldTag } from "@/data/world-tags";
-import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
 import { isCoreOrCapital, peopleOf, starClassFor } from "@/model/physical/astral-naming";
 import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-system";
@@ -15,11 +14,7 @@ import { Names } from "@/model/society/names-generator";
 import { worldTagBodyHtml, worldTagsFor } from "@/model/story/world-tags";
 import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
-import {
-  INSTALLATION_TAGS,
-  type InstallationFeature,
-  resolveInstallationSummary
-} from "@/model/system/system-developments";
+import { resolveInstallationSummary } from "@/model/system/system-developments";
 import { forSystemBurg } from "@/model/system/system-stats";
 import { getMoneySymbol } from "@/model/units";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
@@ -42,7 +37,6 @@ import {
   openSystemRoutesEditor,
   openSystemStructuresEditor
 } from "@/shell/tabs/system-editors";
-import type { Market } from "@/types/economy";
 import type { StylesData } from "@/types/styles";
 import { Dialog } from "@/ui/dialog/dialog";
 import { noteButton } from "@/ui/dialog/dialog-helpers";
@@ -338,7 +332,7 @@ function renderDialog(): void {
   ensureEl("systemPopulation").addEventListener("change", changePopulation);
   ensureEl("astralSystemBody")
     .querySelectorAll<HTMLElement>(".burgFeature")
-    .forEach(el => void el.addEventListener("click", toggleFeature));
+    .forEach(el => void el.addEventListener("click", openInstallationDevelopments));
   ensureEl("systemTagsRoll").addEventListener("click", rollTags);
   for (const id of ["systemTagFirst", "systemTagSecond"] as const) {
     const select = ensureEl(id);
@@ -407,11 +401,11 @@ function updateSystemValues(): void {
   for (const feature of FEATURES) {
     const el = ensureEl(featureId(feature));
     const entry = installationSummary[feature];
-    el.classList.toggle("inactive", !entry.active);
+    el.hidden = !entry.active;
     if (entry.count > 1) el.dataset.count = String(entry.count);
     else delete el.dataset.count;
-    const detail = entry.names.length ? entry.names.join(", ") : entry.legacy ? "legacy flag" : "inactive";
-    el.dataset.tip = `${FEATURE_LABELS[feature]} · ${detail}. Click to ${entry.count ? "edit" : "toggle"}`;
+    const detail = entry.names.length ? entry.names.join(", ") : entry.legacy ? "legacy flag" : "";
+    el.dataset.tip = `${FEATURE_LABELS[feature]}${detail ? ` · ${detail}` : ""}. Click to open developments`;
   }
 
   const isGate = Boolean(burg.spaceGate);
@@ -610,64 +604,9 @@ function openPrecursorNote(): void {
   }
 }
 
-function toggleFeature(this: HTMLElement): void {
-  const feature = this.dataset.feature as Feature;
-  if (!feature) return;
-  const burgId = getSelectedId();
-  const burg = pack.burgs[burgId];
-  const shellState = astralShell.getState();
-  const summary = resolveInstallationSummary(shellState.activeSystemBurgId === burg.i ? shellState.system : null, burg);
-  if (feature !== "capital" && summary[feature as InstallationFeature].count > 0) {
-    openSystemDevelopmentsEditor(astralShell, {
-      burgId,
-      tag: INSTALLATION_TAGS[feature as Exclude<InstallationFeature, "capital">]
-    });
-    return;
-  }
-  const value = Number(this.classList.contains("inactive"));
-
-  if (feature === "plaza" && !value) {
-    const market = pack.markets?.find(m => m.centerBurgId === burgId);
-    if (market) {
-      confirmRemoveMarket(market);
-      return;
-    }
-  }
-
-  if (feature === "port") togglePort(burgId);
-  else if (feature === "capital") toggleCapital(burgId);
-  else Burgs.setBuilding(burgId, feature, Boolean(value));
-
-  this.classList.toggle("inactive", !burg[feature]);
-  updateStar(); // a port earns its tick, a capital its ring
-  Layers.draw("systems");
-  if (feature === "capital") Layers.draw("burgIcons", "labels");
-  else if (feature === "port") Layers.draw("burgIcons");
-}
-
-function confirmRemoveMarket(market: Market): void {
-  Dialog.confirm({
-    title: "Remove market",
-    message: `This system is the center of the market "${escapeHtml(Markets.getName(market))}". Remove the market?<br>This action cannot be reverted`,
-    confirm: "Remove",
-    onConfirm: () => {
-      Markets.removeMarket(market.i);
-      Layers.draw("markets");
-      updateSystemValues();
-    }
-  });
-}
-
-function togglePort(burgId: number): void {
-  if (tryEdit(() => Burgs.setPort(burgId, !pack.burgs[burgId].port))) Layers.draw("burgIcons");
-}
-
-function toggleCapital(burgId: number): void {
-  if (pack.burgs[burgId].capital) {
-    tip("To change the capital, make another system of the empire the capital first", false, "error");
-    return;
-  }
-  if (tryEdit(() => Burgs.setCapital(burgId))) Layers.draw("burgIcons", "labels");
+function openInstallationDevelopments(this: HTMLElement): void {
+  if (!this.dataset.feature) return;
+  openSystemDevelopmentsEditor(astralShell, { burgId: getSelectedId() });
 }
 
 /** Run a model edit, showing its validation error as a tip; returns whether it succeeded */

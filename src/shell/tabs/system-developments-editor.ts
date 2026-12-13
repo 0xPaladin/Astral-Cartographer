@@ -397,7 +397,7 @@ export function mountSystemDevelopmentsEditorPanel(
           development,
           template: def?.name ?? development.defId,
           category: def?.category ?? "—",
-          icon: def?.icon ?? "icon-question",
+          icon: def?.icon ?? "icon-help",
           location: locationLabel(model, development.anchor),
           orphan,
           settlement: settlementLabel(development, settlements)

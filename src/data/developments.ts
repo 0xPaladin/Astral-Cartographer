@@ -95,6 +95,16 @@ export const DEVELOPMENTS: readonly DevelopmentDef[] = [
     order: 90
   },
   {
+    id: "hospital",
+    name: "Hospital",
+    icon: "icon-hospital",
+    category: "civic",
+    allowedAnchors: ["region", "structure"],
+    tags: ["civic", "health"],
+    kingdomStructureId: "hospital",
+    order: 95
+  },
+  {
     id: "drift",
     name: "Drift",
     icon: "icon-campground",
@@ -108,7 +118,7 @@ export const DEVELOPMENTS: readonly DevelopmentDef[] = [
   {
     id: "habitatCluster",
     name: "Habitat Cluster",
-    icon: "icon-building",
+    icon: "icon-home",
     category: "habitat",
     allowedAnchors: ["region", "belt", "structure"],
     tags: ["habitat"],
@@ -129,7 +139,7 @@ export const DEVELOPMENTS: readonly DevelopmentDef[] = [
   {
     id: "refinery",
     name: "Refinery",
-    icon: "icon-industry",
+    icon: "icon-cog",
     category: "industry",
     allowedAnchors: ["region", "belt", "structure"],
     tags: ["industry"],
@@ -149,7 +159,7 @@ export const DEVELOPMENTS: readonly DevelopmentDef[] = [
   {
     id: "shipyard",
     name: "Shipyard",
-    icon: "icon-industry",
+    icon: "icon-ship",
     category: "logistics",
     allowedAnchors: ["belt", "structure", "body", "star"],
     tags: ["port", "military", "industry"],
