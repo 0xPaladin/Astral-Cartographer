@@ -7,7 +7,7 @@ import {
   MAX_FORTUNE,
   type SpaceDoctrine
 } from "@/data/battle-options";
-import { MATCHUP, SPACE_MATCHUP } from "@/data/roster-content";
+import { MATCHUP, SPACE_MATCHUP, type SpaceClass } from "@/data/roster-content";
 import type { SideMagic } from "@/model/battle/battle";
 import { getUnitPower } from "@/model/political/military-units";
 import type { Point } from "@/types/global";
@@ -175,6 +175,7 @@ export interface Battalion {
   unit: string;
   number: number; // among the regiment's battalions of the unit, from 1; 0 when it is the only one
   type: string;
+  spaceClass?: SpaceClass; // hull class, for the tooltip and the roster
   kind: Kind;
   stats: BattalionStats;
   initial: number;
@@ -1766,6 +1767,7 @@ class BattleModule {
           unit: unit.name,
           number: count > 1 ? n + 1 : 0,
           type: unit.type,
+          spaceClass: unit.spaceClass,
           kind: Battalions.getKind(unit.type, unit.range, battle.field.open !== null, battle.type),
           stats: {
             power: getUnitPower(unit),

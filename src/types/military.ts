@@ -1,3 +1,5 @@
+import type { SpaceClass } from "@/data/roster-content";
+
 export type MilitaryUnit = {
   icon: string;
   name: string;
@@ -7,6 +9,8 @@ export type MilitaryUnit = {
   power: number;
   type: string;
   separate: number;
+  /** Astral fleets: the ship class this branch raises. */
+  spaceClass?: SpaceClass;
   biomes?: number[];
   states?: number[];
   cultures?: number[];

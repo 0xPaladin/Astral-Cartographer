@@ -3,6 +3,7 @@ import { TacticalBattle } from "@/controllers/political/battle/tactical-battle";
 import { type BattleTheatre, SPACE_DOCTRINES, type SpaceDoctrine } from "@/data/battle-options";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
+import { SPACE_CLASSES } from "@/data/space-classes";
 import {
   type BattleModifiers,
   type BattleOutcome,
@@ -636,14 +637,14 @@ function renderRosters(): void {
 
   const aMen = sum(b.attackers.map(r => sum(r.currentUnits.map(u => u.count))));
   const dMen = sum(b.defenders.map(r => sum(r.currentUnits.map(u => u.count))));
-  const word = b.theatre === "space" ? "crews" : "men";
+  const word = b.theatre === "space" ? "ships" : "men";
   ensureEl("attackersTotalMen").textContent = `(${aMen} ${word})`;
   ensureEl("defendersTotalMen").textContent = `(${dMen} ${word})`;
 }
 
 function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: Record<string, UnitType>): void {
   const container = ensureEl(containerId);
-  const word = activeBattle?.theatre === "space" ? "crews" : "men";
+  const word = activeBattle?.theatre === "space" ? "ships" : "men";
   let html = "";
 
   for (const entry of side) {
@@ -693,7 +694,13 @@ function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: 
         melee: "#34495e"
       };
       const badgeBg = catColor[cat] ?? "#444";
-      const name = ut?.name ?? capitalize(u.type);
+      const spaceClass = ut?.space?.class;
+      const className = spaceClass ? SPACE_CLASSES[spaceClass].label : "";
+      const name = `${ut?.name ?? capitalize(u.type)}${
+        className
+          ? ` <span style="font-size:0.78em;padding:1px 4px;border-radius:3px;background:#2c3e50;color:#fff;">${className}</span>`
+          : ""
+      }`;
       const expStars = u.exp > 0 ? "★".repeat(Math.min(3, u.exp)) : "—";
       const pct = start > 0 ? Math.round((u.count / start) * 100) : 0;
 
@@ -736,7 +743,7 @@ function renderHistory(): void {
     return;
   }
 
-  const word = b.theatre === "space" ? "crews" : "men";
+  const word = b.theatre === "space" ? "ships" : "men";
   let html = "";
   for (const log of b.session.history) {
     const aHeal = log.attackerHealedMen ? ` (+${log.attackerHealedMen} healed)` : "";
@@ -933,7 +940,7 @@ function applyResults(): void {
   const attackerStateNames = [...new Set(b.attackers.map(r => r.state.name))].join(", ");
   const defenderStateNames = [...new Set(b.defenders.map(r => r.state.name))].join(", ");
 
-  const lossWord = space ? "crews" : "men";
+  const lossWord = space ? "ships" : "men";
   let narrative = `${b.name} (${year} ${era})<br>`;
   narrative += `Fought between forces of ${attackerStateNames} and ${defenderStateNames} across ${outcome.summary.rounds} rounds.<br>`;
   narrative += `<b>Result:</b> ${outcome.winner === "attacker" ? "Attacker Victory" : "Defender Victory"}.<br>`;
@@ -997,7 +1004,7 @@ function applyEntryResults(entry: RegimentEntry, isWinner: boolean, isAttacker: 
   const lossTotal = initialTotal - reg.a;
   const year = options.map.lore.calendar.year;
   const era = options.map.lore.calendar.eraShort;
-  const lossWord = b.theatre === "space" ? "crews" : "casualties";
+  const lossWord = b.theatre === "space" ? "ships" : "casualties";
   const note = `<br><br>${b.name} (${year} ${era}): ${isWinner ? "Victory" : "Defeat"}. Regiment took ${lossTotal} ${lossWord} (${reg.a} surviving).`;
   reg.note = reg.note ? `${reg.note}${note}` : note;
 }

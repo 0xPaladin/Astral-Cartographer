@@ -342,6 +342,13 @@ power multiplier in the preview, the auto-resolver and the watched tactical regi
 Astral battles set the space theatre; battle casualties prune empty formations and redraw the
 military layer.
 
+**Ship classes (first pass).** Space now has a hull-class ladder on top of the six tactical roles:
+fighter, corvette, frigate, destroyer, cruiser, carrier, battleship, dreadnought and support. The
+class supplies attack, defence, speed, range, shields, point defence, salvo and heat; the role still
+decides the matchup. `scifiFederationBase` is mapped across the full ladder through the roster's
+`spaceClasses`, and nine fleet branches raise it. Auto-resolve reads the class stats, and the battle
+roster and battalion tooltip show the class.
+
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.
 

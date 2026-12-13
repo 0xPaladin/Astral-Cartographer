@@ -102,7 +102,11 @@ describe("Astral military units and generator", () => {
       "marines",
       "garrison",
       "strike_wings",
+      "corvette_squadrons",
+      "frigate_squadrons",
+      "destroyer_squadrons",
       "cruiser_squadrons",
+      "carrier_groups",
       "capital_ships",
       "void_fleets",
       "armor",
@@ -114,6 +118,10 @@ describe("Astral military units and generator", () => {
     ]);
     expect(astral.find(unit => unit.name === "armor")?.type).toBe("armor");
     expect(astral.find(unit => unit.name === "survey")?.type).toBe("survey");
+    expect(astral.find(unit => unit.name === "strike_wings")?.spaceClass).toBe("fighter");
+    expect(astral.find(unit => unit.name === "frigate_squadrons")?.spaceClass).toBe("frigate");
+    expect(astral.find(unit => unit.name === "carrier_groups")?.spaceClass).toBe("carrier");
+    expect(astral.find(unit => unit.name === "void_fleets")?.spaceClass).toBe("dreadnought");
   });
 
   it("applies regime doctrine modifiers to force composition", () => {
@@ -123,6 +131,18 @@ describe("Astral military units and generator", () => {
     expect(astralDoctrineModifier("stratified", "special_operations")).toBeLessThan(1);
     expect(astralDoctrineModifier("alienDespotism", "logistics")).toBeLessThan(1);
     expect(astralDoctrineModifier("standardSciFi", "marines")).toBe(1);
+  });
+
+  it("raises the federation ship-class ladder", () => {
+    setupAstralPack(85, "scifiFederationBase");
+    Military.generate();
+    const fleetTypes = new Set(
+      (pack.states[1].military ?? []).filter(r => r.n === 1).flatMap(r => (r.units ?? []).map(b => b.type))
+    );
+    expect([...fleetTypes].some(type => type === "starflare_interceptors" || type === "crimson_corvettes")).toBe(true);
+    expect([...fleetTypes].some(type => type === "federation_battleships" || type === "federation_dreadnoughts")).toBe(
+      true
+    );
   });
 
   it("restricts TL0-2 worlds to ground forces and unlocks orbital fleets for TL3+ landlocked systems", () => {

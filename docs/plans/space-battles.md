@@ -678,6 +678,28 @@ Acceptance:
 - Verification: `npx vitest run` (394 files, 4,953 tests), `npx tsc --noEmit`, `npm run lint` and
   `npm run build` pass.
 
+### Phase 3b — Ship classes (first pass, shipped)
+
+Goal: give space its own unit-type ladder without changing the six-role counter table.
+
+- [x] Add `SpaceClass` and `SPACE_CLASSES` (`src/data/space-classes.ts`): fighter, corvette,
+      frigate, destroyer, cruiser, carrier, battleship, dreadnought, support.
+- [x] Extend `SpaceUnitStats` with `class`, `attack`, `defence`, `speed` and `range`; the class
+      supplies the defaults and the roster overrides them.
+- [x] Map `scifiFederationBase` across the whole ladder, exposed as `spaceClasses` in the roster.
+- [x] Raise the ladder from nine fleet branches: strike wings, corvette/frigate/destroyer/cruiser
+      squadrons, carrier groups, capital ships, void fleets and survey.
+- [x] Carry `spaceClass` into the tactical `BattleUnit` and `Battalion`; badge it in the battle
+      roster and show it in the battalion tooltip.
+- [x] Make auto-resolve read class attack, defence, speed, range, shields, point defence, salvo and
+      heat through `spaceUnitPower`.
+- [x] Tests: class stats/overrides, the federation class map, the raised branch ladder, and
+      class-aware auto power.
+
+Other Astral rosters keep their role-derived stats until they are mapped across the ladder. The
+class is stats only: `SPACE_MATCHUP` still keys by role, so a frigate and a destroyer can share a
+counter row while differing in hull, speed, range and cost.
+
 ### Phase 4 — Deferred
 
 - Space modifiers for auto-resolve (doctrine-neutral today).

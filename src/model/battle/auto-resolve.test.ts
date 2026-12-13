@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "@/data/battle-config";
 import type { UnitType } from "@/data/roster-content";
 import type { ArmyUnit } from "@/types/battle";
-import { effectivePower, estimateOdds } from "./battle";
+import { effectivePower, estimateOdds, spaceUnitPower } from "./battle";
 
 const types = {
   fighter: {
@@ -42,6 +42,28 @@ describe("auto-resolve space matchup and strategic multipliers", () => {
     const fighterVsCapital = effectivePower(fighter, capital, 1, types, "balanced", "balanced", "space");
     const capitalVsFighter = effectivePower(capital, fighter, 1, types, "balanced", "balanced", "space");
     expect(fighterVsCapital).toBeGreaterThan(capitalVsFighter);
+  });
+
+  it("reads ship class stats in space power", () => {
+    const base = {
+      category: "artillery",
+      attack: 1,
+      defense: 1,
+      charge: 0,
+      missile: 0,
+      men: 1000,
+      quantity: 1000,
+      blocks: 1,
+      upkeep: 1,
+      cost: 1
+    };
+    const classed = {
+      corvette: { ...base, id: "corvette", space: { class: "corvette" } },
+      battleship: { ...base, id: "battleship", space: { class: "battleship" } }
+    } as unknown as Record<string, UnitType>;
+    const corvette = spaceUnitPower({ type: "corvette", count: 1000, exp: 0 }, classed);
+    const battleship = spaceUnitPower({ type: "battleship", count: 1000, exp: 0 }, classed);
+    expect(battleship).toBeGreaterThan(corvette);
   });
 
   it("applies formation readiness and upkeep multipliers", () => {

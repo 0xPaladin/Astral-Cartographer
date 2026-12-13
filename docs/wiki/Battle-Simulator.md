@@ -39,8 +39,10 @@ clear **Remember for this map**; each battle can still pick the other doctrine. 
 starts on **Line of Battle**, the cinematic default. The tactical screen
 shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
 and adds a battlefield marker, exactly as a land battle does. Auto-resolve is doctrine-neutral but
-does use the space-role matchup; formation readiness and battle upkeep scale both the auto-resolve
-power and the tactical regiments' power.
+does use the space-role matchup and the ship class stats (hull, shields, point defence, salvo, heat,
+speed and range); formation readiness and battle upkeep scale both the auto-resolve power and the
+tactical regiments' power. The battle roster badges each ship with its class and the battalion
+tooltip shows it in the watched battle.
 
 The phase tables below are the legacy stock simulator reference. The fork's auto-resolve follows
 the Lanchester rules in [Battle-Engine.md](Battle-Engine.md); the tactical screen shows the live

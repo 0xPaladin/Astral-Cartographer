@@ -3,9 +3,15 @@ import { GOODS_DATA } from "@/data/goods";
 import { Icons } from "@/model/icons";
 import type { MilitaryUnit } from "@/types/military";
 
+type MilitaryUnitDefinition = Omit<MilitaryUnit, "goods"> & { goods?: string[] };
+
 export const ASTRAL_FLEET_UNIT_NAMES = new Set([
   "strike_wings",
+  "corvette_squadrons",
+  "frigate_squadrons",
+  "destroyer_squadrons",
   "cruiser_squadrons",
+  "carrier_groups",
   "capital_ships",
   "void_fleets",
   "survey"
@@ -110,7 +116,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
 }
 
 export function getAstralMilitaryUnits(): MilitaryUnit[] {
-  const units = [
+  const units: MilitaryUnitDefinition[] = [
     {
       icon: "🛡️",
       name: "militia",
@@ -146,46 +152,98 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
     {
       icon: "🛸",
       name: "strike_wings",
-      rural: 0.03,
+      rural: 0,
       urban: 0.08,
       crew: 6,
-      power: 8,
+      power: 10,
       type: "mounted",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Small Arms, Energy"]
+      goods: ["Parts, Starship Maintenance", "Small Arms, Energy"],
+      spaceClass: "fighter"
+    },
+    {
+      icon: "🚀",
+      name: "corvette_squadrons",
+      rural: 0,
+      urban: 0.06,
+      crew: 10,
+      power: 16,
+      type: "mounted",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Conventional Munitions"],
+      spaceClass: "corvette"
     },
     {
       icon: "🛰️",
-      name: "cruiser_squadrons",
+      name: "frigate_squadrons",
       rural: 0,
       urban: 0.05,
-      crew: 40,
-      power: 35,
+      crew: 20,
+      power: 26,
       type: "machinery",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Small Arms, Advanced", "Exotic Circuitry & AI Cores"]
+      goods: ["Parts, Starship Maintenance", "Semiconductors & Avionics"],
+      spaceClass: "frigate"
+    },
+    {
+      icon: "🛳️",
+      name: "destroyer_squadrons",
+      rural: 0,
+      urban: 0.04,
+      crew: 30,
+      power: 36,
+      type: "machinery",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Conventional Munitions", "Exotic Circuitry & AI Cores"],
+      spaceClass: "destroyer"
+    },
+    {
+      icon: "🌠",
+      name: "cruiser_squadrons",
+      rural: 0,
+      urban: 0.035,
+      crew: 45,
+      power: 48,
+      type: "machinery",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Small Arms, Advanced", "Exotic Circuitry & AI Cores"],
+      spaceClass: "cruiser"
+    },
+    {
+      icon: "🛸",
+      name: "carrier_groups",
+      rural: 0,
+      urban: 0.02,
+      crew: 80,
+      power: 70,
+      type: "armored",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"],
+      spaceClass: "carrier"
     },
     {
       icon: "🪐",
       name: "capital_ships",
       rural: 0,
-      urban: 0.025,
+      urban: 0.015,
       crew: 120,
-      power: 90,
+      power: 95,
       type: "armored",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Matter Compiler Matrix"]
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Matter Compiler Matrix"],
+      spaceClass: "battleship"
     },
     {
-      icon: "🚀",
+      icon: "🌌",
       name: "void_fleets",
       rural: 0,
-      urban: 0.03,
-      crew: 100,
-      power: 75,
+      urban: 0.01,
+      crew: 160,
+      power: 120,
       type: "naval",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"]
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"],
+      spaceClass: "dreadnought"
     },
     {
       icon: "🚙",
@@ -251,7 +309,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 10,
       type: "survey",
       separate: 1,
-      goods: ["Tools, Astronautic", "Semiconductors & Avionics", "Parts, Starship Maintenance"]
+      goods: ["Tools, Astronautic", "Semiconductors & Avionics", "Parts, Starship Maintenance"],
+      spaceClass: "support"
     }
   ];
   const goodId = (name: string) => ASTRAL_GOODS_DATA.findIndex(good => good.name === name) + 1;

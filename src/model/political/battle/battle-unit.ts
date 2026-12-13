@@ -1,4 +1,4 @@
-import type { SpaceUnitStats, UnitCategory } from "@/data/roster-content";
+import type { SpaceClass, SpaceUnitStats, UnitCategory } from "@/data/roster-content";
 
 /** What the tactical engine needs from a unit; the adapter maps rosters into this shape. */
 export interface BattleUnit {
@@ -13,6 +13,7 @@ export interface BattleUnit {
   /** Roster category, used by the matchup table once magic lands. */
   category?: UnitCategory;
   /** Space role and its tactical stats; land units leave these out. */
+  spaceClass?: SpaceClass;
   spaceRole?: SpaceUnitStats["role"];
   shield?: number;
   shieldRegen?: number;

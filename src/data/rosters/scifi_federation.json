@@ -56,6 +56,7 @@
         "upkeep": 0.24,
         "capacityCost": { "m": 2, "w": 3, "s": 1, "c": 0 },
         "space": {
+          "class": "corvette",
           "role": "corvette",
           "shield": 0.22,
           "shieldRegen": 0.04,
@@ -77,6 +78,7 @@
         "capacityCost": { "m": 2, "w": 4, "s": 1, "c": 0 },
         "powers": { "ward": 0.08 },
         "space": {
+          "class": "cruiser",
           "role": "capital",
           "shield": 0.4,
           "shieldRegen": 0.02,
@@ -98,6 +100,7 @@
         "capacityCost": { "m": 3, "w": 5, "s": 2, "c": 0 },
         "powers": { "ward": 0.12, "heal": 8 },
         "space": {
+          "class": "carrier",
           "role": "carrier",
           "shield": 0.38,
           "shieldRegen": 0.02,
@@ -119,12 +122,118 @@
         "capacityCost": { "m": 1, "w": 2, "s": 4, "c": 1 },
         "powers": { "ward": 0.1, "heal": 10 },
         "space": {
+          "class": "support",
           "role": "support",
           "shield": 0.28,
           "shieldRegen": 0.04,
           "pointDefence": 0.35,
           "salvo": 0,
           "heat": 0.06
+        }
+      },
+      "starflare_interceptors": {
+        "name": "Starflare Interceptor Wings",
+        "category": "cavalry",
+        "quantity": 40,
+        "attack": 8,
+        "defense": 4,
+        "charge": 6,
+        "missile": 6,
+        "cost": 12,
+        "upkeep": 0.08,
+        "capacityCost": { "m": 1, "w": 0, "s": 1, "c": 0 },
+        "space": {
+          "class": "fighter",
+          "role": "fighter",
+          "shield": 0.08,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.2,
+          "salvo": 0,
+          "heat": 0.06
+        }
+      },
+      "accord_frigates": {
+        "name": "Accord Peacekeeper Frigates",
+        "category": "artillery",
+        "quantity": 16,
+        "attack": 11,
+        "defense": 12,
+        "charge": 3,
+        "missile": 12,
+        "cost": 26,
+        "upkeep": 0.2,
+        "capacityCost": { "m": 2, "w": 2, "s": 1, "c": 0 },
+        "space": {
+          "class": "frigate",
+          "role": "corvette",
+          "shield": 0.2,
+          "shieldRegen": 0.04,
+          "pointDefence": 0.38,
+          "salvo": 3,
+          "heat": 0.08
+        }
+      },
+      "concord_destroyers": {
+        "name": "Concord Line Destroyers",
+        "category": "artillery",
+        "quantity": 12,
+        "attack": 14,
+        "defense": 14,
+        "charge": 2,
+        "missile": 16,
+        "cost": 34,
+        "upkeep": 0.28,
+        "capacityCost": { "m": 2, "w": 3, "s": 1, "c": 0 },
+        "space": {
+          "class": "destroyer",
+          "role": "capital",
+          "shield": 0.25,
+          "shieldRegen": 0.03,
+          "pointDefence": 0.3,
+          "salvo": 5,
+          "heat": 0.1
+        }
+      },
+      "federation_battleships": {
+        "name": "Federation Grand Battleships",
+        "category": "monster",
+        "quantity": 6,
+        "attack": 22,
+        "defense": 26,
+        "charge": 4,
+        "missile": 20,
+        "cost": 58,
+        "upkeep": 0.46,
+        "capacityCost": { "m": 3, "w": 4, "s": 2, "c": 0 },
+        "space": {
+          "class": "battleship",
+          "role": "capital",
+          "shield": 0.5,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.25,
+          "salvo": 9,
+          "heat": 0.2
+        }
+      },
+      "federation_dreadnoughts": {
+        "name": "Federation Sovereign Dreadnoughts",
+        "category": "monster",
+        "quantity": 3,
+        "attack": 28,
+        "defense": 34,
+        "charge": 5,
+        "missile": 22,
+        "cost": 72,
+        "upkeep": 0.6,
+        "capacityCost": { "m": 4, "w": 5, "s": 3, "c": 1 },
+        "space": {
+          "class": "dreadnought",
+          "role": "capital",
+          "shield": 0.58,
+          "shieldRegen": 0.02,
+          "pointDefence": 0.24,
+          "salvo": 10,
+          "heat": 0.22
         }
       },
       "planetary_sec": {
@@ -171,9 +280,14 @@
     "recruitable": [
       "boarding_marines",
       "tidal_guard",
+      "starflare_interceptors",
       "crimson_corvettes",
+      "accord_frigates",
+      "concord_destroyers",
       "explorer_cruisers",
       "concord_fleet_bastion",
+      "federation_battleships",
+      "federation_dreadnoughts",
       "khemari_psionic_web"
     ],
     "garrison": { "melee": "planetary_sec", "ranged": "peacekeeper_carbines" },
@@ -183,10 +297,26 @@
       "cavalry": "crimson_corvettes",
       "artillery": "explorer_cruisers"
     },
+    "spaceClasses": {
+      "fighter": "starflare_interceptors",
+      "corvette": "crimson_corvettes",
+      "frigate": "accord_frigates",
+      "destroyer": "concord_destroyers",
+      "cruiser": "explorer_cruisers",
+      "carrier": "concord_fleet_bastion",
+      "battleship": "federation_battleships",
+      "dreadnought": "federation_dreadnoughts",
+      "support": "khemari_psionic_web"
+    },
     "caps": {
+      "starflare_interceptors": 6,
       "crimson_corvettes": 4,
+      "accord_frigates": 3,
+      "concord_destroyers": 3,
       "explorer_cruisers": 3,
       "concord_fleet_bastion": 2,
+      "federation_battleships": 2,
+      "federation_dreadnoughts": 1,
       "khemari_psionic_web": 2
     }
   },
