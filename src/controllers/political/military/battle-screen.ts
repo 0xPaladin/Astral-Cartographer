@@ -18,6 +18,7 @@ import { applyTacticalResult, tacticalResult } from "@/model/battle/tactical/ada
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { fromBattleUnitsMen, toBattleUnitsMen } from "@/model/physical/living-armies";
+import { formationComponentIds } from "@/model/political/astral-forces";
 import {
   getCategoryForUnit,
   Military,
@@ -67,10 +68,44 @@ interface ActiveBattle {
 let activeBattle: ActiveBattle | null = null;
 
 function open(attacker: Regiment, defender: Regiment): void {
+  openBattle([attacker], [defender]);
+}
+
+/** Open a battle with every living component of two Astral formations on its sides. */
+function openFormations(
+  attackerStateId: number,
+  attackerFormationId: number,
+  defenderStateId: number,
+  defenderFormationId: number
+): void {
+  const attackers = formationRegiments(attackerStateId, attackerFormationId);
+  const defenders = formationRegiments(defenderStateId, defenderFormationId);
+  if (!attackers.length || !defenders.length) {
+    tip("Both formations need living regiments to fight", false, "warn");
+    return;
+  }
+  openBattle(attackers, defenders);
+}
+
+function formationRegiments(stateId: number, formationId: number): Regiment[] {
+  const state = pack.states[stateId];
+  if (!state?.i || state.removed) return [];
+  const formations = state.formations ?? [];
+  const formation = formations.find(candidate => candidate.i === formationId);
+  if (!formation) return [];
+  const military = state.military ?? [];
+  return formationComponentIds(formation, formations)
+    .map(id => military.find(regiment => regiment.i === id))
+    .filter((regiment): regiment is Regiment => Boolean(regiment && regiment.a > 0));
+}
+
+function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
+  if (!attackers.length || !defenders.length) return;
   if (options.app.mode) return;
   Dialog.closeAll(".stable");
   options.app.mode = "battle"; // an edit mode keeps other dialogs from opening
 
+  const defender = defenders[0];
   const x = defender.x;
   const y = defender.y;
   const cell = Pack.findCell(x, y) ?? 0;
@@ -102,22 +137,26 @@ function open(attacker: Regiment, defender: Regiment): void {
           attackerCrossedRiver: Boolean(pack.cells.r[cell]),
           labels: []
         };
+  modifiers.attackerPowerMult = sidePowerMultiplier(attackers);
+  modifiers.defenderPowerMult = sidePowerMultiplier(defenders);
 
-  const attackers = [createRegimentEntry(attacker, x, y, unitTypes)];
-  const defenders = [createRegimentEntry(defender, x, y, unitTypes)];
+  const entries = {
+    attackers: attackers.map(regiment => createRegimentEntry(regiment, x, y, unitTypes)),
+    defenders: defenders.map(regiment => createRegimentEntry(regiment, x, y, unitTypes))
+  };
 
   const attackerSide: BattleSide = {
-    factionId: attacker.state,
-    armyId: `fm-${attacker.state}-${attacker.i}`,
-    name: attacker.name,
-    units: attackers.flatMap(r => r.currentUnits)
+    factionId: entries.attackers[0]?.state.i ?? 1,
+    armyId: entries.attackers[0] ? `fm-${entries.attackers[0].state.i}-${entries.attackers[0].regiment.i}` : null,
+    name: entries.attackers[0]?.regiment.name,
+    units: entries.attackers.flatMap(r => r.currentUnits)
   };
 
   const defenderSide: BattleSide = {
-    factionId: defender.state,
-    armyId: `fm-${defender.state}-${defender.i}`,
-    name: defender.name,
-    units: defenders.flatMap(r => r.currentUnits)
+    factionId: entries.defenders[0]?.state.i ?? 1,
+    armyId: entries.defenders[0] ? `fm-${entries.defenders[0].state.i}-${entries.defenders[0].regiment.i}` : null,
+    name: entries.defenders[0]?.regiment.name,
+    units: entries.defenders.flatMap(r => r.currentUnits)
   };
 
   const session = initBattleSession({
@@ -132,16 +171,19 @@ function open(attacker: Regiment, defender: Regiment): void {
     theatre: theatre === "space" ? "space" : "ground"
   });
 
-  // Move attacker onto battlefield position
-  attacker.px ??= attacker.x;
-  attacker.py ??= attacker.y;
-  defender.px ??= defender.x;
-  defender.py ??= defender.y;
-  moveRegiment(attacker, x, y);
+  for (const regiment of attackers) {
+    regiment.px ??= regiment.x;
+    regiment.py ??= regiment.y;
+    moveRegiment(regiment, x, y);
+  }
+  for (const regiment of defenders) {
+    regiment.px ??= regiment.x;
+    regiment.py ??= regiment.y;
+  }
 
   activeBattle = {
-    attackers,
-    defenders,
+    attackers: entries.attackers,
+    defenders: entries.defenders,
     attackerOrder: "balanced",
     defenderOrder: "balanced",
     theatre,
@@ -168,6 +210,16 @@ function open(attacker: Regiment, defender: Regiment): void {
     position: { my: "center", at: "center", of: "#map" },
     onClose: cancelResults
   });
+}
+
+function sidePowerMultiplier(regiments: Regiment[]): number {
+  const total = sum(regiments, regiment => regiment.a) || 1;
+  return sum(regiments, regiment => Military.getBattleMultiplier(regiment) * regiment.a) / total;
+}
+
+function updatePowerMultipliers(b: ActiveBattle): void {
+  b.modifiers.attackerPowerMult = sidePowerMultiplier(b.attackers.map(entry => entry.regiment));
+  b.modifiers.defenderPowerMult = sidePowerMultiplier(b.defenders.map(entry => entry.regiment));
 }
 
 function createRegimentEntry(r: Regiment, bx: number, by: number, unitTypes: Record<string, UnitType>): RegimentEntry {
@@ -230,6 +282,7 @@ function rebuildSession(): void {
   if (!activeBattle) return;
   const b = activeBattle;
   const config = currentContent().config;
+  updatePowerMultipliers(b);
 
   const attackerSide: BattleSide = {
     factionId: b.attackers[0]?.state.i ?? 1,
@@ -272,6 +325,8 @@ function watchBattle(): void {
     populationScale: b.theatre === "space" ? undefined : options.map.units.population.scale,
     theatre: b.theatre,
     doctrine: b.doctrine,
+    attackerUpkeep: b.modifiers.attackerPowerMult ?? 1,
+    defenderUpkeep: b.modifiers.defenderPowerMult ?? 1,
     seed: Math.floor(Math.random() * 2 ** 31),
     onFinish: battle => {
       applyTacticalResult(battle, b.session);
@@ -539,7 +594,8 @@ function updateOddsAndMorale(): void {
     { factionId: 1, armyId: null, units: b.attackers.flatMap(r => r.currentUnits) },
     { factionId: 2, armyId: null, units: b.defenders.flatMap(r => r.currentUnits) },
     b.modifiers,
-    b.unitTypes
+    b.unitTypes,
+    b.theatre === "space" ? "space" : "ground"
   );
 
   ensureEl("oddsAttackerPct").textContent = `${odds.attackerWinPct}%`;
@@ -853,6 +909,9 @@ function applyResults(): void {
     applyEntryResults(entry, !isAttackerWin, false, b);
   }
 
+  Military.refreshFormations();
+  Layers.draw("military");
+
   // Create Battlefield Marker on map
   const nextId = (last(pack.markers)?.i ?? -1) + 1;
   const space = b.theatre === "space";
@@ -1041,4 +1100,4 @@ function defineBattleName(place: string, isBurg: boolean, space = false): string
   return isBurg ? `Siege of ${place}` : `Battle of ${place}`;
 }
 
-export const BattleScreen = { open };
+export const BattleScreen = { open, openFormations };

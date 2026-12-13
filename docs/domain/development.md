@@ -73,7 +73,7 @@ A setting may declare a development band in `SettingPack.development`: `min`/`ma
 | Verse           | 54–100       | 3–34       | astral     |
 | Grimdark        | 24–90        | 3–20       | astral     |
 
-- **Generation** clamps predefined and random culture levels to the band (`Cultures.getDefault`); a random set is centered on `baseline ± spread`. `Development.generate` and `generateAstral` clamp settled cells to the band and wildlands/feral cells to `feral`. The `ancientBimodal` and `xothianScourge` regimes keep their own deliberate low-tech bands.
+- **Generation** clamps predefined and random culture levels to the band (`Cultures.getDefault`); a random set is centered on `baseline ± spread`. `Development.generate` and `generateAstral` clamp settled cells to the band and wildlands/feral cells to `feral`. The `stratified` and `alienDespotism` regimes keep their own deliberate low-tech bands.
 - **Author override**: `Cultures.setDevelopment` and the Development brush still accept 1–100. A culture set below the floor is an intentional exception: the cell field keeps its low level instead of raising it. Regenerating the culture set re-applies the band.
 - **Era ladder**: `getSettingEras` returns the pack's `eras`, else the sci-fi `ASTRAL_ERAS` or the fantasy `DEFAULT_ERAS`. The shell applies it before generation and when entering Astral view; entering Astral on a fantasy map still uses the astral ladder.
 

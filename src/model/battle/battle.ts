@@ -10,8 +10,7 @@
  * Content-driven: unit stats come from the resolved roster.
  */
 
-import type { UnitType } from "@/data/roster-content";
-import { MATCHUP } from "@/data/roster-content";
+import { MATCHUP, SPACE_MATCHUP, type SpaceRole, type UnitType } from "@/data/roster-content";
 import type { ArmyUnit } from "@/types/battle";
 import type { BattleSideReport, BattleSummary } from "./events";
 
@@ -36,6 +35,9 @@ export interface BattleModifiers {
   /** Lord skill multipliers (§5.8 combat branch). */
   attackerLordMult?: number;
   defenderLordMult?: number;
+  /** Strategic power multipliers: formation readiness and battle upkeep. */
+  attackerPowerMult?: number;
+  defenderPowerMult?: number;
 }
 
 export interface BattleOutcome {
@@ -64,6 +66,33 @@ const categoryShares = (units: ArmyUnit[], types: Record<string, UnitType>) => {
   }
   if (total > 0) {
     for (const cat of Object.keys(shares)) shares[cat]! /= total;
+  }
+  return shares;
+};
+
+const SPACE_ROLE_BY_CATEGORY: Record<UnitType["category"], SpaceRole> = {
+  melee: "assault",
+  ranged: "support",
+  cavalry: "corvette",
+  artillery: "capital",
+  monster: "carrier",
+  spellcaster: "support"
+};
+
+const spaceRoleOf = (type: UnitType): SpaceRole =>
+  type.space?.role ?? SPACE_ROLE_BY_CATEGORY[type.category] ?? "assault";
+
+const spaceRoleShares = (units: ArmyUnit[], types: Record<string, UnitType>) => {
+  const shares = Object.fromEntries(Object.keys(SPACE_MATCHUP).map(role => [role, 0])) as Record<SpaceRole, number>;
+  let total = 0;
+  for (const u of units) {
+    const p = unitPower(u, types);
+    if (p <= 0) continue;
+    shares[spaceRoleOf(types[u.type]!)] += p;
+    total += p;
+  }
+  if (total > 0) {
+    for (const role of Object.keys(shares) as SpaceRole[]) shares[role]! /= total;
   }
   return shares;
 };
@@ -252,10 +281,13 @@ export function computeBattleSetup(
       (modifiers.defenderEncamped ? config.battle.encampBonus : 0) +
       (modifiers.attackerCrossedRiver ? config.battle.riverDefenderBonus : 0) +
       (modifiers.defenderTerrain ? config.battle.terrainDefenseBonus : 0)) *
-    (modifiers.defenderLordMult ?? 1);
+    (modifiers.defenderLordMult ?? 1) *
+    (modifiers.defenderPowerMult ?? 1);
 
   const attackerMult =
-    (modifiers.defenderAmbushed ? 1 + config.battle.ambushBonus : 1) * (modifiers.attackerLordMult ?? 1);
+    (modifiers.defenderAmbushed ? 1 + config.battle.ambushBonus : 1) *
+    (modifiers.attackerLordMult ?? 1) *
+    (modifiers.attackerPowerMult ?? 1);
 
   if (modifiers.walls > 0) {
     if (effArcaneSiege > 0) {
@@ -299,22 +331,28 @@ export function computeBattleSetup(
   };
 }
 
-/** Effective power given the opponent's category mix and tactical orders. */
+/** Effective power given the opponent's category or space-role mix and tactical orders. */
 export const effectivePower = (
   units: ArmyUnit[],
   opponent: ArmyUnit[],
   mult: number,
   types: Record<string, UnitType>,
   order: BattleTacticalOrder = "balanced",
-  opponentOrder: BattleTacticalOrder = "balanced"
+  opponentOrder: BattleTacticalOrder = "balanced",
+  theatre: "ground" | "space" = "ground"
 ): number => {
-  const theirs = categoryShares(opponent, types);
+  const space = theatre === "space";
+  const theirs = space ? spaceRoleShares(opponent, types) : categoryShares(opponent, types);
   let total = 0;
   for (const u of units) {
-    const cat = types[u.type]!.category;
+    const type = types[u.type]!;
+    const cat = type.category;
+    const ownRole = space ? spaceRoleOf(type) : null;
     let blend = 0;
     for (const [other, share] of Object.entries(theirs)) {
-      blend += share * MATCHUP[cat][other as keyof (typeof MATCHUP)[typeof cat]]!;
+      blend += space
+        ? share * SPACE_MATCHUP[ownRole!][other as SpaceRole]!
+        : share * MATCHUP[cat][other as keyof (typeof MATCHUP)[typeof cat]]!;
     }
     let p = unitPower(u, types) * blend;
     if (order === "skirmish" && (cat === "ranged" || cat === "artillery" || cat === "spellcaster")) p *= 1.25;
@@ -447,8 +485,24 @@ export function stepBattleRound(
 
   const { attackerUnits, defenderUnits, attackerMult, defenderMult, unitTypes: types, config } = session;
 
-  const aEff = effectivePower(attackerUnits, defenderUnits, attackerMult, types, attackerOrder, defenderOrder);
-  const dEff = effectivePower(defenderUnits, attackerUnits, defenderMult, types, defenderOrder, attackerOrder);
+  const aEff = effectivePower(
+    attackerUnits,
+    defenderUnits,
+    attackerMult,
+    types,
+    attackerOrder,
+    defenderOrder,
+    session.theatre === "space" ? "space" : "ground"
+  );
+  const dEff = effectivePower(
+    defenderUnits,
+    attackerUnits,
+    defenderMult,
+    types,
+    defenderOrder,
+    attackerOrder,
+    session.theatre === "space" ? "space" : "ground"
+  );
   const totalEff = aEff + dEff;
 
   if (totalEff <= 0) {
@@ -663,11 +717,12 @@ export function estimateOdds(
   attacker: BattleSide,
   defender: BattleSide,
   modifiers: BattleModifiers,
-  types: Record<string, UnitType>
+  types: Record<string, UnitType>,
+  theatre: "ground" | "space" = "ground"
 ): { attackerWinPct: number; attackerPower: number; defenderPower: number } {
   const setup = computeBattleSetup(config, modifiers, attacker.units, defender.units, types);
-  const a = effectivePower(attacker.units, defender.units, setup.attackerMult, types);
-  const d = effectivePower(defender.units, attacker.units, setup.defenderMult, types);
+  const a = effectivePower(attacker.units, defender.units, setup.attackerMult, types, "balanced", "balanced", theatre);
+  const d = effectivePower(defender.units, attacker.units, setup.defenderMult, types, "balanced", "balanced", theatre);
 
   const { attackerMagic: aMagic, defenderMagic: dMagic } = setup;
   const aEffHex = aMagic.hex * (1 - dMagic.resist);

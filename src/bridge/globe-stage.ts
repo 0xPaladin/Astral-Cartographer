@@ -5,9 +5,11 @@ import type { SectorVessel } from "@/model/astral/sector-vessels";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import type { Belt } from "@/model/physical/astral-system/system";
+import { formationTokens } from "@/model/political/astral-forces";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
+import { isAstralMilitaryUnits } from "@/model/political/military-units";
 import { Characters } from "@/model/society/characters";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { SystemStructure } from "@/model/system/system-structures";
@@ -530,8 +532,26 @@ export class GlobeStage {
     }
 
     if (Layers.isOn("military")) {
+      const astral = isAstralMilitaryUnits(options.map.military?.units);
       for (const state of pack.states ?? []) {
         if (!state?.i || state.removed) continue;
+        if (astral && state.formations?.length) {
+          for (const token of formationTokens(state)) {
+            const [lonDeg, latDeg] = fmgPointToLonLat(token.x, token.y, width, height, this.world.antimeridianLon);
+            nextPins.push({
+              id: `formation-${state.i}-${token.i}`,
+              label: "",
+              title: token.name,
+              lonDeg,
+              latDeg,
+              kind: "military",
+              color: state.color,
+              icon: token.icon ? Icons.html(token.icon, undefined, 'width="10px" height="10px"') : undefined,
+              value: String(Military.getTotal(token))
+            });
+          }
+          continue;
+        }
         for (const regiment of state.military ?? []) {
           if (!regiment || regiment.hidden) continue;
           const [lonDeg, latDeg] = fmgPointToLonLat(regiment.x, regiment.y, width, height, this.world.antimeridianLon);

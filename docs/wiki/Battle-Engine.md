@@ -8,7 +8,7 @@ tick in `src/model/physical/living-generator.ts`.
 
 | Mode | Resolver | Path |
 | :--- | :--- | :--- |
-| **Auto-resolve** | Lanchester + `MATCHUP` + magic, round by round | `src/model/battle/battle.ts` |
+| **Auto-resolve** | Lanchester + `MATCHUP`/`SPACE_MATCHUP` + magic, round by round; readiness × upkeep power multiplier | `src/model/battle/battle.ts` |
 | **Watch battle** | Ported FMG tactical engine: field, generals, tactics, orders, morale | `src/model/political/battle/**` + `src/renderers/battle/**` |
 
 `src/model/battle/tactical/adapter.ts` is the seam:
@@ -25,6 +25,11 @@ Auto-resolve remains the fast path for player battles (the **Auto-resolve** butt
 seasonal AI battle. A watched battle is the actual battle that happened; the two resolvers may
 disagree by design.
 
+On Astral maps the auto-resolver uses the space-role (`SPACE_MATCHUP`) table instead of the land
+category table. Formation readiness and battle upkeep enter both resolvers as a side power
+multiplier: the battle screen and Living World take the weighted value of the side's component
+regiments, and the watched battle passes the same value into the tactical regiments' `upkeep`.
+
 ## Watched battles
 
 - `src/controllers/political/battle/tactical-battle.ts` renders the field with
@@ -38,8 +43,9 @@ disagree by design.
   km. The battle dialog picks **Line of Battle** (`void`) or **Missile Duel** (`missile`) and
   remembers the choice in `options.map.battle.spaceDoctrine`. `SpaceCombat` gives ships shields,
   and a missile duel adds salvo reloads, heat, point defence and closing-speed fire control. Space
-  generals draw up only in fleet tactics and use `SPACE_MATCHUP` by `spaceRole`. A star chart
-  measured in light-years cannot be read as a metre-scale battlefield.
+  generals draw up only in fleet tactics and use `SPACE_MATCHUP` by `spaceRole`; the auto-resolver
+  uses the same space-role table. A star chart measured in light-years cannot be read as a
+  metre-scale battlefield.
 
 ### Magic and matchup in the tactical engine
 

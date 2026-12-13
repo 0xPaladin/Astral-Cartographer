@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
+  astralDoctrineModifier,
   getAstralMilitaryUnits,
   getDefaultMilitaryUnits,
   isAstralMilitaryUnits
@@ -103,8 +104,25 @@ describe("Astral military units and generator", () => {
       "strike_wings",
       "cruiser_squadrons",
       "capital_ships",
-      "void_fleets"
+      "void_fleets",
+      "armor",
+      "artillery",
+      "aviation",
+      "logistics",
+      "special_operations",
+      "survey"
     ]);
+    expect(astral.find(unit => unit.name === "armor")?.type).toBe("armor");
+    expect(astral.find(unit => unit.name === "survey")?.type).toBe("survey");
+  });
+
+  it("applies regime doctrine modifiers to force composition", () => {
+    expect(astralDoctrineModifier("postScarcity", "capital_ships")).toBeGreaterThan(1);
+    expect(astralDoctrineModifier("postScarcity", "marines")).toBeLessThan(1);
+    expect(astralDoctrineModifier("stratified", "militia")).toBeGreaterThan(1);
+    expect(astralDoctrineModifier("stratified", "special_operations")).toBeLessThan(1);
+    expect(astralDoctrineModifier("alienDespotism", "logistics")).toBeLessThan(1);
+    expect(astralDoctrineModifier("standardSciFi", "marines")).toBe(1);
   });
 
   it("restricts TL0-2 worlds to ground forces and unlocks orbital fleets for TL3+ landlocked systems", () => {
@@ -114,6 +132,9 @@ describe("Astral military units and generator", () => {
     expect(lowTechRegs.length).toBeGreaterThan(0);
     expect(lowTechRegs.every(r => r.n === 0)).toBe(true);
     expect(lowTechRegs.reduce((sum, r) => sum + Number(Military.getTotal(r)), 0)).toBeGreaterThan(0);
+    const lowTechBranches = lowTechRegs.flatMap(regiment => Object.keys(regiment.composition ?? {}));
+    for (const branch of ["armor", "artillery", "aviation", "special_operations"])
+      expect(lowTechBranches).not.toContain(branch);
 
     setupAstralPack(85); // TL4 Interstellar
     Military.generate();
@@ -164,6 +185,94 @@ describe("Astral military units and generator", () => {
 
     expect(lowTechPower).toBeGreaterThan(0);
     expect(postScarcityPower).toBeGreaterThan(lowTechPower * 2);
+  });
+
+  it("uses the config unit origin for a regiment's power", () => {
+    setupAstralPack(85);
+    const regiment: Regiment = {
+      i: 1,
+      name: "Test",
+      a: 100,
+      u: { cel_paladin: 100 },
+      unitOrigins: { cel_paladin: "marines" },
+      cell: 1,
+      x: 20,
+      y: 20,
+      bx: 20,
+      by: 20,
+      n: 0,
+      state: 1,
+      icon: "⚔️"
+    };
+    pack.states[1]!.military = [regiment];
+    const marinePower = Military.getPower(1);
+
+    regiment.unitOrigins = { cel_paladin: "capital_ships" };
+    const capitalPower = Military.getPower(1);
+    expect(capitalPower).toBeGreaterThan(marinePower * 10);
+  });
+
+  it("scales battle power by formation readiness", () => {
+    setupAstralPack(85);
+    pack.states[1]!.military = [
+      {
+        i: 1,
+        name: "Test",
+        a: 100,
+        u: { cel_paladin: 100 },
+        cell: 1,
+        x: 20,
+        y: 20,
+        bx: 20,
+        by: 20,
+        n: 0,
+        state: 1,
+        icon: "⚔️",
+        formationReadiness: 1
+      }
+    ];
+    const ready = Military.getPower(1);
+    pack.states[1]!.military[0]!.formationReadiness = 0.5;
+    expect(Military.getPower(1)).toBeCloseTo(ready * 0.5, 5);
+  });
+
+  it("reads formation readiness for the battle multiplier", () => {
+    setupAstralPack(85);
+    const regiment: Regiment = {
+      i: 1,
+      name: "Test",
+      a: 100,
+      u: { cel_paladin: 100 },
+      cell: 1,
+      x: 20,
+      y: 20,
+      bx: 20,
+      by: 20,
+      n: 0,
+      state: 1,
+      icon: "⚔️",
+      formationId: 0
+    };
+    pack.states[1]!.military = [regiment];
+    pack.states[1]!.formations = [
+      {
+        i: 0,
+        state: 1,
+        theater: 0,
+        echelon: "army",
+        role: "frontier",
+        name: "Test Army",
+        icon: "",
+        homeSystem: 1,
+        stationSystem: 1,
+        regimentIds: [1],
+        childIds: [],
+        readiness: 0.5
+      }
+    ];
+    expect(Military.getBattleMultiplier(regiment)).toBeCloseTo(0.5, 5);
+    regiment.formationReadiness = 0.8;
+    expect(Military.getBattleMultiplier(regiment)).toBeCloseTo(0.8, 5);
   });
 
   it("grants post-scarcity systems full equipment in getEquipped", () => {
@@ -246,6 +355,77 @@ describe("Astral military units and generator", () => {
     expect(Object.keys(fleets[0]!.u).sort()).toEqual(["artillery", "cavalry", "fleet"]);
     expect(land).toHaveLength(1);
     expect(land[0]!.a).toBe(300);
+  });
+
+  it("generates theaters, fleets, armies, garrisons and a capital reserve", () => {
+    setupAstralPack(85);
+    Military.generate();
+    const state = pack.states[1]!;
+    const theaters = state.theaters ?? [];
+    const formations = state.formations ?? [];
+
+    expect(theaters).toHaveLength(1);
+    expect(theaters[0].fleetIds.length + theaters[0].armyIds.length).toBeGreaterThan(0);
+    expect(formations.length).toBeGreaterThan(0);
+    expect(formations.every(formation => formation.posture)).toBe(true);
+    expect(formations.every(formation => formation.readiness === 1)).toBe(true);
+
+    for (const formation of formations) {
+      expect(formation.state).toBe(1);
+      expect(formation.theater).toBeGreaterThanOrEqual(0);
+      expect(formation.theater).toBeLessThan(theaters.length);
+      expect(formation.regimentIds.every(id => state.military!.some(regiment => regiment.i === id))).toBe(true);
+      expect(formation.childIds.every(id => formations.some(child => child.i === id))).toBe(true);
+    }
+
+    for (const regiment of state.military ?? []) {
+      expect(regiment.formationId).toBeDefined();
+      expect(regiment.formationReadiness).toBe(1);
+      expect(formations.some(formation => formation.i === regiment.formationId)).toBe(true);
+    }
+
+    const componentIds = (formation: (typeof formations)[number]): Set<number> => {
+      const ids = new Set(formation.regimentIds);
+      for (const childId of formation.childIds) {
+        const child = formations.find(candidate => candidate.i === childId);
+        if (child) for (const id of componentIds(child)) ids.add(id);
+      }
+      return ids;
+    };
+
+    const fleets = formations.filter(formation => formation.echelon === "fleet");
+    const armies = formations.filter(formation => formation.echelon === "army");
+    expect(fleets.length).toBeGreaterThan(0);
+    expect(armies.length).toBeGreaterThan(0);
+    for (const fleet of fleets) expect(componentIds(fleet).size).toBeGreaterThan(0);
+    for (const army of armies) expect(componentIds(army).size).toBeGreaterThan(0);
+
+    const reserve = formations.filter(formation => formation.role === "reserve");
+    expect(reserve.length).toBeGreaterThan(0);
+    for (const formation of reserve) {
+      expect(formation.stationSystem).toBe(1);
+      expect(formation.homeSystem).toBe(1);
+    }
+
+    const leaves = formations.flatMap(formation => formation.regimentIds);
+    expect(new Set(leaves).size).toBe(leaves.length);
+    expect(new Set(leaves)).toEqual(new Set(state.military!.map(regiment => regiment.i)));
+  });
+
+  it("keeps pre-space Astral worlds ground-only", () => {
+    setupAstralPack(30);
+    Military.generate();
+    const formations = pack.states[1]!.formations ?? [];
+    expect(formations.some(formation => formation.echelon === "fleet")).toBe(false);
+    expect(formations.some(formation => formation.echelon === "army" || formation.echelon === "garrison")).toBe(true);
+  });
+
+  it("leaves fantasy military without Astral commands", () => {
+    setupAstralPack(85);
+    options.map.military.units = getDefaultMilitaryUnits();
+    Military.generate();
+    expect(pack.states[1]!.theaters).toBeUndefined();
+    expect(pack.states[1]!.formations).toBeUndefined();
   });
 });
 

@@ -111,11 +111,17 @@ the type is `void` or `missile`.
 their old rules. Space fleets draw up only in the fleet tactics (`lines`, `column`, `wedge`,
 `envelopment`, `feignedRetreat`, `defensiveLine`, `refusedFlanks`; a missile duel drops the
 boarding-minded ones). `SPACE_MATCHUP` keys the damage matchup by `spaceRole` instead of the land
-category. Units carry optional `space` stats from their roster (`role`, `shield`, `pointDefence`,
+category; the auto-resolver also switches to it whenever the session theatre is `space`. Units
+carry optional `space` stats from their roster (`role`, `shield`, `pointDefence`,
 `salvo`, `heat`); the six Astral rosters set them explicitly, and
 `src/model/battle/tactical/mapping.ts` derives them from the land stats when a roster has none. `SpaceCombat` (`src/model/political/battle/space.ts`) applies shields and, in a missile duel,
 point defence, salvo reload, heat and closing-speed fire control. Boarding bypasses shields. A
 shield hit still marks the last loss, so a shielded exchange is not read as a lull.
+
+Formation readiness and battle upkeep are a side power multiplier in both resolvers. The battle
+screen and Living World take the troop-weighted value of the side's component regiments; the
+watched battle passes it into the tactical `upkeep`, so a worn formation fields weaker battalions
+there too.
 
 The sector chart is measured in light-years per pixel, so it cannot be read at metre scale; the
 ground builder would otherwise try to subdivide a route across trillions of metres.

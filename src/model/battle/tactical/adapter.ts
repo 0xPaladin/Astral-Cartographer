@@ -36,6 +36,8 @@ export interface TacticalOptions {
   settings?: Partial<BattleSettings>;
   populationScale?: number;
   upkeep?: number;
+  attackerUpkeep?: number;
+  defenderUpkeep?: number;
   stability?: number;
   name?: string;
   place?: string | null;
@@ -55,13 +57,18 @@ const troopsOf = (units: ArmyUnit[]): Record<string, number> => {
   return troops;
 };
 
-const toBattleRegiment = (side: BattleSide, units: ArmyUnit[], options: TacticalOptions): BattleRegiment => ({
+const toBattleRegiment = (
+  sideKey: "attackers" | "defenders",
+  side: BattleSide,
+  units: ArmyUnit[],
+  options: TacticalOptions
+): BattleRegiment => ({
   state: side.factionId,
   i: 0,
   name: side.name ?? side.armyId ?? `Regiment ${side.factionId}`,
   icon: "",
   troops: troopsOf(units),
-  upkeep: options.upkeep ?? 1,
+  upkeep: (sideKey === "attackers" ? options.attackerUpkeep : options.defenderUpkeep) ?? options.upkeep ?? 1,
   stability: options.stability ?? 0.5,
   distance: 0
 });
@@ -101,8 +108,8 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
     populationScale: options.populationScale ?? (space ? SPACE_POPULATION_SCALE : 1000),
     settings: { ...DEFAULT_BATTLE_SETTINGS, ...options.settings },
     seed: options.seed ?? 0,
-    attackers: [toBattleRegiment(session.attacker, session.attackerUnits, options)],
-    defenders: [toBattleRegiment(session.defender, session.defenderUnits, options)]
+    attackers: [toBattleRegiment("attackers", session.attacker, session.attackerUnits, options)],
+    defenders: [toBattleRegiment("defenders", session.defender, session.defenderUnits, options)]
   };
 }
 

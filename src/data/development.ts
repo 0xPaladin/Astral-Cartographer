@@ -70,7 +70,7 @@ export const SWORD_AND_PLANET_ERAS: readonly Era[] = [
 export const DEFAULT_DEVELOPMENT = 33; // a culture's level when none is set: Commercial Revolution
 export const WILDLANDS_DEVELOPMENT = 3; // foragers
 export const POST_SCARCITY_DEVELOPMENT = 90; // matter-from-energy threshold (TL5+)
-export const ANCIENT_SUPPRESSED_CAP = 32; // TL2 ceiling enforced on Ancient-subjugated panhumans
+export const STRATIFIED_SUPPRESSED_CAP = 32; // TL2 ceiling enforced on subject worlds in a stratified regime
 
 /** The astral ladder before the SWN-specific tier names were replaced; used to migrate saved maps */
 export const LEGACY_ASTRAL_ERAS: readonly Era[] = [

@@ -1,10 +1,15 @@
 import { color, easeSinInOut, select, transition } from "d3";
 import { Icons } from "@/model/icons";
 import { armyHp, armySlots } from "@/model/physical/living-armies";
+import { type FormationToken, formationTokens } from "@/model/political/astral-forces";
 import type { Regiment } from "@/model/political/military-generator";
 import { Military } from "@/model/political/military-generator";
+import { isAstralMilitaryUnits } from "@/model/political/military-units";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
+
+type ArmyToken = Regiment | FormationToken;
+const isFormationToken = (token: ArmyToken): token is FormationToken => "formation" in token;
 
 /** the icon box inside the square left of a regiment box at x1, y1 of height h */
 export const regimentIconBox = (x1: number, y1: number, h: number, icon: string) => {
@@ -12,12 +17,12 @@ export const regimentIconBox = (x1: number, y1: number, h: number, icon: string)
   return { x: rn(x1 - h + inset, 2), y: rn(y1 + inset, 2), size: rn(h - 2 * inset, 2) };
 };
 
-export function getRegimentWidth(regiment: Regiment): number {
+export function getRegimentWidth(regiment: Pick<Regiment, "n">): number {
   const size = styles.military.options.boxSize;
   return regiment.n ? size * 4 : size * 6;
 }
 
-export function updateRegimentIcon(use: SVGUseElement, regiment: Regiment): void {
+export function updateRegimentIcon(use: SVGUseElement, regiment: Pick<Regiment, "x" | "y" | "icon" | "n">): void {
   const size = styles.military.options.boxSize;
   const w = getRegimentWidth(regiment);
   const x = rn(regiment.x - w / 2, 2);
@@ -112,22 +117,24 @@ export const drawMilitary = (): void => {
   select<SVGGElement, unknown>("#armies").attr("font-size", styles.military.options.boxSize * 2);
   for (const state of pack.states) {
     if (!state.i || state.removed) continue;
-    drawRegimentsRenderer(state.military || [], state.i);
+    const astral = typeof options !== "undefined" && isAstralMilitaryUnits(options.map.military?.units);
+    if (astral && state.formations?.length) drawRegimentsRenderer(formationTokens(state), state.i);
+    else drawRegimentsRenderer(state.military || [], state.i);
   }
 
   log.timeEnd("drawMilitary");
 };
 
-const drawRegimentsRenderer = (regiments: Regiment[], s: number): void => {
+const drawRegimentsRenderer = (regiments: ArmyToken[], s: number): void => {
   const visible = regiments.filter(d => !d.hidden);
   if (!visible.length) return;
 
   const size = styles.military.options.boxSize;
   const showNames = styles.military.options.showNames;
-  const w = (d: Regiment) => getRegimentWidth(d);
+  const w = (d: ArmyToken) => getRegimentWidth(d);
   const h = size * 2;
-  const x = (d: Regiment) => rn(d.x - w(d) / 2, 2);
-  const y = (d: Regiment) => rn(d.y - size, 2);
+  const x = (d: ArmyToken) => rn(d.x - w(d) / 2, 2);
+  const y = (d: ArmyToken) => rn(d.y - size, 2);
 
   const stateColor = pack.states[s]?.color;
   const baseColor = stateColor && stateColor[0] === "#" ? stateColor : "#999";
@@ -143,10 +150,11 @@ const drawRegimentsRenderer = (regiments: Regiment[], s: number): void => {
     .data(visible)
     .enter()
     .append("g")
-    .attr("id", d => `regiment${s}-${d.i}`)
+    .attr("id", d => `${isFormationToken(d) ? "formation" : "regiment"}${s}-${d.i}`)
     .attr("data-name", d => d.name)
     .attr("data-state", s)
     .attr("data-id", d => d.i)
+    .attr("data-formation", d => (isFormationToken(d) ? "1" : null))
     .attr("transform", d => (d.angle ? `rotate(${d.angle})` : null))
     .attr("font-size", size * 2)
     .attr("transform-origin", d => `${d.x}px ${d.y}px`);
@@ -173,7 +181,7 @@ const drawRegimentsRenderer = (regiments: Regiment[], s: number): void => {
       updateRegimentIcon(this, d);
     });
   g.each(function (d) {
-    appendArmyBadges(select(this), d, s, size);
+    if (!isFormationToken(d)) appendArmyBadges(select(this), d, s, size);
   });
 
   if (showNames) {

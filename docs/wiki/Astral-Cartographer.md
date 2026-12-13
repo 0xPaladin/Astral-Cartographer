@@ -137,7 +137,7 @@ The optional **Astral Goods** catalogue swaps the standard fantasy goods table f
 Entering **Astral** view automatically swaps `options.map.eras` to the 11-tier Tech Level scale (`TL0 Neolithic` at `1` through `TL5 Galactic` at `78`, `TL5+ Post-Scarcity Transhuman` at `90`, and `TL6 Singularity Architect` at `97`) and applies a node-based interstellar development spread (`Development.generateAstral()`). Leaving Astral view restores the previous eras, culture baselines, and development map.
 
 - **Post-Scarcity & Havens (`VRARC`, `VRSOL`, `VRACN`, `VRELY`, `VRCEL`, `TRKSY`, `TRKCO`)**: Celestial and transhuman cultures anchor at `90–100` (`TL5+ / TL6`), uplifting secondary systems and Haven enclaves with a high technological floor (`80–98`) and `2×` seasonal Living World uplift for liberated worlds.
-- **Verse Ancient Bimodal Suppression (`VRHEG`, `VRMIG`, `VRHUI`, `VRGRY`)**: Primary Ancient systems stand at `TL5` (`78–92`), managed Thrall hubs at `TL4` (`54–65`), and subjugated panhuman worlds follow the canonical suppression distribution (`20% TL0`, `70% TL1`, `10% TL2`), with rural subject cells capped at `TL2` (`32`) during Living World diffusion.
+- **Verse Stratified Suppression (`VRHEG`, `VRMIG`, `VRHUI`, `VRGRY`)**: Advanced core systems stand at `TL5` (`78–92`), managed subject hubs at `TL4` (`54–65`), and subject worlds follow the canonical suppression distribution (`20% TL0`, `70% TL1`, `10% TL2`), with rural subject cells capped at `TL2` (`32`) during Living World diffusion.
 - **Feral & Unclaimed Space**: Unclaimed systems roll against the Feral Settlement table (`20% TL0`, `50% TL1`, `10% TL2`, `10% TL3`, `8% TL4`, `2% TL4+/TL5`).
 - **Standard Interstellar (`astralTrek`, `grimdark`, Independents, converted fantasy maps)**: Development scales by system role (Capital/Core, Shipyard/Conduit, Bastion/Civic Core, or isolated Fringe).
 
@@ -421,12 +421,18 @@ Astral Cartographer tracks both stationary system megastructures and sector-scal
 
 ## Astral Military Forces
 
-Entering Astral view swaps `options.map.military.units`, polity tactical rosters, and generated regiments to a fleet-centric sci-fi military model (and restores the previous fantasy units, rosters, and regiments on exit):
+Entering Astral view swaps `options.map.military.units`, polity tactical rosters, and generated regiments to a fleet-centric sci-fi military model (and restores the previous fantasy units, rosters, and regiments on exit). Generation builds a **strategic order of battle** rather than a regiment per province:
 
-- **Fleet-First Unit Branches (7 Tiers)** — Three ground tiers (`militia`, `marines`, `garrison`) and a four-tier orbital/void hierarchy (`strike_wings`, `cruiser_squadrons`, `capital_ships`, `void_fleets`) where void fleets and starship hulls account for ~75–85% of total combat power.
-- **Tech-Gated Void Capability** — Pre-space systems (TL0–TL2) field ground forces only; TL3+ systems unlock `strike_wings`, TL4 unlocks `cruiser_squadrons`, `void_fleets`, and capital/starport `capital_ships`, and TL5 unlocks full access across any star system regardless of ocean coastlines.
-- **Six Sci-Fi & Verse Rosters** — Polities automatically adopt culture-matched tactical rosters (`scifiFederationBase`, `scifiImperialBase`, `verseCelestialBase`, `verseHegemonyBase`, `verseTechnocratBase`, `verseXothianBase`) featuring starfighter wings, corvettes, cruisers, dreadnoughts, dropships, and walkers.
-- **Regime & Post-Scarcity Scaling** — Post-scarcity polities (TL5+, `development >= 100`) eliminate equipment shortfalls and shift toward elite automated hulls, while authoritarian/thrall regimes field larger conscript militias; `getTroopsPower()` scales unit strength from `0.6x` (TL0–1) to `2.0x` (TL5+).
+- **Theaters and numbered formations** — each state is partitioned into 2–4 sector commands by hyperlane distance. Every command gets a numbered fleet and a field army, plus a garrison command; a capital reserve (15–30% by war alert) sits at the capital.
+- **Thirteen Force Branches** — Eight ground/support branches (`militia`, `marines`, `garrison`, `armor`, `artillery`, `aviation`, `logistics`, `special_operations`) and five void branches (`strike_wings`, `cruiser_squadrons`, `capital_ships`, `void_fleets`, `survey`). Fleets form carrier groups, battle lines, escort squadrons, patrol flotillas and survey flotillas; armies form marine, garrison, militia, armored, artillery, aviation, logistics and special-operations divisions.
+- **Placement** — fleets homeport at a theater shipyard and station on the frontier axis or command hub; armies station likewise; garrisons stay at their systems. The map and globe draw one token per fleet/army; component regiments and garrisons stay in `state.military` for battle and appear in the Formation Inspector.
+- **Formation Inspector & Armed Forces** — clicking a fleet/army token opens its echelon, role, posture, supply, theater, homeport, station, readiness, troops, power and descendant task forces/divisions/regiments. **Engage** lists enemy formations and fights with all living components; **Editors ▸ Fleets & Armies** (or the `Armed Forces` command) lists every top-level formation and exports CSV.
+- **Living World posture** — every season, formations lose readiness while deployed or engaged and recover at home. Supply runs from the homeport along hyperlanes; foreign or unreachable stations run leaner. A formation rotates home after six seasons (or below 45% readiness), refits for two seasons and redeploys to its forward station; reserves stay home. Readiness and battle upkeep scale the formation's power in the battle preview, the auto-resolver and the watched tactical battle; Astral auto-resolve uses the space-role matchup, while the tactical battle adds shields, salvo, heat and point defence.
+- **Tech-Gated Capability** — Pre-space systems (TL0–TL2) field ground forces only. TL3 unlocks `strike_wings`, `armor` and `artillery`; TL4 unlocks `cruiser_squadrons`, `void_fleets`, `survey`, `aviation` and `special_operations`; TL5 unlocks full access across any star system regardless of ocean coastlines.
+- **Six Sci-Fi & Verse Rosters** — Polities adopt culture-matched tactical rosters (`scifiFederationBase`, `scifiImperialBase`, `verseCelestialBase`, `verseHegemonyBase`, `verseTechnocratBase`, `verseXothianBase`) featuring starfighter wings, corvettes, cruisers, dreadnoughts, dropships and walkers.
+- **Regime Doctrine** — Unit shares follow the polity's tech regime: post-scarcity leans on capital ships and automated hulls, stratified polities on subject legions and legacy capitals, and alien despotisms on marine/aviation swarms with little logistics or survey. Division names follow the regime (`Sentinel Cohort`, `Subject Legion`, `Swarm Host`); `getTroopsPower()` scales by technology (`0.6x`–`2.0x`) and reads each block's config-branch origin.
+
+The order of battle lives in optional `state.theaters` and `state.formations`; `state.military` stays the tactical list. The design and remaining phases are in [`docs/plans/astral-military.md`](../plans/astral-military.md).
 
 ## The Astral view
 
@@ -493,10 +499,13 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   globes (`mapSize = 100`, `latT = 180`, `lonT = 360`, `extents = "whole"`), planetary templates carry
   whole-world chance 1, and distance scales reflect normalized astronomical radii ($\pi R_{\text{km}}$).
 - **Shipped (fleet-centric astral military)**: entering Astral view switches military units to the
-  7-branch fleet-first hierarchy (`strike_wings`, `cruiser_squadrons`, `capital_ships`, `void_fleets`),
-  assigns the 6 Sci-Fi & Verse tactical rosters (`scifiFederationBase`, `scifiImperialBase`, and the
-  four Verse rosters), gates fleet generation by TL3+ rather than ocean ports, scales power by
-  technology (`0.6x`–`2.0x`) and post-scarcity logistics, and restores fantasy forces on exit.
+  13-branch fleet-first hierarchy (8 ground/support and 5 void, including `armor`, `artillery`,
+  `aviation`, `logistics`, `special_operations` and `survey`), assigns the 6 Sci-Fi & Verse tactical
+  rosters, gates branches by TL, forms fleets at shipyard/capital systems, applies regime doctrine to
+  branch shares, scales power by technology (`0.6x`–`2.0x`) and post-scarcity logistics, and restores
+  fantasy forces on exit. Generation now forms theaters, numbered fleets, armies, task forces/divisions,
+  garrisons and a capital reserve; the map draws one token per fleet/army, with the Formation Inspector
+  and Armed Forces overview shipped, and Living World rotates formations with readiness and supply.
 - **Shipped (sector-first studio redesign)**: Astral Cartographer boots onto the 2D Star Sector
   Chart (`astral` preset, `AstralTrek` default cultures) with a top-of-drawer `Sector ▸ System ▸ World`
   scale bar, 5 Sector Shapes (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`,

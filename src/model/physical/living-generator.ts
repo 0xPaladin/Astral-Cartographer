@@ -1,7 +1,7 @@
 // Living World seasonal simulation engine. See docs/plans/living-world.md
 
 import { rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
-import { ANCIENT_SUPPRESSED_CAP } from "@/data/development";
+import { STRATIFIED_SUPPRESSED_CAP } from "@/data/development";
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { getAllFactionAssets, getFactionAsset } from "@/data/faction-assets";
 import { getFactionArchetype } from "@/data/factions-catalog";
@@ -116,6 +116,7 @@ import {
   stateStashSplendor,
   stateStashTarget
 } from "@/model/physical/living-stash";
+import { type Formation, formationComponentIds, topLevelFormations } from "@/model/political/astral-forces";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
 import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
 import {
@@ -188,6 +189,7 @@ import { minmax } from "@/utils";
 import { getRandomColor } from "@/utils/color-utils";
 import { SEA_LEVEL } from "@/utils/height-utils";
 import { createRng, type Rng } from "@/utils/rng";
+import { nextFormationPosture } from "./formation-posture";
 import { Chronicle } from "./history-generator";
 import type { FigureCheck, HeroMissionFit } from "./living-heroes";
 import { LivingHeroes } from "./living-heroes";
@@ -1119,6 +1121,7 @@ class LivingModel {
         break;
       case "background.armies":
         this.resolveArmies(living);
+        this.stepFormationPosture(living);
         break;
       case "background.mobile":
         this.stepMobileBurgs(living);
@@ -2804,8 +2807,8 @@ class LivingModel {
       if (cells.h[cell] < 20 || (!cells.pop[cell] && !cells.burg?.[cell])) continue;
 
       let local = this.localDevelopmentTarget(cell, entry.target);
-      if (astral && (entry.regime === "ancientBimodal" || entry.regime === "xothianScourge") && !cells.burg?.[cell]) {
-        local = Math.min(local, ANCIENT_SUPPRESSED_CAP);
+      if (astral && (entry.regime === "stratified" || entry.regime === "alienDespotism") && !cells.burg?.[cell]) {
+        local = Math.min(local, STRATIFIED_SUPPRESSED_CAP);
       }
       if (development[cell] < local) {
         const step = astral && entry.regime === "postScarcity" ? 2 : 1;
@@ -4804,6 +4807,112 @@ class LivingModel {
     return faction.factionRelations?.[other.i] === "Enemy" || other.factionRelations?.[faction.i] === "Enemy";
   }
 
+  /** Strategic readiness and rotation for Astral formations; a no-op without state formations. */
+  private stepFormationPosture(living: LivingWorldState): void {
+    for (const state of pack.states) {
+      if (!state?.i || state.removed || !state.formations?.length) continue;
+      const formations = state.formations;
+      const military = state.military ?? [];
+      const regime = classifyAstralRegime(pack.cultures?.[state.culture ?? 0]);
+
+      for (const formation of topLevelFormations(state)) {
+        const regiments = formationComponentIds(formation, formations)
+          .map(id => military.find(regiment => regiment.i === id))
+          .filter((regiment): regiment is Regiment => Boolean(regiment));
+        if (!regiments.length) continue;
+
+        if (!formation.since) formation.since = living.tick;
+        const supply = this.formationSupply(state, formation);
+        const engaged = regiments.some(regiment => {
+          const army = living.armies?.[this.unitKey(state.i, regiment.i)];
+          return Boolean(army && (army.stance === "march" || army.hasFought));
+        });
+        const next = nextFormationPosture({
+          role: formation.role,
+          posture: formation.posture,
+          readiness: formation.readiness,
+          since: formation.since,
+          supply,
+          stationSystem: formation.stationSystem,
+          homeSystem: formation.homeSystem,
+          deploySystem: formation.deploySystem,
+          tick: living.tick,
+          engaged,
+          regime
+        });
+
+        if (next.stationSystem !== formation.stationSystem) {
+          this.moveFormationTo(state, formation, next.stationSystem);
+        }
+        formation.posture = next.posture;
+        formation.readiness = next.readiness;
+        formation.since = next.since;
+        formation.deploySystem = next.deploySystem;
+        formation.supply = supply;
+        for (const regiment of regiments) regiment.formationReadiness = next.readiness;
+      }
+    }
+  }
+
+  /** Supply from the homeport along hyperlanes; cut or foreign stations run leaner. */
+  private formationSupply(state: State, formation: Formation): number {
+    if (formation.stationSystem === formation.homeSystem) return 1;
+    const station = pack.burgs?.[formation.stationSystem];
+    if (!station?.i || station.removed) return 0.5;
+    if (station.state !== state.i) return 0.45;
+    const home = pack.burgs?.[formation.homeSystem];
+    if (!home?.i || home.removed) return 0.75;
+    const distance = this.hyperlaneDistance(home.cell, station.cell);
+    if (distance === null) return 0.7;
+    return minmax(1 - distance / 24, 0.55, 1);
+  }
+
+  /** Shortest hyperlane hop count between two cells, or null when no route exists. */
+  private hyperlaneDistance(from: number, to: number): number | null {
+    if (from === to) return 0;
+    const routes = pack.cells.routes;
+    if (!routes) return null;
+    const distances = new Map<number, number>([[from, 0]]);
+    const queue = [from];
+    for (let head = 0; head < queue.length; head++) {
+      const cell = queue[head];
+      const hops = distances.get(cell) ?? 0;
+      for (const neighbor of Object.keys(routes[cell] ?? {})) {
+        const id = Number(neighbor);
+        if (distances.has(id)) continue;
+        distances.set(id, hops + 1);
+        if (id === to) return hops + 1;
+        queue.push(id);
+      }
+    }
+    return distances.get(to) ?? null;
+  }
+
+  /** Move a formation and its descendants to a system, grounding the components there. */
+  private moveFormationTo(state: State, formation: Formation, systemId: number): void {
+    const system = pack.burgs?.[systemId];
+    if (!system?.i || system.removed) return;
+    const formations = state.formations ?? [];
+    const station = (target: Formation) => {
+      target.stationSystem = systemId;
+      for (const childId of target.childIds) {
+        const child = formations.find(candidate => candidate.i === childId);
+        if (child) station(child);
+      }
+    };
+    station(formation);
+
+    for (const id of formationComponentIds(formation, formations)) {
+      const regiment = state.military?.find(candidate => candidate.i === id);
+      if (!regiment) continue;
+      regiment.cell = system.cell;
+      regiment.x = system.x;
+      regiment.y = system.y;
+      regiment.bx = system.x;
+      regiment.by = system.y;
+    }
+  }
+
   /** One tactical tick: army orders, battles, city strikes and replenishment. */
   /** Phase A: armies resolve their plan rows here, in the slot `stepTactical` held; paused armies hold (living-action-plan.md §4.2). */
   private resolveArmies(living: LivingWorldState): void {
@@ -4884,6 +4993,7 @@ class LivingModel {
 
     this.replenishArmies(living);
     this.stepCityStrikes(living);
+    Military.refreshFormations();
   }
 
   /** Movement points a stance grants: march 1.5x, encamp/ambush 0.7x, everything else 1x. */
@@ -5267,6 +5377,15 @@ class LivingModel {
       defenderBlocks: defenderRegiment.units?.length ?? 0
     };
 
+    const modifiers = this.armyBattleModifiers(attackerState, attackerRegiment, defenderState, defenderRegiment);
+    if (options.map.astral) {
+      modifiers.walls = 0;
+      modifiers.attackerCrossedRiver = false;
+      modifiers.defenderTerrain = false;
+    }
+    modifiers.attackerPowerMult = Military.getBattleMultiplier(attackerRegiment);
+    modifiers.defenderPowerMult = Military.getBattleMultiplier(defenderRegiment);
+
     const session = initBattleSession({
       config,
       unitTypes: toBattleTypes(types),
@@ -5283,7 +5402,8 @@ class LivingModel {
       cell: defenderRegiment.cell,
       regionId: pack.cells.province?.[defenderRegiment.cell] ?? 0,
       assault: false,
-      modifiers: this.armyBattleModifiers(attackerState, attackerRegiment, defenderState, defenderRegiment)
+      modifiers,
+      theatre: options.map.astral ? "space" : "ground"
     });
 
     const rng = this.rng("army:battle", attackerRegiment.i * 1000 + defenderRegiment.i, living.tick);

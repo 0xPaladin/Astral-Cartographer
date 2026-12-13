@@ -31,7 +31,7 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "sector-states", label: "Empires", open: () => Controllers.StatesEditor.open() },
       { id: "sector-provinces", label: "Galactic Sectors", open: () => Controllers.ProvincesEditor.open() },
       { id: "sector-diplomacy", label: "Diplomacy", open: () => Controllers.DiplomacyOverview.open() },
-      { id: "sector-military", label: "Sector Fleets", open: () => Controllers.MilitaryOverview.open() },
+      { id: "sector-military", label: "Fleets & Armies", open: () => Controllers.AstralForcesOverview.open() },
       { id: "sector-units", label: "Units & Scale (ly)", open: () => Controllers.UnitsEditor.open() }
     ]
   },

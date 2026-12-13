@@ -1,8 +1,8 @@
 > **This fork has two battle modes.**
 >
 > - **Auto-resolve** uses the combined-arms Lanchester model in
->   [Battle-Engine.md](Battle-Engine.md): rosters, `MATCHUP`, magic, sieges and the round-by-round
->   table described below. It is the fast path for every seasonal AI battle.
+>   [Battle-Engine.md](Battle-Engine.md): rosters, `MATCHUP`/`SPACE_MATCHUP`, magic, sieges and the
+>   round-by-round table described below. It is the fast path for every seasonal AI battle.
 > - **Watch battle** opens the ported tactical field: generals pick tactics, troops deploy, and you
 >   can pause, step, step back, select battalions and give orders. It reads the same rosters,
 >   `MATCHUP` and magic. See [Battle-Engine.md](Battle-Engine.md#watched-battles).
@@ -16,6 +16,11 @@ Select a regiment, click **Attack foreign regiment**, then pick the defender. Th
 offers **👁 Watch battle** and **Auto-resolve**. **Watch battle** opens the tactical screen; **Finish
 battle** applies its result to the regiments and adds the battlefield marker through the same path
 as auto-resolve.
+
+On an Astral map, the Formation Inspector's **Engage** button lists enemy fleets and armies and
+opens the battle with every living component of both formations on its side. The battle screen's
+**Add another regiment** button can still add individual components. Casualties are written back to
+the component regiments; emptied formations are pruned when the result is applied.
 
 ### Space battles
 
@@ -33,7 +38,9 @@ roles have their own matchup table. The choice is remembered for the map unless 
 clear **Remember for this map**; each battle can still pick the other doctrine. A new Astral map
 starts on **Line of Battle**, the cinematic default. The tactical screen
 shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
-and adds a battlefield marker, exactly as a land battle does. Auto-resolve stays doctrine-neutral.
+and adds a battlefield marker, exactly as a land battle does. Auto-resolve is doctrine-neutral but
+does use the space-role matchup; formation readiness and battle upkeep scale both the auto-resolve
+power and the tactical regiments' power.
 
 The phase tables below are the legacy stock simulator reference. The fork's auto-resolve follows
 the Lanchester rules in [Battle-Engine.md](Battle-Engine.md); the tactical screen shows the live

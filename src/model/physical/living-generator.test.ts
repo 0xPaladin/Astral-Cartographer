@@ -7,15 +7,16 @@ import { Deals } from "@/model/economy/deals";
 import { Markets } from "@/model/economy/markets-generator";
 import { nextRosterUnitInCategory, requiredDevelopmentFor } from "@/model/physical/living-armies";
 import { factionStashTarget, stateStashTarget } from "@/model/physical/living-stash";
+import type { Formation } from "@/model/political/astral-forces";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
-import { Military, syncRegimentTotals } from "@/model/political/military-generator";
+import { Military, type Regiment, syncRegimentTotals } from "@/model/political/military-generator";
 import { noFinance } from "@/model/political/states-generator";
 import { Characters } from "@/model/society/characters";
 import { parseHistory, serializeHistory } from "@/services/io/epochs-format";
 import type { Good } from "@/types/economy";
 import type { Faction } from "@/types/factions";
-import type { StateAgenda } from "@/types/living";
+import type { LivingWorldState, StateAgenda } from "@/types/living";
 import {
   classifyGood,
   FACTION_SUPPRESSION_SEASONS,
@@ -321,6 +322,50 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
     expect(regiment.units!.length).toBe(slotsBefore + 1);
     expect(regiment.a).toBeGreaterThan(0);
     expect(living.recentNews[0].kind).toBe("muster");
+  });
+
+  it("steps Astral formation readiness at home", () => {
+    const state = pack.states[1]!;
+    const burg = pack.burgs[1]!;
+    const regiment = {
+      i: 1,
+      name: "Test",
+      a: 100,
+      u: {},
+      cell: burg.cell,
+      x: burg.x,
+      y: burg.y,
+      bx: burg.x,
+      by: burg.y,
+      n: 0,
+      state: 1,
+      icon: "",
+      formationId: 0,
+      formationReadiness: 1
+    } as Regiment;
+    state.military = [regiment];
+    const formation: Formation = {
+      i: 0,
+      state: 1,
+      theater: 0,
+      echelon: "army",
+      role: "reserve",
+      name: "Reserve",
+      icon: "",
+      homeSystem: 1,
+      stationSystem: 1,
+      regimentIds: [1],
+      childIds: [],
+      readiness: 0.5,
+      posture: "reserve"
+    };
+    state.formations = [formation];
+
+    const living = { tick: 3, armies: {} } as LivingWorldState;
+    (Living as unknown as { stepFormationPosture(state: LivingWorldState): void }).stepFormationPosture(living);
+
+    expect(formation.readiness).toBeGreaterThan(0.5);
+    expect(regiment.formationReadiness).toBe(formation.readiness);
   });
 
   it("annexes a kin Free Burg peacefully", () => {

@@ -290,8 +290,14 @@ function applyAstralGoods(): void {
 
 function applyAstralMilitary(): void {
   if (!pack?.states || !pack?.cells) return;
-  if (!isAstralMilitaryUnits(options.map.military?.units)) {
-    options.map.military.units = getAstralMilitaryUnits();
+  const defaults = getAstralMilitaryUnits();
+  const units = options.map.military?.units;
+  if (!isAstralMilitaryUnits(units)) {
+    options.map.military.units = defaults;
+  } else {
+    // Older Astral maps keep their custom units but gain any new doctrine branches.
+    const present = new Set(units.map(unit => unit.name));
+    for (const unit of defaults) if (!present.has(unit.name)) units.push(unit);
   }
   for (const state of pack.states) {
     if (!state.i || state.removed) continue;
@@ -381,6 +387,13 @@ function reverseAstralState(previous: Profile | null): void {
         if (s.military !== undefined) state.military = structuredClone(s.military);
       }
     }
+  }
+
+  // Astral commands and formations are generated on entry; never carry them into fantasy mode.
+  for (const state of pack.states ?? []) {
+    if (!state?.i || state.removed) continue;
+    delete state.theaters;
+    delete state.formations;
   }
 
   if (previous?.provinces) {

@@ -96,7 +96,7 @@ new code reads a five-letter id after Phase 7.
 
 Consequences:
 
-- `ASTRAL_BASE_IDS`, `POST_SCARCITY_BASES`, `ANCIENT_BIMODAL_BASES`,
+- `ASTRAL_BASE_IDS`, `POST_SCARCITY_BASES`, `STRATIFIED_BASES`,
   `ASTRAL_NAME_BASES`, the RPG id list and `development-generator.ts` move to
   slugs.
 - `FANTASY_BASE_IDS` disappears with `getState`.
@@ -492,7 +492,7 @@ valid but not meaningful.
   on `NameBase` and in the JSON schema. `polity-naming.ts` and
   `astral-naming.ts` keep reading it. This is the only fork-only base field.
 - **Hardcoded ids**: `ASTRAL_BASE_IDS`, `POST_SCARCITY_BASES`,
-  `ANCIENT_BIMODAL_BASES`, `ASTRAL_NAME_BASES`, the RPG id list and
+  `STRATIFIED_BASES`, `ASTRAL_NAME_BASES`, the RPG id list and
   `development-generator.ts` move to slugs (`trek-core`, `verse-archilect`,
   ...). `FANTASY_BASE_IDS` disappears with `getState`. Add a test that every
   slug in those sets exists.
