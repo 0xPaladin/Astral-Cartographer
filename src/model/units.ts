@@ -1,6 +1,7 @@
 // Map values in the map's own units, as `options.map.units` sets them
 import { Grid } from "@/model/graph/grid-generator";
 import { Pack } from "@/model/graph/pack-generator";
+import type { EconomyMode } from "@/types/economy";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import { rn } from "@/utils/number-utils";
@@ -118,6 +119,20 @@ export function getMoneySymbol(stockSymbol = "🟡"): string {
  */
 export function formatPrice(value: number): string {
   return `${getMoneySymbol()} ${rn(value, 2)}`;
+}
+
+/** A non-market polity's capacity is an index, not a currency. */
+export function getCapacitySymbol(): string {
+  return "⚙";
+}
+
+export function formatCapacity(value: number): string {
+  return `${getCapacitySymbol()} ${rn(value, 2)}`;
+}
+
+/** Format a value in the mode's own unit: credits for market, capacity for command and post-scarcity. */
+export function formatValue(value: number, mode: EconomyMode): string {
+  return mode === "market" ? formatPrice(value) : formatCapacity(value);
 }
 
 // in °C, array from -1 °C; source: https://en.wikipedia.org/wiki/List_of_city_by_average_temperature

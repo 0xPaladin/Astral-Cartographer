@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phase 0 delivered; phases 1–6 proposed
+**Status:** Phase 1 delivered; phases 2–6 proposed
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -473,6 +473,28 @@ override wins; neutral lands and anarchies are market.
 
 **Exit:** non-market states show the command ledger and no credits; market states are pixel-identical;
 fantasy and Sword & Planet unchanged.
+
+### Phase 1 delivery notes
+
+- `StateCommandLedger` and `StateFinance.command` are in `states-generator.ts`; `StateFinance.extractionRate`
+  is the optional lever Phase 2 will edit.
+- `src/model/economy/command-ledger.ts` computes capacity from base-value production, applies development,
+  reach and loyalty, then extraction, allocation, leakage, supply security, access and a daily reserve.
+  It caches per run and writes `state.economy.command`.
+- `formatCapacity`, `formatValue` and the capacity symbol are in `model/units.ts`; `EconomyTerms` gained
+  capacity/extraction/allocation/leakage/supply/access/reserve/mode terms (and `strategicReserves`).
+- The state budget editor has a mode selector (default/market/command/post-scarcity), a command form with
+  extraction, capacity, allocation, leakage and a daily reserve, and no credit rows. The mode row is
+  hidden when the setting is pure market and the state has no override, so fantasy and Sword & Planet
+  keep their exact budget form.
+- The state economy dialog branches to a command view: capacity, extraction, allocation, leakage, supply,
+  access, reserve and population cards, plus extraction/allocation/supply/reserve panels. Province dialogs
+  branch to a capacity-share/access view. No credit lines are rendered for non-market states.
+- The States editor has a hidden-by-default **Economy** column with a mode selector; treasury, burden,
+  corruption, product and wealth cells read the command ledger for non-market rows. The footer average
+  balance covers market states only.
+- Market states keep their existing markup and figures. Tests: `command-ledger.test.ts`,
+  `state-budget-editor.test.ts`, `economy-overview.test.ts`, `states-editor.test.ts` (mode selector).
 
 ### Phase 2 — Command ledger in the simulation
 

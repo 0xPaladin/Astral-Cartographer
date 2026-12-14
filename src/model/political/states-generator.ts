@@ -90,10 +90,27 @@ export interface State {
 /** Expenses in whole percents of taxes, may sum past 100; corruption: percent officials pocket */
 export type StateBudget = Record<Expense | "corruption", number>;
 
+/** A non-market polity's shadow ledger: one capacity pool, extraction, allocation, leakage and supply. */
+export interface StateCommandLedger {
+  capacity: number;
+  extractionRate: number;
+  extraction: number;
+  allocated: Record<Expense, number>;
+  leaked: number;
+  effective: Record<Expense, number>;
+  reserve: number;
+  supplySecurity: number;
+  access: number;
+}
+
 /** A state's taxes, fees, tariffs, budget and treasury; all zero for the neutral lands */
 export interface StateFinance {
   /** The state's economy mode; absent derives it from the setting, its regime and frontier status */
   mode?: EconomyMode;
+  /** The state's claim on its systems' output in non-market modes; absent uses the mode default */
+  extractionRate?: number;
+  /** The shadow command ledger, recomputed from the last run for non-market states */
+  command?: StateCommandLedger;
   salesTax: number;
   pollTax: number;
   marketFee: number; // license fee a day from each market centered in the state

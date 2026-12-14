@@ -2,7 +2,9 @@ import { Controllers } from "@/controllers";
 import { EXPENSES } from "@/data/expenses";
 import { EXPENSE_LABELS } from "@/data/id-labels";
 import { Accounts, type GroupLiving, type ProvinceAccounts, type StateAccounts } from "@/model/economy/accounts";
+import { capacityOfProvince, commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
 import { PROSPERITY_LEVELS } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
@@ -10,11 +12,13 @@ import { Living as LivingWorld } from "@/model/physical/living-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
+import type { StateCommandLedger } from "@/model/political/states-generator";
 import { States } from "@/model/political/states-generator";
 import { forState } from "@/model/system/system-stats";
-import { formatPrice } from "@/model/units";
+import { formatCapacity, formatPrice } from "@/model/units";
 import { goodBadge } from "@/renderers/draw-goods";
 import { Csv } from "@/services/io/csv";
+import type { EconomyMode } from "@/types/economy";
 import { Dialog } from "@/ui/dialog/dialog";
 import {
   bindEconomyWiki,
@@ -201,6 +205,10 @@ function mountProvinceAdjustments(provinceId: number): void {
 }
 
 function renderState(stateId: number): string {
+  const state = pack.states[stateId];
+  const mode = state?.i ? effectiveEconomyMode(state) : "market";
+  if (mode !== "market") return renderCommandState(stateId, mode);
+
   const accounts = Accounts.ofState(stateId);
   const world = Accounts.getWorld();
   if (!accounts || !world) return "";
@@ -223,6 +231,96 @@ const PROFILE_SOURCE: Record<string, string> = {
   world: "world run",
   estimate: "estimate"
 };
+
+function renderCommandState(stateId: number, mode: EconomyMode): string {
+  const state = pack.states[stateId];
+  if (!state?.i) return "";
+  const accounts = Accounts.ofState(stateId);
+  const ledger = commandLedgerOf(state);
+  const prosperityButton = `<button type="button" class="icon-list-bullet prosperityTable" data-tip="${t("Show prosperity statistics")}"></button>`;
+  return [
+    renderSocietyBanner(stateId),
+    renderCommandCards(ledger, accounts, state, mode),
+    accounts ? renderLiving(accounts, prosperityButton) : "",
+    `<div class="columns">${renderCommandExtraction(ledger)}${renderCommandAllocation(state, ledger)}</div>`,
+    `<div class="columns">${renderCommandSupply(ledger)}${renderCommandReserve(ledger)}</div>`
+  ].join("");
+}
+
+function renderCommandCards(
+  ledger: StateCommandLedger,
+  accounts: StateAccounts | null,
+  state: { rural?: number; urban?: number },
+  mode: EconomyMode
+): string {
+  const population = accounts
+    ? people(accounts)
+    : { total: (state.rural ?? 0) + (state.urban ?? 0), rural: state.rural ?? 0, urban: state.urban ?? 0 };
+  const corruption = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
+  const allocated = EXPENSES.reduce((total, expense) => total + ledger.effective[expense], 0);
+  return `<div class="cards">
+    ${card(t("Economy"), EconomyTerms.modeLabel(mode), [t("No credits are tracked")], EconomyTerms.economyMode())}
+    ${card(t("Capacity"), formatCapacity(ledger.capacity), [t("Base-value output of its systems")], EconomyTerms.capacity())}
+    ${card(t("Extraction"), formatCapacity(ledger.extraction), [t("{{rate}}% of capacity", { rate: rn(ledger.extractionRate * 100, 1) })], EconomyTerms.extraction())}
+    ${card(t("Allocation"), formatCapacity(allocated), [t("After leakage")], EconomyTerms.allocation())}
+    ${card(t("Leakage"), `${rn(corruption)}%`, [formatCapacity(-ledger.leaked)], EconomyTerms.leakage())}
+    ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("Own production and imports")], EconomyTerms.supply())}
+    ${card(t("Access"), prosperityPercent(ledger.access), [t("From allocated goods")], EconomyTerms.access())}
+    ${card(t("Reserve"), formatCapacity(ledger.reserve), [t("Daily, before the Living World banks a season")], EconomyTerms.reserve())}
+    ${card(t("Population"), si(population.total), [t("Rural: {{rural}}, urban: {{urban}}", { rural: si(population.rural), urban: si(population.urban) })], t("Population: rural and urban people"))}
+  </div>`;
+}
+
+function renderCommandExtraction(ledger: StateCommandLedger): string {
+  return `<div><h4 data-tip="${EconomyTerms.extraction()}"><span>${t("Extraction")}</span>${budgetButton()}</h4>
+    ${capacityLine(t("Capacity"), formatCapacity(ledger.capacity), "", EconomyTerms.capacity())}
+    ${capacityLine(t("Extraction"), formatCapacity(ledger.extraction), "positive", t("{{rate}}% of capacity", { rate: rn(ledger.extractionRate * 100, 1) }))}
+    ${capacityLine(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, "positive", EconomyTerms.supply())}
+    <div class="muted">${t("No credits: the polity claims a share of its systems' output")}</div>
+  </div>`;
+}
+
+function renderCommandAllocation(
+  state: { economy: { budget: Record<string, number> } },
+  ledger: StateCommandLedger
+): string {
+  const { budget } = state.economy;
+  const row = (name: string, share: number, bar: string, value: number, tip: string) =>
+    `<div data-tip="${tip}" class="row budget"><span class="name">${name}</span><span class="right">${share}%</span>${bar}<span class="right negative">${formatCapacity(-value)}</span></div>`;
+  const corruption = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
+  return `<div><h4 data-tip="${EconomyTerms.allocation()}"><span>${t("Allocation")}</span>${budgetButton()}</h4>
+    ${EXPENSES.map(expense =>
+      row(
+        EXPENSE_LABELS[expense],
+        budget[expense],
+        `<div class="bar" style="background: ${budgetBackground(budget[expense], corruption)}"></div>`,
+        ledger.effective[expense],
+        EconomyTerms.expenseTip(expense)
+      )
+    ).join("")}
+    <div class="total row budget"><span class="name">${t("Daily reserve")}</span><span class="right"></span><span></span><span class="right ${tone(ledger.reserve)}">${formatCapacity(ledger.reserve)}</span></div>
+    <div class="muted" data-tip="${EconomyTerms.leakage()}">${t("Leakage: {{rate}}%", { rate: rn(corruption) })}</div>
+  </div>`;
+}
+
+function renderCommandSupply(ledger: StateCommandLedger): string {
+  return `<div><h4 data-tip="${EconomyTerms.supply()}"><span>${t("Supply")}</span></h4>
+    ${capacityLine(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, "positive", EconomyTerms.supply())}
+    ${capacityLine(t("Access"), prosperityPercent(ledger.access), "positive", EconomyTerms.access())}
+    <div class="muted">${t("Own production and imports after route and blockade risk")}</div>
+  </div>`;
+}
+
+function renderCommandReserve(ledger: StateCommandLedger): string {
+  return `<div><h4 data-tip="${EconomyTerms.reserve()}"><span>${t("Reserve")}</span></h4>
+    ${capacityLine(t("Daily reserve"), formatCapacity(ledger.reserve), tone(ledger.reserve), EconomyTerms.reserve())}
+    <div class="muted">${t("A shortfall is a supply crisis, not a debt")}</div>
+  </div>`;
+}
+
+function capacityLine(name: string, display: string, tone = "", tip = ""): string {
+  return `<div data-tip="${tip}" class="row plain"><span class="name">${name}</span><span class="right ${tone}">${display}</span></div>`;
+}
 
 function renderSocietyBanner(stateId: number): string {
   const stat = stateId ? forState(stateId) : undefined;
@@ -390,10 +488,67 @@ function renderPartners(partners: Map<number, { exports: number; imports: number
   return `<div><h4 data-tip="${tipText}"><span>${t("Foreign trade")}</span>${button}</h4>${html ? html : `<i>${t("None")}</i>`}</div>`;
 }
 
-function renderProvince(provinceId: number): string {
+function renderCommandProvince(provinceId: number, mode: EconomyMode): string {
+  const province = pack.provinces[provinceId];
+  const state = pack.states[province.state];
   const accounts = Accounts.ofProvince(provinceId);
+  if (!province || !state?.i || !accounts) return "";
+  const ledger = commandLedgerOf(state);
+  const capacity = capacityOfProvince(provinceId);
+  const share = ledger.capacity > 0 ? (capacity / ledger.capacity) * 100 : 0;
+  return [
+    renderCommandProvinceCards(provinceId, accounts, ledger, capacity, share, mode),
+    renderLiving(accounts),
+    `<div class="columns">${renderCommandProvinceShare(ledger, capacity, share)}${renderCommandProvinceAccess(accounts, ledger)}</div>`
+  ].join("");
+}
+
+function renderCommandProvinceCards(
+  provinceId: number,
+  accounts: ProvinceAccounts,
+  ledger: StateCommandLedger,
+  capacity: number,
+  share: number,
+  mode: EconomyMode
+): string {
+  const population = people(accounts);
+  const corruption = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
+  const stability = Stability.getProvince(provinceId)?.stability;
+  return `<div class="cards">
+    ${card(t("Economy"), EconomyTerms.modeLabel(mode), [t("No credits are tracked")], EconomyTerms.economyMode())}
+    ${card(t("Capacity"), formatCapacity(capacity), [t("{{share}}% of the polity", { share: rn(share, 1) })], EconomyTerms.capacity())}
+    ${card(t("Access"), prosperityPercent(accounts.prosperity), [t("From allocated goods")], EconomyTerms.access())}
+    ${card(t("Population"), si(population.total), [t("Rural: {{rural}}, urban: {{urban}}", { rural: si(population.rural), urban: si(population.urban) })], t("Population: rural and urban people"))}
+    ${card(t("Leakage"), `${rn(corruption)}%`, [t("Province share of the polity's allocation")], EconomyTerms.leakage())}
+    ${card(t("Stability"), stability == null ? "—" : `${rn(stability * 100)}%`, [t("From access, supply and legitimacy")], EconomyTerms.stability())}
+  </div>`;
+}
+
+function renderCommandProvinceShare(ledger: StateCommandLedger, capacity: number, share: number): string {
+  return `<div><h4 data-tip="${EconomyTerms.capacity()}"><span>${t("Province share")}</span></h4>
+    ${capacityLine(t("Capacity"), formatCapacity(capacity), "", EconomyTerms.capacity())}
+    ${capacityLine(t("Share of the polity"), `${rn(share, 1)}%`, "positive", EconomyTerms.capacity())}
+    ${capacityLine(t("Extraction rate"), `${rn(ledger.extractionRate * 100, 1)}%`, "", EconomyTerms.extraction())}
+    <div class="muted">${t("No taxes: the polity allocates capacity, it does not spend credits")}</div>
+  </div>`;
+}
+
+function renderCommandProvinceAccess(accounts: ProvinceAccounts, ledger: StateCommandLedger): string {
+  return `<div><h4 data-tip="${EconomyTerms.access()}"><span>${t("Access and supply")}</span></h4>
+    ${capacityLine(t("Access"), prosperityPercent(accounts.prosperity), "positive", EconomyTerms.access())}
+    ${capacityLine(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, "positive", EconomyTerms.supply())}
+    <div class="muted">${t("Prosperity and supply are read from the physical economy run")}</div>
+  </div>`;
+}
+
+function renderProvince(provinceId: number): string {
   const province = pack.provinces[provinceId];
   if (!province) return "";
+  const provinceState = pack.states[province.state];
+  const mode = provinceState?.i ? effectiveEconomyMode(provinceState) : "market";
+  if (mode !== "market") return renderCommandProvince(provinceId, mode);
+
+  const accounts = Accounts.ofProvince(provinceId);
   const state = Accounts.ofState(province.state);
   if (!accounts || !state) return "";
   return [

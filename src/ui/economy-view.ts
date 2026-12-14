@@ -14,7 +14,7 @@ import { Trade } from "@/model/economy/trade";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Stability } from "@/model/political/stability";
 import { formatPrice, getDecima, getDistance } from "@/model/units";
-import type { Deal, DealKind, Good, Transaction } from "@/types/economy";
+import type { Deal, DealKind, EconomyMode, Good, Transaction } from "@/types/economy";
 import { wiki } from "@/utils/common-utils";
 import { Catalog, sentences, t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
@@ -98,6 +98,18 @@ export const EconomyTerms = {
   noData: () => t("No economy data yet. Regenerate the economy first"),
   table: () => t("Show all as a table"),
   corruption: () => t("Corruption: the share of state spending officials pocket"),
+  capacity: () => t("Capacity: the output a polity can mobilize"),
+  extraction: () => t("Extraction: the share of capacity the center claims"),
+  allocation: () => t("Allocation: how extraction is divided across the four expense buckets"),
+  leakage: () => t("Leakage: the share of allocation diverted by officials and distance"),
+  supply: () => t("Supply security: own production and imports after route and blockade risk"),
+  access: () => t("Access: how well allocated goods meet people's needs"),
+  reserve: () => t("Reserve: unallocated capacity; a shortfall is a supply crisis"),
+  economyMode: () => t("Economy mode: market credits, command capacity, or post-scarcity access"),
+  strategicReserves: () =>
+    t("Strategic reserves: rare materials, relic tech and cultural archives, not spending money"),
+  modeLabel: (mode: EconomyMode) =>
+    mode === "market" ? t("Market") : mode === "command" ? t("Command") : t("Post-scarcity"),
   upkeep: () => t("Upkeep: how well the state's military spending keeps its forces"),
   stability: () => t("Stability: how firmly the state holds together"),
   collected: (paid: number, owed: number) =>

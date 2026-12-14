@@ -241,4 +241,19 @@ describe("StatesEditor", () => {
     expect(pencil.classList.contains("inactive")).toBe(false);
     expect(pencil.dataset.tip).toContain("FATE Valoria");
   });
+
+  it("sets a state's economy mode from the editor", () => {
+    options.generation = { setting: "astralImperium" } as typeof options.generation;
+    pack.states[1].burgs = 5;
+    StatesEditor.open();
+
+    const select = document.querySelector<HTMLSelectElement>(
+      '#statesBodySection .states[data-id="1"] select.stateEconomyMode'
+    )!;
+    expect(select).not.toBeNull();
+    select.value = "command";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(pack.states[1].economy.mode).toBe("command");
+  });
 });
