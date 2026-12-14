@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Corruption } from "@/model/economy/corruption";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { StateOrders } from "@/model/economy/state-orders";
+import { Pack } from "@/model/graph/pack-generator";
+import type { Burg } from "@/model/political/burgs-generator";
+import { noFinance, type State } from "@/model/political/states-generator";
+import { SystemEconomy } from "./system-economy";
+
+const good = {
+  i: 1,
+  name: "Rations",
+  value: 1,
+  tags: [],
+  unit: "ton",
+  icon: "",
+  color: "",
+  carriage: 1,
+  demandCoverage: { food: 1 }
+};
+
+function makeState(mode = "command"): State {
+  return {
+    i: 1,
+    name: "Test Polity",
+    capital: 1,
+    burgs: 1,
+    culture: 1,
+    form: "Monarchy",
+    rural: 1,
+    urban: 1,
+    economy: { ...noFinance(), mode } as never
+  } as unknown as State;
+}
+
+function makeBurg(population: number): Burg {
+  return { i: 1, name: "Test System", cell: 1, state: 1, population } as Burg;
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  globalThis.options = {
+    generation: { setting: "astralTrek" },
+    map: {
+      goods: [good],
+      graph: { width: 100, height: 100 },
+      astralEconomy: { profiles: {} }
+    }
+  } as unknown as typeof options;
+  globalThis.pack = {
+    deals: [],
+    burgs: [null as never, makeBurg(1)],
+    states: [null as never, makeState()],
+    cultures: [null as never, { i: 1, name: "Terran", base: "TRKCORE" }],
+    provinces: [null as never, { i: 1, state: 1 }],
+    cells: {
+      i: [0, 1],
+      h: new Uint8Array([0, 30]),
+      c: [[], []],
+      state: new Uint16Array([0, 1]),
+      province: new Uint16Array([0, 1]),
+      development: new Uint8Array([0, 50]),
+      market: new Uint16Array([0, 1])
+    }
+  } as unknown as typeof pack;
+  vi.spyOn(Corruption, "ofCell").mockReturnValue({
+    id: 1,
+    remoteness: 0,
+    diversity: 0,
+    share: 1,
+    people: 1,
+    factor: 1
+  } as never);
+  vi.spyOn(Corruption, "getTendency").mockReturnValue(5);
+  vi.spyOn(StateOrders, "getInfrastructure").mockReturnValue(new Map([[1, 0.5]]));
+});
+
+describe("system economy shadow ledger", () => {
+  it("scales gross production with actual system people", () => {
+    SystemEconomy.refresh();
+    const small = SystemEconomy.get(1)!;
+    expect(small.people).toBe(1_000_000);
+    expect(small.gross).toBeCloseTo(2, 5); // 1M people × 2 productivity × development 1
+
+    pack.burgs[1].population = 10;
+    Pack.markChanged();
+    SystemEconomy.refresh();
+    const large = SystemEconomy.get(1)!;
+    expect(large.people).toBe(100_000_000);
+    expect(large.gross / small.gross).toBeCloseTo(100, 5); // 10× points = 100× people
+  });
+
+  it("pays local friction and upkeep before net", () => {
+    SystemEconomy.refresh();
+    const ledger = SystemEconomy.get(1)!;
+    expect(ledger.friction).toBeGreaterThan(0);
+    expect(ledger.distributable).toBeLessThan(ledger.gross);
+    expect(ledger.upkeep.total).toBeGreaterThan(0);
+    expect(ledger.net).toBeCloseTo(ledger.distributable - ledger.upkeep.total, 5);
+    expect(ledger.stockpile).toBe(0);
+  });
+
+  it("records a local shortage instead of a central transfer", () => {
+    options.map.goods = [{ ...good, value: 20 }];
+    pack.burgs[1].population = 1;
+    SystemEconomy.refresh();
+    const ledger = SystemEconomy.get(1)!;
+    expect(ledger.shortage).toBeGreaterThan(0);
+    expect(ledger.net).toBe(0);
+  });
+
+  it("applies the profile access floor", () => {
+    options.map.astralEconomy.profiles.imperium = {
+      adminFriction: 0.06,
+      empireSizeThreshold: 120,
+      empireSizeRate: 0.004,
+      unrestMultiplier: 1.1,
+      needsFloor: 0.8,
+      accessFloor: 0.95
+    };
+    SystemEconomy.refresh();
+    expect(SystemEconomy.get(1)!.access).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it("leaves market systems out of the shadow ledger", () => {
+    pack.states[1] = makeState("market");
+    SystemEconomy.refresh();
+    expect(effectiveEconomyMode(pack.states[1])).toBe("market");
+    expect(SystemEconomy.get(1)).toBeUndefined();
+  });
+});

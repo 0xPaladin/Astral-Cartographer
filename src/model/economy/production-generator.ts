@@ -32,6 +32,7 @@ import { Markets } from "./markets-generator";
 import { Output } from "./output";
 import { Prosperity } from "./prosperity";
 import { StateOrders } from "./state-orders";
+import { SystemEconomy } from "./system-economy";
 import { Taxes } from "./taxes";
 import { MIN_LOCAL_STOCK, type Outlet, type SourceOption, type SourceQuote, Trade, type TradeTerms } from "./trade";
 
@@ -370,6 +371,7 @@ export class ProductionModule {
 
     CommandOrders.allocate(); // non-market polities claim their share as kept deals
     CrossModeTrade.settleAll(); // border trade books hard currency, not domestic credits
+    SystemEconomy.refresh(); // shadow people-scaled system ledger; Phase A spends nothing
     pack.cells.prosperity = Prosperity.getCellsProsperity(rural);
   }
 

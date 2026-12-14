@@ -1,6 +1,6 @@
 # Plan — Astral System Economy: Local Upkeep, Net Production and Polity Pools
 
-**Status:** Proposed
+**Status:** Phase A delivered; phases B–F proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Replace the current central-allocation command ledger for Astral non-market worlds with a
 **system-first** economy: gross production scales with actual system people, each system pays its local
@@ -534,6 +534,25 @@ Then:
 - Run it alongside the current command ledger; do not change behavior.
 - Add calibration output and tests.
 - **Exit:** both ledgers exist; market and non-market behavior unchanged.
+
+### Phase A delivery notes
+
+- `SystemEconomy` (`src/model/economy/system-economy.ts`) computes the shadow people-scaled ledger after each
+  production run: people, productivity, gross, friction, distributable, local upkeep, shortage and net.
+  It reads only and spends nothing, so current command behavior is unchanged.
+- Production now calls `SystemEconomy.refresh()` after command allocation and cross-mode trade. The ledger
+  covers non-market systems only and stays out of `pack` and the saved run.
+- Local friction uses reach, corruption tendency and the polity profile's admin friction. Local upkeep
+  starts with population needs and infrastructure; garrisons and stations are Phase C.
+- Post-scarcity access floors and unrest use a per-polity profile.
+- `DEFAULT_POLITY_ECONOMY_PROFILES` (`src/data/astral-economy-profiles.ts`) supplies Imperium, Grimdark,
+  Federation, Union, Hive and Corporate starting values.
+- `options.map.astralEconomy.profiles` stores map overrides in the `.map` settings block; absent entries use
+  the defaults.
+- The Astral Editors tab has an **Empire Size Profiles** table editor (`src/shell/tabs/empire-size-profiles-editor.ts`)
+  for admin friction, size threshold, size overhead, unrest, needs floor and access floor, with reset and CSV.
+- Tests: `system-economy.test.ts` (people scaling, friction/upkeep/net, shortage, floor, market skip),
+  `polity-profiles.test.ts` (merge, clamp, reset, state mapping) and the editor test (edit/reset).
 
 ### Phase B — People-scaled gross and local upkeep
 

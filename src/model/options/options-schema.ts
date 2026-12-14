@@ -282,6 +282,16 @@ const units = z.strictObject({
   })
 });
 
+/** Editable governance profile for the Astral non-market economy; values are calibration points. */
+const polityEconomyProfile = z.strictObject({
+  adminFriction: z.number().min(0).max(1),
+  empireSizeThreshold: nonNegative,
+  empireSizeRate: nonNegative,
+  unrestMultiplier: nonNegative,
+  needsFloor: z.number().min(0).max(1),
+  accessFloor: z.number().min(0).max(1)
+});
+
 /**
  * The map's own configuration, and the whole of what a `.map` file stores in its settings block.
  * Saving writes this object and loading replaces it, so the two are the same shape by construction
@@ -298,6 +308,8 @@ export const mapSchema = z.strictObject({
   style: z.strictObject({ preset: z.string().min(1) }),
   ruleSystem: z.enum(["pathfinder", "fate"]).default("pathfinder"),
   astral: z.boolean().default(false),
+  /** Editable governance profiles for the Astral non-market economy; absent entries use defaults. */
+  astralEconomy: z.strictObject({ profiles: z.record(z.string(), polityEconomyProfile) }).default({ profiles: {} }),
   /** Whole world / Northern / Tropical / Southern map placement, or Astral star chart */
   extents: z.enum(["whole", "northern", "tropical", "southern", "astral"]).default("whole"),
   burgs: z.strictObject({ groups: z.array(burgGroup) }),
