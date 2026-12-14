@@ -92,15 +92,20 @@ const JUNCTION_FULL = 3;
 const THEATER_SYSTEMS = 6;
 const MAX_THEATERS = 4;
 
-interface Distances {
+export interface Distances {
   between: (a: Located, b: Located) => number;
   centrality: Map<number, number>;
 }
 
-/** Every living system of a state, scored for force planning. */
-export function surveyStateSystems(stateId: number): SurveyedSystem[] {
+export interface SurveyedState {
+  systems: SurveyedSystem[];
+  distances: Distances;
+}
+
+/** Every living system of a state, scored for force planning; distances are reused by the partition. */
+export function surveyState(stateId: number): SurveyedState | null {
   const state = pack?.states?.[stateId];
-  if (!state || state.removed) return [];
+  if (!state || state.removed) return null;
 
   const systems = (pack.burgs ?? [])
     .filter(burg => burg?.i && !burg.removed && burg.state === stateId)
@@ -122,13 +127,13 @@ export function surveyStateSystems(stateId: number): SurveyedSystem[] {
         border
       };
     });
-  if (!systems.length) return [];
+  if (!systems.length) return null;
 
   const distances = buildDistances(systems);
   const maxPopulation = Math.max(1, ...systems.map(system => system.population));
   const alert = Math.min(1, (state.alert ?? 1) / 20);
 
-  return systems
+  const surveyed = systems
     .map(system => {
       const population = system.population / maxPopulation;
       const development = system.development / 100;
@@ -145,17 +150,23 @@ export function surveyStateSystems(stateId: number): SurveyedSystem[] {
       return { ...system, threat, value, command };
     })
     .sort((a, b) => a.id - b.id);
+  return { systems: surveyed, distances };
+}
+
+/** Every living system of a state, scored for force planning. */
+export function surveyStateSystems(stateId: number): SurveyedSystem[] {
+  return surveyState(stateId)?.systems ?? [];
 }
 
 /** Partition a state's systems into commands, each with a command system. */
-export function planStateTheaters(stateId: number): Theater[] {
-  const systems = surveyStateSystems(stateId);
+export function planStateTheaters(stateId: number, survey?: SurveyedState | null): Theater[] {
+  const surveyed = survey ?? surveyState(stateId);
   const state = pack?.states?.[stateId];
-  if (!systems.length || !state) return [];
+  if (!surveyed?.systems.length || !state) return [];
+  const { systems, distances } = surveyed;
 
   const count = Math.min(MAX_THEATERS, Math.max(1, Math.ceil(systems.length / THEATER_SYSTEMS)));
-  const seeds = chooseSeeds(systems, count);
-  const distances = buildDistances(systems);
+  const seeds = chooseSeeds(systems, count, distances);
   const groups: SurveyedSystem[][] = seeds.map(() => []);
 
   for (const system of systems) {
@@ -303,10 +314,9 @@ export function formationTokens(state: {
 }
 
 /** A capital first, then the systems farthest from the chosen commands. */
-function chooseSeeds(systems: SurveyedSystem[], count: number): SurveyedSystem[] {
+function chooseSeeds(systems: SurveyedSystem[], count: number, distances: Distances): SurveyedSystem[] {
   const byCommand = [...systems].sort((a, b) => b.command - a.command || a.id - b.id);
   const seeds: SurveyedSystem[] = [systems.find(system => system.capital) ?? byCommand[0]];
-  const distances = buildDistances(systems);
 
   while (seeds.length < count && seeds.length < systems.length) {
     let best: SurveyedSystem | undefined;
@@ -337,17 +347,30 @@ function commandOf(systemId: number, systems: SurveyedSystem[]): number {
  * Route-hop distances when every system is reachable by hyperlane; Euclidean otherwise. Mixing both
  * in one partition would make command areas meaningless.
  */
+/** Hyperlane neighbours by cell, built once per distance pass rather than per BFS. */
+function routeAdjacency(): Map<number, number[]> {
+  const routes = pack.cells?.routes;
+  if (!routes) return new Map();
+  const adjacency = new Map<number, number[]>();
+  for (const [cell, neighbors] of Object.entries(routes)) {
+    adjacency.set(Number(cell), Object.keys(neighbors ?? {}).map(Number));
+  }
+  return adjacency;
+}
+
 function buildDistances(systems: Located[]): Distances {
+  const adjacency = routeAdjacency();
   const routeMaps = new Map<number, Map<number, number>>();
   const reachable = (cell: number): Map<number, number> => {
     let map = routeMaps.get(cell);
     if (!map) {
-      map = routeDistances(cell);
+      map = routeDistances(cell, adjacency);
       routeMaps.set(cell, map);
     }
     return map;
   };
-  const onRoutes = systems.every(system => systems.every(other => reachable(system.cell).has(other.cell)));
+  const first = reachable(systems[0].cell);
+  const onRoutes = systems.every(system => first.has(system.cell));
   const between = onRoutes
     ? (a: Located, b: Located) => reachable(a.cell).get(b.cell) ?? Number.POSITIVE_INFINITY
     : (a: Located, b: Located) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -368,16 +391,14 @@ function buildDistances(systems: Located[]): Distances {
 }
 
 /** Breadth-first hop counts over the hyperlane graph from one cell. */
-function routeDistances(startCell: number): Map<number, number> {
+function routeDistances(startCell: number, adjacency = routeAdjacency()): Map<number, number> {
   const distances = new Map<number, number>([[startCell, 0]]);
-  const routes = pack.cells?.routes;
-  if (!routes) return distances;
+  if (!adjacency.size) return distances;
 
   const queue = [startCell];
   for (let head = 0; head < queue.length; head++) {
     const cell = queue[head];
-    for (const neighbor of Object.keys(routes[cell] ?? {})) {
-      const id = Number(neighbor);
+    for (const id of adjacency.get(cell) ?? []) {
       if (distances.has(id)) continue;
       distances.set(id, (distances.get(cell) ?? 0) + 1);
       queue.push(id);

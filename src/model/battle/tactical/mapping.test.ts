@@ -44,13 +44,38 @@ describe("tactical unit mapping", () => {
     const unit = unitType("dread", "artillery", {
       space: { role: "capital", shield: 0.55, shieldRegen: 0.02, pointDefence: 0.24, salvo: 9, heat: 0.2 }
     });
-    expect(spaceStatsOf(unit)).toEqual({
+    expect(spaceStatsOf(unit)).toMatchObject({
       role: "capital",
       shield: 0.55,
       shieldRegen: 0.02,
       pointDefence: 0.24,
       salvo: 9,
       heat: 0.2
+    });
+  });
+
+  it("lets a ship class set the hull, speed and range", () => {
+    const frigate = unitType("frigate", "artillery", {
+      attack: 1,
+      defense: 1,
+      space: { class: "frigate", role: "corvette", pointDefence: 0.44 }
+    });
+    expect(spaceStatsOf(frigate)).toMatchObject({
+      class: "frigate",
+      role: "corvette",
+      attack: 11,
+      defense: 12,
+      speed: 4.5,
+      range: 160,
+      pointDefence: 0.44
+    });
+    expect(toBattleUnit(frigate, { space: true, doctrine: "line" })).toMatchObject({
+      spaceClass: "frigate",
+      spaceRole: "corvette",
+      attack: 11,
+      defense: 12,
+      speed: 4.5,
+      range: 160
     });
   });
 

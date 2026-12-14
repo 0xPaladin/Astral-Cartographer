@@ -1,5 +1,6 @@
 ﻿import { least, quadtree, sum } from "d3";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
+import { genericUnitTypes } from "@/data/generic-units";
 import type { ResolvedRoster, UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import { Accounts } from "@/model/economy/accounts";
@@ -16,13 +17,7 @@ import { minmax, rn, si } from "@/utils/number-utils";
 import { gauss, ra, rand } from "@/utils/probability-utils";
 import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
-import {
-  type Formation,
-  planStateTheaters,
-  type SurveyedSystem,
-  surveyStateSystems,
-  type Theater
-} from "./astral-forces";
+import { type Formation, planStateTheaters, type SurveyedSystem, surveyState, type Theater } from "./astral-forces";
 import { ASTRAL_FLEET_UNIT_NAMES, astralDoctrineModifier, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
 
@@ -35,18 +30,26 @@ const REGIMENT_SIZE = 3; // regiment box height at the default style, map units;
 const RAISING = ["rural", "urban", "type", "separate", "biomes", "states", "cultures", "religions", "goods"] as const;
 
 const TASK_FORCE_LABELS: Record<string, string> = {
-  strike_wings: "Carrier Task Force",
+  strike_wings: "Strike Wing",
+  corvette_squadrons: "Corvette Squadron",
+  frigate_squadrons: "Frigate Squadron",
+  destroyer_squadrons: "Destroyer Squadron",
+  cruiser_squadrons: "Cruiser Squadron",
+  carrier_groups: "Carrier Group",
   capital_ships: "Battle Line",
-  cruiser_squadrons: "Escort Squadron",
-  void_fleets: "Patrol Flotilla",
+  void_fleets: "Void Battle Line",
   survey: "Survey Flotilla"
 };
 
 const TASK_FORCE_ROLES: Record<string, Formation["role"]> = {
   strike_wings: "strike",
-  capital_ships: "strike",
+  corvette_squadrons: "escort",
+  frigate_squadrons: "escort",
+  destroyer_squadrons: "escort",
   cruiser_squadrons: "escort",
-  void_fleets: "patrol",
+  carrier_groups: "strike",
+  capital_ships: "strike",
+  void_fleets: "strike",
   survey: "survey"
 };
 
@@ -258,21 +261,6 @@ export function reconcileRegimentBlocks(regiment: Regiment, unitTypes: Record<st
   syncRegimentTotals(regiment, unitTypes);
 }
 
-type RosterUnitCategory =
-  | "melee"
-  | "ranged"
-  | "mounted"
-  | "machinery"
-  | "armored"
-  | "naval"
-  | "spellcaster"
-  | "monster"
-  | "armor"
-  | "aviation"
-  | "logistics"
-  | "survey"
-  | "specialOperations";
-
 function astralTechPowerMultiplier(dev: number): number {
   if (dev >= POST_SCARCITY_DEVELOPMENT) return 2.0;
   if (dev >= 78) return 1.5;
@@ -285,105 +273,14 @@ function astralTechPowerMultiplier(dev: number): number {
 function isAstralUnitAllowed(unit: MilitaryUnit, dev: number, isBurg: boolean, isCapitalOrPort: boolean): boolean {
   if (ASTRAL_FLEET_UNIT_NAMES.has(unit.name) || unit.type === "naval") {
     if (dev < 34) return false;
-    if (unit.name === "strike_wings") return true;
+    if (unit.name === "strike_wings" || unit.name === "corvette_squadrons") return true;
     if (dev < 54) return false;
-    if (unit.name === "capital_ships") return dev >= 78 || (isBurg && isCapitalOrPort);
+    if (unit.name === "capital_ships" || unit.name === "void_fleets") return dev >= 78 || (isBurg && isCapitalOrPort);
     return true;
   }
   if (unit.name === "armor" || unit.name === "artillery") return dev >= 34;
   if (unit.name === "aviation" || unit.name === "special_operations") return dev >= 54;
   return true;
-}
-
-function selectRosterUnitForCategory(
-  category: RosterUnitCategory,
-  roster: ResolvedRoster | undefined,
-  isUrban: boolean,
-  isCapital: boolean,
-  walls = 0,
-  hasTemple = false,
-  options?: { isSubject?: boolean; astralHighTech?: boolean }
-): string {
-  if (category === "naval") return "fleet";
-  if (!roster) {
-    if (category === "melee") return "infantry";
-    if (category === "ranged") return "archers";
-    if (category === "mounted") return "cavalry";
-    if (category === "machinery") return "artillery";
-    if (category === "armored") return "infantry";
-    if (category === "spellcaster") return "archers";
-    if (category === "monster") return "infantry";
-    return "infantry";
-  }
-
-  if (options?.isSubject) {
-    if (category === "melee" && roster.garrison?.melee) return roster.garrison.melee;
-    if (category === "ranged" && roster.garrison?.ranged) return roster.garrison.ranged;
-  }
-
-  const map = roster.regimentMap;
-  const coreMelee = map?.infantry ?? roster.garrison?.melee ?? "infantry";
-  const coreRanged = map?.archers ?? roster.garrison?.ranged ?? "archers";
-  const coreCavalry = map?.cavalry ?? "cavalry";
-  const coreArtillery = map?.artillery ?? "artillery";
-
-  if (category === "armor") return coreMelee;
-  if (category === "aviation") return coreCavalry;
-  if (category === "logistics") return coreMelee;
-  if (category === "survey") return coreRanged;
-  if (category === "specialOperations") return coreMelee;
-
-  if (category === "spellcaster") {
-    const caster = Object.values(roster.units).find(u => u.category === "spellcaster");
-    if (caster) return caster.id;
-    return coreRanged;
-  }
-  if (category === "monster" || category === "armored") {
-    const monster = Object.values(roster.units).find(u => u.category === "monster");
-    if (monster) return monster.id;
-    return category === "armored" ? coreArtillery : coreMelee;
-  }
-
-  if (!isUrban) {
-    if (category === "melee") return coreMelee;
-    if (category === "ranged") return coreRanged;
-    if (category === "mounted") return coreCavalry;
-    if (category === "machinery") return coreArtillery;
-  }
-
-  // In burgs: allow elite / secondary / spellcaster / monster units
-  const specialistChance = options?.astralHighTech ? 0.45 : 0.25;
-  if (category === "melee") {
-    if (roster.id === "commonBase" && isCapital && walls >= 2 && roster.units.balbenGuard) return "balbenGuard";
-    if (roster.id === "dwarfBase" && walls >= 2 && roster.units.dwarf_slayer && Math.random() < 0.4)
-      return "dwarf_slayer";
-    if (roster.id === "orcBase" && (isCapital || walls >= 2) && roster.units.troll && Math.random() < 0.35)
-      return "troll";
-    if (roster.id === "commonBase" && roster.units.sword && Math.random() < 0.5) return "sword";
-
-    // Capitals and temple burgs can spawn spellcasters or monsters if available in roster
-    if (isCapital || hasTemple) {
-      const caster = Object.values(roster.units).find(u => u.category === "spellcaster");
-      if (caster && Math.random() < specialistChance) return caster.id;
-    }
-    if (isCapital || walls >= 2) {
-      const monster = Object.values(roster.units).find(u => u.category === "monster");
-      if (monster && Math.random() < specialistChance) return monster.id;
-    }
-    return coreMelee;
-  }
-
-  if (category === "ranged") {
-    if (isCapital || hasTemple) {
-      const caster = Object.values(roster.units).find(u => u.category === "spellcaster");
-      if (caster && Math.random() < (options?.astralHighTech ? 0.35 : 0.2)) return caster.id;
-    }
-    return coreRanged;
-  }
-  if (category === "mounted") return coreCavalry;
-  if (category === "machinery") return coreArtillery;
-
-  return coreMelee;
 }
 
 interface Platoon {
@@ -401,6 +298,7 @@ interface Platoon {
 }
 
 class MilitaryModule {
+  private developmentSample = { cells: null as Uint8Array | null, value: 100, calls: 0 };
   /** Raise every state's forces for a new map: the alerts follow the political situation */
   generate(): void {
     const states = this.livingStates();
@@ -671,8 +569,9 @@ class MilitaryModule {
     platoons: Platoon[],
     state: State
   ): { theaters: Theater[]; formations: Formation[]; regiments: Regiment[] } {
-    const systems = surveyStateSystems(state.i);
-    const theaters = planStateTheaters(state.i);
+    const survey = surveyState(state.i);
+    const systems = survey?.systems ?? [];
+    const theaters = planStateTheaters(state.i, survey);
     if (!systems.length || !theaters.length) {
       return { theaters: [], formations: [], regiments: this.form(platoons, state) };
     }
@@ -742,9 +641,10 @@ class MilitaryModule {
       const unitOrigins: Record<string, string> = {};
       for (const platoon of group) {
         u[platoon.u] = (u[platoon.u] ?? 0) + platoon.a;
+        if (platoon.u === platoon.unitName) continue; // generic branch units need no origin map
         composition[platoon.unitName] ??= {};
         composition[platoon.unitName][platoon.u] = (composition[platoon.unitName][platoon.u] ?? 0) + platoon.a;
-        if (platoon.u !== platoon.unitName) unitOrigins[platoon.u] = platoon.unitName;
+        unitOrigins[platoon.u] = platoon.unitName;
       }
 
       const offset = formation.regimentIds.length * 4;
@@ -1218,7 +1118,6 @@ class MilitaryModule {
       {
         modifiers: Record<string, number>;
         platoons: Platoon[];
-        roster: ResolvedRoster | undefined;
         regime: string | null;
       }
     >();
@@ -1226,7 +1125,6 @@ class MilitaryModule {
       const draft = {
         modifiers: {} as Record<string, number>,
         platoons: [] as Platoon[],
-        roster: this.getRoster(s),
         regime: astralMode ? classifyAstralRegime(pack.cultures?.[s.culture ?? 0]) : null
       };
       drafts.set(s.i, draft);
@@ -1320,23 +1218,13 @@ class MilitaryModule {
           n = 1;
         }
 
-        const rosterUnitName = selectRosterUnitForCategory(
-          unit.type as RosterUnitCategory,
-          draft.roster,
-          false,
-          false,
-          0,
-          false,
-          { isSubject: isSubjectCell }
-        );
-
         draft.platoons.push({
           cell: i,
           a: total,
           t: total,
           x,
           y,
-          u: rosterUnitName,
+          u: unit.name,
           n,
           s: unit.separate,
           type: unit.type,
@@ -1400,23 +1288,13 @@ class MilitaryModule {
           n = 1;
         }
 
-        const rosterUnitName = selectRosterUnitForCategory(
-          unit.type as RosterUnitCategory,
-          draft.roster,
-          true,
-          Boolean(b.capital),
-          b.walls || 0,
-          Boolean(b.temple),
-          { astralHighTech: astralMode && cellDev >= 78 }
-        );
-
         draft.platoons.push({
           cell: b.cell,
           a: total,
           t: total,
           x,
           y,
-          u: rosterUnitName,
+          u: unit.name,
           n,
           s: unit.separate,
           type: unit.type,
@@ -1429,7 +1307,7 @@ class MilitaryModule {
     // conscripts the state cannot equip with their unit's goods serve as levies where they were raised
     const levyUnit = options.map.military.units.find(unit => unit.type === "levies");
     for (const [stateId, draft] of drafts) {
-      const levyName = levyUnit ? selectRosterUnitForCategory("melee", draft.roster, false, false) : undefined;
+      const levyName = levyUnit?.name;
       const demand: Record<string, number> = {};
       for (const platoon of draft.platoons)
         demand[platoon.unitName] = (demand[platoon.unitName] || 0) + platoon.a / options.map.units.population.scale;
@@ -1774,12 +1652,37 @@ class MilitaryModule {
     }
   }
 
+  /** Mean development of the map's settled cells, sampled to stay cheap; branches use it for class variants. */
+  private getMapDevelopment(): number {
+    try {
+      const values = pack.cells?.development;
+      if (!values?.length) return 100;
+      const sample = this.developmentSample;
+      if (sample.cells === values && sample.calls++ % 50 !== 0) return sample.value;
+      let total = 0;
+      let count = 0;
+      for (let i = 0; i < values.length; i += 32) {
+        const value = values[i] ?? 0;
+        if (value <= 0) continue;
+        total += value;
+        count++;
+      }
+      sample.cells = values;
+      sample.value = count ? total / count : 100;
+      return sample.value;
+    } catch {
+      return 100;
+    }
+  }
+
   getUnitTypes(): Record<string, UnitType> {
+    const generic = genericUnitTypes(options.map.military?.units ?? [], this.getMapDevelopment());
     try {
       const content = currentContent()?.content;
-      return content?.unitTypes ?? {};
+      // roster content wins where the id exists, so old maps keep their stats; generic branches fill the rest
+      return { ...generic, ...(content?.unitTypes ?? {}) };
     } catch {
-      return {};
+      return generic;
     }
   }
 

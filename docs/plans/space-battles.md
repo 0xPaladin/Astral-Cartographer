@@ -678,6 +678,82 @@ Acceptance:
 - Verification: `npx vitest run` (394 files, 4,953 tests), `npx tsc --noEmit`, `npm run lint` and
   `npm run build` pass.
 
+### Phase 3b — Ship classes (first pass, shipped)
+
+Goal: give space its own unit-type ladder without changing the six-role counter table.
+
+- [x] Add `SpaceClass` and `SPACE_CLASSES` (`src/data/space-classes.ts`): fighter, corvette,
+      frigate, destroyer, cruiser, carrier, battleship, dreadnought, support.
+- [x] Extend `SpaceUnitStats` with `class`, `attack`, `defence`, `speed` and `range`; the class
+      supplies the defaults and the roster overrides them.
+- [x] Map `scifiFederationBase` across the whole ladder, exposed as `spaceClasses` in the roster.
+- [x] Raise the ladder from nine fleet branches: strike wings, corvette/frigate/destroyer/cruiser
+      squadrons, carrier groups, capital ships, void fleets and survey.
+- [x] Carry `spaceClass` into the tactical `BattleUnit` and `Battalion`; badge it in the battle
+      roster and show it in the battalion tooltip.
+- [x] Make auto-resolve read class attack, defence, speed, range, shields, point defence, salvo and
+      heat through `spaceUnitPower`.
+- [x] Tests: class stats/overrides, the federation class map, the raised branch ladder, and
+      class-aware auto power.
+
+Other Astral rosters keep their role-derived stats until they are mapped across the ladder. The
+class is stats only: `SPACE_MATCHUP` still keys by role, so a frigate and a destroyer can share a
+counter row while differing in hull, speed, range and cost.
+
+### Phase 3c — P0 hardening (shipped)
+
+Goal: make the theatre and drafting rules match the fleets and armies the game actually fields.
+
+- [x] Add `UnitType.domain` (`ground`, `space`, `dual`); a ship class implies `space`, and the
+      legacy fallback is `dual`. `scifiFederationBase` marks its ships `space`, its marines `dual`
+      and its garrison/guard units `ground`.
+- [x] Filter battle units by domain; held-out blocks are restored to the regiment after the battle.
+- [x] Derive the theatre from the engaged forces (`Regiment.n`): a fleet makes it space, two armies
+      fight on the ground.
+- [x] `Formation Inspector ▸ Engage` lists only same-echelon targets; reinforcements filter by
+      theatre and domain.
+- [x] Living World uses the same theatre and domain rules, and clears ground-only modifiers in
+      space.
+- [x] Space orders use `spaceRole`; the session doctrine is a role modifier in the quick estimate.
+- [x] Label auto-resolve in the battle dialog as a six-round estimate.
+
+The remaining P1 work is the space scale/round retune, support/carrier fleet abilities and the
+deferred class-based counters.
+
+### Phase 3d — P1 space feel (shipped)
+
+Goal: make the watched battle read as a fleet action, not a land battle with ship icons.
+
+- [x] Size the space field from the actual battalion size with a minimum front (`SPACE_MIN_FRONT`),
+      instead of forcing the 300-man reference. A 13-battalion fleet now fights on a ~250-unit field
+      rather than a ~1,360-unit one, so first contact is much sooner.
+- [x] Keep small ship marks visible with a field-relative minimum mark width.
+- [x] Give space its own stand-off distances (`SPACE_EVADE`/`SPACE_LEASH`) and a lower
+      `SPACE_MORALE_LOSS`, so a two- or three-ship battalion is not routed by one hull loss.
+- [x] Give carriers and support ships fleet effects: a nearby carrier/support screens friends with
+      point defence, a support/carrier repairs nearby shields, and a nearby carrier gives fighters
+      and corvettes a strike bonus.
+- [x] Fix the heat model: salvo ships cool only once reloaded, so a capital overheats after about
+      six salvoes as documented.
+- [x] Reduce the shield-hit morale shake so an intact shielded fleet does not rout from absorbed
+      hits alone; update the shield/heat comments.
+- [x] Give space a higher kill rate (`SPACE_KILL_RATE`), so a two- or three-ship battalion takes
+      casualties inside a normal battle rather than after a hundred rounds.
+- [x] Do not apply the ground `heal` power to space hull counts; carriers and support ships repair
+      shields, so a ship that was lost does not reappear in the roster.
+
+Remaining P1 content: map the other five rosters across the class ladder and add more carrier
+strike-craft behaviour if the first pass feels too abstract.
+
+### Phase 3e — P2 presentation and coverage (shipped)
+
+- [x] The battle roster shows each ship's class, role, shields, point defence, salvo and heat.
+- [x] The battalion tooltip adds role, point defence and salvo.
+- [x] The doctrine bar says that odds and auto-resolve include doctrine and class stats; auto-resolve
+      remains a labelled six-round estimate.
+- [x] Tests assert a real result and casualties in both doctrines, class shields/PD in auto power,
+      doctrine in the quick estimate, reinforcement theatre filtering and a one-ship fleet.
+
 ### Phase 4 — Deferred
 
 - Space modifiers for auto-resolve (doctrine-neutral today).

@@ -303,7 +303,10 @@ export const BATTLE_TYPE_LABELS: Record<BattleType, string> = {
   bombardment: t("Bombardment"),
   air: t("Air battle"),
   void: t("Line of Battle"),
-  missile: t("Missile Duel")
+  missile: t("Missile Duel"),
+  meeting: t("Meeting engagement"),
+  hastyDefence: t("Hasty defence"),
+  urban: t("Urban battle")
 };
 
 export const WEATHER_LABELS: Record<Weather, string> = {
@@ -360,7 +363,17 @@ export const BATTLE_TACTIC_LABELS: Record<string, string> = {
   lines: t("Siege lines"),
   ring: t("Ring round the walls"),
   garrison: t("Garrison on the walls"),
-  waves: t("Landing in waves")
+  waves: t("Landing in waves"),
+  fireAndManoeuvre: t("Fire and manoeuvre"),
+  boundingOverwatch: t("Bounding overwatch"),
+  suppressAndFlank: t("Suppress and flank"),
+  hastyDefence: t("Hasty defence"),
+  dugIn: t("Dug in"),
+  urbanClear: t("Urban clear"),
+  mechanisedAssault: t("Mechanised assault"),
+  airmobileAssault: t("Airmobile assault"),
+  delay: t("Delay"),
+  withdrawal: t("Withdrawal")
 };
 
 /** An outcome as a side sees it, such as "attackers decisive victory", in the interface's language */

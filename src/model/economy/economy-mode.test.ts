@@ -58,9 +58,6 @@ describe("economy modes", () => {
 
     setup("astralTrek", [{ i: 0 }, culture({ base: "VRHEG" })]);
     expect(effectiveEconomyMode(state())).toBe("command");
-
-    setup("astralRelay");
-    expect(effectiveEconomyMode(state())).toBe("command");
   });
 
   it("lets a polity override the setting default, even on a frontier", () => {

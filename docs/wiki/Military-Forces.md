@@ -196,7 +196,7 @@ State / Empire
 
 ### Force branches
 
-The Astral table has thirteen branches. Ground and support branches are generated from rural and urban population; void branches form only at a capital or shipyard system.
+The Astral table has seventeen branches. Ground and support branches are generated from rural and urban population; void branches form only at a capital or shipyard system.
 
 | Branch | Domain | Role | Tech gate |
 |---|---|---|---|
@@ -208,13 +208,37 @@ The Astral table has thirteen branches. Ground and support branches are generate
 | `artillery` | ground | fires | TL3 (development 34+) |
 | `aviation` | ground | air support | TL4 (development 54+) |
 | `special_operations` | ground | elite strike | TL4 (development 54+) |
-| `strike_wings` | void | carrier/strike | TL3 (development 34+) |
-| `cruiser_squadrons` | void | escort | TL4 (development 54+) |
-| `void_fleets` | void | patrol and line | TL4 (development 54+) |
-| `capital_ships` | void | battle line | TL5 (78+) or capital/shipyard at TL4 |
+| `strike_wings` | void | fighter screen | TL3 (development 34+) |
+| `corvette_squadrons` | void | fast escort | TL3 (development 34+) |
+| `frigate_squadrons` | void | escort and point defence | TL4 (development 54+) |
+| `destroyer_squadrons` | void | anti-screen | TL4 (development 54+) |
+| `cruiser_squadrons` | void | line | TL4 (development 54+) |
+| `carrier_groups` | void | strike craft | TL4 (development 54+) |
+| `capital_ships` | void | battleship line | TL5 (78+) or capital/shipyard at TL4 |
+| `void_fleets` | void | dreadnought line | TL5 (78+) or capital/shipyard at TL4 |
 | `survey` | void | reconnaissance | TL4 (development 54+) |
 
-Pre-space systems (TL0–TL2) field only the ungated ground branches. Task forces and divisions are named for the branch that raised them: carrier task force, battle line, escort squadron, patrol flotilla, survey flotilla; marine, garrison, militia, armored, artillery, aviation, logistics and special-operations divisions.
+Pre-space systems (TL0–TL2) field only the ungated ground branches. Task forces and divisions are named for the branch that raised them: strike wing, corvette/frigate/destroyer/cruiser squadron, carrier group, battle line, void battle line, survey flotilla; marine, garrison, militia, armored, artillery, aviation, logistics and special-operations divisions.
+
+### Ship classes
+
+A ship class is the space equivalent of a land unit type: it supplies the hull stats, speed, range, shields, point defence, salvo and heat. The **role** stays the tactical counter (fighter, corvette, capital, carrier, support, assault), so adding a class does not change the six-way matchup table. The **branch** is what the state recruits.
+
+| Class | Tactical role | Feel |
+|---|---|---|
+| Fighter | fighter | cheap anti-capital strike craft |
+| Corvette | corvette | fast escort |
+| Frigate | corvette | escort screen and point defence |
+| Destroyer | capital | anti-screen gun platform |
+| Cruiser | capital | general line |
+| Carrier | carrier | strike-craft parent |
+| Battleship | capital | heavy line |
+| Dreadnought | capital | flagship |
+| Support | support | fleet support and point defence |
+
+`scifiFederationBase` is the first roster mapped across the whole ladder. The other Astral rosters keep their role-derived stats until they are mapped. The battle roster labels each ship with its class, and the battalion tooltip shows it in the watched battle. Auto-resolve uses the class attack, defence, speed, range, shields, point defence, salvo and heat, so a frigate and a destroyer differ in the quick estimate as well as on the tactical field. In the watched battle a carrier or support ship screens nearby friends with point defence and repairs their shields; a carrier near a fighter or corvette feeds its strike craft.
+
+Units also carry a **domain**: `ground`, `space` or `dual`. Space units and dual-capable boarding troops can fight in a fleet battle; ground-only units stay out of it and are restored to the regiment afterwards. A fleet on either side makes the battle a space battle; two armies fight on the ground. `Formation Inspector ▸ Engage` lists only formations of the same echelon, so fleets engage fleets and armies engage armies.
 
 ### Placement
 

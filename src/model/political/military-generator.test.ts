@@ -117,7 +117,11 @@ describe("Astral military units and generator", () => {
       "marines",
       "garrison",
       "strike_wings",
+      "corvette_squadrons",
+      "frigate_squadrons",
+      "destroyer_squadrons",
       "cruiser_squadrons",
+      "carrier_groups",
       "capital_ships",
       "void_fleets",
       "armor",
@@ -129,6 +133,10 @@ describe("Astral military units and generator", () => {
     ]);
     expect(astral.find(unit => unit.name === "armor")?.type).toBe("armor");
     expect(astral.find(unit => unit.name === "survey")?.type).toBe("survey");
+    expect(astral.find(unit => unit.name === "strike_wings")?.spaceClass).toBe("fighter");
+    expect(astral.find(unit => unit.name === "frigate_squadrons")?.spaceClass).toBe("frigate");
+    expect(astral.find(unit => unit.name === "carrier_groups")?.spaceClass).toBe("carrier");
+    expect(astral.find(unit => unit.name === "void_fleets")?.spaceClass).toBe("dreadnought");
   });
 
   it("applies regime doctrine modifiers to force composition", () => {
@@ -140,6 +148,29 @@ describe("Astral military units and generator", () => {
     expect(astralDoctrineModifier("standardSciFi", "marines")).toBe(1);
   });
 
+  it("raises the federation ship-class ladder", () => {
+    setupAstralPack(85, "scifiFederationBase");
+    Military.generate();
+    const fleetTypes = new Set(
+      (pack.states[1].military ?? []).filter(r => r.n === 1).flatMap(r => (r.units ?? []).map(b => b.type))
+    );
+    expect([...fleetTypes].some(type => type === "strike_wings" || type === "corvette_squadrons")).toBe(true);
+    expect([...fleetTypes].some(type => type === "capital_ships" || type === "void_fleets")).toBe(true);
+  });
+
+  it("raises generic branch units instead of roster unit ids", () => {
+    setupAstralPack(85, "scifiFederationBase");
+    Military.generate();
+    const branches = new Set((options.map.military.units ?? []).map(unit => unit.name));
+    const regiments = pack.states[1].military ?? [];
+    const raised = regiments.flatMap(regiment => Object.keys(regiment.u ?? {}));
+
+    expect(raised.length).toBeGreaterThan(0);
+    expect(raised.every(id => branches.has(id))).toBe(true);
+    expect(raised).not.toContain("cel_paladin");
+    expect(regiments.every(regiment => !regiment.composition && !regiment.unitOrigins)).toBe(true);
+  });
+
   it("restricts TL0-2 worlds to ground forces and unlocks orbital fleets for TL3+ landlocked systems", () => {
     setupAstralPack(30); // TL1-2 Industrial/Primitive
     Military.generate();
@@ -147,7 +178,7 @@ describe("Astral military units and generator", () => {
     expect(lowTechRegs.length).toBeGreaterThan(0);
     expect(lowTechRegs.every(r => r.n === 0)).toBe(true);
     expect(lowTechRegs.reduce((sum, r) => sum + Number(Military.getTotal(r)), 0)).toBeGreaterThan(0);
-    const lowTechBranches = lowTechRegs.flatMap(regiment => Object.keys(regiment.composition ?? {}));
+    const lowTechBranches = lowTechRegs.flatMap(regiment => Object.keys(regiment.u ?? {}));
     for (const branch of ["armor", "artillery", "aviation", "special_operations"])
       expect(lowTechBranches).not.toContain(branch);
 

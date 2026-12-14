@@ -1169,66 +1169,92 @@ class CulturesGenerator {
         {
           name: "Terran (Human)",
           development: 86,
+          ancestry: "Human",
           base: "trek-terran",
           odd: 1,
           sort: (i: number) => n(i) / td(i, 12),
           shield: "heater"
         },
         {
-          name: "Colonial (Human)",
-          development: 58,
-          base: "trek-terran",
-          odd: 0.8,
-          sort: (i: number) => n(i),
-          shield: "kite"
-        },
-        {
-          name: "Continental (Human)",
-          development: 68,
-          base: "trek-continental",
+          name: "Core Worlds (Mixed)",
+          development: 90,
+          ancestry: "Coalition",
+          base: "trek-core",
           odd: 0.9,
-          sort: (i: number) => n(i) / td(i, 12),
-          shield: "french"
+          sort: (i: number) => n(i),
+          shield: "gonfalon"
         },
         {
-          name: "Highlander (Human)",
-          development: 46,
-          base: "trek-continental",
-          odd: 0.6,
-          sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
-          shield: "hessen"
+          name: "Vaelari (Logician)",
+          development: 90,
+          ancestry: "Logician",
+          base: "trek-logician",
+          odd: 0.85,
+          sort: (i: number) => n(i) / td(i, 24),
+          shield: "diamond"
+        },
+        {
+          name: "Rhaevan (Star-Kin)",
+          development: 86,
+          ancestry: "Star-Kin",
+          base: "trek-starkin",
+          odd: 0.9,
+          sort: (i: number) => n(i) / td(i, 14) / sf(i),
+          shield: "roman"
+        },
+        {
+          name: "Kragh (Honor-Clan)",
+          development: 80,
+          ancestry: "Honor-Clan",
+          base: "trek-honor",
+          odd: 0.95,
+          sort: (i: number) => (n(i) / td(i, 2)) * (h[i] || 1),
+          shield: "urukHai"
+        },
+        {
+          name: "Kardath (Directorate)",
+          development: 84,
+          ancestry: "Directorate",
+          base: "trek-directorate",
+          odd: 0.8,
+          sort: (i: number) => n(i) / td(i, 20),
+          shield: "pavise"
+        },
+        {
+          name: "Zelari (Mercantile)",
+          development: 82,
+          ancestry: "Mercantile",
+          base: "trek-mercantile",
+          odd: 0.8,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
+          shield: "oval"
+        },
+        {
+          name: "Morphic Empire (Founder)",
+          development: 92,
+          ancestry: "Founder",
+          base: "trek-dominion",
+          odd: 0.7,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.25),
+          shield: "vesicaPiscis"
         },
         {
           name: "Synthetic (Machine)",
           development: 92,
+          ancestry: "Synthetic",
           base: "trek-synthetic",
           odd: 0.7,
           sort: (i: number) => n(i),
           shield: "hexagon"
         },
         {
-          name: "Posthuman (Machine)",
+          name: "The Lattice (Collective)",
           development: 96,
-          base: "trek-synthetic",
-          odd: 0.5,
-          sort: (i: number) => 1 / (n(i) + 1),
-          shield: "diamond"
-        },
-        {
-          name: "Core Worlds (Mixed)",
-          development: 90,
-          base: "trek-core",
-          odd: 0.8,
-          sort: (i: number) => n(i),
-          shield: "gonfalon"
-        },
-        {
-          name: "Inner Reach (Mixed)",
-          development: 76,
-          base: "trek-core",
+          ancestry: "Collective",
+          base: "trek-collective",
           odd: 0.6,
           sort: (i: number) => 1 / (n(i) + 1),
-          shield: "banner"
+          shield: "square"
         }
       ];
     }
@@ -1236,68 +1262,85 @@ class CulturesGenerator {
     if (set === "grimdark") {
       return [
         {
-          name: "Gothic (Darkling)",
-          development: 48,
+          name: "High Gothic (Human)",
+          development: 62,
+          ancestry: "Human",
           base: "grimdark-gothic",
           odd: 1,
-          sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
+          sort: (i: number) => n(i) / td(i, 12),
           shield: "oldFrench"
         },
         {
-          name: "Northerners (Darkling)",
-          development: 36,
-          base: "grimdark-gothic",
+          name: "Aether-Born (Void-Elf)",
+          development: 88,
+          ancestry: "Void-Elf",
+          base: "grimdark-voidelf",
           odd: 0.8,
-          sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
-          shield: "horsehead"
+          sort: (i: number) => (n(i) / bd(i, [6, 7, 8, 9], 10)) * (cells.haven[i] ? 1 : 0.4),
+          shield: "noldor"
         },
         {
-          name: "Iron (Foundrymen)",
-          development: 62,
-          base: "grimdark-iron",
-          odd: 0.9,
-          sort: (i: number) => n(i),
-          shield: "square"
-        },
-        {
-          name: "Yard Companies (Foundrymen)",
-          development: 56,
-          base: "grimdark-iron",
-          odd: 0.7,
-          sort: (i: number) => n(i),
-          shield: "targe"
-        },
-        {
-          name: "Machine (Cold)",
+          name: "Dusk-Corsairs (Shadow-Elf)",
           development: 78,
-          base: "grimdark-machine",
-          odd: 0.7,
+          ancestry: "Shadow-Elf",
+          base: "grimdark-corsair",
+          odd: 0.65,
           sort: (i: number) => 1 / (n(i) + 1),
-          shield: "embowed"
+          shield: "hessen"
         },
         {
-          name: "Calculators (Cold)",
-          development: 84,
+          name: "Scrap-Clans (Greenskin)",
+          development: 32,
+          ancestry: "Greenskin",
+          base: "grimdark-greenskin",
+          odd: 0.95,
+          sort: (i: number) => (n(i) / td(i, 18)) * (h[i] || 1),
+          shield: "urukHai"
+        },
+        {
+          name: "Tomb Dynasties (Undying)",
+          development: 86,
+          ancestry: "Undying",
           base: "grimdark-machine",
-          odd: 0.5,
-          sort: (i: number) => n(i),
+          odd: 0.75,
+          sort: (i: number) => n(i) / td(i, -10),
           shield: "diamond"
         },
         {
-          name: "Core Holds (Mixed)",
-          development: 68,
-          base: "grimdark-core",
-          odd: 0.8,
-          sort: (i: number) => n(i),
-          shield: "gonfalon"
+          name: "Chitin Swarm (Bio-Hive)",
+          development: 26,
+          ancestry: "Bio-Hive",
+          base: "grimdark-swarm",
+          odd: 0.7,
+          sort: (i: number) => 1 / (n(i) + 1),
+          shield: "no"
         },
         {
-          name: "Rust Kingdoms (Mixed)",
-          development: 24,
-          base: "grimdark-core",
-          odd: 0.6,
-          sort: (i: number) => 1 / (n(i) + 1),
-          shield: "pavise"
+          name: "Ruinous Host (Warp-Sworn)",
+          development: 52,
+          ancestry: "Warp-Sworn",
+          base: "grimdark-ruin",
+          odd: 0.85,
+          sort: (i: number) => (n(i) / td(i, 0)) * (h[i] || 1),
+          shield: "targe2"
+        },
+        {
+          name: "Deep-Kin (Star-Dwarf)",
+          development: 74,
+          ancestry: "Kin",
+          base: "grimdark-iron",
+          odd: 0.75,
+          sort: (i: number) => n(i) + h[i],
+          shield: "erebor"
+        },
+        {
+          name: "Caste Accord (Pulse-Guild)",
+          development: 80,
+          ancestry: "Caste",
+          base: "grimdark-caste",
+          odd: 0.7,
+          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.25),
+          shield: "hexagon"
         }
       ];
     }
@@ -1601,75 +1644,6 @@ class CulturesGenerator {
           odd: 0.8,
           sort: (i: number) => n(i) / td(i, 20),
           shield: "banner"
-        }
-      ];
-    }
-
-    if (set === "astralRelay") {
-      return [
-        {
-          name: "Citadel Assembly (Mixed)",
-          development: 88,
-          base: "relay-core",
-          odd: 1,
-          sort: (i: number) => n(i),
-          shield: "hexagon"
-        },
-        {
-          name: "Relay Wardens (Human)",
-          development: 72,
-          base: "relay-core",
-          odd: 0.8,
-          sort: (i: number) => n(i) + h[i],
-          shield: "kite"
-        },
-        {
-          name: "Biotic Adepts (Psion)",
-          development: 80,
-          base: "relay-species",
-          odd: 0.7,
-          sort: (i: number) => n(i) / td(i, 14),
-          shield: "vesicaPiscis"
-        },
-        {
-          name: "Sentinel Legions (Species)",
-          development: 66,
-          base: "relay-species",
-          odd: 0.9,
-          sort: (i: number) => n(i) / td(i, 0),
-          shield: "targe"
-        },
-        {
-          name: "Luminous Communion (Species)",
-          development: 82,
-          base: "relay-species",
-          odd: 0.7,
-          sort: (i: number) => n(i) * (cells.haven[i] ? 1 : 0.2),
-          shield: "boeotian"
-        },
-        {
-          name: "Ashborn Clans (Species)",
-          development: 44,
-          base: "relay-frontier",
-          odd: 0.8,
-          sort: (i: number) => n(i) / td(i, 20) + h[i],
-          shield: "urukHai"
-        },
-        {
-          name: "Drift Fleet (Species)",
-          development: 60,
-          base: "relay-frontier",
-          odd: 0.6,
-          sort: (i: number) => 1 / (n(i) + 1),
-          shield: "gonfalon"
-        },
-        {
-          name: "Synthetic Consensus (Machine)",
-          development: 86,
-          base: "relay-core",
-          odd: 0.5,
-          sort: (i: number) => 1 / (n(i) + 1),
-          shield: "diamond"
         }
       ];
     }

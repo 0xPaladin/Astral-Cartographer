@@ -311,17 +311,25 @@ class MovementModule {
     const { field } = battle;
     const above =
       Battlefields.getElevation(field, battalion.x, battalion.y) - Battlefields.getElevation(field, target.x, target.y);
-    const range = battalion.stats.range * Math.sqrt(Math.max(1 + (2 * above) / battalion.stats.range, 0));
-    return Sight.isLimited(battle) ? Math.min(range, Sight.getSeenAt(battle, target)) : range; // nobody shoots at what he does not see
+    const reach = Math.max(battalion.stats.range, battalion.indirectRange);
+    const range = reach * Math.sqrt(Math.max(1 + (2 * above) / reach, 0));
+    if (!Sight.isLimited(battle)) return range;
+    // indirect fire needs somebody to see the target; direct fire needs the shooter to see it
+    const seen =
+      battalion.indirectRange > battalion.stats.range && Sight.knows(battle, battalion, target)
+        ? Infinity
+        : Sight.getSeenAt(battle, target);
+    return Math.min(range, seen);
   }
 
   /** In range and not too close to load and aim */
   canShoot(battle: Battle, battalion: Battalion, target: Battalion): boolean {
+    if (battle.era !== "medieval" && battalion.ammoMax > 0 && battalion.ammo <= 0) return false; // out of ammunition
     if (!battalion.stats.range) return this.canThrow(battle, battalion, target);
     const distance = Math.hypot(target.x - battalion.x, target.y - battalion.y);
     // beyond the longest range there are no heights to read
-    const longest =
-      battalion.stats.range * Math.sqrt(1 + (2 * (battle.field.relief + WALL_HEIGHT)) / battalion.stats.range);
+    const reach = Math.max(battalion.stats.range, battalion.indirectRange);
+    const longest = reach * Math.sqrt(1 + (2 * (battle.field.relief + WALL_HEIGHT)) / reach);
     if (distance > longest || distance > this.getRange(battle, battalion, target)) return false;
     return (
       this.getGap(battalion, target)[0] >= (battalion.kind === "machinery" ? POINT_BLANK.engine : POINT_BLANK.shooter)

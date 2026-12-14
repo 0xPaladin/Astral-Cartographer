@@ -61,13 +61,19 @@ class SightModule {
   knows(battle: Battle, battalion: Battalion, foe: Battalion): boolean {
     if (!this.isLimited(battle)) return true;
     if (battalion.order.target === foe.id || battalion.byHand.task?.target === foe.id) return true;
+    if (
+      battle.supportRecon[battalion.side] === foe.id &&
+      (battle.supportReconUntil[battalion.side] ?? 0) >= battle.tick
+    )
+      return true;
     return this.getKnown(battle, battalion.side).has(foe.id) || this.sees(battle, battalion, foe);
   }
 
   /** How far a battalion's shots reach with the light and the sky shortening them: at a foe with torches lit, or without */
   getReach(battle: Battle, battalion: Battalion, lit = false): number {
-    if (!this.isLimited(battle)) return battalion.stats.range;
-    return Math.min(battalion.stats.range, this.getSight(battle, lit));
+    const reach = Math.max(battalion.stats.range, battalion.indirectRange);
+    if (!this.isLimited(battle)) return reach;
+    return Math.min(reach, this.getSight(battle, lit));
   }
 
   /** In the dark every battalion carries torches but those lying in wait and stormers stealing up to the walls */

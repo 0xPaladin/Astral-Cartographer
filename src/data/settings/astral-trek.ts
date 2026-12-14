@@ -6,7 +6,7 @@ export const ASTRAL_TREK_PACK: SettingPack = {
   label: "Astral Trek",
   sciFi: true,
   cultureSet: "astralTrek",
-  nameBases: ["TRKCO", "TRKTE", "TRKCN", "TRKSY"],
+  nameBases: ["TRKCO", "TRKTE", "TRKSY", "TRKLG", "TRKSK", "TRKHN", "TRKDR", "TRKMR", "TRKDM", "TRKCL"],
   vocabulary: {
     structures: {
       barracks: "Crew Barracks",

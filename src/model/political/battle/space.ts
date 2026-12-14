@@ -1,17 +1,23 @@
 import { minmax } from "@/utils/number-utils";
 import type { Battalion, Battle } from "./battle";
 
-// Tuned against the six Astral rosters (2026-12-09): capitals shield 0.4-0.58, escorts 0.1-0.3,
-// point defence 0.2-0.42, salvoes 3/5/8-9 and heat 0.06-0.2. A capital overheats after about five
-// salvoes; a full shield lasts about twenty hits.
-const SHIELD_SHARE = 0.65; // share of a blow a full shield stops
+// Tuned against the six Astral rosters: capital shields 0.4-0.58, escorts 0.1-0.3,
+// point defence 0.2-0.42, salvoes 3/5/8-9 and heat 0.06-0.2. A capital overheats after about
+// six salvoes; a 0.4 shield lasts about eight hits, a full 1.0 shield about twenty.
+const SHIELD_SHARE = 0.65; // share of a blow a full-strength shield (1.0) stops
 const SHIELD_DRAIN = 0.05; // shield lost per hit
 const SHIELD_DELAY = 20; // ticks after the last hit before shields regenerate
 const PD_SHARE = 0.5; // share of a missile blow point defence may cut
-const COOL_RATE = 0.02; // heat shed per tick
+const COOL_RATE = 0.02; // heat shed per tick once a salvo ship is reloaded
 const MAX_CLOSING = 8; // field units/tick that give the full closing bonus
 const CLOSING_EDGE = 0.25; // damage swing of a full closing or opening vector
-const SHIELD_SHAKE = 0.4; // morale lost to a hit a shield takes whole
+const SHIELD_SHAKE = 0.15; // morale lost to a hit a shield takes whole
+const SCREEN_RANGE = 40; // field units: a carrier or support ship screens friends this near
+const SCREEN_PER_SHIP = 0.08; // point defence each screen adds to a friend under fire
+const STRIKE_RANGE = 40; // field units: a carrier feeds strike craft this near
+const STRIKE_BONUS = 1.15; // damage a screened fighter or corvette adds
+const REPAIR_RANGE = 30; // field units: a support ship tends friends this near
+const REPAIR_RATE = 0.008; // shield restored per tick
 
 export interface FireOptions {
   shot: boolean; // a missile or a broadside, not a boarding action
@@ -59,11 +65,27 @@ class SpaceCombatModule {
     return 1 + CLOSING_EDGE * minmax(closing / MAX_CLOSING, -1, 1);
   }
 
+  /** Point defence lent by nearby carriers and support ships. */
+  private screen(battle: Battle, target: Battalion): number {
+    let screen = 0;
+    for (const friend of battle.battalions) {
+      if (friend.side !== target.side || friend.id === target.id || friend.status !== "ready" || !friend.space)
+        continue;
+      if (friend.spaceRole !== "carrier" && friend.spaceRole !== "support") continue;
+      if (Math.hypot(friend.x - target.x, friend.y - target.y) > SCREEN_RANGE) continue;
+      screen += SCREEN_PER_SHIP;
+    }
+    return Math.min(screen, 0.3);
+  }
+
   /** Hull damage left after point defence and shields. */
   soak(battle: Battle, battalion: Battalion, blows: number, options: FireOptions): number {
     if (!battalion.space || blows <= 0) return blows;
     let damage = blows;
-    if (battle.type === "missile" && options.shot) damage *= 1 - minmax(battalion.pointDefence, 0, 0.8) * PD_SHARE;
+    if (battle.type === "missile" && options.shot) {
+      const pointDefence = minmax(battalion.pointDefence + this.screen(battle, battalion), 0, 0.8);
+      damage *= 1 - pointDefence * PD_SHARE;
+    }
 
     if (!options.boarding && battalion.shields > 0) {
       const absorbed = damage * SHIELD_SHARE * battalion.shields;
@@ -84,15 +106,42 @@ class SpaceCombatModule {
     return damage;
   }
 
-  /** One tick of shield regeneration, cooling and reloading. */
+  /** A carrier near a fighter or corvette feeds its strike craft. */
+  getStrikeBonus(battle: Battle, striker: Battalion): number {
+    if (!striker.space || (striker.spaceRole !== "fighter" && striker.spaceRole !== "corvette")) return 1;
+    const supported = battle.battalions.some(
+      friend =>
+        friend.side === striker.side &&
+        friend.status === "ready" &&
+        friend.spaceRole === "carrier" &&
+        Math.hypot(friend.x - striker.x, friend.y - striker.y) <= STRIKE_RANGE
+    );
+    return supported ? STRIKE_BONUS : 1;
+  }
+
+  /** One tick of shield regeneration, cooling, reloading and support repair. */
   tick(battle: Battle): void {
     if (battle.theatre !== "space") return;
     for (const battalion of battle.battalions) {
       if (!battalion.space) continue;
       if (battalion.reload > 0) battalion.reload -= 1;
-      if (battalion.heat > 0) battalion.heat = Math.max(0, battalion.heat - COOL_RATE);
+      if (battalion.reload <= 0 && battalion.heat > 0) battalion.heat = Math.max(0, battalion.heat - COOL_RATE);
       if (battalion.shields < battalion.shieldMax && battle.tick - battalion.shieldHit >= SHIELD_DELAY)
         battalion.shields = Math.min(battalion.shieldMax, battalion.shields + battalion.shieldRegen);
+    }
+    for (const tender of battle.battalions) {
+      if (!tender.space || tender.status !== "ready") continue;
+      if (tender.spaceRole !== "carrier" && tender.spaceRole !== "support") continue;
+      for (const friend of battle.battalions) {
+        if (
+          friend.side !== tender.side ||
+          friend.status !== "ready" ||
+          friend.shields >= friend.shieldMax ||
+          Math.hypot(friend.x - tender.x, friend.y - tender.y) > REPAIR_RANGE
+        )
+          continue;
+        friend.shields = Math.min(friend.shieldMax, friend.shields + REPAIR_RATE);
+      }
     }
   }
 }

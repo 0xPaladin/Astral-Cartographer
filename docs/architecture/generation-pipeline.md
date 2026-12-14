@@ -323,3 +323,17 @@ so it has to run after `biomes` and `goods` and before `cultures`.
 
 It runs outside the pipeline too:
 `Burgs.regenerate()` and `Population.regenerate()` re-rank the cells before replacing burgs.
+
+## Generation costs
+
+Two steps were dominated by repeated work rather than by the work itself:
+
+- **`military` on Astral maps.** Force planning surveyed each state twice and rebuilt its hyperlane
+  distance map four times. `surveyState()` now returns systems and distances together, and
+  `planStateTheaters()` and `chooseSeeds()` reuse them. On a 1200×600, 6000-point profile the step
+  fell from ~980 ms to ~166 ms.
+- **`provinces`.** A base with a small land vocabulary can only draw a handful of unique names;
+  `Toponyms.land()` used to retry against the taken set until it exhausted its attempts, then return
+  a duplicate. Province naming now draws without the taken set and falls back to an unused burg name
+  or an ordinal, which keeps names unique and avoids the retry loop. On the same profile the step
+  fell from ~600 ms to a few milliseconds.

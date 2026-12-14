@@ -7,4 +7,13 @@ describe("battle scale", () => {
     expect(BattleScale.toMetresPerSecond(BattleScale.toMetresPerTick(12.6))).toBeCloseTo(3.5, 5);
     expect(BattleScale.minutesToTicks(8)).toBe(60);
   });
+
+  it("widens the field and the tick in modern and future battles", () => {
+    const medieval = BattleScale.getFieldSize(300);
+    const modern = BattleScale.getFieldSize(300, Infinity, undefined, 0, "modern");
+    expect(modern.width).toBeGreaterThan(medieval.width);
+    expect(BattleScale.getTickSeconds("modern")).toBe(20);
+    expect(BattleScale.toMetresPerTick(3.6, "modern")).toBe(20);
+    expect(BattleScale.toMetresPerSecond(BattleScale.toMetresPerTick(12.6, "modern"), "modern")).toBeCloseTo(3.5, 5);
+  });
 });

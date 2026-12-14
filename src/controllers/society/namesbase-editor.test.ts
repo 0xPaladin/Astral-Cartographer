@@ -116,18 +116,24 @@ describe("NamesbaseEditor", () => {
 
 describe("NamesbasesOverview", () => {
   const row = (id: string) => find(`#namesbasesBody [data-id="${NameBases.all.findIndex(base => base.id === id)}"]`);
+  const filter = (value: string) => {
+    const input = find("#namesbasesSearch");
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
 
   beforeEach(() => NamesbasesOverview.open());
 
   it("removes a custom base no culture uses and no base extends", async () => {
     const bin = (id: string) => row(id).querySelector<HTMLElement>(".icon-trash-empty");
+    filter("orc");
     expect(bin("orc")).toBeNull(); // built in
     await NameBases.load(["orc"]);
     const uruk = NameBases.copy(NameBases.find("orc")!, "Uruk");
     const heir = NameBases.copy(uruk, "Heir");
     heir.extends = uruk.id;
     pack.cultures[0].base = uruk.id;
-    NamesbasesOverview.refresh();
+    filter("uruk");
     bin("uruk")!.click(); // used by a culture
     pack.cultures[0].base = "english";
     NamesbasesOverview.refresh();

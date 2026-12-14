@@ -1,9 +1,20 @@
-// The size of a battle: a field unit is a metre, a tick is eight seconds. See docs/domain/battles.md.
+// The size of a battle: a field unit is a metre, a tick is eight seconds before the modern era.
+// Modern and future battles trade detail for reach: wider fields and longer ticks. See docs/domain/battles.md.
+
+import type { BattleEra } from "@/data/battle-options";
 
 export const TICK_SECONDS = 8;
+const ERA_TICK_SECONDS: Record<BattleEra, number> = {
+  medieval: TICK_SECONDS,
+  industrial: 10,
+  modern: 20,
+  future: 30
+};
+const ERA_FIELD_SCALE: Record<BattleEra, number> = { medieval: 1, industrial: 1.15, modern: 1.6, future: 2.4 };
 const RANKS = 5; // a battalion stands so deep, a metre a man along its front
 const WIDEST = 1000; // men a battalion stands in five ranks at most: a bigger one stands deeper on the same front
 export const DEFAULT_BATTALION = 300; // men: the size the battle was balanced at
+export const SPACE_MIN_FRONT = 4; // field units: keeps a small fleet's ships spaced and visible
 export const COLS = 100; // the grid of a field of any size: a node is 1% of its width
 export const ROWS = 60;
 export const SURROUND = [2, 2]; // grid nodes of ground round each side of the field, across and down: drawn, never fought on
@@ -28,8 +39,14 @@ class BattleScaleModule {
    * The field for battalions of so many men; a siege takes in its whole burg and the land about it, top to bottom, as
    * far as the besiegers will stand off the walls
    */
-  getFieldSize(men: number, siegeRadius = Infinity, ring = SIEGE_RING): FieldSize {
-    const front = Math.min(men, WIDEST) / RANKS;
+  getFieldSize(
+    men: number,
+    siegeRadius = Infinity,
+    ring = SIEGE_RING,
+    minFront = 0,
+    era: BattleEra = "medieval"
+  ): FieldSize {
+    const front = Math.max(Math.min(men, WIDEST) / RANKS, minFront);
     const army = front * FRONTS;
     const land = ring + front;
     const siege = Number.isFinite(siegeRadius)
@@ -38,7 +55,8 @@ class BattleScaleModule {
           army * SIEGE_ARMY
         )
       : 0;
-    const width = Math.max(siege || army, MIN_WIDTH);
+    const scale = ERA_FIELD_SCALE[era];
+    const width = Math.max((siege || army) * scale, MIN_WIDTH * scale);
     return { width, height: (width * ROWS) / COLS, cell: width / COLS, front };
   }
 
@@ -51,17 +69,21 @@ class BattleScaleModule {
     return (2 * halfHeight * COLS) / ROWS;
   }
 
-  toMetresPerTick(kmh: number): number {
-    return (kmh / 3.6) * TICK_SECONDS;
+  getTickSeconds(era: BattleEra = "medieval"): number {
+    return ERA_TICK_SECONDS[era];
   }
 
-  toMetresPerSecond(metresPerTick: number): number {
-    return metresPerTick / TICK_SECONDS;
+  toMetresPerTick(kmh: number, era: BattleEra = "medieval"): number {
+    return (kmh / 3.6) * this.getTickSeconds(era);
+  }
+
+  toMetresPerSecond(metresPerTick: number, era: BattleEra = "medieval"): number {
+    return metresPerTick / this.getTickSeconds(era);
   }
 
   /** Ticks in so many minutes */
-  minutesToTicks(minutes: number): number {
-    return Math.round((minutes * 60) / TICK_SECONDS);
+  minutesToTicks(minutes: number, era: BattleEra = "medieval"): number {
+    return Math.round((minutes * 60) / this.getTickSeconds(era));
   }
 }
 

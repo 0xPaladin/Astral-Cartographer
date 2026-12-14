@@ -3,9 +3,15 @@ import { GOODS_DATA } from "@/data/goods";
 import { Icons } from "@/model/icons";
 import type { MilitaryUnit } from "@/types/military";
 
+type MilitaryUnitDefinition = Omit<MilitaryUnit, "goods"> & { goods?: string[] };
+
 export const ASTRAL_FLEET_UNIT_NAMES = new Set([
   "strike_wings",
+  "corvette_squadrons",
+  "frigate_squadrons",
+  "destroyer_squadrons",
   "cruiser_squadrons",
+  "carrier_groups",
   "capital_ships",
   "void_fleets",
   "survey"
@@ -32,7 +38,7 @@ export function getUnitPower(unit: UnitTraits): number {
 }
 
 export function getDefaultMilitaryUnits(): MilitaryUnit[] {
-  const units = [
+  const units: MilitaryUnitDefinition[] = [
     {
       icon: "🪓",
       name: "levies",
@@ -41,7 +47,8 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       crew: 1,
       power: 0.5,
       type: "levies",
-      separate: 0
+      separate: 0,
+      groundClass: "levy"
     },
     {
       icon: "⚔️",
@@ -52,6 +59,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 1,
       type: "melee",
       separate: 0,
+      groundClass: "lineInfantry",
       goods: ["Arms"]
     },
     {
@@ -63,6 +71,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 1,
       type: "ranged",
       separate: 0,
+      groundClass: "archer",
       goods: ["Arms"]
     },
     {
@@ -74,6 +83,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 2,
       type: "mounted",
       separate: 0,
+      groundClass: "cavalry",
       goods: ["Horses", "Camels", "Tack"]
     },
     {
@@ -85,6 +95,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 12,
       type: "machinery",
       separate: 0,
+      groundClass: "fieldGun",
       goods: ["Artillery", "Gunpowder"]
     },
     {
@@ -110,7 +121,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
 }
 
 export function getAstralMilitaryUnits(): MilitaryUnit[] {
-  const units = [
+  const units: MilitaryUnitDefinition[] = [
     {
       icon: "🛡️",
       name: "militia",
@@ -119,7 +130,9 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       crew: 1,
       power: 0.5,
       type: "levies",
-      separate: 0
+      separate: 0,
+      groundClass: "levy",
+      groundVariants: [{ development: 0, class: "levy" }]
     },
     {
       icon: "⚡",
@@ -130,6 +143,11 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "melee",
       separate: 0,
+      groundClass: "assaultInfantry",
+      groundVariants: [
+        { development: 0, class: "rifleInfantry" },
+        { development: 34, class: "assaultInfantry" }
+      ],
       goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
@@ -141,51 +159,108 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "ranged",
       separate: 0,
+      groundClass: "rifleInfantry",
+      groundVariants: [
+        { development: 0, class: "lineInfantry" },
+        { development: 34, class: "rifleInfantry" }
+      ],
       goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
       icon: "🛸",
       name: "strike_wings",
-      rural: 0.03,
+      rural: 0,
       urban: 0.08,
       crew: 6,
-      power: 8,
+      power: 10,
       type: "mounted",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Small Arms, Energy"]
+      goods: ["Parts, Starship Maintenance", "Small Arms, Energy"],
+      spaceClass: "fighter"
+    },
+    {
+      icon: "🚀",
+      name: "corvette_squadrons",
+      rural: 0,
+      urban: 0.06,
+      crew: 10,
+      power: 16,
+      type: "mounted",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Conventional Munitions"],
+      spaceClass: "corvette"
     },
     {
       icon: "🛰️",
-      name: "cruiser_squadrons",
+      name: "frigate_squadrons",
       rural: 0,
       urban: 0.05,
-      crew: 40,
-      power: 35,
+      crew: 20,
+      power: 26,
       type: "machinery",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Small Arms, Advanced", "Exotic Circuitry & AI Cores"]
+      goods: ["Parts, Starship Maintenance", "Semiconductors & Avionics"],
+      spaceClass: "frigate"
+    },
+    {
+      icon: "🛳️",
+      name: "destroyer_squadrons",
+      rural: 0,
+      urban: 0.04,
+      crew: 30,
+      power: 36,
+      type: "machinery",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Conventional Munitions", "Exotic Circuitry & AI Cores"],
+      spaceClass: "destroyer"
+    },
+    {
+      icon: "🌠",
+      name: "cruiser_squadrons",
+      rural: 0,
+      urban: 0.035,
+      crew: 45,
+      power: 48,
+      type: "machinery",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Small Arms, Advanced", "Exotic Circuitry & AI Cores"],
+      spaceClass: "cruiser"
+    },
+    {
+      icon: "🛸",
+      name: "carrier_groups",
+      rural: 0,
+      urban: 0.02,
+      crew: 80,
+      power: 70,
+      type: "armored",
+      separate: 1,
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"],
+      spaceClass: "carrier"
     },
     {
       icon: "🪐",
       name: "capital_ships",
       rural: 0,
-      urban: 0.025,
+      urban: 0.015,
       crew: 120,
-      power: 90,
+      power: 95,
       type: "armored",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Matter Compiler Matrix"]
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Matter Compiler Matrix"],
+      spaceClass: "battleship"
     },
     {
-      icon: "🚀",
+      icon: "🌌",
       name: "void_fleets",
       rural: 0,
-      urban: 0.03,
-      crew: 100,
-      power: 75,
+      urban: 0.01,
+      crew: 160,
+      power: 120,
       type: "naval",
       separate: 1,
-      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"]
+      goods: ["Parts, Starship Maintenance", "Exotic Circuitry & AI Cores", "Fusion Plants"],
+      spaceClass: "dreadnought"
     },
     {
       icon: "🚙",
@@ -196,6 +271,11 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 18,
       type: "armor",
       separate: 0,
+      groundClass: "mainBattleTank",
+      groundVariants: [
+        { development: 0, class: "infantryFightingVehicle" },
+        { development: 54, class: "mainBattleTank" }
+      ],
       goods: ["Composite Building Material", "Conventional Munitions", "Parts, Starship Maintenance"]
     },
     {
@@ -207,6 +287,11 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 22,
       type: "artillery",
       separate: 0,
+      groundClass: "selfPropelledGun",
+      groundVariants: [
+        { development: 0, class: "fieldGun" },
+        { development: 34, class: "selfPropelledGun" }
+      ],
       goods: ["Conventional Munitions", "Semiconductors & Avionics", "Common Metals & Feedstock"]
     },
     {
@@ -218,6 +303,11 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 12,
       type: "aviation",
       separate: 0,
+      groundClass: "fighterBomber",
+      groundVariants: [
+        { development: 0, class: "drone" },
+        { development: 54, class: "fighterBomber" }
+      ],
       goods: ["Parts, Starship Maintenance", "Semiconductors & Avionics", "Fusion Plants"]
     },
     {
@@ -229,6 +319,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 2,
       type: "logistics",
       separate: 0,
+      groundClass: "supplyColumn",
+      groundVariants: [{ development: 0, class: "supplyColumn" }],
       goods: ["Basic Rations & Organics", "Tools, Industrial", "Parts, Starship Maintenance"]
     },
     {
@@ -240,6 +332,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 6,
       type: "specialOperations",
       separate: 0,
+      groundClass: "sofTeam",
+      groundVariants: [{ development: 0, class: "sofTeam" }],
       goods: ["Small Arms, Advanced", "Exotic Circuitry & AI Cores", "Medical Supplies, Advanced"]
     },
     {
@@ -251,7 +345,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 10,
       type: "survey",
       separate: 1,
-      goods: ["Tools, Astronautic", "Semiconductors & Avionics", "Parts, Starship Maintenance"]
+      goods: ["Tools, Astronautic", "Semiconductors & Avionics", "Parts, Starship Maintenance"],
+      spaceClass: "support"
     }
   ];
   const goodId = (name: string) => ASTRAL_GOODS_DATA.findIndex(good => good.name === name) + 1;

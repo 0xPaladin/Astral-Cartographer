@@ -1,7 +1,6 @@
 import { ASTRAL_ERAS, clampDevelopment, DEFAULT_DEVELOPMENT, DEFAULT_ERAS, type Era } from "@/data/development";
 import type { Good } from "@/types/economy";
 import { ASTRAL_IMPERIUM_PACK } from "./astral-imperium";
-import { ASTRAL_RELAY_PACK } from "./astral-relay";
 import { ASTRAL_TREK_PACK } from "./astral-trek";
 import { CORE_VOCABULARY } from "./core-sci-fi";
 import { FANTASY_PACK } from "./fantasy";
@@ -17,7 +16,6 @@ export const SETTING_PACKS: Record<string, SettingPack> = {
   [FANTASY_PACK.id]: FANTASY_PACK,
   [ASTRAL_TREK_PACK.id]: ASTRAL_TREK_PACK,
   [ASTRAL_IMPERIUM_PACK.id]: ASTRAL_IMPERIUM_PACK,
-  [ASTRAL_RELAY_PACK.id]: ASTRAL_RELAY_PACK,
   [GRIMDARK_PACK.id]: GRIMDARK_PACK,
   [VERSE_PACK.id]: VERSE_PACK
 };
