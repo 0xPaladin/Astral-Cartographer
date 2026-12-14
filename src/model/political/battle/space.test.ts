@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_BATTLE_SETTINGS } from "@/data/battle-options";
 import { SPACE_MATCHUP } from "@/data/roster-content";
 import { Battalions } from "./battalion";
-import { type Battle, type BattleRegiment, Battles } from "./battle";
+import { type Battle, type BattleRegiment, Battles, ROUND_TICKS } from "./battle";
 import { BattleRules, type BattleType, PHASES, POSTURES } from "./battle-rules";
 import { SPACE_MIN_FRONT } from "./battle-scale";
 import type { BattleUnit } from "./battle-unit";
@@ -122,6 +122,21 @@ describe("space battle rules", () => {
     Battles.plan(battle);
     for (let tick = 0; tick < 8 * 60 && !battle.result; tick++) Battles.tick(battle);
     expect(battle.result).not.toBeNull();
+  });
+
+  it("does not heal hull counts in space", () => {
+    const battle = make("void");
+    const battalion = battle.battalions[0]!;
+    battle.battalions
+      .filter(other => other.side === "defenders")
+      .forEach(other => {
+        other.status = "fled";
+      });
+    battalion.troops = battalion.initial - 1;
+    battle.magic.attackers.heal = 10;
+    battle.tick = ROUND_TICKS;
+    Battles.tick(battle);
+    expect(battalion.troops).toBe(battalion.initial - 1);
   });
 
   it("redraws a space fleet when a tactic is picked", () => {

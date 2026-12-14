@@ -40,7 +40,8 @@ column, wedge, envelopment, refused flank and, in a line battle, a feigned retre
 roles have their own matchup table. The space field is sized to the fleet rather than the 300-man
 reference, and ship marks keep a minimum size. Carriers and support ships screen nearby friends
 with point defence and repair nearby shields; a nearby carrier gives fighters and corvettes a
-strike bonus. A salvo ship cools only once reloaded, so capitals build heat across salvoes. The
+strike bonus. A heal power repairs shields in space rather than bringing lost hulls back, so the
+roster counts only fall. A salvo ship cools only once reloaded, so capitals build heat across salvoes. The
 choice is remembered for the map unless you clear **Remember for this map**; each battle can still
 pick the other doctrine. A new Astral map starts on **Line of Battle**, the cinematic default. The
 tactical screen

@@ -78,7 +78,9 @@ the stock military type or save format.
 - **hex** — outgoing blows are multiplied by `1 + hex × (1 − enemy resist)`.
 - **terror** — extra morale loss, damped by enemy `resist`.
 - **arcaneSiege** — wall cover is reduced by `WALLS − arcaneSiege × (1 − enemy resist)`.
-- **heal** — men restored at the start of each round, distributed across the wounded.
+- **heal** — men restored at the start of each round, distributed across the wounded. Space battles
+  do not apply it to hull counts; carriers and support ships repair shields instead, so a roster
+  count never rises between rounds.
 - **resist** — damps enemy hex, terror and arcane siege.
 
 `MATCHUP` multiplies each striker's blows by its category against the target's category. The

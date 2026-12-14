@@ -1368,6 +1368,7 @@ class BattleModule {
 
   /** Magic restores the wounded at the start of a round, by their share of the troops still standing. */
   private heal(battle: Battle): void {
+    if (battle.theatre === "space") return; // carrier/support repair shields, not hulls
     for (const side of SIDES) {
       const heal = battle.magic[side].heal;
       if (heal <= 0) continue;

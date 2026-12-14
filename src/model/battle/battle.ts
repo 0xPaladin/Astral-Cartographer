@@ -449,6 +449,11 @@ export function initBattleSession(opts: {
   const defenderUnits = opts.defender.units.filter(u => u.count > 0).map(u => ({ ...u }));
 
   const setup = computeBattleSetup(config, modifiers, attackerUnits, defenderUnits, types);
+  if (opts.theatre === "space") {
+    setup.attackerMagic.heal = 0;
+    setup.defenderMagic.heal = 0;
+    setup.labels = setup.labels.filter(label => label !== "regeneration");
+  }
 
   const init = (units: ArmyUnit[], mult: number): { men: number; power: number } => ({
     men: units.reduce((a, u) => a + u.count, 0),
@@ -608,8 +613,12 @@ export function stepBattleRound(
   const aLossMen = aMenBefore - attackerUnits.reduce((a, u) => a + u.count, 0);
   const dLossMen = dMenBefore - defenderUnits.reduce((a, u) => a + u.count, 0);
 
-  const aHealedMen = applyHeal(attackerUnits, aMagic.heal, session.attackerStartCounts);
-  const dHealedMen = applyHeal(defenderUnits, dMagic.heal, session.defenderStartCounts);
+  // Space heal is shield repair in SpaceCombat, not fresh hulls: a heal power authored in men would
+  // otherwise restore whole ships and make a roster count rise between rounds.
+  const aHealedMen =
+    session.theatre === "space" ? 0 : applyHeal(attackerUnits, aMagic.heal, session.attackerStartCounts);
+  const dHealedMen =
+    session.theatre === "space" ? 0 : applyHeal(defenderUnits, dMagic.heal, session.defenderStartCounts);
 
   const aMenAfter = attackerUnits.reduce((a, u) => a + u.count, 0);
   const dMenAfter = defenderUnits.reduce((a, u) => a + u.count, 0);

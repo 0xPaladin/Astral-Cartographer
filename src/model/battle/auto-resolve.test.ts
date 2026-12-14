@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "@/data/battle-config";
 import type { UnitType } from "@/data/roster-content";
 import type { ArmyUnit } from "@/types/battle";
-import { effectivePower, estimateOdds, spaceUnitPower } from "./battle";
+import { effectivePower, estimateOdds, initBattleSession, spaceUnitPower, stepBattleRound } from "./battle";
 
 const types = {
   fighter: {
@@ -198,6 +198,46 @@ describe("auto-resolve space matchup and strategic multipliers", () => {
       "missile"
     );
     expect(line.attackerPower).not.toBe(missile.attackerPower);
+  });
+
+  it("does not heal ship counts in space", () => {
+    const healer = {
+      id: "healer",
+      category: "artillery",
+      attack: 1,
+      defense: 1,
+      charge: 0,
+      missile: 0,
+      men: 1000,
+      quantity: 1000,
+      blocks: 1,
+      upkeep: 1,
+      cost: 1,
+      space: { role: "support" },
+      powers: { heal: 100 }
+    };
+    const target = {
+      ...healer,
+      id: "target",
+      space: { role: "capital" },
+      powers: undefined
+    };
+    const types = { healer, target } as unknown as Record<string, UnitType>;
+    const session = initBattleSession({
+      config: DEFAULT_CONFIG,
+      unitTypes: types,
+      attacker: { factionId: 1, armyId: null, units: [{ type: "healer", count: 1000, exp: 0 }] },
+      defender: { factionId: 2, armyId: null, units: [{ type: "target", count: 1000, exp: 0 }] },
+      cell: 0,
+      regionId: 0,
+      assault: false,
+      modifiers,
+      theatre: "space"
+    });
+    session.attackerUnits[0]!.count = 900;
+    const log = stepBattleRound(session, () => 0.5);
+    expect(log.attackerHealedMen).toBe(0);
+    expect(session.attackerUnits[0]!.count).toBeLessThanOrEqual(900);
   });
 
   it("applies formation readiness and upkeep multipliers", () => {

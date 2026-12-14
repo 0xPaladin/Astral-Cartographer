@@ -739,6 +739,8 @@ Goal: make the watched battle read as a fleet action, not a land battle with shi
       hits alone; update the shield/heat comments.
 - [x] Give space a higher kill rate (`SPACE_KILL_RATE`), so a two- or three-ship battalion takes
       casualties inside a normal battle rather than after a hundred rounds.
+- [x] Do not apply the ground `heal` power to space hull counts; carriers and support ships repair
+      shields, so a ship that was lost does not reappear in the roster.
 
 Remaining P1 content: map the other five rosters across the class ladder and add more carrier
 strike-craft behaviour if the first pass feels too abstract.
