@@ -96,12 +96,16 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
   const ownShare = capacity + trade > 0 ? capacity / (capacity + trade) : 1;
   const routeRisk = routeRiskOf(state);
   const blockadeRisk = blockadeRiskOf(state);
-  const supplySecurity = minmax(ownShare * (1 - routeRisk) + (1 - ownShare) * (1 - blockadeRisk), 0, 1);
+  const tradeFriction = state.economy.command?.tradeFriction ?? 0;
+  const supplySecurity = minmax(ownShare * (1 - routeRisk) + (1 - ownShare) * (1 - blockadeRisk) - tradeFriction, 0, 1);
   const allocatedTotal = EXPENSES.reduce((total, expense) => total + effective[expense], 0);
   const surplus = extraction - allocatedTotal;
   const previousStockpile = state.economy.command?.stockpile;
   const stockpile = previousStockpile ?? (mode === "post-scarcity" ? allocatedTotal * POST_SCARCITY_STOCKPILE_DAYS : 0);
   const shortfall = state.economy.command?.shortfall ?? 0;
+  const hardCurrencyFlow = state.economy.command?.hardCurrencyFlow ?? 0;
+  const hardCurrencyTariff = state.economy.command?.hardCurrencyTariff ?? 0;
+  const hardCurrencyShortfall = state.economy.command?.hardCurrencyShortfall ?? 0;
   const provision = {} as Record<Expense, number>;
   for (const expense of EXPENSES) provision[expense] = provisionOf(state, expense, effective[expense]);
 
@@ -116,6 +120,10 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
     surplus,
     stockpile,
     shortfall,
+    hardCurrencyFlow,
+    hardCurrencyTariff,
+    tradeFriction,
+    hardCurrencyShortfall,
     supplySecurity,
     access
   };

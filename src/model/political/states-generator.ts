@@ -106,6 +106,14 @@ export interface StateCommandLedger {
   stockpile: number;
   /** Capacity value of this run's allocation that neither output nor stockpile covered */
   shortfall: number;
+  /** Daily hard-currency flow from trade with market polities: exports less imports and tariffs */
+  hardCurrencyFlow: number;
+  /** Daily hard-currency cost of foreign tariffs at the boundary */
+  hardCurrencyTariff: number;
+  /** Supply friction from foreign tariffs and embargoes at the boundary */
+  tradeFriction: number;
+  /** Hard-currency deficit banked after the last season, if any */
+  hardCurrencyShortfall: number;
   supplySecurity: number;
   access: number;
   /** Units allocated per bucket and good in the last command run */
@@ -118,6 +126,8 @@ export interface StateFinance {
   mode?: EconomyMode;
   /** The state's claim on its systems' output in non-market modes; absent uses the mode default */
   extractionRate?: number;
+  /** Credits held for external trade with market polities, separate from the command ledger */
+  hardCurrency?: number;
   /** The shadow command ledger, recomputed from the last run for non-market states */
   command?: StateCommandLedger;
   salesTax: number;

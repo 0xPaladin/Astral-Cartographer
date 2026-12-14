@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phase 3 delivered; phases 4–6 proposed
+**Status:** Phase 4 delivered; phases 5–6 proposed
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -582,6 +582,21 @@ legitimacy/cohesion-driven.
 
 **Exit:** a mixed map has a market frontier and a command core; cross-mode trade is coherent; no credit
 leakage into the command domestic ledger.
+
+### Phase 4 delivery notes
+
+- `src/model/economy/cross-mode-trade.ts` sums a command polity's trade with market polities only:
+  exports earn hard currency, imports spend it. Partner tariffs raise the import cost and reduce supply
+  security; partner embargoes add boundary friction.
+- `StateFinance.hardCurrency` is a persistent external credit reserve. The ledger gains
+  `hardCurrencyFlow` (daily net), `hardCurrencyTariff`, `tradeFriction` and `hardCurrencyShortfall`.
+- `Production.produce()` calls `CrossModeTrade.settleAll()` after command allocation; the Living World
+  banks `hardCurrencyFlow × 90` into `hardCurrency` and records any deficit. It never touches command
+  `treasury` or `collected`.
+- The command state card shows **Hard currency** and its daily external flow; the frontier market side
+  keeps booking credits through the normal market run.
+- Tests: `cross-mode-trade.test.ts` (export/import flow, partner tariff friction, no treasury leakage,
+  positive and deficit banking).
 
 ### Phase 5 — Factions
 

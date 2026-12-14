@@ -12,7 +12,7 @@ import { Living as LivingWorld } from "@/model/physical/living-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
-import type { StateCommandLedger } from "@/model/political/states-generator";
+import type { State, StateCommandLedger } from "@/model/political/states-generator";
 import { States } from "@/model/political/states-generator";
 import { forState } from "@/model/system/system-stats";
 import { formatCapacity, formatPrice } from "@/model/units";
@@ -250,7 +250,7 @@ function renderCommandState(stateId: number, mode: EconomyMode): string {
 function renderCommandCards(
   ledger: StateCommandLedger,
   accounts: StateAccounts | null,
-  state: { rural?: number; urban?: number },
+  state: State,
   mode: EconomyMode
 ): string {
   const population = accounts
@@ -272,6 +272,17 @@ function renderCommandCards(
     ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("Own production and imports")], EconomyTerms.supply())}
     ${card(t("Access"), prosperityPercent(ledger.access), [t("From allocated goods")], EconomyTerms.access())}
     ${card(t("Stockpile"), formatCapacity(ledger.stockpile), [t("Stored output, not spare capacity")], EconomyTerms.stockpile())}
+    ${card(
+      t("Hard currency"),
+      formatPrice(state.economy.hardCurrency ?? 0),
+      [
+        t("{{flow}}/day external trade", { flow: formatPrice(ledger.hardCurrencyFlow) }),
+        ledger.hardCurrencyShortfall > 0.001
+          ? t("Deficit: {{value}}", { value: formatPrice(ledger.hardCurrencyShortfall) })
+          : t("External trade reserve")
+      ],
+      EconomyTerms.hardCurrency()
+    )}
     ${card(t("Population"), si(population.total), [t("Rural: {{rural}}, urban: {{urban}}", { rural: si(population.rural), urban: si(population.urban) })], t("Population: rural and urban people"))}
   </div>`;
 }

@@ -9,6 +9,7 @@ import type { DealKind, Good, Market, Transaction } from "@/types/economy";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
 import { CommandOrders } from "./command-orders";
+import { CrossModeTrade } from "./cross-mode-trade";
 import { DEAL_KINDS } from "./deals";
 import {
   DEMAND_PRIORITY,
@@ -358,6 +359,7 @@ export class ProductionModule {
     }
 
     CommandOrders.allocate(); // non-market polities claim their share as kept deals
+    CrossModeTrade.settleAll(); // border trade books hard currency, not domestic credits
     pack.cells.prosperity = Prosperity.getCellsProsperity(rural);
   }
 

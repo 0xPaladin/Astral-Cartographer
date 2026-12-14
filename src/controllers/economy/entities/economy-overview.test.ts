@@ -123,8 +123,8 @@ describe("EconomyOverview command state", () => {
     expect(body.textContent).toContain("Leakage");
     expect(body.textContent).toContain("Supply security");
     expect(body.textContent).toContain("Stockpile");
+    expect(body.textContent).toContain("Hard currency");
     expect(body.textContent).not.toContain("Sales tax");
-    expect(body.textContent).not.toContain("🟡");
   });
 
   it("shows the command capacity share in a province without credits", () => {

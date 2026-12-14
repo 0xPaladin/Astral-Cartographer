@@ -38,6 +38,7 @@ import {
 import { garrisonUnits, minorGarrisonUnits } from "@/model/battle/garrisons";
 import { defaultExtractionRate } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
+import { CrossModeTrade } from "@/model/economy/cross-mode-trade";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Markets } from "@/model/economy/markets-generator";
 import { Production } from "@/model/economy/production-generator";
@@ -2856,6 +2857,7 @@ class LivingModel {
           0,
           Math.round(((command.stockpile ?? 0) + (command.surplus ?? 0) * SEASON_DAYS) * 100) / 100
         );
+        CrossModeTrade.bank(state, SEASON_DAYS);
         if (command.shortfall > 0) this.settleSupplyCrisis(state, living);
       } else if (Number(state.economy?.treasury) < 0) {
         this.settleDebt(state, living);
