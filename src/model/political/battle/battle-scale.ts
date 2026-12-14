@@ -4,6 +4,7 @@ export const TICK_SECONDS = 8;
 const RANKS = 5; // a battalion stands so deep, a metre a man along its front
 const WIDEST = 1000; // men a battalion stands in five ranks at most: a bigger one stands deeper on the same front
 export const DEFAULT_BATTALION = 300; // men: the size the battle was balanced at
+export const SPACE_MIN_FRONT = 4; // field units: keeps a small fleet's ships spaced and visible
 export const COLS = 100; // the grid of a field of any size: a node is 1% of its width
 export const ROWS = 60;
 export const SURROUND = [2, 2]; // grid nodes of ground round each side of the field, across and down: drawn, never fought on
@@ -28,8 +29,8 @@ class BattleScaleModule {
    * The field for battalions of so many men; a siege takes in its whole burg and the land about it, top to bottom, as
    * far as the besiegers will stand off the walls
    */
-  getFieldSize(men: number, siegeRadius = Infinity, ring = SIEGE_RING): FieldSize {
-    const front = Math.min(men, WIDEST) / RANKS;
+  getFieldSize(men: number, siegeRadius = Infinity, ring = SIEGE_RING, minFront = 0): FieldSize {
+    const front = Math.max(Math.min(men, WIDEST) / RANKS, minFront);
     const army = front * FRONTS;
     const land = ring + front;
     const siege = Number.isFinite(siegeRadius)

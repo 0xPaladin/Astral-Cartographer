@@ -125,7 +125,12 @@ carry optional `space` stats from their roster (`class`, `role`, `attack`, `defe
 them; a roster without a class falls back to its role and land stats. `SpaceCombat`
 (`src/model/political/battle/space.ts`) applies shields and, in a missile duel, point defence,
 salvo reload, heat and closing-speed fire control. Boarding bypasses shields. A shield hit still
-marks the last loss, so a shielded exchange is not read as a lull. The auto-resolver's
+marks the last loss, so a shielded exchange is not read as a lull. A carrier or support ship
+screens friends within range with point defence and repairs their shields; a carrier near a fighter
+or corvette feeds its strike craft. The space field is sized from the actual battalion size with a
+minimum front, and ship marks keep a field-relative minimum width. Salvo ships cool only once
+reloaded, and the shield-hit morale shake is small enough that intact shields alone do not rout a
+fleet. The auto-resolver's
 `spaceUnitPower` reads the same class stats, so shields, point defence, salvoes, heat, speed and
 range change the quick estimate as well as the watched battle. Space orders are keyed by
 `spaceRole` (not the land category), and the session's doctrine adds a small role modifier; the

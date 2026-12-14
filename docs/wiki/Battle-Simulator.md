@@ -37,9 +37,13 @@ duel adds salvo reloads, a heat bar (a ship at full heat stops firing until it c
 defence against incoming salvos, and a closing-speed bonus that makes a head-on pass hit harder
 than a stern chase. Boarding bypasses shields. Space fleets draw up in fleet tactics only — lines,
 column, wedge, envelopment, refused flank and, in a line battle, a feigned retreat — and space
-roles have their own matchup table. The choice is remembered for the map unless you
-clear **Remember for this map**; each battle can still pick the other doctrine. A new Astral map
-starts on **Line of Battle**, the cinematic default. The tactical screen
+roles have their own matchup table. The space field is sized to the fleet rather than the 300-man
+reference, and ship marks keep a minimum size. Carriers and support ships screen nearby friends
+with point defence and repair nearby shields; a nearby carrier gives fighters and corvettes a
+strike bonus. A salvo ship cools only once reloaded, so capitals build heat across salvoes. The
+choice is remembered for the map unless you clear **Remember for this map**; each battle can still
+pick the other doctrine. A new Astral map starts on **Line of Battle**, the cinematic default. The
+tactical screen
 shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
 and adds a battlefield marker, exactly as a land battle does. Auto-resolve is a six-round estimate
 that uses the space-role matchup, the ship class stats (hull, shields, point defence, salvo, heat,

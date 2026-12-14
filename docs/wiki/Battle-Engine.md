@@ -47,8 +47,10 @@ regiments, and the watched battle passes the same value into the tactical regime
   (`SPACE_CLASSES` in `src/data/space-classes.ts`) supply hull attack, defence, speed, range,
   shields, point defence, salvo and heat; role supplies the counter. The auto-resolver uses both,
   keys space orders by role and applies the session's doctrine as a role modifier, so the quick
-  estimate and the watched battle read the same class stats. A star chart measured in light-years
-  cannot be read as a metre-scale battlefield.
+  estimate and the watched battle read the same class stats. The space field is sized from the
+  actual fleet with a minimum front; carriers and support ships screen and repair nearby friends,
+  and a carrier feeds nearby strike craft. A star chart measured in light-years cannot be read as a
+  metre-scale battlefield.
 
 ### Magic and matchup in the tactical engine
 

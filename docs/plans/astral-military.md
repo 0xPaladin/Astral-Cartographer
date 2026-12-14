@@ -354,6 +354,11 @@ space battle, armies fight on the ground, and only compatible blocks enter the f
 Inspector offers same-echelon targets, reinforcements filter by theatre, and Living World uses the
 same rules. Space orders and the doctrine modifier now key off the ship role.
 
+**Space feel.** The watched space field is sized from the actual fleet with a minimum front and
+mark size, not the 300-man reference. Space has shorter stand-off distances and a lower morale loss
+per hull. Carriers and support ships screen nearby friends, repair shields and feed strike craft;
+salvo ships cool only once reloaded, so capitals build heat across salvoes.
+
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.
 

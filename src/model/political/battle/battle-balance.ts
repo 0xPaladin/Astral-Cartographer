@@ -33,6 +33,7 @@ export const CHARGE_HASTE = 3; // how much faster than its pace a battalion runs
 // Morale
 
 export const MORALE_LOSS = 300; // morale a battalion loses when all its troops fall
+export const SPACE_MORALE_LOSS = 140; // the same for a ship battalion: a hull is worth more than a man
 export const NERVE = 12; // morale a round the odds at hand give or take, at most half of it
 export const REST = 4; // morale a round a battalion left alone recovers
 export const SHAKEN = 30; // morale under which a battalion does not attack

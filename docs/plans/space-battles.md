@@ -720,6 +720,27 @@ Goal: make the theatre and drafting rules match the fleets and armies the game a
 The remaining P1 work is the space scale/round retune, support/carrier fleet abilities and the
 deferred class-based counters.
 
+### Phase 3d — P1 space feel (shipped)
+
+Goal: make the watched battle read as a fleet action, not a land battle with ship icons.
+
+- [x] Size the space field from the actual battalion size with a minimum front (`SPACE_MIN_FRONT`),
+      instead of forcing the 300-man reference. A 13-battalion fleet now fights on a ~250-unit field
+      rather than a ~1,360-unit one, so first contact is much sooner.
+- [x] Keep small ship marks visible with a field-relative minimum mark width.
+- [x] Give space its own stand-off distances (`SPACE_EVADE`/`SPACE_LEASH`) and a lower
+      `SPACE_MORALE_LOSS`, so a two- or three-ship battalion is not routed by one hull loss.
+- [x] Give carriers and support ships fleet effects: a nearby carrier/support screens friends with
+      point defence, a support/carrier repairs nearby shields, and a nearby carrier gives fighters
+      and corvettes a strike bonus.
+- [x] Fix the heat model: salvo ships cool only once reloaded, so a capital overheats after about
+      six salvoes as documented.
+- [x] Reduce the shield-hit morale shake so an intact shielded fleet does not rout from absorbed
+      hits alone; update the shield/heat comments.
+
+Remaining P1 content: map the other five rosters across the class ladder and add more carrier
+strike-craft behaviour if the first pass feels too abstract.
+
 ### Phase 4 — Deferred
 
 - Space modifiers for auto-resolve (doctrine-neutral today).
