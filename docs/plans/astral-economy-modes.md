@@ -117,7 +117,9 @@ leaked[e]   = allocated[e] × leakageRate
 effective[e] = allocated[e] − leaked[e]
 supply     = ownShare × (1 − routeRisk) + (1 − ownShare) × (1 − blockadeRisk)
 access     = needs/comfort/variety from allocated consumption (Prosperity, mode-read)
-reserve   += extraction − Σ effective[e]
+surplus    = extraction − Σ effective[e]        // output left this run; unused capacity is lost
+stockpile += surplus                            // stored output, not stored capacity
+shortfall  = max(0, allocated − currentOutput − stockpile)
 ```
 
 - **Capacity** is an index of mobilizable output, not a currency. It is not transferable between
@@ -130,14 +132,16 @@ reserve   += extraction − Σ effective[e]
 - **Supply** is physical: own production vs imports, route risk, blockade/embargo friction. Tariffs and
   embargoes remain, read as trade restrictions rather than revenue.
 - **Access** is Prosperity measured from allocated consumption. Post-scarcity adds a needs floor.
-- **Reserve** is unallocated capacity, not cash. A negative reserve is a **supply crisis**, not debt.
+- **Surplus** is output left after the run's allocation. Unused capacity itself is lost.
+- **Stockpile** is stored output, not stored capacity: a granary that can cover a later allocation
+  shortfall. A shortfall is a **supply crisis**, not debt.
 
 ### 4.3 Concept mapping
 
 | FMG concept | Market | Command | Post-scarcity |
 |---|---|---|---|
 | Money | Credits | Requisition / tithe in kind | None; energy/compute |
-| Treasury | Cash reserve | Capacity reserve | Capacity buffer |
+| Treasury | Cash reserve | Output stockpile | Strategic output stockpile |
 | Taxes | Sales/poll tax | Extraction rate | Allocation claim |
 | Budget | % of taxes | % of extraction | % of extraction |
 | Corruption | Pocketed cash | Leakage | Bureaucratic drag |
@@ -156,7 +160,9 @@ The same ledger, with different defaults:
 - `access` has a needs floor (e.g. 0.9); luxury and variety still come from allocation.
 - `leakageRate` is "bureaucratic drag": low, but not zero.
 - `supplySecurity` is high; the constraint is coordination and political will, not scarcity.
-- Stability leans on legitimacy and cohesion; the burden term is extraction pressure, not tax burden.
+- The starting 30-day buffer is a stockpile of **output** (30 days of current allocation), never 30
+  days of capacity.
+- Stability leans on legitimacy, access and low drag; extraction is not a burden.
 
 ### 4.5 Market and mixed
 
@@ -180,9 +186,13 @@ export interface StateCommandLedger {
   allocated: Record<Expense, number>;
   leaked: number;                   // capacity lost to leakage
   effective: Record<Expense, number>;
-  reserve: number;                  // unallocated capacity; negative = supply crisis
+  provision: Record<Expense, number>;
+  surplus: number;                  // output left after allocation; unused capacity is lost
+  stockpile: number;                // stored output that can cover a later shortage
+  shortfall: number;                // allocation neither output nor stockpile covered
   supplySecurity: number;           // 0..1
   access: number;                   // 0..1
+  consumed?: Record<Expense, Record<number, number>>;
 }
 
 export interface StateFinance {
@@ -305,15 +315,17 @@ Keep the formula shape; switch the inputs by mode:
 
 `Stability` gains a mode-aware input helper; the parts and weights stay.
 
-### 6.8 Reserves and supply crisis
+### 6.8 Stockpiles and supply crisis
 
-- `reserve += extraction − Σ effective[e]` per day; the Living World banks a season.
-- A negative reserve is clamped to 0 and raises a **supply crisis** flag: stability penalty, military
+- `surplus = extraction − Σ effective[e]` per run: output left after allocation. Unused capacity itself
+  is lost; the Living World banks `surplus × 90` into the **stockpile** of output each season.
+- A run's allocation first draws on current production and imports, then on the stockpile. A
+  **shortfall** is what neither covered; it raises a **supply crisis**: stability penalty, military
   upkeep penalty, attrition. It never becomes a credit debt.
-- `stateDailySurplus` for non-market states returns `extraction − Σ allocated − leaked`; the stash target
-  and splendor logic reuse it.
-- The stash becomes **strategic reserves**: rare materials, relic tech, cultural archives. The
-  composition labels change; `sellStash` becomes "mobilize reserves" and credits `reserve`, not
+- `stateDailySurplus` for non-market states returns `surplus`; the stash target and splendor logic reuse
+  it.
+- The stash becomes **strategic reserves** of output: rare materials, relic tech, cultural archives. The
+  composition labels change; `sellStash` becomes "mobilize reserves" and credits the stockpile, not
   `treasury`.
 
 ---
@@ -338,14 +350,14 @@ Keep the formula shape; switch the inputs by mode:
 - Command/post-scarcity:
   - Revenue block becomes **Extraction**: extraction rate (%), capacity, extraction, adjustments.
   - Expenses block keeps the four shares and corruption, but the amounts are capacity, not credits.
-  - Day Balance becomes **Reserve**; a negative reserve reads "supply crisis".
+  - Day Balance becomes **Daily surplus**; a shortfall reads "supply crisis".
   - Tariffs become **Trade restrictions**: embargo and tariff rates still apply, but as supply friction,
     not revenue.
   - Effects keep Army upkeep, Corruption curbed, Infrastructure served, Court served.
 
 ### 7.3 State and province economy overviews
 
-- Non-market top cards: Capacity, Extraction, Allocation, Leakage, Supply security, Access, Reserves.
+- Non-market top cards: Capacity, Extraction, Allocation, Leakage, Supply security, Access, Stockpile.
 - Prosperity, Stability, Wealth stay; Wealth is capacity per capita in non-market modes.
 - No credits, no treasury, no tax burden.
 - Province cards show supply/access and its share of the polity's capacity.
@@ -363,7 +375,7 @@ Keep the formula shape; switch the inputs by mode:
 
 ### 7.6 States editor
 
-- Add an **Economy** column (mode selector) and mode-aware figures: for non-market states show Reserve,
+- Add an **Economy** column (mode selector) and mode-aware figures: for non-market states show Stockpile,
   Extraction burden, Leakage, Supply, Access instead of Treasury, Tax burden, Corruption.
 - Footer averages handle mixed maps by averaging within each mode or showing "—".
 
@@ -506,7 +518,7 @@ fantasy and Sword & Planet unchanged.
 3. Stability, military upkeep and stash read the command ledger in non-market modes.
 4. `settleSupplyCrisis` replaces `settleDebt` for non-market states.
 
-**Exit:** non-market states no longer use treasury, debt or tax spending; supply crises and reserves
+**Exit:** non-market states no longer use treasury, debt or tax spending; supply crises and stockpiles
 work; market states unchanged.
 
 ### Phase 2 delivery notes
@@ -518,13 +530,15 @@ work; market states unchanged.
 - `Production.produce()` assigns `burg.production` before command allocation and computes prosperity
   afterwards. `StateOrders` skips non-market states and clears their `spent`; `Taxes.collect` zeroes
   their `collected`, `pocketed` and `treasury`, so no tax ledger or debt remains.
-- `StateCommandLedger` gains `provision` and a split `dayReserve` (daily flow) / `reserve` (stockpile).
-  The Living World banks `dayReserve × 90` into `reserve` each season.
+- `StateCommandLedger` gains `provision`, `surplus` (output left after allocation), `stockpile`
+  (stored output, not capacity) and `shortfall`. The Living World banks `surplus × 90` into the
+  stockpile each season.
 - `Military.getUpkeep` reads `command.effective.military`; `Stability` reads command provision, extraction
   burden and leakage; `Prosperity` gets command infrastructure provision; `stateDailySurplus` uses
-  `dayReserve` for stash growth.
-- A negative reserve triggers `settleSupplyCrisis`, which disbands the newest block with supply-crisis
-  news instead of `settleDebt`; fiscal `bankrupt` reads the reserve for command states.
+  `surplus` for stash growth.
+- A shortfall — allocation that neither current output nor stockpile covers — triggers
+  `settleSupplyCrisis`, which disbands the newest block with supply-crisis news instead of `settleDebt`;
+  fiscal `bankrupt` reads the shortfall for command states.
 - Tests: `command-orders.test.ts` (allocation/consumption, market skip, no supply), `command-ledger`
   provision, `state-orders` command skip, `military-generator` command upkeep, `living-stash` command
   surplus.
@@ -533,7 +547,7 @@ work; market states unchanged.
 
 **Files:** `command-ledger.ts`, `living-fiscal.ts`, setting packs, tests.
 
-1. Access floor, drag defaults, capacity buffer.
+1. Access floor, drag defaults, output stockpile.
 2. Fiscal targets for extraction/leakage.
 3. Calibration on Astral Trek and Verse maps.
 
@@ -548,14 +562,15 @@ legitimacy/cohesion-driven.
   further.
 - Post-scarcity drag is 40% of the normal corruption rate, capped at 8 points. The ledger, stability,
   budget editor and access card label it **Drag** for post-scarcity and **Leakage** for command.
-- A post-scarcity polity seeds a 30-day capacity buffer on its first ledger and keeps banking
-  `dayReserve × 90` into the reserve each season.
+- A post-scarcity polity seeds a 30-day **stockpile of output** (30 days of current allocation) on its
+  first ledger and keeps banking `surplus × 90` into the stockpile each season. Capacity itself is never
+  banked.
 - Post-scarcity extraction is treated as no extraction burden in stability; the prosperity part reads
   the floored command access, so stability leans on court legitimacy, access and low drag.
 - `FiscalProfile.extractionRate` and `living-generator.driftExtraction()` let rulers drift a
   non-market polity's extraction rate: command 0.3–0.7, post-scarcity 0.5–0.8. The forecast path
   checks the drift without writing it.
-- Tests: command-ledger access/drag/buffer, post-scarcity stability parts, fiscal extraction target.
+- Tests: command-ledger access/drag/stockpile, post-scarcity stability parts, fiscal extraction target.
 
 ### Phase 4 — Mixed maps and cross-mode trade
 
@@ -612,7 +627,7 @@ Calibration targets (first pass, to be measured):
 | Leakage | 5–25% | 0–8% |
 | Supply security | 0.60–0.90 | 0.80–1.00 |
 | Access | 0.40–0.80 | 0.80–1.00 |
-| Reserve (days of extraction) | 0–30 | 10–60 |
+| Stockpile (days of allocation) | 0–30 | 10–60 |
 
 ---
 

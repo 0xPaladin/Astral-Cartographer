@@ -106,6 +106,8 @@ export const EconomyTerms = {
   supply: () => t("Supply security: own production and imports after route and blockade risk"),
   access: () => t("Access: how well allocated goods meet people's needs"),
   reserve: () => t("Reserve: unallocated capacity; a shortfall is a supply crisis"),
+  surplus: () => t("Surplus: output left after this run's allocation; spare capacity is not stored"),
+  stockpile: () => t("Stockpile: stored output that can cover a later shortage"),
   economyMode: () => t("Economy mode: market credits, command capacity, or post-scarcity access"),
   strategicReserves: () =>
     t("Strategic reserves: rare materials, relic tech and cultural archives, not spending money"),

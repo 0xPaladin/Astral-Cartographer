@@ -23,7 +23,10 @@ class CommandOrdersModule {
 
   private allocateState(state: State): void {
     const burgs = (pack.burgs ?? []).filter(burg => burg?.i && !burg.removed && burg.state === state.i);
-    if (!burgs.length) return;
+    if (!burgs.length) {
+      commandLedgerOf(state).shortfall = 0;
+      return;
+    }
 
     const ledger = commandLedgerOf(state);
     const supply = this.supplyOf(state, burgs);
@@ -32,16 +35,23 @@ class CommandOrdersModule {
       Record<number, number>
     >;
     let wrote = false;
+    let stockpile = ledger.stockpile;
+    let shortfall = 0;
 
     for (const expense of EXPENSES) {
       const capacity = ledger.effective[expense];
       if (!(capacity > 0)) continue;
       for (const [need, part] of EXPENSE_NEEDS[expense]) {
-        if (this.allocateNeed(burgs, need, capacity * part, supply, consumed[expense])) wrote = true;
+        const result = this.allocateNeed(burgs, need, capacity * part, supply, consumed[expense], stockpile);
+        wrote ||= result.wrote;
+        stockpile = result.stockpile;
+        shortfall += result.shortfall;
       }
     }
 
     ledger.consumed = consumed;
+    ledger.stockpile = Math.max(0, stockpile);
+    ledger.shortfall = shortfall;
     if (wrote) Pack.markChanged(); // the kept deals are new consumption: sums and prosperity read again
   }
 
@@ -67,16 +77,18 @@ class CommandOrdersModule {
     need: DemandCategory,
     capacity: number,
     supply: number[],
-    consumed: Record<number, number>
-  ): boolean {
+    consumed: Record<number, number>,
+    stockpile: number
+  ): { wrote: boolean; stockpile: number; shortfall: number } {
     const goods = (options.map?.goods ?? [])
-      .filter(good => (good.demandCoverage?.[need] ?? 0) > 0 && (supply[good.i] ?? 0) > 0.001)
+      .filter(good => (good.demandCoverage?.[need] ?? 0) > 0)
       .sort(
         (a, b) => (a.value || 1) / (a.demandCoverage?.[need] || 1) - (b.value || 1) / (b.demandCoverage?.[need] || 1)
       );
     let budget = capacity;
     let wrote = false;
 
+    // First draw from this run's output and imports.
     for (const good of goods) {
       if (budget <= 0.001) break;
       const cost = good.value || 1;
@@ -85,17 +97,35 @@ class CommandOrdersModule {
 
       supply[good.i] -= units;
       budget -= units * cost;
-      this.distribute(burgs, units, (burg, share) => {
-        Trade.recordDeal(burg.i, Markets.ofBurg(burg)?.i ?? 0, good.i, DEAL_KINDS.kept, {
-          units: share,
-          price: 0,
-          tax: 0
-        });
-        consumed[good.i] = (consumed[good.i] ?? 0) + share;
-        wrote = true;
-      });
+      this.record(burgs, good.i, units, consumed);
+      wrote = true;
     }
-    return wrote;
+
+    // Then open the stockpile of stored output, not spare capacity.
+    if (budget > 0.001 && stockpile > 0.001 && goods.length) {
+      const good = goods[0];
+      const cost = good.value || 1;
+      const units = Math.min(budget / cost, stockpile / cost);
+      if (units > 0.001) {
+        stockpile -= units * cost;
+        budget -= units * cost;
+        this.record(burgs, good.i, units, consumed);
+        wrote = true;
+      }
+    }
+
+    return { wrote, stockpile, shortfall: Math.max(0, budget) };
+  }
+
+  private record(burgs: Burg[], goodId: number, units: number, consumed: Record<number, number>): void {
+    this.distribute(burgs, units, (burg, share) => {
+      Trade.recordDeal(burg.i, Markets.ofBurg(burg)?.i ?? 0, goodId, DEAL_KINDS.kept, {
+        units: share,
+        price: 0,
+        tax: 0
+      });
+      consumed[goodId] = (consumed[goodId] ?? 0) + share;
+    });
   }
 
   private distribute(burgs: Burg[], units: number, add: (burg: Burg, share: number) => void): void {

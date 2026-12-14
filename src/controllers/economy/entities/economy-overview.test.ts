@@ -113,7 +113,7 @@ beforeEach(() => {
 });
 
 describe("EconomyOverview command state", () => {
-  it("shows capacity, extraction, allocation, leakage and reserves without credits", () => {
+  it("shows capacity, extraction, allocation, leakage and stockpiles without credits", () => {
     EconomyOverview.open("state", 1);
     const body = document.querySelector("#stateEconomy1Body")!;
 
@@ -122,7 +122,7 @@ describe("EconomyOverview command state", () => {
     expect(body.textContent).toContain("Allocation");
     expect(body.textContent).toContain("Leakage");
     expect(body.textContent).toContain("Supply security");
-    expect(body.textContent).toContain("Reserve");
+    expect(body.textContent).toContain("Stockpile");
     expect(body.textContent).not.toContain("Sales tax");
     expect(body.textContent).not.toContain("🟡");
   });

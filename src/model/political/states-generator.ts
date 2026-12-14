@@ -100,10 +100,12 @@ export interface StateCommandLedger {
   effective: Record<Expense, number>;
   /** How fully each bucket's effective allocation meets its need, from 0 to 1 */
   provision: Record<Expense, number>;
-  /** Unallocated capacity from the last run, a day's flow */
-  dayReserve: number;
-  /** Accumulated capacity reserve, banked by the Living World */
-  reserve: number;
+  /** Output left after this run's allocation; unused capacity itself is lost */
+  surplus: number;
+  /** Stored output that can cover a later shortage; not stored capacity */
+  stockpile: number;
+  /** Capacity value of this run's allocation that neither output nor stockpile covered */
+  shortfall: number;
   supplySecurity: number;
   access: number;
   /** Units allocated per bucket and good in the last command run */

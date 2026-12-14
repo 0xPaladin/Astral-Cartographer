@@ -562,7 +562,7 @@ function renderStatesPage(view: TableView<State>): void {
             EconomyTerms.open()
           )
         : sentences(
-            EconomyTerms.reserve(),
+            EconomyTerms.stockpile(),
             t("Extraction: {{rate}}% of capacity", { rate: rn((command?.extractionRate ?? 0) * 100, 1) }),
             EconomyTerms.open()
           );
@@ -597,7 +597,7 @@ function renderStatesPage(view: TableView<State>): void {
     const burden = taxBurden(s);
     const expenses = s.economy.budget;
     const neutrals = s.i ? null : Accounts.ofState(0);
-    const treasuryValue = mode === "market" ? s.economy.treasury : (command?.reserve ?? 0);
+    const treasuryValue = mode === "market" ? s.economy.treasury : (command?.stockpile ?? 0);
     const productValue = mode === "market" ? product : (command?.capacity ?? 0);
     const wealthValue = mode === "market" ? wealth : population > 0 ? (command?.capacity ?? 0) / population : 0;
     const burdenValue =

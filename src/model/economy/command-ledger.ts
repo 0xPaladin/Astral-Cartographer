@@ -20,7 +20,7 @@ export const POST_SCARCITY_NEEDS_FLOOR = 0.9;
 export const POST_SCARCITY_ACCESS_FLOOR = 0.8;
 export const POST_SCARCITY_DRAG = 0.4;
 export const POST_SCARCITY_DRAG_MAX = 8;
-export const POST_SCARCITY_BUFFER_DAYS = 30;
+export const POST_SCARCITY_STOCKPILE_DAYS = 30;
 
 /** The share of capacity a non-market polity claims by default. */
 export function defaultExtractionRate(state: State, mode: EconomyMode): number {
@@ -97,9 +97,11 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
   const routeRisk = routeRiskOf(state);
   const blockadeRisk = blockadeRiskOf(state);
   const supplySecurity = minmax(ownShare * (1 - routeRisk) + (1 - ownShare) * (1 - blockadeRisk), 0, 1);
-  const dayReserve = extraction - EXPENSES.reduce((total, expense) => total + effective[expense], 0);
-  const previousReserve = state.economy.command?.reserve;
-  const reserve = previousReserve ?? (mode === "post-scarcity" ? extraction * POST_SCARCITY_BUFFER_DAYS : 0);
+  const allocatedTotal = EXPENSES.reduce((total, expense) => total + effective[expense], 0);
+  const surplus = extraction - allocatedTotal;
+  const previousStockpile = state.economy.command?.stockpile;
+  const stockpile = previousStockpile ?? (mode === "post-scarcity" ? allocatedTotal * POST_SCARCITY_STOCKPILE_DAYS : 0);
+  const shortfall = state.economy.command?.shortfall ?? 0;
   const provision = {} as Record<Expense, number>;
   for (const expense of EXPENSES) provision[expense] = provisionOf(state, expense, effective[expense]);
 
@@ -111,8 +113,9 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
     leaked,
     effective,
     provision,
-    dayReserve,
-    reserve,
+    surplus,
+    stockpile,
+    shortfall,
     supplySecurity,
     access
   };

@@ -285,7 +285,7 @@ export function stateDailySurplus(state: { economy?: State["economy"] }): number
   const economy = state.economy;
   if (!economy) return 0;
   if (economy.command && economy.mode !== "market") {
-    return Math.round(Math.max(0, economy.command.dayReserve ?? 0) * 100) / 100;
+    return Math.round(Math.max(0, economy.command.surplus ?? 0) * 100) / 100;
   }
   const spent = EXPENSES.reduce((total, expense) => total + Number(economy.spent?.[expense] ?? 0), 0);
   const balance = Number(economy.collected ?? 0) - Number(economy.pocketed ?? 0) - spent;

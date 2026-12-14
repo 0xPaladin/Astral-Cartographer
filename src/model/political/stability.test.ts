@@ -181,8 +181,9 @@ describe("command stability", () => {
         leaked: 4,
         effective: { court: 9.6, administration: 4.8, infrastructure: 4.8, military: need / 2 },
         provision: { court: 0.5, administration: 1, infrastructure: 1, military: 0.5 },
-        dayReserve: 0,
-        reserve: 0,
+        surplus: 0,
+        stockpile: 0,
+        shortfall: 0,
         supplySecurity: 1,
         access: 0.25
       }
@@ -214,8 +215,9 @@ describe("command stability", () => {
         leaked: 2,
         effective: { court: 9.8, administration: 4.9, infrastructure: 4.9, military: need },
         provision: { court: 0.8, administration: 1, infrastructure: 1, military: 1 },
-        dayReserve: 0,
-        reserve: 1000,
+        surplus: 0,
+        stockpile: 1000,
+        shortfall: 0,
         supplySecurity: 1,
         access: 0.9
       }

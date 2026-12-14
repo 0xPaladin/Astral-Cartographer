@@ -9,8 +9,8 @@ import {
   commandLedgerOf,
   defaultExtractionRate,
   POST_SCARCITY_ACCESS_FLOOR,
-  POST_SCARCITY_BUFFER_DAYS,
-  POST_SCARCITY_NEEDS_FLOOR
+  POST_SCARCITY_NEEDS_FLOOR,
+  POST_SCARCITY_STOCKPILE_DAYS
 } from "./command-ledger";
 
 const good = { i: 1, name: "Rations", value: 2, tags: [], unit: "ton", icon: "", color: "", carriage: 1 };
@@ -84,8 +84,8 @@ describe("command ledger", () => {
     expect(ledger.allocated.military).toBeCloseTo(2.97, 5);
     expect(ledger.effective.court).toBeLessThanOrEqual(ledger.allocated.court);
     expect(ledger.leaked).toBeGreaterThanOrEqual(0);
-    expect(ledger.reserve).toBe(0);
-    expect(ledger.dayReserve).toBeCloseTo(
+    expect(ledger.stockpile).toBe(0);
+    expect(ledger.surplus).toBeCloseTo(
       ledger.extraction -
         (ledger.effective.court +
           ledger.effective.administration +
@@ -140,6 +140,7 @@ describe("command ledger", () => {
     expect(ledger.extraction).toBeCloseTo(16.5, 5);
     const allocated = Object.values(ledger.allocated).reduce((sum, value) => sum + value, 0);
     expect(ledger.leaked).toBeCloseTo(allocated * 0.08, 5); // 20% drag capped at 8%
-    expect(ledger.reserve).toBeCloseTo(ledger.extraction * POST_SCARCITY_BUFFER_DAYS, 5);
+    const effective = Object.values(ledger.effective).reduce((sum, value) => sum + value, 0);
+    expect(ledger.stockpile).toBeCloseTo(effective * POST_SCARCITY_STOCKPILE_DAYS, 5);
   });
 });

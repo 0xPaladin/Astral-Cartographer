@@ -93,11 +93,29 @@ describe("command orders", () => {
     expect(pack.deals.filter(deal => deal[3] === DEAL_KINDS.kept)).toHaveLength(0);
   });
 
-  it("leaves a bucket short when the polity has no supply", () => {
-    pack.burgs[1].production = [];
+  it("leaves a bucket short when the polity has no stockpile", () => {
+    const state = pack.states[1];
+    pack.burgs[1].production = [[1, 1]];
+    const ledger = commandLedgerOf(state);
+    for (const key of Object.keys(ledger.effective) as (keyof typeof ledger.effective)[]) ledger.effective[key] = 10;
+    ledger.stockpile = 0;
+
     CommandOrders.allocate();
-    const ledger = commandLedgerOf(pack.states[1]);
-    expect(pack.deals.filter(deal => deal[3] === DEAL_KINDS.kept)).toHaveLength(0);
-    expect(ledger.consumed).toBeDefined();
+    expect(pack.deals.filter(deal => deal[3] === DEAL_KINDS.kept).length).toBeGreaterThan(0);
+    expect(ledger.stockpile).toBe(0);
+    expect(ledger.shortfall).toBeGreaterThan(0);
+  });
+
+  it("draws from the stockpile of stored output when current supply is short", () => {
+    const state = pack.states[1];
+    pack.burgs[1].production = [[1, 1]];
+    const ledger = commandLedgerOf(state);
+    for (const key of Object.keys(ledger.effective) as (keyof typeof ledger.effective)[]) ledger.effective[key] = 10;
+    ledger.stockpile = 100;
+
+    CommandOrders.allocate();
+    expect(pack.deals.filter(deal => deal[3] === DEAL_KINDS.kept).length).toBeGreaterThan(0);
+    expect(ledger.stockpile).toBeLessThan(100);
+    expect(ledger.shortfall).toBe(0);
   });
 });

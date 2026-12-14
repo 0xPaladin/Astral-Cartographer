@@ -243,7 +243,7 @@ function renderCommandState(stateId: number, mode: EconomyMode): string {
     renderCommandCards(ledger, accounts, state, mode),
     accounts ? renderLiving(accounts, prosperityButton) : "",
     `<div class="columns">${renderCommandExtraction(ledger)}${renderCommandAllocation(state, ledger, mode)}</div>`,
-    `<div class="columns">${renderCommandSupply(ledger)}${renderCommandReserve(ledger)}</div>`
+    `<div class="columns">${renderCommandSupply(ledger)}${renderCommandStockpile(ledger)}</div>`
   ].join("");
 }
 
@@ -271,7 +271,7 @@ function renderCommandCards(
     )}
     ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("Own production and imports")], EconomyTerms.supply())}
     ${card(t("Access"), prosperityPercent(ledger.access), [t("From allocated goods")], EconomyTerms.access())}
-    ${card(t("Reserve"), formatCapacity(ledger.reserve), [t("Accumulated capacity, banked each season")], EconomyTerms.reserve())}
+    ${card(t("Stockpile"), formatCapacity(ledger.stockpile), [t("Stored output, not spare capacity")], EconomyTerms.stockpile())}
     ${card(t("Population"), si(population.total), [t("Rural: {{rural}}, urban: {{urban}}", { rural: si(population.rural), urban: si(population.urban) })], t("Population: rural and urban people"))}
   </div>`;
 }
@@ -304,7 +304,7 @@ function renderCommandAllocation(
         EconomyTerms.expenseTip(expense)
       )
     ).join("")}
-    <div class="total row budget"><span class="name">${t("Daily reserve")}</span><span class="right"></span><span></span><span class="right ${tone(ledger.dayReserve)}">${formatCapacity(ledger.dayReserve)}</span></div>
+    <div class="total row budget"><span class="name">${t("Daily surplus")}</span><span class="right"></span><span></span><span class="right ${tone(ledger.surplus)}">${formatCapacity(ledger.surplus)}</span></div>
     <div class="muted" data-tip="${mode === "post-scarcity" ? EconomyTerms.drag() : EconomyTerms.leakage()}">${mode === "post-scarcity" ? t("Drag") : t("Leakage")}: ${rn(corruption)}%</div>
   </div>`;
 }
@@ -317,11 +317,12 @@ function renderCommandSupply(ledger: StateCommandLedger): string {
   </div>`;
 }
 
-function renderCommandReserve(ledger: StateCommandLedger): string {
-  return `<div><h4 data-tip="${EconomyTerms.reserve()}"><span>${t("Reserve")}</span></h4>
-    ${capacityLine(t("Daily reserve"), formatCapacity(ledger.dayReserve), tone(ledger.dayReserve), EconomyTerms.reserve())}
-    ${capacityLine(t("Reserve"), formatCapacity(ledger.reserve), tone(ledger.reserve), EconomyTerms.reserve())}
-    <div class="muted">${t("A shortfall is a supply crisis, not a debt")}</div>
+function renderCommandStockpile(ledger: StateCommandLedger): string {
+  return `<div><h4 data-tip="${EconomyTerms.stockpile()}"><span>${t("Stockpile")}</span></h4>
+    ${capacityLine(t("Daily surplus"), formatCapacity(ledger.surplus), tone(ledger.surplus), EconomyTerms.surplus())}
+    ${capacityLine(t("Stockpile"), formatCapacity(ledger.stockpile), tone(ledger.stockpile), EconomyTerms.stockpile())}
+    ${ledger.shortfall > 0.001 ? capacityLine(t("Shortfall"), formatCapacity(ledger.shortfall), "negative", t("Allocation that neither output nor stockpile covered")) : ""}
+    <div class="muted">${t("Unused capacity is lost; only output is stored")}</div>
   </div>`;
 }
 

@@ -2852,8 +2852,11 @@ class LivingModel {
       if (!state?.i || state.removed) continue;
       const command = state.economy.command;
       if (command && effectiveEconomyMode(state) !== "market") {
-        command.reserve = Math.round(((command.reserve ?? 0) + (command.dayReserve ?? 0) * SEASON_DAYS) * 100) / 100;
-        if (command.reserve < 0) this.settleSupplyCrisis(state, living);
+        command.stockpile = Math.max(
+          0,
+          Math.round(((command.stockpile ?? 0) + (command.surplus ?? 0) * SEASON_DAYS) * 100) / 100
+        );
+        if (command.shortfall > 0) this.settleSupplyCrisis(state, living);
       } else if (Number(state.economy?.treasury) < 0) {
         this.settleDebt(state, living);
       }
@@ -3237,7 +3240,7 @@ class LivingModel {
       ),
       bankrupt:
         effectiveEconomyMode(state) !== "market"
-          ? Number(state.economy.command?.reserve ?? 0) < 0
+          ? Number(state.economy.command?.shortfall ?? 0) > 0
           : Number(state.economy.treasury ?? 0) < 0
     };
   }
@@ -3884,7 +3887,10 @@ class LivingModel {
 
   /** A command polity that over-allocates its capacity disbands a block instead of borrowing. */
   private settleSupplyCrisis(state: State, living: LivingWorldState): void {
-    if (state.economy.command) state.economy.command.reserve = 0;
+    if (state.economy.command) {
+      state.economy.command.stockpile = 0;
+      state.economy.command.shortfall = 0;
+    }
     this.disbandNewest(state, living, "supply");
   }
 
