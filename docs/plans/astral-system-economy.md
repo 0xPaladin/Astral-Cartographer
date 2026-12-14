@@ -1,6 +1,6 @@
 # Plan — Astral System Economy: Local Upkeep, Net Production and Polity Pools
 
-**Status:** Phase C delivered; phases D–F proposed
+**Status:** Phase D delivered; phases E–F proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Replace the current central-allocation command ledger for Astral non-market worlds with a
 **system-first** economy: gross production scales with actual system people, each system pays its local
@@ -608,6 +608,20 @@ Then:
 - Move post-scarcity floors to the profile.
 - Add unrest and stability/cohesion effects.
 - **Exit:** large empires pay more to govern; nicer governments have higher floors and steadier stability.
+
+### Phase D delivery notes
+
+- `PolityEconomy` now exposes `empire`: size from systems, colonies, districts and people; the profile's
+  threshold and rate produce `overhead`, `costMultiplier` and `stabilityPenalty`.
+- `StateCommandLedger` carries `empireSize`, `overhead`, `costMultiplier` and people-weighted `unrest` for
+  future views.
+- Stability gains explicit **Empire size** and **Unrest** parts. Overhead and unrest are people-weighted
+  from the system ledgers; profiles still set the post-scarcity floors and access.
+- Public works pay the empire cost multiplier when their treasury cost is checked and spent, so a large
+  empire pays more for the same project.
+- Polity profiles already drive admin friction, thresholds/rates, unrest, needs floors and access floors.
+- Tests: `polity-economy.test.ts` (empire overhead), `stability.test.ts` (overhead/unrest parts), plus
+  the stability overview and existing suite.
 
 ### Phase E — UI, CSV, docs, calibration
 

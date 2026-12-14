@@ -114,6 +114,25 @@ describe("polity economy pool", () => {
     expect(forces.fleetUpkeepMultiplier).toBeGreaterThan(1);
   });
 
+  it("adds empire size overhead from the polity profile", () => {
+    options.map.astralEconomy.profiles.imperium = {
+      adminFriction: 0.06,
+      empireSizeThreshold: 1,
+      empireSizeRate: 0.5,
+      unrestMultiplier: 1.1,
+      needsFloor: 0.8,
+      accessFloor: 0.65
+    };
+    SystemEconomy.refresh();
+    SystemUpkeep.allocateAll();
+    const empire = PolityEconomy.ofState(pack.states[1])!.empire;
+
+    expect(empire.size).toBeGreaterThan(1);
+    expect(empire.overhead).toBeGreaterThan(0);
+    expect(empire.costMultiplier).toBeGreaterThan(1);
+    expect(empire.stabilityPenalty).toBeGreaterThan(0);
+  });
+
   it("does not pool a market polity", () => {
     pack.states[1].economy.mode = "market";
     expect(PolityEconomy.ofState(pack.states[1])).toBeNull();

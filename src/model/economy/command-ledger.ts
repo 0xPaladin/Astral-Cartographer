@@ -163,6 +163,10 @@ function computeFromPolity(state: State, polity: PolityEconomyLedger): StateComm
     hardCurrencyTariff: state.economy.command?.hardCurrencyTariff ?? 0,
     tradeFriction: state.economy.command?.tradeFriction ?? 0,
     hardCurrencyShortfall: state.economy.command?.hardCurrencyShortfall ?? 0,
+    empireSize: polity.empire.size,
+    overhead: polity.empire.overhead,
+    costMultiplier: polity.empire.costMultiplier,
+    unrest: polity.unrest,
     supplySecurity: polity.supplySecurity,
     access: polity.access
   };

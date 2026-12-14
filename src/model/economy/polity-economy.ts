@@ -4,6 +4,7 @@ import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import type { State } from "@/model/political/states-generator";
 import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
+import { polityProfileForState } from "./polity-profiles";
 import { SystemEconomy } from "./system-economy";
 
 export const NAVAL_CAP_BASE = 100;
@@ -14,6 +15,19 @@ export const STARBASE_CAP_PER_SYSTEM = 0.5;
 export const NAVAL_OVERCAP_PENALTY = 1.5;
 export const STARBASE_OVERCAP_PENALTY = 1.5;
 export const STARBASE_UPKEEP = 5;
+export const COLONY_WEIGHT = 2;
+export const DISTRICT_WEIGHT = 1;
+export const POP_WEIGHT = 2;
+export const STABILITY_OVERHEAD = 0.5;
+
+export interface PolityEmpire {
+  size: number;
+  threshold: number;
+  rate: number;
+  overhead: number;
+  costMultiplier: number;
+  stabilityPenalty: number;
+}
 
 export interface PolityForces {
   navalCap: number;
@@ -46,8 +60,10 @@ export interface PolityEconomyLedger {
   reserve: number;
   shortage: number;
   access: number;
+  unrest: number;
   supplySecurity: number;
   forces: PolityForces;
+  empire: PolityEmpire;
 }
 
 class PolityEconomyModule {
@@ -58,15 +74,32 @@ class PolityEconomyModule {
     const systems = SystemEconomy.all().filter(system => system.stateId === state.i);
     if (!systems.length) return null;
 
+    const profile = polityProfileForState(state);
     const people = systems.reduce((sum, system) => sum + system.people, 0);
     const gross = sum(systems, system => system.gross);
     const friction = sum(systems, system => system.friction);
     const upkeep = sum(systems, system => system.upkeep.total);
     const net = sum(systems, system => system.net);
     const access = people > 0 ? systems.reduce((sum, system) => sum + system.access * system.people, 0) / people : 0;
+    const unrest = people > 0 ? systems.reduce((sum, system) => sum + system.unrest * system.people, 0) / people : 0;
     const pool = Math.max(0, net);
     const forces = forcesOf(state, systems.length, people / 1_000_000);
     const available = Math.max(0, pool - forces.starbaseUpkeep);
+    const districts = (state.provinces ?? []).filter(id => !pack.provinces?.[id]?.removed).length;
+    const empireSize =
+      systems.length +
+      Math.max(0, systems.length - 1) * COLONY_WEIGHT +
+      districts * DISTRICT_WEIGHT +
+      (people / 1_000_000) * POP_WEIGHT;
+    const overhead = Math.max(0, empireSize - profile.empireSizeThreshold) * profile.empireSizeRate;
+    const empire: PolityEmpire = {
+      size: empireSize,
+      threshold: profile.empireSizeThreshold,
+      rate: profile.empireSizeRate,
+      overhead,
+      costMultiplier: 1 + overhead,
+      stabilityPenalty: overhead * STABILITY_OVERHEAD
+    };
 
     const budget = state.economy.budget;
     const raw = {} as Record<Expense, number>;
@@ -101,8 +134,10 @@ class PolityEconomyModule {
       reserve: Math.max(0, available - spent),
       shortage: sum(systems, system => system.shortage),
       access,
+      unrest,
       supplySecurity: supplySecurityOf(state, gross),
-      forces
+      forces,
+      empire
     };
   }
 }

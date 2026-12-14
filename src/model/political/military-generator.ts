@@ -1788,7 +1788,7 @@ class MilitaryModule {
     const base = this.getNominalPower(stateId) * UPKEEP_COST;
     const state = pack.states?.[stateId];
     if (!state || effectiveEconomyMode(state) === "market") return base;
-    const multiplier = PolityEconomy.ofState(state)?.forces.fleetUpkeepMultiplier ?? 1;
+    const multiplier = PolityEconomy.ofState(state)?.forces?.fleetUpkeepMultiplier ?? 1;
     return base * multiplier;
   }
 

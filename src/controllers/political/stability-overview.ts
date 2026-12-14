@@ -263,6 +263,8 @@ function renderParts(stability: NonNullable<ReturnType<typeof Stability.get>>): 
     diversity: t("Minorities"),
     corruption: t("Corruption"),
     burden: t("Tax burden"),
+    overhead: t("Empire size"),
+    unrest: t("Unrest"),
     adjustments: t("Adjustments")
   };
   const signed = (value: number) => `${value >= 0 ? "+" : "−"}${rn(Math.abs(value) * 100)}`;

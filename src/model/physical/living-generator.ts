@@ -37,6 +37,7 @@ import { Corruption } from "@/model/economy/corruption";
 import { CrossModeTrade } from "@/model/economy/cross-mode-trade";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Markets } from "@/model/economy/markets-generator";
+import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Production } from "@/model/economy/production-generator";
 import { Routes } from "@/model/economy/routes-generator";
 import { StateOrders } from "@/model/economy/state-orders";
@@ -9413,14 +9414,15 @@ class LivingModel {
     const def = PROJECT_BY_ID[projectId];
     if (!state?.i || state.removed || !sSim || !def || sSim.project) return false;
     if (this.stateDevelopment(stateId) < def.minDevelopment) return false;
-    if (Number(state.economy.treasury ?? 0) < def.treasury) return false;
+    const cost = this.projectTreasuryCost(state, def.treasury);
+    if (Number(state.economy.treasury ?? 0) < cost) return false;
 
     if (!living.projects) living.projects = [];
     const target = targetId ?? this.projectTarget(state, def, living);
     if (target === null) return false;
     if (living.projects.some(project => project.id === def.id && project.targetId === target)) return false;
 
-    state.economy.treasury = Math.round((Number(state.economy.treasury) - def.treasury) * 100) / 100;
+    state.economy.treasury = Math.round((Number(state.economy.treasury) - cost) * 100) / 100;
     sSim.project = { id: def.id, scale: def.scale, targetId: target, turnsLeft: def.seasons };
     living.economyDirty = true;
     return true;
@@ -9493,26 +9495,33 @@ class LivingModel {
     }
   }
 
+  /** Empire-size overhead raises public-work costs. */
+  private projectTreasuryCost(state: State, base: number): number {
+    const multiplier = PolityEconomy.ofState(state)?.empire.costMultiplier ?? 1;
+    return Math.round(base * multiplier * 100) / 100;
+  }
+
   /** Pay for and begin the best work the ruler can afford and values. */
   private startProject(state: State, sSim: StatePolitySim, living: LivingWorldState): void {
     const development = this.stateDevelopment(state.i);
     const treasury = Number(state.economy.treasury ?? 0);
     const bias = rulerBias(state.i) ?? { martial: 0.1, civic: 0.1, pious: 0.1, cruel: 0 };
 
-    let best: { def: ProjectDef; target: number; score: number } | null = null;
+    let best: { def: ProjectDef; target: number; score: number; cost: number } | null = null;
     for (const def of PROJECTS) {
       if (development < def.minDevelopment) continue;
-      if (treasury < def.treasury + PROJECT_RESERVE) continue;
+      const cost = this.projectTreasuryCost(state, def.treasury);
+      if (treasury < cost + PROJECT_RESERVE) continue;
       const target = this.projectTarget(state, def, living);
       if (target === null) continue;
       const score = this.projectScore(state, def, target, bias, living);
       if (!best || score > best.score || (score === best.score && def.id < best.def.id)) {
-        best = { def, target, score };
+        best = { def, target, score, cost };
       }
     }
     if (!best) return;
 
-    state.economy.treasury = Math.round((treasury - best.def.treasury) * 100) / 100;
+    state.economy.treasury = Math.round((treasury - best.cost) * 100) / 100;
     sSim.project = { id: best.def.id, scale: best.def.scale, targetId: best.target, turnsLeft: best.def.seasons };
     living.economyDirty = true;
 

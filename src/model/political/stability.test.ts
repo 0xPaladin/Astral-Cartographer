@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Accounts } from "@/model/economy/accounts";
 import { Goods } from "@/model/economy/goods-generator";
+import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Prosperity } from "@/model/economy/prosperity";
 import { Military, UPKEEP_COST } from "./military-generator";
 import { Stability } from "./stability";
@@ -196,6 +197,37 @@ describe("command stability", () => {
     expect(result.parts.burden).toBeCloseTo(-0.12);
     expect(result.parts.corruption).toBeCloseTo(-0.05);
     expect(result.stability).toBeCloseTo(0.705, 2);
+  });
+
+  it("applies empire overhead and local unrest to stability", () => {
+    const state = pack.states[1];
+    state.form = "Monarchy";
+    state.burgs = 5;
+    (options as { generation?: unknown }).generation = { setting: "astralImperium" };
+    state.economy = {
+      ...state.economy,
+      mode: "command",
+      command: {
+        capacity: 100,
+        extraction: 40,
+        leaked: 4,
+        effective: { court: 0, administration: 0, infrastructure: 0, military: 0 },
+        provision: { court: 0, administration: 0, infrastructure: 0, military: 0 },
+        supplySecurity: 1,
+        access: 0.5
+      }
+    } as never;
+    vi.spyOn(Accounts, "ofState").mockReturnValue({ prosperity: 0.5, taxes: 0, product: 100 } as never);
+    vi.spyOn(Prosperity, "getRuralCell").mockReturnValue({ living: { prosperity: 0.5 } } as never);
+    vi.spyOn(PolityEconomy, "ofState").mockReturnValue({
+      effective: { military: 0 },
+      empire: { stabilityPenalty: 0.25 },
+      unrest: 0.5
+    } as never);
+
+    const result = Stability.get(1)!;
+    expect(result.parts.overhead).toBeCloseTo(-0.075);
+    expect(result.parts.unrest).toBeCloseTo(-0.1);
   });
 
   it("treats post-scarcity extraction as no burden and uses access", () => {
