@@ -126,6 +126,26 @@ The AI asks for one mission when nothing is in flight, preferring recon and EW b
 tactical battalion menu shows the four mission cards and the battle screen shows both sides' pools.
 Medieval and space battles have no support.
 
+### Modern tactics and battle types
+
+`MODERN_TACTICS` replaces the medieval list when `battle.era !== "medieval"`: fire and manoeuvre,
+bounding overwatch, suppress and flank, hasty defence, dug in, urban clear, mechanised assault,
+airmobile assault, delay and withdrawal. `Generals.getTactics()` filters them by side and by the
+roles actually present (`mechanisedAssault` needs armour or mechanised troops, `airmobileAssault`
+needs aviation, `urbanClear` needs a settlement on the field). The medieval list stays for medieval
+battles.
+
+Modern ground battles also choose an era-aware type in `defineBattleType()`: a meeting engagement by
+default, a hasty defence when the defender is encamped or on strong ground, an ambush when the
+attacker is ambushing, and a siege when walls or an assault are present. `meeting`, `hastyDefence`
+and `urban` reuse the field phases and commands, so every existing order and tactic stays valid.
+
+`MilitaryUnit.groundVariants` gives a branch a class ladder by development. `genericUnitType()`
+picks the last variant at or below the map's sampled development; for example `armor` is an IFV at
+low development and a main battle tank later, `aviation` a drone before a fighter-bomber. The
+military unit editor exposes `groundClass` and `groundRole`, and the same fields are validated in
+the options schema.
+
 Generation no longer selects roster units. `draft()` raises the configured `MilitaryUnit` branch
 (`marines`, `armor`, `artillery`, `strike_wings`, …) as a generic `UnitType`, so `Regiment.u` keys
 are branch names rather than roster ids. Old maps keep their roster ids and still resolve through

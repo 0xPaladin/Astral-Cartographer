@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createSupport } from "@/data/battle-options";
+import { genericUnitTypes } from "@/data/generic-units";
 import type { UnitCategory, UnitType } from "@/data/roster-content";
 import { type BattleRegiment, Battles } from "@/model/political/battle/battle";
 import type { BattleUnit } from "@/model/political/battle/battle-unit";
 import { Battlefields } from "@/model/political/battle/battlefield";
 import { Support, supportEffects, supportFromUnits } from "@/model/political/battle/support";
+import { getAstralMilitaryUnits } from "@/model/political/military-units";
 import type { ArmyUnit } from "@/types/battle";
 
 const type = (id: string, category: UnitCategory, ground: UnitType["ground"], men = 100): UnitType =>
@@ -94,6 +96,19 @@ describe("combined-arms support", () => {
     expect(support.air).toBeGreaterThan(0);
     expect(support.recon).toBeGreaterThan(0);
     expect(support.ew).toBeGreaterThan(0);
+    expect(support.supply).toBeGreaterThan(0.7);
+  });
+
+  it("raises support from the Astral branches", () => {
+    const types = genericUnitTypes(getAstralMilitaryUnits(), 85);
+    const units = ["artillery", "aviation", "survey", "logistics", "marines"].map(type => ({
+      type,
+      count: types[type]!.men,
+      exp: 0
+    }));
+    const support = supportFromUnits(units, types);
+    expect(support.artillery).toBeGreaterThan(0);
+    expect(support.air).toBeGreaterThan(0);
     expect(support.supply).toBeGreaterThan(0.7);
   });
 

@@ -1,5 +1,7 @@
 import { interpolateString, select, sum } from "d3";
 import { Controllers } from "@/controllers";
+import { GROUND_CLASSES } from "@/data/ground-classes";
+import type { GroundClass, GroundRole } from "@/data/roster-content";
 import { getRosterOptions } from "@/data/roster-store";
 import { Goods } from "@/model/economy/goods-generator";
 import { Icons } from "@/model/icons";
@@ -454,6 +456,22 @@ function togglePercentageMode(): void {
   militaryTable.refresh();
 }
 
+const GROUND_CLASSES_ORDER = Object.keys(GROUND_CLASSES) as GroundClass[];
+const GROUND_ROLES_ORDER: GroundRole[] = [
+  "infantry",
+  "mechanized",
+  "armor",
+  "artillery",
+  "airDefence",
+  "aviation",
+  "recon",
+  "engineer",
+  "signals",
+  "logistics",
+  "specialOperations",
+  "assault"
+];
+
 function militaryCustomize(): void {
   renderOptions();
   const types = ["levies", "melee", "ranged", "mounted", "machinery", "naval", "armored", "aviation", "magical"];
@@ -556,10 +574,17 @@ function militaryCustomize(): void {
   }
 
   function addUnitLine(unit: MilitaryUnit, saved = true): void {
-    const { type, icon, name, rural, urban, power, crew, separate } = unit;
+    const { type, icon, name, rural, urban, power, crew, separate, groundClass, groundRole } = unit;
     const row = document.createElement("tr");
     if (saved && options.map.military.units.some(known => known.name === name)) row.dataset.origin = name;
     const typeOptions = types.map(t => `<option ${type === t ? "selected" : ""} value="${t}">${t}</option>`).join(" ");
+    const groundClassOptions = GROUND_CLASSES_ORDER.map(
+      value =>
+        `<option ${groundClass === value ? "selected" : ""} value="${value}">${GROUND_CLASSES[value].label}</option>`
+    ).join("");
+    const groundRoleOptions = GROUND_ROLES_ORDER.map(
+      value => `<option ${groundRole === value ? "selected" : ""} value="${value}">${t(value)}</option>`
+    ).join("");
 
     const getLimitButton = (attr: "biomes" | "states" | "cultures" | "religions"): string => {
       const data = pack[attr] as LimitationItem[];
@@ -591,6 +616,18 @@ function militaryCustomize(): void {
         <td>
           <select data-tip="${t("Unit type to apply special rules on forces recalculation")}">
             ${typeOptions}
+          </select>
+        </td>
+        <td>
+          <select data-field="groundClass" data-tip="${t("Modern ground class: stats, range, armour and support identity")}">
+            <option value="" ${groundClass ? "" : "selected"}>${t("none")}</option>
+            ${groundClassOptions}
+          </select>
+        </td>
+        <td>
+          <select data-field="groundRole" data-tip="${t("Modern ground role: overrides the class role")}">
+            <option value="" ${groundRole ? "" : "selected"}>${t("class default")}</option>
+            ${groundRoleOptions}
           </select>
         </td>
         <td data-tip="${t("Check if unit is separate and can be stacked only with units of the same type")}">
@@ -696,9 +733,27 @@ function militaryCustomize(): void {
         number,
         number,
         string,
+        string,
+        string,
         number
       ];
-      const [icon, , goods, biomes, states, cultures, religions, rural, urban, crew, power, type, separate] = values;
+      const [
+        icon,
+        ,
+        goods,
+        biomes,
+        states,
+        cultures,
+        religions,
+        rural,
+        urban,
+        crew,
+        power,
+        type,
+        groundClass,
+        groundRole,
+        separate
+      ] = values;
 
       const unit: MilitaryUnit = {
         icon,
@@ -715,6 +770,12 @@ function militaryCustomize(): void {
       if (cultures) unit.cultures = cultures;
       if (religions) unit.religions = religions;
       if (goods) unit.goods = goods;
+      if (groundClass) unit.groundClass = groundClass as GroundClass;
+      if (groundRole) unit.groundRole = groundRole as GroundRole;
+      // fields the editor does not expose: keep the branch's class ladder and ship class
+      const original = options.map.military.units.find(known => known.name === (r.dataset.origin ?? names[i]));
+      if (original?.groundVariants) unit.groundVariants = original.groundVariants;
+      if (original?.spaceClass) unit.spaceClass = original.spaceClass;
       return unit;
     });
     const stale = Military.setRoster(
@@ -752,6 +813,8 @@ function renderOptions(): void {
               <th data-tip="${t("Average number of people in crew (used for total personnel calculation)")}">${t("Crew")}</th>
               <th data-tip="${t("Unit military power (used for battle simulation)")}">${t("Power")}</th>
               <th data-tip="${t("Unit type to apply special rules on forces recalculation")}">${t("Type")}</th>
+              <th data-tip="${t("Modern ground class: stats, range, armour and support identity")}">${t("Ground class")}</th>
+              <th data-tip="${t("Modern ground role: the tactical counter (overrides the class role)")}">${t("Ground role")}</th>
               <th data-tip="${t("Check if unit is separate and can be stacked only with units of the same type")}">
                 ${t("Separate")}
               </th>

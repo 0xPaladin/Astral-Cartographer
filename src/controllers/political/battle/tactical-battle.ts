@@ -733,7 +733,12 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
   menuSide = null;
 
   const space = current.theatre === "space";
-  const typeOptions = (space ? ["void", "missile"] : BATTLE_TYPES.filter(type => type !== "void" && type !== "missile"))
+  const era = current.era;
+  const modernTypes = new Set<BattleType>(["meeting", "hastyDefence", "urban"]);
+  const groundTypes = BATTLE_TYPES.filter(
+    type => type !== "void" && type !== "missile" && (era !== "medieval" || !modernTypes.has(type))
+  );
+  const typeOptions = (space ? ["void", "missile"] : groundTypes)
     .map(type => `<option value="${type}">${escapeHtml(BATTLE_TYPE_LABELS[type as BattleType] ?? type)}</option>`)
     .join("");
   const weatherOptions = WEATHERS.map(

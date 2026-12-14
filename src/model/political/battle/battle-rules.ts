@@ -9,7 +9,10 @@ export type BattleType =
   | "bombardment"
   | "air"
   | "void"
-  | "missile";
+  | "missile"
+  | "meeting"
+  | "hastyDefence"
+  | "urban";
 export type Stance = "hold" | "shoot" | "advance" | "flee";
 export type Phase =
   | "skirmish"
@@ -47,7 +50,10 @@ export const BATTLE_TYPES: BattleType[] = [
   "bombardment",
   "air",
   "void",
-  "missile"
+  "missile",
+  "meeting",
+  "hastyDefence",
+  "urban"
 ];
 
 export const SURRENDER = "surrendering"; // the phase a side lays down its arms in, of any battle type; final
@@ -90,6 +96,18 @@ export const PHASES: Record<BattleType, Record<Side, Phase[]>> = {
   missile: {
     attackers: ["shelling", "bombardment", "chase", "withdrawal", SURRENDER],
     defenders: ["shelling", "bombardment", "chase", "withdrawal", SURRENDER]
+  },
+  meeting: {
+    attackers: ["skirmish", "melee", "pursue", "retreat", SURRENDER],
+    defenders: ["skirmish", "melee", "pursue", "retreat", SURRENDER]
+  },
+  hastyDefence: {
+    attackers: ["skirmish", "melee", "pursue", "retreat", SURRENDER],
+    defenders: ["skirmish", "melee", "pursue", "retreat", SURRENDER]
+  },
+  urban: {
+    attackers: ["skirmish", "melee", "pursue", "retreat", SURRENDER],
+    defenders: ["skirmish", "melee", "pursue", "retreat", SURRENDER]
   }
 };
 
@@ -166,7 +184,10 @@ export const POSTURES: Record<BattleType, Record<Side, Postures>> = {
   missile: {
     attackers: { apart: "shelling", close: "bombardment", chase: "chase", run: "withdrawal" },
     defenders: { apart: "shelling", close: "bombardment", chase: "chase", run: "withdrawal" }
-  }
+  },
+  meeting: { attackers: FIELD_POSTURES, defenders: FIELD_POSTURES },
+  hastyDefence: { attackers: FIELD_POSTURES, defenders: FIELD_POSTURES },
+  urban: { attackers: FIELD_POSTURES, defenders: FIELD_POSTURES }
 };
 
 type Commands = Partial<Record<Command, Phase>>;
@@ -281,7 +302,10 @@ export const COMMANDS: Record<BattleType, Record<Side, Commands>> = {
       retreat: "withdrawal",
       surrender: SURRENDER
     }
-  }
+  },
+  meeting: { attackers: FIELD_COMMANDS, defenders: FIELD_COMMANDS },
+  hastyDefence: { attackers: FIELD_COMMANDS, defenders: FIELD_COMMANDS },
+  urban: { attackers: FIELD_COMMANDS, defenders: FIELD_COMMANDS }
 };
 
 class BattleRulesModule {
@@ -305,7 +329,16 @@ class BattleRulesModule {
 
   /** A battle of two lines: no walls, no ambush, no ships to land from */
   isOpen(type: BattleType): boolean {
-    return type === "field" || type === "naval" || type === "air" || type === "void" || type === "missile";
+    return (
+      type === "field" ||
+      type === "naval" ||
+      type === "air" ||
+      type === "void" ||
+      type === "missile" ||
+      type === "meeting" ||
+      type === "hastyDefence" ||
+      type === "urban"
+    );
   }
 
   /** Fought in space, on an empty field with no weather or ground */
@@ -360,15 +393,20 @@ class BattleRulesModule {
     if (type === "ambush") return `${place} Ambush`;
     if (type === "landing") return `${place} Landing`;
     if (type === "bombardment") return `Bombardment of ${place}`;
+    if (type === "meeting") return `Meeting engagement at ${place}`;
+    if (type === "hastyDefence") return `Hasty defence of ${place}`;
+    if (type === "urban") return `Urban battle of ${place}`;
     return `${place} Air Battle`;
   }
 
   getTypeName(type: BattleType): string {
     if (type === "void") return "line battle";
     if (type === "missile") return "missile duel";
-    if (type === "field") return "field battle";
+    if (type === "field" || type === "meeting") return "field battle";
     if (type === "naval") return "naval battle";
     if (type === "air") return "battle";
+    if (type === "hastyDefence") return "hasty defence";
+    if (type === "urban") return "urban battle";
     return type;
   }
 

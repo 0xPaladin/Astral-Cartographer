@@ -109,6 +109,36 @@ const militaryUnit = z.strictObject({
       "sofTeam"
     ])
     .optional(),
+  groundVariants: z
+    .array(
+      z.strictObject({
+        development: z.number().min(0).max(100),
+        class: z.enum([
+          "levy",
+          "lineInfantry",
+          "archer",
+          "cavalry",
+          "fieldGun",
+          "rifleInfantry",
+          "assaultInfantry",
+          "machineGun",
+          "antiTank",
+          "mainBattleTank",
+          "infantryFightingVehicle",
+          "selfPropelledGun",
+          "rocketArtillery",
+          "samBattery",
+          "fighterBomber",
+          "drone",
+          "reconTeam",
+          "engineerTeam",
+          "ewTeam",
+          "supplyColumn",
+          "sofTeam"
+        ])
+      })
+    )
+    .optional(),
   groundRole: z
     .enum([
       "infantry",

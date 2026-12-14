@@ -3,7 +3,7 @@
 
 import type { MilitaryUnit } from "@/types/military";
 import { GROUND_CLASSES } from "./ground-classes";
-import { MEN_PER_BLOCK, type UnitCategory, type UnitType } from "./roster-content";
+import { type GroundClass, MEN_PER_BLOCK, type UnitCategory, type UnitType } from "./roster-content";
 
 const CLASSIC_CATEGORY: Record<string, UnitCategory> = {
   levies: "melee",
@@ -36,8 +36,16 @@ const fallbackStats = (unit: MilitaryUnit) => {
   };
 };
 
-export function genericUnitType(unit: MilitaryUnit): UnitType {
-  const groundClass = unit.groundClass;
+/** The branch's class at a map's development: the last variant at or below it, else the base class. */
+export function groundClassFor(unit: MilitaryUnit, development = 100): GroundClass | undefined {
+  let chosen = unit.groundClass;
+  for (const variant of [...(unit.groundVariants ?? [])].sort((a, b) => a.development - b.development))
+    if (variant.development <= development) chosen = variant.class;
+  return chosen;
+}
+
+export function genericUnitType(unit: MilitaryUnit, development = 100): UnitType {
+  const groundClass = groundClassFor(unit, development);
   const ground = groundClass ? GROUND_CLASSES[groundClass] : undefined;
   const fallback = fallbackStats(unit);
   const space = Boolean(unit.spaceClass);
@@ -77,15 +85,20 @@ export function isMilitaryBranch(unit: Partial<MilitaryUnit> | undefined): unit 
   );
 }
 
-const cache = new WeakMap<readonly MilitaryUnit[], Record<string, UnitType>>();
+const cache = new WeakMap<readonly MilitaryUnit[], Map<number, Record<string, UnitType>>>();
 
-export function genericUnitTypes(units: readonly MilitaryUnit[]): Record<string, UnitType> {
-  const cached = cache.get(units);
+export function genericUnitTypes(units: readonly MilitaryUnit[], development = 100): Record<string, UnitType> {
+  let byDevelopment = cache.get(units);
+  if (!byDevelopment) {
+    byDevelopment = new Map();
+    cache.set(units, byDevelopment);
+  }
+  const cached = byDevelopment.get(development);
   if (cached) return cached;
   const types: Record<string, UnitType> = {};
   for (const unit of units) {
-    if (isMilitaryBranch(unit)) types[unit.name] = genericUnitType(unit);
+    if (isMilitaryBranch(unit)) types[unit.name] = genericUnitType(unit, development);
   }
-  cache.set(units, types);
+  byDevelopment.set(development, types);
   return types;
 }

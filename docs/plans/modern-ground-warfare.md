@@ -419,13 +419,13 @@ Goal: artillery, air, recon, EW and logistics decide battles.
 
 Goal: modern battles use modern vocabulary and every Astral branch is mapped.
 
-- [ ] Era-filtered tactic lists.
-- [ ] Modern battle types (`meeting`, `hastyDefence`, `urban`, etc.).
-- [ ] Map every Astral branch to a ground class and role.
-- [ ] Tech-gated industrial/modern/future variants.
-- [ ] Support availability by branch.
-- [ ] Docs and editor fields.
-- [ ] Tests: tactic filtering, battle-type choice, every branch’s mapping.
+- [x] Era-filtered tactic lists.
+- [x] Modern battle types (`meeting`, `hastyDefence`, `urban`, etc.).
+- [x] Map every Astral branch to a ground class and role.
+- [x] Tech-gated industrial/modern/future variants.
+- [x] Support availability by branch.
+- [x] Docs and editor fields.
+- [x] Tests: tactic filtering, battle-type choice, every branch’s mapping.
 
 ### Phase 4 — Balance, scale and polish
 

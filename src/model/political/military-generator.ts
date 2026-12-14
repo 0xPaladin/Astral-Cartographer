@@ -1650,8 +1650,27 @@ class MilitaryModule {
     }
   }
 
+  /** Mean development of the map's settled cells, sampled to stay cheap; branches use it for class variants. */
+  private getMapDevelopment(): number {
+    try {
+      const values = pack.cells?.development;
+      if (!values?.length) return 100;
+      let total = 0;
+      let count = 0;
+      for (let i = 0; i < values.length; i += 32) {
+        const value = values[i] ?? 0;
+        if (value <= 0) continue;
+        total += value;
+        count++;
+      }
+      return count ? total / count : 100;
+    } catch {
+      return 100;
+    }
+  }
+
   getUnitTypes(): Record<string, UnitType> {
-    const generic = genericUnitTypes(options.map.military?.units ?? []);
+    const generic = genericUnitTypes(options.map.military?.units ?? [], this.getMapDevelopment());
     try {
       const content = currentContent()?.content;
       // roster content wins where the id exists, so old maps keep their stats; generic branches fill the rest

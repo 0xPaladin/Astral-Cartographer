@@ -131,7 +131,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 0.5,
       type: "levies",
       separate: 0,
-      groundClass: "levy"
+      groundClass: "levy",
+      groundVariants: [{ development: 0, class: "levy" }]
     },
     {
       icon: "⚡",
@@ -143,6 +144,10 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "melee",
       separate: 0,
       groundClass: "assaultInfantry",
+      groundVariants: [
+        { development: 0, class: "rifleInfantry" },
+        { development: 34, class: "assaultInfantry" }
+      ],
       goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
@@ -155,6 +160,10 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "ranged",
       separate: 0,
       groundClass: "rifleInfantry",
+      groundVariants: [
+        { development: 0, class: "lineInfantry" },
+        { development: 34, class: "rifleInfantry" }
+      ],
       goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
@@ -263,6 +272,10 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "armor",
       separate: 0,
       groundClass: "mainBattleTank",
+      groundVariants: [
+        { development: 0, class: "infantryFightingVehicle" },
+        { development: 54, class: "mainBattleTank" }
+      ],
       goods: ["Composite Building Material", "Conventional Munitions", "Parts, Starship Maintenance"]
     },
     {
@@ -275,6 +288,10 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "artillery",
       separate: 0,
       groundClass: "selfPropelledGun",
+      groundVariants: [
+        { development: 0, class: "fieldGun" },
+        { development: 34, class: "selfPropelledGun" }
+      ],
       goods: ["Conventional Munitions", "Semiconductors & Avionics", "Common Metals & Feedstock"]
     },
     {
@@ -287,6 +304,10 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "aviation",
       separate: 0,
       groundClass: "fighterBomber",
+      groundVariants: [
+        { development: 0, class: "drone" },
+        { development: 54, class: "fighterBomber" }
+      ],
       goods: ["Parts, Starship Maintenance", "Semiconductors & Avionics", "Fusion Plants"]
     },
     {
@@ -299,6 +320,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "logistics",
       separate: 0,
       groundClass: "supplyColumn",
+      groundVariants: [{ development: 0, class: "supplyColumn" }],
       goods: ["Basic Rations & Organics", "Tools, Industrial", "Parts, Starship Maintenance"]
     },
     {
@@ -311,6 +333,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       type: "specialOperations",
       separate: 0,
       groundClass: "sofTeam",
+      groundVariants: [{ development: 0, class: "sofTeam" }],
       goods: ["Small Arms, Advanced", "Exotic Circuitry & AI Cores", "Medical Supplies, Advanced"]
     },
     {

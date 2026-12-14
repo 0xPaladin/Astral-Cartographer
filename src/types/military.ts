@@ -15,6 +15,8 @@ export type MilitaryUnit = {
   groundClass?: GroundClass;
   /** Ground branch: overrides the class's tactical role. */
   groundRole?: GroundRole;
+  /** Ground class by development: the last entry at or below the map's development wins. */
+  groundVariants?: { development: number; class: GroundClass }[];
   biomes?: number[];
   states?: number[];
   cultures?: number[];

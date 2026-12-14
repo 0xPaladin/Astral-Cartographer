@@ -35,7 +35,17 @@ import {
 } from "./battle-rules";
 import { COLS, ROWS } from "./battle-scale";
 import { type Battlefield, Battlefields, type FieldBurg, type FieldWall, type WallPost } from "./battlefield";
-import { Formations, GAP, type Place, ROLES, ROW_GAP, SPACE_SHAPES, TACTICS, type TacticName } from "./formations";
+import {
+  Formations,
+  GAP,
+  MODERN_TACTICS,
+  type Place,
+  ROLES,
+  ROW_GAP,
+  SPACE_SHAPES,
+  TACTICS,
+  type TacticName
+} from "./formations";
 import { Movement, PACE, ROUND_TICKS } from "./movement";
 import { Pathfinding } from "./pathfinding";
 import { Sight } from "./sight";
@@ -633,12 +643,39 @@ class GeneralModule {
       return this.canRing(battle, battalions) ? ["ring", "lines"] : ["lines", "ring"];
     }
     if (type === "siege" && Movement.hasWalls(battle)) return [];
+    if (battle.era !== "medieval" && !BattleRules.isSpace(type) && type !== "air") {
+      const modern = this.modernTactics(battle, side);
+      return modern.length > 1 ? modern : [];
+    }
     const crossing = side === "defenders" && this.findCrossing(battle) !== null;
     const retreats = battle[side].plan.tactic === "strategicRetreat" && !this.getHandTactic(battle, side);
     const likely = this.rateTactics(battle, side, battalions, crossing)[0].map(([name]) => name);
     if (retreats) likely.unshift("strategicRetreat");
     const names = [...new Set([...likely, ...this.getDrawUpTactics(battle, side, crossing)])];
     return names.length > 1 ? names : [];
+  }
+
+  /** Modern ground tactics by the battle type and the roles a side actually fields. */
+  private modernTactics(battle: Battle, side: Side): TacticName[] {
+    const roles = new Set(battle.battalions.filter(battalion => battalion.side === side).map(b => b.groundRole));
+    const preferred: TacticName[] =
+      side === "defenders"
+        ? ["dugIn", "hastyDefence", "delay", "withdrawal", "boundingOverwatch", "fireAndManoeuvre"]
+        : [
+            "fireAndManoeuvre",
+            "suppressAndFlank",
+            "mechanisedAssault",
+            "airmobileAssault",
+            "urbanClear",
+            "boundingOverwatch"
+          ];
+    return preferred.filter(name => {
+      if (!MODERN_TACTICS.includes(name)) return false;
+      if (name === "urbanClear") return battle.field.burgs.length > 0;
+      if (name === "airmobileAssault") return roles.has("aviation");
+      if (name === "mechanisedAssault") return roles.has("mechanized") || roles.has("armor");
+      return true;
+    });
   }
 
   private choice(tactic: TacticName | null, waits = false, storms = false): GeneralChoice {
@@ -677,6 +714,12 @@ class GeneralModule {
       if (side === "defenders" || field.held === null || battle.battalions.length > 28) return [];
       const short = this.getOdds(battle, side) / this.getStormOdds(battle);
       return short >= 2 / 3 && short < 1 ? [this.choice(null), this.choice(null, false, true)] : [];
+    }
+    if (battle.era !== "medieval" && !BattleRules.isSpace(type) && type !== "air") {
+      const names = this.modernTactics(battle, side);
+      const choices = names.map(name => this.choice(name));
+      if (side === "defenders" && names[0]) choices.push(this.choice(names[0], true));
+      return choices.length < 2 ? [] : choices;
     }
 
     // wagons, or stakes before a foe with riders, make the going slow to reckon too

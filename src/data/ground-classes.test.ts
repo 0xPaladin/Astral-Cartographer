@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { genericUnitType, genericUnitTypes } from "@/data/generic-units";
+import { genericUnitType, genericUnitTypes, groundClassFor } from "@/data/generic-units";
 import { GROUND_CLASSES, groundArmourFactor, groundMatchup, groundStatsOf } from "@/data/ground-classes";
 import type { UnitType } from "@/data/roster-content";
 import { MEN_PER_BLOCK } from "@/data/roster-content";
+import { getAstralMilitaryUnits } from "@/model/political/military-units";
 import type { MilitaryUnit } from "@/types/military";
 
 const unit = (overrides: Partial<UnitType> = {}): UnitType =>
@@ -96,6 +97,26 @@ describe("generic branch units", () => {
     const fleet = genericUnitType(branch({ name: "strike_wings", type: "naval", spaceClass: "fighter" }));
     expect(fleet.domain).toBe("space");
     expect(fleet.space?.class).toBe("fighter");
+  });
+
+  it("maps every Astral branch to a class and role", () => {
+    for (const branch of getAstralMilitaryUnits()) {
+      expect(Boolean(branch.groundClass || branch.spaceClass)).toBe(true);
+      if (branch.spaceClass) continue;
+      expect(GROUND_CLASSES[branch.groundClass!]).toBeTruthy();
+      expect(groundStatsOf(genericUnitType(branch, 100)).role).toBeTruthy();
+    }
+  });
+
+  it("picks a class variant by development", () => {
+    const armor = getAstralMilitaryUnits().find(branch => branch.name === "armor")!;
+    const marines = getAstralMilitaryUnits().find(branch => branch.name === "marines")!;
+    expect(groundClassFor(armor, 20)).toBe("infantryFightingVehicle");
+    expect(groundClassFor(armor, 60)).toBe("mainBattleTank");
+    expect(groundClassFor(marines, 10)).toBe("rifleInfantry");
+    expect(groundClassFor(marines, 60)).toBe("assaultInfantry");
+    expect(genericUnitType(armor, 20).ground?.class).toBe("infantryFightingVehicle");
+    expect(genericUnitType(armor, 60).ground?.class).toBe("mainBattleTank");
   });
 
   it("caches the table for a branch list", () => {

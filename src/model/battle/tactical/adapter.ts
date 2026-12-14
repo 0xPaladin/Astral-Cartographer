@@ -85,7 +85,7 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
   const era = options.era ?? session.era ?? getBattleEra();
   const support = options.support ?? session.support ?? { attackers: createSupport(), defenders: createSupport() };
   const doctrine = space ? (options.doctrine ?? DEFAULT_SPACE_DOCTRINE) : null;
-  const type = options.type ?? (space ? defineSpaceType(doctrine ?? undefined) : defineBattleType(session));
+  const type = options.type ?? (space ? defineSpaceType(doctrine ?? undefined) : defineBattleType(session, { era }));
   const x = options.x ?? 0;
   const y = options.y ?? 0;
   const units = toBattleUnits(
