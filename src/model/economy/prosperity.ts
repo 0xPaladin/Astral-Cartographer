@@ -1,5 +1,6 @@
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Pack } from "@/model/graph/pack-generator";
+import { resolveSystemSocietyMeta, systemPeopleFor } from "@/model/physical/astral-naming";
 import type { EconomyMode, Good } from "@/types/economy";
 import { Corruption, type ProvinceCorruption } from "./corruption";
 import { DEAL_KINDS } from "./deals";
@@ -86,6 +87,15 @@ function stateModeForBurg(burgId: number): EconomyMode {
   return stateMode(pack.burgs?.[burgId]?.state);
 }
 
+/** The population demand and consumption are measured in: system millions for non-market Astral, points otherwise. */
+export function demandPopulationForBurg(burgId: number): number {
+  const burg = pack.burgs?.[burgId];
+  if (!burg?.i) return 0;
+  if (stateModeForBurg(burgId) === "market") return burg.population ?? 0;
+  const meta = resolveSystemSocietyMeta(burgId);
+  return systemPeopleFor(burg.population ?? 0, meta?.settingId, meta?.regime) / 1_000_000;
+}
+
 function stateModeForCell(cellId: number): EconomyMode {
   return stateMode(pack.cells?.state?.[cellId]);
 }
@@ -151,7 +161,7 @@ class ProsperityModule {
       this.burgs.set(
         burg.i,
         this.measure({
-          people: burg.population,
+          people: demandPopulationForBurg(burg.i),
           goods,
           needsCost,
           infrastructure: infrastructure(burg.cell)

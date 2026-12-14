@@ -1,6 +1,6 @@
 # Plan — Astral System Economy: Local Upkeep, Net Production and Polity Pools
 
-**Status:** Phase A delivered; phases B–F proposed
+**Status:** Phase B delivered; phases C–F proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Replace the current central-allocation command ledger for Astral non-market worlds with a
 **system-first** economy: gross production scales with actual system people, each system pays its local
@@ -561,6 +561,21 @@ Then:
 - Implement `SystemUpkeep.allocateLocal()` and write local kept deals.
 - Keep polity expenses on the old command ledger temporarily, fed by net.
 - **Exit:** a system’s net is local-first; a deficit is a local shortage; market unchanged.
+
+### Phase B delivery notes
+
+- `SystemUpkeep.allocateAll()` spends each non-market system's local budget on its own demand
+  categories first and writes `kept` deals. `CommandOrders.allocate()` is no longer called by production;
+  the module remains for legacy tests and Phase C removal.
+- Local allocation is measured in economic population: actual system people / 1M for non-market systems.
+  `Prosperity.demandPopulationForBurg()` and `Accounts` use the same measure, so local kept deals and
+  prosperity targets stay in one unit.
+- Local goods cost replaces the fixed upkeep payment: `net = distributable − local goods paid −
+  infrastructure paid`, and a need the budget cannot cover becomes `shortage`.
+- The old `StateCommandLedger` still computes polity expenses and provision for now; the new net is reported
+  but is not yet the state budget source. Phase C replaces that with the polity pool and force costs.
+- Tests: `system-upkeep.test.ts` (local kept deals, local shortage, market skip), plus the existing
+  prosperity/production/full economy suites.
 
 ### Phase C — Polity pool and force costs
 

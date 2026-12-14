@@ -13,7 +13,7 @@ import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
 import { polityProfileForState, polityProfileIdForState } from "./polity-profiles";
 
-/** Calibration anchors for the shadow system ledger. Phase A computes but does not spend them. */
+/** Calibration anchors for the people-scaled system ledger. */
 export const CAPACITY_PER_MILLION = 1;
 export const BASE_PRODUCTIVITY = 2;
 export const SIZE_UPKEEP_DRAG = 0.08;
@@ -32,7 +32,7 @@ export interface SystemUpkeep {
   total: number;
 }
 
-/** The Phase A shadow ledger for one non-market system. */
+/** The per-system ledger; Phase B spends its local upkeep through SystemUpkeep. */
 export interface SystemEconomyLedger {
   burgId: number;
   stateId: number;
@@ -52,13 +52,14 @@ export interface SystemEconomyLedger {
   stockpile: number;
   access: number;
   unrest: number;
+  consumption?: Record<number, number>;
 }
 
 class SystemEconomyModule {
   private ledgers = new Map<number, SystemEconomyLedger>();
   private source: unknown[] = [];
 
-  /** Recompute the shadow ledger after a physical economy run. Reads only; spends nothing. */
+  /** Recompute the people-scaled ledger after a physical economy run. */
   refresh(): void {
     const source = [
       Pack.revision,

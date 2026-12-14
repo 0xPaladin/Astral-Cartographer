@@ -7,7 +7,7 @@ import { DEAL_KINDS, Deals } from "./deals";
 import { Goods } from "./goods-generator";
 import { Markets } from "./markets-generator";
 import { Output } from "./output";
-import { type Living, PROSPERITY_LEVELS, Prosperity } from "./prosperity";
+import { demandPopulationForBurg, type Living, PROSPERITY_LEVELS, Prosperity } from "./prosperity";
 import { Taxes } from "./taxes";
 
 type Group = "urban" | "rural";
@@ -246,13 +246,14 @@ class AccountsModule {
 
     for (const burg of pack.burgs) {
       if (!burg.i || burg.removed || !burg.population) continue;
+      const people = demandPopulationForBurg(burg.i);
       for (const accounts of withWorld(burg.state || 0)) {
-        accounts.people += burg.population;
-        accounts.urbanPeople += burg.population;
+        accounts.people += people;
+        accounts.urbanPeople += people;
         accounts.manufacturing += burg.product || 0;
-        accounts.burgWealth.push((burg.product || 0) / burg.population);
+        accounts.burgWealth.push(people > 0 ? (burg.product || 0) / people : 0);
       }
-      addLiving(burg.state || 0, "urban", burg.population, Prosperity.getBurg(burg.i));
+      addLiving(burg.state || 0, "urban", people, Prosperity.getBurg(burg.i));
     }
 
     // each cell's rural people count in the state the cell is in, with its earnings and living
