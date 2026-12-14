@@ -517,14 +517,15 @@ class ToponymsGenerator {
 
   /** A meaning for a land, such as a province named after no burg, and its name in a culture's base or the base
    * given, which repeats none of those taken and no burg's */
-  land(cultureOrBase: number | string, taken = this.landNames(), size: LandSize = "small"): Coined {
+  land(
+    cultureOrBase: number | string,
+    taken = this.landNames(),
+    size: LandSize = "small",
+    burgNames = this.burgNames(pack.burgs ?? [])
+  ): Coined {
     const baseId = typeof cultureOrBase === "number" ? pack.cultures?.[cultureOrBase]?.base : cultureOrBase;
     const base = NameBases.resolve(baseId ?? "");
-    const has = (name?: string) => {
-      if (taken.has(name)) return true;
-      for (const burg of pack.burgs ?? []) if (burg.name === name && !burg.removed) return true;
-      return false;
-    };
+    const has = (name?: string) => taken.has(name) || burgNames.has(name);
     return this.coinLand(base, { has }, {}, () => this.getLandRoot(base), { size });
   }
 
