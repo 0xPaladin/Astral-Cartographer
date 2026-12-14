@@ -70,6 +70,7 @@ import {
 import {
   canReadUpstreamEconomy,
   computeFactionEconomy,
+  effectiveFactionMode,
   type FactionUpstreamIncome,
   factionNodeHostPresence,
   factionUpstreamIncome,
@@ -4270,12 +4271,16 @@ class LivingModel {
       0
     );
     const economy = computeFactionEconomy(faction, nodeIncomes, blockUpkeep);
+    const mode = effectiveFactionMode(faction);
+    const dailyIncome = Math.round((economy.collectedDaily - economy.charterTitheDaily) * 100) / 100;
 
     return {
+      mode,
       nodes,
       hq: hqBreakdown,
       outposts: outpostsBreakdown,
-      dailyIncome: Math.round((economy.collectedDaily - economy.charterTitheDaily) * 100) / 100,
+      dailyIncome,
+      influenceDaily: mode === "market" ? 0 : dailyIncome,
       upstreamGold: Math.round(totalUpstreamGold * 100) / 100,
       charterTithe: Math.round(totalCharterTithe * 100) / 100,
       charterPatronId,
@@ -4346,7 +4351,10 @@ class LivingModel {
 
     this.pushNews(living, {
       kind: "muster",
-      text: `${faction.name} could not pay its forces; its newest block was disbanded.`,
+      text:
+        effectiveFactionMode(faction) === "market"
+          ? `${faction.name} could not pay its forces; its newest block was disbanded.`
+          : `${faction.name} ran out of influence; its newest block was disbanded.`,
       cell: newest.cell,
       ...(newest.cell !== undefined ? { burgId: Number(pack.cells.burg?.[newest.cell] ?? 0) || undefined } : {})
     });
@@ -4361,7 +4369,7 @@ class LivingModel {
       const breakdown = this.getFactionYieldBreakdown(faction);
       // temples and chanceries grow their influence with the court's spending
       faction.influence = minmax((faction.influence ?? 0) + breakdown.influence, 0, 100);
-      if (breakdown.charterPatronId && breakdown.charterTithe > 0) {
+      if (breakdown.mode === "market" && breakdown.charterPatronId && breakdown.charterTithe > 0) {
         const patron = breakdown.charterPatronId;
         charters.set(patron, (charters.get(patron) ?? 0) + breakdown.charterTithe);
       }
@@ -4422,6 +4430,13 @@ class LivingModel {
   private applyCharterTithes(living: LivingWorldState, charters: Map<number, number>): void {
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
+      if (effectiveEconomyMode(state) !== "market") {
+        if (state.economy.adjustments?.some(line => line.name === CHARTER_TITHE)) {
+          state.economy.adjustments = state.economy.adjustments.filter(line => line.name !== CHARTER_TITHE);
+          living.economyDirty = true;
+        }
+        continue;
+      }
       const others = (state.economy.adjustments ?? []).filter(line => line.name !== CHARTER_TITHE);
       const value = Math.round(((charters.get(state.i) ?? 0) / SEASON_DAYS) * 100) / 100; // a day's, as adjustments are
       const current = (state.economy.adjustments ?? []).find(line => line.name === CHARTER_TITHE)?.value ?? 0;

@@ -8,6 +8,7 @@ import type { Faction, FactionOutpost } from "@/types/factions";
 import {
   canReadUpstreamEconomy,
   computeFactionEconomy,
+  effectiveFactionMode,
   factionNodeHostPresence,
   factionUpstreamIncome,
   projectedAssetSeasons,
@@ -160,6 +161,28 @@ describe("Faction upstream income (economy alignment Phase 5 §5.1)", () => {
 
     const chancery = faction({ category: "political" });
     expect(factionUpstreamIncome(chancery, chancery.hq).gold).toBeGreaterThan(templeIncome.gold);
+  });
+
+  it("reads a command host's allocations instead of its credit spending", () => {
+    const state = pack.states[1];
+    state.economy.mode = "command";
+    state.economy.spent = { court: 0, administration: 0, infrastructure: 0, military: 0 };
+    state.economy.pocketed = 0;
+    state.economy.command = {
+      effective: { court: 20, administration: 10, infrastructure: 5, military: 30 },
+      leaked: 20
+    } as never;
+
+    expect(effectiveFactionMode(faction())).toBe("command");
+
+    const temple = faction({ category: "religious" });
+    expect(factionUpstreamIncome(temple, temple.hq).gold).toBeCloseTo(20 * 0.05 * (0.5 + 0.7) * SEASON_DAYS, 2);
+
+    const company = faction({ category: "martial", type: "mercenary_company", stateRelations: { 1: "Friendly" } });
+    expect(factionUpstreamIncome(company, company.hq).gold).toBeCloseTo(30 * 0.05 * SEASON_DAYS, 2);
+
+    const guild = faction({ category: "underworld", type: "thieves_guild" });
+    expect(factionUpstreamIncome(guild, guild.hq).gold).toBeCloseTo(20 * 0.5 * 0.25 * SEASON_DAYS, 2);
   });
 
   it("pays a charter's tithe to its patron state", () => {

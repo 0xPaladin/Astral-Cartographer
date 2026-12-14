@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phase 4 delivered; phases 5–6 proposed
+**Status:** Phase 5 delivered; phase 6 proposed
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -80,7 +80,7 @@ The physical layer is good and worth keeping. The accounting layer is the part t
 | States editor | `states-editor.ts:169` columns | treasury, tax burden, corruption, prosperity, product, wealth | mode column; mode-aware figures |
 | Living economy | `Living.stepEconomy` (`living-generator.ts:2837`) | regenerates, settles debt | bank capacity; supply crisis instead of debt |
 | Stash | `living-stash.ts:284` `stateDailySurplus` | surplus from collected − pocketed − spent | non-market surplus from extraction − allocated − leaked |
-| Factions | `living-faction-economy.ts`, `Faction.treasury` | credit income and expenses | phase 5: influence/logistics ledger |
+| Factions | `living-faction-economy.ts`, `Faction.treasury` | credit income and expenses | mode-aware: influence/logistics ledger |
 | Astral mode | `applyAstralMoneyUnit` (`astral-mode.ts:268`) | credit/exajoule by post-scarcity count | `applyAstralEconomyMode`; mode derivation |
 | Sector autarky | `sector-autarky.ts` | domestic goods auto-supplied, crisis factors | becomes the domestic/strategic supply layer |
 | System profile | `StatProfile` (`system-stats.ts:32`), `forState` | product, tax burden, corruption, treasury | add mode/capacity/extraction/reserve; mode-aware burden/treasury |
@@ -399,8 +399,8 @@ Keep the formula shape; switch the inputs by mode:
 - `settleDebt` is skipped for non-market states. A negative reserve triggers `settleSupplyCrisis`:
   stability penalty, military upkeep penalty, attrition of the newest block.
 - `stepStateStash` uses `stateDailySurplus`, which is mode-aware; stash labels/composition switch.
-- `applyFactionTreasury` is phase 5: factions in non-market polities bank influence/logistics, not
-  credits.
+- `applyFactionTreasury` banks an influence reserve for non-market factions; market factions keep
+  credits. `factionUpstreamIncome` reads command allocations instead of credit spending.
 - `living-fiscal.ts` targets: replace sales/poll tax targets with `extractionRate` for non-market states;
   keep budget and corruption (leakage). `FiscalLock` gains `extractionRate`; tax lines are market-only.
 - `Military.getUpkeep` reads `command.effective.military` in non-market modes; equipment still comes from
@@ -607,6 +607,25 @@ leakage into the command domestic ledger.
 3. Faction expenses/upkeep read capacity/influence.
 
 **Exit:** factions in non-market polities no longer show credits; market factions unchanged.
+
+### Phase 5 delivery notes
+
+- `FactionYieldBreakdown` gains `mode` and `influenceDaily`; `effectiveFactionMode()` derives it from the
+  faction's HQ host state, then its patron. Market factions keep credits; command and post-scarcity
+  factions bank **influence**, still in `faction.treasury` as the reserve.
+- `factionUpstreamIncome()` reads the host polity's command ledger for non-market hosts: court,
+  administration and military lines use `command.effective`, and graft uses `command.leaked`. Market
+  hosts still read `spent` and `pocketed`, so fantasy and Sword & Planet are unchanged.
+- `computeFactionEconomy()` keeps the same expense shares and required-upkeep checks; in non-market
+  polities those amounts are influence. A deficit disbands the newest block with an influence message
+  instead of a credit-debt one.
+- The Factions editor formats income, expenses, charter tithe, stash and the footer average through
+  `formatFactionValue()`: the map's credit symbol in market polities, `✦` influence otherwise. The manage
+  dialog labels the balance **Daily influence**, shows the mode badge and uses the same formatter in the
+  header and nodes.
+- Tests: `living-faction-economy.test.ts` (command allocations for temples, companies and syndicates),
+  `living-generator.test.ts` (mode, daily influence, reserve banking, no state-credit leak) and
+  `factions-editor.test.ts` (influence markup, no credit symbol).
 
 ### Phase 6 — Docs and exports
 

@@ -135,6 +135,20 @@ export function formatValue(value: number, mode: EconomyMode): string {
   return mode === "market" ? formatPrice(value) : formatCapacity(value);
 }
 
+/** A faction outside the market earns influence and logistics, not credits. */
+export function getInfluenceSymbol(): string {
+  return "✦";
+}
+
+export function formatInfluence(value: number): string {
+  return `${getInfluenceSymbol()} ${rn(value, 2)}`;
+}
+
+/** Format a faction value: credits in market polities, influence in command/post-scarcity ones. */
+export function formatFactionValue(value: number, mode: EconomyMode): string {
+  return mode === "market" ? formatPrice(value) : formatInfluence(value);
+}
+
 // in °C, array from -1 °C; source: https://en.wikipedia.org/wiki/List_of_city_by_average_temperature
 const meanTempCityMap: Record<number, string> = {
   [-5]: "Snag (Yukon)",

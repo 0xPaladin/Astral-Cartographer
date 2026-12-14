@@ -15,6 +15,7 @@ vi.mock("@/controllers", () => ({
 import { Controllers } from "@/controllers";
 import { Living } from "@/model/physical/living-generator";
 import { Factions, syncFactionState } from "@/model/political/factions-generator";
+import { noFinance } from "@/model/political/states-generator";
 import { setAstralView } from "@/renderers/view-mode";
 import type { Faction } from "@/types/factions";
 import { dialogState } from "@/ui/dialog/state";
@@ -80,6 +81,30 @@ describe("FactionsEditor", () => {
     expect(bodySection.querySelector('#factionsRows [data-col="prosperity"]')?.textContent).toContain("%");
     expect(bodySection.querySelector('#factionsRows [data-col="stability"]')?.textContent).toContain("%");
     expect(bodySection.querySelector('#factionsRows [data-col="stash"]')?.textContent).toContain("5");
+  });
+
+  it("shows influence instead of credits for factions in a command polity", () => {
+    pack.states[1].economy = { ...noFinance(), mode: "command" };
+    pack.burgs[1].state = 1;
+    const faction = Factions.add({
+      name: "Command Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] },
+      treasury: 100,
+      adjustments: [{ name: "Command grant", value: 12 }]
+    });
+
+    FactionsEditor.open();
+    const income = document.querySelector('#factionsRows [data-col="income"]');
+    expect(income?.textContent).toContain("✦");
+    expect(income?.textContent).not.toContain("🟡");
+    expect(document.querySelector("#factionsFooterIncome")?.textContent).toContain("✦");
+
+    openOutpostsDialog(faction.i);
+    const dialog = document.querySelector("#factionOutpostsDialog")!;
+    expect(dialog.textContent).toContain("Daily influence");
+    expect(dialog.querySelector(".factionLedger")?.textContent).toContain("✦");
   });
 
   it("filters factions by category and search", () => {

@@ -109,6 +109,7 @@ export const EconomyTerms = {
   surplus: () => t("Surplus: output left after this run's allocation; spare capacity is not stored"),
   stockpile: () => t("Stockpile: stored output that can cover a later shortage"),
   hardCurrency: () => t("Hard currency: credits held for trade with market polities, outside the command ledger"),
+  influence: () => t("Influence: what a faction banks and spends in a command or post-scarcity polity"),
   economyMode: () => t("Economy mode: market credits, command capacity, or post-scarcity access"),
   strategicReserves: () =>
     t("Strategic reserves: rare materials, relic tech and cultural archives, not spending money"),
