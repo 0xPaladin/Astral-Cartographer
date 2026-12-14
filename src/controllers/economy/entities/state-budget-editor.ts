@@ -2,8 +2,11 @@ import { sum } from "d3";
 import { Controllers } from "@/controllers";
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { EXPENSE_LABELS } from "@/data/id-labels";
+import { getSettingEconomy } from "@/data/settings";
 import { Accounts } from "@/model/economy/accounts";
+import { commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
+import { ECONOMY_MODES, effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Military } from "@/model/political/military-generator";
@@ -14,10 +17,10 @@ import {
   States,
   type TariffRule
 } from "@/model/political/states-generator";
-import { formatPrice } from "@/model/units";
+import { formatCapacity, formatPrice } from "@/model/units";
 import { stateEmblemIcon } from "@/renderers/draw-emblems";
 import { goodBadge } from "@/renderers/draw-goods";
-import type { Good } from "@/types/economy";
+import type { EconomyMode, Good } from "@/types/economy";
 import { App } from "@/ui/app-commands";
 import { Dialog } from "@/ui/dialog/dialog";
 import { pickLimitation } from "@/ui/dialog/limitation-picker";
@@ -68,6 +71,7 @@ const dialogId = "stateBudgetEditor";
 let stateId = 0;
 let onApplied: (() => void) | undefined;
 let edit: {
+  mode: EconomyMode;
   budget: StateBudget;
   rules: TariffRule[];
   adjustments: StateFinance["adjustments"];
@@ -118,23 +122,34 @@ function addListeners(): void {
 function render(): void {
   Dialog.close("limitationPicker"); // its rule is about to be replaced
   const state = pack.states[stateId];
+  const mode = effectiveEconomyMode(state);
   const taxes = Accounts.getBudget(stateId);
+  const ledger = mode === "market" ? null : commandLedgerOf(state);
   edit = {
+    mode,
     budget: { ...state.economy.budget },
     rules: copyRules(state.economy.tariffs),
     adjustments: [...state.economy.adjustments],
-    collected: taxes.salesTax + taxes.tariffs + taxes.pollTax + taxes.marketFees
+    collected:
+      mode === "market" ? taxes.salesTax + taxes.tariffs + taxes.pollTax + taxes.marketFees : (ledger?.extraction ?? 0)
   };
   ensureEl("stateBudgetForm").innerHTML = renderForm(state);
-  mountAdjustments(ensureEl("stateAdjustments"), edit.adjustments, EconomyTerms.adjustments(), adjustments => {
-    edit.adjustments = adjustments;
-    drawCollected();
-  });
-  renderSimAdjustments(
-    ensureEl("stateSimAdjustments"),
-    state.economy.simAdjustments ?? [],
-    t("Lines the Living World writes (public works, troubles, factions); they merge with your adjustments")
-  );
+
+  const adjustmentsEl = findEl("stateAdjustments");
+  if (adjustmentsEl) {
+    mountAdjustments(adjustmentsEl, edit.adjustments, EconomyTerms.adjustments(), adjustments => {
+      edit.adjustments = adjustments;
+      drawCollected();
+    });
+  }
+  const simAdjustmentsEl = findEl("stateSimAdjustments");
+  if (simAdjustmentsEl) {
+    renderSimAdjustments(
+      simAdjustmentsEl,
+      state.economy.simAdjustments ?? [],
+      t("Lines the Living World writes (public works, troubles, factions); they merge with your adjustments")
+    );
+  }
   drawCollected();
   drawBudget();
   drawRules();
@@ -142,21 +157,23 @@ function render(): void {
 
 function apply(): void {
   const state = pack.states[stateId];
-  const read = (id: string) => ensureEl<HTMLInputElement>(id).valueAsNumber;
-  const sales = minmax(read("stateSalesTax") / 100, 0, 1);
-  const poll = Math.max(0, read("statePollTax"));
-  const fee = Math.max(0, read("stateMarketFee"));
-  States.setTaxes(
-    stateId,
-    Number.isFinite(sales) ? sales : state.economy.salesTax,
-    Number.isFinite(poll) ? poll : state.economy.pollTax
-  );
-  if (Number.isFinite(fee)) States.setMarketFee(stateId, fee);
+  if (edit.mode === "market") {
+    const read = (id: string) => ensureEl<HTMLInputElement>(id).valueAsNumber;
+    const sales = minmax(read("stateSalesTax") / 100, 0, 1);
+    const poll = Math.max(0, read("statePollTax"));
+    const fee = Math.max(0, read("stateMarketFee"));
+    States.setTaxes(
+      stateId,
+      Number.isFinite(sales) ? sales : state.economy.salesTax,
+      Number.isFinite(poll) ? poll : state.economy.pollTax
+    );
+    if (Number.isFinite(fee)) States.setMarketFee(stateId, fee);
+    States.setAdjustments(stateId, edit.adjustments);
+  }
   const { corruption, ...expenses } = edit.budget;
   States.setCorruption(stateId, corruption);
   States.setBudget(stateId, expenses);
   States.setTariffs(stateId, edit.rules);
-  States.setAdjustments(stateId, edit.adjustments);
 
   if (findEl("statesEditor")) void Controllers.StatesEditor.refresh();
   onApplied?.();
@@ -173,10 +190,36 @@ function cleanup(): void {
 }
 
 const amount = (value: number, tone = "", tipText = "", id = "") =>
-  `<td ${id ? `id="${id}"` : ""} class="amount ${tone}" data-tip="${tipText}">${formatPrice(value)}</td>`;
+  `<td ${id ? `id="${id}"` : ""} class="amount ${tone}" data-tip="${tipText}">${
+    edit.mode === "market" ? formatPrice(value) : formatCapacity(value)
+  }</td>`;
+
+const columns = `<colgroup><col style="width: 8.5em"/><col/><col style="width: 5.2em"/><col style="width: 6.5em"/></colgroup>`;
+
+function renderModeRow(state: State): string {
+  const setting = getSettingEconomy(typeof options === "undefined" ? undefined : options.generation?.setting);
+  if (setting === "market" && !state.economy.mode) return ""; // fantasy and Sword & Planet keep their exact form
+
+  const selected = state.economy.mode ?? "default";
+  const modeOptions = [
+    `<option value="default" ${selected === "default" ? "selected" : ""}>${t("Default ({{mode}})", {
+      mode: EconomyTerms.modeLabel(effectiveEconomyMode(state))
+    })}</option>`,
+    ...ECONOMY_MODES.map(
+      mode => `<option value="${mode}" ${selected === mode ? "selected" : ""}>${EconomyTerms.modeLabel(mode)}</option>`
+    )
+  ].join("");
+  return `<tbody><tr><th colspan="4" data-tip="${EconomyTerms.economyMode()}">${t("Economy")}</th></tr>
+    <tr><td>${t("Mode")}</td><td></td><td colspan="2"><select id="stateEconomyMode">${modeOptions}</select></td></tr></tbody>`;
+}
 
 /** The form's markup: revenue with adjustments, expenses and what they achieved, then tariffs */
 function renderForm(state: State): string {
+  const modeRow = renderModeRow(state);
+  return edit.mode === "market" ? renderMarketForm(state, modeRow) : renderCommandForm(state, modeRow);
+}
+
+function renderMarketForm(state: State, modeRow: string): string {
   const { salesTax, tariffs, pollTax, pollTaxOwed, marketFees, markets, corruption } = Accounts.getBudget(state.i);
   const { budget } = state.economy;
   const percent = (id: string, value: number, step = 1, max = 100) =>
@@ -185,14 +228,13 @@ function renderForm(state: State): string {
     `<tr class="${key === "corruption" ? "minor" : ""}"><td data-tip="${tipText}">${label}</td>
       <td><input class="share" data-key="${key}" type="range" min="0" max="100" step="1" value="${value}"/></td>
       <td><input class="share" data-key="${key}" type="number" min="0" max="100" step="1" value="${value}"/>%</td>${last}</tr>`;
-  const columns = `<colgroup><col style="width: 8.5em"/><col/><col style="width: 5.2em"/><col style="width: 6.5em"/></colgroup>`;
   const effect = (label: string, value: string, tipText: string) =>
     `<tr><td colspan="3" data-tip="${tipText}">${label}</td><td class="amount" data-tip="${tipText}">${value}</td></tr>`;
   const share = (value: number) => `${rn(value * 100)}%`;
   const curbed = rn(Corruption.ofState(state, state.economy.collected));
   const uncurbed = rn(Corruption.getStateTendency(state)); // the setting as the expenses' districts weigh it
 
-  return /* html */ `<table>${columns}
+  return /* html */ `<table>${columns}${modeRow}
       <tbody>
         <tr><th colspan="4" data-tip="${t("State taxes. Changes apply on regeneration")}">${t("Revenue")}</th></tr>
         <tr><td>${t("Sales Tax")}</td><td></td>${percent("stateSalesTax", rn(state.economy.salesTax * 100, 2), 0.5)}${amount(salesTax, "positive")}</tr>
@@ -217,9 +259,51 @@ function renderForm(state: State): string {
         ${effect(t("Court and clergy served"), share(StateOrders.getProvision(state, "court")), EconomyTerms.expenseTip("court"))}
       </tbody>
     </table>
-    <table>${TARIFF_COLUMNS}
+    ${renderTariffTable(t("Tariffs and Embargoes"))}`;
+}
+
+function renderCommandForm(state: State, modeRow: string): string {
+  const ledger = commandLedgerOf(state);
+  const { budget } = state.economy;
+  const shareRow = (key: Expense | "corruption", label: string, tipText: string, value: number, last: string) =>
+    `<tr class="${key === "corruption" ? "minor" : ""}"><td data-tip="${tipText}">${label}</td>
+      <td><input class="share" data-key="${key}" type="range" min="0" max="100" step="1" value="${value}"/></td>
+      <td><input class="share" data-key="${key}" type="number" min="0" max="100" step="1" value="${value}"/>%</td>${last}</tr>`;
+  const effect = (label: string, value: string, tipText: string) =>
+    `<tr><td colspan="3" data-tip="${tipText}">${label}</td><td class="amount" data-tip="${tipText}">${value}</td></tr>`;
+  const share = (value: number) => `${rn(value * 100)}%`;
+  const allocated = (expense: Expense) => (ledger.extraction * budget[expense]) / 100;
+  const leakage = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : budget.corruption;
+
+  return /* html */ `<table>${columns}${modeRow}
       <tbody>
-        <tr><th colspan="2" data-tip="${t("Specific rules override general ones")}">${t("Tariffs and Embargoes")}</th><th class="actions" colspan="3"><button id="stateTariffReset" type="button" class="icon-arrows-cw" data-tip="${t("Reset tariffs based on current diplomatic relations")}">${t("Reset")}</button> <button id="stateTariffAdd" type="button" class="icon-plus" data-tip="${t("Add tariff or embargo rule")}">${t("Add")}</button></th></tr>
+        <tr><th colspan="4" data-tip="${EconomyTerms.extraction()}">${t("Extraction")}</th></tr>
+        <tr><td>${t("Capacity")}</td><td></td><td></td>${amount(ledger.capacity, "positive")}</tr>
+        <tr><td>${t("Extraction rate")}</td><td></td><td>${rn(ledger.extractionRate * 100, 1)}%</td>${amount(ledger.extraction, "positive")}</tr>
+        <tr><td>${t("Supply security")}</td><td></td><td>${rn(ledger.supplySecurity * 100, 1)}%</td><td class="amount"></td></tr>
+        <tr class="total"><td colspan="3">${t("Extraction")}</td>${amount(ledger.extraction, "", "", "stateCollected")}</tr>
+      </tbody>
+      <tbody id="stateBudget">
+        <tr><th colspan="3" data-tip="${EconomyTerms.allocation()}">${t("Allocation")}</th><th class="actions"><button id="stateBudgetReset" type="button" class="icon-arrows-cw" data-tip="${t("Reset the budget to the state's defaults")}">${t("Reset")}</button></th></tr>
+        ${EXPENSES.map(expense => shareRow(expense, EXPENSE_LABELS[expense], EconomyTerms.expenseTip(expense), budget[expense], amount(-allocated(expense), "negative"))).join("")}
+        <tr class="total"><td data-tip="${EconomyTerms.surplus()}">${t("Daily surplus")}</td><td></td><td id="stateBudgetBalance"></td>${amount(ledger.surplus, tone(ledger.surplus), EconomyTerms.surplus())}</tr>
+        ${shareRow("corruption", edit.mode === "post-scarcity" ? t("Drag") : t("Leakage"), EconomyTerms.leakage(), budget.corruption, amount(-ledger.leaked, "negative"))}
+      </tbody>
+      <tbody>
+        <tr><th colspan="4" data-tip="${t("What the state's allocation achieved in the last run")}">${t("Effects")}</th></tr>
+        ${effect(t("Army upkeep"), share(Military.getUpkeep(state.i)), EconomyTerms.upkeep())}
+        ${effect(t("Leakage curbed"), `${rn(budget.corruption)}% → ${rn(leakage)}%`, EconomyTerms.leakage())}
+        ${effect(t("Infrastructure served"), share(StateOrders.getProvision(state, "infrastructure")), EconomyTerms.expenseTip("infrastructure"))}
+        ${effect(t("Court served"), share(StateOrders.getProvision(state, "court")), EconomyTerms.expenseTip("court"))}
+      </tbody>
+    </table>
+    ${renderTariffTable(t("Trade restrictions"))}`;
+}
+
+function renderTariffTable(title: string): string {
+  return `<table>${TARIFF_COLUMNS}
+      <tbody>
+        <tr><th colspan="2" data-tip="${t("Specific rules override general ones")}">${title}</th><th class="actions" colspan="3"><button id="stateTariffReset" type="button" class="icon-arrows-cw" data-tip="${t("Reset tariffs based on current diplomatic relations")}">${t("Reset")}</button> <button id="stateTariffAdd" type="button" class="icon-plus" data-tip="${t("Add tariff or embargo rule")}">${t("Add")}</button></th></tr>
         <tr class="columns"><th>${t("States")}</th><th>${t("Goods")}</th><th>${t("Policy")}</th><th>${t("Rate")}</th><th></th></tr>
       </tbody>
     </table>
@@ -228,14 +312,26 @@ function renderForm(state: State): string {
 
 /** Adjustments: the user's own lines, added to what the state collects */
 function drawCollected(): void {
-  ensureEl("stateCollected").innerHTML = formatPrice(edit.collected + sum(edit.adjustments, line => line.value));
+  const collected = findEl("stateCollected");
+  if (!collected) return;
+  if (edit.mode === "market")
+    collected.innerHTML = formatPrice(edit.collected + sum(edit.adjustments, line => line.value));
+  else collected.textContent = formatCapacity(edit.collected);
 }
 
 /** Expenses: each a share of the taxes, officials' part grayed; the balance is left or lacking */
 function drawBudget(): void {
-  const { economy } = pack.states[stateId];
+  const state = pack.states[stateId];
+  const { economy } = state;
   const set = economy.budget.corruption;
-  const taken = set ? Corruption.ofState(pack.states[stateId], economy.collected) / set : 1; // the last run's take per point set
+  const command = economy.command;
+  const corruption =
+    edit.mode === "market"
+      ? Corruption.ofState(state, economy.collected)
+      : command && command.extraction > 0
+        ? (command.leaked / command.extraction) * 100
+        : set;
+  const taken = set ? corruption / set : 1; // the last run's take per point set
   for (const input of ensureEl("stateBudget").querySelectorAll<HTMLInputElement>("input.share")) {
     const key = input.dataset.key as keyof StateBudget;
     input.value = String(edit.budget[key]);
@@ -295,6 +391,13 @@ function onInput(event: Event): void {
 }
 
 function onChange(event: Event): void {
+  const modeSelect = (event.target as HTMLElement).closest<HTMLSelectElement>("#stateEconomyMode");
+  if (modeSelect) {
+    const mode = modeSelect.value === "default" ? undefined : (modeSelect.value as EconomyMode);
+    States.setEconomyMode(stateId, mode);
+    render();
+    return;
+  }
   const row = ruleRow(event.target as HTMLElement);
   const rule = row && edit.rules[+row.dataset.index!];
   if (!rule) return;

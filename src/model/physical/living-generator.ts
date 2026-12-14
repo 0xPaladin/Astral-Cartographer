@@ -37,7 +37,10 @@ import {
   stepBattleRound
 } from "@/model/battle/battle";
 import { garrisonUnits, minorGarrisonUnits } from "@/model/battle/garrisons";
+import { defaultExtractionRate } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
+import { CrossModeTrade } from "@/model/economy/cross-mode-trade";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Markets } from "@/model/economy/markets-generator";
 import { Production } from "@/model/economy/production-generator";
 import { Routes } from "@/model/economy/routes-generator";
@@ -69,6 +72,7 @@ import {
 import {
   canReadUpstreamEconomy,
   computeFactionEconomy,
+  effectiveFactionMode,
   type FactionUpstreamIncome,
   factionNodeHostPresence,
   factionUpstreamIncome,
@@ -82,6 +86,7 @@ import {
   FISCAL_DRIFT,
   FISCAL_NEWS_THRESHOLD,
   type FiscalEvents,
+  type FiscalProfile,
   fiscalProfile,
   fiscalStride,
   fiscalTarget,
@@ -2849,7 +2854,17 @@ class LivingModel {
     }
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
-      if (Number(state.economy?.treasury) < 0) this.settleDebt(state, living);
+      const command = state.economy.command;
+      if (command && effectiveEconomyMode(state) !== "market") {
+        command.stockpile = Math.max(
+          0,
+          Math.round(((command.stockpile ?? 0) + (command.surplus ?? 0) * SEASON_DAYS) * 100) / 100
+        );
+        CrossModeTrade.bank(state, SEASON_DAYS);
+        if (command.shortfall > 0) this.settleSupplyCrisis(state, living);
+      } else if (Number(state.economy?.treasury) < 0) {
+        this.settleDebt(state, living);
+      }
     }
   }
 
@@ -3167,6 +3182,8 @@ class LivingModel {
         }
       }
 
+      if (this.driftExtraction(state, profile, stride)) changed = true;
+
       if (!changed) continue;
       living.economyDirty = true; // the run's taxes, spending and graft follow the purse
       changedStates.push(state.i);
@@ -3212,6 +3229,7 @@ class LivingModel {
           : this.driftNumber(state.economy.pollTax, profile.pollTax, TAX_DRIFT, 4);
         changed = sales !== state.economy.salesTax || poll !== state.economy.pollTax;
       }
+      if (!changed) changed = this.driftExtraction(state, profile, stride, false);
       if (changed) states.push(state.i);
     }
     return states;
@@ -3225,7 +3243,10 @@ class LivingModel {
       hazard: this.ownedProvinces(state.i).some(
         province => living.provinces[province.i]?.trouble?.severity === "drain"
       ),
-      bankrupt: Number(state.economy.treasury ?? 0) < 0
+      bankrupt:
+        effectiveEconomyMode(state) !== "market"
+          ? Number(state.economy.command?.shortfall ?? 0) > 0
+          : Number(state.economy.treasury ?? 0) < 0
     };
   }
 
@@ -3247,6 +3268,16 @@ class LivingModel {
     const next = current + Math.sign(target - current) * step;
     const scale = 10 ** decimals;
     return Math.round(next * scale) / scale;
+  }
+
+  /** Drift a non-market polity's extraction toward its fiscal target. */
+  private driftExtraction(state: State, profile: FiscalProfile, stride: number, apply = true): boolean {
+    if (effectiveEconomyMode(state) === "market") return false;
+    const current = state.economy.extractionRate ?? defaultExtractionRate(state, effectiveEconomyMode(state));
+    const next = this.driftNumber(current, profile.extractionRate, TAX_DRIFT * stride, 4);
+    if (next === current) return false;
+    if (apply) state.economy.extractionRate = next;
+    return true;
   }
 
   /** One dispatch per spring at most: the line the ruler moved furthest from accession. */
@@ -3856,6 +3887,19 @@ class LivingModel {
   /** §7.1 Bankruptcy: reset the treasury and disband the newest block, not the whole regiment. */
   private settleDebt(state: State, living: LivingWorldState): void {
     state.economy.treasury = 0;
+    this.disbandNewest(state, living, "pay");
+  }
+
+  /** A command polity that over-allocates its capacity disbands a block instead of borrowing. */
+  private settleSupplyCrisis(state: State, living: LivingWorldState): void {
+    if (state.economy.command) {
+      state.economy.command.stockpile = 0;
+      state.economy.command.shortfall = 0;
+    }
+    this.disbandNewest(state, living, "supply");
+  }
+
+  private disbandNewest(state: State, living: LivingWorldState, reason: "pay" | "supply"): void {
     const military = state.military ?? [];
     const newest = military[military.length - 1];
     if (!newest) return;
@@ -3873,9 +3917,10 @@ class LivingModel {
         last.type = levy.id;
         last.exp = Math.floor((last.exp ?? 0) / 2);
         syncRegimentTotals(newest, unitTypes);
+        const cause = reason === "pay" ? "Unpaid" : "Unsupplied";
         this.pushNews(living, {
           kind: "muster",
-          text: `Unpaid, ${state.name}'s ${unit.name} took service as ${levy.name}.`,
+          text: `${cause}, ${state.name}'s ${unit.name} took service as ${levy.name}.`,
           cell: newest.cell,
           stateId: state.i
         });
@@ -3896,7 +3941,10 @@ class LivingModel {
 
     this.pushNews(living, {
       kind: "muster",
-      text: `${state.name} could not pay its army; its newest block was disbanded.`,
+      text:
+        reason === "pay"
+          ? `${state.name} could not pay its army; its newest block was disbanded.`
+          : `${state.name}'s supply crisis disbanded its newest block.`,
       cell: newest.cell,
       stateId: state.i
     });
@@ -4225,12 +4273,16 @@ class LivingModel {
       0
     );
     const economy = computeFactionEconomy(faction, nodeIncomes, blockUpkeep);
+    const mode = effectiveFactionMode(faction);
+    const dailyIncome = Math.round((economy.collectedDaily - economy.charterTitheDaily) * 100) / 100;
 
     return {
+      mode,
       nodes,
       hq: hqBreakdown,
       outposts: outpostsBreakdown,
-      dailyIncome: Math.round((economy.collectedDaily - economy.charterTitheDaily) * 100) / 100,
+      dailyIncome,
+      influenceDaily: mode === "market" ? 0 : dailyIncome,
       upstreamGold: Math.round(totalUpstreamGold * 100) / 100,
       charterTithe: Math.round(totalCharterTithe * 100) / 100,
       charterPatronId,
@@ -4301,7 +4353,10 @@ class LivingModel {
 
     this.pushNews(living, {
       kind: "muster",
-      text: `${faction.name} could not pay its forces; its newest block was disbanded.`,
+      text:
+        effectiveFactionMode(faction) === "market"
+          ? `${faction.name} could not pay its forces; its newest block was disbanded.`
+          : `${faction.name} ran out of influence; its newest block was disbanded.`,
       cell: newest.cell,
       ...(newest.cell !== undefined ? { burgId: Number(pack.cells.burg?.[newest.cell] ?? 0) || undefined } : {})
     });
@@ -4316,7 +4371,7 @@ class LivingModel {
       const breakdown = this.getFactionYieldBreakdown(faction);
       // temples and chanceries grow their influence with the court's spending
       faction.influence = minmax((faction.influence ?? 0) + breakdown.influence, 0, 100);
-      if (breakdown.charterPatronId && breakdown.charterTithe > 0) {
+      if (breakdown.mode === "market" && breakdown.charterPatronId && breakdown.charterTithe > 0) {
         const patron = breakdown.charterPatronId;
         charters.set(patron, (charters.get(patron) ?? 0) + breakdown.charterTithe);
       }
@@ -4377,6 +4432,13 @@ class LivingModel {
   private applyCharterTithes(living: LivingWorldState, charters: Map<number, number>): void {
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
+      if (effectiveEconomyMode(state) !== "market") {
+        if (state.economy.adjustments?.some(line => line.name === CHARTER_TITHE)) {
+          state.economy.adjustments = state.economy.adjustments.filter(line => line.name !== CHARTER_TITHE);
+          living.economyDirty = true;
+        }
+        continue;
+      }
       const others = (state.economy.adjustments ?? []).filter(line => line.name !== CHARTER_TITHE);
       const value = Math.round(((charters.get(state.i) ?? 0) / SEASON_DAYS) * 100) / 100; // a day's, as adjustments are
       const current = (state.economy.adjustments ?? []).find(line => line.name === CHARTER_TITHE)?.value ?? 0;

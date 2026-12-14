@@ -23,8 +23,9 @@ Rather than generating dozens of minor guilds, procedural generation spawns only
 
 ### Reach and Ambition
 
-A faction carries no scale of its own; what it wants and how far it reaches are data it keeps, and its real footprint is read from the map:
+A faction carries a **Pathfinder downtime scale** — the multiplier applied to its people, facilities and gold — while what it wants and how far it reaches stay data it keeps:
 
+* **Scale** (`scale`, 1×–10000×) — editable in the Factions overview or the manage dialog. World-map factions default to 10× and Astral sector factions to 1000×; 10000× is galaxy scale. It multiplies team headcount, manager wages, gold create costs and Take-10 gold, but not the d20 modifiers or the non-gold capitals. The setting reskins the nouns: Facilities at 10×, Compounds at 100×, Installations at 1000×, Megastructures at 10000×.
 * **Expansion scope** (`expansionScope`) — `local`, `province`, `state`, `culture`, `religion` or `global`: the ground it seeks and where it plants outposts.
 * **Expansionism** (`expansionism`, 0.2–2.0) — how hard it pushes, folded into its agenda odds.
 * **Sovereign ambition** (`sovereignAmbition`) — whether a successful siege can ascend it to a state, with the `stateForm` and culture roster it takes then.
@@ -130,7 +131,7 @@ Factions can evolve into recognized sovereign nations:
 
 ### User Interface and Tools
 
-* **Factions Overview** (_Tools_ → _Factions_): The primary table for viewing, sorting, filtering, editing, and exporting factions to CSV. Columns show Faction, Category, Allegiance, Alignment, HQ, Outposts, daily **Income**, optional **Stash**, **Prosperity**, **Stability**, and Forces, with footer totals for **Avg daily income** and **Outposts**.
+* **Factions Overview** (_Tools_ → _Factions_): The primary table for viewing, sorting, filtering, editing, and exporting factions to CSV. Columns show Faction, Category, Allegiance, Alignment, HQ, Outposts, **Scale** (editable 1×–10000×), **Staff**, daily **Income**, optional **Stash**, **Prosperity**, **Stability**, and Forces, with footer totals for **Avg daily income** and **Outposts**.
 * **State Inspector suppression**: for a state, the _Suppression_ section lists every eligible hostile faction node (with influence and a wilderness tag for burg-less HQs) and a **Suppress faction** command; the agenda reads `"Suppressing {faction} in {burg or the wildlands}"`.
 * **Faction Editor & Manage Dialog**: Inspect or customize an organization's emblem, category, archetype, alignment, values, patron state, outposts, and military regiments. The **Manage Outposts & Assets** dialog displays daily income, prosperity, and stability badges and a state-style daily **Revenue | Expenses** ledger (inline editable `%` revenue rates, collapsible **Adjustments**, editable `%` shares with **Required** cost and `% met` indicators across the 4 buckets — each tipped with the staff or guards headcount driving it, plus a **Personnel** payroll line, reset to defaults for both Revenue and Expenses, **Day Balance**, a **Stash** line with its months of surplus and nature, **Corruption**, and adjustable **Charter tithe**) above the **HQ & Outposts** (click a Burg name to open its Burg Editor; editable **Influence**; daily **Income**; **Staff** and **Guards** columns, each showing asset crew/garrison plus an editable extra and the resulting headcount; **Host Impact**; and flat **Host Adj.** gold/stability inputs), **Assets** (queued/active/completed works listed by projected seasons from daily revenue, with current-architecture benefits), and **Forces** tabs, with a free-hand **notes** box at the bottom (excerpted in the overview's HQ tooltip).
 * **Burg Editor Outposts Inspector**: In the Burgs Editor, inspect resident faction HQs and outposts at that burg alongside local influence and secrecy.

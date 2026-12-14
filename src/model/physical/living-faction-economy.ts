@@ -1,14 +1,18 @@
 // Upstream-backed faction income (economy alignment §5.1): trade margins, graft,
 // retainers and tithes read off the last economy run rather than abstract cell yields.
 
+import type { Expense } from "@/data/expenses";
 import { getFactionAsset } from "@/data/faction-assets";
 import { getPfTeam } from "@/data/pathfinder-downtime";
 import { Corruption } from "@/model/economy/corruption";
 import { Deals } from "@/model/economy/deals";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Prosperity } from "@/model/economy/prosperity";
 import { Taxes } from "@/model/economy/taxes";
 import { figureBias } from "@/model/physical/figure-bias";
+import { defaultFactionScale } from "@/model/political/faction-scale";
 import type { State } from "@/model/political/states-generator";
+import type { EconomyMode } from "@/types/economy";
 import type {
   Faction,
   FactionAllegiance,
@@ -26,6 +30,28 @@ import type {
 import { minmax, rn } from "@/utils/number-utils";
 
 export const SEASON_DAYS = 90; // a season of upstream daily flows, as the state and burg ledgers count it
+
+/** The economy mode of the polity a faction lives in: its HQ's host state, else its patron. */
+export function effectiveFactionMode(faction: Faction): EconomyMode {
+  if (typeof pack === "undefined") return "market";
+  const hostStateId = faction.hq?.burgId
+    ? (pack.burgs?.[faction.hq.burgId]?.state ?? 0)
+    : (pack.cells?.state?.[faction.hq?.cell ?? -1] ?? 0);
+  const state = pack.states?.[hostStateId || faction.patronStateId || 0];
+  return state?.i ? effectiveEconomyMode(state) : "market";
+}
+
+/** A host state's daily allocation for a bucket: credits in market, capacity otherwise. */
+function hostAllocation(state: State, bucket: Expense): number {
+  if (effectiveEconomyMode(state) === "market") return Number(state.economy?.spent?.[bucket] ?? 0);
+  return Number(state.economy?.command?.effective?.[bucket] ?? 0);
+}
+
+/** What officials divert from the host: pocketed cash in market, leaked allocation otherwise. */
+function hostLeakage(state: State): number {
+  if (effectiveEconomyMode(state) === "market") return Number(state.economy?.pocketed ?? 0);
+  return Number(state.economy?.command?.leaked ?? 0);
+}
 
 /** What a faction node earns from the upstream economy in a season, before upkeep */
 export interface FactionUpstreamIncome {
@@ -268,7 +294,7 @@ function underworldLines(
   infFactor: number
 ): FactionRevenueLine[] {
   const province = Corruption.ofCell(node.cell) ?? Corruption.ofCapital(state);
-  const pocketed = Number(state.economy?.pocketed ?? 0) * (province?.share ?? 1);
+  const pocketed = hostLeakage(state) * (province?.share ?? 1);
   const tariffs = Taxes.getTaxesByState().tariffs[state.i] || 0;
   const embargo = (state.economy?.tariffs ?? []).some(rule => rule.rate === "embargo");
   const graft = pocketed * (rates.primary / 100) * infFactor;
@@ -282,15 +308,15 @@ function underworldLines(
 /** A mercenary retainer from a patron that keeps the company, plus protection levy / tribute */
 function martialLines(
   faction: Faction,
-  stateId: number,
+  state: State,
   burgId: number | undefined,
   rates: Required<FactionRevenueRates>,
   infFactor: number
 ): FactionRevenueLine[] {
-  const relation = faction.stateRelations?.[stateId];
+  const relation = faction.stateRelations?.[state.i];
   const retainer =
     relation === "Ally" || relation === "Friendly"
-      ? Number(pack.states?.[stateId]?.economy?.spent?.military ?? 0) * (rates.primary / 100) * infFactor
+      ? hostAllocation(state, "military") * (rates.primary / 100) * infFactor
       : 0;
   const hostBurg = burgId ? pack.burgs?.[burgId] : undefined;
   const tribute = (hostBurg?.product ?? 0) * (rates.secondary / 100) * infFactor;
@@ -316,11 +342,10 @@ function courtLines(
 ): FactionRevenueLine[] {
   const hostBurg = burgId ? pack.burgs?.[burgId] : undefined;
   const prosperity = burgId ? (Prosperity.getBurg(burgId)?.prosperity ?? 0.5) : 0.5;
-  const spent = state.economy?.spent;
   const scale = (0.5 + prosperity) * infFactor;
-  const court = Number(spent?.court ?? 0) * (rates.primary / 100) * scale;
+  const court = hostAllocation(state, "court") * (rates.primary / 100) * scale;
   const secondaryDaily = political
-    ? Number(spent?.administration ?? 0) * (rates.secondary / 100) * scale
+    ? hostAllocation(state, "administration") * (rates.secondary / 100) * scale
     : (hostBurg?.product ?? 0) * (rates.secondary / 100) * scale;
   return [
     {
@@ -349,8 +374,7 @@ function adventuringLines(
 ): FactionRevenueLine[] {
   const hostBurg = burgId ? pack.burgs?.[burgId] : undefined;
   const prosperity = burgId ? (Prosperity.getBurg(burgId)?.prosperity ?? 0.5) : 0.5;
-  const charter =
-    Number(state.economy?.spent?.administration ?? 0) * (rates.primary / 100) * (0.5 + prosperity) * infFactor;
+  const charter = hostAllocation(state, "administration") * (rates.primary / 100) * (0.5 + prosperity) * infFactor;
   const bounties = (hostBurg?.product ?? 0) * (rates.secondary / 100) * infFactor;
   return [
     { key: "guild_charters", label: "Guild charters", daily: charter, rateKey: "primary", rate: rates.primary },
@@ -379,14 +403,14 @@ export function factionUpstreamIncome(faction: Faction, node: FactionHq | Factio
         lines = underworldLines(state, node, rates, infFactor);
         break;
       case "martial":
-        lines = martialLines(faction, hostStateId, burgId, rates, infFactor);
+        lines = martialLines(faction, state, burgId, rates, infFactor);
         break;
       case "religious":
       case "political":
         lines = courtLines(state, burgId, faction.category === "political", rates, infFactor);
         influence = Math.min(
           INFLUENCE_TOP,
-          (Number(state.economy?.spent?.court ?? 0) + Number(state.economy?.spent?.administration ?? 0)) / 20
+          (hostAllocation(state, "court") + hostAllocation(state, "administration")) / 20
         );
         break;
       case "adventuring":
@@ -494,7 +518,7 @@ const MARTIAL_TEAMS = new Set([
 export function factionPersonnel(faction: Faction): { staff: number; guards: number } {
   let staff = 0;
   let guards = 0;
-  const scale = faction.scale ?? 10;
+  const scale = faction.scale ?? defaultFactionScale();
   const add = (node: FactionHq | FactionOutpost) => {
     if (node.teams?.length) {
       for (const team of node.teams) {

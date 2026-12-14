@@ -138,6 +138,7 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
     "fabricator matrix": "lumber",
     "regenerative treatment": "luxuries"
   },
+  economy: "command",
   systemPopulation: { peopleAtOne: 2_000_000, exponent: 2, corePoints: 8 },
   development: { min: 34, max: 96, baseline: 72, spread: 12, feral: { min: 3, max: 24 } }
 };

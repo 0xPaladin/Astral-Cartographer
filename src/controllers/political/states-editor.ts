@@ -7,7 +7,9 @@ import { EXPENSE_LABELS } from "@/data/id-labels";
 import { getRosterOptions } from "@/data/roster-store";
 import { cultureTypeLabel } from "@/data/settings/terms";
 import { Accounts } from "@/model/economy/accounts";
+import { commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
+import { ECONOMY_MODES, effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Pack } from "@/model/graph/pack-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -21,7 +23,7 @@ import { NameBases } from "@/model/society/names/name-bases";
 import { Toponyms } from "@/model/society/names/toponyms-generator";
 import { forState } from "@/model/system/system-stats";
 import { Tags } from "@/model/tags";
-import { formatPrice, getArea, getAreaUnit, getMoneySymbol } from "@/model/units";
+import { formatCapacity, formatValue, getArea, getAreaUnit, getMoneySymbol } from "@/model/units";
 import { redrawEmblem, removeEmblem } from "@/renderers/draw-emblems";
 import { EmblemRenderer } from "@/renderers/emblems/renderer";
 import { Layers } from "@/renderers/layers";
@@ -29,6 +31,7 @@ import { LegendBoxes } from "@/renderers/legend-boxes";
 import { fog, unfog } from "@/renderers/overlays/fogging";
 import { Csv } from "@/services/io/csv";
 import { speak } from "@/services/speech";
+import type { EconomyMode } from "@/types/economy";
 import type { LegendItem } from "@/types/legend";
 import { developmentTip } from "@/ui/development-view";
 import { Dialog } from "@/ui/dialog/dialog";
@@ -164,6 +167,15 @@ const columns: EditorColumn<State>[] = [
     label: t("Population"),
     width: "6em",
     sortBy: s => statePopulationSummary(s).total
+  },
+  {
+    key: "economy",
+    label: t("Economy"),
+    width: "6.5em",
+    hidden: true,
+    mobileHidden: true,
+    tip: EconomyTerms.economyMode(),
+    sortBy: s => effectiveEconomyMode(s)
   },
   {
     key: "treasury",
@@ -476,6 +488,11 @@ function renderDialog(): void {
     else if (classList.contains("cultureType")) stateChangeType(state, line, $element.value);
     else if (classList.contains("statePower")) stateChangeExpansionism(state, line, $element.value);
     else if (classList.contains("stateTags")) stateChangeTags(state, line, $element);
+    else if (classList.contains("stateEconomyMode")) {
+      const mode = $element.value === "default" ? undefined : ($element.value as EconomyMode);
+      States.setEconomyMode(state, mode);
+      statesTable.refresh();
+    }
   });
 }
 
@@ -532,14 +549,23 @@ function renderStatesPage(view: TableView<State>): void {
       t("Click to edit")
     );
     const focused = select("#deftemp").select(`#fog #focusState${s.i}`).size();
-    const treasuryTip = sentences(
-      EconomyTerms.stateTreasury(),
-      t("Sales tax: {{rate}}%", { rate: rn((s.economy.salesTax || 0) * 100, 1) }),
-      t("Poll tax: {{rate}} a head", { rate: rn(s.economy.pollTax || 0, 2) }),
-      t("Market license: {{fee}}", { fee: rn(s.economy.marketFee || 0, 2) }),
-      t("Corruption: {{rate}}%", { rate: rn(Corruption.ofState(s, s.economy.collected)) }),
-      EconomyTerms.open()
-    );
+    const mode = effectiveEconomyMode(s);
+    const command = mode === "market" ? null : commandLedgerOf(s);
+    const treasuryTip =
+      mode === "market"
+        ? sentences(
+            EconomyTerms.stateTreasury(),
+            t("Sales tax: {{rate}}%", { rate: rn((s.economy.salesTax || 0) * 100, 1) }),
+            t("Poll tax: {{rate}} a head", { rate: rn(s.economy.pollTax || 0, 2) }),
+            t("Market license: {{fee}}", { fee: rn(s.economy.marketFee || 0, 2) }),
+            t("Corruption: {{rate}}%", { rate: rn(Corruption.ofState(s, s.economy.collected)) }),
+            EconomyTerms.open()
+          )
+        : sentences(
+            EconomyTerms.stockpile(),
+            t("Extraction: {{rate}}% of capacity", { rate: rn((command?.extractionRate ?? 0) * 100, 1) }),
+            EconomyTerms.open()
+          );
     const rulerId = pack.history?.living?.states?.[s.i]?.rulerId;
     const ruler =
       rulerId === undefined
@@ -547,7 +573,7 @@ function renderStatesPage(view: TableView<State>): void {
         : pack.history?.figures?.find(figure => figure.i === rulerId && !figure.removed && figure.death === undefined);
     const stash = stateStashSummary(s, ruler, pack.cultures?.[s.culture ?? 0]?.values ?? []);
     const stashTip = sentences(
-      EconomyTerms.stash(),
+      mode === "market" ? EconomyTerms.stash() : EconomyTerms.strategicReserves(),
       stash.hasStash
         ? `${t("Nature: {{nature}}, about {{months}} months of surplus", {
             nature: t(stash.nature),
@@ -571,6 +597,26 @@ function renderStatesPage(view: TableView<State>): void {
     const burden = taxBurden(s);
     const expenses = s.economy.budget;
     const neutrals = s.i ? null : Accounts.ofState(0);
+    const treasuryValue = mode === "market" ? s.economy.treasury : (command?.stockpile ?? 0);
+    const productValue = mode === "market" ? product : (command?.capacity ?? 0);
+    const wealthValue = mode === "market" ? wealth : population > 0 ? (command?.capacity ?? 0) / population : 0;
+    const burdenValue =
+      mode === "market"
+        ? burden
+        : command && command.capacity > 0
+          ? (command.extraction / command.capacity) * 100
+          : null;
+    const leakage =
+      mode === "market"
+        ? Corruption.ofState(s, s.economy.collected)
+        : command && command.extraction > 0
+          ? (command.leaked / command.extraction) * 100
+          : 0;
+    const treasuryDisplay =
+      mode === "market" ? `${getMoneySymbol()} ${si(treasuryValue)}` : formatCapacity(treasuryValue);
+    const productDisplay = mode === "market" ? `${getMoneySymbol()} ${si(product)}` : formatCapacity(productValue);
+    const wealthDisplay = mode === "market" ? `${getMoneySymbol()} ${rn(wealth, 2)}` : formatCapacity(wealthValue);
+    const stashDisplay = stash.hasStash ? formatValue(stash.value, mode) : "—";
 
     if (!s.i) {
       // Neutral line
@@ -625,6 +671,7 @@ function renderStatesPage(view: TableView<State>): void {
           <span data-tip="${populationTip}" class="icon-male"></span>
           <div data-tip="${populationTip}" class="statePopulation pointer">${si(population)}</div>
         </div>
+        <div data-tip="${t("Neutral lands use the market ledger")}" class="placeholder" data-col="economy"></div>
         <div data-tip="${t("Neutrals collect no taxes")}" class="stateTreasury placeholder" data-col="treasury"></div>
         <div data-tip="${t("Neutrals keep no patrimony")}" class="stateStash placeholder" data-col="stash"></div>
         <div data-tip="${t("Neutrals collect no taxes")}" class="placeholder" data-col="burden"></div>
@@ -671,11 +718,11 @@ function renderStatesPage(view: TableView<State>): void {
       data-area=${area}
       data-population=${population}
       data-burgs=${s.burgs}
-      data-treasury="${s.economy.treasury}"
+      data-treasury="${treasuryValue}"
       data-stash="${s.economy.stash ?? 0}"
       data-prosperity="${prosperity ?? ""}"
-      data-product="${product}"
-      data-wealth="${wealth}"
+      data-product="${productValue}"
+      data-wealth="${wealthValue}"
       data-culture=${pack.cultures[s.culture].name}
       data-alignment="${s.alignment || ""}"
       data-type=${s.type}
@@ -715,15 +762,16 @@ function renderStatesPage(view: TableView<State>): void {
         <span data-tip="${populationTip}" class="icon-male"></span>
         <div data-tip="${populationTip}" class="statePopulation pointer">${si(population)}</div>
       </div>
-      <div data-tip="${treasuryTip}" class="stateTreasury stateEconomy pointer" data-col="treasury">${getMoneySymbol()} ${si(s.economy.treasury)}</div>
-      <div data-tip="${escapeHtml(stashTip)}" class="stateEconomy stateStash pointer" data-col="stash">${stash.hasStash ? formatPrice(stash.value) : "—"}</div>
-      <div data-tip="${sentences(t("Tax burden: the taxes' share of the product"), EconomyTerms.open())}" class="stateEconomy pointer" data-col="burden">${burden === null ? "—" : `${rn(burden, 1)}%`}</div>
-      <div data-tip="${sentences(EconomyTerms.corruption(), t("Before administration: {{rate}}%", { rate: rn(Corruption.getStateTendency(s)) }), EconomyTerms.open())}" class="stateEconomy pointer" data-col="corruption">${rn(Corruption.ofState(s, s.economy.collected))}%</div>
+      <select data-tip="${EconomyTerms.economyMode()}" class="stateEconomyMode" data-col="economy">${getEconomyModeOptions(s)}</select>
+      <div data-tip="${treasuryTip}" class="stateTreasury stateEconomy pointer" data-col="treasury">${treasuryDisplay}</div>
+      <div data-tip="${escapeHtml(stashTip)}" class="stateEconomy stateStash pointer" data-col="stash">${stashDisplay}</div>
+      <div data-tip="${mode === "market" ? sentences(t("Tax burden: the taxes' share of the product"), EconomyTerms.open()) : sentences(EconomyTerms.extraction(), EconomyTerms.open())}" class="stateEconomy pointer" data-col="burden">${burdenValue === null ? "—" : `${rn(burdenValue, 1)}%`}</div>
+      <div data-tip="${mode === "market" ? sentences(EconomyTerms.corruption(), t("Before administration: {{rate}}%", { rate: rn(Corruption.getStateTendency(s)) }), EconomyTerms.open()) : sentences(EconomyTerms.leakage(), EconomyTerms.open())}" class="stateEconomy pointer" data-col="corruption">${rn(leakage)}%</div>
       ${EXPENSES.map(expense => `<div data-tip="${sentences(EconomyTerms.expenseTip(expense), EconomyTerms.open())}" class="stateEconomy pointer" data-col="${expense}">${expenses[expense]}%</div>`).join("")}
       <div data-tip="${prosperity == null ? EconomyTerms.noData() : sentences(prosperityTip(prosperity), EconomyTerms.open()) + source}" class="stateEconomy stateProsperity pointer" data-col="prosperity">${prosperity == null ? "—" : renderProsperityPercent(prosperity)}</div>
       <div data-tip="${stabilityValue == null ? EconomyTerms.noData() : sentences(EconomyTerms.stability(), t("Click to open the stability overview")) + source}" class="stateStability pointer" data-col="stability">${stabilityValue == null ? "—" : `${rn(stabilityValue * 100)}%`}</div>
-      <div data-tip="${sentences(EconomyTerms.stateProduct(), EconomyTerms.open())}${source}" class="stateEconomy stateProduct pointer" data-col="product">${getMoneySymbol()} ${si(product)}</div>
-      <div data-tip="${sentences(EconomyTerms.wealth(), EconomyTerms.open())}${source}" class="stateEconomy stateWealth pointer" data-col="wealth">${getMoneySymbol()} ${rn(wealth, 2)}</div>
+      <div data-tip="${mode === "market" ? sentences(EconomyTerms.stateProduct(), EconomyTerms.open()) : sentences(EconomyTerms.capacity(), EconomyTerms.open())}${source}" class="stateEconomy stateProduct pointer" data-col="product">${productDisplay}</div>
+      <div data-tip="${mode === "market" ? sentences(EconomyTerms.wealth(), EconomyTerms.open()) : sentences(EconomyTerms.capacity(), EconomyTerms.open())}${source}" class="stateEconomy stateWealth pointer" data-col="wealth">${wealthDisplay}</div>
       ${renderDevelopmentCell(developmentValue)}
       <select data-tip="${sentences(t("State type"), t("Defines growth model"), t("Click to change"))}" class="cultureType" data-col="type">${getTypeOptions(
         s.type
@@ -773,8 +821,11 @@ function renderStatesPage(view: TableView<State>): void {
   ensureEl("statesFooterPopulation").innerHTML = si(totalPopulation);
   ensureEl("statesFooterPopulation").dataset.population = String(totalPopulation);
   const shown = view.all.filter(s => s.i && !s.removed);
-  const treasury = shown.reduce((sum, s) => sum + (s.economy.treasury || 0), 0);
-  ensureEl("statesFooterTreasury").innerHTML = `${getMoneySymbol()} ${si(shown.length ? treasury / shown.length : 0)}`;
+  const marketStates = shown.filter(s => effectiveEconomyMode(s) === "market");
+  const treasury = marketStates.reduce((sum, s) => sum + (s.economy.treasury || 0), 0);
+  ensureEl("statesFooterTreasury").innerHTML = marketStates.length
+    ? `${getMoneySymbol()} ${si(treasury / marketStates.length)}`
+    : "—";
   // by people, as a state's own prosperity is
   const lived = shown.flatMap(s => {
     const profile = forState(s.i)?.profile;
@@ -829,6 +880,19 @@ function getTypeOptions(type: string | number): string {
     options += `<option ${type === t ? "selected" : ""} value="${t}">${cultureTypeLabel(t)}</option>`;
   });
   return options;
+}
+
+function getEconomyModeOptions(state: State): string {
+  const selected = state.economy.mode ?? "default";
+  const options = [
+    `<option value="default" ${selected === "default" ? "selected" : ""}>${t("Default ({{mode}})", {
+      mode: EconomyTerms.modeLabel(effectiveEconomyMode(state))
+    })}</option>`,
+    ...ECONOMY_MODES.map(
+      mode => `<option value="${mode}" ${selected === mode ? "selected" : ""}>${EconomyTerms.modeLabel(mode)}</option>`
+    )
+  ];
+  return options.join("");
 }
 
 function stateHighlightOn(event: Event): void {

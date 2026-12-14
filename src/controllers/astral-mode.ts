@@ -17,6 +17,7 @@ import { Options } from "@/model/options/options-model";
 import type { OptionsData } from "@/model/options/options-schema";
 import { pickFor, sectorWordFor } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
+import { FACTION_SECTOR_SCALE, FACTION_WORLD_SCALE } from "@/model/political/faction-scale";
 import { generateFactionName, syncFactionState } from "@/model/political/factions-generator";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
@@ -328,7 +329,7 @@ function applyAstralFactions(): void {
   const seed = options?.map?.seed ?? "astral-factions";
   for (const faction of pack.factions) {
     if (!faction?.i || faction.removed) continue;
-    faction.scale = 100;
+    faction.scale = FACTION_SECTOR_SCALE;
     syncFactionState(faction);
     const renameBld = (b?: { name: string; templateId?: string }) => {
       if (!b?.templateId) return;
@@ -477,7 +478,7 @@ function reverseAstralState(previous: Profile | null): void {
       const faction = pack.factions.find(entry => entry?.i === snap.i);
       if (!faction) continue;
       faction.name = snap.name;
-      faction.scale = snap.scale ?? 10;
+      faction.scale = snap.scale ?? FACTION_WORLD_SCALE;
       if (snap.hqBuildingName && faction.hq?.building) faction.hq.building.name = snap.hqBuildingName;
       if (snap.outpostBuildingNames) {
         (faction.outposts ?? []).forEach((op, idx) => {

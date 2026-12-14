@@ -283,7 +283,15 @@ export const CORE_VOCABULARY: Vocabulary = {
     building_100: "Compound",
     buildings_100: "Compounds",
     room_100: "Wing",
-    rooms_100: "Wings"
+    rooms_100: "Wings",
+    building_1000: "Installation",
+    buildings_1000: "Installations",
+    room_1000: "Section",
+    rooms_1000: "Sections",
+    building_10000: "Megastructure",
+    buildings_10000: "Megastructures",
+    room_10000: "District",
+    rooms_10000: "Districts"
   },
   cultureTypes: {
     Generic: "Cosmopolitan",

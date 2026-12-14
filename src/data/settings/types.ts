@@ -1,5 +1,9 @@
 import type { Era } from "@/data/development";
+import type { EconomyMode } from "@/types/economy";
 import type { Commodity } from "@/types/kingdom";
+
+/** A setting's economy default: one mode, or mixed for a per-polity derivation. */
+export type SettingEconomy = EconomyMode | "mixed";
 
 /** Display text for a catalog entry, keyed by its stable id; a missing id keeps the catalog name. */
 export interface Vocabulary {
@@ -81,6 +85,8 @@ export interface SettingPack {
   commodityFor: Record<string, Commodity>;
   /** the setting's system-population scale; absent keeps the map's fantasy population units */
   systemPopulation?: SystemPopulationScale;
+  /** the setting's economy default; absent means market */
+  economy?: SettingEconomy;
   /** the setting's development envelope; absent keeps the map's 1–100 fantasy scale */
   development?: SettingDevelopment;
 }

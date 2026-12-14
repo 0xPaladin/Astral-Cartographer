@@ -8,6 +8,8 @@ import { Development } from "@/model/society/development-generator";
 import type { DealKind, Good, Market, Transaction } from "@/types/economy";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
+import { CommandOrders } from "./command-orders";
+import { CrossModeTrade } from "./cross-mode-trade";
 import { DEAL_KINDS } from "./deals";
 import {
   DEMAND_PRIORITY,
@@ -347,7 +349,6 @@ export class ProductionModule {
     Trade.endRun();
     StateOrders.end();
     pack.deals = pack.deals.filter(([, , , , units]) => units > 0); // sales kept back whole
-    pack.cells.prosperity = Prosperity.getCellsProsperity(rural);
 
     // unrounded mid-run so sub-cent margins add up; a center with no market has them too; no -0
     for (const burg of sortedBurgs) burg.treasury = rn(burg.treasury || 0, 2) || 0;
@@ -356,6 +357,10 @@ export class ProductionModule {
       burg.production = produced.flatMap((units, goodId) => (units ? [[goodId, rn(units, 2)]] : []));
       if (log) EconomyDebug.set(burg.i!, log);
     }
+
+    CommandOrders.allocate(); // non-market polities claim their share as kept deals
+    CrossModeTrade.settleAll(); // border trade books hard currency, not domestic credits
+    pack.cells.prosperity = Prosperity.getCellsProsperity(rural);
   }
 
   /**

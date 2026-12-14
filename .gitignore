@@ -23,6 +23,7 @@
 /result
 /result-*
 .vitest/
+.tmp-vitest.log
 
 # economy tuner: exported maps, bundle, results
 scripts/economy-tuner/.cache/

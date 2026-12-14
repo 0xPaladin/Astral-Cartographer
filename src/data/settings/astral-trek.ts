@@ -29,6 +29,7 @@ export const ASTRAL_TREK_PACK: SettingPack = {
   },
   goods: {},
   commodityFor: {},
+  economy: "mixed",
   systemPopulation: { peopleAtOne: 1_000_000, exponent: 2, corePoints: 10 },
   development: { min: 44, max: 100, baseline: 72, spread: 12, feral: { min: 3, max: 30 } }
 };

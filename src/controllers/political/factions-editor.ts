@@ -38,12 +38,14 @@ import {
   nextDowntimeId,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
+import { FACTION_SCALE_WORDS, FACTION_SCALES, normalizeFactionScale } from "@/model/political/faction-scale";
 import { Factions, factionDowntimeMetrics, syncFactionState } from "@/model/political/factions-generator";
 import type { Regiment } from "@/model/political/military-generator";
-import { formatPrice, getMoneySymbol } from "@/model/units";
+import { formatFactionValue, formatInfluence, formatPrice, getMoneySymbol } from "@/model/units";
 import { Layers } from "@/renderers/layers";
 import { isAstralView } from "@/renderers/view-mode";
 import { Csv } from "@/services/io/csv";
+import type { EconomyMode } from "@/types/economy";
 import type {
   Faction,
   FactionAllegiance,
@@ -88,20 +90,22 @@ const CSV_COLUMNS = [
   "Category",
   "Type",
   "Allegiance",
+  "Mode",
   "Alignment",
   "HQ Cell",
   "HQ Burg",
   "Outposts Count",
   "Income",
+  "Influence / Day",
   "Prosperity (%)",
   "Stability (%)",
   "Expansionism",
   "Color"
 ];
 
-/** Daily gold a node or faction draws from the economy, before internal expenses */
-function formatDailyIncome(gold: number | undefined): string {
-  return gold ? formatPrice(gold) : "—";
+/** Daily credit or influence a node or faction draws from the economy, before internal expenses */
+function formatDailyIncome(value: number | undefined, mode: EconomyMode = "market"): string {
+  return value ? formatFactionValue(value, mode) : "—";
 }
 
 export function formatAssetBenefits(assetId?: string): string {
@@ -159,8 +163,9 @@ function factionStash(faction: Faction, breakdown: FactionYieldBreakdown) {
 
 function renderExpensesPanel(faction: Faction, breakdown: FactionYieldBreakdown): string {
   const econ = breakdown.economy;
+  const money = (value: number) => formatFactionValue(value, breakdown.mode);
   const expRow = (name: string, share: number, bar: string, value: number, tipText: string, rowTone: string) =>
-    `<div ${tipText ? `data-tip="${escapeHtml(tipText)}"` : ""} class="row budget"><span class="name">${name}</span><span class="right">${share}%</span>${bar}<span class="right ${rowTone}">${formatPrice(value)}</span></div>`;
+    `<div ${tipText ? `data-tip="${escapeHtml(tipText)}"` : ""} class="row budget"><span class="name">${name}</span><span class="right">${share}%</span>${bar}<span class="right ${rowTone}">${money(value)}</span></div>`;
 
   const expensesHtml = econ.expenses
     .map(exp => {
@@ -170,30 +175,30 @@ function renderExpensesPanel(faction: Faction, breakdown: FactionYieldBreakdown)
           ? t("{{n}} guards", { n: econ.personnel.guards })
           : t("{{n}} staff", { n: econ.personnel.staff });
       const tipText = `${t("Spent: {{spent}} (effective {{effective}}) / Required: {{req}} · {{pct}}% met", {
-        spent: formatPrice(exp.daily),
-        effective: formatPrice(exp.effectiveDaily),
-        req: formatPrice(exp.requiredDaily),
+        spent: money(exp.daily),
+        effective: money(exp.effectiveDaily),
+        req: money(exp.requiredDaily),
         pct: pctMet
       })} · ${heads}`;
       return `<div class="row budget" data-bucket-row="${exp.bucket}" data-tip="${escapeHtml(tipText)}">
         <span class="name">
           <span>${escapeHtml(t(exp.label))}</span>
-          <span class="muted" style="color: ${provisionColor(exp.provision)}; font-size: 0.8em;">(${pctMet}% · ${t("req")} ${formatPrice(exp.requiredDaily)})</span>
+          <span class="muted" style="color: ${provisionColor(exp.provision)}; font-size: 0.8em;">(${pctMet}% · ${t("req")} ${money(exp.requiredDaily)})</span>
         </span>
         <span class="right" style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px;">
           <input type="number" class="factionBudgetInput" data-bucket="${exp.bucket}" min="0" max="100" step="1" value="${exp.targetShare}" style="width: 3.1em; text-align: right; margin: 0;" />%
         </span>
         <div class="bar" data-exp-bar="${exp.bucket}" style="background: ${budgetBackground(Math.min(100, exp.provision * 100), econ.corruptionRate)}"></div>
-        <span class="right negative" data-exp-daily="${exp.bucket}">${formatPrice(-exp.daily)}</span>
+        <span class="right negative" data-exp-daily="${exp.bucket}">${money(-exp.daily)}</span>
       </div>`;
     })
     .join("");
 
-  const corruptionRow = `<div class="row budget muted" data-tip="${t("Corruption: share of faction revenue lost to skimming and overhead (curbed by Administration)")}"><span class="name"><span class="swatch" style="background: ${ECONOMY_COLORS.pocketed}"></span>${t("Corruption")}: ${econ.corruptionRate}%</span><span></span><span></span><span class="right negative">${formatPrice(-econ.corruptionDaily)}</span></div>`;
+  const corruptionRow = `<div class="row budget muted" data-tip="${t("Corruption: share of faction revenue lost to skimming and overhead (curbed by Administration)")}"><span class="name"><span class="swatch" style="background: ${ECONOMY_COLORS.pocketed}"></span>${t("Corruption")}: ${econ.corruptionRate}%</span><span></span><span></span><span class="right negative">${money(-econ.corruptionDaily)}</span></div>`;
 
   const chartered = faction.allegiance === "chartered" || faction.allegiance === "state_arm";
   const titheRow = chartered
-    ? `<div class="row budget muted" data-tip="${t("Charter tithe paid daily to the patron state (0..100%)")}"><span class="name"><span class="swatch" style="background: ${ECONOMY_COLORS.spent}"></span>${t("Charter tithe")}</span><span class="right" style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px;"><input type="number" class="factionRevenueInput" data-rate-key="charterTithe" min="0" max="100" step="1" value="${econ.charterTitheRate}" style="width: 3.1em; text-align: right; margin: 0;" />%</span><span></span><span class="right negative">${formatPrice(-econ.charterTitheDaily)}</span></div>`
+    ? `<div class="row budget muted" data-tip="${t("Charter tithe paid daily to the patron state (0..100%)")}"><span class="name"><span class="swatch" style="background: ${ECONOMY_COLORS.spent}"></span>${t("Charter tithe")}</span><span class="right" style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px;"><input type="number" class="factionRevenueInput" data-rate-key="charterTithe" min="0" max="100" step="1" value="${econ.charterTitheRate}" style="width: 3.1em; text-align: right; margin: 0;" />%</span><span></span><span class="right negative">${money(-econ.charterTitheDaily)}</span></div>`
     : "";
 
   const burdenNote =
@@ -203,14 +208,14 @@ function renderExpensesPanel(faction: Faction, breakdown: FactionYieldBreakdown)
 
   const activeDef = faction.project ? getFactionAsset(faction.project.assetId) : undefined;
   const projectNote = faction.project
-    ? `<div class="muted" style="margin-top: 2px;">🏗️ ${escapeHtml(activeDef?.name ?? faction.project.assetId)}: ${formatPrice(econ.projectDaily)}/day · ${faction.project.turnsLeft} ${faction.project.turnsLeft === 1 ? t("season left") : t("seasons left")}</div>`
+    ? `<div class="muted" style="margin-top: 2px;">🏗️ ${escapeHtml(activeDef?.name ?? faction.project.assetId)}: ${money(econ.projectDaily)}/day · ${faction.project.turnsLeft} ${faction.project.turnsLeft === 1 ? t("season left") : t("seasons left")}</div>`
     : "";
 
   const stash = factionStash(faction, breakdown);
   const stashMonths = stash.hasStash && stash.months > 0 ? EconomyTerms.stashMonths(stash.months) : t("empty");
   const stashText = stash.hasStash
     ? t("Stash: {{value}} · {{months}} · {{nature}}", {
-        value: formatPrice(stash.value),
+        value: money(stash.value),
         months: stashMonths,
         nature: t(stash.nature)
       })
@@ -234,11 +239,11 @@ function renderExpensesPanel(faction: Faction, breakdown: FactionYieldBreakdown)
 
   return /* html */ `
     ${expensesHtml}
-    <div class="total">${expRow(t("Day Balance"), econ.dayBalanceShare, "<span></span>", econ.dayBalance, t("Net daily balance (×90 per season)"), tone(econ.dayBalance))}</div>
+    <div class="total">${expRow(breakdown.mode === "market" ? t("Day Balance") : t("Daily influence"), econ.dayBalanceShare, "<span></span>", econ.dayBalance, t("Net daily balance (×90 per season)"), tone(econ.dayBalance))}</div>
     ${corruptionRow}
     <div class="muted" data-tip="${escapeHtml(stashTip)}" style="margin-top: 2px;">${escapeHtml(stashText)} ${stashButton}</div>
     ${titheRow}
-    <div class="muted" style="margin-top: 2px;">${t("Required upkeep: {{req}}/day · Allocated: {{share}}%", { req: formatPrice(econ.requiredTotalDaily), share: econ.spentShare })}</div>
+    <div class="muted" style="margin-top: 2px;">${t("Required upkeep: {{req}}/day · Allocated: {{share}}%", { req: money(econ.requiredTotalDaily), share: econ.spentShare })}</div>
     <div class="muted">${t("Personnel: {{staff}} staff · {{guards}} guards", econ.personnel)}</div>
     ${burdenNote}
     ${projectNote}
@@ -247,6 +252,7 @@ function renderExpensesPanel(faction: Faction, breakdown: FactionYieldBreakdown)
 
 function renderRevenueStreamsHtml(breakdown: FactionYieldBreakdown): string {
   const econ = breakdown.economy;
+  const money = (value: number) => formatFactionValue(value, breakdown.mode);
   if (!econ.revenueLines.length) {
     return `<div class="row plain muted"><span class="name">${t("No active revenue streams")}</span><span class="right">—</span></div>`;
   }
@@ -261,18 +267,19 @@ function renderRevenueStreamsHtml(breakdown: FactionYieldBreakdown): string {
           <span class="right" style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px;">
             <input type="number" class="factionRevenueInput" data-rate-key="${line.rateKey}" min="0" max="100" step="1" value="${line.rate ?? 0}" style="width: 3.1em; text-align: right; margin: 0;" />%
           </span>
-          <span class="right positive">${formatPrice(line.daily)}</span>
+          <span class="right positive">${money(line.daily)}</span>
         </div>`;
       }
-      return `<div class="row plain"><span class="name">${escapeHtml(t(line.label))}</span><span class="right positive">${formatPrice(line.daily)}</span></div>`;
+      return `<div class="row plain"><span class="name">${escapeHtml(t(line.label))}</span><span class="right positive">${money(line.daily)}</span></div>`;
     })
     .join("");
 }
 
 function renderFactionEconomyLedger(faction: Faction, breakdown: FactionYieldBreakdown): string {
   const econ = breakdown.economy;
+  const money = (value: number) => formatFactionValue(value, breakdown.mode);
   const revRow = (label: string, value: number, tipText = "", rowTone = "positive", id = "") =>
-    `<div ${tipText ? `data-tip="${escapeHtml(tipText)}"` : ""} class="row plain"><span class="name">${escapeHtml(label)}</span><span ${id ? `id="${id}"` : ""} class="right ${rowTone}">${formatPrice(value)}</span></div>`;
+    `<div ${tipText ? `data-tip="${escapeHtml(tipText)}"` : ""} class="row plain"><span class="name">${escapeHtml(label)}</span><span ${id ? `id="${id}"` : ""} class="right ${rowTone}">${money(value)}</span></div>`;
 
   const nodeCount = breakdown.nodes.length;
   const subNote =
@@ -359,6 +366,14 @@ const columns: EditorColumn<Faction>[] = [
     sortType: "number"
   },
   {
+    key: "scale",
+    label: t("Scale"),
+    width: "5.2em",
+    tip: t("Multiplier for staff, facilities and gold"),
+    sortBy: f => factionDowntimeMetrics(f).scale,
+    sortType: "number"
+  },
+  {
     key: "headcount",
     label: t("Staff"),
     width: "5em",
@@ -369,6 +384,7 @@ const columns: EditorColumn<Faction>[] = [
     key: "income",
     label: t("Income"),
     width: "5.5em",
+    tip: EconomyTerms.influence(),
     sortBy: f => Living.getFactionYieldBreakdown(f).dailyIncome,
     sortType: "number"
   },
@@ -611,14 +627,21 @@ function renderFactionsPage(view: TableView<Faction>): void {
 
   const totalOutposts = view.all.reduce((sum, f) => sum + (f.outposts?.length ?? 0), 0);
   const validCount = pack.factions?.filter(f => f && f.i > 0 && !f.removed).length ?? view.all.length;
-  const avgDailyIncome = view.all.length
-    ? view.all.reduce((sum, f) => sum + Living.getFactionYieldBreakdown(f).dailyIncome, 0) / view.all.length
-    : 0;
+  const breakdowns = view.all.map(faction => ({ faction, breakdown: Living.getFactionYieldBreakdown(faction) }));
+  const marketIncome = breakdowns.filter(entry => entry.breakdown.mode === "market");
+  const influenceIncome = breakdowns.filter(entry => entry.breakdown.mode !== "market");
+  const average = (entries: typeof breakdowns) =>
+    entries.length ? entries.reduce((sum, entry) => sum + entry.breakdown.dailyIncome, 0) / entries.length : 0;
   ensureEl("factionsFooterCount").innerHTML = t("{{shown}} of {{total}}", {
     shown: view.all.length,
     total: validCount
   });
-  ensureEl("factionsFooterIncome").textContent = formatPrice(avgDailyIncome);
+  ensureEl("factionsFooterIncome").textContent = [
+    marketIncome.length ? formatPrice(average(marketIncome)) : "",
+    influenceIncome.length ? formatInfluence(average(influenceIncome)) : ""
+  ]
+    .filter(Boolean)
+    .join(" · ");
   ensureEl("factionsFooterOutposts").textContent = String(totalOutposts);
 
   const categories: FactionCategory[] = [
@@ -675,8 +698,9 @@ function renderFactionsPage(view: TableView<Faction>): void {
         <select data-col="alignment" data-action="alignment">${alignmentOptions}</select>
         <span data-col="hq" class="pointer" data-action="locate" data-tip="${t("Click to zoom to HQ")}${escapeHtml(noteExcerpt)}" style="text-decoration: underline;">${escapeHtml(hqName)}</span>
         <span data-col="outposts" class="badge pointer" data-action="outposts" data-tip="${t("Click to manage branches and Pathfinder facilities")}">${f.outposts?.length || 0}</span>
+        <select data-col="scale" data-action="scale" data-tip="${t("Multiplier for staff, facilities and gold")}">${FACTION_SCALES.map(step => `<option value="${step}" ${step === pf.scale ? "selected" : ""}>${step}×</option>`).join("")}</select>
         <span data-col="headcount" style="text-align: center;" data-tip="${t("Pathfinder staff ({{scale}}× scale) across {{n}} facilities", { scale: pf.scale, n: pf.buildingCount })}">${pf.headcount}</span>
-        <span data-col="income" style="text-align: center;">${formatDailyIncome(breakdown.dailyIncome)}</span>
+        <span data-col="income" style="text-align: center;">${formatDailyIncome(breakdown.dailyIncome, breakdown.mode)}</span>
         <span data-col="stash" style="text-align: center;" data-tip="${escapeHtml(
           stash.hasStash
             ? `${t("{{nature}}: about {{months}} months of surplus", {
@@ -686,7 +710,7 @@ function renderFactionsPage(view: TableView<Faction>): void {
                 splendor: rn(stash.splendor, 1)
               })} ${EconomyTerms.stashComposition(stash.mix)}`
             : t("No stash yet")
-        )}">${stash.hasStash ? formatPrice(stash.value) : "-"}</span>
+        )}">${stash.hasStash ? formatFactionValue(stash.value, breakdown.mode) : "-"}</span>
         <span data-col="prosperity" style="text-align: center;">${renderProsperityPercent(breakdown.prosperity)}</span>
         <span data-col="stability" class="${stabTone}" style="text-align: center;">${rn(breakdown.stability * 100)}%</span>
         <span data-col="military" style="text-align: center;">${f.military?.length || 0}</span>
@@ -769,6 +793,14 @@ function handleTableChange(event: Event): void {
   } else if (action === "alignment") {
     faction.alignment = (target as HTMLSelectElement).value as Alignment;
     Layers.draw("factions");
+  } else if (action === "scale") {
+    const scale = normalizeFactionScale((target as HTMLSelectElement).value);
+    if (scale) {
+      Factions.setScale(id, scale);
+      Living.syncFactionEffects();
+      Layers.draw("factions");
+      factionsTable.refresh();
+    }
   }
 }
 
@@ -837,11 +869,13 @@ function exportCsv(): void {
       f.category,
       f.type,
       f.allegiance,
+      b.mode,
       f.alignment,
       f.hq.cell,
       f.hq.burgId ?? "",
       f.outposts?.length ?? 0,
       rn(b.dailyIncome, 2),
+      b.mode === "market" ? "" : rn(b.influenceDaily, 2),
       rn(b.prosperity * 100),
       rn(b.stability * 100),
       f.expansionism,
@@ -887,7 +921,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   const hqStatusText = faction.hq.pillaged
     ? `<span style="opacity: 0.7; font-size: 0.85em; margin-left: 4px;">(Pillaged)</span>`
     : "";
-  const hqIncome = formatDailyIncome(breakdown.hq?.dailyIncome);
+  const hqIncome = formatDailyIncome(breakdown.hq?.dailyIncome, breakdown.mode);
 
   const burgOptions = (pack.burgs ?? [])
     .filter(b => b?.i && !b.removed && b.i !== faction.hq.burgId && !faction.outposts.some(o => o.burgId === b.i))
@@ -974,7 +1008,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
       const burg = pack.burgs?.[op.burgId];
       const burgName = burg?.name ?? `Burg ${op.burgId}`;
       const nodeBreakdown = breakdown.outposts.find(b => b.node === op);
-      const income = formatDailyIncome(nodeBreakdown?.dailyIncome);
+      const income = formatDailyIncome(nodeBreakdown?.dailyIncome, breakdown.mode);
       const statusText = op.pillaged
         ? `<span style="opacity: 0.7; font-size: 0.85em; margin-left: 4px;">(Pillaged)</span>`
         : "";
@@ -1187,10 +1221,10 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   syncFactionState(faction);
   const pf = factionDowntimeMetrics(faction);
   const scale = pf.scale;
-  const scaleSuffix = scale === 100 ? "100" : scale === 10 ? "10" : "1";
-  const buildingWord = scaleLabel(`building_${scaleSuffix}`, scale === 100 ? t("Compound") : t("Facility"));
-  const buildingsWord = scaleLabel(`buildings_${scaleSuffix}`, scale === 100 ? t("Compounds") : t("Facilities"));
-  const roomWord = scaleLabel(`room_${scaleSuffix}`, t("Room"));
+  const scaleWords = FACTION_SCALE_WORDS[scale];
+  const buildingWord = scaleLabel(`building_${scale}`, t(scaleWords.building));
+  const buildingsWord = scaleLabel(`buildings_${scale}`, t(scaleWords.buildings));
+  const roomWord = scaleLabel(`room_${scale}`, t(scaleWords.room));
 
   const pfTeamsList = Object.values(PF_TEAMS_CATALOG);
   const pfBuildingsList = Object.values(PF_BUILDINGS_CATALOG);
@@ -1305,15 +1339,18 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   ].join("");
 
   const renderHeaderBadges = (b: FactionYieldBreakdown) => /* html */ `
-    <span class="badge" style="margin-right: 4px;">${scale}×</span>
+    <select class="factionScaleSelect" data-tip="${t("Multiplier for staff, facilities and gold")}" style="font-size: 0.9em; margin-right: 4px; padding: 0 2px;">
+      ${FACTION_SCALES.map(step => `<option value="${step}" ${step === scale ? "selected" : ""}>${step}×</option>`).join("")}
+    </select>
     <span class="badge" style="margin-right: 4px;">${escapeHtml(factionCategoryLabel(faction.category))}</span>
     <span class="badge" style="margin-right: 4px;">${capitalize(faction.allegiance)}</span>
+    ${b.mode === "market" ? "" : `<span class="badge" style="margin-right: 4px;">${EconomyTerms.modeLabel(b.mode)}</span>`}
     <span class="badge" style="margin-right: 4px;">👥 ${pf.headcount} ${t("staff")}</span>
     <span class="badge" style="margin-right: 4px;">🏢 ${pf.buildingCount} ${escapeHtml(buildingsWord)}</span>
-    <span class="badge" style="margin-right: 4px;">📈 ${formatPrice(b.dailyIncome)}/day</span>
+    <span class="badge" style="margin-right: 4px;">📈 ${formatFactionValue(b.dailyIncome, b.mode)}/day</span>
     <span class="badge" style="margin-right: 4px;">🏙️ ${renderProsperityPercent(b.prosperity)} prosperity</span>
     <span class="badge" style="margin-right: 4px;">⚖️ ${rn(b.stability * 100)}% stability</span>
-    ${b.economy.charterTitheDaily > 0 ? `<span class="badge">🏛️ ${formatPrice(b.economy.charterTitheDaily)}/day tithe</span>` : ""}
+    ${b.economy.charterTitheDaily > 0 ? `<span class="badge">🏛️ ${formatFactionValue(b.economy.charterTitheDaily, b.mode)}/day tithe</span>` : ""}
   `;
 
   const markup = /* html */ `
@@ -1479,7 +1516,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
           <div class="header">
             <div>${isAstralView() ? t("System") : t("Burg")}</div>
             <div style="justify-content: center; text-align: center;">${t("Influence")}</div>
-            <div style="justify-content: center; text-align: center;" data-tip="${t("Daily gold the node draws from its host's economy")}">${t("Income")}</div>
+            <div style="justify-content: center; text-align: center;" data-tip="${t("Daily credits in market polities, influence in command and post-scarcity ones")}">${t("Income")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Staff paid by administration, court and infrastructure")}">${t("Staff")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Guards paid by military")}">${t("Guards")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Net daily economy and provincial stability impact on the host")}">${t("Host Impact")}</div>
@@ -1562,13 +1599,13 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   const refreshHostImpacts = (next: FactionYieldBreakdown) => {
     const dlg = ensureEl(dialogDomId);
     const hqIncEl = dlg?.querySelector<HTMLElement>('[data-node-income="hq"]');
-    if (hqIncEl) hqIncEl.textContent = formatDailyIncome(next.hq?.dailyIncome);
+    if (hqIncEl) hqIncEl.textContent = formatDailyIncome(next.hq?.dailyIncome, next.mode);
     const hqImpactEl = dlg?.querySelector<HTMLElement>('[data-node-impact="hq"]');
     if (hqImpactEl) hqImpactEl.innerHTML = renderHostImpactHtml(faction.hq, true, next.prosperity);
     faction.outposts.forEach((op, idx) => {
       const incEl = dlg?.querySelector<HTMLElement>(`[data-node-income="outpost:${idx}"]`);
       const nodeBreakdown = next.outposts.find(b => b.node === op);
-      if (incEl) incEl.textContent = formatDailyIncome(nodeBreakdown?.dailyIncome);
+      if (incEl) incEl.textContent = formatDailyIncome(nodeBreakdown?.dailyIncome, next.mode);
       const el = dlg?.querySelector<HTMLElement>(`[data-node-impact="outpost:${idx}"]`);
       if (el) el.innerHTML = renderHostImpactHtml(op, false, next.prosperity);
     });
@@ -1584,7 +1621,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
     if (streamsEl) streamsEl.innerHTML = renderRevenueStreamsHtml(next);
     const collectedEl = findEl("factionRevenueCollected");
     if (collectedEl) {
-      collectedEl.textContent = formatPrice(econ.collectedDaily);
+      collectedEl.textContent = formatFactionValue(econ.collectedDaily, next.mode);
       collectedEl.className = `right ${tone(econ.collectedDaily)}`;
     }
     const subnoteEl = findEl("factionRevenueSubnote");
@@ -1734,6 +1771,17 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
 
   ensureEl(dialogDomId)?.addEventListener("change", event => {
     const target = event.target as HTMLElement;
+    if (target.classList.contains("factionScaleSelect")) {
+      const scale = normalizeFactionScale((target as HTMLSelectElement).value);
+      if (scale) {
+        Factions.setScale(factionId, scale);
+        Living.syncFactionEffects();
+        Layers.draw("factions");
+        openOutpostsDialog(factionId, currentTab);
+        factionsTable.refresh();
+      }
+      return;
+    }
     if (target.classList.contains("pfCapInput")) {
       const tp = target.dataset.cap as keyof NonNullable<Faction["capital"]> | undefined;
       const val = (target as HTMLInputElement).valueAsNumber;

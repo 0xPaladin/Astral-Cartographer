@@ -44,6 +44,23 @@ type Consumption = {
 /** A cell's rural people: share of rural earnings and purchases, units lived on by good id */
 type RuralCell = { people: number; earned: number; bought: number[]; goods: number[]; living: Living };
 
+/** Prosperity from its parts, with an optional floor under needs for post-scarcity access. */
+export function accessFromParts(
+  needs: number,
+  comfort: number,
+  variety: number,
+  infrastructure: number,
+  floorNeeds = 0,
+  comfortTop = COMFORT_TOP,
+  varietyTop = VARIETY_TOP
+): number {
+  const covered = Math.max(needs, floorNeeds);
+  const comfortScore = comfort > 1 ? Math.min(1, Math.log(comfort) / Math.log(comfortTop)) : 0;
+  const varietyScore = variety > 1 ? Math.min(1, (variety - 1) / (varietyTop - 1)) : 0;
+  const living = covered * (NEEDS_SHARE + COMFORT_SHARE * comfortScore + VARIETY_SHARE * varietyScore);
+  return (1 - INFRASTRUCTURE_SHARE) * living + INFRASTRUCTURE_SHARE * infrastructure;
+}
+
 class ProsperityModule {
   private source: unknown[] = []; // the deals and Pack revision the cache describes
   private burgs = new Map<number, Living>();
@@ -231,10 +248,7 @@ class ProsperityModule {
     );
     const variety = total ? Math.exp(entropy) : 0;
 
-    const comfortScore = comfort > 1 ? Math.min(1, Math.log(comfort) / Math.log(comfortTop)) : 0;
-    const varietyScore = variety > 1 ? Math.min(1, (variety - 1) / (varietyTop - 1)) : 0;
-    const living = needs * (NEEDS_SHARE + COMFORT_SHARE * comfortScore + VARIETY_SHARE * varietyScore);
-    const prosperity = (1 - INFRASTRUCTURE_SHARE) * living + INFRASTRUCTURE_SHARE * infrastructure;
+    const prosperity = accessFromParts(needs, comfort, variety, infrastructure, 0, comfortTop, varietyTop);
     return { needs, comfort, variety, infrastructure, prosperity };
   }
 }

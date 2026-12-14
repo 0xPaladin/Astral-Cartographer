@@ -2,9 +2,11 @@ import { sum } from "d3";
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { PROSPERITY_LEVEL_LABELS } from "@/data/id-labels";
 import { Accounts, type ProvinceAccounts, type StateAccounts } from "@/model/economy/accounts";
+import { capacityOfProvince, commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
 import { DEAL_KINDS, Deals } from "@/model/economy/deals";
 import { DEMAND_PRIORITY, DEMAND_TARGET_FACTORS } from "@/model/economy/demand";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
 import { type Living, Prosperity, type ProsperityLevel } from "@/model/economy/prosperity";
@@ -14,7 +16,7 @@ import { Trade } from "@/model/economy/trade";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Stability } from "@/model/political/stability";
 import { formatPrice, getDecima, getDistance } from "@/model/units";
-import type { Deal, DealKind, Good, Transaction } from "@/types/economy";
+import type { Deal, DealKind, EconomyMode, Good, Transaction } from "@/types/economy";
 import { wiki } from "@/utils/common-utils";
 import { Catalog, sentences, t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
@@ -98,6 +100,23 @@ export const EconomyTerms = {
   noData: () => t("No economy data yet. Regenerate the economy first"),
   table: () => t("Show all as a table"),
   corruption: () => t("Corruption: the share of state spending officials pocket"),
+  capacity: () => t("Capacity: the output a polity can mobilize"),
+  extraction: () => t("Extraction: the share of capacity the center claims"),
+  allocation: () => t("Allocation: how extraction is divided across the four expense buckets"),
+  leakage: () => t("Leakage: the share of allocation diverted by officials and distance"),
+  drag: () => t("Drag: the share of allocation lost to coordination"),
+  supply: () => t("Supply security: own production and imports after route and blockade risk"),
+  access: () => t("Access: how well allocated goods meet people's needs"),
+  reserve: () => t("Reserve: unallocated capacity; a shortfall is a supply crisis"),
+  surplus: () => t("Surplus: output left after this run's allocation; spare capacity is not stored"),
+  stockpile: () => t("Stockpile: stored output that can cover a later shortage"),
+  hardCurrency: () => t("Hard currency: credits held for trade with market polities, outside the command ledger"),
+  influence: () => t("Influence: what a faction banks and spends in a command or post-scarcity polity"),
+  economyMode: () => t("Economy mode: market credits, command capacity, or post-scarcity access"),
+  strategicReserves: () =>
+    t("Strategic reserves: rare materials, relic tech and cultural archives, not spending money"),
+  modeLabel: (mode: EconomyMode) =>
+    mode === "market" ? t("Market") : mode === "command" ? t("Command") : t("Post-scarcity"),
   upkeep: () => t("Upkeep: how well the state's military spending keeps its forces"),
   stability: () => t("Stability: how firmly the state holds together"),
   collected: (paid: number, owed: number) =>
@@ -553,6 +572,7 @@ const prosperityCells = (accounts: Pick<StateAccounts, "living" | "prosperity">)
 
 /** The state's economy figures, in its economy dialog's CSV and the States Editor's */
 export const STATE_FIGURES = [
+  "Economy Mode",
   "Economy",
   "Known For",
   "Product",
@@ -568,7 +588,18 @@ export const STATE_FIGURES = [
   "Tax Burden %",
   ...EXPENSES.map(expense => `${expense[0].toUpperCase()}${expense.slice(1)} Spent`),
   "Pocketed",
-  "Corruption %"
+  "Corruption %",
+  "Capacity",
+  "Extraction",
+  "Extraction Rate %",
+  "Leakage %",
+  "Supply Security %",
+  "Access %",
+  "Surplus",
+  "Stockpile",
+  "Shortfall",
+  "Hard Currency",
+  "Hard Currency Flow"
 ];
 
 /** Values in the STATE_FIGURES order; blanks when the economy has not run */
@@ -581,7 +612,11 @@ export function getStateFigures(stateId: number): Cell[] {
   const { exports, imports } = Accounts.getTrade(stateId);
   const budget = Accounts.getBudget(stateId);
   const governed = (value: number) => (stateId ? amount(value) : "");
+  const mode = stateId ? effectiveEconomyMode(state) : "market";
+  const ledger = mode === "market" ? null : commandLedgerOf(state);
+  const leakage = ledger && ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
   return [
+    mode,
     economyType(accounts, world),
     knownFor(stateId) ?? "",
     amount(accounts.product),
@@ -600,12 +635,24 @@ export function getStateFigures(stateId: number): Cell[] {
     stateId && accounts.product ? rn((accounts.taxes / accounts.product) * 100, 1) : "",
     ...EXPENSES.map(expense => governed(economy.spent[expense])),
     governed(economy.pocketed),
-    stateId ? rn(Corruption.ofState(state, economy.collected), 1) : ""
+    stateId ? rn(Corruption.ofState(state, economy.collected), 1) : "",
+    ledger ? amount(ledger.capacity) : "",
+    ledger ? amount(ledger.extraction) : "",
+    ledger ? rn(ledger.extractionRate * 100, 1) : "",
+    ledger ? rn(leakage, 1) : "",
+    ledger ? percent(ledger.supplySecurity) : "",
+    ledger ? percent(ledger.access) : "",
+    ledger ? amount(ledger.surplus) : "",
+    ledger ? amount(ledger.stockpile) : "",
+    ledger ? amount(ledger.shortfall) : "",
+    ledger ? amount(economy.hardCurrency ?? 0) : "",
+    ledger ? amount(ledger.hardCurrencyFlow) : ""
   ];
 }
 
 /** The province's economy figures, in its economy dialog's CSV and the Provinces Editor's */
 export const PROVINCE_FIGURES = [
+  "Economy Mode",
   "Product",
   ...SECTOR_FIGURES,
   "Wealth",
@@ -617,7 +664,11 @@ export const PROVINCE_FIGURES = [
   "Pocketed",
   "Corruption %",
   "Infrastructure %",
-  "Stability %"
+  "Stability %",
+  "Capacity",
+  "Share of Polity %",
+  "Access %",
+  "Supply Security %"
 ];
 
 /** Values in the PROVINCE_FIGURES order; blanks when the economy has not run */
@@ -627,7 +678,13 @@ export function getProvinceFigures(provinceId: number): Cell[] {
   if (!province || !accounts) return PROVINCE_FIGURES.map(() => "");
   const own = getStateProvinceFigures(province.state).get(provinceId);
   const taxes = taxesOf(accounts);
+  const state = pack.states[province.state];
+  const mode = state?.i ? effectiveEconomyMode(state) : "market";
+  const ledger = mode === "market" ? null : commandLedgerOf(state);
+  const capacity = ledger ? capacityOfProvince(provinceId) : 0;
+  const share = ledger && ledger.capacity > 0 ? (capacity / ledger.capacity) * 100 : 0;
   return [
+    mode,
     amount(accounts.product),
     ...sectorCells(accounts),
     amount(accounts.wealth),
@@ -642,7 +699,11 @@ export function getProvinceFigures(provinceId: number): Cell[] {
     amount(accounts.pocketed),
     own ? rn(own.corruption, 1) : "",
     percent(own?.infrastructure),
-    percent(own?.stability)
+    percent(own?.stability),
+    ledger ? amount(capacity) : "",
+    ledger ? rn(share, 1) : "",
+    ledger ? percent(accounts.prosperity) : "",
+    ledger ? percent(ledger.supplySecurity) : ""
   ];
 }
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   astralDoctrineModifier,
@@ -89,6 +89,21 @@ function setupAstralPack(development: number, rosterId = "verseCelestialBase") {
 describe("Astral military units and generator", () => {
   beforeEach(() => {
     setupAstralPack(85);
+  });
+
+  it("reads a command polity's military allocation for upkeep", () => {
+    const state = pack.states[1];
+    state.form = "Monarchy";
+    state.burgs = 5;
+    (options as { generation?: unknown }).generation = { setting: "astralImperium" };
+    state.economy = { mode: "command", command: { effective: { military: 5 } } } as never;
+
+    const need = vi.spyOn(Military, "getUpkeepNeed").mockReturnValue(10);
+    try {
+      expect(Military.getUpkeep(1)).toBeCloseTo(0.5);
+    } finally {
+      need.mockRestore();
+    }
   });
 
   it("distinguishes Astral military units from standard fantasy units", () => {

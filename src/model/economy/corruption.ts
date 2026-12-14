@@ -19,7 +19,7 @@ export type ProvinceCorruption = {
 const REMOTE_DECIMAS = 2; // tenths of the map's diagonal from the capital at which a province is fully remote
 const REMOTE_CORRUPTION = 0.5; // how much more corrupt a fully remote province is than its state's average
 const DIVERSITY_CORRUPTION = 1; // likewise a province of strangers only
-const ADMINISTRATION_NEED = 0.1; // administration's money a person a day that curbs corruption fully
+export const ADMINISTRATION_NEED = 0.1; // administration's money a person a day that curbs corruption fully
 const ADMINISTRATION_CURB = 0.5; // the share of corruption a fully paid administration curbs
 
 /** Percent of a state's spending officials pocket: its budget's, varied by province and curbed by administration */

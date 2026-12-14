@@ -4,6 +4,7 @@ import type { Deal } from "@/types/economy";
 import { rn } from "@/utils/number-utils";
 import { Corruption } from "./corruption";
 import { DEAL_KINDS } from "./deals";
+import { effectiveEconomyMode } from "./economy-mode";
 import { Markets } from "./markets-generator";
 
 export type TariffRate = number | "embargo";
@@ -20,6 +21,12 @@ class TaxesModule {
     const marketFees = this.getMarketFees();
     for (const state of states) {
       if (!state.i || state.removed) continue;
+      if (effectiveEconomyMode(state) !== "market") {
+        state.economy.collected = 0;
+        state.economy.pocketed = 0;
+        state.economy.treasury = 0;
+        continue;
+      }
       const { budget, adjustments, simAdjustments } = state.economy;
       const collected = rn(
         (salesTax[state.i] || 0) +

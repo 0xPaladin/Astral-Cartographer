@@ -612,3 +612,23 @@ describe("realm (non-land) states", () => {
     }
   });
 });
+
+describe("StatesModule.setEconomyMode", () => {
+  it("sets and clears a state's override, and refuses the neutral lands or an unknown mode", () => {
+    globalThis.pack = {
+      states: [
+        { i: 0, name: "Neutrals" },
+        { i: 1, name: "A", economy: noFinance() }
+      ]
+    } as any;
+
+    States.setEconomyMode(1, "command");
+    expect(globalThis.pack.states[1].economy.mode).toBe("command");
+
+    States.setEconomyMode(1, undefined);
+    expect(globalThis.pack.states[1].economy.mode).toBeUndefined();
+
+    expect(() => States.setEconomyMode(0, "command")).toThrow();
+    expect(() => States.setEconomyMode(1, "nope" as never)).toThrow();
+  });
+});

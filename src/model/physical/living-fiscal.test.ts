@@ -121,4 +121,19 @@ describe("Fiscal policy (living-fmg-native Phase 3)", () => {
     expect(fiscalValue(state, "salesTax")).toBe(0.08);
     expect(fiscalTarget(profile, "salesTax")).toBe(profile.salesTax);
   });
+
+  it("targets extraction for a non-market polity", () => {
+    const state = stateFixture("Monarchy") as never as Parameters<typeof fiscalProfile>[0];
+    state.economy.mode = "command";
+    state.economy.extractionRate = 0.45;
+    state.burgs = 5;
+    globalThis.options = {
+      generation: { setting: "astralImperium" },
+      map: { astral: true }
+    } as never;
+
+    const profile = fiscalProfile(state, calm)!;
+    expect(profile.extractionRate).toBeGreaterThan(0.45); // the martial ruler claims more
+    expect(profile.extractionRate).toBeLessThanOrEqual(0.8);
+  });
 });

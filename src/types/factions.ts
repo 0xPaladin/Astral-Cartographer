@@ -1,5 +1,6 @@
 import type { Alignment } from "@/data/culture-traits";
 import type { Regiment } from "@/model/political/military-generator";
+import type { EconomyMode } from "@/types/economy";
 import type { Emblem } from "@/types/emblems";
 import type { BurgSimState } from "@/types/living";
 import type {
@@ -142,6 +143,7 @@ export interface Faction {
   outposts: FactionOutpost[];
 
   // Economy, Diplomacy & Military
+  /** Credit balance for market factions; influence reserve for command/post-scarcity factions */
   treasury: number;
   /** Accumulated patrimony (crown jewels, art, relics), not the spending balance */
   stash?: number;
@@ -165,7 +167,7 @@ export interface Faction {
   lock?: boolean;
   removed?: boolean;
   note?: string;
-  /** Pathfinder Downtime scale: 10x on World maps, 100x on Sector view. */
+  /** Pathfinder Downtime scale: 10x on World maps, 1000x on Sector view, editable up to 10000x. */
   scale?: DowntimeScale;
   pfTemplateId?: string;
   capital?: DowntimeCapitalPool;
@@ -305,11 +307,15 @@ export interface FactionNodeYieldBreakdown {
 }
 
 export interface FactionYieldBreakdown {
+  /** The host polity's economy mode: market credits, command capacity or post-scarcity access */
+  mode: EconomyMode;
   nodes: FactionNodeYieldBreakdown[];
   hq: FactionNodeYieldBreakdown | null;
   outposts: FactionNodeYieldBreakdown[];
   /** total daily income (upstream nodes + adjustments, net of charter tithe) */
   dailyIncome: number;
+  /** daily influence/logistics for non-market factions; 0 for market factions */
+  influenceDaily: number;
   /** upstream gold the empire's nodes earned this season, net of charters */
   upstreamGold: number;
   /** what the empire's charters pay its patron states this season, and which state they pay */

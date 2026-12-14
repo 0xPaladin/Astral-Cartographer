@@ -6,6 +6,7 @@ import { getInverseRelation, RELATIONS } from "@/data/diplomacy";
 import { EXPENSES, type Expense, noExpenses } from "@/data/expenses";
 import { assignStateRoster } from "@/data/roster-content";
 import type { Label } from "@/model/annotations/labels-generator";
+import { isEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { systemPopulationScale } from "@/model/physical/astral-naming";
@@ -17,6 +18,7 @@ import { Names } from "@/model/society/names/names-generator";
 import { type LandSize, Toponyms } from "@/model/society/names/toponyms-generator";
 import { Population } from "@/model/society/population-generator";
 import { Tags } from "@/model/tags";
+import type { EconomyMode } from "@/types/economy";
 import type { Emblem } from "@/types/emblems";
 import type { FateSheet } from "@/types/fate";
 import type { KingdomSheet } from "@/types/kingdom";
@@ -88,8 +90,46 @@ export interface State {
 /** Expenses in whole percents of taxes, may sum past 100; corruption: percent officials pocket */
 export type StateBudget = Record<Expense | "corruption", number>;
 
+/** A non-market polity's shadow ledger: one capacity pool, extraction, allocation, leakage and supply. */
+export interface StateCommandLedger {
+  capacity: number;
+  extractionRate: number;
+  extraction: number;
+  allocated: Record<Expense, number>;
+  leaked: number;
+  effective: Record<Expense, number>;
+  /** How fully each bucket's effective allocation meets its need, from 0 to 1 */
+  provision: Record<Expense, number>;
+  /** Output left after this run's allocation; unused capacity itself is lost */
+  surplus: number;
+  /** Stored output that can cover a later shortage; not stored capacity */
+  stockpile: number;
+  /** Capacity value of this run's allocation that neither output nor stockpile covered */
+  shortfall: number;
+  /** Daily hard-currency flow from trade with market polities: exports less imports and tariffs */
+  hardCurrencyFlow: number;
+  /** Daily hard-currency cost of foreign tariffs at the boundary */
+  hardCurrencyTariff: number;
+  /** Supply friction from foreign tariffs and embargoes at the boundary */
+  tradeFriction: number;
+  /** Hard-currency deficit banked after the last season, if any */
+  hardCurrencyShortfall: number;
+  supplySecurity: number;
+  access: number;
+  /** Units allocated per bucket and good in the last command run */
+  consumed?: Record<Expense, Record<number, number>>;
+}
+
 /** A state's taxes, fees, tariffs, budget and treasury; all zero for the neutral lands */
 export interface StateFinance {
+  /** The state's economy mode; absent derives it from the setting, its regime and frontier status */
+  mode?: EconomyMode;
+  /** The state's claim on its systems' output in non-market modes; absent uses the mode default */
+  extractionRate?: number;
+  /** Credits held for external trade with market polities, separate from the command ledger */
+  hardCurrency?: number;
+  /** The shadow command ledger, recomputed from the last run for non-market states */
+  command?: StateCommandLedger;
   salesTax: number;
   pollTax: number;
   marketFee: number; // license fee a day from each market centered in the state
@@ -1707,6 +1747,14 @@ class StatesModule {
       throw new Error("The poll tax must be a non-negative number");
     state.economy.salesTax = rn(salesTax, 4);
     state.economy.pollTax = rn(pollTax, 4);
+  }
+
+  /** Set a state's economy mode override; undefined clears it and returns to the setting/regime default */
+  setEconomyMode(stateId: number, mode?: EconomyMode): void {
+    const state = this.ruled(stateId);
+    if (mode !== undefined && !isEconomyMode(mode)) throw new Error(`Unknown economy mode: ${mode}`);
+    if (mode === undefined) delete state.economy.mode;
+    else state.economy.mode = mode;
   }
 
   /** Set the percent of each expense officials pocket, 0–100; takes effect when production is regenerated */

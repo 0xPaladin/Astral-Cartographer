@@ -3,6 +3,7 @@ import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
 import type { ResolvedRoster, SpaceClass, UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import { Accounts } from "@/model/economy/accounts";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
@@ -1874,7 +1875,13 @@ class MilitaryModule {
   /** A state's upkeep, 0 (powerless) to 1 (fully kept); 1 before the run or levying nothing */
   getUpkeep(stateId: number): number {
     const state = pack.states[stateId];
-    if (!state || !levies(state) || !pack.deals?.length) return 1;
+    if (!state) return 1;
+    if (effectiveEconomyMode(state) !== "market") {
+      const need = this.getUpkeepNeed(stateId);
+      const command = state.economy.command;
+      return need && command?.effective ? Math.min(1, command.effective.military / need) : 1;
+    }
+    if (!levies(state) || !pack.deals?.length) return 1;
     if (!options.map.units?.population || !options.map.military?.units) return 1; // a stripped table cannot measure upkeep
     const need = this.getUpkeepNeed(stateId);
     return need ? Math.min(1, state.economy.spent.military / need) : 1;

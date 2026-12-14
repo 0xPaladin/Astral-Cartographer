@@ -23,17 +23,25 @@ describe("downtime-engine scaling", () => {
     vehicle: { kind: "ship", status: "docked" }
   };
 
-  it("scales headcount, money, and wages by 10x and 100x while keeping d20 modifiers intact", () => {
+  it("scales headcount, money, and wages by 10x, 100x, 1000x and 10000x while keeping d20 modifiers intact", () => {
     const b1 = computeOrganizationBreakdown([guild], [hall], "org1", 1);
     const b10 = computeOrganizationBreakdown([guild], [hall], "org1", 10);
     const b100 = computeOrganizationBreakdown([guild], [hall], "org1", 100);
+    const b1000 = computeOrganizationBreakdown([guild], [hall], "org1", 1000);
+    const b10000 = computeOrganizationBreakdown([guild], [hall], "org1", 10000);
 
     expect(b10.headcount).toBe(b1.headcount * 10);
     expect(b100.headcount).toBe(b1.headcount * 100);
+    expect(b1000.headcount).toBe(b1.headcount * 1000);
+    expect(b10000.headcount).toBe(b1.headcount * 10000);
     expect(b10.take10GpPerDay).toBeCloseTo(b1.take10GpPerDay * 10, 6);
     expect(b100.take10GpPerDay).toBeCloseTo(b1.take10GpPerDay * 100, 6);
+    expect(b1000.take10GpPerDay).toBeCloseTo(b1.take10GpPerDay * 1000, 6);
+    expect(b10000.take10GpPerDay).toBeCloseTo(b1.take10GpPerDay * 10000, 6);
     expect(b10.dailyManagerWageGp).toBe(b1.dailyManagerWageGp * 10);
     expect(b100.dailyManagerWageGp).toBe(b1.dailyManagerWageGp * 100);
+    expect(b1000.dailyManagerWageGp).toBe(b1.dailyManagerWageGp * 1000);
+    expect(b10000.dailyManagerWageGp).toBe(b1.dailyManagerWageGp * 10000);
     expect(b100.modifiers.gp).toBe(b1.modifiers.gp);
 
     expect(organizationCreateCost(guild, 100).gp).toBe(organizationCreateCost(guild, 1).gp * 100);

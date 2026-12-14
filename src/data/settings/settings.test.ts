@@ -10,6 +10,7 @@ import {
   clampToSettingDevelopment,
   getSettingBaseline,
   getSettingDevelopment,
+  getSettingEconomy,
   getSettingEras,
   getSettingPack,
   resolveTerms,
@@ -28,6 +29,18 @@ describe("setting packs", () => {
     }
     expect(SETTING_PACKS.fantasy.sciFi).toBe(false);
     expect(SETTING_PACKS.astralTrek.cultureSet).toBe("astralTrek");
+  });
+
+  it("gives each setting an economy default", () => {
+    expect(getSettingEconomy("fantasy")).toBe("market");
+    expect(getSettingEconomy("swordAndPlanet")).toBe("market");
+    expect(getSettingEconomy("nearFuture")).toBe("market");
+    expect(getSettingEconomy("astralTrek")).toBe("mixed");
+    expect(getSettingEconomy("astralRelay")).toBe("mixed");
+    expect(getSettingEconomy("verse")).toBe("mixed");
+    expect(getSettingEconomy("astralImperium")).toBe("command");
+    expect(getSettingEconomy("grimdark")).toBe("command");
+    expect(getSettingEconomy(undefined)).toBe("market");
   });
 
   it("falls back to the fantasy pack for an unknown or absent id", () => {

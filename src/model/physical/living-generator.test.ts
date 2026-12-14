@@ -1566,6 +1566,60 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       expect(temple.influence).toBeGreaterThan(0);
     });
 
+    it("banks a command faction's season as influence and reads command allocations", () => {
+      const temple = Factions.add({
+        name: "Order of the Astral Dawn",
+        category: "religious",
+        type: "religious_order",
+        allegiance: "autonomous",
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      });
+      const living = Living.init();
+      runEconomy();
+      const state = pack.states[1];
+      state.economy.mode = "command";
+      state.economy.command = {
+        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
+        leaked: 15
+      } as never;
+
+      const before = Living.getFactionYieldBreakdown(temple);
+      expect(before.mode).toBe("command");
+      expect(before.dailyIncome).toBeGreaterThan(0);
+      expect(before.influenceDaily).toBe(before.dailyIncome);
+      const treasuryBefore = temple.treasury ?? 0;
+
+      Living.stepFactionEmpire(living);
+
+      expect(temple.treasury).toBeGreaterThan(treasuryBefore);
+      expect(state.economy.treasury).toBe(0); // no credits leak into the command ledger
+    });
+
+    it("does not book a command patron's charter tithe as credits", () => {
+      const charter = Factions.add({
+        name: "Astral Charter",
+        category: "commercial",
+        type: "merchant_consortium",
+        allegiance: "chartered",
+        patronStateId: 1,
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+      });
+      const living = Living.init();
+      runEconomy();
+      const state = pack.states[1];
+      state.economy.mode = "command";
+      state.economy.adjustments = [{ name: "Chartered Faction Tithes", value: 5 }];
+      state.economy.command = {
+        effective: { court: 10, administration: 10, infrastructure: 10, military: 10 },
+        leaked: 0
+      } as never;
+
+      Living.stepFactionEmpire(living);
+
+      expect(state.economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
+      expect(charter.treasury).toBeGreaterThanOrEqual(0);
+    });
+
     it("audits corruption: officials' cut lowered and graft recovered into the treasury", () => {
       const living = Living.init();
       const state = pack.states[1];

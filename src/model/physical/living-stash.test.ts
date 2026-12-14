@@ -67,6 +67,18 @@ describe("living stash", () => {
     ).toBe(0);
   });
 
+  it("reads a command polity's capacity reserve as its daily surplus", () => {
+    const command = state({
+      economy: { ...state().economy, mode: "command", command: { surplus: 7.5 } as never }
+    });
+    expect(stateDailySurplus(command)).toBe(7.5);
+
+    const crisis = state({
+      economy: { ...state().economy, mode: "command", command: { surplus: -4 } as never }
+    });
+    expect(stateDailySurplus(crisis)).toBe(0);
+  });
+
   it("sets base horizons by nature", () => {
     expect(stateBaseHoardMonths("Monarchy")).toBe(18);
     expect(stateBaseHoardMonths("Theocracy")).toBe(18);
