@@ -1,5 +1,6 @@
 import { sum } from "d3";
 import { EXPENSES, type Expense, noExpenses } from "@/data/expenses";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { stateEconomyModifiers } from "@/model/physical/living-rulers";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { State } from "@/model/political/states-generator";
@@ -13,7 +14,7 @@ import { Taxes } from "./taxes";
 import { Trade, type TradeTerms } from "./trade";
 
 /** The needs each expense buys for, with the share of its money */
-const EXPENSE_NEEDS: Record<Expense, [DemandCategory, number][]> = {
+export const EXPENSE_NEEDS: Record<Expense, [DemandCategory, number][]> = {
   court: [["luxury", 1]],
   administration: [["utilities", 1]],
   infrastructure: [["construction", 1]],
@@ -57,6 +58,10 @@ class StateOrdersModule {
     this.runs = [];
     for (const state of pack.states) {
       if (!state.i || state.removed) continue;
+      if (effectiveEconomyMode(state) !== "market") {
+        state.economy.spent = noExpenses();
+        continue;
+      }
       const capital = pack.burgs[state.capital];
       const atCapital = capital?.i && !capital.removed && Markets.ofBurg(capital) ? capital : undefined;
       const inCapital = (): Buyer[] =>
@@ -129,6 +134,7 @@ class StateOrdersModule {
   /** How fully last run's infrastructure or court spending served the state's people, 0 to 1 */
   getProvision(state: State | undefined, expense: keyof typeof PROVISION_NEED): number {
     if (!state?.i || state.removed) return 0;
+    if (effectiveEconomyMode(state) !== "market") return state.economy.command?.provision?.[expense] ?? 0;
     const need = PROVISION_NEED[expense] * ((state.urban || 0) + (state.rural || 0));
     if (!need) return 0;
     // §5.2: a pious court and a civic administration get more out of what they are paid
@@ -141,6 +147,11 @@ class StateOrdersModule {
   getInfrastructure(state: State): Map<number, number> {
     const served = new Map<number, number>();
     const provinces = Corruption.getProvinces(state.i);
+    if (effectiveEconomyMode(state) !== "market") {
+      const provision = state.economy.command?.provision?.infrastructure ?? 0;
+      for (const province of provinces) served.set(province.id, provision);
+      return served;
+    }
     if (!state.economy) return served;
     const { collected } = state.economy;
     const kept = provinces.map(d => d.share * (1 - Corruption.ofProvince(state, d, collected) / 100));

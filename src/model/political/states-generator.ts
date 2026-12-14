@@ -98,9 +98,16 @@ export interface StateCommandLedger {
   allocated: Record<Expense, number>;
   leaked: number;
   effective: Record<Expense, number>;
+  /** How fully each bucket's effective allocation meets its need, from 0 to 1 */
+  provision: Record<Expense, number>;
+  /** Unallocated capacity from the last run, a day's flow */
+  dayReserve: number;
+  /** Accumulated capacity reserve, banked by the Living World */
   reserve: number;
   supplySecurity: number;
   access: number;
+  /** Units allocated per bucket and good in the last command run */
+  consumed?: Record<Expense, Record<number, number>>;
 }
 
 /** A state's taxes, fees, tariffs, budget and treasury; all zero for the neutral lands */

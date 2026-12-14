@@ -58,7 +58,6 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.restoreAllMocks());
-
 const spent = (stateId: number) => pack.states[stateId].economy.spent;
 
 describe("state orders", () => {
@@ -113,5 +112,19 @@ describe("state orders", () => {
     const orders = pack.deals.filter(deal => deal[3] === DEAL_KINDS.order);
     expect(orders.every(deal => deal[6] > 0)).toBe(true);
     expect(Trade.getTaxesSoFar(2)).toBeGreaterThan(0);
+  });
+
+  it("skips command polities: no tax spending and no order deals", () => {
+    state.form = "Monarchy";
+    state.burgs = 5;
+    (options as { generation?: unknown }).generation = { setting: "astralImperium" };
+    state.economy.spent = { court: 99, administration: 99, infrastructure: 99, military: 99 };
+
+    StateOrders.start();
+    expect(state.economy.spent).toEqual({ court: 0, administration: 0, infrastructure: 0, military: 0 });
+
+    StateOrders.place(true);
+    expect(pack.deals.filter(deal => deal[3] === DEAL_KINDS.order)).toHaveLength(0);
+    StateOrders.end();
   });
 });

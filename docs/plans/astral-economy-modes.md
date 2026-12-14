@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phase 1 delivered; phases 2–6 proposed
+**Status:** Phase 2 delivered; phases 3–6 proposed
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -509,6 +509,26 @@ fantasy and Sword & Planet unchanged.
 **Exit:** non-market states no longer use treasury, debt or tax spending; supply crises and reserves
 work; market states unchanged.
 
+### Phase 2 delivery notes
+
+- `src/model/economy/command-orders.ts` allocates each command polity's extraction from its own
+  production plus imports, cheapest coverage first, and writes `kept` deals at price 0. It records
+  `state.economy.command.consumed` and marks the pack changed so prosperity, accounts and equipment
+  read the new consumption.
+- `Production.produce()` assigns `burg.production` before command allocation and computes prosperity
+  afterwards. `StateOrders` skips non-market states and clears their `spent`; `Taxes.collect` zeroes
+  their `collected`, `pocketed` and `treasury`, so no tax ledger or debt remains.
+- `StateCommandLedger` gains `provision` and a split `dayReserve` (daily flow) / `reserve` (stockpile).
+  The Living World banks `dayReserve × 90` into `reserve` each season.
+- `Military.getUpkeep` reads `command.effective.military`; `Stability` reads command provision, extraction
+  burden and leakage; `Prosperity` gets command infrastructure provision; `stateDailySurplus` uses
+  `dayReserve` for stash growth.
+- A negative reserve triggers `settleSupplyCrisis`, which disbands the newest block with supply-crisis
+  news instead of `settleDebt`; fiscal `bankrupt` reads the reserve for command states.
+- Tests: `command-orders.test.ts` (allocation/consumption, market skip, no supply), `command-ledger`
+  provision, `state-orders` command skip, `military-generator` command upkeep, `living-stash` command
+  surplus.
+
 ### Phase 3 — Post-scarcity tuning
 
 **Files:** `command-ledger.ts`, `living-fiscal.ts`, setting packs, tests.
@@ -595,6 +615,8 @@ Calibration targets (first pass, to be measured):
   domain-pool ledger.
 - **Open:** frontier threshold; exact extraction defaults; whether tariffs stay as trade restrictions;
   whether factions are in scope now; whether the Units editor should show a capacity index.
+- **Follow-up:** public works and bounties still read `state.economy.treasury`; command states have no
+  operating cash, so those actions need a reserve bridge (Phase 3/4) before they are fully usable.
 
 ---
 

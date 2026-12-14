@@ -286,7 +286,7 @@ function renderCommandForm(state: State, modeRow: string): string {
       <tbody id="stateBudget">
         <tr><th colspan="3" data-tip="${EconomyTerms.allocation()}">${t("Allocation")}</th><th class="actions"><button id="stateBudgetReset" type="button" class="icon-arrows-cw" data-tip="${t("Reset the budget to the state's defaults")}">${t("Reset")}</button></th></tr>
         ${EXPENSES.map(expense => shareRow(expense, EXPENSE_LABELS[expense], EconomyTerms.expenseTip(expense), budget[expense], amount(-allocated(expense), "negative"))).join("")}
-        <tr class="total"><td data-tip="${EconomyTerms.reserve()}">${t("Daily reserve")}</td><td></td><td id="stateBudgetBalance"></td>${amount(ledger.reserve, tone(ledger.reserve), EconomyTerms.reserve())}</tr>
+        <tr class="total"><td data-tip="${EconomyTerms.reserve()}">${t("Daily reserve")}</td><td></td><td id="stateBudgetBalance"></td>${amount(ledger.dayReserve, tone(ledger.dayReserve), EconomyTerms.reserve())}</tr>
         ${shareRow("corruption", t("Leakage"), EconomyTerms.leakage(), budget.corruption, amount(-ledger.leaked, "negative"))}
       </tbody>
       <tbody>

@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/controllers", () => ({ Controllers: { StatesEditor: { refresh: vi.fn() } } }));
 vi.mock("@/model/political/military-generator", () => ({ Military: { getUpkeep: () => 1 } }));
-vi.mock("@/model/economy/state-orders", () => ({ StateOrders: { getProvision: () => 1 } }));
+vi.mock("@/model/economy/state-orders", () => ({
+  StateOrders: { getProvision: () => 1 },
+  PROVISION_NEED: { infrastructure: 0.05, court: 0.08 }
+}));
 
 import { noFinance } from "@/model/political/states-generator";
 import { StateBudgetEditor } from "./state-budget-editor";

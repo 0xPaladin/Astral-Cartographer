@@ -1,9 +1,11 @@
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { Accounts } from "@/model/economy/accounts";
-import { Corruption } from "@/model/economy/corruption";
+import { ADMINISTRATION_NEED, Corruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Output } from "@/model/economy/output";
+import { PROVISION_NEED } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
+import { Military } from "@/model/political/military-generator";
 import type { State, StateCommandLedger } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
 import { getDecima } from "@/model/units";
@@ -57,6 +59,7 @@ export function commandLedgerOf(state: State): StateCommandLedger {
   if (cached?.source.every((value, index) => value === source[index])) return cached.ledger;
 
   const ledger = computeLedger(state, mode);
+  if (state.economy.command?.consumed) ledger.consumed = state.economy.command.consumed;
   ledgerCache.set(state, { source, ledger });
   state.economy.command = ledger;
   return ledger;
@@ -84,9 +87,45 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
   const routeRisk = routeRiskOf(state);
   const blockadeRisk = blockadeRiskOf(state);
   const supplySecurity = minmax(ownShare * (1 - routeRisk) + (1 - ownShare) * (1 - blockadeRisk), 0, 1);
-  const reserve = extraction - EXPENSES.reduce((total, expense) => total + effective[expense], 0);
+  const dayReserve = extraction - EXPENSES.reduce((total, expense) => total + effective[expense], 0);
+  const reserve = state.economy.command?.reserve ?? 0;
+  const provision = {} as Record<Expense, number>;
+  for (const expense of EXPENSES) provision[expense] = provisionOf(state, expense, effective[expense]);
 
-  return { capacity, extractionRate, extraction, allocated, leaked, effective, reserve, supplySecurity, access };
+  return {
+    capacity,
+    extractionRate,
+    extraction,
+    allocated,
+    leaked,
+    effective,
+    provision,
+    dayReserve,
+    reserve,
+    supplySecurity,
+    access
+  };
+}
+
+function provisionOf(state: State, expense: Expense, effective: number): number {
+  const people = (state.urban ?? 0) + (state.rural ?? 0);
+  const need =
+    expense === "court"
+      ? PROVISION_NEED.court * people
+      : expense === "infrastructure"
+        ? PROVISION_NEED.infrastructure * people
+        : expense === "administration"
+          ? ADMINISTRATION_NEED * people
+          : safeUpkeepNeed(state);
+  return need > 0 ? minmax(effective / need, 0, 1) : 1;
+}
+
+function safeUpkeepNeed(state: State): number {
+  try {
+    return Military.getUpkeepNeed(state.i);
+  } catch {
+    return 0;
+  }
 }
 
 function refreshCapacity(): void {

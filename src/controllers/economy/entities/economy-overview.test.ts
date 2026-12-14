@@ -5,6 +5,10 @@ vi.mock("@/controllers", () => ({
   Controllers: { StateBudgetEditor: { open: vi.fn() }, StabilityOverview: { open: vi.fn() } }
 }));
 vi.mock("@/model/system/system-stats", () => ({ forState: () => undefined }));
+vi.mock("@/model/economy/state-orders", () => ({
+  StateOrders: { getProvision: () => 1 },
+  PROVISION_NEED: { infrastructure: 0.05, court: 0.08 }
+}));
 vi.mock("@/model/political/stability", () => ({
   Stability: {
     getProvince: () => ({ stability: 0.7, parts: {} }),

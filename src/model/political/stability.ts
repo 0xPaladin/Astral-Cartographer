@@ -1,5 +1,6 @@
 import { Accounts } from "@/model/economy/accounts";
 import { Corruption, type ProvinceCorruption } from "@/model/economy/corruption";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Prosperity } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
@@ -72,11 +73,21 @@ class StabilityModule {
     const points = (state.rural || 0) + (state.urban || 0) * options.map.units.population.urbanization.rate;
     const troops = (state.military ?? []).reduce((sum, regiment) => sum + (regiment.a || 0), 0);
     const army = points ? Math.min(1, troops / points / ARMY_SHARE) : 0;
+    const mode = effectiveEconomyMode(state);
+    const command = mode === "market" ? undefined : state.economy.command;
+    const burden =
+      mode === "market"
+        ? accounts.product > 0
+          ? accounts.taxes / accounts.product
+          : 0
+        : command && command.capacity > 0
+          ? command.extraction / command.capacity
+          : 0;
     const shared = {
       base: BASE,
       court: COURT * StateOrders.getProvision(state, "court"),
       army: ARMY * army * (2 * Military.getUpkeep(stateId) - 1),
-      burden: -BURDEN * Math.min(1, accounts.product > 0 ? accounts.taxes / accounts.product / BURDEN_TOP : 0)
+      burden: -BURDEN * Math.min(1, burden / BURDEN_TOP)
     };
 
     const stateAdjustments = [
@@ -86,7 +97,12 @@ class StabilityModule {
 
     return Corruption.getProvinces(stateId).map(province => {
       const prosperity = this.prosperity.get(province) ?? accounts.prosperity!;
-      const corruption = Corruption.ofProvince(state, province, state.economy.collected);
+      const corruption =
+        mode === "market"
+          ? Corruption.ofProvince(state, province, state.economy.collected)
+          : command && command.extraction > 0
+            ? (command.leaked / command.extraction) * 100
+            : 0;
       const prov = province.id ? pack.provinces?.[province.id] : undefined;
       const markerAdjustments = province.id ? Markers.getProvinceAdjustments(province.id).stability : [];
       const provAdjustments = [

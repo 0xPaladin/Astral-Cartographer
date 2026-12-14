@@ -73,7 +73,8 @@ describe("command ledger", () => {
     expect(ledger.allocated.military).toBeCloseTo(2.97, 5);
     expect(ledger.effective.court).toBeLessThanOrEqual(ledger.allocated.court);
     expect(ledger.leaked).toBeGreaterThanOrEqual(0);
-    expect(ledger.reserve).toBeCloseTo(
+    expect(ledger.reserve).toBe(0);
+    expect(ledger.dayReserve).toBeCloseTo(
       ledger.extraction -
         (ledger.effective.court +
           ledger.effective.administration +

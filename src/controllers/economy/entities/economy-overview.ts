@@ -266,7 +266,7 @@ function renderCommandCards(
     ${card(t("Leakage"), `${rn(corruption)}%`, [formatCapacity(-ledger.leaked)], EconomyTerms.leakage())}
     ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("Own production and imports")], EconomyTerms.supply())}
     ${card(t("Access"), prosperityPercent(ledger.access), [t("From allocated goods")], EconomyTerms.access())}
-    ${card(t("Reserve"), formatCapacity(ledger.reserve), [t("Daily, before the Living World banks a season")], EconomyTerms.reserve())}
+    ${card(t("Reserve"), formatCapacity(ledger.reserve), [t("Accumulated capacity, banked each season")], EconomyTerms.reserve())}
     ${card(t("Population"), si(population.total), [t("Rural: {{rural}}, urban: {{urban}}", { rural: si(population.rural), urban: si(population.urban) })], t("Population: rural and urban people"))}
   </div>`;
 }
@@ -298,7 +298,7 @@ function renderCommandAllocation(
         EconomyTerms.expenseTip(expense)
       )
     ).join("")}
-    <div class="total row budget"><span class="name">${t("Daily reserve")}</span><span class="right"></span><span></span><span class="right ${tone(ledger.reserve)}">${formatCapacity(ledger.reserve)}</span></div>
+    <div class="total row budget"><span class="name">${t("Daily reserve")}</span><span class="right"></span><span></span><span class="right ${tone(ledger.dayReserve)}">${formatCapacity(ledger.dayReserve)}</span></div>
     <div class="muted" data-tip="${EconomyTerms.leakage()}">${t("Leakage: {{rate}}%", { rate: rn(corruption) })}</div>
   </div>`;
 }
@@ -313,7 +313,8 @@ function renderCommandSupply(ledger: StateCommandLedger): string {
 
 function renderCommandReserve(ledger: StateCommandLedger): string {
   return `<div><h4 data-tip="${EconomyTerms.reserve()}"><span>${t("Reserve")}</span></h4>
-    ${capacityLine(t("Daily reserve"), formatCapacity(ledger.reserve), tone(ledger.reserve), EconomyTerms.reserve())}
+    ${capacityLine(t("Daily reserve"), formatCapacity(ledger.dayReserve), tone(ledger.dayReserve), EconomyTerms.reserve())}
+    ${capacityLine(t("Reserve"), formatCapacity(ledger.reserve), tone(ledger.reserve), EconomyTerms.reserve())}
     <div class="muted">${t("A shortfall is a supply crisis, not a debt")}</div>
   </div>`;
 }

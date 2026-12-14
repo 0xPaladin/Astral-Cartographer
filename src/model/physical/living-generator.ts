@@ -37,6 +37,7 @@ import {
 } from "@/model/battle/battle";
 import { garrisonUnits, minorGarrisonUnits } from "@/model/battle/garrisons";
 import { Corruption } from "@/model/economy/corruption";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Markets } from "@/model/economy/markets-generator";
 import { Production } from "@/model/economy/production-generator";
 import { Routes } from "@/model/economy/routes-generator";
@@ -2847,7 +2848,13 @@ class LivingModel {
     }
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
-      if (Number(state.economy?.treasury) < 0) this.settleDebt(state, living);
+      const command = state.economy.command;
+      if (command && effectiveEconomyMode(state) !== "market") {
+        command.reserve = Math.round(((command.reserve ?? 0) + (command.dayReserve ?? 0) * SEASON_DAYS) * 100) / 100;
+        if (command.reserve < 0) this.settleSupplyCrisis(state, living);
+      } else if (Number(state.economy?.treasury) < 0) {
+        this.settleDebt(state, living);
+      }
     }
   }
 
@@ -3223,7 +3230,10 @@ class LivingModel {
       hazard: this.ownedProvinces(state.i).some(
         province => living.provinces[province.i]?.trouble?.severity === "drain"
       ),
-      bankrupt: Number(state.economy.treasury ?? 0) < 0
+      bankrupt:
+        effectiveEconomyMode(state) !== "market"
+          ? Number(state.economy.command?.reserve ?? 0) < 0
+          : Number(state.economy.treasury ?? 0) < 0
     };
   }
 
@@ -3854,6 +3864,16 @@ class LivingModel {
   /** §7.1 Bankruptcy: reset the treasury and disband the newest block, not the whole regiment. */
   private settleDebt(state: State, living: LivingWorldState): void {
     state.economy.treasury = 0;
+    this.disbandNewest(state, living, "pay");
+  }
+
+  /** A command polity that over-allocates its capacity disbands a block instead of borrowing. */
+  private settleSupplyCrisis(state: State, living: LivingWorldState): void {
+    if (state.economy.command) state.economy.command.reserve = 0;
+    this.disbandNewest(state, living, "supply");
+  }
+
+  private disbandNewest(state: State, living: LivingWorldState, reason: "pay" | "supply"): void {
     const military = state.military ?? [];
     const newest = military[military.length - 1];
     if (!newest) return;
@@ -3871,9 +3891,10 @@ class LivingModel {
         last.type = levy.id;
         last.exp = Math.floor((last.exp ?? 0) / 2);
         syncRegimentTotals(newest, unitTypes);
+        const cause = reason === "pay" ? "Unpaid" : "Unsupplied";
         this.pushNews(living, {
           kind: "muster",
-          text: `Unpaid, ${state.name}'s ${unit.name} took service as ${levy.name}.`,
+          text: `${cause}, ${state.name}'s ${unit.name} took service as ${levy.name}.`,
           cell: newest.cell,
           stateId: state.i
         });
@@ -3894,7 +3915,10 @@ class LivingModel {
 
     this.pushNews(living, {
       kind: "muster",
-      text: `${state.name} could not pay its army; its newest block was disbanded.`,
+      text:
+        reason === "pay"
+          ? `${state.name} could not pay its army; its newest block was disbanded.`
+          : `${state.name}'s supply crisis disbanded its newest block.`,
       cell: newest.cell,
       stateId: state.i
     });

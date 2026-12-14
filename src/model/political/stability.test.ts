@@ -162,3 +162,38 @@ describe("Military.getEquipped", () => {
     expect(Military.getEquipped(1, { cavalry: 0.1 }).cavalry).toBe(1);
   });
 });
+
+describe("command stability", () => {
+  it("reads command burden, leakage and court provision", () => {
+    const state = pack.states[1];
+    state.form = "Monarchy";
+    state.burgs = 5;
+    (options as { generation?: unknown }).generation = { setting: "astralImperium" };
+    const need = Military.getUpkeepNeed(1);
+    state.economy = {
+      ...state.economy,
+      mode: "command",
+      command: {
+        capacity: 100,
+        extractionRate: 0.4,
+        extraction: 40,
+        allocated: { court: 10, administration: 5, infrastructure: 5, military: 20 },
+        leaked: 4,
+        effective: { court: 9.6, administration: 4.8, infrastructure: 4.8, military: need / 2 },
+        provision: { court: 0.5, administration: 1, infrastructure: 1, military: 0.5 },
+        dayReserve: 0,
+        reserve: 0,
+        supplySecurity: 1,
+        access: 0.25
+      }
+    } as never;
+    vi.spyOn(Accounts, "ofState").mockReturnValue({ prosperity: 0.25, taxes: 0, product: 100 } as any);
+    vi.spyOn(Prosperity, "getRuralCell").mockReturnValue({ living: { prosperity: 0.25 } } as any);
+
+    const result = Stability.get(1)!;
+    expect(result.parts.court).toBeCloseTo(0.125);
+    expect(result.parts.burden).toBeCloseTo(-0.12);
+    expect(result.parts.corruption).toBeCloseTo(-0.05);
+    expect(result.stability).toBeCloseTo(0.705, 2);
+  });
+});
