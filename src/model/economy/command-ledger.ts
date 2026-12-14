@@ -3,7 +3,7 @@ import { Accounts, type GroupLiving, type StateAccounts } from "@/model/economy/
 import { ADMINISTRATION_NEED, Corruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Output } from "@/model/economy/output";
-import { accessFromParts } from "@/model/economy/prosperity";
+import { accessFromParts, POST_SCARCITY_ACCESS_FLOOR, POST_SCARCITY_NEEDS_FLOOR } from "@/model/economy/prosperity";
 import { PROVISION_NEED } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
 import { Military } from "@/model/political/military-generator";
@@ -13,11 +13,11 @@ import { getDecima } from "@/model/units";
 import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
 
+export { POST_SCARCITY_ACCESS_FLOOR, POST_SCARCITY_NEEDS_FLOOR } from "@/model/economy/prosperity";
+
 const DESPOTIC_FORM = /Despotate|Horde|Junta|Satrapy|Shogunate|Autocracy|Empire|Dominion|Imperium/i;
 
-/** Post-scarcity access keeps basic needs covered and a high overall floor; drag stays small. */
-export const POST_SCARCITY_NEEDS_FLOOR = 0.9;
-export const POST_SCARCITY_ACCESS_FLOOR = 0.8;
+/** Post-scarcity drag stays small and extraction is high. */
 export const POST_SCARCITY_DRAG = 0.4;
 export const POST_SCARCITY_DRAG_MAX = 8;
 export const POST_SCARCITY_STOCKPILE_DAYS = 30;

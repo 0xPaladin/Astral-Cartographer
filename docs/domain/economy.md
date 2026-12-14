@@ -237,13 +237,15 @@ access       = Prosperity read from allocated consumption
 - **Allocation** reuses the four budget shares. `CommandOrders` ([command-orders.ts](../../src/model/economy/command-orders.ts)) claims its own production and imports as `kept` deals at base value, so `Prosperity`, `Accounts` and equipment read the same run. `StateOrders` and tax collection skip non-market states and clear their credit fields.
 - **Leakage** is diverted capacity, curbed by administration exactly as corruption is. Post-scarcity calls it **drag** and keeps it at 40% of the normal rate, capped at 8 points.
 - **Supply security** is physical: own production against imports, route risk, blockade risk and boundary trade friction. It feeds stability and access.
-- **Access** is Prosperity read from what the allocation actually delivered. Post-scarcity floors needs at `0.9` and overall access at `0.8`, so Federation-like polities stay high even when comfort and variety are thin.
+- **Access** is Prosperity read from what the allocation actually delivered. Post-scarcity floors needs at `0.9` and overall access at `0.8`, so Federation-like polities stay high even when comfort and variety are thin. The same floor applies wherever a burg, system or state prosperity is read, not only on the state card. Post-scarcity also raises the luxury want cap and broadens want variety; the physical need targets themselves do not change.
 - **Surplus and stockpile.** Unused capacity is lost; only output is stored. The Living World banks `surplus × 90` into the stockpile each season. An allocation neither current output nor stockpile covered is a **shortfall**, settled as a supply crisis — stability and upkeep penalties, attrition — not a credit debt.
 - **Reserves.** A post-scarcity polity seeds a 30-day output stockpile. A command polity with no external trade has none until its surplus fills one.
 
 ### Cross-mode trade
 
 A command polity does not put domestic credits on its books. `CrossModeTrade` ([cross-mode-trade.ts](../../src/model/economy/cross-mode-trade.ts)) sums its trade with market polities only: exports earn **hard currency**, imports spend it, and the partner's tariffs raise the import cost. Partner embargoes add boundary friction to supply security. `StateFinance.hardCurrency` is a separate external reserve, banked seasonally; command `treasury` and `collected` stay zero. The market side keeps booking credits through the normal run.
+
+**Autarky** ([sector-autarky.ts](../../src/model/astral/sector-autarky.ts)) is a supply layer, not a demand change. On Astral catalogues it uses the same physical need targets and fills a system's basic food, utilities, construction and military shortfall with domestic output. In market polities those goods are kept and consumed locally as before. In command and post-scarcity polities they are added to the system's production instead, so `CommandOrders` is the single allocation path; autarky does not write a second consumption layer. Domestic feedstock for local factories is seeded in every mode.
 
 ### Factions in non-market polities
 

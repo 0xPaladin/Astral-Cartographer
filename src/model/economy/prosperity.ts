@@ -1,11 +1,15 @@
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Pack } from "@/model/graph/pack-generator";
-import type { Good } from "@/types/economy";
+import type { EconomyMode, Good } from "@/types/economy";
 import { Corruption, type ProvinceCorruption } from "./corruption";
 import { DEAL_KINDS } from "./deals";
 import { DEMAND_PRIORITY, DEMAND_TARGET_FACTORS, getNeedsCost } from "./demand";
 import { Goods } from "./goods-generator";
 import { Output } from "./output";
 import { StateOrders } from "./state-orders";
+
+export const POST_SCARCITY_NEEDS_FLOOR = 0.9;
+export const POST_SCARCITY_ACCESS_FLOOR = 0.8;
 
 const NEEDS_SHARE = 0.2; // what needs met alone are worth: the rest comes from comfort and variety
 const COMFORT_SHARE = 0.4;
@@ -61,6 +65,31 @@ export function accessFromParts(
   return (1 - INFRASTRUCTURE_SHARE) * living + INFRASTRUCTURE_SHARE * infrastructure;
 }
 
+/** The post-scarcity access floor: needs stay at least 90% covered and access at least 80%. */
+export function postScarcityLiving(living: Living, mode: EconomyMode): Living {
+  if (mode !== "post-scarcity") return living;
+  const needs = Math.max(living.needs, POST_SCARCITY_NEEDS_FLOOR);
+  const prosperity = Math.max(
+    POST_SCARCITY_ACCESS_FLOOR,
+    accessFromParts(needs, living.comfort, living.variety, living.infrastructure, POST_SCARCITY_NEEDS_FLOOR)
+  );
+  return { ...living, needs, prosperity };
+}
+
+/** The economy mode of a burg's or cell's state; market when there is no state. */
+function stateMode(stateId: number | undefined): EconomyMode {
+  const state = pack.states?.[stateId ?? 0];
+  return state?.i ? effectiveEconomyMode(state) : "market";
+}
+
+function stateModeForBurg(burgId: number): EconomyMode {
+  return stateMode(pack.burgs?.[burgId]?.state);
+}
+
+function stateModeForCell(cellId: number): EconomyMode {
+  return stateMode(pack.cells?.state?.[cellId]);
+}
+
 class ProsperityModule {
   private source: unknown[] = []; // the deals and Pack revision the cache describes
   private burgs = new Map<number, Living>();
@@ -76,20 +105,25 @@ class ProsperityModule {
 
   getBurg(burgId: number): Living | null {
     this.index();
-    return this.burgs.get(burgId) ?? null;
+    const living = this.burgs.get(burgId);
+    return living ? postScarcityLiving(living, stateModeForBurg(burgId)) : null;
   }
 
   getRuralCell(cellId: number): RuralCell | null {
     this.indexRural();
-    return this.rural.get(cellId) ?? null;
+    const cell = this.rural.get(cellId);
+    if (!cell) return null;
+    return { ...cell, living: postScarcityLiving(cell.living, stateModeForCell(cellId)) };
   }
 
   /** Each cell's rural prosperity percent, 0 where no one lives or before the economy has run */
   getCellsProsperity(output: Record<number, number>[]): Uint8Array {
     this.indexRural(output);
     const prosperity = new Uint8Array(pack.cells.i.length);
-    for (const [cellId, { living }] of this.rural)
-      prosperity[cellId] = Math.max(1, Math.round(living.prosperity * 100));
+    for (const [cellId, { living }] of this.rural) {
+      const access = postScarcityLiving(living, stateModeForCell(cellId)).prosperity;
+      prosperity[cellId] = Math.max(1, Math.round(access * 100));
+    }
     return prosperity;
   }
 

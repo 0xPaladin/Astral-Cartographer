@@ -650,6 +650,27 @@ describe("demand fill", () => {
     expect(day.spent).toBeLessThanOrEqual(8500 + 0.01); // still within 85% of the income
   });
 
+  it("raises the luxury want cap for post-scarcity burgs", () => {
+    catalogue[2].demandCoverage = { luxury: 1 };
+    burg.state = 1;
+    pack.states = [{ i: 0 }, { i: 1, economy: { ...noFinance(), mode: "post-scarcity" } }] as never;
+
+    const run = () => {
+      burg.treasury = 10000;
+      market.goods[3] = { stock: 100000, price: 1 };
+      pack.deals = [];
+      const { index, day } = prepare();
+      // biome-ignore lint/complexity/useLiteralKeys: private test access
+      production["spendOnWants"](index, day);
+      return day.covered[4];
+    };
+
+    const postScarcity = run();
+    pack.states[1].economy.mode = "market";
+    const marketCovered = run();
+    expect(postScarcity).toBeGreaterThan(marketCovered);
+  });
+
   it("trims the sale and its tax by the share kept", () => {
     market.goods[3].stock = 20;
     pack.deals.push([1, 1, 3, DEAL_KINDS.sale, 10, 1, 2, 0, 0]);

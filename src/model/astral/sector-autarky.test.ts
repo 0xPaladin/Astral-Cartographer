@@ -126,6 +126,31 @@ describe("sector autarky", () => {
     expect(pack.deals.every(d => d[3] === DEAL_KINDS.kept && d[8] === 0)).toBe(true);
   });
 
+  it("seeds domestic production for command polities instead of consuming it locally", () => {
+    const goods = options.map.goods;
+    const coverageByGood = goods.reduce<number[][]>((acc, good) => {
+      acc[good.i] = DEMAND_PRIORITY.map(cat => good.demandCoverage?.[cat] || 0);
+      return acc;
+    }, []);
+    const candidatesByCat = DEMAND_PRIORITY.map((_, catIdx) =>
+      goods
+        .filter(g => (coverageByGood[g.i]?.[catIdx] || 0) > 0)
+        .map(g => ({ good: g, goodId: g.i, coverageWeight: coverageByGood[g.i][catIdx] }))
+        .sort((a, b) => b.coverageWeight - a.coverageWeight || a.good.value - b.good.value)
+    );
+
+    (pack.states[1]!.economy as { mode?: string }).mode = "command";
+    const recordDeal = vi.spyOn(Trade, "recordDeal");
+    const market = pack.markets[0] as unknown as Market;
+    const haven = makeDay(pack.burgs[1]!, market, 20);
+    applySectorAutarky([haven], candidatesByCat, coverageByGood, () => false);
+
+    expect(haven.covered.every(value => value === 0)).toBe(true);
+    expect(haven.consumed.every(value => !value)).toBe(true);
+    expect(recordDeal).not.toHaveBeenCalled();
+    expect(haven.produced.some(units => units > 0)).toBe(true);
+  });
+
   it("runs full ProductionModule.regenerate() with astral autarky and prosperity", () => {
     const goods = structuredClone(ASTRAL_GOODS_DATA);
     options.map.goods = goods;

@@ -6,7 +6,7 @@ import type { Burg } from "@/model/political/burgs-generator";
 import type { Deal, DemandCategory, Good, Market } from "@/types/economy";
 import { Goods } from "./goods-generator";
 import { Markets } from "./markets-generator";
-import { Prosperity } from "./prosperity";
+import { POST_SCARCITY_ACCESS_FLOOR, POST_SCARCITY_NEEDS_FLOOR, Prosperity } from "./prosperity";
 
 const good = (i: number, value: number, demandCoverage: Partial<Record<DemandCategory, number>>): Good => ({
   i,
@@ -69,6 +69,15 @@ describe("prosperity", () => {
   it("is nothing when no need is met", () => {
     pack.deals = [[1, 1, 1, DEAL_KINDS.sale, 5, 1, 0, 0, 0]]; // the burg only sold
     expect(Prosperity.getBurg(1)?.prosperity).toBe(0);
+  });
+
+  it("floors post-scarcity needs and access wherever a burg is read", () => {
+    pack.states[1].economy = { mode: "post-scarcity" } as never;
+    pack.deals = [[1, 1, 1, DEAL_KINDS.sale, 5, 1, 0, 0, 0]]; // no consumption
+
+    const living = Prosperity.getBurg(1)!;
+    expect(living.needs).toBeGreaterThanOrEqual(POST_SCARCITY_NEEDS_FLOOR);
+    expect(living.prosperity).toBeGreaterThanOrEqual(POST_SCARCITY_ACCESS_FLOOR);
   });
 
   it("meets every need at bare needs, the cheapest way", () => {

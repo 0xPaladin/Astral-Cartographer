@@ -10,6 +10,10 @@ export const DEMAND_PRIORITY = [
   "luxury"
 ] as const satisfies readonly DemandCategory[];
 
+/**
+ * Physical needs per person a day. These are mode-independent: post-scarcity changes how the need is
+ * supplied and accessed, not how much food, shelter or medicine a person needs.
+ */
 export const DEMAND_TARGET_FACTORS: Record<DemandCategory, number> = {
   food: 0.2,
   utilities: 0.15,
@@ -43,6 +47,9 @@ export const WANT_LIMITS: Record<DemandCategory, number> = {
 }; // the most a person buys beyond needs, in days of need: richer people eat only so much more
 
 export const WEALTH_WANTS: readonly DemandCategory[] = ["luxury"]; // wants that grow with affluence; staples stay capped, or the first in line buy them out
+
+export const POST_SCARCITY_LUXURY_LIMIT = 6; // a post-scarcity household enjoys more luxury beyond need than the market cap of 4
+export const POST_SCARCITY_VARIETY = 2; // lower exponent: post-scarcity buyers range more widely across goods
 
 export const SAVINGS_RATE = 0.32; // share of a day's income households keep
 export const VARIETY = 2.8; // spending over a need's goods goes by (price per coverage)^-VARIETY: higher buys only the cheapest

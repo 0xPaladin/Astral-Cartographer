@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phases 0–6 delivered; non-market system dialog follow-up delivered
+**Status:** Phases 0–6 delivered; system dialog and post-scarcity coherence follow-ups delivered
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -662,6 +662,14 @@ CSV exports.
   systems, and shows **Wealth** as a dash.
 - `capacityOfBurg()` exposes a system's contribution to its polity's capacity.
 - Tests: `command-ledger.test.ts` (burg capacity) and `economy-overview.test.ts` (System Capacity dialog).
+
+### Follow-up delivery — post-scarcity coherence
+
+- `DEMAND_TARGET_FACTORS` stays the physical need model in every mode; post-scarcity changes supply and access, not need quantities.
+- `postScarcityLiving()` in `prosperity.ts` applies the needs 0.9 and access 0.8 floors to every burg, rural cell and system reading, not only the state card. `commandLedger.access` reuses the same floors.
+- Sector autarky is now mode-aware: market polities keep local `kept` consumption, while command and post-scarcity polities seed domestic goods into production for `CommandOrders`, avoiding a second household consumption layer. Domestic feedstock is unchanged.
+- Post-scarcity wants get a higher luxury cap and broader variety through `POST_SCARCITY_LUXURY_LIMIT` and `POST_SCARCITY_VARIETY`; needs still use the normal variety.
+- Tests: `prosperity.test.ts` (shared post-scarcity floors), `sector-autarky.test.ts` (command seeding, no local consumption) and `production-generator.test.ts` (post-scarcity luxury cap).
 
 ---
 

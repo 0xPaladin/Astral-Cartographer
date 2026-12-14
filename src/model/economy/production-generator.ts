@@ -17,12 +17,16 @@ import {
   getNeedsCost,
   getVarietyShares,
   NOVELTY,
+  POST_SCARCITY_LUXURY_LIMIT,
+  POST_SCARCITY_VARIETY,
   SAVINGS_RATE,
+  VARIETY,
   WANT_LIMITS,
   WANT_SHARES,
   WEALTH_WANTS
 } from "./demand";
 import { EconomyDebug } from "./economy-debug";
+import { effectiveEconomyMode } from "./economy-mode";
 import { Goods } from "./goods-generator";
 import { Markets } from "./markets-generator";
 import { Output } from "./output";
@@ -240,6 +244,12 @@ const getRealmEconomy = (burg: Burg): RealmEconomy | undefined =>
       : burg.underwater
         ? REALM_ECONOMIES.underwater
         : undefined;
+
+/** Post-scarcity buyers spend more on comfort and range more widely over goods. */
+const isPostScarcityBurg = (burg: Burg): boolean => {
+  const state = pack.states?.[burg.state ?? 0];
+  return Boolean(state?.i && effectiveEconomyMode(state) === "post-scarcity");
+};
 
 export class ProductionModule {
   regenerate(): void {
@@ -888,7 +898,8 @@ export class ProductionModule {
     index: ProductionIndex,
     day: BurgDay,
     category: number,
-    options: { candidate: DemandGoodCandidate; costPerCoverage: number }[]
+    options: { candidate: DemandGoodCandidate; costPerCoverage: number }[],
+    variety = VARIETY
   ): number[] {
     const bonus = NOVELTY * Math.log10(Math.max(1, this.getAffluence(index, day)));
     const covered = day.covered[category];
@@ -898,7 +909,8 @@ export class ProductionModule {
           ? Math.min(1, ((day.consumed[candidate.goodId] || 0) * candidate.coverageWeight) / covered)
           : 0;
         return costPerCoverage / (1 + bonus * (1 - had));
-      })
+      }),
+      variety
     );
   }
 
@@ -943,11 +955,14 @@ export class ProductionModule {
     const targets = getDemandTargets(burg.population || 0);
     const affluence = Math.max(1, this.getAffluence(index, day));
     const isAstral = Goods.isAstralCatalogue();
+    const postScarcity = isPostScarcityBurg(burg);
     let left = budget;
     DEMAND_PRIORITY.forEach((category, categoryIndex) => {
       // wealth wants take what the capped wants leave
       let money = WEALTH_WANTS.includes(category) ? left : budget * WANT_SHARES[category];
-      const limit = WANT_LIMITS[category] * (WEALTH_WANTS.includes(category) ? Math.sqrt(affluence) : 1);
+      const limit =
+        (category === "luxury" && postScarcity ? POST_SCARCITY_LUXURY_LIMIT : WANT_LIMITS[category]) *
+        (WEALTH_WANTS.includes(category) ? Math.sqrt(affluence) : 1);
       const cap = () => targets[categoryIndex] * (1 + limit) - day.covered[categoryIndex];
       if (money <= 0.01 || cap() <= 0.001) return;
       const options = index.demandGoodsByCategory[categoryIndex]
@@ -964,7 +979,7 @@ export class ProductionModule {
       if (!options.length) return;
       const total = money;
       const shares = this.getLotShares(
-        this.getShares(index, day, categoryIndex, options),
+        this.getShares(index, day, categoryIndex, options, postScarcity ? POST_SCARCITY_VARIETY : VARIETY),
         k => options[k].stocked,
         () => total,
         total
