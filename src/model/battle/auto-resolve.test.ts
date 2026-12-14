@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "@/data/battle-config";
+import { createSupport } from "@/data/battle-options";
 import type { UnitType } from "@/data/roster-content";
 import type { ArmyUnit } from "@/types/battle";
 import { effectivePower, estimateOdds, initBattleSession, spaceUnitPower, stepBattleRound } from "./battle";
@@ -85,6 +86,24 @@ describe("auto-resolve modern ground matchup", () => {
     const bomberVsTank = effectivePower(bombers, tanks, 1, modern, "balanced", "balanced", "ground", null, "modern");
     const tankVsBomber = effectivePower(tanks, bombers, 1, modern, "balanced", "balanced", "ground", null, "modern");
     expect(bomberVsTank).toBeGreaterThan(tankVsBomber);
+  });
+
+  it("adds combined-arms support to modern power", () => {
+    const plain = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    const supported = effectivePower(
+      tanks,
+      rifles,
+      1,
+      modern,
+      "balanced",
+      "balanced",
+      "ground",
+      null,
+      "modern",
+      createSupport({ artillery: 2, air: 1, recon: 1 }),
+      createSupport()
+    );
+    expect(supported).toBeGreaterThan(plain);
   });
 
   it("keeps the medieval category matchup when no era is set", () => {

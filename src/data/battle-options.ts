@@ -8,6 +8,43 @@ export type SpaceDoctrine = "line" | "missile";
 
 export const DEFAULT_BATTLE_ERA: BattleEra = "medieval";
 
+/** Off-map combined-arms support, one pool per side. `antiAir` is defensive, not a mission. */
+export interface BattleSupport {
+  artillery: number;
+  air: number;
+  recon: number;
+  ew: number;
+  supply: number; // 0..1
+  antiAir: number;
+}
+
+export const createSupport = (overrides: Partial<BattleSupport> = {}): BattleSupport => ({
+  artillery: 0,
+  air: 0,
+  recon: 0,
+  ew: 0,
+  supply: 0.8,
+  antiAir: 0,
+  ...overrides
+});
+
+export type SupportMissionKind = "artillery" | "air" | "recon" | "ew";
+
+export const SUPPORT_MISSION_LABELS: Record<SupportMissionKind, string> = {
+  artillery: "Artillery",
+  air: "Air sortie",
+  recon: "Recon",
+  ew: "Electronic warfare"
+};
+
+/** Ticks between a request and the mission landing: artillery is slowest, recon fastest. */
+export const SUPPORT_MISSION_DELAY: Record<SupportMissionKind, number> = {
+  artillery: 8,
+  air: 4,
+  recon: 2,
+  ew: 4
+};
+
 /** A configured era wins; an Astral map otherwise starts modern. */
 export const getBattleEra = (): BattleEra => {
   const configured = typeof options !== "undefined" ? options.map?.battle?.era : undefined;

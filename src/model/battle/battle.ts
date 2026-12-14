@@ -10,11 +10,12 @@
  * Content-driven: unit stats come from the resolved roster.
  */
 
-import type { BattleEra, SpaceDoctrine } from "@/data/battle-options";
-import { getBattleEra } from "@/data/battle-options";
+import type { BattleEra, BattleSupport, SpaceDoctrine } from "@/data/battle-options";
+import { createSupport, getBattleEra } from "@/data/battle-options";
 import { GROUND_ORDER_BONUS, groundMatchup, groundStatsOf } from "@/data/ground-classes";
 import { type GroundRole, MATCHUP, SPACE_MATCHUP, type SpaceRole, type UnitType } from "@/data/roster-content";
 import { spaceStatsOf } from "@/data/space-classes";
+import { supportEffects, supportFromUnits } from "@/model/political/battle/support";
 import type { ArmyUnit } from "@/types/battle";
 import type { BattleSideReport, BattleSummary } from "./events";
 
@@ -184,11 +185,15 @@ const sidePower = (
   mult: number,
   types: Record<string, UnitType>,
   theatre: "ground" | "space" = "ground",
-  era: BattleEra = "medieval"
+  era: BattleEra = "medieval",
+  support?: BattleSupport,
+  enemySupport?: BattleSupport
 ): number => {
   const modern = theatre !== "space" && era !== "medieval";
   const power = theatre === "space" ? spaceUnitPower : modern ? groundUnitPower : unitPower;
-  return units.reduce((acc, u) => acc + power(u, types), 0) * mult;
+  const supportMult =
+    support && theatre !== "space" ? supportEffects(support, enemySupport ?? createSupport(), era).attack : 1;
+  return units.reduce((acc, u) => acc + power(u, types), 0) * mult * supportMult;
 };
 
 /** Raw side power at full effectiveness (AI threat evaluation, odds display). */
@@ -251,6 +256,7 @@ export interface BattleSession {
   assault: boolean;
   theatre?: "ground" | "space";
   era?: BattleEra;
+  support: Record<"attackers" | "defenders", BattleSupport>;
   doctrine?: SpaceDoctrine | null;
 }
 
@@ -431,10 +437,13 @@ export const effectivePower = (
   opponentOrder: BattleTacticalOrder = "balanced",
   theatre: "ground" | "space" = "ground",
   doctrine: SpaceDoctrine | null = null,
-  era: BattleEra = "medieval"
+  era: BattleEra = "medieval",
+  support?: BattleSupport,
+  enemySupport?: BattleSupport
 ): number => {
   const space = theatre === "space";
   const modern = !space && era !== "medieval";
+  const supportMult = support && !space ? supportEffects(support, enemySupport ?? createSupport(), era).attack : 1;
   const theirs = space
     ? spaceRoleShares(opponent, types)
     : modern
@@ -481,7 +490,7 @@ export const effectivePower = (
 
     total += p;
   }
-  return total * mult;
+  return total * mult * supportMult;
 };
 
 /** Distribute `lossMen` across units, proportional to size; jitter via PRNG. */
@@ -512,6 +521,7 @@ export function initBattleSession(opts: {
   modifiers: BattleModifiers;
   theatre?: "ground" | "space";
   era?: BattleEra;
+  support?: Record<"attackers" | "defenders", BattleSupport>;
   doctrine?: SpaceDoctrine | null;
 }): BattleSession {
   const { config, unitTypes: types, modifiers } = opts;
@@ -519,20 +529,43 @@ export function initBattleSession(opts: {
 
   const attackerUnits = opts.attacker.units.filter(u => u.count > 0).map(u => ({ ...u }));
   const defenderUnits = opts.defender.units.filter(u => u.count > 0).map(u => ({ ...u }));
+  const support =
+    opts.support ??
+    (opts.theatre === "space"
+      ? { attackers: createSupport({ supply: 1 }), defenders: createSupport({ supply: 1 }) }
+      : {
+          attackers: supportFromUnits(attackerUnits, types, era),
+          defenders: supportFromUnits(defenderUnits, types, era)
+        });
+  const attackerEffects =
+    opts.theatre === "space"
+      ? { attack: 1, defense: 1, labels: [] }
+      : supportEffects(support.attackers, support.defenders, era);
+  const defenderEffects =
+    opts.theatre === "space"
+      ? { attack: 1, defense: 1, labels: [] }
+      : supportEffects(support.defenders, support.attackers, era);
 
   const setup = computeBattleSetup(config, modifiers, attackerUnits, defenderUnits, types);
+  for (const label of new Set([...attackerEffects.labels, ...defenderEffects.labels]))
+    if (!setup.labels.includes(label)) setup.labels.push(label);
   if (opts.theatre === "space") {
     setup.attackerMagic.heal = 0;
     setup.defenderMagic.heal = 0;
     setup.labels = setup.labels.filter(label => label !== "regeneration");
   }
 
-  const init = (units: ArmyUnit[], mult: number): { men: number; power: number } => ({
+  const init = (
+    units: ArmyUnit[],
+    mult: number,
+    own: BattleSupport,
+    enemy: BattleSupport
+  ): { men: number; power: number } => ({
     men: units.reduce((a, u) => a + u.count, 0),
-    power: sidePower(units, mult, types, opts.theatre, era)
+    power: sidePower(units, mult, types, opts.theatre, era, own, enemy)
   });
-  const attackerInit = init(attackerUnits, setup.attackerMult);
-  const defenderInit = init(defenderUnits, setup.defenderMult);
+  const attackerInit = init(attackerUnits, setup.attackerMult, support.attackers, support.defenders);
+  const defenderInit = init(defenderUnits, setup.defenderMult, support.defenders, support.attackers);
 
   return {
     attacker: opts.attacker,
@@ -557,6 +590,7 @@ export function initBattleSession(opts: {
     assault: opts.assault,
     theatre: opts.theatre,
     era,
+    support,
     doctrine: opts.doctrine ?? null
   };
 }
@@ -597,11 +631,25 @@ export function stepBattleRound(
       attackerRemainingMen: session.attackerUnits.reduce((a, u) => a + u.count, 0),
       defenderRemainingMen: session.defenderUnits.reduce((a, u) => a + u.count, 0),
       attackerPowerFrac:
-        sidePower(session.attackerUnits, session.attackerMult, session.unitTypes, session.theatre, session.era) /
-        Math.max(1e-9, session.attackerInit.power),
+        sidePower(
+          session.attackerUnits,
+          session.attackerMult,
+          session.unitTypes,
+          session.theatre,
+          session.era,
+          session.support.attackers,
+          session.support.defenders
+        ) / Math.max(1e-9, session.attackerInit.power),
       defenderPowerFrac:
-        sidePower(session.defenderUnits, session.defenderMult, session.unitTypes, session.theatre, session.era) /
-        Math.max(1e-9, session.defenderInit.power),
+        sidePower(
+          session.defenderUnits,
+          session.defenderMult,
+          session.unitTypes,
+          session.theatre,
+          session.era,
+          session.support.defenders,
+          session.support.attackers
+        ) / Math.max(1e-9, session.defenderInit.power),
       attackerHealedMen: 0,
       defenderHealedMen: 0
     };
@@ -620,7 +668,9 @@ export function stepBattleRound(
     defenderOrder,
     session.theatre === "space" ? "space" : "ground",
     session.doctrine,
-    session.era
+    session.era,
+    session.support.attackers,
+    session.support.defenders
   );
   const dEff = effectivePower(
     defenderUnits,
@@ -631,7 +681,9 @@ export function stepBattleRound(
     attackerOrder,
     session.theatre === "space" ? "space" : "ground",
     session.doctrine,
-    session.era
+    session.era,
+    session.support.defenders,
+    session.support.attackers
   );
   const totalEff = aEff + dEff;
 
@@ -699,11 +751,25 @@ export function stepBattleRound(
   const dMenAfter = defenderUnits.reduce((a, u) => a + u.count, 0);
 
   const aFrac =
-    sidePower(attackerUnits, attackerMult, types, session.theatre, session.era) /
-    Math.max(1e-9, session.attackerInit.power);
+    sidePower(
+      attackerUnits,
+      attackerMult,
+      types,
+      session.theatre,
+      session.era,
+      session.support.attackers,
+      session.support.defenders
+    ) / Math.max(1e-9, session.attackerInit.power);
   const dFrac =
-    sidePower(defenderUnits, defenderMult, types, session.theatre, session.era) /
-    Math.max(1e-9, session.defenderInit.power);
+    sidePower(
+      defenderUnits,
+      defenderMult,
+      types,
+      session.theatre,
+      session.era,
+      session.support.defenders,
+      session.support.attackers
+    ) / Math.max(1e-9, session.defenderInit.power);
 
   const routThreshold = config.battle.routThreshold;
   const aRoutThreshold = routThreshold + dEffectiveTerror;
@@ -756,11 +822,25 @@ export function finalizeBattle(
     if (override.rounds !== undefined) session.round = override.rounds;
   } else if (session.status === "active") {
     const aFrac =
-      sidePower(session.attackerUnits, session.attackerMult, session.unitTypes, session.theatre, session.era) /
-      Math.max(1e-9, session.attackerInit.power);
+      sidePower(
+        session.attackerUnits,
+        session.attackerMult,
+        session.unitTypes,
+        session.theatre,
+        session.era,
+        session.support.attackers,
+        session.support.defenders
+      ) / Math.max(1e-9, session.attackerInit.power);
     const dFrac =
-      sidePower(session.defenderUnits, session.defenderMult, session.unitTypes, session.theatre, session.era) /
-      Math.max(1e-9, session.defenderInit.power);
+      sidePower(
+        session.defenderUnits,
+        session.defenderMult,
+        session.unitTypes,
+        session.theatre,
+        session.era,
+        session.support.defenders,
+        session.support.attackers
+      ) / Math.max(1e-9, session.defenderInit.power);
     session.status = aFrac >= dFrac ? "attacker_won" : "defender_won";
   }
 
@@ -858,8 +938,17 @@ export function estimateOdds(
   types: Record<string, UnitType>,
   theatre: "ground" | "space" = "ground",
   doctrine: SpaceDoctrine | null = null,
-  era: BattleEra = getBattleEra()
+  era: BattleEra = getBattleEra(),
+  support?: Record<"attackers" | "defenders", BattleSupport>
 ): { attackerWinPct: number; attackerPower: number; defenderPower: number } {
+  const sides =
+    support ??
+    (theatre === "space"
+      ? { attackers: createSupport({ supply: 1 }), defenders: createSupport({ supply: 1 }) }
+      : {
+          attackers: supportFromUnits(attacker.units, types, era),
+          defenders: supportFromUnits(defender.units, types, era)
+        });
   const setup = computeBattleSetup(config, modifiers, attacker.units, defender.units, types);
   const a = effectivePower(
     attacker.units,
@@ -870,7 +959,9 @@ export function estimateOdds(
     "balanced",
     theatre,
     doctrine,
-    era
+    era,
+    sides.attackers,
+    sides.defenders
   );
   const d = effectivePower(
     defender.units,
@@ -881,7 +972,9 @@ export function estimateOdds(
     "balanced",
     theatre,
     doctrine,
-    era
+    era,
+    sides.defenders,
+    sides.attackers
   );
 
   const { attackerMagic: aMagic, defenderMagic: dMagic } = setup;

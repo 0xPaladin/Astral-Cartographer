@@ -407,13 +407,13 @@ Goal: modern firefights feel different from medieval ones.
 
 Goal: artillery, air, recon, EW and logistics decide battles.
 
-- [ ] Artillery missions and counter-battery.
-- [ ] Air sorties, SEAD and air superiority.
-- [ ] Recon/drone spotting and ambush detection.
-- [ ] EW effects on command/support.
-- [ ] Logistics and ammunition.
-- [ ] Support UI and AI mission choice.
-- [ ] Tests: mission lifecycle, SEAD enables CAS, recon enables artillery, EW delays support.
+- [x] Artillery missions and counter-battery.
+- [x] Air sorties, SEAD and air superiority.
+- [x] Recon/drone spotting and ambush detection.
+- [x] EW effects on command/support.
+- [x] Logistics and ammunition.
+- [x] Support UI and AI mission choice.
+- [x] Tests: mission lifecycle, counter-battery, SEAD/air superiority, recon/ambush, EW delay, logistics.
 
 ### Phase 3 — Tactics, battle types and content
 

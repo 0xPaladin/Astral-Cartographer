@@ -3,7 +3,9 @@ import { sum } from "d3";
 import {
   type BattleEra,
   type BattleSettings,
+  type BattleSupport,
   type BattleTheatre,
+  createSupport,
   DEFAULT_BATTLE_SETTINGS,
   MAX_FORTUNE,
   type SpaceDoctrine
@@ -72,6 +74,7 @@ import { Generals } from "./general";
 import { ARRIVED, type Move, Movement, ROUND_TICKS } from "./movement";
 import { Sight } from "./sight";
 import { SpaceCombat } from "./space";
+import { Support, type SupportMission } from "./support";
 import { BattleTime } from "./time";
 import { type Condition, HEAT, SKIES, type Weather } from "./weather";
 import { Works } from "./works";
@@ -353,6 +356,7 @@ export type LogEvent =
   | "salvo"
   | "shield"
   | "overheat"
+  | "support"
   | "end";
 
 /** What happened; the screen words it */
@@ -390,6 +394,11 @@ export interface Battle {
   scene: Battlefield | null; // the field's ground and more round it, for the drawing: the field is cut from its middle, and changes to it are copied in
   units: BattleUnit[];
   magic: BattleMagic;
+  support: Record<Side, BattleSupport>;
+  supportMissions: SupportMission[];
+  supportRecon: Partial<Record<Side, number>>;
+  supportReconUntil: Partial<Record<Side, number>>;
+  supportJam: Partial<Record<Side, number>>;
   populationScale: number; // men in a population point
   battalionSize: number; // men in a full battalion, the same for both sides
   attackers: BattleSide;
@@ -435,6 +444,7 @@ export interface BattleSetup
   era?: BattleEra;
   doctrine?: SpaceDoctrine | null;
   magic?: BattleMagic;
+  support?: Record<Side, BattleSupport>;
   attackers: BattleRegiment[];
   defenders: BattleRegiment[];
 }
@@ -518,6 +528,11 @@ class BattleModule {
       era: setup.era ?? "medieval",
       doctrine: setup.doctrine ?? null,
       magic: setup.magic ?? emptyMagic(),
+      support: setup.support ?? { attackers: createSupport(), defenders: createSupport() },
+      supportMissions: [],
+      supportRecon: {},
+      supportReconUntil: {},
+      supportJam: {},
       settings: { ...DEFAULT_BATTLE_SETTINGS, ...settings },
       approach: setup.axis,
       battalionSize: 0,
@@ -933,6 +948,7 @@ class BattleModule {
     if (battle.result) return;
     if (!battle.tick) this.plan(battle);
     if (battle.tick % ROUND_TICKS === 0) this.startRound(battle);
+    Support.tick(battle);
     this.capitulate(battle);
     this.act(battle);
     Works.buildWorks(battle, battle.tick % ROUND_TICKS);
@@ -946,6 +962,7 @@ class BattleModule {
 
   private startRound(battle: Battle): void {
     battle.round = battle.tick / ROUND_TICKS;
+    Support.startRound(battle);
     this.noteTime(battle);
     const cutOff = Generals.isCutOff(battle);
     if (cutOff !== battle.cutOff) {

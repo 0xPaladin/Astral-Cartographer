@@ -1,6 +1,12 @@
 import { select, sum } from "d3";
 import { TacticalBattle } from "@/controllers/political/battle/tactical-battle";
-import { type BattleTheatre, SPACE_DOCTRINES, type SpaceDoctrine } from "@/data/battle-options";
+import {
+  type BattleTheatre,
+  SPACE_DOCTRINES,
+  type SpaceDoctrine,
+  SUPPORT_MISSION_LABELS,
+  type SupportMissionKind
+} from "@/data/battle-options";
 import { GROUND_CLASSES } from "@/data/ground-classes";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
@@ -388,6 +394,23 @@ function modifiersBar(battle: ActiveBattle): string {
     </div>`;
 }
 
+const SUPPORT_KINDS: SupportMissionKind[] = ["artillery", "air", "recon", "ew"];
+
+function supportBar(battle: ActiveBattle): string {
+  if (battle.theatre === "space" || battle.session.era === "medieval") return "";
+  const side = (label: string, support: typeof battle.session.support.attackers) =>
+    `<span style="opacity:0.85;">${label}:</span>${SUPPORT_KINDS.map(
+      kind =>
+        `<span data-tip="${escapeHtml(SUPPORT_MISSION_LABELS[kind])}" style="padding:1px 5px;border-radius:3px;background:rgba(0,0,0,0.18);">${kind[0]!.toUpperCase()} ${support[kind]}</span>`
+    ).join(
+      ""
+    )}<span data-tip="Logistics supply" style="padding:1px 5px;border-radius:3px;background:rgba(0,0,0,0.18);">Supply ${Math.round(support.supply * 100)}%</span>`;
+  return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:0.8em;">
+      ${side("Attacker support", battle.session.support.attackers)}
+      ${side("Defender support", battle.session.support.defenders)}
+    </div>`;
+}
+
 function renderDialog(): void {
   document.getElementById("battleScreen")?.remove();
   document.getElementById("regimentSelectorScreen")?.remove();
@@ -408,6 +431,7 @@ function renderDialog(): void {
 
       <!-- Doctrine, or land modifiers & context -->
       ${b.theatre === "space" ? doctrineBar(b) : modifiersBar(b)}
+      ${supportBar(b)}
 
       <!-- Odds & Win Ratio Bar -->
       <div id="battleOddsContainer" style="padding: 6px 10px; background: rgba(0,0,0,0.15); border-radius: 4px; margin-bottom: 10px;">

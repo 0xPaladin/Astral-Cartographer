@@ -103,6 +103,29 @@ The auto-resolver mirrors this: `groundUnitPower` adds armour, suppression and r
 `effectivePower` switches to `groundRoleShares` and `GROUND_MATCHUP` when the era is not medieval.
 `estimateOdds` and `stepBattleRound` take the same era.
 
+### Combined-arms support
+
+`BattleSupport` is a pool per side: `artillery`, `air`, `recon`, `ew`, `supply` and `antiAir`.
+`supportFromUnits()` raises the pools from the roles a side fields (artillery, aviation, recon,
+signals, logistics, anti-air), so the support comes from the army, not from a separate map stack.
+`supportEffects()` turns the pools into power multipliers for the auto-resolver.
+
+Missions are finite and queued on the tactical `Battle` (`src/model/political/battle/support.ts`):
+
+- **Artillery** (`artillery`) — one round's delay, then casualties and suppression on the target.
+  A hostile artillery battalion is counter-battery: extra damage and one enemy artillery mission lost.
+- **Air** (`air`) — a shorter delay, then a strike. SEAD (`ew > 0`) opens the air-defence envelope;
+  air superiority (`air > enemy air × 1.2`) and observed targets increase it.
+- **Recon** (`recon`) — marks a target for sixteen ticks, so indirect fire can see it, and can spring
+  an ambush early.
+- **EW** (`ew`) — delays enemy missions in flight and makes later requests slower.
+- **Supply** — replenishes part of every modern battalion's ammunition at the start of a round and
+  scales support power.
+
+The AI asks for one mission when nothing is in flight, preferring recon and EW before fires. The
+tactical battalion menu shows the four mission cards and the battle screen shows both sides' pools.
+Medieval and space battles have no support.
+
 Generation no longer selects roster units. `draft()` raises the configured `MilitaryUnit` branch
 (`marines`, `armor`, `artillery`, `strike_wings`, …) as a generic `UnitType`, so `Regiment.u` keys
 are branch names rather than roster ids. Old maps keep their roster ids and still resolve through

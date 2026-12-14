@@ -61,6 +61,11 @@ class SightModule {
   knows(battle: Battle, battalion: Battalion, foe: Battalion): boolean {
     if (!this.isLimited(battle)) return true;
     if (battalion.order.target === foe.id || battalion.byHand.task?.target === foe.id) return true;
+    if (
+      battle.supportRecon[battalion.side] === foe.id &&
+      (battle.supportReconUntil[battalion.side] ?? 0) >= battle.tick
+    )
+      return true;
     return this.getKnown(battle, battalion.side).has(foe.id) || this.sees(battle, battalion, foe);
   }
 
