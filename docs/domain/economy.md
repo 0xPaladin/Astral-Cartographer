@@ -296,7 +296,7 @@ A faction leader's traits scale that income (`1 + 0.25 × civic + 0.15 × cruel`
 
 **Faith drifts** on the same rails: court provision and ruler zeal convert minority-faith provinces each spring, and the changed `pack.cells.religion` feeds diversity, corruption and stability on the next run.
 
-Design record and per-phase completion notes: [upstream-economy-alignment.md](../plans/upstream-economy-alignment.md) and [living-fmg-native.md](../plans/living-fmg-native.md).
+Design record and per-phase completion notes: [upstream-economy-alignment.md](../plans/upstream-economy-alignment.md) and [living-fmg-native.md](../plans/living-fmg-native.md). The proposed market/command/post-scarcity economy modes for Astral are in [astral-economy-modes.md](../plans/astral-economy-modes.md).
 
 ## KPIs
 

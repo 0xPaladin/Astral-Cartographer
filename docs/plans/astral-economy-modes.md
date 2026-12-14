@@ -1,0 +1,570 @@
+# Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
+
+**Status:** Proposed
+**Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
+**logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
+`market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
+allocation, leakage, supply, access, reserves) or `post-scarcity` (the same ledger with near-universal
+access and minimal leakage). The physical economy — goods, production, routes, needs, infrastructure —
+stays; only the accounting layer changes. The headline concepts stay: Prosperity, Corruption, Stability,
+Wealth, Upkeep. Under the hood they are read from the mode's ledger.
+
+**Branch:** `astral-factions-characters`
+**Companions:** [economy.md](../domain/economy.md), [faction-personnel.md](faction-personnel.md),
+[astral-goods.md](astral-goods.md), [system-population.md](system-population.md)
+
+---
+
+## 1. Why the Astral economy needs modes
+
+Today Astral runs the FMG market day with a sci-fi coat: 32 commodities in tons, credits (⚡) or
+exajoules (💠), market prices, tariffs, state budgets in credits, corruption as pocketed cash, stashes and
+faction income. `applyAstralMoneyUnit()` (`src/controllers/astral-mode.ts:268`) only swaps the unit;
+`sector-autarky.ts` bends the market model (domestic goods auto-supplied, crisis factors, seeded feedstock).
+That is a good fit for a frontier sector. It is the wrong model for a galactic polity:
+
+| FMG assumption | Galactic reality |
+|---|---|
+| One universal currency | Credits are a frontier convention, not the Empire's operating ledger |
+| Prices form in markets | A handful of systems per market cannot meaningfully price 32 goods |
+| A treasury is cash | An imperial treasury is a claim on output, not a bank balance |
+| Corruption is pocketed cash | It is diverted allocations, patronage and bureaucratic leakage |
+| Stash is crown jewels | At sector scale it is strategic reserves, relic tech, cultural archives |
+| Factions earn credits | They accrue influence, logistics and favors |
+| Bankruptcy disbands armies | A post-scarcity Federation suffers supply crises, not debt |
+
+The physical layer is good and worth keeping. The accounting layer is the part that feels wrong.
+
+---
+
+## 2. Locked decisions
+
+1. **Per polity.** `EconomyMode` is a property of each state, not of the map. A setting supplies a
+   default; the States editor can override it per polity. This allows a command core, a post-scarcity
+   Federation and a market frontier on one map.
+2. **Wildlands keep credits.** The neutral lands, unclaimed systems and frontier polities stay `market`.
+   Credits remain a real layer for them, and for black-market/frontier trade at the boundary of a command
+   polity.
+3. **One capacity pool.** No separate energy/minerals/manpower stockpiles. A command or post-scarcity
+   polity has one scalar **capacity** index; the four allocation buckets are its only division.
+4. **Setting mapping.** Fantasy and Sword & Planet stay `market`. Astral Trek, Astral Relay and Verse are
+   `mixed` (per-polity derivation). Astral Imperium and Grimdark are `command`. The default is a setting
+   pack field, not a hard-coded map flag.
+5. **Keep the physical run.** `Production.regenerate()` keeps producing goods, deals, routes and needs.
+   Non-market modes read that run and account for it differently; they do not replace it.
+6. **Keep the headline concepts.** Prosperity, Corruption, Stability, Wealth and Upkeep keep their names.
+   In non-market modes their inputs come from the command ledger: Prosperity ← Access, Corruption ←
+   Leakage, Stability ← access/supply/legitimacy, Wealth ← capacity per capita, Upkeep ← allocated
+   military capacity.
+7. **No new production dependencies.** The ledger is computed from existing pack data and cached like
+   `Accounts`.
+
+---
+
+## 3. What exists today (audit)
+
+| Piece | Where | What it does today | What changes |
+|---|---|---|---|
+| State finance | `StateFinance` (`states-generator.ts:92`), `noFinance()` | sales/poll tax, market fee, budget, collected, spent, pocketed, treasury, stash, tariffs | gains `mode` and a nested `command` ledger; market fields stay |
+| State accounts | `Accounts.ofState` (`accounts.ts:67`), `getBudget` (`:136`) | product, wealth, prosperity, taxes, budget | mode-aware figures: capacity/extraction/leakage/reserve |
+| Prosperity | `Prosperity` (`prosperity.ts`) | needs, comfort, variety, infrastructure from demand/kept deals | read allocations in non-market modes; post-scarcity access floor |
+| Corruption | `Corruption` (`corruption.ts`) | share of spending pocketed, curbed by administration | leakage rate over allocated capacity; same curb shape |
+| Stability | `Stability.getProvinces` (`stability.ts:66`) | prosperity, court, army, remoteness, diversity, corruption, burden | burden/corruption inputs switch by mode |
+| State orders | `StateOrders` (`state-orders.ts`) | spends tax money at markets, buying goods | non-market allocation from the polity's own supply |
+| Money formatting | `formatPrice`/`getMoneySymbol` (`units.ts:97`) | credits ⚡ / exajoules 💠 | mode-aware capacity formatting |
+| Economy terms | `EconomyTerms` (`economy-view.ts:55`) | tooltips branch on `isAstral()` | branch on mode; capacity/extraction/leakage/supply/access/reserves |
+| State budget editor | `state-budget-editor.ts:179` | sales/poll tax, market license, budget, corruption, tariffs | mode selector; extraction rate; allocation/leakage; trade restrictions |
+| State economy overview | `economy-overview.ts` | product, wealth, taxes, budget, prosperity | non-market cards: capacity, extraction, allocation, leakage, supply, access, reserves |
+| Burg economy overview | `burg-economy-overview.ts` | production, consumption, treasury, balance | non-market: output/allocation; hide credits |
+| Markets | `markets-overview.ts`, `market-overview.ts` | stock, price, margin, deals | non-market: throughput/supply; no credit prices |
+| States editor | `states-editor.ts:169` columns | treasury, tax burden, corruption, prosperity, product, wealth | mode column; mode-aware figures |
+| Living economy | `Living.stepEconomy` (`living-generator.ts:2837`) | regenerates, settles debt | bank capacity; supply crisis instead of debt |
+| Stash | `living-stash.ts:284` `stateDailySurplus` | surplus from collected − pocketed − spent | non-market surplus from extraction − allocated − leaked |
+| Factions | `living-faction-economy.ts`, `Faction.treasury` | credit income and expenses | phase 5: influence/logistics ledger |
+| Astral mode | `applyAstralMoneyUnit` (`astral-mode.ts:268`) | credit/exajoule by post-scarcity count | `applyAstralEconomyMode`; mode derivation |
+| Sector autarky | `sector-autarky.ts` | domestic goods auto-supplied, crisis factors | becomes the domestic/strategic supply layer |
+| System profile | `StatProfile` (`system-stats.ts:32`), `forState` | product, tax burden, corruption, treasury | add mode/capacity/extraction/reserve; mode-aware burden/treasury |
+| Persistence | `PolityPolicySchema` (`world-persistence.ts:132`), `auto-update.ts` | saves taxes/budget/treasury | optional mode/command fields; migration |
+| Units editor | `units-editor.ts:105` | money unit selector | non-market: capacity index note; money unit irrelevant |
+
+---
+
+## 4. The model
+
+### 4.1 Modes
+
+| Mode | Fits | Money | Ledger |
+|---|---|---|---|
+| `market` | Fantasy, Sword & Planet, neutral lands, frontier polities, black markets | Credits | Today's FMG model, unchanged |
+| `command` | Empire, Imperium, Romulan-style autocracy, feudal galactic empires | None domestically; requisition and tithe in kind | capacity → extraction → allocation → leakage → supply/access → reserves |
+| `post-scarcity` | Federation, Verse archilects | None; energy/compute/attention | capacity → access → coordination; minimal leakage |
+
+`mixed` is a **setting default**, not a fourth mode: each polity derives `market`, `command` or
+`post-scarcity` from the setting, its regime and whether it is frontier/wildland.
+
+### 4.2 The command ledger
+
+One scalar per polity, in **base-value units** (the goods' `value`, not market prices). This keeps the
+existing money constants (`ADMINISTRATION_NEED`, `PROVISION_NEED`, `UPKEEP_COST`) transferable: one
+capacity point is roughly one credit at base prices.
+
+```
+capacity   = Σ outputValue × (0.5 + development/100) × (1 − 0.5 × remoteness) × (1 − 0.5 × diversity)
+extraction = capacity × extractionRate
+allocated[e] = extraction × budget[e] / 100
+leakageRate = corruption × (1 − ADMIN_CURB × adminProvision)
+leaked[e]   = allocated[e] × leakageRate
+effective[e] = allocated[e] − leaked[e]
+supply     = ownShare × (1 − routeRisk) + (1 − ownShare) × (1 − blockadeRisk)
+access     = needs/comfort/variety from allocated consumption (Prosperity, mode-read)
+reserve   += extraction − Σ effective[e]
+```
+
+- **Capacity** is an index of mobilizable output, not a currency. It is not transferable between
+  polities and is not shown with a money symbol.
+- **Extraction** is the share of its systems' output the center can claim (tithe, requisition,
+  allocation claim). It replaces sales/poll tax.
+- **Allocation** reuses the four budget buckets. `corruption` is the leakage rate.
+- **Leakage** is diverted capacity, curbed by administration. Same shape as `Corruption.curb`, different
+  unit.
+- **Supply** is physical: own production vs imports, route risk, blockade/embargo friction. Tariffs and
+  embargoes remain, read as trade restrictions rather than revenue.
+- **Access** is Prosperity measured from allocated consumption. Post-scarcity adds a needs floor.
+- **Reserve** is unallocated capacity, not cash. A negative reserve is a **supply crisis**, not debt.
+
+### 4.3 Concept mapping
+
+| FMG concept | Market | Command | Post-scarcity |
+|---|---|---|---|
+| Money | Credits | Requisition / tithe in kind | None; energy/compute |
+| Treasury | Cash reserve | Capacity reserve | Capacity buffer |
+| Taxes | Sales/poll tax | Extraction rate | Allocation claim |
+| Budget | % of taxes | % of extraction | % of extraction |
+| Corruption | Pocketed cash | Leakage | Bureaucratic drag |
+| Trade | Market deals | Supply convoys | Replicator distribution |
+| Prices | Supply/demand | Priority and scarcity | Abundance |
+| Prosperity | Consumption | Access and rations | Access and quality of life |
+| Stability | Prosperity + court + army | Cohesion + supply + legitimacy | Cohesion + legitimacy |
+| Stash | Crown jewels | Strategic reserves | Art and culture archives |
+| Wealth | Product per person | Capacity per capita | Access index |
+
+### 4.4 Post-scarcity
+
+The same ledger, with different defaults:
+
+- `extractionRate` high (basic needs are claimable), but only a share is spent on public projects.
+- `access` has a needs floor (e.g. 0.9); luxury and variety still come from allocation.
+- `leakageRate` is "bureaucratic drag": low, but not zero.
+- `supplySecurity` is high; the constraint is coordination and political will, not scarcity.
+- Stability leans on legitimacy and cohesion; the burden term is extraction pressure, not tax burden.
+
+### 4.5 Market and mixed
+
+- `market`: every existing path is unchanged. `effectiveEconomyMode(state) === "market"` is a no-op for
+  the new code.
+- `mixed`: per-polity derivation. Neutral lands and frontier/wildland polities are `market`; core polities
+  follow `classifyAstralRegime`: `postScarcity` → `post-scarcity`, otherwise `command`. The frontier rule
+  is a calibration knob (`isFrontierPolity`, §9).
+
+---
+
+## 5. Data model
+
+```ts
+export type EconomyMode = "market" | "command" | "post-scarcity";
+
+export interface StateCommandLedger {
+  capacity: number;                 // daily mobilizable output, base-value units
+  extractionRate: number;           // 0..1
+  extraction: number;               // capacity × extractionRate
+  allocated: Record<Expense, number>;
+  leaked: number;                   // capacity lost to leakage
+  effective: Record<Expense, number>;
+  reserve: number;                  // unallocated capacity; negative = supply crisis
+  supplySecurity: number;           // 0..1
+  access: number;                   // 0..1
+}
+
+export interface StateFinance {
+  // existing fields unchanged
+  mode?: EconomyMode;               // explicit override; absent derives from setting/regime
+  command?: StateCommandLedger;     // present only for non-market modes
+}
+```
+
+- `mode` is optional so old saves and fantasy maps need no change. `effectiveEconomyMode(state)` derives
+  it when absent; the States editor writes an override.
+- `command` is optional and recomputed from the last run. It is not authoritative for market states.
+- `SettingPack` gains `economy?: "market" | "command" | "post-scarcity" | "mixed"`; absent means
+  `market`.
+- `StatProfile` gains `economyMode`, `capacity`, `extraction`, `reserve`; `taxBurden`/`treasury` become
+  mode-aware (extraction burden / reserve).
+- `SystemOriginContext` (`src/types/planetary.ts`) gains `capacity?`/`reserve?` and a mode, so a world
+  adopted from a command system does not read sector credits as its own treasury.
+- `PolityPolicySchema` (`world-persistence.ts:132`) gains the optional fields. `auto-update.ts` migrates:
+  derive `mode`; if non-market and `command` is missing, compute from the last run or zero it.
+
+---
+
+## 6. Computation
+
+### 6.1 Capacity
+
+`CommandLedger.ofState(stateId)` reads the state's burgs and rural cells:
+
+```
+outputValue = Σ (burg.production units × good.value) + Σ (rural output units × good.value)
+capacity    = Σ outputValue × developmentFactor × reachFactor × loyaltyFactor
+```
+
+- `good.value` is the base value, not the market price: stable, catalog-defined and already used for
+  calibration.
+- `developmentFactor = 0.5 + Development.ofCell(cell)/100`.
+- `reachFactor = 1 − 0.5 × Corruption.getProvinces(state)[province].remoteness`.
+- `loyaltyFactor = 1 − 0.5 × province.diversity`.
+- Cache keyed on `pack.deals`, `Pack.revision`, `pack.states`, `pack.burgs`, like `Accounts`.
+- Only computed for non-market states; market states skip it.
+
+### 6.2 Extraction and allocation
+
+- `States.defineExtractionRate(state)` sets the default:
+  - command: `0.45` base, `+0.10` autocracy/despotism, `−0.05` republic/union;
+  - post-scarcity: `0.75`;
+  - market: unused.
+- `extraction = capacity × extractionRate`.
+- `allocated[e] = extraction × budget[e] / 100`; the four shares stay whole percents and may sum past
+  100 (over-allocation draws the reserve down).
+- `command.allocated` is separate from `state.economy.spent` so market settings survive a mode switch.
+
+### 6.3 Allocation of goods
+
+`StateOrders` buys with money at markets; that is wrong for a command polity. Add a thin
+`CommandOrders` allocator:
+
+- Reads `EXPENSE_NEEDS` (the same needs per bucket).
+- Draws goods from the polity's own production and imports, by priority: military, administration,
+  infrastructure, court. It does not use market prices, margins or taxes.
+- Records allocations as `kept` deals at base value (price 0) so `Prosperity`, `Accounts` and
+  `Military.getEquipped` can read them without a parallel indexing path.
+- Writes `command.consumed[expense][goodId]` for the dialog and CSV.
+- If a good is short, the allocation is short; that feeds `access` and `supplySecurity`.
+
+Alternative considered: run `StateOrders` in a "requisition" mode with capacity as money and base values
+as prices. It reuses more code but still routes through `Trade` and market margins, which is the thing we
+are trying to stop pretending. `CommandOrders` is the recommendation.
+
+### 6.4 Leakage
+
+```
+adminProvision = effective.administration / (ADMINISTRATION_NEED × people)
+leakageRate    = corruption × (1 − ADMIN_CURB × adminProvision)
+leaked[e]      = allocated[e] × leakageRate
+```
+
+`ADMINISTRATION_NEED` and `ADMIN_CURB` are reused from `corruption.ts` (export them, or move them to a
+shared economy constants module); capacity is in base-value units, so the constants transfer.
+`Corruption.curb` can be generalized to take a capacity base, or `CommandLedger.leakage` can mirror its
+solve.
+
+### 6.5 Supply security
+
+```
+ownShare     = own consumption value / total consumption value
+routeRisk    = min(1, average route cost / ROUTE_RISK_TOP)
+blockadeRisk = share of imports under embargo or high tariff
+supplySecurity = ownShare × (1 − routeRisk) + (1 − ownShare) × (1 − blockadeRisk)
+```
+
+- `own` vs `imported` comes from `pack.deals` and `burg.production`.
+- `routeRisk` uses `TradeRoutes`/route costs; `blockadeRisk` reads the state's tariff rules and
+  diplomacy.
+- This is a 0..1 index; it feeds stability and access.
+
+### 6.6 Access
+
+`Prosperity` already measures needs, comfort, variety and infrastructure. In non-market modes:
+
+- Read `demand`/`kept` deals as allocations (the same tuples, different narrative).
+- `access` is the people-weighted prosperity of the polity.
+- Post-scarcity applies a needs floor (`max(needs, 0.9)`) and keeps comfort/variety from allocation.
+- The headline stays **Prosperity**; the tooltip says it is access to allocated goods.
+
+### 6.7 Stability
+
+Keep the formula shape; switch the inputs by mode:
+
+| Part | Market | Command / post-scarcity |
+|---|---|---|
+| Prosperity | consumption | access |
+| Court | court provision | legitimacy allocation provision |
+| Army | upkeep from spent military | upkeep from effective military allocation |
+| Remoteness | province remoteness | same |
+| Diversity | province diversity | same |
+| Corruption | curbed pocketed share | curbed leakage rate |
+| Burden | taxes / product | extraction / capacity |
+
+`Stability` gains a mode-aware input helper; the parts and weights stay.
+
+### 6.8 Reserves and supply crisis
+
+- `reserve += extraction − Σ effective[e]` per day; the Living World banks a season.
+- A negative reserve is clamped to 0 and raises a **supply crisis** flag: stability penalty, military
+  upkeep penalty, attrition. It never becomes a credit debt.
+- `stateDailySurplus` for non-market states returns `extraction − Σ allocated − leaked`; the stash target
+  and splendor logic reuse it.
+- The stash becomes **strategic reserves**: rare materials, relic tech, cultural archives. The
+  composition labels change; `sellStash` becomes "mobilize reserves" and credits `reserve`, not
+  `treasury`.
+
+---
+
+## 7. UI
+
+### 7.1 Terms and formatters
+
+- `EconomyTerms` gains mode-aware definitions: capacity, extraction, leakage, supply security, access,
+  reserves. Existing tooltips keep their market text.
+- `formatPrice` stays for credits. Add `formatCapacity(value)` and `formatValue(value, mode)`; use
+  `formatValue` in state-specific views.
+- `getMoneySymbol` stays global; non-market views use a capacity symbol (e.g. ⚙), not ⚡/💠.
+- The Units editor notes that the money unit is irrelevant in non-market modes; the capacity index is
+  the unit.
+
+### 7.2 State budget editor
+
+- Add an **Economy mode** selector at the top: Market / Command / Post-scarcity. Changing it writes the
+  override, recomputes the ledger and refreshes the dialog; it does not regenerate the physical economy.
+- Market: unchanged.
+- Command/post-scarcity:
+  - Revenue block becomes **Extraction**: extraction rate (%), capacity, extraction, adjustments.
+  - Expenses block keeps the four shares and corruption, but the amounts are capacity, not credits.
+  - Day Balance becomes **Reserve**; a negative reserve reads "supply crisis".
+  - Tariffs become **Trade restrictions**: embargo and tariff rates still apply, but as supply friction,
+    not revenue.
+  - Effects keep Army upkeep, Corruption curbed, Infrastructure served, Court served.
+
+### 7.3 State and province economy overviews
+
+- Non-market top cards: Capacity, Extraction, Allocation, Leakage, Supply security, Access, Reserves.
+- Prosperity, Stability, Wealth stay; Wealth is capacity per capita in non-market modes.
+- No credits, no treasury, no tax burden.
+- Province cards show supply/access and its share of the polity's capacity.
+
+### 7.4 Burg economy overview
+
+- Non-market: show output and allocation instead of money; hide treasury, balance, poll tax and market
+  license. Production/consumption stay physical.
+
+### 7.5 Markets
+
+- Market polities: unchanged.
+- Non-market: show throughput (units in/out), route capacity and supply share instead of stock price,
+  margin and credit deals. A command polity's market is a logistics hub, not a price-setting market.
+
+### 7.6 States editor
+
+- Add an **Economy** column (mode selector) and mode-aware figures: for non-market states show Reserve,
+  Extraction burden, Leakage, Supply, Access instead of Treasury, Tax burden, Corruption.
+- Footer averages handle mixed maps by averaging within each mode or showing "—".
+
+### 7.7 System and world views
+
+- `StatProfile`/`forState` expose mode, capacity, extraction and reserve.
+- `SystemOriginContext` carries capacity/reserve, not just sector credits.
+- World region `product` is mode-aware: a capacity contribution in non-market modes.
+
+### 7.8 CSV and exports
+
+- State/province CSVs add mode-specific columns; market columns stay for market states.
+- Factions CSV follows phase 5.
+
+---
+
+## 8. Living World
+
+- `Living.stepEconomy` (`living-generator.ts:2837`) keeps `Production.regenerate()`, then recomputes the
+  command ledger for non-market states.
+- `settleDebt` is skipped for non-market states. A negative reserve triggers `settleSupplyCrisis`:
+  stability penalty, military upkeep penalty, attrition of the newest block.
+- `stepStateStash` uses `stateDailySurplus`, which is mode-aware; stash labels/composition switch.
+- `applyFactionTreasury` is phase 5: factions in non-market polities bank influence/logistics, not
+  credits.
+- `living-fiscal.ts` targets: replace sales/poll tax targets with `extractionRate` for non-market states;
+  keep budget and corruption (leakage). `FiscalLock` gains `extractionRate`; tax lines are market-only.
+- `Military.getUpkeep` reads `command.effective.military` in non-market modes; equipment still comes from
+  allocated goods.
+
+---
+
+## 9. Setting packs
+
+| Setting | `economy` | Per-polity derivation |
+|---|---|---|
+| Fantasy | `market` | all market |
+| Sword & Planet | `market` | all market |
+| Astral Trek | `mixed` | post-scarcity for post-scarcity cultures, command otherwise; frontier/wildlands market |
+| Astral Imperium | `command` | command; frontier/wildlands market |
+| Grimdark | `command` | command (feudal tithe); frontier/wildlands market |
+| Verse | `mixed` | post-scarcity/command; frontier/wildlands market |
+| Astral Relay | `mixed` | command/market; frontier/wildlands market |
+| Near Future | `market` | all market (system pack) |
+
+`isFrontierPolity(state)` is a calibration knob. First proposal: a polity with at most `FRONTIER_SYSTEMS`
+systems (2) or without a capital is market; everything else follows the setting/regime. Neutral lands are
+always market. The threshold is measured on real maps before it is fixed.
+
+`effectiveEconomyMode(state)`:
+
+```
+if (!state.i || state.removed || state.form === "Anarchy") return "market";
+if (state.economy.mode) return state.economy.mode;
+const setting = getSettingPack(options.generation?.setting);
+if (!setting.sciFi || setting.economy === "market" || setting.id === "swordAndPlanet") return "market";
+if (isFrontierPolity(state)) return "market";
+if (setting.economy === "post-scarcity") return "post-scarcity";
+if (setting.economy === "command") return "command";
+// mixed
+return classifyAstralRegime(culture) === "postScarcity" ? "post-scarcity" : "command";
+```
+
+---
+
+## 10. Phases
+
+### Phase 0 — Mode model and setting defaults
+
+**Files:** `src/data/settings/types.ts`, the setting packs, `src/model/economy/economy-mode.ts` (new),
+`src/model/political/states-generator.ts`, tests `settings.test.ts`, `astral-mode.test.ts`.
+
+1. Add `EconomyMode` and `SettingPack.economy`.
+2. Add `effectiveEconomyMode(state)` and `isFrontierPolity(state)`.
+3. Add `state.economy.mode` (optional) and the override setter on `States`.
+4. Set the pack defaults from §9.
+
+**Exit:** every setting derives the expected modes; fantasy and Sword & Planet are all market; the
+override wins; neutral lands and anarchies are market.
+
+### Phase 1 — Shadow ledger and presentation
+
+**Files:** `src/model/economy/command-ledger.ts` (new), `src/ui/economy-view.ts`,
+`src/model/units.ts`, `state-budget-editor.ts`, `economy-overview.ts`,
+`burg-economy-overview.ts`, `states-editor.ts`, tests.
+
+1. Compute `StateCommandLedger` from the last run, without changing behavior.
+2. Mode-aware terms and formatters.
+3. Show capacity/extraction/allocation/leakage/supply/access/reserves in the state dialog; hide credits
+   for non-market states.
+4. Add the mode selector to the budget editor and the States editor.
+
+**Exit:** non-market states show the command ledger and no credits; market states are pixel-identical;
+fantasy and Sword & Planet unchanged.
+
+### Phase 2 — Command ledger in the simulation
+
+**Files:** `command-ledger.ts`, `command-orders.ts` (new), `state-orders.ts`, `corruption.ts`,
+`stability.ts`, `military-generator.ts`, `living-generator.ts`, `living-stash.ts`, tests.
+
+1. `CommandOrders` allocates goods from own supply and writes `kept` deals/consumption.
+2. Leakage, supply security, access and reserve.
+3. Stability, military upkeep and stash read the command ledger in non-market modes.
+4. `settleSupplyCrisis` replaces `settleDebt` for non-market states.
+
+**Exit:** non-market states no longer use treasury, debt or tax spending; supply crises and reserves
+work; market states unchanged.
+
+### Phase 3 — Post-scarcity tuning
+
+**Files:** `command-ledger.ts`, `living-fiscal.ts`, setting packs, tests.
+
+1. Access floor, drag defaults, capacity buffer.
+2. Fiscal targets for extraction/leakage.
+3. Calibration on Astral Trek and Verse maps.
+
+**Exit:** Federation-like polities show high access, low leakage and no credits; stability is
+legitimacy/cohesion-driven.
+
+### Phase 4 — Mixed maps and cross-mode trade
+
+**Files:** `command-orders.ts`, `trade.ts`, `taxes.ts`, `markets-generator.ts`, tests.
+
+1. Frontier markets keep credits; a command polity's external trade uses a hard-currency reserve.
+2. Trade restrictions (tariff/embargo) apply as supply friction at the boundary.
+3. Cross-mode deals: the market side books credits, the command side books supply.
+
+**Exit:** a mixed map has a market frontier and a command core; cross-mode trade is coherent; no credit
+leakage into the command domestic ledger.
+
+### Phase 5 — Factions
+
+**Files:** `living-faction-economy.ts`, `factions-editor.ts`, `types/factions.ts`, tests.
+
+1. `FactionYieldBreakdown` gains `mode` and `influenceDaily`.
+2. Non-market factions earn influence/logistics; `faction.treasury` becomes an influence reserve.
+3. Faction expenses/upkeep read capacity/influence.
+
+**Exit:** factions in non-market polities no longer show credits; market factions unchanged.
+
+### Phase 6 — Docs and exports
+
+**Files:** `docs/domain/economy.md`, `docs/wiki/Economy.md`, `docs/wiki/Astral-Cartographer.md`,
+CSV exports.
+
+**Exit:** user-facing docs explain the three modes; CSV columns match the dialogs.
+
+---
+
+## 11. Tests
+
+- `economy-mode.test.ts`: derivation per setting, regime, frontier and override; neutral lands/anarchy
+  market; fantasy and Sword & Planet all market.
+- `command-ledger.test.ts`: capacity from production/base values; extraction; allocation; leakage;
+  supply security; access; reserve; supply crisis.
+- `command-orders.test.ts`: priority allocation, shortage, `kept` deals, consumption.
+- `stability.test.ts`: burden/corruption inputs by mode.
+- `military-generator.test.ts`: upkeep from allocation in non-market modes.
+- `state-budget-editor.test.ts`: mode selector, extraction rate, labels, trade restrictions.
+- `economy-overview.test.ts` / `burg-economy-overview.test.ts`: non-market cards, no credits.
+- `astral-mode.test.ts`: mode defaults per setting.
+- `auto-update.test.ts`: migration of old saves.
+- `living-stash.test.ts`: non-market surplus/reserves.
+- Real-map scenarios: each sci-fi setting, verify mode distribution and ledger sanity; fantasy and
+  Sword & Planet regression.
+
+Calibration targets (first pass, to be measured):
+
+| Metric | Command | Post-scarcity |
+|---|---|---|
+| Extraction burden (extraction/capacity) | 0.35–0.65 | 0.50–0.80 |
+| Leakage | 5–25% | 0–8% |
+| Supply security | 0.60–0.90 | 0.80–1.00 |
+| Access | 0.40–0.80 | 0.80–1.00 |
+| Reserve (days of extraction) | 0–30 | 10–60 |
+
+---
+
+## 12. Risks and open questions
+
+- **Capacity scale.** Base-value units keep the money constants transferable, but the calibration must be
+  measured; a wrong scale makes every non-market polity look rich or starving.
+- **`CommandOrders` complexity.** Keep it thin: priority allocation from own supply, `kept` deals, no
+  market prices. Do not rebuild `StateOrders`.
+- **Prosperity indexing.** Allocations must be visible to `Prosperity`; writing `kept` deals is the
+  lowest-friction path.
+- **Mixed maps.** Cross-mode trade is the hardest part; phase 4 isolates it.
+- **UI breadth.** Credits appear in many dialogs; a formatter layer and mode-aware terms keep the change
+  mechanical.
+- **Naming collision.** The old MWSC capacity ledger was deleted (`conquest-retirement.md`). Call the new
+  module `CommandLedger` and its field `capacity` only inside it; document that it is not the removed
+  domain-pool ledger.
+- **Open:** frontier threshold; exact extraction defaults; whether tariffs stay as trade restrictions;
+  whether factions are in scope now; whether the Units editor should show a capacity index.
+
+---
+
+## 13. Non-goals
+
+- No per-resource stockpiles (one pool).
+- No new trade simulation; the physical FMG run stays.
+- No changes to fantasy or Sword & Planet market behavior.
+- No full galactic logistics/war simulation.
+- No new production dependencies.
