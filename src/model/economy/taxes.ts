@@ -1,5 +1,6 @@
 import { sum } from "d3";
 import { EXPENSES } from "@/data/expenses";
+import { Pack } from "@/model/graph/pack-generator";
 import type { Deal } from "@/types/economy";
 import { rn } from "@/utils/number-utils";
 import { Corruption } from "./corruption";
@@ -11,6 +12,13 @@ export type TariffRate = number | "embargo";
 
 /** What states charge, from their settings, and what they collected in the last run */
 class TaxesModule {
+  private taxesCache: {
+    deals: Deal[];
+    length: number;
+    revision: number;
+    salesTax: number[];
+    tariffs: number[];
+  } | null = null;
   /** Adds up the deals' taxes, poll tax, fees and adjustments, into each state's accounts and treasury */
   collect(): void {
     const { states } = pack;
@@ -46,15 +54,25 @@ class TaxesModule {
   }
 
   getTaxesByState(): { salesTax: number[]; tariffs: number[] } {
+    const deals = pack.deals ?? [];
+    const revision = Pack.revision;
+    if (
+      this.taxesCache?.deals === deals &&
+      this.taxesCache.length === deals.length &&
+      this.taxesCache.revision === revision
+    )
+      return this.taxesCache;
+
     const salesTax: number[] = [];
     const tariffs: number[] = [];
-    for (const deal of pack.deals) {
+    for (const deal of deals) {
       const [, , , , , , tax, tariff] = deal;
       const { taxState, tariffState } = this.getTaxStates(deal);
       if (tax) salesTax[taxState] = (salesTax[taxState] || 0) + tax;
       if (tariff) tariffs[tariffState] = (tariffs[tariffState] || 0) + tariff;
     }
-    return { salesTax, tariffs };
+    this.taxesCache = { deals, length: deals.length, revision, salesTax, tariffs };
+    return this.taxesCache;
   }
 
   /** Poll tax owed and paid last run, by state: rural people pay as far as their money goes */

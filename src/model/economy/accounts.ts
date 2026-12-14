@@ -62,6 +62,12 @@ class AccountsModule {
   private outputs = new Map<number, number[]>();
   private worldOutput: number[] = [];
   private consumption = new Map<number, number[]>();
+  private tradeCache: {
+    deals: typeof pack.deals;
+    length: number;
+    revision: number;
+    byState: Map<number, StateTrade>;
+  } | null = null;
 
   /** Also the neutral lands', as state 0; null before the economy has run */
   ofState(stateId: number): StateAccounts | null {
@@ -96,25 +102,37 @@ class AccountsModule {
   }
 
   getTrade(stateId: number): StateTrade {
-    const trade: StateTrade = {
-      exports: 0,
-      imports: 0,
-      partners: new Map(),
-      exported: [],
-      imported: [],
-      exportedUnits: [],
-      importedUnits: []
-    };
+    return this.indexTrade().get(stateId) ?? emptyTrade();
+  }
 
-    for (const deal of pack.deals) {
-      const [burgId, marketId, goodId, kind, units] = deal;
-      if (kind === DEAL_KINDS.kept) continue;
-      const burgState = pack.burgs[burgId]?.state || 0;
-      const market = Markets.getState(Markets.get(marketId));
-      if (burgState === market || (burgState !== stateId && market !== stateId)) continue;
-      const isExport = kind === DEAL_KINDS.sale ? burgState === stateId : market === stateId;
-      const partner = burgState === stateId ? market : burgState;
-      const value = Deals.getGoodsValue(deal);
+  /** Every state's foreign trade summed in one pass over the run's deals, cached until they change */
+  private indexTrade(): Map<number, StateTrade> {
+    const deals = pack.deals ?? [];
+    const revision = Pack.revision;
+    if (
+      this.tradeCache?.deals === deals &&
+      this.tradeCache.length === deals.length &&
+      this.tradeCache.revision === revision
+    )
+      return this.tradeCache.byState;
+
+    const byState = new Map<number, StateTrade>();
+    const tradeOf = (stateId: number) => {
+      let trade = byState.get(stateId);
+      if (!trade) {
+        trade = emptyTrade();
+        byState.set(stateId, trade);
+      }
+      return trade;
+    };
+    const add = (
+      trade: StateTrade,
+      partner: number,
+      isExport: boolean,
+      goodId: number,
+      units: number,
+      value: number
+    ) => {
       const row = trade.partners.get(partner) ?? { exports: 0, imports: 0 };
       if (isExport) {
         trade.exports += value;
@@ -128,8 +146,21 @@ class AccountsModule {
         trade.importedUnits[goodId] = (trade.importedUnits[goodId] || 0) + units;
       }
       trade.partners.set(partner, row);
+    };
+
+    for (const deal of deals) {
+      const [burgId, marketId, goodId, kind, units] = deal;
+      if (kind === DEAL_KINDS.kept) continue;
+      const burgState = pack.burgs[burgId]?.state || 0;
+      const marketState = Markets.getState(Markets.get(marketId));
+      if (burgState === marketState) continue;
+      const value = Deals.getGoodsValue(deal);
+      add(tradeOf(burgState), marketState, kind === DEAL_KINDS.sale, goodId, units, value);
+      add(tradeOf(marketState), burgState, kind !== DEAL_KINDS.sale, goodId, units, value);
     }
-    return trade;
+
+    this.tradeCache = { deals, length: deals.length, revision, byState };
+    return byState;
   }
 
   /** Last run's taxes and fees collected, poll tax owed, and what officials pocketed */
@@ -411,6 +442,18 @@ class AccountsModule {
 }
 
 export const Accounts = new AccountsModule();
+
+function emptyTrade(): StateTrade {
+  return {
+    exports: 0,
+    imports: 0,
+    partners: new Map(),
+    exported: [],
+    imported: [],
+    exportedUnits: [],
+    importedUnits: []
+  };
+}
 
 function emptyPeople(): PeopleAccounts {
   return {

@@ -37,6 +37,16 @@ const POLITY_FORM_LABELS: Record<SystemPolityRecord["kind"], string> = {
   possession: "Possession"
 };
 
+/** What a regime decision needs from the sector origin: no clone, no economy snapshot. */
+export type SystemOriginSummary = Pick<SystemOriginContext, "isCapital" | "port">;
+
+/** The light origin facts the regime resolver reads; a full context is only made when a system is opened. */
+export function systemOriginSummary(pack: PackedGraph, burgId: number): SystemOriginSummary | undefined {
+  const burg = pack?.burgs?.[burgId];
+  if (!burg) return undefined;
+  return { isCapital: Boolean(burg.capital), port: burg.port || 0 };
+}
+
 /** Extract sector polity, culture, province and religion context from a parent star system burg */
 export function extractSystemOriginContext(pack: PackedGraph, burgId: number): SystemOriginContext | undefined {
   if (!pack?.burgs?.[burgId]) return undefined;
