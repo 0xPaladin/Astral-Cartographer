@@ -35,6 +35,10 @@ modern/future model.
 - `src/model/political/military-generator.ts` maps the Astral branches back to fantasy blocks:
   `armor → coreMelee`, `aviation → coreCavalry`, `logistics → coreMelee`,
   `specialOperations → coreMelee`.
+- `draft()` resolves a roster per state and `selectRosterUnitForCategory()` turns the branch into a
+  faction-specific roster unit (`cel_paladin`, `crimson_corvettes`, …). `Regiment.u` keys are roster
+  unit ids, and `unitOrigins`/`composition` map them back to branches. Phase 0.0 removes this from
+  generation.
 - `src/model/political/battle/formations.ts` offers assault, oblique, envelopment, wedge,
   feigned retreat, wagenburg, crossing, ambuscade and ring.
 - `src/model/political/battle/battle-balance.ts` rewards charge impetus, flank/rear blows and
@@ -52,26 +56,66 @@ The engine is a good formation simulator. It is not yet a modern combined-arms m
 
 | # | Decision | Rationale |
 |---|---|---|
-| D1 | **Era is explicit**, not inferred from unit stats | A map or roster chooses medieval, industrial, modern or future rules |
+| D0 | **Rosters stop driving force generation** | New maps raise generic branch/class units; roster JSON stays as legacy content |
+| D1 | **Era is explicit**, not inferred from unit stats | A map chooses medieval, industrial, modern or future rules |
 | D2 | **Role and class are separate**, as in space | Role is the tactical counter; class is the unit type and stats |
-| D3 | **Medieval remains the default** | Existing maps and rosters keep current behaviour |
+| D3 | **Medieval remains the default** | Existing maps keep loading; new generation uses generic units |
 | D4 | **Astral defaults to modern/future** | Its branches are already named for modern forces |
 | D5 | **Extend the existing engine** | Reuse terrain, morale, formations, sieges and auto-resolve |
 | D6 | **Support is off-map state** | Artillery, air, recon and EW are missions, not blocks that charge |
 | D7 | **Suppression is separate from casualties** | Pinning is the defining modern fire effect; it must not be modelled as extra deaths |
-| D8 | **Content is additive** | Existing rosters work; modern rosters opt in with `groundClasses` |
+| D8 | **Rosters are legacy content** | Keep the JSON, editors and resolved types; generation no longer selects from them |
 
 ### Non-goals
 
 - Real-time 3D or exact ballistics.
 - Per-bullet or per-shell simulation.
 - Replacing the medieval engine.
+- Deleting roster JSON, roster editors or legacy resolved roster data.
 - Capturing systems or territory from a battle result.
 - A full strategic air/naval war model.
 
 ---
 
 ## 4. Data model
+
+### 4.0 Generic units (Phase 0.0)
+
+Generation stops selecting roster units. The unit of account becomes the **branch** already defined
+by `MilitaryUnit`:
+
+- `u` keys are `MilitaryUnit.name` (`marines`, `armor`, `artillery`, `strike_wings`, …), not roster
+  ids.
+- A generic `UnitType` catalog supplies battle statistics for those keys. Phase 0.0 uses a baseline
+  class/role table; Phase 0.1 replaces those rows with `GroundClass` stats.
+- `unitOrigins` and `composition` are no longer produced for new maps. They remain readable for
+  legacy maps and are not deleted.
+- `state.rosterId` and `regiment.rosterId` stay on the objects for compatibility, but the generator
+  ignores them.
+
+```ts
+export interface GenericUnit {
+  id: string; // MilitaryUnit.name
+  name: string;
+  category: UnitCategory; // classic FMG class for Phase 0.0
+  role?: GroundRole; // Phase 0.1
+  quantity: number;
+  attack: number;
+  defense: number;
+  charge: number;
+  missile: number;
+  cost: number;
+  upkeep: number;
+}
+```
+
+Classic FMG branches use the familiar categories: levies/melee → melee, ranged → ranged, mounted →
+cavalry, machinery → artillery, naval → naval. Astral branches keep their branch keys and a baseline
+category in Phase 0.0; Phase 0.1 replaces that with their real `GroundRole`, so `armor` and
+`aviation` are never forced through the old roster category ladder.
+
+`getUnitTypes()` returns the generic table plus legacy roster unit types, so an old map’s
+`cel_paladin` still resolves. New maps contain only generic keys.
 
 ### 4.1 Era
 
@@ -148,17 +192,15 @@ export interface GroundUnitStats {
 ```
 
 `SPACE_CLASSES` is the model to follow. `GROUND_CLASSES` lives in `src/data/ground-classes.ts` with
-label, default role and default stats; a roster’s `ground` block overrides them.
+label, default role and default stats; a branch or generic unit’s `ground` block overrides them.
 
-### 4.4 Roster and branch mapping
+### 4.4 Branch mapping
 
-- `ResolvedRoster.groundClasses?: Partial<Record<GroundClass, string>>`, parsed like
-  `spaceClasses`.
-- `MilitaryUnit.groundClass?: GroundClass` on the Astral branches.
-- `selectRosterUnitForCategory()` checks `options.groundClass` first, then falls back to the old
-  category mapping. This is where `armor → coreMelee` and `aviation → coreCavalry` disappear for
-  modern rosters.
-- Example `scifiFederationBase` mapping:
+- `MilitaryUnit.groundClass?: GroundClass` and `groundRole?: GroundRole` on the branches.
+- `GENERIC_GROUND_CLASSES` maps a branch name/type to its default class and role.
+- `selectRosterUnitForCategory()` is no longer called by generation. It remains in the legacy path
+  for old maps and roster editors.
+- Example Astral branch mapping:
 
 | Branch | Class | Role |
 |---|---|---|
@@ -171,7 +213,8 @@ label, default role and default stats; a roster’s `ground` block overrides the
 | special operations | sofTeam | specialOperations |
 | militia | rifleInfantry | infantry |
 
-The other five Astral rosters follow in Phase 3.
+The mapping is by branch, not by faction roster, so every culture uses the same generic classes.
+Roster JSON may keep `groundClasses` as legacy content, but generation does not read it.
 
 ### 4.5 Battle support
 
@@ -270,7 +313,7 @@ and `crossing` are not offered in modern/future battles.
 
 ### 5.7 Living World
 
-- `resolveArmyBattle()` passes the map/roster era and derives support from the state’s branches,
+- `resolveArmyBattle()` passes the map/branch era and derives support from the state’s branches,
   stance and supply.
 - `armyBattleModifiers()` adds entrenchment, air superiority, EW and logistics instead of only
   walls/river/terrain.
@@ -291,33 +334,61 @@ and `crossing` are not offered in modern/future battles.
   - support mission panel;
   - era-specific orders and tactics.
 - Editors:
-  - ground class/role fields for roster units and branches;
-  - map battle era selector.
+  - ground class/role fields for branches and generic units;
+  - map battle era selector;
+  - legacy roster editors stay available but do not affect new generation.
 
 ### 5.9 Content
 
-- Add `groundClasses` and ground stats to the Astral rosters.
+- Add ground class/role and stats to the Astral branches.
 - Map every Astral branch to a real class (no more `armor → coreMelee`).
 - Add industrial/modern/future class variants by development.
 - Add mission availability by branch and tech.
-- Keep the medieval rosters untouched.
+- Keep the medieval branch set and all roster JSON untouched.
 
 ---
 
 ## 6. Phases
 
-### Phase 0 — Foundation
+### Phase 0.0 — Remove roster implementation from generation
 
-Goal: data model and era plumbing, no behaviour change for medieval.
+Goal: new maps raise generic branch/class units. Roster JSON, editors and resolved roster types stay,
+but military generation no longer resolves a roster or selects roster unit ids.
+
+- [ ] Add `GenericUnit` / `GENERIC_UNIT_TYPES` from `MilitaryUnit` definitions.
+- [ ] Make `u` keys the branch names (`unit.name`), not roster unit ids.
+- [ ] Remove `getRoster()` and `selectRosterUnitForCategory()` from `draft()`, levy raising and
+      burg/rural platoon creation.
+- [ ] Use `levyUnit.name` for the levy block, not a roster-resolved levy.
+- [ ] Make `getUnitTypes()` return generic types plus legacy roster types.
+- [ ] Keep `state.rosterId` / `regiment.rosterId` for compatibility; the generator ignores them.
+- [ ] Stop producing `unitOrigins` / `composition` for new maps; keep reading them for old maps.
+- [ ] Use branch icons/names for emblems and notes instead of roster units.
+- [ ] Audit Living World roster-based upgrade/tech selection: generic units use the branch/class
+      path; legacy roster units keep the old path.
+- [ ] Roster content and editors stay; they become legacy/flavour, not generation input.
+- [ ] Tests: generic `u` keys, classic FMG branches, Astral branches, old-map fallback, mutating a
+      roster does not change a new generation.
+
+Acceptance:
+
+- A new map has no roster-specific ids in `state.military[].u`.
+- Classic FMG maps still raise levies, infantry, archers, cavalry, artillery and fleets.
+- Astral maps raise branch units such as marines, armour, artillery and aviation.
+- Old maps containing `cel_paladin` or another roster id still load and fight.
+- Roster JSON is untouched and the roster editor still opens.
+
+### Phase 0.1 — Foundation
+
+Goal: era and ground class/role plumbing on top of generic units, no behaviour change for medieval.
 
 - [ ] Add `BattleEra`, `GroundRole`, `GroundClass`, `GroundUnitStats`.
 - [ ] Add `GROUND_CLASSES` and `groundStatsOf()`.
 - [ ] Add `options.map.battle.era` (default medieval; Astral modern).
 - [ ] Carry `era` through `BattleSession`, `Battle` and `TacticalOptions`.
-- [ ] Add `groundClasses` to `ResolvedRoster` and parsing.
-- [ ] Add `MilitaryUnit.groundClass` and branch selection.
-- [ ] Map `scifiFederationBase` across the ground ladder.
-- [ ] Tests: parser, class stats, era default, medieval unchanged.
+- [ ] Add `MilitaryUnit.groundClass` / `groundRole` and `GENERIC_GROUND_CLASSES`.
+- [ ] Replace the Phase 0.0 baseline stats with class stats for Astral branches.
+- [ ] Tests: class stats, era default, generic branch mapping, medieval unchanged.
 
 ### Phase 1 — Fire, cover, suppression and armour
 
@@ -346,15 +417,15 @@ Goal: artillery, air, recon, EW and logistics decide battles.
 
 ### Phase 3 — Tactics, battle types and content
 
-Goal: modern battles use modern vocabulary and every Astral roster is mapped.
+Goal: modern battles use modern vocabulary and every Astral branch is mapped.
 
 - [ ] Era-filtered tactic lists.
 - [ ] Modern battle types (`meeting`, `hastyDefence`, `urban`, etc.).
-- [ ] Map all six Astral rosters to ground classes.
+- [ ] Map every Astral branch to a ground class and role.
 - [ ] Tech-gated industrial/modern/future variants.
 - [ ] Support availability by branch.
 - [ ] Docs and editor fields.
-- [ ] Tests: tactic filtering, battle-type choice, every roster’s mapping.
+- [ ] Tests: tactic filtering, battle-type choice, every branch’s mapping.
 
 ### Phase 4 — Balance, scale and polish
 
@@ -370,8 +441,11 @@ Goal: modern battles use modern vocabulary and every Astral roster is mapped.
 
 New:
 
+- generic generation: `u` keys are branch names, not roster ids;
+- classic FMG branches and Astral branches generate unchanged;
+- legacy maps with roster unit ids still resolve;
 - class/role parsing and registry defaults;
-- branch-to-class mapping for `scifiFederationBase`;
+- Astral branch-to-class mapping;
 - modern auto-resolve role matchup;
 - armour vs small arms; ATGM/tank penetration;
 - suppression, pinning and recovery;
@@ -384,7 +458,7 @@ Updated:
 
 - `src/model/battle/auto-resolve.test.ts` — era/role cases, medieval regression.
 - `src/model/political/battle/*.test.ts` — suppression/cover/indirect.
-- `src/model/political/military-generator.test.ts` — class mapping.
+- `src/model/political/military-generator.test.ts` — generic `u` keys and branch/class mapping.
 - `src/model/options/configuration-schema.test.ts` — `era`.
 - `src/bridge/determinism.test.ts` — same-seed modern ground battle.
 
@@ -397,8 +471,11 @@ assistant context.
 
 - **Scope.** This is a family of mechanics, not one stat pass. Ship in vertical slices.
 - **Backward compatibility.** Medieval maps must behave exactly as they do now; new fields are
-  additive and only read when `era !== "medieval"`.
-- **Content cost.** Six Astral rosters need class maps and stats; start with federation.
+  additive and only read when `era !== "medieval"`. Old maps keep roster unit ids and resolve them.
+- **Roster migration.** New maps use generic branch keys; old maps keep roster ids. `getUnitTypes()`
+  must resolve both, and a regenerated map should not mix the two silently.
+- **Content cost.** Every Astral branch needs a class/role and stats; roster JSON stays as legacy
+  content but no longer drives generation.
 - **Balance.** Suppression, air and artillery can easily dominate; gate missions and ammo.
 - **Performance.** More per-battalion state and support queries; keep the auto-resolve cheap.
 - **UI complexity.** Support missions need a clear, limited palette; do not expose every system at
@@ -409,15 +486,17 @@ assistant context.
 
 ## 9. First slice
 
-Do **Phase 0 plus Phase 1** for `scifiFederationBase` only:
+Do **Phase 0.0 + Phase 0.1 + Phase 1** for the Astral branch set:
 
-1. Add era, ground classes and roles.
-2. Map marines, garrison, armour, artillery, aviation, logistics and special operations to real
+1. Remove roster selection from generation; raise generic branch units.
+2. Add era, ground classes and roles to the branches.
+3. Map marines, garrison, armour, artillery, aviation, logistics and special operations to real
    classes.
-3. Add range/penetration/armour/suppression/cover.
-4. Show class, role, range and suppression in the battle screen.
-5. Prove a modern armour/infantry/artillery fight feels different from the same fight with the
+4. Add range/penetration/armour/suppression/cover.
+5. Show class, role, range and suppression in the battle screen.
+6. Prove a modern armour/infantry/artillery fight feels different from the same fight with the
    current fantasy mapping.
 
 That vertical slice answers the important question — “does a modern ground battle feel like modern
-war?” — before touching all six rosters or the full support system.
+war?” — before touching other eras or the full support system. It also proves that generic branch
+units can carry the whole model without rosters.
