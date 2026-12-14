@@ -210,42 +210,48 @@ The physical run above is shared by every map. On Astral sci-fi maps, each polit
 | Mode            | Money                                  | Ledger                                                                 |
 | --------------- | -------------------------------------- | ---------------------------------------------------------------------- |
 | `market`        | Credits, prices, taxes, treasuries     | Everything on this page. Fantasy, Sword & Planet and Near Future stay here |
-| `command`       | None domestically; tithe and requisition | capacity → extraction → allocation → leakage → supply/access → reserves |
-| `post-scarcity` | None; energy, compute and attention    | The command ledger with high access, low drag and a strategic output stockpile |
+| `command`       | None domestically; tithe and requisition | system gross → local upkeep/friction → net → polity pool |
+| `post-scarcity` | None; energy, compute and attention    | Same system pool with higher profile access floors and strategic output stockpile |
 
 A setting supplies the default and the States editor can override it per polity. Astral Trek and Verse default to `mixed`: post-scarcity cultures derive `post-scarcity`, the rest `command`. Imperium and Grimdark default to `command`; fantasy, Sword & Planet and Near Future to `market`. Neutral lands, anarchies and frontier polities — no capital, or at most `FRONTIER_SETTLEMENTS` settlements — stay `market`, and credits remain the frontier trade layer.
 
-### The command ledger
+### The system-first ledger
 
-A non-market polity has one scalar **capacity** index of mobilizable output, in base-value units (the goods' `value`, not market prices), so the money constants transfer: one capacity point is roughly one credit at base prices. `CommandLedger` ([command-ledger.ts](../../src/model/economy/command-ledger.ts)) computes and caches it per run:
+A non-market polity uses one scalar **capacity** unit, defined per million people. The physical goods run still supplies composition and prosperity, but the accounting starts with people, not credits:
 
 ```
-capacity     = Σ outputValue × (0.5 + development/100) × (1 − 0.5 × remoteness) × (1 − 0.5 × diversity)
-extraction   = capacity × extractionRate
-allocated[e] = extraction × budget[e] / 100
-leakageRate  = corruption × (1 − ADMIN_CURB × adminProvision)
-leaked       = Σ allocated[e] × leakageRate
-effective[e] = allocated[e] − allocated[e] × leakageRate
-surplus      = extraction − Σ effective[e]        // output left this run
-stockpile   += surplus per season                 // stored output, never capacity
-shortfall    = max(0, allocated − current output − stockpile)
-supply       = ownShare × (1 − routeRisk) + (1 − ownShare) × (1 − blockadeRisk) − tradeFriction
-access       = Prosperity read from allocated consumption
+people        = systemPeople(burg.population)
+peopleMillions = people / 1,000,000
+productivity  = base × development × specialization
+gross         = peopleMillions × productivity
+friction      = gross × (reach + corruption + adminFriction)
+distributable = gross − friction
+upkeep        = population needs + infrastructure + garrison + station
+net           = max(0, distributable − upkeep)
+shortage      = max(0, upkeep − distributable)
+pool          = Σ system.net
+available     = pool − starbase upkeep
+allocated[e]  = available × budget[e] / 100
+effective[e]  = allocated[e], scaled down if the shares overcommit the pool
 ```
 
-- **Extraction** replaces sales and poll taxes. It defaults to `0.45` for a command polity (`0.55` for despotisms, `0.4` for republics and unions) and `0.75` for post-scarcity; `Living` can drift it within `0.3–0.7` and `0.5–0.8`.
-- **Allocation** reuses the four budget shares. `CommandOrders` ([command-orders.ts](../../src/model/economy/command-orders.ts)) claims its own production and imports as `kept` deals at base value, so `Prosperity`, `Accounts` and equipment read the same run. `StateOrders` and tax collection skip non-market states and clear their credit fields.
-- **Leakage** is diverted capacity, curbed by administration exactly as corruption is. Post-scarcity calls it **drag** and keeps it at 40% of the normal rate, capped at 8 points.
-- **Supply security** is physical: own production against imports, route risk, blockade risk and boundary trade friction. It feeds stability and access.
-- **Access** is Prosperity read from what the allocation actually delivered. Post-scarcity floors needs at `0.9` and overall access at `0.8`, so Federation-like polities stay high even when comfort and variety are thin. The same floor applies wherever a burg, system or state prosperity is read, not only on the state card. Post-scarcity also raises the luxury want cap and broadens want variety; the physical need targets themselves do not change.
-- **Surplus and stockpile.** Unused capacity is lost; only output is stored. The Living World banks `surplus × 90` into the stockpile each season. An allocation neither current output nor stockpile covered is a **shortfall**, settled as a supply crisis — stability and upkeep penalties, attrition — not a credit debt.
-- **Reserves.** A post-scarcity polity seeds a 30-day output stockpile. A command polity with no external trade has none until its surplus fills one.
+`SystemEconomy` ([system-economy.ts](../../src/model/economy/system-economy.ts)) computes the per-system ledger; `SystemUpkeep` ([system-upkeep.ts](../../src/model/economy/system-upkeep.ts)) spends each system's local budget on its own needs and writes `kept` deals; `PolityEconomy` ([polity-economy.ts](../../src/model/economy/polity-economy.ts)) aggregates net into the pool. `StateCommandLedger` mirrors the pool for the dialogs and stability.
+
+- **Local upkeep comes first.** A system pays its own population, infrastructure, garrison and station costs before any net reaches the polity. There is no central allocation sent back down.
+- **Friction is local.** Reach, corruption and the polity profile's administration rate reduce the system's distributable output. It is not a separate state-level tax.
+- **Net is the polity pool.** Budget shares now allocate that pool as priorities. If the shares sum past 100%, they are scaled down and the remainder stays in reserve.
+- **A shortage is local.** It lowers access, raises unrest and feeds stability; it never becomes a central debt or a free transfer.
+- **Post-scarcity floors come from the polity profile.** Needs and access floors are still capacity-based, but a more generous government can set higher floors. Post-scarcity also raises the luxury want cap and broadens want variety; the physical need targets themselves do not change.
+- **Empire size is overhead, not lost production.** Systems, colonies, districts and people raise empire size; above the profile threshold, overhead raises project and policy costs and lowers stability/cohesion.
+- **Stockpile and hard currency remain.** Local output can be stored as stockpile; external trade with market polities settles in the separate hard-currency reserve.
+
+The profile table (`Imperium`, `Grimdark`, `Federation`, `Union`, `Hive`, `Corporate`) supplies admin friction, empire threshold/rate, unrest, needs floor and access floor. It is editable in the Astral Editors tab and stored on the map.
 
 ### Cross-mode trade
 
 A command polity does not put domestic credits on its books. `CrossModeTrade` ([cross-mode-trade.ts](../../src/model/economy/cross-mode-trade.ts)) sums its trade with market polities only: exports earn **hard currency**, imports spend it, and the partner's tariffs raise the import cost. Partner embargoes add boundary friction to supply security. `StateFinance.hardCurrency` is a separate external reserve, banked seasonally; command `treasury` and `collected` stay zero. The market side keeps booking credits through the normal run.
 
-**Autarky** ([sector-autarky.ts](../../src/model/astral/sector-autarky.ts)) is a supply layer, not a demand change. On Astral catalogues it uses the same physical need targets and fills a system's basic food, utilities, construction and military shortfall with domestic output. In market polities those goods are kept and consumed locally as before. In command and post-scarcity polities they are added to the system's production instead, so `CommandOrders` is the single allocation path; autarky does not write a second consumption layer. Domestic feedstock for local factories is seeded in every mode.
+**Autarky** ([sector-autarky.ts](../../src/model/astral/sector-autarky.ts)) is a supply layer, not a demand change. On Astral catalogues it uses the same physical need targets and fills a system's basic food, utilities, construction and military shortfall with domestic output. In market polities those goods are kept and consumed locally as before. In command and post-scarcity polities they are added to the system's production instead, so `SystemUpkeep` is the single local allocation path; autarky does not write a second consumption layer. Domestic feedstock for local factories is seeded in every mode.
 
 ### Factions in non-market polities
 
@@ -253,7 +259,7 @@ A command polity does not put domestic credits on its books. `CrossModeTrade` ([
 
 ### Seeing and exporting the modes
 
-The state budget editor has an **Economy mode** selector; the States editor has an **Economy** column; state and province dialogs branch to command cards (capacity, extraction, allocation, leakage/drag, supply security, access, surplus, stockpile, shortfall, hard currency). Faction dialogs show their mode and influence. A non-market system's Product, Prosperity, Balance and Wealth cells open a **System Capacity** dialog instead of the Burg Economy; it shows the system's own capacity share, output, allocated goods, consumption and prosperity beside the polity's ledger, and Wealth is a dash. State, province and faction CSVs add the mode and the command figures, blank where they do not apply; the state and province CSVs keep the market figures alongside them.
+The state budget editor has an **Economy mode** selector; the States editor has an **Economy** column; the state dialog shows the polity pool, budget priorities, forces and empire overhead. Faction dialogs show their mode and influence. A non-market system's Product, Prosperity, Balance and Wealth cells open a **System Capacity** dialog instead of the Burg Economy; it shows the system waterfall — people, productivity, gross, friction, distributable, local upkeep, net, shortage, access and unrest — beside the polity pool. Wealth is a dash. The Star Systems overview adds Net, Upkeep and Unrest columns. State, province and faction CSVs add the mode and the command figures, blank where they do not apply; the state CSV also carries pool, reserve, empire size/overhead and force caps.
 
 ## The deal log
 

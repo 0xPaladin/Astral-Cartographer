@@ -9,6 +9,7 @@ import { DEMAND_PRIORITY, DEMAND_TARGET_FACTORS } from "@/model/economy/demand";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
+import { PolityEconomy } from "@/model/economy/polity-economy";
 import { type Living, Prosperity, type ProsperityLevel } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Taxes } from "@/model/economy/taxes";
@@ -599,7 +600,17 @@ export const STATE_FIGURES = [
   "Stockpile",
   "Shortfall",
   "Hard Currency",
-  "Hard Currency Flow"
+  "Hard Currency Flow",
+  "Polity Pool",
+  "Polity Net",
+  "Polity Reserve",
+  "Empire Size",
+  "Empire Overhead %",
+  "Cost Multiplier",
+  "Naval Cap",
+  "Naval Used",
+  "Starbase Cap",
+  "Starbase Used"
 ];
 
 /** Values in the STATE_FIGURES order; blanks when the economy has not run */
@@ -614,6 +625,7 @@ export function getStateFigures(stateId: number): Cell[] {
   const governed = (value: number) => (stateId ? amount(value) : "");
   const mode = stateId ? effectiveEconomyMode(state) : "market";
   const ledger = mode === "market" ? null : commandLedgerOf(state);
+  const polity = mode === "market" ? null : PolityEconomy.ofState(state);
   const leakage = ledger && ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
   return [
     mode,
@@ -646,7 +658,17 @@ export function getStateFigures(stateId: number): Cell[] {
     ledger ? amount(ledger.stockpile) : "",
     ledger ? amount(ledger.shortfall) : "",
     ledger ? amount(economy.hardCurrency ?? 0) : "",
-    ledger ? amount(ledger.hardCurrencyFlow) : ""
+    ledger ? amount(ledger.hardCurrencyFlow) : "",
+    polity ? amount(polity.pool) : "",
+    polity ? amount(polity.net) : "",
+    polity ? amount(polity.reserve) : "",
+    polity ? amount(polity.empire.size) : "",
+    polity ? rn(polity.empire.overhead * 100, 1) : "",
+    polity ? rn(polity.empire.costMultiplier, 3) : "",
+    polity ? amount(polity.forces.navalCap) : "",
+    polity ? amount(polity.forces.navalUsed) : "",
+    polity ? amount(polity.forces.starbaseCap) : "",
+    polity ? amount(polity.forces.starbaseUsed) : ""
   ];
 }
 

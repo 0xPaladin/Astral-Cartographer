@@ -1,6 +1,6 @@
 # Plan — Astral System Economy: Local Upkeep, Net Production and Polity Pools
 
-**Status:** Phase D delivered; phases E–F proposed
+**Status:** Phase E delivered; phase F (vassals) proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Replace the current central-allocation command ledger for Astral non-market worlds with a
 **system-first** economy: gross production scales with actual system people, each system pays its local
@@ -630,6 +630,22 @@ Then:
 - Docs and wiki.
 - Calibrate on Astral Trek, Imperium, Verse and Grimdark maps.
 - **Exit:** docs explain the model; numbers sit in the calibration bands.
+
+### Phase E delivery notes
+
+- The state command dialog now shows the system-first cards — gross, friction, net pool, spent, reserve,
+  access, unrest, empire size, supply, stockpile and hard currency — plus **Pool**, **Budget priorities**,
+  **Forces** and **Empire** panels and a per-system net/upkeep/shortage contribution list.
+- The **System Capacity** dialog shows the waterfall: people, productivity, gross, friction, distributable,
+  local upkeep components, net, shortage, access and unrest. The polity panels use the pool, force caps and
+  empire overhead.
+- The Star Systems overview adds **Net**, **Upkeep** and **Unrest** columns.
+- System Capacity CSV exports the local waterfall and polity totals. State CSV adds pool, net, reserve,
+  empire size/overhead and force caps.
+- The domain model, Economy wiki and Astral guide are rewritten around local-first system production and
+  the polity pool.
+- Calibration constants remain the first-pass values in §14; the UI now exposes the values needed to
+  measure and tune them on real maps. Phase F (vassals) is the remaining proposed step.
 
 ### Phase F — Vassals (later)
 

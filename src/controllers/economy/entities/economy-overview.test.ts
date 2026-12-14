@@ -18,6 +18,7 @@ vi.mock("@/model/political/stability", () => ({
 }));
 
 import { Accounts, type ProvinceAccounts, type StateAccounts } from "@/model/economy/accounts";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { noFinance } from "@/model/political/states-generator";
 import { getProvinceFigures, getStateFigures, PROVINCE_FIGURES, STATE_FIGURES } from "@/ui/economy-view";
 import { EconomyOverview } from "./economy-overview";
@@ -119,17 +120,37 @@ beforeEach(() => {
     exportedUnits: [],
     importedUnits: []
   });
+  vi.spyOn(SystemEconomy, "get").mockReturnValue({
+    burgId: 1,
+    stateId: 1,
+    mode: "command",
+    profileId: "imperium",
+    people: 1_000_000,
+    peopleMillions: 1,
+    productivity: 2,
+    gross: 2,
+    frictionRate: 0.1,
+    friction: 0.2,
+    distributable: 1.8,
+    upkeep: { population: 0.2, infrastructure: 0.1, garrison: 0, station: 0, total: 0.3 },
+    upkeepPaid: 0.3,
+    shortage: 0,
+    net: 1.5,
+    stockpile: 0,
+    access: 0.8,
+    unrest: 0.1
+  } as never);
 });
 
 describe("EconomyOverview command state", () => {
-  it("shows capacity, extraction, allocation, leakage and stockpiles without credits", () => {
+  it("shows the polity pool, budget priorities and forces without credits", () => {
     EconomyOverview.open("state", 1);
     const body = document.querySelector("#stateEconomy1Body")!;
 
-    expect(body.textContent).toContain("Capacity");
-    expect(body.textContent).toContain("Extraction");
-    expect(body.textContent).toContain("Allocation");
-    expect(body.textContent).toContain("Leakage");
+    expect(body.textContent).toContain("Gross");
+    expect(body.textContent).toContain("Net pool");
+    expect(body.textContent).toContain("Budget priorities");
+    expect(body.textContent).toContain("Friction");
     expect(body.textContent).toContain("Supply security");
     expect(body.textContent).toContain("Stockpile");
     expect(body.textContent).toContain("Hard currency");
@@ -140,16 +161,16 @@ describe("EconomyOverview command state", () => {
     EconomyOverview.openSystemCapacity(1);
     const body = document.querySelector("#systemCapacity1Body")!;
 
-    expect(body.textContent).toContain("System capacity");
-    expect(body.textContent).toContain("Output");
-    expect(body.textContent).toContain("Allocated");
-    expect(body.textContent).toContain("Consumption");
-    expect(body.textContent).toContain("Prosperity");
-    expect(body.textContent).toContain("Supply security");
-    expect(body.textContent).toContain("Stockpile");
-    expect(body.textContent).toContain("Hard currency");
-    expect(body.textContent).toContain("Extraction");
-    expect(body.textContent).toContain("Allocation");
+    expect(body.textContent).toContain("People");
+    expect(body.textContent).toContain("Productivity");
+    expect(body.textContent).toContain("Gross");
+    expect(body.textContent).toContain("Friction");
+    expect(body.textContent).toContain("Distributable");
+    expect(body.textContent).toContain("Local upkeep");
+    expect(body.textContent).toContain("Net");
+    expect(body.textContent).toContain("Shortage");
+    expect(body.textContent).toContain("Access");
+    expect(body.textContent).toContain("Unrest");
     expect(body.textContent).not.toContain("Revenue and expenses");
   });
 

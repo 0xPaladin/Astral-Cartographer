@@ -6,12 +6,13 @@ import { Controllers } from "@/controllers";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { type StarSystem, systemsOf, toSystem } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
 import type { SystemCultureRegime } from "@/model/system/system-society";
 import { forSystemBurg } from "@/model/system/system-stats";
 import { Tags } from "@/model/tags";
-import { getMoneySymbol } from "@/model/units";
+import { formatCapacity, getMoneySymbol } from "@/model/units";
 import { removeEmblem } from "@/renderers/draw-emblems";
 import { Layers } from "@/renderers/layers";
 import { Csv } from "@/services/io/csv";
@@ -55,6 +56,9 @@ const CSV_COLUMNS = [
   "Development",
   "Wealth",
   "Balance",
+  "Net",
+  "Upkeep",
+  "Unrest",
   "Capital",
   "Port",
   "Market",
@@ -222,6 +226,33 @@ const columns: EditorColumn<StarSystem>[] = [
     hidden: true,
     mobileHidden: true,
     sortBy: system => rn(pack.burgs[system.id]?.treasury || 0, 2)
+  },
+  {
+    key: "net",
+    label: t("Net"),
+    width: "6em",
+    hidden: true,
+    mobileHidden: true,
+    tip: t("System net production sent to the polity after local upkeep"),
+    sortBy: system => SystemEconomy.get(system.id)?.net ?? -1
+  },
+  {
+    key: "upkeep",
+    label: t("Upkeep"),
+    width: "6em",
+    hidden: true,
+    mobileHidden: true,
+    tip: t("Local system upkeep paid before net"),
+    sortBy: system => SystemEconomy.get(system.id)?.upkeep.total ?? -1
+  },
+  {
+    key: "unrest",
+    label: t("Unrest"),
+    width: "5.5em",
+    hidden: true,
+    mobileHidden: true,
+    tip: t("Local unrest from shortage and size"),
+    sortBy: system => SystemEconomy.get(system.id)?.unrest ?? -1
   },
   {
     key: "capital",
@@ -447,6 +478,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
     const development = profile?.development ?? (b ? pack.cells.development?.[b.cell] : undefined);
     const market = getCenteredMarket(system.id);
     const nonMarket = Boolean(system.state && effectiveEconomyMode(pack.states[system.state]) !== "market");
+    const local = SystemEconomy.get(system.id);
     const rowOpenTip = nonMarket ? capacityTip : openTip;
 
     lines += /* html */ `<div
@@ -465,6 +497,9 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         data-prosperity="${prosperity == null ? "" : rn(prosperity * 100)}"
         data-productpercapita="${nonMarket ? "" : productPerCapita}"
         data-treasury="${treasury}"
+        data-net="${nonMarket ? rn(local?.net ?? 0, 2) : ""}"
+        data-upkeep="${nonMarket ? rn(local?.upkeep.total ?? 0, 2) : ""}"
+        data-unrest="${nonMarket ? rn((local?.unrest ?? 0) * 100) : ""}"
         data-traits="${escapeHtml(system.traits.join(", "))}"
         data-tags="${escapeHtml(system.tags.join(", "))}"
       >
@@ -508,6 +543,15 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         <div data-col="treasury" class="burgEconomy pointer" data-tip="${sentences(treasuryTip, rowOpenTip)}">
           <span>${getMoneySymbol()}</span>
           <input class="pointer" value="${treasury}" readonly />
+        </div>
+        <div data-col="net" class="pointer" data-tip="${nonMarket ? t("System net production after local upkeep") : t("Market systems use credits")}">
+          ${nonMarket ? formatCapacity(local?.net ?? 0) : "—"}
+        </div>
+        <div data-col="upkeep" class="pointer" data-tip="${nonMarket ? t("Local upkeep paid before net") : t("Market systems use credits")}">
+          ${nonMarket ? formatCapacity(local?.upkeep.total ?? 0) : "—"}
+        </div>
+        <div data-col="unrest" class="pointer" data-tip="${nonMarket ? t("Local unrest from shortage and size") : t("Market systems use credits")}">
+          ${nonMarket ? `${rn((local?.unrest ?? 0) * 100)}%` : "—"}
         </div>
         <span data-col="capital"
           data-tip="${system.capital ? t("Capital") : t("Not a capital")}"
@@ -650,6 +694,8 @@ function downloadSystemsData(): void {
     const profile = forSystemBurg(system.id)?.profile;
     const prosperity = profile?.prosperity ?? living?.prosperity;
     const market = getCenteredMarket(system.id);
+    const nonMarket = Boolean(system.state && effectiveEconomyMode(pack.states[system.state]) !== "market");
+    const local = SystemEconomy.get(system.id);
     return [
       system.id,
       system.name,
@@ -666,6 +712,9 @@ function downloadSystemsData(): void {
       profile?.development ?? (b && pack.cells.development ? pack.cells.development[b.cell] : ""),
       profile ? rn(profile.productPerPerson, 2) : b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0,
       rn(b?.treasury || 0, 2),
+      nonMarket ? rn(local?.net ?? 0, 2) : "",
+      nonMarket ? rn(local?.upkeep.total ?? 0, 2) : "",
+      nonMarket ? rn((local?.unrest ?? 0) * 100) : "",
       system.capital ? "capital" : "",
       system.port ? "port" : "",
       market ? Markets.getName(market) : "",
