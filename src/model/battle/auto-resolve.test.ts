@@ -132,6 +132,74 @@ describe("auto-resolve space matchup and strategic multipliers", () => {
     expect(missileSupport).toBeGreaterThan(lineSupport);
   });
 
+  it("lets class shields and point defence change space power", () => {
+    const base = {
+      category: "artillery",
+      attack: 1,
+      defense: 1,
+      charge: 0,
+      missile: 0,
+      men: 1000,
+      quantity: 1000,
+      blocks: 1,
+      upkeep: 1,
+      cost: 1
+    };
+    const classed = {
+      shielded: { ...base, id: "shielded", space: { class: "battleship", shield: 0.9, pointDefence: 0.8 } },
+      bare: { ...base, id: "bare", space: { class: "battleship", shield: 0.05, pointDefence: 0 } }
+    } as unknown as Record<string, UnitType>;
+    expect(spaceUnitPower({ type: "shielded", count: 1000, exp: 0 }, classed)).toBeGreaterThan(
+      spaceUnitPower({ type: "bare", count: 1000, exp: 0 }, classed)
+    );
+  });
+
+  it("uses the doctrine in the quick estimate", () => {
+    const roles = {
+      assault: {
+        id: "assault",
+        category: "melee",
+        attack: 10,
+        defense: 10,
+        charge: 0,
+        missile: 0,
+        men: 100,
+        space: { role: "assault" }
+      },
+      support: {
+        id: "support",
+        category: "ranged",
+        attack: 10,
+        defense: 10,
+        charge: 0,
+        missile: 0,
+        men: 100,
+        space: { role: "support" }
+      }
+    } as unknown as Record<string, UnitType>;
+    const attacker = [{ type: "assault", count: 100, exp: 0 }];
+    const defender = [{ type: "support", count: 100, exp: 0 }];
+    const line = estimateOdds(
+      DEFAULT_CONFIG,
+      { factionId: 1, armyId: null, units: attacker },
+      { factionId: 2, armyId: null, units: defender },
+      modifiers,
+      roles,
+      "space",
+      "line"
+    );
+    const missile = estimateOdds(
+      DEFAULT_CONFIG,
+      { factionId: 1, armyId: null, units: attacker },
+      { factionId: 2, armyId: null, units: defender },
+      modifiers,
+      roles,
+      "space",
+      "missile"
+    );
+    expect(line.attackerPower).not.toBe(missile.attackerPower);
+  });
+
   it("applies formation readiness and upkeep multipliers", () => {
     const base = effectivePower(fighter, capital, 1, types, "balanced", "balanced", "space");
     const weak = effectivePower(fighter, capital, 0.5, types, "balanced", "balanced", "space");

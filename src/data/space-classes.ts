@@ -20,6 +20,16 @@ export const supportsTheatre = (unit: UnitType | undefined, theatre: Theatre): b
 export const theatreForForces = (forces: { n?: number }[]): Theatre =>
   forces.some(force => force.n === 1) ? "space" : "ground";
 
+/** A regiment joins only a matching theatre and needs at least one compatible block. */
+export const regimentFitsTheatre = (
+  regiment: { n?: number; units?: { type: string; hp?: number }[] },
+  types: Record<string, UnitType>,
+  theatre: Theatre
+): boolean => {
+  if ((regiment.n ?? 0) !== (theatre === "space" ? 1 : 0)) return false;
+  return (regiment.units ?? []).some(unit => (unit.hp ?? 1) > 0 && supportsTheatre(types[unit.type], theatre));
+};
+
 export interface SpaceClassStats {
   label: string;
   role: SpaceRole;

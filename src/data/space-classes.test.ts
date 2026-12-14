@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { BUNDLED_DOCS } from "./bundled";
 import type { UnitType } from "./roster-content";
 import { validateAndResolve } from "./roster-content";
-import { SPACE_CLASSES, spaceStatsOf, supportsTheatre, theatreForForces, unitDomain } from "./space-classes";
+import {
+  regimentFitsTheatre,
+  SPACE_CLASSES,
+  spaceStatsOf,
+  supportsTheatre,
+  theatreForForces,
+  unitDomain
+} from "./space-classes";
 
 const unit = (overrides: Partial<UnitType> = {}): UnitType => ({
   id: "frigate",
@@ -52,6 +59,19 @@ describe("ship classes", () => {
   it("picks the theatre from the engaged forces", () => {
     expect(theatreForForces([{ n: 0 }, { n: 1 }])).toBe("space");
     expect(theatreForForces([{ n: 0 }, { n: 0 }])).toBe("ground");
+  });
+
+  it("only drafts a regiment into a matching theatre with a usable block", () => {
+    const types = {
+      frigate: unit({ domain: "space" }),
+      marine: unit({ domain: "dual" }),
+      guard: unit({ domain: "ground" })
+    };
+    expect(regimentFitsTheatre({ n: 1, units: [{ type: "frigate", hp: 1 }] }, types, "space")).toBe(true);
+    expect(regimentFitsTheatre({ n: 0, units: [{ type: "frigate", hp: 1 }] }, types, "space")).toBe(false);
+    expect(regimentFitsTheatre({ n: 1, units: [{ type: "frigate", hp: 1 }] }, types, "ground")).toBe(false);
+    expect(regimentFitsTheatre({ n: 1, units: [{ type: "marine", hp: 1 }] }, types, "space")).toBe(true);
+    expect(regimentFitsTheatre({ n: 0, units: [{ type: "guard", hp: 1 }] }, types, "ground")).toBe(true);
   });
 
   it("resolves the federation class ladder", () => {

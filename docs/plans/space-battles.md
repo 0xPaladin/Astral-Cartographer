@@ -737,9 +737,20 @@ Goal: make the watched battle read as a fleet action, not a land battle with shi
       six salvoes as documented.
 - [x] Reduce the shield-hit morale shake so an intact shielded fleet does not rout from absorbed
       hits alone; update the shield/heat comments.
+- [x] Give space a higher kill rate (`SPACE_KILL_RATE`), so a two- or three-ship battalion takes
+      casualties inside a normal battle rather than after a hundred rounds.
 
 Remaining P1 content: map the other five rosters across the class ladder and add more carrier
 strike-craft behaviour if the first pass feels too abstract.
+
+### Phase 3e — P2 presentation and coverage (shipped)
+
+- [x] The battle roster shows each ship's class, role, shields, point defence, salvo and heat.
+- [x] The battalion tooltip adds role, point defence and salvo.
+- [x] The doctrine bar says that odds and auto-resolve include doctrine and class stats; auto-resolve
+      remains a labelled six-round estimate.
+- [x] Tests assert a real result and casualties in both doctrines, class shields/PD in auto power,
+      doctrine in the quick estimate, reinforcement theatre filtering and a one-ship fleet.
 
 ### Phase 4 — Deferred
 

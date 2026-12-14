@@ -1342,7 +1342,10 @@ class BattleSceneRenderer {
     const space = battalion.space
       ? [
           battalion.spaceClass ? `${t("Class")}: ${SPACE_CLASSES[battalion.spaceClass].label}` : "",
+          battalion.spaceRole ? `${t("Role")}: ${capitalize(battalion.spaceRole)}` : "",
           `${t("Shields")}: ${Math.round(battalion.shields * 100)}%`,
+          battalion.pointDefence > 0 ? `${t("Point defence")}: ${Math.round(battalion.pointDefence * 100)}%` : "",
+          battalion.salvo > 0 ? `${t("Salvo")}: ${battalion.salvo}` : "",
           battalion.heat > 0 ? `${t("Heat")}: ${Math.round(battalion.heat * 100)}%` : "",
           battalion.reload > 0 ? `${t("Reload")}: ${battalion.reload}` : ""
         ]

@@ -35,6 +35,7 @@ import {
   SAFE,
   SHAKE,
   SHOCK,
+  SPACE_KILL_RATE,
   SPACE_MORALE_LOSS,
   SPENT,
   STARVED,
@@ -1306,10 +1307,12 @@ class BattleModule {
         power *= side === 2 ? REAR : FLANK;
         pressed.set(target.id, (pressed.get(target.id) ?? 0) + side / 2);
       }
-      const blows = SpaceCombat.soak(battle, target, power * cover * KILL_RATE, {
-        shot,
-        boarding: !shot && battalion.kind === "melee"
-      });
+      const blows = SpaceCombat.soak(
+        battle,
+        target,
+        power * cover * (battle.theatre === "space" ? SPACE_KILL_RATE : KILL_RATE),
+        { shot, boarding: !shot && battalion.kind === "melee" }
+      );
       landed.set(target.id, (landed.get(target.id) ?? 0) + blows);
       if (shot) SpaceCombat.didFire(battle, battalion);
     }

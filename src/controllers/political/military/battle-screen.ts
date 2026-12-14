@@ -3,7 +3,7 @@ import { TacticalBattle } from "@/controllers/political/battle/tactical-battle";
 import { type BattleTheatre, SPACE_DOCTRINES, type SpaceDoctrine } from "@/data/battle-options";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
-import { SPACE_CLASSES, supportsTheatre, theatreForForces } from "@/data/space-classes";
+import { regimentFitsTheatre, SPACE_CLASSES, supportsTheatre, theatreForForces } from "@/data/space-classes";
 import {
   type BattleModifiers,
   type BattleOutcome,
@@ -373,7 +373,7 @@ function doctrineBar(battle: ActiveBattle): string {
       <label style="display: flex; align-items: center; gap: 4px; margin-left: auto;">
         <input id="battleRememberDoctrine" type="checkbox" checked /> Remember for this map
       </label>
-      <span style="flex-basis:100%; opacity:0.65;">Auto-resolve is a quick 6-round estimate; watch the battle for the doctrine and space systems.</span>
+      <span style="flex-basis:100%; opacity:0.65;">Odds and auto-resolve include doctrine and class stats; auto-resolve is a quick 6-round estimate.</span>
     </div>`;
 }
 
@@ -719,13 +719,26 @@ function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: 
         melee: "#34495e"
       };
       const badgeBg = catColor[cat] ?? "#444";
-      const spaceClass = ut?.space?.class;
+      const space = ut?.space;
+      const spaceClass = space?.class;
       const className = spaceClass ? SPACE_CLASSES[spaceClass].label : "";
+      const spaceMeta =
+        activeBattle?.theatre === "space" && space
+          ? [
+              space.role ? `Role ${space.role}` : "",
+              space.shield !== undefined ? `Shield ${Math.round(space.shield * 100)}%` : "",
+              space.pointDefence !== undefined ? `PD ${Math.round(space.pointDefence * 100)}%` : "",
+              space.salvo ? `Salvo ${space.salvo}` : "",
+              space.heat !== undefined ? `Heat ${Math.round(space.heat * 100)}%` : ""
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "";
       const name = `${ut?.name ?? capitalize(u.type)}${
         className
           ? ` <span style="font-size:0.78em;padding:1px 4px;border-radius:3px;background:#2c3e50;color:#fff;">${className}</span>`
           : ""
-      }`;
+      }${spaceMeta ? `<div style="font-size:0.78em;opacity:0.72;">${spaceMeta}</div>` : ""}`;
       const expStars = u.exp > 0 ? "★".repeat(Math.min(3, u.exp)) : "—";
       const pct = start > 0 ? Math.round((u.count / start) * 100) : 0;
 
@@ -1103,14 +1116,12 @@ function openRegimentSelector(): void {
   const b = activeBattle;
   const body = ensureEl("regimentSelectorBody");
   const theatre = b.theatre === "space" ? "space" : "ground";
-  const fleet = b.theatre === "space" ? 1 : 0;
   const allRegiments = pack.states
     .filter(s => s.military && !s.removed)
     .flatMap(s => s.military!)
-    .filter(r => r.n === fleet)
     .filter(r => {
       if (!r.units || r.units.length === 0) reconcileRegimentBlocks(r, b.unitTypes);
-      return (r.units ?? []).some(unit => unit.hp > 0 && supportsTheatre(b.unitTypes[unit.type], theatre));
+      return regimentFitsTheatre(r, b.unitTypes, theatre);
     });
 
   const distance = (r: Regiment): number =>

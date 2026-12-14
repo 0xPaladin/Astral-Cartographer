@@ -7,6 +7,7 @@ import type { WorkKind } from "./battlefield";
 
 // a hundred men of attack 1 cut down or shoot down one and a quarter men of defense 1 a round
 export const KILL_RATE = 0.0125;
+export const SPACE_KILL_RATE = 0.05; // a ship battalion is small: a hit tells faster than among 300 men
 export const FLANK = 1.25; // how much harder a blow or a shot lands in the flank
 export const REAR = 1.8; // and in the rear
 export const BROKEN = 0.1; // strike of troops on the run or giving themselves up; they stand as well as ever

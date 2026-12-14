@@ -49,8 +49,8 @@ and adds a battlefield marker, exactly as a land battle does. Auto-resolve is a 
 that uses the space-role matchup, the ship class stats (hull, shields, point defence, salvo, heat,
 speed and range), role-based orders and a doctrine modifier; it is not a substitute for watching
 the battle. Formation readiness and battle upkeep scale both the auto-resolve power and the
-tactical regiments' power. The battle roster badges each ship with its class and the battalion
-tooltip shows it in the watched battle.
+tactical regiments' power. The battle roster shows each ship's class, role, shields, point defence,
+salvo and heat; the battalion tooltip adds the live shields, heat and reload in the watched battle.
 
 The phase tables below are the legacy stock simulator reference. The fork's auto-resolve follows
 the Lanchester rules in [Battle-Engine.md](Battle-Engine.md); the tactical screen shows the live
