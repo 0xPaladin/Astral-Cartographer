@@ -11,7 +11,8 @@ Wealth, Upkeep. Under the hood they are read from the mode's ledger.
 
 **Branch:** `astral-factions-characters`
 **Companions:** [economy.md](../domain/economy.md), [faction-personnel.md](faction-personnel.md),
-[astral-goods.md](astral-goods.md), [system-population.md](system-population.md)
+[astral-goods.md](astral-goods.md), [system-population.md](system-population.md),
+[astral-system-economy.md](astral-system-economy.md)
 
 ---
 
@@ -670,6 +671,8 @@ CSV exports.
 - Sector autarky is now mode-aware: market polities keep local `kept` consumption, while command and post-scarcity polities seed domestic goods into production for `CommandOrders`, avoiding a second household consumption layer. Domestic feedstock is unchanged.
 - Post-scarcity wants get a higher luxury cap and broader variety through `POST_SCARCITY_LUXURY_LIMIT` and `POST_SCARCITY_VARIETY`; needs still use the normal variety.
 - Tests: `prosperity.test.ts` (shared post-scarcity floors), `sector-autarky.test.ts` (command seeding, no local consumption) and `production-generator.test.ts` (post-scarcity luxury cap).
+
+**Successor:** the central extraction/allocation flow described above is superseded for non-market Astral worlds by [astral-system-economy.md](astral-system-economy.md). The market ledger, the post-scarcity floors and the faction influence model remain.
 
 ---
 
