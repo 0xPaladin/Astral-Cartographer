@@ -128,14 +128,31 @@ class ProvinceModule {
     const maxGrowth = provincesRatio === 100 ? 1000 : gauss(20, 5, 5, 100) * Math.max(provincesRatio, 1) ** 0.5; // max growth
 
     const taken = Toponyms.landNames(provinces); // no two lands share a name
-    // off a sequence of its own: how a name is coined moves no border
-    const nameLand = (culture: number) =>
-      Toponyms.drawFor(
+    const burgNamesByState = new Map<number, string[]>();
+    for (const burg of burgs) {
+      if (!burg?.i || burg.removed || !burg.state || !burg.name) continue;
+      const names = burgNamesByState.get(burg.state) ?? [];
+      names.push(burg.name);
+      burgNamesByState.set(burg.state, names);
+    }
+    // Off a sequence of its own: how a name is coined moves no border. A base with a small land vocabulary
+    // can only draw a handful of names, so a taken one falls back to an unused burg name rather than
+    // retrying the generator until it gives up.
+    const nameLand = (culture: number, stateId: number, burgName?: string) => {
+      const named = Toponyms.drawFor(
         "province",
         provinces.length,
-        () => Toponyms.land(culture, taken),
+        () => Toponyms.land(culture, new Set(), "small", new Set()),
         regenerate ? localSeed : undefined
       );
+      if (!taken.has(named.name)) return named;
+      if (burgName && !taken.has(burgName)) return { name: burgName, meaning: undefined };
+      const available = (burgNamesByState.get(stateId) ?? []).find(name => !taken.has(name));
+      if (available) return { name: available, meaning: undefined };
+      let suffix = 2;
+      while (taken.has(`${named.name} ${suffix}`)) suffix++;
+      return { name: `${named.name} ${suffix}`, meaning: named.meaning };
+    };
 
     // generate provinces for selected burgs
     states.forEach(s => {
@@ -161,7 +178,7 @@ class ProvinceModule {
         const burg = stateBurgs[i];
         const c = stateBurgs[i].culture!;
         const nameByBurg = P(BURG_NAMED) && !taken.has(burg.name);
-        const named = nameByBurg ? burg : nameLand(c); // after its burg, or a land's name
+        const named = nameByBurg ? burg : nameLand(c, s.i, burg.name); // after its burg, or a land's name
         const name = named.name!;
         taken.add(name);
         const formName = rw(form);
@@ -310,7 +327,7 @@ class ProvinceModule {
           const colonyNamed = colony && P(0.8) && getColonyName();
           if (colonyNamed) return colonyNamed;
           if (burgCell && P(BURG_NAMED) && !taken.has(burgs[burg].name)) return burgs[burg];
-          return nameLand(c);
+          return nameLand(c, s.i, burgs[burg]?.name);
         })();
         taken.add(name);
 

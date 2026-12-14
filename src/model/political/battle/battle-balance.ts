@@ -7,6 +7,7 @@ import type { WorkKind } from "./battlefield";
 
 // a hundred men of attack 1 cut down or shoot down one and a quarter men of defense 1 a round
 export const KILL_RATE = 0.0125;
+export const SPACE_KILL_RATE = 0.05; // a ship battalion is small: a hit tells faster than among 300 men
 export const FLANK = 1.25; // how much harder a blow or a shot lands in the flank
 export const REAR = 1.8; // and in the rear
 export const BROKEN = 0.1; // strike of troops on the run or giving themselves up; they stand as well as ever
@@ -33,6 +34,7 @@ export const CHARGE_HASTE = 3; // how much faster than its pace a battalion runs
 // Morale
 
 export const MORALE_LOSS = 300; // morale a battalion loses when all its troops fall
+export const SPACE_MORALE_LOSS = 140; // the same for a ship battalion: a hull is worth more than a man
 export const NERVE = 12; // morale a round the odds at hand give or take, at most half of it
 export const REST = 4; // morale a round a battalion left alone recovers
 export const SHAKEN = 30; // morale under which a battalion does not attack

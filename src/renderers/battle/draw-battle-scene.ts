@@ -1,6 +1,7 @@
 import { color, contours, curveBasisClosed, curveCatmullRom, line, select } from "d3";
 import { type BattleLook, DEFAULT_BATTLE_OPTIONS } from "@/data/battle-options";
 import { BATTLE_ACTION_LABELS, BATTLE_STATUS_LABELS } from "@/data/id-labels";
+import { SPACE_CLASSES } from "@/data/space-classes";
 import { Icons } from "@/model/icons";
 import { type Battalion, type Battle, Battles } from "@/model/political/battle/battle";
 import type { Side } from "@/model/political/battle/battle-rules";
@@ -1340,7 +1341,11 @@ class BattleSceneRenderer {
     const energy = `${t("Energy")}: ${Math.round(battalion.energy * 100)}%`;
     const space = battalion.space
       ? [
+          battalion.spaceClass ? `${t("Class")}: ${SPACE_CLASSES[battalion.spaceClass].label}` : "",
+          battalion.spaceRole ? `${t("Role")}: ${capitalize(battalion.spaceRole)}` : "",
           `${t("Shields")}: ${Math.round(battalion.shields * 100)}%`,
+          battalion.pointDefence > 0 ? `${t("Point defence")}: ${Math.round(battalion.pointDefence * 100)}%` : "",
+          battalion.salvo > 0 ? `${t("Salvo")}: ${battalion.salvo}` : "",
           battalion.heat > 0 ? `${t("Heat")}: ${Math.round(battalion.heat * 100)}%` : "",
           battalion.reload > 0 ? `${t("Reload")}: ${battalion.reload}` : ""
         ]

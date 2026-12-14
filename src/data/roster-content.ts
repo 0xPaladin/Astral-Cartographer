@@ -84,9 +84,43 @@ export const MEN_PER_BLOCK = 1000;
 
 export type SpaceRole = "fighter" | "corvette" | "capital" | "carrier" | "support" | "assault";
 
-/** Space battle stats; absent fields fall back to the land stats in `mapping.ts`. */
+/** Where a unit can fight: ground, space, or both (boarding troops and the like). */
+export type UnitDomain = "ground" | "space" | "dual";
+
+export const UNIT_DOMAINS: UnitDomain[] = ["ground", "space", "dual"];
+
+/** Hull classes: the ship-type ladder. Role stays the tactical counter; class supplies the stats. */
+export type SpaceClass =
+  | "fighter"
+  | "corvette"
+  | "frigate"
+  | "destroyer"
+  | "cruiser"
+  | "carrier"
+  | "battleship"
+  | "dreadnought"
+  | "support";
+
+export const SPACE_CLASS_NAMES: SpaceClass[] = [
+  "fighter",
+  "corvette",
+  "frigate",
+  "destroyer",
+  "cruiser",
+  "carrier",
+  "battleship",
+  "dreadnought",
+  "support"
+];
+
+/** Space battle stats; absent fields fall back to the ship class and the land stats. */
 export interface SpaceUnitStats {
+  class?: SpaceClass;
   role?: SpaceRole;
+  attack?: number; // overrides the class/land attack
+  defense?: number; // overrides the class/land defense
+  speed?: number; // field units per tick
+  range?: number; // field units
   shield?: number; // 0..0.9
   shieldRegen?: number; // per tick
   pointDefence?: number; // 0..0.8
@@ -99,6 +133,8 @@ export interface UnitType {
   id: string;
   name: string;
   category: UnitCategory;
+  /** Ground, space or both; absent falls back to space when a ship class is set, dual otherwise. */
+  domain?: UnitDomain;
   /**
    * Nominal strength of one block at full capability — **the authored size**.
    *
@@ -185,6 +221,8 @@ export interface ResolvedRoster {
   garrison: { melee: string; ranged: string };
   /** Azgaar regiment category → unit type id. */
   regimentMap: { infantry: string; archers: string; cavalry: string; artillery: string };
+  /** Ship class → unit type id. Astral fleets use this to raise a class ladder. */
+  spaceClasses?: Partial<Record<SpaceClass, string>>;
   /** Max units of a type per army (total-war/.plans/PLAN.md §5.3 caps). Absent = uncapped. */
   caps: Record<string, number>;
 }
@@ -601,6 +639,7 @@ interface RawRoster {
   recruitable?: string[];
   garrison?: { melee?: string; ranged?: string };
   regimentMap?: Partial<ResolvedRoster["regimentMap"]>;
+  spaceClasses?: Partial<Record<SpaceClass, string>>;
   caps?: Record<string, number>;
 }
 
@@ -639,11 +678,24 @@ function parseSpace(file: string, raw: unknown, v: Validator, warnings: string[]
     return {};
   }
   const body = raw as Record<string, unknown>;
-  v.unknownKeys(file, body, ["role", "shield", "shieldRegen", "pointDefence", "salvo", "heat"], warnings);
+  v.unknownKeys(
+    file,
+    body,
+    ["class", "role", "attack", "defense", "speed", "range", "shield", "shieldRegen", "pointDefence", "salvo", "heat"],
+    warnings
+  );
   const out: SpaceUnitStats = {};
+  if (typeof body.class === "string") {
+    if (SPACE_CLASS_NAMES.includes(body.class as SpaceClass)) out.class = body.class as SpaceClass;
+    else v.warn(file, `field 'space.class' must be one of ${SPACE_CLASS_NAMES.join(", ")}`);
+  }
   if (typeof body.role === "string") {
     if (SPACE_ROLES.includes(body.role as SpaceRole)) out.role = body.role as SpaceRole;
     else v.warn(file, `field 'space.role' must be one of ${SPACE_ROLES.join(", ")}`);
+  }
+  for (const key of ["attack", "defense", "speed", "range"] as const) {
+    if (body[key] === undefined) continue;
+    out[key] = v.num(file, body, key);
   }
   for (const key of ["shield", "shieldRegen", "pointDefence", "heat"] as const) {
     if (body[key] === undefined) continue;
@@ -660,7 +712,12 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
     v.warn(file, "expected top-level 'roster:' section");
     return null;
   }
-  v.unknownKeys(file, body, ["id", "extends", "units", "recruitable", "garrison", "regimentMap", "caps"], warnings);
+  v.unknownKeys(
+    file,
+    body,
+    ["id", "extends", "units", "recruitable", "garrison", "regimentMap", "spaceClasses", "caps"],
+    warnings
+  );
   const id =
     (typeof body.id === "string" && body.id ? body.id : typeof root?.id === "string" && root.id ? root.id : "") ||
     v.str(file, body, "id");
@@ -670,6 +727,7 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
   const allowedUnitKeys = [
     "name",
     "category",
+    "domain",
     "quantity",
     "blocks",
     "attack",
@@ -738,10 +796,14 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
           : v.num(`${file}#${uid}`, d, "blocks", 1 / MEN_PER_BLOCK) * MEN_PER_BLOCK
       )
     );
+    if (d.domain !== undefined && !UNIT_DOMAINS.includes(d.domain as UnitDomain)) {
+      v.warn(`${file}#${uid}`, `field 'domain' must be one of ${UNIT_DOMAINS.join(", ")}`);
+    }
     const unit: Record<string, unknown> = {
       id: uid,
       name,
       category,
+      ...(UNIT_DOMAINS.includes(d.domain as UnitDomain) ? { domain: d.domain as UnitDomain } : {}),
       quantity: quantityAtFullStrength,
       men: quantityAtFullStrength,
       blocks: quantityAtFullStrength / MEN_PER_BLOCK,
@@ -775,6 +837,19 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
     if (typeof val === "number" && val > 0) caps[k] = val;
     else v.warn(file, `caps['${k}'] must be a positive number`);
   }
+  const spaceClassesRaw = (body.spaceClasses ?? {}) as Record<string, unknown>;
+  const spaceClasses: Partial<Record<SpaceClass, string>> = {};
+  for (const [key, value] of Object.entries(spaceClassesRaw)) {
+    if (!SPACE_CLASS_NAMES.includes(key as SpaceClass)) {
+      v.warn(file, `spaceClasses['${key}'] is not a known ship class`);
+      continue;
+    }
+    if (typeof value !== "string" || !value) {
+      v.warn(file, `spaceClasses['${key}'] must be a unit id`);
+      continue;
+    }
+    spaceClasses[key as SpaceClass] = value;
+  }
   return {
     id,
     ...(name !== undefined ? { name } : {}),
@@ -788,6 +863,7 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
     ...(body.regimentMap !== undefined
       ? { regimentMap: body.regimentMap as Partial<ResolvedRoster["regimentMap"]> }
       : {}),
+    ...(Object.keys(spaceClasses).length > 0 ? { spaceClasses } : {}),
     ...(Object.keys(caps).length > 0 ? { caps } : {})
   };
 }
@@ -855,8 +931,15 @@ function resolveRosters(
       cavalry: raw.regimentMap?.cavalry ?? categoryDefault("cavalry"),
       artillery: raw.regimentMap?.artillery ?? categoryDefault("artillery")
     };
+    const spaceClasses = { ...(parent?.spaceClasses ?? {}), ...(raw.spaceClasses ?? {}) };
     // Validate refs against the merged pool (raw recruitable — unknown ids must error).
-    for (const uid of [...rawRecruitable, garrison.melee, garrison.ranged, ...Object.values(regimentMap)]) {
+    for (const uid of [
+      ...rawRecruitable,
+      garrison.melee,
+      garrison.ranged,
+      ...Object.values(regimentMap),
+      ...Object.values(spaceClasses)
+    ]) {
       if (uid && !units[uid]) {
         v.warn(raw.file, `roster '${id}' references unknown unit '${uid}'${didYouMean(uid, allUnitCandidates)}`);
       }
@@ -872,6 +955,7 @@ function resolveRosters(
       recruitable: recruitable.filter(uid => units[uid]),
       garrison,
       regimentMap,
+      ...(Object.keys(spaceClasses).length > 0 ? { spaceClasses } : {}),
       caps: { ...(parent?.caps ?? {}), ...(raw.caps ?? {}) }
     };
     resolved[id] = out;

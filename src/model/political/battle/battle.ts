@@ -7,7 +7,7 @@ import {
   MAX_FORTUNE,
   type SpaceDoctrine
 } from "@/data/battle-options";
-import { MATCHUP, SPACE_MATCHUP } from "@/data/roster-content";
+import { MATCHUP, SPACE_MATCHUP, type SpaceClass, type SpaceRole } from "@/data/roster-content";
 import type { SideMagic } from "@/model/battle/battle";
 import { getUnitPower } from "@/model/political/military-units";
 import type { Point } from "@/types/global";
@@ -35,6 +35,8 @@ import {
   SAFE,
   SHAKE,
   SHOCK,
+  SPACE_KILL_RATE,
+  SPACE_MORALE_LOSS,
   SPENT,
   STARVED,
   STORM_ODDS,
@@ -52,7 +54,7 @@ import {
   type Side,
   SURRENDER
 } from "./battle-rules";
-import { BattleScale, DEFAULT_BATTALION } from "./battle-scale";
+import { BattleScale, SPACE_MIN_FRONT } from "./battle-scale";
 import type { BattleUnit } from "./battle-unit";
 import { type Battlefield, Battlefields, BURG_END, type FieldWall } from "./battlefield";
 import type { TacticName } from "./formations";
@@ -69,6 +71,7 @@ export { ROUND_TICKS };
 // in battalion fronts
 const BATTALION_DEPTH = 0.5;
 const BATTALION_WIDTH = [0.41, 1.32]; // the least and the most, by its men
+const SPACE_MARK_FRACTION = 0.008; // of the field width: a ship mark stays visible at any fleet size
 const MARCHING = 0.7; // further from its place a battalion faces the way it marches
 
 // of a pace a tick
@@ -175,6 +178,8 @@ export interface Battalion {
   unit: string;
   number: number; // among the regiment's battalions of the unit, from 1; 0 when it is the only one
   type: string;
+  spaceClass?: SpaceClass; // hull class, for the tooltip and the roster
+  spaceRole?: SpaceRole; // tactical role: screen, carrier, fighter and so on
   kind: Kind;
   stats: BattalionStats;
   initial: number;
@@ -1283,6 +1288,7 @@ class BattleModule {
         Movement.getFooting(battle, battalion, from) *
         this.getMatchup(battle, battalion, target) *
         SpaceCombat.getFireControl(battle, battalion, target) *
+        SpaceCombat.getStrikeBonus(battle, battalion) *
         (1 + Math.min(Math.max(hex, 0), 0.9)) *
         (1 - Math.min(Math.max(ward, 0), 0.9));
       // cover takes its share of the losses: walls from without, woods and houses from shots
@@ -1301,10 +1307,12 @@ class BattleModule {
         power *= side === 2 ? REAR : FLANK;
         pressed.set(target.id, (pressed.get(target.id) ?? 0) + side / 2);
       }
-      const blows = SpaceCombat.soak(battle, target, power * cover * KILL_RATE, {
-        shot,
-        boarding: !shot && battalion.kind === "melee"
-      });
+      const blows = SpaceCombat.soak(
+        battle,
+        target,
+        power * cover * (battle.theatre === "space" ? SPACE_KILL_RATE : KILL_RATE),
+        { shot, boarding: !shot && battalion.kind === "melee" }
+      );
       landed.set(target.id, (landed.get(target.id) ?? 0) + blows);
       if (shot) SpaceCombat.didFire(battle, battalion);
     }
@@ -1325,7 +1333,11 @@ class BattleModule {
       battalion.troops -= died;
       const causedBy = BattleRules.enemyOf(battalion.side);
       const terror = battle.magic[causedBy].terror * (1 - battle.magic[battalion.side].resist);
-      const shaken = share * MORALE_LOSS + 1 / ROUND_TICKS + (pressed.get(id) ?? 0) + terror * TERROR_MORALE;
+      const shaken =
+        share * (battle.theatre === "space" ? SPACE_MORALE_LOSS : MORALE_LOSS) +
+        1 / ROUND_TICKS +
+        (pressed.get(id) ?? 0) +
+        terror * TERROR_MORALE;
       battalion.morale = Math.max(battalion.morale - shaken / battalion.stats.steadiness, 0);
       if (share) battle.lastLoss = battle.tick;
       battalion.hit = true;
@@ -1710,9 +1722,13 @@ class BattleModule {
     const siege = battle.type === "siege" ? field.site : null;
     const radius = siege ? Battlefields.getSiegeRadius(siege) : Infinity;
     const ring = siege ? Generals.getSiegeRing(battle) : undefined;
-    // a space battalion is 1-30 ships, not 300 men: use the reference battalion so ship marks stay visible
-    const men = battle.theatre === "space" ? DEFAULT_BATTALION : battle.battalionSize;
-    const size = BattleScale.getFieldSize(men, radius, ring);
+    // a small fleet keeps a minimum front so ships stay spaced and visible without inflating the field
+    const size = BattleScale.getFieldSize(
+      battle.battalionSize,
+      radius,
+      ring,
+      battle.theatre === "space" ? SPACE_MIN_FRONT : 0
+    );
     if (field.width === size.width && field.front === size.front) return;
     if (field.site) {
       battle.scene = Battlefields.build(field.site[0], field.site[1], size, battle.type, ring);
@@ -1750,6 +1766,8 @@ class BattleModule {
   private addBattalions(battle: Battle, side: Side, regiment: BattleRegiment): Battalion[] {
     const added: Battalion[] = [];
     const { front } = battle.field;
+    const space = battle.theatre === "space";
+    const spaceMark = space ? battle.field.width * SPACE_MARK_FRACTION : 0;
     for (const unit of battle.units) {
       const troops = regiment.troops[unit.name];
       if (!troops) continue;
@@ -1766,6 +1784,8 @@ class BattleModule {
           unit: unit.name,
           number: count > 1 ? n + 1 : 0,
           type: unit.type,
+          spaceClass: unit.spaceClass,
+          spaceRole: unit.spaceRole,
           kind: Battalions.getKind(unit.type, unit.range, battle.field.open !== null, battle.type),
           stats: {
             power: getUnitPower(unit),
@@ -1784,12 +1804,19 @@ class BattleModule {
           vy: 0,
           impetus: 0,
           facing: 0,
-          width:
-            Math.min(
-              Math.max(this.getMen(unit, share) / battle.battalionSize, BATTALION_WIDTH[0]),
-              BATTALION_WIDTH[1]
-            ) * front,
-          depth: BATTALION_DEPTH * front,
+          width: space
+            ? Math.max(
+                Math.min(
+                  Math.max(this.getMen(unit, share) / battle.battalionSize, BATTALION_WIDTH[0]),
+                  BATTALION_WIDTH[1]
+                ) * front,
+                spaceMark
+              )
+            : Math.min(
+                Math.max(this.getMen(unit, share) / battle.battalionSize, BATTALION_WIDTH[0]),
+                BATTALION_WIDTH[1]
+              ) * front,
+          depth: space ? Math.max(BATTALION_DEPTH * front, spaceMark * 0.5) : BATTALION_DEPTH * front,
           morale: battle[side].morale,
           energy: 1,
           space: battle.theatre === "space",

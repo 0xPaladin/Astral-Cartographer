@@ -1,6 +1,6 @@
 ﻿import { least, quadtree, sum } from "d3";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
-import type { ResolvedRoster, UnitType } from "@/data/roster-content";
+import type { ResolvedRoster, SpaceClass, UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import { Accounts } from "@/model/economy/accounts";
 import { Goods } from "@/model/economy/goods-generator";
@@ -15,13 +15,7 @@ import { minmax, rn, si } from "@/utils/number-utils";
 import { gauss, ra, rand } from "@/utils/probability-utils";
 import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
-import {
-  type Formation,
-  planStateTheaters,
-  type SurveyedSystem,
-  surveyStateSystems,
-  type Theater
-} from "./astral-forces";
+import { type Formation, planStateTheaters, type SurveyedSystem, surveyState, type Theater } from "./astral-forces";
 import { ASTRAL_FLEET_UNIT_NAMES, astralDoctrineModifier, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
 
@@ -34,18 +28,26 @@ const REGIMENT_SIZE = 3; // regiment box height at the default style, map units;
 const RAISING = ["rural", "urban", "type", "separate", "biomes", "states", "cultures", "religions", "goods"] as const;
 
 const TASK_FORCE_LABELS: Record<string, string> = {
-  strike_wings: "Carrier Task Force",
+  strike_wings: "Strike Wing",
+  corvette_squadrons: "Corvette Squadron",
+  frigate_squadrons: "Frigate Squadron",
+  destroyer_squadrons: "Destroyer Squadron",
+  cruiser_squadrons: "Cruiser Squadron",
+  carrier_groups: "Carrier Group",
   capital_ships: "Battle Line",
-  cruiser_squadrons: "Escort Squadron",
-  void_fleets: "Patrol Flotilla",
+  void_fleets: "Void Battle Line",
   survey: "Survey Flotilla"
 };
 
 const TASK_FORCE_ROLES: Record<string, Formation["role"]> = {
   strike_wings: "strike",
-  capital_ships: "strike",
+  corvette_squadrons: "escort",
+  frigate_squadrons: "escort",
+  destroyer_squadrons: "escort",
   cruiser_squadrons: "escort",
-  void_fleets: "patrol",
+  carrier_groups: "strike",
+  capital_ships: "strike",
+  void_fleets: "strike",
   survey: "survey"
 };
 
@@ -284,9 +286,9 @@ function astralTechPowerMultiplier(dev: number): number {
 function isAstralUnitAllowed(unit: MilitaryUnit, dev: number, isBurg: boolean, isCapitalOrPort: boolean): boolean {
   if (ASTRAL_FLEET_UNIT_NAMES.has(unit.name) || unit.type === "naval") {
     if (dev < 34) return false;
-    if (unit.name === "strike_wings") return true;
+    if (unit.name === "strike_wings" || unit.name === "corvette_squadrons") return true;
     if (dev < 54) return false;
-    if (unit.name === "capital_ships") return dev >= 78 || (isBurg && isCapitalOrPort);
+    if (unit.name === "capital_ships" || unit.name === "void_fleets") return dev >= 78 || (isBurg && isCapitalOrPort);
     return true;
   }
   if (unit.name === "armor" || unit.name === "artillery") return dev >= 34;
@@ -301,8 +303,10 @@ function selectRosterUnitForCategory(
   isCapital: boolean,
   walls = 0,
   hasTemple = false,
-  options?: { isSubject?: boolean; astralHighTech?: boolean }
+  options?: { isSubject?: boolean; astralHighTech?: boolean; spaceClass?: SpaceClass }
 ): string {
+  const shipClass = options?.spaceClass ? roster?.spaceClasses?.[options.spaceClass] : undefined;
+  if (shipClass && roster?.units[shipClass]) return shipClass;
   if (category === "naval") return "fleet";
   if (!roster) {
     if (category === "melee") return "infantry";
@@ -670,8 +674,9 @@ class MilitaryModule {
     platoons: Platoon[],
     state: State
   ): { theaters: Theater[]; formations: Formation[]; regiments: Regiment[] } {
-    const systems = surveyStateSystems(state.i);
-    const theaters = planStateTheaters(state.i);
+    const survey = surveyState(state.i);
+    const systems = survey?.systems ?? [];
+    const theaters = planStateTheaters(state.i, survey);
     if (!systems.length || !theaters.length) {
       return { theaters: [], formations: [], regiments: this.form(platoons, state) };
     }
@@ -1326,7 +1331,7 @@ class MilitaryModule {
           false,
           0,
           false,
-          { isSubject: isSubjectCell }
+          { isSubject: isSubjectCell, spaceClass: astralMode ? unit.spaceClass : undefined }
         );
 
         draft.platoons.push({
@@ -1406,7 +1411,10 @@ class MilitaryModule {
           Boolean(b.capital),
           b.walls || 0,
           Boolean(b.temple),
-          { astralHighTech: astralMode && cellDev >= 78 }
+          {
+            astralHighTech: astralMode && cellDev >= 78,
+            spaceClass: astralMode ? unit.spaceClass : undefined
+          }
         );
 
         draft.platoons.push({

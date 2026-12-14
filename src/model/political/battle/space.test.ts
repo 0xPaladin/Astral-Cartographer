@@ -4,6 +4,7 @@ import { SPACE_MATCHUP } from "@/data/roster-content";
 import { Battalions } from "./battalion";
 import { type Battle, type BattleRegiment, Battles } from "./battle";
 import { BattleRules, type BattleType, PHASES, POSTURES } from "./battle-rules";
+import { SPACE_MIN_FRONT } from "./battle-scale";
 import type { BattleUnit } from "./battle-unit";
 import { Battlefields } from "./battlefield";
 import type { TacticName } from "./formations";
@@ -55,7 +56,11 @@ const regiment = (state: number, troops: Record<string, number>): BattleRegiment
   distance: 0
 });
 
-const make = (type: BattleType): Battle =>
+const make = (
+  type: BattleType,
+  attackers: Record<string, number> = { capital: 12, assault: 8 },
+  defenders: Record<string, number> = { capital: 10, assault: 6 }
+): Battle =>
   Battles.create({
     type,
     theatre: "space",
@@ -69,10 +74,10 @@ const make = (type: BattleType): Battle =>
     field: Battlefields.createSpace(7),
     units: [UNIT, ASSAULT],
     populationScale: 10,
-    settings: { ...DEFAULT_BATTLE_SETTINGS, planTicks: 20, maxRounds: 8, fortune: 0 },
+    settings: { ...DEFAULT_BATTLE_SETTINGS, planTicks: 20, maxRounds: 20, fortune: 0 },
     seed: 7,
-    attackers: [regiment(1, { capital: 12, assault: 8 })],
-    defenders: [regiment(2, { capital: 10, assault: 6 })]
+    attackers: [regiment(1, attackers)],
+    defenders: [regiment(2, defenders)]
   });
 
 describe("space battle rules", () => {
@@ -106,8 +111,17 @@ describe("space battle rules", () => {
 
   it("keeps space ship marks visible against the field scale", () => {
     const battle = make("void");
-    expect(battle.field.front).toBeGreaterThan(10);
-    expect(battle.battalions[0]!.width).toBeGreaterThan(10);
+    expect(battle.field.front).toBeGreaterThanOrEqual(SPACE_MIN_FRONT);
+    expect(battle.battalions[0]!.width).toBeGreaterThanOrEqual(battle.field.width * 0.008);
+  });
+
+  it("handles a one-ship fleet on each side", () => {
+    const battle = make("void", { capital: 1 }, { capital: 1 });
+    expect(battle.battalions).toHaveLength(2);
+    expect(battle.field.front).toBeGreaterThanOrEqual(SPACE_MIN_FRONT);
+    Battles.plan(battle);
+    for (let tick = 0; tick < 8 * 60 && !battle.result; tick++) Battles.tick(battle);
+    expect(battle.result).not.toBeNull();
   });
 
   it("redraws a space fleet when a tactic is picked", () => {
@@ -143,20 +157,28 @@ describe("space battle rules", () => {
       expect(lineup(tactic)).not.toEqual(lines);
   });
 
-  it("runs a line battle to a result", () => {
+  it("runs a line battle to a real result with casualties", () => {
     const battle = make("void");
     Battles.plan(battle);
+    const initial = battle.battalions.reduce((sum, battalion) => sum + battalion.troops, 0);
     for (let tick = 0; tick < 8 * 60 && !battle.result; tick++) Battles.tick(battle);
     expect(battle.tick).toBeGreaterThan(0);
+    expect(battle.result).not.toBeNull();
+    expect(battle.battalions.reduce((sum, battalion) => sum + battalion.troops, 0)).toBeLessThan(initial);
+    expect(battle.log.some(entry => entry.event === "clash" || entry.event === "shield")).toBe(true);
     expect(battle.theatre).toBe("space");
     expect(battle.doctrine).toBe("line");
   });
 
-  it("runs a missile duel to a result", () => {
+  it("runs a missile duel to a real result with fire", () => {
     const battle = make("missile");
     Battles.plan(battle);
+    const initial = battle.battalions.reduce((sum, battalion) => sum + battalion.troops, 0);
     for (let tick = 0; tick < 8 * 60 && !battle.result; tick++) Battles.tick(battle);
     expect(battle.tick).toBeGreaterThan(0);
+    expect(battle.result).not.toBeNull();
+    expect(battle.battalions.reduce((sum, battalion) => sum + battalion.troops, 0)).toBeLessThan(initial);
+    expect(battle.log.some(entry => entry.event === "shield" || entry.event === "salvo")).toBe(true);
     expect(battle.doctrine).toBe("missile");
   });
 
@@ -213,6 +235,66 @@ describe("space battle rules", () => {
     expect(SpaceCombat.canFire(battle, battalion)).toBe(false);
     for (let i = 0; i < 6; i++) SpaceCombat.tick(battle);
     expect(SpaceCombat.canFire(battle, battalion)).toBe(true);
+  });
+
+  it("lets a carrier screen a nearby friend", () => {
+    const battle = make("missile");
+    const target = battle.battalions.find(battalion => battalion.side === "defenders")!;
+    const carrier = battle.battalions.find(battalion => battalion.side === "defenders" && battalion.id !== target.id)!;
+    target.shields = 0;
+    target.pointDefence = 0;
+    target.x = 0;
+    target.y = 0;
+    carrier.x = 10;
+    carrier.y = 0;
+    carrier.spaceRole = "carrier";
+    const screened = SpaceCombat.soak(battle, target, 10, { shot: true, boarding: false });
+    carrier.spaceRole = "capital";
+    const bare = SpaceCombat.soak(battle, target, 10, { shot: true, boarding: false });
+    expect(screened).toBeLessThan(bare);
+  });
+
+  it("lets a support ship repair a nearby friend's shields", () => {
+    const battle = make("void");
+    const tender = battle.battalions.find(battalion => battalion.side === "attackers")!;
+    const friend = battle.battalions.find(battalion => battalion.side === "attackers" && battalion.id !== tender.id)!;
+    tender.x = 0;
+    tender.y = 0;
+    tender.spaceRole = "support";
+    friend.x = 10;
+    friend.y = 0;
+    friend.shields = 0.1;
+    friend.shieldMax = 1;
+    friend.shieldHit = 0;
+    SpaceCombat.tick(battle);
+    expect(friend.shields).toBeGreaterThan(0.1);
+  });
+
+  it("gives a carrier's nearby fighter a strike bonus", () => {
+    const battle = make("void");
+    const fighter = battle.battalions.find(battalion => battalion.side === "attackers")!;
+    const carrier = battle.battalions.find(battalion => battalion.side === "attackers" && battalion.id !== fighter.id)!;
+    fighter.spaceRole = "fighter";
+    carrier.spaceRole = "carrier";
+    fighter.x = 0;
+    fighter.y = 0;
+    carrier.x = 10;
+    carrier.y = 0;
+    expect(SpaceCombat.getStrikeBonus(battle, fighter)).toBeGreaterThan(1);
+    carrier.x = 1000;
+    expect(SpaceCombat.getStrikeBonus(battle, fighter)).toBe(1);
+  });
+
+  it("keeps a capital hot between salvoes", () => {
+    const battle = make("missile");
+    const capital = battle.battalions[0]!;
+    capital.salvo = 8;
+    capital.heatRate = 0.18;
+    capital.heat = 0;
+    capital.reload = 0;
+    SpaceCombat.didFire(battle, capital);
+    for (let i = 0; i < 8; i++) SpaceCombat.tick(battle);
+    expect(capital.heat).toBeGreaterThan(0.1);
   });
 
   it("makes a head-on pass hit harder than a stern chase", () => {

@@ -5,6 +5,7 @@ import {
   formationTokens,
   formationTroops,
   planStateTheaters,
+  surveyState,
   surveyStateSystems,
   topLevelFormations,
   writeStateTheaters
@@ -109,6 +110,12 @@ describe("Astral force survey and theaters", () => {
     expect(planStateTheaters(1)).toEqual(theaters);
     expect(writeStateTheaters(1)).toEqual(theaters);
     expect(pack.states[1].theaters).toEqual(theaters);
+  });
+
+  it("reuses a survey's distances for the theater plan", () => {
+    const survey = surveyState(1)!;
+    expect(survey.systems).toEqual(surveyStateSystems(1));
+    expect(planStateTheaters(1, survey)).toEqual(planStateTheaters(1));
   });
 
   it("falls back to distances when the hyperlane graph is disconnected", () => {

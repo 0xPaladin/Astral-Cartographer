@@ -25,6 +25,8 @@ const UNDER = (1 + PRIZE) * (1 + 1e-9); // the worth over the straight line over
 // in metres
 const EVADE = 55; // shooters step back from foes this near
 const LEASH = 80; // how far shooters step from their place to get in range
+const SPACE_EVADE = 14; // a ship's stand-off is shorter than a battalion's
+const SPACE_LEASH = 20;
 
 // in battalion fronts
 const WATCH = 5; // how far a guard goes for riders
@@ -115,6 +117,8 @@ class BattalionModule {
       steady: false
     };
     const { front } = battle.field;
+    const evadeRange = battle.theatre === "space" ? SPACE_EVADE : EVADE;
+    const leashRange = battle.theatre === "space" ? SPACE_LEASH : LEASH;
     const far = (foe: Spot, from: Spot = battalion): number => Math.hypot(foe.x - from.x, foe.y - from.y);
     const pick = (among: Battalion[]): Battalion | null => {
       // best first by the worth over the straight line: no way is shorter, so a foe that cannot beat the best even so is
@@ -193,13 +197,13 @@ class BattalionModule {
           foe =>
             !foe.stats.range &&
             !sense.held.has(foe.id) &&
-            apart(foe) < EVADE &&
+            apart(foe) < evadeRange &&
             !Works.isBarredByWorks(battle, foe, [foe.x, foe.y], [battalion.x, battalion.y]) // riders before stakes, foes outside wagons
         )
         .reduce<Battalion | null>((a, b) => (a && far(a) <= far(b) ? a : b), null);
       if (!threat) return null;
       const away = Math.atan2(battalion.y - threat.y, battalion.x - threat.x);
-      const to = { x: battalion.x + Math.cos(away) * EVADE, y: battalion.y + Math.sin(away) * EVADE };
+      const to = { x: battalion.x + Math.cos(away) * evadeRange, y: battalion.y + Math.sin(away) * evadeRange };
       return { ...stand, to, key: this.getPointKey(battle, to) };
     };
     // at its place to build while no foe can be upon it within a round; the work is kept for when the foe is gone
@@ -288,7 +292,7 @@ class BattalionModule {
       const target = pick(inRange());
       if (target) return shoot(target);
       // nothing in range: a step forward from the place, no further than the leash
-      const leash = keen && plan.fixed ? Infinity : LEASH;
+      const leash = keen && plan.fixed ? Infinity : leashRange;
       const next = bold || keen ? pick(ready.filter(foe => far(foe, order) <= battalion.stats.range + leash)) : null;
       return next ? shoot(next, true) : goHome();
     }

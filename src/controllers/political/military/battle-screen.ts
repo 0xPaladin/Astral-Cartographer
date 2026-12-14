@@ -3,6 +3,7 @@ import { TacticalBattle } from "@/controllers/political/battle/tactical-battle";
 import { type BattleTheatre, SPACE_DOCTRINES, type SpaceDoctrine } from "@/data/battle-options";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
+import { regimentFitsTheatre, SPACE_CLASSES, supportsTheatre, theatreForForces } from "@/data/space-classes";
 import {
   type BattleModifiers,
   type BattleOutcome,
@@ -30,6 +31,7 @@ import type { State } from "@/model/political/states-generator";
 import type { Marker } from "@/model/story/markers-generator";
 import { moveRegiment } from "@/renderers/draw-military";
 import { Layers } from "@/renderers/layers";
+import type { ArmyBlock } from "@/types/battle";
 import { Dialog } from "@/ui/dialog/dialog";
 import { applySortingByHeader } from "@/ui/dialog/sorting";
 import { tip } from "@/ui/tooltips";
@@ -44,6 +46,7 @@ interface RegimentEntry {
   distance: number;
   startingUnits: { type: string; count: number; exp: number }[];
   currentUnits: { type: string; count: number; exp: number }[];
+  excludedUnits: ArmyBlock[]; // blocks kept out of this theatre, restored after the battle
   roundCasualties: number;
 }
 
@@ -116,10 +119,11 @@ function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
   const content = currentContent();
   const config = content.config;
 
-  const theatre: BattleTheatre = options.map.astral ? "space" : "ground";
+  const theatre: BattleTheatre = theatreForForces([...attackers, ...defenders]);
+  const space = theatre === "space";
   const doctrine = options.map.battle.spaceDoctrine;
-  const place = definePlace(cell, theatre === "space");
-  const name = defineBattleName(place, Boolean(burg), theatre === "space");
+  const place = definePlace(cell, space);
+  const name = defineBattleName(place, Boolean(burg), space);
 
   const modifiers: BattleModifiers =
     theatre === "space"
@@ -137,13 +141,26 @@ function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
           attackerCrossedRiver: Boolean(pack.cells.r[cell]),
           labels: []
         };
-  modifiers.attackerPowerMult = sidePowerMultiplier(attackers);
-  modifiers.defenderPowerMult = sidePowerMultiplier(defenders);
-
   const entries = {
-    attackers: attackers.map(regiment => createRegimentEntry(regiment, x, y, unitTypes)),
-    defenders: defenders.map(regiment => createRegimentEntry(regiment, x, y, unitTypes))
+    attackers: attackers
+      .map(regiment => createRegimentEntry(regiment, x, y, unitTypes, space ? "space" : "ground"))
+      .filter(entry => entry.currentUnits.length > 0),
+    defenders: defenders
+      .map(regiment => createRegimentEntry(regiment, x, y, unitTypes, space ? "space" : "ground"))
+      .filter(entry => entry.currentUnits.length > 0)
   };
+  if (!entries.attackers.length || !entries.defenders.length) {
+    options.app.mode = null;
+    for (const regiment of [...attackers, ...defenders]) {
+      if (regiment.px !== undefined && regiment.py !== undefined) moveRegiment(regiment, regiment.px, regiment.py);
+      delete regiment.px;
+      delete regiment.py;
+    }
+    tip("Neither side has troops that can fight in this theatre", false, "warn");
+    return;
+  }
+  modifiers.attackerPowerMult = sidePowerMultiplier(entries.attackers.map(entry => entry.regiment));
+  modifiers.defenderPowerMult = sidePowerMultiplier(entries.defenders.map(entry => entry.regiment));
 
   const attackerSide: BattleSide = {
     factionId: entries.attackers[0]?.state.i ?? 1,
@@ -168,15 +185,18 @@ function openBattle(attackers: Regiment[], defenders: Regiment[]): void {
     regionId: cell,
     assault: theatre === "space" ? false : Boolean(burg?.walls),
     modifiers,
-    theatre: theatre === "space" ? "space" : "ground"
+    theatre: theatre === "space" ? "space" : "ground",
+    doctrine: theatre === "space" ? doctrine : null
   });
 
-  for (const regiment of attackers) {
+  for (const entry of entries.attackers) {
+    const regiment = entry.regiment;
     regiment.px ??= regiment.x;
     regiment.py ??= regiment.y;
     moveRegiment(regiment, x, y);
   }
-  for (const regiment of defenders) {
+  for (const entry of entries.defenders) {
+    const regiment = entry.regiment;
     regiment.px ??= regiment.x;
     regiment.py ??= regiment.y;
   }
@@ -222,20 +242,22 @@ function updatePowerMultipliers(b: ActiveBattle): void {
   b.modifiers.defenderPowerMult = sidePowerMultiplier(b.defenders.map(entry => entry.regiment));
 }
 
-function createRegimentEntry(r: Regiment, bx: number, by: number, unitTypes: Record<string, UnitType>): RegimentEntry {
+function createRegimentEntry(
+  r: Regiment,
+  bx: number,
+  by: number,
+  unitTypes: Record<string, UnitType>,
+  theatre: "ground" | "space"
+): RegimentEntry {
   r.px ??= r.x;
   r.py ??= r.y;
   if (!r.units || r.units.length === 0) {
     reconcileRegimentBlocks(r, unitTypes);
   }
-  const startingUnits = toBattleUnitsMen(
-    (r.units ?? []).filter(u => u.hp > 0),
-    unitTypes
-  );
-  const currentUnits = toBattleUnitsMen(
-    (r.units ?? []).filter(u => u.hp > 0),
-    unitTypes
-  );
+  const included = (r.units ?? []).filter(unit => unit.hp > 0 && supportsTheatre(unitTypes[unit.type], theatre));
+  const excludedUnits = (r.units ?? []).filter(unit => unit.hp > 0 && !supportsTheatre(unitTypes[unit.type], theatre));
+  const startingUnits = toBattleUnitsMen(included, unitTypes);
+  const currentUnits = toBattleUnitsMen(included, unitTypes);
   const state = pack.states[r.state];
   const distance = Math.round(Math.hypot(by - r.by, bx - r.bx) * options.map.units.distance.scale);
 
@@ -245,6 +267,7 @@ function createRegimentEntry(r: Regiment, bx: number, by: number, unitTypes: Rec
     distance,
     startingUnits,
     currentUnits,
+    excludedUnits,
     roundCasualties: 0
   };
 }
@@ -306,7 +329,8 @@ function rebuildSession(): void {
     regionId: b.cell,
     assault: b.theatre === "space" ? false : Boolean(b.modifiers.walls),
     modifiers: b.modifiers,
-    theatre: b.theatre === "space" ? "space" : "ground"
+    theatre: b.theatre === "space" ? "space" : "ground",
+    doctrine: b.theatre === "space" ? b.doctrine : null
   });
 
   updateOddsAndMorale();
@@ -349,6 +373,7 @@ function doctrineBar(battle: ActiveBattle): string {
       <label style="display: flex; align-items: center; gap: 4px; margin-left: auto;">
         <input id="battleRememberDoctrine" type="checkbox" checked /> Remember for this map
       </label>
+      <span style="flex-basis:100%; opacity:0.65;">Odds and auto-resolve include doctrine and class stats; auto-resolve is a quick 6-round estimate.</span>
     </div>`;
 }
 
@@ -595,7 +620,8 @@ function updateOddsAndMorale(): void {
     { factionId: 2, armyId: null, units: b.defenders.flatMap(r => r.currentUnits) },
     b.modifiers,
     b.unitTypes,
-    b.theatre === "space" ? "space" : "ground"
+    b.theatre === "space" ? "space" : "ground",
+    b.theatre === "space" ? b.doctrine : null
   );
 
   ensureEl("oddsAttackerPct").textContent = `${odds.attackerWinPct}%`;
@@ -636,14 +662,14 @@ function renderRosters(): void {
 
   const aMen = sum(b.attackers.map(r => sum(r.currentUnits.map(u => u.count))));
   const dMen = sum(b.defenders.map(r => sum(r.currentUnits.map(u => u.count))));
-  const word = b.theatre === "space" ? "crews" : "men";
+  const word = b.theatre === "space" ? "ships" : "men";
   ensureEl("attackersTotalMen").textContent = `(${aMen} ${word})`;
   ensureEl("defendersTotalMen").textContent = `(${dMen} ${word})`;
 }
 
 function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: Record<string, UnitType>): void {
   const container = ensureEl(containerId);
-  const word = activeBattle?.theatre === "space" ? "crews" : "men";
+  const word = activeBattle?.theatre === "space" ? "ships" : "men";
   let html = "";
 
   for (const entry of side) {
@@ -693,7 +719,26 @@ function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: 
         melee: "#34495e"
       };
       const badgeBg = catColor[cat] ?? "#444";
-      const name = ut?.name ?? capitalize(u.type);
+      const space = ut?.space;
+      const spaceClass = space?.class;
+      const className = spaceClass ? SPACE_CLASSES[spaceClass].label : "";
+      const spaceMeta =
+        activeBattle?.theatre === "space" && space
+          ? [
+              space.role ? `Role ${space.role}` : "",
+              space.shield !== undefined ? `Shield ${Math.round(space.shield * 100)}%` : "",
+              space.pointDefence !== undefined ? `PD ${Math.round(space.pointDefence * 100)}%` : "",
+              space.salvo ? `Salvo ${space.salvo}` : "",
+              space.heat !== undefined ? `Heat ${Math.round(space.heat * 100)}%` : ""
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "";
+      const name = `${ut?.name ?? capitalize(u.type)}${
+        className
+          ? ` <span style="font-size:0.78em;padding:1px 4px;border-radius:3px;background:#2c3e50;color:#fff;">${className}</span>`
+          : ""
+      }${spaceMeta ? `<div style="font-size:0.78em;opacity:0.72;">${spaceMeta}</div>` : ""}`;
       const expStars = u.exp > 0 ? "★".repeat(Math.min(3, u.exp)) : "—";
       const pct = start > 0 ? Math.round((u.count / start) * 100) : 0;
 
@@ -736,7 +781,7 @@ function renderHistory(): void {
     return;
   }
 
-  const word = b.theatre === "space" ? "crews" : "men";
+  const word = b.theatre === "space" ? "ships" : "men";
   let html = "";
   for (const log of b.session.history) {
     const aHeal = log.attackerHealedMen ? ` (+${log.attackerHealedMen} healed)` : "";
@@ -834,14 +879,16 @@ function pickAiOrders(): void {
     b.attackers.flatMap(r => r.currentUnits),
     b.defenders.flatMap(r => r.currentUnits),
     b.unitTypes,
-    lastLog?.attackerPowerFrac ?? 1
+    lastLog?.attackerPowerFrac ?? 1,
+    b.theatre === "space"
   );
 
   b.defenderOrder = pickTacticalOrderForSide(
     b.defenders.flatMap(r => r.currentUnits),
     b.attackers.flatMap(r => r.currentUnits),
     b.unitTypes,
-    lastLog?.defenderPowerFrac ?? 1
+    lastLog?.defenderPowerFrac ?? 1,
+    b.theatre === "space"
   );
 
   ensureEl<HTMLSelectElement>("battleOrderAttackers").value = b.attackerOrder;
@@ -852,9 +899,40 @@ function pickTacticalOrderForSide(
   myUnits: { type: string; count: number }[],
   theirUnits: { type: string; count: number }[],
   unitTypes: Record<string, UnitType>,
-  powerFrac: number
+  powerFrac: number,
+  space = false
 ): BattleTacticalOrder {
   if (powerFrac < 0.25) return "withdraw";
+
+  if (space) {
+    const roles: Record<string, number> = { fighter: 0, corvette: 0, capital: 0, carrier: 0, support: 0, assault: 0 };
+    let total = 0;
+    for (const u of myUnits) {
+      if (u.count <= 0) continue;
+      const role = unitTypes[u.type]?.space?.role ?? "assault";
+      roles[role] = (roles[role] ?? 0) + u.count;
+      total += u.count;
+    }
+    if (total === 0) return "balanced";
+
+    let theirTotal = 0;
+    let theirShock = 0;
+    for (const u of theirUnits) {
+      if (u.count <= 0) continue;
+      const role = unitTypes[u.type]?.space?.role ?? "assault";
+      if (role === "fighter" || role === "corvette" || role === "assault") theirShock += u.count;
+      theirTotal += u.count;
+    }
+    const theirShockRatio = theirTotal > 0 ? theirShock / theirTotal : 0;
+    const strikeRatio = ((roles.fighter ?? 0) + (roles.corvette ?? 0) + (roles.assault ?? 0)) / total;
+    const fireRatio = ((roles.capital ?? 0) + (roles.carrier ?? 0) + (roles.support ?? 0)) / total;
+
+    if (theirShockRatio > 0.35 && strikeRatio > 0.3) return "brace";
+    if (strikeRatio > 0.4) return "charge";
+    if (fireRatio > 0.5) return "skirmish";
+    if ((roles.assault ?? 0) / total > 0.5) return "press";
+    return "balanced";
+  }
 
   let totalMen = 0;
   const cats: Record<string, number> = { melee: 0, ranged: 0, cavalry: 0, artillery: 0, monster: 0, spellcaster: 0 };
@@ -933,7 +1011,7 @@ function applyResults(): void {
   const attackerStateNames = [...new Set(b.attackers.map(r => r.state.name))].join(", ");
   const defenderStateNames = [...new Set(b.defenders.map(r => r.state.name))].join(", ");
 
-  const lossWord = space ? "crews" : "men";
+  const lossWord = space ? "ships" : "men";
   let narrative = `${b.name} (${year} ${era})<br>`;
   narrative += `Fought between forces of ${attackerStateNames} and ${defenderStateNames} across ${outcome.summary.rounds} rounds.<br>`;
   narrative += `<b>Result:</b> ${outcome.winner === "attacker" ? "Attacker Victory" : "Defender Victory"}.<br>`;
@@ -966,7 +1044,7 @@ function applyResults(): void {
 
 function applyEntryResults(entry: RegimentEntry, isWinner: boolean, isAttacker: boolean, b: ActiveBattle): void {
   const reg = entry.regiment;
-  reg.units = fromBattleUnitsMen(entry.currentUnits, b.unitTypes);
+  reg.units = [...fromBattleUnitsMen(entry.currentUnits, b.unitTypes), ...entry.excludedUnits];
   syncRegimentTotals(reg, b.unitTypes);
 
   // If wiped out, remove regiment
@@ -997,7 +1075,7 @@ function applyEntryResults(entry: RegimentEntry, isWinner: boolean, isAttacker: 
   const lossTotal = initialTotal - reg.a;
   const year = options.map.lore.calendar.year;
   const era = options.map.lore.calendar.eraShort;
-  const lossWord = b.theatre === "space" ? "crews" : "casualties";
+  const lossWord = b.theatre === "space" ? "ships" : "casualties";
   const note = `<br><br>${b.name} (${year} ${era}): ${isWinner ? "Victory" : "Defeat"}. Regiment took ${lossTotal} ${lossWord} (${reg.a} surviving).`;
   reg.note = reg.note ? `${reg.note}${note}` : note;
 }
@@ -1037,7 +1115,14 @@ function openRegimentSelector(): void {
   if (!activeBattle) return;
   const b = activeBattle;
   const body = ensureEl("regimentSelectorBody");
-  const allRegiments = pack.states.filter(s => s.military && !s.removed).flatMap(s => s.military!);
+  const theatre = b.theatre === "space" ? "space" : "ground";
+  const allRegiments = pack.states
+    .filter(s => s.military && !s.removed)
+    .flatMap(s => s.military!)
+    .filter(r => {
+      if (!r.units || r.units.length === 0) reconcileRegimentBlocks(r, b.unitTypes);
+      return regimentFitsTheatre(r, b.unitTypes, theatre);
+    });
 
   const distance = (r: Regiment): number =>
     Math.round(Math.hypot(b.y - r.y, b.x - r.x) * options.map.units.distance.scale);
@@ -1070,10 +1155,15 @@ function openRegimentSelector(): void {
       const rId = +btn.dataset.id!;
       const reg = pack.states[sId]?.military?.find(r => r.i === rId);
       if (reg && activeBattle) {
+        const entry = createRegimentEntry(reg, activeBattle.x, activeBattle.y, activeBattle.unitTypes, theatre);
+        if (!entry.currentUnits.length) {
+          tip("This regiment has no units that can fight in this theatre", false, "warn");
+          return;
+        }
         reg.px ??= reg.x;
         reg.py ??= reg.y;
         moveRegiment(reg, activeBattle.x, activeBattle.y);
-        activeBattle[side].push(createRegimentEntry(reg, activeBattle.x, activeBattle.y, activeBattle.unitTypes));
+        activeBattle[side].push(entry);
         rebuildSession();
         Dialog.close("regimentSelectorScreen");
       }

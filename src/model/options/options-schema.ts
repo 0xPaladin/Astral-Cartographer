@@ -81,6 +81,9 @@ const militaryUnit = z.strictObject({
   power: nonNegative,
   type: z.string(),
   separate: z.number().int(),
+  spaceClass: z
+    .enum(["fighter", "corvette", "frigate", "destroyer", "cruiser", "carrier", "battleship", "dreadnought", "support"])
+    .optional(),
   biomes: ids,
   states: ids,
   cultures: ids,

@@ -43,9 +43,15 @@ regiments, and the watched battle passes the same value into the tactical regime
   km. The battle dialog picks **Line of Battle** (`void`) or **Missile Duel** (`missile`) and
   remembers the choice in `options.map.battle.spaceDoctrine`. `SpaceCombat` gives ships shields,
   and a missile duel adds salvo reloads, heat, point defence and closing-speed fire control. Space
-  generals draw up only in fleet tactics and use `SPACE_MATCHUP` by `spaceRole`; the auto-resolver
-  uses the same space-role table. A star chart measured in light-years cannot be read as a
-  metre-scale battlefield.
+  generals draw up only in fleet tactics and use `SPACE_MATCHUP` by `spaceRole`. Ship classes
+  (`SPACE_CLASSES` in `src/data/space-classes.ts`) supply hull attack, defence, speed, range,
+  shields, point defence, salvo and heat; role supplies the counter. The auto-resolver uses both,
+  keys space orders by role and applies the session's doctrine as a role modifier, so the quick
+  estimate and the watched battle read the same class stats. The space field is sized from the
+  actual fleet with a minimum front; carriers and support ships screen and repair nearby friends,
+  and a carrier feeds nearby strike craft. Space battalions use a higher kill rate than 300-man land
+  battalions, so a small hull battalion can take losses inside a battle. A star chart measured in
+  light-years cannot be read as a metre-scale battlefield.
 
 ### Magic and matchup in the tactical engine
 

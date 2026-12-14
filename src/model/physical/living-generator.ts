@@ -24,6 +24,7 @@ import {
   type UnitType
 } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
+import { supportsTheatre, theatreForForces } from "@/data/space-classes";
 import { REGION_TIER_STEPS, SETTLEMENT_TIER_STEPS } from "@/data/tiers";
 import {
   type BattleModifiers,
@@ -50,6 +51,7 @@ import {
   armySpeed,
   armyStrength,
   chooseOrder,
+  chooseSpaceOrder,
   fromBattleUnits,
   fromBattleUnitsMen,
   getUnitRequiredGoods,
@@ -5366,8 +5368,18 @@ class LivingModel {
     const attackerArmy = living.armies?.[attackerKey];
     const defenderArmy = living.armies?.[defenderKey];
 
-    const attackerUnits = toBattleUnits(attackerRegiment.units ?? []);
-    const defenderUnits = toBattleUnits(defenderRegiment.units ?? []);
+    const theatre = theatreForForces([attackerRegiment, defenderRegiment]);
+    const space = theatre === "space";
+    const attackerBlocks = (attackerRegiment.units ?? []).filter(block => supportsTheatre(types[block.type], theatre));
+    const defenderBlocks = (defenderRegiment.units ?? []).filter(block => supportsTheatre(types[block.type], theatre));
+    const attackerExcluded = (attackerRegiment.units ?? []).filter(
+      block => block.hp > 0 && !supportsTheatre(types[block.type], theatre)
+    );
+    const defenderExcluded = (defenderRegiment.units ?? []).filter(
+      block => block.hp > 0 && !supportsTheatre(types[block.type], theatre)
+    );
+    const attackerUnits = toBattleUnits(attackerBlocks);
+    const defenderUnits = toBattleUnits(defenderBlocks);
     if (attackerUnits.length === 0 || defenderUnits.length === 0) return;
 
     const before = {
@@ -5378,8 +5390,10 @@ class LivingModel {
     };
 
     const modifiers = this.armyBattleModifiers(attackerState, attackerRegiment, defenderState, defenderRegiment);
-    if (options.map.astral) {
+    if (space) {
       modifiers.walls = 0;
+      modifiers.defenderEncamped = false;
+      modifiers.defenderAmbushed = false;
       modifiers.attackerCrossedRiver = false;
       modifiers.defenderTerrain = false;
     }
@@ -5403,7 +5417,8 @@ class LivingModel {
       regionId: pack.cells.province?.[defenderRegiment.cell] ?? 0,
       assault: false,
       modifiers,
-      theatre: options.map.astral ? "space" : "ground"
+      theatre,
+      doctrine: space ? options.map.battle.spaceDoctrine : null
     });
 
     const rng = this.rng("army:battle", attackerRegiment.i * 1000 + defenderRegiment.i, living.tick);
@@ -5415,8 +5430,8 @@ class LivingModel {
     }
     const outcome = finalizeBattle(session, rng.next);
 
-    attackerRegiment.units = fromBattleUnits(outcome.attacker.units);
-    defenderRegiment.units = fromBattleUnits(outcome.defender.units);
+    attackerRegiment.units = [...fromBattleUnits(outcome.attacker.units), ...attackerExcluded];
+    defenderRegiment.units = [...fromBattleUnits(outcome.defender.units), ...defenderExcluded];
     normalizeArmy(attackerRegiment, maxSlots, types);
     normalizeArmy(defenderRegiment, maxSlots, types);
 
@@ -5507,8 +5522,18 @@ class LivingModel {
     const attackerArmy = living.armies?.[attackerKey];
     const defenderArmy = living.armies?.[defenderKey];
 
-    const attackerUnits = toBattleUnits(attackerRegiment.units ?? []);
-    const defenderUnits = toBattleUnits(defenderRegiment.units ?? []);
+    const theatre = theatreForForces([attackerRegiment, defenderRegiment]);
+    const space = theatre === "space";
+    const attackerBlocks = (attackerRegiment.units ?? []).filter(block => supportsTheatre(types[block.type], theatre));
+    const defenderBlocks = (defenderRegiment.units ?? []).filter(block => supportsTheatre(types[block.type], theatre));
+    const attackerExcluded = (attackerRegiment.units ?? []).filter(
+      block => block.hp > 0 && !supportsTheatre(types[block.type], theatre)
+    );
+    const defenderExcluded = (defenderRegiment.units ?? []).filter(
+      block => block.hp > 0 && !supportsTheatre(types[block.type], theatre)
+    );
+    const attackerUnits = toBattleUnits(attackerBlocks);
+    const defenderUnits = toBattleUnits(defenderBlocks);
     if (attackerUnits.length === 0 || defenderUnits.length === 0) return;
 
     const before = {
@@ -5522,6 +5547,25 @@ class LivingModel {
     const burg = burgId ? pack.burgs[burgId] : undefined;
     const attackerLordMult = this.stateCombatMult(attackerState.i, living);
     const defenderLordMult = this.factionCombatMult(defenderFaction);
+    const modifiers: BattleModifiers = {
+      walls: burg?.i && !burg.removed && burg.state === attackerState.i ? Number(burg.walls ?? 0) : 0,
+      defenderEncamped: defenderArmy?.stance === "encamp" || defenderArmy?.stance === "fortify",
+      defenderAmbushed: attackerArmy?.stance === "ambush",
+      attackerCrossedRiver:
+        Number(pack.cells.r?.[attackerRegiment.cell] ?? 0) !== Number(pack.cells.r?.[defenderRegiment.cell] ?? 0) &&
+        Number(pack.cells.r?.[defenderRegiment.cell] ?? 0) > 0,
+      defenderTerrain: terrainDefenseMultiplier(defenderRegiment.cell) > 1,
+      labels: [],
+      ...(attackerLordMult !== 1 ? { attackerLordMult } : {}),
+      ...(defenderLordMult !== 1 ? { defenderLordMult } : {})
+    };
+    if (space) {
+      modifiers.walls = 0;
+      modifiers.defenderEncamped = false;
+      modifiers.defenderAmbushed = false;
+      modifiers.attackerCrossedRiver = false;
+      modifiers.defenderTerrain = false;
+    }
     const session = initBattleSession({
       config,
       unitTypes: toBattleTypes(types),
@@ -5537,19 +5581,10 @@ class LivingModel {
       },
       cell: defenderRegiment.cell,
       regionId: pack.cells.province?.[defenderRegiment.cell] ?? 0,
-      assault: true,
-      modifiers: {
-        walls: burg?.i && !burg.removed && burg.state === attackerState.i ? Number(burg.walls ?? 0) : 0,
-        defenderEncamped: defenderArmy?.stance === "encamp" || defenderArmy?.stance === "fortify",
-        defenderAmbushed: attackerArmy?.stance === "ambush",
-        attackerCrossedRiver:
-          Number(pack.cells.r?.[attackerRegiment.cell] ?? 0) !== Number(pack.cells.r?.[defenderRegiment.cell] ?? 0) &&
-          Number(pack.cells.r?.[defenderRegiment.cell] ?? 0) > 0,
-        defenderTerrain: terrainDefenseMultiplier(defenderRegiment.cell) > 1,
-        labels: [],
-        ...(attackerLordMult !== 1 ? { attackerLordMult } : {}),
-        ...(defenderLordMult !== 1 ? { defenderLordMult } : {})
-      }
+      assault: !space,
+      modifiers,
+      theatre,
+      doctrine: space ? options.map.battle.spaceDoctrine : null
     });
 
     const rng = this.rng("army:faction:battle", attackerRegiment.i * 1000 + defenderRegiment.i, living.tick);
@@ -5561,8 +5596,8 @@ class LivingModel {
     }
     const outcome = finalizeBattle(session, rng.next);
 
-    attackerRegiment.units = fromBattleUnits(outcome.attacker.units);
-    defenderRegiment.units = fromBattleUnits(outcome.defender.units);
+    attackerRegiment.units = [...fromBattleUnits(outcome.attacker.units), ...attackerExcluded];
+    defenderRegiment.units = [...fromBattleUnits(outcome.defender.units), ...defenderExcluded];
     normalizeArmy(attackerRegiment, maxSlots, types);
     normalizeArmy(defenderRegiment, maxSlots, types);
     if (attackerArmy) attackerArmy.hasFought = true;
@@ -5662,8 +5697,18 @@ class LivingModel {
     const attackerArmy = living.armies?.[attackerKey];
     const defenderArmy = living.armies?.[defenderKey];
 
-    const attackerUnits = toBattleUnits(attackerRegiment.units ?? []);
-    const defenderUnits = toBattleUnits(defenderRegiment.units ?? []);
+    const theatre = theatreForForces([attackerRegiment, defenderRegiment]);
+    const space = theatre === "space";
+    const attackerBlocks = (attackerRegiment.units ?? []).filter(block => supportsTheatre(types[block.type], theatre));
+    const defenderBlocks = (defenderRegiment.units ?? []).filter(block => supportsTheatre(types[block.type], theatre));
+    const attackerExcluded = (attackerRegiment.units ?? []).filter(
+      block => block.hp > 0 && !supportsTheatre(types[block.type], theatre)
+    );
+    const defenderExcluded = (defenderRegiment.units ?? []).filter(
+      block => block.hp > 0 && !supportsTheatre(types[block.type], theatre)
+    );
+    const attackerUnits = toBattleUnits(attackerBlocks);
+    const defenderUnits = toBattleUnits(defenderBlocks);
     if (attackerUnits.length === 0 || defenderUnits.length === 0) return;
 
     const defenderName =
@@ -5677,6 +5722,19 @@ class LivingModel {
       defenderBlocks: defenderRegiment.units?.length ?? 0
     };
 
+    const modifiers: BattleModifiers = {
+      ...this.factionBattleModifiers(attackerRegiment, defenderRegiment, defenderKind, defenderId),
+      ...(this.factionCombatMult(attackerFaction) !== 1
+        ? { attackerLordMult: this.factionCombatMult(attackerFaction) }
+        : {})
+    };
+    if (space) {
+      modifiers.walls = 0;
+      modifiers.defenderEncamped = false;
+      modifiers.defenderAmbushed = false;
+      modifiers.attackerCrossedRiver = false;
+      modifiers.defenderTerrain = false;
+    }
     const session = initBattleSession({
       config,
       unitTypes: toBattleTypes(types),
@@ -5696,12 +5754,9 @@ class LivingModel {
       cell: defenderRegiment.cell,
       regionId: pack.cells.province?.[defenderRegiment.cell] ?? 0,
       assault: false,
-      modifiers: {
-        ...this.factionBattleModifiers(attackerRegiment, defenderRegiment, defenderKind, defenderId),
-        ...(this.factionCombatMult(attackerFaction) !== 1
-          ? { attackerLordMult: this.factionCombatMult(attackerFaction) }
-          : {})
-      }
+      modifiers,
+      theatre,
+      doctrine: space ? options.map.battle.spaceDoctrine : null
     });
 
     const rng = this.rng("faction:army:battle", attackerRegiment.i * 1000 + defenderRegiment.i, living.tick);
@@ -5713,8 +5768,8 @@ class LivingModel {
     }
     const outcome = finalizeBattle(session, rng.next);
 
-    attackerRegiment.units = fromBattleUnits(outcome.attacker.units);
-    defenderRegiment.units = fromBattleUnits(outcome.defender.units);
+    attackerRegiment.units = [...fromBattleUnits(outcome.attacker.units), ...attackerExcluded];
+    defenderRegiment.units = [...fromBattleUnits(outcome.defender.units), ...defenderExcluded];
     normalizeArmy(attackerRegiment, maxSlots, types);
     normalizeArmy(defenderRegiment, maxSlots, types);
 
@@ -6019,6 +6074,7 @@ class LivingModel {
   private battleOrder(session: BattleSession, side: "attacker" | "defender", stance: ArmyStance): BattleTacticalOrder {
     const units = side === "attacker" ? session.attackerUnits : session.defenderUnits;
     const blocks = fromBattleUnits(units);
+    if (session.theatre === "space") return chooseSpaceOrder(blocks, session.unitTypes, stance);
     if (session.round === 0) return chooseOrder(blocks, session.unitTypes, stance);
 
     const last = session.history.at(-1);

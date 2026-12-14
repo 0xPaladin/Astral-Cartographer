@@ -342,6 +342,31 @@ power multiplier in the preview, the auto-resolver and the watched tactical regi
 Astral battles set the space theatre; battle casualties prune empty formations and redraw the
 military layer.
 
+**Ship classes (first pass).** Space now has a hull-class ladder on top of the six tactical roles:
+fighter, corvette, frigate, destroyer, cruiser, carrier, battleship, dreadnought and support. The
+class supplies attack, defence, speed, range, shields, point defence, salvo and heat; the role still
+decides the matchup. `scifiFederationBase` is mapped across the full ladder through the roster's
+`spaceClasses`, and nine fleet branches raise it. Auto-resolve reads the class stats, and the battle
+roster and battalion tooltip show the class.
+
+**Theatre and domain hardening.** Units now carry `domain` (`ground`, `space`, `dual`); fleets make a
+space battle, armies fight on the ground, and only compatible blocks enter the fight. The Formation
+Inspector offers same-echelon targets, reinforcements filter by theatre, and Living World uses the
+same rules. Space orders and the doctrine modifier now key off the ship role.
+
+**Generation performance.** Astral force planning now surveys each state's systems once and reuses
+the same route-distance map for the theater partition. The earlier code surveyed the state twice per
+call and rebuilt the hyperlane distance map four times; `Military.generate` was the largest pipeline
+step. `surveyState()` returns `{ systems, distances }`, `planStateTheaters()` accepts that survey,
+and the route graph is converted to an adjacency list once per distance pass instead of being
+re-read for every BFS. On a 1200×600, 6000-point Astral profile the military step fell from ~980 ms
+to ~166 ms; provinces then became the largest generation step.
+
+**Space feel.** The watched space field is sized from the actual fleet with a minimum front and
+mark size, not the 300-man reference. Space has shorter stand-off distances and a lower morale loss
+per hull. Carriers and support ships screen nearby friends, repair shields and feed strike craft;
+salvo ships cool only once reloaded, so capitals build heat across salvoes.
+
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.
 
