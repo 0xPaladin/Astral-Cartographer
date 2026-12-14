@@ -1,5 +1,6 @@
 import { color, contours, curveBasisClosed, curveCatmullRom, line, select } from "d3";
 import { type BattleLook, DEFAULT_BATTLE_OPTIONS } from "@/data/battle-options";
+import { GROUND_CLASSES } from "@/data/ground-classes";
 import { BATTLE_ACTION_LABELS, BATTLE_STATUS_LABELS } from "@/data/id-labels";
 import { SPACE_CLASSES } from "@/data/space-classes";
 import { Icons } from "@/model/icons";
@@ -1350,12 +1351,24 @@ class BattleSceneRenderer {
           battalion.reload > 0 ? `${t("Reload")}: ${battalion.reload}` : ""
         ]
       : [];
+    const ground =
+      !battalion.space && battalion.groundClass
+        ? [
+            battalion.groundClass ? `${t("Class")}: ${GROUND_CLASSES[battalion.groundClass].label}` : "",
+            battalion.groundRole ? `${t("Role")}: ${capitalize(battalion.groundRole)}` : "",
+            battalion.armor > 0 ? `${t("Armour")}: ${battalion.armor}` : "",
+            battalion.penetration > 0 ? `${t("Penetration")}: ${battalion.penetration}` : "",
+            battalion.suppression > 0.01
+              ? `${t("Suppression")}: ${Math.round(battalion.suppression * 100)}%${battalion.suppression >= 0.8 ? ` (${t("Pinned")})` : ""}`
+              : ""
+          ]
+        : [];
     return sentences(
       troops,
       morale,
       energy,
       BATTLE_ACTION_LABELS[battalion.action],
-      ...[speed, range, ...space].filter(Boolean)
+      ...[speed, range, ...space, ...ground].filter(Boolean)
     );
   }
 

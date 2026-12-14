@@ -5,6 +5,7 @@ import { STRATIFIED_SUPPRESSED_CAP } from "@/data/development";
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { getAllFactionAssets, getFactionAsset } from "@/data/faction-assets";
 import { getFactionArchetype } from "@/data/factions-catalog";
+import { isMilitaryBranch } from "@/data/generic-units";
 import { CIV_BUILDING_BY_ID } from "@/data/living-civ-buildings";
 import { SOVEREIGN_DEVELOPMENT, UNIT_TECH_DEVELOPMENT } from "@/data/living-eras";
 import {
@@ -16,13 +17,7 @@ import {
   projectName
 } from "@/data/living-projects";
 import { RESOURCE_FACTION_IDS } from "@/data/living-troubles";
-import {
-  assignStateRoster,
-  type BuildingDef,
-  inferRosterForCulture,
-  type ResolvedRoster,
-  type UnitType
-} from "@/data/roster-content";
+import { assignStateRoster, type BuildingDef, type ResolvedRoster, type UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import { supportsTheatre, theatreForForces } from "@/data/space-classes";
 import { REGION_TIER_STEPS, SETTLEMENT_TIER_STEPS } from "@/data/tiers";
@@ -36,7 +31,7 @@ import {
   initBattleSession,
   stepBattleRound
 } from "@/model/battle/battle";
-import { garrisonUnits, minorGarrisonUnits } from "@/model/battle/garrisons";
+import { genericGarrisonUnits } from "@/model/battle/garrisons";
 import { Corruption } from "@/model/economy/corruption";
 import { Markets } from "@/model/economy/markets-generator";
 import { Production } from "@/model/economy/production-generator";
@@ -60,7 +55,6 @@ import {
   migrateArmyBlocks,
   nextRosterUnitInCategory,
   normalizeArmy,
-  pickRosterUnit,
   requiredDevelopmentFor,
   toBattleTypes,
   toBattleUnits,
@@ -3616,12 +3610,10 @@ class LivingModel {
   }
 
   /** Temporary militia garrison for a faction stronghold, from citizens, tier and fortifications. */
-  factionGarrisonBlocks(faction: Faction, node: FactionHq | FactionOutpost, isHq: boolean): ArmyBlock[] {
+  factionGarrisonBlocks(_faction: Faction, node: FactionHq | FactionOutpost, isHq: boolean): ArmyBlock[] {
     const types = Military.getUnitTypes();
-    const roster = faction.rosterId ? Military.getRoster(faction) : undefined;
-    const development = this.factionDevelopment(faction);
     const melee =
-      (roster ? pickRosterUnit(roster, "melee", development) : undefined) ??
+      Object.values(types).find(type => type.id === "militia") ??
       Object.values(types).find(type => type.category === "melee") ??
       Object.values(types)[0];
     if (!melee) return [];
@@ -3805,9 +3797,11 @@ class LivingModel {
     const combatRegiments = (faction.military ?? []).filter(r => !isCivilianUnit((r.type ?? "").toLowerCase()));
     if (combatRegiments.length >= desired) return;
 
-    const roster = Military.getRoster(faction);
-    if (!roster) return;
-    const unit = pickRosterUnit(roster, "melee", this.factionDevelopment(faction));
+    const unitTypes = Military.getUnitTypes();
+    const unit =
+      Object.values(unitTypes).find(type => type.id === "marines") ??
+      Object.values(unitTypes).find(type => type.id === "infantry") ??
+      Object.values(unitTypes).find(type => type.category === "melee");
     if (!unit) return;
 
     const cost = Math.max(1, Math.round(unit.cost ?? 0));
@@ -3816,7 +3810,6 @@ class LivingModel {
     if (!node) return;
 
     faction.treasury = Math.round((Number(faction.treasury ?? 0) - cost) * 100) / 100;
-    const unitTypes = Military.getUnitTypes();
     const maxSlots = currentContent().config.military.maxUnitsPerArmy;
     const pt = pack.cells.p?.[node.cell] ?? [0, 0];
     let regiment = (faction.military ?? []).find(
@@ -3867,9 +3860,15 @@ class LivingModel {
     if (last && Military.getUpkeep(state.i) < 0.5) {
       const roster = Military.getRoster(state);
       const unitTypes = Military.getUnitTypes();
-      const levy = roster ? levyUnitFor(roster) : undefined;
       const unit = last.type ? unitTypes[last.type] : undefined;
-      if (levy && unit && getUnitRequiredGoods(unit, roster!).length > 0) {
+      const generic = Boolean(last.type && this.isGenericUnitId(last.type));
+      const levy = generic
+        ? (unitTypes.levies ?? unitTypes.militia ?? Object.values(unitTypes).find(type => type.category === "melee"))
+        : roster
+          ? levyUnitFor(roster)
+          : undefined;
+      const needsEquipment = generic || (unit && roster ? getUnitRequiredGoods(unit, roster).length > 0 : false);
+      if (levy && unit && needsEquipment) {
         last.type = levy.id;
         last.exp = Math.floor((last.exp ?? 0) / 2);
         syncRegimentTotals(newest, unitTypes);
@@ -6710,9 +6709,10 @@ class LivingModel {
       const current = types[block.type];
       if (!current) continue;
       const authored = current.upgradesTo ? types[current.upgradesTo] : undefined;
-      const target = authored ?? (roster ? nextRosterUnitInCategory(roster, current.id) : undefined);
+      const generic = this.isGenericUnitId(current.id);
+      const target = authored ?? (!generic && roster ? nextRosterUnitInCategory(roster, current.id) : undefined);
       if (!target || target.id === current.id) continue;
-      if (roster && development < requiredDevelopmentFor(target, roster)) continue;
+      if (!generic && roster && development < requiredDevelopmentFor(target, roster)) continue;
 
       const cost = Math.max(5, Math.round((10 * target.upkeep) / BASELINE_UPKEEP));
       if (Number(state.economy.treasury ?? 0) < cost) break;
@@ -7025,7 +7025,13 @@ class LivingModel {
     const unitTypes = Military.getUnitTypes();
     // §4.3: muster through the equipment gate; short goods demote the unit to a levy
     const roster = Military.getRoster(state);
-    const resolved = this.resolveEquipment(state, roster, unitTypes, choice.unit.id, choice.unit.name);
+    const resolved = this.resolveEquipment(
+      state,
+      this.isGenericUnitId(choice.unit.id) ? undefined : roster,
+      unitTypes,
+      choice.unit.id,
+      choice.unit.name
+    );
     const unit =
       resolved.shortage && resolved.typeId === choice.unit.id
         ? choice.unit
@@ -7592,25 +7598,12 @@ class LivingModel {
     ).attackerWinPct;
   }
 
-  /** The burg's roster and its militia garrison. */
+  /** The burg's militia garrison, raised from generic branches. */
   private burgDefenders(burg: Burg): ArmyUnit[] {
-    const roster = this.burgDefenderRoster(burg);
     const unitTypes = Military.getUnitTypes();
-    if (!roster) return [];
     const tier = settlementTierFromPop(burg.population ?? 0);
     const walls = Number(burg.walls ?? 0);
-    return burg.capital ? garrisonUnits(roster, unitTypes, walls) : minorGarrisonUnits(roster, unitTypes, tier, walls);
-  }
-
-  private burgDefenderRoster(burg: Burg): ResolvedRoster | undefined {
-    if (burg.state) {
-      const owner = pack.states[burg.state];
-      if (owner?.i && !owner.removed) return Military.getRoster(owner);
-    }
-    const { content } = currentContent();
-    const culture = pack.cultures?.[burg.culture ?? 0];
-    const rosterId = inferRosterForCulture(culture?.name, content.rosters, content.defaultRoster, culture?.type);
-    return content.rosters[rosterId] ?? content.rosters[content.defaultRoster] ?? Object.values(content.rosters)[0];
+    return genericGarrisonUnits(unitTypes, walls, tier, Boolean(burg.capital));
   }
 
   applyArmySurvivors(state: State, regiment: Regiment, units: ArmyUnit[]): void {
@@ -8332,11 +8325,13 @@ class LivingModel {
   private raiseRebelRegiment(stateId: number, burg: Burg): Regiment | null {
     const state = pack.states[stateId];
     if (!state?.i || state.removed) return null;
-    const roster = this.burgDefenderRoster(burg) ?? Military.getRoster(state);
     const unitTypes = Military.getUnitTypes();
-    const unitId = roster?.recruitable.find(id => unitTypes[id]) ?? Object.keys(unitTypes)[0];
-    const unit = unitId ? unitTypes[unitId] : undefined;
+    const unit =
+      unitTypes.infantry ??
+      unitTypes.militia ??
+      Object.values(unitTypes).find(type => type.domain !== "space" && type.id !== "fleet");
     if (!unit) return null;
+    const unitId = unit.id;
 
     const tier = settlementTierFromPop(burg.population ?? 0);
     const blocks = Math.min(20, 1 + Math.floor(tier / 2));
@@ -8745,10 +8740,14 @@ class LivingModel {
     return undefined;
   }
 
+  /** A unit raised from a configured branch rather than selected from a roster. */
+  private isGenericUnitId(id: string): boolean {
+    return (options.map.military?.units ?? []).some(unit => isMilitaryBranch(unit) && unit.name === id);
+  }
+
   private pickMusterUnit(state: State): { unit: UnitType; regiment: Regiment | null } | null {
     const roster = Military.getRoster(state);
     const unitTypes = Military.getUnitTypes();
-    if (!roster) return null;
 
     const living = this.getState();
     const sSim = living.states[state.i];
@@ -8756,6 +8755,18 @@ class LivingModel {
 
     const { content, config } = currentContent();
     const maxUnits = config.military.maxUnitsPerArmy;
+
+    // generic branches first: levies are raised separately, fleets are not field musters
+    const branches = (options.map.military?.units ?? [])
+      .filter(unit => isMilitaryBranch(unit) && unit.type !== "levies" && unit.type !== "naval")
+      .map(unit => unitTypes[unit.name])
+      .filter((unit): unit is UnitType => Boolean(unit && unit.domain !== "space"));
+    for (const unit of branches) {
+      const regiment = this.findRegimentForUnit(state, unit.id, maxUnits);
+      return { unit, regiment };
+    }
+    if (!roster) return null;
+
     const heldBuildings = this.heldBuildings(state.i);
     const unlockSources = new Map<string, string[]>();
     for (const building of content.buildings) {

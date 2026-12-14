@@ -27,6 +27,7 @@ const EVADE = 55; // shooters step back from foes this near
 const LEASH = 80; // how far shooters step from their place to get in range
 const SPACE_EVADE = 14; // a ship's stand-off is shorter than a battalion's
 const SPACE_LEASH = 20;
+const PINNED = 0.8; // suppression at which troops stop advancing
 
 // in battalion fronts
 const WATCH = 5; // how far a guard goes for riders
@@ -177,6 +178,11 @@ class BattalionModule {
       const target =
         grips.find(foe => foe.id === battalion.target) ?? grips.reduce((a, b) => (off(b) < off(a) ? b : a));
       return { ...stand, target, steady: Movement.holdsWall(battle, battalion) };
+    }
+    // pinned troops keep their heads down: they return fire but do not leave cover
+    if (battalion.suppression >= PINNED) {
+      const target = pick(inRange());
+      return target ? shoot(target) : { ...stand, facing: order.facing };
     }
     // on the wall top a garrison battalion stands fast: it fights who comes up to it and shoots from there, going only for
     // stormers that got in over the walls by its post

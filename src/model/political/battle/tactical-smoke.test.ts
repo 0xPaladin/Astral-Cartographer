@@ -26,6 +26,43 @@ const regiment = (state: number, i: number, name: string, troops: Record<string,
 });
 
 describe("tactical battle smoke", () => {
+  it("carries ground classes into a modern battle and suppresses the foe", () => {
+    const rifle: BattleUnit = {
+      ...unit("rifle", "ranged", 500),
+      groundClass: "rifleInfantry",
+      groundRole: "infantry",
+      armor: 0,
+      penetration: 8,
+      suppression: 0.5,
+      indirectRange: 0
+    };
+    const battle = Battles.create({
+      type: "field",
+      name: "Modern smoke",
+      place: null,
+      x: 0,
+      y: 0,
+      cell: 0,
+      axis: 0,
+      era: "modern",
+      field: Battlefields.createEmpty(),
+      units: [rifle],
+      populationScale: 1,
+      attackers: [regiment(1, 1, "Red", { rifle: 600 })],
+      defenders: [regiment(2, 1, "Blue", { rifle: 600 })]
+    });
+    battle.rehearsal = true;
+    expect(battle.era).toBe("modern");
+    expect(battle.battalions.every(battalion => battalion.groundClass === "rifleInfantry")).toBe(true);
+
+    let peak = 0;
+    for (let tick = 0; tick < 80; tick++) {
+      Battles.tick(battle);
+      peak = Math.max(peak, ...battle.battalions.map(battalion => battalion.suppression));
+    }
+    expect(peak).toBeGreaterThan(0);
+  });
+
   it("builds battalions and advances a tick", () => {
     const battle = Battles.create({
       type: "field",

@@ -3,7 +3,17 @@
 import type { BattleType } from "@/model/political/battle/battle-rules";
 
 export type BattleTheatre = "ground" | "sea" | "space";
+export type BattleEra = "medieval" | "industrial" | "modern" | "future";
 export type SpaceDoctrine = "line" | "missile";
+
+export const DEFAULT_BATTLE_ERA: BattleEra = "medieval";
+
+/** A configured era wins; an Astral map otherwise starts modern. */
+export const getBattleEra = (): BattleEra => {
+  const configured = typeof options !== "undefined" ? options.map?.battle?.era : undefined;
+  if (configured) return configured;
+  return typeof options !== "undefined" && options.map?.astral ? "modern" : DEFAULT_BATTLE_ERA;
+};
 
 export const DEFAULT_SPACE_DOCTRINE: SpaceDoctrine = "line";
 export const SPACE_POPULATION_SCALE = 10; // ships in a population point: keeps a space battalion at 1-30 ships

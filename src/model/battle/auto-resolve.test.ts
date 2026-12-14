@@ -37,6 +37,90 @@ const modifiers = {
   labels: []
 };
 
+const modern = {
+  rifle: {
+    id: "rifle",
+    category: "ranged",
+    attack: 9,
+    defense: 7,
+    charge: 0,
+    missile: 12,
+    men: 100,
+    ground: { class: "rifleInfantry" }
+  },
+  tank: {
+    id: "tank",
+    category: "artillery",
+    attack: 22,
+    defense: 18,
+    charge: 0,
+    missile: 16,
+    men: 20,
+    ground: { class: "mainBattleTank" }
+  },
+  bomber: {
+    id: "bomber",
+    category: "cavalry",
+    attack: 20,
+    defense: 10,
+    charge: 0,
+    missile: 18,
+    men: 12,
+    ground: { class: "fighterBomber" }
+  }
+} as unknown as Record<string, UnitType>;
+
+const rifles: ArmyUnit[] = [{ type: "rifle", count: 100, exp: 0 }];
+const tanks: ArmyUnit[] = [{ type: "tank", count: 20, exp: 0 }];
+const bombers: ArmyUnit[] = [{ type: "bomber", count: 12, exp: 0 }];
+
+describe("auto-resolve modern ground matchup", () => {
+  it("lets armour break infantry and infantry struggle against armour", () => {
+    const tankVsRifle = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    const rifleVsTank = effectivePower(rifles, tanks, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    expect(tankVsRifle).toBeGreaterThan(rifleVsTank);
+  });
+
+  it("lets aviation hunt armour and air defence answer it", () => {
+    const bomberVsTank = effectivePower(bombers, tanks, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    const tankVsBomber = effectivePower(tanks, bombers, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    expect(bomberVsTank).toBeGreaterThan(tankVsBomber);
+  });
+
+  it("keeps the medieval category matchup when no era is set", () => {
+    const medieval = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "medieval");
+    const modernEra = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    expect(medieval).not.toBe(modernEra);
+  });
+
+  it("carries the era into a session and its odds", () => {
+    const session = initBattleSession({
+      config: DEFAULT_CONFIG,
+      unitTypes: modern,
+      attacker: { factionId: 1, armyId: "a", units: rifles.map(unit => ({ ...unit })) },
+      defender: { factionId: 2, armyId: "b", units: tanks.map(unit => ({ ...unit })) },
+      cell: 0,
+      regionId: 0,
+      assault: false,
+      modifiers,
+      era: "modern"
+    });
+    expect(session.era).toBe("modern");
+    const odds = estimateOdds(
+      DEFAULT_CONFIG,
+      { factionId: 1, armyId: "a", units: rifles },
+      { factionId: 2, armyId: "b", units: tanks },
+      modifiers,
+      modern,
+      "ground",
+      null,
+      "modern"
+    );
+    expect(odds.attackerWinPct).toBeGreaterThanOrEqual(0);
+    expect(odds.attackerWinPct).toBeLessThanOrEqual(100);
+  });
+});
+
 describe("auto-resolve space matchup and strategic multipliers", () => {
   it("uses space roles instead of land categories in space", () => {
     const fighterVsCapital = effectivePower(fighter, capital, 1, types, "balanced", "balanced", "space");

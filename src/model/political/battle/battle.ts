@@ -1,13 +1,22 @@
 // Phase 7 TODO: upstream `replay.ts` is not ported; it needs the Chronicle events/dates modules.
 import { sum } from "d3";
 import {
+  type BattleEra,
   type BattleSettings,
   type BattleTheatre,
   DEFAULT_BATTLE_SETTINGS,
   MAX_FORTUNE,
   type SpaceDoctrine
 } from "@/data/battle-options";
-import { MATCHUP, SPACE_MATCHUP, type SpaceClass, type SpaceRole } from "@/data/roster-content";
+import { groundMatchup } from "@/data/ground-classes";
+import {
+  type GroundClass,
+  type GroundRole,
+  MATCHUP,
+  SPACE_MATCHUP,
+  type SpaceClass,
+  type SpaceRole
+} from "@/data/roster-content";
 import type { SideMagic } from "@/model/battle/battle";
 import { getUnitPower } from "@/model/political/military-units";
 import type { Point } from "@/types/global";
@@ -180,6 +189,13 @@ export interface Battalion {
   type: string;
   spaceClass?: SpaceClass; // hull class, for the tooltip and the roster
   spaceRole?: SpaceRole; // tactical role: screen, carrier, fighter and so on
+  groundClass?: GroundClass; // ground class, for the tooltip and the roster
+  groundRole?: GroundRole; // tactical role: infantry, armour, artillery and so on
+  armor: number;
+  penetration: number;
+  suppression: number; // 0..1, pinned near 1
+  suppressionRate: number; // added per shot
+  indirectRange: number; // metres; artillery fires past its direct range
   kind: Kind;
   stats: BattalionStats;
   initial: number;
@@ -357,6 +373,7 @@ export type Settled = Record<Side, GeneralChoice>;
 export interface Battle {
   type: BattleType;
   theatre: BattleTheatre;
+  era: BattleEra;
   doctrine: SpaceDoctrine | null;
   name: string;
   place: string | null;
@@ -411,6 +428,7 @@ export interface BattleSetup
   extends Pick<Battle, "type" | "name" | "place" | "x" | "y" | "cell" | "axis" | "field" | "units" | "populationScale">,
     Partial<Pick<Battle, "settings" | "seed" | "weather" | "mud" | "ice" | "heat" | "hour" | "latitude">> {
   theatre?: BattleTheatre;
+  era?: BattleEra;
   doctrine?: SpaceDoctrine | null;
   magic?: BattleMagic;
   attackers: BattleRegiment[];
@@ -493,6 +511,7 @@ class BattleModule {
       scene: null,
       ...rest,
       theatre: setup.theatre ?? "ground",
+      era: setup.era ?? "medieval",
       doctrine: setup.doctrine ?? null,
       magic: setup.magic ?? emptyMagic(),
       settings: { ...DEFAULT_BATTLE_SETTINGS, ...settings },
@@ -1297,6 +1316,17 @@ class BattleModule {
       const cover =
         (besieging ? wallCover : shot && (to.wood || to.burg) ? COVER : 1) *
         Works.getShelter(battle, battalion, target);
+      // small arms barely dent armour: penetration decides what a hit can do
+      if (battle.era !== "medieval" && target.armor > 0) {
+        const pen = Math.max(battalion.penetration, 1);
+        power *= Math.min(Math.max(pen / (pen + target.armor), 0.1), 1);
+      }
+      // suppression pins a battalion even when its casualties are light
+      const suppressive = battalion.suppressionRate * (shot ? 1 : 0.6) * (1 - (1 - cover) * 0.5);
+      if (suppressive > 0) {
+        target.suppression = Math.min(1, target.suppression + suppressive * 0.35);
+        target.hit = true;
+      }
 
       if (shot) power *= SKIES[battle.weather].shot * (battalion.stats.range ? 1 : THROWN.strength);
       else battalion.impetus = 1 + (battalion.impetus - 1) * SPENT;
@@ -1357,12 +1387,14 @@ class BattleModule {
     this.shake(battle, lost, 6); // once all losses are in: no order among them
   }
 
-  /** The roster category or space role matchup of a striker against its target; 1 without one. */
+  /** The roster category, ground role or space role matchup of a striker against its target; 1 without one. */
   private getMatchup(battle: Battle, attacker: Battalion, target: Battalion): number {
     const own = battle.units.find(unit => unit.name === attacker.unit);
     const foe = battle.units.find(unit => unit.name === target.unit);
     if (battle.theatre === "space" && own?.spaceRole && foe?.spaceRole)
       return SPACE_MATCHUP[own.spaceRole][foe.spaceRole];
+    if (battle.era !== "medieval" && attacker.groundRole && target.groundRole)
+      return groundMatchup(attacker.groundRole, target.groundRole);
     return own?.category && foe?.category ? MATCHUP[own.category][foe.category] : 1;
   }
 
@@ -1401,6 +1433,7 @@ class BattleModule {
               : "rest";
       const exertion = EXERTION[doing] * (battle.heat && doing !== "rest" ? HEAT : 1);
       battalion.energy = Math.min(Math.max(battalion.energy - exertion, 0), 1);
+      battalion.suppression = Math.max(0, battalion.suppression - 0.12); // pinned troops recover between bursts
     }
   }
 
@@ -1588,7 +1621,8 @@ class BattleModule {
     const side = battle[battalion.side];
     const state = !standing && Movement.isRunning(battalion) ? BROKEN : side.phase === "shock" ? SHOCK : 1;
     const fortune = standing ? 1 : this.getFortune(side.die, battle.settings.fortune);
-    return troops * battalion.stats.upkeep * of * state * fortune * (0.5 + battalion.energy / 2);
+    const pinned = 1 - battalion.suppression * 0.35; // pinned troops keep their heads down
+    return troops * battalion.stats.upkeep * of * state * fortune * (0.5 + battalion.energy / 2) * pinned;
   }
 
   /** What speed adds to a blow: a charge's, spent within a round or two at grips; a missile's, the more the nearer it was loosed */
@@ -1787,6 +1821,13 @@ class BattleModule {
           type: unit.type,
           spaceClass: unit.spaceClass,
           spaceRole: unit.spaceRole,
+          groundClass: unit.groundClass,
+          groundRole: unit.groundRole,
+          armor: unit.armor ?? 0,
+          penetration: unit.penetration ?? 0,
+          suppression: 0,
+          suppressionRate: unit.suppression ?? 0,
+          indirectRange: unit.indirectRange ?? 0,
           kind: Battalions.getKind(unit.type, unit.range, battle.field.open !== null, battle.type),
           stats: {
             power: getUnitPower(unit),

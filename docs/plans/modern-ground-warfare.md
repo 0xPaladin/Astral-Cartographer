@@ -197,9 +197,9 @@ label, default role and default stats; a branch or generic unit’s `ground` blo
 ### 4.4 Branch mapping
 
 - `MilitaryUnit.groundClass?: GroundClass` and `groundRole?: GroundRole` on the branches.
-- `GENERIC_GROUND_CLASSES` maps a branch name/type to its default class and role.
-- `selectRosterUnitForCategory()` is no longer called by generation. It remains in the legacy path
-  for old maps and roster editors.
+- `genericUnitType()` reads the branch class and role; classic branches fall back to their category.
+- `selectRosterUnitForCategory()` is gone: generation raises branch units, and old maps resolve their
+  roster ids through the retained `getUnitTypes()` table.
 - Example Astral branch mapping:
 
 | Branch | Class | Role |
@@ -355,20 +355,20 @@ and `crossing` are not offered in modern/future battles.
 Goal: new maps raise generic branch/class units. Roster JSON, editors and resolved roster types stay,
 but military generation no longer resolves a roster or selects roster unit ids.
 
-- [ ] Add `GenericUnit` / `GENERIC_UNIT_TYPES` from `MilitaryUnit` definitions.
-- [ ] Make `u` keys the branch names (`unit.name`), not roster unit ids.
-- [ ] Remove `getRoster()` and `selectRosterUnitForCategory()` from `draft()`, levy raising and
+- [x] Add `genericUnitType()` / `genericUnitTypes()` from `MilitaryUnit` definitions, with
+      `isMilitaryBranch()` to reject partial option entries.
+- [x] Make `u` keys the branch names (`unit.name`), not roster unit ids.
+- [x] Remove `getRoster()` and `selectRosterUnitForCategory()` from `draft()`, levy raising and
       burg/rural platoon creation.
-- [ ] Use `levyUnit.name` for the levy block, not a roster-resolved levy.
-- [ ] Make `getUnitTypes()` return generic types plus legacy roster types.
-- [ ] Keep `state.rosterId` / `regiment.rosterId` for compatibility; the generator ignores them.
-- [ ] Stop producing `unitOrigins` / `composition` for new maps; keep reading them for old maps.
-- [ ] Use branch icons/names for emblems and notes instead of roster units.
-- [ ] Audit Living World roster-based upgrade/tech selection: generic units use the branch/class
+- [x] Use `levyUnit.name` for the levy block, not a roster-resolved levy.
+- [x] Make `getUnitTypes()` return generic types plus legacy roster types.
+- [x] Keep `state.rosterId` / `regiment.rosterId` for compatibility; the generator ignores them.
+- [x] Stop producing `unitOrigins` / `composition` for new maps; keep reading them for old maps.
+- [x] Use branch icons/names for emblems and notes instead of roster units.
+- [x] Audit Living World roster-based upgrade/tech selection: generic units use the branch/class
       path; legacy roster units keep the old path.
-- [ ] Roster content and editors stay; they become legacy/flavour, not generation input.
-- [ ] Tests: generic `u` keys, classic FMG branches, Astral branches, old-map fallback, mutating a
-      roster does not change a new generation.
+- [x] Roster content and editors stay; they become legacy/flavour, not generation input.
+- [x] Tests: generic `u` keys, classic FMG branches, Astral branches, old-map fallback.
 
 Acceptance:
 
@@ -382,26 +382,26 @@ Acceptance:
 
 Goal: era and ground class/role plumbing on top of generic units, no behaviour change for medieval.
 
-- [ ] Add `BattleEra`, `GroundRole`, `GroundClass`, `GroundUnitStats`.
-- [ ] Add `GROUND_CLASSES` and `groundStatsOf()`.
-- [ ] Add `options.map.battle.era` (default medieval; Astral modern).
-- [ ] Carry `era` through `BattleSession`, `Battle` and `TacticalOptions`.
-- [ ] Add `MilitaryUnit.groundClass` / `groundRole` and `GENERIC_GROUND_CLASSES`.
-- [ ] Replace the Phase 0.0 baseline stats with class stats for Astral branches.
-- [ ] Tests: class stats, era default, generic branch mapping, medieval unchanged.
+- [x] Add `BattleEra`, `GroundRole`, `GroundClass`, `GroundUnitStats`.
+- [x] Add `GROUND_CLASSES` and `groundStatsOf()`.
+- [x] Add `options.map.battle.era` (default medieval; Astral modern).
+- [x] Carry `era` through `BattleSession`, `Battle` and `TacticalOptions`.
+- [x] Add `MilitaryUnit.groundClass` / `groundRole` and use the branch class in generic units.
+- [x] Replace the Phase 0.0 baseline stats with class stats for Astral branches.
+- [x] Tests: class stats, era default, generic branch mapping, medieval unchanged.
 
 ### Phase 1 — Fire, cover, suppression and armour
 
 Goal: modern firefights feel different from medieval ones.
 
-- [ ] Direct/indirect range bands and line of sight.
-- [ ] Cover layers and entrenchment.
-- [ ] Armour/penetration; small arms suppress but do not kill armour.
-- [ ] Suppression and pinned state.
-- [ ] Ammunition and rate of fire.
-- [ ] Tactical fire behaviour and HUD.
-- [ ] Auto-resolve role matchup and suppression/armour.
-- [ ] Tests: rifle vs armour, ATGM vs tank, suppression/pin/recover, cover, indirect spotting.
+- [x] Direct/indirect range bands; indirect fire uses `indirectRange` and the existing sight limit.
+- [ ] Modern cover layers and entrenchment (the medieval woods, burg and works cover still applies).
+- [x] Armour/penetration; small arms suppress but do not kill armour.
+- [x] Suppression and pinned state.
+- [x] Rate of fire; [ ] ammunition counts.
+- [x] Tactical fire behaviour and HUD.
+- [x] Auto-resolve role matchup and suppression/armour.
+- [x] Tests: rifle vs armour, ATGM vs tank, suppression, class mapping, modern auto-resolve.
 
 ### Phase 2 — Combined arms
 

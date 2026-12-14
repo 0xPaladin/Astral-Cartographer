@@ -1,8 +1,10 @@
 import {
+  type BattleEra,
   type BattleSettings,
   type BattleTheatre,
   DEFAULT_BATTLE_SETTINGS,
   DEFAULT_SPACE_DOCTRINE,
+  getBattleEra,
   SPACE_POPULATION_SCALE,
   type SpaceDoctrine
 } from "@/data/battle-options";
@@ -44,6 +46,7 @@ export interface TacticalOptions {
   /** @deprecated use `theatre: "space"`. */
   astral?: boolean;
   theatre?: BattleTheatre;
+  era?: BattleEra;
   doctrine?: SpaceDoctrine;
   /** Override the magic aggregated from the session's rosters. */
   magic?: BattleMagic;
@@ -76,6 +79,7 @@ const toBattleRegiment = (
 /** The fork's battle session as the tactical engine's setup; it does not mutate either side. */
 export function toTacticalSetup(session: BattleSession, options: TacticalOptions = {}): BattleSetup {
   const space = options.theatre === "space" || options.astral === true;
+  const era = options.era ?? session.era ?? getBattleEra();
   const doctrine = space ? (options.doctrine ?? DEFAULT_SPACE_DOCTRINE) : null;
   const type = options.type ?? (space ? defineSpaceType(doctrine ?? undefined) : defineBattleType(session));
   const x = options.x ?? 0;
@@ -83,7 +87,7 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
   const units = toBattleUnits(
     session.unitTypes,
     [...session.attackerUnits.map(unit => unit.type), ...session.defenderUnits.map(unit => unit.type)],
-    { space, doctrine: doctrine ?? undefined }
+    { space, doctrine: doctrine ?? undefined, era }
   );
   const magic =
     options.magic ??
@@ -95,6 +99,7 @@ export function toTacticalSetup(session: BattleSession, options: TacticalOptions
   return {
     type,
     theatre: space ? "space" : (options.theatre ?? "ground"),
+    era,
     doctrine,
     name: options.name ?? `Battle at cell ${session.cell}`,
     place: options.place ?? null,

@@ -82,6 +82,33 @@ export function garrisonUnits(roster: ResolvedRoster, unitTypes: Record<string, 
   return units;
 }
 
+/** Garrison from generic branch units, used once generation stops reading rosters. */
+export function genericGarrisonUnits(
+  unitTypes: Record<string, UnitType>,
+  walls: number,
+  tier: number,
+  capital: boolean
+): ArmyUnit[] {
+  const land = Object.values(unitTypes).filter(type => type.domain !== "space" && type.id !== "fleet");
+  const melee =
+    land.find(type => type.id === "militia") ??
+    land.find(type => type.id === "infantry") ??
+    land.find(type => type.category === "melee") ??
+    land[0];
+  if (!melee) return [];
+  const ranged =
+    land.find(type => type.id === "garrison") ??
+    land.find(type => type.id === "archers") ??
+    land.find(type => type.category === "ranged") ??
+    melee;
+  const spears = capital ? 2 + walls * 2 : 1 + Math.max(0, walls);
+  const archers = capital ? 1 + walls : tier >= 2 || walls > 0 ? 1 : 0;
+  const units: ArmyUnit[] = [];
+  for (let i = 0; i < spears; i++) units.push({ type: melee.id, count: melee.men, exp: 0 });
+  for (let i = 0; i < archers; i++) units.push({ type: ranged.id, count: ranged.men, exp: 0 });
+  return units;
+}
+
 /** Local militia garrison for an undefended minor settlement. */
 export function minorGarrisonUnits(
   roster: ResolvedRoster,

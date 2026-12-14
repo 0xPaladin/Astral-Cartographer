@@ -65,9 +65,43 @@ The tactical engine consumes `BattleUnit`, not the stock `MilitaryUnit`:
 | `missile` | range in metres (`60 + missile × 40`, clamped 60–300) |
 | category speed | `melee 4.3`, `ranged 4.0`, `cavalry 9.0`, `artillery 2.5`, `monster 6.0`, `spellcaster 4.0` |
 | `exp` | morale/steadiness |
+| `ground` class/role | `BattleUnit.groundClass/groundRole`, armour, penetration, suppression, range |
 
 `BattleUnit` keeps `category` optional so fixture units and old tests still work without changing
 the stock military type or save format.
+
+### Eras and ground classes
+
+`options.map.battle.era` is `medieval` (default), `industrial`, `modern` or `future`. An Astral map
+with no explicit era starts **modern**; a non-Astral map starts medieval. The era is copied into
+`BattleSession.era` and the tactical `Battle`, so the same battle can be replayed with the same
+rules. Medieval battles ignore every ground class field and keep the category matchup unchanged.
+
+Modern/future units carry a **class** (`GroundClass`) and a **role** (`GroundRole`). The class
+supplies stats and range; the role supplies the tactical counter. `GROUND_CLASSES`
+(`src/data/ground-classes.ts`) holds the defaults, and a unit's `ground` block overrides them.
+`groundStatsOf()` resolves class → unit override → land stats, so legacy units still work.
+
+- **Class** — `rifleInfantry`, `mainBattleTank`, `selfPropelledGun`, `fighterBomber`, `sofTeam`,
+  and so on. The class fixes armour, penetration, suppression, mobility, indirect range and the
+  support identity.
+- **Role** — `infantry`, `armor`, `artillery`, `aviation`, `airDefence`, `recon`, `logistics`,
+  `specialOperations`, and so on. `GROUND_MATCHUP` multiplies blows by role against role.
+- **Armour** — a target with armour reduces incoming power by `penetration / (penetration + armour)`.
+  Small arms barely dent a tank; anti-tank and tank guns do.
+- **Suppression** — automatic fire adds suppression separately from casualties. It reduces the
+  battalion's power and stops it advancing at `0.8`; it decays every tick.
+- **Indirect fire** — a battalion with `indirectRange` fires out to that range instead of its direct
+  range. On the field this is line-of-sight artillery rather than a full mission system.
+
+The auto-resolver mirrors this: `groundUnitPower` adds armour, suppression and rate of fire, and
+`effectivePower` switches to `groundRoleShares` and `GROUND_MATCHUP` when the era is not medieval.
+`estimateOdds` and `stepBattleRound` take the same era.
+
+Generation no longer selects roster units. `draft()` raises the configured `MilitaryUnit` branch
+(`marines`, `armor`, `artillery`, `strike_wings`, …) as a generic `UnitType`, so `Regiment.u` keys
+are branch names rather than roster ids. Old maps keep their roster ids and still resolve through
+the legacy unit table; the roster JSON and editors stay as flavour content.
 
 ## Magic and matchup
 

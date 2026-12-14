@@ -38,7 +38,7 @@ export function getUnitPower(unit: UnitTraits): number {
 }
 
 export function getDefaultMilitaryUnits(): MilitaryUnit[] {
-  const units = [
+  const units: MilitaryUnitDefinition[] = [
     {
       icon: "🪓",
       name: "levies",
@@ -47,7 +47,8 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       crew: 1,
       power: 0.5,
       type: "levies",
-      separate: 0
+      separate: 0,
+      groundClass: "levy"
     },
     {
       icon: "⚔️",
@@ -58,6 +59,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 1,
       type: "melee",
       separate: 0,
+      groundClass: "lineInfantry",
       goods: ["Arms"]
     },
     {
@@ -69,6 +71,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 1,
       type: "ranged",
       separate: 0,
+      groundClass: "archer",
       goods: ["Arms"]
     },
     {
@@ -80,6 +83,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 2,
       type: "mounted",
       separate: 0,
+      groundClass: "cavalry",
       goods: ["Horses", "Camels", "Tack"]
     },
     {
@@ -91,6 +95,7 @@ export function getDefaultMilitaryUnits(): MilitaryUnit[] {
       power: 12,
       type: "machinery",
       separate: 0,
+      groundClass: "fieldGun",
       goods: ["Artillery", "Gunpowder"]
     },
     {
@@ -125,7 +130,8 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       crew: 1,
       power: 0.5,
       type: "levies",
-      separate: 0
+      separate: 0,
+      groundClass: "levy"
     },
     {
       icon: "⚡",
@@ -136,6 +142,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "melee",
       separate: 0,
+      groundClass: "assaultInfantry",
       goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
@@ -147,6 +154,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 1.5,
       type: "ranged",
       separate: 0,
+      groundClass: "rifleInfantry",
       goods: ["Conventional Munitions", "Small Arms, Energy", "Small Arms, Advanced"]
     },
     {
@@ -254,6 +262,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 18,
       type: "armor",
       separate: 0,
+      groundClass: "mainBattleTank",
       goods: ["Composite Building Material", "Conventional Munitions", "Parts, Starship Maintenance"]
     },
     {
@@ -265,6 +274,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 22,
       type: "artillery",
       separate: 0,
+      groundClass: "selfPropelledGun",
       goods: ["Conventional Munitions", "Semiconductors & Avionics", "Common Metals & Feedstock"]
     },
     {
@@ -276,6 +286,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 12,
       type: "aviation",
       separate: 0,
+      groundClass: "fighterBomber",
       goods: ["Parts, Starship Maintenance", "Semiconductors & Avionics", "Fusion Plants"]
     },
     {
@@ -287,6 +298,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 2,
       type: "logistics",
       separate: 0,
+      groundClass: "supplyColumn",
       goods: ["Basic Rations & Organics", "Tools, Industrial", "Parts, Starship Maintenance"]
     },
     {
@@ -298,6 +310,7 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
       power: 6,
       type: "specialOperations",
       separate: 0,
+      groundClass: "sofTeam",
       goods: ["Small Arms, Advanced", "Exotic Circuitry & AI Cores", "Medical Supplies, Advanced"]
     },
     {
