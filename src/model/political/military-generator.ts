@@ -15,13 +15,7 @@ import { minmax, rn, si } from "@/utils/number-utils";
 import { gauss, ra, rand } from "@/utils/probability-utils";
 import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
-import {
-  type Formation,
-  planStateTheaters,
-  type SurveyedSystem,
-  surveyStateSystems,
-  type Theater
-} from "./astral-forces";
+import { type Formation, planStateTheaters, type SurveyedSystem, surveyState, type Theater } from "./astral-forces";
 import { ASTRAL_FLEET_UNIT_NAMES, astralDoctrineModifier, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
 
@@ -680,8 +674,9 @@ class MilitaryModule {
     platoons: Platoon[],
     state: State
   ): { theaters: Theater[]; formations: Formation[]; regiments: Regiment[] } {
-    const systems = surveyStateSystems(state.i);
-    const theaters = planStateTheaters(state.i);
+    const survey = surveyState(state.i);
+    const systems = survey?.systems ?? [];
+    const theaters = planStateTheaters(state.i, survey);
     if (!systems.length || !theaters.length) {
       return { theaters: [], formations: [], regiments: this.form(platoons, state) };
     }
