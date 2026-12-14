@@ -1,5 +1,6 @@
 import { DEAL_KINDS } from "@/model/economy/deals";
 import { DEMAND_PRIORITY, getDemandTargets } from "@/model/economy/demand";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Trade } from "@/model/economy/trade";
 import { resolveSystemSocietyMeta } from "@/model/physical/astral-naming";
 import type { Burg } from "@/model/political/burgs-generator";
@@ -104,6 +105,8 @@ export function applySectorAutarky(
     const dev = Development.ofCell(burg.cell);
     const factors = sectorAutarkyFactors(burg);
     const demandTargets = getDemandTargets(burg.population || 0);
+    const state = pack.states?.[burg.state ?? 0];
+    const nonMarket = Boolean(state?.i && effectiveEconomyMode(state) !== "market");
 
     for (let cat = 0; cat < DEMAND_PRIORITY.length; cat++) {
       const category = DEMAND_PRIORITY[cat];
@@ -119,6 +122,14 @@ export function applySectorAutarky(
 
         const units = rn(shortage / candidate.coverageWeight, 2);
         if (units < 0.01) continue;
+
+        if (nonMarket) {
+          // Command and post-scarcity polities allocate from production; seed the goods, do not consume them here.
+          day.produced[candidate.goodId] = (day.produced[candidate.goodId] || 0) + units;
+          shortage = Math.max(0, shortage - units * candidate.coverageWeight);
+          if (shortage <= 0.001) break;
+          continue;
+        }
 
         const price = candidate.good.value;
         Trade.recordDeal(burg.i!, day.market.i, candidate.goodId, DEAL_KINDS.kept, { units, price, tax: 0 });

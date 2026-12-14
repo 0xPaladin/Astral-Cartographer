@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phase 6 delivered; all phases complete
+**Status:** Phases 0–6 delivered; system dialog and post-scarcity coherence follow-ups delivered
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -75,7 +75,7 @@ The physical layer is good and worth keeping. The accounting layer is the part t
 | Economy terms | `EconomyTerms` (`economy-view.ts:55`) | tooltips branch on `isAstral()` | branch on mode; capacity/extraction/leakage/supply/access/reserves |
 | State budget editor | `state-budget-editor.ts:179` | sales/poll tax, market license, budget, corruption, tariffs | mode selector; extraction rate; allocation/leakage; trade restrictions |
 | State economy overview | `economy-overview.ts` | product, wealth, taxes, budget, prosperity | non-market cards: capacity, extraction, allocation, leakage, supply, access, reserves |
-| Burg economy overview | `burg-economy-overview.ts` | production, consumption, treasury, balance | non-market: output/allocation; hide credits |
+| Burg economy overview | `burg-economy-overview.ts` | production, consumption, treasury, balance | non-market: redirected to the System Capacity dialog |
 | Markets | `markets-overview.ts`, `market-overview.ts` | stock, price, margin, deals | non-market: throughput/supply; no credit prices |
 | States editor | `states-editor.ts:169` columns | treasury, tax burden, corruption, prosperity, product, wealth | mode column; mode-aware figures |
 | Living economy | `Living.stepEconomy` (`living-generator.ts:2837`) | regenerates, settles debt | bank capacity; supply crisis instead of debt |
@@ -651,6 +651,25 @@ CSV exports.
   provinces leave the command columns blank. The Factions CSV adds **Mode** and **Influence / Day**.
 - Tests: `economy-overview.test.ts` checks the mode-aware state and province figure arrays; the full suite
   remains green.
+
+### Follow-up delivery — non-market systems
+
+- `BurgEconomyOverview.open()` now redirects command and post-scarcity systems to a new **System Capacity**
+  dialog in `economy-overview.ts`. The dialog shows the system's own capacity, output, allocation,
+  consumption and prosperity, then the polity's extraction, allocation, supply, stockpile and hard
+  currency.
+- The Star Systems overview opens that dialog from Product, Prosperity, Balance and Wealth for non-market
+  systems, and shows **Wealth** as a dash.
+- `capacityOfBurg()` exposes a system's contribution to its polity's capacity.
+- Tests: `command-ledger.test.ts` (burg capacity) and `economy-overview.test.ts` (System Capacity dialog).
+
+### Follow-up delivery — post-scarcity coherence
+
+- `DEMAND_TARGET_FACTORS` stays the physical need model in every mode; post-scarcity changes supply and access, not need quantities.
+- `postScarcityLiving()` in `prosperity.ts` applies the needs 0.9 and access 0.8 floors to every burg, rural cell and system reading, not only the state card. `commandLedger.access` reuses the same floors.
+- Sector autarky is now mode-aware: market polities keep local `kept` consumption, while command and post-scarcity polities seed domestic goods into production for `CommandOrders`, avoiding a second household consumption layer. Domestic feedstock is unchanged.
+- Post-scarcity wants get a higher luxury cap and broader variety through `POST_SCARCITY_LUXURY_LIMIT` and `POST_SCARCITY_VARIETY`; needs still use the normal variety.
+- Tests: `prosperity.test.ts` (shared post-scarcity floors), `sector-autarky.test.ts` (command seeding, no local consumption) and `production-generator.test.ts` (post-scarcity luxury cap).
 
 ---
 

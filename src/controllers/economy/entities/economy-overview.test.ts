@@ -136,6 +136,23 @@ describe("EconomyOverview command state", () => {
     expect(body.textContent).not.toContain("Sales tax");
   });
 
+  it("opens the system capacity dialog for a non-market system", () => {
+    EconomyOverview.openSystemCapacity(1);
+    const body = document.querySelector("#systemCapacity1Body")!;
+
+    expect(body.textContent).toContain("System capacity");
+    expect(body.textContent).toContain("Output");
+    expect(body.textContent).toContain("Allocated");
+    expect(body.textContent).toContain("Consumption");
+    expect(body.textContent).toContain("Prosperity");
+    expect(body.textContent).toContain("Supply security");
+    expect(body.textContent).toContain("Stockpile");
+    expect(body.textContent).toContain("Hard currency");
+    expect(body.textContent).toContain("Extraction");
+    expect(body.textContent).toContain("Allocation");
+    expect(body.textContent).not.toContain("Revenue and expenses");
+  });
+
   it("shows the command capacity share in a province without credits", () => {
     EconomyOverview.open("province", 1);
     const body = document.querySelector("#provinceEconomy1Body")!;
