@@ -136,7 +136,11 @@ import type { Belt } from "@/model/physical/astral-system/system";
 import { Kingdom } from "@/model/political/kingdom";
 import { settlementHasWaterBorder } from "@/model/political/kingdom-settlements";
 import { Styles } from "@/model/styles/styles";
-import { extractSystemOriginContext, preparePlanetaryGenerationConfig } from "@/model/system/planetary-polity";
+import {
+  extractSystemOriginContext,
+  preparePlanetaryGenerationConfig,
+  systemOriginSummary
+} from "@/model/system/planetary-polity";
 import { summarizeSurfaceIntoRegions } from "@/model/system/region-bridge";
 import { type CelestialBody, SolarSystem } from "@/model/system/solar-system";
 import type { SystemCharacterRecord } from "@/model/system/system-characters";
@@ -1649,7 +1653,7 @@ export class AstralShellController {
     const originContext =
       active?.originContext ??
       parked?.originContext ??
-      (typeof pack !== "undefined" ? extractSystemOriginContext(pack, burgId) : undefined);
+      (typeof pack !== "undefined" ? systemOriginSummary(pack, burgId) : undefined);
     const isSolPreset = active?.isSolPreset ?? parked?.isSolPreset;
     const sectorSetting = this.state.civSetting;
     const resolvedRegime = resolveSystemRegime(requestedRegime, { sectorSetting, originContext, isSolPreset });

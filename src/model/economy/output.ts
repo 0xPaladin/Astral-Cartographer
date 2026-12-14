@@ -1,5 +1,6 @@
 import { sum } from "d3";
 import { DEFAULT_CULTURE_TYPE } from "@/data/culture-types";
+import { Pack } from "@/model/graph/pack-generator";
 import type { Zone } from "@/model/political/zones-generator";
 import { Development } from "@/model/society/development-generator";
 import type { Good } from "@/types/economy";
@@ -84,15 +85,42 @@ export const TRADING_POST_EARNINGS = 1.2; // a trading post lifts rural earnings
 class OutputModule {
   private zoneCellSets: Map<number, Set<number>> | null = null; // lazy zoneId -> cells lookup, built only when a good uses zone multipliers
   private zoneCellSetsSource: Zone[] | null = null;
+  private ruralCache: { source: unknown[]; rural: Record<number, number>[] } | null = null;
 
   forgetZones(): void {
     this.zoneCellSets = null;
+    this.ruralCache = null;
   }
 
   /** Each cell's rural output a day, units by good id */
   getRural(): Record<number, number>[] {
+    const source = [
+      pack.cells.pop,
+      pack.cells.biome,
+      pack.cells.good,
+      pack.cells.culture,
+      pack.cells.state,
+      pack.cells.religion,
+      pack.cells.burg,
+      pack.cells.h,
+      pack.cells.i,
+      pack.burgs,
+      pack.states,
+      pack.cultures,
+      pack.provinces,
+      pack.religions,
+      pack.zones,
+      pack.history?.living,
+      typeof options === "undefined" ? undefined : options.map.goods,
+      Pack.revision
+    ];
+    if (this.ruralCache && source.every((value, i) => value === this.ruralCache!.source[i]))
+      return this.ruralCache.rural;
+
     const biomes = Goods.getBiomesProduction();
-    return Array.from(pack.cells.i, cellId => this.getCell(cellId, biomes));
+    const rural = Array.from(pack.cells.i, cellId => this.getCell(cellId, biomes));
+    this.ruralCache = { source, rural };
+    return rural;
   }
 
   /** The land cell whose people work a cell's output: its own, or a shore cell of the same market */

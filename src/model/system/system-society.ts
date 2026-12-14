@@ -833,10 +833,17 @@ function culturePartition(
   });
 }
 
+/** The origin facts a regime decision reads; a full context is a valid source. */
+type SystemRegimeOrigin = Partial<SystemOriginContext> & Pick<SystemOriginContext, "isCapital" | "port">;
+
 /** Derive the active culture regime for a star system from user choice or sector context. */
 export function resolveSystemRegime(
   requested: SystemCultureRegime = "auto",
-  opts: { sectorSetting?: string; originContext?: SystemOriginContext; isSolPreset?: boolean } = {}
+  opts: {
+    sectorSetting?: string;
+    originContext?: SystemRegimeOrigin;
+    isSolPreset?: boolean;
+  } = {}
 ): ResolvedSystemRegime {
   if (requested !== "auto") return requested;
   if (opts.isSolPreset) return "nearFuture";
@@ -860,7 +867,12 @@ export function resolveSettingForRegime(regime: ResolvedSystemRegime, sectorSett
 /** Default FMG culture set for a system regime: nearFuture -> All-world, swordAndPlanet -> RPG Fantasy, sector -> sector default. */
 export function defaultSystemCultureSetForRegime(
   regime: SystemCultureRegime = "auto",
-  opts: { sectorSetting?: string; originContext?: SystemOriginContext; isSolPreset?: boolean; fallback?: string } = {}
+  opts: {
+    sectorSetting?: string;
+    originContext?: SystemRegimeOrigin;
+    isSolPreset?: boolean;
+    fallback?: string;
+  } = {}
 ): string {
   const resolved = resolveSystemRegime(regime, opts);
   if (resolved === "nearFuture") return "world";
