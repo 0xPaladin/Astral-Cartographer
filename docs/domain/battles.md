@@ -99,6 +99,19 @@ supplies stats and range; the role supplies the tactical counter. `GROUND_CLASSE
 - **Ammunition** — modern ground classes carry a volley count. A battalion that runs dry stops
   shooting and closes with the foe. Medieval units and legacy rosters have no limit.
 
+### Modern scale and balance
+
+`BattleScale` keeps a metre and eight seconds a tick for medieval battles. Industrial, modern and
+future battles widen the field (×1.15, ×1.6, ×2.4) and lengthen the tick (10, 20 and 30 seconds), so
+weapon ranges and movement stay in proportion instead of crossing the whole field in a minute. The
+tactical tooltip converts pace back with the battalion's own era.
+
+Modern fire uses `MODERN_KILL_RATE` (0.009) rather than the medieval `KILL_RATE` (0.0125): dispersed
+troops survive longer, and support, suppression and armour decide more of the fight. Suppression is
+tuned in one place (`SUPPRESSION`: added per shot, decay per tick, pin threshold and the power kept
+while pinned). `groundStatsOf()` caches per unit type, and the map development used for branch
+variants is sampled at most every 50 calls, so the extra modern state does not run on every tick.
+
 The auto-resolver mirrors this: `groundUnitPower` adds armour, suppression and rate of fire, and
 `effectivePower` switches to `groundRoleShares` and `GROUND_MATCHUP` when the era is not medieval.
 `estimateOdds` and `stepBattleRound` take the same era.

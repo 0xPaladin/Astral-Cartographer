@@ -1,7 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { DEFAULT_CONFIG } from "@/data/battle-config";
+import { createSupport } from "@/data/battle-options";
+import type { UnitType } from "@/data/roster-content";
+import { finalizeBattle, initBattleSession, stepBattleRound } from "@/model/battle/battle";
 import "@/model/globals";
 import "@/model/options/options-defaults";
 import { Options } from "@/model/options/options-model";
+import { createRng } from "@/utils/rng";
 import { fnv1aHex } from "./hash";
 import { OrogenGenerationPipeline } from "./orogen-pipeline";
 import { runOrogenGeneration } from "./orogen-runner";
@@ -84,6 +89,77 @@ function sections(): Record<string, string> {
     names: digest([...pack.burgs.map(burg => burg.name), ...pack.states.map(state => state.name)])
   };
 }
+
+describe("modern battle determinism", () => {
+  const types = {
+    rifle: {
+      id: "rifle",
+      name: "rifle",
+      category: "ranged",
+      men: 100,
+      quantity: 100,
+      blocks: 1,
+      attack: 9,
+      defense: 7,
+      charge: 0,
+      missile: 12,
+      cost: 1,
+      upkeep: 0.01,
+      ground: { class: "rifleInfantry" }
+    },
+    tank: {
+      id: "tank",
+      name: "tank",
+      category: "artillery",
+      men: 20,
+      quantity: 20,
+      blocks: 1,
+      attack: 22,
+      defense: 18,
+      charge: 0,
+      missile: 16,
+      cost: 1,
+      upkeep: 0.01,
+      ground: { class: "mainBattleTank" }
+    }
+  } as unknown as Record<string, UnitType>;
+
+  const modifiers = {
+    walls: 0,
+    defenderEncamped: false,
+    defenderAmbushed: false,
+    attackerCrossedRiver: false,
+    labels: []
+  };
+
+  const run = () => {
+    const session = initBattleSession({
+      config: DEFAULT_CONFIG,
+      unitTypes: types,
+      attacker: { factionId: 1, armyId: "a", units: [{ type: "rifle", count: 600, exp: 1 }] },
+      defender: { factionId: 2, armyId: "b", units: [{ type: "tank", count: 120, exp: 2 }] },
+      cell: 0,
+      regionId: 0,
+      assault: false,
+      modifiers,
+      era: "modern",
+      support: { attackers: createSupport({ artillery: 1 }), defenders: createSupport({ antiAir: 1 }) }
+    });
+    const rng = createRng("modern-battle");
+    while (session.status === "active" && session.round < 12) stepBattleRound(session, rng.next);
+    const outcome = finalizeBattle(session, rng.next);
+    return {
+      status: session.status,
+      history: session.history,
+      attacker: outcome.attacker.units.map(unit => unit.count),
+      defender: outcome.defender.units.map(unit => unit.count)
+    };
+  };
+
+  it("replays the same modern ground battle from the same seed", () => {
+    expect(run()).toEqual(run());
+  });
+});
 
 describe("determinism audit", () => {
   beforeAll(() => {

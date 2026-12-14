@@ -1333,7 +1333,7 @@ class BattleSceneRenderer {
     const troops = `${capitalize(battalion.unit.replace(/_/g, " "))}: ${battalion.troops} / ${battalion.initial}`;
     if (battalion.status !== "ready" && battalion.status !== "routed")
       return `${troops}, ${BATTLE_STATUS_LABELS[battalion.status]}`;
-    const kmh = BattleScale.toMetresPerSecond(Math.hypot(battalion.vx, battalion.vy)) * 3.6;
+    const kmh = BattleScale.toMetresPerSecond(Math.hypot(battalion.vx, battalion.vy), battalion.era) * 3.6;
     const speed = `${t("Speed")}: ${convertSpeed(kmh)} ${getSpeedUnit()}`;
     const range = battalion.stats.range
       ? `${t("Range", { context: "weapon" })}: ${formatLength(battalion.stats.range)}`

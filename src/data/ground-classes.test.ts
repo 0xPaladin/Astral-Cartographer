@@ -53,6 +53,7 @@ describe("ground classes", () => {
     const medieval = unit();
     expect(groundStatsOf(medieval).role).toBe("infantry");
     expect(groundStatsOf(medieval).armor).toBe(0);
+    expect(groundStatsOf(medieval)).toBe(groundStatsOf(medieval)); // cached per unit type
   });
 
   it("lets penetration decide what a hit can do to armour", () => {

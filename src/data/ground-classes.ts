@@ -443,12 +443,16 @@ export type GroundStats = {
   ammo: number;
 };
 
+const groundStatsCache = new WeakMap<UnitType, GroundStats>();
+
 /** Ground stats from the class, then the unit's overrides, then the land stats. */
 export function groundStatsOf(unit: UnitType): GroundStats {
+  const cached = groundStatsCache.get(unit);
+  if (cached) return cached;
   const cls = unit.ground?.class;
   const base = cls ? GROUND_CLASSES[cls] : undefined;
   const role = unit.ground?.role ?? base?.role ?? ROLE_BY_CATEGORY[unit.category] ?? "infantry";
-  return {
+  const stats: GroundStats = {
     ...(cls ? { class: cls } : {}),
     role,
     category: base?.category ?? unit.category,
@@ -479,6 +483,8 @@ export function groundStatsOf(unit: UnitType): GroundStats {
     logistics: unit.ground?.class ? (base?.logistics ?? 0) : 0,
     ammo: unit.ground?.ammo ?? base?.ammo ?? 0
   };
+  groundStatsCache.set(unit, stats);
+  return stats;
 }
 
 export const groundRoleOf = (unit: UnitType): GroundRole => groundStatsOf(unit).role;

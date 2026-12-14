@@ -429,11 +429,11 @@ Goal: modern battles use modern vocabulary and every Astral branch is mapped.
 
 ### Phase 4 — Balance, scale and polish
 
-- [ ] Tune ranges, casualties, suppression, cover and support.
-- [ ] Modern/future field scale and time.
-- [ ] Performance pass on battalions and support.
-- [ ] Full regression and determinism audit.
-- [ ] Optional small-unit firefight mode (squad/platoon) if wanted later.
+- [x] Tune ranges, casualties, suppression, cover and support.
+- [x] Modern/future field scale and time.
+- [x] Performance pass on battalions and support.
+- [x] Full regression and determinism audit.
+- [—] Optional small-unit firefight mode (squad/platoon), deferred until the scale is wanted.
 
 ---
 

@@ -1,7 +1,7 @@
 // The battalion level: what one battalion does this tick, by its order and by what is around it. See docs/domain/battles.md.
 
 import type { Battalion, Battle, TaskKind } from "./battle";
-import { CHARGE, CHARGE_HASTE, COUNTER, SHAKEN } from "./battle-balance";
+import { CHARGE, CHARGE_HASTE, COUNTER, SHAKEN, SUPPRESSION } from "./battle-balance";
 import { BattleRules, type BattleType, COMMANDS, type Command, type Side } from "./battle-rules";
 import { Battlefields, type FieldWork } from "./battlefield";
 import { ARRIVED, Movement, ROUND_TICKS, type Spot } from "./movement";
@@ -27,7 +27,6 @@ const EVADE = 55; // shooters step back from foes this near
 const LEASH = 80; // how far shooters step from their place to get in range
 const SPACE_EVADE = 14; // a ship's stand-off is shorter than a battalion's
 const SPACE_LEASH = 20;
-const PINNED = 0.8; // suppression at which troops stop advancing
 
 // in battalion fronts
 const WATCH = 5; // how far a guard goes for riders
@@ -182,7 +181,7 @@ class BattalionModule {
       return { ...stand, target, steady: Movement.holdsWall(battle, battalion) };
     }
     // pinned troops keep their heads down: they return fire but do not leave cover
-    if (battalion.suppression >= PINNED) {
+    if (battalion.suppression >= SUPPRESSION.pin) {
       const target = pick(inRange());
       return target ? shoot(target) : { ...stand, facing: order.facing };
     }

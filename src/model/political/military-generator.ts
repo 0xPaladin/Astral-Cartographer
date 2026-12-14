@@ -297,6 +297,7 @@ interface Platoon {
 }
 
 class MilitaryModule {
+  private developmentSample = { cells: null as Uint8Array | null, value: 100, calls: 0 };
   /** Raise every state's forces for a new map: the alerts follow the political situation */
   generate(): void {
     const states = this.livingStates();
@@ -1655,6 +1656,8 @@ class MilitaryModule {
     try {
       const values = pack.cells?.development;
       if (!values?.length) return 100;
+      const sample = this.developmentSample;
+      if (sample.cells === values && sample.calls++ % 50 !== 0) return sample.value;
       let total = 0;
       let count = 0;
       for (let i = 0; i < values.length; i += 32) {
@@ -1663,7 +1666,9 @@ class MilitaryModule {
         total += value;
         count++;
       }
-      return count ? total / count : 100;
+      sample.cells = values;
+      sample.value = count ? total / count : 100;
+      return sample.value;
     } catch {
       return 100;
     }

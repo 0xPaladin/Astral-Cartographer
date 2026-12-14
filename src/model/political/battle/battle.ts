@@ -36,6 +36,7 @@ import {
   IMPETUS,
   KILL_RATE,
   MAX_IMPETUS,
+  MODERN_KILL_RATE,
   MORALE_LOSS,
   NERVE,
   RALLY,
@@ -51,6 +52,7 @@ import {
   SPENT,
   STARVED,
   STORM_ODDS,
+  SUPPRESSION,
   THROWN,
   WALLS,
   YIELD
@@ -218,6 +220,7 @@ export interface Battalion {
   morale: number;
   energy: number; // 1 fresh to 0 spent, when it strikes and stands with half its strength
   space: boolean; // fought on a space field: shields, salvoes and heat apply
+  era?: BattleEra; // ground era for pace and display
   shields: number; // 0..shieldMax
   shieldMax: number;
   shieldRegen: number; // per tick after a quiet delay
@@ -1186,7 +1189,10 @@ class BattleModule {
         // a charge strikes with the speed it closed at; who stood has none
         const distance = Math.hypot(target.x - battalion.x, target.y - battalion.y) || 1;
         const closing = (battalion.vx * (target.x - battalion.x) + battalion.vy * (target.y - battalion.y)) / distance;
-        battalion.impetus = Math.min(1 + BattleScale.toMetresPerSecond(Math.max(closing, 0)) / IMPETUS, MAX_IMPETUS);
+        battalion.impetus = Math.min(
+          1 + BattleScale.toMetresPerSecond(Math.max(closing, 0), battle.era) / IMPETUS,
+          MAX_IMPETUS
+        );
       }
     }
   }
@@ -1345,7 +1351,7 @@ class BattleModule {
       // suppression pins a battalion even when its casualties are light
       const suppressive = battalion.suppressionRate * (shot ? 1 : 0.6) * (1 - (1 - cover) * 0.5);
       if (suppressive > 0) {
-        target.suppression = Math.min(1, target.suppression + suppressive * 0.35);
+        target.suppression = Math.min(1, target.suppression + suppressive * SUPPRESSION.add);
         target.hit = true;
       }
 
@@ -1361,7 +1367,9 @@ class BattleModule {
       const blows = SpaceCombat.soak(
         battle,
         target,
-        power * cover * (battle.theatre === "space" ? SPACE_KILL_RATE : KILL_RATE),
+        power *
+          cover *
+          (battle.theatre === "space" ? SPACE_KILL_RATE : battle.era === "medieval" ? KILL_RATE : MODERN_KILL_RATE),
         { shot, boarding: !shot && battalion.kind === "melee" }
       );
       landed.set(target.id, (landed.get(target.id) ?? 0) + blows);
@@ -1457,7 +1465,7 @@ class BattleModule {
               : "rest";
       const exertion = EXERTION[doing] * (battle.heat && doing !== "rest" ? HEAT : 1);
       battalion.energy = Math.min(Math.max(battalion.energy - exertion, 0), 1);
-      battalion.suppression = Math.max(0, battalion.suppression - 0.12); // pinned troops recover between bursts
+      battalion.suppression = Math.max(0, battalion.suppression - SUPPRESSION.decay); // pinned troops recover between bursts
       if (!battalion.space && battle.era !== "medieval") {
         const settled = speed <= Movement.getPace(battle, battalion) * 0.5;
         battalion.dugIn = Math.min(1, Math.max(0, battalion.dugIn + (settled ? ENTRENCH.gain : -ENTRENCH.loss)));
@@ -1649,7 +1657,7 @@ class BattleModule {
     const side = battle[battalion.side];
     const state = !standing && Movement.isRunning(battalion) ? BROKEN : side.phase === "shock" ? SHOCK : 1;
     const fortune = standing ? 1 : this.getFortune(side.die, battle.settings.fortune);
-    const pinned = 1 - battalion.suppression * 0.35; // pinned troops keep their heads down
+    const pinned = 1 - battalion.suppression * SUPPRESSION.power; // pinned troops keep their heads down
     return troops * battalion.stats.upkeep * of * state * fortune * (0.5 + battalion.energy / 2) * pinned;
   }
 
@@ -1790,7 +1798,8 @@ class BattleModule {
       battle.battalionSize,
       radius,
       ring,
-      battle.theatre === "space" ? SPACE_MIN_FRONT : 0
+      battle.theatre === "space" ? SPACE_MIN_FRONT : 0,
+      battle.era
     );
     if (field.width === size.width && field.front === size.front) return;
     if (field.site) {
@@ -1864,7 +1873,7 @@ class BattleModule {
             power: getUnitPower(unit),
             attack: unit.attack,
             defense: unit.defense,
-            speed: battle.theatre === "space" ? unit.speed : BattleScale.toMetresPerTick(unit.speed),
+            speed: battle.theatre === "space" ? unit.speed : BattleScale.toMetresPerTick(unit.speed, battle.era),
             range: unit.range,
             steadiness: Math.max(unit.morale, 0.1),
             upkeep: regiment.upkeep
@@ -1893,6 +1902,7 @@ class BattleModule {
           morale: battle[side].morale,
           energy: 1,
           space: battle.theatre === "space",
+          era: battle.era,
           shields: battle.theatre === "space" ? Math.min(Math.max(unit.shield ?? 0, 0), 0.9) : 0,
           shieldMax: battle.theatre === "space" ? Math.min(Math.max(unit.shield ?? 0, 0), 0.9) : 0,
           shieldRegen: unit.shieldRegen ?? 0,
