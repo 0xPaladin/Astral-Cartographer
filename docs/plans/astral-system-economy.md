@@ -582,7 +582,7 @@ Then:
 - System waterfall and polity pool UI.
 - CSV columns.
 - Docs and wiki.
-- Calibrate on Astral Trek, Imperium, Relay, Verse and Grimdark maps.
+- Calibrate on Astral Trek, Imperium, Verse and Grimdark maps.
 - **Exit:** docs explain the model; numbers sit in the calibration bands.
 
 ### Phase F — Vassals (later)

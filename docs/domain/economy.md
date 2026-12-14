@@ -213,7 +213,7 @@ The physical run above is shared by every map. On Astral sci-fi maps, each polit
 | `command`       | None domestically; tithe and requisition | capacity → extraction → allocation → leakage → supply/access → reserves |
 | `post-scarcity` | None; energy, compute and attention    | The command ledger with high access, low drag and a strategic output stockpile |
 
-A setting supplies the default and the States editor can override it per polity. Astral Trek, Relay and Verse default to `mixed`: post-scarcity cultures derive `post-scarcity`, the rest `command`. Imperium and Grimdark default to `command`; fantasy, Sword & Planet and Near Future to `market`. Neutral lands, anarchies and frontier polities — no capital, or at most `FRONTIER_SETTLEMENTS` settlements — stay `market`, and credits remain the frontier trade layer.
+A setting supplies the default and the States editor can override it per polity. Astral Trek and Verse default to `mixed`: post-scarcity cultures derive `post-scarcity`, the rest `command`. Imperium and Grimdark default to `command`; fantasy, Sword & Planet and Near Future to `market`. Neutral lands, anarchies and frontier polities — no capital, or at most `FRONTIER_SETTLEMENTS` settlements — stay `market`, and credits remain the frontier trade layer.
 
 ### The command ledger
 

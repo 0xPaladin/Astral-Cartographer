@@ -48,7 +48,7 @@ The physical layer is good and worth keeping. The accounting layer is the part t
    polity.
 3. **One capacity pool.** No separate energy/minerals/manpower stockpiles. A command or post-scarcity
    polity has one scalar **capacity** index; the four allocation buckets are its only division.
-4. **Setting mapping.** Fantasy and Sword & Planet stay `market`. Astral Trek, Astral Relay and Verse are
+4. **Setting mapping.** Fantasy and Sword & Planet stay `market`. Astral Trek and Verse are
    `mixed` (per-polity derivation). Astral Imperium and Grimdark are `command`. The default is a setting
    pack field, not a hard-coded map flag.
 5. **Keep the physical run.** `Production.regenerate()` keeps producing goods, deals, routes and needs.
@@ -419,7 +419,6 @@ Keep the formula shape; switch the inputs by mode:
 | Astral Imperium | `command` | command; frontier/wildlands market |
 | Grimdark | `command` | command (feudal tithe); frontier/wildlands market |
 | Verse | `mixed` | post-scarcity/command; frontier/wildlands market |
-| Astral Relay | `mixed` | command/market; frontier/wildlands market |
 | Near Future | `market` | all market (system pack) |
 
 `isFrontierPolity(state)` is a calibration knob. First proposal: a polity with at most `FRONTIER_SYSTEMS`
@@ -461,7 +460,7 @@ override wins; neutral lands and anarchies are market.
 
 - `EconomyMode` lives in `src/types/economy.ts`; `SettingEconomy` and `SettingPack.economy` in
   `src/data/settings/types.ts`, with `getSettingEconomy()` in `src/data/settings/index.ts`.
-- Pack defaults: fantasy, Sword & Planet and Near Future `market`; Trek, Relay and Verse `mixed`;
+- Pack defaults: fantasy, Sword & Planet and Near Future `market`; Trek and Verse `mixed`;
   Imperium and Grimdark `command`.
 - `src/model/economy/economy-mode.ts` exports `ECONOMY_MODES`, `FRONTIER_SETTLEMENTS`,
   `isEconomyMode`, `isFrontierPolity` and `effectiveEconomyMode` (override → setting → frontier →
