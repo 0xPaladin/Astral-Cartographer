@@ -1,155 +1,164 @@
 import type { WrittenNameBase } from "@/types/names";
 
 export const grimdarkMachine: WrittenNameBase = {
-  description: "Classic Grimdark Machine base imported from the pre-1.160 fork data",
-  length: [4, 12],
+  description:
+    "Undying tomb dynasties: ancient, monumental names of slumbering monoliths, crypt-vaults and obsidian spires",
+  length: [4, 13],
   places: {
     names: [
-      "Null",
-      "Zero",
-      "Void",
-      "Ashen",
-      "Tessera",
-      "Umbra",
-      "Obsidian",
-      "Nullspace",
-      "Grayspace",
-      "Coldline",
-      "Static",
-      "Nullvector",
-      "Nullbeam",
-      "Zero Point",
-      "Coldstore",
-      "Greyline",
-      "Quietnode",
-      "Binary",
-      "Recursion",
-      "Stateless",
-      "Idempotent",
-      "Frozen",
-      "Serene",
-      "Glasshouse",
-      "Terminate",
-      "Abort",
-      "Orphan",
-      "Echelon",
-      "Interdict",
-      "Severance",
-      "Threshold",
-      "Sealed",
-      "Sterile",
-      "Empty",
-      "Unnamed",
-      "Blank",
-      "Vacancy",
-      "Nullfield",
-      "Greyscale",
-      "Hollowcode",
-      "Blackroot",
-      "Deadband",
-      "Nullcore",
-      "Quarantine",
-      "Silenced",
-      "Terminal",
-      "Unlit",
-      "Vantagate",
-      "Whitened",
-      "Zeroed",
-      "Cinderstate",
-      "Coldbank",
-      "Darkmatter",
-      "Flatline",
-      "Griddrop",
-      "Hardstop",
-      "Lowpower",
-      "Nullline",
-      "Offworld",
-      "Quietmode",
-      "Rimlight",
-      "Silverbank",
-      "Threadbare",
-      "Voidmark",
-      "Whitlock",
-      "Zerolock"
+      "Khem-Zar",
+      "Ankh-Vorn",
+      "Thoth-Rel",
+      "Nekh-Tor",
+      "Sarcophis",
+      "Monolith",
+      "Obelisk",
+      "Tomb-Vault",
+      "Crypt-Prime",
+      "Stasis-Gate",
+      "Black-Pylon",
+      "Obsidian-Vault",
+      "Silent-Tomb",
+      "Awakened-Core",
+      "Sepulchre-One",
+      "Eternity-Vault",
+      "Sunless-Crypt",
+      "Necropolis-Prime",
+      "Barrow-Star",
+      "Pharaoh-Seat",
+      "Sovereign-Crypt",
+      "Onyx-Obelisk",
+      "Iron-Barrow",
+      "Star-Sarcophagus",
+      "Dead-Sun-Vault",
+      "Slumber-Keep",
+      "Ashen-Dynasty",
+      "Void-Monolith",
+      "Grey-Pylon",
+      "Cold-Sarcophagus",
+      "Null-Obelisk",
+      "Zero-Crypt",
+      "Undying-Seat",
+      "Crown-Tomb",
+      "Pillar-of-Ash",
+      "Chronos-Vault",
+      "Abyssal-Pylon",
+      "Obsidian-Throne",
+      "Gloom-Monolith",
+      "Risen-Crypt",
+      "Cinder-Tomb",
+      "Starless-Vault",
+      "Immortal-Keep",
+      "Shattered-Pylon",
+      "Aureate-Tomb",
+      "Jade-Obelisk",
+      "Emerald-Crypt",
+      "Wraith-Vault",
+      "Spectral-Gate",
+      "Tomb-World",
+      "Silent-Dynasty",
+      "Oakh-Zar",
+      "Morn-Khem",
+      "Zul-Ankh",
+      "Vorn-Khep",
+      "Sarn-Thul",
+      "Khep-Ra",
+      "Thul-Ankh",
+      "Set-Khem",
+      "Orak-Zar"
     ]
   },
   extends: "grimdark-core",
   lexicon: `
 # settlements
-city: node 4, core 4, null 3, void 3, grid 2
-town: node 4, cell 3, unit 2, relay 2
-village: node 3, cell 2, unit 2
-hamlet: node 2, unit 2
+city: monolith 4, necropolis 4, tomb-world 3, dynasty 2
+town: crypt 4, obelisk 3, pylon 3, vault 2
+village: barrow 3, cairn 3, vault 2
+hamlet: crypt 3, post 2
 
 # places
-home: core 3, node 2
-hall: core 3, consensus 2
-field: grid 4, matrix 3
-tower: array 3, spire 2, obelisk 2
-gate: gate 3, portal 2
+home: sarcophagus 3, crypt 3
+hall: throne-vault 4, tomb-court 3
+fort: monolith 4, pylon 3, bastion 2
+tower: obelisk 5, spire 3, pylon 2
+grave: tomb 4, barrow 3, sepulchre 2
 
 # modifiers
-black: null 4, void 4
-white: glass 2, silver 2
-grey: chrome 3, steel 2
-blue: azure 2
-cold: cryo 3
-iron: iron 3, steel 3
-crystal: crystal 2
-star: astra 2
-fire: plasma 2
-true: true 2
-last: last 3
-swift: swift 3
-sharp: sharp 3
-hard: hard 3
-strong: strong 3
-clear: clear 3
+new: risen 3, awakened 3
+old: eternal 4, ancient 4
+great: sovereign 4, grand 3
+black: obsidian 4, onyx 3
+green: emerald 4, jade 3
+grey: ash 3, silver 2
+cold: silent 4, stasis 3
+dead: undying 4, dead 3
 
 # lands
-land: matrix 4, grid 3, node 2, sector 2
-realm: matrix 2, network 2
-march: sector 2, grid 2
-domain: matrix 2, node 2
-reach: grid 3, network 2
-crown: core 2
-folk: cluster 2
-coast: edge 2
-isles: arrays 2
+land: dynasty 4, tomb-march 3, expanse 2
+realm: dynasty 4, crownworld 3, empire 2
+domain: necropolis 3, domain 2
 `,
-  settled: 0.7,
+  people: {
+    male: {
+      names: [
+        "Ankh-Set",
+        "Khep-Ra",
+        "Morn-Zul",
+        "Nekh-Tor",
+        "Sarn-Vorn",
+        "Set-Khem",
+        "Thoth-Rel",
+        "Thul-Ankh",
+        "Vorn-Zar",
+        "Zar-Khem"
+      ]
+    },
+    female: {
+      names: [
+        "Ankh-Ra",
+        "Isis-Vorn",
+        "Khep-Ta",
+        "Maat-Rel",
+        "Neith-Zar",
+        "Nekh-Ra",
+        "Sarn-Ta",
+        "Set-Ra",
+        "Thul-Ta",
+        "Zul-Ra"
+      ]
+    }
+  },
+  settled: 0.65,
   patterns: {
-    "modifier-generic": { weight: 38, templates: "{modifier} {generic} 5, {modifier}{generic} 5" },
-    compound: { weight: 32, templates: "{modifier}{generic} 6, {modifier} {generic} 4" },
-    "root-land": { weight: 10, templates: "{root} {generic} 5, {root}{generic} 5" },
-    "generic-of": { weight: 5, templates: "{generic} of {root} 8, {root} {generic} 2" },
-    "owner-generic": { weight: 2, female: 0.5, templates: "{root} {generic} 8, {root}'s {generic} 2" }
+    "modifier-generic": { weight: 34, templates: "{modifier} {generic} 6, {modifier}{generic} 4" },
+    compound: { weight: 28, templates: "{modifier}{generic} 6, {modifier} {generic} 4" },
+    "root-land": { weight: 14, templates: "{root} {generic} 6, {root}{generic} 4" },
+    "generic-of": { weight: 10, templates: "{generic} of {root} 8, {root} {generic} 2" },
+    "owner-generic": { weight: 4, female: 0.4, templates: "{root}'s {generic} 7, {root} {generic} 3" }
   },
   rules: [{ match: "([^srlm])\\1+", replace: "$1" }],
   groups: {
     polities: [
-      "The Silence",
-      "The Null Assembly",
-      "The Archive",
-      "Cold Procession",
-      "The Calcifiers",
-      "The Stateless",
-      "The Continuance",
-      "Zero Assembly",
-      "The Quiet",
-      "The Severance",
-      "The Recursion",
-      "The Blank",
-      "The Termination",
-      "The Echelon",
-      "The Ordinal",
-      "Cold Covenant",
-      "The Silence Compact",
-      "Null Compact",
-      "The Grays",
-      "The Eradication",
-      "The Unnamed",
-      "The Null Procession"
+      "Tomb Dynasties",
+      "Awakened Crown",
+      "Eternal Legion",
+      "Obsidian Dynasty",
+      "Silent Monolith",
+      "Undying Empire",
+      "Emerald Phalanx",
+      "Star-Crypt Dynasty",
+      "Risen Dynasty",
+      "Sovereign Necropolis",
+      "Stasis Mandate",
+      "Immortal Conclave",
+      "Onyx Phalanx",
+      "Pylon Compact",
+      "Ashen Pharaohs",
+      "Awakened Court",
+      "Chronos Dynasty",
+      "Void-Tomb League",
+      "Royal Crypts",
+      "Iron Sarcophagi"
     ]
   }
 };

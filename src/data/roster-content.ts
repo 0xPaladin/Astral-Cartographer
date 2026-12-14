@@ -1844,32 +1844,41 @@ export function inferRosterForCulture(
     if (name?.includes(id.toLowerCase())) return id;
   }
 
-  // 0. Sci-Fi & Verse factions (check before fantasy archetypes so Orkoid/Aeldari/Celestial Accord map cleanly)
+  // 0. Sci-Fi & Verse factions (check before fantasy archetypes)
   if (
-    matches(/(archilect|archon|elysian|solari|guardian|celestial accord|vulcan|aeldari)/i) &&
+    matches(
+      /(archilect|archon|elysian|solari|guardian|celestial accord|vaelari|logician|aether-born|void-elf|caste accord|pulse-guild)/i
+    ) &&
     rosters.verseCelestialBase
   ) {
     return "verseCelestialBase";
   }
-  if (matches(/(hegemony|fleshforger|\bechani\b|drukhari|orion)/i) && rosters.verseHegemonyBase) {
+  if (
+    matches(
+      /(hegemony|fleshforger|\bechani\b|dusk-corsairs|shadow-elf|ruinous host|warp-sworn|morphic empire|founder)/i
+    ) &&
+    rosters.verseHegemonyBase
+  ) {
     return "verseHegemonyBase";
   }
   if (
-    matches(/(conclave of the gray|mi-go|huijhoh|borg|mechanicus|necrontyr|t'au|tholian|ferengi)/i) &&
+    matches(
+      /(conclave of the gray|mi-go|huijhoh|mechanicus|tomb dynasties|undying|the lattice|deep-kin|star-dwarf|zelari|mercantile)/i
+    ) &&
     rosters.verseTechnocratBase
   ) {
     return "verseTechnocratBase";
   }
-  if (matches(/(xothian|tyranid|orkoid)/i) && rosters.verseXothianBase) {
+  if (matches(/(xothian|chitin swarm|bio-hive|scrap-clans|greenskin)/i) && rosters.verseXothianBase) {
     return "verseXothianBase";
   }
   if (
-    matches(/(ascendancy|mazani|high gothic|low imperial|klingon|romulan|cardassian|andorian|votann|gorn)/i) &&
+    matches(/(ascendancy|mazani|high gothic|low imperial|rhaevan|star-kin|kragh|honor-clan|kardath|directorate)/i) &&
     rosters.scifiImperialBase
   ) {
     return "scifiImperialBase";
   }
-  if (matches(/(collective|terran|bajoran)/i) && rosters.scifiFederationBase) {
+  if (matches(/(collective|terran|core worlds)/i) && rosters.scifiFederationBase) {
     return "scifiFederationBase";
   }
 
@@ -2031,7 +2040,45 @@ export function assignAstralStateRoster(
     VRXOT: "verseXothianBase",
     VRIMP: "scifiImperialBase",
     WHIMP: "scifiImperialBase",
-    STFED: "scifiFederationBase"
+    STFED: "scifiFederationBase",
+    TRKCO: "scifiFederationBase",
+    TRKTE: "scifiFederationBase",
+    TRKLG: "verseCelestialBase",
+    TRKSK: "scifiImperialBase",
+    TRKHN: "scifiImperialBase",
+    TRKDR: "scifiImperialBase",
+    TRKMR: "verseTechnocratBase",
+    TRKDM: "verseHegemonyBase",
+    TRKSY: "verseTechnocratBase",
+    TRKCL: "verseTechnocratBase",
+    "trek-core": "scifiFederationBase",
+    "trek-terran": "scifiFederationBase",
+    "trek-logician": "verseCelestialBase",
+    "trek-starkin": "scifiImperialBase",
+    "trek-honor": "scifiImperialBase",
+    "trek-directorate": "scifiImperialBase",
+    "trek-mercantile": "verseTechnocratBase",
+    "trek-dominion": "verseHegemonyBase",
+    "trek-synthetic": "verseTechnocratBase",
+    "trek-collective": "verseTechnocratBase",
+    GRMGO: "scifiImperialBase",
+    GRMVE: "verseCelestialBase",
+    GRMCS: "verseHegemonyBase",
+    GRMGS: "verseXothianBase",
+    GRMCH: "verseTechnocratBase",
+    GRMSW: "verseXothianBase",
+    GRMRN: "verseHegemonyBase",
+    GRMIR: "verseTechnocratBase",
+    GRMCA: "verseCelestialBase",
+    "grimdark-gothic": "scifiImperialBase",
+    "grimdark-voidelf": "verseCelestialBase",
+    "grimdark-corsair": "verseHegemonyBase",
+    "grimdark-greenskin": "verseXothianBase",
+    "grimdark-machine": "verseTechnocratBase",
+    "grimdark-swarm": "verseXothianBase",
+    "grimdark-ruin": "verseHegemonyBase",
+    "grimdark-iron": "verseTechnocratBase",
+    "grimdark-caste": "verseCelestialBase"
   };
   if (culture?.base && baseMap[culture.base] && rosters[baseMap[culture.base]]) {
     return baseMap[culture.base];

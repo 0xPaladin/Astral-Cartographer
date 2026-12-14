@@ -10,11 +10,10 @@ export const CULTURE_SETS: Record<string, { name: string; max: number; probabili
   random: { name: "Random", max: 100, probability: 1 },
   astralTrek: { name: "AstralTrek", max: 100, probability: 5 },
   astralImperium: { name: "Astral Imperium", max: 100, probability: 3 },
-  astralRelay: { name: "Astral Relay", max: 100, probability: 3 },
   grimdark: { name: "Grimdark", max: 100, probability: 3 },
   verse: { name: "Verse", max: 100, probability: 5 },
   rpgFantasy: { name: "RPG Fantasy", max: 100, probability: 4 }
 };
 
 /** The culture sets that speak in the star-map register. */
-export const ASTRAL_CULTURE_SETS = ["astralTrek", "astralImperium", "astralRelay", "grimdark", "verse"] as const;
+export const ASTRAL_CULTURE_SETS = ["astralTrek", "astralImperium", "grimdark", "verse"] as const;

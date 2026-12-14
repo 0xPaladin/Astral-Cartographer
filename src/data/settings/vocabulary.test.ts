@@ -20,7 +20,6 @@ import {
   managerName,
   organizationName,
   roleName,
-  roomName,
   scaleLabel,
   teamName,
   vehicleKindLabel
@@ -53,8 +52,7 @@ describe("setting vocabulary", () => {
     expect(buildingName("tavern", "Tavern", "astralTrek")).toBe("Mess Lounge");
     expect(buildingName("smithy", "Smithy", "grimdark")).toBe("Manufactorum");
     expect(managerName("smuggler", "Smuggler", "astralTrek")).toBe("Fixer");
-    expect(teamName("soldiers", "Soldiers", "grimdark")).toBe("PDF Troopers");
-    expect(roomName("alchemy_lab", "Alchemy Lab", "astralRelay")).toBe("Biotics Lab");
+    expect(teamName("soldiers", "Soldiers", "grimdark")).toBe("Sector Militia");
     expect(vehicleKindLabel("ship", "Ship", "grimdark")).toBe("Void-Ship");
     expect(scaleLabel("buildings_100", "Buildings", "astralTrek")).toBe("Compounds");
     expect(capitalShortLabel("magic", "fantasy")).toBe("M");
@@ -114,14 +112,7 @@ describe("setting vocabulary", () => {
   });
 
   it("ships every pack in the Create-panel registry", () => {
-    expect(Object.keys(SETTING_PACKS).sort()).toEqual([
-      "astralImperium",
-      "astralRelay",
-      "astralTrek",
-      "fantasy",
-      "grimdark",
-      "verse"
-    ]);
+    expect(Object.keys(SETTING_PACKS).sort()).toEqual(["astralImperium", "astralTrek", "fantasy", "grimdark", "verse"]);
     expect(getSettingPack("astralTrek").label).toBe("Astral Trek");
   });
 });

@@ -11,10 +11,9 @@ A culture set is the pool of cultures a map can draw from. It is picked in the _
 | Antique      | 19                   | 10           |
 | High Fantasy | 21                   | 21           |
 | Dark Fantasy | 37                   | 18           |
-| AstralTrek      | 8                    | 8            |
+| AstralTrek      | 10                   | 10           |
 | Astral Imperium | 10                   | 10           |
-| Astral Relay    | 8                    | 8            |
-| Grimdark        | 8                    | 8            |
+| Grimdark        | 9                    | 9            |
 | Verse           | 26                   | 26           |
 | RPG Fantasy  | 44                   | 24           |
 | Random       | generated on the fly | 100          |
@@ -197,16 +196,18 @@ This set does not use a predefined list. For each culture it picks a random name
 
 ### AstralTrek
 
-The clean, optimistic register of classic science fiction: people who still live on a world and name its places the way their grandparents named villages, and the invented peoples that do not.
+A space-opera federation and rival interstellar powers: Terran coalition worlds, ascetic logicians, senatorial star-kin, warrior honor-clans, authoritarian directorates, mercantile guilds, shapeshifter empires, synthetic intelligences, and cybernetic collectives.
 
-- Terran (Human): the people of the old worlds. Namesbase: Trek Terran.
-- Colonial (Human): the settlers of the far colonies. Namesbase: Trek Terran.
-- Continental (Human): another kind of old world, with its own register. Namesbase: Trek Continental.
-- Highlander (Human): the mountain peoples. Namesbase: Trek Continental.
-- Synthetic (Machine): the machine intelligences. Namesbase: Trek Synthetic.
-- Posthuman (Machine): what is left of people after long travel. Namesbase: Trek Synthetic.
-- Core Worlds (Mixed): the rich inner systems. Namesbase: Trek Core.
-- Inner Reach (Mixed): the frontier beyond them. Namesbase: Trek Core.
+- Terran (Human): the people of the old worlds and core colonies. Namesbase: Trek Terran.
+- Core Worlds (Mixed): the cosmopolitan multi-species core. Namesbase: Trek Core.
+- Vaelari (Logician): ascetic scholars of arid meditation sanctuaries. Namesbase: Trek Logician.
+- Rhaevan (Star-Kin): senatorial twin-world empire and proconsular fleets. Namesbase: Trek Star-Kin.
+- Kragh (Honor-Clan): martial honor-clans of highland strongholds. Namesbase: Trek Honor.
+- Kardath (Directorate): authoritarian censorates and arid mining garrisons. Namesbase: Trek Directorate.
+- Zelari (Mercantile): exuberant trade consortiums and freeport vaults. Namesbase: Trek Mercantile.
+- Morphic Empire (Founder): hierarchical shapeshifter vanguard and outer protectorates. Namesbase: Trek Dominion.
+- Synthetic (Machine): autonomous machine intelligences. Namesbase: Trek Synthetic.
+- The Lattice (Collective): cybernetic hive-matrices and subspace grids. Namesbase: Trek Collective.
 
 ### Astral Imperium
 
@@ -224,32 +225,19 @@ castes and the client worlds that pay for it all.
 - Psionic Order (Psion): the court psions and their highland retreats. Namesbase: Imperium Noble. Habitat: highland.
 - Frontier Settler (Human): homesteaders beyond the last garrison. Namesbase: Imperium Marches. Habitat: arid.
 
-### Astral Relay
-
-A relay network of citadel politics: council species, biotic adepts, wardens, drift fleets and the
-colonies that keep the lanes open.
-
-- Citadel Assembly (Mixed): the station-born assembly and its directorates. Namesbase: Relay Core. Habitat: open.
-- Relay Wardens (Human): the patrol crews that keep the network open. Namesbase: Relay Core. Habitat: highland.
-- Biotic Adepts (Psion): the trained few who shape dark energy. Namesbase: Relay Species. Habitat: temperate.
-- Sentinel Legions (Species): soldier-species legions and their homeworlds. Namesbase: Relay Species. Habitat: temperate.
-- Luminous Communion (Species): long-lived communion worlds and their shrines. Namesbase: Relay Species. Habitat: coast.
-- Ashborn Clans (Species): clanholds of a harsh, hot world. Namesbase: Relay Frontier. Habitat: arid and highland.
-- Drift Fleet (Species): a people who live aboard their ships. Namesbase: Relay Frontier. Habitat: sparse.
-- Synthetic Consensus (Machine): a networked machine intelligence. Namesbase: Relay Core. Habitat: sparse.
-
 ### Grimdark
 
-The dark-fantasy register, industrial and cold: darklings, foundrymen, and the machine calculators that took the world apart.
+A grim interstellar warscape: one decaying human gothic imperium beset by ancient void-elves, shadow corsairs, greenskin scrap-clans, awakened tomb dynasties, bio-swarms, warp-sworn warbands, star-dwelling deep-kin, and caste expansionists.
 
-- Gothic (Darkling): the old dark blood. Namesbase: Grimdark Gothic.
-- Northerners (Darkling): the dark folk of the north. Namesbase: Grimdark Gothic.
-- Iron (Foundrymen): the workers of the foundries. Namesbase: Grimdark Iron.
-- Yard Companies (Foundrymen): the companies that hold the yards. Namesbase: Grimdark Iron.
-- Machine (Cold): the cold logic of the machines. Namesbase: Grimdark Machine.
-- Calculators (Cold): those who calculate for them. Namesbase: Grimdark Machine.
-- Core Holds (Mixed): the fortified holds of the new order. Namesbase: Grimdark Core.
-- Rust Kingdoms (Mixed): the kingdoms that did not hold. Namesbase: Grimdark Core.
+- High Gothic (Human): the sole human imperium of hive worlds, basilicas and crusade sectors. Namesbase: Grimdark Gothic.
+- Aether-Born (Void-Elf): ancient void-elves aboard worldships and maiden gardens. Namesbase: Grimdark Void-Elf.
+- Dusk-Corsairs (Shadow-Elf): razor-edged raiders of dark spires and shadow ports. Namesbase: Grimdark Corsair.
+- Scrap-Clans (Greenskin): space-faring greenskin mobs and scrap-hulks. Namesbase: Grimdark Greenskin.
+- Tomb Dynasties (Undying): slumbering monolith dynasties awakening from stasis vaults. Namesbase: Grimdark Machine.
+- Chitin Swarm (Bio-Hive): devouring organic hive-fleets and spore tendrils. Namesbase: Grimdark Swarm.
+- Ruinous Host (Warp-Sworn): apostate legions and blood-altar warbands. Namesbase: Grimdark Ruin.
+- Deep-Kin (Star-Dwarf): rugged star-miners of ancestor-cores and asteroid holds. Namesbase: Grimdark Iron.
+- Caste Accord (Pulse-Guild): expansionist caste enclaves and pulse-spire coalitions. Namesbase: Grimdark Caste.
 
 ### Verse
 

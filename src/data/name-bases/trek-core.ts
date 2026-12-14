@@ -376,35 +376,22 @@ isles: isles 3
   people: {
     male: {
       names: [
-        "James",
-        "Pavel",
-        "Spock",
-        "Leonard",
-        "Montgomery",
-        "Hikaru",
-        "Julian",
-        "Benjamin",
-        "William",
-        "Data",
-        "Geordi",
-        "Worf"
+        "Arthur",
+        "Callum",
+        "Darius",
+        "Elias",
+        "Gideon",
+        "Henrik",
+        "Idris",
+        "Jonas",
+        "Kenji",
+        "Lukas",
+        "Mateo",
+        "Nolan"
       ]
     },
     female: {
-      names: [
-        "Nyota",
-        "Christine",
-        "Beverly",
-        "Kathryn",
-        "Jadzia",
-        "Kira",
-        "Deanna",
-        "Tasha",
-        "Guinan",
-        "Seven",
-        "Michael",
-        "Una"
-      ]
+      names: ["Amara", "Claire", "Elena", "Freya", "Hana", "Iris", "Linnea", "Miriam", "Nadia", "Sora", "Tessa", "Vera"]
     }
   },
   settled: 0.4,

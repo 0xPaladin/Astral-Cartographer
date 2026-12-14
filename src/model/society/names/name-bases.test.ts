@@ -7,15 +7,15 @@ beforeAll(async () => {
 });
 
 describe("the name base catalogue", () => {
-  it("lists and loads all 125 shipped bases", () => {
-    expect(NAME_BASES).toHaveLength(125);
-    expect(NameBases.loaded()).toHaveLength(125);
+  it("lists and loads all 135 shipped bases", () => {
+    expect(NAME_BASES).toHaveLength(135);
+    expect(NameBases.loaded()).toHaveLength(135);
   });
 
   it("maps every pre-1.160 id to a shipped slug", () => {
     const slugs = new Set(NAME_BASES.map(({ id }) => id));
-    expect(Object.keys(BASE_ID_ALIASES)).toHaveLength(82);
-    expect(new Set(Object.keys(BASE_ID_ALIASES)).size).toBe(82);
+    expect(Object.keys(BASE_ID_ALIASES)).toHaveLength(92);
+    expect(new Set(Object.keys(BASE_ID_ALIASES)).size).toBe(92);
     for (const slug of Object.values(BASE_ID_ALIASES)) expect(slugs.has(slug)).toBe(true);
     expect(BASE_ID_ALIASES.GERMA).toBe("german");
     expect(BASE_ID_ALIASES.TRKCO).toBe("trek-core");

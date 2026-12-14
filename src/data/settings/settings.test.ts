@@ -52,7 +52,7 @@ describe("setting packs", () => {
     expect(grimdark.commodities.food).toBe("Food");
   });
 
-  it("resolves the Verse, Imperium and Relay registers", () => {
+  it("resolves the Verse and Imperium registers", () => {
     expect(resolveTerms("verse").roles.ruler).toBe("Sovereign");
     expect(resolveTerms("verse").roles.general).toBe("Archon");
     expect(resolveTerms("verse").skills.magic).toBe("Esoteric");
@@ -61,9 +61,6 @@ describe("setting packs", () => {
 
     expect(resolveTerms("astralImperium").roles.ruler).toBe("Sovereign");
     expect(resolveTerms("astralImperium").capitals.influence).toBe("Patronage");
-
-    expect(resolveTerms("astralRelay").capitals.magic).toBe("Biotics");
-    expect(resolveTerms("astralRelay").skills.magic).toBe("Biotics");
   });
 
   it("gives every sci-fi setting its own system-population scale", () => {
@@ -74,11 +71,6 @@ describe("setting packs", () => {
     });
     expect(getSettingPack("astralImperium").systemPopulation).toEqual({
       peopleAtOne: 2_000_000,
-      exponent: 2,
-      corePoints: 8
-    });
-    expect(getSettingPack("astralRelay").systemPopulation).toEqual({
-      peopleAtOne: 500_000,
       exponent: 2,
       corePoints: 8
     });
@@ -139,7 +131,6 @@ describe("setting packs", () => {
       expect(renameFor("verse")).toContain("Immortality Treatment");
       expect(renameFor("verse")).toContain("Esoteric Circuitry & VI Cores");
       expect(renameFor("astralImperium")).toContain("Regenerative Treatment");
-      expect(renameFor("astralRelay")).toContain("Gene-Mod Treatment");
       expect(renameFor("fantasy")).toContain("Immortality Tech");
     } finally {
       vi.unstubAllGlobals();

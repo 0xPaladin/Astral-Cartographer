@@ -23,10 +23,9 @@ These packs appear in the **Setting** selector at Sector and Planet scales:
 | Pack | `id` | `sciFi` | Culture Set | Name Bases | Pop (`peopleAtOne`, `corePoints`) | Dev Band (`min–max`, `base ± spread`) | Feral Band |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
 | **Fantasy** | `fantasy` | No | Stock default | — | Fantasy points | 1–100 (stock medieval) | — |
-| **Astral Trek** | `astralTrek` | Yes | `astralTrek` | `TRKCO`, `TRKTE`, `TRKCN`, `TRKSY` | 1,000,000 · `core 10` | 44–100 (`72 ± 12`) | 3–30 |
+| **Astral Trek** | `astralTrek` | Yes | `astralTrek` | 10 `TRK*` bases (`TRKCO`, `TRKTE`, `TRKSY`…) | 1,000,000 · `core 10` | 44–100 (`72 ± 12`) | 3–30 |
 | **Astral Imperium** | `astralImperium` | Yes | `astralImperium` | `IMPCO`, `IMPMR`, `IMPNB` | 2,000,000 · `core 8` | 34–96 (`72 ± 12`) | 3–24 |
-| **Astral Relay** | `astralRelay` | Yes | `astralRelay` | `RLYCO`, `RLYSP`, `RLYFR` | 500,000 · `core 8` | 44–96 (`72 ± 12`) | 3–30 |
-| **Grimdark** | `grimdark` | Yes | `grimdark` | `GRMCO`, `GRMGO`, `GRMIR`, `GRMCH` | 3,000,000 · `core 6` | 24–90 (`48 ± 14`) | 3–20 |
+| **Grimdark** | `grimdark` | Yes | `grimdark` | 10 `GRM*` bases (`GRMCO`, `GRMGO`, `GRMIR`…) | 3,000,000 · `core 6` | 24–90 (`48 ± 14`) | 3–20 |
 | **Verse** | `verse` | Yes | `verse` | 14 `VR*` bases (`VRARC`…`VRONE`) | 5,000,000 · `core 8` | 54–100 (`86 ± 10`) | 3–34 |
 
 ---
