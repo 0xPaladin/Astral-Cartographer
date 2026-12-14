@@ -236,4 +236,86 @@ let $list = query.burgs where it.pop > 0
     expect(codes).toContain("UNKNOWN_CAPABILITY");
     expect(codes).toContain("UNKNOWN_CALL_TARGET");
   });
+
+  it("passes query records and literal entities to verbs and called scripts as ids", () => {
+    const { host, capabilities } = makeHost();
+    const calls: Array<{ id: string; inputs: Record<string, unknown> }> = [];
+    host.query = collection =>
+      collection === "burgs"
+        ? [
+            { i: 1, name: "Low", population: 3 },
+            { i: 2, name: "High", population: 9 }
+          ]
+        : [];
+    host.runScript = (id, inputs) => {
+      calls.push({ id, inputs });
+      return { ok: true, outputs: {} };
+    };
+    const source = `@script id:"utils/ids" kind:simulation scopes:[world2d]
+@input hidden: boolean = false
+
+@run
+for $b in query.burgs where it.pop >= 5
+  ! world.burg.rename $b "Renamed"
+  ! call utils/log(burg: $b)
+! world.marker.setHidden marker:19 input.hidden
+
+@plan
+propose id:"revolt" actor:burg:2 action:"Uprising" target:burg:1 score:95 reason:"test"
+`;
+    const runtime = new StoryRuntime(bundle(source, "utils/ids"), host);
+
+    expect(runtime.runHandler("run", { inputs: { hidden: false } }).ok).toBe(true);
+    expect(calls).toEqual([{ id: "utils/log", inputs: { burg: 2 } }]);
+    expect(capabilities).toEqual([
+      { verb: "world.burg.rename", args: [2, "Renamed"] },
+      { verb: "world.marker.setHidden", args: [{ kind: "marker", id: 19 }, false] }
+    ]);
+
+    const plan = runtime.runHandler("plan");
+    expect(plan.proposals[0]).toMatchObject({
+      actor: { kind: "burg", id: 2 },
+      target: { kind: "burg", id: 1 }
+    });
+  });
+
+  it("runs a literal world call outside the story-era set as a capability", () => {
+    const source = `@script id:"utils/literal" kind:action scopes:[world2d]
+@run
+! world.state.setRelation state:1 state:2 "Enemy"
+! world.burg.setOwner burg:1 state:2
+! world.state.diplomacy state:1 state:2 "Ally"
+`;
+    const { host, capabilities } = makeHost();
+    expect(new StoryRuntime(bundle(source, "utils/literal"), host).runHandler("run").ok).toBe(true);
+    expect(capabilities).toEqual([
+      { verb: "world.state.setRelation", args: [{ kind: "state", id: 1 }, { kind: "state", id: 2 }, "Enemy"] },
+      {
+        verb: "world.burg.setOwner",
+        args: [
+          { kind: "burg", id: 1 },
+          { kind: "state", id: 2 }
+        ]
+      }
+    ]);
+
+    // a host that runs no capabilities, like a story in Play Mode, skips it as it skips any capability
+    const story = makeHost().host;
+    delete story.runCapability;
+    expect(new StoryRuntime(bundle(source, "utils/literal"), story).runHandler("run").ok).toBe(true);
+  });
+
+  it("flags literal world calls the registry does not know, and lets the story-era ones pass", () => {
+    const source = `@script id:"utils/world" kind:action scopes:[world2d]
+@run
+! world.state.diplomacy state:1 state:2 "Enemy"
+! world.state.setRelation state:1 state:2 "Enemy"
+! world.zone.add "Neutral Zone" "Neutral"
+`;
+    const unknown = validateStoryBundle(bundle(source, "utils/world"), {
+      hasEntity: () => true,
+      hasCapability: verb => verb !== "world.zone.add"
+    }).diagnostics.filter(diagnostic => diagnostic.code === "UNKNOWN_CAPABILITY");
+    expect(unknown.map(diagnostic => diagnostic.line)).toEqual([5]);
+  });
 });

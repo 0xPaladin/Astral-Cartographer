@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  entityArg,
   evaluateConditionExpr,
   formatStoryClock,
   renderInlineNodes,
@@ -79,5 +80,47 @@ describe("if-eval", () => {
     const parts = renderInlineNodes(inlines, makeCtx());
     expect(parts.map(p => p.text).join("")).toBe("Pilot Kael docks Aegis at Port Haven (the harbor)");
     expect(parts[5]).toEqual({ kind: "entity", text: "Port Haven", ref: { kind: "burg", id: 7 } });
+  });
+
+  it("reads a bare entity as its reference and compares references by kind and id", () => {
+    const ctx = makeCtx();
+    expect(evaluateConditionExpr(parseConditionExpr("burg:7"), ctx)).toEqual({ kind: "burg", id: 7 });
+    expect(evaluateConditionExpr(parseConditionExpr("burg:7 == burg:7"), ctx)).toBe(true);
+    expect(evaluateConditionExpr(parseConditionExpr("burg:7 != burg:7"), ctx)).toBe(false);
+    expect(evaluateConditionExpr(parseConditionExpr("burg:7 != burg:8"), ctx)).toBe(true);
+    expect(evaluateConditionExpr(parseConditionExpr("burg:7 != state:7"), ctx)).toBe(true);
+  });
+
+  it("reads a query record's aliases, as `it` or as a loop item", () => {
+    const ctx = makeCtx();
+    const burg = { i: 7, population: 25 };
+    const marker = { i: 19, hidden: true };
+    const state = { i: 1, diplomacy: ["x", "Enemy"] };
+
+    expect(evaluateConditionExpr(parseConditionExpr("it.pop"), { ...ctx, it: burg })).toBe(25);
+    expect(evaluateConditionExpr(parseConditionExpr("it.revealed"), { ...ctx, it: marker })).toBe(false);
+    expect(evaluateConditionExpr(parseConditionExpr("it.diplomacy.state:1"), { ...ctx, it: state })).toBe("Enemy");
+    // a record that already reads as a reference, like a planet, falls back to its own fields
+    const planet = { kind: "planet", id: "planet-2", name: "Kessel I" };
+    expect(evaluateConditionExpr(parseConditionExpr("it.name"), { ...ctx, it: planet })).toBe("Kessel I");
+    expect(evaluateConditionExpr(parseConditionExpr("$loop.population"), { ...ctx, locals: { loop: burg } })).toBe(25);
+
+    const burgs = [
+      { i: 1, population: 3 },
+      { i: 2, population: 9 }
+    ];
+    const query = evaluateConditionExpr(
+      parseConditionExpr("query.burgs where it.pop >= 5 order by it.pop desc top 1"),
+      makeCtx({ query: () => burgs })
+    ) as Array<{ i: number }>;
+    expect(query.map(entry => entry.i)).toEqual([2]);
+  });
+
+  it("reduces a query record to the id a verb addresses it by", () => {
+    expect(entityArg({ i: 3, name: "A" })).toBe(3);
+    expect(entityArg({ id: "station-1" })).toBe("station-1");
+    expect(entityArg({ kind: "planet", id: "planet-2" })).toEqual({ kind: "planet", id: "planet-2" });
+    expect(entityArg("burg:7")).toBe("burg:7");
+    expect(entityArg({ fortified: 3 })).toEqual({ fortified: 3 });
   });
 });

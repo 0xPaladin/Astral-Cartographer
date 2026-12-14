@@ -97,6 +97,7 @@ describe("capability registry", () => {
     expect(toEntityRef("burg:7", "burg")).toEqual({ kind: "burg", id: 7 });
     expect(toEntityRef("planet-2", "body")).toEqual({ kind: "body", id: "planet-2" });
     expect(toEntityRef({ kind: "marker", id: 9 }, "marker")).toEqual({ kind: "marker", id: 9 });
+    expect(toEntityRef("system:7", "burg")).toEqual({ kind: "burg", id: 7 });
     expect(() => toEntityRef("state:1", "burg")).toThrow("Expected burg");
     expect(() => toEntityRef("ghost:1")).toThrow("Unknown entity kind");
   });

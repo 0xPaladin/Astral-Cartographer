@@ -34,8 +34,10 @@ export function withModuleSource(pkg: ScriptPackage, source: string): ScriptPack
   return ScriptPackageSchema.parse(hashed);
 }
 
-export function scriptDiagnostics(pkg: ScriptPackage): StoryDiagnostic[] {
-  return validateScriptModule(packageChapter(pkg), createPackWorldLookup());
+/** `hasScript` tells whether a `! call` target is in the library; without it that check is skipped */
+export function scriptDiagnostics(pkg: ScriptPackage, hasScript?: (id: string) => boolean): StoryDiagnostic[] {
+  const lookup = createPackWorldLookup();
+  return validateScriptModule(packageChapter(pkg), hasScript ? { ...lookup, hasScript } : lookup);
 }
 
 /** Recompute the script hash after metadata or pipeline edits; story packages keep their story hash. */

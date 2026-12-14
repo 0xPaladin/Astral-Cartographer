@@ -108,7 +108,7 @@ Read inputs in expressions as `input.minPop`, `input.onlyState`; use `$name` onl
 | :--- | :--- |
 | `@run` | Manual **Run**, `! call`, or a pipeline step. |
 | `@plan` | **Plan** in Script Studio, or a simulation planning pass. |
-| `@on event` | When `! emit event` fires, or when the app emits a supported event. |
+| `@on event` | When `! emit event` fires in the same script. The app itself forwards no events yet. |
 | `@schedule` | Reserved for timed execution; parsed and stored, no clock driver yet. |
 
 ```text
@@ -145,7 +145,7 @@ Available collections include:
 | World | `states`, `provinces`, `burgs`, `cultures`, `religions`, `factions`, `characters`, `regiments`, `markers`, `routes`, `zones`, `journeys`, `markets`, `goods` |
 | Site | `pointmapNodes`, `pointmapRoutes` |
 
-Common fields: `name`, `i`, `removed`, `pop`/`population`, `state`, `culture`, `hidden`, `revealed`, `status`, `influence`, `role`, `kind`, `x`, `y`.
+`it` is the record itself. Read its own fields (`name`, `i`, `removed`, `population`, `state`, `culture`, `area`, `hidden`, `status`, `influence`, `role`, `kind`, `x`, `y`) or the aliases every entity shares: `pop` for a system's `population`, `revealed` for the opposite of `hidden`, and a state's `diplomacy.state:N`.
 
 ### Entity references
 
@@ -179,7 +179,7 @@ for $b in $targets
 - `? <condition>` / `?:` / `-` branch on conditions with two-space indentation.
 - `! break` and `! continue` control loops.
 
-Read local fields with `$name.field`; use `it` inside queries.
+Read local fields with `$name.field`; use `it` inside queries. A record a query or loop yields can be passed straight to a verb or a `! call`: it is addressed by its id.
 
 ### Conditions and expressions
 
@@ -210,7 +210,7 @@ Built-ins:
 
 ## 8. Changing the World
 
-Capabilities are typed verbs. Named arguments are preferred in documentation; the DSL also accepts positional arguments in schema order:
+Capabilities are typed verbs. Named arguments are preferred in documentation; the DSL also accepts positional arguments in schema order. Arguments may be literals or variables; a call runs the same either way:
 
 ```text
 ! world.burg.setBuilding $b "walls" true
@@ -219,6 +219,8 @@ Capabilities are typed verbs. Named arguments are preferred in documentation; th
 ! world.faction.setInfluence faction:3 85
 ! world.regiment.move regiment:1-0 burg:7
 ```
+
+A verb the app does not register is an `UNKNOWN_CAPABILITY` diagnostic and fails the run. A verb that belongs to another scale is refused the same way: a Sector call does not run while a planet is open.
 
 Common families:
 
@@ -280,7 +282,7 @@ A **phased** chain groups steps into phases (used by the Living World preset). P
   ! set output.lastCapture = payload.burg
 ```
 
-`! emit` records an event, fires matching `@on` handlers in the same script bundle, and forwards it to the app. Event chains are capped to prevent loops. Payload values are available as `payload.*` and as bare locals inside the handler.
+`! emit` records an event and fires matching `@on` handlers in the same script. Event chains are capped to prevent loops. Payload values are available as `payload.*` and as bare locals inside the handler.
 
 ---
 

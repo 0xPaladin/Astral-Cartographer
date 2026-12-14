@@ -40,9 +40,14 @@ export function toEntityRef(input: EntityInput, expected?: ScriptEntityKind): Sc
   } else {
     ref = { kind: input.kind as ScriptEntityKind, id: input.id };
   }
-  if (!ENTITY_KIND_SET.has(ref.kind)) throw new Error(`Unknown entity kind '${ref.kind}'`);
-  if (expected && ref.kind !== expected) throw new Error(`Expected ${expected}, got ${ref.kind}`);
-  return ref;
+  // a star system is a burg: the sector reads the same record under both names
+  const kind =
+    (expected === "burg" && ref.kind === "system") || (expected === "system" && ref.kind === "burg")
+      ? expected
+      : ref.kind;
+  if (!ENTITY_KIND_SET.has(kind)) throw new Error(`Unknown entity kind '${kind}'`);
+  if (expected && kind !== expected) throw new Error(`Expected ${expected}, got ${kind}`);
+  return { kind, id: ref.id };
 }
 
 export function entityId(ref: { id: number | string }): number {
