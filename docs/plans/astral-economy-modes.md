@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Proposed
+**Status:** Phase 0 delivered; phases 1–6 proposed
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -443,6 +443,21 @@ return classifyAstralRegime(culture) === "postScarcity" ? "post-scarcity" : "com
 
 **Exit:** every setting derives the expected modes; fantasy and Sword & Planet are all market; the
 override wins; neutral lands and anarchies are market.
+
+### Phase 0 delivery notes
+
+- `EconomyMode` lives in `src/types/economy.ts`; `SettingEconomy` and `SettingPack.economy` in
+  `src/data/settings/types.ts`, with `getSettingEconomy()` in `src/data/settings/index.ts`.
+- Pack defaults: fantasy, Sword & Planet and Near Future `market`; Trek, Relay and Verse `mixed`;
+  Imperium and Grimdark `command`.
+- `src/model/economy/economy-mode.ts` exports `ECONOMY_MODES`, `FRONTIER_SETTLEMENTS`,
+  `isEconomyMode`, `isFrontierPolity` and `effectiveEconomyMode` (override → setting → frontier →
+  regime).
+- `StateFinance.mode` is optional; `States.setEconomyMode(id, mode?)` sets or clears the override.
+  Absent mode derives from the setting, regime and frontier status, so old saves and fantasy maps need
+  no migration.
+- Tests: `economy-mode.test.ts`, `settings.test.ts` (pack defaults) and
+  `states-generator.test.ts` (setter/clear/validation).
 
 ### Phase 1 — Shadow ledger and presentation
 

@@ -8,10 +8,10 @@ import { FANTASY_PACK } from "./fantasy";
 import { GRIMDARK_PACK } from "./grimdark";
 import { NEAR_FUTURE_PACK } from "./near-future";
 import { SWORD_AND_PLANET_PACK } from "./sword-and-planet";
-import type { SettingDevelopment, SettingPack, Vocabulary } from "./types";
+import type { SettingDevelopment, SettingEconomy, SettingPack, Vocabulary } from "./types";
 import { VERSE_PACK } from "./verse";
 
-export type { SettingDevelopment, SettingPack, SystemPopulationScale, Vocabulary } from "./types";
+export type { SettingDevelopment, SettingEconomy, SettingPack, SystemPopulationScale, Vocabulary } from "./types";
 
 export const SETTING_PACKS: Record<string, SettingPack> = {
   [FANTASY_PACK.id]: FANTASY_PACK,
@@ -36,6 +36,11 @@ export function getSettingPack(id: string | undefined): SettingPack {
 /** The setting's development envelope; absent for fantasy and unconfigured packs. */
 export function getSettingDevelopment(id: string | undefined): SettingDevelopment | undefined {
   return getSettingPack(id).development;
+}
+
+/** The setting's economy default; absent means market. */
+export function getSettingEconomy(id: string | undefined): SettingEconomy {
+  return getSettingPack(id).economy ?? "market";
 }
 
 /** The era ladder a setting reads in: its own, else the sci-fi or fantasy default. */

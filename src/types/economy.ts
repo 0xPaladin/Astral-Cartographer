@@ -2,6 +2,9 @@
 
 import type { CultureType } from "@/data/culture-types";
 
+/** How a polity accounts for its economy: credits, a command capacity pool, or post-scarcity access. */
+export type EconomyMode = "market" | "command" | "post-scarcity";
+
 export type DemandCategory = "food" | "utilities" | "construction" | "military" | "luxury";
 
 export interface Good {
