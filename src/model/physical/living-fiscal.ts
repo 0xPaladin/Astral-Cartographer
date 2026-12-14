@@ -3,6 +3,8 @@
 // A leaf module: no import cycle back into the Living generator.
 
 import { EXPENSES, type Expense } from "@/data/expenses";
+import { defaultExtractionRate } from "@/model/economy/command-ledger";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import type { State } from "@/model/political/states-generator";
 import { classifyAstralRegime } from "@/model/society/development-generator";
 import type { FiscalLock } from "@/types/living";
@@ -23,6 +25,8 @@ export interface FiscalProfile {
   corruption: number;
   salesTax: number;
   pollTax: number;
+  /** Non-market claim on capacity, a share from 0 to 1 */
+  extractionRate: number;
 }
 
 /** Whole budget points a season at full stride. */
@@ -77,7 +81,8 @@ export function fiscalProfile(state: State, events: FiscalEvents): FiscalProfile
     },
     corruption: budget.corruption + 18 * cruel - 15 * civic,
     salesTax: state.economy.salesTax * (1 + 0.6 * civic - 0.25 * martial),
-    pollTax: state.economy.pollTax * (1 + 0.5 * martial - 0.25 * civic)
+    pollTax: state.economy.pollTax * (1 + 0.5 * martial - 0.25 * civic),
+    extractionRate: extractionTarget(state, civic, martial)
   };
 
   // The state of the world re-targets the purse, whatever the ruler prefers.
@@ -118,8 +123,17 @@ export function fiscalProfile(state: State, events: FiscalEvents): FiscalProfile
   const form = FORM_TAXES[state.form || ""] ?? FORM_TAXES.Monarchy;
   target.salesTax = Math.round(minmax(target.salesTax, 0, form.salesTax * 3) * 10000) / 10000;
   target.pollTax = Math.round(minmax(target.pollTax, 0, form.pollTax * 3) * 10000) / 10000;
+  target.extractionRate = Math.round(minmax(target.extractionRate, 0, 1) * 10000) / 10000;
 
   return target;
+}
+
+function extractionTarget(state: State, civic: number, martial: number): number {
+  const mode = effectiveEconomyMode(state);
+  if (mode === "market") return 0;
+  const current = state.economy.extractionRate ?? defaultExtractionRate(state, mode);
+  if (mode === "post-scarcity") return minmax(current * (1 + 0.2 * civic - 0.1 * martial), 0.5, 0.8);
+  return minmax(current * (1 + 0.2 * martial - 0.1 * civic), 0.3, 0.7);
 }
 
 /** One line's current value on the state. */

@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phase 2 delivered; phases 3–6 proposed
+**Status:** Phase 3 delivered; phases 4–6 proposed
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -539,6 +539,23 @@ work; market states unchanged.
 
 **Exit:** Federation-like polities show high access, low leakage and no credits; stability is
 legitimacy/cohesion-driven.
+
+### Phase 3 delivery notes
+
+- `accessFromParts()` in `prosperity.ts` reuses the prosperity formula with an optional needs floor.
+  Post-scarcity access floors basic needs at 0.9 and the overall access index at 0.8, so a
+  Federation-like polity stays high even when comfort and variety are thin; allocation can raise it
+  further.
+- Post-scarcity drag is 40% of the normal corruption rate, capped at 8 points. The ledger, stability,
+  budget editor and access card label it **Drag** for post-scarcity and **Leakage** for command.
+- A post-scarcity polity seeds a 30-day capacity buffer on its first ledger and keeps banking
+  `dayReserve × 90` into the reserve each season.
+- Post-scarcity extraction is treated as no extraction burden in stability; the prosperity part reads
+  the floored command access, so stability leans on court legitimacy, access and low drag.
+- `FiscalProfile.extractionRate` and `living-generator.driftExtraction()` let rulers drift a
+  non-market polity's extraction rate: command 0.3–0.7, post-scarcity 0.5–0.8. The forecast path
+  checks the drift without writing it.
+- Tests: command-ledger access/drag/buffer, post-scarcity stability parts, fiscal extraction target.
 
 ### Phase 4 — Mixed maps and cross-mode trade
 

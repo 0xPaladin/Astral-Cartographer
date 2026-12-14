@@ -196,4 +196,36 @@ describe("command stability", () => {
     expect(result.parts.corruption).toBeCloseTo(-0.05);
     expect(result.stability).toBeCloseTo(0.705, 2);
   });
+
+  it("treats post-scarcity extraction as no burden and uses access", () => {
+    const state = pack.states[1];
+    state.form = "Monarchy";
+    state.burgs = 5;
+    (options as { generation?: unknown }).generation = { setting: "astralTrek" };
+    const need = Military.getUpkeepNeed(1);
+    state.economy = {
+      ...state.economy,
+      mode: "post-scarcity",
+      command: {
+        capacity: 100,
+        extractionRate: 0.75,
+        extraction: 75,
+        allocated: { court: 10, administration: 5, infrastructure: 5, military: 20 },
+        leaked: 2,
+        effective: { court: 9.8, administration: 4.9, infrastructure: 4.9, military: need },
+        provision: { court: 0.8, administration: 1, infrastructure: 1, military: 1 },
+        dayReserve: 0,
+        reserve: 1000,
+        supplySecurity: 1,
+        access: 0.9
+      }
+    } as never;
+    vi.spyOn(Accounts, "ofState").mockReturnValue({ prosperity: 0.1, taxes: 0, product: 100 } as any);
+    vi.spyOn(Prosperity, "getRuralCell").mockReturnValue({ living: { prosperity: 0.1 } } as any);
+
+    const result = Stability.get(1)!;
+    expect(result.parts.burden).toBe(0);
+    expect(result.parts.prosperity).toBeCloseTo(0.5); // access is 90%, above the 50% prosperity cap
+    expect(result.parts.corruption).toBeCloseTo(-0.0133, 3);
+  });
 });

@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Accounts } from "@/model/economy/accounts";
+import { Corruption } from "@/model/economy/corruption";
+import { accessFromParts } from "@/model/economy/prosperity";
 import { noFinance, type State } from "@/model/political/states-generator";
-import { capacityOfProvince, capacityOfState, commandLedgerOf, defaultExtractionRate } from "./command-ledger";
+import {
+  capacityOfProvince,
+  capacityOfState,
+  commandLedgerOf,
+  defaultExtractionRate,
+  POST_SCARCITY_ACCESS_FLOOR,
+  POST_SCARCITY_BUFFER_DAYS,
+  POST_SCARCITY_NEEDS_FLOOR
+} from "./command-ledger";
 
 const good = { i: 1, name: "Rations", value: 2, tags: [], unit: "ton", icon: "", color: "", carriage: 1 };
 
@@ -105,5 +116,30 @@ describe("command ledger", () => {
   it("keeps supply security at one without imports, risk or blockades", () => {
     const ledger = commandLedgerOf(globalThis.pack.states[1]);
     expect(ledger.supplySecurity).toBeCloseTo(1, 5);
+  });
+
+  it("floors post-scarcity access, halves its drag and seeds a capacity buffer", () => {
+    const state = globalThis.pack.states[1];
+    state.economy.mode = "post-scarcity";
+    state.economy.extractionRate = 0.75;
+    vi.spyOn(Accounts, "ofState").mockReturnValue({
+      prosperity: 0.4,
+      living: {
+        urban: null,
+        rural: { people: 10, needs: 0.5, comfort: 5, variety: 4, infrastructure: 0.5, prosperity: 0.4 }
+      }
+    } as never);
+    vi.spyOn(Corruption, "ofState").mockReturnValue(20);
+
+    const ledger = commandLedgerOf(state);
+
+    expect(ledger.access).toBeCloseTo(
+      Math.max(POST_SCARCITY_ACCESS_FLOOR, accessFromParts(0.5, 5, 4, 0.5, POST_SCARCITY_NEEDS_FLOOR)),
+      5
+    );
+    expect(ledger.extraction).toBeCloseTo(16.5, 5);
+    const allocated = Object.values(ledger.allocated).reduce((sum, value) => sum + value, 0);
+    expect(ledger.leaked).toBeCloseTo(allocated * 0.08, 5); // 20% drag capped at 8%
+    expect(ledger.reserve).toBeCloseTo(ledger.extraction * POST_SCARCITY_BUFFER_DAYS, 5);
   });
 });

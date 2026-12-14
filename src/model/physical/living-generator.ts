@@ -36,6 +36,7 @@ import {
   stepBattleRound
 } from "@/model/battle/battle";
 import { garrisonUnits, minorGarrisonUnits } from "@/model/battle/garrisons";
+import { defaultExtractionRate } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Markets } from "@/model/economy/markets-generator";
@@ -81,6 +82,7 @@ import {
   FISCAL_DRIFT,
   FISCAL_NEWS_THRESHOLD,
   type FiscalEvents,
+  type FiscalProfile,
   fiscalProfile,
   fiscalStride,
   fiscalTarget,
@@ -3172,6 +3174,8 @@ class LivingModel {
         }
       }
 
+      if (this.driftExtraction(state, profile, stride)) changed = true;
+
       if (!changed) continue;
       living.economyDirty = true; // the run's taxes, spending and graft follow the purse
       changedStates.push(state.i);
@@ -3217,6 +3221,7 @@ class LivingModel {
           : this.driftNumber(state.economy.pollTax, profile.pollTax, TAX_DRIFT, 4);
         changed = sales !== state.economy.salesTax || poll !== state.economy.pollTax;
       }
+      if (!changed) changed = this.driftExtraction(state, profile, stride, false);
       if (changed) states.push(state.i);
     }
     return states;
@@ -3255,6 +3260,16 @@ class LivingModel {
     const next = current + Math.sign(target - current) * step;
     const scale = 10 ** decimals;
     return Math.round(next * scale) / scale;
+  }
+
+  /** Drift a non-market polity's extraction toward its fiscal target. */
+  private driftExtraction(state: State, profile: FiscalProfile, stride: number, apply = true): boolean {
+    if (effectiveEconomyMode(state) === "market") return false;
+    const current = state.economy.extractionRate ?? defaultExtractionRate(state, effectiveEconomyMode(state));
+    const next = this.driftNumber(current, profile.extractionRate, TAX_DRIFT * stride, 4);
+    if (next === current) return false;
+    if (apply) state.economy.extractionRate = next;
+    return true;
   }
 
   /** One dispatch per spring at most: the line the ruler moved furthest from accession. */

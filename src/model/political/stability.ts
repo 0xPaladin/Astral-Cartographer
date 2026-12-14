@@ -76,13 +76,15 @@ class StabilityModule {
     const mode = effectiveEconomyMode(state);
     const command = mode === "market" ? undefined : state.economy.command;
     const burden =
-      mode === "market"
-        ? accounts.product > 0
-          ? accounts.taxes / accounts.product
-          : 0
-        : command && command.capacity > 0
-          ? command.extraction / command.capacity
-          : 0;
+      mode === "post-scarcity"
+        ? 0
+        : mode === "market"
+          ? accounts.product > 0
+            ? accounts.taxes / accounts.product
+            : 0
+          : command && command.capacity > 0
+            ? command.extraction / command.capacity
+            : 0;
     const shared = {
       base: BASE,
       court: COURT * StateOrders.getProvision(state, "court"),
@@ -96,7 +98,8 @@ class StabilityModule {
     ].reduce((sum, line) => sum + line.value / 100, 0);
 
     return Corruption.getProvinces(stateId).map(province => {
-      const prosperity = this.prosperity.get(province) ?? accounts.prosperity!;
+      const prosperity =
+        mode === "post-scarcity" && command ? command.access : (this.prosperity.get(province) ?? accounts.prosperity!);
       const corruption =
         mode === "market"
           ? Corruption.ofProvince(state, province, state.economy.collected)

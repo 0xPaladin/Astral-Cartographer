@@ -102,6 +102,7 @@ export const EconomyTerms = {
   extraction: () => t("Extraction: the share of capacity the center claims"),
   allocation: () => t("Allocation: how extraction is divided across the four expense buckets"),
   leakage: () => t("Leakage: the share of allocation diverted by officials and distance"),
+  drag: () => t("Drag: the share of allocation lost to coordination"),
   supply: () => t("Supply security: own production and imports after route and blockade risk"),
   access: () => t("Access: how well allocated goods meet people's needs"),
   reserve: () => t("Reserve: unallocated capacity; a shortfall is a supply crisis"),

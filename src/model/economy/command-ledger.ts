@@ -1,8 +1,9 @@
 import { EXPENSES, type Expense } from "@/data/expenses";
-import { Accounts } from "@/model/economy/accounts";
+import { Accounts, type GroupLiving, type StateAccounts } from "@/model/economy/accounts";
 import { ADMINISTRATION_NEED, Corruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Output } from "@/model/economy/output";
+import { accessFromParts } from "@/model/economy/prosperity";
 import { PROVISION_NEED } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
 import { Military } from "@/model/political/military-generator";
@@ -13,6 +14,13 @@ import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
 
 const DESPOTIC_FORM = /Despotate|Horde|Junta|Satrapy|Shogunate|Autocracy|Empire|Dominion|Imperium/i;
+
+/** Post-scarcity access keeps basic needs covered and a high overall floor; drag stays small. */
+export const POST_SCARCITY_NEEDS_FLOOR = 0.9;
+export const POST_SCARCITY_ACCESS_FLOOR = 0.8;
+export const POST_SCARCITY_DRAG = 0.4;
+export const POST_SCARCITY_DRAG_MAX = 8;
+export const POST_SCARCITY_BUFFER_DAYS = 30;
 
 /** The share of capacity a non-market polity claims by default. */
 export function defaultExtractionRate(state: State, mode: EconomyMode): number {
@@ -69,7 +77,9 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
   const capacity = capacityOfState(state.i);
   const extractionRate = minmax(state.economy.extractionRate ?? defaultExtractionRate(state, mode), 0, 1);
   const extraction = capacity * extractionRate;
-  const corruption = extraction > 0 ? safeCorruption(state, extraction) : 0;
+  const baseCorruption = extraction > 0 ? safeCorruption(state, extraction) : 0;
+  const corruption =
+    mode === "post-scarcity" ? minmax(baseCorruption * POST_SCARCITY_DRAG, 0, POST_SCARCITY_DRAG_MAX) : baseCorruption;
   const allocated = {} as Record<Expense, number>;
   const effective = {} as Record<Expense, number>;
   let leaked = 0;
@@ -81,14 +91,15 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
     effective[expense] = allocated[expense] - leak;
   }
 
-  const access = safeProsperity(state.i);
+  const access = accessOf(state, mode);
   const trade = safeImports(state.i);
   const ownShare = capacity + trade > 0 ? capacity / (capacity + trade) : 1;
   const routeRisk = routeRiskOf(state);
   const blockadeRisk = blockadeRiskOf(state);
   const supplySecurity = minmax(ownShare * (1 - routeRisk) + (1 - ownShare) * (1 - blockadeRisk), 0, 1);
   const dayReserve = extraction - EXPENSES.reduce((total, expense) => total + effective[expense], 0);
-  const reserve = state.economy.command?.reserve ?? 0;
+  const previousReserve = state.economy.command?.reserve;
+  const reserve = previousReserve ?? (mode === "post-scarcity" ? extraction * POST_SCARCITY_BUFFER_DAYS : 0);
   const provision = {} as Record<Expense, number>;
   for (const expense of EXPENSES) provision[expense] = provisionOf(state, expense, effective[expense]);
 
@@ -245,12 +256,33 @@ function safeCorruption(state: State, collected: number): number {
   }
 }
 
-function safeProsperity(stateId: number): number {
+function safeAccounts(stateId: number): StateAccounts | null {
   try {
-    return Accounts.ofState(stateId)?.prosperity ?? 0;
+    return Accounts.ofState(stateId);
   } catch {
-    return 0;
+    return null;
   }
+}
+
+function accessOf(state: State, mode: EconomyMode): number {
+  const accounts = safeAccounts(state.i);
+  if (!accounts) return 0;
+  if (mode !== "post-scarcity") return accounts.prosperity ?? 0;
+
+  const groups = [accounts.living.urban, accounts.living.rural].filter((group): group is GroupLiving => Boolean(group));
+  if (!groups.length) return Math.max(POST_SCARCITY_ACCESS_FLOOR, accounts.prosperity ?? 0);
+
+  const people = groups.reduce((total, group) => total + group.people, 0) || 1;
+  const average = (key: "needs" | "comfort" | "variety" | "infrastructure") =>
+    groups.reduce((total, group) => total + group[key] * group.people, 0) / people;
+  const access = accessFromParts(
+    average("needs"),
+    average("comfort"),
+    average("variety"),
+    average("infrastructure"),
+    POST_SCARCITY_NEEDS_FLOOR
+  );
+  return Math.max(POST_SCARCITY_ACCESS_FLOOR, access);
 }
 
 function safeImports(stateId: number): number {

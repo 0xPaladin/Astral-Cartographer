@@ -242,7 +242,7 @@ function renderCommandState(stateId: number, mode: EconomyMode): string {
     renderSocietyBanner(stateId),
     renderCommandCards(ledger, accounts, state, mode),
     accounts ? renderLiving(accounts, prosperityButton) : "",
-    `<div class="columns">${renderCommandExtraction(ledger)}${renderCommandAllocation(state, ledger)}</div>`,
+    `<div class="columns">${renderCommandExtraction(ledger)}${renderCommandAllocation(state, ledger, mode)}</div>`,
     `<div class="columns">${renderCommandSupply(ledger)}${renderCommandReserve(ledger)}</div>`
   ].join("");
 }
@@ -263,7 +263,12 @@ function renderCommandCards(
     ${card(t("Capacity"), formatCapacity(ledger.capacity), [t("Base-value output of its systems")], EconomyTerms.capacity())}
     ${card(t("Extraction"), formatCapacity(ledger.extraction), [t("{{rate}}% of capacity", { rate: rn(ledger.extractionRate * 100, 1) })], EconomyTerms.extraction())}
     ${card(t("Allocation"), formatCapacity(allocated), [t("After leakage")], EconomyTerms.allocation())}
-    ${card(t("Leakage"), `${rn(corruption)}%`, [formatCapacity(-ledger.leaked)], EconomyTerms.leakage())}
+    ${card(
+      mode === "post-scarcity" ? t("Drag") : t("Leakage"),
+      `${rn(corruption)}%`,
+      [formatCapacity(-ledger.leaked)],
+      mode === "post-scarcity" ? EconomyTerms.drag() : EconomyTerms.leakage()
+    )}
     ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("Own production and imports")], EconomyTerms.supply())}
     ${card(t("Access"), prosperityPercent(ledger.access), [t("From allocated goods")], EconomyTerms.access())}
     ${card(t("Reserve"), formatCapacity(ledger.reserve), [t("Accumulated capacity, banked each season")], EconomyTerms.reserve())}
@@ -282,7 +287,8 @@ function renderCommandExtraction(ledger: StateCommandLedger): string {
 
 function renderCommandAllocation(
   state: { economy: { budget: Record<string, number> } },
-  ledger: StateCommandLedger
+  ledger: StateCommandLedger,
+  mode: EconomyMode
 ): string {
   const { budget } = state.economy;
   const row = (name: string, share: number, bar: string, value: number, tip: string) =>
@@ -299,7 +305,7 @@ function renderCommandAllocation(
       )
     ).join("")}
     <div class="total row budget"><span class="name">${t("Daily reserve")}</span><span class="right"></span><span></span><span class="right ${tone(ledger.dayReserve)}">${formatCapacity(ledger.dayReserve)}</span></div>
-    <div class="muted" data-tip="${EconomyTerms.leakage()}">${t("Leakage: {{rate}}%", { rate: rn(corruption) })}</div>
+    <div class="muted" data-tip="${mode === "post-scarcity" ? EconomyTerms.drag() : EconomyTerms.leakage()}">${mode === "post-scarcity" ? t("Drag") : t("Leakage")}: ${rn(corruption)}%</div>
   </div>`;
 }
 
