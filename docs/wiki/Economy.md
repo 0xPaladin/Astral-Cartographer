@@ -207,6 +207,8 @@ On Astral sci-fi maps, each polity can account for the same physical economy thr
 
 A state's dialog shows its own mode. Command and post-scarcity states replace the Product, tax and treasury cards with **Capacity**, **Extraction**, **Allocation**, **Leakage** (or **Drag**), **Supply security**, **Access**, **Surplus**, **Stockpile**, **Shortfall** and **Hard currency**. Their budget dialog shows extraction instead of sales and poll taxes, and the same four expense shares. The States Editor has an **Economy** column with a mode selector; turn it on from the column menu.
 
+A system in a non-market polity has no Burg Economy dialog: clicking Product, Prosperity, Balance or Wealth in the Star Systems overview opens its **System Capacity** dialog instead. It shows the system's own capacity share, output, allocation, consumption and prosperity, then the polity's extraction, allocation, supply, stockpile and hard currency. **Wealth** is shown as a dash there, since a non-market polity does not track credit wealth.
+
 ## Where a mode comes from
 
 A setting supplies the default, and each state can override it:

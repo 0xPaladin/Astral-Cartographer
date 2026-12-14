@@ -2,11 +2,12 @@ import { Controllers } from "@/controllers";
 import { EXPENSES } from "@/data/expenses";
 import { EXPENSE_LABELS } from "@/data/id-labels";
 import { Accounts, type GroupLiving, type ProvinceAccounts, type StateAccounts } from "@/model/economy/accounts";
-import { capacityOfProvince, commandLedgerOf } from "@/model/economy/command-ledger";
+import { capacityOfBurg, capacityOfProvince, commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
+import { DEAL_KINDS } from "@/model/economy/deals";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
-import { PROSPERITY_LEVELS } from "@/model/economy/prosperity";
+import { PROSPERITY_LEVELS, Prosperity } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Living as LivingWorld } from "@/model/physical/living-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
@@ -245,6 +246,143 @@ function renderCommandState(stateId: number, mode: EconomyMode): string {
     `<div class="columns">${renderCommandExtraction(ledger)}${renderCommandAllocation(state, ledger, mode)}</div>`,
     `<div class="columns">${renderCommandSupply(ledger)}${renderCommandStockpile(ledger)}</div>`
   ].join("");
+}
+
+const systemCapacityId = (burgId: number) => `systemCapacity${burgId}`;
+
+/** A command or post-scarcity system: its own contribution and its polity's allocation ledger. */
+function renderSystemCapacity(burgId: number): string {
+  const burg = pack.burgs[burgId];
+  const state = pack.states[burg?.state ?? 0];
+  if (!burg?.i || !state?.i) return "";
+  const mode = effectiveEconomyMode(state);
+  if (mode === "market") return "";
+
+  const ledger = commandLedgerOf(state);
+  const capacity = capacityOfBurg(burgId);
+  const share = ledger.capacity > 0 ? (capacity / ledger.capacity) * 100 : 0;
+  const output = baseValueOfProduction(burgId);
+  const allocated = allocatedToSystem(burgId);
+  const consumed = consumedBySystem(burgId);
+  const living = Prosperity.getBurg(burgId);
+  const access = living?.prosperity ?? ledger.access;
+  return [
+    `<div class="cards">
+      ${card(t("Economy"), EconomyTerms.modeLabel(mode), [t("No credits are tracked")], EconomyTerms.economyMode())}
+      ${card(t("System capacity"), formatCapacity(capacity), [t("{{share}}% of its polity", { share: rn(share, 1) })], EconomyTerms.capacity())}
+      ${card(t("Output"), formatCapacity(output), [t("Base value of what its systems make")], t("Output: the system's production at base value, before the polity's extraction"))}
+      ${card(t("Allocated"), formatCapacity(allocated), [t("Kept output delivered to this system")], t("Allocated: goods the polity assigned to this system instead of selling"))}
+      ${card(t("Consumption"), formatCapacity(consumed), [t("Goods people actually got")], t("Consumption: goods this system's people bought or kept"))}
+      ${card(t("Prosperity"), prosperityPercent(access), [t("Urban people only")], t("System prosperity: the urban population's living standard; the polity's access includes rural people"))}
+      ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("The whole polity, not this system alone")], EconomyTerms.supply())}
+      ${card(t("Stockpile"), formatCapacity(ledger.stockpile), [t("Polity output reserve")], EconomyTerms.stockpile())}
+      ${card(
+        t("Hard currency"),
+        formatPrice(state.economy.hardCurrency ?? 0),
+        [t("{{flow}}/day external trade", { flow: formatPrice(ledger.hardCurrencyFlow) })],
+        EconomyTerms.hardCurrency()
+      )}
+    </div>`,
+    `<div class="muted" style="margin: 4px 0">${t("Polity ledger: the system cards above show its own share")}</div>`,
+    `<div class="columns">${renderCommandExtraction(ledger)}${renderCommandAllocation(state, ledger, mode)}</div>`,
+    `<div class="columns">${renderCommandSupply(ledger)}${renderCommandStockpile(ledger)}</div>`
+  ].join("");
+}
+
+/** The base value of what a system's burg produced this run. */
+function baseValueOfProduction(burgId: number): number {
+  let total = 0;
+  for (const [goodId, units] of pack.burgs[burgId]?.production ?? []) {
+    total += (Number(units) || 0) * (Goods.get(goodId)?.value ?? 0);
+  }
+  return total;
+}
+
+/** The base value of `kept` deals the polity delivered to a system. */
+function allocatedToSystem(burgId: number): number {
+  let total = 0;
+  for (const [dealBurg, , goodId, kind, units] of pack.deals ?? []) {
+    if (dealBurg !== burgId || kind !== DEAL_KINDS.kept) continue;
+    total += (Number(units) || 0) * (Goods.get(goodId)?.value ?? 0);
+  }
+  return total;
+}
+
+/** The base value of what a system's people consumed. */
+function consumedBySystem(burgId: number): number {
+  return Prosperity.getConsumption(burgId).reduce(
+    (total, units, goodId) => total + (Number(units) || 0) * (Goods.get(goodId)?.value ?? 0),
+    0
+  );
+}
+
+function openSystemCapacity(burgId: number): void {
+  const burg = pack.burgs[burgId];
+  const state = pack.states[burg?.state ?? 0];
+  if (!burg?.i || !state?.i || effectiveEconomyMode(state) === "market") return;
+
+  const dialog = systemCapacityId(burgId);
+  Dialog.destroy(dialog);
+  ensureEl("dialogs").insertAdjacentHTML("beforeend", renderDialog(dialog));
+  ensureEl(dialog).addEventListener("click", event => onClickSystemCapacity(burgId, event.target as HTMLElement));
+  bindEconomyWiki(`${dialog}Wiki`);
+  refreshSystemCapacity(burgId);
+
+  const offset = 10 + 660 * (document.querySelectorAll(`.${DIALOG_CLASS}`).length - 1);
+  Dialog.open(dialog, {
+    title: t("Capacity of {{- system}}", { system: burg.name || burgId }),
+    width: "min(46em, calc(100vw - 20px))",
+    maxHeight: window.innerHeight - 20,
+    resizable: true,
+    onClose: () => Dialog.destroy(dialog),
+    position: { my: "right top", at: `right-${offset} top+10`, of: "svg" }
+  });
+}
+
+function refreshSystemCapacity(burgId: number): void {
+  const body = findEl(`${systemCapacityId(burgId)}Body`);
+  if (body) body.innerHTML = renderSystemCapacity(burgId);
+}
+
+function onClickSystemCapacity(burgId: number, target: HTMLElement): void {
+  const id = systemCapacityId(burgId);
+  const stateId = pack.burgs[burgId]?.state ?? 0;
+  if (target.closest(`#${id}Refresh`)) refreshSystemCapacity(burgId);
+  else if (target.closest(`#${id}Export`)) downloadSystemCapacityCsv(burgId);
+  else if (target.closest(".prosperityTable")) StateEconomyTables.openProsperity(stateId);
+  else if (target.closest(".taxes")) {
+    void Controllers.StateBudgetEditor.open(stateId, () => refreshSystemCapacity(burgId));
+  }
+}
+
+function downloadSystemCapacityCsv(burgId: number): void {
+  const burg = pack.burgs[burgId];
+  const state = pack.states[burg?.state ?? 0];
+  if (!burg?.i || !state?.i) return;
+  const ledger = commandLedgerOf(state);
+  const mode = effectiveEconomyMode(state);
+  const capacity = capacityOfBurg(burgId);
+  const rows: [string, string, string | number][] = [
+    ["Summary", "System", burg.name || burgId],
+    ["Summary", "Polity", state.name || state.i],
+    ["Summary", "Economy Mode", mode],
+    ["Summary", "System Capacity", rn(capacity, 2)],
+    ["Summary", "Share of Polity %", ledger.capacity > 0 ? rn((capacity / ledger.capacity) * 100, 1) : 0],
+    ["Summary", "Output", rn(baseValueOfProduction(burgId), 2)],
+    ["Summary", "Allocated", rn(allocatedToSystem(burgId), 2)],
+    ["Summary", "Consumption", rn(consumedBySystem(burgId), 2)],
+    ["Summary", "Capacity", rn(ledger.capacity, 2)],
+    ["Summary", "Extraction", rn(ledger.extraction, 2)],
+    ["Summary", "Leakage %", ledger.extraction > 0 ? rn((ledger.leaked / ledger.extraction) * 100, 1) : 0],
+    ["Summary", "Supply Security %", rn(ledger.supplySecurity * 100, 1)],
+    ["Summary", "Access %", rn(ledger.access * 100, 1)],
+    ["Summary", "Surplus", rn(ledger.surplus, 2)],
+    ["Summary", "Stockpile", rn(ledger.stockpile, 2)],
+    ["Summary", "Shortfall", rn(ledger.shortfall, 2)],
+    ["Summary", "Hard Currency", rn(state.economy.hardCurrency ?? 0, 2)],
+    ["Summary", "Hard Currency Flow", rn(ledger.hardCurrencyFlow, 2)]
+  ];
+  Csv.download(`System_Capacity_${burg.name || burgId}`, ["Section", "Item", "Value"], rows);
 }
 
 function renderCommandCards(
@@ -824,4 +962,4 @@ function downloadCsv(kind: Kind, id: number): void {
   Csv.download(`Economy_${entity.name || id}`, ["Section", "Item", "Value"], rows);
 }
 
-export const EconomyOverview = { open };
+export const EconomyOverview = { open, openSystemCapacity };

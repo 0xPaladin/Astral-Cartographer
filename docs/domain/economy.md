@@ -251,7 +251,7 @@ A command polity does not put domestic credits on its books. `CrossModeTrade` ([
 
 ### Seeing and exporting the modes
 
-The state budget editor has an **Economy mode** selector; the States editor has an **Economy** column; state and province dialogs branch to command cards (capacity, extraction, allocation, leakage/drag, supply security, access, surplus, stockpile, shortfall, hard currency). Faction dialogs show their mode and influence. State, province and faction CSVs add the mode and the command figures, blank where they do not apply; the state and province CSVs keep the market figures alongside them.
+The state budget editor has an **Economy mode** selector; the States editor has an **Economy** column; state and province dialogs branch to command cards (capacity, extraction, allocation, leakage/drag, supply security, access, surplus, stockpile, shortfall, hard currency). Faction dialogs show their mode and influence. A non-market system's Product, Prosperity, Balance and Wealth cells open a **System Capacity** dialog instead of the Burg Economy; it shows the system's own capacity share, output, allocated goods, consumption and prosperity beside the polity's ledger, and Wealth is a dash. State, province and faction CSVs add the mode and the command figures, blank where they do not apply; the state and province CSVs keep the market figures alongside them.
 
 ## The deal log
 

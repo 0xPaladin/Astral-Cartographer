@@ -3,6 +3,7 @@
 // overview editor (full-width table, bottom filters and buttons, column sorting).
 
 import { Controllers } from "@/controllers";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
 import { type StarSystem, systemsOf, toSystem } from "@/model/physical/astral-naming";
@@ -421,6 +422,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
   for (const system of view.all) totalPopulation += system.population;
 
   const openTip = EconomyTerms.open();
+  const capacityTip = t("Click to open the system capacity ledger");
   const treasuryTip = EconomyTerms.treasury();
   for (const system of view.rows) {
     const b = pack.burgs[system.id];
@@ -444,6 +446,8 @@ function renderSystemRows(view: TableView<StarSystem>): void {
     const prosperity = profile?.prosperity ?? living?.prosperity ?? null;
     const development = profile?.development ?? (b ? pack.cells.development?.[b.cell] : undefined);
     const market = getCenteredMarket(system.id);
+    const nonMarket = Boolean(system.state && effectiveEconomyMode(pack.states[system.state]) !== "market");
+    const rowOpenTip = nonMarket ? capacityTip : openTip;
 
     lines += /* html */ `<div
         class="states"
@@ -459,7 +463,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         data-population="${system.population}"
         data-grossproduct="${grossProduct}"
         data-prosperity="${prosperity == null ? "" : rn(prosperity * 100)}"
-        data-productpercapita="${productPerCapita}"
+        data-productpercapita="${nonMarket ? "" : productPerCapita}"
         data-treasury="${treasury}"
         data-traits="${escapeHtml(system.traits.join(", "))}"
         data-tags="${escapeHtml(system.tags.join(", "))}"
@@ -477,11 +481,11 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         ).join("")}</select>
         <input data-tip="${t("Culture Set")}" value="${escapeHtml(system.cultureSet)}" data-col="cultureSet" disabled />
         <input data-tip="${t("Population")}" value="${population}" data-col="population" disabled />
-        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.product(), openTip)}${escapeHtml(source)}">
+        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.product(), rowOpenTip)}${escapeHtml(source)}">
           <span>${getMoneySymbol()}</span>
           <input class="pointer" value="${grossProduct}" readonly />
         </div>
-        <div data-col="prosperity" class="burgEconomy pointer" data-tip="${prosperity == null ? EconomyTerms.noData() : `${sentences(prosperityTip(prosperity), openTip)}${escapeHtml(source)}`}">
+        <div data-col="prosperity" class="burgEconomy pointer" data-tip="${prosperity == null ? EconomyTerms.noData() : `${sentences(prosperityTip(prosperity), rowOpenTip)}${escapeHtml(source)}`}">
           ${prosperity == null ? "—" : renderProsperityPercent(prosperity)}
         </div>
         ${
@@ -489,11 +493,19 @@ function renderSystemRows(view: TableView<StarSystem>): void {
             ? `<div data-tip="${developmentTip(development)}${escapeHtml(source)}" data-col="development">${development}</div>`
             : `<div class="placeholder" data-col="development"></div>`
         }
-        <div data-col="productpercapita" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.wealth(), openTip)}${escapeHtml(source)}">
-          <span>${getMoneySymbol()}</span>
-          <input class="pointer" value="${productPerCapita}" readonly />
+        <div data-col="productpercapita" class="burgEconomy pointer" data-tip="${
+          nonMarket
+            ? t("Wealth is not tracked in a non-market polity. Click for system capacity.")
+            : `${sentences(EconomyTerms.wealth(), rowOpenTip)}${escapeHtml(source)}`
+        }">
+          ${
+            nonMarket
+              ? "—"
+              : `<span>${getMoneySymbol()}</span>
+          <input class="pointer" value="${productPerCapita}" readonly />`
+          }
         </div>
-        <div data-col="treasury" class="burgEconomy pointer" data-tip="${sentences(treasuryTip, openTip)}">
+        <div data-col="treasury" class="burgEconomy pointer" data-tip="${sentences(treasuryTip, rowOpenTip)}">
           <span>${getMoneySymbol()}</span>
           <input class="pointer" value="${treasury}" readonly />
         </div>
@@ -530,9 +542,13 @@ function renderSystemRows(view: TableView<StarSystem>): void {
   body.querySelectorAll("div > span.locks").forEach(el => void el.addEventListener("click", toggleSystemLockStatus));
   body.querySelectorAll("div > span.icon-pencil").forEach(el => void el.addEventListener("click", openSystemEditor));
   body.querySelectorAll<HTMLElement>(".burgEconomy").forEach(el => {
-    el.addEventListener("click", () =>
-      Controllers.BurgEconomyOverview.open(+(el.closest(".states") as HTMLElement).dataset.id!)
-    );
+    el.addEventListener("click", () => {
+      const id = +(el.closest(".states") as HTMLElement).dataset.id!;
+      const burg = pack.burgs[id];
+      const state = pack.states[burg?.state ?? 0];
+      if (state?.i && effectiveEconomyMode(state) !== "market") Controllers.EconomyOverview.openSystemCapacity(id);
+      else Controllers.BurgEconomyOverview.open(id);
+    });
   });
   body.querySelectorAll<HTMLElement>("span.icon-store[data-market]").forEach(el => {
     if (el.dataset.market) el.addEventListener("click", () => Controllers.MarketOverview.open(+el.dataset.market!));

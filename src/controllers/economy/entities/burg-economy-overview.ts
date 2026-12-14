@@ -2,6 +2,7 @@ import { DEMAND_CATEGORY_LABELS } from "@/data/id-labels";
 import { DEAL_KINDS } from "@/model/economy/deals";
 import { DEMAND_CATEGORY_ICONS, DEMAND_PRIORITY } from "@/model/economy/demand";
 import { EconomyDebug } from "@/model/economy/economy-debug";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
 import { Markets } from "@/model/economy/markets-generator";
 import type { ProductionCandidate, ProductionLogEntry } from "@/model/economy/production-generator";
@@ -46,6 +47,7 @@ import { sentences, t } from "@/utils/i18n";
 import { ensureEl } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
+import { EconomyOverview } from "./economy-overview";
 
 type RowType = "LOCAL" | "BUY" | "MFG" | "SELL" | "KEEP" | "NEED";
 type HistoryRow = {
@@ -82,6 +84,11 @@ function open(burgId: number): void {
   const burg = pack.burgs[burgId];
   if (!burg || burg.removed) {
     tip(t("Invalid burg. The selected burg does not exist or was removed."), true, "error", 5000);
+    return;
+  }
+  const state = pack.states[burg.state ?? 0];
+  if (state?.i && effectiveEconomyMode(state) !== "market") {
+    EconomyOverview.openSystemCapacity(burgId);
     return;
   }
   if (!Markets.ofBurg(burg)) {

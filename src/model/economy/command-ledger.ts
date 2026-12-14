@@ -34,6 +34,7 @@ export function defaultExtractionRate(state: State, mode: EconomyMode): number {
 let capacitySource: unknown[] = [];
 let byState = new Map<number, number>();
 let byProvince = new Map<number, number>();
+let byBurg = new Map<number, number>();
 
 /** A state's daily capacity index: base-value output weighted by development, reach and loyalty. */
 export function capacityOfState(stateId: number): number {
@@ -44,6 +45,12 @@ export function capacityOfState(stateId: number): number {
 export function capacityOfProvince(provinceId: number): number {
   refreshCapacity();
   return byProvince.get(provinceId) ?? 0;
+}
+
+/** A system's contribution to its polity's capacity, before extraction. */
+export function capacityOfBurg(burgId: number): number {
+  refreshCapacity();
+  return byBurg.get(burgId) ?? 0;
 }
 
 const ledgerCache = new WeakMap<State, { source: unknown[]; ledger: StateCommandLedger }>();
@@ -166,6 +173,7 @@ function refreshCapacity(): void {
   capacitySource = source;
   byState = new Map();
   byProvince = new Map();
+  byBurg = new Map();
 
   const rural = safeRural();
   const burgCells = new Set<number>();
@@ -173,7 +181,7 @@ function refreshCapacity(): void {
   for (const burg of pack.burgs ?? []) {
     if (!burg?.i || burg.removed) continue;
     burgCells.add(burg.cell);
-    addCapacity(burg.cell, outputValue(burg.production), burg.state);
+    addCapacity(burg.cell, outputValue(burg.production), burg.state, burg.i);
   }
   for (const cell of pack.cells?.i ?? []) {
     if (burgCells.has(cell)) continue;
@@ -181,7 +189,7 @@ function refreshCapacity(): void {
   }
 }
 
-function addCapacity(cell: number, value: number, stateId = 0): void {
+function addCapacity(cell: number, value: number, stateId = 0, burgId = 0): void {
   if (!(value > 0)) return;
   const development = 0.5 + safeDevelopment(cell) / 100;
   const province = safeProvince(cell);
@@ -190,6 +198,7 @@ function addCapacity(cell: number, value: number, stateId = 0): void {
   const capacity = value * development * reach * loyalty;
 
   if (stateId) byState.set(stateId, (byState.get(stateId) ?? 0) + capacity);
+  if (burgId) byBurg.set(burgId, (byBurg.get(burgId) ?? 0) + capacity);
   const provinceId = pack.cells?.province?.[cell] || province?.id || 0;
   if (provinceId) byProvince.set(provinceId, (byProvince.get(provinceId) ?? 0) + capacity);
 }

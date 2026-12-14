@@ -4,6 +4,7 @@ import { Corruption } from "@/model/economy/corruption";
 import { accessFromParts } from "@/model/economy/prosperity";
 import { noFinance, type State } from "@/model/political/states-generator";
 import {
+  capacityOfBurg,
   capacityOfProvince,
   capacityOfState,
   commandLedgerOf,
@@ -70,6 +71,7 @@ describe("command ledger", () => {
   it("derives capacity from base-value output and development", () => {
     expect(capacityOfState(1)).toBeCloseTo(22, 5); // 10 units × 2 × (0.5 + 0.6)
     expect(capacityOfProvince(1)).toBeCloseTo(22, 5);
+    expect(capacityOfBurg(1)).toBeCloseTo(22, 5);
   });
 
   it("splits capacity into extraction, allocation, leakage and reserve", () => {
