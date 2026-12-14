@@ -6,18 +6,20 @@ vi.mock("@/controllers", () => ({
 }));
 vi.mock("@/model/system/system-stats", () => ({ forState: () => undefined }));
 vi.mock("@/model/economy/state-orders", () => ({
-  StateOrders: { getProvision: () => 1 },
+  StateOrders: { getProvision: () => 1, getInfrastructure: () => new Map() },
   PROVISION_NEED: { infrastructure: 0.05, court: 0.08 }
 }));
 vi.mock("@/model/political/stability", () => ({
   Stability: {
     getProvince: () => ({ stability: 0.7, parts: {} }),
+    getProvinces: () => [],
     get: () => ({ stability: 0.7, parts: {} })
   }
 }));
 
 import { Accounts, type ProvinceAccounts, type StateAccounts } from "@/model/economy/accounts";
 import { noFinance } from "@/model/political/states-generator";
+import { getProvinceFigures, getStateFigures, PROVINCE_FIGURES, STATE_FIGURES } from "@/ui/economy-view";
 import { EconomyOverview } from "./economy-overview";
 
 const good = { i: 1, name: "Rations", value: 2, tags: [], unit: "ton", icon: "", color: "", carriage: 1 };
@@ -101,6 +103,13 @@ beforeEach(() => {
 
   vi.spyOn(Accounts, "ofState").mockReturnValue(accounts);
   vi.spyOn(Accounts, "ofProvince").mockReturnValue(provinceAccounts);
+  vi.spyOn(Accounts, "getWorld").mockReturnValue(accounts);
+  vi.spyOn(Accounts, "getBudget").mockReturnValue({
+    salesTax: 0,
+    tariffs: 0,
+    pollTax: 0,
+    marketFees: 0
+  } as unknown as ReturnType<typeof Accounts.getBudget>);
   vi.spyOn(Accounts, "getTrade").mockReturnValue({
     exports: 0,
     imports: 0,
@@ -135,5 +144,32 @@ describe("EconomyOverview command state", () => {
     expect(body.textContent).toContain("Access and supply");
     expect(body.textContent).not.toContain("Taxes paid");
     expect(body.textContent).not.toContain("🟡");
+  });
+
+  it("exports mode-aware state and province figures", () => {
+    const stateValues = getStateFigures(1);
+    expect(stateValues).toHaveLength(STATE_FIGURES.length);
+    expect(stateValues[0]).toBe("command");
+    for (const column of [
+      "Capacity",
+      "Extraction",
+      "Leakage %",
+      "Supply Security %",
+      "Access %",
+      "Stockpile",
+      "Hard Currency"
+    ]) {
+      expect(stateValues[STATE_FIGURES.indexOf(column)]).not.toBe("");
+    }
+
+    const provinceValues = getProvinceFigures(1);
+    expect(provinceValues).toHaveLength(PROVINCE_FIGURES.length);
+    expect(provinceValues[0]).toBe("command");
+    expect(provinceValues[PROVINCE_FIGURES.indexOf("Capacity")]).not.toBe("");
+
+    pack.states[1].economy.mode = "market";
+    const marketValues = getStateFigures(1);
+    expect(marketValues[0]).toBe("market");
+    expect(marketValues[STATE_FIGURES.indexOf("Capacity")]).toBe("");
   });
 });

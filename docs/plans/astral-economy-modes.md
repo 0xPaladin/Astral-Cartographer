@@ -1,6 +1,6 @@
 # Plan — Astral Economy Modes: Market, Command and Post-Scarcity Ledgers
 
-**Status:** Phase 5 delivered; phase 6 proposed
+**Status:** Phase 6 delivered; all phases complete
 **Goal:** Keep the FMG market economy for fantasy and Sword & Planet, and give galactic polities a
 **logistics/allocation ledger** that fits their fiction. A polity runs in one of three **economy modes**:
 `market` (credits, prices, taxes, treasuries — today's model), `command` (one capacity pool, extraction,
@@ -634,6 +634,24 @@ CSV exports.
 
 **Exit:** user-facing docs explain the three modes; CSV columns match the dialogs.
 
+### Phase 6 delivery notes
+
+- `docs/domain/economy.md` gains an **Economy modes** section: the three ledgers, `effectiveEconomyMode`
+  and frontier derivation, capacity/extraction/allocation/leakage/supply/access/surplus/stockpile/shortfall
+  formulas, post-scarcity floors, cross-mode hard currency, faction influence and the export view. The
+  Living World and faction sections now note their non-market paths.
+- `docs/wiki/Economy.md` gains a user-facing **Economy modes (Astral)** guide: what each mode shows, the
+  setting defaults and frontier rule, how to change a state, boundary hard currency, faction influence and
+  how to read the mode columns in exports.
+- `docs/wiki/Astral-Cartographer.md` gains an **Economy modes** subsection beside Astral Goods and links
+  the wiki and design plan.
+- CSVs now carry the mode. `STATE_FIGURES` adds **Economy Mode**, capacity, extraction, extraction rate,
+  leakage, supply security, access, surplus, stockpile, shortfall and hard-currency columns;
+  `PROVINCE_FIGURES` adds the mode, capacity, share of polity, access and supply security. Market states and
+  provinces leave the command columns blank. The Factions CSV adds **Mode** and **Influence / Day**.
+- Tests: `economy-overview.test.ts` checks the mode-aware state and province figure arrays; the full suite
+  remains green.
+
 ---
 
 ## 11. Tests
@@ -680,9 +698,10 @@ Calibration targets (first pass, to be measured):
   module `CommandLedger` and its field `capacity` only inside it; document that it is not the removed
   domain-pool ledger.
 - **Open:** frontier threshold; exact extraction defaults; whether tariffs stay as trade restrictions;
-  whether factions are in scope now; whether the Units editor should show a capacity index.
+  whether the Units editor should show a capacity index.
+- **Resolved:** factions are in scope (phase 5); their non-market treasury is an influence reserve.
 - **Follow-up:** public works and bounties still read `state.economy.treasury`; command states have no
-  operating cash, so those actions need a reserve bridge (Phase 3/4) before they are fully usable.
+  operating cash, so those actions need a reserve bridge before they are fully usable.
 
 ---
 

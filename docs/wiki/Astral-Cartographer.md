@@ -138,6 +138,16 @@ The optional **Astral Goods** catalogue swaps the standard fantasy goods table f
 - **Astral Public Works & Improvements**: All 13 Living World `PROJECTS`, `province.improvement` primary boosts (`Output`), and `forge`/`armory` manufacturing boosts (`Production`) map natively to Astral goods (`Biosilo & Hydroponics Array`, `Hyperlane Relay & Transit Corridor`, `Orbital Starport Berths`, `Planetary Defense & Shield Grid`, `Orbital Fleet Anchorage`, etc.), and post-scarcity fiscal policy (`living-fiscal.ts`) drifts toward low corruption and low poll levies.
 - **On-demand & View Mode Toggle**: Entering Astral view switches to the Astral Goods catalogue and currency (and exiting restores the previous fantasy catalogue and unit), and the Goods Editor includes a toggle button to switch catalogues on demand without breaking map serialization.
 
+### Economy modes
+
+Astral maps can read the same goods, markets and routes through three per-polity ledgers. The setting supplies a default and the States editor can override each polity:
+
+- **Market** — credits, prices, taxes and treasuries. Fantasy, Sword & Planet and Near Future stay here; so do neutral lands, anarchies and small frontier polities on every map.
+- **Command** — no domestic credits. A polity claims **capacity** through **extraction**, divides it across its four expenses, loses part to **leakage**, and reads **supply security**, **access**, **surplus** and a **stockpile**. A shortage is a supply crisis, not debt.
+- **Post-scarcity** — the command ledger with near-universal access, low **drag** and a large strategic output stockpile.
+
+Astral Trek, Relay and Verse default to `mixed`: post-scarcity cultures run post-scarcity, the rest command. Imperium and Grimdark default to command. A command polity's external trade with market polities uses a separate **hard currency** reserve; partner tariffs and embargoes are boundary friction, never domestic credits. Factions in non-market polities bank **influence** instead of credits. State, province and faction CSVs carry the mode and the command figures, blank where they do not apply. See the [Economy wiki](Economy.md#economy-modes-astral) for the user guide and [astral-economy-modes.md](../plans/astral-economy-modes.md) for the design.
+
 ### Sci-Fi Development Spread & Post-Scarcity Regimes
 
 Entering **Astral** view automatically swaps `options.map.eras` to the 11-tier Tech Level scale (`TL0 Neolithic` at `1` through `TL5 Galactic` at `78`, `TL5+ Post-Scarcity Transhuman` at `90`, and `TL6 Singularity Architect` at `97`) and applies a node-based interstellar development spread (`Development.generateAstral()`). Leaving Astral view restores the previous eras, culture baselines, and development map.

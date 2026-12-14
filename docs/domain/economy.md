@@ -4,6 +4,8 @@ How goods, markets, production, trade and taxes work together. The user guide is
 
 The FMG economy is **one frozen cycle: a typical day**, not a simulation over time. Rural cells fill regional **markets** with raw **goods**. **Burgs** take turns putting their workers to work, selling what they make where it fetches most, and buying what their people need and want with what they earned. Rural people are paid for their produce as it sells and spend it too. Every exchange between a burg and a market is a **deal**, priced at the burg's door: the market's price with a margin, the **carriage** along the route network, the seller state's **sales tax** and, across a border, the importer's **tariff**. States collect taxes as deals happen and spend their **budget** on **state orders** the same day. The numbers change only when the economy is regenerated, and the run uses no randomness.
 
+On Astral sci-fi maps the same physical run is read through one of three **economy modes** per polity: `market`, `command` or `post-scarcity`. Market is the model on this page and the default for fantasy and Sword & Planet; the non-market ledgers are described in [Economy modes](#economy-modes).
+
 ## Elements
 
 | Element                                                                        | Model                                                                                                                                                          | Persisted state                                                                          |
@@ -201,6 +203,56 @@ purchase: price = market price × (1 + margin rate) + tax + tariff + carriage
 
 **Collection** (`Taxes.collect`) adds up each deal's tax and tariff (`Taxes.getTaxStates`), the poll tax paid and the license fees, plus the adjustments (`state.economy.collected`). Officials pocket their share (`state.economy.pocketed`), and the treasury is collected − pocketed − spent.
 
+## Economy modes
+
+The physical run above is shared by every map. On Astral sci-fi maps, each polity can account for it through one of three ledgers, set by `state.economy.mode` and derived by `effectiveEconomyMode` ([economy-mode.ts](../../src/model/economy/economy-mode.ts)):
+
+| Mode            | Money                                  | Ledger                                                                 |
+| --------------- | -------------------------------------- | ---------------------------------------------------------------------- |
+| `market`        | Credits, prices, taxes, treasuries     | Everything on this page. Fantasy, Sword & Planet and Near Future stay here |
+| `command`       | None domestically; tithe and requisition | capacity → extraction → allocation → leakage → supply/access → reserves |
+| `post-scarcity` | None; energy, compute and attention    | The command ledger with high access, low drag and a strategic output stockpile |
+
+A setting supplies the default and the States editor can override it per polity. Astral Trek, Relay and Verse default to `mixed`: post-scarcity cultures derive `post-scarcity`, the rest `command`. Imperium and Grimdark default to `command`; fantasy, Sword & Planet and Near Future to `market`. Neutral lands, anarchies and frontier polities — no capital, or at most `FRONTIER_SETTLEMENTS` settlements — stay `market`, and credits remain the frontier trade layer.
+
+### The command ledger
+
+A non-market polity has one scalar **capacity** index of mobilizable output, in base-value units (the goods' `value`, not market prices), so the money constants transfer: one capacity point is roughly one credit at base prices. `CommandLedger` ([command-ledger.ts](../../src/model/economy/command-ledger.ts)) computes and caches it per run:
+
+```
+capacity     = Σ outputValue × (0.5 + development/100) × (1 − 0.5 × remoteness) × (1 − 0.5 × diversity)
+extraction   = capacity × extractionRate
+allocated[e] = extraction × budget[e] / 100
+leakageRate  = corruption × (1 − ADMIN_CURB × adminProvision)
+leaked       = Σ allocated[e] × leakageRate
+effective[e] = allocated[e] − allocated[e] × leakageRate
+surplus      = extraction − Σ effective[e]        // output left this run
+stockpile   += surplus per season                 // stored output, never capacity
+shortfall    = max(0, allocated − current output − stockpile)
+supply       = ownShare × (1 − routeRisk) + (1 − ownShare) × (1 − blockadeRisk) − tradeFriction
+access       = Prosperity read from allocated consumption
+```
+
+- **Extraction** replaces sales and poll taxes. It defaults to `0.45` for a command polity (`0.55` for despotisms, `0.4` for republics and unions) and `0.75` for post-scarcity; `Living` can drift it within `0.3–0.7` and `0.5–0.8`.
+- **Allocation** reuses the four budget shares. `CommandOrders` ([command-orders.ts](../../src/model/economy/command-orders.ts)) claims its own production and imports as `kept` deals at base value, so `Prosperity`, `Accounts` and equipment read the same run. `StateOrders` and tax collection skip non-market states and clear their credit fields.
+- **Leakage** is diverted capacity, curbed by administration exactly as corruption is. Post-scarcity calls it **drag** and keeps it at 40% of the normal rate, capped at 8 points.
+- **Supply security** is physical: own production against imports, route risk, blockade risk and boundary trade friction. It feeds stability and access.
+- **Access** is Prosperity read from what the allocation actually delivered. Post-scarcity floors needs at `0.9` and overall access at `0.8`, so Federation-like polities stay high even when comfort and variety are thin.
+- **Surplus and stockpile.** Unused capacity is lost; only output is stored. The Living World banks `surplus × 90` into the stockpile each season. An allocation neither current output nor stockpile covered is a **shortfall**, settled as a supply crisis — stability and upkeep penalties, attrition — not a credit debt.
+- **Reserves.** A post-scarcity polity seeds a 30-day output stockpile. A command polity with no external trade has none until its surplus fills one.
+
+### Cross-mode trade
+
+A command polity does not put domestic credits on its books. `CrossModeTrade` ([cross-mode-trade.ts](../../src/model/economy/cross-mode-trade.ts)) sums its trade with market polities only: exports earn **hard currency**, imports spend it, and the partner's tariffs raise the import cost. Partner embargoes add boundary friction to supply security. `StateFinance.hardCurrency` is a separate external reserve, banked seasonally; command `treasury` and `collected` stay zero. The market side keeps booking credits through the normal run.
+
+### Factions in non-market polities
+
+`effectiveFactionMode` derives a faction's mode from its HQ's host polity, then its patron. A market faction keeps credit income and expenses. A command or post-scarcity faction banks **influence**: `factionUpstreamIncome` reads `command.effective` and `command.leaked` instead of `spent` and `pocketed`, `faction.treasury` is its influence reserve, and the dialogs format values through `formatFactionValue` (`✦`). Chartered tithes from non-market factions do not create credit lines in command patrons.
+
+### Seeing and exporting the modes
+
+The state budget editor has an **Economy mode** selector; the States editor has an **Economy** column; state and province dialogs branch to command cards (capacity, extraction, allocation, leakage/drag, supply security, access, surplus, stockpile, shortfall, hard currency). Faction dialogs show their mode and influence. State, province and faction CSVs add the mode and the command figures, blank where they do not apply; the state and province CSVs keep the market figures alongside them.
+
 ## The deal log
 
 `pack.deals` is the only record of trade. One deal per burg, market, good and kind sums the run's trades, so units × price gives back what was paid.
@@ -268,7 +320,7 @@ The seasonal [Living World](../wiki/Living-World.md) simulation reads the last r
 
 **What the run sees.** `Output.getSimMultiplier` multiplies a cell's rural output: `0.25` on pillaged land, otherwise `1 + boost` where a Builder improvement tends the good — `farm` and `pasture` `+35%` (to `+50%` with `civil_service`/`fertilizer`), `mine` `+40%` (to `+60%` with `chemistry`/`dynamite`), and `quarry`, `plantation`, `camp`, `lumber_mill`, `fishing_boats` `+40%` — matched by good name against the catalogue and by the cell owner's `researchedTechs`. `Output.getSimEarningsMultiplier` adds `+20%` rural earnings on a `trading_post` cell. In `Production`, `buildingModifierFor` multiplies a burg's manufacturing: `workshop` ×1.15, `windmill` ×1.10, `factory` ×1.35, `forge` ×1.20 on arms, artillery, tools, bronze, gunpowder and coins, `armory_forge` ×1.25 on arms and artillery.
 
-**Seasonal flows.** `Living.stepEconomy` re-runs the economy at each spring or whenever `living.economyDirty` is raised (a development, market or border change, a charter line or an audit), and banks a season's flows onto persistent reserves: `SEASON_DAYS = 90` times a state's `collected − pocketed − spent`, and 90 times a burg's `product − pollTaxPaid`. The state's reserve is `state.economy.treasury`, the same field a run writes its day's net into, so a run resets it to that day and the season's flows are banked on top; `living.burgs[].treasury` is the burg's reserve, keeping upstream `burg.treasury` a day's figure. `living.states[].treasury` mirrors the state reserve, and a negative balance settles debt.
+**Seasonal flows.** `Living.stepEconomy` re-runs the economy at each spring or whenever `living.economyDirty` is raised (a development, market or border change, a charter line or an audit), and banks a season's flows onto persistent reserves: `SEASON_DAYS = 90` times a state's `collected − pocketed − spent`, and 90 times a burg's `product − pollTaxPaid`. The state's reserve is `state.economy.treasury`, the same field a run writes its day's net into, so a run resets it to that day and the season's flows are banked on top; `living.burgs[].treasury` is the burg's reserve, keeping upstream `burg.treasury` a day's figure. `living.states[].treasury` mirrors the state reserve, and a negative balance settles debt. Non-market states instead bank `surplus × 90` into the command **stockpile** and their external trade flow into `state.economy.hardCurrency`; their `treasury` stays zero, and a shortfall settles a supply crisis rather than debt.
 
 **Patrimony.** States and factions also keep a **stash** (`state.economy.stash`, `faction.stash`) in `living-stash.ts`: accumulated crown jewels, art, relics and bullion, separate from the operating treasury and never spent on daily needs. Its target is `max(0, dayBalance) × 30 days × hoardMonths`, where the base months come from the state form or faction category and traits/values stretch them (`0.5..1.75`, clamped to `3..36` months). A stable polity eases toward the target by `25%` a season; a negative balance only draws it down by `5%`. The first tick seeds an old save at half its target. The state Economy dialog, faction Manage dialog, States and Factions overviews (hidden Stash column) and HUD state card show the stock, its months of surplus and its nature. Composition is derived from the form or category (with a capital museum shifting bullion into art), and a seizure at a captured city or razed faction node takes 10–30%, keeps half and loses the rest; ascension transfers a faction's stash to its new state, and a collapse leaves 35% to the remnant. Splendor is the stash in years of annual surplus: it writes a sim-owned `Patrimony` stability line (+1/+2/+3 at half a year, a year and two years), adds +1 faction influence a season at a year, and adds up to 3 points of corruption temptation. The Economy and Manage dialogs can sell a quarter of the stash for half its value into the treasury; nothing is sold automatically.
 
@@ -284,7 +336,7 @@ The seasonal [Living World](../wiki/Living-World.md) simulation reads the last r
 | Religious         | `5%` of `spent.court`, scaled by local prosperity, and up to 3 seasonal `influence`                                                                                                      |
 | Political         | the religious tithe plus `5%` of `spent.administration`                                                                                                                                  |
 
-A faction leader's traits scale that income (`1 + 0.25 × civic + 0.15 × cruel`). `chartered` and `state_arm` factions pay `15%` of it to their patron: `Living` sums those tithes per state into one budget line, `Chartered Faction Tithes` (the season's tithe ÷ 90, so it is a day's money as every adjustment is), replacing the line each season.
+In a command or post-scarcity host the same lines read `command.effective` and `command.leaked` instead of `spent` and `pocketed`, and the faction banks **influence** rather than credits (`faction.treasury` is its influence reserve). A faction leader's traits scale that income (`1 + 0.25 × civic + 0.15 × cruel`). `chartered` and `state_arm` factions pay `15%` of it to their patron: `Living` sums those tithes per state into one budget line, `Chartered Faction Tithes` (the season's tithe ÷ 90, so it is a day's money as every adjustment is), replacing the line each season. A non-market faction's tithe does not become a credit line in a command patron.
 
 **Rulers** ([living-rulers.ts](../../src/model/physical/living-rulers.ts)) lean the run by their traits, their culture's values, and half of their `magistrate` specialist's: official corruption `−5 × civic + 6 × cruel` points, court provision `1 + 0.25 × pious`, administration and infrastructure provision `1 + 0.2 × civic`, living battle upkeep `1 + 0.2 × martial` and siege progress `1 + 0.3 × martial`. `Corruption.effectiveBudget` applies the first wherever corruption is read (`getTendency`, `getStateTendency`, `curb` → taxes, orders, accounts, stability), `StateOrders.getProvision` the court and infrastructure ones, `Military.getLivingBattleUpkeep` the upkeep one, and `Living` the siege one. The ways to change a state without a run — `Living.auditCorruption` (budget corruption cut by 4 points, a day's `pocketed` graft recovered into the treasury) and `Living.sabotageDeposit` (`cells[cell].pillaged`, which `Output.getSimMultiplier` prices at `0.25`) — also raise `economyDirty`.
 
@@ -296,7 +348,7 @@ A faction leader's traits scale that income (`1 + 0.25 × civic + 0.15 × cruel`
 
 **Faith drifts** on the same rails: court provision and ruler zeal convert minority-faith provinces each spring, and the changed `pack.cells.religion` feeds diversity, corruption and stability on the next run.
 
-Design record and per-phase completion notes: [upstream-economy-alignment.md](../plans/upstream-economy-alignment.md) and [living-fmg-native.md](../plans/living-fmg-native.md). The proposed market/command/post-scarcity economy modes for Astral are in [astral-economy-modes.md](../plans/astral-economy-modes.md).
+Design record and per-phase completion notes: [upstream-economy-alignment.md](../plans/upstream-economy-alignment.md) and [living-fmg-native.md](../plans/living-fmg-native.md). The market/command/post-scarcity economy modes for Astral are described above and in [astral-economy-modes.md](../plans/astral-economy-modes.md).
 
 ## KPIs
 

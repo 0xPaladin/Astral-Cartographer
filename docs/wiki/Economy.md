@@ -143,6 +143,39 @@ What each expense achieves depends on how much it actually spent against what a 
 
 **Stability** is how firmly a province holds together, from 0% to 100%. Its prosperity, active markers (such as sacred sites, libraries, fairs and jousts) and the state's court and clergy and well-kept army support it; distance from the capital, peoples of other cultures and faiths, corruption, the state's tax burden and hostile markers (such as brigands, monsters, rifts and erupting volcanoes) undermine it, and an army the state cannot keep threatens it. A state's stability is its provinces' by their people. Rebel zones rise more often in unstable states, in their least stable provinces, and armies of stable states start battles with higher morale. The States and Provinces editors show it; click it to open the state's or province's **Stability** dialog, which breaks it down part by part beside what each expense achieved, and lists its provinces or burgs.
 
+# Economy modes (Astral)
+
+On Astral sci-fi maps, each polity can account for the same physical economy through one of three **economy modes**. The countryside, burgs, markets, routes and goods are unchanged; only how the state owns and spends the day's output changes.
+
+- **Market** is the economy described on this page: credits, prices, taxes, budgets and treasuries. Fantasy, Sword & Planet and Near Future use it, as do neutral lands, anarchies and small frontier polities on every map.
+- **Command** is an imperial or feudal ledger. The polity claims a share of its systems' output (**extraction**) and divides it across its four expenses (**allocation**). There are no domestic credits, taxes, debt or treasury. Officials divert part of the allocation as **leakage**. What reaches people is **access**; how well it is supplied is **supply security**. Output left after allocation is **surplus**, stored season by season as a **stockpile**; a shortage is a **supply crisis**, not a debt.
+- **Post-scarcity** is the same ledger with near-universal access, very little **drag** and a large strategic output stockpile. The constraint is coordination and political will, not scarcity.
+
+A state's dialog shows its own mode. Command and post-scarcity states replace the Product, tax and treasury cards with **Capacity**, **Extraction**, **Allocation**, **Leakage** (or **Drag**), **Supply security**, **Access**, **Surplus**, **Stockpile**, **Shortfall** and **Hard currency**. Their budget dialog shows extraction instead of sales and poll taxes, and the same four expense shares. The States Editor has an **Economy** column with a mode selector; turn it on from the column menu.
+
+## Where a mode comes from
+
+A setting supplies the default, and each state can override it:
+
+- **Astral Trek, Astral Relay and Verse** are mixed: post-scarcity cultures run **post-scarcity**, the others **command**.
+- **Astral Imperium and Grimdark** default to **command**.
+- **Fantasy, Sword & Planet and Near-Future Colonies** stay **market**.
+- **Neutral lands, anarchies and frontier polities** (no capital, or at most two settlements) always stay **market**, so a mixed map has a market frontier around a command or post-scarcity core.
+
+Changing a state's mode does not regenerate the physical economy. It changes the ledger the state reads, and the next economy run fills it.
+
+## Trade across modes
+
+A command polity does not put domestic credits on its books. Its trade with market polities is settled in a separate **hard currency** reserve: exports earn it, imports and the partner's tariffs spend it, and embargoes add friction that lowers supply security. The market side of the same deal keeps its normal credits. Two command polities trade in supply, not money. A hard-currency deficit is a trade problem, not domestic debt.
+
+## Factions in non-market polities
+
+A faction takes its economy mode from its HQ's host polity. Market factions earn and spend credits exactly as before. In a command or post-scarcity polity they earn **influence** instead: their income comes from the host's court, administration, military and leakage, and the faction's reserve, expenses and upkeep are counted in influence, shown with `✦` and a **Daily influence** balance. Market factions keep the map's credit symbol.
+
+## Reading the exports
+
+State, province and faction CSV exports include the economy mode. States and provinces add their command figures — capacity, extraction, leakage, supply security, access, surplus, stockpile, shortfall and hard currency — and leave them blank for market polities. A mixed spreadsheet therefore keeps every state's numbers side by side; the mode column says which ledger each one uses.
+
 # Reading a burg's Economy Overview
 
 Click the ring of a burg pie on the Goods layer, or the chart button in the _Burg Editor_. The top shows:
