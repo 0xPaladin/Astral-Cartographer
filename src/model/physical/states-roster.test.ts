@@ -142,6 +142,21 @@ describe("Phase 1: State Roster Binding", () => {
       expect(inferRosterForCulture("Xothian", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe("verseXothianBase");
       expect(inferRosterForCulture("High Gothic", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe("scifiImperialBase");
       expect(inferRosterForCulture("Terran", DEFAULT_ROSTER_MAP, "scifiImperialBase")).toBe("scifiFederationBase");
+      expect(inferRosterForCulture("Vaelari (Logician)", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
+        "verseCelestialBase"
+      );
+      expect(inferRosterForCulture("Kragh (Honor-Clan)", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
+        "scifiImperialBase"
+      );
+      expect(inferRosterForCulture("Morphic Empire (Founder)", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
+        "verseHegemonyBase"
+      );
+      expect(inferRosterForCulture("Tomb Dynasties (Undying)", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
+        "verseTechnocratBase"
+      );
+      expect(inferRosterForCulture("Chitin Swarm (Bio-Hive)", DEFAULT_ROSTER_MAP, "scifiFederationBase")).toBe(
+        "verseXothianBase"
+      );
 
       const cultures = [
         undefined,

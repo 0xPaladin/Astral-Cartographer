@@ -7,8 +7,31 @@ import { pinSchemas } from "@/model/options/options-schema";
 import { Cultures } from "@/model/society/cultures-generator";
 
 const ASTRAL_SETS = {
-  astralTrek: ["Trek Core", "Trek Terran", "Trek Continental", "Trek Synthetic"],
-  grimdark: ["Grimdark Core", "Grimdark Gothic", "Grimdark Iron", "Grimdark Machine"],
+  astralTrek: [
+    "Trek Core",
+    "Trek Terran",
+    "Trek Continental",
+    "Trek Synthetic",
+    "Trek Logician",
+    "Trek Star-Kin",
+    "Trek Honor",
+    "Trek Directorate",
+    "Trek Mercantile",
+    "Trek Dominion",
+    "Trek Collective"
+  ],
+  grimdark: [
+    "Grimdark Core",
+    "Grimdark Gothic",
+    "Grimdark Iron",
+    "Grimdark Machine",
+    "Grimdark Void-Elf",
+    "Grimdark Corsair",
+    "Grimdark Greenskin",
+    "Grimdark Swarm",
+    "Grimdark Ruin",
+    "Grimdark Caste"
+  ],
   verse: [
     "Verse Archilect",
     "Verse Archon",
@@ -25,24 +48,23 @@ const ASTRAL_SETS = {
     "Verse Frontier",
     "Verse The One"
   ],
-  astralImperium: ["Imperium Core", "Imperium Marches", "Imperium Noble"],
-  astralRelay: ["Relay Core", "Relay Species", "Relay Frontier"]
+  astralImperium: ["Imperium Core", "Imperium Marches", "Imperium Noble"]
 } as const;
 
 const ALL_ASTRAL_BASE_NAMES = Object.values(ASTRAL_SETS).flat();
 
 const RPG_BASES = [
-  { name: "Halfling", id: "HALFL", i: 71, min: 5, max: 12, d: "lnst" },
-  { name: "Fey", id: "FEYFO", i: 72, min: 5, max: 13, d: "lrnm" },
-  { name: "Infernal", id: "INFER", i: 73, min: 5, max: 13, d: "rxz" },
-  { name: "Celestial", id: "CELES", i: 74, min: 5, max: 12, d: "ln" },
-  { name: "Grave", id: "GRAVE", i: 75, min: 5, max: 13, d: "rn" },
-  { name: "Merfolk", id: "MERFO", i: 76, min: 5, max: 12, d: "lrnm" },
-  { name: "Beastfolk", id: "BEAST", i: 77, min: 4, max: 11, d: "rk" },
-  { name: "Elemental", id: "ELEME", i: 78, min: 5, max: 12, d: "lnr" },
-  { name: "Construct", id: "CONST", i: 79, min: 5, max: 12, d: "rn" },
-  { name: "Eldritch", id: "ELDRI", i: 80, min: 4, max: 13, d: "rl" },
-  { name: "Tribal", id: "TRIBA", i: 81, min: 4, max: 9, d: "nk" }
+  { name: "Halfling", id: "HALFL", i: 81, min: 5, max: 12, d: "lnst" },
+  { name: "Fey", id: "FEYFO", i: 82, min: 5, max: 13, d: "lrnm" },
+  { name: "Infernal", id: "INFER", i: 83, min: 5, max: 13, d: "rxz" },
+  { name: "Celestial", id: "CELES", i: 84, min: 5, max: 12, d: "ln" },
+  { name: "Grave", id: "GRAVE", i: 85, min: 5, max: 13, d: "rn" },
+  { name: "Merfolk", id: "MERFO", i: 86, min: 5, max: 12, d: "lrnm" },
+  { name: "Beastfolk", id: "BEAST", i: 87, min: 4, max: 11, d: "rk" },
+  { name: "Elemental", id: "ELEME", i: 88, min: 5, max: 12, d: "lnr" },
+  { name: "Construct", id: "CONST", i: 89, min: 5, max: 12, d: "rn" },
+  { name: "Eldritch", id: "ELDRI", i: 90, min: 4, max: 13, d: "rl" },
+  { name: "Tribal", id: "TRIBA", i: 91, min: 4, max: 9, d: "nk" }
 ] as const;
 
 const ALL_RPG_BASE_NAMES = RPG_BASES.map(b => b.name);
@@ -69,10 +91,10 @@ function politiesOf(base: NameBase): string[] {
 }
 
 describe("Astral name bases content rules", () => {
-  it("ships all 28 Astral name bases in getDefaultNameBases()", () => {
+  it("ships all 38 Astral name bases in getDefaultNameBases()", () => {
     const bases = getAstralBases();
-    expect(bases).toHaveLength(28);
-    expect(bases.map(b => b.name)).toEqual(ALL_ASTRAL_BASE_NAMES);
+    expect(bases).toHaveLength(38);
+    expect(bases.map(b => b.name).toSorted()).toEqual([...ALL_ASTRAL_BASE_NAMES].toSorted());
   });
 
   it("base names and indices are unique and appended after stock bases", () => {
@@ -81,10 +103,10 @@ describe("Astral name bases content rules", () => {
     expect(new Set(indices).size).toBe(all.length);
     expect(indices).toEqual(all.map((_, i) => i));
 
-    // Stock bases 0..42, Astral bases 43..70
+    // Stock bases 0..42, Astral bases 43..80
     const astral = getAstralBases();
     expect(astral[0].i).toBe(43);
-    expect(astral[astral.length - 1].i).toBe(70);
+    expect(astral[astral.length - 1].i).toBe(80);
   });
 
   it("gives every base a unique five-letter id", () => {
@@ -162,10 +184,10 @@ describe("RPG Fantasy name bases content rules", () => {
     expect(new Set(indices).size).toBe(all.length);
     expect(indices).toEqual(all.map((_, i) => i));
 
-    // Stock bases 0..42, Astral bases 43..70, RPG bases 71..81
+    // Stock bases 0..42, Astral bases 43..80, RPG bases 81..91
     const rpg = getRpgBases();
-    expect(rpg[0].i).toBe(71);
-    expect(rpg[rpg.length - 1].i).toBe(81);
+    expect(rpg[0].i).toBe(81);
+    expect(rpg[rpg.length - 1].i).toBe(91);
   });
 
   it("assigns each RPG base its reserved stable five-letter id", () => {
@@ -359,7 +381,6 @@ describe("Astral culture sets", () => {
   it("registers every Astral culture set in CULTURE_SETS", () => {
     expect(CULTURE_SETS.astralTrek).toEqual({ name: "AstralTrek", max: 100, probability: 5 });
     expect(CULTURE_SETS.astralImperium).toEqual({ name: "Astral Imperium", max: 100, probability: 3 });
-    expect(CULTURE_SETS.astralRelay).toEqual({ name: "Astral Relay", max: 100, probability: 3 });
     expect(CULTURE_SETS.grimdark).toEqual({ name: "Grimdark", max: 100, probability: 3 });
     expect(CULTURE_SETS.verse).toEqual({ name: "Verse", max: 100, probability: 5 });
   });
@@ -369,10 +390,9 @@ describe("Astral culture sets", () => {
     .flatMap(([, record]) => Object.keys(record));
 
   const EXPECTED_COUNTS: Record<string, number> = {
-    astralTrek: 8,
+    astralTrek: 10,
     astralImperium: 10,
-    astralRelay: 8,
-    grimdark: 8,
+    grimdark: 9,
     verse: 26
   };
 
@@ -453,21 +473,21 @@ describe("Astral culture sets", () => {
 
       const cultures = Cultures.getDefault();
       const terran = cultures.find(c => c.name === "Terran (Human)")!;
-      const highlander = cultures.find(c => c.name === "Highlander (Human)")!;
-      const posthuman = cultures.find(c => c.name === "Posthuman (Machine)")!;
-      const colonial = cultures.find(c => c.name === "Colonial (Human)")!;
+      const honor = cultures.find(c => c.name === "Kragh (Honor-Clan)")!;
+      const lattice = cultures.find(c => c.name === "The Lattice (Collective)")!;
+      const coreWorlds = cultures.find(c => c.name === "Core Worlds (Mixed)")!;
 
       // Temperate culture prefers mild climate (cell 0, temp 12) over freezing (cell 1, temp -20)
       expect(terran.sort!(0)).toBeGreaterThan(terran.sort!(1));
 
       // Harsh / highland culture prefers cold/elevation
-      expect(highlander.sort!(0)).toBeGreaterThan(0);
+      expect(honor.sort!(0)).toBeGreaterThan(0);
 
-      // Remote culture prefers rim/lesser populated cells
-      expect(posthuman.sort!(1)).toBeGreaterThan(posthuman.sort!(0));
+      // Collective prefers rim/lesser populated cells
+      expect(lattice.sort!(1)).toBeGreaterThan(lattice.sort!(0));
 
       // Any culture prefers higher cell score
-      expect(colonial.sort!(0)).toBeGreaterThan(colonial.sort!(1));
+      expect(coreWorlds.sort!(0)).toBeGreaterThan(coreWorlds.sort!(1));
     } finally {
       options.map = origMap;
       (globalThis as any).pack = origPack;
@@ -475,7 +495,7 @@ describe("Astral culture sets", () => {
     }
   });
 
-  it("the Imperium and Relay cultures score their own habitat preferences", () => {
+  it("the Imperium cultures score their own habitat preferences", () => {
     const origMap = options.map;
     const origPack = (globalThis as any).pack;
     const origGrid = (globalThis as any).grid;
@@ -494,16 +514,11 @@ describe("Astral culture sets", () => {
       (globalThis as any).grid = { cells: { temp: [12, -20] } };
 
       options.map = { ...origMap, cultures: { set: "astralImperium" } } as any;
-      let cultures = Cultures.getDefault();
+      const cultures = Cultures.getDefault();
       const highImperial = cultures.find(c => c.name === "High Imperial (Human)")!;
       const marchwarden = cultures.find(c => c.name === "Marchwarden (Human)")!;
       expect(highImperial.sort!(0)).toBeGreaterThan(highImperial.sort!(1)); // temperate over cold
       expect(marchwarden.sort!(0)).toBeGreaterThan(marchwarden.sort!(1)); // highland over low
-
-      options.map = { ...origMap, cultures: { set: "astralRelay" } } as any;
-      cultures = Cultures.getDefault();
-      const biotic = cultures.find(c => c.name === "Biotic Adepts (Psion)")!;
-      expect(biotic.sort!(0)).toBeGreaterThan(biotic.sort!(1)); // temperate over cold
     } finally {
       options.map = origMap;
       (globalThis as any).pack = origPack;
@@ -513,7 +528,7 @@ describe("Astral culture sets", () => {
 });
 
 describe("Phase A acceptance", () => {
-  it("yields the eight Trek peoples naming their burgs from systems pools, and set pinning works", () => {
+  it("yields the ten Trek peoples naming their burgs from systems pools, and set pinning works", () => {
     const origMap = options.map;
     const origPack = (globalThis as any).pack;
     const origGrid = (globalThis as any).grid;
@@ -540,16 +555,18 @@ describe("Phase A acceptance", () => {
       };
 
       const cultures = Cultures.getDefault();
-      expect(cultures).toHaveLength(8);
+      expect(cultures).toHaveLength(10);
       expect(cultures.map(c => c.name)).toEqual([
         "Terran (Human)",
-        "Colonial (Human)",
-        "Continental (Human)",
-        "Highlander (Human)",
-        "Synthetic (Machine)",
-        "Posthuman (Machine)",
         "Core Worlds (Mixed)",
-        "Inner Reach (Mixed)"
+        "Vaelari (Logician)",
+        "Rhaevan (Star-Kin)",
+        "Kragh (Honor-Clan)",
+        "Kardath (Directorate)",
+        "Zelari (Mercantile)",
+        "Morphic Empire (Founder)",
+        "Synthetic (Machine)",
+        "The Lattice (Collective)"
       ]);
 
       const bases = getDefaultNameBases();
@@ -575,7 +592,7 @@ describe("Phase A acceptance", () => {
     const source = readFileSync("src/app/chrome/tabs/options-tab.ts", "utf8");
     expect(source).toContain("CULTURE_SETS");
     expect(source).toContain('data-option="culturesSet"');
-    for (const key of ["astralTrek", "astralImperium", "astralRelay", "grimdark", "verse"]) {
+    for (const key of ["astralTrek", "astralImperium", "grimdark", "verse"]) {
       expect(CULTURE_SETS[key]).toBeDefined();
     }
   });

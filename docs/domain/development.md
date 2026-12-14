@@ -69,7 +69,6 @@ A setting may declare a development band in `SettingPack.development`: `min`/`ma
 | Fantasy         | none (1–100) | —          | historical |
 | Astral Trek     | 44–100       | 3–30       | astral     |
 | Astral Imperium | 34–96        | 3–24       | astral     |
-| Astral Relay    | 44–96        | 3–30       | astral     |
 | Verse           | 54–100       | 3–34       | astral     |
 | Grimdark        | 24–90        | 3–20       | astral     |
 

@@ -6,7 +6,7 @@ export const GRIMDARK_PACK: SettingPack = {
   label: "Grimdark",
   sciFi: true,
   cultureSet: "grimdark",
-  nameBases: ["GRMCO", "GRMGO", "GRMIR", "GRMCH"],
+  nameBases: ["GRMCO", "GRMGO", "GRMIR", "GRMCH", "GRMVE", "GRMCS", "GRMGS", "GRMSW", "GRMRN", "GRMCA"],
   vocabulary: {
     skills: { magic: "Warp" },
     capitals: { magic: "Warp" },
@@ -14,7 +14,7 @@ export const GRIMDARK_PACK: SettingPack = {
       ruler: "Lord Commander",
       general: "Warmaster",
       prophet: "Confessor",
-      adventurer: "Rogue Trader",
+      adventurer: "Free Charterer",
       agent: "Inquisitor"
     },
     structures: {
@@ -33,12 +33,12 @@ export const GRIMDARK_PACK: SettingPack = {
     teams: {
       mage: "Sanctioned Psyker",
       priest: "Confessor",
-      soldiers: "PDF Troopers",
-      elite_soldiers: "Tempestus Squad",
+      soldiers: "Sector Militia",
+      elite_soldiers: "Storm-Guard Squad",
       scofflaws: "Hive Gangers"
     },
     organizations: {
-      artisans_guild: "Mechanicum Factorum",
+      artisans_guild: "Forge-Cult Factorum",
       cabal: "Psyker Schola",
       cult: "Heretic Cult",
       thieves_guild: "Underhive Cartel"
@@ -49,12 +49,12 @@ export const GRIMDARK_PACK: SettingPack = {
       summoning_chamber: "Warp Sanctum"
     },
     buildings: {
-      cathedral: "Ecclesiarchy Basilica",
+      cathedral: "High Basilica",
       hospital: "Chirurgeon Bay",
       smithy: "Manufactorum",
       tannery: "Corp-Rendering Vat",
       tavern: "Underhive Taproom",
-      temple: "Ecclesiarchy Shrine",
+      temple: "Creed Shrine",
       sailing_ship: "Chartist Vessel",
       warship: "Void-Frigate"
     },
@@ -65,15 +65,15 @@ export const GRIMDARK_PACK: SettingPack = {
     },
     vehicleKinds: { ship: "Void-Ship", ships: "Void-Ships", caravan: "Crawler Convoy", caravans: "Crawler Convoys" },
     factionArchetypes: {
-      merchant_consortium: "Rogue Trader Dynasty",
+      merchant_consortium: "Free Charter Dynasty",
       holy_order: "Crusade Chapter",
       heretical_cult: "Ruinous Cult",
-      arcane_college: "Mechanicum Forge-Conclave"
+      arcane_college: "Forge-Cult Conclave"
     },
     heroArchetypes: {
       priest: "Confessor",
       warlock: "Sanctioned Psyker",
-      freeblade: "Rogue Trader"
+      freeblade: "Free Charterer"
     }
   },
   goods: {},

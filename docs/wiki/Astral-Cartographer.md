@@ -22,29 +22,27 @@
 ## Integrated Content
 
 ### Name Bases
-28 science-fiction name bases built directly into core data (`src/data/name-bases.ts`):
-- **AstralTrek**: `Trek Core`, `Trek Terran`, `Trek Continental`, `Trek Synthetic`
+38 science-fiction name bases built directly into core data (`src/data/name-bases.ts`):
+- **AstralTrek**: `Trek Core`, `Trek Terran`, `Trek Continental`, `Trek Synthetic`, `Trek Logician`, `Trek Star-Kin`, `Trek Honor`, `Trek Directorate`, `Trek Mercantile`, `Trek Dominion`, `Trek Collective`
 - **Astral Imperium**: `Imperium Core`, `Imperium Marches`, `Imperium Noble`
-- **Astral Relay**: `Relay Core`, `Relay Species`, `Relay Frontier`
-- **Grimdark**: `Grimdark Core`, `Grimdark Gothic`, `Grimdark Iron`, `Grimdark Machine`
+- **Grimdark**: `Grimdark Core`, `Grimdark Gothic`, `Grimdark Iron`, `Grimdark Machine`, `Grimdark Void-Elf`, `Grimdark Corsair`, `Grimdark Greenskin`, `Grimdark Swarm`, `Grimdark Ruin`, `Grimdark Caste`
 - **Verse**: `Verse Archilect`, `Verse Archon`, `Verse Elysian`, `Verse Solari`, `Verse Accord`, `Verse Hegemony`, `Verse Mi-Go`, `Verse Huijhoh`, `Verse Crysik`, `Verse Echani`, `Verse Syndicate`, `Verse Xothian`, `Verse Frontier`, `Verse The One`
 
 Each base provides rich pools of star system designations, planetary bodies, and polity names.
 
 ### Culture Sets
-Five dedicated science-fiction culture sets available directly from the Cultures generator dropdown:
-- **AstralTrek** (`astralTrek`): Space-opera civilizations, high-tech federations, and exploratory fleets (8 cultures).
+Four dedicated science-fiction culture sets available directly from the Cultures generator dropdown:
+- **AstralTrek** (`astralTrek`): Space-opera coalition worlds, alien star-empires, honor-clans, synthetic intelligences, and cybernetic collectives (10 cultures).
 - **Astral Imperium** (`astralImperium`): High Imperial core worlds, marchwardens, noble houses, naval castes and client worlds (10 cultures).
-- **Astral Relay** (`astralRelay`): Citadel assembly, relay wardens, biotic adepts, species legions, drift fleets and synthetic consensus (8 cultures).
-- **Grimdark** (`grimdark`): Feudal hive-worlds, gothic crusaders, iron legions, and machine cults (8 cultures).
+- **Grimdark** (`grimdark`): One decaying human gothic imperium alongside void-elves, corsairs, greenskins, tomb dynasties, bio-swarms, warp-sworn hosts, deep-kin, and caste enclaves (9 cultures).
 - **Verse** (`verse`): Celestial superpowers, Ancient interstellar civilizations, panhuman independents and thralls (26 cultures).
 
-Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All five sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
+Each set generates distinct cultures with habitat scoring callbacks mapped to star-map preferences. All four sets are fully supported by options schema validation and persistent option pinning. See [Culture sets](Culture-sets.md) for the full lists.
 
 ### Setting Packs
 
 The Create panel's **Setting** select changes the fiction around the rules:
-Astral Trek (the default), Astral Imperium, Astral Relay, Verse, Grimdark, and the catalog-default
+Astral Trek (the default), Astral Imperium, Verse, Grimdark, and the catalog-default
 Fantasy, alongside the system-level **Near-Future Colonies** and **Sword & Planet** packs used by
 3D star systems. Every pack supplies display vocabulary (skills, ranks, structures, charters, virtues),
 goods renames, kingdom commodity overrides, population scaling, and development bands
@@ -81,7 +79,7 @@ A burg is a star system: a star with a class, a population, and the installation
 
 - **At or above the core threshold** the roll narrows to the habitable band, and the busy worlds sit on the comfortable stars: **G 45%, K 30%, F 25%**.
 
-Every reading of a burg — the chart marker, the tooltip, the editor, the generated readout — asks the same seeded question, so they can never disagree. A population edit within a band changes nothing; crossing the threshold rerolls the star. The threshold is **10 population points** on fantasy maps (10,000 people at the default units), and each Astral setting sets its own point threshold: 10 for Astral Trek, 8 for Imperium, Relay and Verse, 6 for Grimdark.
+Every reading of a burg — the chart marker, the tooltip, the editor, the generated readout — asks the same seeded question, so they can never disagree. A population edit within a band changes nothing; crossing the threshold rerolls the star. The threshold is **10 population points** on fantasy maps (10,000 people at the default units), and each Astral setting sets its own point threshold: 10 for Astral Trek, 8 for Imperium and Verse, 6 for Grimdark.
 
 ### System population
 
@@ -91,7 +89,6 @@ FMG's burg population is a **population point**, not a head count. In Astral, ea
 | :--- | ---: | ---: | ---: | ---: |
 | Astral Trek | 1,000,000 | 19.4M | 118M | 2.63B |
 | Astral Imperium | 2,000,000 | 38.7M | 236M | 5.25B |
-| Astral Relay | 500,000 | 9.7M | 59M | 1.31B |
 | Verse | 5,000,000 | 96.8M | 591M | 13.1B |
 | Grimdark | 3,000,000 | 58.1M | 354M | 7.88B |
 

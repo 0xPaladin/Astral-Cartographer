@@ -211,7 +211,7 @@ A state's dialog shows its own mode. Command and post-scarcity states replace th
 
 A setting supplies the default, and each state can override it:
 
-- **Astral Trek, Astral Relay and Verse** are mixed: post-scarcity cultures run **post-scarcity**, the others **command**.
+- **Astral Trek and Verse** are mixed: post-scarcity cultures run **post-scarcity**, the others **command**.
 - **Astral Imperium and Grimdark** default to **command**.
 - **Fantasy, Sword & Planet and Near-Future Colonies** stay **market**.
 - **Neutral lands, anarchies and frontier polities** (no capital, or at most two settlements) always stay **market**, so a mixed map has a market frontier around a command or post-scarcity core.

@@ -22,27 +22,39 @@ const POST_SCARCITY_BASES = new Set([
   "VRSOL",
   "VRCEL",
   "TRKSY",
+  "TRKDM",
+  "TRKCL",
   "verse-archilect",
   "verse-archon",
   "verse-elysian",
   "verse-solari",
   "verse-accord",
-  "trek-synthetic"
+  "trek-synthetic",
+  "trek-dominion",
+  "trek-collective"
 ]);
 const STRATIFIED_BASES = new Set([
   "VRHEG",
   "VRMIG",
   "VRHUI",
   "VRGRY",
+  "GRMCS",
+  "GRMRN",
+  "GRMCH",
   "verse-hegemony",
   "verse-mi-go",
   "verse-huijhoh",
-  "verse-syndicate"
+  "verse-syndicate",
+  "grimdark-corsair",
+  "grimdark-ruin",
+  "grimdark-machine"
 ]);
+const ALIEN_DESPOTISM_BASES = new Set(["GRMSW", "grimdark-swarm"]);
 
 export function classifyAstralRegime(culture?: Pick<Culture, "i" | "base" | "name" | "development">): AstralTechRegime {
   if (!culture?.i) return "standardSciFi";
   const base = culture.base ?? "";
+  if (ALIEN_DESPOTISM_BASES.has(base)) return "alienDespotism";
   if (POST_SCARCITY_BASES.has(base) || (culture.development ?? 0) >= POST_SCARCITY_DEVELOPMENT) return "postScarcity";
   if ((base === "VRXOT" || base === "verse-xothian") && culture.name?.includes("Xothian")) return "alienDespotism";
   if (
