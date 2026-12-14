@@ -11,6 +11,7 @@
 
 import { UNIT_TECH_DEVELOPMENT } from "@/data/living-eras";
 import type { ResolvedRoster, UnitCategory, UnitType } from "@/data/roster-content";
+import { spaceStatsOf } from "@/data/space-classes";
 import { type BattleTacticalOrder, categoryShares } from "@/model/battle/battle";
 import type { Regiment } from "@/model/political/military-generator";
 import type { ArmyBlock, ArmyUnit } from "@/types/battle";
@@ -294,6 +295,33 @@ export function chooseOrder(
   if (shares.cavalry > 0.4) return "charge";
   if (shares.ranged + shares.artillery + shares.spellcaster > 0.5) return "skirmish";
   if (shares.melee + shares.monster > 0.5) return "press";
+  return "balanced";
+}
+
+/** Space orders follow the ship role, not the land category. */
+export function chooseSpaceOrder(
+  side: ArmyBlock[],
+  types: Record<string, UnitType>,
+  stance: ArmyStance
+): BattleTacticalOrder {
+  if (stance === "encamp" || stance === "fortify") return "brace";
+  if (stance === "ambush") return "skirmish";
+  const shares = { fighter: 0, corvette: 0, capital: 0, carrier: 0, support: 0, assault: 0 };
+  let total = 0;
+  for (const block of side) {
+    if (block.hp <= 0) continue;
+    const type = types[block.type];
+    if (!type) continue;
+    const role = spaceStatsOf(type).role;
+    shares[role] += block.hp;
+    total += block.hp;
+  }
+  if (total <= 0) return "balanced";
+  const strike = (shares.fighter + shares.corvette + shares.assault) / total;
+  const fire = (shares.capital + shares.carrier + shares.support) / total;
+  if (strike > 0.5) return "charge";
+  if (fire > 0.5) return "skirmish";
+  if (shares.assault / total > 0.4) return "press";
   return "balanced";
 }
 

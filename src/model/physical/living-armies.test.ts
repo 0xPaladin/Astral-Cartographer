@@ -13,6 +13,7 @@ import {
   BATTLE_STRENGTH,
   blockPower,
   chooseOrder,
+  chooseSpaceOrder,
   fromBattleUnits,
   fromBattleUnitsMen,
   getUnitRequiredGoods,
@@ -348,6 +349,19 @@ describe("chooseOrder", () => {
     const archers = Array.from({ length: 3 }, () => block({ type: "archer" }));
     expect(chooseOrder(archers, types, "march")).toBe("skirmish");
     expect(chooseOrder([block({ type: "levy" }), block({ type: "archer" })], types, "raid")).toBe("balanced");
+  });
+});
+
+describe("chooseSpaceOrder", () => {
+  const types = toBattleTypes({
+    fighter: unit({ id: "fighter", category: "cavalry", space: { role: "fighter" } }),
+    cruiser: unit({ id: "cruiser", category: "artillery", space: { role: "capital" } }),
+    support: unit({ id: "support", category: "ranged", space: { role: "support" } })
+  });
+
+  it("charges with a strike majority and skirmishes with a fire majority", () => {
+    expect(chooseSpaceOrder([block({ type: "fighter" }), block({ type: "fighter" })], types, "march")).toBe("charge");
+    expect(chooseSpaceOrder([block({ type: "cruiser" }), block({ type: "support" })], types, "march")).toBe("skirmish");
   });
 });
 

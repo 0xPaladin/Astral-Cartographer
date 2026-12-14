@@ -238,6 +238,8 @@ A ship class is the space equivalent of a land unit type: it supplies the hull s
 
 `scifiFederationBase` is the first roster mapped across the whole ladder. The other Astral rosters keep their role-derived stats until they are mapped. The battle roster labels each ship with its class, and the battalion tooltip shows it in the watched battle. Auto-resolve uses the class attack, defence, speed, range, shields, point defence, salvo and heat, so a frigate and a destroyer differ in the quick estimate as well as on the tactical field.
 
+Units also carry a **domain**: `ground`, `space` or `dual`. Space units and dual-capable boarding troops can fight in a fleet battle; ground-only units stay out of it and are restored to the regiment afterwards. A fleet on either side makes the battle a space battle; two armies fight on the ground. `Formation Inspector ▸ Engage` lists only formations of the same echelon, so fleets engage fleets and armies engage armies.
+
 ### Placement
 
 - **Fleet homeport** — the best shipyard/port in the theater, falling back to the command system.

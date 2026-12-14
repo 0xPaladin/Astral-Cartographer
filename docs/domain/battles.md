@@ -99,10 +99,17 @@ discards the abandoned future. The hour is kept separately and re-applied when r
 
 ## Space battles
 
-`options.map.astral` makes a battle a **space theatre**: the adapter chooses a space doctrine from
+A battle is a **space theatre** when either side fields a fleet (`Regiment.n === 1`); two armies
+fight on the ground even on an Astral map. The adapter chooses a space doctrine from
 `options.map.battle.spaceDoctrine` (overridable in the battle dialog), the field is
 `Battlefields.createSpace(seed)` (`open: "space"`, a seeded starfield, 1 field unit = 100 km), and
 the type is `void` or `missile`.
+
+Units carry a **domain** (`ground`, `space` or `dual`). Only units whose domain fits the theatre
+enter the battle; the others are held out and restored to their regiments afterwards. A ship class
+implies `space`; the legacy fallback is `dual`, so unmapped rosters keep their old behaviour.
+Fleets and armies are separate echelons, and the Formation Inspector only offers same-echelon
+targets.
 
 - **Line of Battle** (`void`) reuses the naval phases: ships shell at range, then close to board.
 - **Missile Duel** (`missile`) holds the range: `shelling` and `bombardment` phases, no boarding.
@@ -120,7 +127,9 @@ them; a roster without a class falls back to its role and land stats. `SpaceComb
 salvo reload, heat and closing-speed fire control. Boarding bypasses shields. A shield hit still
 marks the last loss, so a shielded exchange is not read as a lull. The auto-resolver's
 `spaceUnitPower` reads the same class stats, so shields, point defence, salvoes, heat, speed and
-range change the quick estimate as well as the watched battle.
+range change the quick estimate as well as the watched battle. Space orders are keyed by
+`spaceRole` (not the land category), and the session's doctrine adds a small role modifier; the
+quick estimate is still six rounds, so it remains an estimate rather than a replay.
 
 Formation readiness and battle upkeep are a side power multiplier in both resolvers. The battle
 screen and Living World take the troop-weighted value of the side's component regiments; the

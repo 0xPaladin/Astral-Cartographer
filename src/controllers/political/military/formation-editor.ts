@@ -132,6 +132,7 @@ function openTargets(stateId: number, formationId: number): void {
   for (const other of pack.states) {
     if (!other?.i || other.removed || other.i === stateId) continue;
     for (const candidate of topLevelFormations(other)) {
+      if (candidate.echelon !== formation.echelon) continue;
       const components = componentRegiments(other, candidate);
       if (!components.length) continue;
       const lead = components.reduce((best, regiment) => (regiment.a > best.a ? regiment : best), components[0]!);
@@ -144,7 +145,7 @@ function openTargets(stateId: number, formationId: number): void {
     }
   }
   if (!targets.length) {
-    tip(t("No enemy formations with living regiments"), false, "warn");
+    tip(`No enemy ${formation.echelon === "fleet" ? "fleets" : "armies"} with living regiments`, false, "warn");
     return;
   }
   targets.sort((a, b) => a.distance - b.distance || a.state.i - b.state.i || a.formation.i - b.formation.i);

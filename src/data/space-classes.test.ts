@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BUNDLED_DOCS } from "./bundled";
 import type { UnitType } from "./roster-content";
 import { validateAndResolve } from "./roster-content";
-import { SPACE_CLASSES, spaceStatsOf } from "./space-classes";
+import { SPACE_CLASSES, spaceStatsOf, supportsTheatre, theatreForForces, unitDomain } from "./space-classes";
 
 const unit = (overrides: Partial<UnitType> = {}): UnitType => ({
   id: "frigate",
@@ -39,6 +39,21 @@ describe("ship classes", () => {
     expect(roles).toEqual(new Set(["fighter", "corvette", "capital", "carrier", "support"]));
   });
 
+  it("separates ground, space and dual units", () => {
+    expect(unitDomain(unit({ domain: "ground" }))).toBe("ground");
+    expect(unitDomain(unit({ domain: "space" }))).toBe("space");
+    expect(unitDomain(unit({ space: { class: "frigate" } }))).toBe("space");
+    expect(unitDomain(unit())).toBe("dual");
+    expect(supportsTheatre(unit({ domain: "ground" }), "space")).toBe(false);
+    expect(supportsTheatre(unit({ domain: "dual" }), "space")).toBe(true);
+    expect(supportsTheatre(unit({ space: { class: "frigate" } }), "ground")).toBe(false);
+  });
+
+  it("picks the theatre from the engaged forces", () => {
+    expect(theatreForForces([{ n: 0 }, { n: 1 }])).toBe("space");
+    expect(theatreForForces([{ n: 0 }, { n: 0 }])).toBe("ground");
+  });
+
   it("resolves the federation class ladder", () => {
     const { content, errors } = validateAndResolve(BUNDLED_DOCS);
     expect(errors).toEqual([]);
@@ -57,6 +72,10 @@ describe("ship classes", () => {
     });
     for (const [cls, id] of Object.entries(roster?.spaceClasses ?? {})) {
       expect(roster?.units[id]?.space?.class, `${cls} -> ${id}`).toBe(cls);
+      expect(roster?.units[id]?.domain, `${cls} -> ${id} domain`).toBe("space");
     }
+    expect(roster?.units.boarding_marines?.domain).toBe("dual");
+    expect(roster?.units.tidal_guard?.domain).toBe("ground");
+    expect(roster?.units.planetary_sec?.domain).toBe("ground");
   });
 });

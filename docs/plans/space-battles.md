@@ -700,6 +700,26 @@ Other Astral rosters keep their role-derived stats until they are mapped across 
 class is stats only: `SPACE_MATCHUP` still keys by role, so a frigate and a destroyer can share a
 counter row while differing in hull, speed, range and cost.
 
+### Phase 3c — P0 hardening (shipped)
+
+Goal: make the theatre and drafting rules match the fleets and armies the game actually fields.
+
+- [x] Add `UnitType.domain` (`ground`, `space`, `dual`); a ship class implies `space`, and the
+      legacy fallback is `dual`. `scifiFederationBase` marks its ships `space`, its marines `dual`
+      and its garrison/guard units `ground`.
+- [x] Filter battle units by domain; held-out blocks are restored to the regiment after the battle.
+- [x] Derive the theatre from the engaged forces (`Regiment.n`): a fleet makes it space, two armies
+      fight on the ground.
+- [x] `Formation Inspector ▸ Engage` lists only same-echelon targets; reinforcements filter by
+      theatre and domain.
+- [x] Living World uses the same theatre and domain rules, and clears ground-only modifiers in
+      space.
+- [x] Space orders use `spaceRole`; the session doctrine is a role modifier in the quick estimate.
+- [x] Label auto-resolve in the battle dialog as a six-round estimate.
+
+The remaining P1 work is the space scale/round retune, support/carrier fleet abilities and the
+deferred class-based counters.
+
 ### Phase 4 — Deferred
 
 - Space modifiers for auto-resolve (doctrine-neutral today).

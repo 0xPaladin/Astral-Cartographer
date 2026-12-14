@@ -17,14 +17,17 @@ offers **👁 Watch battle** and **Auto-resolve**. **Watch battle** opens the ta
 battle** applies its result to the regiments and adds the battlefield marker through the same path
 as auto-resolve.
 
-On an Astral map, the Formation Inspector's **Engage** button lists enemy fleets and armies and
-opens the battle with every living component of both formations on its side. The battle screen's
-**Add another regiment** button can still add individual components. Casualties are written back to
-the component regiments; emptied formations are pruned when the result is applied.
+The Formation Inspector's **Engage** button lists enemy formations of the same echelon — fleets
+against fleets, armies against armies — and opens the battle with every living component of both
+formations on its side. A fleet on either side makes it a space battle; two armies fight on the
+ground. Only units whose domain fits the theatre take part; ground-only units in a space battle, or
+space-only units in a ground battle, are held out and restored afterwards. The battle screen's
+**Add another regiment** button only lists regiments of the same theatre. Casualties are written
+back to the component regiments; emptied formations are pruned when the result is applied.
 
 ### Space battles
 
-On an Astral map, the battle dialog offers two doctrines before you watch:
+In a fleet battle, the battle dialog offers two doctrines before you watch:
 
 - **Line of Battle** — capital ships close to broadside range; shields hold, boarding parties decide.
 - **Missile Duel** — fleets hold the range; salvo timing, point defence and heat decide.
@@ -38,9 +41,10 @@ roles have their own matchup table. The choice is remembered for the map unless 
 clear **Remember for this map**; each battle can still pick the other doctrine. A new Astral map
 starts on **Line of Battle**, the cinematic default. The tactical screen
 shows a starfield and ship marks instead of ground. The result writes losses back to the regiments
-and adds a battlefield marker, exactly as a land battle does. Auto-resolve is doctrine-neutral but
-does use the space-role matchup and the ship class stats (hull, shields, point defence, salvo, heat,
-speed and range); formation readiness and battle upkeep scale both the auto-resolve power and the
+and adds a battlefield marker, exactly as a land battle does. Auto-resolve is a six-round estimate
+that uses the space-role matchup, the ship class stats (hull, shields, point defence, salvo, heat,
+speed and range), role-based orders and a doctrine modifier; it is not a substitute for watching
+the battle. Formation readiness and battle upkeep scale both the auto-resolve power and the
 tactical regiments' power. The battle roster badges each ship with its class and the battalion
 tooltip shows it in the watched battle.
 

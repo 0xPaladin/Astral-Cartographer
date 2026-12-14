@@ -10,6 +10,7 @@
  * Content-driven: unit stats come from the resolved roster.
  */
 
+import type { SpaceDoctrine } from "@/data/battle-options";
 import { MATCHUP, SPACE_MATCHUP, type SpaceRole, type UnitType } from "@/data/roster-content";
 import { spaceStatsOf } from "@/data/space-classes";
 import type { ArmyUnit } from "@/types/battle";
@@ -114,6 +115,19 @@ const spaceRoleShares = (units: ArmyUnit[], types: Record<string, UnitType>) => 
   return shares;
 };
 
+const SPACE_ORDER_BONUS: Partial<Record<BattleTacticalOrder, Partial<Record<SpaceRole, number>>>> = {
+  skirmish: { support: 1.25, carrier: 1.2, capital: 1.2 },
+  press: { assault: 1.2, corvette: 1.15 },
+  charge: { fighter: 1.35, corvette: 1.3, assault: 1.25 }
+};
+
+const SPACE_CHARGE_ROLES: SpaceRole[] = ["fighter", "corvette", "assault"];
+
+const SPACE_DOCTRINE_FACTOR: Record<SpaceDoctrine, Partial<Record<SpaceRole, number>>> = {
+  line: { assault: 1.12, capital: 1.08, carrier: 1.04, corvette: 1, fighter: 0.96, support: 1 },
+  missile: { support: 1.12, carrier: 1.08, capital: 1.04, corvette: 1, fighter: 0.96, assault: 0.9 }
+};
+
 /** Power share per category — the Living World's deterministic order picker (living-armies.ts). */
 export { categoryShares };
 
@@ -184,6 +198,7 @@ export interface BattleSession {
   regionId: number;
   assault: boolean;
   theatre?: "ground" | "space";
+  doctrine?: SpaceDoctrine | null;
 }
 
 /**
@@ -361,7 +376,8 @@ export const effectivePower = (
   types: Record<string, UnitType>,
   order: BattleTacticalOrder = "balanced",
   opponentOrder: BattleTacticalOrder = "balanced",
-  theatre: "ground" | "space" = "ground"
+  theatre: "ground" | "space" = "ground",
+  doctrine: SpaceDoctrine | null = null
 ): number => {
   const space = theatre === "space";
   const theirs = space ? spaceRoleShares(opponent, types) : categoryShares(opponent, types);
@@ -377,13 +393,21 @@ export const effectivePower = (
         : share * MATCHUP[cat][other as keyof (typeof MATCHUP)[typeof cat]]!;
     }
     let p = (space ? spaceUnitPower(u, types) : unitPower(u, types)) * blend;
-    if (order === "skirmish" && (cat === "ranged" || cat === "artillery" || cat === "spellcaster")) p *= 1.25;
-    else if (order === "press" && (cat === "melee" || cat === "monster")) p *= 1.2;
-    else if (order === "charge" && (cat === "cavalry" || cat === "monster")) p *= 1.35;
-    else if (order === "brace") p *= 0.8;
+    if (space) {
+      p *= SPACE_ORDER_BONUS[order]?.[ownRole!] ?? 1;
+      if (order === "brace") p *= 0.8;
+      if (doctrine) p *= SPACE_DOCTRINE_FACTOR[doctrine][ownRole!] ?? 1;
+      if (opponentOrder === "brace" && SPACE_CHARGE_ROLES.includes(ownRole!)) p *= 0.7;
+      if (opponentOrder === "skirmish" && order === "charge" && SPACE_CHARGE_ROLES.includes(ownRole!)) p *= 1.25;
+    } else {
+      if (order === "skirmish" && (cat === "ranged" || cat === "artillery" || cat === "spellcaster")) p *= 1.25;
+      else if (order === "press" && (cat === "melee" || cat === "monster")) p *= 1.2;
+      else if (order === "charge" && (cat === "cavalry" || cat === "monster")) p *= 1.35;
+      else if (order === "brace") p *= 0.8;
 
-    if (opponentOrder === "brace" && (cat === "cavalry" || cat === "monster")) p *= 0.7;
-    if (opponentOrder === "skirmish" && (cat === "cavalry" || cat === "monster") && order === "charge") p *= 1.25;
+      if (opponentOrder === "brace" && (cat === "cavalry" || cat === "monster")) p *= 0.7;
+      if (opponentOrder === "skirmish" && (cat === "cavalry" || cat === "monster") && order === "charge") p *= 1.25;
+    }
 
     total += p;
   }
@@ -417,6 +441,7 @@ export function initBattleSession(opts: {
   assault: boolean;
   modifiers: BattleModifiers;
   theatre?: "ground" | "space";
+  doctrine?: SpaceDoctrine | null;
 }): BattleSession {
   const { config, unitTypes: types, modifiers } = opts;
 
@@ -453,7 +478,8 @@ export function initBattleSession(opts: {
     cell: opts.cell,
     regionId: opts.regionId,
     assault: opts.assault,
-    theatre: opts.theatre
+    theatre: opts.theatre,
+    doctrine: opts.doctrine ?? null
   };
 }
 
@@ -514,7 +540,8 @@ export function stepBattleRound(
     types,
     attackerOrder,
     defenderOrder,
-    session.theatre === "space" ? "space" : "ground"
+    session.theatre === "space" ? "space" : "ground",
+    session.doctrine
   );
   const dEff = effectivePower(
     defenderUnits,
@@ -523,7 +550,8 @@ export function stepBattleRound(
     types,
     defenderOrder,
     attackerOrder,
-    session.theatre === "space" ? "space" : "ground"
+    session.theatre === "space" ? "space" : "ground",
+    session.doctrine
   );
   const totalEff = aEff + dEff;
 
@@ -742,11 +770,30 @@ export function estimateOdds(
   defender: BattleSide,
   modifiers: BattleModifiers,
   types: Record<string, UnitType>,
-  theatre: "ground" | "space" = "ground"
+  theatre: "ground" | "space" = "ground",
+  doctrine: SpaceDoctrine | null = null
 ): { attackerWinPct: number; attackerPower: number; defenderPower: number } {
   const setup = computeBattleSetup(config, modifiers, attacker.units, defender.units, types);
-  const a = effectivePower(attacker.units, defender.units, setup.attackerMult, types, "balanced", "balanced", theatre);
-  const d = effectivePower(defender.units, attacker.units, setup.defenderMult, types, "balanced", "balanced", theatre);
+  const a = effectivePower(
+    attacker.units,
+    defender.units,
+    setup.attackerMult,
+    types,
+    "balanced",
+    "balanced",
+    theatre,
+    doctrine
+  );
+  const d = effectivePower(
+    defender.units,
+    attacker.units,
+    setup.defenderMult,
+    types,
+    "balanced",
+    "balanced",
+    theatre,
+    doctrine
+  );
 
   const { attackerMagic: aMagic, defenderMagic: dMagic } = setup;
   const aEffHex = aMagic.hex * (1 - dMagic.resist);

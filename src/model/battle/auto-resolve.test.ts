@@ -66,6 +66,72 @@ describe("auto-resolve space matchup and strategic multipliers", () => {
     expect(battleship).toBeGreaterThan(corvette);
   });
 
+  it("uses space roles for tactical order bonuses", () => {
+    const roles = {
+      corvette: {
+        id: "corvette",
+        category: "artillery",
+        attack: 10,
+        defense: 10,
+        charge: 0,
+        missile: 0,
+        men: 100,
+        space: { role: "corvette" }
+      },
+      capital: {
+        id: "capital",
+        category: "melee",
+        attack: 10,
+        defense: 10,
+        charge: 0,
+        missile: 0,
+        men: 100,
+        space: { role: "capital" }
+      }
+    } as unknown as Record<string, UnitType>;
+    const corvette = [{ type: "corvette", count: 100, exp: 0 }];
+    const capital = [{ type: "capital", count: 100, exp: 0 }];
+    const corvetteCharge = effectivePower(corvette, capital, 1, roles, "charge", "balanced", "space");
+    const corvetteBalanced = effectivePower(corvette, capital, 1, roles, "balanced", "balanced", "space");
+    expect(corvetteCharge).toBeGreaterThan(corvetteBalanced);
+    const capitalCharge = effectivePower(capital, corvette, 1, roles, "charge", "balanced", "space");
+    const capitalBalanced = effectivePower(capital, corvette, 1, roles, "balanced", "balanced", "space");
+    expect(capitalCharge).toBeCloseTo(capitalBalanced);
+  });
+
+  it("applies the space doctrine to the quick estimate", () => {
+    const roles = {
+      assault: {
+        id: "assault",
+        category: "melee",
+        attack: 10,
+        defense: 10,
+        charge: 0,
+        missile: 0,
+        men: 100,
+        space: { role: "assault" }
+      },
+      support: {
+        id: "support",
+        category: "ranged",
+        attack: 10,
+        defense: 10,
+        charge: 0,
+        missile: 0,
+        men: 100,
+        space: { role: "support" }
+      }
+    } as unknown as Record<string, UnitType>;
+    const assault = [{ type: "assault", count: 100, exp: 0 }];
+    const support = [{ type: "support", count: 100, exp: 0 }];
+    const lineAssault = effectivePower(assault, support, 1, roles, "balanced", "balanced", "space", "line");
+    const missileAssault = effectivePower(assault, support, 1, roles, "balanced", "balanced", "space", "missile");
+    expect(lineAssault).toBeGreaterThan(missileAssault);
+    const lineSupport = effectivePower(support, assault, 1, roles, "balanced", "balanced", "space", "line");
+    const missileSupport = effectivePower(support, assault, 1, roles, "balanced", "balanced", "space", "missile");
+    expect(missileSupport).toBeGreaterThan(lineSupport);
+  });
+
   it("applies formation readiness and upkeep multipliers", () => {
     const base = effectivePower(fighter, capital, 1, types, "balanced", "balanced", "space");
     const weak = effectivePower(fighter, capital, 0.5, types, "balanced", "balanced", "space");

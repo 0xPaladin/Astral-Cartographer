@@ -46,8 +46,9 @@ regiments, and the watched battle passes the same value into the tactical regime
   generals draw up only in fleet tactics and use `SPACE_MATCHUP` by `spaceRole`. Ship classes
   (`SPACE_CLASSES` in `src/data/space-classes.ts`) supply hull attack, defence, speed, range,
   shields, point defence, salvo and heat; role supplies the counter. The auto-resolver uses both,
-  so the quick estimate and the watched battle read the same class stats. A star chart measured in
-  light-years cannot be read as a metre-scale battlefield.
+  keys space orders by role and applies the session's doctrine as a role modifier, so the quick
+  estimate and the watched battle read the same class stats. A star chart measured in light-years
+  cannot be read as a metre-scale battlefield.
 
 ### Magic and matchup in the tactical engine
 

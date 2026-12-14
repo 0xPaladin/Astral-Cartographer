@@ -84,6 +84,11 @@ export const MEN_PER_BLOCK = 1000;
 
 export type SpaceRole = "fighter" | "corvette" | "capital" | "carrier" | "support" | "assault";
 
+/** Where a unit can fight: ground, space, or both (boarding troops and the like). */
+export type UnitDomain = "ground" | "space" | "dual";
+
+export const UNIT_DOMAINS: UnitDomain[] = ["ground", "space", "dual"];
+
 /** Hull classes: the ship-type ladder. Role stays the tactical counter; class supplies the stats. */
 export type SpaceClass =
   | "fighter"
@@ -128,6 +133,8 @@ export interface UnitType {
   id: string;
   name: string;
   category: UnitCategory;
+  /** Ground, space or both; absent falls back to space when a ship class is set, dual otherwise. */
+  domain?: UnitDomain;
   /**
    * Nominal strength of one block at full capability — **the authored size**.
    *
@@ -720,6 +727,7 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
   const allowedUnitKeys = [
     "name",
     "category",
+    "domain",
     "quantity",
     "blocks",
     "attack",
@@ -788,10 +796,14 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
           : v.num(`${file}#${uid}`, d, "blocks", 1 / MEN_PER_BLOCK) * MEN_PER_BLOCK
       )
     );
+    if (d.domain !== undefined && !UNIT_DOMAINS.includes(d.domain as UnitDomain)) {
+      v.warn(`${file}#${uid}`, `field 'domain' must be one of ${UNIT_DOMAINS.join(", ")}`);
+    }
     const unit: Record<string, unknown> = {
       id: uid,
       name,
       category,
+      ...(UNIT_DOMAINS.includes(d.domain as UnitDomain) ? { domain: d.domain as UnitDomain } : {}),
       quantity: quantityAtFullStrength,
       men: quantityAtFullStrength,
       blocks: quantityAtFullStrength / MEN_PER_BLOCK,

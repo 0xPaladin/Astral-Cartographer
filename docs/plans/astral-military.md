@@ -349,6 +349,11 @@ decides the matchup. `scifiFederationBase` is mapped across the full ladder thro
 `spaceClasses`, and nine fleet branches raise it. Auto-resolve reads the class stats, and the battle
 roster and battalion tooltip show the class.
 
+**Theatre and domain hardening.** Units now carry `domain` (`ground`, `space`, `dual`); fleets make a
+space battle, armies fight on the ground, and only compatible blocks enter the fight. The Formation
+Inspector offers same-echelon targets, reinforcements filter by theatre, and Living World uses the
+same rules. Space orders and the doctrine modifier now key off the ship role.
+
 Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc --noEmit`,
 `npx biome check --write`, regenerate assistant context, commit and push.
 

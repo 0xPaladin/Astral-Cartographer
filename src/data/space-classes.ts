@@ -2,7 +2,23 @@
 // counter; the class supplies the stats, speed, range and cost identity.
 
 import { minmax } from "@/utils/number-utils";
-import type { SpaceClass, SpaceRole, UnitCategory, UnitType } from "./roster-content";
+import type { SpaceClass, SpaceRole, UnitCategory, UnitDomain, UnitType } from "./roster-content";
+
+export type Theatre = "ground" | "space";
+
+/** Explicit domain, else a ship class means space, else the legacy dual fallback. */
+export const unitDomain = (unit: UnitType): UnitDomain => unit.domain ?? (unit.space?.class ? "space" : "dual");
+
+/** Can this unit take part in the theatre? Dual units can fight in both. */
+export const supportsTheatre = (unit: UnitType | undefined, theatre: Theatre): boolean => {
+  if (!unit) return true;
+  const domain = unitDomain(unit);
+  return domain === "dual" || domain === theatre;
+};
+
+/** A fleet on either side makes it a space battle; two armies fight on the ground. */
+export const theatreForForces = (forces: { n?: number }[]): Theatre =>
+  forces.some(force => force.n === 1) ? "space" : "ground";
 
 export interface SpaceClassStats {
   label: string;
