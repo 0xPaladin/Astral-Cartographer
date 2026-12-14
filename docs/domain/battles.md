@@ -92,7 +92,12 @@ supplies stats and range; the role supplies the tactical counter. `GROUND_CLASSE
 - **Suppression** — automatic fire adds suppression separately from casualties. It reduces the
   battalion's power and stops it advancing at `0.8`; it decays every tick.
 - **Indirect fire** — a battalion with `indirectRange` fires out to that range instead of its direct
-  range. On the field this is line-of-sight artillery rather than a full mission system.
+  range. Beyond direct sight it needs the side to have seen the target; at night an unobserved
+  target is out of reach. On the field this is observed artillery rather than a full mission system.
+- **Cover and entrenchment** — woods and urban ground keep the old cover share; a stationary modern
+  battalion digs in over time, and incoming fire tells on it less. Moving gives the entrenchment up.
+- **Ammunition** — modern ground classes carry a volley count. A battalion that runs dry stops
+  shooting and closes with the foe. Medieval units and legacy rosters have no limit.
 
 The auto-resolver mirrors this: `groundUnitPower` adds armour, suppression and rate of fire, and
 `effectivePower` switches to `groundRoleShares` and `GROUND_MATCHUP` when the era is not medieval.

@@ -53,7 +53,7 @@ const stats = (
   ew: 0,
   antiAir: 0,
   logistics: 0,
-  ammo: 1,
+  ammo: 60,
   ...value
 });
 
@@ -66,7 +66,8 @@ export const GROUND_CLASSES: Record<GroundClass, GroundClassStats> = {
     attack: 3,
     defense: 3,
     charge: 0,
-    suppression: 0.04
+    suppression: 0.04,
+    ammo: 20
   }),
   lineInfantry: stats({
     label: "Line Infantry",
@@ -94,7 +95,8 @@ export const GROUND_CLASSES: Record<GroundClass, GroundClassStats> = {
     missile: 8,
     range: 160,
     penetration: 3,
-    suppression: 0.06
+    suppression: 0.06,
+    ammo: 30
   }),
   cavalry: stats({
     label: "Cavalry",
@@ -106,7 +108,8 @@ export const GROUND_CLASSES: Record<GroundClass, GroundClassStats> = {
     defense: 7,
     charge: 8,
     mobility: 9,
-    suppression: 0.08
+    suppression: 0.08,
+    ammo: 30
   }),
   fieldGun: stats({
     label: "Field Gun",
@@ -384,6 +387,29 @@ export const GROUND_CLASSES: Record<GroundClass, GroundClassStats> = {
   })
 };
 
+/** Volleys a class carries; the default is 60, support classes carry less and automatic weapons more. */
+const AMMO: Partial<Record<GroundClass, number>> = {
+  lineInfantry: 50,
+  fieldGun: 40,
+  rifleInfantry: 80,
+  assaultInfantry: 60,
+  machineGun: 140,
+  antiTank: 20,
+  mainBattleTank: 50,
+  infantryFightingVehicle: 70,
+  selfPropelledGun: 40,
+  rocketArtillery: 24,
+  samBattery: 16,
+  fighterBomber: 24,
+  drone: 30,
+  reconTeam: 20,
+  engineerTeam: 10,
+  ewTeam: 20,
+  supplyColumn: 10,
+  sofTeam: 40
+};
+for (const [id, ammo] of Object.entries(AMMO)) GROUND_CLASSES[id as GroundClass].ammo = ammo;
+
 const ROLE_BY_CATEGORY: Record<UnitCategory, GroundRole> = {
   melee: "infantry",
   ranged: "infantry",
@@ -451,7 +477,7 @@ export function groundStatsOf(unit: UnitType): GroundStats {
     ew: unit.ground?.electronicWarfare ?? base?.ew ?? 0,
     antiAir: unit.ground?.antiAir ?? base?.antiAir ?? 0,
     logistics: unit.ground?.class ? (base?.logistics ?? 0) : 0,
-    ammo: unit.ground?.ammo ?? base?.ammo ?? 1
+    ammo: unit.ground?.ammo ?? base?.ammo ?? 0
   };
 }
 

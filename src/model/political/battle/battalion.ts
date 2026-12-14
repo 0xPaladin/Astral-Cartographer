@@ -72,8 +72,10 @@ class BattalionModule {
 
   /** Comes to grips rather than stands off to shoot: who has no shot, and line troops on land whatever they throw */
   closes(battle: Battle, battalion: Battalion): boolean {
+    const dry = battle.era !== "medieval" && battalion.ammoMax > 0 && battalion.ammo <= 0;
     return (
       !battalion.stats.range ||
+      dry || // out of ammunition: close with the foe
       (battalion.kind === "melee" && (!battle.field.open || BattleRules.allowsBoarding(battle.type)))
     );
   }

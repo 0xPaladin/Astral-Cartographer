@@ -26,7 +26,7 @@ import {
   BREACH_BLOWS,
   BREAK,
   BROKEN,
-  COVER,
+  ENTRENCH,
   EXERTION,
   FLANK,
   FLIGHT,
@@ -66,6 +66,7 @@ import {
 import { BattleScale, SPACE_MIN_FRONT } from "./battle-scale";
 import type { BattleUnit } from "./battle-unit";
 import { type Battlefield, Battlefields, BURG_END, type FieldWall } from "./battlefield";
+import { groundCover } from "./cover";
 import type { TacticName } from "./formations";
 import { Generals } from "./general";
 import { ARRIVED, type Move, Movement, ROUND_TICKS } from "./movement";
@@ -196,6 +197,9 @@ export interface Battalion {
   suppression: number; // 0..1, pinned near 1
   suppressionRate: number; // added per shot
   indirectRange: number; // metres; artillery fires past its direct range
+  ammo: number; // volleys left; 0 with ammoMax 0 means unlimited
+  ammoMax: number;
+  dugIn: number; // 0..1 modern entrenchment
   kind: Kind;
   stats: BattalionStats;
   initial: number;
@@ -1314,7 +1318,7 @@ class BattleModule {
       const besieging = to.walled > 0 && from.walled !== to.walled;
       const wallCover = besieging ? getWallCover(arcane) : 1;
       const cover =
-        (besieging ? wallCover : shot && (to.wood || to.burg) ? COVER : 1) *
+        (besieging ? wallCover : groundCover(to, target.dugIn, battle.era, shot)) *
         Works.getShelter(battle, battalion, target);
       // small arms barely dent armour: penetration decides what a hit can do
       if (battle.era !== "medieval" && target.armor > 0) {
@@ -1344,7 +1348,10 @@ class BattleModule {
         { shot, boarding: !shot && battalion.kind === "melee" }
       );
       landed.set(target.id, (landed.get(target.id) ?? 0) + blows);
-      if (shot) SpaceCombat.didFire(battle, battalion);
+      if (shot) {
+        SpaceCombat.didFire(battle, battalion);
+        if (battle.era !== "medieval" && battalion.ammoMax > 0) battalion.ammo = Math.max(0, battalion.ammo - 1);
+      }
     }
 
     const lost: Battalion[] = [];
@@ -1434,6 +1441,10 @@ class BattleModule {
       const exertion = EXERTION[doing] * (battle.heat && doing !== "rest" ? HEAT : 1);
       battalion.energy = Math.min(Math.max(battalion.energy - exertion, 0), 1);
       battalion.suppression = Math.max(0, battalion.suppression - 0.12); // pinned troops recover between bursts
+      if (!battalion.space && battle.era !== "medieval") {
+        const settled = speed <= Movement.getPace(battle, battalion) * 0.5;
+        battalion.dugIn = Math.min(1, Math.max(0, battalion.dugIn + (settled ? ENTRENCH.gain : -ENTRENCH.loss)));
+      }
     }
   }
 
@@ -1828,6 +1839,9 @@ class BattleModule {
           suppression: 0,
           suppressionRate: unit.suppression ?? 0,
           indirectRange: unit.indirectRange ?? 0,
+          ammo: unit.ammo ?? 0,
+          ammoMax: unit.ammo ?? 0,
+          dugIn: 0,
           kind: Battalions.getKind(unit.type, unit.range, battle.field.open !== null, battle.type),
           stats: {
             power: getUnitPower(unit),

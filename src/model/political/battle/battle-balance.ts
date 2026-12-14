@@ -20,6 +20,7 @@ export const BREACH_BLOWS = 370; // the blows that open a breach: what would cut
 export const LADDER_ROUNDS = 2; // rounds stormers at the foot of a wall take to raise their ladders
 export const COVER = 0.6; // share of the shots that tell on troops in a wood or a burg
 export const SHELTER = 0.5; // what blows and shots over wagons keep; a charge over any work has no impetus
+export const ENTRENCH = { gain: 0.035, loss: 0.12 }; // dug-in share a tick when settled, and lost when moving
 export const POINT_BLANK = { shooter: 2, engine: 20 }; // under which they cannot shoot
 export const THROWN = { reach: 25, strength: 0.5 }; // stones and spears from the wall top: metres from the front on the level, share of a shot
 

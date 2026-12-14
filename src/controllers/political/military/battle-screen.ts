@@ -750,7 +750,8 @@ function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: 
               groundStats ? `Range ${Math.round(groundStats.range)} m` : "",
               groundStats ? `Pen ${groundStats.penetration}` : "",
               groundStats ? `Armour ${groundStats.armor}` : "",
-              groundStats ? `Suppression ${Math.round(groundStats.suppression * 100)}%` : ""
+              groundStats ? `Suppression ${Math.round(groundStats.suppression * 100)}%` : "",
+              groundStats ? `Ammo ${groundStats.ammo}` : ""
             ]
               .filter(Boolean)
               .join(" · ")

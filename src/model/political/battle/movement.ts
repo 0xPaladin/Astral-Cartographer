@@ -313,11 +313,18 @@ class MovementModule {
       Battlefields.getElevation(field, battalion.x, battalion.y) - Battlefields.getElevation(field, target.x, target.y);
     const reach = Math.max(battalion.stats.range, battalion.indirectRange);
     const range = reach * Math.sqrt(Math.max(1 + (2 * above) / reach, 0));
-    return Sight.isLimited(battle) ? Math.min(range, Sight.getSeenAt(battle, target)) : range; // nobody shoots at what he does not see
+    if (!Sight.isLimited(battle)) return range;
+    // indirect fire needs somebody to see the target; direct fire needs the shooter to see it
+    const seen =
+      battalion.indirectRange > battalion.stats.range && Sight.knows(battle, battalion, target)
+        ? Infinity
+        : Sight.getSeenAt(battle, target);
+    return Math.min(range, seen);
   }
 
   /** In range and not too close to load and aim */
   canShoot(battle: Battle, battalion: Battalion, target: Battalion): boolean {
+    if (battle.era !== "medieval" && battalion.ammoMax > 0 && battalion.ammo <= 0) return false; // out of ammunition
     if (!battalion.stats.range) return this.canThrow(battle, battalion, target);
     const distance = Math.hypot(target.x - battalion.x, target.y - battalion.y);
     // beyond the longest range there are no heights to read

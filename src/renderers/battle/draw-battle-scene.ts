@@ -1358,6 +1358,8 @@ class BattleSceneRenderer {
             battalion.groundRole ? `${t("Role")}: ${capitalize(battalion.groundRole)}` : "",
             battalion.armor > 0 ? `${t("Armour")}: ${battalion.armor}` : "",
             battalion.penetration > 0 ? `${t("Penetration")}: ${battalion.penetration}` : "",
+            battalion.ammoMax > 0 ? `${t("Ammo")}: ${battalion.ammo} / ${battalion.ammoMax}` : "",
+            battalion.dugIn > 0.01 ? `${t("Dug in")}: ${Math.round(battalion.dugIn * 100)}%` : "",
             battalion.suppression > 0.01
               ? `${t("Suppression")}: ${Math.round(battalion.suppression * 100)}%${battalion.suppression >= 0.8 ? ` (${t("Pinned")})` : ""}`
               : ""

@@ -394,14 +394,14 @@ Goal: era and ground class/role plumbing on top of generic units, no behaviour c
 
 Goal: modern firefights feel different from medieval ones.
 
-- [x] Direct/indirect range bands; indirect fire uses `indirectRange` and the existing sight limit.
-- [ ] Modern cover layers and entrenchment (the medieval woods, burg and works cover still applies).
+- [x] Direct/indirect range bands; indirect fire uses `indirectRange` and needs the side to see the target.
+- [x] Modern cover layers and entrenchment.
 - [x] Armour/penetration; small arms suppress but do not kill armour.
 - [x] Suppression and pinned state.
-- [x] Rate of fire; [ ] ammunition counts.
+- [x] Rate of fire and ammunition counts.
 - [x] Tactical fire behaviour and HUD.
 - [x] Auto-resolve role matchup and suppression/armour.
-- [x] Tests: rifle vs armour, ATGM vs tank, suppression, class mapping, modern auto-resolve.
+- [x] Tests: rifle vs armour, ATGM vs tank, suppression/recovery, cover, indirect fire, ammo, class mapping, modern auto-resolve.
 
 ### Phase 2 — Combined arms
 
