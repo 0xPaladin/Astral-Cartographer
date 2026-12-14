@@ -84,6 +84,77 @@ const militaryUnit = z.strictObject({
   spaceClass: z
     .enum(["fighter", "corvette", "frigate", "destroyer", "cruiser", "carrier", "battleship", "dreadnought", "support"])
     .optional(),
+  groundClass: z
+    .enum([
+      "levy",
+      "lineInfantry",
+      "archer",
+      "cavalry",
+      "fieldGun",
+      "rifleInfantry",
+      "assaultInfantry",
+      "machineGun",
+      "antiTank",
+      "mainBattleTank",
+      "infantryFightingVehicle",
+      "selfPropelledGun",
+      "rocketArtillery",
+      "samBattery",
+      "fighterBomber",
+      "drone",
+      "reconTeam",
+      "engineerTeam",
+      "ewTeam",
+      "supplyColumn",
+      "sofTeam"
+    ])
+    .optional(),
+  groundVariants: z
+    .array(
+      z.strictObject({
+        development: z.number().min(0).max(100),
+        class: z.enum([
+          "levy",
+          "lineInfantry",
+          "archer",
+          "cavalry",
+          "fieldGun",
+          "rifleInfantry",
+          "assaultInfantry",
+          "machineGun",
+          "antiTank",
+          "mainBattleTank",
+          "infantryFightingVehicle",
+          "selfPropelledGun",
+          "rocketArtillery",
+          "samBattery",
+          "fighterBomber",
+          "drone",
+          "reconTeam",
+          "engineerTeam",
+          "ewTeam",
+          "supplyColumn",
+          "sofTeam"
+        ])
+      })
+    )
+    .optional(),
+  groundRole: z
+    .enum([
+      "infantry",
+      "mechanized",
+      "armor",
+      "artillery",
+      "airDefence",
+      "aviation",
+      "recon",
+      "engineer",
+      "signals",
+      "logistics",
+      "specialOperations",
+      "assault"
+    ])
+    .optional(),
   biomes: ids,
   states: ids,
   cultures: ids,
@@ -317,7 +388,8 @@ export const mapSchema = z.strictObject({
   labels: z.strictObject({ groups: z.array(labelGroup) }),
   military: z.strictObject({ units: z.array(militaryUnit) }),
   battle: z.strictObject({
-    spaceDoctrine: z.enum(["line", "missile"]).default("line")
+    spaceDoctrine: z.enum(["line", "missile"]).default("line"),
+    era: z.enum(["medieval", "industrial", "modern", "future"]).optional()
   }),
   transports: z.array(transport),
   eras,

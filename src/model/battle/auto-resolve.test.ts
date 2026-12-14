@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "@/data/battle-config";
+import { createSupport } from "@/data/battle-options";
 import type { UnitType } from "@/data/roster-content";
 import type { ArmyUnit } from "@/types/battle";
-import { effectivePower, estimateOdds, spaceUnitPower } from "./battle";
+import { effectivePower, estimateOdds, initBattleSession, spaceUnitPower, stepBattleRound } from "./battle";
 
 const types = {
   fighter: {
@@ -36,6 +37,108 @@ const modifiers = {
   attackerCrossedRiver: false,
   labels: []
 };
+
+const modern = {
+  rifle: {
+    id: "rifle",
+    category: "ranged",
+    attack: 9,
+    defense: 7,
+    charge: 0,
+    missile: 12,
+    men: 100,
+    ground: { class: "rifleInfantry" }
+  },
+  tank: {
+    id: "tank",
+    category: "artillery",
+    attack: 22,
+    defense: 18,
+    charge: 0,
+    missile: 16,
+    men: 20,
+    ground: { class: "mainBattleTank" }
+  },
+  bomber: {
+    id: "bomber",
+    category: "cavalry",
+    attack: 20,
+    defense: 10,
+    charge: 0,
+    missile: 18,
+    men: 12,
+    ground: { class: "fighterBomber" }
+  }
+} as unknown as Record<string, UnitType>;
+
+const rifles: ArmyUnit[] = [{ type: "rifle", count: 100, exp: 0 }];
+const tanks: ArmyUnit[] = [{ type: "tank", count: 20, exp: 0 }];
+const bombers: ArmyUnit[] = [{ type: "bomber", count: 12, exp: 0 }];
+
+describe("auto-resolve modern ground matchup", () => {
+  it("lets armour break infantry and infantry struggle against armour", () => {
+    const tankVsRifle = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    const rifleVsTank = effectivePower(rifles, tanks, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    expect(tankVsRifle).toBeGreaterThan(rifleVsTank);
+  });
+
+  it("lets aviation hunt armour and air defence answer it", () => {
+    const bomberVsTank = effectivePower(bombers, tanks, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    const tankVsBomber = effectivePower(tanks, bombers, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    expect(bomberVsTank).toBeGreaterThan(tankVsBomber);
+  });
+
+  it("adds combined-arms support to modern power", () => {
+    const plain = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    const supported = effectivePower(
+      tanks,
+      rifles,
+      1,
+      modern,
+      "balanced",
+      "balanced",
+      "ground",
+      null,
+      "modern",
+      createSupport({ artillery: 2, air: 1, recon: 1 }),
+      createSupport()
+    );
+    expect(supported).toBeGreaterThan(plain);
+  });
+
+  it("keeps the medieval category matchup when no era is set", () => {
+    const medieval = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "medieval");
+    const modernEra = effectivePower(tanks, rifles, 1, modern, "balanced", "balanced", "ground", null, "modern");
+    expect(medieval).not.toBe(modernEra);
+  });
+
+  it("carries the era into a session and its odds", () => {
+    const session = initBattleSession({
+      config: DEFAULT_CONFIG,
+      unitTypes: modern,
+      attacker: { factionId: 1, armyId: "a", units: rifles.map(unit => ({ ...unit })) },
+      defender: { factionId: 2, armyId: "b", units: tanks.map(unit => ({ ...unit })) },
+      cell: 0,
+      regionId: 0,
+      assault: false,
+      modifiers,
+      era: "modern"
+    });
+    expect(session.era).toBe("modern");
+    const odds = estimateOdds(
+      DEFAULT_CONFIG,
+      { factionId: 1, armyId: "a", units: rifles },
+      { factionId: 2, armyId: "b", units: tanks },
+      modifiers,
+      modern,
+      "ground",
+      null,
+      "modern"
+    );
+    expect(odds.attackerWinPct).toBeGreaterThanOrEqual(0);
+    expect(odds.attackerWinPct).toBeLessThanOrEqual(100);
+  });
+});
 
 describe("auto-resolve space matchup and strategic multipliers", () => {
   it("uses space roles instead of land categories in space", () => {
@@ -198,6 +301,46 @@ describe("auto-resolve space matchup and strategic multipliers", () => {
       "missile"
     );
     expect(line.attackerPower).not.toBe(missile.attackerPower);
+  });
+
+  it("does not heal ship counts in space", () => {
+    const healer = {
+      id: "healer",
+      category: "artillery",
+      attack: 1,
+      defense: 1,
+      charge: 0,
+      missile: 0,
+      men: 1000,
+      quantity: 1000,
+      blocks: 1,
+      upkeep: 1,
+      cost: 1,
+      space: { role: "support" },
+      powers: { heal: 100 }
+    };
+    const target = {
+      ...healer,
+      id: "target",
+      space: { role: "capital" },
+      powers: undefined
+    };
+    const types = { healer, target } as unknown as Record<string, UnitType>;
+    const session = initBattleSession({
+      config: DEFAULT_CONFIG,
+      unitTypes: types,
+      attacker: { factionId: 1, armyId: null, units: [{ type: "healer", count: 1000, exp: 0 }] },
+      defender: { factionId: 2, armyId: null, units: [{ type: "target", count: 1000, exp: 0 }] },
+      cell: 0,
+      regionId: 0,
+      assault: false,
+      modifiers,
+      theatre: "space"
+    });
+    session.attackerUnits[0]!.count = 900;
+    const log = stepBattleRound(session, () => 0.5);
+    expect(log.attackerHealedMen).toBe(0);
+    expect(session.attackerUnits[0]!.count).toBeLessThanOrEqual(900);
   });
 
   it("applies formation readiness and upkeep multipliers", () => {

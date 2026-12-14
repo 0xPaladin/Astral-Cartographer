@@ -1,5 +1,6 @@
 import { color, contours, curveBasisClosed, curveCatmullRom, line, select } from "d3";
 import { type BattleLook, DEFAULT_BATTLE_OPTIONS } from "@/data/battle-options";
+import { GROUND_CLASSES } from "@/data/ground-classes";
 import { BATTLE_ACTION_LABELS, BATTLE_STATUS_LABELS } from "@/data/id-labels";
 import { SPACE_CLASSES } from "@/data/space-classes";
 import { Icons } from "@/model/icons";
@@ -1332,7 +1333,7 @@ class BattleSceneRenderer {
     const troops = `${capitalize(battalion.unit.replace(/_/g, " "))}: ${battalion.troops} / ${battalion.initial}`;
     if (battalion.status !== "ready" && battalion.status !== "routed")
       return `${troops}, ${BATTLE_STATUS_LABELS[battalion.status]}`;
-    const kmh = BattleScale.toMetresPerSecond(Math.hypot(battalion.vx, battalion.vy)) * 3.6;
+    const kmh = BattleScale.toMetresPerSecond(Math.hypot(battalion.vx, battalion.vy), battalion.era) * 3.6;
     const speed = `${t("Speed")}: ${convertSpeed(kmh)} ${getSpeedUnit()}`;
     const range = battalion.stats.range
       ? `${t("Range", { context: "weapon" })}: ${formatLength(battalion.stats.range)}`
@@ -1350,12 +1351,26 @@ class BattleSceneRenderer {
           battalion.reload > 0 ? `${t("Reload")}: ${battalion.reload}` : ""
         ]
       : [];
+    const ground =
+      !battalion.space && battalion.groundClass
+        ? [
+            battalion.groundClass ? `${t("Class")}: ${GROUND_CLASSES[battalion.groundClass].label}` : "",
+            battalion.groundRole ? `${t("Role")}: ${capitalize(battalion.groundRole)}` : "",
+            battalion.armor > 0 ? `${t("Armour")}: ${battalion.armor}` : "",
+            battalion.penetration > 0 ? `${t("Penetration")}: ${battalion.penetration}` : "",
+            battalion.ammoMax > 0 ? `${t("Ammo")}: ${battalion.ammo} / ${battalion.ammoMax}` : "",
+            battalion.dugIn > 0.01 ? `${t("Dug in")}: ${Math.round(battalion.dugIn * 100)}%` : "",
+            battalion.suppression > 0.01
+              ? `${t("Suppression")}: ${Math.round(battalion.suppression * 100)}%${battalion.suppression >= 0.8 ? ` (${t("Pinned")})` : ""}`
+              : ""
+          ]
+        : [];
     return sentences(
       troops,
       morale,
       energy,
       BATTLE_ACTION_LABELS[battalion.action],
-      ...[speed, range, ...space].filter(Boolean)
+      ...[speed, range, ...space, ...ground].filter(Boolean)
     );
   }
 

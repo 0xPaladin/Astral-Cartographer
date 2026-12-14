@@ -7,7 +7,9 @@ import type { WorkKind } from "./battlefield";
 
 // a hundred men of attack 1 cut down or shoot down one and a quarter men of defense 1 a round
 export const KILL_RATE = 0.0125;
+export const MODERN_KILL_RATE = 0.009; // dispersed modern troops trade accuracy for survival
 export const SPACE_KILL_RATE = 0.05; // a ship battalion is small: a hit tells faster than among 300 men
+export const SUPPRESSION = { add: 0.3, decay: 0.12, pin: 0.8, power: 0.35 }; // fire, recovery, pinning and the power kept under it
 export const FLANK = 1.25; // how much harder a blow or a shot lands in the flank
 export const REAR = 1.8; // and in the rear
 export const BROKEN = 0.1; // strike of troops on the run or giving themselves up; they stand as well as ever
@@ -20,6 +22,7 @@ export const BREACH_BLOWS = 370; // the blows that open a breach: what would cut
 export const LADDER_ROUNDS = 2; // rounds stormers at the foot of a wall take to raise their ladders
 export const COVER = 0.6; // share of the shots that tell on troops in a wood or a burg
 export const SHELTER = 0.5; // what blows and shots over wagons keep; a charge over any work has no impetus
+export const ENTRENCH = { gain: 0.035, loss: 0.12 }; // dug-in share a tick when settled, and lost when moving
 export const POINT_BLANK = { shooter: 2, engine: 20 }; // under which they cannot shoot
 export const THROWN = { reach: 25, strength: 0.5 }; // stones and spears from the wall top: metres from the front on the level, share of a shot
 

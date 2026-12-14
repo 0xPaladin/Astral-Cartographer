@@ -41,7 +41,17 @@ export type TacticName =
   | "lines"
   | "ring"
   | "garrison"
-  | "waves";
+  | "waves"
+  | "fireAndManoeuvre"
+  | "boundingOverwatch"
+  | "suppressAndFlank"
+  | "hastyDefence"
+  | "dugIn"
+  | "urbanClear"
+  | "mechanisedAssault"
+  | "airmobileAssault"
+  | "delay"
+  | "withdrawal";
 
 export const TACTICS: Record<TacticName, Tactic> = {
   // attack
@@ -189,8 +199,139 @@ export const TACTICS: Record<TacticName, Tactic> = {
   lines: { lines: 1, reserve: 0.2, span: 1, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "wings" },
   ring: { lines: 1, reserve: 0, span: 1, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "behind" },
   garrison: { lines: 1, reserve: 0, span: 1, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "behind" },
-  waves: { lines: 2, reserve: 0, span: 0.8, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "behind" }
+  waves: { lines: 2, reserve: 0, span: 0.8, massed: false, refuse: 0, bow: 0, shooters: "behind", riders: "behind" },
+  // modern/future ground: the same builder reads these shapes
+  fireAndManoeuvre: {
+    lines: 1,
+    reserve: 0.2,
+    span: 1,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "wings",
+    riders: "wings"
+  },
+  boundingOverwatch: {
+    lines: 2,
+    reserve: 0.2,
+    span: 0.85,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "front",
+    riders: "behind"
+  },
+  suppressAndFlank: {
+    lines: 1,
+    reserve: 0.15,
+    span: 0.8,
+    massed: false,
+    refuse: 0,
+    bow: 0.6,
+    shooters: "behind",
+    riders: "wings"
+  },
+  hastyDefence: {
+    lines: 1,
+    reserve: 0.1,
+    span: 1,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "front",
+    riders: "wings"
+  },
+  dugIn: {
+    lines: 2,
+    reserve: 0.3,
+    span: 0.9,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "front",
+    riders: "behind",
+    ends: true
+  },
+  urbanClear: {
+    lines: 2,
+    reserve: 0.2,
+    span: 0.7,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "wings",
+    riders: "behind"
+  },
+  mechanisedAssault: {
+    lines: 1,
+    reserve: 0.1,
+    span: 0.9,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "behind",
+    riders: "strike"
+  },
+  airmobileAssault: {
+    lines: 1,
+    reserve: 0.1,
+    span: 0.8,
+    massed: false,
+    refuse: 0,
+    bow: 0.5,
+    shooters: "wings",
+    riders: "strike"
+  },
+  delay: {
+    lines: 1,
+    reserve: 0.1,
+    span: 1,
+    massed: false,
+    refuse: 2.5,
+    bow: 0,
+    shooters: "behind",
+    riders: "wings"
+  },
+  withdrawal: {
+    lines: 1,
+    reserve: 0.2,
+    span: 1,
+    massed: false,
+    refuse: 0,
+    bow: 0,
+    shooters: "behind",
+    riders: "behind"
+  }
 };
+
+/** Ground tactics offered only before the modern era. */
+export const MEDIEVAL_TACTICS: TacticName[] = [
+  "assault",
+  "oblique",
+  "envelopment",
+  "wedge",
+  "harass",
+  "flyingWedge",
+  "feignedRetreat",
+  "defensiveLine",
+  "refusedFlanks",
+  "crossing",
+  "wagenburg"
+];
+
+/** Ground tactics offered in modern and future battles. */
+export const MODERN_TACTICS: TacticName[] = [
+  "fireAndManoeuvre",
+  "boundingOverwatch",
+  "suppressAndFlank",
+  "hastyDefence",
+  "dugIn",
+  "urbanClear",
+  "mechanisedAssault",
+  "airmobileAssault",
+  "delay",
+  "withdrawal"
+];
 
 /** Space fleets have no ground to follow: each tactic keeps a shape of its own so the line reads at a glance */
 export const SPACE_SHAPES: Partial<Record<TacticName, Tactic>> = {

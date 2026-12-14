@@ -1,6 +1,13 @@
 import { select, sum } from "d3";
 import { TacticalBattle } from "@/controllers/political/battle/tactical-battle";
-import { type BattleTheatre, SPACE_DOCTRINES, type SpaceDoctrine } from "@/data/battle-options";
+import {
+  type BattleTheatre,
+  SPACE_DOCTRINES,
+  type SpaceDoctrine,
+  SUPPORT_MISSION_LABELS,
+  type SupportMissionKind
+} from "@/data/battle-options";
+import { GROUND_CLASSES } from "@/data/ground-classes";
 import type { UnitType } from "@/data/roster-content";
 import { currentContent } from "@/data/roster-store";
 import { regimentFitsTheatre, SPACE_CLASSES, supportsTheatre, theatreForForces } from "@/data/space-classes";
@@ -387,6 +394,23 @@ function modifiersBar(battle: ActiveBattle): string {
     </div>`;
 }
 
+const SUPPORT_KINDS: SupportMissionKind[] = ["artillery", "air", "recon", "ew"];
+
+function supportBar(battle: ActiveBattle): string {
+  if (battle.theatre === "space" || battle.session.era === "medieval") return "";
+  const side = (label: string, support: typeof battle.session.support.attackers) =>
+    `<span style="opacity:0.85;">${label}:</span>${SUPPORT_KINDS.map(
+      kind =>
+        `<span data-tip="${escapeHtml(SUPPORT_MISSION_LABELS[kind])}" style="padding:1px 5px;border-radius:3px;background:rgba(0,0,0,0.18);">${kind[0]!.toUpperCase()} ${support[kind]}</span>`
+    ).join(
+      ""
+    )}<span data-tip="Logistics supply" style="padding:1px 5px;border-radius:3px;background:rgba(0,0,0,0.18);">Supply ${Math.round(support.supply * 100)}%</span>`;
+  return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:0.8em;">
+      ${side("Attacker support", battle.session.support.attackers)}
+      ${side("Defender support", battle.session.support.defenders)}
+    </div>`;
+}
+
 function renderDialog(): void {
   document.getElementById("battleScreen")?.remove();
   document.getElementById("regimentSelectorScreen")?.remove();
@@ -407,6 +431,7 @@ function renderDialog(): void {
 
       <!-- Doctrine, or land modifiers & context -->
       ${b.theatre === "space" ? doctrineBar(b) : modifiersBar(b)}
+      ${supportBar(b)}
 
       <!-- Odds & Win Ratio Bar -->
       <div id="battleOddsContainer" style="padding: 6px 10px; background: rgba(0,0,0,0.15); border-radius: 4px; margin-bottom: 10px;">
@@ -621,7 +646,8 @@ function updateOddsAndMorale(): void {
     b.modifiers,
     b.unitTypes,
     b.theatre === "space" ? "space" : "ground",
-    b.theatre === "space" ? b.doctrine : null
+    b.theatre === "space" ? b.doctrine : null,
+    b.session.era
   );
 
   ensureEl("oddsAttackerPct").textContent = `${odds.attackerWinPct}%`;
@@ -720,8 +746,14 @@ function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: 
       };
       const badgeBg = catColor[cat] ?? "#444";
       const space = ut?.space;
+      const ground = ut?.ground;
       const spaceClass = space?.class;
-      const className = spaceClass ? SPACE_CLASSES[spaceClass].label : "";
+      const groundClass = ground?.class;
+      const className = spaceClass
+        ? SPACE_CLASSES[spaceClass].label
+        : groundClass
+          ? GROUND_CLASSES[groundClass].label
+          : "";
       const spaceMeta =
         activeBattle?.theatre === "space" && space
           ? [
@@ -734,11 +766,26 @@ function renderSideTable(containerId: string, side: RegimentEntry[], unitTypes: 
               .filter(Boolean)
               .join(" · ")
           : "";
+      const groundStats = groundClass ? GROUND_CLASSES[groundClass] : undefined;
+      const groundMeta =
+        activeBattle?.theatre !== "space" && activeBattle?.session.era !== "medieval" && ground
+          ? [
+              ground.role ? `Role ${ground.role}` : "",
+              groundStats ? `Range ${Math.round(groundStats.range)} m` : "",
+              groundStats ? `Pen ${groundStats.penetration}` : "",
+              groundStats ? `Armour ${groundStats.armor}` : "",
+              groundStats ? `Suppression ${Math.round(groundStats.suppression * 100)}%` : "",
+              groundStats ? `Ammo ${groundStats.ammo}` : ""
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "";
+      const meta = spaceMeta || groundMeta;
       const name = `${ut?.name ?? capitalize(u.type)}${
         className
           ? ` <span style="font-size:0.78em;padding:1px 4px;border-radius:3px;background:#2c3e50;color:#fff;">${className}</span>`
           : ""
-      }${spaceMeta ? `<div style="font-size:0.78em;opacity:0.72;">${spaceMeta}</div>` : ""}`;
+      }${meta ? `<div style="font-size:0.78em;opacity:0.72;">${meta}</div>` : ""}`;
       const expStars = u.exp > 0 ? "★".repeat(Math.min(3, u.exp)) : "—";
       const pct = start > 0 ? Math.round((u.count / start) * 100) : 0;
 

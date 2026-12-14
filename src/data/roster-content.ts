@@ -84,6 +84,43 @@ export const MEN_PER_BLOCK = 1000;
 
 export type SpaceRole = "fighter" | "corvette" | "capital" | "carrier" | "support" | "assault";
 
+export type GroundRole =
+  | "infantry"
+  | "mechanized"
+  | "armor"
+  | "artillery"
+  | "airDefence"
+  | "aviation"
+  | "recon"
+  | "engineer"
+  | "signals"
+  | "logistics"
+  | "specialOperations"
+  | "assault";
+
+export type GroundClass =
+  | "levy"
+  | "lineInfantry"
+  | "archer"
+  | "cavalry"
+  | "fieldGun"
+  | "rifleInfantry"
+  | "assaultInfantry"
+  | "machineGun"
+  | "antiTank"
+  | "mainBattleTank"
+  | "infantryFightingVehicle"
+  | "selfPropelledGun"
+  | "rocketArtillery"
+  | "samBattery"
+  | "fighterBomber"
+  | "drone"
+  | "reconTeam"
+  | "engineerTeam"
+  | "ewTeam"
+  | "supplyColumn"
+  | "sofTeam";
+
 /** Where a unit can fight: ground, space, or both (boarding troops and the like). */
 export type UnitDomain = "ground" | "space" | "dual";
 
@@ -126,6 +163,26 @@ export interface SpaceUnitStats {
   pointDefence?: number; // 0..0.8
   salvo?: number; // ticks between salvos; 0 = continuous
   heat?: number; // 0..1 added per shot
+}
+
+/** Modern/future ground stats; absent fields fall back to the class and the land stats. */
+export interface GroundUnitStats {
+  class?: GroundClass;
+  role?: GroundRole;
+  attack?: number;
+  defense?: number;
+  range?: number; // direct fire, metres
+  indirectRange?: number; // metres
+  rateOfFire?: number;
+  penetration?: number;
+  armor?: number;
+  suppression?: number; // suppression added per hit
+  stealth?: number;
+  recon?: number;
+  electronicWarfare?: number;
+  antiAir?: number;
+  mobility?: number;
+  ammo?: number;
 }
 
 /** A recruitable/garrison unit archetype (rosters define these in JSON). */
@@ -194,6 +251,8 @@ export interface UnitType {
   powers?: UnitPowers;
   /** Space battle stats; absent fields fall back to the land stats. */
   space?: SpaceUnitStats;
+  /** Modern/future ground stats; absent fields fall back to the land stats. */
+  ground?: GroundUnitStats;
   /** 0..1 damping of enemy `hex`, `terror` and `arcaneSiege`. */
   resistArcane?: number;
   /** Role in resolving provincial obstacles and troubles */
@@ -671,6 +730,43 @@ function parsePowers(file: string, raw: unknown, v: Validator, warnings: string[
 }
 
 const SPACE_ROLES: SpaceRole[] = ["fighter", "corvette", "capital", "carrier", "support", "assault"];
+const GROUND_ROLES: GroundRole[] = [
+  "infantry",
+  "mechanized",
+  "armor",
+  "artillery",
+  "airDefence",
+  "aviation",
+  "recon",
+  "engineer",
+  "signals",
+  "logistics",
+  "specialOperations",
+  "assault"
+];
+const GROUND_CLASSES: GroundClass[] = [
+  "levy",
+  "lineInfantry",
+  "archer",
+  "cavalry",
+  "fieldGun",
+  "rifleInfantry",
+  "assaultInfantry",
+  "machineGun",
+  "antiTank",
+  "mainBattleTank",
+  "infantryFightingVehicle",
+  "selfPropelledGun",
+  "rocketArtillery",
+  "samBattery",
+  "fighterBomber",
+  "drone",
+  "reconTeam",
+  "engineerTeam",
+  "ewTeam",
+  "supplyColumn",
+  "sofTeam"
+];
 
 function parseSpace(file: string, raw: unknown, v: Validator, warnings: string[]): SpaceUnitStats {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -702,6 +798,66 @@ function parseSpace(file: string, raw: unknown, v: Validator, warnings: string[]
     out[key] = unitFraction(file, body, key, v);
   }
   if (body.salvo !== undefined) out.salvo = v.num(file, body, "salvo");
+  return out;
+}
+
+function parseGround(file: string, raw: unknown, v: Validator, warnings: string[]): GroundUnitStats {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    v.warn(file, "field 'ground' must be an object");
+    return {};
+  }
+  const body = raw as Record<string, unknown>;
+  v.unknownKeys(
+    file,
+    body,
+    [
+      "class",
+      "role",
+      "attack",
+      "defense",
+      "range",
+      "indirectRange",
+      "rateOfFire",
+      "penetration",
+      "armor",
+      "suppression",
+      "stealth",
+      "recon",
+      "electronicWarfare",
+      "antiAir",
+      "mobility",
+      "ammo"
+    ],
+    warnings
+  );
+  const out: GroundUnitStats = {};
+  if (typeof body.class === "string") {
+    if (GROUND_CLASSES.includes(body.class as GroundClass)) out.class = body.class as GroundClass;
+    else v.warn(file, `field 'ground.class' must be one of ${GROUND_CLASSES.join(", ")}`);
+  }
+  if (typeof body.role === "string") {
+    if (GROUND_ROLES.includes(body.role as GroundRole)) out.role = body.role as GroundRole;
+    else v.warn(file, `field 'ground.role' must be one of ${GROUND_ROLES.join(", ")}`);
+  }
+  for (const key of [
+    "attack",
+    "defense",
+    "range",
+    "indirectRange",
+    "rateOfFire",
+    "penetration",
+    "armor",
+    "suppression",
+    "stealth",
+    "recon",
+    "electronicWarfare",
+    "antiAir",
+    "mobility",
+    "ammo"
+  ] as const) {
+    if (body[key] === undefined) continue;
+    out[key] = v.num(file, body, key);
+  }
   return out;
 }
 
@@ -741,6 +897,7 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
     "requiresWallTier",
     "powers",
     "space",
+    "ground",
     "resistArcane",
     "troubleRole",
     "requiredTech",
@@ -822,6 +979,7 @@ function parseRoster(file: string, doc: unknown, v: Validator, warnings: string[
         : {}),
       ...(d.powers !== undefined ? { powers: parsePowers(`${file}#${uid}`, d.powers, v, warnings) } : {}),
       ...(d.space !== undefined ? { space: parseSpace(`${file}#${uid}`, d.space, v, warnings) } : {}),
+      ...(d.ground !== undefined ? { ground: parseGround(`${file}#${uid}`, d.ground, v, warnings) } : {}),
       ...(d.resistArcane !== undefined ? { resistArcane: unitFraction(`${file}#${uid}`, d, "resistArcane", v) } : {}),
       ...(typeof d.troubleRole === "string" ? { troubleRole: d.troubleRole as TroubleUnitRole } : {}),
       ...(typeof d.requiredTech === "string" && d.requiredTech ? { requiredTech: d.requiredTech } : {}),

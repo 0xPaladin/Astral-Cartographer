@@ -1,4 +1,4 @@
-import type { SpaceClass, SpaceUnitStats, UnitCategory } from "@/data/roster-content";
+import type { GroundClass, GroundRole, SpaceClass, SpaceUnitStats, UnitCategory } from "@/data/roster-content";
 
 /** What the tactical engine needs from a unit; the adapter maps rosters into this shape. */
 export interface BattleUnit {
@@ -12,6 +12,19 @@ export interface BattleUnit {
   morale: number;
   /** Roster category, used by the matchup table once magic lands. */
   category?: UnitCategory;
+  /** Ground class and role; medieval units leave these out. */
+  groundClass?: GroundClass;
+  groundRole?: GroundRole;
+  armor?: number;
+  penetration?: number;
+  suppression?: number;
+  indirectRange?: number;
+  rateOfFire?: number;
+  antiAir?: number;
+  recon?: number;
+  electronicWarfare?: number;
+  stealth?: number;
+  ammo?: number;
   /** Space role and its tactical stats; land units leave these out. */
   spaceClass?: SpaceClass;
   spaceRole?: SpaceUnitStats["role"];

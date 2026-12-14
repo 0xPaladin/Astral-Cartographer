@@ -1,7 +1,7 @@
 // The battalion level: what one battalion does this tick, by its order and by what is around it. See docs/domain/battles.md.
 
 import type { Battalion, Battle, TaskKind } from "./battle";
-import { CHARGE, CHARGE_HASTE, COUNTER, SHAKEN } from "./battle-balance";
+import { CHARGE, CHARGE_HASTE, COUNTER, SHAKEN, SUPPRESSION } from "./battle-balance";
 import { BattleRules, type BattleType, COMMANDS, type Command, type Side } from "./battle-rules";
 import { Battlefields, type FieldWork } from "./battlefield";
 import { ARRIVED, Movement, ROUND_TICKS, type Spot } from "./movement";
@@ -71,8 +71,10 @@ class BattalionModule {
 
   /** Comes to grips rather than stands off to shoot: who has no shot, and line troops on land whatever they throw */
   closes(battle: Battle, battalion: Battalion): boolean {
+    const dry = battle.era !== "medieval" && battalion.ammoMax > 0 && battalion.ammo <= 0;
     return (
       !battalion.stats.range ||
+      dry || // out of ammunition: close with the foe
       (battalion.kind === "melee" && (!battle.field.open || BattleRules.allowsBoarding(battle.type)))
     );
   }
@@ -177,6 +179,11 @@ class BattalionModule {
       const target =
         grips.find(foe => foe.id === battalion.target) ?? grips.reduce((a, b) => (off(b) < off(a) ? b : a));
       return { ...stand, target, steady: Movement.holdsWall(battle, battalion) };
+    }
+    // pinned troops keep their heads down: they return fire but do not leave cover
+    if (battalion.suppression >= SUPPRESSION.pin) {
+      const target = pick(inRange());
+      return target ? shoot(target) : { ...stand, facing: order.facing };
     }
     // on the wall top a garrison battalion stands fast: it fights who comes up to it and shoots from there, going only for
     // stormers that got in over the walls by its post

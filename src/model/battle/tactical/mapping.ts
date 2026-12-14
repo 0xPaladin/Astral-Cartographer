@@ -1,4 +1,5 @@
-import type { SpaceDoctrine } from "@/data/battle-options";
+import type { BattleEra, SpaceDoctrine } from "@/data/battle-options";
+import { groundStatsOf } from "@/data/ground-classes";
 import type { SpaceRole, UnitCategory, UnitType } from "@/data/roster-content";
 import { rangeOf, type SpaceStats, spaceStatsOf } from "@/data/space-classes";
 import type { BattleUnit } from "@/model/political/battle/battle-unit";
@@ -37,10 +38,37 @@ export const kindOf = (category: UnitCategory): string => KINDS[category] ?? "me
 export interface UnitMappingOptions {
   space?: boolean;
   doctrine?: SpaceDoctrine;
+  era?: BattleEra;
 }
 
 export function toBattleUnit(type: UnitType, options: UnitMappingOptions = {}): BattleUnit {
   if (!options.space) {
+    if (options.era && options.era !== "medieval") {
+      const stats = groundStatsOf(type);
+      return {
+        name: type.id,
+        type: stats.kind,
+        crew: 1,
+        attack: stats.attack,
+        defense: stats.defense,
+        speed: stats.mobility,
+        range: stats.range,
+        morale: 1,
+        category: stats.category,
+        groundClass: stats.class,
+        groundRole: stats.role,
+        armor: stats.armor,
+        penetration: stats.penetration,
+        suppression: stats.suppression,
+        indirectRange: stats.indirectRange,
+        rateOfFire: stats.rateOfFire,
+        antiAir: stats.antiAir,
+        recon: stats.recon,
+        electronicWarfare: stats.ew,
+        stealth: stats.stealth,
+        ammo: stats.ammo
+      };
+    }
     return {
       name: type.id,
       type: kindOf(type.category),

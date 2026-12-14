@@ -64,7 +64,7 @@ tactical `fight()` step applies:
 | `hex` | increases outgoing blows (damped by enemy `resist`) |
 | `terror` | extra morale loss (damped by enemy `resist`) |
 | `arcaneSiege` | reduces wall cover (damped by enemy `resist`) |
-| `heal` | restores wounded at the start of each round |
+| `heal` | restores wounded at the start of each round; space uses shield repair instead |
 | `resist` | damps enemy hex, terror and arcane siege |
 
 `MATCHUP` multiplies each striker's blows by the attacker-category × target-category factor. The
@@ -138,7 +138,8 @@ in the open outside its own land conceals itself for an ambush.
 Magic bends the attrition rate rather than adding headcount:
 
 - `ward` / `hex` scale the loss fraction, clamped to `[0.02, 0.50]`;
-- `heal` restores casualties up to each unit's battle-start strength;
+- `heal` restores casualties up to each unit's battle-start strength on the ground; in space it is
+  not applied to hull counts (carrier/support shield repair is used instead);
 - `arcaneSiege` cancels wall tiers before combat;
 - `resistArcane` dampens enemy `ward`, `hex` and `terror`.
 

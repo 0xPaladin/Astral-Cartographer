@@ -154,10 +154,21 @@ describe("Astral military units and generator", () => {
     const fleetTypes = new Set(
       (pack.states[1].military ?? []).filter(r => r.n === 1).flatMap(r => (r.units ?? []).map(b => b.type))
     );
-    expect([...fleetTypes].some(type => type === "starflare_interceptors" || type === "crimson_corvettes")).toBe(true);
-    expect([...fleetTypes].some(type => type === "federation_battleships" || type === "federation_dreadnoughts")).toBe(
-      true
-    );
+    expect([...fleetTypes].some(type => type === "strike_wings" || type === "corvette_squadrons")).toBe(true);
+    expect([...fleetTypes].some(type => type === "capital_ships" || type === "void_fleets")).toBe(true);
+  });
+
+  it("raises generic branch units instead of roster unit ids", () => {
+    setupAstralPack(85, "scifiFederationBase");
+    Military.generate();
+    const branches = new Set((options.map.military.units ?? []).map(unit => unit.name));
+    const regiments = pack.states[1].military ?? [];
+    const raised = regiments.flatMap(regiment => Object.keys(regiment.u ?? {}));
+
+    expect(raised.length).toBeGreaterThan(0);
+    expect(raised.every(id => branches.has(id))).toBe(true);
+    expect(raised).not.toContain("cel_paladin");
+    expect(regiments.every(regiment => !regiment.composition && !regiment.unitOrigins)).toBe(true);
   });
 
   it("restricts TL0-2 worlds to ground forces and unlocks orbital fleets for TL3+ landlocked systems", () => {
@@ -167,7 +178,7 @@ describe("Astral military units and generator", () => {
     expect(lowTechRegs.length).toBeGreaterThan(0);
     expect(lowTechRegs.every(r => r.n === 0)).toBe(true);
     expect(lowTechRegs.reduce((sum, r) => sum + Number(Military.getTotal(r)), 0)).toBeGreaterThan(0);
-    const lowTechBranches = lowTechRegs.flatMap(regiment => Object.keys(regiment.composition ?? {}));
+    const lowTechBranches = lowTechRegs.flatMap(regiment => Object.keys(regiment.u ?? {}));
     for (const branch of ["armor", "artillery", "aviation", "special_operations"])
       expect(lowTechBranches).not.toContain(branch);
 

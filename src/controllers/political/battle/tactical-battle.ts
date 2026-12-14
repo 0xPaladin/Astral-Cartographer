@@ -5,7 +5,9 @@ import {
   DEFAULT_BATTLE_SETTINGS,
   PAUSE_EVENTS,
   type PauseEvent,
-  SPACE_DOCTRINES
+  SPACE_DOCTRINES,
+  SUPPORT_MISSION_LABELS,
+  type SupportMissionKind
 } from "@/data/battle-options";
 import { BATTLE_ORDER_LABELS, BATTLE_TACTIC_LABELS, BATTLE_TYPE_LABELS, WEATHER_LABELS } from "@/data/id-labels";
 import type { BattleSession } from "@/model/battle/battle";
@@ -29,6 +31,7 @@ import { SURROUND } from "@/model/political/battle/battle-scale";
 import { Battlefields } from "@/model/political/battle/battlefield";
 import type { TacticName } from "@/model/political/battle/formations";
 import { Generals } from "@/model/political/battle/general";
+import { Support } from "@/model/political/battle/support";
 import { BattleTime } from "@/model/political/battle/time";
 import { WEATHERS, type Weather } from "@/model/political/battle/weather";
 import type { Regiment } from "@/model/political/military-generator";
@@ -218,7 +221,22 @@ const menuMarkup = (battle: Battle, side: Side): string => {
     <div class="tacticalMenuRow">
       <button type="button" class="tacticalMenuItem" data-action="morale" data-value="-${MORALE_STEP}">Morale −${MORALE_STEP}</button>
       <button type="button" class="tacticalMenuItem" data-action="morale" data-value="${MORALE_STEP}">Morale +${MORALE_STEP}</button>
-    </div>`;
+    </div>
+    ${supportMarkup(battle, side)}`;
+};
+
+const SUPPORT_KINDS: SupportMissionKind[] = ["artillery", "air", "recon", "ew"];
+
+const supportMarkup = (battle: Battle, side: Side): string => {
+  if (battle.theatre === "space" || battle.era === "medieval") return "";
+  const support = battle.support[side];
+  if (!support) return "";
+  const pending = battle.supportMissions.filter(mission => mission.side === side).length;
+  return `<div class="tacticalMenuHeader">Support${pending ? ` (${pending} in flight)` : ""}</div>
+    <div class="tacticalMenuRow">${SUPPORT_KINDS.map(kind => {
+      const count = support[kind];
+      return `<button type="button" class="tacticalMenuItem" data-action="support" data-value="${kind}" ${count <= 0 ? "disabled" : ""}>${escapeHtml(SUPPORT_MISSION_LABELS[kind])} (${count})</button>`;
+    }).join("")}</div>`;
 };
 
 const applySelection = (): void => {
@@ -715,7 +733,12 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
   menuSide = null;
 
   const space = current.theatre === "space";
-  const typeOptions = (space ? ["void", "missile"] : BATTLE_TYPES.filter(type => type !== "void" && type !== "missile"))
+  const era = current.era;
+  const modernTypes = new Set<BattleType>(["meeting", "hastyDefence", "urban"]);
+  const groundTypes = BATTLE_TYPES.filter(
+    type => type !== "void" && type !== "missile" && (era !== "medieval" || !modernTypes.has(type))
+  );
+  const typeOptions = (space ? ["void", "missile"] : groundTypes)
     .map(type => `<option value="${type}">${escapeHtml(BATTLE_TYPE_LABELS[type as BattleType] ?? type)}</option>`)
     .join("");
   const weatherOptions = WEATHERS.map(
@@ -916,6 +939,10 @@ export function open(session: BattleSession, options: TacticalBattleOptions): vo
       refresh();
     } else if (action === "morale") {
       applyIntervention({ kind: "morale", side: menuSide, value: Number(value) });
+    } else if (action === "support") {
+      Support.requestMission(current, menuSide, value as SupportMissionKind);
+      closeMenu();
+      refresh();
     }
   });
 

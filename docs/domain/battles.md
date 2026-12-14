@@ -65,9 +65,104 @@ The tactical engine consumes `BattleUnit`, not the stock `MilitaryUnit`:
 | `missile` | range in metres (`60 + missile × 40`, clamped 60–300) |
 | category speed | `melee 4.3`, `ranged 4.0`, `cavalry 9.0`, `artillery 2.5`, `monster 6.0`, `spellcaster 4.0` |
 | `exp` | morale/steadiness |
+| `ground` class/role | `BattleUnit.groundClass/groundRole`, armour, penetration, suppression, range |
 
 `BattleUnit` keeps `category` optional so fixture units and old tests still work without changing
 the stock military type or save format.
+
+### Eras and ground classes
+
+`options.map.battle.era` is `medieval` (default), `industrial`, `modern` or `future`. An Astral map
+with no explicit era starts **modern**; a non-Astral map starts medieval. The era is copied into
+`BattleSession.era` and the tactical `Battle`, so the same battle can be replayed with the same
+rules. Medieval battles ignore every ground class field and keep the category matchup unchanged.
+
+Modern/future units carry a **class** (`GroundClass`) and a **role** (`GroundRole`). The class
+supplies stats and range; the role supplies the tactical counter. `GROUND_CLASSES`
+(`src/data/ground-classes.ts`) holds the defaults, and a unit's `ground` block overrides them.
+`groundStatsOf()` resolves class → unit override → land stats, so legacy units still work.
+
+- **Class** — `rifleInfantry`, `mainBattleTank`, `selfPropelledGun`, `fighterBomber`, `sofTeam`,
+  and so on. The class fixes armour, penetration, suppression, mobility, indirect range and the
+  support identity.
+- **Role** — `infantry`, `armor`, `artillery`, `aviation`, `airDefence`, `recon`, `logistics`,
+  `specialOperations`, and so on. `GROUND_MATCHUP` multiplies blows by role against role.
+- **Armour** — a target with armour reduces incoming power by `penetration / (penetration + armour)`.
+  Small arms barely dent a tank; anti-tank and tank guns do.
+- **Suppression** — automatic fire adds suppression separately from casualties. It reduces the
+  battalion's power and stops it advancing at `0.8`; it decays every tick.
+- **Indirect fire** — a battalion with `indirectRange` fires out to that range instead of its direct
+  range. Beyond direct sight it needs the side to have seen the target; at night an unobserved
+  target is out of reach. On the field this is observed artillery rather than a full mission system.
+- **Cover and entrenchment** — woods and urban ground keep the old cover share; a stationary modern
+  battalion digs in over time, and incoming fire tells on it less. Moving gives the entrenchment up.
+- **Ammunition** — modern ground classes carry a volley count. A battalion that runs dry stops
+  shooting and closes with the foe. Medieval units and legacy rosters have no limit.
+
+### Modern scale and balance
+
+`BattleScale` keeps a metre and eight seconds a tick for medieval battles. Industrial, modern and
+future battles widen the field (×1.15, ×1.6, ×2.4) and lengthen the tick (10, 20 and 30 seconds), so
+weapon ranges and movement stay in proportion instead of crossing the whole field in a minute. The
+tactical tooltip converts pace back with the battalion's own era.
+
+Modern fire uses `MODERN_KILL_RATE` (0.009) rather than the medieval `KILL_RATE` (0.0125): dispersed
+troops survive longer, and support, suppression and armour decide more of the fight. Suppression is
+tuned in one place (`SUPPRESSION`: added per shot, decay per tick, pin threshold and the power kept
+while pinned). `groundStatsOf()` caches per unit type, and the map development used for branch
+variants is sampled at most every 50 calls, so the extra modern state does not run on every tick.
+
+The auto-resolver mirrors this: `groundUnitPower` adds armour, suppression and rate of fire, and
+`effectivePower` switches to `groundRoleShares` and `GROUND_MATCHUP` when the era is not medieval.
+`estimateOdds` and `stepBattleRound` take the same era.
+
+### Combined-arms support
+
+`BattleSupport` is a pool per side: `artillery`, `air`, `recon`, `ew`, `supply` and `antiAir`.
+`supportFromUnits()` raises the pools from the roles a side fields (artillery, aviation, recon,
+signals, logistics, anti-air), so the support comes from the army, not from a separate map stack.
+`supportEffects()` turns the pools into power multipliers for the auto-resolver.
+
+Missions are finite and queued on the tactical `Battle` (`src/model/political/battle/support.ts`):
+
+- **Artillery** (`artillery`) — one round's delay, then casualties and suppression on the target.
+  A hostile artillery battalion is counter-battery: extra damage and one enemy artillery mission lost.
+- **Air** (`air`) — a shorter delay, then a strike. SEAD (`ew > 0`) opens the air-defence envelope;
+  air superiority (`air > enemy air × 1.2`) and observed targets increase it.
+- **Recon** (`recon`) — marks a target for sixteen ticks, so indirect fire can see it, and can spring
+  an ambush early.
+- **EW** (`ew`) — delays enemy missions in flight and makes later requests slower.
+- **Supply** — replenishes part of every modern battalion's ammunition at the start of a round and
+  scales support power.
+
+The AI asks for one mission when nothing is in flight, preferring recon and EW before fires. The
+tactical battalion menu shows the four mission cards and the battle screen shows both sides' pools.
+Medieval and space battles have no support.
+
+### Modern tactics and battle types
+
+`MODERN_TACTICS` replaces the medieval list when `battle.era !== "medieval"`: fire and manoeuvre,
+bounding overwatch, suppress and flank, hasty defence, dug in, urban clear, mechanised assault,
+airmobile assault, delay and withdrawal. `Generals.getTactics()` filters them by side and by the
+roles actually present (`mechanisedAssault` needs armour or mechanised troops, `airmobileAssault`
+needs aviation, `urbanClear` needs a settlement on the field). The medieval list stays for medieval
+battles.
+
+Modern ground battles also choose an era-aware type in `defineBattleType()`: a meeting engagement by
+default, a hasty defence when the defender is encamped or on strong ground, an ambush when the
+attacker is ambushing, and a siege when walls or an assault are present. `meeting`, `hastyDefence`
+and `urban` reuse the field phases and commands, so every existing order and tactic stays valid.
+
+`MilitaryUnit.groundVariants` gives a branch a class ladder by development. `genericUnitType()`
+picks the last variant at or below the map's sampled development; for example `armor` is an IFV at
+low development and a main battle tank later, `aviation` a drone before a fighter-bomber. The
+military unit editor exposes `groundClass` and `groundRole`, and the same fields are validated in
+the options schema.
+
+Generation no longer selects roster units. `draft()` raises the configured `MilitaryUnit` branch
+(`marines`, `armor`, `artillery`, `strike_wings`, …) as a generic `UnitType`, so `Regiment.u` keys
+are branch names rather than roster ids. Old maps keep their roster ids and still resolve through
+the legacy unit table; the roster JSON and editors stay as flavour content.
 
 ## Magic and matchup
 
@@ -78,7 +173,9 @@ the stock military type or save format.
 - **hex** — outgoing blows are multiplied by `1 + hex × (1 − enemy resist)`.
 - **terror** — extra morale loss, damped by enemy `resist`.
 - **arcaneSiege** — wall cover is reduced by `WALLS − arcaneSiege × (1 − enemy resist)`.
-- **heal** — men restored at the start of each round, distributed across the wounded.
+- **heal** — men restored at the start of each round, distributed across the wounded. Space battles
+  do not apply it to hull counts; carriers and support ships repair shields instead, so a roster
+  count never rises between rounds.
 - **resist** — damps enemy hex, terror and arcane siege.
 
 `MATCHUP` multiplies each striker's blows by its category against the target's category. The
