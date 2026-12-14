@@ -58,6 +58,12 @@ export interface SystemEconomyLedger {
 class SystemEconomyModule {
   private ledgers = new Map<number, SystemEconomyLedger>();
   private source: unknown[] = [];
+  private version = 0;
+  private packRef: unknown;
+
+  get revision(): number {
+    return this.version;
+  }
 
   /** Recompute the people-scaled ledger after a physical economy run. */
   refresh(): void {
@@ -73,6 +79,8 @@ class SystemEconomyModule {
     ];
     if (source.every((value, index) => value === this.source[index])) return;
     this.source = source;
+    this.packRef = pack;
+    this.version++;
     this.ledgers.clear();
 
     const infrastructure = new Map<number, Map<number, number>>();
@@ -89,11 +97,11 @@ class SystemEconomyModule {
   }
 
   get(burgId: number): SystemEconomyLedger | undefined {
-    return this.ledgers.get(burgId);
+    return this.isCurrent() ? this.ledgers.get(burgId) : undefined;
   }
 
   all(): SystemEconomyLedger[] {
-    return [...this.ledgers.values()];
+    return this.isCurrent() ? [...this.ledgers.values()] : [];
   }
 
   summary(): { systems: number; gross: number; upkeep: number; net: number; shortage: number } {
@@ -105,6 +113,15 @@ class SystemEconomyModule {
       net: ledgers.reduce((sum, ledger) => sum + ledger.net, 0),
       shortage: ledgers.reduce((sum, ledger) => sum + ledger.shortage, 0)
     };
+  }
+
+  /** Mark the ledgers as changed after local upkeep updates net and shortage. */
+  touch(): void {
+    this.version++;
+  }
+
+  private isCurrent(): boolean {
+    return this.packRef === pack;
   }
 
   private compute(

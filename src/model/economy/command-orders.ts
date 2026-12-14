@@ -1,3 +1,5 @@
+// Legacy central allocator, kept for compatibility tests. Production uses SystemUpkeep (local) and
+// PolityEconomy (pool) instead; see docs/plans/astral-system-economy.md.
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { Accounts } from "@/model/economy/accounts";
 import { commandLedgerOf } from "@/model/economy/command-ledger";

@@ -12,11 +12,14 @@ const NEED_TOTAL = DEMAND_PRIORITY.reduce((sum, category) => sum + DEMAND_TARGET
 class SystemUpkeepModule {
   allocateAll(): void {
     let wrote = false;
+    let ran = false;
     for (const ledger of SystemEconomy.all()) {
       const burg = pack.burgs?.[ledger.burgId];
       if (!burg?.i || burg.removed) continue;
+      ran = true;
       wrote ||= this.allocateLocal(ledger, burg);
     }
+    if (ran) SystemEconomy.touch();
     if (wrote) Pack.markChanged();
   }
 

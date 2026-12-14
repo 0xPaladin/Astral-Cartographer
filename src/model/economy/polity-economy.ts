@@ -1,0 +1,152 @@
+import { EXPENSES, type Expense } from "@/data/expenses";
+import { Accounts } from "@/model/economy/accounts";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import type { State } from "@/model/political/states-generator";
+import type { EconomyMode } from "@/types/economy";
+import { minmax } from "@/utils/number-utils";
+import { SystemEconomy } from "./system-economy";
+
+export const NAVAL_CAP_BASE = 100;
+export const NAVAL_CAP_PER_SYSTEM = 40;
+export const NAVAL_CAP_PER_MILLION = 5;
+export const STARBASE_CAP_BASE = 1;
+export const STARBASE_CAP_PER_SYSTEM = 0.5;
+export const NAVAL_OVERCAP_PENALTY = 1.5;
+export const STARBASE_OVERCAP_PENALTY = 1.5;
+export const STARBASE_UPKEEP = 5;
+
+export interface PolityForces {
+  navalCap: number;
+  navalUsed: number;
+  navalOver: number;
+  fleetUpkeepMultiplier: number;
+  starbaseCap: number;
+  starbaseUsed: number;
+  starbaseOver: number;
+  starbaseUpkeepMultiplier: number;
+  starbaseUpkeep: number;
+}
+
+/** The pool and costs of one non-market polity, aggregated from its system ledgers. */
+export interface PolityEconomyLedger {
+  stateId: number;
+  mode: EconomyMode;
+  profileId: string;
+  gross: number;
+  friction: number;
+  upkeep: number;
+  net: number;
+  pool: number;
+  /** The pool as a share of gross. */
+  extractionRate: number;
+  available: number;
+  allocated: Record<Expense, number>;
+  effective: Record<Expense, number>;
+  spent: number;
+  reserve: number;
+  shortage: number;
+  access: number;
+  supplySecurity: number;
+  forces: PolityForces;
+}
+
+class PolityEconomyModule {
+  ofState(state: State): PolityEconomyLedger | null {
+    if (!state?.i || state.removed) return null;
+    const mode = effectiveEconomyMode(state);
+    if (mode === "market") return null;
+    const systems = SystemEconomy.all().filter(system => system.stateId === state.i);
+    if (!systems.length) return null;
+
+    const people = systems.reduce((sum, system) => sum + system.people, 0);
+    const gross = sum(systems, system => system.gross);
+    const friction = sum(systems, system => system.friction);
+    const upkeep = sum(systems, system => system.upkeep.total);
+    const net = sum(systems, system => system.net);
+    const access = people > 0 ? systems.reduce((sum, system) => sum + system.access * system.people, 0) / people : 0;
+    const pool = Math.max(0, net);
+    const forces = forcesOf(state, systems.length, people / 1_000_000);
+    const available = Math.max(0, pool - forces.starbaseUpkeep);
+
+    const budget = state.economy.budget;
+    const raw = {} as Record<Expense, number>;
+    let rawTotal = 0;
+    for (const expense of EXPENSES) {
+      raw[expense] = (available * (budget[expense] ?? 0)) / 100;
+      rawTotal += raw[expense];
+    }
+    const scale = rawTotal > available && rawTotal > 0 ? available / rawTotal : 1;
+    const allocated = {} as Record<Expense, number>;
+    const effective = {} as Record<Expense, number>;
+    for (const expense of EXPENSES) {
+      allocated[expense] = raw[expense];
+      effective[expense] = raw[expense] * scale;
+    }
+    const spent = sum(EXPENSES, expense => effective[expense]);
+
+    return {
+      stateId: state.i,
+      mode,
+      profileId: systems[0].profileId,
+      gross,
+      friction,
+      upkeep,
+      net,
+      pool,
+      extractionRate: gross > 0 ? pool / gross : 0,
+      available,
+      allocated,
+      effective,
+      spent,
+      reserve: Math.max(0, available - spent),
+      shortage: sum(systems, system => system.shortage),
+      access,
+      supplySecurity: supplySecurityOf(state, gross),
+      forces
+    };
+  }
+}
+
+function forcesOf(state: State, systems: number, peopleMillions: number): PolityForces {
+  const navalUsed = sum(state.military ?? [], regiment => Number(regiment.a) || 0);
+  const starbaseUsed = (pack.burgs ?? []).filter(
+    burg => burg?.i && !burg.removed && burg.state === state.i && burg.port
+  ).length;
+  const navalCap = NAVAL_CAP_BASE + systems * NAVAL_CAP_PER_SYSTEM + peopleMillions * NAVAL_CAP_PER_MILLION;
+  const starbaseCap = STARBASE_CAP_BASE + systems * STARBASE_CAP_PER_SYSTEM;
+  const navalOver = Math.max(0, navalUsed / Math.max(1, navalCap) - 1);
+  const starbaseOver = Math.max(0, starbaseUsed / Math.max(1, starbaseCap) - 1);
+  const fleetUpkeepMultiplier = 1 + NAVAL_OVERCAP_PENALTY * navalOver ** 2;
+  const starbaseUpkeepMultiplier = 1 + STARBASE_OVERCAP_PENALTY * starbaseOver ** 2;
+
+  return {
+    navalCap,
+    navalUsed,
+    navalOver,
+    fleetUpkeepMultiplier,
+    starbaseCap,
+    starbaseUsed,
+    starbaseOver,
+    starbaseUpkeepMultiplier,
+    starbaseUpkeep: starbaseUsed * STARBASE_UPKEEP * starbaseUpkeepMultiplier
+  };
+}
+
+function supplySecurityOf(state: State, gross: number): number {
+  let imports = 0;
+  try {
+    imports = Accounts.getTrade(state.i).imports;
+  } catch {
+    imports = 0;
+  }
+  const ownShare = gross + imports > 0 ? gross / (gross + imports) : 1;
+  const embargo = (state.economy.tariffs ?? []).some(rule => rule.rate === "embargo");
+  const blockadeRisk = embargo ? 0.25 : (state.economy.tariffs ?? []).length ? 0.05 : 0;
+  return minmax(ownShare + (1 - ownShare) * (1 - blockadeRisk), 0, 1);
+}
+
+function sum<T>(items: readonly T[], value: (item: T) => number): number {
+  return items.reduce((total, item) => total + value(item), 0);
+}
+
+export const PolityEconomy = new PolityEconomyModule();

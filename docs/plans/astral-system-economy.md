@@ -1,6 +1,6 @@
 # Plan — Astral System Economy: Local Upkeep, Net Production and Polity Pools
 
-**Status:** Phase B delivered; phases C–F proposed
+**Status:** Phase C delivered; phases D–F proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Replace the current central-allocation command ledger for Astral non-market worlds with a
 **system-first** economy: gross production scales with actual system people, each system pays its local
@@ -583,6 +583,23 @@ Then:
 - Budget shares become pool priorities.
 - Rework fleet/starbase upkeep and caps.
 - **Exit:** no central allocation down; fleet over-cap penalties work.
+
+### Phase C delivery notes
+
+- `PolityEconomy` (`src/model/economy/polity-economy.ts`) aggregates each non-market polity's system
+  ledgers into `gross`, `friction`, `upkeep`, `net`, `pool` and `available`. Budget shares now allocate
+  that pool; overcommitted shares are scaled down and the rest remains reserve.
+- `StateCommandLedger` is now sourced from the pool for non-market states: capacity is gross, extraction is
+  net pool, leakage is local friction, allocation/effective are pool priorities, access is people-weighted
+  system access, and shortfall is system shortage. The old extraction path remains only as a fallback
+  before a system run exists.
+- Starbase upkeep is deducted from the pool. Naval and starbase caps produce progressive over-cap
+  multipliers; `Military.getUpkeepNeed` raises the fleet need when over naval capacity, and
+  `Military.getUpkeep` reads the pool's military priority.
+- `CommandOrders` is legacy only: production uses `SystemUpkeep` and `PolityEconomy`, not central
+  allocation.
+- Tests: `polity-economy.test.ts` (pool aggregation, pool-fed command ledger, over-cap multiplier, market
+  skip), plus the updated military upkeep test.
 
 ### Phase D — Empire size, profiles, floors, unrest
 
