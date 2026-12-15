@@ -6,6 +6,7 @@ import { currentContent } from "@/data/roster-store";
 import { Accounts } from "@/model/economy/accounts";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
+import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { stateEconomyModifiers } from "@/model/physical/living-rulers";
@@ -1773,8 +1774,8 @@ class MilitaryModule {
     if (!state) return 1;
     if (effectiveEconomyMode(state) !== "market") {
       const need = this.getUpkeepNeed(stateId);
-      const command = state.economy.command;
-      return need && command?.effective ? Math.min(1, command.effective.military / need) : 1;
+      const military = PolityEconomy.ofState(state)?.effective.military ?? state.economy.command?.effective?.military;
+      return need && military !== undefined ? Math.min(1, military / need) : 1;
     }
     if (!levies(state) || !pack.deals?.length) return 1;
     if (!options.map.units?.population || !options.map.military?.units) return 1; // a stripped table cannot measure upkeep
@@ -1784,7 +1785,11 @@ class MilitaryModule {
 
   /** The military spending a day that keeps a state's forces in full */
   getUpkeepNeed(stateId: number): number {
-    return this.getNominalPower(stateId) * UPKEEP_COST;
+    const base = this.getNominalPower(stateId) * UPKEEP_COST;
+    const state = pack.states?.[stateId];
+    if (!state || effectiveEconomyMode(state) === "market") return base;
+    const multiplier = PolityEconomy.ofState(state)?.forces?.fleetUpkeepMultiplier ?? 1;
+    return base * multiplier;
   }
 
   /** How strongly a state's forces fight for their upkeep: it multiplies their power in battle */

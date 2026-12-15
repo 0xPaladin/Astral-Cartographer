@@ -1,6 +1,7 @@
 import { Controllers } from "@/controllers";
 import type { AstralShellController, ShellState } from "../shell-state";
 import type { TabPanelHandle } from "./create-tab";
+import { openEmpireSizeProfilesEditor } from "./empire-size-profiles-editor";
 import { openSystemDevelopmentsEditor } from "./system-developments-editor";
 import {
   openSystemBeltsEditor,
@@ -30,6 +31,7 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
     items: [
       { id: "sector-systems", label: "Star Systems", open: () => Controllers.AstralSystems.open() },
       { id: "sector-states", label: "Empires", open: () => Controllers.StatesEditor.open() },
+      { id: "sector-economy-profiles", label: "Empire Size Profiles", open: () => openEmpireSizeProfilesEditor() },
       { id: "sector-provinces", label: "Galactic Sectors", open: () => Controllers.ProvincesEditor.open() },
       { id: "sector-diplomacy", label: "Diplomacy", open: () => Controllers.DiplomacyOverview.open() },
       { id: "sector-military", label: "Fleets & Armies", open: () => Controllers.AstralForcesOverview.open() },

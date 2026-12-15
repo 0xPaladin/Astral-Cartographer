@@ -90,9 +90,7 @@ function reconcileFactions({ root, bounds }: ViewportRenderContext): void {
       // Check viewport bounds for outpost
       if (ox + 10 >= bounds.x0 && ox - 10 <= bounds.x1 && oy + 10 >= bounds.y0 && oy - 10 <= bounds.y1) {
         const branchStaff = (outpost.teams ?? []).length ? `${outpost.teams!.length} ${t("teams")}` : t("Branch");
-        const facilityLabel = outpost.building
-          ? escapeHtml(outpost.building.name)
-          : outpost.assets.join(", ") || t("None");
+        const facilityLabel = outpost.building ? escapeHtml(outpost.building.name) : t("None");
         const opTip = `${escapeHtml(faction.name)} (${t("Branch")} · ${pf.scale}×)<br/>${t("Influence")}: ${outpost.influence}% • ${branchStaff}<br/>${t("Facility")}: ${facilityLabel}`;
         outpostsMarkup.push(
           `<g class="faction-outpost" data-id="${faction.i}" data-outpost-burg="${outpost.burgId}" data-type="faction" data-tip="${opTip}" style="cursor: pointer;" pointer-events="all">` +

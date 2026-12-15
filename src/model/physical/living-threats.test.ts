@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Burg } from "@/model/political/burgs-generator";
+import { FactionArmies } from "@/model/political/faction-armies";
 import { Factions } from "@/model/political/factions-generator";
 import type { Province } from "@/model/political/provinces-generator";
 import type { State } from "@/model/political/states-generator";
@@ -121,7 +122,7 @@ describe("living-threats", () => {
     expect(faction?.type).toBe("dread_host");
     expect(faction?.allegiance).toBe("hostile");
     expect(faction?.threatLevel).toBe(6);
-    expect(faction?.military[0]?.u).toBeDefined();
+    expect(FactionArmies.get(faction!)[0]?.u).toBeDefined();
     expect(mockLiving.provinces[1].trouble).toBeNull();
   });
 
@@ -320,7 +321,7 @@ describe("living-threats", () => {
       allegiance: "hostile",
       sovereignAmbition: true,
       color: "#ef4444",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     const stateId = ascendFactionToState(faction.i, 1);

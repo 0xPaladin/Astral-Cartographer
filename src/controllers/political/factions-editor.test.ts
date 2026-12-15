@@ -19,7 +19,7 @@ import { noFinance } from "@/model/political/states-generator";
 import { setAstralView } from "@/renderers/view-mode";
 import type { Faction } from "@/types/factions";
 import { dialogState } from "@/ui/dialog/state";
-import { FactionsEditor, formatAssetBenefits, openOutpostsDialog } from "./factions-editor";
+import { FactionsEditor, openOutpostsDialog } from "./factions-editor";
 
 describe("FactionsEditor", () => {
   beforeEach(() => {
@@ -60,7 +60,7 @@ describe("FactionsEditor", () => {
       name: "Golden Merchants",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 200,
       influence: 50
     });
@@ -83,28 +83,51 @@ describe("FactionsEditor", () => {
     expect(bodySection.querySelector('#factionsRows [data-col="stash"]')?.textContent).toContain("5");
   });
 
-  it("shows influence instead of credits for factions in a command polity", () => {
+  it("shows capacity instead of credits for factions in a command polity", () => {
     pack.states[1].economy = { ...noFinance(), mode: "command" };
     pack.burgs[1].state = 1;
     const faction = Factions.add({
       name: "Command Guild",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 100,
       adjustments: [{ name: "Command grant", value: 12 }]
     });
 
     FactionsEditor.open();
     const income = document.querySelector('#factionsRows [data-col="income"]');
-    expect(income?.textContent).toContain("✦");
+    expect(income?.textContent).toContain("⚙");
     expect(income?.textContent).not.toContain("🟡");
-    expect(document.querySelector("#factionsFooterIncome")?.textContent).toContain("✦");
+    expect(document.querySelector("#factionsFooterIncome")?.textContent).toContain("⚙");
 
     openOutpostsDialog(faction.i);
     const dialog = document.querySelector("#factionOutpostsDialog")!;
-    expect(dialog.textContent).toContain("Daily influence");
-    expect(dialog.querySelector(".factionLedger")?.textContent).toContain("✦");
+    expect(dialog.textContent).toContain("Capacity");
+    expect(dialog.textContent).toContain("Reserve");
+    expect(dialog.textContent).toContain("Net");
+  });
+
+  it("shows a capacity charter tithe to the patron", () => {
+    pack.states[1].economy = { ...noFinance(), mode: "command" };
+    pack.states[1].capital = 1;
+    pack.burgs[1].state = 1;
+    const faction = Factions.add({
+      name: "Tithe Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      allegiance: "chartered",
+      patronStateId: 1,
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
+    });
+
+    const ledger = Living.getFactionYieldBreakdown(faction).ledger!;
+    expect(ledger.tithe).toBeGreaterThan(0);
+
+    openOutpostsDialog(faction.i);
+    const dialog = document.querySelector("#factionOutpostsDialog")!;
+    expect(dialog.textContent).toContain("Charter tithe");
+    expect(dialog.textContent).toContain("Patron");
   });
 
   it("filters factions by category and search", () => {
@@ -112,14 +135,14 @@ describe("FactionsEditor", () => {
       name: "Golden Merchants",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     Factions.add({
       name: "Night Syndicate",
       category: "underworld",
       type: "thieves_guild",
-      hq: { cell: 2, burgId: 2, fortified: false, secrecy: 50, assets: [] }
+      hq: { cell: 2, burgId: 2, fortified: false, secrecy: 50 }
     });
 
     FactionsEditor.open();
@@ -146,12 +169,12 @@ describe("FactionsEditor", () => {
     expect(bodySection.innerHTML).not.toContain("Night Syndicate");
   });
 
-  it("opens outposts & assets management dialog and supports adding outposts", () => {
+  it("opens outposts, crews & buildings management dialog and supports adding outposts", () => {
     const faction = Factions.add({
       name: "Wayfarers",
       category: "adventuring",
       type: "adventurer_guild",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["chapter_lodge"] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     openOutpostsDialog(faction.i);
@@ -196,7 +219,7 @@ describe("FactionsEditor", () => {
       name: "Iron Bank",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 100
     });
     faction.stash = 1000;
@@ -207,7 +230,6 @@ describe("FactionsEditor", () => {
       tier: 2,
       influence: 40,
       secrecy: 0,
-      assets: ["vault"],
       establishedYear: 1000
     });
     syncFactionState(faction);
@@ -272,12 +294,12 @@ describe("FactionsEditor", () => {
     expect(faction.hq.influence).toBe(85);
   });
 
-  it("edits node personnel extras, host adjustments and free-hand notes in the manage dialog", () => {
+  it("edits node host adjustments and free-hand notes in the manage dialog", () => {
     const faction = Factions.add({
       name: "Gilded Compass",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
     faction.outposts.push({
       burgId: 2,
@@ -285,7 +307,6 @@ describe("FactionsEditor", () => {
       tier: 1,
       influence: 40,
       secrecy: 0,
-      assets: [],
       establishedYear: 1000
     });
     syncFactionState(faction);
@@ -293,20 +314,9 @@ describe("FactionsEditor", () => {
     openOutpostsDialog(faction.i);
     let dialog = document.querySelector("#factionOutpostsDialog")!;
 
-    // Personnel column: asset crew + seeded extras, editable per node
-    const hqStaff = dialog.querySelector<HTMLInputElement>('.nodeStaffInput[data-node="hq"]')!;
-    expect(Number(hqStaff.value)).toBe(faction.hq.personnel?.extraStaff ?? 0);
-    expect(dialog.querySelector('.nodeGuardsInput[data-node="outpost"][data-index="0"]')).not.toBeNull();
-
-    hqStaff.value = "30";
-    hqStaff.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(faction.hq.personnel?.extraStaff).toBe(30);
-
-    dialog = document.querySelector("#factionOutpostsDialog")!;
-    const outpostStaff = dialog.querySelector<HTMLInputElement>('.nodeStaffInput[data-node="outpost"]')!;
-    outpostStaff.value = "12";
-    outpostStaff.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(faction.outposts[0].personnel?.extraStaff).toBe(12);
+    // Staff and guards are read-only crew totals; crews are edited in the Crews tab.
+    expect(dialog.querySelector('.nodeStaffInput[data-node="hq"]')).toBeNull();
+    expect(dialog.querySelector('.nodeGuardsInput[data-node="outpost"]')).toBeNull();
 
     dialog = document.querySelector("#factionOutpostsDialog")!;
     const goldInput = dialog.querySelector<HTMLInputElement>('.nodeHostGoldInput[data-node="hq"]')!;
@@ -331,19 +341,12 @@ describe("FactionsEditor", () => {
     expect(faction.note).toBe("Founded by the salt guilds of Aelor");
   });
 
-  it("formats asset benefits using FMG-native simulation effects", () => {
-    expect(formatAssetBenefits("trade_depot")).toBe("+1 🪙/day Host, +3% Market Cut, +1 Influence");
-    expect(formatAssetBenefits("safe_house")).toBe("-1 🪙/day Host, -1% Host Stability, +15 Secrecy");
-    expect(formatAssetBenefits("shadow_court")).toBe("-6% Host Stability, +10 Secrecy, +4 Influence");
-    expect(formatAssetBenefits("war_citadel")).toBe("+4% Host Stability, +2 Force Cap");
-  });
-
-  it("supports tab switching between HQ & Outposts, Assets, and Forces", () => {
+  it("supports tab switching between HQ & Branches and Crews & Buildings", () => {
     const faction = Factions.add({
       name: "Guild of Traders",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     openOutpostsDialog(faction.i);
@@ -352,127 +355,68 @@ describe("FactionsEditor", () => {
     expect(dialog).not.toBeNull();
 
     const outpostsTabBtn = dialog.querySelector<HTMLButtonElement>('.tabBtn[data-tab="outposts"]')!;
-    const assetsTabBtn = dialog.querySelector<HTMLButtonElement>('.tabBtn[data-tab="assets"]')!;
-    const forcesTabBtn = dialog.querySelector<HTMLButtonElement>('.tabBtn[data-tab="forces"]')!;
-
+    const crewsTabBtn = dialog.querySelector<HTMLButtonElement>('.tabBtn[data-tab="crews"]')!;
     const outpostsPanel = dialog.querySelector<HTMLElement>('.tabPanel[data-panel="outposts"]')!;
-    const assetsPanel = dialog.querySelector<HTMLElement>('.tabPanel[data-panel="assets"]')!;
-    const forcesPanel = dialog.querySelector<HTMLElement>('.tabPanel[data-panel="forces"]')!;
+    const crewsPanel = dialog.querySelector<HTMLElement>('.tabPanel[data-panel="crews"]')!;
 
+    expect(dialog.querySelector('.tabBtn[data-tab="assets"]')).toBeNull();
+    expect(dialog.querySelector('.tabBtn[data-tab="forces"]')).toBeNull();
     expect(outpostsTabBtn.classList.contains("active")).toBe(true);
-    expect(assetsTabBtn.classList.contains("active")).toBe(false);
+    expect(crewsTabBtn.classList.contains("active")).toBe(false);
     expect(outpostsPanel.style.display).toBe("block");
-    expect(assetsPanel.style.display).toBe("none");
-    expect(forcesPanel.style.display).toBe("none");
+    expect(crewsPanel.style.display).toBe("none");
 
-    // Click assets tab
-    assetsTabBtn.click();
+    crewsTabBtn.click();
     expect(outpostsTabBtn.classList.contains("active")).toBe(false);
-    expect(assetsTabBtn.classList.contains("active")).toBe(true);
+    expect(crewsTabBtn.classList.contains("active")).toBe(true);
     expect(outpostsPanel.style.display).toBe("none");
-    expect(assetsPanel.style.display).toBe("block");
-    expect(forcesPanel.style.display).toBe("none");
-
-    // Click forces tab
-    forcesTabBtn.click();
-    expect(forcesTabBtn.classList.contains("active")).toBe(true);
-    expect(assetsTabBtn.classList.contains("active")).toBe(false);
-    expect(forcesPanel.style.display).toBe("block");
-    expect(assetsPanel.style.display).toBe("none");
+    expect(crewsPanel.style.display).toBe("block");
   });
 
-  it("supports adjustments, season-projected asset queuing, and dismantling in Assets tab", () => {
+  it("adds and removes building rooms in the Crews tab", () => {
     const faction = Factions.add({
       name: "Silver Vault",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] },
-      treasury: 500,
-      adjustments: [{ name: "Trade Charter", value: 2 }]
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
-    pack.cells.development = new Uint8Array([0, 30, 30]);
 
-    openOutpostsDialog(faction.i, "assets");
+    openOutpostsDialog(faction.i, "crews");
 
-    const locSelect = document.querySelector<HTMLSelectElement>("#newAssetLocationSelect")!;
-    const assetSelect = document.querySelector<HTMLSelectElement>("#newAssetSelect")!;
-    const addAssetBtn = document.querySelector<HTMLButtonElement>("#addAssetBtn")!;
+    const before = faction.hq.building?.rooms.length ?? 0;
+    const select = document.querySelector<HTMLSelectElement>('.pfAddRoomSelect[data-node="hq"]')!;
+    select.value = "workstation";
+    document.querySelector<HTMLButtonElement>('.pfAddRoomBtn[data-node="hq"]')!.click();
 
-    // Asset options display projected seasons based upon revenue (not lump-sum gold)
-    const depotOption = assetSelect.querySelector<HTMLOptionElement>('option[value="trade_depot"]')!;
-    expect(depotOption.textContent).toContain("season");
-    expect(depotOption.textContent).not.toContain("50g");
+    expect(faction.hq.building?.rooms.length).toBe(before + 1);
+    const added = faction.hq.building!.rooms[before];
+    expect(added.roomId).toBe("workstation");
 
-    locSelect.value = "hq";
-    assetSelect.value = "trade_depot";
-    addAssetBtn.click();
-
-    // Selecting places the work in the active slot without deducting lump-sum gold from treasury
-    expect(faction.project).toMatchObject({ assetId: "trade_depot", nodeKey: "hq" });
-    expect(faction.treasury).toBe(500);
-    expect(faction.hq.assets).not.toContain("trade_depot");
-
-    // Selecting another asset places it in the queue
-    document.querySelector<HTMLSelectElement>("#newAssetLocationSelect")!.value = "hq";
-    document.querySelector<HTMLSelectElement>("#newAssetSelect")!.value = "counting_house";
-    document.querySelector<HTMLButtonElement>("#addAssetBtn")!.click();
-    expect(faction.projectQueue).toEqual([{ assetId: "counting_house", nodeKey: "hq" }]);
-
-    // A finished asset can still be dismantled from the node.
-    faction.project = undefined;
-    faction.projectQueue = undefined;
-    faction.hq.assets = ["trade_depot"];
-    openOutpostsDialog(faction.i, "assets");
-    const assetRows = document.querySelectorAll("#assetsTable > .states");
-    expect(assetRows.length).toBe(1);
-    expect(document.querySelector("#assetsTable")?.innerHTML).toContain("Trade Depot");
-
-    const removeBtn = document.querySelector<HTMLButtonElement>('.removeAssetBtn[data-node="hq"][data-index="0"]')!;
-    expect(removeBtn).not.toBeNull();
+    const removeBtn = document.querySelector<HTMLButtonElement>(
+      `.pfRemoveRoomBtn[data-node="hq"][data-room-id="${added.id}"]`
+    )!;
     removeBtn.click();
 
-    expect(faction.hq.assets?.includes("trade_depot")).toBe(false);
-    expect(document.querySelector("#assetsTable")?.innerHTML).toContain("No assets constructed yet");
+    expect(faction.hq.building?.rooms.length).toBe(before);
   });
 
-  it("supports mustering and disbanding forces in the Forces tab", () => {
+  it("adds martial crews from the Crews tab", () => {
     const faction = Factions.add({
       name: "Crimson Legion",
       category: "martial",
-      type: "mercenary_band",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      type: "mercenary_company",
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
-    openOutpostsDialog(faction.i, "forces");
+    openOutpostsDialog(faction.i, "crews");
 
-    expect(document.querySelector("#forcesTable")?.innerHTML).toContain("No military forces mustered yet");
+    const before = faction.hq.teams?.length ?? 0;
+    const select = document.querySelector<HTMLSelectElement>('.pfAddTeamSelect[data-node="hq"]')!;
+    select.value = "soldiers";
+    document.querySelector<HTMLButtonElement>('.pfAddTeamBtn[data-node="hq"]')!.click();
 
-    const locSelect = document.querySelector<HTMLSelectElement>("#newFactionForceLocationSelect")!;
-    const nameInput = document.querySelector<HTMLInputElement>("#newFactionForceNameInput")!;
-    const troopsInput = document.querySelector<HTMLInputElement>("#newFactionForceTroopsInput")!;
-    const addBtn = document.querySelector<HTMLButtonElement>("#addFactionForceBtn")!;
-
-    locSelect.value = "hq";
-    nameInput.value = "Crimson Vanguard";
-    troopsInput.value = "150";
-    addBtn.click();
-
-    expect(faction.military?.length).toBe(1);
-    expect(faction.military![0].name).toBe("Crimson Vanguard");
-    expect(faction.military![0].a).toBe(150);
-
-    const forceRows = document.querySelectorAll("#forcesTable > .states");
-    expect(forceRows.length).toBe(1);
-    expect(document.querySelector("#forcesTable")?.innerHTML).toContain("Crimson Vanguard");
-    expect(document.querySelector("#forcesTable")?.innerHTML).toContain("150");
-
-    // Disband force (the muster handler ids regiments from 1)
-    const removeBtn = document.querySelector<HTMLButtonElement>('.removeForceBtn[data-reg-id="1"]')!;
-    expect(removeBtn).not.toBeNull();
-    removeBtn.click();
-
-    expect(faction.military?.length).toBe(0);
-    expect(document.querySelector("#forcesTable")?.innerHTML).toContain("No military forces mustered yet");
+    expect(faction.hq.teams?.length).toBe(before + 1);
+    expect(faction.hq.teams?.some(team => team.teamId === "soldiers")).toBe(true);
   });
 
   it("adapts HQ links and header labels in Astral view", () => {
@@ -482,7 +426,7 @@ describe("FactionsEditor", () => {
         name: "Stellar Combine",
         category: "commercial",
         type: "merchant_consortium",
-        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
       });
 
       openOutpostsDialog(faction.i);
@@ -503,7 +447,7 @@ describe("FactionsEditor", () => {
       name: "Galactic Combine",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     FactionsEditor.open();

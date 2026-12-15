@@ -1,5 +1,4 @@
 import type { Alignment } from "@/data/culture-traits";
-import type { Regiment } from "@/model/political/military-generator";
 import type { EconomyMode } from "@/types/economy";
 import type { Emblem } from "@/types/emblems";
 import type { BurgSimState } from "@/types/living";
@@ -19,7 +18,7 @@ export type FactionExpansionScope = "local" | "province" | "state" | "culture" |
 
 export type FactionRelation = "Ally" | "Friendly" | "Neutral" | "Suspicion" | "Rival" | "Enemy";
 
-export type FactionAgendaKind = "expand_network" | "build_work" | "subvert" | "crusade_or_raid" | "ascend";
+export type FactionAgendaKind = "expand_network" | "subvert" | "crusade_or_raid" | "ascend";
 
 export interface FactionAgenda {
   kind: FactionAgendaKind;
@@ -29,8 +28,6 @@ export interface FactionAgenda {
   targetCell?: number;
   targetFactionId?: number;
   targetStateId?: number;
-  assetId?: string;
-  techId?: string;
   progress: number;
   required: number;
 }
@@ -59,7 +56,6 @@ export interface FactionHq {
   secrecy: number; // 0..100
   personnel?: FactionPersonnel;
   hostAdjustments?: FactionHostAdjustments;
-  assets: string[];
   sim?: BurgSimState;
   teams?: BurgTeamInstance[];
   building?: BurgBuilding;
@@ -76,26 +72,12 @@ export interface FactionOutpost {
   secrecy: number; // 0..100
   personnel?: FactionPersonnel;
   hostAdjustments?: FactionHostAdjustments;
-  assets: string[];
   establishedYear: number;
   pillaged?: boolean;
   sim?: BurgSimState;
   teams?: BurgTeamInstance[];
   building?: BurgBuilding;
   managers?: BurgManagerAssignment[];
-}
-
-export interface FactionProject {
-  assetId: string;
-  nodeKey: FactionNodeKey;
-  turnsLeft: number;
-  totalCost?: number;
-  remainingCost?: number;
-}
-
-export interface FactionQueuedProject {
-  assetId: string;
-  nodeKey: FactionNodeKey;
 }
 
 export interface Faction {
@@ -109,10 +91,6 @@ export interface Faction {
   budget?: FactionBudget;
   /** User-configurable 0..100 revenue extraction rates (defaults to category profile) */
   revenue?: FactionRevenueRates;
-  /** Active asset build funded from daily infrastructure revenue */
-  project?: FactionProject;
-  /** Pending asset builds queued after the active work */
-  projectQueue?: FactionQueuedProject[];
   /** User-configured daily revenue/cost adjustments */
   adjustments?: { name: string; value: number }[];
   /** Sim-owned daily revenue/cost lines (scheme pushes, hazards); merged with the user's where the economy reads them */
@@ -145,11 +123,12 @@ export interface Faction {
   // Economy, Diplomacy & Military
   /** Credit balance for market factions; influence reserve for command/post-scarcity factions */
   treasury: number;
+  /** Capacity reserve for non-market factions, in the same unit as system net */
+  capacityReserve?: number;
   /** Accumulated patrimony (crown jewels, art, relics), not the spending balance */
   stash?: number;
   influence: number;
   rosterId?: string;
-  military: Regiment[];
   /** Threat level 1..10 for dangerous factions; drives mission DC and display. */
   threatLevel?: number;
   raidThreshold?: number;
@@ -174,32 +153,6 @@ export interface Faction {
   parentFactionId?: number;
 }
 
-export type FactionAssetLocation = "any" | "burg" | "wilderness" | "hq_only";
-
-export interface FactionAssetDef {
-  id: string;
-  name: string;
-  track: FactionCategory | "wilder" | "scholarly";
-  tier: 1 | 2 | 3;
-  cost: number;
-  requiredTech?: string;
-  location: FactionAssetLocation;
-  description: string;
-  crew?: number; // staff the completed work requires
-  garrison?: number; // guards the completed work requires
-  yields: {
-    gold?: number;
-    influence?: number;
-    militaryCap?: number;
-    secrecy?: number;
-    development?: number;
-  };
-  burgImpact?: {
-    gold?: number;
-    stability?: number;
-  };
-}
-
 export interface FactionArchetypeDef {
   type: string;
   name: string;
@@ -213,7 +166,6 @@ export interface FactionArchetypeDef {
   raidThreshold?: number;
   markerIcon: string;
   description: string;
-  desiredAssets: readonly string[];
   desiredTechs: readonly string[];
   defaultValues: readonly string[];
 }
@@ -265,8 +217,6 @@ export interface FactionEconomyBreakdown {
   collectedDaily: number;
   /** Sum of daily revenue/cost adjustments, user and sim-owned */
   adjustmentsDaily: number;
-  /** Daily revenue allocated to queued asset construction */
-  projectDaily: number;
   /** Share of host burgs' product (%) */
   hostProductShare: number;
   /** Four state-style expense buckets */
@@ -329,4 +279,75 @@ export interface FactionYieldBreakdown {
   stability: number;
   /** daily state-style Revenue & Expenses breakdown */
   economy: FactionEconomyBreakdown;
+  /** non-market capacity ledger; null on market factions */
+  ledger: FactionLedger | null;
+}
+
+/** What a faction's crews and assets actually produce. */
+export type FactionOutputKind =
+  | "trade"
+  | "goods"
+  | "security"
+  | "influence"
+  | "admin"
+  | "extraction"
+  | "service"
+  | "knowledge";
+
+export type FactionOutputMix = Record<FactionOutputKind, number>;
+
+/** Non-market faction upkeep in capacity a day. */
+export interface FactionUpkeep {
+  buildings: number;
+  forces: number;
+  administration: number;
+  court: number;
+  corruption: number;
+  total: number;
+}
+
+/** One active node's contribution to the faction capacity ledger. */
+export interface FactionNodeLedger {
+  nodeKey: FactionNodeKey;
+  mode: EconomyMode;
+  burgId?: number;
+  people: number;
+  effectiveCrew: number;
+  hostGross: number;
+  gross: number;
+  friction: number;
+  distributable: number;
+  output: FactionOutputMix;
+}
+
+/** A faction's capacity ledger over its non-market nodes. Market nodes keep credits. */
+export interface FactionLedger {
+  mode: EconomyMode;
+  posture: "embedded" | "external";
+  /** The faction also runs market nodes on the credit ledger. */
+  mixed: boolean;
+  /** Daily credit gross of the mixed faction's market nodes. */
+  marketGross: number;
+  people: number;
+  effectiveCrew: number;
+  staff: number;
+  guards: number;
+  output: FactionOutputMix;
+  gross: number;
+  frictionRate: number;
+  friction: number;
+  distributable: number;
+  upkeep: FactionUpkeep;
+  upkeepPaid: number;
+  shortage: number;
+  net: number;
+  /** Share of net capacity paid to the patron under a non-market charter, 0..100. */
+  titheRate: number;
+  /** Daily capacity paid to the patron. */
+  tithe: number;
+  patronStateId: number;
+  reserve: number;
+  reserveAfterSeason: number;
+  unrest: number;
+  nodes: FactionNodeLedger[];
 }

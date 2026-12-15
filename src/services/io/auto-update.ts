@@ -28,6 +28,11 @@ import { Rivers } from "@/model/physical/river-generator";
 import { Armoria } from "@/model/political/armoria";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
+import {
+  ensureFactionNodeSim,
+  seedFactionCapacityReserve,
+  seedFactionNode
+} from "@/model/political/factions-generator";
 import { Military } from "@/model/political/military-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import { noFinance, type State, type StateFinance, States } from "@/model/political/states-generator";
@@ -2392,9 +2397,15 @@ async function migrateLegacyMap(mapVersion: string, data: string[], svg: LegacyS
   // faction-personnel.md: nodes carry personnel extras and flat host adjustments
   for (const faction of pack.factions) {
     if (!faction?.i || faction.removed || !faction.hq) continue;
+    seedFactionCapacityReserve(faction);
     seedNodeFactionPersonnel(faction.hq, true, faction.category, faction.type);
-    for (const outpost of faction.outposts ?? [])
+    ensureFactionNodeSim(faction.hq, true);
+    seedFactionNode(faction, faction.hq, true);
+    for (const outpost of faction.outposts ?? []) {
       seedNodeFactionPersonnel(outpost, false, faction.category, faction.type);
+      ensureFactionNodeSim(outpost, false);
+      seedFactionNode(faction, outpost, false);
+    }
   }
 }
 

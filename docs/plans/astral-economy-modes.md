@@ -11,7 +11,8 @@ Wealth, Upkeep. Under the hood they are read from the mode's ledger.
 
 **Branch:** `astral-factions-characters`
 **Companions:** [economy.md](../domain/economy.md), [faction-personnel.md](faction-personnel.md),
-[astral-goods.md](astral-goods.md), [system-population.md](system-population.md)
+[astral-goods.md](astral-goods.md), [system-population.md](system-population.md),
+[astral-system-economy.md](astral-system-economy.md)
 
 ---
 
@@ -47,7 +48,7 @@ The physical layer is good and worth keeping. The accounting layer is the part t
    polity.
 3. **One capacity pool.** No separate energy/minerals/manpower stockpiles. A command or post-scarcity
    polity has one scalar **capacity** index; the four allocation buckets are its only division.
-4. **Setting mapping.** Fantasy and Sword & Planet stay `market`. Astral Trek, Astral Relay and Verse are
+4. **Setting mapping.** Fantasy and Sword & Planet stay `market`. Astral Trek and Verse are
    `mixed` (per-polity derivation). Astral Imperium and Grimdark are `command`. The default is a setting
    pack field, not a hard-coded map flag.
 5. **Keep the physical run.** `Production.regenerate()` keeps producing goods, deals, routes and needs.
@@ -418,7 +419,6 @@ Keep the formula shape; switch the inputs by mode:
 | Astral Imperium | `command` | command; frontier/wildlands market |
 | Grimdark | `command` | command (feudal tithe); frontier/wildlands market |
 | Verse | `mixed` | post-scarcity/command; frontier/wildlands market |
-| Astral Relay | `mixed` | command/market; frontier/wildlands market |
 | Near Future | `market` | all market (system pack) |
 
 `isFrontierPolity(state)` is a calibration knob. First proposal: a polity with at most `FRONTIER_SYSTEMS`
@@ -460,7 +460,7 @@ override wins; neutral lands and anarchies are market.
 
 - `EconomyMode` lives in `src/types/economy.ts`; `SettingEconomy` and `SettingPack.economy` in
   `src/data/settings/types.ts`, with `getSettingEconomy()` in `src/data/settings/index.ts`.
-- Pack defaults: fantasy, Sword & Planet and Near Future `market`; Trek, Relay and Verse `mixed`;
+- Pack defaults: fantasy, Sword & Planet and Near Future `market`; Trek and Verse `mixed`;
   Imperium and Grimdark `command`.
 - `src/model/economy/economy-mode.ts` exports `ECONOMY_MODES`, `FRONTIER_SETTLEMENTS`,
   `isEconomyMode`, `isFrontierPolity` and `effectiveEconomyMode` (override → setting → frontier →
@@ -670,6 +670,8 @@ CSV exports.
 - Sector autarky is now mode-aware: market polities keep local `kept` consumption, while command and post-scarcity polities seed domestic goods into production for `CommandOrders`, avoiding a second household consumption layer. Domestic feedstock is unchanged.
 - Post-scarcity wants get a higher luxury cap and broader variety through `POST_SCARCITY_LUXURY_LIMIT` and `POST_SCARCITY_VARIETY`; needs still use the normal variety.
 - Tests: `prosperity.test.ts` (shared post-scarcity floors), `sector-autarky.test.ts` (command seeding, no local consumption) and `production-generator.test.ts` (post-scarcity luxury cap).
+
+**Successor:** the central extraction/allocation flow described above is superseded for non-market Astral worlds by [astral-system-economy.md](astral-system-economy.md). The market ledger, the post-scarcity floors and the faction influence model remain.
 
 ---
 

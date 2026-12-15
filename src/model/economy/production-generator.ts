@@ -8,7 +8,6 @@ import { Development } from "@/model/society/development-generator";
 import type { DealKind, Good, Market, Transaction } from "@/types/economy";
 import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
-import { CommandOrders } from "./command-orders";
 import { CrossModeTrade } from "./cross-mode-trade";
 import { DEAL_KINDS } from "./deals";
 import {
@@ -32,6 +31,8 @@ import { Markets } from "./markets-generator";
 import { Output } from "./output";
 import { Prosperity } from "./prosperity";
 import { StateOrders } from "./state-orders";
+import { SystemEconomy } from "./system-economy";
+import { SystemUpkeep } from "./system-upkeep";
 import { Taxes } from "./taxes";
 import { MIN_LOCAL_STOCK, type Outlet, type SourceOption, type SourceQuote, Trade, type TradeTerms } from "./trade";
 
@@ -368,7 +369,8 @@ export class ProductionModule {
       if (log) EconomyDebug.set(burg.i!, log);
     }
 
-    CommandOrders.allocate(); // non-market polities claim their share as kept deals
+    SystemEconomy.refresh(); // people-scaled local ledger
+    SystemUpkeep.allocateAll(); // local upkeep first: each system buys its own needs
     CrossModeTrade.settleAll(); // border trade books hard currency, not domestic credits
     pack.cells.prosperity = Prosperity.getCellsProsperity(rural);
   }

@@ -5,6 +5,27 @@ import type { CultureType } from "@/data/culture-types";
 /** How a polity accounts for its economy: credits, a command capacity pool, or post-scarcity access. */
 export type EconomyMode = "market" | "command" | "post-scarcity";
 
+/** Editable governance profile for the non-market Astral economy. */
+export interface PolityEconomyProfileValues {
+  /** Local reach/corruption/administration friction, 0–1. */
+  adminFriction: number;
+  /** Empire size at which overhead starts. */
+  empireSizeThreshold: number;
+  /** Overhead added per point of empire size above the threshold. */
+  empireSizeRate: number;
+  /** Multiplier on local unrest from shortage and size. */
+  unrestMultiplier: number;
+  /** Post-scarcity needs floor, 0–1. */
+  needsFloor: number;
+  /** Post-scarcity access floor, 0–1. */
+  accessFloor: number;
+}
+
+export interface PolityEconomyProfile extends PolityEconomyProfileValues {
+  id: string;
+  name: string;
+}
+
 export type DemandCategory = "food" | "utilities" | "construction" | "military" | "luxury";
 
 export interface Good {

@@ -40,6 +40,8 @@ const parts = (base: number, prosperity: number): Record<StabilityPart, number> 
   diversity: 0,
   corruption: 0,
   burden: 0,
+  overhead: 0,
+  unrest: 0,
   adjustments: 0
 });
 

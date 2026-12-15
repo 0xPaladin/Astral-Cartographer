@@ -4,11 +4,13 @@ import { SOVEREIGN_DEVELOPMENT } from "@/data/living-eras";
 import { getTroubleDef } from "@/data/living-troubles";
 import { currentContent } from "@/data/roster-store";
 import { Deals } from "@/model/economy/deals";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { Markets } from "@/model/economy/markets-generator";
 import { nextRosterUnitInCategory, requiredDevelopmentFor } from "@/model/physical/living-armies";
 import { factionStashTarget, stateStashTarget } from "@/model/physical/living-stash";
 import type { Formation } from "@/model/political/astral-forces";
 import type { Burg } from "@/model/political/burgs-generator";
+import { FactionArmies } from "@/model/political/faction-armies";
 import { Factions } from "@/model/political/factions-generator";
 import { Military, type Regiment, syncRegimentTotals } from "@/model/political/military-generator";
 import { noFinance } from "@/model/political/states-generator";
@@ -732,7 +734,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
     expect(faction).not.toBeNull();
     expect(faction!.type).toBe("dread_host");
     expect(faction!.hq.burgId).toBe(1);
-    expect(faction!.military[0]!.units!.length).toBeGreaterThan(0);
+    expect(FactionArmies.get(faction!)[0]!.units!.length).toBeGreaterThan(0);
     expect(faction!.stateRelations[1]).toBe("Enemy");
 
     expect(Living.quellTrouble(1)).toBe(false);
@@ -835,16 +837,22 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       pack.cells.h = new Uint8Array(pack.cells.i.length).fill(25);
       pack.cells.burg = new Uint16Array(pack.cells.i.length);
       pack.cells.development = new Uint8Array(pack.cells.i.length);
-      pack.cells.development[cell] = SOVEREIGN_DEVELOPMENT;
+      pack.cells.development[cell] = Math.min(100, SOVEREIGN_DEVELOPMENT + 5);
     }
 
     it("tracks the eschaton clock from mighty factions and evil conquests", () => {
       const living = Living.init();
+      pack.factions = [{ i: 0 } as Faction];
       expect(Living.getEschaton()).toBe(0);
 
-      const doom = Living.spawnDangerousFaction(1, "brigand_raiders", "burg", 9)!;
+      const doom = Living.spawnDangerousFaction(1, "brigand_raiders", "ruin", 9)!;
       doom.seasonsActive = 8;
-      seedFactionDevelopment(pack.burgs[1].cell);
+      seedFactionDevelopment(doom.hq.cell);
+      doom.raidThreshold = 100;
+      doom.raidPending = false;
+      doom.hq.influence = 100;
+      living.states[1].agenda = null;
+      for (const state of pack.states) if (state?.i) state.military = [];
       Living.tick(1);
       expect(Living.getEschaton()).toBe(1);
 
@@ -871,8 +879,15 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
 
     it("winds the eschaton back when a dangerous faction is purged", () => {
       const living = Living.init();
-      Living.spawnDangerousFaction(1, "brigand_raiders", "burg", 9)!.seasonsActive = 8;
-      seedFactionDevelopment(pack.burgs[1].cell);
+      pack.factions = [{ i: 0 } as Faction];
+      const doom = Living.spawnDangerousFaction(1, "brigand_raiders", "ruin", 9)!;
+      doom.seasonsActive = 8;
+      doom.raidThreshold = 100;
+      doom.raidPending = false;
+      doom.hq.influence = 100;
+      living.states[1].agenda = null;
+      for (const state of pack.states) if (state?.i) state.military = [];
+      seedFactionDevelopment(doom.hq.cell);
       Living.tick(1);
       expect(Living.getEschaton()).toBe(1);
 
@@ -1515,7 +1530,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         allegiance: "chartered",
         patronStateId: 1,
         stateRelations: { 1: "Friendly" },
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
       });
       const treasuryBefore = charter.treasury ?? 0;
       const before = Living.getFactionYieldBreakdown(charter);
@@ -1536,7 +1551,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         category: "underworld",
         type: "thieves_guild",
         allegiance: "clandestine",
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 70, assets: ["safe_house"] }
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 70 }
       });
       Living.init();
       runEconomy();
@@ -1553,7 +1568,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         category: "religious",
         type: "religious_order",
         allegiance: "autonomous",
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
       });
       const living = Living.init();
       runEconomy();
@@ -1566,13 +1581,13 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       expect(temple.influence).toBeGreaterThan(0);
     });
 
-    it("banks a command faction's season as influence and reads command allocations", () => {
+    it("banks a command faction's season as capacity and reads command allocations", () => {
       const temple = Factions.add({
         name: "Order of the Astral Dawn",
         category: "religious",
         type: "religious_order",
         allegiance: "autonomous",
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
       });
       const living = Living.init();
       runEconomy();
@@ -1587,11 +1602,12 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       expect(before.mode).toBe("command");
       expect(before.dailyIncome).toBeGreaterThan(0);
       expect(before.influenceDaily).toBe(before.dailyIncome);
-      const treasuryBefore = temple.treasury ?? 0;
+      expect(before.ledger?.net).toBeGreaterThan(0);
+      const reserveBefore = temple.capacityReserve ?? 0;
 
       Living.stepFactionEmpire(living);
 
-      expect(temple.treasury).toBeGreaterThan(treasuryBefore);
+      expect(temple.capacityReserve).toBeGreaterThan(reserveBefore);
       expect(state.economy.treasury).toBe(0); // no credits leak into the command ledger
     });
 
@@ -1602,7 +1618,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         type: "merchant_consortium",
         allegiance: "chartered",
         patronStateId: 1,
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
       });
       const living = Living.init();
       runEconomy();
@@ -1618,6 +1634,67 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
 
       expect(state.economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
       expect(charter.treasury).toBeGreaterThanOrEqual(0);
+    });
+
+    it("banks a mixed faction's market and capacity seasons into both reserves", () => {
+      const living = Living.init();
+      runEconomy();
+      const state = pack.states[1];
+      state.economy.mode = "command";
+      state.economy.command = {
+        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
+        leaked: 0
+      } as never;
+      pack.states[2].economy.mode = "market";
+      pack.burgs[2].product = 10;
+
+      const mixed = Factions.add({
+        name: "Harbor Compact",
+        category: "commercial",
+        type: "merchant_consortium",
+        allegiance: "autonomous",
+        treasury: 0,
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 },
+        outposts: [{ burgId: 2, cell: 11, tier: 1, secrecy: 0, influence: 50, establishedYear: 0 }]
+      });
+      const before = Living.getFactionYieldBreakdown(mixed);
+      expect(before.ledger?.mixed).toBe(true);
+      expect(before.ledger?.nodes.map(node => node.mode)).toEqual(["command"]);
+
+      Living.stepFactionEmpire(living);
+
+      expect(mixed.capacityReserve).toBeGreaterThan(0);
+      expect(mixed.treasury).toBeGreaterThan(0);
+    });
+
+    it("books a capacity charter's tithe on the patron's capital, not in credits", () => {
+      const living = Living.init();
+      runEconomy();
+      const state = pack.states[1];
+      state.economy.mode = "command";
+      state.economy.command = {
+        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
+        leaked: 0
+      } as never;
+
+      const charter = Factions.add({
+        name: "Astral Compact",
+        category: "commercial",
+        type: "merchant_consortium",
+        allegiance: "chartered",
+        patronStateId: 1,
+        treasury: 0,
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
+      });
+      const before = Living.getFactionYieldBreakdown(charter);
+      expect(before.ledger?.tithe).toBeGreaterThan(0);
+
+      Living.stepFactionEmpire(living);
+
+      const tithe = FactionEffects.forBurg(1).find(effect => effect.nodeKey === "tithe");
+      expect(tithe?.capacity).toBeCloseTo(before.ledger!.tithe, 2);
+      expect(state.economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
+      expect(charter.treasury).toBe(0);
     });
 
     it("audits corruption: officials' cut lowered and graft recovered into the treasury", () => {
@@ -2092,7 +2169,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         allegiance: "hostile",
         sovereignAmbition: false,
         stateRelations: { 1: "Enemy", 2: "Enemy" },
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
       });
       // State regiment south of the HQ, faction regiment at the HQ cell.
       pack.states[1].military = [
@@ -2112,7 +2189,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           icon: "⚔️"
         } as unknown as NonNullable<NonNullable<(typeof pack.states)[number]>["military"]>[number]
       ];
-      faction.military = [
+      FactionArmies.set(faction, [
         {
           i: 1,
           name: "Raider Guard",
@@ -2128,14 +2205,17 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           state: 0,
           icon: "⚔️",
           rosterId: faction.rosterId
-        } as unknown as (typeof faction.military)[number]
-      ];
+        } as unknown as Regiment
+      ]);
 
       const stateHpBefore = (pack.states[1].military[0]?.units ?? []).reduce((sum, b) => sum + b.hp, 0);
       Living.tick(1);
 
       const stateHpAfter = (pack.states[1].military[0]?.units ?? []).reduce((sum, b) => sum + b.hp, 0);
-      const factionHpAfter = (faction.military.find(r => r.i === 1)?.units ?? []).reduce((sum, b) => sum + b.hp, 0);
+      const factionHpAfter = (FactionArmies.get(faction).find(r => r.i === 1)?.units ?? []).reduce(
+        (sum, b) => sum + b.hp,
+        0
+      );
       expect(stateHpAfter).toBeLessThan(stateHpBefore);
       expect(living.armies?.[Living.factionUnitKey(faction.i, 1)]?.lastBattle).toBeDefined();
       expect(factionHpAfter).toBeGreaterThan(0);
@@ -2151,10 +2231,10 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         sovereignAmbition: false,
         stateRelations: { 1: "Enemy", 2: "Enemy" },
         treasury: 0,
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
       });
       // Place the faction army adjacent to Millbrook (burg 5, cell 4, state 1, non-capital).
-      faction.military = [
+      FactionArmies.set(faction, [
         {
           i: 1,
           name: "Siege Guard",
@@ -2170,8 +2250,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           state: 0,
           icon: "⚔️",
           rosterId: faction.rosterId
-        } as unknown as (typeof faction.military)[number]
-      ];
+        } as unknown as Regiment
+      ]);
       Living.tick(1);
 
       expect(faction.treasury).toBeGreaterThan(0);
@@ -2203,8 +2283,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, establishedYear: 1000 }]
         });
 
         expect(Living.startFactionSuppression(1, faction.i)).toBe(true);
@@ -2244,8 +2324,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, establishedYear: 1000 }]
         });
         Living.tick(1);
 
@@ -2260,8 +2340,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 3, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 3, secrecy: 0, establishedYear: 1000 }]
         });
         queueSuppression(living, faction, { burgId: 1 });
 
@@ -2285,10 +2365,10 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           stateRelations: { 1: "Enemy" },
           treasury: 1000,
           raidThreshold: 100, // no opportunistic raid: the guard stays home
-          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 10, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 10, secrecy: 0, establishedYear: 1000 }]
         });
-        faction.military = [
+        FactionArmies.set(faction, [
           {
             i: 1,
             name: "Silver Guard",
@@ -2304,8 +2384,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
             state: 0,
             icon: "⚔️",
             rosterId: faction.rosterId
-          } as unknown as (typeof faction.military)[number]
-        ];
+          } as unknown as Regiment
+        ]);
         // Impassable surroundings keep the garrison at its post (no adjacent siege target).
         pack.cells.h = new Uint8Array(GRID * GRID).fill(75);
         pack.cells.h[5] = 25;
@@ -2329,8 +2409,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
           treasury: 0, // no seasonal muster: the HQ itself must stand guardless
-          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 2, assets: [] },
-          outposts: [{ burgId: 5, cell: 4, tier: 1, influence: 50, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 2 },
+          outposts: [{ burgId: 5, cell: 4, tier: 1, influence: 50, secrecy: 0, establishedYear: 1000 }]
         });
         queueSuppression(living, faction, { burgId: 1 });
 
@@ -2352,7 +2432,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
           treasury: 0, // no seasonal muster riding to the rescue
-          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 2, assets: [] }
+          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 2 }
         });
         queueSuppression(living, faction, { burgId: 1 });
 
@@ -2386,7 +2466,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       }
 
       function guardRegiment(faction: Faction, blocks: number) {
-        faction.military = [
+        FactionArmies.set(faction, [
           {
             i: 1,
             name: "Silver Guard",
@@ -2402,8 +2482,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
             state: 0,
             icon: "⚔️",
             rosterId: faction.rosterId
-          } as unknown as (typeof faction.military)[number]
-        ];
+          } as unknown as Regiment
+        ]);
       }
 
       it("builds a capped militia garrison from tier and fortification", () => {
@@ -2413,8 +2493,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           category: "underworld",
           type: "thieves_guild",
           allegiance: "hostile",
-          hq: { cell: 5, burgId: 1, fortified: true, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 1, influence: 40, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 5, burgId: 1, fortified: true, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 1, influence: 40, secrecy: 0, establishedYear: 1000 }]
         });
 
         expect(Living.factionGarrisonBlocks(faction, faction.hq, true)).toHaveLength(6);
@@ -2430,8 +2510,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, establishedYear: 1000 }]
         });
         guardRegiment(faction, 13);
         living.states[1].agenda = {
@@ -2443,10 +2523,13 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           required: 1
         };
 
-        const guardHpBefore = (faction.military[0]?.units ?? []).reduce((sum, b) => sum + b.hp, 0);
+        const guardHpBefore = (FactionArmies.get(faction)[0]?.units ?? []).reduce((sum, b) => sum + b.hp, 0);
         Living.tick(1);
 
-        const guardHpAfter = (faction.military.find(r => r.i === 1)?.units ?? []).reduce((sum, b) => sum + b.hp, 0);
+        const guardHpAfter = (FactionArmies.get(faction).find(r => r.i === 1)?.units ?? []).reduce(
+          (sum, b) => sum + b.hp,
+          0
+        );
         expect(guardHpAfter).toBeLessThan(guardHpBefore);
         expect(living.armies?.[Living.unitKey(1, 0)]?.lastBattle).toBeDefined();
         expect(living.recentNews.some(item => item.kind === "battle")).toBe(true);
@@ -2461,8 +2544,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 10, secrecy: 0, assets: [], establishedYear: 1000 }]
+          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 10, secrecy: 0, establishedYear: 1000 }]
         });
         faction.stash = 1000;
         const stateStashBefore = pack.states[1].economy.stash ?? 0;
@@ -2483,7 +2566,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 5, burgId: 1, fortified: true, secrecy: 0, influence: 70, assets: [] }
+          hq: { cell: 5, burgId: 1, fortified: true, secrecy: 0, influence: 70 }
         });
         expect(Living.startFactionSuppression(1, faction.i)).toBe(true);
 
@@ -2505,7 +2588,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 10, assets: [] }
+          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 10 }
         });
 
         expect(Living.assaultFactionNode(1, faction.i, "hq")).toBe(false);
@@ -2533,8 +2616,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           expansionism: 1,
           expansionScope: "state",
           sovereignAmbition: false,
-          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 5, cell: 4, tier: 1, influence: 40, secrecy: 0, assets: [], establishedYear: 1000 }],
+          hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 5, cell: 4, tier: 1, influence: 40, secrecy: 0, establishedYear: 1000 }],
           science: 2,
           currentTechId: null,
           researchQueue: [],
@@ -2577,8 +2660,8 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0, assets: [] },
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, assets: [], establishedYear: 1000 }],
+          hq: { cell: 2, burgId: 3, fortified: false, secrecy: 0 },
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, establishedYear: 1000 }],
           ...overrides
         });
       }
@@ -2656,7 +2739,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
           type: "thieves_guild",
           allegiance: "hostile",
           stateRelations: { 1: "Enemy" },
-          hq: { cell: 9, fortified: false, secrecy: 0, assets: [] } as Faction["hq"],
+          hq: { cell: 9, fortified: false, secrecy: 0 } as Faction["hq"],
           outposts: [],
           ...overrides
         });
@@ -2729,7 +2812,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         Living.init();
         fieldArmy(13);
         const faction = wildernessFaction("Pale Hand", {
-          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, assets: [], establishedYear: 1000 }]
+          outposts: [{ burgId: 1, cell: 5, tier: 2, influence: 40, secrecy: 0, establishedYear: 1000 }]
         });
 
         expect(Living.startFactionSuppression(1, faction.i)).toBe(true);
@@ -3198,9 +3281,9 @@ describe("Faction raids and assaults (trouble conversion Phase 3A)", () => {
       sovereignAmbition: false,
       raidThreshold: 4,
       stateRelations: { 1: "Enemy" },
-      hq: { cell, burgId, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell, burgId, fortified: false, secrecy: 0 }
     });
-    faction.military = [
+    FactionArmies.set(faction, [
       {
         i: 1,
         name: "Reaver Host warband",
@@ -3214,8 +3297,8 @@ describe("Faction raids and assaults (trouble conversion Phase 3A)", () => {
         n: 0,
         units: Array.from({ length: 10 }, () => ({ type: "spear", hp: 1, exp: 3 })) as never
       } as never
-    ];
-    syncRegimentTotals(faction.military[0]!, Military.getUnitTypes());
+    ]);
+    syncRegimentTotals(FactionArmies.get(faction)[0]!, Military.getUnitTypes());
     return faction;
   };
 
@@ -3236,8 +3319,12 @@ describe("Faction raids and assaults (trouble conversion Phase 3A)", () => {
     const faction = hostileFaction(1, 1);
     faction.raidPending = true;
     // Moderate raiders vs a stationed regiment + capital garrison: plausible, but outmatched
-    faction.military[0]!.units = Array.from({ length: 10 }, () => ({ type: "spear", hp: 1, exp: 1 })) as never;
-    syncRegimentTotals(faction.military[0]!, Military.getUnitTypes());
+    FactionArmies.get(faction)[0]!.units = Array.from({ length: 10 }, () => ({
+      type: "spear",
+      hp: 1,
+      exp: 1
+    })) as never;
+    syncRegimentTotals(FactionArmies.get(faction)[0]!, Military.getUnitTypes());
     pack.states[1].military = [
       {
         i: 1,
@@ -3293,13 +3380,15 @@ describe("Faction raids and assaults (trouble conversion Phase 3A)", () => {
   it("sends adventurers to delve a hostile faction and either purges or mauls it", () => {
     Living.init();
     const faction = hostileFaction(2, 3);
-    const menBefore = faction.military[0]?.units?.length ?? 0;
+    const menBefore = FactionArmies.get(faction)[0]?.units?.length ?? 0;
 
     const result = Living.sendAdventurersToFaction(1, 2);
     const gone = !Factions.active().some(f => f.i === faction.i);
     if (result) expect(gone).toBe(true);
     else {
-      expect(gone || faction.raidPending === true || (faction.military[0]?.units?.length ?? 0) <= menBefore).toBe(true);
+      expect(
+        gone || faction.raidPending === true || (FactionArmies.get(faction)[0]?.units?.length ?? 0) <= menBefore
+      ).toBe(true);
     }
   });
 });
@@ -3439,11 +3528,11 @@ describe("Living (Lair Ascension Slice 3: Shared Emergent State Engine)", () => 
       sovereignAmbition: true,
       raidThreshold: 1,
       stateRelations: { 1: "Enemy" },
-      hq: { cell: 3, burgId: 2, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 3, burgId: 2, fortified: false, secrecy: 0 }
     });
     faction.seasonsActive = 8;
     faction.raidPending = true;
-    faction.military = [
+    FactionArmies.set(faction, [
       {
         i: 1,
         name: "Warlord's Host warband",
@@ -3457,8 +3546,8 @@ describe("Living (Lair Ascension Slice 3: Shared Emergent State Engine)", () => 
         n: 0,
         units: Array.from({ length: 8 }, () => ({ type: "cavalry", hp: 1, exp: 5 })) as never
       } as never
-    ];
-    syncRegimentTotals(faction.military[0]!, Military.getUnitTypes());
+    ]);
+    syncRegimentTotals(FactionArmies.get(faction)[0]!, Military.getUnitTypes());
     pack.provinces[2].simStabilityAdjustments = [{ name: "Collapse", value: -80 }];
     pack.burgs[2].walls = 0;
     // Its seat is settled enough to claim sovereignty
@@ -3566,26 +3655,6 @@ describe("Epic faction agendas (simplification Phase 3)", () => {
     pack.factions = [{ i: 0 } as Faction];
   });
 
-  it("assigns build_work when a faction can fund an eligible asset", () => {
-    Living.init();
-    const guild = Factions.add({
-      name: "Adventurers' Conclave",
-      category: "adventuring",
-      type: "adventurer_guild",
-      allegiance: "autonomous",
-      treasury: 200,
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
-    });
-
-    Living.tick(1);
-    expect(guild.agenda?.kind).toBe("build_work");
-    expect(guild.project).toBeDefined();
-
-    Living.tick(1);
-    expect(guild.hq.assets.length).toBeGreaterThan(0);
-    expect(guild.agenda).toBeNull();
-  });
-
   it("assigns and completes expand_network to establish a new outpost", () => {
     Living.init();
     const consortium = Factions.add({
@@ -3595,7 +3664,7 @@ describe("Epic faction agendas (simplification Phase 3)", () => {
       allegiance: "chartered",
       expansionScope: "global",
       treasury: 95,
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     Living.tick(1);
@@ -3617,7 +3686,7 @@ describe("Epic faction agendas (simplification Phase 3)", () => {
       type: "shadow_syndicate",
       allegiance: "clandestine",
       treasury: 10,
-      hq: { cell: 3, burgId: 2, provinceId: 2, fortified: false, secrecy: 65, assets: ["safe_house"] }
+      hq: { cell: 3, burgId: 2, provinceId: 2, fortified: false, secrecy: 65 }
     });
 
     Living.tick(1);
@@ -3641,7 +3710,7 @@ describe("Epic faction agendas (simplification Phase 3)", () => {
       allegiance: "chartered",
       patronStateId: 1,
       treasury: 10,
-      hq: { cell: 1, burgId: 1, provinceId: 1, fortified: true, secrecy: 0, assets: ["wayside_shrine"] }
+      hq: { cell: 1, burgId: 1, provinceId: 1, fortified: true, secrecy: 0 }
     });
     holy.stateRelations[1] = "Suspicion";
 
@@ -3674,8 +3743,7 @@ describe("Epic faction agendas (simplification Phase 3)", () => {
         burgId: 2,
         provinceId: 2,
         fortified: false,
-        secrecy: 0,
-        assets: ["informant_ring", "printing_cell", "shadow_directorate"]
+        secrecy: 0
       }
     });
     const statesBefore = pack.states.length;
@@ -3701,7 +3769,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       name: "Gilded Compass",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 100
     });
     faction.stash = 1000;
@@ -3726,7 +3794,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       category: "commercial",
       type: "merchant_consortium",
       allegiance: "autonomous",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       outposts: [
         {
           burgId: 2,
@@ -3734,7 +3802,6 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
           tier: 1,
           influence: 40,
           secrecy: 0,
-          assets: ["trade_depot"],
           establishedYear: 1000
         }
       ],
@@ -3764,7 +3831,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
 
     // Keep the seasonal muster out of the ledger assertion: one block already guards the HQ
     const combatType = Object.keys(Military.getUnitTypes())[0]!;
-    faction.military = [
+    FactionArmies.set(faction, [
       {
         i: 1,
         name: "Golden Crest Guard",
@@ -3779,7 +3846,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
         u: { [combatType]: 150 },
         units: [{ type: combatType, hp: 1, exp: 0 }]
       } as never
-    ];
+    ]);
 
     const initTreasury = faction.treasury;
     const breakdown = Living.getFactionYieldBreakdown(faction);
@@ -3801,7 +3868,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       type: "thieves_guild",
       expansionism: 2.0,
       treasury: 250,
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 50, assets: ["safe_house"] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 50 },
       outposts: [
         {
           burgId: 2,
@@ -3809,7 +3876,6 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
           tier: 1,
           influence: 50,
           secrecy: 40,
-          assets: ["safe_house"],
           establishedYear: 1000
         }
       ]
@@ -3820,7 +3886,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       category: "underworld",
       type: "thieves_guild",
       treasury: 50,
-      hq: { cell: 3, burgId: 2, fortified: false, secrecy: 50, assets: ["safe_house"] },
+      hq: { cell: 3, burgId: 2, fortified: false, secrecy: 50 },
       outposts: [
         {
           burgId: 2,
@@ -3828,7 +3894,6 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
           tier: 1,
           influence: 30,
           secrecy: 40,
-          assets: ["safe_house"],
           establishedYear: 1000
         }
       ],
@@ -3856,7 +3921,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       allegiance: "state_arm",
       patronStateId: 1,
       alignment: "neutral",
-      hq: { cell: 1, burgId: 1, fortified: true, secrecy: 0, assets: ["muster_camp"] }
+      hq: { cell: 1, burgId: 1, fortified: true, secrecy: 0 }
     });
 
     pack.states[1].economy.simStabilityAdjustments = [{ name: "Collapse", value: -90 }];
@@ -3881,15 +3946,15 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       seasonsActive: 10,
       sovereignAmbition: true,
       stateForm: "Warband Realm",
-      hq: { cell: 4, fortified: true, secrecy: 0, assets: ["muster_camp"] }
+      hq: { cell: 4, fortified: true, secrecy: 0 }
     });
 
     // Legacy instant muster is retired: Phase 4 regiments come from the production queue.
     Living.stepFactionMilitaryAndRaids(living);
-    expect(raiderFaction.military.length).toBe(0);
+    expect(FactionArmies.get(raiderFaction).length).toBe(0);
 
     // Seed a combat regiment with blocks for the ascension check.
-    raiderFaction.military.push({
+    FactionArmies.get(raiderFaction).push({
       i: 1,
       name: "Ironfang Vanguard",
       a: 100,
@@ -3904,8 +3969,8 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       state: 0,
       icon: "⚔️",
       rosterId: raiderFaction.rosterId
-    } as unknown as (typeof raiderFaction.military)[number]);
-    expect(raiderFaction.military[0].u).toHaveProperty("spear");
+    } as unknown as Regiment);
+    expect(FactionArmies.get(raiderFaction)[0].u).toHaveProperty("spear");
 
     // A settled realm at its seat clears the sovereignty development gate
     pack.cells.development = new Uint8Array((pack.cells.i as number[]).length);
@@ -4160,88 +4225,6 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       expect(living.provinces[1].trouble).toBeNull();
       expect(pack.states[1].economy.simAdjustments?.some(entry => entry.name.startsWith("Trouble: "))).toBe(false);
       expect(pack.provinces[1].simStabilityAdjustments?.some(entry => entry.name.startsWith("Trouble: "))).toBe(false);
-    });
-  });
-
-  describe("Faction works (living-fmg-native Phase 6)", () => {
-    function factionWorld(development = 30) {
-      const living = Living.init();
-      pack.factions = [{ i: 0 } as never];
-      pack.cells.development = new Uint8Array([0, development, development, development, 0, 0]);
-      pack.cells.burg = new Uint16Array([0, 1, 0, 2, 0, 0]);
-      pack.cells.h = new Uint8Array([10, 30, 30, 40, 10, 10]);
-      pack.cells.biome = new Uint8Array([0, 4, 4, 5, 0, 0]);
-      const faction = Factions.add({
-        name: "Test Consortium",
-        category: "commercial",
-        type: "merchant_consortium",
-        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] },
-        outposts: [],
-        treasury: 500
-      });
-      return { living, faction };
-    }
-
-    it("queues an asset without lump-sum treasury cost, draws from daily revenue, and writes host effects", () => {
-      const { living, faction } = factionWorld();
-      Living.tick(1); // seed baseline presence line before adding Trade Depot
-      const baseLine =
-        pack.burgs[1].simAdjustments?.find(entry => entry.name === "Faction: Test Consortium")?.value ?? 0;
-      expect(baseLine).toBeGreaterThan(0);
-
-      faction.project = undefined;
-      faction.hq.assets = [];
-      expect(Living.commissionFactionAsset(faction.i, "trade_depot", "hq")).toBe(true);
-      expect(faction.treasury).toBeLessThanOrEqual(500);
-      const treasuryBeforeBuild = faction.treasury;
-      expect(faction.project).toMatchObject({ assetId: "trade_depot", nodeKey: "hq", turnsLeft: 1 });
-      expect(Living.commissionFactionAsset(faction.i, "counting_house", "hq")).toBe(true);
-      expect(faction.projectQueue).toEqual([{ assetId: "counting_house", nodeKey: "hq" }]);
-
-      Living.tick(1);
-      expect(faction.hq.assets).toContain("trade_depot");
-      expect(faction.treasury).toBeLessThanOrEqual(treasuryBeforeBuild);
-      // Queued asset promoted automatically once active completes
-      expect(faction.project).toMatchObject({ assetId: "counting_house", nodeKey: "hq" });
-      const withDepot = pack.burgs[1].simAdjustments?.find(entry => entry.name === "Faction: Test Consortium");
-      expect(withDepot?.value).toBeCloseTo(baseLine + 1, 2); // presence + depot's +1/day gold bite on host
-      expect(living.projects ?? []).toBeDefined();
-    });
-
-    it("gates faction works by the node's development", () => {
-      const { faction } = factionWorld(10);
-      expect(Living.commissionFactionAsset(faction.i, "counting_house", "hq")).toBe(false); // needs currency at 25
-
-      pack.cells.development = new Uint8Array([0, 30, 30, 30, 0, 0]);
-      expect(Living.commissionFactionAsset(faction.i, "counting_house", "hq")).toBe(true);
-    });
-
-    it("updates host line when work is dismantled and drops line when node is pillaged", () => {
-      const { faction } = factionWorld();
-      Living.commissionFactionAsset(faction.i, "trade_depot", "hq");
-      Living.tick(1);
-      const withDepot =
-        pack.burgs[1].simAdjustments?.find(entry => entry.name === "Faction: Test Consortium")?.value ?? 0;
-      expect(withDepot).toBeGreaterThan(1);
-
-      faction.hq.assets = [];
-      if (faction.hq.sim) faction.hq.sim.civBuildings = [];
-      faction.treasury = 0;
-      Living.tick(1);
-      const withoutDepot =
-        pack.burgs[1].simAdjustments?.find(entry => entry.name === "Faction: Test Consortium")?.value ?? 0;
-      expect(withoutDepot).toBeLessThan(withDepot);
-
-      faction.hq.pillaged = true;
-      Living.syncFactionEffects();
-      expect(pack.burgs[1].simAdjustments?.some(entry => entry.name.startsWith("Faction: "))).toBe(false);
-    });
-
-    it("commissions works on its own when funded", () => {
-      const { faction } = factionWorld();
-      Living.tick(1);
-      expect(faction.project).toBeDefined();
-      expect(Number(faction.treasury)).toBeLessThan(500);
     });
   });
 
@@ -4539,7 +4522,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
         type: "shadow_syndicate",
         allegiance: "clandestine",
         treasury: 300,
-        hq: { cell: 3, burgId: 2, fortified: false, secrecy: 40, assets: [] }
+        hq: { cell: 3, burgId: 2, fortified: false, secrecy: 40 }
       });
       Factions.add({
         name: "Iron Free Company",
@@ -4547,7 +4530,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
         type: "mercenary_company",
         allegiance: "autonomous",
         treasury: 300,
-        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
       });
 
       const living = Living.init();

@@ -12,6 +12,8 @@ import { Development } from "@/model/society/development-generator";
 import { getDecima } from "@/model/units";
 import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
+import { PolityEconomy, type PolityEconomyLedger } from "./polity-economy";
+import { SystemEconomy } from "./system-economy";
 
 export { POST_SCARCITY_ACCESS_FLOOR, POST_SCARCITY_NEEDS_FLOOR } from "@/model/economy/prosperity";
 
@@ -62,12 +64,14 @@ export function commandLedgerOf(state: State): StateCommandLedger {
   const budgetKey = `${budget.court},${budget.administration},${budget.infrastructure},${budget.military}:${budget.corruption}`;
   const source = [
     Pack.revision,
+    SystemEconomy.revision,
     pack.deals,
     state.i,
     state.culture,
     state.economy.collected,
     budgetKey,
     state.economy.extractionRate,
+    state.military,
     mode
   ];
   const cached = ledgerCache.get(state);
@@ -81,6 +85,11 @@ export function commandLedgerOf(state: State): StateCommandLedger {
 }
 
 function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
+  if (mode !== "market") {
+    const polity = PolityEconomy.ofState(state);
+    if (polity) return computeFromPolity(state, polity);
+  }
+
   const capacity = capacityOfState(state.i);
   const extractionRate = minmax(state.economy.extractionRate ?? defaultExtractionRate(state, mode), 0, 1);
   const extraction = capacity * extractionRate;
@@ -133,6 +142,33 @@ function computeLedger(state: State, mode: EconomyMode): StateCommandLedger {
     hardCurrencyShortfall,
     supplySecurity,
     access
+  };
+}
+
+function computeFromPolity(state: State, polity: PolityEconomyLedger): StateCommandLedger {
+  const provision = {} as Record<Expense, number>;
+  for (const expense of EXPENSES) provision[expense] = provisionOf(state, expense, polity.effective[expense]);
+  return {
+    capacity: polity.gross,
+    extractionRate: polity.gross > 0 ? polity.extractionRate : 0,
+    extraction: polity.pool,
+    allocated: polity.allocated,
+    leaked: polity.friction,
+    effective: polity.effective,
+    provision,
+    surplus: polity.reserve,
+    stockpile: state.economy.command?.stockpile ?? 0,
+    shortfall: polity.shortage,
+    hardCurrencyFlow: state.economy.command?.hardCurrencyFlow ?? 0,
+    hardCurrencyTariff: state.economy.command?.hardCurrencyTariff ?? 0,
+    tradeFriction: state.economy.command?.tradeFriction ?? 0,
+    hardCurrencyShortfall: state.economy.command?.hardCurrencyShortfall ?? 0,
+    empireSize: polity.empire.size,
+    overhead: polity.empire.overhead,
+    costMultiplier: polity.empire.costMultiplier,
+    unrest: polity.unrest,
+    supplySecurity: polity.supplySecurity,
+    access: polity.access
   };
 }
 

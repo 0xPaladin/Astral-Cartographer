@@ -1,11 +1,19 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { factionPersonnelSeed } from "@/model/physical/living-faction-economy";
 import type { Burg } from "@/model/political/burgs-generator";
-import { ensureFactionNodeSim, Factions } from "@/model/political/factions-generator";
+import { createTeamInstance } from "@/model/political/downtime-engine";
+import { FactionArmies } from "@/model/political/faction-armies";
+import {
+  ensureFactionNodeSim,
+  Factions,
+  seedFactionCapacityReserve,
+  syncFactionState
+} from "@/model/political/factions-generator";
 import type { State } from "@/model/political/states-generator";
 import type { Marker } from "@/model/story/markers-generator";
 import type { FactionOutpost } from "@/types/factions";
 import type { PackedGraph } from "@/types/packed-graph";
+import type { BurgTeamInstance } from "@/types/pathfinder-downtime";
 
 describe("FactionsGenerator", () => {
   beforeEach(() => {
@@ -99,8 +107,8 @@ describe("FactionsGenerator", () => {
     expect(brigandFaction).toBeDefined();
     expect(brigandFaction?.type).toBe("dread_host");
     expect(brigandFaction?.allegiance).toBe("hostile");
-    expect(brigandFaction?.military).toHaveLength(1);
-    expect(brigandFaction?.military[0].cell).toBe(15);
+    expect(FactionArmies.get(brigandFaction!).length).toBeGreaterThanOrEqual(1);
+    expect(FactionArmies.get(brigandFaction!)[0].cell).toBe(15);
   });
 
   it("generates factions with 10x Pathfinder teams/buildings and without legacy tier", () => {
@@ -141,10 +149,10 @@ describe("FactionsGenerator", () => {
       name: "The New Consortium",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot", "counting_house"] },
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
       outposts: [
-        { burgId: 2, cell: 20, tier: 1, influence: 50, secrecy: 0, assets: ["trade_depot"], establishedYear: 990 },
-        { burgId: 3, cell: 30, tier: 1, influence: 50, secrecy: 0, assets: [], establishedYear: 995 }
+        { burgId: 2, cell: 20, tier: 1, influence: 50, secrecy: 0, establishedYear: 990 },
+        { burgId: 3, cell: 30, tier: 1, influence: 50, secrecy: 0, establishedYear: 995 }
       ]
     });
 
@@ -172,6 +180,41 @@ describe("FactionsGenerator", () => {
     }
   });
 
+  it("migrates legacy personnel extras into hidden crew teams", () => {
+    const faction = Factions.add({
+      name: "Legacy Crew Test",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    faction.hq.teams = undefined;
+    faction.hq.personnel = { extraStaff: 12, extraGuards: 4 };
+
+    syncFactionState(faction);
+
+    const teams = faction.hq.teams as unknown as BurgTeamInstance[];
+    expect(teams).toHaveLength(2);
+    expect(teams.find(team => team.teamId === "legacy_staff")?.count).toBe(12);
+    expect(teams.find(team => team.teamId === "legacy_guards")?.count).toBe(4);
+  });
+
+  it("derives faction armies from martial crews without persisting them", () => {
+    const faction = Factions.add({
+      name: "Derived Host",
+      category: "martial",
+      type: "mercenary_company",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    const before = FactionArmies.get(faction).length;
+    expect(before).toBeGreaterThan(0);
+    expect(Object.keys(faction)).not.toContain("military");
+    expect(JSON.stringify(faction)).not.toContain('"military"');
+
+    faction.hq.teams ??= [];
+    faction.hq.teams.push(createTeamInstance(faction.hq.teams, "soldiers"));
+    expect(FactionArmies.get(faction).length).toBeGreaterThanOrEqual(before);
+  });
+
   it("sizes personnel from influence, tier, category and node kind", () => {
     // urban HQ at 60 influence: 16 + 0.6 × 14 staff, 4 + 0.6 × 8 guards
     expect(factionPersonnelSeed({ influence: 60, burgId: 1 }, true, "commercial")).toEqual({
@@ -190,29 +233,29 @@ describe("FactionsGenerator", () => {
     });
   });
 
-  it("ensureFactionNodeSim creates a node sim with civBuildings and hp", () => {
+  it("creates a node sim without legacy civ building duplicates", () => {
     const outpost: FactionOutpost = {
       burgId: 2,
       cell: 20,
       tier: 1,
       influence: 50,
       secrecy: 0,
-      assets: ["trade_depot"],
       establishedYear: 990
     };
 
     const sim = ensureFactionNodeSim(outpost, false);
     expect(sim.burgId).toBe(2);
     expect(sim.baseTier).toBe(1);
-    expect(sim.civBuildings).toEqual(["trade_depot"]);
+    expect(sim.civBuildings).toBeUndefined();
+    expect(sim.buildings).toEqual([]);
     expect(sim.hp).toBe(100);
     expect(sim.maxHp).toBe(100);
     expect(sim.isMajor).toBe(true);
 
-    outpost.assets.push("vault");
     const reconciled = ensureFactionNodeSim(outpost, false);
     expect(reconciled).toBe(sim);
-    expect(reconciled.civBuildings).toEqual(["trade_depot", "vault"]);
+    expect(reconciled.civBuildings).toBeUndefined();
+    expect(reconciled.buildings).toEqual([]);
   });
 
   it("initializes BurgSimState on HQs/Outposts and ArmyBlock[] on military regiments", () => {
@@ -220,23 +263,29 @@ describe("FactionsGenerator", () => {
     for (const faction of Factions.active()) {
       expect(faction.rosterId).toBeDefined();
 
-      // HQ BurgSimState
+      // HQ BurgSimState and canonical building/crews
       expect(faction.hq.sim).toBeDefined();
-      expect(faction.hq.sim?.civBuildings).toEqual(faction.hq.assets);
+      expect(faction.hq.sim?.civBuildings).toBeUndefined();
+      expect(faction.hq.sim?.buildings).toEqual([]);
       expect(faction.hq.sim?.hp).toBeGreaterThan(0);
       expect(faction.hq.sim?.maxHp).toBeGreaterThanOrEqual(faction.hq.sim?.hp ?? 0);
       expect(faction.hq.sim?.isMajor).toBe(true);
+      expect(faction.hq.building).toBeDefined();
+      expect(faction.hq.teams?.length).toBeGreaterThan(0);
 
-      // Outpost BurgSimState
+      // Outpost BurgSimState and canonical building/crews
       for (const outpost of faction.outposts) {
         expect(outpost.sim).toBeDefined();
-        expect(outpost.sim?.civBuildings).toEqual(outpost.assets);
+        expect(outpost.sim?.civBuildings).toBeUndefined();
+        expect(outpost.sim?.buildings).toEqual([]);
         expect(outpost.sim?.hp).toBeGreaterThan(0);
         expect(outpost.sim?.maxHp).toBeGreaterThanOrEqual(outpost.sim?.hp ?? 0);
+        expect(outpost.building).toBeDefined();
+        expect(outpost.teams?.length).toBeGreaterThan(0);
       }
 
-      // Military regiments have ArmyBlock[] populated
-      for (const reg of faction.military) {
+      // Derived armies have ArmyBlock[] populated
+      for (const reg of FactionArmies.get(faction)) {
         expect(reg.units).toBeDefined();
         expect(reg.units?.length).toBeGreaterThan(0);
         expect(reg.units?.[0].hp).toBeGreaterThan(0);
@@ -263,7 +312,7 @@ describe("FactionsGenerator", () => {
       for (const op of faction.outposts) {
         expect(op.influence).toBeGreaterThanOrEqual(20);
         expect(op.influence).toBeLessThanOrEqual(60);
-        expect(op.assets.length).toBeGreaterThanOrEqual(1);
+        expect(op.building).toBeDefined();
       }
     }
     expect(hqInfluences.size).toBeGreaterThan(1);
@@ -272,5 +321,39 @@ describe("FactionsGenerator", () => {
     if (merc?.patronStateId) {
       expect(merc.stateRelations[merc.patronStateId]).toBe("Friendly");
     }
+  });
+
+  it("seeds a loaded non-market faction's capacity reserve from its legacy treasury", () => {
+    (pack.states[1] as State).economy = { mode: "command" } as never;
+    const faction = Factions.add({
+      name: "Legacy Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
+      treasury: 120
+    });
+    delete faction.capacityReserve; // an old save has no capacity ledger yet
+
+    seedFactionCapacityReserve(faction);
+
+    expect(faction.capacityReserve).toBe(120);
+    expect(faction.treasury).toBe(0);
+  });
+
+  it("leaves a market faction's credit treasury alone when seeding", () => {
+    (pack.states[1] as State).economy = { mode: "market" } as never;
+    const faction = Factions.add({
+      name: "Market Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
+      treasury: 120
+    });
+    delete faction.capacityReserve;
+
+    seedFactionCapacityReserve(faction);
+
+    expect(faction.capacityReserve).toBeUndefined();
+    expect(faction.treasury).toBe(120);
   });
 });

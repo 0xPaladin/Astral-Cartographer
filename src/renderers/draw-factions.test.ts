@@ -56,7 +56,7 @@ describe("draw-factions", () => {
       type: "merchant_consortium",
       color: "#f59e0b",
       icon: "⚖️",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       outposts: [
         {
           burgId: 2,
@@ -64,7 +64,6 @@ describe("draw-factions", () => {
           tier: 1,
           influence: 40,
           secrecy: 0,
-          assets: ["trade_depot"],
           establishedYear: 1000
         }
       ]
@@ -98,7 +97,7 @@ describe("draw-factions", () => {
       name: "Silent Daggers",
       category: "underworld",
       type: "thieves_guild",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 50, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 50 }
     });
 
     drawFactions();
@@ -115,7 +114,7 @@ describe("draw-factions", () => {
       name: "Vanguard",
       category: "martial",
       type: "mercenary_company",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     drawFactions();

@@ -370,23 +370,23 @@ Non-territorial organizations stored as an array of objects with strict element 
 - `sovereignAmbition`, `stateForm?`, `stateRosterId?` - whether it can ascend to a state, and the form and roster it takes then
 - `adjustments`, `simAdjustments?`: `{ name, value }[]` - user and sim-owned daily revenue/cost lines. The economy sums both into `adjustmentsDaily`, and negative lines lower the day balance. Scheme pushes post a one-season `Scheme N: <goal>` expense here (see [Villain schemes](#villain-schemes))
 - `foundedYear`, `leaderId?`, `memberIds`, `candidateIds?` - founding year and its people, drawn from `pack.history.figures`
-- `hq`: `FactionHq` - `{ cell, burgId?, markerId?, provinceId?, maritime?, fortified, pillaged?, influence?, secrecy, personnel?, hostAdjustments?, assets: string[], sim?: BurgSimState }` (`influence` 0–100, defaults to 70; `pillaged` marks a razed urban or wilderness stronghold)
-- `outposts`: `FactionOutpost[]` - `{ burgId, cell, tier, influence, secrecy, personnel?, hostAdjustments?, assets: string[], establishedYear, pillaged?, sim?: BurgSimState }`
-- `hq.personnel`: `FactionPersonnel` - `{ extraStaff, extraGuards }` optional headcount the node keeps beyond what its completed assets require (seeded from influence, tier and category; see [faction-personnel.md](../plans/faction-personnel.md)); required expenses are per head (`0.06`/`0.05`/`0.03` 🪙/day for administration/court/infrastructure on staff, `0.05` on guards floored at regiment upkeep), the faction analog of the state model's per-person needs (`PROVISION_NEED`, `ADMINISTRATION_NEED`, `UPKEEP_COST`)
+- `hq`: `FactionHq` - `{ cell, burgId?, markerId?, provinceId?, maritime?, fortified, pillaged?, influence?, secrecy, personnel?, hostAdjustments?, teams?, building?, managers?, sim?: BurgSimState }` (`influence` 0–100, defaults to 70; `pillaged` marks a razed urban or wilderness stronghold)
+- `outposts`: `FactionOutpost[]` - `{ burgId, cell, tier, influence, secrecy, personnel?, hostAdjustments?, teams?, building?, managers?, establishedYear, pillaged?, sim?: BurgSimState }`
+- `hq.personnel`: `FactionPersonnel` - `{ extraStaff, extraGuards }` optional headcount kept beyond the node's crews (seeded from influence, tier and category; see [faction-personnel.md](../plans/faction-personnel.md)); legacy extras remain only as a migration fallback
 - `outpost.personnel`: the outpost's own, same shape as `hq.personnel`
-- `hq.hostAdjustments`: optional `{ gold?, stability? }` - flat daily impact on the host burg's economy and host province's stability, over and above the influence-scaled core presence; folded into the consolidated `Faction: <name>` line
+- `hq.hostAdjustments`: optional `{ gold?, stability? }` - flat impact over the derived host effect: credits/stability on a market host, capacity/stability on a non-market one
 - `outpost.hostAdjustments`: the outpost's own, same shape as `hq.hostAdjustments`
-- `asset.crew`: staff a completed work requires, onto the node's payroll (`faction-assets.ts`)
-- `asset.garrison`: guards a completed work requires (`faction-assets.ts`)
+- `hq.teams` / `outpost.teams`: `BurgTeamInstance[]` - Pathfinder crews; the only people and production model
+- `hq.building` / `outpost.building`: `BurgBuilding` - the node's Pathfinder facility and rooms, the only facility layer
 - `budget?`: `FactionBudget` - user-configured `0..100` daily allocation shares for `{ court, administration, infrastructure, military }` (defaults to `FACTION_EXPENSE_PROFILES[category]`)
 - `revenue?`: `FactionRevenueRates` - user-configured `0..100` extraction rate percentages `{ primary, secondary, charterTithe? }` (defaults to category/allegiance profile)
 - `adjustments?`: `{ name: string; value: number }[]` - user-configured daily revenue/cost adjustments
-- `project?` / `projectQueue?` - active asset build (`{ assetId, nodeKey, turnsLeft, totalCost?, remainingCost? }`) funded from daily infrastructure revenue, plus queued builds
-- `treasury`: `number` - faction gold balance (`Day Balance × 90` banked each season)
-- `stash?: number` - accumulated patrimony, separate from the treasury; the same nature-driven soft stock as a state's, keyed on category, values and leader traits. Composition is derived from the category; razed nodes take a share, ascension transfers it to the new state, a year's splendor adds +1 influence a season, and the treasury can buy a quarter of it at half value. See [state-faction-stash.md](../plans/state-faction-stash.md)
+- `treasury`: `number` - market faction credit balance (`Day Balance × 90` banked each season); a mixed faction keeps it as its market-node reserve
+- `capacityReserve?`: `number` - non-market faction capacity reserve; a mixed faction keeps both reserves. A loaded faction without it seeds it from its legacy treasury (1:1)
+- `stash?: number` - accumulated patrimony, separate from the reserves; the same nature-driven soft stock as a state's, keyed on category, values and leader traits. Composition is derived from the category; razed nodes take a share, ascension transfers it to the new state, a year's splendor adds +1 influence a season, and the treasury can buy a quarter of it at half value. See [state-faction-stash.md](../plans/state-faction-stash.md)
 - `influence`: `number` - empire influence (`0..100`)
 - `rosterId?`: `string` - the culture roster its blocks use
-- `military`: `Regiment[]` - `ArmyBlock[]` composition; living sim keys are `f{factionId}-{regimentId}` in `living.units`/`living.armies`
+- Battalions are derived from martial crews by `FactionArmies`; there is no stored `military` array
 - `threatLevel?` / `raidThreshold?` / `raidPending?` - dangerous-faction threat, raid clock and whether a raid is imminent
 - `stateRelations` / `factionRelations`: `Record<number, FactionRelation>` - `Ally`, `Friendly`, `Neutral`, `Suspicion`, `Rival` or `Enemy` with states and other factions
 - `doctrine?` / `agenda` - the operations policy (`auto_expand`, `auto_bounties`, `auto_lairs`, `auto_excavate`, `auto_subvert`, `manual`) and the current goal

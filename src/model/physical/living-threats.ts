@@ -22,6 +22,7 @@ import { finalizeBattle, initBattleSession, stepBattleRound } from "@/model/batt
 import { fromBattleUnitsMen, toBattleUnitsMen } from "@/model/physical/living-armies";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Burgs } from "@/model/political/burgs-generator";
+import { FactionArmies } from "@/model/political/faction-armies";
 import { Factions } from "@/model/political/factions-generator";
 import { Military, type Regiment, syncRegimentTotals } from "@/model/political/military-generator";
 import type { Province } from "@/model/political/provinces-generator";
@@ -453,7 +454,6 @@ export function spawnDangerousFaction(
   );
   const cell = major?.cell ?? marker?.cell ?? province.center ?? pack.states[province.state]?.center ?? 0;
   const hqCell = opts?.cell ?? cell;
-  const [x, y] = pack.cells.p?.[hqCell] ?? [0, 0];
   const height = pack.cells.h?.[hqCell];
   const maritime = height !== undefined && height < 20;
 
@@ -483,28 +483,11 @@ export function spawnDangerousFaction(
       provinceId,
       maritime,
       fortified: lairDef.fortified,
-      secrecy: arch.defaultAllegiance === "clandestine" ? 50 : 0,
-      assets: []
+      secrecy: arch.defaultAllegiance === "clandestine" ? 50 : 0
     },
     outposts: [],
     treasury: 150,
     influence: 30,
-    military: [
-      {
-        i: 1,
-        name: `${arch.name} Garrison`,
-        a: armyUnits.reduce((sum, unit) => sum + unit.count, 0),
-        cell: hqCell,
-        x,
-        y,
-        bx: x,
-        by: y,
-        u,
-        n: maritime ? 1 : 0,
-        state: 0,
-        icon: arch.markerIcon
-      }
-    ],
     threatLevel: finalLevel,
     raidThreshold: lairDef.raidThreshold,
     stateRelations: province.state ? { [province.state]: "Enemy" } : {},
@@ -633,7 +616,7 @@ function factionThreatInProvince(provinceId: number): Faction | null {
   });
   candidates.sort((a, b) => {
     const men = (f: Faction) =>
-      (f.military ?? []).reduce((s, r) => s + (r.units?.reduce((t, u) => t + (u.hp ?? 0), 0) ?? 0), 0);
+      FactionArmies.get(f).reduce((s, r) => s + (r.units?.reduce((t, u) => t + (u.hp ?? 0), 0) ?? 0), 0);
     return men(b) - men(a);
   });
   return candidates[0] ?? null;
@@ -660,7 +643,7 @@ export function assaultFaction(stateId: number, provinceId: number): boolean {
   const { config } = currentContent();
   const unitTypes = Military.getUnitTypes();
   const attackerUnits = toBattleUnitsMen(army.units ?? [], unitTypes);
-  const factionReg = faction.military?.[0];
+  const factionReg = FactionArmies.get(faction)[0];
   const defenderUnits = toBattleUnitsMen(
     (factionReg?.units ?? []).filter(u => u.hp > 0),
     unitTypes
@@ -803,7 +786,7 @@ export function sendAdventurersToFaction(stateId: number, provinceId: number): b
     history.figures.push(adventurer);
   }
 
-  const factionReg = faction.military?.[0];
+  const factionReg = FactionArmies.get(faction)[0];
   const unitTypes = Military.getUnitTypes();
   const traitBonus = (adventurer.virtues?.length ?? 0) - (adventurer.vices?.length ?? 0);
   const rng = getRng("adventurer:delve", stateId * 500 + provinceId, living.tick);
@@ -915,7 +898,7 @@ export function ascendFactionToState(factionId: number, targetBurgId?: number): 
   const pSim = provinceId ? living.provinces?.[provinceId] : undefined;
 
   const units: ArmyUnit[] = [];
-  for (const reg of faction.military ?? []) {
+  for (const reg of FactionArmies.get(faction)) {
     for (const [uType, count] of Object.entries(reg.u ?? {})) {
       units.push({ type: uType, count, exp: 0 });
     }
@@ -957,7 +940,7 @@ export function ascendFactionToState(factionId: number, targetBurgId?: number): 
       newState.color = faction.color;
       newState.economy.treasury = faction.treasury;
       newState.economy.stash = Math.round(((newState.economy.stash ?? 0) + carriedStash) * 100) / 100;
-      newState.military = [...(faction.military ?? [])];
+      newState.military = [...FactionArmies.get(faction)];
       faction.stash = 0;
 
       if (faction.leaderId) {
@@ -1011,8 +994,7 @@ export function spawnRemnantFaction(fallenState: State, conquerorStateId?: numbe
     hq: {
       cell: fallenState.center || 0,
       fortified: false,
-      secrecy: 50,
-      assets: ["safe_house", "muster_camp"]
+      secrecy: 50
     },
     treasury: 120,
     influence: 40,

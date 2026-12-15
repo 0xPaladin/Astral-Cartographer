@@ -1,6 +1,8 @@
 import { Accounts } from "@/model/economy/accounts";
 import { Corruption, type ProvinceCorruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { FactionEffects } from "@/model/economy/faction-effects";
+import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Prosperity } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
@@ -17,6 +19,8 @@ export const STABILITY_PARTS = [
   "diversity",
   "corruption",
   "burden",
+  "overhead",
+  "unrest",
   "adjustments"
 ] as const;
 export type StabilityPart = (typeof STABILITY_PARTS)[number];
@@ -35,6 +39,9 @@ const CORRUPTION = 0.2; // taken at CORRUPTION_TOP percent or more
 const CORRUPTION_TOP = 40;
 const BURDEN = 0.15; // taken when taxes are BURDEN_TOP of the product or more
 const BURDEN_TOP = 0.5;
+const OVERHEAD = 0.15; // taken at OVERHEAD_TOP empire overhead
+const OVERHEAD_TOP = 0.5;
+const UNREST = 0.2; // taken at full local unrest
 
 class StabilityModule {
   private sources: unknown[] = []; // what the provinces are indexed on: their objects key the cache
@@ -75,6 +82,7 @@ class StabilityModule {
     const army = points ? Math.min(1, troops / points / ARMY_SHARE) : 0;
     const mode = effectiveEconomyMode(state);
     const command = mode === "market" ? undefined : state.economy.command;
+    const polity = mode === "market" ? undefined : PolityEconomy.ofState(state);
     const burden =
       mode === "post-scarcity"
         ? 0
@@ -89,7 +97,9 @@ class StabilityModule {
       base: BASE,
       court: COURT * StateOrders.getProvision(state, "court"),
       army: ARMY * army * (2 * Military.getUpkeep(stateId) - 1),
-      burden: -BURDEN * Math.min(1, burden / BURDEN_TOP)
+      burden: -BURDEN * Math.min(1, burden / BURDEN_TOP),
+      overhead: polity ? -OVERHEAD * Math.min(1, polity.empire.stabilityPenalty / OVERHEAD_TOP) : 0,
+      unrest: polity ? -UNREST * Math.min(1, polity.unrest) : 0
     };
 
     const stateAdjustments = [
@@ -113,13 +123,14 @@ class StabilityModule {
         ...(prov?.simStabilityAdjustments ?? []),
         ...markerAdjustments
       ].reduce((sum, line) => sum + line.value / 100, 0);
+      const factionAdjustments = province.id ? FactionEffects.stabilityForProvince(province.id) / 100 : 0;
       const parts: Record<StabilityPart, number> = {
         ...shared,
         prosperity: PROSPERITY * Math.min(1, prosperity / PROSPERITY_TOP),
         remoteness: -REMOTENESS * province.remoteness,
         diversity: -DIVERSITY * province.diversity,
         corruption: -CORRUPTION * Math.min(1, corruption / CORRUPTION_TOP),
-        adjustments: stateAdjustments + provAdjustments
+        adjustments: stateAdjustments + provAdjustments + factionAdjustments
       };
       const stability = minmax(
         STABILITY_PARTS.reduce((sum, part) => sum + parts[part], 0),

@@ -117,6 +117,12 @@ export interface StateCommandLedger {
   tradeFriction: number;
   /** Hard-currency deficit banked after the last season, if any */
   hardCurrencyShortfall: number;
+  /** Empire size and its administrative overhead, when the polity has a system pool */
+  empireSize?: number;
+  overhead?: number;
+  costMultiplier?: number;
+  /** People-weighted local unrest */
+  unrest?: number;
   supplySecurity: number;
   access: number;
   /** Units allocated per bucket and good in the last command run */
