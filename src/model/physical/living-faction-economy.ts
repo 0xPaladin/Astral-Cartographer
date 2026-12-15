@@ -8,9 +8,11 @@ import { Corruption } from "@/model/economy/corruption";
 import { Deals } from "@/model/economy/deals";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Prosperity } from "@/model/economy/prosperity";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { Taxes } from "@/model/economy/taxes";
 import { figureBias } from "@/model/physical/figure-bias";
 import { defaultFactionScale } from "@/model/political/faction-scale";
+import { Military } from "@/model/political/military-generator";
 import type { State } from "@/model/political/states-generator";
 import type { EconomyMode } from "@/types/economy";
 import type {
@@ -22,14 +24,53 @@ import type {
   FactionExpenseBucket,
   FactionExpenseLine,
   FactionHq,
+  FactionLedger,
+  FactionNodeKey,
+  FactionNodeLedger,
   FactionOutpost,
   FactionPersonnel,
   FactionRevenueLine,
-  FactionRevenueRates
+  FactionRevenueRates,
+  FactionUpkeep
 } from "@/types/factions";
+import type { DowntimeScale } from "@/types/pathfinder-downtime";
 import { minmax, rn } from "@/utils/number-utils";
 
 export const SEASON_DAYS = 90; // a season of upstream daily flows, as the state and burg ledgers count it
+
+/** Calibration anchors for the faction capacity ledger. */
+export const FACTION_OUTPUT_PER_HEAD = 0.00005; // capacity a day per effective crew member
+export const FACTION_MAX_EMBEDDED_SHARE = 0.5; // an embedded faction cannot claim more than half its host's gross
+export const FACTION_GUARD_UPKEEP = 0.00005; // capacity a day per guard
+export const FACTION_ADMIN_UPKEEP = 0.000002; // capacity a day per staff member
+export const FACTION_ADMIN_RATE = 0.04; // administration's share of distributable output
+export const FACTION_SIZE_DRAG = 0.15; // extra admin per order of magnitude of nodes
+export const FACTION_CREDITS_PER_CAPACITY = 10; // temporary bridge for credit-priced regiment upkeep
+export const FACTION_FRICTION_BASE = 0.05;
+export const FACTION_REACH_RATE = 0.25;
+export const FACTION_SECRECY_RATE = 0.15;
+export const FACTION_HOSTILE_FRICTION = 0.1;
+export const FACTION_MAX_FRICTION = 0.6;
+
+const FACTION_PRODUCTIVITY: Record<FactionCategory, number> = {
+  commercial: 1.2,
+  underworld: 1,
+  martial: 0.9,
+  religious: 1,
+  political: 1.1,
+  adventuring: 0.8
+};
+
+const FACTION_COURT_RATE: Record<FactionCategory, number> = {
+  commercial: 0.01,
+  underworld: 0.01,
+  martial: 0.02,
+  religious: 0.05,
+  political: 0.05,
+  adventuring: 0.01
+};
+
+const FACTION_ASSET_UPKEEP: Record<1 | 2 | 3, number> = { 1: 0.02, 2: 0.05, 3: 0.12 };
 
 /** The economy mode of the polity a faction lives in: its HQ's host state, else its patron. */
 export function effectiveFactionMode(faction: Faction): EconomyMode {
@@ -514,32 +555,43 @@ const MARTIAL_TEAMS = new Set([
   "soldiers"
 ]);
 
-/** Effective personnel across active nodes: Pathfinder teams scaled by 10x/100x plus any node extras */
-export function factionPersonnel(faction: Faction): { staff: number; guards: number } {
+/** Effective staff and guards a single active node keeps. */
+export function factionNodePersonnel(
+  node: FactionHq | FactionOutpost,
+  scale: DowntimeScale = defaultFactionScale()
+): { staff: number; guards: number } {
   let staff = 0;
   let guards = 0;
-  const scale = faction.scale ?? defaultFactionScale();
-  const add = (node: FactionHq | FactionOutpost) => {
-    if (node.teams?.length) {
-      for (const team of node.teams) {
-        const def = getPfTeam(team.teamId);
-        if (!def) continue;
-        const headcount = def.sizePeople * scale;
-        if (MARTIAL_TEAMS.has(def.id)) guards += headcount;
-        else staff += headcount;
-      }
-    } else {
-      for (const aid of node.assets ?? []) {
-        const def = getFactionAsset(aid);
-        staff += def?.crew ?? 1;
-        guards += def?.garrison ?? 0;
-      }
+  if (node.teams?.length) {
+    for (const team of node.teams) {
+      const def = getPfTeam(team.teamId);
+      if (!def) continue;
+      const headcount = def.sizePeople * scale;
+      if (MARTIAL_TEAMS.has(def.id)) guards += headcount;
+      else staff += headcount;
     }
-    staff += node.personnel?.extraStaff ?? 0;
-    guards += node.personnel?.extraGuards ?? 0;
-  };
-  if (faction.hq && !faction.hq.pillaged) add(faction.hq);
-  for (const op of faction.outposts ?? []) if (!op.pillaged) add(op);
+  } else {
+    for (const aid of node.assets ?? []) {
+      const def = getFactionAsset(aid);
+      staff += def?.crew ?? 1;
+      guards += def?.garrison ?? 0;
+    }
+  }
+  staff += node.personnel?.extraStaff ?? 0;
+  guards += node.personnel?.extraGuards ?? 0;
+  return { staff, guards };
+}
+
+/** Effective personnel across active nodes: Pathfinder teams scaled by 10x/100x plus any node extras */
+export function factionPersonnel(faction: Faction): { staff: number; guards: number } {
+  const scale = faction.scale ?? defaultFactionScale();
+  let staff = 0;
+  let guards = 0;
+  for (const { node } of activeFactionNodes(faction)) {
+    const personnel = factionNodePersonnel(node, scale);
+    staff += personnel.staff;
+    guards += personnel.guards;
+  }
   return { staff, guards };
 }
 
@@ -855,5 +907,192 @@ export function computeFactionEconomy(
     dayBalanceShare,
     prosperity,
     stability
+  };
+}
+
+/** Active nodes in project-key order; pillaged nodes are out. */
+export function activeFactionNodes(
+  faction: Faction
+): { node: FactionHq | FactionOutpost; isHq: boolean; nodeKey: FactionNodeKey }[] {
+  const nodes: { node: FactionHq | FactionOutpost; isHq: boolean; nodeKey: FactionNodeKey }[] = [];
+  if (faction.hq && !faction.hq.pillaged) nodes.push({ node: faction.hq, isHq: true, nodeKey: "hq" });
+  (faction.outposts ?? []).forEach((node, index) => {
+    if (node.pillaged) return;
+    const nodeKey: FactionNodeKey = `outpost:${index}`;
+    nodes.push({ node, isHq: false, nodeKey });
+  });
+  return nodes;
+}
+
+/** Embedded factions claim a slice of their host; martial and hostile factions bring their own economy. */
+export function factionPosture(faction: Faction): FactionLedger["posture"] {
+  return faction.category === "martial" || faction.allegiance === "hostile" ? "external" : "embedded";
+}
+
+function nodeHostGross(node: FactionHq | FactionOutpost): number {
+  if (!node.burgId) return 0;
+  try {
+    return SystemEconomy.get(node.burgId)?.gross ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+function nodeRemoteness(cell: number): number {
+  try {
+    return Corruption.ofCell(cell)?.remoteness ?? 0.35;
+  } catch {
+    return 0.35;
+  }
+}
+
+function nodeFrictionRate(faction: Faction, node: FactionHq | FactionOutpost): number {
+  const secrecy = minmax(node.secrecy ?? 0, 0, 100) / 100;
+  const hostile = faction.allegiance === "hostile" ? 1 : 0;
+  return minmax(
+    FACTION_FRICTION_BASE +
+      FACTION_REACH_RATE * nodeRemoteness(node.cell) +
+      FACTION_SECRECY_RATE * secrecy +
+      FACTION_HOSTILE_FRICTION * hostile,
+    0,
+    FACTION_MAX_FRICTION
+  );
+}
+
+function nodeAssetUpkeep(node: FactionHq | FactionOutpost): number {
+  return (node.assets ?? []).reduce((sum, assetId) => {
+    const tier = getFactionAsset(assetId)?.tier;
+    return sum + (tier ? FACTION_ASSET_UPKEEP[tier] : 0);
+  }, 0);
+}
+
+function factionRegimentUpkeepCapacity(faction: Faction): number {
+  if (!faction.military?.length) return 0;
+  try {
+    const unitTypes = Military.getUnitTypes();
+    const seasonal = faction.military.reduce(
+      (total, regiment) =>
+        total +
+        (regiment.units ?? []).reduce(
+          (sum, block) => sum + (block.hp > 0 ? (unitTypes[block.type]?.upkeep ?? 0) * block.hp : 0),
+          0
+        ),
+      0
+    );
+    return seasonal / SEASON_DAYS / FACTION_CREDITS_PER_CAPACITY;
+  } catch {
+    return 0;
+  }
+}
+
+function factionCorruptionRate(faction: Faction): number {
+  let rate = FACTION_CORRUPTION_BASE[faction.category] ?? 10;
+  if (faction.alignment === "lawful") rate -= 3;
+  else if (faction.alignment === "chaotic" || faction.alignment === "evil") rate += 4;
+  return minmax(rate, 4, 30);
+}
+
+/** A non-market faction's capacity ledger; market factions keep the credit ledger and return null. */
+export function computeFactionLedger(faction: Faction): FactionLedger | null {
+  const mode = effectiveFactionMode(faction);
+  if (mode === "market") return null;
+
+  const posture = factionPosture(faction);
+  const scale = faction.scale ?? defaultFactionScale();
+  const productivity = FACTION_PRODUCTIVITY[faction.category] ?? 1;
+  const nodes = activeFactionNodes(faction);
+
+  const perHost = new Map<number, number>();
+  for (const { node } of nodes) {
+    const key = node.burgId ?? -1;
+    perHost.set(key, (perHost.get(key) ?? 0) + 1);
+  }
+
+  const nodeLedgers: FactionNodeLedger[] = [];
+  let gross = 0;
+  let friction = 0;
+  for (const { node, nodeKey } of nodes) {
+    const personnel = factionNodePersonnel(node, scale);
+    const people = personnel.staff + personnel.guards;
+    const hostGross = nodeHostGross(node);
+    const rawGross = people * FACTION_OUTPUT_PER_HEAD * productivity;
+    const hostNodes = perHost.get(node.burgId ?? -1) ?? 1;
+    const cap =
+      posture === "embedded" && hostGross > 0
+        ? (hostGross * FACTION_MAX_EMBEDDED_SHARE) / hostNodes
+        : Number.POSITIVE_INFINITY;
+    const nodeGross = Math.min(rawGross, cap);
+    const rate = nodeFrictionRate(faction, node);
+    const nodeFriction = nodeGross * rate;
+    const distributable = Math.max(0, nodeGross - nodeFriction);
+    nodeLedgers.push({
+      nodeKey,
+      burgId: node.burgId,
+      people,
+      hostGross,
+      gross: rn(nodeGross, 4),
+      friction: rn(nodeFriction, 4),
+      distributable: rn(distributable, 4)
+    });
+    gross += nodeGross;
+    friction += nodeFriction;
+  }
+
+  const distributable = Math.max(0, gross - friction);
+  const { staff, guards } = factionPersonnel(faction);
+  const buildings = nodes.reduce((sum, { node }) => sum + nodeAssetUpkeep(node), 0);
+  const forces = guards * FACTION_GUARD_UPKEEP + factionRegimentUpkeepCapacity(faction);
+  const sizeFactor = 1 + FACTION_SIZE_DRAG * Math.log10(Math.max(1, nodes.length));
+  const administration = (staff * FACTION_ADMIN_UPKEEP + distributable * FACTION_ADMIN_RATE) * sizeFactor;
+  const court = distributable * (FACTION_COURT_RATE[faction.category] ?? 0.01);
+  const corruptionRate = factionCorruptionRate(faction);
+  const corruption = gross * (corruptionRate / 100);
+  const upkeep: FactionUpkeep = {
+    buildings: rn(buildings, 4),
+    forces: rn(forces, 4),
+    administration: rn(administration, 4),
+    court: rn(court, 4),
+    corruption: rn(corruption, 4),
+    total: rn(buildings + forces + administration + court + corruption, 4)
+  };
+
+  const upkeepPaid = Math.min(upkeep.total, distributable);
+  const shortage = Math.max(0, upkeep.total - distributable);
+  const net = Math.max(0, distributable - upkeep.total);
+  const reserve = Number(faction.capacityReserve ?? 0);
+  const shortageShare = upkeep.total > 0 ? shortage / upkeep.total : 0;
+  const secrecy =
+    nodes.length > 0
+      ? nodes.reduce((sum, { node }) => sum + minmax(node.secrecy ?? 0, 0, 100), 0) / nodes.length / 100
+      : 0;
+  const unrest = minmax(
+    0.05 +
+      0.6 * shortageShare +
+      0.05 * Math.log10(Math.max(1, nodes.length)) +
+      corruptionRate / 200 +
+      secrecy * 0.1 +
+      (faction.allegiance === "hostile" ? 0.1 : 0),
+    0,
+    1
+  );
+
+  return {
+    mode,
+    posture,
+    people: staff + guards,
+    staff,
+    guards,
+    gross: rn(gross, 4),
+    frictionRate: gross > 0 ? rn(friction / gross, 3) : 0,
+    friction: rn(friction, 4),
+    distributable: rn(distributable, 4),
+    upkeep,
+    upkeepPaid: rn(upkeepPaid, 4),
+    shortage: rn(shortage, 4),
+    net: rn(net, 4),
+    reserve: rn(reserve, 2),
+    reserveAfterSeason: rn(reserve + net * SEASON_DAYS, 2),
+    unrest: rn(unrest, 3),
+    nodes: nodeLedgers
   };
 }

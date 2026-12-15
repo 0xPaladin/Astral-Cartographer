@@ -67,6 +67,7 @@ import {
 import {
   canReadUpstreamEconomy,
   computeFactionEconomy,
+  computeFactionLedger,
   effectiveFactionMode,
   type FactionUpstreamIncome,
   factionNodeHostPresence,
@@ -4275,6 +4276,7 @@ class LivingModel {
     const economy = computeFactionEconomy(faction, nodeIncomes, blockUpkeep);
     const mode = effectiveFactionMode(faction);
     const dailyIncome = Math.round((economy.collectedDaily - economy.charterTitheDaily) * 100) / 100;
+    const ledger = mode === "market" ? null : computeFactionLedger(faction);
 
     return {
       mode,
@@ -4289,7 +4291,8 @@ class LivingModel {
       influence: Math.round(totalInfluence * 100) / 100,
       prosperity: economy.prosperity,
       stability: economy.stability,
-      economy
+      economy,
+      ledger
     };
   }
 

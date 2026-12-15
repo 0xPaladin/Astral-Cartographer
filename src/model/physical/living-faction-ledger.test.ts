@@ -1,0 +1,189 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Corruption } from "@/model/economy/corruption";
+import { Deals } from "@/model/economy/deals";
+import { Prosperity } from "@/model/economy/prosperity";
+import { SystemEconomy, type SystemEconomyLedger } from "@/model/economy/system-economy";
+import { Taxes } from "@/model/economy/taxes";
+import { noFinance } from "@/model/political/states-generator";
+import type { Faction } from "@/types/factions";
+import { computeFactionLedger, FACTION_MAX_EMBEDDED_SHARE, FACTION_OUTPUT_PER_HEAD } from "./living-faction-economy";
+import { Living } from "./living-generator";
+
+function host(gross: number): SystemEconomyLedger {
+  return {
+    burgId: 1,
+    stateId: 1,
+    mode: "command",
+    profileId: "test",
+    people: 1_000_000,
+    peopleMillions: 1,
+    productivity: 2,
+    gross,
+    frictionRate: 0,
+    friction: 0,
+    distributable: gross,
+    upkeep: { population: 0, infrastructure: 0, garrison: 0, station: 0, total: 0 },
+    upkeepPaid: 0,
+    shortage: 0,
+    net: gross,
+    stockpile: 0,
+    access: 0.5,
+    unrest: 0
+  };
+}
+
+function faction(overrides: Partial<Faction> = {}): Faction {
+  return {
+    i: 1,
+    name: "Test Faction",
+    category: "commercial",
+    type: "merchant_consortium",
+    allegiance: "autonomous",
+    culture: 1,
+    alignment: "neutral",
+    values: [],
+    expansionism: 1,
+    expansionScope: "state",
+    sovereignAmbition: false,
+    foundedYear: 0,
+    memberIds: [],
+    treasury: 0,
+    capacityReserve: 0,
+    influence: 50,
+    hq: {
+      cell: 5,
+      burgId: 1,
+      fortified: false,
+      secrecy: 0,
+      influence: 60,
+      personnel: { extraStaff: 5000, extraGuards: 1000 },
+      assets: []
+    },
+    outposts: [],
+    stateRelations: {},
+    factionRelations: {},
+    military: [],
+    agenda: null,
+    seasonsActive: 0,
+    ...overrides
+  } as Faction;
+}
+
+describe("Faction capacity ledger", () => {
+  beforeEach(() => {
+    globalThis.options = {
+      map: { goods: [{ i: 0, name: "None" }], units: { population: { scale: 1, urbanization: { rate: 1 } } } }
+    } as unknown as typeof options;
+    globalThis.pack = {
+      cells: {
+        i: [0, 1, 2, 3, 4, 5],
+        state: [0, 1, 1, 1, 1, 1],
+        province: [0, 1, 1, 1, 1, 1],
+        market: [0, 0, 0, 0, 0, 1]
+      },
+      burgs: [undefined, { i: 1, cell: 5, state: 1, product: 8 }],
+      states: [
+        undefined,
+        {
+          i: 1,
+          culture: 1,
+          capital: 1,
+          burgs: 3,
+          economy: { ...noFinance(), mode: "command" }
+        }
+      ],
+      cultures: [undefined, { i: 1, values: [] }],
+      deals: [[1, 1, 0, 2, 1, 1, 0, 0, 0]],
+      markets: [{ i: 1 }],
+      history: { figures: [], living: { states: {} } }
+    } as unknown as typeof pack;
+
+    vi.spyOn(SystemEconomy, "get").mockReturnValue(host(1));
+    vi.spyOn(Corruption, "ofCell").mockReturnValue({ remoteness: 0.2, share: 0.5 } as never);
+    vi.spyOn(Deals, "getGoodsValue").mockReturnValue(0);
+    vi.spyOn(Prosperity, "getBurg").mockReturnValue({ prosperity: 0.5 } as never);
+    vi.spyOn(Taxes, "getTaxesByState").mockReturnValue({ salesTax: [], tariffs: [0, 0] } as never);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves market factions on the credit ledger", () => {
+    pack.states[1].economy.mode = "market";
+    expect(computeFactionLedger(faction())).toBeNull();
+  });
+
+  it("computes an embedded faction's gross, friction, upkeep and net", () => {
+    const ledger = computeFactionLedger(faction());
+    expect(ledger).not.toBeNull();
+    const value = ledger!;
+    const raw = 6000 * FACTION_OUTPUT_PER_HEAD * 1.2;
+
+    expect(value.posture).toBe("embedded");
+    expect(value.people).toBe(6000);
+    expect(value.gross).toBeCloseTo(raw, 4);
+    expect(value.frictionRate).toBeCloseTo(0.1, 3);
+    expect(value.friction).toBeCloseTo(raw * 0.1, 2);
+    expect(value.upkeep.buildings).toBe(0);
+    expect(value.upkeep.forces).toBeCloseTo(0.05, 2);
+    expect(value.upkeep.total).toBeGreaterThan(0);
+    expect(value.net).toBeGreaterThan(0);
+    expect(value.shortage).toBe(0);
+    expect(value.reserveAfterSeason).toBeCloseTo(value.net * 90, 1);
+  });
+
+  it("caps an embedded faction at half its host system's gross", () => {
+    vi.mocked(SystemEconomy.get).mockReturnValue(host(0.1));
+    const hq = { ...faction().hq, personnel: { extraStaff: 100_000, extraGuards: 0 } };
+    const ledger = computeFactionLedger(faction({ hq }))!;
+
+    expect(ledger.gross).toBeCloseTo(0.1 * FACTION_MAX_EMBEDDED_SHARE, 4);
+  });
+
+  it("lets martial and hostile factions keep their own gross", () => {
+    vi.mocked(SystemEconomy.get).mockReturnValue(host(0.1));
+    const ledger = computeFactionLedger(faction({ category: "martial", allegiance: "hostile", type: "dread_host" }))!;
+
+    expect(ledger.posture).toBe("external");
+    expect(ledger.gross).toBeGreaterThan(0.1 * FACTION_MAX_EMBEDDED_SHARE);
+  });
+
+  it("turns a local deficit into a shortage and unrest, not negative net", () => {
+    vi.mocked(SystemEconomy.get).mockReturnValue(host(0.01));
+    const ledger = computeFactionLedger(faction())!;
+
+    expect(ledger.gross).toBeCloseTo(0.005, 4);
+    expect(ledger.shortage).toBeGreaterThan(0);
+    expect(ledger.net).toBe(0);
+    expect(ledger.unrest).toBeGreaterThan(0.1);
+  });
+
+  it("adds building upkeep from completed assets", () => {
+    const hq = { ...faction().hq, assets: ["trade_depot", "counting_house"] };
+    const ledger = computeFactionLedger(faction({ hq }))!;
+
+    expect(ledger.upkeep.buildings).toBeCloseTo(0.07, 2);
+  });
+
+  it("carries the reserve forward by a season of net", () => {
+    const ledger = computeFactionLedger(faction({ capacityReserve: 2 }))!;
+
+    expect(ledger.reserve).toBe(2);
+    expect(ledger.reserveAfterSeason).toBeCloseTo(2 + ledger.net * 90, 1);
+  });
+
+  it("exposes the ledger on the faction yield breakdown", () => {
+    const breakdown = Living.getFactionYieldBreakdown(faction());
+
+    expect(breakdown.mode).toBe("command");
+    expect(breakdown.ledger).not.toBeNull();
+    expect(breakdown.ledger?.gross).toBeGreaterThan(0);
+  });
+
+  it("leaves the breakdown ledger null for market factions", () => {
+    pack.states[1].economy.mode = "market";
+
+    expect(Living.getFactionYieldBreakdown(faction()).ledger).toBeNull();
+  });
+});

@@ -1,0 +1,470 @@
+# Plan — Astral Faction Economy: A Micro-System with a Host Lease
+
+**Status:** Slice 1 delivered; slices 2–7 proposed
+**Branch:** `astral-factions-characters`
+**Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
+people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and
+their activity lands on the host system as automatic adjustment lines.
+
+**Scope:** Living World factions on Astral non-market worlds. Market factions keep the credit ledger.
+Burg Pathfinder organizations remain the separate downtime subsystem. Fantasy, Sword & Planet and every
+market polity are unchanged.
+
+**Companions:** [astral-system-economy.md](astral-system-economy.md),
+[astral-economy-modes.md](astral-economy-modes.md), [system-population.md](system-population.md)
+
+---
+
+## 1. Why factions need the same model
+
+The current faction ledger is a state budget in miniature:
+
+- `hostAllocation()` reads `state.economy.command.effective`, which is now a **polity budget priority**,
+  not a local system allocation.
+- Commercial income reads burg product and market turnover in credits.
+- Underworld income reads `state.economy.pocketed`, which is zero for command states.
+- Host presence writes `burg.adjustments`, which `SystemEconomy` ignores for non-market systems.
+- Assets, projects and starting treasuries are priced in credits.
+
+The result is that a non-market faction is only cosmetically converted to influence. It does not produce
+where it operates, does not pay local upkeep, and does not affect the system it lives in.
+
+A faction should instead be a **micro-system with a host lease**:
+
+```
+crew
+  × productivity (category, crew mix, leadership, development)
+  = gross capacity/day
+
+gross
+  − faction friction (reach, secrecy, hostility)
+  = distributable capacity
+
+distributable
+  − upkeep (buildings, forces, administration, court, corruption)
+  = net capacity
+
+net + reserve
+  = capacity reserve
+
+If distributable < upkeep:
+  shortage = upkeep − distributable
+  assets degrade, influence falls, unrest rises
+```
+
+---
+
+## 2. Locked decisions
+
+1. **One unit.** Non-market factions use the same capacity unit as systems. Influence remains a 0–100
+   stat and is not currency.
+2. **Embedded by default.** Commercial, religious, political and adventuring factions are **embedded**:
+   they organize a slice of the host system's people and output. Their gross is capped by a share of the
+   host system's gross.
+3. **External when martial or hostile.** Martial factions and any hostile faction are **external**: they
+   bring their own economy and are not capped by the host's gross.
+4. **Local-first bookkeeping.** A faction pays its own buildings, forces, administration, court and
+   corruption before it banks a net. A deficit is a shortage with unrest, not debt.
+5. **Host effects are derived.** A faction's production mix writes named capacity, upkeep, unrest,
+   stability and access lines onto the host system. No stored credit adjustments for non-market systems.
+6. **Market is unchanged.** Market factions keep revenue lines, the four expense buckets, corruption,
+   charters and `burg.adjustments` exactly as they are today.
+7. **Burg Pathfinder organizations are out of scope.** Their `gp/goods/influence/labor/magic` capital pool
+   is the downtime subsystem. A later bridge may read faction capacity, but it is not converted here.
+8. **Mixed factions are per-node.** A command HQ with market outposts keeps a capacity reserve and a
+   credit reserve; each node uses its host system's mode.
+
+---
+
+## 3. The faction ledger
+
+`FactionLedger` mirrors `SystemEconomyLedger`:
+
+| Field | Meaning |
+|---|---|
+| `mode` | `command` or `post-scarcity`; `null` ledger for market factions |
+| `posture` | `embedded` or `external` |
+| `people` | effective staff + guards |
+| `staff`, `guards` | headcount components |
+| `gross` | capacity produced a day |
+| `frictionRate`, `friction` | reach, secrecy and hostility before upkeep |
+| `distributable` | `gross − friction` |
+| `upkeep` | buildings, forces, administration, court, corruption, total |
+| `upkeepPaid` | what the distributable actually covers |
+| `shortage` | unpaid upkeep; never negative net |
+| `net` | distributable left after upkeep |
+| `reserve` | capacity reserve at the start of the period |
+| `reserveAfterSeason` | reserve plus a season of net |
+| `unrest` | internal cohesion pressure, 0..1 |
+| `nodes` | per-node gross, friction and distributable |
+
+The ledger is computed by `computeFactionLedger(faction)` in
+`src/model/physical/living-faction-economy.ts` and exposed as `FactionYieldBreakdown.ledger`. Market
+factions return `null`.
+
+---
+
+## 4. Production
+
+### 4.1 Effective crew
+
+```
+effectiveCrew = staff + guards
+staff, guards = factionNodePersonnel(node, scale) summed over active nodes
+```
+
+`factionNodePersonnel()` reads Pathfinder teams when present, else asset crews, plus the node's
+`personnel.extraStaff` and `personnel.extraGuards`. Faction `scale` (10 on world maps, 1000 on Astral)
+turns a five-person team into 50 or 5,000 people without a second population model.
+
+### 4.2 Gross
+
+```
+productivity = FACTION_PRODUCTIVITY[category]
+gross = effectiveCrew × FACTION_OUTPUT_PER_HEAD × productivity
+```
+
+First-pass anchors:
+
+| Category | Productivity |
+|---|---:|
+| commercial | 1.2 |
+| underworld | 1.0 |
+| martial | 0.9 |
+| religious | 1.0 |
+| political | 1.1 |
+| adventuring | 0.8 |
+
+`FACTION_OUTPUT_PER_HEAD = 0.00005` — one capacity a day per 20,000 effective crew. A 6,000-person
+faction produces about 0.36 capacity a day; a 50,000-person sector faction about 3.0.
+
+### 4.3 Embedded cap
+
+An embedded faction cannot claim more than half of its host system's gross:
+
+```
+cap = hostSystem.gross × FACTION_MAX_EMBEDDED_SHARE / nodesInThatSystem
+gross = min(effectiveCrew × FACTION_OUTPUT_PER_HEAD × productivity, cap)
+```
+
+The cap keeps a small faction in a small settlement from outproducing the settlement. External factions
+ignore it. A burg-less node has no host system, so its raw gross is used.
+
+---
+
+## 5. Friction and upkeep
+
+### 5.1 Friction
+
+```
+frictionRate = min(
+  FACTION_MAX_FRICTION,
+  FACTION_FRICTION_BASE
+    + FACTION_REACH_RATE × remoteness
+    + FACTION_SECRECY_RATE × secrecy
+    + FACTION_HOSTILE_FRICTION × hostile
+)
+friction = gross × frictionRate
+```
+
+First-pass values: base `0.05`, reach `0.25`, secrecy `0.15`, hostile `0.10`, cap `0.60`.
+
+### 5.2 Upkeep
+
+```
+buildings      = Σ asset tier upkeep (0.02 / 0.05 / 0.12)
+forces         = guards × 0.00005 + regiment upkeep / 10
+administration = (staff × 0.000002 + distributable × 0.04) × sizeFactor
+court          = distributable × courtRate[category]
+corruption     = gross × corruptionRate / 100
+sizeFactor     = 1 + 0.15 × log10(max(1, nodeCount))
+```
+
+- Court is 5% for religious and political factions, 1–2% otherwise.
+- Corruption starts from the existing category base (8–16), shifts by alignment, and is clamped 4–30.
+- Regiment upkeep is still priced in credits. Slice 1 converts it at `10 credits = 1 capacity` as a
+  temporary bridge; slice 3 prices regiments directly.
+
+### 5.3 Payment order
+
+```
+upkeepPaid = min(upkeep.total, distributable)
+shortage   = max(0, upkeep.total − distributable)
+net        = max(0, distributable − upkeep.total)
+```
+
+Buildings, forces, administration, court and corruption are paid in that order. A shortage is local.
+
+---
+
+## 6. Reserve and unrest
+
+The reserve is `faction.capacityReserve`, a new optional field. It is not `treasury`: market factions keep
+credits in `treasury`, non-market factions keep capacity in `capacityReserve`. A mixed faction may hold
+both.
+
+```
+reserveAfterSeason = reserve + net × 90
+```
+
+Unrest starts from a small base, adds shortage share, node count, corruption, secrecy and hostile
+pressure:
+
+```
+unrest = clamp(
+  0.05
+    + 0.6 × shortageShare
+    + 0.05 × log10(max(1, nodeCount))
+    + corruptionRate / 200
+    + secrecy × 0.1
+    + hostile × 0.1,
+  0,
+  1
+)
+```
+
+High unrest should later degrade assets, lower influence and raise raid/defection risk. Slice 1 only
+reports it.
+
+---
+
+## 7. Host impact: output mix → automatic lines
+
+Every faction has an output mix derived from its category, crews and assets:
+
+```
+mix = normalize(categoryBaseMix + Σ crewMix + Σ assetMix)
+```
+
+First-pass mixes:
+
+| Category | Base mix |
+|---|---|
+| commercial | trade, goods |
+| underworld | extraction, service |
+| martial | security, goods |
+| religious | influence, service |
+| political | influence, admin |
+| adventuring | service, knowledge |
+
+Crew and asset contributions:
+
+- Soldiers, guards, mercenaries → `security`
+- Priests, mages, shrines → `influence`, `knowledge`
+- Craftspeople, workshops → `goods`
+- Bureaucrats, counting houses → `admin`
+- Cutpurses, robbers, safe houses → `extraction`
+- Rangers, adventurers, chapter lodges → `service`
+- Depots, ports, exchanges → `trade`
+
+Host lines then follow the mix:
+
+```
+host.capacity  = localSpend − claim + gross × (trade + goods − extraction) × rate
+host.unrest    = gross × (extraction − security) × rate
+host.stability = gross × (influence + service) × rate
+host.access    = gross × influence × rate
+host.friction  = −gross × trade × rate
+```
+
+where `claim = gross × claimRate[category]` and `localSpend = upkeep.total × localSpendShare[category]`.
+
+- **Commercial** — adds trade throughput and lowers friction; keeps a cut.
+- **Underworld** — claims a large share, adds unrest, subtracts capacity and stability.
+- **Martial, friendly** — security: lowers unrest, adds stability, small capacity cost.
+- **Martial, hostile** — extraction and coercion: large capacity drain and unrest.
+- **Religious, chartered** — influence: stability and access, small capacity cost.
+- **Religious, clandestine** — influence for members, unrest for everyone else.
+- **Political** — admin and influence: lowers corruption, adds stability, costs capacity.
+- **Adventuring** — service: lowers unrest, adds stability, small cost.
+
+The lines are derived, not stored. Non-market systems read a `FactionEffects` registry during
+`SystemEconomy` computation and render the lines the way `burg.adjustments` renders market lines. Market
+systems keep `burg.adjustments`.
+
+**Accounting rule:** the host line is the faction's net local effect, not its whole gross. A self-contained
+faction that spends locally has a small host effect; an extractive faction has a negative one. The UI shows
+the components (production, local spending, claim, extraction) so the result is legible.
+
+---
+
+## 8. Assets, projects and charters
+
+### 8.1 Assets
+
+`FactionAssetDef` gains a non-market block:
+
+```ts
+capacityCost?: number;
+capacityUpkeep?: number;
+yields?: {
+  capacity?: number;
+  influence?: number;
+  secrecy?: number;
+  development?: number;
+  militaryCap?: number;
+};
+burgImpact?: {
+  capacity?: number;
+  upkeep?: number;
+  unrest?: number;
+  stability?: number;
+  access?: number;
+};
+```
+
+Market keeps `cost`, `yields.gold` and `burgImpact.gold`. Non-market uses the capacity fields. Until the
+catalog is authored, defaults derive from tier: cost `0.5 / 1.2 / 2.5`, upkeep `0.02 / 0.05 / 0.12`, yield
+`0.03 / 0.06 / 0.12`.
+
+### 8.2 Projects
+
+- Non-market projects consume `capacityCost` from net, not the infrastructure bucket.
+- `FACTION_PROJECT_RESERVE` becomes a capacity threshold (start at 1.0).
+- A mixed faction pays a project from the reserve of its node's mode.
+
+### 8.3 Charters
+
+- Market charter: credits, unchanged.
+- Non-market charter: a share of net capacity to the patron, recorded as an external contribution in
+  `PolityEconomy` or as a line on the patron's capital system. No credit line.
+- Cross-mode charter: pay in hard currency at a documented rate.
+
+---
+
+## 9. Mixed-mode factions
+
+Use per-node modes for claims and host effects. The faction keeps:
+
+- `treasury` — credit reserve for market nodes.
+- `capacityReserve` — capacity reserve for non-market nodes.
+
+`effectiveFactionMode()` remains the default/UI mode, but each node reads its host system's mode. A project
+uses its node's reserve. If both reserves are non-zero, the sheet shows both.
+
+---
+
+## 10. Simplified bookkeeping
+
+For non-market factions, replace the four-bucket revenue/expense ledger with:
+
+```
+Claim · Upkeep (buildings, forces, admin, court, corruption) · Net · Reserve · Unrest · Influence
+```
+
+Delete or hide:
+
+- Revenue lines, `spentShare`, `hostProductShare`, `dayBalanceShare`
+- The budget/corruption sliders
+- Credit-shaped asset costs and `🪙` labels
+- The debt/disband special case; shortage and degradation replace it
+
+Keep:
+
+- `gross`, `friction`, `upkeep`, `net`, `shortage`, `reserve`, `unrest`
+- `influence`, `prosperity`, `stability` as derived readouts for existing AI and stability code
+- The full credit ledger for market factions
+
+The faction sheet should look like a miniature System Capacity dialog. The faction table should gain
+**Mode**, **Net** and **Reserve** columns; market factions show the existing income/available figures.
+
+---
+
+## 11. Calibration anchors
+
+| Constant | First pass |
+|---|---:|
+| `FACTION_OUTPUT_PER_HEAD` | 0.00005 |
+| `FACTION_MAX_EMBEDDED_SHARE` | 0.5 |
+| `FACTION_GUARD_UPKEEP` | 0.00005 |
+| `FACTION_ADMIN_UPKEEP` | 0.000002 |
+| `FACTION_ADMIN_RATE` | 0.04 |
+| `FACTION_SIZE_DRAG` | 0.15 |
+| `FACTION_FRICTION_BASE` | 0.05 |
+| `FACTION_REACH_RATE` | 0.25 |
+| `FACTION_SECRECY_RATE` | 0.15 |
+| `FACTION_HOSTILE_FRICTION` | 0.10 |
+| `FACTION_MAX_FRICTION` | 0.60 |
+| `FACTION_CREDITS_PER_CAPACITY` | 10 (temporary) |
+
+Target bands:
+
+- A routine faction should sit within about ±20% of break-even.
+- A large faction should feel a visible admin/size drag.
+- An underworld faction should be profitable but costly in host unrest.
+- A temple should be a small net cost with a visible stability/access gain.
+- A hostile warband should be able to run a large deficit without a credit debt spiral.
+
+---
+
+## 12. Implementation slices
+
+### Slice 1 — Ledger and data model (delivered)
+
+- `FactionLedger`, `FactionNodeLedger`, `FactionUpkeep` in `src/types/factions.ts`.
+- `capacityReserve?: number` on `Faction`.
+- `computeFactionLedger()` and `factionNodePersonnel()` in `living-faction-economy.ts`.
+- `FactionYieldBreakdown.ledger` population in `getFactionYieldBreakdown()`.
+- Unit tests for market passthrough, embedded cap, external posture, shortage, asset upkeep, reserve and
+  breakdown exposure.
+
+Slice 1 does not write reserves, apply host effects, or change the faction UI. It gives the rest of the
+work a single, tested ledger.
+
+### Slice 2 — Crew production
+
+- Weight crews by `earningsTypes`, `earningsBonus` and category affinity.
+- Replace raw headcount with effective crew.
+- Add the output mix and category/crew/asset weights.
+- Keep the embedded cap and external posture.
+
+### Slice 3 — Assets and projects
+
+- Add capacity cost, upkeep, yields and host impact to the asset catalog.
+- Price projects and the reserve threshold in capacity.
+- Convert or retire credit-priced regiment upkeep.
+
+### Slice 4 — Host effects
+
+- Add `FactionEffects` registry keyed by burg.
+- Apply capacity, upkeep, unrest, stability and access in `SystemEconomy` and `Stability`.
+- Render automatic faction lines in the System Capacity dialog and CSV.
+- Stop writing `burg.adjustments` for non-market systems.
+
+### Slice 5 — UI and CSV
+
+- Non-market faction sheet with claim/upkeep/net/reserve/unrest.
+- Mode-aware asset benefits and host impact.
+- Mode, Net and Reserve columns in the faction table.
+- Remove hardcoded currency symbols.
+
+### Slice 6 — Charters and mixed mode
+
+- Per-node mode for claims and effects.
+- Dual reserve.
+- Capacity tithe to the patron.
+
+### Slice 7 — Calibration and migration
+
+- Tune constants against generated maps.
+- Seed `capacityReserve` for existing non-market factions.
+- Migrate legacy `hostAdjustments.gold` to capacity where appropriate.
+- Full-suite and save/load coverage.
+
+---
+
+## 13. Risks and open questions
+
+1. **Double counting.** The host line must be the net local effect, not gross plus a separate claim. The
+   UI should show the components so the result can be audited.
+2. **Small-number precision.** Faction gross can be below 0.01. Ledger fields use four decimals; the UI
+   needs a formatter that does not round a viable faction to zero.
+3. **Scale mismatch.** `scale` already encodes world versus sector size. If sector factions still feel
+   too small or too large, change `FACTION_OUTPUT_PER_HEAD`, not the per-capita system constant.
+4. **Mixed-mode complexity.** Per-node modes are more code than a single HQ mode. The first pass may ship
+   with HQ mode and a clear warning, but the plan of record is per-node.
+5. **Military upkeep.** Regiment upkeep is credit-priced today. The `10:1` bridge is temporary and should
+   be replaced when regiments get capacity costs.
+6. **Faction AI.** Existing decisions read `prosperity`, `stability` and `dayBalance`. The new ledger
+   should expose compatible derived values before the old credit economy is removed from non-market
+   factions.

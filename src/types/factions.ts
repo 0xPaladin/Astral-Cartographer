@@ -145,6 +145,8 @@ export interface Faction {
   // Economy, Diplomacy & Military
   /** Credit balance for market factions; influence reserve for command/post-scarcity factions */
   treasury: number;
+  /** Capacity reserve for non-market factions, in the same unit as system net */
+  capacityReserve?: number;
   /** Accumulated patrimony (crown jewels, art, relics), not the spending balance */
   stash?: number;
   influence: number;
@@ -329,4 +331,48 @@ export interface FactionYieldBreakdown {
   stability: number;
   /** daily state-style Revenue & Expenses breakdown */
   economy: FactionEconomyBreakdown;
+  /** non-market capacity ledger; null on market factions */
+  ledger: FactionLedger | null;
+}
+
+/** Non-market faction upkeep in capacity a day. */
+export interface FactionUpkeep {
+  buildings: number;
+  forces: number;
+  administration: number;
+  court: number;
+  corruption: number;
+  total: number;
+}
+
+/** One active node's contribution to the faction capacity ledger. */
+export interface FactionNodeLedger {
+  nodeKey: FactionNodeKey;
+  burgId?: number;
+  people: number;
+  hostGross: number;
+  gross: number;
+  friction: number;
+  distributable: number;
+}
+
+/** A non-market faction's local-first accounting. Market factions keep the credit ledger. */
+export interface FactionLedger {
+  mode: EconomyMode;
+  posture: "embedded" | "external";
+  people: number;
+  staff: number;
+  guards: number;
+  gross: number;
+  frictionRate: number;
+  friction: number;
+  distributable: number;
+  upkeep: FactionUpkeep;
+  upkeepPaid: number;
+  shortage: number;
+  net: number;
+  reserve: number;
+  reserveAfterSeason: number;
+  unrest: number;
+  nodes: FactionNodeLedger[];
 }

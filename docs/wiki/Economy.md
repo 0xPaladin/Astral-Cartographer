@@ -230,6 +230,8 @@ A command polity does not put domestic credits on its books. Its trade with mark
 
 A faction takes its economy mode from its HQ's host polity. Market factions earn and spend credits exactly as before. In a command or post-scarcity polity they earn **influence** instead: their income comes from the host's court, administration, military and leakage, and the faction's reserve, expenses and upkeep are counted in influence, shown with `✦` and a **Daily influence** balance. Market factions keep the map's credit symbol.
 
+**Planned:** non-market factions will read like small systems — crew production, local upkeep, a capacity reserve and automatic host lines. The ledger is being added in slices; the influence balance remains the live figure until the faction sheet is converted. See [astral-faction-economy.md](../plans/astral-faction-economy.md).
+
 ## Reading the exports
 
 State, province and faction CSV exports include the economy mode. States add their system ledger — gross, friction, net pool, reserve, empire size/overhead and force caps — and leave it blank for market polities. The System Capacity dialog exports the full local waterfall and polity totals. A mixed spreadsheet therefore keeps every state's numbers side by side; the mode column says which ledger each one uses.
