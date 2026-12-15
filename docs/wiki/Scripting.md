@@ -108,7 +108,7 @@ Read inputs in expressions as `input.minPop`, `input.onlyState`; use `$name` onl
 | :--- | :--- |
 | `@run` | Manual **Run**, `! call`, or a pipeline step. |
 | `@plan` | **Plan** in Script Studio, or a simulation planning pass. |
-| `@on event` | When `! emit event` fires in the same script. The app itself forwards no events yet. |
+| `@on event` | When `! emit event` fires in the same script, or when the app delivers `sector:generated` to a pinned script. |
 | `@schedule` | Reserved for timed execution; parsed and stored, no clock driver yet. |
 
 ```text
@@ -227,19 +227,40 @@ Common families:
 | Prefix | Examples |
 | :--- | :--- |
 | `world.burg.*` | `rename`, `setPopulation`, `setBuilding`, `setOwner` |
-| `world.state.*` | `rename`, `setRelation` |
+| `world.state.*` | `rename`, `setRelation`, `setForm`, `declareWar`, `carveZone` |
 | `world.faction.*` | `setInfluence` |
 | `world.marker.*` | `setHidden` |
 | `world.journey.*` | `setHidden` |
 | `world.regiment.*` | `move` |
-| `sector.vessel.*` | `create`, `update`, `remove`, `dock`, `undock`, `plotCourse`, `advance`, `advanceAll` |
-| `sector.anomaly.*` | `revealAll` |
+| `sector.*` | `setPremise`, `generate`, `vessel.*`, `anomaly.revealAll` |
 | `system.structure.*` | `rename`, `setStatus`, `setNotes`, `remove`, `activateAll` |
 | `site.node.*` | `reveal`, `hide`, `visit` |
 | `site.route.*` | `setStatus` |
 | `living.phase.*` | One capability per Living World phase, e.g. `living.phase.background.armies` |
 
 **Dry Run** sends every capability through the sandbox sink: it records the proposed effects and labels without applying them.
+
+### Premises and sector generation
+
+Apply a [premise](Premises.md) by preset id or by a JSON ruleset, then regenerate:
+
+```text
+! sector.setPremise "besieged"
+! sector.setPremise '{"oneEmpirePerCulture":true,"atWar":{"share":0.5}}'
+! sector.generate
+```
+
+`sector.setPremise` stores the rules for the next generation (it does not regenerate by itself). `sector.generate` starts a sector regeneration from the stored options and premise; the run returns before the map finishes, so later steps do not wait for it.
+
+`world.state.setForm` and `world.state.declareWar` are positional:
+
+```text
+! world.state.setForm state:1 "Kingdom"
+! world.state.declareWar state:1 state:2
+! world.state.carveZone state:1 state:2 2 "Buffer"
+```
+
+`carveZone` releases a `width`-cell band (1–5) from both sides of the shared border and stores it as a **Neutral Zone**; later expansions skip it. The optional fourth argument names the zone.
 
 ### Story and clock effects
 
@@ -283,6 +304,15 @@ A **phased** chain groups steps into phases (used by the Living World preset). P
 ```
 
 `! emit` records an event and fires matching `@on` handlers in the same script. Event chains are capped to prevent loops. Payload values are available as `payload.*` and as bare locals inside the handler.
+
+The app delivers one event of its own: after a sector chart finishes generating, every **pinned** script's `@on sector:generated` runs. The payload carries `seed`, `systems`, `empires` and `zones` (counts). A handler can reshape the next sector with the generation and state verbs; a failing handler is logged and the other pinned scripts still run.
+
+```text
+@on sector:generated when payload.zones == 0
+  ! world.state.carveZone state:1 state:2 2 "Buffer"
+```
+
+Only pinned scripts receive the event; user-library scripts that are not pinned do not run on their own.
 
 ---
 

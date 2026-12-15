@@ -1,3 +1,4 @@
+import type { PremiseRules } from "@/data/premises";
 import type { SectorVessel, VesselClass } from "@/model/astral/sector-vessels";
 import type { Belt } from "@/model/physical/astral-system/system";
 import type { CelestialBody } from "@/model/system/solar-system";
@@ -32,6 +33,10 @@ export interface ScriptBridgeHost {
     updateVessel?(vesselId: string, patch: Partial<SectorVessel>): void;
     removeVessel?(vesselId: string): void;
     advanceVessels?(days: number, lyPerMapUnit?: number): void;
+    /** Store a premise ruleset for the next sector generation */
+    setPremise?(rules: PremiseRules): void;
+    /** Regenerate the sector from the stored generation options and premise */
+    generateSector?(): Promise<boolean> | boolean;
   };
   system?: {
     getModel(): SystemScriptModel | null;

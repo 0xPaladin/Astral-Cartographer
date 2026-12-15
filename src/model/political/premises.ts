@@ -175,7 +175,37 @@ class PremisesModule {
       allowed = () => true;
     }
 
-    // the cells of a chosen side that meet the other side
+    const band = this.growBand(sides, allowed, rule.width);
+    if (!band.size) return undefined;
+
+    for (const cell of band) cells.state[cell] = 0;
+    return { name: rule.name ?? NEUTRAL_ZONE_TYPE, cells: [...band] };
+  }
+
+  /**
+   * Release a neutral band between two states, `width` cells into each. Returns the cells, or none when the states
+   * do not meet. The band is not stored: the caller adds the zone so later passes skip it.
+   */
+  cutZoneBetween(a: number, b: number, width: number): number[] {
+    const states = pack.states ?? [];
+    const first = states[a];
+    const second = states[b];
+    if (!first?.i || first.removed || !second?.i || second.removed || a === b) return [];
+    const sides = new Set([a, b]);
+    const allowed = (x: number, y: number) => (x === a && y === b) || (x === b && y === a);
+    const band = this.growBand(sides, allowed, width);
+    const cells = [...band];
+    for (const cell of cells) pack.cells.state[cell] = 0;
+    return cells;
+  }
+
+  /** The cells of the chosen sides that meet a chosen other side, grown `width` cells into each side */
+  private growBand(
+    sides: ReadonlySet<number>,
+    allowed: (a: number, b: number) => boolean,
+    ruleWidth: number
+  ): Set<number> {
+    const { cells, states } = pack;
     const seeds = new Map<number, number[]>();
     for (const cell of cells.i) {
       if (cells.h[cell] < 20) continue;
@@ -193,7 +223,7 @@ class PremisesModule {
     }
 
     const band = new Set<number>();
-    const width = Math.max(1, Math.min(5, Math.round(rule.width)));
+    const width = Math.max(1, Math.min(5, Math.round(ruleWidth)));
     for (const [stateId, seedCells] of seeds) {
       const state = states[stateId];
       if (!state) continue;
@@ -216,10 +246,7 @@ class PremisesModule {
         frontier = next;
       }
     }
-    if (!band.size) return undefined;
-
-    for (const cell of band) cells.state[cell] = 0;
-    return { name: rule.name ?? NEUTRAL_ZONE_TYPE, cells: [...band] };
+    return band;
   }
 
   /** Claimed land cells per state, to rank the largest empires */

@@ -201,6 +201,8 @@ import { downloadFile } from "@/utils/file-utils";
 import { gunzipText, gzipText } from "@/utils/gzip";
 import { notify } from "@/utils/notices";
 import { formatBytes } from "@/utils/number-utils";
+import { runSectorGeneratedScripts } from "./scripting/sector-events";
+import { createShellScriptHost } from "./scripting/shell-host";
 import { defaultStructureAnchor } from "./tabs/structure-editor-helpers";
 
 const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", "high"];
@@ -1913,18 +1915,32 @@ export class AstralShellController {
     try {
       await this.deps.generateSectorMap(req);
       setAstralView(true);
-      this.captureSectorPark();
       this.update({
         hasSector: true,
         generating: false,
         progress: { stage: "done", pct: 100, label: "Sector ready" }
       });
+      this.deliverSectorGenerated();
+      if (!this.state.generating) this.captureSectorPark();
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.update({ generating: false, error: message, progress: null });
       return false;
     }
+  }
+
+  /** A finished chart tells pinned scripts, which may shape the next premise or regenerate */
+  private deliverSectorGenerated(): void {
+    const packages = this.state.scriptWorkspace?.packages ?? [];
+    if (!packages.length) return;
+    const world = typeof pack === "undefined" ? undefined : pack;
+    runSectorGeneratedScripts(packages, createShellScriptHost(this), {
+      seed: this.state.sectorSeed,
+      systems: (world?.burgs ?? []).filter(burg => burg?.i && !burg.removed).length,
+      empires: (world?.states ?? []).filter(state => state?.i && !state.removed).length,
+      zones: (world?.zones ?? []).filter(zone => zone?.i).length
+    });
   }
 
   /** Enter a star system from the 2D Sector chart, mounting its 3D Solar System Orrery. */

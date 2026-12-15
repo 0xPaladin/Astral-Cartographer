@@ -13,6 +13,7 @@ import { PREMISE_PRESETS } from "@/data/premises";
 import { Options } from "@/model/options/options-model";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
+import { sealScriptPackage } from "@/model/scripting/script-schema";
 import { mountAstralShell } from "./shell-mount";
 import { AstralShellController } from "./shell-state";
 
@@ -691,6 +692,53 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(restoring.getState().sectorSeed).toBe("Sector-Chart");
 
     restored.dispose();
+  });
+
+  it("delivers sector:generated to a pinned script", async () => {
+    const generateSectorMap = vi.fn(async () => {
+      globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
+      globalThis.pack = {
+        cells: { province: [0], religion: [0] },
+        burgs: [{ i: 0 }],
+        states: [{ i: 0 }],
+        zones: []
+      } as never;
+    });
+    const controller = new AstralShellController({ generateSectorMap, serializeMap: () => "1|chart-map" });
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+    controller.setScriptWorkspace({
+      schemaVersion: 1,
+      packages: [
+        sealScriptPackage({
+          meta: {
+            id: "user/on-generated",
+            title: "On Generated",
+            version: "1.0.0",
+            kind: "simulation",
+            scopes: ["sector"],
+            portable: true,
+            tags: ["event"]
+          },
+          modules: [
+            {
+              id: "main",
+              source: `@script id:"user/on-generated" kind:simulation scopes:[sector] portable:true
+
+@on sector:generated when payload.empires >= 0
+  ! sector.setPremise "neutral-zone"
+`
+            }
+          ]
+        })
+      ]
+    });
+
+    await controller.generateSector("Sector-Event");
+
+    expect(controller.getState().civPremise).toEqual(
+      PREMISE_PRESETS.find(preset => preset.id === "neutral-zone")!.rules
+    );
+    mounted.dispose();
   });
 
   it("replays a journal when rebuilding a recipe on import", async () => {

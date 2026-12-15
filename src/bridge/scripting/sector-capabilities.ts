@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PREMISE_PRESETS, type PremiseRules } from "@/data/premises";
 import { Networks } from "@/model/astral/networks";
 import {
   advanceVesselTransit,
@@ -6,6 +7,7 @@ import {
   VESSEL_CLASSES,
   VESSEL_GOVERNANCES
 } from "@/model/astral/sector-vessels";
+import { premiseRulesSchema } from "@/model/options/premise-schema";
 import type { CapabilityRegistry } from "@/model/scripting/registry";
 import { Markers } from "@/model/story/markers-generator";
 import type { StructureAnchor } from "@/model/system/system-structures";
@@ -14,6 +16,21 @@ import type { AddSectorVesselInput, ScriptBridgeHost } from "./hosts";
 import { type IndexedRecord, live, readPath } from "./records";
 
 const SECTOR_SCOPES: readonly ScriptScale[] = ["sector"];
+
+/** A preset id, a JSON ruleset, or a ruleset object passed programmatically */
+const PremiseInputSchema = z.union([premiseRulesSchema, z.string().min(1)]);
+
+/** Resolve a script's premise input; an unknown id is a helpful error, not a silent no-op */
+function resolvePremise(input: PremiseRules | string): PremiseRules {
+  if (typeof input !== "string") return input;
+  const preset = PREMISE_PRESETS.find(entry => entry.id === input);
+  if (preset) return structuredClone(preset.rules);
+  try {
+    return premiseRulesSchema.parse(JSON.parse(input));
+  } catch {
+    throw new Error(`Unknown premise '${input}': pass a preset id or a JSON ruleset`);
+  }
+}
 
 const AnchorSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("star"), orbitAU: z.number().positive() }),
@@ -276,6 +293,36 @@ export function registerSectorCapabilities(registry: CapabilityRegistry): void {
       for (const marker of pack.markers ?? []) {
         if (marker?.i && marker.hidden) Markers.setHidden(marker.i, false);
       }
+    }
+  });
+
+  registry.registerVerb<{ rules: PremiseRules | string }>({
+    id: "sector.setPremise",
+    scopes: SECTOR_SCOPES,
+    description: "Apply a premise ruleset or preset to the sector",
+    mutates: true,
+    argsSchema: z.object({ rules: PremiseInputSchema }),
+    validate: (_args, ctx) =>
+      hostOf(ctx)?.sector?.setPremise ? { ok: true } : { ok: false, reason: "Sector generation is not attached" },
+    apply(args, ctx) {
+      const sector = hostOf(ctx)?.sector;
+      if (!sector?.setPremise) throw new Error("Sector generation is not attached");
+      sector.setPremise(resolvePremise(args.rules));
+    }
+  });
+
+  registry.registerVerb<Record<string, never>>({
+    id: "sector.generate",
+    scopes: SECTOR_SCOPES,
+    description: "Generate the sector from the current options and premise",
+    mutates: true,
+    argsSchema: z.object({}),
+    validate: (_args, ctx) =>
+      hostOf(ctx)?.sector?.generateSector ? { ok: true } : { ok: false, reason: "Sector generation is not attached" },
+    apply(_args, ctx) {
+      const sector = hostOf(ctx)?.sector;
+      if (!sector?.generateSector) throw new Error("Sector generation is not attached");
+      return sector.generateSector();
     }
   });
 }

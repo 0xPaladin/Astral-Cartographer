@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { NEUTRAL_ZONE_TYPE } from "@/data/premises";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Military, type Regiment } from "@/model/political/military-generator";
+import { Premises } from "@/model/political/premises";
 import { States } from "@/model/political/states-generator";
+import { Zones } from "@/model/political/zones-generator";
 import type { CapabilityRegistry } from "@/model/scripting/registry";
 import { type EntityInput, EntityInputSchema, entityId, toEntityRef } from "@/model/scripting/registry";
 import { Characters } from "@/model/society/characters";
@@ -160,6 +163,84 @@ export function registerWorldCapabilities(registry: CapabilityRegistry): void {
       if (!pack.states?.[id] || pack.states[id].removed || !pack.states?.[otherId] || pack.states[otherId].removed)
         return;
       States.setRelation(id, otherId, args.relation);
+    }
+  });
+
+  registry.registerVerb<{ state: EntityInput; form: string; government?: string }>({
+    id: "world.state.setForm",
+    scopes: PACK_SCOPES,
+    description: "Set a state's form and government",
+    mutates: true,
+    argsSchema: z.object({
+      state: EntityInputSchema,
+      form: z.string(),
+      government: z.string().min(1).optional()
+    }),
+    apply(args: { state: z.infer<typeof EntityInputSchema>; form: string; government?: string }) {
+      const id = entityId(toEntityRef(args.state, "state"));
+      if (!pack.states?.[id] || pack.states[id].removed) return;
+      States.setForm(id, args.form, args.government);
+    }
+  });
+
+  registry.registerVerb<{ state: EntityInput; other: EntityInput; name?: string }>({
+    id: "world.state.declareWar",
+    scopes: PACK_SCOPES,
+    description: "Declare war between two states",
+    mutates: true,
+    argsSchema: z.object({
+      state: EntityInputSchema,
+      other: EntityInputSchema,
+      name: z.string().min(1).optional()
+    }),
+    validate: (args, _ctx) => {
+      const a = entityId(toEntityRef(args.state, "state"));
+      const b = entityId(toEntityRef(args.other, "state"));
+      if (!pack.states?.[a] || pack.states[a].removed) return { ok: false, reason: `Unknown state '${a}'` };
+      if (!pack.states?.[b] || pack.states[b].removed) return { ok: false, reason: `Unknown state '${b}'` };
+      if (a === b) return { ok: false, reason: "A state cannot go to war with itself" };
+      return { ok: true };
+    },
+    apply(args: { state: z.infer<typeof EntityInputSchema>; other: z.infer<typeof EntityInputSchema>; name?: string }) {
+      const a = entityId(toEntityRef(args.state, "state"));
+      const b = entityId(toEntityRef(args.other, "state"));
+      if (!pack.states?.[a] || pack.states[a].removed || !pack.states?.[b] || pack.states[b].removed) return;
+      States.declareWar(a, b, args.name);
+    }
+  });
+
+  registry.registerVerb<{ state: EntityInput; other: EntityInput; width: number; name?: string }>({
+    id: "world.state.carveZone",
+    scopes: PACK_SCOPES,
+    description: "Carve an unclaimed neutral band between two states",
+    mutates: true,
+    argsSchema: z.object({
+      state: EntityInputSchema,
+      other: EntityInputSchema,
+      width: z.number().int().min(1).max(5),
+      name: z.string().min(1).optional()
+    }),
+    validate: (args, _ctx) => {
+      const a = entityId(toEntityRef(args.state, "state"));
+      const b = entityId(toEntityRef(args.other, "state"));
+      if (!pack.states?.[a] || pack.states[a].removed) return { ok: false, reason: `Unknown state '${a}'` };
+      if (!pack.states?.[b] || pack.states[b].removed) return { ok: false, reason: `Unknown state '${b}'` };
+      if (a === b) return { ok: false, reason: "A state cannot carve a band against itself" };
+      return { ok: true };
+    },
+    apply(args: {
+      state: z.infer<typeof EntityInputSchema>;
+      other: z.infer<typeof EntityInputSchema>;
+      width: number;
+      name?: string;
+    }) {
+      const a = entityId(toEntityRef(args.state, "state"));
+      const b = entityId(toEntityRef(args.other, "state"));
+      if (!pack.states?.[a] || pack.states[a].removed || !pack.states?.[b] || pack.states[b].removed) return;
+      const band = Premises.cutZoneBetween(a, b, args.width);
+      if (!band.length) throw new Error(`States '${a}' and '${b}' do not share a border`);
+      if (!pack.zones) pack.zones = [];
+      return Zones.add(args.name ?? NEUTRAL_ZONE_TYPE, NEUTRAL_ZONE_TYPE, band);
     }
   });
 

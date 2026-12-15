@@ -40,6 +40,30 @@ The Besieged Sector leaves **One culture per empire** off: a power that may clai
 
 No rule adds a culture, a free system or a star system. **One empire per culture** may seat more empires than the slider asks so that every living culture has its one empire.
 
+## Scripting
+
+A [script](Scripting.md) can apply a premise by preset id or by a JSON ruleset, then regenerate:
+
+```text
+! sector.setPremise "besieged"
+! sector.setPremise '{"oneEmpirePerCulture":true,"atWar":{"share":0.5}}'
+! sector.generate
+```
+
+`sector.setPremise` stores the rules; `sector.generate` starts the regeneration from the stored options and premise (the script returns before generation finishes).
+
+Pinned scripts also receive `@on sector:generated` after a chart finishes, with `seed`, `systems`, `empires` and `zones` in the payload. The state primitives work at any map scale:
+
+```text
+@on sector:generated when payload.zones == 0
+  ! world.state.carveZone state:1 state:2 2 "Buffer"
+
+! world.state.setForm state:1 "Kingdom"
+! world.state.declareWar state:1 state:2
+```
+
+`world.state.carveZone` takes the two states, the band width (1–5) and an optional zone name. Dry Run records the effects without applying them, so a premise script can be inspected before it regenerates the sector.
+
 ## Persistence
 
 - Recipes and `.map` envelopes store the full ruleset beside the generation options.

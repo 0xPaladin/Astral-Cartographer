@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createScriptingRegistry } from "@/bridge/scripting";
 import type { AddSectorVesselInput, ScriptBridgeHost } from "@/bridge/scripting/hosts";
+import { PREMISE_PRESETS, type PremiseRules } from "@/data/premises";
 import { createDefaultVessel, type SectorVessel } from "@/model/astral/sector-vessels";
 import { ScriptCapabilityRun } from "@/model/scripting/registry";
 
@@ -8,9 +9,13 @@ describe("sector capabilities", () => {
   let vessels: SectorVessel[];
   let host: ScriptBridgeHost;
   let advanced: number[];
+  let premises: PremiseRules[];
+  let generated: number;
 
   beforeEach(() => {
     advanced = [];
+    premises = [];
+    generated = 0;
     vessels = [createDefaultVessel("ark", { id: "v1", name: "Exodus", location: { kind: "sector", x: 0, y: 0 } })];
     host = {
       sector: {
@@ -28,6 +33,13 @@ describe("sector capabilities", () => {
         },
         removeVessel: id => {
           vessels = vessels.filter(vessel => vessel.id !== id);
+        },
+        setPremise: rules => {
+          premises.push(structuredClone(rules));
+        },
+        generateSector: () => {
+          generated += 1;
+          return true;
         }
       }
     };
@@ -153,5 +165,43 @@ describe("sector capabilities", () => {
     expect(() => detached.run("sector.vessel.update", { vessel: "v1", patch: { name: "Nope" } })).toThrow(
       "Unknown vessel"
     );
+  });
+
+  it("applies a preset, a JSON ruleset and generates through the host", () => {
+    const run = new ScriptCapabilityRun(createScriptingRegistry(), {
+      mode: "commit",
+      scope: { scale: "sector" },
+      host
+    });
+
+    run.run("sector.setPremise", { rules: "neutral-zone" });
+    expect(premises[0]).toEqual(PREMISE_PRESETS.find(preset => preset.id === "neutral-zone")!.rules);
+
+    run.run("sector.setPremise", { rules: '{"atWar":{"share":0.5},"oneEmpirePerCulture":true}' });
+    expect(premises[1]).toEqual({ atWar: { share: 0.5 }, oneEmpirePerCulture: true });
+
+    run.run("sector.setPremise", { rules: { oneCulturePerEmpire: true } });
+    expect(premises[2]).toEqual({ oneCulturePerEmpire: true });
+
+    const result = run.run("sector.generate", {});
+    expect(result.applied).toBe(true);
+    expect(generated).toBe(1);
+
+    expect(() => run.run("sector.setPremise", { rules: "not-a-preset" })).toThrow("Unknown premise");
+    expect(() => run.run("sector.setPremise", { rules: '{"atWar":{"share":2}}' })).toThrow("Unknown premise");
+  });
+
+  it("records premise and generation plans without touching the host", () => {
+    const plan = new ScriptCapabilityRun(createScriptingRegistry(), {
+      mode: "plan",
+      scope: { scale: "sector" },
+      host
+    });
+    plan.run("sector.setPremise", { rules: "besieged" });
+    plan.run("sector.generate", {});
+
+    expect(premises).toHaveLength(0);
+    expect(generated).toBe(0);
+    expect(plan.ops.map(op => op.verb)).toEqual(["sector.setPremise", "sector.generate"]);
   });
 });

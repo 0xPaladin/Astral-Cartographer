@@ -1,6 +1,6 @@
 # Plan — Sector Premises
 
-**Created:** 2026-12-14. **Status:** Phases 0–4 shipped; phase 5 proposed.
+**Created:** 2026-12-14. **Status:** Phases 0–5 shipped; phase 6 parked.
 
 **Companions:** [setting-content.md](setting-content.md), [automation-scripts.md](automation-scripts.md),
 [system-society-roadmap.md](system-society-roadmap.md), [sector-persistence.md](sector-persistence.md).
@@ -68,9 +68,9 @@ applied while the sector generates.
   `stateStatistics`, `stateForms` (alerts are computed here), `provinces`, `military`, `zones`, `history`.
 - **The shell** has the Sector Civilizations section (`src/shell/tabs/create-tab.ts:297`) and applies sector options
   in `applySectorOptionsToFmg` (`src/shell/shell-state.ts:4346`).
-- **Scripting** registers 29 verbs; none generate, resize, release land, declare war or set a state's form. `@on`
-  fires only on `! emit` inside the same script, and the Play Mode host wires no capability runner. The literal
-  argument and loop-record defects found in review are fixed in `d01fea65`.
+- **Scripting** registered 29 verbs before Phase 5; none generated, resized, released land, declared war or set a
+  state's form. `@on` fired only on `! emit` inside the same script, and the Play Mode host wired no capability
+  runner. Phase 5 adds the premise verbs and `sector:generated` (§17).
 - **Precedent**: system culture regimes resolve their own effective pack and culture set per star system
   (`src/model/system/system-society.ts:840`, `860`). A premise is the sector-scale analogue.
 
@@ -203,7 +203,7 @@ The presets apply in any setting; the setting decides which cultures fill them a
 | **2 — Sizes and war** ✅ | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0, 1/3, 2/3 and 1. | M |
 | **3 — Neutral zone** ✅ | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
 | **4 — Presets and docs** ✅ | The two presets, Create blurbs, wiki page `Premises.md`, updates to `Setting-Packs.md` and `Astral-Cartographer.md`. | `src/data/premises/*`, `docs/wiki/*` | Both preset combinations generate and read as described in section 6; any rule can be toggled independently. | S |
-| **5 — Scripting surface** | `sector.setPremise(rules)`, `world.state.setForm`, `world.state.declareWar`, `world.state.carveZone between width`, `sector.generate`; a `sector:generated` event delivered to pinned scripts' `@on`. | `src/bridge/scripting/*`, `src/shell/scripting/*`, `src/shell/shell-state.ts` | A ruleset can be applied from a script, run dry, exported and replayed. | M |
+| **5 — Scripting surface** ✅ | `sector.setPremise(rules)`, `world.state.setForm`, `world.state.declareWar`, `world.state.carveZone between width`, `sector.generate`; a `sector:generated` event delivered to pinned scripts' `@on`. | `src/bridge/scripting/*`, `src/shell/scripting/*`, `src/shell/shell-state.ts` | A ruleset can be applied from a script, run dry, exported and replayed. | M |
 | **6 — Parked** | Uniform government form (all monarchies, all republics), uniform culture type, uninhabited buffers, relations rules, Play Mode capability host. | — | — | — |
 
 Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do not.
@@ -376,3 +376,31 @@ full unit suite **459 files / 5,468 tests** green; lint clean.
 
 **Verification:** `tsc` clean; lint clean; political + premise data **37 files / 476 tests**; scenario suites
 **7 files / 78 tests**; full unit suite **459 files / 5,468 tests** green.
+
+---
+
+## 17. Phase 5 completion record (done)
+
+**Shipped (2026-12-15):**
+
+- `sector.setPremise rules` (`src/bridge/scripting/sector-capabilities.ts`): takes a preset id (`neutral-zone`,
+  `besieged`), a JSON ruleset string, or a ruleset object from code; validates with `premiseRulesSchema` and stores it
+  through the shell host. Plan and sandbox runs record the op without storing.
+- `sector.generate`: starts a sector regeneration from the stored options and premise. The script run returns before
+  the map finishes; the result arrives through the normal generation state.
+- `world.state.setForm`, `world.state.declareWar` and `world.state.carveZone`: model-backed capabilities at sector,
+  2D and globe scales. `carveZone` reuses the neutral-zone band logic (`Premises.cutZoneBetween`), releases the
+  `width`-cell band into each side, and stores it as a `Neutral Zone` the next expansion skips.
+- `sector:generated`: `generateSector` delivers the event to every pinned script's `@on` with `seed`, `systems`,
+  `empires` and `zones`. Handlers can query, call other scripts and mutate the map; a failing handler is logged and
+  the other pinned handlers still run.
+- Host seam: `sector.setPremise` and `sector.generate` are optional `ScriptBridgeHost` methods, implemented by the
+  shell adapter; a detached host reports "Sector generation is not attached".
+- Tests: the five verbs in commit, plan and sandbox; preset id, JSON and object premise inputs; unknown premise
+  rejection; `sector:generated` reaching a pinned handler, honouring `when`, and skipping non-matching scripts;
+  a shell-mount generation whose pinned handler changes `civPremise`.
+- Docs: `Scripting.md` adds the new verb families, the premise examples and the app event; `Premises.md` adds the
+  scripting section.
+
+**Verification:** `tsc` clean; lint clean; bridge/shell scripting + political **43 files / 503 tests**; shell-mount
+**30 tests**; scenario suites **7 files / 78 tests**; full unit suite **460 files / 5,474 tests** green.

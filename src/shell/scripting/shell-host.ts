@@ -9,7 +9,9 @@ export function createShellScriptHost(controller: AstralShellController): Script
       addVessel: input => controller.addSectorVessel(input),
       updateVessel: (vesselId, patch) => controller.updateSectorVessel(vesselId, patch),
       removeVessel: vesselId => controller.removeSectorVessel(vesselId),
-      advanceVessels: (days, lyPerMapUnit) => controller.advanceVesselTransits(days, lyPerMapUnit)
+      advanceVessels: (days, lyPerMapUnit) => controller.advanceVesselTransits(days, lyPerMapUnit),
+      setPremise: rules => controller.updateCivilizationOptions({ premise: rules }),
+      generateSector: () => controller.generateSector()
     },
     system: {
       getModel: () => controller.getState().system,
