@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { noFinance } from "@/model/political/states-generator";
-import { Corruption } from "./corruption";
+import { Corruption, reachDevelopmentFactor } from "./corruption";
 import { StateOrders } from "./state-orders";
 
 // a state of three cells: the capital's, in no province, a near province and an overseas one of strangers
@@ -99,6 +99,31 @@ describe("Corruption by province", () => {
     const capital = Corruption.getTendency(state, Corruption.ofCapital(state)!);
     expect(Corruption.getStateTendency(state)).toBeCloseTo((20 * capital + 20 * 20) / 40);
     expect(Corruption.getStateTendency(state)).toBeLessThan(20);
+  });
+
+  it("extends maximum reach for 90+ development states and shortens it at low development", () => {
+    expect(reachDevelopmentFactor(50)).toBeCloseTo(1, 5);
+    expect(reachDevelopmentFactor(90)).toBeGreaterThan(2.4);
+
+    pack.cells.development = new Uint8Array([95, 95, 95]);
+    const [, highDevNear] = Corruption.getProvinces(1);
+    expect(highDevNear.remoteness).toBeLessThan(0.35);
+
+    pack.cells.development = new Uint8Array([20, 20, 20]);
+    const [, lowDevNear] = Corruption.getProvinces(1);
+    expect(lowDevNear.remoteness).toBe(1);
+  });
+
+  it("ignores overseas feature separation in Astral mode and uses distance only", () => {
+    const prev = options.map.astral;
+    try {
+      options.map.astral = true;
+      const [, , differentFeature] = Corruption.getProvinces(1);
+      // burg 3 is at x=50 with base reach=200 -> remoteness = 0.25 despite cells.f differing
+      expect(differentFeature.remoteness).toBeCloseTo(0.25, 5);
+    } finally {
+      options.map.astral = prev;
+    }
   });
 });
 
