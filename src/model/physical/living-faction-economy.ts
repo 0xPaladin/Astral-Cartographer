@@ -73,12 +73,13 @@ const FACTION_COURT_RATE: Record<FactionCategory, number> = {
 const FACTION_CLAIM_RATE: Record<FactionCategory, number> = {
   commercial: 0.35,
   underworld: 0.65,
-  martial: 0.4,
-  religious: 0.25,
-  political: 0.4,
-  adventuring: 0.3
+  martial: 0.55,
+  religious: 0.6,
+  political: 0.55,
+  adventuring: 0.55
 };
 
+const FACTION_HOSTILE_CLAIM = 0.2; // a hostile warband coerces more than a settled crew
 const FACTION_LOCAL_SPEND_SHARE: Record<FactionCategory, number> = {
   commercial: 0.6,
   underworld: 0.3,
@@ -94,6 +95,7 @@ const HOST_EFFECT = {
   extractionCapacity: 0.2,
   extractionUnrest: 0.08,
   securityUnrest: 0.05,
+  hostileUnrest: 0.2,
   influenceStability: 0.04,
   serviceStability: 0.03,
   influenceAccess: 0.03
@@ -738,11 +740,17 @@ function factionCrewEntries(
       if (!def) continue;
       const headcount = def.sizePeople * scale * (team.count ?? 1);
       const guard = MARTIAL_TEAMS.has(def.id);
+      const output =
+        def.id === "legacy_staff"
+          ? categoryOutputMix(category) // a generic migration crew carries its faction's own trade
+          : def.id === "legacy_guards"
+            ? { security: 1 }
+            : (CREW_OUTPUT[def.id] ?? earningsOutputMix(def));
       entries.push({
         staff: guard ? 0 : headcount,
         guards: guard ? headcount : 0,
         weight: crewWeightFor(category, def),
-        output: CREW_OUTPUT[def.id] ?? earningsOutputMix(def)
+        output
       });
     }
   }
@@ -1327,7 +1335,8 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
 export function factionHostEffects(faction: Faction, ledger: FactionLedger): FactionEffect[] {
   const nodes = new Map(activeFactionNodes(faction).map(entry => [entry.nodeKey, entry.node]));
   const totalGross = ledger.nodes.reduce((sum, node) => sum + node.gross, 0);
-  const claimRate = FACTION_CLAIM_RATE[faction.category] ?? 0.4;
+  const claimRate =
+    (FACTION_CLAIM_RATE[faction.category] ?? 0.4) + (faction.allegiance === "hostile" ? FACTION_HOSTILE_CLAIM : 0);
   const localSpendShare = FACTION_LOCAL_SPEND_SHARE[faction.category] ?? 0.5;
 
   const effects: FactionEffect[] = ledger.nodes.flatMap(nodeLedger => {
@@ -1337,29 +1346,40 @@ export function factionHostEffects(faction: Faction, ledger: FactionLedger): Fac
     const gross = nodeLedger.gross;
     const upkeepShare =
       totalGross > 0
-        ? ledger.upkeep.total * (gross / totalGross)
-        : ledger.upkeep.total / Math.max(1, ledger.nodes.length);
+        ? ledger.upkeepPaid * (gross / totalGross) // only what the node actually paid reaches the host
+        : ledger.upkeepPaid / Math.max(1, ledger.nodes.length);
     const claim = gross * claimRate;
     const localSpend = upkeepShare * localSpendShare;
-    const capacity =
+    const legacyCapacity = Number(node.hostAdjustments?.gold ?? 0) || 0;
+    const legacyStability = Number(node.hostAdjustments?.stability ?? 0) || 0;
+    const baseCapacity =
       localSpend -
       claim +
       gross *
         (mix.trade * HOST_EFFECT.tradeCapacity +
           mix.goods * HOST_EFFECT.goodsCapacity -
           mix.extraction * HOST_EFFECT.extractionCapacity);
-    const unrest = gross * (mix.extraction * HOST_EFFECT.extractionUnrest - mix.security * HOST_EFFECT.securityUnrest);
-    const stability =
+    const capacity = baseCapacity + legacyCapacity;
+    const unrest =
+      gross * (mix.extraction * HOST_EFFECT.extractionUnrest - mix.security * HOST_EFFECT.securityUnrest) +
+      (faction.allegiance === "hostile" ? gross * HOST_EFFECT.hostileUnrest : 0);
+    const baseStability =
       gross * (mix.influence * HOST_EFFECT.influenceStability + mix.service * HOST_EFFECT.serviceStability);
+    const stability = baseStability + legacyStability;
     const access = gross * mix.influence * HOST_EFFECT.influenceAccess;
     const cell = node.burgId ? (pack.burgs?.[node.burgId]?.cell ?? node.cell) : node.cell;
     const provinceId = pack.cells?.province?.[cell] ?? 0;
     const lines = [
-      { kind: "capacity" as const, label: "Capacity", value: rn(capacity, 2) },
+      { kind: "capacity" as const, label: "Capacity", value: rn(baseCapacity, 2) },
       { kind: "unrest" as const, label: "Unrest", value: rn(unrest, 3) },
-      { kind: "stability" as const, label: "Stability", value: rn(stability, 2) },
+      { kind: "stability" as const, label: "Stability", value: rn(baseStability, 2) },
       { kind: "access" as const, label: "Access", value: rn(access, 3) }
     ].filter(line => Math.abs(line.value) >= 0.005);
+    // the stored flat host adjustments become capacity/stability lines for non-market nodes
+    if (Math.abs(legacyCapacity) >= 0.005)
+      lines.push({ kind: "capacity", label: "Host adjustment", value: rn(legacyCapacity, 2) });
+    if (Math.abs(legacyStability) >= 0.005)
+      lines.push({ kind: "stability", label: "Host adjustment", value: rn(legacyStability, 2) });
 
     return [
       {

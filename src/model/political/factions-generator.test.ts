@@ -3,7 +3,12 @@ import { factionPersonnelSeed } from "@/model/physical/living-faction-economy";
 import type { Burg } from "@/model/political/burgs-generator";
 import { createTeamInstance } from "@/model/political/downtime-engine";
 import { FactionArmies } from "@/model/political/faction-armies";
-import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
+import {
+  ensureFactionNodeSim,
+  Factions,
+  seedFactionCapacityReserve,
+  syncFactionState
+} from "@/model/political/factions-generator";
 import type { State } from "@/model/political/states-generator";
 import type { Marker } from "@/model/story/markers-generator";
 import type { FactionOutpost } from "@/types/factions";
@@ -316,5 +321,39 @@ describe("FactionsGenerator", () => {
     if (merc?.patronStateId) {
       expect(merc.stateRelations[merc.patronStateId]).toBe("Friendly");
     }
+  });
+
+  it("seeds a loaded non-market faction's capacity reserve from its legacy treasury", () => {
+    (pack.states[1] as State).economy = { mode: "command" } as never;
+    const faction = Factions.add({
+      name: "Legacy Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
+      treasury: 120
+    });
+    delete faction.capacityReserve; // an old save has no capacity ledger yet
+
+    seedFactionCapacityReserve(faction);
+
+    expect(faction.capacityReserve).toBe(120);
+    expect(faction.treasury).toBe(0);
+  });
+
+  it("leaves a market faction's credit treasury alone when seeding", () => {
+    (pack.states[1] as State).economy = { mode: "market" } as never;
+    const faction = Factions.add({
+      name: "Market Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
+      treasury: 120
+    });
+    delete faction.capacityReserve;
+
+    seedFactionCapacityReserve(faction);
+
+    expect(faction.capacityReserve).toBeUndefined();
+    expect(faction.treasury).toBe(120);
   });
 });

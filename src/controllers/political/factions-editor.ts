@@ -18,7 +18,12 @@ import {
   scaleLabel,
   teamName
 } from "@/data/settings/terms";
-import { factionHostEffects, factionNodeCrew, factionNodeHostPresence } from "@/model/physical/living-faction-economy";
+import {
+  factionHostEffects,
+  factionNodeCrew,
+  factionNodeHostPresence,
+  nodeEconomyMode
+} from "@/model/physical/living-faction-economy";
 import { Living } from "@/model/physical/living-generator";
 import { factionStashSummary } from "@/model/physical/living-stash";
 import {
@@ -1007,7 +1012,11 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   const nodeHostAdjustHtml = (node: FactionHq | FactionOutpost, kind: "hq" | number): string => {
     const dataNode = kind === "hq" ? 'data-node="hq"' : `data-node="outpost" data-index="${kind}"`;
     const disabled = node.pillaged ? "disabled" : "";
-    return `<div class="muted" data-tip="${escapeHtml(t("Flat host impact on top of the scaled presence"))}" style="justify-content: center; text-align: center;">🪙<input type="number" class="nodeHostGoldInput nodePersonnelInput" ${dataNode} step="0.5" value="${node.hostAdjustments?.gold ?? 0}" ${disabled} style="width: 3.2em; text-align: right; margin: 0;" /> %<input type="number" class="nodeHostStabInput nodePersonnelInput" ${dataNode} step="0.5" value="${node.hostAdjustments?.stability ?? 0}" ${disabled} style="width: 2.8em; text-align: right; margin: 0;" /></div>`;
+    const market = nodeEconomyMode(node) === "market";
+    const tip = market
+      ? t("Flat host impact on top of the scaled presence")
+      : t("Flat capacity and stability on top of the host effect");
+    return `<div class="muted" data-tip="${escapeHtml(tip)}" style="justify-content: center; text-align: center;">${market ? "🪙" : "⚙"}<input type="number" class="nodeHostGoldInput nodePersonnelInput" ${dataNode} step="0.5" value="${node.hostAdjustments?.gold ?? 0}" ${disabled} style="width: 3.2em; text-align: right; margin: 0;" /> %<input type="number" class="nodeHostStabInput nodePersonnelInput" ${dataNode} step="0.5" value="${node.hostAdjustments?.stability ?? 0}" ${disabled} style="width: 2.8em; text-align: right; margin: 0;" /></div>`;
   };
 
   const hqRowHtml = /* html */ `

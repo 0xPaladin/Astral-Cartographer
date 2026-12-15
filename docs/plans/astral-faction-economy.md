@@ -1,6 +1,6 @@
 # Plan — Astral Faction Economy: A Micro-System with a Host Lease
 
-**Status:** Slices 1–6 delivered; faction simplification phases 1–5 delivered
+**Status:** Slices 1–7 delivered; faction simplification phases 1–5 delivered
 **Branch:** `astral-factions-characters`
 **Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
 people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and
@@ -234,7 +234,8 @@ Buildings, forces, administration, court and corruption are paid in that order. 
 
 The reserve is `faction.capacityReserve`, a new optional field. It is not `treasury`: market factions keep
 credits in `treasury`, non-market factions keep capacity in `capacityReserve`. A mixed faction may hold
-both.
+both. A loaded faction without a reserve seeds it from its legacy influence treasury (1:1, the documented
+credit/capacity bridge) and clears the credit balance; market factions keep `treasury` untouched.
 
 ```
 reserveAfterSeason = reserve + net × 90
@@ -303,7 +304,10 @@ host.access    = gross × influence × rate
 host.friction  = −gross × trade × rate
 ```
 
-where `claim = gross × claimRate[category]` and `localSpend = upkeep.total × localSpendShare[category]`.
+where `claim = gross × claimRate[category]` and `localSpend = upkeepPaid × localSpendShare[category]`.
+Local spending is capped by what the faction actually paid, so a shortage cannot inflate the host line. A
+hostile faction adds a claim premium and a coercion unrest term. Stored `hostAdjustments.gold` and
+`.stability` become extra capacity/stability lines on non-market nodes.
 
 - **Commercial** — adds trade throughput and lowers friction; keeps a cut.
 - **Underworld** — claims a large share, adds unrest, subtracts capacity and stability.
@@ -430,16 +434,19 @@ The faction sheet should look like a miniature System Capacity dialog. The facti
 | `FACTION_SECRECY_RATE` | 0.15 |
 | `FACTION_HOSTILE_FRICTION` | 0.10 |
 | `FACTION_MAX_FRICTION` | 0.60 |
+| `FACTION_CLAIM_RATE` | commercial `0.35`, underworld `0.65`, martial/religious/political/adventuring `0.55–0.60` |
+| `FACTION_HOSTILE_CLAIM` | 0.20 |
+| `HOST_EFFECT.hostileUnrest` | 0.20 |
 | `FACTION_CAPACITY_PROJECT_RESERVE` | 1 |
 | `FACTION_PROJECT_NET_SHARE` | 0.5 |
 
-Target bands:
+Target bands (measured on generated-style factions at sector scale):
 
-- A routine faction should sit within about ±20% of break-even.
-- A large faction should feel a visible admin/size drag.
-- An underworld faction should be profitable but costly in host unrest.
-- A temple should be a small net cost with a visible stability/access gain.
-- A hostile warband should be able to run a large deficit without a credit debt spiral.
+- A routine commercial faction keeps a positive net margin near a third of gross and adds trade capacity.
+- A multi-node political or commercial network approaches break-even and pays a visible admin/size drag.
+- An underworld faction is profitable but drains host capacity and raises host unrest.
+- A temple runs at a small shortage, costs a little host capacity and adds stability/access.
+- A hostile warband runs a large deficit and a large capacity drain with host unrest, without a credit debt.
 
 ---
 
@@ -502,12 +509,15 @@ work a single, tested ledger.
 - A non-market charter pays a share of net capacity; the tithe is a named capacity line on the
   patron's capital system, never a credit line.
 
-### Slice 7 — Calibration and migration
+### Slice 7 — Calibration and migration (delivered)
 
-- Tune constants against generated maps.
-- Seed `capacityReserve` for existing non-market factions.
-- Migrate legacy `hostAdjustments.gold` to capacity where appropriate.
-- Full-suite and save/load coverage.
+- Calibration against generated faction shapes: hidden legacy crews carry their faction's category mix,
+  host effects spend only `upkeepPaid`, claim rates keep commercial trade positive while temples,
+  political networks and hostile warbands cost capacity, and hostile coercion adds host unrest.
+- A loaded non-market faction seeds `capacityReserve` from its legacy influence treasury (one capacity
+  point ≈ one credit at base prices) and clears the credit balance; market factions keep `treasury`.
+- Stored `hostAdjustments.gold` and `.stability` become capacity/stability lines on non-market hosts.
+- The faction CSV and save round-trip cover `capacityReserve`; a calibration suite pins the target bands.
 
 ---
 

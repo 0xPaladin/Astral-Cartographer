@@ -37,6 +37,7 @@ describe("Factions .map Serialization and Legacy Migration", () => {
       }
     ],
     treasury: 450,
+    capacityReserve: 42.5,
     influence: 120,
     stateRelations: { 2: "Ally", 3: "Neutral" },
     factionRelations: { 2: "Rival" },
@@ -142,6 +143,7 @@ describe("Factions .map Serialization and Legacy Migration", () => {
 
     expect(factions[1].hq.personnel).toEqual({ extraStaff: 24, extraGuards: 9 });
     expect(factions[1].hq.hostAdjustments).toEqual({ gold: 1.5, stability: -0.5 });
+    expect(factions[1].capacityReserve).toBe(42.5);
     expect(factions[1].outposts[0].personnel).toEqual({ extraStaff: 7, extraGuards: 3 });
     expect(factions[1].outposts[0].hostAdjustments).toEqual({ gold: -1 });
   });

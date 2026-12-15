@@ -9,6 +9,7 @@ import { buildingName } from "@/data/settings/terms";
 import {
   defaultFactionBudget,
   defaultFactionRevenueRates,
+  effectiveFactionMode,
   seedNodeFactionPersonnel
 } from "@/model/physical/living-faction-economy";
 import {
@@ -243,9 +244,19 @@ export function factionDowntimeMetrics(faction: Faction): OrgSubtreeRollup & { s
   return { scale, ...rollup };
 }
 
+/** Seed a loaded non-market faction's capacity reserve from its legacy influence treasury. */
+export function seedFactionCapacityReserve(faction: Faction): void {
+  if (faction.capacityReserve !== undefined) return;
+  if (effectiveFactionMode(faction) === "market") return;
+  const legacy = Math.max(0, Number(faction.treasury ?? 0) || 0);
+  faction.capacityReserve = Math.round(legacy * 100) / 100;
+  faction.treasury = 0; // a capacity faction keeps no credit reserve
+}
+
 /** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and ArmyBlock[] regiments */
 export function syncFactionState(faction: Faction): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
+  seedFactionCapacityReserve(faction);
   faction.scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
   faction.pfTemplateId ??= preset.orgId;
   faction.capital ??= zeroCapitalPool();
@@ -818,6 +829,7 @@ class FactionsModule {
         hq,
         outposts,
         treasury: Math.floor(rng.next() * 200 + 100),
+        capacityReserve: 0,
         influence: Math.floor(rng.next() * 50 + 20),
         raidThreshold: arch?.raidThreshold,
         stateRelations,
@@ -1143,6 +1155,7 @@ class FactionsModule {
       hq: params.hq || { cell: 0, fortified: false, secrecy: 0 },
       outposts: params.outposts || [],
       treasury: params.treasury ?? 150,
+      capacityReserve: params.capacityReserve ?? 0,
       influence: params.influence ?? 30,
       rosterId: params.rosterId,
       threatLevel: params.threatLevel,
