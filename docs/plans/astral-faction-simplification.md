@@ -1,6 +1,6 @@
 # Plan — Faction Simplification: Crews and Buildings Only
 
-**Status:** Phases 1–3 delivered; phases 4–5 proposed
+**Status:** Phases 1–4 delivered; phase 5 proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Remove the duplicated faction layers. A faction node has **crews** (Pathfinder teams) and one
 **building** (Pathfinder `BurgBuilding` with rooms). Those two layers are the only source of faction
@@ -145,12 +145,18 @@ The migration is idempotent and runs in `auto-update.ts` plus `Factions.add()`.
 - `faction-assets.ts`, `FactionAssetDef` and stored asset projects remain only for legacy market/project
   code; phase 5 deletes them.
 
-### Phase 4 — Battle forces
+### Phase 4 — Battle forces (delivered)
 
-- Add `factionRegiments(faction)` derived from martial teams.
-- Replace `faction.military` reads in movement, battle, siege, raid and muster code.
-- Remove `military: Regiment[]` from `Faction`.
-- Keep a runtime cache only if battle code needs stable ids for a tick.
+- `FactionArmies` derives one host per active node from its martial teams, mapping team types to the
+  faction roster's melee/ranged/cavalry units.
+- The derived army is cached by a team signature, so team edits rebuild it and battle mutations keep
+  stable regiments within a tick.
+- `faction.military` is now a non-enumerable runtime accessor backed by `FactionArmies`; saves no longer
+  contain a military array.
+- Generation no longer writes a separate garrison. `Factions.add`, `load.ts` and `auto-update.ts` install
+  the accessor, replacing any stored legacy army.
+- The old `faction.military` reads in movement, battle, siege, raid and muster code work unchanged through
+  the accessor. Phase 5 removes the alias and rewrites those reads to `FactionArmies` directly.
 
 ### Phase 5 — Cleanup
 

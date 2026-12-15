@@ -24,13 +24,8 @@ import {
   createTeamInstance,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
+import { defineFactionArmyAlias, FactionArmies } from "@/model/political/faction-armies";
 import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
-import {
-  Military,
-  type Regiment,
-  reconcileRegimentBlocks,
-  syncRegimentTotals
-} from "@/model/political/military-generator";
 import { isAstralView } from "@/renderers/view-mode";
 import type {
   Faction,
@@ -294,6 +289,7 @@ export function factionDowntimeMetrics(faction: Faction): OrgSubtreeRollup & { s
 /** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and ArmyBlock[] regiments */
 export function syncFactionState(faction: Faction): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
+  defineFactionArmyAlias(faction);
   faction.scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
   faction.pfTemplateId ??= preset.orgId;
   faction.capital ??= zeroCapitalPool();
@@ -309,16 +305,6 @@ export function syncFactionState(faction: Faction): void {
   for (const outpost of faction.outposts ?? []) {
     ensureFactionNodeSim(outpost, false);
     seedFactionNode(faction, outpost, false);
-  }
-
-  const unitTypes = Military.getUnitTypes();
-  for (const regiment of faction.military ?? []) {
-    regiment.rosterId ??= faction.rosterId;
-    if (!regiment.units?.length && regiment.u && Object.keys(regiment.u).length > 0) {
-      reconcileRegimentBlocks(regiment, unitTypes);
-    } else if (regiment.units?.length) {
-      syncRegimentTotals(regiment, unitTypes);
-    }
   }
 }
 
@@ -605,6 +591,7 @@ export function generateFactionName(
 class FactionsModule {
   /** Generates a procedural ecosystem of factions for the map */
   generate(): void {
+    FactionArmies.clear();
     pack.factions = [{ i: 0 } as Faction];
 
     const seed = (typeof options !== "undefined" && options?.map?.seed) || "factions";
@@ -860,27 +847,6 @@ class FactionsModule {
       seedNodeFactionPersonnel(hq, true, category, type);
       for (const op of outposts) seedNodeFactionPersonnel(op, false, category, type);
 
-      let military: Regiment[] = [];
-      if (category === "martial" || allegiance === "hostile") {
-        const [x, y] = pack.cells?.p?.[hq.cell] ?? [0, 0];
-        military = [
-          {
-            i: 1,
-            name: `${name} Garrison`,
-            a: 100,
-            cell: hq.cell,
-            x,
-            y,
-            bx: x,
-            by: y,
-            u: { spear: 60, archers: 40 },
-            n: hq.maritime ? 1 : 0,
-            state: 0,
-            icon: arch?.markerIcon || "⚔️"
-          }
-        ];
-      }
-
       const faction: Faction = {
         i: id,
         name,
@@ -905,7 +871,7 @@ class FactionsModule {
         outposts,
         treasury: Math.floor(rng.next() * 200 + 100),
         influence: Math.floor(rng.next() * 50 + 20),
-        military,
+        military: [],
         raidThreshold: arch?.raidThreshold,
         stateRelations,
         factionRelations,
@@ -1244,7 +1210,7 @@ class FactionsModule {
       treasury: params.treasury ?? 150,
       influence: params.influence ?? 30,
       rosterId: params.rosterId,
-      military: params.military || [],
+      military: [],
       threatLevel: params.threatLevel,
       raidThreshold: params.raidThreshold,
       raidPending: params.raidPending,
@@ -1262,6 +1228,7 @@ class FactionsModule {
       note: params.note
     };
 
+    defineFactionArmyAlias(faction);
     syncFactionState(faction);
     if (faction.hq) seedNodeFactionPersonnel(faction.hq, true, faction.category, faction.type);
     for (const op of faction.outposts) seedNodeFactionPersonnel(op, false, faction.category, faction.type);
@@ -1274,6 +1241,7 @@ class FactionsModule {
     const f = pack.factions?.[id];
     if (!f || f.removed) return false;
     f.removed = true;
+    FactionArmies.invalidate(id);
     return true;
   }
 

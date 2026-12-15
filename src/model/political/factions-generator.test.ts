@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { factionPersonnelSeed } from "@/model/physical/living-faction-economy";
 import type { Burg } from "@/model/political/burgs-generator";
+import { createTeamInstance } from "@/model/political/downtime-engine";
 import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
 import type { State } from "@/model/political/states-generator";
 import type { Marker } from "@/model/story/markers-generator";
@@ -100,7 +101,7 @@ describe("FactionsGenerator", () => {
     expect(brigandFaction).toBeDefined();
     expect(brigandFaction?.type).toBe("dread_host");
     expect(brigandFaction?.allegiance).toBe("hostile");
-    expect(brigandFaction?.military).toHaveLength(1);
+    expect(brigandFaction?.military.length).toBeGreaterThanOrEqual(1);
     expect(brigandFaction?.military[0].cell).toBe(15);
   });
 
@@ -189,6 +190,23 @@ describe("FactionsGenerator", () => {
     expect(teams).toHaveLength(2);
     expect(teams.find(team => team.teamId === "legacy_staff")?.count).toBe(12);
     expect(teams.find(team => team.teamId === "legacy_guards")?.count).toBe(4);
+  });
+
+  it("derives faction armies from martial crews without persisting them", () => {
+    const faction = Factions.add({
+      name: "Derived Host",
+      category: "martial",
+      type: "mercenary_company",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+    });
+    const before = faction.military.length;
+    expect(before).toBeGreaterThan(0);
+    expect(Object.keys(faction)).not.toContain("military");
+    expect(JSON.stringify(faction)).not.toContain('"military"');
+
+    faction.hq.teams ??= [];
+    faction.hq.teams.push(createTeamInstance(faction.hq.teams, "soldiers"));
+    expect(faction.military.length).toBeGreaterThanOrEqual(before);
   });
 
   it("sizes personnel from influence, tier, category and node kind", () => {

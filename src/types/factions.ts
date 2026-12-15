@@ -151,6 +151,7 @@ export interface Faction {
   stash?: number;
   influence: number;
   rosterId?: string;
+  /** Runtime army derived from martial crews; never persisted. */
   military: Regiment[];
   /** Threat level 1..10 for dangerous factions; drives mission DC and display. */
   threatLevel?: number;

@@ -638,9 +638,16 @@ const MARTIAL_TEAMS = new Set([
   "elite_soldiers",
   "guards",
   "legacy_guards",
+  "mercenary_company",
+  "brute_squad",
+  "fight_club",
   "robbers",
   "soldiers"
 ]);
+
+export function isMartialCrew(teamId: string): boolean {
+  return MARTIAL_TEAMS.has(teamId);
+}
 
 function emptyOutputMix(): FactionOutputMix {
   return {
