@@ -24,8 +24,8 @@ export const PREMISE_PRESETS: readonly PremisePreset[] = [
     id: "besieged",
     label: "Besieged Sector",
     blurb: "One large block, two thirds of the empires at war, the largest pair first.",
+    // no oneCulturePerEmpire: the besieger has to cross peoples to reach its share
     rules: {
-      oneCulturePerEmpire: true,
       oneEmpirePerCulture: true,
       dominantPower: { share: 0.35 },
       atWar: { share: 0.67 }

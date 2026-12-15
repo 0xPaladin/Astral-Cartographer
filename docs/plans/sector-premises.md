@@ -1,6 +1,6 @@
 # Plan — Sector Premises
 
-**Created:** 2026-12-14. **Status:** Phases 0–3 shipped; phases 4–5 proposed.
+**Created:** 2026-12-14. **Status:** Phases 0–4 shipped; phase 5 proposed.
 
 **Companions:** [setting-content.md](setting-content.md), [automation-scripts.md](automation-scripts.md),
 [system-society-roadmap.md](system-society-roadmap.md), [sector-persistence.md](sector-persistence.md).
@@ -185,7 +185,12 @@ slider asks so that every living culture has its one empire.
 | Preset | Rules | Reads as |
 |---|---|---|
 | **Neutral Zone** | `oneCulturePerEmpire`, `oneEmpirePerCulture`, `atWar: 0`, `neutralZone: { between: "largest-borders", width: 2, systems: "independent", development: "border" }` | Each people seats one empire, no wars, and an unclaimed corridor between the largest power and its neighbours. In Trek that is the human power and its wary neighbours; in any setting it is the same rule with that setting's peoples. |
-| **Besieged Sector** | `oneCulturePerEmpire`, `oneEmpirePerCulture`, `dominantPower: 0.35`, `atWar: 0.67` | One large block, two thirds of the empires at war, the largest pair first, and the smaller powers caught around them. The Imperial flavour comes from the setting, not the rules. |
+| **Besieged Sector** | `oneEmpirePerCulture`, `dominantPower: 0.35`, `atWar: 0.67` | One large block, two thirds of the empires at war, the largest pair first, and the smaller powers caught around them. The Imperial flavour comes from the setting, not the rules. |
+
+The Besieged Sector deliberately leaves `oneCulturePerEmpire` off: an empire that may claim only its own people
+cannot grow to a third of the sector, so the besieger crosses peoples while `oneEmpirePerCulture` keeps the roster
+one empire per people. Turning the culture rule on as well is a custom mix: it reads as homogeneous empires with a
+smaller dominant block (the accepted degradation below).
 
 The presets apply in any setting; the setting decides which cultures fill them and how the words read.
 
@@ -197,7 +202,7 @@ The presets apply in any setting; the setting decides which cultures fill them a
 | **1 — Culture and uniqueness** ✅ | `oneCulturePerEmpire` in `expandStates` and `normalize`; `oneEmpirePerCulture` before `createStates`, including capital promotion for a culture that has none. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; every living culture seats exactly one surface empire; a culture with no capital gets one promoted; a culture with no burg is skipped with a warning. | M |
 | **2 — Sizes and war** ✅ | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0, 1/3, 2/3 and 1. | M |
 | **3 — Neutral zone** ✅ | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
-| **4 — Presets and docs** | The two presets, Create blurbs, wiki page `Premises.md`, updates to `Setting-Packs.md` and `Astral-Cartographer.md`. | `src/data/premises/*`, `docs/wiki/*` | Both preset combinations generate and read as described in section 6; any rule can be toggled independently. | S |
+| **4 — Presets and docs** ✅ | The two presets, Create blurbs, wiki page `Premises.md`, updates to `Setting-Packs.md` and `Astral-Cartographer.md`. | `src/data/premises/*`, `docs/wiki/*` | Both preset combinations generate and read as described in section 6; any rule can be toggled independently. | S |
 | **5 — Scripting surface** | `sector.setPremise(rules)`, `world.state.setForm`, `world.state.declareWar`, `world.state.carveZone between width`, `sector.generate`; a `sector:generated` event delivered to pinned scripts' `@on`. | `src/bridge/scripting/*`, `src/shell/scripting/*`, `src/shell/shell-state.ts` | A ruleset can be applied from a script, run dry, exported and replayed. | M |
 | **6 — Parked** | Uniform government form (all monarchies, all republics), uniform culture type, uninhabited buffers, relations rules, Play Mode capability host. | — | — | — |
 
@@ -348,3 +353,26 @@ full unit suite **459 files / 5,468 tests** green; lint clean.
 
 **Verification:** `tsc` clean; political suites **36 files / 473 tests**; scenario suites **7 files / 76 tests**;
 full unit suite **459 files / 5,468 tests** green; lint clean.
+
+---
+
+## 16. Phase 4 completion record (done)
+
+**Shipped (2026-12-15):**
+
+- Scenario coverage for both presets, generated from `PREMISE_PRESETS` rather than hand-copied rules:
+  - **Neutral Zone** seats one empire per culture, starts no war or enemy relation, and cuts a named neutral zone
+    whose cells stay unclaimed, whose sides include the largest empire, and whose peopled cells carry border
+    development.
+  - **Besieged Sector** seats one empire per culture, gives the largest empire at least 30% of the land, and puts
+    exactly `round(0.67 × empires)` at war with enemy relations on both sides; the rest stay at peace.
+- The Besieged preset drops `oneCulturePerEmpire`: with the culture rule on, the dominant empire may claim only its
+  own people's land, which capped it near 15% on the test seeds and read as a spread instead of one block.
+  `oneEmpirePerCulture` still keeps the roster unique; the besieger crosses peoples. §6 records the reason.
+- `docs/wiki/Premises.md` covers the rules, presets, blending with the counts and persistence.
+- `Setting-Packs.md` gains a Sector Premises section, `Astral-Cartographer.md` a Sector Premises subsection, and
+  `Home.md` lists the page.
+- No UI change: the Create fold already renders the registry chips, toggles and blurbs.
+
+**Verification:** `tsc` clean; lint clean; political + premise data **37 files / 476 tests**; scenario suites
+**7 files / 78 tests**; full unit suite **459 files / 5,468 tests** green.

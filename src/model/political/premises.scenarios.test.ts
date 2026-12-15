@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { PREMISE_PRESETS } from "@/data/premises";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
 import { States } from "@/model/political/states-generator";
 import { generateMap, living } from "@/model/real-map.testing";
@@ -143,5 +144,86 @@ describe("premise culture rules", () => {
 
     States.recalculate();
     expect(zone!.cells.every(cell => pack.cells.state[cell] === 0)).toBe(true);
+  });
+});
+
+describe("premise presets", () => {
+  const preset = (id: string) => PREMISE_PRESETS.find(entry => entry.id === id)!;
+  const landArea = (stateId: number): number =>
+    pack.cells.i.filter(cell => pack.cells.h[cell] >= 20 && pack.cells.state[cell] === stateId).length;
+  const openWars = (state: (typeof pack.states)[number]): number =>
+    state.campaigns?.filter(campaign => !campaign.end).length ?? 0;
+
+  it("reads the Neutral Zone preset as one empire per people, no wars and a corridor", {
+    timeout: 120_000
+  }, async () => {
+    configureSector();
+    options.generation.cultures.set = "astralTrek";
+    options.generation.cultures.limit = 10;
+    options.generation.states.limit = 4; // the preset seats one empire per culture regardless
+    options.generation.premise = preset("neutral-zone").rules;
+    await generateMap({ seed: "preset-neutral-zone", points: 1000 });
+
+    const states = living(pack.states);
+    const cultures = living(pack.cultures);
+    expect(states).toHaveLength(cultures.filter(culture => surfaceBurgsOf(culture.i) > 0).length);
+    for (const culture of cultures) {
+      expect(states.filter(state => state.culture === culture.i)).toHaveLength(surfaceBurgsOf(culture.i) > 0 ? 1 : 0);
+    }
+
+    expect(states.every(state => openWars(state) === 0)).toBe(true);
+    expect(states.every(state => !state.diplomacy?.includes("Enemy"))).toBe(true);
+
+    const zone = pack.zones.find(entry => entry.type === "Neutral Zone");
+    expect(zone).toBeTruthy();
+    expect(zone!.name).toBe("Neutral Zone");
+    expect(zone!.cells.every(cell => pack.cells.state[cell] === 0)).toBe(true);
+
+    // largest-borders: the largest empire is one of the sides the band separates
+    const largest = [...states].sort((a, b) => landArea(b.i) - landArea(a.i) || a.i - b.i)[0]!;
+    const borders = new Set<number>();
+    for (const cell of zone!.cells) {
+      for (const neighbour of pack.cells.c[cell]) {
+        if (pack.cells.state[neighbour] === 0) continue;
+        borders.add(pack.cells.culture[neighbour]);
+      }
+    }
+    expect(borders.has(largest.culture)).toBe(true);
+
+    const peopled = zone!.cells.filter(cell => pack.cells.burg[cell] || pack.cells.pop[cell]);
+    expect(peopled.every(cell => pack.cells.development[cell] >= 40)).toBe(true);
+  });
+
+  it("reads the Besieged Sector preset as a dominant block and two thirds of empires at war", {
+    timeout: 120_000
+  }, async () => {
+    configureSector();
+    options.generation.cultures.set = "astralTrek";
+    options.generation.cultures.limit = 10;
+    options.generation.states.limit = 4;
+    options.generation.premise = preset("besieged").rules;
+    await generateMap({ seed: "premise-dominant", points: 1000 });
+
+    const states = living(pack.states);
+    const cultures = living(pack.cultures);
+    expect(states).toHaveLength(cultures.filter(culture => surfaceBurgsOf(culture.i) > 0).length);
+    for (const culture of cultures) {
+      expect(states.filter(state => state.culture === culture.i)).toHaveLength(surfaceBurgsOf(culture.i) > 0 ? 1 : 0);
+    }
+
+    const ranked = [...states].sort((a, b) => landArea(b.i) - landArea(a.i) || a.i - b.i);
+    const land = pack.cells.i.filter(cell => pack.cells.h[cell] >= 20).length;
+    expect(landArea(ranked[0]!.i) / land).toBeGreaterThan(landArea(ranked.at(-1)!.i) / land);
+    expect(landArea(ranked[0]!.i) / land).toBeGreaterThanOrEqual(0.3);
+
+    const belligerents = states.filter(state => openWars(state) > 0);
+    expect(belligerents).toHaveLength(Math.round(0.67 * states.length));
+    for (const state of belligerents) {
+      expect(state.diplomacy?.includes("Enemy")).toBe(true);
+    }
+    for (const state of states.filter(state => !belligerents.includes(state))) {
+      expect(openWars(state)).toBe(0);
+      expect(state.diplomacy?.includes("Enemy") ?? false).toBe(false);
+    }
   });
 });
