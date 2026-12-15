@@ -3,7 +3,7 @@
 import { rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { STRATIFIED_SUPPRESSED_CAP } from "@/data/development";
 import { EXPENSES, type Expense } from "@/data/expenses";
-import { getAllFactionAssets, getFactionAsset } from "@/data/faction-assets";
+import { factionAssetCapacityCost, getAllFactionAssets, getFactionAsset } from "@/data/faction-assets";
 import { getFactionArchetype } from "@/data/factions-catalog";
 import { isMilitaryBranch } from "@/data/generic-units";
 import { CIV_BUILDING_BY_ID } from "@/data/living-civ-buildings";
@@ -208,7 +208,19 @@ const DEVELOPMENT_DECAY_SLACK = 3; // rural cells keep a little more than their 
 const CHARTER_TITHE = "Chartered Faction Tithes"; // the state budget line charters pay
 const PROJECT_RESERVE = 25; // seasons of net kept in hand before a public work starts
 const PROJECT_CAMP_REPLENISH = 0.05; // extra capability a season an army camp gives resting forces
-const FACTION_PROJECT_RESERVE = 20; // a faction keeps this much in hand before building its next work
+const FACTION_PROJECT_RESERVE = 20; // credits a market faction keeps in hand before building
+const FACTION_CAPACITY_PROJECT_RESERVE = 1; // capacity a non-market faction keeps in hand before building
+const FACTION_PROJECT_NET_SHARE = 0.5; // share of daily net a non-market faction commits to works
+
+/** Construction cost in the faction's own unit: credits on market, capacity otherwise. */
+function factionProjectCost(breakdown: FactionYieldBreakdown, def: FactionAssetDef): number {
+  return breakdown.ledger ? factionAssetCapacityCost(def) : def.cost;
+}
+
+/** Daily construction capacity: infrastructure revenue on market, a share of net otherwise. */
+function factionProjectDaily(breakdown: FactionYieldBreakdown): number {
+  return breakdown.ledger ? breakdown.ledger.net * FACTION_PROJECT_NET_SHARE : breakdown.economy.projectDaily;
+}
 
 /** Whether a faction's track, era and node rules allow an asset. */
 function factionCanBuildAsset(faction: Faction, def: FactionAssetDef, development: number): boolean {
@@ -3965,20 +3977,26 @@ class LivingModel {
   /** Best next asset a faction can currently fund from daily revenue and build. */
   private pickNextFactionAsset(faction: Faction): FactionAssetDef | null {
     const breakdown = this.getFactionYieldBreakdown(faction);
-    const canFund =
-      breakdown.economy.projectDaily > 0 ||
-      (!canReadUpstreamEconomy() && Number(faction.treasury ?? 0) >= FACTION_PROJECT_RESERVE);
+    const canFund = breakdown.ledger
+      ? breakdown.ledger.net > 0 || Number(faction.capacityReserve ?? 0) >= FACTION_CAPACITY_PROJECT_RESERVE
+      : breakdown.economy.projectDaily > 0 ||
+        (!canReadUpstreamEconomy() && Number(faction.treasury ?? 0) >= FACTION_PROJECT_RESERVE);
     if (!canFund) return null;
 
     const development = this.factionDevelopment(faction);
     const candidates = getAllFactionAssets()
       .filter(def => factionCanBuildAsset(faction, def, development))
       .filter(def => this.pickFactionAssetNode(faction, def) !== null)
-      .sort((a, b) => a.tier - b.tier || a.cost - b.cost || a.id.localeCompare(b.id));
+      .sort(
+        (a, b) =>
+          a.tier - b.tier ||
+          factionProjectCost(breakdown, a) - factionProjectCost(breakdown, b) ||
+          a.id.localeCompare(b.id)
+      );
     return candidates[0] ?? null;
   }
 
-  /** Advance the active asset build using daily infrastructure revenue, or queue the next eligible work. */
+  /** Advance the active asset build from infrastructure revenue or capacity net, or queue the next work. */
   private stepFactionProject(faction: Faction, living: LivingWorldState): void {
     if (!faction.project && faction.projectQueue?.length) {
       this.promoteNextQueuedFactionProject(faction);
@@ -3986,10 +4004,34 @@ class LivingModel {
 
     if (faction.project) {
       const def = getFactionAsset(faction.project.assetId);
+      if (!def) {
+        faction.project = undefined;
+        this.promoteNextQueuedFactionProject(faction);
+        return;
+      }
       const breakdown = this.getFactionYieldBreakdown(faction);
+      const cost = factionProjectCost(breakdown, def);
+
+      if (breakdown.ledger) {
+        const reserve = Math.max(0, Number(faction.capacityReserve ?? 0) || 0);
+        const daily = factionProjectDaily(breakdown);
+        const budget = Math.max(daily * SEASON_DAYS, reserve > 0 ? FACTION_CAPACITY_PROJECT_RESERVE : 0);
+        const seasonalDraw = Math.min(budget, reserve);
+        if (seasonalDraw <= 0) return;
+        faction.capacityReserve = Math.round((reserve - seasonalDraw) * 100) / 100;
+        const remaining = (faction.project.remainingCost ?? cost) - seasonalDraw;
+        if (remaining <= 0) {
+          this.completeFactionProject(faction, living);
+        } else {
+          faction.project.remainingCost = Math.round(remaining * 100) / 100;
+          faction.project.turnsLeft = Math.max(1, Math.ceil(remaining / seasonalDraw));
+        }
+        return;
+      }
+
       const seasonalDraw = breakdown.economy.projectDaily * SEASON_DAYS;
-      if (seasonalDraw > 0 && def) {
-        const remaining = (faction.project.remainingCost ?? def.cost) - seasonalDraw;
+      if (seasonalDraw > 0) {
+        const remaining = (faction.project.remainingCost ?? cost) - seasonalDraw;
         if (remaining <= 0) {
           this.completeFactionProject(faction, living);
         } else {
@@ -4020,13 +4062,14 @@ class LivingModel {
     if (!def || !target || (target.node.assets ?? []).includes(assetId)) return false;
 
     const breakdown = this.getFactionYieldBreakdown(faction);
-    const turns = projectedAssetSeasons(def.cost, breakdown.economy.projectDaily) ?? def.tier;
+    const cost = factionProjectCost(breakdown, def);
+    const turns = projectedAssetSeasons(cost, factionProjectDaily(breakdown)) ?? def.tier;
     faction.project = {
       assetId,
       nodeKey: factionSuppressionNodeKey(target.node, target.isHq),
       turnsLeft: turns,
-      totalCost: def.cost,
-      remainingCost: def.cost
+      totalCost: cost,
+      remainingCost: cost
     };
     return true;
   }
@@ -4309,8 +4352,15 @@ class LivingModel {
     return Math.round(upstream.economy.dayBalance * SEASON_DAYS * 100) / 100;
   }
 
-  /** Bank the faction's season: upstream income less its forces' upkeep; debt disbands a block. */
+  /** Bank the faction's season: credits on market, capacity otherwise; market debt disbands a block. */
   private applyFactionTreasury(faction: Faction, living: LivingWorldState): void {
+    const breakdown = this.getFactionYieldBreakdown(faction);
+    if (breakdown.ledger) {
+      const current = Math.max(0, Number(faction.capacityReserve ?? 0) || 0);
+      const next = current + breakdown.ledger.net * SEASON_DAYS;
+      faction.capacityReserve = Math.round(Math.max(0, next) * 100) / 100;
+      return;
+    }
     faction.treasury = Math.round((Number(faction.treasury ?? 0) + this.factionSeasonalGold(faction)) * 100) / 100;
     if (faction.treasury < 0) this.settleFactionDebt(faction, living);
   }

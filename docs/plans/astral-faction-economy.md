@@ -1,6 +1,6 @@
 # Plan — Astral Faction Economy: A Micro-System with a Host Lease
 
-**Status:** Slices 1–2 delivered; slices 3–7 proposed
+**Status:** Slices 1–3 delivered; slices 4–7 proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
 people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and
@@ -152,6 +152,7 @@ tests it; slice 4 turns it into host lines.
 ```
 productivity = FACTION_PRODUCTIVITY[category]
 gross = effectiveCrew × FACTION_OUTPUT_PER_HEAD × productivity
+      + Σ completed asset capacity yields
 ```
 
 First-pass anchors:
@@ -212,8 +213,8 @@ sizeFactor     = 1 + 0.15 × log10(max(1, nodeCount))
 
 - Court is 5% for religious and political factions, 1–2% otherwise.
 - Corruption starts from the existing category base (8–16), shifts by alignment, and is clamped 4–30.
-- Regiment upkeep is still priced in credits. Slice 1 converts it at `10 credits = 1 capacity` as a
-  temporary bridge; slice 3 prices regiments directly.
+- Regiment upkeep reads the roster's `capacityCost` per AER block: `(hp ÷ 1000) × Σ capacity pools`,
+  divided by the season. A unit without a capacity cost loads nothing.
 
 ### 5.3 Payment order
 
@@ -346,14 +347,17 @@ burgImpact?: {
 };
 ```
 
-Market keeps `cost`, `yields.gold` and `burgImpact.gold`. Non-market uses the capacity fields. Until the
-catalog is authored, defaults derive from tier: cost `0.5 / 1.2 / 2.5`, upkeep `0.02 / 0.05 / 0.12`, yield
-`0.03 / 0.06 / 0.12`.
+Market keeps `cost`, `yields.gold` and `burgImpact.gold`. Non-market uses the capacity fields. Every
+catalog asset now authors its capacity cost, upkeep, yield and host impact. Custom civ buildings fall
+back to tier defaults: cost `0.5 / 1.2 / 2.5`, upkeep `0.02 / 0.05 / 0.12`, yield `0.03 / 0.06 / 0.12`.
 
 ### 8.2 Projects
 
 - Non-market projects consume `capacityCost` from net, not the infrastructure bucket.
-- `FACTION_PROJECT_RESERVE` becomes a capacity threshold (start at 1.0).
+- A non-market faction banks `ledger.net × 90` into `capacityReserve` each season; an active work draws
+  from that reserve until it completes.
+- `FACTION_PROJECT_RESERVE` becomes a capacity threshold (`1.0`); a work commits at most half of daily
+  net while it runs.
 - A mixed faction pays a project from the reserve of its node's mode.
 
 ### 8.3 Charters
@@ -420,7 +424,8 @@ The faction sheet should look like a miniature System Capacity dialog. The facti
 | `FACTION_SECRECY_RATE` | 0.15 |
 | `FACTION_HOSTILE_FRICTION` | 0.10 |
 | `FACTION_MAX_FRICTION` | 0.60 |
-| `FACTION_CREDITS_PER_CAPACITY` | 10 (temporary) |
+| `FACTION_CAPACITY_PROJECT_RESERVE` | 1 |
+| `FACTION_PROJECT_NET_SHARE` | 0.5 |
 
 Target bands:
 
@@ -458,11 +463,17 @@ work a single, tested ledger.
 - Tests cover category affinity, guard weighting, crew/asset mix shifts and the existing embedded cap,
   external posture, shortage and reserve behaviour.
 
-### Slice 3 — Assets and projects
+### Slice 3 — Assets and projects (delivered)
 
-- Add capacity cost, upkeep, yields and host impact to the asset catalog.
-- Price projects and the reserve threshold in capacity.
-- Convert or retire credit-priced regiment upkeep.
+- `FactionAssetDef` has `capacityCost`, `capacityUpkeep`, `yields.capacity` and capacity host-impact
+  fields. Every catalog asset authors them; custom civ buildings derive tier defaults.
+- Completed assets add their capacity yield to gross, and their authored upkeep replaces the tier
+  fallback.
+- Non-market works are priced in capacity, funded from `capacityReserve`, and commit half of daily net.
+  A command faction's season now banks net into `capacityReserve` instead of `treasury`.
+- Market projects still use credits and infrastructure revenue.
+- Regiment upkeep now reads the roster's per-block `capacityCost`; the credit bridge is retired for
+  non-market factions.
 
 ### Slice 4 — Host effects
 

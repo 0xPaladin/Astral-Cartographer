@@ -1566,7 +1566,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       expect(temple.influence).toBeGreaterThan(0);
     });
 
-    it("banks a command faction's season as influence and reads command allocations", () => {
+    it("banks a command faction's season as capacity and reads command allocations", () => {
       const temple = Factions.add({
         name: "Order of the Astral Dawn",
         category: "religious",
@@ -1587,12 +1587,38 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       expect(before.mode).toBe("command");
       expect(before.dailyIncome).toBeGreaterThan(0);
       expect(before.influenceDaily).toBe(before.dailyIncome);
-      const treasuryBefore = temple.treasury ?? 0;
+      expect(before.ledger?.net).toBeGreaterThan(0);
+      const reserveBefore = temple.capacityReserve ?? 0;
 
       Living.stepFactionEmpire(living);
 
-      expect(temple.treasury).toBeGreaterThan(treasuryBefore);
+      expect(temple.capacityReserve).toBeGreaterThan(reserveBefore);
       expect(state.economy.treasury).toBe(0); // no credits leak into the command ledger
+    });
+
+    it("funds a command faction's work from capacity reserve", () => {
+      const temple = Factions.add({
+        name: "Order of the Astral Dawn",
+        category: "religious",
+        type: "religious_order",
+        allegiance: "autonomous",
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      });
+      const living = Living.init();
+      runEconomy();
+      const state = pack.states[1];
+      state.economy.mode = "command";
+      temple.capacityReserve = 5;
+
+      expect(Living.commissionFactionAsset(temple.i, "wayside_shrine", "hq")).toBe(true);
+      const before = Living.getFactionYieldBreakdown(temple);
+      expect(before.ledger?.net).toBeGreaterThan(0);
+      expect(temple.project?.totalCost).toBeCloseTo(0.4, 2);
+
+      Living.stepFactionEmpire(living);
+
+      expect(temple.hq.assets).toContain("wayside_shrine");
+      expect(temple.capacityReserve).toBeLessThan(5 + (before.ledger?.net ?? 0) * 90);
     });
 
     it("does not book a command patron's charter tithe as credits", () => {

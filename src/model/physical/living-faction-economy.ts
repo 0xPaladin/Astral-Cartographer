@@ -2,8 +2,9 @@
 // retainers and tithes read off the last economy run rather than abstract cell yields.
 
 import type { Expense } from "@/data/expenses";
-import { getFactionAsset } from "@/data/faction-assets";
+import { factionAssetCapacityUpkeep, factionAssetCapacityYield, getFactionAsset } from "@/data/faction-assets";
 import { getPfTeam } from "@/data/pathfinder-downtime";
+import { MEN_PER_BLOCK } from "@/data/roster-content";
 import { Corruption } from "@/model/economy/corruption";
 import { Deals } from "@/model/economy/deals";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
@@ -48,7 +49,6 @@ export const FACTION_GUARD_UPKEEP = 0.00005; // capacity a day per guard
 export const FACTION_ADMIN_UPKEEP = 0.000002; // capacity a day per staff member
 export const FACTION_ADMIN_RATE = 0.04; // administration's share of distributable output
 export const FACTION_SIZE_DRAG = 0.15; // extra admin per order of magnitude of nodes
-export const FACTION_CREDITS_PER_CAPACITY = 10; // temporary bridge for credit-priced regiment upkeep
 export const FACTION_FRICTION_BASE = 0.05;
 export const FACTION_REACH_RATE = 0.25;
 export const FACTION_SECRECY_RATE = 0.15;
@@ -72,8 +72,6 @@ const FACTION_COURT_RATE: Record<FactionCategory, number> = {
   political: 0.05,
   adventuring: 0.01
 };
-
-const FACTION_ASSET_UPKEEP: Record<1 | 2 | 3, number> = { 1: 0.02, 2: 0.05, 3: 0.12 };
 
 export const FACTION_GUARD_OUTPUT_WEIGHT = 0.8; // guards produce security, not full economic output
 export const FACTION_ASSET_CREW_WEIGHT = 0.8; // asset crews are staff with a modest output weight
@@ -1182,8 +1180,15 @@ function nodeFrictionRate(faction: Faction, node: FactionHq | FactionOutpost): n
 
 function nodeAssetUpkeep(node: FactionHq | FactionOutpost): number {
   return (node.assets ?? []).reduce((sum, assetId) => {
-    const tier = getFactionAsset(assetId)?.tier;
-    return sum + (tier ? FACTION_ASSET_UPKEEP[tier] : 0);
+    const def = getFactionAsset(assetId);
+    return sum + (def ? factionAssetCapacityUpkeep(def) : 0);
+  }, 0);
+}
+
+function nodeAssetYield(node: FactionHq | FactionOutpost): number {
+  return (node.assets ?? []).reduce((sum, assetId) => {
+    const def = getFactionAsset(assetId);
+    return sum + (def ? factionAssetCapacityYield(def) : 0);
   }, 0);
 }
 
@@ -1194,13 +1199,15 @@ function factionRegimentUpkeepCapacity(faction: Faction): number {
     const seasonal = faction.military.reduce(
       (total, regiment) =>
         total +
-        (regiment.units ?? []).reduce(
-          (sum, block) => sum + (block.hp > 0 ? (unitTypes[block.type]?.upkeep ?? 0) * block.hp : 0),
-          0
-        ),
+        (regiment.units ?? []).reduce((sum, block) => {
+          if (block.hp <= 0) return sum;
+          const load = unitTypes[block.type]?.capacityCost;
+          const capacity = load ? load.m + load.w + load.s + load.c : 0;
+          return sum + (block.hp / MEN_PER_BLOCK) * capacity;
+        }, 0),
       0
     );
-    return seasonal / SEASON_DAYS / FACTION_CREDITS_PER_CAPACITY;
+    return seasonal / SEASON_DAYS;
   } catch {
     return 0;
   }
@@ -1237,7 +1244,7 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
     const crew = factionNodeCrew(faction, node);
     const people = crew.staff + crew.guards;
     const hostGross = nodeHostGross(node);
-    const rawGross = crew.effectiveCrew * FACTION_OUTPUT_PER_HEAD * productivity;
+    const rawGross = crew.effectiveCrew * FACTION_OUTPUT_PER_HEAD * productivity + nodeAssetYield(node);
     const hostNodes = perHost.get(node.burgId ?? -1) ?? 1;
     const cap =
       posture === "embedded" && hostGross > 0
@@ -1286,7 +1293,7 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
   const upkeepPaid = Math.min(upkeep.total, distributable);
   const shortage = Math.max(0, upkeep.total - distributable);
   const net = Math.max(0, distributable - upkeep.total);
-  const reserve = Number(faction.capacityReserve ?? 0);
+  const reserve = Math.max(0, Number(faction.capacityReserve ?? 0) || 0);
   const shortageShare = upkeep.total > 0 ? shortage / upkeep.total : 0;
   const secrecy =
     nodes.length > 0

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { getAllFactionAssets, getFactionAsset, getFactionAssetsByTrack } from "./faction-assets";
+import type { FactionAssetDef } from "@/types/factions";
+import {
+  factionAssetCapacityCost,
+  factionAssetCapacityImpact,
+  factionAssetCapacityUpkeep,
+  factionAssetCapacityYield,
+  getAllFactionAssets,
+  getFactionAsset,
+  getFactionAssetsByTrack
+} from "./faction-assets";
 
 describe("FACTION_ASSETS_CATALOG", () => {
   it("contains at least 20 defined assets across multiple tracks", () => {
@@ -25,5 +34,27 @@ describe("FACTION_ASSETS_CATALOG", () => {
     const commercialAssets = getFactionAssetsByTrack("commercial");
     expect(commercialAssets.length).toBeGreaterThanOrEqual(3);
     expect(commercialAssets.map(a => a.id)).toContain("grand_exchange");
+  });
+
+  it("prices non-market works in capacity", () => {
+    const depot = getFactionAsset("trade_depot")!;
+    expect(factionAssetCapacityCost(depot)).toBe(0.5);
+    expect(factionAssetCapacityUpkeep(depot)).toBe(0.02);
+    expect(factionAssetCapacityYield(depot)).toBe(0.04);
+    expect(factionAssetCapacityImpact(depot).capacity).toBe(0.02);
+  });
+
+  it("falls back to tier defaults for assets without authored capacity values", () => {
+    const fallback = { tier: 2, yields: {} } as unknown as FactionAssetDef;
+    expect(factionAssetCapacityCost(fallback)).toBe(1.2);
+    expect(factionAssetCapacityUpkeep(fallback)).toBe(0.05);
+    expect(factionAssetCapacityYield(fallback)).toBe(0.06);
+  });
+
+  it("gives every catalog asset a positive capacity cost and upkeep", () => {
+    for (const asset of getAllFactionAssets()) {
+      expect(factionAssetCapacityCost(asset)).toBeGreaterThan(0);
+      expect(factionAssetCapacityUpkeep(asset)).toBeGreaterThan(0);
+    }
   });
 });

@@ -172,6 +172,13 @@ describe("Faction capacity ledger", () => {
     expect(ledger.upkeep.buildings).toBeCloseTo(0.07, 2);
   });
 
+  it("adds completed asset yield to gross", () => {
+    const plain = computeFactionLedger(faction())!;
+    const withDepot = computeFactionLedger(faction({ hq: { ...faction().hq, assets: ["trade_depot"] } }))!;
+
+    expect(withDepot.gross - plain.gross).toBeCloseTo(0.04, 2);
+  });
+
   it("weights crew output by category affinity", () => {
     const hq = { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 0 }, teams: [team("craftspeople")] };
     const commercial = computeFactionLedger(faction({ category: "commercial", scale: 1000, hq }))!;

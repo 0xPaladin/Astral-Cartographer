@@ -184,6 +184,10 @@ export interface FactionAssetDef {
   track: FactionCategory | "wilder" | "scholarly";
   tier: 1 | 2 | 3;
   cost: number;
+  /** Capacity construction cost for non-market factions; falls back to the tier default */
+  capacityCost?: number;
+  /** Capacity upkeep a day for non-market factions; falls back to the tier default */
+  capacityUpkeep?: number;
   requiredTech?: string;
   location: FactionAssetLocation;
   description: string;
@@ -191,6 +195,7 @@ export interface FactionAssetDef {
   garrison?: number; // guards the completed work requires
   yields: {
     gold?: number;
+    capacity?: number;
     influence?: number;
     militaryCap?: number;
     secrecy?: number;
@@ -198,7 +203,11 @@ export interface FactionAssetDef {
   };
   burgImpact?: {
     gold?: number;
+    capacity?: number;
+    upkeep?: number;
+    unrest?: number;
     stability?: number;
+    access?: number;
   };
 }
 

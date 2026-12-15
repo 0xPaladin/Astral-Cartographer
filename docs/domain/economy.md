@@ -257,7 +257,7 @@ A command polity does not put domestic credits on its books. `CrossModeTrade` ([
 
 `effectiveFactionMode` derives a faction's mode from its HQ's host polity, then its patron. A market faction keeps credit income and expenses. A command or post-scarcity faction banks **influence**: `factionUpstreamIncome` reads `command.effective` and `command.leaked` instead of `spent` and `pocketed`, `faction.treasury` is its influence reserve, and the dialogs format values through `formatFactionValue` (`✦`). Chartered tithes from non-market factions do not create credit lines in command patrons.
 
-**Planned:** non-market factions move to a local-first **capacity ledger** — crew production, building/force/admin/court/corruption upkeep, net reserve and host adjustment lines in the same unit as systems. Slice 1 adds `computeFactionLedger()` and `FactionYieldBreakdown.ledger`; the influence path above remains the active behaviour until the later slices wire the ledger into reserves, assets, host effects and the UI. See [astral-faction-economy.md](../plans/astral-faction-economy.md).
+**Planned:** non-market factions move to a local-first **capacity ledger** — crew production, building/force/admin/court/corruption upkeep, net reserve and host adjustment lines in the same unit as systems. `computeFactionLedger()` and `FactionYieldBreakdown.ledger` are live; a non-market faction now banks net into `capacityReserve` and funds capacity-priced works from it. Host effects and the faction sheet are the remaining slices. The influence income path above stays for the old ledger until the UI switches. See [astral-faction-economy.md](../plans/astral-faction-economy.md).
 
 ### Seeing and exporting the modes
 
