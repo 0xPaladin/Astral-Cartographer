@@ -4,6 +4,7 @@
 import { Controllers } from "@/controllers";
 import { SCHEME_GOAL_BY_ID, SCHEME_VERB_LABELS } from "@/data/scheme-goals";
 import { Living } from "@/model/physical/living-generator";
+import { FactionArmies } from "@/model/political/faction-armies";
 import { Factions } from "@/model/political/factions-generator";
 import { getCellPoint } from "@/model/story/journeys/journey-places";
 import { clearLivingToasts, drawLivingOverlay, removeLivingOverlay } from "@/renderers/draw-living-overlay";
@@ -566,9 +567,12 @@ function actorName(row: PlannedRow): string {
     return id && province?.name ? province.name : t("The provinces");
   }
   if (kind === "world") return id ? (pack.states[id]?.name ?? `State ${id}`) : t("The world");
-  const owner = kind === "state_army" ? pack.states[id] : pack.factions?.find(entry => entry.i === id);
-  const regiment = (owner?.military ?? []).find(entry => entry.i === (row.regiment ?? 0));
-  return regiment?.name ?? `${owner?.name ?? "—"} · #${row.regiment ?? 0}`;
+  const stateOwner = kind === "state_army" ? pack.states[id] : undefined;
+  const factionOwner = kind === "state_army" ? undefined : pack.factions?.find(entry => entry.i === id);
+  const regiments = stateOwner ? (stateOwner.military ?? []) : factionOwner ? FactionArmies.get(factionOwner) : [];
+  const ownerName = stateOwner?.name ?? factionOwner?.name;
+  const regiment = regiments.find(entry => entry.i === (row.regiment ?? 0));
+  return regiment?.name ?? `${ownerName ?? "—"} · #${row.regiment ?? 0}`;
 }
 
 function actorType(row: PlannedRow): string {

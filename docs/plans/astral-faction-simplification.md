@@ -1,6 +1,6 @@
 # Plan — Faction Simplification: Crews and Buildings Only
 
-**Status:** Phases 1–4 delivered; phase 5 proposed
+**Status:** Phases 1–5 delivered
 **Branch:** `astral-factions-characters`
 **Goal:** Remove the duplicated faction layers. A faction node has **crews** (Pathfinder teams) and one
 **building** (Pathfinder `BurgBuilding` with rooms). Those two layers are the only source of faction
@@ -158,12 +158,15 @@ The migration is idempotent and runs in `auto-update.ts` plus `Factions.add()`.
 - The old `faction.military` reads in movement, battle, siege, raid and muster code work unchanged through
   the accessor. Phase 5 removes the alias and rewrites those reads to `FactionArmies` directly.
 
-### Phase 5 — Cleanup
+### Phase 5 — Cleanup (delivered)
 
-- Remove deprecated types and save fields.
-- Remove asset-only tests and fixtures.
-- Update the Economy and Factions wikis.
-- Full-suite and save/load coverage.
+- Deleted `faction-assets.ts`, `FactionAssetDef`, `FactionAssetLocation` and all asset fields on faction
+  nodes.
+- Removed faction asset projects, project queues, `commissionFactionAsset`, `dequeueFactionProject`,
+  `projectDaily` and the faction `build_work` agenda.
+- Removed the `military` runtime alias; battle and raid code now calls `FactionArmies` directly.
+- Removed `desiredAssets` from archetypes and the asset commission path from market income.
+- Updated faction, threat, renderer, save and catalog tests; the full suite covers the simplified model.
 
 ---
 

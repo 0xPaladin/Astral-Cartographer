@@ -13,7 +13,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateForm: "Plutocracy",
     markerIcon: "💰",
     description: "Continental mercantile syndicate dominating trade lanes, chartered ports, and banking.",
-    desiredAssets: ["trade_depot", "counting_house", "grand_exchange"],
     desiredTechs: ["currency", "banking", "sailing", "economics"],
     defaultValues: ["greed", "order"]
   },
@@ -28,7 +27,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateForm: "Heroic League",
     markerIcon: "⚔️",
     description: "Realm-spanning brotherhood of free blades, relic seekers, and monster hunters.",
-    desiredAssets: ["chapter_lodge", "seeker_archives", "grand_conclave"],
     desiredTechs: ["iron_working", "writing", "education"],
     defaultValues: ["valor", "honor"]
   },
@@ -43,7 +41,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateForm: "Magocracy",
     markerIcon: "📜",
     description: "Sanctum of wizards, astrologers, and alchemists charting astral and arcane phenomena.",
-    desiredAssets: ["seeker_archives", "alchemical_lab", "grand_conclave"],
     desiredTechs: ["writing", "philosophy", "education", "scientific_theory"],
     defaultValues: ["knowledge", "mysticism"]
   },
@@ -58,7 +55,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateForm: "Warden Protectorate",
     markerIcon: "🏹",
     description: "Bound order of border rangers, scouts, and wardens guarding wild marches.",
-    desiredAssets: ["chapter_lodge", "wayside_shrine"],
     desiredTechs: ["archery", "animal_husbandry", "writing"],
     defaultValues: ["nature", "vigilance"]
   },
@@ -74,7 +70,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateRosterId: "knightsRoster",
     markerIcon: "🛡️",
     description: "Militant templars and paladins waging pious crusades and defending sacred shrines.",
-    desiredAssets: ["wayside_shrine", "muster_camp", "war_citadel"],
     desiredTechs: ["chivalry", "iron_working", "theology"],
     defaultValues: ["faith", "valor"]
   },
@@ -91,7 +86,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     raidThreshold: 5,
     markerIcon: "🕯️",
     description: "Secretive fanatics spreading forbidden prophecy, subversion, and end-times zealotry.",
-    desiredAssets: ["safe_house", "wayside_shrine", "ritual_sanctum"],
     desiredTechs: ["theology", "philosophy"],
     defaultValues: ["zeal", "secrecy"]
   },
@@ -106,7 +100,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateForm: "Shadow Enclave",
     markerIcon: "🗡️",
     description: "Interlocking syndicate of smugglers, thieves, and veiled assassins subverting cities.",
-    desiredAssets: ["safe_house", "smuggler_tunnel", "shadow_court"],
     desiredTechs: ["masonry", "optics", "guilds"],
     defaultValues: ["greed", "subterfuge"]
   },
@@ -121,7 +114,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateForm: "Confederated Duchy",
     markerIcon: "👑",
     description: "Dynastic league of disaffected lords, pretenders, and powerbrokers vying for the crown.",
-    desiredAssets: ["informant_ring", "printing_cell", "shadow_directorate"],
     desiredTechs: ["chivalry", "civil_service"],
     defaultValues: ["lineage", "ambition"]
   },
@@ -137,7 +129,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     stateRosterId: "freeGuildsRoster",
     markerIcon: "⚔️",
     description: "Hardened free company of pikemen and heavy horse selling war to any sovereign patron.",
-    desiredAssets: ["muster_camp", "armory_forge", "war_citadel"],
     desiredTechs: ["iron_working", "chivalry", "steel"],
     defaultValues: ["valor", "wealth"]
   },
@@ -154,7 +145,6 @@ export const FACTIONS_CATALOG: Record<string, FactionArchetypeDef> = {
     raidThreshold: 4,
     markerIcon: "💀",
     description: "Hostile warhost, cursed legions, and marauder chieftains carving empires out of ruin.",
-    desiredAssets: ["muster_camp", "armory_forge", "war_citadel"],
     desiredTechs: ["iron_working", "chivalry"],
     defaultValues: ["conquest", "might"]
   }

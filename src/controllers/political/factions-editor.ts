@@ -790,8 +790,7 @@ function addNewFaction(): void {
       cell: defaultCell,
       ...(defaultBurg !== undefined ? { burgId: defaultBurg } : {}),
       fortified: false,
-      secrecy: 0,
-      assets: []
+      secrecy: 0
     },
     treasury: 150,
     influence: 30
@@ -1598,7 +1597,6 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
         tier: 1,
         influence: 35,
         secrecy: faction.allegiance === "clandestine" ? 50 : 0,
-        assets: [],
         establishedYear: options?.map?.lore?.calendar?.year ?? 1000
       };
       faction.outposts.push(newOutpost);

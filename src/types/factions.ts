@@ -1,5 +1,4 @@
 import type { Alignment } from "@/data/culture-traits";
-import type { Regiment } from "@/model/political/military-generator";
 import type { EconomyMode } from "@/types/economy";
 import type { Emblem } from "@/types/emblems";
 import type { BurgSimState } from "@/types/living";
@@ -19,7 +18,7 @@ export type FactionExpansionScope = "local" | "province" | "state" | "culture" |
 
 export type FactionRelation = "Ally" | "Friendly" | "Neutral" | "Suspicion" | "Rival" | "Enemy";
 
-export type FactionAgendaKind = "expand_network" | "build_work" | "subvert" | "crusade_or_raid" | "ascend";
+export type FactionAgendaKind = "expand_network" | "subvert" | "crusade_or_raid" | "ascend";
 
 export interface FactionAgenda {
   kind: FactionAgendaKind;
@@ -29,8 +28,6 @@ export interface FactionAgenda {
   targetCell?: number;
   targetFactionId?: number;
   targetStateId?: number;
-  assetId?: string;
-  techId?: string;
   progress: number;
   required: number;
 }
@@ -59,7 +56,6 @@ export interface FactionHq {
   secrecy: number; // 0..100
   personnel?: FactionPersonnel;
   hostAdjustments?: FactionHostAdjustments;
-  assets: string[];
   sim?: BurgSimState;
   teams?: BurgTeamInstance[];
   building?: BurgBuilding;
@@ -76,26 +72,12 @@ export interface FactionOutpost {
   secrecy: number; // 0..100
   personnel?: FactionPersonnel;
   hostAdjustments?: FactionHostAdjustments;
-  assets: string[];
   establishedYear: number;
   pillaged?: boolean;
   sim?: BurgSimState;
   teams?: BurgTeamInstance[];
   building?: BurgBuilding;
   managers?: BurgManagerAssignment[];
-}
-
-export interface FactionProject {
-  assetId: string;
-  nodeKey: FactionNodeKey;
-  turnsLeft: number;
-  totalCost?: number;
-  remainingCost?: number;
-}
-
-export interface FactionQueuedProject {
-  assetId: string;
-  nodeKey: FactionNodeKey;
 }
 
 export interface Faction {
@@ -109,10 +91,6 @@ export interface Faction {
   budget?: FactionBudget;
   /** User-configurable 0..100 revenue extraction rates (defaults to category profile) */
   revenue?: FactionRevenueRates;
-  /** Active asset build funded from daily infrastructure revenue */
-  project?: FactionProject;
-  /** Pending asset builds queued after the active work */
-  projectQueue?: FactionQueuedProject[];
   /** User-configured daily revenue/cost adjustments */
   adjustments?: { name: string; value: number }[];
   /** Sim-owned daily revenue/cost lines (scheme pushes, hazards); merged with the user's where the economy reads them */
@@ -151,8 +129,6 @@ export interface Faction {
   stash?: number;
   influence: number;
   rosterId?: string;
-  /** Runtime army derived from martial crews; never persisted. */
-  military: Regiment[];
   /** Threat level 1..10 for dangerous factions; drives mission DC and display. */
   threatLevel?: number;
   raidThreshold?: number;
@@ -177,41 +153,6 @@ export interface Faction {
   parentFactionId?: number;
 }
 
-export type FactionAssetLocation = "any" | "burg" | "wilderness" | "hq_only";
-
-export interface FactionAssetDef {
-  id: string;
-  name: string;
-  track: FactionCategory | "wilder" | "scholarly";
-  tier: 1 | 2 | 3;
-  cost: number;
-  /** Capacity construction cost for non-market factions; falls back to the tier default */
-  capacityCost?: number;
-  /** Capacity upkeep a day for non-market factions; falls back to the tier default */
-  capacityUpkeep?: number;
-  requiredTech?: string;
-  location: FactionAssetLocation;
-  description: string;
-  crew?: number; // staff the completed work requires
-  garrison?: number; // guards the completed work requires
-  yields: {
-    gold?: number;
-    capacity?: number;
-    influence?: number;
-    militaryCap?: number;
-    secrecy?: number;
-    development?: number;
-  };
-  burgImpact?: {
-    gold?: number;
-    capacity?: number;
-    upkeep?: number;
-    unrest?: number;
-    stability?: number;
-    access?: number;
-  };
-}
-
 export interface FactionArchetypeDef {
   type: string;
   name: string;
@@ -225,7 +166,6 @@ export interface FactionArchetypeDef {
   raidThreshold?: number;
   markerIcon: string;
   description: string;
-  desiredAssets: readonly string[];
   desiredTechs: readonly string[];
   defaultValues: readonly string[];
 }
@@ -277,8 +217,6 @@ export interface FactionEconomyBreakdown {
   collectedDaily: number;
   /** Sum of daily revenue/cost adjustments, user and sim-owned */
   adjustmentsDaily: number;
-  /** Daily revenue allocated to queued asset construction */
-  projectDaily: number;
   /** Share of host burgs' product (%) */
   hostProductShare: number;
   /** Four state-style expense buckets */

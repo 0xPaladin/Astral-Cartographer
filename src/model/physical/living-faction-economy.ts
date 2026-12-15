@@ -2,7 +2,6 @@
 // retainers and tithes read off the last economy run rather than abstract cell yields.
 
 import type { Expense } from "@/data/expenses";
-import { getFactionAsset } from "@/data/faction-assets";
 import { getPfRoom, getPfTeam } from "@/data/pathfinder-downtime";
 import { Corruption } from "@/model/economy/corruption";
 import { Deals } from "@/model/economy/deals";
@@ -201,22 +200,9 @@ const NONE: FactionUpstreamIncome = {
   hostProduct: 0
 };
 
-export const COMMERCIAL_ASSETS = [
-  "trade_depot",
-  "counting_house",
-  "grand_exchange",
-  "bazaar",
-  "harbor",
-  "seaport",
-  "bank"
-];
-const COMMISSION_PER_ASSET = 0.03;
-const DEFAULT_COMMISSION_TOP = 0.15;
 const SMUGGLING_EMBARGO_BONUS = 1.5; // blocked trade pays smugglers best
 const INFLUENCE_TOP = 3; // a season
 const DEFAULT_CHARTER_RATE = 15; // % of upstream gold to the patron state
-
-export const COMMISSION_PER_ASSET_SHARE = COMMISSION_PER_ASSET;
 
 export function defaultFactionRevenueRates(
   category: FactionCategory,
@@ -356,8 +342,6 @@ function hinterlandEarned(node: FactionHq | FactionOutpost): number {
   return rn(earned, 2);
 }
 
-export { COMMISSION_PER_ASSET };
-
 /** Upstream accounts are readable only after a full economy run on a whole map */
 export function canReadUpstreamEconomy(): boolean {
   return Boolean(pack?.deals?.length && pack.cells?.market && options.map.goods?.length);
@@ -393,11 +377,7 @@ function commercialLines(
 ): FactionRevenueLine[] {
   const hostBurg = burgId ? pack.burgs?.[burgId] : undefined;
   const marketId = Number(pack.cells.market?.[node.cell] ?? 0);
-  const assets = node.assets ?? [];
-  const commerce = assets.filter(asset => COMMERCIAL_ASSETS.includes(asset)).length;
-  const rawCommission = rates.secondary / 100 + COMMISSION_PER_ASSET * commerce;
-  const commission =
-    rates.secondary <= 5 ? Math.min(DEFAULT_COMMISSION_TOP, rawCommission) : Math.min(1, rawCommission);
+  const commission = Math.min(1, rates.secondary / 100);
   const factor = leaderIncomeFactor(faction) * infFactor;
   const mfgDaily = (hostBurg?.product ?? 0) * (rates.primary / 100) * factor;
   const marketDaily = marketTurnover(marketId, burgId) * commission * factor;
@@ -562,8 +542,6 @@ export function factionUpstreamIncome(faction: Faction, node: FactionHq | Factio
     }
   }
 
-  const assetDaily = (node.assets ?? []).reduce((sum, aid) => sum + (getFactionAsset(aid)?.yields?.gold ?? 0), 0);
-  if (assetDaily > 0) lines.push({ key: "asset_extraction", label: "Asset extraction", daily: assetDaily });
   if (!lines.length && (!hostStateId || !state?.i || state.removed)) return NONE;
 
   const dailyGross = lines.reduce((sum, line) => sum + line.daily, 0);
@@ -866,11 +844,9 @@ export interface FactionNodePresenceImpact {
   stabilityDelta: number;
   presenceGoldDaily: number;
   presenceStabilityDelta: number;
-  assetGoldDaily: number;
-  assetStabilityDelta: number;
 }
 
-/** Combined local host impact (presence + local completed assets) for one active faction node */
+/** Combined local host impact for one active faction node */
 export function factionNodeHostPresence(
   faction: Faction,
   node: FactionHq | FactionOutpost,
@@ -882,9 +858,7 @@ export function factionNodeHostPresence(
       goldDaily: 0,
       stabilityDelta: 0,
       presenceGoldDaily: 0,
-      presenceStabilityDelta: 0,
-      assetGoldDaily: 0,
-      assetStabilityDelta: 0
+      presenceStabilityDelta: 0
     };
   }
 
@@ -940,37 +914,16 @@ export function factionNodeHostPresence(
   const presenceGoldDaily = hasBurg ? rn(baseGold * weight, 2) : 0;
   const presenceStabilityDelta = hasState ? rn(baseStab * weight, 1) : 0;
 
-  let assetGoldDaily = 0;
-  let assetStabilityDelta = 0;
-  for (const aid of node.assets ?? []) {
-    const def = getFactionAsset(aid);
-    if (!def?.burgImpact) continue;
-    if (hasBurg && def.burgImpact.gold) assetGoldDaily += def.burgImpact.gold;
-    if (hasState && def.burgImpact.stability) assetStabilityDelta += def.burgImpact.stability;
-  }
-
-  assetGoldDaily = rn(assetGoldDaily, 2);
-  assetStabilityDelta = rn(assetStabilityDelta, 1);
-
   // the node's flat host adjustments ride on top, unscaled by influence or prosperity
   const extraGoldDaily = hasBurg ? rn(node.hostAdjustments?.gold ?? 0, 2) : 0;
   const extraStabilityDelta = hasState ? rn(node.hostAdjustments?.stability ?? 0, 1) : 0;
 
   return {
-    goldDaily: rn(presenceGoldDaily + assetGoldDaily + extraGoldDaily, 2),
-    stabilityDelta: rn(presenceStabilityDelta + assetStabilityDelta + extraStabilityDelta, 1),
+    goldDaily: rn(presenceGoldDaily + extraGoldDaily, 2),
+    stabilityDelta: rn(presenceStabilityDelta + extraStabilityDelta, 1),
     presenceGoldDaily,
-    presenceStabilityDelta,
-    assetGoldDaily,
-    assetStabilityDelta
+    presenceStabilityDelta
   };
-}
-
-/** Projected seasons to fund an asset cost from daily infrastructure revenue */
-export function projectedAssetSeasons(cost: number, projectDaily: number): number | null {
-  if (cost <= 0) return 1;
-  if (projectDaily <= 0) return null;
-  return Math.max(1, Math.ceil(cost / (projectDaily * SEASON_DAYS)));
 }
 
 /** Compute the daily state-style Revenue & Expenses breakdown for a faction. */
@@ -1078,8 +1031,6 @@ export function computeFactionEconomy(
     FactionExpenseBucket,
     FactionExpenseLine
   >;
-  const infraLine = byBucket.infrastructure;
-  const projectDaily = rn(infraLine.effectiveDaily * (0.4 + 0.6 * infraLine.provision), 2);
   const spentDaily = expenses.reduce((sum, e) => sum + e.daily, 0);
   const spentShare = expenses.reduce((sum, e) => sum + e.share, 0);
   const requiredTotalDaily = rn(
@@ -1126,7 +1077,6 @@ export function computeFactionEconomy(
     revenueLines,
     collectedDaily,
     adjustmentsDaily,
-    projectDaily,
     hostProductShare,
     expenses,
     spentShare,

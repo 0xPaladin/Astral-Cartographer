@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { factionPersonnelSeed } from "@/model/physical/living-faction-economy";
 import type { Burg } from "@/model/political/burgs-generator";
 import { createTeamInstance } from "@/model/political/downtime-engine";
+import { FactionArmies } from "@/model/political/faction-armies";
 import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
 import type { State } from "@/model/political/states-generator";
 import type { Marker } from "@/model/story/markers-generator";
@@ -101,8 +102,8 @@ describe("FactionsGenerator", () => {
     expect(brigandFaction).toBeDefined();
     expect(brigandFaction?.type).toBe("dread_host");
     expect(brigandFaction?.allegiance).toBe("hostile");
-    expect(brigandFaction?.military.length).toBeGreaterThanOrEqual(1);
-    expect(brigandFaction?.military[0].cell).toBe(15);
+    expect(FactionArmies.get(brigandFaction!).length).toBeGreaterThanOrEqual(1);
+    expect(FactionArmies.get(brigandFaction!)[0].cell).toBe(15);
   });
 
   it("generates factions with 10x Pathfinder teams/buildings and without legacy tier", () => {
@@ -143,10 +144,10 @@ describe("FactionsGenerator", () => {
       name: "The New Consortium",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot", "counting_house"] },
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
       outposts: [
-        { burgId: 2, cell: 20, tier: 1, influence: 50, secrecy: 0, assets: ["trade_depot"], establishedYear: 990 },
-        { burgId: 3, cell: 30, tier: 1, influence: 50, secrecy: 0, assets: [], establishedYear: 995 }
+        { burgId: 2, cell: 20, tier: 1, influence: 50, secrecy: 0, establishedYear: 990 },
+        { burgId: 3, cell: 30, tier: 1, influence: 50, secrecy: 0, establishedYear: 995 }
       ]
     });
 
@@ -179,7 +180,7 @@ describe("FactionsGenerator", () => {
       name: "Legacy Crew Test",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
     });
     faction.hq.teams = undefined;
     faction.hq.personnel = { extraStaff: 12, extraGuards: 4 };
@@ -197,16 +198,16 @@ describe("FactionsGenerator", () => {
       name: "Derived Host",
       category: "martial",
       type: "mercenary_company",
-      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
     });
-    const before = faction.military.length;
+    const before = FactionArmies.get(faction).length;
     expect(before).toBeGreaterThan(0);
     expect(Object.keys(faction)).not.toContain("military");
     expect(JSON.stringify(faction)).not.toContain('"military"');
 
     faction.hq.teams ??= [];
     faction.hq.teams.push(createTeamInstance(faction.hq.teams, "soldiers"));
-    expect(faction.military.length).toBeGreaterThanOrEqual(before);
+    expect(FactionArmies.get(faction).length).toBeGreaterThanOrEqual(before);
   });
 
   it("sizes personnel from influence, tier, category and node kind", () => {
@@ -234,7 +235,6 @@ describe("FactionsGenerator", () => {
       tier: 1,
       influence: 50,
       secrecy: 0,
-      assets: ["trade_depot"],
       establishedYear: 990
     };
 
@@ -247,12 +247,10 @@ describe("FactionsGenerator", () => {
     expect(sim.maxHp).toBe(100);
     expect(sim.isMajor).toBe(true);
 
-    outpost.assets.push("vault");
     const reconciled = ensureFactionNodeSim(outpost, false);
     expect(reconciled).toBe(sim);
     expect(reconciled.civBuildings).toBeUndefined();
     expect(reconciled.buildings).toEqual([]);
-    expect(outpost.assets).toEqual(["trade_depot", "vault"]);
   });
 
   it("initializes BurgSimState on HQs/Outposts and ArmyBlock[] on military regiments", () => {
@@ -281,8 +279,8 @@ describe("FactionsGenerator", () => {
         expect(outpost.teams?.length).toBeGreaterThan(0);
       }
 
-      // Military regiments have ArmyBlock[] populated
-      for (const reg of faction.military) {
+      // Derived armies have ArmyBlock[] populated
+      for (const reg of FactionArmies.get(faction)) {
         expect(reg.units).toBeDefined();
         expect(reg.units?.length).toBeGreaterThan(0);
         expect(reg.units?.[0].hp).toBeGreaterThan(0);
@@ -309,7 +307,7 @@ describe("FactionsGenerator", () => {
       for (const op of faction.outposts) {
         expect(op.influence).toBeGreaterThanOrEqual(20);
         expect(op.influence).toBeLessThanOrEqual(60);
-        expect(op.assets.length).toBeGreaterThanOrEqual(1);
+        expect(op.building).toBeDefined();
       }
     }
     expect(hqInfluences.size).toBeGreaterThan(1);

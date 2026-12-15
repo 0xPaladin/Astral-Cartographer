@@ -60,7 +60,7 @@ describe("FactionsEditor", () => {
       name: "Golden Merchants",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 200,
       influence: 50
     });
@@ -90,7 +90,7 @@ describe("FactionsEditor", () => {
       name: "Command Guild",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 100,
       adjustments: [{ name: "Command grant", value: 12 }]
     });
@@ -112,14 +112,14 @@ describe("FactionsEditor", () => {
       name: "Golden Merchants",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     Factions.add({
       name: "Night Syndicate",
       category: "underworld",
       type: "thieves_guild",
-      hq: { cell: 2, burgId: 2, fortified: false, secrecy: 50, assets: [] }
+      hq: { cell: 2, burgId: 2, fortified: false, secrecy: 50 }
     });
 
     FactionsEditor.open();
@@ -151,7 +151,7 @@ describe("FactionsEditor", () => {
       name: "Wayfarers",
       category: "adventuring",
       type: "adventurer_guild",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["chapter_lodge"] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     openOutpostsDialog(faction.i);
@@ -196,7 +196,7 @@ describe("FactionsEditor", () => {
       name: "Iron Bank",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] },
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 100
     });
     faction.stash = 1000;
@@ -207,7 +207,6 @@ describe("FactionsEditor", () => {
       tier: 2,
       influence: 40,
       secrecy: 0,
-      assets: ["vault"],
       establishedYear: 1000
     });
     syncFactionState(faction);
@@ -277,7 +276,7 @@ describe("FactionsEditor", () => {
       name: "Gilded Compass",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
     faction.outposts.push({
       burgId: 2,
@@ -285,7 +284,6 @@ describe("FactionsEditor", () => {
       tier: 1,
       influence: 40,
       secrecy: 0,
-      assets: [],
       establishedYear: 1000
     });
     syncFactionState(faction);
@@ -325,7 +323,7 @@ describe("FactionsEditor", () => {
       name: "Guild of Traders",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     openOutpostsDialog(faction.i);
@@ -357,7 +355,7 @@ describe("FactionsEditor", () => {
       name: "Silver Vault",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     openOutpostsDialog(faction.i, "crews");
@@ -384,7 +382,7 @@ describe("FactionsEditor", () => {
       name: "Crimson Legion",
       category: "martial",
       type: "mercenary_company",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     openOutpostsDialog(faction.i, "crews");
@@ -405,7 +403,7 @@ describe("FactionsEditor", () => {
         name: "Stellar Combine",
         category: "commercial",
         type: "merchant_consortium",
-        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] }
+        hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
       });
 
       openOutpostsDialog(faction.i);
@@ -426,7 +424,7 @@ describe("FactionsEditor", () => {
       name: "Galactic Combine",
       category: "commercial",
       type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
     });
 
     FactionsEditor.open();

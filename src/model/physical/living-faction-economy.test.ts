@@ -11,11 +11,8 @@ import {
   effectiveFactionMode,
   factionNodeHostPresence,
   factionUpstreamIncome,
-  projectedAssetSeasons,
   SEASON_DAYS
 } from "./living-faction-economy";
-
-const HQ_ASSETS: string[] = [];
 
 function faction(overrides: Partial<Faction> = {}): Faction {
   return {
@@ -32,7 +29,6 @@ function faction(overrides: Partial<Faction> = {}): Faction {
       burgId: 1,
       fortified: false,
       secrecy: 0,
-      assets: [...HQ_ASSETS],
       personnel: { extraStaff: 24, extraGuards: 9 }
     },
     outposts: [],
@@ -106,22 +102,16 @@ describe("Faction upstream income (economy alignment Phase 5 §5.1)", () => {
     expect(income.charterTithe).toBe(0);
   });
 
-  it("raises a commercial faction's commission with its trade assets, up to 15%", () => {
-    const plain = factionUpstreamIncome(faction(), faction().hq).gold;
-    const trader = faction({ hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, assets: ["trade_depot"] } });
-    const exchange = faction({
-      hq: {
-        cell: 5,
-        burgId: 1,
-        fortified: false,
-        secrecy: 0,
-        assets: ["trade_depot", "counting_house", "grand_exchange", "bank"]
-      }
+  it("uses the secondary revenue rate for market commissions", () => {
+    const plain = faction();
+    const doubled = faction({
+      revenue: { primary: 20, secondary: 10, charterTithe: 0 },
+      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
     });
 
-    expect(factionUpstreamIncome(trader, trader.hq).gold).toBeGreaterThan(plain);
-    const capped = factionUpstreamIncome(exchange, exchange.hq).gold;
-    expect(capped).toBeCloseTo((8 * 0.2 + turnover * 0.15) * SEASON_DAYS, 2);
+    expect(factionUpstreamIncome(doubled, doubled.hq).gold).toBeGreaterThan(
+      factionUpstreamIncome(plain, plain.hq).gold
+    );
   });
 
   it("takes a cut of the province's graft for an underworld faction", () => {
@@ -196,14 +186,13 @@ describe("Faction upstream income (economy alignment Phase 5 §5.1)", () => {
   });
 
   it("earns nothing in the wildlands, where no state runs an economy", () => {
-    const wild = faction({ hq: { cell: 0, fortified: true, secrecy: 0, assets: [] } });
+    const wild = faction({ hq: { cell: 0, fortified: true, secrecy: 0 } });
     const outpost: FactionOutpost = {
       burgId: 0,
       cell: 0,
       tier: 1,
       influence: 20,
       secrecy: 0,
-      assets: [],
       establishedYear: 1000
     };
     expect(factionUpstreamIncome(wild, wild.hq).gold).toBe(0);
@@ -250,12 +239,6 @@ describe("Faction upstream income (economy alignment Phase 5 §5.1)", () => {
 
     expect(economy.adjustmentsDaily).toBe(2);
     expect(economy.collectedDaily).toBeCloseTo(2.1 + 2, 2);
-    // Infra budget (22% of 4.1 = 0.902) after 7.4% curbed corruption over-mets the 0.72 required -> projectDaily = 0.84
-    expect(economy.projectDaily).toBeCloseTo(0.84, 2);
-    expect(projectedAssetSeasons(50, economy.projectDaily)).toBe(1);
-    expect(projectedAssetSeasons(200, economy.projectDaily)).toBe(3);
-    expect(projectedAssetSeasons(50, 0)).toBeNull();
-
     // User-adjustable budget overrides category profile and shifts provision + prosperity/stability
     const starvingAdmin = faction({
       adjustments: [{ name: "Grant", value: 2 }],
@@ -268,14 +251,8 @@ describe("Faction upstream income (economy alignment Phase 5 §5.1)", () => {
 
     // Host presence scales with influence & faction prosperity and sums with local assets
     const lowInf = factionNodeHostPresence(guild, { ...guild.hq, influence: 20 }, true, economy.prosperity);
-    const highInf = factionNodeHostPresence(
-      guild,
-      { ...guild.hq, influence: 80, assets: ["trade_depot"] },
-      true,
-      economy.prosperity
-    );
+    const highInf = factionNodeHostPresence(guild, { ...guild.hq, influence: 80 }, true, economy.prosperity);
     expect(highInf.goldDaily).toBeGreaterThan(lowInf.goldDaily);
-    expect(highInf.assetGoldDaily).toBe(1);
     expect(highInf.stabilityDelta).toBeGreaterThan(0);
 
     const underworld = faction({ category: "underworld", allegiance: "clandestine" });
@@ -285,19 +262,19 @@ describe("Faction upstream income (economy alignment Phase 5 §5.1)", () => {
   });
 
   it("scales node income by influence across all categories and applies extraction rate & burden tradeoffs", () => {
-    const guild50 = faction({ hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 50, assets: [] } });
-    const guild100 = faction({ hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 100, assets: [] } });
+    const guild50 = faction({ hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 50 } });
+    const guild100 = faction({ hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 100 } });
     const g50 = factionUpstreamIncome(guild50, guild50.hq).gold;
     const g100 = factionUpstreamIncome(guild100, guild100.hq).gold;
     expect(g100).toBeCloseTo(g50 * 1.5, 2);
 
     const temple50 = faction({
       category: "religious",
-      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 50, assets: [] }
+      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 50 }
     });
     const temple100 = faction({
       category: "religious",
-      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 100, assets: [] }
+      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 100 }
     });
     expect(factionUpstreamIncome(temple100, temple100.hq).gold).toBeCloseTo(
       factionUpstreamIncome(temple50, temple50.hq).gold * 1.5,
@@ -363,7 +340,7 @@ describe("Faction hinterland dues for burg-less nodes (faction-hinterland-dues.m
       i: id,
       name: `Wild ${id}`,
       category: "religious",
-      hq: { cell, fortified: true, secrecy: 0, assets: [], influence }
+      hq: { cell, fortified: true, secrecy: 0, influence }
     });
     wild.hq.personnel = { extraStaff: 8, extraGuards: 4 };
     pack.factions.push(wild);
@@ -417,7 +394,7 @@ describe("Faction hinterland dues for burg-less nodes (faction-hinterland-dues.m
   });
 
   it("leaves burg-hosted nodes on their host lines only", () => {
-    const burgFaction = faction({ hq: { cell: 6, burgId: 7, fortified: false, secrecy: 0, assets: [] } });
+    const burgFaction = faction({ hq: { cell: 6, burgId: 7, fortified: false, secrecy: 0 } });
     const income = factionUpstreamIncome(burgFaction, burgFaction.hq);
     expect(income.lines.some(entry => entry.key === "hinterland_dues")).toBe(false);
   });
@@ -447,7 +424,6 @@ describe("Faction personnel requirements and node host adjustments (faction-pers
         fortified: false,
         secrecy: 0,
         influence: 60,
-        assets: ["trade_depot", "chapter_lodge"],
         personnel: { extraStaff: 24, extraGuards: 9 }
       },
       outposts: [
@@ -457,7 +433,6 @@ describe("Faction personnel requirements and node host adjustments (faction-pers
           tier: 1,
           influence: 35,
           secrecy: 0,
-          assets: ["safe_house"],
           establishedYear: 1000,
           personnel: { extraStaff: 7, extraGuards: 3 }
         },
@@ -467,7 +442,6 @@ describe("Faction personnel requirements and node host adjustments (faction-pers
           tier: 1,
           influence: 35,
           secrecy: 0,
-          assets: ["wayside_shrine"],
           establishedYear: 1000,
           personnel: { extraStaff: 7, extraGuards: 3 }
         },
@@ -477,7 +451,6 @@ describe("Faction personnel requirements and node host adjustments (faction-pers
           tier: 1,
           influence: 35,
           secrecy: 0,
-          assets: [],
           establishedYear: 1000,
           personnel: { extraStaff: 7, extraGuards: 3 }
         }
@@ -531,7 +504,7 @@ describe("Faction personnel requirements and node host adjustments (faction-pers
     expect(boosted.goldDaily - plain.goldDaily).toBeCloseTo(5, 2);
     expect(boosted.stabilityDelta - plain.stabilityDelta).toBeCloseTo(2, 1);
 
-    const wild = faction({ hq: { cell: 0, fortified: true, secrecy: 0, assets: [] } });
+    const wild = faction({ hq: { cell: 0, fortified: true, secrecy: 0 } });
     const wildImpact = factionNodeHostPresence(
       wild,
       { ...wild.hq, hostAdjustments: { gold: 5, stability: 2 } },

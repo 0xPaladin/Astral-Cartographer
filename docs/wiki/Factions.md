@@ -1,6 +1,8 @@
 ## Factions: Non-State Organizations, Outposts and Emergent Power
 
-The **Factions** system introduces major non-territorial organizations that operate across, within, and beneath the borders of sovereign states. While states claim Voronoi cells and draw colored borders, factions project power through **Headquarters (HQs)**, a network of **Outposts** in settlements, queueable **Assets**, and their own **Militaries**.
+The **Factions** system introduces major non-territorial organizations that operate across, within, and beneath the borders of sovereign states. While states claim Voronoi cells and draw colored borders, factions project power through **Headquarters (HQs)**, a network of **Outposts** in settlements, Pathfinder **crews** and **buildings**, and armies derived from their martial crews.
+
+> **Current model:** each faction node has one Pathfinder building (with rooms) and a set of crews. Asset projects, the asset catalog and stored regiments are retired; `faction.military` is derived at runtime from martial teams. The older asset sections below describe the legacy model.
 
 Factions unify commercial consortiums, adventuring enclaves, religious orders, political leagues, underworld syndicates, and martial warhosts under a single simulation engine.
 

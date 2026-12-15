@@ -164,14 +164,3 @@ export const FactionArmies = {
     cache.clear();
   }
 };
-
-/** Replace a stored `military` array with the derived runtime accessor. */
-export function defineFactionArmyAlias(faction: Faction): void {
-  if (!faction?.i) return;
-  Object.defineProperty(faction, "military", {
-    configurable: true,
-    enumerable: false,
-    get: () => FactionArmies.get(faction),
-    set: (value: Regiment[] | undefined) => FactionArmies.set(faction, value ?? [])
-  });
-}

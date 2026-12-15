@@ -3,11 +3,9 @@
 import { rollAlignment, rollFigureTraits, traitsRng } from "@/data/culture-traits";
 import { STRATIFIED_SUPPRESSED_CAP } from "@/data/development";
 import { EXPENSES, type Expense } from "@/data/expenses";
-import { factionAssetCapacityCost, getAllFactionAssets, getFactionAsset } from "@/data/faction-assets";
-import { getFactionArchetype } from "@/data/factions-catalog";
 import { isMilitaryBranch } from "@/data/generic-units";
 import { CIV_BUILDING_BY_ID } from "@/data/living-civ-buildings";
-import { SOVEREIGN_DEVELOPMENT, UNIT_TECH_DEVELOPMENT } from "@/data/living-eras";
+import { SOVEREIGN_DEVELOPMENT } from "@/data/living-eras";
 import {
   PROJECT_BY_ID,
   PROJECTS,
@@ -72,7 +70,6 @@ import {
   type FactionUpstreamIncome,
   factionNodeHostPresence,
   factionUpstreamIncome,
-  projectedAssetSeasons,
   SEASON_DAYS,
   seedNodeFactionPersonnel
 } from "@/model/physical/living-faction-economy";
@@ -121,6 +118,7 @@ import {
 } from "@/model/physical/living-stash";
 import { type Formation, formationComponentIds, topLevelFormations } from "@/model/political/astral-forces";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
+import { FactionArmies } from "@/model/political/faction-armies";
 import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
 import {
   Military,
@@ -142,7 +140,6 @@ import type {
   Faction,
   FactionAgenda,
   FactionAgendaKind,
-  FactionAssetDef,
   FactionHq,
   FactionNodeKey,
   FactionNodeYieldBreakdown,
@@ -208,31 +205,6 @@ const DEVELOPMENT_DECAY_SLACK = 3; // rural cells keep a little more than their 
 const CHARTER_TITHE = "Chartered Faction Tithes"; // the state budget line charters pay
 const PROJECT_RESERVE = 25; // seasons of net kept in hand before a public work starts
 const PROJECT_CAMP_REPLENISH = 0.05; // extra capability a season an army camp gives resting forces
-const FACTION_PROJECT_RESERVE = 20; // credits a market faction keeps in hand before building
-const FACTION_CAPACITY_PROJECT_RESERVE = 1; // capacity a non-market faction keeps in hand before building
-const FACTION_PROJECT_NET_SHARE = 0.5; // share of daily net a non-market faction commits to works
-
-/** Construction cost in the faction's own unit: credits on market, capacity otherwise. */
-function factionProjectCost(breakdown: FactionYieldBreakdown, def: FactionAssetDef): number {
-  return breakdown.ledger ? factionAssetCapacityCost(def) : def.cost;
-}
-
-/** Daily construction capacity: infrastructure revenue on market, a share of net otherwise. */
-function factionProjectDaily(breakdown: FactionYieldBreakdown): number {
-  return breakdown.ledger ? breakdown.ledger.net * FACTION_PROJECT_NET_SHARE : breakdown.economy.projectDaily;
-}
-
-/** Whether a faction's track, era and node rules allow an asset. */
-function factionCanBuildAsset(faction: Faction, def: FactionAssetDef, development: number): boolean {
-  const category = faction.category;
-  const trackFits =
-    def.track === category ||
-    (def.track === "scholarly" && ["adventuring", "religious", "political"].includes(category)) ||
-    (def.track === "wilder" && ["martial", "adventuring"].includes(category));
-  if (!trackFits) return false;
-  const gate = def.requiredTech ? (UNIT_TECH_DEVELOPMENT[def.requiredTech] ?? 0) : 0;
-  return development >= gate;
-}
 
 /** What a move in one fiscal line reads like, as [raised, lowered] predicate completions. */
 const FISCAL_PHRASES: Record<FiscalLock, readonly [string, string]> = {
@@ -754,7 +726,7 @@ class LivingModel {
       const record = faction as unknown as Legacy;
       for (const key of [...researchKeys, "happiness", "happinessBreakdown", "yieldsPerTurn"]) delete record[key];
       const kind = faction.agenda?.kind as string | undefined;
-      if (kind && !["expand_network", "build_work", "subvert", "crusade_or_raid", "ascend"].includes(kind)) {
+      if (kind && !["expand_network", "subvert", "crusade_or_raid", "ascend"].includes(kind)) {
         faction.agenda = null;
       }
     }
@@ -1369,7 +1341,7 @@ class LivingModel {
     }
     if (kind === "faction_army") {
       const faction = Factions.active().find(entry => entry.i === id);
-      return Boolean(faction && (faction.military ?? []).some(entry => entry.i === (row.regiment ?? 0)));
+      return Boolean(faction && FactionArmies.get(faction).some(entry => entry.i === (row.regiment ?? 0)));
     }
     return true;
   }
@@ -1694,7 +1666,7 @@ class LivingModel {
       }
     }
     for (const faction of Factions.active()) {
-      for (const regiment of faction.military ?? []) {
+      for (const regiment of FactionArmies.get(faction)) {
         const key = this.factionUnitKey(faction.i, regiment.i);
         if (!living.armies?.[key] || armyIsEmpty(regiment)) continue;
         const enemy = this.findFactionEnemyInRange(faction, regiment.cell, regiment, living);
@@ -2069,17 +2041,6 @@ class LivingModel {
               cell: province.center
             }));
         }
-        if (kind === "build_work") {
-          return this.factionNodes(faction).map(({ node, isHq }) => {
-            const host = node.burgId !== undefined ? (pack.burgs[node.burgId]?.name ?? "the wild") : "the wild";
-            return {
-              label: `${isHq ? "HQ" : "Outpost"} in ${host}`,
-              nodeKey: factionSuppressionNodeKey(node, isHq),
-              burgId: node.burgId,
-              cell: node.cell
-            };
-          });
-        }
         return [];
       }
       default:
@@ -2137,7 +2098,7 @@ class LivingModel {
       const faction = Factions.active().find(entry => entry.i === actor.id);
       if (!faction) return { ok: false, reason: "the faction is gone" };
       const kind = patch.kind as FactionAgendaKind | undefined;
-      if (!kind || !["expand_network", "build_work", "subvert", "crusade_or_raid", "ascend"].includes(kind)) {
+      if (!kind || !["expand_network", "subvert", "crusade_or_raid", "ascend"].includes(kind)) {
         return { ok: false, reason: "unknown action" };
       }
       if (kind === "expand_network" || kind === "crusade_or_raid") {
@@ -2149,11 +2110,6 @@ class LivingModel {
         const province =
           patch.targetProvinceId !== undefined ? (pack.provinces ?? [])[patch.targetProvinceId] : undefined;
         if (!province?.i || province.removed) return { ok: false, reason: "pick a province" };
-        return { ok: true };
-      }
-      if (kind === "build_work") {
-        if (patch.assetId && !getFactionAsset(patch.assetId)) return { ok: false, reason: "unknown asset" };
-        if (!faction.project && !patch.assetId) return { ok: false, reason: "commission an asset first" };
         return { ok: true };
       }
       return { ok: true };
@@ -2415,7 +2371,6 @@ class LivingModel {
       ...(patch.targetCell !== undefined ? { targetCell: patch.targetCell } : {}),
       ...(patch.targetFactionId !== undefined ? { targetFactionId: patch.targetFactionId } : {}),
       ...(patch.targetStateId !== undefined ? { targetStateId: patch.targetStateId } : {}),
-      ...(patch.assetId ? { assetId: patch.assetId } : {}),
       progress: 0,
       required: 2
     };
@@ -2460,10 +2415,6 @@ class LivingModel {
     switch (agenda.kind) {
       case "expand_network":
         return burg ? `Establishing outpost in ${burg.name}` : "Expanding the network";
-      case "build_work": {
-        const asset = agenda.assetId ? getFactionAsset(agenda.assetId) : undefined;
-        return `Building ${asset?.name ?? "an asset"}`;
-      }
       case "subvert":
         return `Subverting ${province?.name ?? "the province"}`;
       case "crusade_or_raid":
@@ -2518,7 +2469,7 @@ class LivingModel {
       return;
     }
     const faction = Factions.active().find(entry => entry.i === id);
-    const regiment = faction?.military?.find(entry => entry.i === regimentId);
+    const regiment = faction ? FactionArmies.get(faction).find(entry => entry.i === regimentId) : undefined;
     if (!faction || !regiment) {
       row.action = "hold";
       row.label = "Disbanded";
@@ -3507,7 +3458,7 @@ class LivingModel {
 
   /** Whether a non-civilian faction regiment is defending this node cell. */
   private factionNodeHasGuard(faction: Faction, node: FactionHq | FactionOutpost): boolean {
-    return (faction.military ?? []).some(
+    return FactionArmies.get(faction).some(
       regiment =>
         regiment.cell === node.cell && !armyIsEmpty(regiment) && !isCivilianUnit((regiment.type ?? "").toLowerCase())
     );
@@ -3641,7 +3592,6 @@ class LivingModel {
       secrecy: survivor.secrecy,
       personnel: survivor.personnel,
       hostAdjustments: survivor.hostAdjustments,
-      assets: [...survivor.assets],
       sim: survivor.sim
     };
     ensureFactionNodeSim(faction.hq, true);
@@ -3827,70 +3777,6 @@ class LivingModel {
     return `f${factionId}-${regimentId}`;
   }
 
-  /** Factions keep a small standing guard: muster one roster block per season while under strength and funded. */
-  private musterFactionBlock(faction: Faction, living: LivingWorldState): void {
-    const assetMilitaryCap = this.factionNodes(faction).reduce(
-      (sum, { node }) =>
-        sum + (node.assets ?? []).reduce((aSum, aid) => aSum + (getFactionAsset(aid)?.yields?.militaryCap ?? 0), 0),
-      0
-    );
-    const desired =
-      1 +
-      Math.floor((faction.outposts ?? []).length / 2) +
-      (faction.allegiance === "hostile" || faction.category === "martial" || faction.sovereignAmbition ? 1 : 0) +
-      assetMilitaryCap;
-    const combatRegiments = (faction.military ?? []).filter(r => !isCivilianUnit((r.type ?? "").toLowerCase()));
-    if (combatRegiments.length >= desired) return;
-
-    const unitTypes = Military.getUnitTypes();
-    const unit =
-      Object.values(unitTypes).find(type => type.id === "marines") ??
-      Object.values(unitTypes).find(type => type.id === "infantry") ??
-      Object.values(unitTypes).find(type => type.category === "melee");
-    if (!unit) return;
-
-    const cost = Math.max(1, Math.round(unit.cost ?? 0));
-    if (Number(faction.treasury ?? 0) < cost) return;
-    const node = faction.hq && !faction.hq.pillaged ? faction.hq : (faction.outposts ?? []).find(o => !o.pillaged);
-    if (!node) return;
-
-    faction.treasury = Math.round((Number(faction.treasury ?? 0) - cost) * 100) / 100;
-    const maxSlots = currentContent().config.military.maxUnitsPerArmy;
-    const pt = pack.cells.p?.[node.cell] ?? [0, 0];
-    let regiment = (faction.military ?? []).find(
-      r => r.cell === node.cell && !isCivilianUnit((r.type ?? "").toLowerCase()) && (r.units?.length ?? 0) < maxSlots
-    );
-    if (!regiment) {
-      const nextRegId = (faction.military ?? []).reduce((max, r) => Math.max(max, r.i ?? 0), 0) + 1;
-      regiment = {
-        i: nextRegId,
-        a: 0,
-        cell: node.cell,
-        x: pt[0],
-        y: pt[1],
-        bx: pt[0],
-        by: pt[1],
-        u: {},
-        units: [],
-        n: 0,
-        name: `${faction.name} Guard`,
-        state: 0,
-        icon: "⚔️",
-        rosterId: faction.rosterId
-      };
-      faction.military.push(regiment);
-    }
-
-    regiment.units ??= [];
-    regiment.units.push({ type: unit.id, hp: 1, exp: 0 });
-    normalizeArmy(regiment, maxSlots, unitTypes);
-    syncRegimentTotals(regiment, unitTypes);
-    const speed = armySpeed(regiment, unitTypes);
-    const key = this.factionUnitKey(faction.i, regiment.i);
-    living.armies ??= {};
-    living.armies[key] ??= { movement: speed, maxMovement: speed, stance: "fortify", hasFought: false };
-  }
-
   /** §7.1 Bankruptcy: reset the treasury and disband the newest block, not the whole regiment. */
   private settleDebt(state: State, living: LivingWorldState): void {
     state.economy.treasury = 0;
@@ -3974,198 +3860,6 @@ class LivingModel {
     return nodes;
   }
 
-  /** Best next asset a faction can currently fund from daily revenue and build. */
-  private pickNextFactionAsset(faction: Faction): FactionAssetDef | null {
-    const breakdown = this.getFactionYieldBreakdown(faction);
-    const canFund = breakdown.ledger
-      ? breakdown.ledger.net > 0 || Number(faction.capacityReserve ?? 0) >= FACTION_CAPACITY_PROJECT_RESERVE
-      : breakdown.economy.projectDaily > 0 ||
-        (!canReadUpstreamEconomy() && Number(faction.treasury ?? 0) >= FACTION_PROJECT_RESERVE);
-    if (!canFund) return null;
-
-    const development = this.factionDevelopment(faction);
-    const candidates = getAllFactionAssets()
-      .filter(def => factionCanBuildAsset(faction, def, development))
-      .filter(def => this.pickFactionAssetNode(faction, def) !== null)
-      .sort(
-        (a, b) =>
-          a.tier - b.tier ||
-          factionProjectCost(breakdown, a) - factionProjectCost(breakdown, b) ||
-          a.id.localeCompare(b.id)
-      );
-    return candidates[0] ?? null;
-  }
-
-  /** Advance the active asset build from infrastructure revenue or capacity net, or queue the next work. */
-  private stepFactionProject(faction: Faction, living: LivingWorldState): void {
-    if (!faction.project && faction.projectQueue?.length) {
-      this.promoteNextQueuedFactionProject(faction);
-    }
-
-    if (faction.project) {
-      const def = getFactionAsset(faction.project.assetId);
-      if (!def) {
-        faction.project = undefined;
-        this.promoteNextQueuedFactionProject(faction);
-        return;
-      }
-      const breakdown = this.getFactionYieldBreakdown(faction);
-      const cost = factionProjectCost(breakdown, def);
-
-      if (breakdown.ledger) {
-        const reserve = Math.max(0, Number(faction.capacityReserve ?? 0) || 0);
-        const daily = factionProjectDaily(breakdown);
-        const budget = Math.max(daily * SEASON_DAYS, reserve > 0 ? FACTION_CAPACITY_PROJECT_RESERVE : 0);
-        const seasonalDraw = Math.min(budget, reserve);
-        if (seasonalDraw <= 0) return;
-        faction.capacityReserve = Math.round((reserve - seasonalDraw) * 100) / 100;
-        const remaining = (faction.project.remainingCost ?? cost) - seasonalDraw;
-        if (remaining <= 0) {
-          this.completeFactionProject(faction, living);
-        } else {
-          faction.project.remainingCost = Math.round(remaining * 100) / 100;
-          faction.project.turnsLeft = Math.max(1, Math.ceil(remaining / seasonalDraw));
-        }
-        return;
-      }
-
-      const seasonalDraw = breakdown.economy.projectDaily * SEASON_DAYS;
-      if (seasonalDraw > 0) {
-        const remaining = (faction.project.remainingCost ?? cost) - seasonalDraw;
-        if (remaining <= 0) {
-          this.completeFactionProject(faction, living);
-        } else {
-          faction.project.remainingCost = Math.round(remaining * 100) / 100;
-          faction.project.turnsLeft = Math.max(1, Math.ceil(remaining / seasonalDraw));
-        }
-        return;
-      }
-
-      if (!canReadUpstreamEconomy()) {
-        if (faction.project.turnsLeft > 1) {
-          faction.project.turnsLeft -= 1;
-          return;
-        }
-        this.completeFactionProject(faction, living);
-      }
-      return;
-    }
-
-    const next = this.pickNextFactionAsset(faction);
-    if (next) this.commissionFactionAsset(faction.i, next.id);
-  }
-
-  /** Begin one queued asset directly if it fits its target node. */
-  private startFactionProjectEntry(faction: Faction, assetId: string, nodeKey: FactionNodeKey): boolean {
-    const def = getFactionAsset(assetId);
-    const target = this.factionNodeByKey(faction, nodeKey);
-    if (!def || !target || (target.node.assets ?? []).includes(assetId)) return false;
-
-    const breakdown = this.getFactionYieldBreakdown(faction);
-    const cost = factionProjectCost(breakdown, def);
-    const turns = projectedAssetSeasons(cost, factionProjectDaily(breakdown)) ?? def.tier;
-    faction.project = {
-      assetId,
-      nodeKey: factionSuppressionNodeKey(target.node, target.isHq),
-      turnsLeft: turns,
-      totalCost: cost,
-      remainingCost: cost
-    };
-    return true;
-  }
-
-  private promoteNextQueuedFactionProject(faction: Faction): void {
-    while (faction.projectQueue?.length && !faction.project) {
-      const next = faction.projectQueue.shift()!;
-      this.startFactionProjectEntry(faction, next.assetId, next.nodeKey);
-    }
-  }
-
-  /** God mode / editor: place a faction asset in the active/queued build list funded by daily revenue. */
-  commissionFactionAsset(factionId: number, assetId: string, nodeKey?: FactionNodeKey): boolean {
-    const faction = Factions.active().find(entry => entry.i === factionId);
-    const def = getFactionAsset(assetId);
-    if (!faction?.i || faction.removed || !def) return false;
-    if (!factionCanBuildAsset(faction, def, this.factionDevelopment(faction))) return false;
-
-    const target = nodeKey ? this.factionNodeByKey(faction, nodeKey) : this.pickFactionAssetNode(faction, def);
-    if (!target || (target.node.assets ?? []).includes(assetId)) return false;
-
-    const resolvedKey = factionSuppressionNodeKey(target.node, target.isHq);
-    const duplicateActive = faction.project?.assetId === assetId && faction.project?.nodeKey === resolvedKey;
-    const duplicateQueued = (faction.projectQueue ?? []).some(q => q.assetId === assetId && q.nodeKey === resolvedKey);
-    if (duplicateActive || duplicateQueued) return false;
-
-    if (!faction.project) {
-      if (!this.startFactionProjectEntry(faction, assetId, resolvedKey)) return false;
-    } else {
-      faction.projectQueue ??= [];
-      faction.projectQueue.push({ assetId, nodeKey: resolvedKey });
-    }
-    if (pack.history?.living) pack.history.living.economyDirty = true;
-    return true;
-  }
-
-  /** Cancel the active project or remove a queued asset build. */
-  dequeueFactionProject(factionId: number, kind: "active" | "queued", queueIndex = 0): boolean {
-    const faction = Factions.active().find(entry => entry.i === factionId);
-    if (!faction?.i || faction.removed) return false;
-    if (kind === "active") {
-      if (!faction.project) return false;
-      faction.project = undefined;
-      this.promoteNextQueuedFactionProject(faction);
-      return true;
-    }
-    if (!faction.projectQueue || queueIndex < 0 || queueIndex >= faction.projectQueue.length) return false;
-    faction.projectQueue.splice(queueIndex, 1);
-    return true;
-  }
-
-  /** Finish a faction work: add it to the node, apply node/province effects, and start the next queued work. */
-  private completeFactionProject(faction: Faction, living: LivingWorldState): void {
-    const active = faction.project;
-    if (!active) return;
-    const def = getFactionAsset(active.assetId);
-    const target = this.factionNodeByKey(faction, active.nodeKey);
-    if (!def || !target) {
-      faction.project = undefined;
-      this.promoteNextQueuedFactionProject(faction);
-      return;
-    }
-
-    target.node.assets = [...(target.node.assets ?? []), def.id];
-    this.applyFactionAssetImpacts(target.node, def, living);
-    faction.influence = minmax((faction.influence ?? 0) + (def.yields?.influence ?? 2), 0, 100);
-    faction.project = undefined;
-    this.promoteNextQueuedFactionProject(faction);
-    living.economyDirty = true;
-
-    const location = target.node.burgId ? (pack.burgs[target.node.burgId]?.name ?? "a burg") : "the wilds";
-    const text = `${faction.name} completes its ${def.name} in ${location}.`;
-    this.pushNews(living, {
-      kind: "faction",
-      text,
-      cell: target.node.cell,
-      ...(target.node.burgId ? { burgId: target.node.burgId } : {})
-    });
-    this.pushHistory("deed", [{ kind: "state", id: faction.patronStateId ?? 0 }], target.node.cell, text);
-  }
-
-  private applyFactionAssetImpacts(
-    node: FactionHq | FactionOutpost,
-    def: FactionAssetDef,
-    living: LivingWorldState
-  ): void {
-    if (def.yields?.secrecy) {
-      node.secrecy = minmax((node.secrecy ?? 0) + def.yields.secrecy, 0, 100);
-    }
-    if (def.yields?.development) {
-      const cell = node.burgId ? (pack.burgs[node.burgId]?.cell ?? node.cell) : node.cell;
-      const provId = pack.cells?.province?.[cell] ?? 0;
-      if (provId) this.raiseProvinceDevelopment(provId, def.yields.development, living);
-    }
-  }
-
   /** Sync all faction asset economy and stability lines on burgs and provinces. */
   syncFactionEffects(living: LivingWorldState | undefined = pack.history?.living): void {
     this.syncFactionLines(living);
@@ -4247,33 +3941,6 @@ class LivingModel {
     return nodes;
   }
 
-  private factionNodeByKey(
-    faction: Faction,
-    key: FactionNodeKey
-  ): { node: FactionHq | FactionOutpost; isHq: boolean } | null {
-    for (const entry of this.factionNodes(faction)) {
-      if (factionSuppressionNodeKey(entry.node, entry.isHq) === key) return entry;
-    }
-    return null;
-  }
-
-  /** The node a new asset can be built at, honouring its location rule. */
-  private pickFactionAssetNode(
-    faction: Faction,
-    def: FactionAssetDef
-  ): { node: FactionHq | FactionOutpost; isHq: boolean } | null {
-    const nodes = this.factionNodes(faction);
-    const fits = (entry: { node: FactionHq | FactionOutpost; isHq: boolean }) => {
-      if (!entry.isHq && def.location === "hq_only") return false;
-      if (def.location === "burg" && !entry.node.burgId) return false;
-      if (def.location === "wilderness" && entry.node.burgId) return false;
-      if ((entry.node.assets ?? []).includes(def.id)) return false;
-      return true;
-    };
-    const candidates = nodes.filter(fits);
-    return candidates.find(entry => entry.isHq) ?? candidates[0] ?? null;
-  }
-
   /** §5.1 upstream-only faction income & state-style expense breakdown per node and empire. */
   getFactionYieldBreakdown(faction: Faction): FactionYieldBreakdown {
     const nodes: FactionNodeYieldBreakdown[] = [];
@@ -4307,7 +3974,7 @@ class LivingModel {
     }
 
     const unitTypes = Military.getUnitTypes();
-    const blockUpkeep = (faction.military ?? []).reduce(
+    const blockUpkeep = FactionArmies.get(faction).reduce(
       (total, regiment) =>
         total +
         (regiment.units ?? []).reduce(
@@ -4388,7 +4055,7 @@ class LivingModel {
   /** Bankruptcy: disband the newest block, not the whole regiment. */
   private settleFactionDebt(faction: Faction, living: LivingWorldState): void {
     faction.treasury = 0;
-    const military = faction.military ?? [];
+    const military = FactionArmies.get(faction);
     const newest = military[military.length - 1];
     if (!newest) return;
 
@@ -4433,8 +4100,6 @@ class LivingModel {
       const prestige = stashPrestigeInfluence(factionStashSplendor(faction, breakdown.economy.dayBalance));
       faction.influence = minmax((faction.influence ?? 0) + prestige, 0, 100);
       this.applyFactionStabilityDrift(faction, breakdown, living);
-      this.musterFactionBlock(faction, living);
-      this.stepFactionProject(faction, living);
     }
     this.syncFactionLines(living);
     this.applyCharterTithes(living, charters);
@@ -4784,7 +4449,7 @@ class LivingModel {
 
     for (const faction of Factions.active()) {
       syncFactionState(faction);
-      for (const regiment of [...(faction.military ?? [])]) {
+      for (const regiment of [...FactionArmies.get(faction)]) {
         const key = this.factionUnitKey(faction.i, regiment.i);
         if (isCivilianUnit((regiment.type ?? "").toLowerCase())) {
           this.removeFactionRegiment(faction, regiment, living);
@@ -4836,7 +4501,7 @@ class LivingModel {
       }
     }
     for (const faction of Factions.active()) {
-      for (const regiment of faction.military ?? []) {
+      for (const regiment of FactionArmies.get(faction)) {
         const key = this.factionUnitKey(faction.i, regiment.i);
         if (armyIsEmpty(regiment)) continue;
         const list = map.get(regiment.cell) ?? [];
@@ -4896,7 +4561,10 @@ class LivingModel {
   }
 
   private removeFactionRegiment(faction: Faction, regiment: Regiment, living: LivingWorldState): void {
-    faction.military = (faction.military ?? []).filter(entry => entry !== regiment);
+    FactionArmies.set(
+      faction,
+      FactionArmies.get(faction).filter(entry => entry !== regiment)
+    );
     const key = this.factionUnitKey(faction.i, regiment.i);
     if (living.armies) delete living.armies[key];
   }
@@ -5089,7 +4757,7 @@ class LivingModel {
 
     for (const faction of Factions.active()) {
       syncFactionState(faction);
-      for (const regiment of [...(faction.military ?? [])]) {
+      for (const regiment of [...FactionArmies.get(faction)]) {
         const key = this.factionUnitKey(faction.i, regiment.i);
         const army = living.armies?.[key];
         if (!army) continue;
@@ -5263,7 +4931,7 @@ class LivingModel {
       for (const other of Factions.active()) {
         if (other.i === faction.i) continue;
         if (!this.isFactionEnemyOfFaction(faction, other)) continue;
-        for (const enemy of other.military ?? []) {
+        for (const enemy of FactionArmies.get(other)) {
           if (enemy.cell !== candidate) continue;
           if (!living.armies?.[this.factionUnitKey(other.i, enemy.i)]) continue;
           if (armyIsEmpty(enemy)) continue;
@@ -5293,7 +4961,7 @@ class LivingModel {
     }
     for (const other of Factions.active()) {
       if (!this.isFactionEnemyOfFaction(faction, other)) continue;
-      for (const regiment of other.military ?? []) {
+      for (const regiment of FactionArmies.get(other)) {
         const distance = enemyRegReach.get(regiment.cell);
         if (distance === undefined) continue;
         if (!living.armies?.[this.factionUnitKey(other.i, regiment.i)] || armyIsEmpty(regiment)) continue;
@@ -5450,7 +5118,7 @@ class LivingModel {
       }
       for (const faction of Factions.active()) {
         if (!this.isFactionHostileToState(faction, stateId)) continue;
-        for (const enemy of faction.military ?? []) {
+        for (const enemy of FactionArmies.get(faction)) {
           if (enemy.cell !== candidate) continue;
           if (!living.armies?.[this.factionUnitKey(faction.i, enemy.i)]) continue;
           if (armyIsEmpty(enemy)) continue;
@@ -6281,7 +5949,7 @@ class LivingModel {
         }
         for (const faction of Factions.active()) {
           if (!this.isFactionEnemyOfState(faction, state.i)) continue;
-          for (const regiment of faction.military ?? []) {
+          for (const regiment of FactionArmies.get(faction)) {
             if (regiment.cell !== candidate) continue;
             if (!living.armies?.[this.factionUnitKey(faction.i, regiment.i)]) continue;
             const hp = armyHp(regiment);
@@ -6346,7 +6014,7 @@ class LivingModel {
         for (const other of Factions.active()) {
           if (other.i === entry.faction.i) continue;
           if (!this.isFactionEnemyOfFaction(entry.faction, other)) continue;
-          for (const regiment of other.military ?? []) {
+          for (const regiment of FactionArmies.get(other)) {
             if (regiment.cell !== candidate) continue;
             if (!living.armies?.[this.factionUnitKey(other.i, regiment.i)]) continue;
             const hp = armyHp(regiment);
@@ -6423,7 +6091,7 @@ class LivingModel {
     // Suppression: also hunt hostile/clandestine faction guards inside aggro range.
     for (const faction of Factions.active()) {
       if (!this.isFactionHostileToState(faction, state.i)) continue;
-      for (const regiment of faction.military ?? []) {
+      for (const regiment of FactionArmies.get(faction)) {
         const distance = reach.get(regiment.cell);
         if (distance === undefined) continue;
         if (!living.armies?.[this.factionUnitKey(faction.i, regiment.i)] || armyIsEmpty(regiment)) continue;
@@ -6898,7 +6566,7 @@ class LivingModel {
     }
 
     for (const faction of Factions.active()) {
-      for (const regiment of faction.military ?? []) {
+      for (const regiment of FactionArmies.get(faction)) {
         const key = this.factionUnitKey(faction.i, regiment.i);
         const army = living.armies?.[key];
         if (!army || army.hasFought) continue;
@@ -9253,12 +8921,12 @@ class LivingModel {
       .filter((entry): entry is { province: Province; faction: import("@/types/factions").Faction } =>
         Boolean(entry.faction)
       )
-      .sort((a, b) => (b.faction.military?.[0]?.a ?? 0) - (a.faction.military?.[0]?.a ?? 0))[0];
+      .sort((a, b) => (FactionArmies.get(b.faction)[0]?.a ?? 0) - (FactionArmies.get(a.faction)[0]?.a ?? 0))[0];
 
     if (factionProvince) {
       const army = this.fieldArmy(state);
       const armyMenValue = army ? armyMen(army, Military.getUnitTypes()) : 0;
-      const defMen = (factionProvince.faction.military ?? []).reduce((s, r) => s + (r.a ?? 0), 0);
+      const defMen = FactionArmies.get(factionProvince.faction).reduce((s, r) => s + (r.a ?? 0), 0);
       if ((army && (armyMenValue >= defMen * 0.85 || sSim.warExhaustion < 40)) || (state.economy.treasury ?? 0) >= 40) {
         return {
           kind: "suppress_faction",
@@ -10341,17 +10009,6 @@ class LivingModel {
       };
     }
 
-    if (faction.project) {
-      const def = getFactionAsset(faction.project.assetId);
-      return {
-        kind: "build_work",
-        label: `Building ${def?.name ?? faction.project.assetId}`,
-        assetId: faction.project.assetId,
-        progress: 0,
-        required: Math.max(1, faction.project.turnsLeft)
-      };
-    }
-
     const crusadeTarget = this.pickFactionCrusadeOrRaidTarget(faction, living);
     if (crusadeTarget?.mode === "strike_faction" && crusadeTarget.targetFactionId) {
       const target = pack.factions?.[crusadeTarget.targetFactionId];
@@ -10420,7 +10077,7 @@ class LivingModel {
     return null;
   }
 
-  /** Advance one faction's active agenda (5 agendas: expand_network, build_work, subvert, crusade_or_raid, ascend). */
+  /** Advance one faction's active agenda: expand_network, subvert, crusade_or_raid or ascend. */
   private stepSingleFactionAgenda(faction: Faction, living: LivingWorldState): void {
     if (!faction.agenda) {
       faction.agenda = this.chooseFactionAgenda(faction, living);
@@ -10429,14 +10086,6 @@ class LivingModel {
     const agenda = faction.agenda;
 
     switch (agenda.kind) {
-      case "build_work": {
-        if (!faction.project) {
-          faction.agenda = null;
-          return;
-        }
-        agenda.progress = Math.min(agenda.required, agenda.required - Math.max(0, faction.project.turnsLeft - 1));
-        return;
-      }
       case "expand_network": {
         const burg = agenda.targetBurgId ? pack.burgs?.[agenda.targetBurgId] : undefined;
         if (!burg?.i || burg.removed) {
@@ -10463,15 +10112,12 @@ class LivingModel {
           }
         } else if (Number(faction.treasury ?? 0) >= 60) {
           faction.treasury = Math.round((Number(faction.treasury) - 60) * 100) / 100;
-          const arch = getFactionArchetype(faction.type);
-          const defaultAsset = arch?.desiredAssets[0];
           const outpost: import("@/types/factions").FactionOutpost = {
             burgId: burg.i,
             cell: burg.cell,
             tier: 1,
             influence: 40,
             secrecy: faction.allegiance === "clandestine" ? 50 : 0,
-            assets: defaultAsset ? [defaultAsset] : [],
             establishedYear: year
           };
           seedNodeFactionPersonnel(outpost, false, faction.category, faction.type);
@@ -10517,7 +10163,7 @@ class LivingModel {
         if (agenda.targetFactionId) {
           const target = pack.factions?.[agenda.targetFactionId];
           if (target && !target.removed) {
-            const lead = target.military?.[0];
+            const lead = FactionArmies.get(target)[0];
             if (lead?.units?.length) {
               for (const u of lead.units) u.hp = Math.max(0, Number((u.hp * 0.65).toFixed(2)));
               lead.units = lead.units.filter(u => u.hp > 0);
@@ -10775,7 +10421,7 @@ class LivingModel {
     if (!shouldRaid) return;
 
     const unitTypes = Military.getUnitTypes();
-    const raidBlocks = (faction.military ?? []).flatMap(reg => (reg.units ?? []).filter(u => u.hp > 0));
+    const raidBlocks = FactionArmies.get(faction).flatMap(reg => (reg.units ?? []).filter(u => u.hp > 0));
     const raidUnits = toBattleUnitsMen(raidBlocks, unitTypes);
     const raidMen = raidUnits.reduce((sum, u) => sum + u.count, 0);
     if (raidUnits.length === 0 || raidMen <= 0) return;
@@ -10864,8 +10510,9 @@ class LivingModel {
     }
     // Raiders keep their survivors in the lead regiment
     const survivors = fromBattleUnitsMen(outcome.attacker.units, unitTypes);
-    if (faction.military?.length && survivors.length > 0 && survivors.reduce((s, b) => s + (b.hp ?? 0), 0) > 0) {
-      const main = faction.military[0]!;
+    const raiderArmy = FactionArmies.get(faction);
+    if (raiderArmy.length && survivors.length > 0 && survivors.reduce((s, b) => s + (b.hp ?? 0), 0) > 0) {
+      const main = raiderArmy[0]!;
       main.units = survivors;
       syncRegimentTotals(main, unitTypes);
     }

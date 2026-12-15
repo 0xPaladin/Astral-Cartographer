@@ -24,8 +24,7 @@ describe("Factions .map Serialization and Legacy Migration", () => {
       cell: 100,
       burgId: 5,
       fortified: true,
-      secrecy: 0,
-      assets: ["trade_depot", "counting_house"]
+      secrecy: 0
     },
     outposts: [
       {
@@ -34,13 +33,11 @@ describe("Factions .map Serialization and Legacy Migration", () => {
         tier: 1,
         influence: 60,
         secrecy: 10,
-        assets: ["trade_depot"],
         establishedYear: 140
       }
     ],
     treasury: 450,
     influence: 120,
-    military: [],
     stateRelations: { 2: "Ally", 3: "Neutral" },
     factionRelations: { 2: "Rival" },
     agenda: null,
@@ -99,7 +96,6 @@ describe("Factions .map Serialization and Legacy Migration", () => {
     const factions: Faction[] = JSON.parse(data[56]);
     expect(factions).toHaveLength(2);
     expect(factions[1].name).toBe("The Gilded Compass Consortium");
-    expect(factions[1].hq.assets).toEqual(["trade_depot", "counting_house"]);
     expect(factions[1].outposts[0].influence).toBe(60);
 
     const history = parseHistory(data[HISTORY_RECORD], data.slice(FIRST_SNAPSHOT_RECORD), 0);

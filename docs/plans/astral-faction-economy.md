@@ -1,6 +1,6 @@
 # Plan — Astral Faction Economy: A Micro-System with a Host Lease
 
-**Status:** Slices 1–3 delivered; the ledger now reads crews and building rooms; slices 4–7 proposed
+**Status:** Slices 1–3 delivered; simplification phases 1–5 retired assets and regiments from the ledger; host effects and ledger UI remain proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
 people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and

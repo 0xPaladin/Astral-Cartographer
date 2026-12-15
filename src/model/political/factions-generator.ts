@@ -1,15 +1,8 @@
 import { hcl } from "d3";
 import { rollAlignment, rollValues, traitsRng } from "@/data/culture-traits";
 import { getLairArchetypeForMarker, isDangerMarker } from "@/data/danger-markers";
-import { getFactionAsset } from "@/data/faction-assets";
 import { EPIC_FACTION_IDS, FACTIONS_CATALOG, getFactionArchetype } from "@/data/factions-catalog";
-import {
-  getPfBuilding,
-  getPfOrganization,
-  getPfRoom,
-  getPfTeam,
-  PF_BUILDINGS_CATALOG
-} from "@/data/pathfinder-downtime";
+import { getPfBuilding, getPfOrganization, getPfTeam, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
 import { assignStateRoster } from "@/data/roster-content";
 import { getSettingPack } from "@/data/settings";
 import { buildingName } from "@/data/settings/terms";
@@ -24,7 +17,7 @@ import {
   createTeamInstance,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
-import { defineFactionArmyAlias, FactionArmies } from "@/model/political/faction-armies";
+import { FactionArmies } from "@/model/political/faction-armies";
 import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
 import { isAstralView } from "@/renderers/view-mode";
 import type {
@@ -118,29 +111,6 @@ const PF_PRESET_BY_ARCHETYPE: Record<
   }
 };
 
-const ASSET_TO_PF_BUILDING: Record<string, string> = {
-  trade_depot: "trade_shop",
-  counting_house: "bank",
-  grand_exchange: "guildhall",
-  chapter_lodge: "guildhall",
-  seeker_archives: "library",
-  grand_conclave: "academy",
-  safe_house: "house",
-  smuggler_tunnel: "black_market",
-  shadow_court: "black_market",
-  wayside_shrine: "shrine",
-  monastic_scriptorium: "monastery",
-  ritual_sanctum: "temple",
-  informant_ring: "tavern",
-  printing_cell: "bureau",
-  shadow_directorate: "town_hall",
-  muster_camp: "barracks",
-  armory_forge: "smithy",
-  war_citadel: "castle",
-  alchemical_lab: "alchemist",
-  subterranean_delve: "fort"
-};
-
 /** Convert legacy personnel extras into hidden crew teams, once. Extras stay for the old UI. */
 function seedLegacyTeamsFromExtras(node: FactionHq | FactionOutpost): void {
   const personnel = node.personnel;
@@ -172,8 +142,7 @@ export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpo
     node.teams = teams;
   }
   if (!node.building && !node.pillaged) {
-    const mappedAsset = node.assets?.map(a => ASSET_TO_PF_BUILDING[a]).find(Boolean);
-    const bldId = mappedAsset ?? (isHq ? preset.hqBuilding : preset.opBuilding);
+    const bldId = isHq ? preset.hqBuilding : preset.opBuilding;
     const tpl = getPfBuilding(bldId) ?? PF_BUILDINGS_CATALOG.guildhall!;
     const building: BurgBuilding = {
       id: isHq ? "hq-bld" : `op-bld-${node.burgId ?? node.cell}`,
@@ -200,18 +169,6 @@ export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpo
         for (let k = 0; k < r.count; k++)
           node.building.rooms.push(createRoomInstance(node.building.rooms, r.roomId, r));
       }
-    }
-    // Legacy assets become one signature room each, once.
-    const roomIds = new Set(node.building.rooms.map(room => room.roomId));
-    for (const asset of node.assets ?? []) {
-      const mapped = ASSET_TO_PF_BUILDING[asset];
-      const assetTemplate = mapped ? getPfBuilding(mapped) : undefined;
-      const room = assetTemplate?.rooms.find(
-        entry => !roomIds.has(entry.roomId) && !getPfRoom(entry.roomId)?.augmentation
-      );
-      if (!room) continue;
-      node.building.rooms.push(createRoomInstance(node.building.rooms, room.roomId, room));
-      roomIds.add(room.roomId);
     }
   }
   if (isHq && !node.managers?.length) {
@@ -289,7 +246,6 @@ export function factionDowntimeMetrics(faction: Faction): OrgSubtreeRollup & { s
 /** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and ArmyBlock[] regiments */
 export function syncFactionState(faction: Faction): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
-  defineFactionArmyAlias(faction);
   faction.scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
   faction.pfTemplateId ??= preset.orgId;
   faction.capital ??= zeroCapitalPool();
@@ -620,7 +576,6 @@ class FactionsModule {
       religionId: number | undefined,
       patronStateId: number | undefined,
       foundingAge: number,
-      desiredAssets: readonly string[],
       rng: Rng
     ): FactionOutpost[] => {
       const available = burgs.filter(b => b.i !== hq.burgId);
@@ -737,11 +692,6 @@ class FactionsModule {
               .sort((a, b) => scoreBurg(b) - scoreBurg(a))
               .slice(0, 1);
 
-      const starterAsset = desiredAssets.find(aid => {
-        const def = getFactionAsset(aid);
-        return def && def.location !== "hq_only" && def.location !== "wilderness";
-      });
-
       return picked.map((outBurg, idx) => {
         const isCore = idx === 0;
         const ageShare = isCore ? 0.4 + rng.next() * 0.3 : 0.1 + rng.next() * 0.25;
@@ -765,7 +715,6 @@ class FactionsModule {
           tier: 1 as const,
           influence,
           secrecy,
-          assets: starterAsset ? [starterAsset] : [],
           establishedYear: Math.max(1, currentYear - age)
         };
       });
@@ -840,7 +789,6 @@ class FactionsModule {
           religionId,
           optionsOverride.patronStateId,
           foundingAge,
-          arch?.desiredAssets ?? [],
           rng
         );
       for (const op of outposts) markBurgHost(op.burgId);
@@ -871,7 +819,6 @@ class FactionsModule {
         outposts,
         treasury: Math.floor(rng.next() * 200 + 100),
         influence: Math.floor(rng.next() * 50 + 20),
-        military: [],
         raidThreshold: arch?.raidThreshold,
         stateRelations,
         factionRelations,
@@ -918,8 +865,7 @@ class FactionsModule {
           burgId: tradeHub.i,
           provinceId: pack.cells?.province?.[tradeHub.cell],
           fortified: false,
-          secrecy: 0,
-          assets: ["trade_depot", "counting_house"]
+          secrecy: 0
         },
         "chartered",
         {
@@ -940,8 +886,7 @@ class FactionsModule {
           burgId: advBurg.i,
           provinceId: pack.cells?.province?.[advBurg.cell],
           fortified: false,
-          secrecy: 0,
-          assets: ["chapter_lodge", "seeker_archives"]
+          secrecy: 0
         },
         "autonomous",
         {
@@ -962,8 +907,7 @@ class FactionsModule {
           burgId: arcaneBurg.i,
           provinceId: pack.cells?.province?.[arcaneBurg.cell],
           fortified: false,
-          secrecy: 0,
-          assets: ["seeker_archives", "alchemical_lab"]
+          secrecy: 0
         },
         "chartered",
         { patronStateId: arcaneBurg.state || undefined, burgName: arcaneBurg.name, cultureId: arcaneBurg.culture }
@@ -978,8 +922,7 @@ class FactionsModule {
           burgId: wardenBurg.i,
           provinceId: pack.cells?.province?.[wardenBurg.cell],
           fortified: false,
-          secrecy: 0,
-          assets: ["chapter_lodge", "wayside_shrine"]
+          secrecy: 0
         },
         "autonomous",
         { patronStateId: wardenBurg.state || undefined, burgName: wardenBurg.name, cultureId: wardenBurg.culture }
@@ -997,8 +940,7 @@ class FactionsModule {
           burgId: relBurg.i,
           provinceId: pack.cells?.province?.[relBurg.cell],
           fortified: true,
-          secrecy: 0,
-          assets: ["wayside_shrine", "monastic_scriptorium"]
+          secrecy: 0
         },
         "chartered",
         {
@@ -1020,8 +962,7 @@ class FactionsModule {
           burgId: shadowBurg.i,
           provinceId: pack.cells?.province?.[shadowBurg.cell],
           fortified: false,
-          secrecy: 65,
-          assets: ["safe_house", "smuggler_tunnel"]
+          secrecy: 65
         },
         "clandestine",
         { burgName: shadowBurg.name, cultureId: shadowBurg.culture }
@@ -1039,8 +980,7 @@ class FactionsModule {
           burgId: leagueBurg.i,
           provinceId: pack.cells?.province?.[leagueBurg.cell],
           fortified: false,
-          secrecy: 0,
-          assets: ["informant_ring", "printing_cell"]
+          secrecy: 0
         },
         "autonomous",
         { patronStateId: leagueBurg.state || undefined, burgName: leagueBurg.name, cultureId: leagueBurg.culture }
@@ -1057,8 +997,7 @@ class FactionsModule {
           burgId: mercBurg.i,
           provinceId: pack.cells?.province?.[mercBurg.cell],
           fortified: true,
-          secrecy: 0,
-          assets: ["muster_camp", "armory_forge"]
+          secrecy: 0
         },
         "autonomous",
         { patronStateId: mercBurg.state || undefined, burgName: mercBurg.name, cultureId: mercBurg.culture }
@@ -1081,8 +1020,7 @@ class FactionsModule {
           burgId: cultBurg.i,
           provinceId: pack.cells?.province?.[cultBurg.cell],
           fortified: false,
-          secrecy: 70,
-          assets: ["safe_house", "ritual_sanctum"]
+          secrecy: 70
         },
         "clandestine",
         { burgName: cultBurg.name, religionId: cultRel.i, cultureId: cultBurg.culture }
@@ -1097,8 +1035,7 @@ class FactionsModule {
           provinceId: pack.cells?.province?.[occultMarker.cell],
           maritime: mapping.isMaritime,
           fortified: false,
-          secrecy: 65,
-          assets: ["safe_house", "ritual_sanctum"]
+          secrecy: 65
         },
         "clandestine",
         { markerName: occultMarker.name }
@@ -1112,8 +1049,7 @@ class FactionsModule {
           burgId: b.i,
           provinceId: pack.cells?.province?.[b.cell],
           fortified: false,
-          secrecy: 70,
-          assets: ["safe_house", "wayside_shrine"]
+          secrecy: 70
         },
         "clandestine",
         { burgName: b.name, cultureId: b.culture }
@@ -1132,8 +1068,7 @@ class FactionsModule {
           provinceId: pack.cells?.province?.[primaryDanger.cell],
           maritime: mapping.isMaritime,
           fortified: true,
-          secrecy: 35,
-          assets: ["muster_camp"]
+          secrecy: 35
         },
         "hostile",
         { markerName: primaryDanger.name }
@@ -1205,12 +1140,11 @@ class FactionsModule {
       sovereignAmbition: Boolean(params.sovereignAmbition),
       stateForm: params.stateForm,
       stateRosterId: params.stateRosterId,
-      hq: params.hq || { cell: 0, fortified: false, secrecy: 0, assets: [] },
+      hq: params.hq || { cell: 0, fortified: false, secrecy: 0 },
       outposts: params.outposts || [],
       treasury: params.treasury ?? 150,
       influence: params.influence ?? 30,
       rosterId: params.rosterId,
-      military: [],
       threatLevel: params.threatLevel,
       raidThreshold: params.raidThreshold,
       raidPending: params.raidPending,
@@ -1228,7 +1162,6 @@ class FactionsModule {
       note: params.note
     };
 
-    defineFactionArmyAlias(faction);
     syncFactionState(faction);
     if (faction.hq) seedNodeFactionPersonnel(faction.hq, true, faction.category, faction.type);
     for (const op of faction.outposts) seedNodeFactionPersonnel(op, false, faction.category, faction.type);

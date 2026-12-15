@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { FACTION_ASSETS_CATALOG } from "@/data/faction-assets";
 import { LAIR_CATALOG } from "@/data/living-lairs";
 import { getTroubleFactionType, ORGANIZATIONAL_TROUBLE_IDS, TROUBLE_CATALOG } from "@/data/living-troubles";
 import {
@@ -12,8 +11,6 @@ import {
 } from "./factions-catalog";
 
 describe("FACTIONS_CATALOG", () => {
-  const knownAssetIds = new Set(Object.keys(FACTION_ASSETS_CATALOG));
-
   it("contains strictly the 10 curated epic archetypes across all 6 categories", () => {
     const archetypes = getAllFactionArchetypes();
     expect(archetypes).toHaveLength(10);
@@ -26,14 +23,6 @@ describe("FACTIONS_CATALOG", () => {
     expect(categories.has("religious")).toBe(true);
     expect(categories.has("political")).toBe(true);
     expect(categories.has("martial")).toBe(true);
-  });
-
-  it("ensures all desiredAssets exist in FACTION_ASSETS_CATALOG", () => {
-    for (const archetype of getAllFactionArchetypes()) {
-      for (const assetId of archetype.desiredAssets) {
-        expect(knownAssetIds.has(assetId)).toBe(true);
-      }
-    }
   });
 
   it("resolves all 20 legacy lairs to one of the 10 epic archetypes", () => {

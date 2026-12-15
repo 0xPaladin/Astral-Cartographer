@@ -15,7 +15,6 @@ import { mapHistory, registerMap } from "@/model/map-history";
 import { Options } from "@/model/options/options-model";
 import { Features } from "@/model/physical/features-generator";
 import { HeightmapGenerator } from "@/model/physical/heightmap-generator";
-import { defineFactionArmyAlias } from "@/model/political/faction-armies";
 import { NameBases } from "@/model/society/names/name-bases";
 import { Names } from "@/model/society/names-generator";
 import { Journeys } from "@/model/story/journeys/journeys-generator";
@@ -444,7 +443,6 @@ async function parseLoadedData(
     pack.journeys = data[52] ? JSON.parse(data[52]) : [];
     pack.legends = data[53] ? JSON.parse(data[53]) : [];
     pack.factions = data[56] ? JSON.parse(data[56]) : ([{ i: 0 }] as unknown as typeof pack.factions);
-    for (const faction of pack.factions ?? []) if (faction?.i) defineFactionArmyAlias(faction);
     pack.history = parseHistory(
       data[HISTORY_RECORD],
       data.slice(FIRST_SNAPSHOT_RECORD),
