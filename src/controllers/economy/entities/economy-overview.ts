@@ -14,6 +14,7 @@ import { SystemEconomy, type SystemEconomyLedger } from "@/model/economy/system-
 import { Living as LivingWorld } from "@/model/physical/living-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Burgs } from "@/model/political/burgs-generator";
+import { statePopulationSummary } from "@/model/political/population-summary";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import type { State, StateCommandLedger } from "@/model/political/states-generator";
@@ -573,13 +574,27 @@ function renderCommandCards(
   mode: EconomyMode,
   polity: PolityEconomyLedger | null
 ): string {
-  const population = accounts
-    ? people(accounts)
-    : { total: (state.rural ?? 0) + (state.urban ?? 0), rural: state.rural ?? 0, urban: state.urban ?? 0 };
+  const stateSystems = SystemEconomy.all().filter(system => system.stateId === state.i);
+  const popSummary = statePopulationSummary(state);
+  const populationTotal = stateSystems.length
+    ? stateSystems.reduce((sum, system) => sum + system.people, 0)
+    : popSummary.bySystems
+      ? popSummary.total
+      : accounts
+        ? people(accounts).total
+        : popSummary.total;
+  const populationNote = stateSystems.length
+    ? [t("Across {{count}} systems", { count: stateSystems.length })]
+    : popSummary.bySystems
+      ? [t("Across {{count}} systems", { count: popSummary.systems })]
+      : [
+          t("Rural: {{rural}}, urban: {{urban}}", {
+            rural: si(accounts ? people(accounts).rural : popSummary.rural),
+            urban: si(accounts ? people(accounts).urban : popSummary.urban)
+          })
+        ];
   const net = polity?.pool ?? ledger.extraction;
   const upkeep = polity?.spent ?? EXPENSES.reduce((total, expense) => total + ledger.effective[expense], 0);
-  const access = polity?.access ?? ledger.access;
-  const stateSystems = SystemEconomy.all().filter(system => system.stateId === state.i);
   const prosperity = stateSystems.length
     ? stateSystems.reduce((sum, system) => sum + system.access, 0) / stateSystems.length
     : (accounts?.prosperity ?? null);
@@ -592,11 +607,10 @@ function renderCommandCards(
       polity ? [t("{{overhead}}% overhead", { overhead: rn(polity.empire.overhead * 100, 1) })] : [],
       t("State size and its administrative overhead")
     )}
-    ${card(t("Population"), si(population.total), [t("Rural: {{rural}}, urban: {{urban}}", { rural: si(population.rural), urban: si(population.urban) })], t("Population: rural and urban people"))}
+    ${card(t("Population"), si(populationTotal), populationNote, t("Sum of total system population"))}
     ${card(t("Net pool"), formatCapacity(net), [t("After local upkeep and friction")], t("Net production available to the state"))}
     ${card(t("Upkeep"), formatCapacity(upkeep), [t("Allocated across budget priorities")], EconomyTerms.allocation())}
     ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("Own production and imports")], EconomyTerms.supply())}
-    ${card(t("Access"), prosperityPercent(access), [t("People-weighted system access")], EconomyTerms.access())}
     ${card(
       t("Prosperity"),
       prosperityPercent(prosperity),
@@ -646,6 +660,8 @@ function renderPolityBudget(
   const { budget } = state.economy;
   const allocated = polity?.effective ?? ledger.effective;
   const reserve = polity?.reserve ?? ledger.surplus;
+  const access = polity?.access ?? ledger.access;
+  const accessPercent = Math.max(0, Math.min(100, access * 100));
   const row = (name: string, share: number, bar: string, value: number, tip: string) =>
     `<div data-tip="${tip}" class="row budget"><span class="name">${name}</span><span class="right">${share}%</span>${bar}<span class="right negative">${formatCapacity(-value)}</span></div>`;
   const corruption = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
@@ -660,6 +676,7 @@ function renderPolityBudget(
       )
     ).join("")}
     <div class="total row budget"><span class="name">${t("Reserve")}</span><span class="right"></span><span></span><span class="right ${tone(reserve)}">${formatCapacity(reserve)}</span></div>
+    <div data-tip="${EconomyTerms.access()}" class="row budget" style="margin-top: 0.25em"><span class="name">${t("Access")}</span><span class="right">${rn(access * 100)}%</span><div class="bar"><div style="width: ${accessPercent}%; background: ${prosperityColor(access)}"></div></div><span class="right"></span></div>
     <div class="muted">${t("Shares allocate the pool; they are not sent back down to systems")}${mode === "post-scarcity" ? ` · ${t("Drag")}: ${rn(corruption)}%` : ""}</div>
   </div>`;
 }

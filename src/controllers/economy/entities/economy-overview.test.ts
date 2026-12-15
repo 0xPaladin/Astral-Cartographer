@@ -169,7 +169,7 @@ beforeEach(() => {
 });
 
 describe("EconomyOverview command state", () => {
-  it("shows the reordered cards and polity pool without friction, living prosperity or system contributions", () => {
+  it("shows the reordered cards, system population total and Access bar in Budget priorities", () => {
     EconomyOverview.open("state", 1);
     const body = document.querySelector("#stateEconomy1Body")!;
     const labels = [...body.querySelectorAll(".cards .label")].map(el => el.textContent?.trim());
@@ -181,14 +181,23 @@ describe("EconomyOverview command state", () => {
       "Net pool",
       "Upkeep",
       "Supply security",
-      "Access",
       "Prosperity",
       "Unrest",
       "Hard currency"
     ]);
+    const popCard = [...body.querySelectorAll(".cards .card")].find(
+      el => el.querySelector(".label")?.textContent?.trim() === "Population"
+    );
+    expect(popCard?.querySelector(".value")?.textContent).toBe("1M");
     expect(body.textContent).toContain("Budget priorities");
     expect(body.textContent).toContain("Pool");
     expect(body.textContent).toContain("80%");
+    const accessRow = [...body.querySelectorAll(".row.budget")].find(
+      el => el.querySelector(".name")?.textContent?.trim() === "Access"
+    );
+    expect(accessRow).toBeTruthy();
+    expect(accessRow?.textContent).toContain("80%");
+    expect(accessRow?.lastElementChild?.textContent?.trim()).toBe("");
     expect(body.textContent).not.toContain("Gross");
     expect(body.textContent).not.toContain("Friction");
     expect(body.textContent).not.toContain("Local upkeep");
