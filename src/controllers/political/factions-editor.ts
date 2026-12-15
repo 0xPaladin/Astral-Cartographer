@@ -265,29 +265,37 @@ function renderFactionCapacityLedger(faction: Faction, breakdown: FactionYieldBr
     )
     .join("");
 
+  const upkeepScale = ledger.upkeep.total > 0 ? Math.min(1, ledger.upkeepPaid / ledger.upkeep.total) : 1;
+  const upkeepRow = (label: string, required: number) => {
+    const paid = required * upkeepScale;
+    const rowTone = ledger.shortage > 0 && paid < required ? "negative" : "";
+    return `<div class="row plain"><span class="name">${escapeHtml(label)}</span><span class="right ${rowTone}">${formatCapacity(paid)} / ${rn(required, 2)}</span></div>`;
+  };
+  const metricRow = (label: string, display: string, rowTone = "", tipText = "") =>
+    `<div ${tipText ? `data-tip="${escapeHtml(tipText)}"` : ""} class="row plain"><span class="name">${escapeHtml(label)}</span><span class="right ${rowTone}">${display}</span></div>`;
+  const stabTone = breakdown.stability >= 0.7 ? "positive" : breakdown.stability < 0.4 ? "negative" : "";
+
   return /* html */ `
     <div class="factionLedger columns" id="factionCapacityLedger">
       <div>
         <h4>${t("Capacity")}</h4>
         ${row(t("Gross"), ledger.gross, formatCapacity, t("Crew and building production before friction"))}
-        ${row(t("Friction"), -ledger.friction, formatCapacity, t("Reach, secrecy and hostile friction"))}
-        ${row(t("Distributable"), ledger.distributable, formatCapacity)}
+        ${row(t("Friction ({{rate}}%)", { rate: rn(ledger.frictionRate * 100, 1) }), -ledger.friction, formatCapacity, t("Reach, secrecy and hostile friction"))}
+        ${row(t("Corruption ({{rate}}%)", { rate: rn(ledger.corruptionRate, 1) }), -ledger.corruption, formatCapacity, t("Capacity diverted by category and alignment"))}
+        <div class="total">${row(t("Distributable"), ledger.distributable, formatCapacity)}</div>
         <h4 style="margin-top: 6px;">${t("Upkeep")}</h4>
-        ${row(t("Buildings"), ledger.upkeep.buildings)}
-        ${row(t("Forces"), ledger.upkeep.forces)}
-        ${row(t("Administration"), ledger.upkeep.administration)}
-        ${row(t("Court"), ledger.upkeep.court)}
-        ${row(t("Corruption"), ledger.upkeep.corruption)}
-        <h4 style="margin-top: 6px;">${t("Reserve & Cohesion")}</h4>
-        ${row(t("Reserve"), ledger.reserve, formatCapacity)}
-        ${row(t("Reserve after season"), ledger.reserveAfterSeason, formatCapacity)}
-        ${ledger.mixed ? row(t("Credit reserve"), faction.treasury ?? 0, formatPrice) : ""}
-        ${row(t("Unrest"), ledger.unrest, v => `${rn(v * 100)}%`, t("Shortage, size and secrecy pressure"))}
-        ${row(t("Influence"), faction.influence ?? 0, v => `${rn(v)}%`)}
+        ${upkeepRow(t("Buildings"), ledger.upkeep.buildings)}
+        ${upkeepRow(t("Forces"), ledger.upkeep.forces)}
+        ${upkeepRow(t("Administration"), ledger.upkeep.administration)}
+        ${upkeepRow(t("Court"), ledger.upkeep.court)}
         <div class="total">${row(t("Net"), ledger.net, formatCapacity, t("Capacity left after upkeep"))}</div>
         ${ledger.tithe > 0 ? row(t("Charter tithe"), -ledger.tithe, formatCapacity, t("Capacity share paid to the patron")) : ""}
         ${ledger.mixed ? row(t("Credit net"), breakdown.dailyIncome, formatPrice, t("Daily credits from market nodes")) : ""}
         ${ledger.shortage > 0 ? row(t("Shortage"), ledger.shortage, formatCapacity, t("Local unmet need")) : ""}
+        <h4 style="margin-top: 6px;">${t("Cohesion")}</h4>
+        ${metricRow(t("Prosperity"), renderProsperityPercent(breakdown.prosperity))}
+        ${metricRow(t("Stability"), `${rn(breakdown.stability * 100)}%`, stabTone)}
+        ${metricRow(t("Unrest"), `${rn(ledger.unrest * 100)}%`, ledger.unrest > 0.25 ? "negative" : "", t("Shortage, size and secrecy pressure"))}
       </div>
       <div>
         <h4>${t("Output")}</h4>

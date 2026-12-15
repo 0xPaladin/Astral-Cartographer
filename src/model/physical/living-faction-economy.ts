@@ -1255,22 +1255,21 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
   }
 
   const factionOutput = normalizeOutputMix(output, categoryOutputMix(faction.category));
-  const distributable = Math.max(0, gross - friction);
+  const corruptionRate = factionCorruptionRate(faction);
+  const corruption = gross * (corruptionRate / 100);
+  const distributable = Math.max(0, gross - friction - corruption);
   const { staff, guards } = factionPersonnel(faction);
   const buildings = nodes.reduce((sum, { node }) => sum + buildingUpkeep(node), 0);
   const forces = guards * FACTION_GUARD_UPKEEP;
   const sizeFactor = 1 + FACTION_SIZE_DRAG * Math.log10(Math.max(1, nodes.length));
   const administration = (staff * FACTION_ADMIN_UPKEEP + distributable * FACTION_ADMIN_RATE) * sizeFactor;
   const court = distributable * (FACTION_COURT_RATE[faction.category] ?? 0.01);
-  const corruptionRate = factionCorruptionRate(faction);
-  const corruption = gross * (corruptionRate / 100);
   const upkeep: FactionUpkeep = {
     buildings: rn(buildings, 4),
     forces: rn(forces, 4),
     administration: rn(administration, 4),
     court: rn(court, 4),
-    corruption: rn(corruption, 4),
-    total: rn(buildings + forces + administration + court + corruption, 4)
+    total: rn(buildings + forces + administration + court, 4)
   };
 
   const upkeepPaid = Math.min(upkeep.total, distributable);
@@ -1313,6 +1312,8 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
     gross: rn(gross, 4),
     frictionRate: gross > 0 ? rn(friction / gross, 3) : 0,
     friction: rn(friction, 4),
+    corruptionRate,
+    corruption: rn(corruption, 4),
     distributable: rn(distributable, 4),
     upkeep,
     upkeepPaid: rn(upkeepPaid, 4),

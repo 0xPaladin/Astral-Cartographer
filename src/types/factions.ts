@@ -302,7 +302,6 @@ export interface FactionUpkeep {
   forces: number;
   administration: number;
   court: number;
-  corruption: number;
   total: number;
 }
 
@@ -336,6 +335,8 @@ export interface FactionLedger {
   gross: number;
   frictionRate: number;
   friction: number;
+  corruptionRate: number;
+  corruption: number;
   distributable: number;
   upkeep: FactionUpkeep;
   upkeepPaid: number;

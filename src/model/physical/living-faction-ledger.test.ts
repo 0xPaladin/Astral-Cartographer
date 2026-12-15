@@ -152,6 +152,9 @@ describe("Faction capacity ledger", () => {
     expect(value.gross).toBeCloseTo(raw, 4);
     expect(value.frictionRate).toBeCloseTo(0.1, 3);
     expect(value.friction).toBeCloseTo(raw * 0.1, 2);
+    expect(value.corruptionRate).toBe(10);
+    expect(value.corruption).toBeCloseTo(raw * 0.1, 2);
+    expect(value.distributable).toBeCloseTo(raw - value.friction - value.corruption, 2);
     expect(value.upkeep.buildings).toBe(0);
     expect(value.upkeep.forces).toBeCloseTo(0.05, 2);
     expect(value.upkeep.total).toBeGreaterThan(0);

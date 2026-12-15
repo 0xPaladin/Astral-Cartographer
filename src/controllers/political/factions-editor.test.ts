@@ -103,9 +103,20 @@ describe("FactionsEditor", () => {
 
     openOutpostsDialog(faction.i);
     const dialog = document.querySelector("#factionOutpostsDialog")!;
-    expect(dialog.textContent).toContain("Capacity");
-    expect(dialog.textContent).toContain("Reserve");
-    expect(dialog.textContent).toContain("Net");
+    const capacityLedger = dialog.querySelector("#factionCapacityLedger")!;
+    expect(capacityLedger.textContent).toContain("Capacity");
+    expect(capacityLedger.textContent).toContain("Friction (");
+    expect(capacityLedger.textContent).toContain("Corruption (");
+    expect(capacityLedger.textContent).toContain("Distributable");
+    expect(capacityLedger.textContent).toContain("Upkeep");
+    expect(capacityLedger.textContent).toContain("/");
+    expect(capacityLedger.textContent).toContain("Net");
+    expect(capacityLedger.textContent).toContain("Cohesion");
+    expect(capacityLedger.textContent).toContain("Prosperity");
+    expect(capacityLedger.textContent).toContain("Stability");
+    expect(capacityLedger.textContent).toContain("Unrest");
+    expect(capacityLedger.textContent).not.toContain("Reserve & Cohesion");
+    expect(capacityLedger.textContent).not.toContain("Reserve after season");
   });
 
   it("shows a capacity charter tithe to the patron", () => {
