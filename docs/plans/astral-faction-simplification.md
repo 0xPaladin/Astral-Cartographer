@@ -137,9 +137,10 @@ The migration is idempotent and runs in `auto-update.ts` plus `Factions.add()`.
 - The manage dialog now has **HQ & Branches** and the scale-named **Installations & Teams** tab only; the
   Assets and Forces tabs are gone.
 - The Installations & Teams tab is two flat tables: one row per team and one row per installation, each
-  with a **Location** column. Team type, count and output are edited inline; the installation select
-  switches the building. Clicking an installation opens a **Building Editor** dialog to add, change or
-  remove its rooms, and the HQ managers stay below the tables.
+  with an editable **Location** column. Team type, count and output (including **Internal**, which keeps
+  the crew out of credit/production) are edited inline; the installation select switches the building and
+  the room count opens a resizable **Building Editor** with column show/hide for adding, changing or
+  removing rooms. The HQ managers stay below the tables.
 - Asset queue controls, asset rows, `formatAssetBenefits`, and all editor imports of the asset catalog
   are removed.
 - The overview now shows **Rooms** instead of **Forces**, and both staff and guard columns are read-only

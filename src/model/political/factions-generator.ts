@@ -237,14 +237,15 @@ export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpo
     }
     node.building = building;
   }
-  if (node.building) {
-    const template = getPfBuilding(node.building.templateId ?? "");
+  if (node.building && !node.building.roomsSeeded) {
     if (node.building.rooms.length === 0) {
+      const template = getPfBuilding(node.building.templateId ?? "");
       for (const r of template?.rooms ?? []) {
         for (let k = 0; k < r.count; k++)
           node.building.rooms.push(createRoomInstance(node.building.rooms, r.roomId, r));
       }
     }
+    node.building.roomsSeeded = true;
   }
   if (isHq && !node.managers?.length) {
     node.managers = [

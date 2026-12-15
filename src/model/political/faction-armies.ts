@@ -90,7 +90,7 @@ function buildArmies(faction: Faction): Regiment[] {
   for (const { node, isHq } of activeNodes(faction)) {
     const composition: Record<string, number> = {};
     for (const team of node.teams ?? []) {
-      if (!isMartialCrew(team.teamId) || GARRISON_TEAMS.has(team.teamId)) continue;
+      if (team.private || !isMartialCrew(team.teamId) || GARRISON_TEAMS.has(team.teamId)) continue;
       const def = getPfTeam(team.teamId);
       const unitId = def ? unitForTeam(team.teamId, faction, units) : undefined;
       if (!def || !unitId) continue;

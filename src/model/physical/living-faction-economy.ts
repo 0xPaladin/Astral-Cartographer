@@ -723,6 +723,7 @@ interface FactionCrewEntry {
   guards: number;
   weight: number;
   output: Partial<FactionOutputMix>;
+  private?: boolean;
 }
 
 /** Raw crew entries for one node, before category weights and output mix. */
@@ -742,7 +743,8 @@ function factionCrewEntries(
         staff: guard ? 0 : headcount,
         guards: guard ? headcount : 0,
         weight: crewWeightFor(category, def),
-        output: CREW_OUTPUT[def.id] ?? earningsOutputMix(def)
+        output: CREW_OUTPUT[def.id] ?? earningsOutputMix(def),
+        private: Boolean(team.private)
       });
     }
   }
@@ -818,6 +820,7 @@ export function factionNodeCrew(faction: Faction, node: FactionHq | FactionOutpo
   for (const entry of factionCrewEntries(node, scale, faction.category)) {
     staff += entry.staff;
     guards += entry.guards;
+    if (entry.private) continue; // internal crews cost upkeep but do not produce
     const staffWeight = entry.staff * entry.weight;
     const guardWeight = entry.guards * entry.weight * FACTION_GUARD_OUTPUT_WEIGHT;
     staffOutput += staffWeight;

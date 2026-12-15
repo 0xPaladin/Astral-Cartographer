@@ -278,19 +278,19 @@ function renderFactionCapacityLedger(faction: Faction, breakdown: FactionYieldBr
         ${row(t("Administration"), ledger.upkeep.administration)}
         ${row(t("Court"), ledger.upkeep.court)}
         ${row(t("Corruption"), ledger.upkeep.corruption)}
+        <h4 style="margin-top: 6px;">${t("Reserve & Cohesion")}</h4>
+        ${row(t("Reserve"), ledger.reserve, formatCapacity)}
+        ${row(t("Reserve after season"), ledger.reserveAfterSeason, formatCapacity)}
+        ${ledger.mixed ? row(t("Credit reserve"), faction.treasury ?? 0, formatPrice) : ""}
+        ${row(t("Unrest"), ledger.unrest, v => `${rn(v * 100)}%`, t("Shortage, size and secrecy pressure"))}
+        ${row(t("Influence"), faction.influence ?? 0, v => `${rn(v)}%`)}
         <div class="total">${row(t("Net"), ledger.net, formatCapacity, t("Capacity left after upkeep"))}</div>
         ${ledger.tithe > 0 ? row(t("Charter tithe"), -ledger.tithe, formatCapacity, t("Capacity share paid to the patron")) : ""}
         ${ledger.mixed ? row(t("Credit net"), breakdown.dailyIncome, formatPrice, t("Daily credits from market nodes")) : ""}
         ${ledger.shortage > 0 ? row(t("Shortage"), ledger.shortage, formatCapacity, t("Local unmet need")) : ""}
       </div>
       <div>
-        <h4>${t("Reserve & Cohesion")}</h4>
-        ${row(t("Reserve"), ledger.reserve, formatCapacity)}
-        ${row(t("Reserve after season"), ledger.reserveAfterSeason, formatCapacity)}
-        ${ledger.mixed ? row(t("Credit reserve"), faction.treasury ?? 0, formatPrice) : ""}
-        ${row(t("Unrest"), ledger.unrest, v => `${rn(v * 100)}%`, t("Shortage, size and secrecy pressure"))}
-        ${row(t("Influence"), faction.influence ?? 0, v => `${rn(v)}%`)}
-        <h4 style="margin-top: 6px;">${t("Output")}</h4>
+        <h4>${t("Output")}</h4>
         ${outputRows || `<div class="muted">${t("No output yet")}</div>`}
         <h4 style="margin-top: 6px;">${t("Host impact")}</h4>
         ${hostRows || `<div class="muted">${t("No host effect")}</div>`}
@@ -1075,7 +1075,6 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   const scaleWords = FACTION_SCALE_WORDS[scale];
   const buildingWord = scaleLabel(`building_${scale}`, t(scaleWords.building));
   const buildingsWord = scaleLabel(`buildings_${scale}`, t(scaleWords.buildings));
-  const roomWord = scaleLabel(`room_${scale}`, t(scaleWords.room));
 
   const pfTeamsList = Object.values(PF_TEAMS_CATALOG).filter(team => !team.hidden);
   const pfBuildingsList = Object.values(PF_BUILDINGS_CATALOG);
@@ -1091,48 +1090,57 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
     }))
   ].filter(entry => !entry.node.pillaged);
 
+  const nodeOptions = (selectedKey: string) =>
+    pfNodeEntries
+      .map(
+        entry =>
+          `<option value="${entry.key}" ${entry.key === selectedKey ? "selected" : ""}>${escapeHtml(entry.label)}</option>`
+      )
+      .join("");
+
   const teamRows = pfNodeEntries
-    .flatMap(({ node, key, label }) =>
+    .flatMap(({ node, key }) =>
       (node.teams ?? []).map(team => {
         const def = getPfTeam(team.teamId);
         if (!def) return "";
         const count = team.count ?? 1;
-        const outOpts = def.earningsTypes
-          .map(
+        const outOpts = [
+          ...def.earningsTypes.map(
             type =>
-              `<option value="${type}" ${team.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
-          )
-          .join("");
-        return `<tr>
-          <td><select class="pfTeamTypeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${pfTeamsList
+              `<option value="${type}" ${!team.private && team.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
+          ),
+          `<option value="internal" ${team.private ? "selected" : ""}>${t("Internal")}</option>`
+        ].join("");
+        return `<div class="states" data-team-id="${escapeHtml(team.id)}">
+          <div data-col="team"><select class="pfTeamTypeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${pfTeamsList
             .map(
               tm =>
                 `<option value="${tm.id}" ${tm.id === team.teamId ? "selected" : ""}>${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople * scale})</option>`
             )
-            .join("")}</select></td>
-          <td>${escapeHtml(label)}</td>
-          <td><input type="number" class="pfTeamCountInput" data-node="${key}" data-team-id="${escapeHtml(team.id)}" min="1" step="1" value="${count}" style="width: 4em; text-align: right;" /></td>
-          <td>${def.sizePeople * scale * count}</td>
-          <td><select class="pfTeamCapitalSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${outOpts}</select></td>
-          <td>+${bldBonus(def.earningsBonus, Boolean(node.building))}</td>
-          <td><button type="button" class="icon-trash pfRemoveTeamBtn" data-node="${key}" data-team-id="${escapeHtml(team.id)}"></button></td>
-        </tr>`;
+            .join("")}</select></div>
+          <div data-col="location"><select class="pfTeamNodeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${nodeOptions(key)}</select></div>
+          <div data-col="count"><input type="number" class="pfTeamCountInput" data-node="${key}" data-team-id="${escapeHtml(team.id)}" min="1" step="1" value="${count}" style="width: 4em; text-align: right;" /></div>
+          <div data-col="size">${def.sizePeople * scale * count}</div>
+          <div data-col="output"><select class="pfTeamCapitalSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${outOpts}</select></div>
+          <div data-col="bonus">+${bldBonus(def.earningsBonus, Boolean(node.building))}</div>
+          <div data-col="actions"><button type="button" class="icon-trash pfRemoveTeamBtn" data-node="${key}" data-team-id="${escapeHtml(team.id)}"></button></div>
+        </div>`;
       })
     )
     .join("");
 
   const buildingRows = pfNodeEntries
-    .map(({ node, key, label }) => {
+    .map(({ node, key }) => {
       const bld = node.building;
       const bldCost = bld ? buildingCreateCost(bld, scale) : zeroCapitalPool();
-      return `<tr>
-        <td>${
+      return `<div class="states" data-building-node="${key}">
+        <div data-col="building">${
           bld
             ? `<button type="button" class="pfEditBuildingBtn" data-node="${key}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;font-weight:600;color:var(--ac-accent, #38bdf8);">${escapeHtml(bld.name)}</button>`
             : `<span class="boMuted">${t("None")}</span>`
-        }</td>
-        <td>${escapeHtml(label)}</td>
-        <td><select class="pfSwapBuildingSelect" data-node="${key}">
+        }</div>
+        <div data-col="location"><select class="pfBuildingNodeSelect" data-node="${key}">${nodeOptions(key)}</select></div>
+        <div data-col="type"><select class="pfSwapBuildingSelect" data-node="${key}">
           <option value="">${bld ? t("Switch {{item}}...", { item: buildingWord }) : t("Choose {{item}}...", { item: buildingWord })}</option>
           ${pfBuildingsList
             .map(
@@ -1140,10 +1148,14 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
                 `<option value="${b.id}" ${bld?.templateId === b.id ? "selected" : ""}>${escapeHtml(buildingName(b.id, b.name))}</option>`
             )
             .join("")}
-        </select></td>
-        <td>${bld ? formatPrice(bldCost.gp) : "—"}</td>
-        <td><button type="button" class="pfEditBuildingBtn" data-node="${key}" ${bld ? "" : "disabled"}>${t("Edit {{item}}", { item: roomWord.toLowerCase() })}</button></td>
-      </tr>`;
+        </select></div>
+        <div data-col="value">${bld ? formatPrice(bldCost.gp) : "—"}</div>
+        <div data-col="rooms">${
+          bld
+            ? `<button type="button" class="pfEditBuildingBtn" data-node="${key}" data-tip="${t("Edit rooms")}">${bld.rooms.length}</button>`
+            : "—"
+        }</div>
+      </div>`;
     })
     .join("");
 
@@ -1365,10 +1377,18 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
 
         <div class="boCard">
           <div class="boIncomeTitle">${t("Teams")}</div>
-          <table class="boTable">
-            <thead><tr><th>${t("Team")}</th><th>${t("Location")}</th><th>${t("Count")}</th><th>${t("Size")}</th><th>${t("Output")}</th><th>${t("Bonus")}</th><th></th></tr></thead>
-            <tbody>${teamRows || `<tr><td colspan="7" class="boMuted">${t("No teams")}</td></tr>`}</tbody>
-          </table>
+          <div class="table" style="--table-columns: minmax(9em, 1.4fr) minmax(7em, 1.1fr) 4.5em 5em 6em 3.5em 2.3em;">
+            <div class="header">
+              <div data-col="team"><span>${t("Team")}</span></div>
+              <div data-col="location"><span>${t("Location")}</span></div>
+              <div data-col="count"><span>${t("Count")}</span></div>
+              <div data-col="size"><span>${t("Size")}</span></div>
+              <div data-col="output"><span>${t("Output")}</span></div>
+              <div data-col="bonus"><span>${t("Bonus")}</span></div>
+              <div data-col="actions"></div>
+            </div>
+            ${teamRows || `<div class="boEmpty">${t("No teams")}</div>`}
+          </div>
           <div class="boQuickInline">
             <select id="pfAddTeamSelect">${pfTeamsList.map(tm => `<option value="${tm.id}">${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople * scale})</option>`).join("")}</select>
             <select id="pfAddTeamNode">${pfNodeEntries.map(entry => `<option value="${entry.key}">${escapeHtml(entry.label)}</option>`).join("")}</select>
@@ -1378,10 +1398,16 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
 
         <div class="boCard">
           <div class="boIncomeTitle">${escapeHtml(buildingsWord)}</div>
-          <table class="boTable">
-            <thead><tr><th>${escapeHtml(buildingWord)}</th><th>${t("Location")}</th><th>${t("Type")}</th><th>${t("Value")}</th><th>${t("Rooms")}</th></tr></thead>
-            <tbody>${buildingRows || `<tr><td colspan="5" class="boMuted">${t("No installations")}</td></tr>`}</tbody>
-          </table>
+          <div class="table" style="--table-columns: minmax(9em, 1.4fr) minmax(7em, 1.1fr) minmax(8em, 1.3fr) 6em 4em;">
+            <div class="header">
+              <div data-col="building"><span>${escapeHtml(buildingWord)}</span></div>
+              <div data-col="location"><span>${t("Location")}</span></div>
+              <div data-col="type"><span>${t("Type")}</span></div>
+              <div data-col="value"><span>${t("Value")}</span></div>
+              <div data-col="rooms"><span>${t("Rooms")}</span></div>
+            </div>
+            ${buildingRows || `<div class="boEmpty">${t("No installations")}</div>`}
+          </div>
         </div>
 
         ${managersHtml}
@@ -1600,7 +1626,8 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           id: isHq ? "hq-bld" : `op-bld-${node.burgId ?? node.cell}`,
           name: buildingName(tpl.id, tpl.name),
           templateId: tpl.id,
-          rooms: [] as ReturnType<typeof createRoomInstance>[]
+          rooms: [] as ReturnType<typeof createRoomInstance>[],
+          roomsSeeded: true
         };
         for (const r of tpl.rooms) {
           for (let k = 0; k < r.count; k++) bld.rooms.push(createRoomInstance(bld.rooms, r.roomId, r));
@@ -1629,7 +1656,42 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       const node = resolvePfNode(select.dataset.node);
       const team = node?.teams?.find(item => item.id === select.dataset.teamId);
       if (team) {
-        team.targetCapital = select.value as typeof team.targetCapital;
+        if (select.value === "internal") {
+          team.private = true;
+        } else {
+          team.private = false;
+          team.targetCapital = select.value as typeof team.targetCapital;
+        }
+        reopenPf();
+      }
+      return;
+    }
+    if (target.classList.contains("pfTeamNodeSelect")) {
+      const select = target as HTMLSelectElement;
+      const source = resolvePfNode(select.dataset.node);
+      const targetNode = resolvePfNode(select.value);
+      const team = source?.teams?.find(item => item.id === select.dataset.teamId);
+      if (source && targetNode && team && source !== targetNode) {
+        source.teams = (source.teams ?? []).filter(item => item.id !== team.id);
+        targetNode.teams ??= [];
+        targetNode.teams.push({
+          ...createTeamInstance(targetNode.teams, team.teamId),
+          targetCapital: team.targetCapital,
+          count: team.count,
+          ...(team.private ? { private: true } : {})
+        });
+        reopenPf();
+      }
+      return;
+    }
+    if (target.classList.contains("pfBuildingNodeSelect")) {
+      const select = target as HTMLSelectElement;
+      const source = resolvePfNode(select.dataset.node);
+      const targetNode = resolvePfNode(select.value);
+      if (source && targetNode && source !== targetNode) {
+        const building = source.building;
+        source.building = targetNode.building;
+        targetNode.building = building;
         reopenPf();
       }
       return;
@@ -1779,6 +1841,13 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
 }
 
 const BUILDING_EDITOR_ID = "factionBuildingEditor";
+const BUILDING_ROOM_COLUMNS: EditorColumn[] = [
+  { key: "room", label: t("Rooms"), width: "9em" },
+  { key: "output", label: t("Output"), width: "6em" },
+  { key: "augments", label: t("Augments"), width: "7em" },
+  { key: "bonus", label: t("Bonus"), width: "4em" },
+  { key: "actions", width: "2.3em", permanent: true }
+];
 
 /** Edit one node's building rooms; the main organization dialog stays open behind it. */
 function openFactionBuildingEditor(factionId: number, nodeKey?: string): void {
@@ -1801,11 +1870,54 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string): void {
     (node.burgId ? pack.burgs?.[node.burgId]?.name : undefined) ?? (nodeKey === "hq" ? t("HQ") : t("Branch"));
   const rooms = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
 
+  const renderRows = () => {
+    const table = findEl("pfBldTable");
+    if (!table) return;
+    table.querySelectorAll(":scope > .states").forEach(row => {
+      row.remove();
+    });
+    const breakdown = computeBuildingBreakdown([], [building], building.id, scale);
+    const rows = building.rooms
+      .map(room => {
+        const def = getPfRoom(room.roomId);
+        if (!def) return "";
+        const contribution = breakdown.contributions.find(item => item.source === "room" && item.sourceId === room.id);
+        const outputOptions = [
+          ...(def.earningsTypes.length
+            ? def.earningsTypes.map(
+                type =>
+                  `<option value="${type}" ${!room.private && room.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
+              )
+            : [`<option value="">${t("None")}</option>`]),
+          `<option value="internal" ${room.private ? "selected" : ""}>${t("Internal")}</option>`
+        ].join("");
+        return `<div class="states" data-room-id="${escapeHtml(room.id)}">
+          <div data-col="room"><select class="pfBldRoomType" data-room-id="${escapeHtml(room.id)}">${rooms
+            .map(
+              option =>
+                `<option value="${option.id}" ${option.id === room.roomId ? "selected" : ""}>${escapeHtml(roomName(option.id, option.name))}</option>`
+            )
+            .join("")}</select></div>
+          <div data-col="output"><select class="pfBldRoomCapital" data-room-id="${escapeHtml(room.id)}">${outputOptions}</select></div>
+          <div data-col="augments">
+            <button type="button" class="boTogglePill pfBldRoomAug ${room.furnished ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="furnished" title="${t("Furnished (+5)")}">F</button>
+            <button type="button" class="boTogglePill pfBldRoomAug ${room.fortified ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="fortified" title="${t("Fortified")}">D</button>
+            <button type="button" class="boTogglePill broken pfBldRoomAug ${room.broken ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="broken" title="${t("Broken (halved)")}">B</button>
+          </div>
+          <div data-col="bonus">${contribution ? `+${contribution.modifier}` : "—"}</div>
+          <div data-col="actions"><button type="button" class="icon-trash pfBldRemoveRoom" data-room-id="${escapeHtml(room.id)}"></button></div>
+        </div>`;
+      })
+      .join("");
+    table.insertAdjacentHTML("beforeend", rows || `<div class="boEmpty">${t("No rooms")}</div>`);
+    const count = findEl("pfBldRoomCount");
+    if (count) count.textContent = String(building.rooms.length);
+  };
+
   const refresh = () => {
-    syncFactionState(faction);
     Living.syncFactionEffects();
     Layers.draw("factions");
-    render();
+    renderRows();
     openOutpostsDialog(factionId, "crews");
     factionsTable.refresh();
   };
@@ -1813,62 +1925,28 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string): void {
   const render = () => {
     const root = findEl(BUILDING_EDITOR_ID);
     if (!root) return;
-    const breakdown = computeBuildingBreakdown([], [building], building.id, scale);
-    const rows = building.rooms
-      .map(room => {
-        const def = getPfRoom(room.roomId);
-        if (!def) return "";
-        const contribution = breakdown.contributions.find(item => item.source === "room" && item.sourceId === room.id);
-        const outputOptions = def.earningsTypes.length
-          ? def.earningsTypes
-              .map(
-                type =>
-                  `<option value="${type}" ${room.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
-              )
-              .join("")
-          : `<option value="">${t("None")}</option>`;
-        return `<tr>
-          <td><select class="pfBldRoomType" data-room-id="${escapeHtml(room.id)}">${rooms
-            .map(
-              option =>
-                `<option value="${option.id}" ${option.id === room.roomId ? "selected" : ""}>${escapeHtml(roomName(option.id, option.name))}</option>`
-            )
-            .join("")}</select></td>
-          <td><select class="pfBldRoomCapital" data-room-id="${escapeHtml(room.id)}">${outputOptions}</select></td>
-          <td>
-            <button type="button" class="boTogglePill pfBldRoomAug ${room.furnished ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="furnished" title="${t("Furnished (+5)")}">F</button>
-            <button type="button" class="boTogglePill pfBldRoomAug ${room.fortified ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="fortified" title="${t("Fortified")}">D</button>
-            <button type="button" class="boTogglePill broken pfBldRoomAug ${room.broken ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="broken" title="${t("Broken (halved)")}">B</button>
-          </td>
-          <td>${contribution ? `+${contribution.modifier}` : "—"}</td>
-          <td><button type="button" class="icon-trash pfBldRemoveRoom" data-room-id="${escapeHtml(room.id)}"></button></td>
-        </tr>`;
-      })
-      .join("");
-
     root.innerHTML = `<div class="boCard">
       <div class="boOrgHead">
         <div class="boOrgIdentity"><strong>${escapeHtml(building.name)}</strong><span class="boBadge">${escapeHtml(buildingWord)}</span></div>
-        <div class="boOrgMeta"><span class="boBadge">${escapeHtml(location)}</span><span class="boBadge">${building.rooms.length} ${escapeHtml(roomsWord.toLowerCase())}</span></div>
+        <div class="boOrgMeta"><span class="boBadge">${escapeHtml(location)}</span><span class="boBadge"><span id="pfBldRoomCount">${building.rooms.length}</span> ${escapeHtml(roomsWord.toLowerCase())}</span></div>
       </div>
-      <table class="boTable">
-        <thead><tr><th>${escapeHtml(roomsWord)}</th><th>${t("Output")}</th><th>${t("Augments")}</th><th>${t("Bonus")}</th><th></th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="5" class="boMuted">${t("No rooms")}</td></tr>`}</tbody>
-      </table>
+      <div class="table" id="pfBldTable">${renderEditorHeader({ dialogId: BUILDING_EDITOR_ID, columns: BUILDING_ROOM_COLUMNS })}</div>
       <div class="boQuickInline">
         <select id="pfBldAddRoomSelect">${rooms.map(room => `<option value="${room.id}">${escapeHtml(roomName(room.id, room.name))}</option>`).join("")}</select>
         <button type="button" class="pfBldAddRoom">${t("+ {{item}}", { item: roomWord })}</button>
       </div>
     </div>`;
+    renderRows();
   };
 
   Dialog.destroy(BUILDING_EDITOR_ID);
   (findEl("dialogs") ?? document.body).insertAdjacentHTML(
     "beforeend",
-    `<div id="${BUILDING_EDITOR_ID}" class="dialog editorDialog" style="min-width: 560px;"></div>`
+    `<div id="${BUILDING_EDITOR_ID}" class="dialog editorDialog"></div>`
   );
   const root = ensureEl(BUILDING_EDITOR_ID);
   if (!root) return;
+  render();
 
   root.addEventListener("change", event => {
     const target = event.target as HTMLElement;
@@ -1878,10 +1956,17 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string): void {
       const def = getPfRoom((target as HTMLSelectElement).value);
       if (!def) return;
       room.roomId = def.id;
+      room.private = false;
       room.targetCapital = (def.earningsTypes[0] ?? "gp") as typeof room.targetCapital;
       refresh();
     } else if (target.classList.contains("pfBldRoomCapital")) {
-      room.targetCapital = (target as HTMLSelectElement).value as typeof room.targetCapital;
+      const value = (target as HTMLSelectElement).value;
+      if (value === "internal") {
+        room.private = true;
+      } else {
+        room.private = false;
+        room.targetCapital = value as typeof room.targetCapital;
+      }
       refresh();
     }
   });
@@ -1909,14 +1994,18 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string): void {
     refresh();
   });
 
-  render();
   Dialog.open(BUILDING_EDITOR_ID, {
     title: `${buildingWord} - ${building.name}`,
-    width: 620,
+    width: "fit-content",
     minWidth: 420,
     height: "auto",
     position: { my: "center", at: "center", of: window },
     onClose: () => Dialog.destroy(BUILDING_EDITOR_ID)
+  });
+  initColumnVisibility({
+    dialogId: BUILDING_EDITOR_ID,
+    columns: BUILDING_ROOM_COLUMNS,
+    onUpdate: () => Dialog.update(BUILDING_EDITOR_ID, { width: "fit-content" })
   });
 }
 
