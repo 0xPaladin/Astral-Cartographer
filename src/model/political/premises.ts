@@ -1,11 +1,12 @@
-import type { PremiseRules } from "@/data/premises";
+import { NEUTRAL_ZONE_TYPE, type PremiseRules } from "@/data/premises";
 import { log } from "@/utils/logger";
 import { type Burg, isSurfaceBurg } from "./burgs-generator";
+import { activePremise, neutralZoneCells } from "./premise-zones";
 import type { State } from "./states-generator";
 
 /** The active premise rules, or none; see docs/plans/sector-premises.md */
 function activeRules(): PremiseRules {
-  return typeof options === "undefined" ? {} : (options.generation?.premise ?? {});
+  return activePremise();
 }
 
 class PremisesModule {
@@ -123,6 +124,102 @@ class PremisesModule {
       declareWar(attacker.i, defender.i);
       participants.add(attacker.i).add(defender.i);
     }
+  }
+
+  /**
+   * Cut the neutral-zone band: the chosen sides, `width` cells into each, released to the neutral lands.
+   * Returns the zone name and cells, or undefined when the rule is off, a zone already exists, or the sides do not
+   * meet. Later passes read the zone, so a recalculation cannot re-cut or re-claim it.
+   */
+  cutNeutralZone(): { name: string; cells: number[] } | undefined {
+    const rule = activeRules().neutralZone;
+    if (!rule || neutralZoneCells()) return undefined;
+    const { cells, states } = pack;
+    const alive = (states ?? []).filter(state => state?.i && !state.removed);
+    if (alive.length < 2) return undefined;
+
+    const areas = this.areas();
+    const byArea = [...alive].sort((a, b) => areas[b.i] - areas[a.i] || a.i - b.i);
+    const largest = byArea[0]!;
+
+    const neighbours = new Map<number, Set<number>>();
+    const touch = (a: number, b: number) => {
+      const set = neighbours.get(a);
+      if (set) set.add(b);
+      else neighbours.set(a, new Set([b]));
+    };
+    for (const cell of cells.i) {
+      if (cells.h[cell] < 20) continue;
+      const state = cells.state[cell];
+      if (!state) continue;
+      for (const next of cells.c[cell]) {
+        if (cells.h[next] < 20) continue;
+        const other = cells.state[next];
+        if (!other || other === state) continue;
+        touch(state, other);
+        touch(other, state);
+      }
+    }
+
+    let sides: Set<number>;
+    let allowed: (a: number, b: number) => boolean;
+    if (rule.between === "largest-borders") {
+      sides = new Set([largest.i, ...(neighbours.get(largest.i) ?? [])]);
+      allowed = (a, b) => a === largest.i || b === largest.i;
+    } else if (rule.between === "largest-pair") {
+      const second = byArea[1]!;
+      sides = new Set([largest.i, second.i]);
+      allowed = (a, b) => (a === largest.i && b === second.i) || (a === second.i && b === largest.i);
+    } else {
+      sides = new Set(alive.map(state => state.i));
+      allowed = () => true;
+    }
+
+    // the cells of a chosen side that meet the other side
+    const seeds = new Map<number, number[]>();
+    for (const cell of cells.i) {
+      if (cells.h[cell] < 20) continue;
+      const state = cells.state[cell];
+      if (!state || !sides.has(state)) continue;
+      const meets = cells.c[cell].some(next => {
+        if (cells.h[next] < 20) return false;
+        const other = cells.state[next];
+        return Boolean(other && other !== state && allowed(state, other));
+      });
+      if (!meets) continue;
+      const list = seeds.get(state);
+      if (list) list.push(cell);
+      else seeds.set(state, [cell]);
+    }
+
+    const band = new Set<number>();
+    const width = Math.max(1, Math.min(5, Math.round(rule.width)));
+    for (const [stateId, seedCells] of seeds) {
+      const state = states[stateId];
+      if (!state) continue;
+      const seen = new Set<number>();
+      let frontier = [...seedCells];
+      for (let depth = 0; depth < width && frontier.length; depth++) {
+        const next: number[] = [];
+        for (const cell of frontier) {
+          if (seen.has(cell)) continue;
+          seen.add(cell);
+          if (cells.h[cell] < 20 || cells.state[cell] !== stateId) continue;
+          // a capital keeps its seat, and the band flows around it
+          if (cell === state.center || pack.burgs[cells.burg[cell]]?.capital) continue;
+          band.add(cell);
+          for (const neighbour of cells.c[cell]) {
+            if (seen.has(neighbour) || cells.state[neighbour] !== stateId) continue;
+            next.push(neighbour);
+          }
+        }
+        frontier = next;
+      }
+    }
+    if (!band.size) return undefined;
+
+    for (const cell of band) cells.state[cell] = 0;
+    return { name: rule.name ?? NEUTRAL_ZONE_TYPE, cells: [...band] };
   }
 
   /** Claimed land cells per state, to rank the largest empires */

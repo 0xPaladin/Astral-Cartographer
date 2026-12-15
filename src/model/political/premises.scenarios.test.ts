@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { isSurfaceBurg } from "@/model/political/burgs-generator";
+import { States } from "@/model/political/states-generator";
 import { generateMap, living } from "@/model/real-map.testing";
 import { NameBases } from "@/model/society/names/name-bases";
 
@@ -111,5 +112,36 @@ describe("premise culture rules", () => {
     const states = living(pack.states);
     expect(states.some(state => state.campaigns?.some(campaign => !campaign.end))).toBe(false);
     expect(states.some(state => state.diplomacy?.includes("Enemy"))).toBe(false);
+  });
+
+  it("cuts an unclaimed neutral zone with border development and keeps it on recalculation", {
+    timeout: 120_000
+  }, async () => {
+    configureSector();
+    options.generation.cultures.set = "astralTrek";
+    options.generation.states.limit = 18;
+    options.generation.premise = {
+      neutralZone: {
+        between: "largest-borders",
+        width: 2,
+        systems: "independent",
+        development: "border",
+        name: "Test Zone"
+      }
+    };
+    await generateMap({ seed: "premise-zone", points: 1000 });
+
+    const zone = pack.zones.find(entry => entry.type === "Neutral Zone");
+    expect(zone).toBeTruthy();
+    expect(zone!.name).toBe("Test Zone");
+    expect(zone!.cells.length).toBeGreaterThan(0);
+    expect(zone!.cells.every(cell => pack.cells.state[cell] === 0)).toBe(true);
+
+    const peopled = zone!.cells.filter(cell => pack.cells.burg[cell] || pack.cells.pop[cell]);
+    expect(peopled.length).toBeGreaterThan(0);
+    expect(peopled.every(cell => pack.cells.development[cell] >= 40)).toBe(true);
+
+    States.recalculate();
+    expect(zone!.cells.every(cell => pack.cells.state[cell] === 0)).toBe(true);
   });
 });

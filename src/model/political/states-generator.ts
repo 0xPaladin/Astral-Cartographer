@@ -4,6 +4,7 @@ import { ALIGNMENTS, type Alignment, rollAlignment, traitsRng } from "@/data/cul
 import { CULTURE_TYPES } from "@/data/culture-types";
 import { getInverseRelation, RELATIONS } from "@/data/diplomacy";
 import { EXPENSES, type Expense, noExpenses } from "@/data/expenses";
+import { NEUTRAL_ZONE_TYPE } from "@/data/premises";
 import { assignStateRoster } from "@/data/roster-content";
 import type { Label } from "@/model/annotations/labels-generator";
 import { isEconomyMode } from "@/model/economy/economy-mode";
@@ -35,6 +36,7 @@ import { requireAdjustments, requireName, requireOneOf } from "@/utils/validatio
 import type { Formation, Theater } from "./astral-forces";
 import { type BurgRealm, Burgs, getBurgRealm, isSurfaceBurg } from "./burgs-generator";
 import type { Regiment } from "./military-generator";
+import { neutralZoneCells } from "./premise-zones";
 import { Premises } from "./premises";
 import type { Province } from "./provinces-generator";
 import { Provinces } from "./provinces-generator";
@@ -609,6 +611,7 @@ class StatesModule {
     const landTotal = cells.i.filter(cellId => cells.h[cellId] >= 20).length;
     const dominant = Premises.dominantQuota(states, landTotal);
     const claimed = new Uint32Array(states.length);
+    const blocked = neutralZoneCells();
     // the dominant power outgrows its neighbours until its quota stops it
     const DOMINANT_GROWTH = 10;
     const DOMINANT_STEP = 1; // the base 10 every other state pays per step
@@ -666,6 +669,7 @@ class StatesModule {
         const state = states[cells.state[e]];
         if (state.lock) return; // do not overwrite cell of locked states
         if (cells.state[e] && e === state.center) return; // do not overwrite capital cells
+        if (blocked?.has(e)) return; // a neutral zone stays unclaimed
         // premise: an empire's land is one culture; the free lands keep their own culture rule
         if (homogeneous && s !== 0 && cells.culture[e] !== culture) return;
 
@@ -699,6 +703,22 @@ class StatesModule {
       });
     }
 
+    // a neutral zone is cut once the states have grown, before their burgs take their sides
+    const zone = Premises.cutNeutralZone();
+    if (zone) {
+      pack.zones ??= [];
+      const zones = pack.zones;
+      const i = zones.length ? Math.max(...zones.map(entry => entry.i)) + 1 : 0;
+      zones.push({
+        i,
+        name: zone.name,
+        type: NEUTRAL_ZONE_TYPE,
+        cells: zone.cells,
+        color: `url(#hatch${i % 42})`,
+        tags: []
+      });
+    }
+
     burgs
       .filter(b => b.i && !b.removed)
       .forEach(b => {
@@ -706,7 +726,6 @@ class StatesModule {
         if (!isSurfaceBurg(b)) return;
         b.state = cells.state[b.cell]; // assign state to burgs
       });
-
     // realm burgs join the realm state whose capital is nearest, else the nearest surface state
     const realmStatesByRealm = new Map<BurgRealm, State[]>();
     const surfaceStates: State[] = [];
@@ -744,9 +763,11 @@ class StatesModule {
     log.time("normalizeStates");
     const { cells, burgs } = pack;
     const homogeneous = Premises.oneCulturePerEmpire();
+    const neutral = neutralZoneCells();
 
     for (const i of cells.i) {
       if (cells.h[i] < 20 || cells.burg[i]) continue; // do not overwrite burgs
+      if (neutral?.has(i)) continue; // a neutral zone stays unclaimed
       if (pack.states[cells.state[i]]?.lock) continue; // do not overwrite cells of locks states
       if (cells.c[i].some(c => burgs[cells.burg[c]].capital)) continue; // do not overwrite near capital
       const neibs = cells.c[i].filter(c => cells.h[c] >= 20);

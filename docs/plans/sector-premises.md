@@ -1,6 +1,6 @@
 # Plan — Sector Premises
 
-**Created:** 2026-12-14. **Status:** Phases 0–2 shipped; phases 3–5 proposed.
+**Created:** 2026-12-14. **Status:** Phases 0–3 shipped; phases 4–5 proposed.
 
 **Companions:** [setting-content.md](setting-content.md), [automation-scripts.md](automation-scripts.md),
 [system-society-roadmap.md](system-society-roadmap.md), [sector-persistence.md](sector-persistence.md).
@@ -155,12 +155,13 @@ The rules are the state; the presets are only chips in the UI.
    the normal growth limit does not stop it, while the quota does. The rest grow naturally, so the sector reads as
    one large block among a spread of smaller powers without changing the number of empires. If the dominant's
    accessible land is smaller than the quota, it takes what it can.
-5. **Neutral zone** — after expansion and before naming and neighbours: take the shared borders of the chosen sides
-   (`largest-borders` is the largest empire against each neighbour; `largest-pair` the two largest;
-   `every-border` all state borders), cut a band of `width` cells into both sides, release it to state 0 with
-   `States.setCells(0, band)`, and store it as a zone (`Zones.add`). Every claimer, states and free burgs alike,
-   skips zone cells, so a recalculation cannot eat the band. Systems inside become independent; `development:
-   "border"` keeps the average of the bordering empires' cultures instead of the feral roll.
+5. **Neutral zone** — inside `States.generate`, right after expansion and before naming and neighbours, the chosen
+   sides (`largest-borders` the largest empire and its neighbours; `largest-pair` the two largest when they meet;
+   `every-border` every pair of neighbours) are scanned for their shared border cells. A band of `width` cells is
+   taken into each side (a capital keeps its seat), released to state 0, and stored as a zone. Every later claimer,
+   states and free burgs alike, skips its cells, so a recalculation cannot eat the band; `Zones.generate` keeps the
+   zone and lets troubles flow around it. Systems inside become independent; `development: "border"` gives the band
+   the average development of the bordering empires, a number sets it, and `"feral"` keeps the feral roll.
 
 Because the rules run inside `States.generate` and the pipeline, everything after them (state forms and alerts,
 provinces, routes, development, religions, markets, fleets, zones, history, world tags) sees the shaped map.
@@ -195,7 +196,7 @@ The presets apply in any setting; the setting decides which cultures fill them a
 | **0 — Rules scaffolding** ✅ | `PremiseRules` schema and registry, `options.generation.premise`, shell state, the Premise fold with toggles and preset chips, envelope persistence. No generation change. | `src/data/premises/*`, `options-schema.ts`, `shell-state.ts`, `create-tab.ts`, `world-persistence.ts` | A ruleset is kept in the generation requests (options, recipes, envelopes); an empty ruleset changes nothing. | M |
 | **1 — Culture and uniqueness** ✅ | `oneCulturePerEmpire` in `expandStates` and `normalize`; `oneEmpirePerCulture` before `createStates`, including capital promotion for a culture that has none. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; every living culture seats exactly one surface empire; a culture with no capital gets one promoted; a culture with no burg is skipped with a warning. | M |
 | **2 — Sizes and war** ✅ | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0, 1/3, 2/3 and 1. | M |
-| **3 — Neutral zone** | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
+| **3 — Neutral zone** ✅ | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
 | **4 — Presets and docs** | The two presets, Create blurbs, wiki page `Premises.md`, updates to `Setting-Packs.md` and `Astral-Cartographer.md`. | `src/data/premises/*`, `docs/wiki/*` | Both preset combinations generate and read as described in section 6; any rule can be toggled independently. | S |
 | **5 — Scripting surface** | `sector.setPremise(rules)`, `world.state.setForm`, `world.state.declareWar`, `world.state.carveZone between width`, `sector.generate`; a `sector:generated` event delivered to pinned scripts' `@on`. | `src/bridge/scripting/*`, `src/shell/scripting/*`, `src/shell/shell-state.ts` | A ruleset can be applied from a script, run dry, exported and replayed. | M |
 | **6 — Parked** | Uniform government form (all monarchies, all republics), uniform culture type, uninhabited buffers, relations rules, Play Mode capability host. | — | — | — |
@@ -323,4 +324,27 @@ full unit suite **459 files / 5,463 tests** green; lint clean.
   with enemy symmetry on both sides, and a zero-share peace.
 
 **Verification:** `tsc` clean; political suites **36 files / 473 tests**; scenario suites **7 files / 75 tests**;
+full unit suite **459 files / 5,468 tests** green; lint clean.
+
+---
+
+## 15. Phase 3 completion record (done)
+
+**Shipped (2026-12-15):**
+
+- `Premises.cutNeutralZone()`: the chosen sides' shared border cells are found from the cell graph, since
+  `findNeighbors` has not run yet; a band of `width` cells is grown into each side (a capital keeps its seat) and
+  released to state 0. The zone carries the type `Neutral Zone` and the rule's name (default "Neutral Zone").
+- `expandStates` refuses every claimer, states and free burgs alike, a cell of an existing zone, and `normalize` skips
+  them, so `States.recalculate()` cannot re-claim the band. The band is cut once; an existing zone is reused.
+- `Zones.generate` keeps the premise zone and marks its cells used, so disease, famine and the other trouble zones
+  flow around it.
+- `Development.generateAstral` gives zone cells the rule's development: `"border"` averages the development of the
+  states bordering the zone, a number sets it, and `"feral"` leaves the feral roll.
+- Systems inside the band stay independent (`systems: "independent"`); `"uninhabited"` remains parked.
+- Test: a scenario cuts a two-cell `largest-borders` zone, asserts the band is state 0, the zone is named and kept,
+  the peopled band cells carry border development (at least 40 on the Trek set), and a recalculation leaves the band
+  unclaimed.
+
+**Verification:** `tsc` clean; political suites **36 files / 473 tests**; scenario suites **7 files / 76 tests**;
 full unit suite **459 files / 5,468 tests** green; lint clean.

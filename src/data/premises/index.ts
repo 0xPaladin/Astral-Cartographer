@@ -2,6 +2,7 @@ import { PREMISE_PRESETS } from "./presets";
 import type { PremisePreset, PremiseRules } from "./types";
 
 export type { PremisePreset, PremiseRules, PremiseZoneRule, PremiseZoneSides } from "./types";
+export { NEUTRAL_ZONE_TYPE } from "./types";
 export { PREMISE_PRESETS };
 
 /** The rules as one comparable key; object key order must not matter */

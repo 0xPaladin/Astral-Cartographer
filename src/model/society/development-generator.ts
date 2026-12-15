@@ -10,6 +10,7 @@ import {
   WILDLANDS_DEVELOPMENT
 } from "@/data/development";
 import { getSettingDevelopment } from "@/data/settings";
+import { neutralZoneRule } from "@/model/political/premise-zones";
 import type { Culture } from "./cultures-generator";
 
 export type AstralTechRegime = "postScarcity" | "stratified" | "alienDespotism" | "standardSciFi";
@@ -138,8 +139,37 @@ class DevelopmentGenerator {
     const seedPrefix = `${options?.map?.seed ?? ""}/astral/dev`;
     const roll = (tag: string, id: number): number => hashString(`${seedPrefix}/${tag}/${id}`);
 
+    // a neutral zone keeps the technology of the powers it separates, unless its rule says otherwise
+    const zone = neutralZoneRule();
+    let zoneLevel: number | undefined;
+    if (zone) {
+      if (typeof zone.development === "number") zoneLevel = zone.development;
+      else if (zone.development === "border") {
+        const borderCultures = new Set<number>();
+        for (const cell of zone.cells) {
+          for (const neighbour of cells.c[cell]) {
+            if (zone.cells.has(neighbour)) continue;
+            const stateId = cells.state[neighbour];
+            const cultureId = stateId ? states[stateId]?.culture : undefined;
+            if (cultureId) borderCultures.add(cultureId);
+          }
+        }
+        const levels = [...borderCultures]
+          .map(id => cultures[id])
+          .filter((culture): culture is Culture => Boolean(culture && !culture.removed))
+          .map(culture => this.ofCulture(culture));
+        zoneLevel = levels.length
+          ? Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length)
+          : undefined;
+      }
+    }
+
     for (let cell = 0; cell < n; cell++) {
       if (cells.h[cell] < 20 || (!cells.pop[cell] && !cells.burg[cell])) continue;
+      if (zone && zoneLevel !== undefined && zone.cells.has(cell)) {
+        development[cell] = clampDevelopment(zoneLevel, 1, 100);
+        continue;
+      }
       const burgId = cells.burg[cell] ?? 0;
       const burg = burgId ? burgs?.[burgId] : undefined;
       const cultureId = cells.culture?.[cell] ?? 0;

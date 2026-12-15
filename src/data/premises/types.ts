@@ -1,3 +1,6 @@
+/** The zone type a neutral zone carries; the band is found by type between regenerations */
+export const NEUTRAL_ZONE_TYPE = "Neutral Zone";
+
 /** The sides a neutral zone can be cut between */
 export type PremiseZoneSides = "largest-borders" | "largest-pair" | "every-border";
 
