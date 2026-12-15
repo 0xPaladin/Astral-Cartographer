@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { PremiseRules } from "@/data/premises";
+import { premiseRulesSchema } from "@/model/options/premise-schema";
 import {
   BELT_COMPOSITIONS,
   BELT_DENSITIES,
@@ -902,6 +904,7 @@ export const AstralPersistenceEnvelopeSchema = z
     civReligions: z.number().int().min(0).optional(),
     civCultureSet: z.string().optional(),
     civSetting: z.string().optional(),
+    civPremise: premiseRulesSchema.optional(),
     civDensity: z.number().int().optional(),
     civFreeBurgs: z.number().optional(),
     civProvincesRatio: z.number().optional(),
@@ -937,6 +940,7 @@ export type EnvelopeExtras = Partial<{
   civReligions: number;
   civCultureSet: string;
   civSetting: string;
+  civPremise: PremiseRules;
   civDensity: number;
   civFreeBurgs: number;
   civProvincesRatio: number;

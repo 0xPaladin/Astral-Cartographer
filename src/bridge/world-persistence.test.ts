@@ -72,6 +72,7 @@ describe("world-persistence", () => {
       civCultures: 14,
       civStates: 24,
       civReligions: 9,
+      civPremise: { oneCulturePerEmpire: true, atWar: { share: 0.5 } },
       livingWorld: true
     });
 
@@ -87,6 +88,7 @@ describe("world-persistence", () => {
     expect(parsed!.painter?.layer).toBe("koppen");
     expect(parsed!.cloudsEnabled).toBe(false);
     expect(parsed!.overlayOpacity).toBe(0.65);
+    expect(parsed!.civPremise).toEqual({ oneCulturePerEmpire: true, atWar: { share: 0.5 } });
     expect(parsed!.livingWorld).toBe(true);
   });
 
@@ -130,6 +132,7 @@ describe("world-persistence", () => {
     const controllerA = new AstralShellController({ generatePlanet, runFullPipeline });
     const unregA = controllerA.registerPersistence();
     await controllerA.generateWorld("shell-roundtrip");
+    controllerA.updateCivilizationOptions({ premise: { dominantPower: { share: 0.4 } } });
     controllerA.setPhysicalLayer({ layer: "geoDeposits", palette: "topographic" });
     controllerA.setOverlayOpacity(0.55);
 
@@ -153,6 +156,7 @@ describe("world-persistence", () => {
     expect(controllerB.getState().painter.layer).toBe("geoDeposits");
     expect(controllerB.getState().painter.palette).toBe("topographic");
     expect(controllerB.getState().overlayOpacity).toBe(0.55);
+    expect(controllerB.getState().civPremise).toEqual({ dominantPower: { share: 0.4 } });
 
     // Loading a vanilla FMG map clears the active Orogen world cleanly
     await notifyLoadedAstralEnvelope(null);

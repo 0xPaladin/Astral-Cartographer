@@ -104,6 +104,26 @@ describe("the schema describes the value, not merely its type", () => {
     expect(repair("app", app).app.performance.shapeRendering).toBe(performance.shapeRendering);
   });
 
+  it("starts with no premise and repairs invalid rules", () => {
+    expect(Options.getDefaultOptions().generation.premise).toEqual({});
+
+    const defaults = Options.getDefaultOptions().generation;
+    const invalid = { ...defaults, premise: { atWar: { share: 2 } } };
+    expect(repair("generation", invalid).generation.premise).toEqual({});
+
+    const premise = {
+      oneCulturePerEmpire: true,
+      atWar: { share: 0.5 },
+      neutralZone: {
+        between: "largest-pair" as const,
+        width: 2,
+        systems: "independent" as const,
+        development: "border" as const
+      }
+    };
+    expect(repair("generation", { ...defaults, premise }).generation.premise).toEqual(premise);
+  });
+
   it("repairs culture-set ids the generator does not know", () => {
     const defaults = Options.getDefaultOptions();
     const generation = {

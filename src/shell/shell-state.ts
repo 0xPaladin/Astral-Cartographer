@@ -110,6 +110,7 @@ import { CULTURE_SETS } from "@/data/culture-sets";
 import { ASTRAL_ERAS, DEFAULT_ERAS, isSameEraList } from "@/data/development";
 import { DEFAULT_DENSITY, getPointsNumber } from "@/data/graph-density";
 import { STRUCTURES_BY_ID } from "@/data/kingmaker-structures";
+import type { PremiseRules } from "@/data/premises";
 import { getSettingEras, getSettingPack } from "@/data/settings";
 import {
   advanceVesselTransit,
@@ -301,6 +302,7 @@ type CivState = Pick<
   | "civReligions"
   | "civCultureSet"
   | "civSetting"
+  | "civPremise"
   | "civDensity"
   | "civFreeBurgs"
   | "civProvincesRatio"
@@ -377,6 +379,7 @@ function pickCiv(state: ShellState): CivState {
     civReligions: state.civReligions,
     civCultureSet: state.civCultureSet,
     civSetting: state.civSetting,
+    civPremise: structuredClone(state.civPremise),
     civDensity: state.civDensity,
     civFreeBurgs: state.civFreeBurgs,
     civProvincesRatio: state.civProvincesRatio,
@@ -405,6 +408,7 @@ function civOptionsOf(civ: CivState): CivOptions {
     religions: civ.civReligions,
     cultureSet: civ.civCultureSet,
     setting: civ.civSetting,
+    premise: structuredClone(civ.civPremise),
     density: civ.civDensity,
     freeBurgs: civ.civFreeBurgs,
     provincesRatio: civ.civProvincesRatio,
@@ -456,6 +460,7 @@ function civStateFromOptions(civ: CivOptions): Partial<ShellState> {
     civReligions: civ.religions,
     civCultureSet: civ.cultureSet,
     civSetting: civ.setting,
+    civPremise: structuredClone(civ.premise),
     civDensity: civ.density,
     civFreeBurgs: civ.freeBurgs,
     civProvincesRatio: civ.provincesRatio,
@@ -574,6 +579,8 @@ export interface ShellState {
   civCultureSet: string;
   /** which setting pack names the rules and goods */
   civSetting: string;
+  /** the generic sector premise rules; see docs/plans/sector-premises.md */
+  civPremise: PremiseRules;
   civDensity: number;
   civFreeBurgs: number;
   civProvincesRatio: number;
@@ -857,6 +864,7 @@ export class AstralShellController {
       civReligions: 7,
       civCultureSet: "astralTrek",
       civSetting: "astralTrek",
+      civPremise: {},
       civDensity: DEFAULT_DENSITY,
       civFreeBurgs: 0,
       civProvincesRatio: 20,
@@ -939,6 +947,7 @@ export class AstralShellController {
       civReligions: this.state.civReligions,
       civCultureSet: this.state.civCultureSet,
       civSetting: this.state.civSetting,
+      civPremise: structuredClone(this.state.civPremise),
       civDensity: this.state.civDensity,
       civFreeBurgs: this.state.civFreeBurgs,
       civProvincesRatio: this.state.civProvincesRatio,
@@ -978,6 +987,7 @@ export class AstralShellController {
       ...(envelope.civReligions !== undefined ? { civReligions: envelope.civReligions } : {}),
       ...(envelope.civCultureSet !== undefined ? { civCultureSet: envelope.civCultureSet } : {}),
       ...(envelope.civSetting !== undefined ? { civSetting: envelope.civSetting } : {}),
+      ...(envelope.civPremise !== undefined ? { civPremise: structuredClone(envelope.civPremise) } : {}),
       ...(envelope.civDensity !== undefined ? { civDensity: envelope.civDensity } : {}),
       ...(envelope.civFreeBurgs !== undefined ? { civFreeBurgs: envelope.civFreeBurgs } : {}),
       ...(envelope.civProvincesRatio !== undefined ? { civProvincesRatio: envelope.civProvincesRatio } : {}),
@@ -1163,6 +1173,7 @@ export class AstralShellController {
     religions?: number;
     cultureSet?: string;
     setting?: string;
+    premise?: PremiseRules;
     density?: number;
     freeBurgs?: number;
     provincesRatio?: number;
@@ -1187,6 +1198,7 @@ export class AstralShellController {
             civCultureSet: getSettingPack(patch.setting).cultureSet ?? this.state.civCultureSet
           }
         : {}),
+      ...(patch.premise !== undefined ? { civPremise: structuredClone(patch.premise) } : {}),
       ...(patch.density !== undefined ? { civDensity: patch.density } : {}),
       ...(patch.freeBurgs !== undefined ? { civFreeBurgs: patch.freeBurgs } : {}),
       ...(patch.provincesRatio !== undefined ? { civProvincesRatio: patch.provincesRatio } : {}),
@@ -4385,6 +4397,7 @@ export class AstralShellController {
     generation.cultures.limit = this.state.civCultures;
     generation.cultures.set = this.state.civCultureSet;
     generation.setting = this.state.civSetting;
+    generation.premise = structuredClone(this.state.civPremise);
     const settingEras = getSettingEras(this.state.civSetting);
     if (
       !options.map.eras?.length ||

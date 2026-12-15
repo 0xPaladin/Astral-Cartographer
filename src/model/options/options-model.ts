@@ -132,6 +132,7 @@ class OptionsModel {
         geography: { mapSize: null, latitude: null, longitude: null },
         template: "",
         setting: "fantasy",
+        premise: {},
         resolveDepressionsSteps: 250,
         lakeElevationLimit: 20,
         cultures: { limit: 12, set: "world", sizeVariety: 4, growthRate: 1, traits: true },

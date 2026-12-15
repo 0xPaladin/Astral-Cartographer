@@ -9,6 +9,7 @@ import { engineVersions } from "@/bridge/system/world-recipe";
 import type { SkinWorldData } from "@/bridge/world-data";
 import { buildEnvelopeFromSpec } from "@/bridge/world-persistence";
 import { AstralSystemEditor } from "@/controllers/astral-system-editor";
+import { PREMISE_PRESETS } from "@/data/premises";
 import { Options } from "@/model/options/options-model";
 import { Biomes } from "@/model/physical/biomes-generator";
 import { Coordinates } from "@/model/physical/coordinates";
@@ -588,9 +589,10 @@ describe("AstralShell 3-tab UI & controller", () => {
     });
     const mounted = mountAstralShell(controller, { attachWebGL: false });
 
-    controller.updateCivilizationOptions({ setting: "grimdark" });
+    controller.updateCivilizationOptions({ setting: "grimdark", premise: { atWar: { share: 0.5 } } });
     expect(controller.getState().civSetting).toBe("grimdark");
     expect(controller.getState().civCultureSet).toBe("grimdark");
+    expect(controller.getState().civPremise).toEqual({ atWar: { share: 0.5 } });
 
     const settingSelect = mounted.root.querySelector<HTMLSelectElement>('[data-bind="setting"]')!;
     expect(settingSelect).not.toBeNull();
@@ -598,11 +600,45 @@ describe("AstralShell 3-tab UI & controller", () => {
 
     await controller.generateWorld("Setting-Recipe");
     expect(options.generation.setting).toBe("grimdark");
+    expect(options.generation.premise).toEqual({ atWar: { share: 0.5 } });
     await controller.zoomToSystem();
     const built = await controller.buildSectorFile();
     const recipe = built!.file.systems[0]!.recipes[0]!;
     expect(recipe.generation?.setting).toBe("grimdark");
     expect(recipe.civ.setting).toBe("grimdark");
+    expect(recipe.civ.premise).toEqual({ atWar: { share: 0.5 } });
+
+    mounted.dispose();
+  });
+
+  it("builds a premise from its presets and rules in Create", async () => {
+    const controller = new AstralShellController();
+    const mounted = mountAstralShell(controller, { attachWebGL: false });
+
+    const neutral = PREMISE_PRESETS.find(preset => preset.id === "neutral-zone")!;
+    mounted.root.querySelector<HTMLButtonElement>('[data-premise-preset="neutral-zone"]')!.click();
+    expect(controller.getState().civPremise).toEqual(neutral.rules);
+    expect(mounted.root.querySelector('[data-role="premise-blurb"]')?.textContent).toBe(neutral.blurb);
+
+    const oneEmpire = mounted.root.querySelector<HTMLInputElement>('[data-premise-rule="oneEmpirePerCulture"]')!;
+    expect(oneEmpire.checked).toBe(true);
+    oneEmpire.click();
+    expect(controller.getState().civPremise.oneEmpirePerCulture).toBeUndefined();
+    expect(mounted.root.querySelector('[data-role="premise-blurb"]')?.textContent).toBe("Custom rules.");
+
+    const zoneToggle = mounted.root.querySelector<HTMLInputElement>('[data-premise-on="neutralZone"]')!;
+    const zoneRange = mounted.root.querySelector<HTMLInputElement>('[data-premise-range="neutralZone"]')!;
+    expect(zoneToggle.checked).toBe(true);
+    zoneToggle.click();
+    expect(controller.getState().civPremise.neutralZone).toBeUndefined();
+    expect(zoneRange.disabled).toBe(true);
+
+    mounted.root.querySelector<HTMLButtonElement>('[data-premise-preset=""]')!.click();
+    expect(controller.getState().civPremise).toEqual({});
+
+    controller.updateCivilizationOptions({ premise: { dominantPower: { share: 0.4 } } });
+    await controller.generateSector();
+    expect(options.generation.premise).toEqual({ dominantPower: { share: 0.4 } });
 
     mounted.dispose();
   });

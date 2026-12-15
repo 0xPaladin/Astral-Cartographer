@@ -2,6 +2,7 @@ import { type OrogenQuality, type OrogenTerrainDetail, simulationParams, terrain
 import { isLandable } from "@/bridge/system/system-model";
 import { CULTURE_SETS } from "@/data/culture-sets";
 import { getPointsNumber } from "@/data/graph-density";
+import { PREMISE_PRESETS, type PremiseRules, type PremiseZoneRule, presetForRules } from "@/data/premises";
 import { SETTING_PACKS } from "@/data/settings";
 import {
   type CoreWorldsOption,
@@ -355,6 +356,46 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <label class="astral-field__label" data-label="burgs">Star Systems</label>
           <input type="range" class="astral-range" data-bind="burgs" min="50" max="5001" step="1" />
           <input type="number" class="astral-number" data-number="burgs" min="50" max="5001" step="1" />
+        </div>
+        <div class="astral-section astral-fold" data-role="premise-section">
+          <button type="button" class="astral-fold__toggle" aria-expanded="false">
+            <span class="astral-caption">Premise</span>
+            <span class="astral-fold__chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="astral-fold__body" hidden>
+            <div class="astral-chip-grid astral-chip-grid--wrap" data-role="premise-presets">
+              <button type="button" class="astral-btn astral-chip" data-premise-preset="">None</button>
+              ${PREMISE_PRESETS.map(
+                preset =>
+                  `<button type="button" class="astral-btn astral-chip" data-premise-preset="${preset.id}">${preset.label}</button>`
+              ).join("")}
+            </div>
+            <div class="astral-caption" data-role="premise-blurb"></div>
+            <div class="astral-row">
+              <label class="astral-chip" title="An empire's land is one culture"><input type="checkbox" class="native" data-premise-rule="oneCulturePerEmpire"/><span>One culture per empire</span></label>
+              <label class="astral-chip" title="Every culture seats one empire, never two"><input type="checkbox" class="native" data-premise-rule="oneEmpirePerCulture"/><span>One empire per culture</span></label>
+            </div>
+            <div class="astral-field">
+              <label class="astral-chip" title="Share of the empires at war"><input type="checkbox" class="native" data-premise-on="atWar"/><span>At war</span></label>
+              <input type="range" class="astral-range" data-premise-range="atWar" min="0" max="100" step="1" />
+              <span class="astral-caption" data-role="premise-atWar">67%</span>
+            </div>
+            <div class="astral-field">
+              <label class="astral-chip" title="One empire holds this share of the land"><input type="checkbox" class="native" data-premise-on="dominantPower"/><span>Dominant power</span></label>
+              <input type="range" class="astral-range" data-premise-range="dominantPower" min="20" max="50" step="1" />
+              <span class="astral-caption" data-role="premise-dominantPower">35%</span>
+            </div>
+            <div class="astral-field">
+              <label class="astral-chip" title="Leave an unclaimed band between powers"><input type="checkbox" class="native" data-premise-on="neutralZone"/><span>Neutral zone</span></label>
+              <input type="range" class="astral-range" data-premise-range="neutralZone" min="1" max="5" step="1" />
+              <span class="astral-caption" data-role="premise-width">2 cells</span>
+              <select class="astral-control" data-premise-zone="between">
+                <option value="largest-borders">Largest power and its neighbours</option>
+                <option value="largest-pair">The two largest powers</option>
+                <option value="every-border">Every border</option>
+              </select>
+            </div>
+          </div>
         </div>
         <div class="astral-tabs__panel" data-role="planet-realms" hidden>
           <div class="astral-caption">Realms</div>
@@ -772,6 +813,87 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     });
   });
 
+  const premisePresetButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-premise-preset]"));
+  const premiseRuleInputs = Array.from(root.querySelectorAll<HTMLInputElement>("[data-premise-rule]"));
+  const atWarToggle = root.querySelector<HTMLInputElement>('[data-premise-on="atWar"]')!;
+  const atWarRange = root.querySelector<HTMLInputElement>('[data-premise-range="atWar"]')!;
+  const dominantToggle = root.querySelector<HTMLInputElement>('[data-premise-on="dominantPower"]')!;
+  const dominantRange = root.querySelector<HTMLInputElement>('[data-premise-range="dominantPower"]')!;
+  const zoneToggle = root.querySelector<HTMLInputElement>('[data-premise-on="neutralZone"]')!;
+  const zoneRange = root.querySelector<HTMLInputElement>('[data-premise-range="neutralZone"]')!;
+  const zoneSelect = el<HTMLSelectElement>('[data-premise-zone="between"]');
+  const premiseBlurb = el<HTMLElement>('[data-role="premise-blurb"]');
+  const atWarValue = el<HTMLElement>('[data-role="premise-atWar"]');
+  const dominantValue = el<HTMLElement>('[data-role="premise-dominantPower"]');
+  const widthValue = el<HTMLElement>('[data-role="premise-width"]');
+
+  const zoneDefault: PremiseZoneRule = {
+    between: "largest-borders",
+    width: 2,
+    systems: "independent",
+    development: "border"
+  };
+
+  const updatePremise = (change: (rules: PremiseRules) => PremiseRules): void => {
+    controller.updateCivilizationOptions({ premise: change(controller.getState().civPremise) });
+  };
+  const withoutRule = (
+    rules: PremiseRules,
+    key: "oneCulturePerEmpire" | "oneEmpirePerCulture" | "atWar" | "dominantPower" | "neutralZone"
+  ): PremiseRules => {
+    const next = { ...rules };
+    delete next[key];
+    return next;
+  };
+  const setShare = (rules: PremiseRules, key: "atWar" | "dominantPower", share: number): PremiseRules => ({
+    ...rules,
+    [key]: { share }
+  });
+  const setZone = (rules: PremiseRules, patch: Partial<PremiseZoneRule>): PremiseRules => ({
+    ...rules,
+    neutralZone: { ...zoneDefault, ...rules.neutralZone, ...patch }
+  });
+
+  for (const btn of premisePresetButtons) {
+    btn.addEventListener("click", () => {
+      const preset = PREMISE_PRESETS.find(entry => entry.id === btn.dataset.premisePreset);
+      controller.updateCivilizationOptions({ premise: preset ? structuredClone(preset.rules) : {} });
+    });
+  }
+  for (const input of premiseRuleInputs) {
+    input.addEventListener("change", () => {
+      const key = input.dataset.premiseRule as "oneCulturePerEmpire" | "oneEmpirePerCulture";
+      updatePremise(rules => (input.checked ? { ...rules, [key]: true } : withoutRule(rules, key)));
+    });
+  }
+  atWarToggle.addEventListener("change", () => {
+    updatePremise(rules =>
+      atWarToggle.checked ? { ...rules, atWar: { share: rules.atWar?.share ?? 0.67 } } : withoutRule(rules, "atWar")
+    );
+  });
+  dominantToggle.addEventListener("change", () => {
+    updatePremise(rules =>
+      dominantToggle.checked
+        ? { ...rules, dominantPower: { share: rules.dominantPower?.share ?? 0.35 } }
+        : withoutRule(rules, "dominantPower")
+    );
+  });
+  zoneToggle.addEventListener("change", () => {
+    updatePremise(rules => (zoneToggle.checked ? setZone(rules, {}) : withoutRule(rules, "neutralZone")));
+  });
+  atWarRange.addEventListener("input", () => {
+    updatePremise(rules => setShare(rules, "atWar", Number(atWarRange.value) / 100));
+  });
+  dominantRange.addEventListener("input", () => {
+    updatePremise(rules => setShare(rules, "dominantPower", Number(dominantRange.value) / 100));
+  });
+  zoneRange.addEventListener("input", () => {
+    updatePremise(rules => setZone(rules, { width: Number(zoneRange.value) }));
+  });
+  zoneSelect.addEventListener("change", () => {
+    updatePremise(rules => setZone(rules, { between: zoneSelect.value as PremiseZoneRule["between"] }));
+  });
+
   const labelBindings = {
     cultures: el('[data-label="cultures"]'),
     states: el('[data-label="states"]'),
@@ -844,6 +966,36 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     root.querySelectorAll<HTMLButtonElement>("[data-realm]").forEach(btn => {
       btn.classList.toggle("astral-chip--active", Boolean(realmOn[btn.dataset.realm ?? ""]));
     });
+
+    const premise = state.civPremise;
+    const preset = presetForRules(premise);
+    for (const btn of premisePresetButtons) {
+      btn.classList.toggle("astral-chip--active", (btn.dataset.premisePreset ?? "") === (preset?.id ?? ""));
+    }
+    premiseBlurb.textContent =
+      preset?.blurb ?? (Object.keys(premise).length ? "Custom rules." : "Start from a preset, or build a combination.");
+    for (const input of premiseRuleInputs) {
+      input.checked = Boolean(premise[input.dataset.premiseRule as "oneCulturePerEmpire" | "oneEmpirePerCulture"]);
+    }
+    const atWar = premise.atWar;
+    atWarToggle.checked = Boolean(atWar);
+    atWarRange.disabled = !atWar;
+    atWarRange.value = String(Math.round((atWar?.share ?? 0.67) * 100));
+    atWarValue.textContent = `${Math.round((atWar?.share ?? 0.67) * 100)}%`;
+
+    const dominant = premise.dominantPower;
+    dominantToggle.checked = Boolean(dominant);
+    dominantRange.disabled = !dominant;
+    dominantRange.value = String(Math.round((dominant?.share ?? 0.35) * 100));
+    dominantValue.textContent = `${Math.round((dominant?.share ?? 0.35) * 100)}%`;
+
+    const zone = premise.neutralZone;
+    zoneToggle.checked = Boolean(zone);
+    zoneRange.disabled = !zone;
+    zoneSelect.disabled = !zone;
+    zoneRange.value = String(zone?.width ?? 2);
+    zoneSelect.value = zone?.between ?? "largest-borders";
+    widthValue.textContent = `${zone?.width ?? 2} ${(zone?.width ?? 2) === 1 ? "cell" : "cells"}`;
 
     genBtn.disabled = state.generating;
     genBtn.textContent = state.generating ? "Building Planet..." : "Generate World";

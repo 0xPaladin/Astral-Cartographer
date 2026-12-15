@@ -1,6 +1,6 @@
 # Plan — Sector Premises
 
-**Created:** 2026-12-14. **Status:** Proposed, no implementation yet.
+**Created:** 2026-12-14. **Status:** Phase 0 shipped; phases 1–5 proposed.
 
 **Companions:** [setting-content.md](setting-content.md), [automation-scripts.md](automation-scripts.md),
 [system-society-roadmap.md](system-society-roadmap.md), [sector-persistence.md](sector-persistence.md).
@@ -41,7 +41,7 @@ applied while the sector generates.
 | 4 | **Presets are data over rules.** | "Neutral Zone" and "Besieged Sector" fill the toggles; the saved state is the ruleset, so an author can tweak a preset. |
 | 5 | **Rules apply inside generation**, before development, state forms, provinces, fleets, zones and history. | Everything downstream must see the shaped map, or it goes stale. |
 | 6 | **Deterministic.** | All choices seed from the map seed and the rule; no draw-time randomness. |
-| 7 | **The result is ordinary state.** | Cells, diplomacy, campaigns and zones save as they always did. The only new field is the ruleset in `options.generation.premise`. |
+| 7 | **The result is ordinary state.** | Cells, diplomacy, campaigns and zones save as they always did. The only new settings field is the ruleset in `options.generation.premise`, which travels with recipes and world envelopes like the other generation requests. |
 | 8 | **Default is no rules; old maps load unchanged.** | The schema default is `{}`, so no migration is needed. |
 | 9 | **Scripting is the authoring tier, not the generator.** | Phase 5 exposes the primitives so a ruleset can be applied from a script; the engine stays TypeScript. |
 
@@ -187,7 +187,7 @@ The presets apply in any setting; the setting decides which cultures fill them a
 
 | Phase | Scope | Key files | Acceptance | Size |
 |---|---|---|---|---|
-| **0 — Rules scaffolding** | `PremiseRules` schema and registry, `options.generation.premise`, shell state, the Premise fold with toggles and preset chips, envelope persistence. No generation change. | `src/data/premises/*`, `options-schema.ts`, `shell-state.ts`, `create-tab.ts`, `world-persistence.ts` | A ruleset is saved with the map; an empty ruleset changes nothing. | M |
+| **0 — Rules scaffolding** ✅ | `PremiseRules` schema and registry, `options.generation.premise`, shell state, the Premise fold with toggles and preset chips, envelope persistence. No generation change. | `src/data/premises/*`, `options-schema.ts`, `shell-state.ts`, `create-tab.ts`, `world-persistence.ts` | A ruleset is kept in the generation requests (options, recipes, envelopes); an empty ruleset changes nothing. | M |
 | **1 — Culture and uniqueness** | `oneCulturePerEmpire` in `expandStates`; `oneEmpirePerCulture` before `createStates`, including capital promotion for a culture that has none. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; every living culture seats exactly one empire; a culture with no capital gets one promoted; a culture with no burg is skipped with a warning. | M |
 | **2 — Sizes and war** | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0 and 1. | M |
 | **3 — Neutral zone** | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
@@ -252,3 +252,25 @@ Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do
   `"uninhabited"` option can remove or hide them later.
 - **Relations**: no rule sets `Suspicion` or `Rival`; the existing diplomacy already weights neighbours toward
   suspicion and rivalry, and `atWar` covers open war.
+
+---
+
+## 12. Phase 0 completion record (done)
+
+**Shipped (2026-12-14):** the ruleset type and preset registry (`src/data/premises/types.ts`, `presets.ts`,
+`index.ts`), the shared schema (`src/model/options/premise-schema.ts`), `options.generation.premise` (default
+`{}`), the shell's `civPremise` through Create, generation, recipes and envelopes, and the Create **Premise** fold:
+preset chips, the five rule controls, their value readouts and the preset blurb. No generator reads the rules yet,
+so an empty and a filled ruleset both generate the same map.
+
+- **Rules:** one culture per empire; one empire per culture (every living culture seats one, no repeats); at war
+  (0–100%); dominant power (20–50%); neutral zone (1–5 cells, between the largest power and its neighbours, the two
+  largest, or every border).
+- **Presets:** `neutral-zone` and `besieged`, generic combinations that the chips fill the controls with.
+- **Persistence:** `options.generation.premise` rides the generation requests: the browser's options, each world
+  recipe's civ record and the sector envelope's `civPremise`. A plain `.map` saves the shaped result, as with every
+  other generation request; old recipes and maps default to no rules.
+- **Tests:** preset/schema bands and failed matches; the options default and repair; recipe round-trip and the old
+  recipe default; Create preset, toggle, blurb and generation-options wiring.
+
+**Verification:** `tsc` clean; full unit suite **458 files / 5,461 tests** green; lint clean.
