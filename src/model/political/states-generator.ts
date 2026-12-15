@@ -35,6 +35,7 @@ import { requireAdjustments, requireName, requireOneOf } from "@/utils/validatio
 import type { Formation, Theater } from "./astral-forces";
 import { type BurgRealm, Burgs, getBurgRealm, isSurfaceBurg } from "./burgs-generator";
 import type { Regiment } from "./military-generator";
+import { Premises } from "./premises";
 import type { Province } from "./provinces-generator";
 import { Provinces } from "./provinces-generator";
 
@@ -556,6 +557,7 @@ class StatesModule {
   }
 
   generate() {
+    Premises.seatEmpires();
     pack.states = this.createStates();
     this.expandStates();
     this.normalize();
@@ -588,6 +590,7 @@ class StatesModule {
   expandStates() {
     log.time("expandStates");
     const { cells, states, cultures, burgs } = pack;
+    const homogeneous = Premises.oneCulturePerEmpire();
 
     cells.state = cells.state || new Uint16Array(cells.i.length);
 
@@ -640,6 +643,8 @@ class StatesModule {
         const state = states[cells.state[e]];
         if (state.lock) return; // do not overwrite cell of locked states
         if (cells.state[e] && e === state.center) return; // do not overwrite capital cells
+        // premise: an empire's land is one culture; the free lands keep their own culture rule
+        if (homogeneous && s !== 0 && cells.culture[e] !== culture) return;
 
         const cultureCost = (next.c ?? culture) === cells.culture[e] ? -9 : 100;
         const populationCost = cells.h[e] < 20 ? 0 : cells.s[e] ? Math.max(20 - cells.s[e], 0) : 5000;
@@ -708,13 +713,20 @@ class StatesModule {
   normalize() {
     log.time("normalizeStates");
     const { cells, burgs } = pack;
+    const homogeneous = Premises.oneCulturePerEmpire();
 
     for (const i of cells.i) {
       if (cells.h[i] < 20 || cells.burg[i]) continue; // do not overwrite burgs
       if (pack.states[cells.state[i]]?.lock) continue; // do not overwrite cells of locks states
       if (cells.c[i].some(c => burgs[cells.burg[c]].capital)) continue; // do not overwrite near capital
       const neibs = cells.c[i].filter(c => cells.h[c] >= 20);
-      const adversaries = neibs.filter(c => !pack.states[cells.state[c]]?.lock && cells.state[c] !== cells.state[i]);
+      const adversaries = neibs.filter(
+        c =>
+          !pack.states[cells.state[c]]?.lock &&
+          cells.state[c] !== cells.state[i] &&
+          // premise: a cell smooths only into an empire of its own culture
+          (!homogeneous || pack.states[cells.state[c]]?.culture === cells.culture[i])
+      );
       if (adversaries.length < 2) continue;
       const buddies = neibs.filter(c => !pack.states[cells.state[c]]?.lock && cells.state[c] === cells.state[i]);
       if (buddies.length > 2) continue;

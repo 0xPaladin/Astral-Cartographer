@@ -1,6 +1,6 @@
 # Plan — Sector Premises
 
-**Created:** 2026-12-14. **Status:** Phase 0 shipped; phases 1–5 proposed.
+**Created:** 2026-12-14. **Status:** Phases 0–1 shipped; phases 2–5 proposed.
 
 **Companions:** [setting-content.md](setting-content.md), [automation-scripts.md](automation-scripts.md),
 [system-society-roadmap.md](system-society-roadmap.md), [sector-persistence.md](sector-persistence.md).
@@ -132,16 +132,18 @@ The rules are the state; the presets are only chips in the UI.
 ### 4.3 How each rule works
 
 1. **One culture per empire** — in `expandStates`, a state may claim only cells of its own culture
-   (`next.c ?? culture` compared with `cells.culture[e]`, the comparison the culture cost already makes). Free
-   burgs and the neutral lands keep their own culture rule. Without the next rule, a culture with several capitals
-   still seats several empires; they split that culture's land. Burgs on a claimed cell join its empire even if a
-   rare burg carries another culture; a strict burg pass is a later option.
+   (`next.c ?? culture` compared with `cells.culture[e]`, the comparison the culture cost already makes), and the
+   border smoothing in `normalize` moves a cell only into an empire of its own culture. Free burgs and the neutral
+   lands keep their own culture rule. Without the next rule, a culture with several capitals still seats several
+   empires; they split that culture's land. Burgs on a claimed cell join its empire even if a rare burg carries
+   another culture; a strict burg pass is a later option.
 2. **One empire per culture** — before `createStates` seats its empires, every living culture is given exactly one
-   capital: its most populous capital is kept and the rest are demoted to ordinary burgs (`capital = 0`, then
-   `Burgs.changeGroup`); a culture with no capital promotes its most populous burg to capital. The kept capital
-   founds the culture's one empire, and with one culture per empire the demoted capitals sit inside its borders. The
-   rule seats one empire for every living culture, so ten species mean ten empires: the Empires slider does not cap
-   this rule. A culture with no burg at all cannot seat an empire and is skipped with a logged warning.
+   *surface* capital: its most populous capital is kept and the rest are demoted to ordinary burgs; a culture with no
+   capital promotes its most populous surface burg to capital. The kept capital founds the culture's one empire, and
+   with one culture per empire the demoted capitals sit inside its borders. The rule seats one empire for every living
+   culture, so ten species mean ten empires: the Empires slider does not cap this rule. A culture with no burg at all
+   cannot seat an empire and is skipped with a logged warning. Realm capitals (sky, underdark, …) are left to their
+   realms; the rule seats surface empires, which is what the sector shell generates.
 3. **At war** — when `atWar` is set, `generateDiplomacy` skips its random war declarations (relations still roll),
    and the rule then declares wars deterministically: the two largest empires first, then the largest unengaged
    empires paired with their largest neighbour, until the participant share reaches the target. A new
@@ -188,7 +190,7 @@ The presets apply in any setting; the setting decides which cultures fill them a
 | Phase | Scope | Key files | Acceptance | Size |
 |---|---|---|---|---|
 | **0 — Rules scaffolding** ✅ | `PremiseRules` schema and registry, `options.generation.premise`, shell state, the Premise fold with toggles and preset chips, envelope persistence. No generation change. | `src/data/premises/*`, `options-schema.ts`, `shell-state.ts`, `create-tab.ts`, `world-persistence.ts` | A ruleset is kept in the generation requests (options, recipes, envelopes); an empty ruleset changes nothing. | M |
-| **1 — Culture and uniqueness** | `oneCulturePerEmpire` in `expandStates`; `oneEmpirePerCulture` before `createStates`, including capital promotion for a culture that has none. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; every living culture seats exactly one empire; a culture with no capital gets one promoted; a culture with no burg is skipped with a warning. | M |
+| **1 — Culture and uniqueness** ✅ | `oneCulturePerEmpire` in `expandStates` and `normalize`; `oneEmpirePerCulture` before `createStates`, including capital promotion for a culture that has none. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; every living culture seats exactly one surface empire; a culture with no capital gets one promoted; a culture with no burg is skipped with a warning. | M |
 | **2 — Sizes and war** | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0 and 1. | M |
 | **3 — Neutral zone** | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
 | **4 — Presets and docs** | The two presets, Create blurbs, wiki page `Premises.md`, updates to `Setting-Packs.md` and `Astral-Cartographer.md`. | `src/data/premises/*`, `docs/wiki/*` | Both preset combinations generate and read as described in section 6; any rule can be toggled independently. | S |
@@ -203,9 +205,9 @@ Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do
   equals the current output.
 - **One culture per empire** (scenario, fixed seed): every living state's land cells all carry the state's culture;
   the same count of empires and cultures as without the rule.
-- **One empire per culture** (scenario, fixed seed): every living culture seats exactly one empire; no two living
-  empires share a culture; a culture without a capital has its most populous burg promoted; a culture without a burg
-  is skipped with a warning; the count follows the cultures, not the slider.
+- **One empire per culture** (scenario, fixed seed): every living culture seats exactly one surface empire; no two
+  living empires share a culture; a culture without a capital has its most populous burg promoted; a culture without
+  a burg is skipped with a warning; the count follows the cultures, not the slider.
 - **At war**: participant share equals the target for 0, 1/3, 2/3 and 1; `Enemy` relations both ways; a campaign is
   open for every war; no random wars are added when the rule is on.
 - **Dominant power**: the dominant empire's land share sits in band ±5 points; every other empire starts from the
@@ -274,3 +276,25 @@ so an empty and a filled ruleset both generate the same map.
   recipe default; Create preset, toggle, blurb and generation-options wiring.
 
 **Verification:** `tsc` clean; full unit suite **458 files / 5,461 tests** green; lint clean.
+
+---
+
+## 13. Phase 1 completion record (done)
+
+**Shipped (2026-12-14):**
+
+- `src/model/political/premises.ts`: `Premises.oneCulturePerEmpire()` and `Premises.seatEmpires()`.
+- `States.generate` seats one surface empire per living culture before `createStates`: the most populous capital of a
+  culture is kept and the rest are demoted; a culture without a capital promotes its most populous surface burg; a
+  culture without a burg is skipped with a logged warning. People rank by `burg.population` when it exists, else by
+  the settlement score the burg sits on; ties go to the lower id, so the seating is deterministic.
+- `expandStates` refuses a state any cell of another culture, and `normalize` moves a cell only into an empire of its
+  own culture, so the wildland border cannot leak in.
+- Realm capitals stay with their realms: the rule seats surface empires, and the sector shell generates no realm
+  burgs.
+- Tests: `premises.test.ts` (keep, demote, promote, warn, rule off) and `premises.scenarios.test.ts` (ten cultures
+  with the Empires slider at four, all ten seated; homogeneous ownership with both rules and with only the culture
+  rule).
+
+**Verification:** `tsc` clean; political suites **36 files / 468 tests**; scenario suites **7 files / 72 tests**;
+full unit suite **459 files / 5,463 tests** green; lint clean.
