@@ -301,7 +301,7 @@ function renderSystemCapacity(burgId: number): string {
       <div class="card" data-tip="${t("Net system contribution")}"><div class="label">${t("Net")}</div><div class="value" id="systemCapacityNetCard${burgId}">${formatCapacity(local.net)}</div><div class="note">${t("Sent to the state pool")}</div></div>
       <div class="card" data-tip="${t("A local shortage; it lowers prosperity and stability")}"><div class="label">${t("Shortage")}</div><div class="value" id="systemCapacityShortageCard${burgId}">${formatCapacity(local.shortage)}</div><div class="note">${t("Local unmet need")}</div></div>
       ${card(t("Stockpile"), formatCapacity(local.stockpile), [t("Local output buffer")], EconomyTerms.stockpile())}
-      <div class="card" data-tip="${EconomyTerms.access()}"><div class="label">${t("Access")}</div><div class="value" id="systemCapacityAccessCard${burgId}">${prosperityPercent(local.access)}</div><div class="note">${t("From local goods")}</div></div>
+      <div class="card" data-tip="${prosperityTip(local.access)}"><div class="label">${t("Prosperity")}</div><div class="value" id="systemCapacityAccessCard${burgId}">${prosperityPercent(local.access)}</div><div class="note">${t("From local goods")}</div></div>
       <div class="card" data-tip="${t("Local unrest")}"><div class="label">${t("Unrest")}</div><div class="value" id="systemCapacityUnrestCard${burgId}">${rn(local.unrest * 100, 1)}%</div><div class="note">${t("Shortage and size pressure")}</div></div>
     </div>`,
     renderFactionEffects(burgId),
@@ -367,38 +367,26 @@ function renderSystemFrictionAndUpkeep(burgId: number, local: SystemEconomyLedge
 function renderSystemProsperity(local: SystemEconomyLedger): string {
   const pb = local.prosperityBreakdown;
   const pct = (value: number) => `${rn(value * 100, 1)}%`;
-  const floorActive = pb ? local.access <= pb.accessFloor + 0.0001 : false;
+  const bullet = (label: string, display: string, rowTone = "", tip = "") =>
+    `<div data-tip="${tip}" class="row plain"><span class="name" style="padding-left: 1em">• ${label}</span><span class="right ${rowTone}">${display}</span></div>`;
+  const comfortTone = pb && (pb.comfort < 1 || pb.needsMet < 1) ? "negative" : "positive";
   return `<div>
     <h4 data-tip="${prosperityTip(local.access)}"><span>${t("Prosperity")}</span></h4>
     <div class="row plain" data-tip="${prosperityTip(local.access)}">
       <span class="name">${t("Prosperity")}</span>
       <span class="right">${renderProsperity(local.access)}</span>
     </div>
-    ${capacityLine(t("Access"), pct(local.access), "", EconomyTerms.access())}
     ${
       pb
         ? [
-            capacityLine(
-              t("Access floor"),
-              `${pct(pb.accessFloor)}${floorActive ? ` (${t("active")})` : ""}`,
-              "",
-              t("Minimum access guaranteed by the state profile")
-            ),
-            capacityLine(
-              t("Needs met"),
-              `${pct(pb.needsMet)} (${t("floor")} ${pct(pb.needsFloor)})`,
-              pb.needsMet < 1 ? "negative" : "positive",
-              t("Share of local upkeep covered")
-            ),
-            capacityLine(t("Comfort"), `${rn(pb.comfort, 2)}×`, "", t("Surplus capacity per bare need")),
+            capacityLine(t("Comfort"), `${rn(pb.comfort, 2)}×`, comfortTone, t("Surplus capacity per bare need")),
             capacityLine(t("Variety"), rn(pb.variety, 2).toString(), "", t("Breadth of goods and surplus variety")),
-            capacityLine(t("Infrastructure"), pct(pb.infrastructure), "", t("Provincial infrastructure service")),
             pb.factionAccess
               ? capacityLine(
-                  t("Faction access"),
+                  t("Faction prosperity"),
                   `${pb.factionAccess > 0 ? "+" : "−"}${rn(Math.abs(pb.factionAccess) * 100, 1)}%`,
                   tone(pb.factionAccess),
-                  t("Access modifier from local factions")
+                  t("Prosperity modifier from local factions")
                 )
               : ""
           ].join("")
@@ -408,27 +396,22 @@ function renderSystemProsperity(local: SystemEconomyLedger): string {
     ${
       pb
         ? [
-            capacityLine(
-              t("Shortage unrest"),
+            bullet(
+              t("Shortage"),
               `+${pct(pb.shortageUnrest)}`,
               pb.shortageUnrest > 0 ? "negative" : "",
               t("Unrest from unmet local upkeep")
             ),
-            capacityLine(
-              t("Size unrest"),
+            bullet(
+              t("Size"),
               `+${pct(pb.sizeUnrest)}`,
               pb.sizeUnrest > 0 ? "negative" : "",
               t("Unrest pressure from population size")
             ),
-            capacityLine(
-              t("Profile multiplier"),
-              `×${rn(pb.unrestMultiplier, 2)}`,
-              "",
-              t("State profile multiplier on local unrest")
-            ),
+            bullet(t("Profile"), `×${rn(pb.unrestMultiplier, 2)}`, "", t("State profile multiplier on local unrest")),
             pb.factionUnrest
-              ? capacityLine(
-                  t("Faction unrest"),
+              ? bullet(
+                  t("Faction"),
                   `${pb.factionUnrest > 0 ? "+" : "−"}${rn(Math.abs(pb.factionUnrest) * 100, 1)}%`,
                   tone(-pb.factionUnrest),
                   t("Unrest modifier from local factions")
