@@ -112,21 +112,95 @@ const PF_PRESET_BY_ARCHETYPE: Record<
   }
 };
 
-/** Convert legacy personnel extras into hidden crew teams, once. Extras stay for the old UI. */
-function seedLegacyTeamsFromExtras(node: FactionHq | FactionOutpost): void {
+/** The real crew a node's legacy staff converts to, by the organization's nature. */
+const STAFF_TEAM_BY_TYPE: Record<string, string> = {
+  merchant_consortium: "driver",
+  adventurer_guild: "lackeys",
+  arcane_college: "apprentice",
+  ranger_wardens: "lackeys",
+  holy_order: "acolyte",
+  heretical_cult: "acolyte",
+  shadow_syndicate: "cutpurses",
+  noble_league: "bureaucrats",
+  mercenary_company: "soldiers",
+  dread_host: "soldiers",
+  monster_nest: "soldiers"
+};
+const STAFF_TEAM_BY_CATEGORY: Record<FactionCategory, string> = {
+  commercial: "driver",
+  underworld: "cutpurses",
+  martial: "soldiers",
+  religious: "acolyte",
+  political: "bureaucrats",
+  adventuring: "lackeys"
+};
+const SECURITY_TEAM = "guards";
+
+function staffTeamId(faction: Faction): string {
+  return STAFF_TEAM_BY_TYPE[faction.type] ?? STAFF_TEAM_BY_CATEGORY[faction.category] ?? "laborers";
+}
+
+function teamCountFor(units: number, teamId: string): number {
+  const def = getPfTeam(teamId);
+  if (!def) return 0;
+  return Math.max(1, Math.round(units / Math.max(1, def.sizePeople)));
+}
+
+/** Replace old hidden staff/guard crews with real teams at the same headcount. */
+function migrateLegacyTeams(faction: Faction, node: FactionHq | FactionOutpost): boolean {
+  const legacy = node.teams?.filter(team => team.teamId === "legacy_staff" || team.teamId === "legacy_guards");
+  if (!legacy?.length) return false;
+  const teams = node.teams!.filter(team => !legacy.includes(team));
+  for (const team of legacy) {
+    const teamId = team.teamId === "legacy_guards" ? SECURITY_TEAM : staffTeamId(faction);
+    const count = Math.max(1, Math.round((team.count ?? 1) / Math.max(1, getPfTeam(teamId)?.sizePeople ?? 1)));
+    teams.push({
+      ...createTeamInstance(teams, teamId),
+      count,
+      ...(team.customName ? { customName: team.customName } : {})
+    });
+  }
+  node.teams = teams;
+  // legacy extras are the same people, already migrated into these crews
+  node.personnel = { extraStaff: 0, extraGuards: 0 };
+  return true;
+}
+
+/** Convert legacy personnel extras into real crews, once, then clear the extras. */
+export function seedFactionCrewsFromExtras(faction: Faction, node: FactionHq | FactionOutpost): void {
   const personnel = node.personnel;
-  if (!personnel || node.teams?.length) return;
-  const teams: BurgTeamInstance[] = [];
+  if (!personnel) return;
   const staff = Math.max(0, Math.round(personnel.extraStaff ?? 0));
   const guards = Math.max(0, Math.round(personnel.extraGuards ?? 0));
-  if (staff > 0) teams.push({ ...createTeamInstance(teams, "legacy_staff"), count: staff });
-  if (guards > 0) teams.push({ ...createTeamInstance(teams, "legacy_guards"), count: guards });
-  if (teams.length) node.teams = teams;
+  if (!staff && !guards) return;
+  node.teams ??= [];
+  const add = (teamId: string, amount: number) => {
+    if (amount <= 0) return;
+    const count = teamCountFor(amount, teamId);
+    if (!count) return;
+    node.teams!.push({ ...createTeamInstance(node.teams!, teamId), count });
+  };
+  add(staffTeamId(faction), staff);
+  add(SECURITY_TEAM, guards);
+  node.personnel = { extraStaff: 0, extraGuards: 0 };
+}
+
+/** Bring a faction's stored crews in line with real teams, for adds and loaded saves. */
+export function normalizeFactionCrews(faction: Faction): void {
+  if (faction.hq) {
+    const migrated = migrateLegacyTeams(faction, faction.hq);
+    if (!migrated) seedFactionCrewsFromExtras(faction, faction.hq);
+  }
+  for (const outpost of faction.outposts ?? []) {
+    const migrated = migrateLegacyTeams(faction, outpost);
+    if (!migrated) seedFactionCrewsFromExtras(faction, outpost);
+  }
 }
 
 export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpost, isHq: boolean): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
-  seedLegacyTeamsFromExtras(node);
+  const migrated = migrateLegacyTeams(faction, node);
+  if (!migrated) seedFactionCrewsFromExtras(faction, node);
   if (!node.teams) {
     const orgTpl = getPfOrganization(preset.orgId);
     const teams: BurgTeamInstance[] = [];
@@ -1178,6 +1252,7 @@ class FactionsModule {
     syncFactionState(faction);
     if (faction.hq) seedNodeFactionPersonnel(faction.hq, true, faction.category, faction.type);
     for (const op of faction.outposts) seedNodeFactionPersonnel(op, false, faction.category, faction.type);
+    normalizeFactionCrews(faction);
     pack.factions.push(faction);
     return faction;
   }

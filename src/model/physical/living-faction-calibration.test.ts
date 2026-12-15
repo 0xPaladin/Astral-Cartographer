@@ -130,8 +130,10 @@ describe("Faction capacity calibration", () => {
     expect(network.ledger.upkeep.administration).toBeGreaterThan(single.ledger.upkeep.administration);
     expect(network.ledger.net / network.ledger.gross).toBeLessThan(0.1);
     expect(network.effects[0].capacity).toBeLessThan(0);
-    expect(network.effects[0].stability).toBeGreaterThan(0);
-    expect(network.effects[0].access).toBeGreaterThan(0);
+    const stability = network.effects.reduce((sum, effect) => sum + effect.stability, 0);
+    const access = network.effects.reduce((sum, effect) => sum + effect.access, 0);
+    expect(stability).toBeGreaterThan(0);
+    expect(access).toBeGreaterThan(0);
   });
 
   it("keeps the underworld profitable but costly in host capacity and unrest", () => {
@@ -147,7 +149,8 @@ describe("Faction capacity calibration", () => {
   it("makes a temple a small capacity cost with stability and access", () => {
     const { ledger, effects } = build({ category: "religious", type: "holy_order" });
 
-    expect(ledger.net).toBe(0);
+    expect(ledger.net).toBeGreaterThanOrEqual(0);
+    expect(ledger.net / ledger.gross).toBeLessThan(0.4);
     expect(ledger.output.influence).toBeGreaterThan(0.4);
     expect(effects[0].capacity).toBeLessThan(0);
     expect(effects[0].stability).toBeGreaterThan(0);

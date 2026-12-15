@@ -102,6 +102,7 @@ const HOST_EFFECT = {
 };
 
 export const FACTION_GUARD_OUTPUT_WEIGHT = 0.8; // guards produce security, not full economic output
+const FACTION_BASE_OUTPUT_WEIGHT = 0.2; // the category's base mix, weighted against its crews
 
 const FACTION_BUILDING_BASE_UPKEEP = 0.02;
 const FACTION_ROOM_UPKEEP = 0.01;
@@ -184,9 +185,7 @@ const CREW_OUTPUT: Record<string, Partial<FactionOutputMix>> = {
   theater_company: { influence: 1 },
   entourage: { influence: 1 },
   lackeys: { service: 1 },
-  vagabonds: { service: 1 },
-  legacy_staff: { admin: 0.5, service: 0.5 },
-  legacy_guards: { security: 1 }
+  vagabonds: { service: 1 }
 };
 
 /** The economy mode of the polity a faction lives in: its HQ's host state, else its patron. */
@@ -658,7 +657,6 @@ const MARTIAL_TEAMS = new Set([
   "elite_guards",
   "elite_soldiers",
   "guards",
-  "legacy_guards",
   "mercenary_company",
   "brute_squad",
   "fight_club",
@@ -740,17 +738,11 @@ function factionCrewEntries(
       if (!def) continue;
       const headcount = def.sizePeople * scale * (team.count ?? 1);
       const guard = MARTIAL_TEAMS.has(def.id);
-      const output =
-        def.id === "legacy_staff"
-          ? categoryOutputMix(category) // a generic migration crew carries its faction's own trade
-          : def.id === "legacy_guards"
-            ? { security: 1 }
-            : (CREW_OUTPUT[def.id] ?? earningsOutputMix(def));
       entries.push({
         staff: guard ? 0 : headcount,
         guards: guard ? headcount : 0,
         weight: crewWeightFor(category, def),
-        output
+        output: CREW_OUTPUT[def.id] ?? earningsOutputMix(def)
       });
     }
   }
@@ -833,6 +825,8 @@ export function factionNodeCrew(faction: Faction, node: FactionHq | FactionOutpo
     addOutputMix(mix, entry.output, staffWeight + guardWeight);
   }
   addOutputMix(mix, buildingOutputMix(node));
+  // the category's own character stays visible under large crews
+  addOutputMix(mix, fallback, Math.max(1, (staffOutput + guardOutput) * FACTION_BASE_OUTPUT_WEIGHT));
   return {
     staff,
     guards,
@@ -1372,7 +1366,7 @@ export function factionHostEffects(faction: Faction, ledger: FactionLedger): Fac
     const lines = [
       { kind: "capacity" as const, label: "Capacity", value: rn(baseCapacity, 2) },
       { kind: "unrest" as const, label: "Unrest", value: rn(unrest, 3) },
-      { kind: "stability" as const, label: "Stability", value: rn(baseStability, 2) },
+      { kind: "stability" as const, label: "Stability", value: rn(baseStability, 3) },
       { kind: "access" as const, label: "Access", value: rn(access, 3) }
     ].filter(line => Math.abs(line.value) >= 0.005);
     // the stored flat host adjustments become capacity/stability lines for non-market nodes
@@ -1391,7 +1385,7 @@ export function factionHostEffects(faction: Faction, ledger: FactionLedger): Fac
         cell,
         capacity: rn(capacity, 2),
         unrest: rn(unrest, 3),
-        stability: rn(stability, 2),
+        stability: rn(stability, 3),
         access: rn(access, 3),
         lines
       }

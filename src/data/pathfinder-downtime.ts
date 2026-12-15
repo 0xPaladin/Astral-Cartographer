@@ -181,7 +181,7 @@ export const PF_TEAMS_CATALOG: Record<string, PfTeamDef> = {
   },
   guards: {
     id: "guards",
-    name: "Guards",
+    name: "Security",
     earningsTypes: ["gp", "influence", "labor"],
     earningsBonus: 2,
     createCost: cost(2, 0, 3, 0, 100),
@@ -190,7 +190,7 @@ export const PF_TEAMS_CATALOG: Record<string, PfTeamDef> = {
     minLevel: 1,
     upgradesFrom: ["laborers"],
     upgradesTo: ["elite_guards", "soldiers"],
-    description: "Watchmen and gatekeepers who patrol and defend a site."
+    description: "Watchmen, sentries and bodyguards who keep a site secure."
   },
   laborers: {
     id: "laborers",
@@ -308,34 +308,6 @@ export const PF_TEAMS_CATALOG: Record<string, PfTeamDef> = {
     upgradesFrom: ["guards"],
     upgradesTo: ["archers", "bureaucrats", "cavalry", "elite_soldiers"],
     description: "Trained infantry who fight in formation and guard settlements."
-  },
-  legacy_staff: {
-    id: "legacy_staff",
-    name: "Legacy Staff",
-    earningsTypes: ["gp", "labor"],
-    earningsBonus: 2,
-    createCost: cost(0, 0, 0, 0, 0),
-    timeDays: 0,
-    sizePeople: 1,
-    minLevel: 1,
-    upgradesFrom: [],
-    upgradesTo: [],
-    description: "Migrated faction staff.",
-    hidden: true
-  },
-  legacy_guards: {
-    id: "legacy_guards",
-    name: "Legacy Guards",
-    earningsTypes: ["gp", "influence", "labor"],
-    earningsBonus: 2,
-    createCost: cost(0, 0, 0, 0, 0),
-    timeDays: 0,
-    sizePeople: 1,
-    minLevel: 1,
-    upgradesFrom: [],
-    upgradesTo: [],
-    description: "Migrated faction guards.",
-    hidden: true
   }
 };
 

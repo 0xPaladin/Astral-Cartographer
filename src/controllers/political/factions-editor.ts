@@ -343,6 +343,11 @@ function renderFactionEconomyLedger(faction: Faction, breakdown: FactionYieldBre
 
 let filterState: { search: string; category: string; allegiance: string; alignment: string };
 
+/** A team earns its full bonus only when the node has a building. */
+function bldBonus(bonus: number, hasBuilding: boolean): number {
+  return hasBuilding ? bonus : Math.floor(bonus / 2);
+}
+
 function factionRoomCount(faction: Faction): number {
   return [faction.hq, ...(faction.outposts ?? [])].reduce((sum, node) => sum + (node.building?.rooms.length ?? 0), 0);
 }
@@ -352,7 +357,7 @@ const columns: EditorColumn<Faction>[] = [
   { key: "color", width: "1.2em", permanent: true },
   {
     key: "name",
-    label: t("Faction"),
+    label: t("Organization"),
     width: "10em",
     permanent: true,
     sortBy: f => f.name || "",
@@ -597,10 +602,10 @@ function renderDialog(): void {
         </label>
       </div>
       <div id="factionsFooter" class="totalLine">
-        <div data-tip="${t("Factions displayed")}" style="margin-left: 5px">
-          ${t("Factions")}:&nbsp;<span id="factionsFooterCount">${t("{{shown}} of {{total}}", { shown: 0, total: 0 })}</span>
+        <div data-tip="${t("Organizations displayed")}" style="margin-left: 5px">
+          ${t("Organizations")}:&nbsp;<span id="factionsFooterCount">${t("{{shown}} of {{total}}", { shown: 0, total: 0 })}</span>
         </div>
-        <div data-tip="${t("Average daily income across displayed factions")}" style="margin-left: 12px">
+        <div data-tip="${t("Average daily income across displayed organizations")}" style="margin-left: 12px">
           ${t("Avg daily income")}:&nbsp;<span id="factionsFooterIncome">0</span>
         </div>
         <div data-tip="${t("Total outposts")}" style="margin-left: 12px">
@@ -609,8 +614,8 @@ function renderDialog(): void {
       </div>
       <div id="factionsBottom" class="editorToolbar">
         <button id="factionsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-        <button id="addFactionButton" data-tip="${t("Add a new custom faction")}" class="icon-plus"></button>
-        <button id="regenerateFactionsButton" data-tip="${t("Regenerate all procedural factions")}" class="icon-retweet"></button>
+        <button id="addFactionButton" data-tip="${t("Add a new custom organization")}" class="icon-plus"></button>
+        <button id="regenerateFactionsButton" data-tip="${t("Regenerate all procedural organizations")}" class="icon-retweet"></button>
         <button id="exportFactionsCsv" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       </div>
     </div>
@@ -1074,115 +1079,88 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
 
   const pfTeamsList = Object.values(PF_TEAMS_CATALOG).filter(team => !team.hidden);
   const pfBuildingsList = Object.values(PF_BUILDINGS_CATALOG);
-  const pfRoomsList = Object.values(PF_ROOMS_CATALOG).filter(r => !r.augmentation);
   const pfManagersList = Object.values(PF_MANAGERS_CATALOG);
 
-  const renderPfNodeCard = (node: FactionHq | FactionOutpost, nodeKey: "hq" | `outpost:${number}`, label: string) => {
-    const isHq = nodeKey === "hq";
-    const teams = node.teams ?? [];
-    const bld = node.building;
-    const bldCost = bld ? buildingCreateCost(bld, scale) : zeroCapitalPool();
-    const bldBreak = bld ? computeBuildingBreakdown([], [bld], bld.id, scale) : null;
-    const teamRows = teams
-      .map(tm => {
-        const def = getPfTeam(tm.teamId);
+  const pfNodeEntries = [
+    { node: faction.hq, key: "hq" as const, label: `⭐ ${hqName} (HQ)`, isHq: true },
+    ...faction.outposts.map((node, index) => ({
+      node,
+      key: `outpost:${index}` as const,
+      label: pack.burgs?.[node.burgId]?.name ?? `${t("Branch")} ${index + 1}`,
+      isHq: false
+    }))
+  ].filter(entry => !entry.node.pillaged);
+
+  const teamRows = pfNodeEntries
+    .flatMap(({ node, key, label }) =>
+      (node.teams ?? []).map(team => {
+        const def = getPfTeam(team.teamId);
         if (!def) return "";
+        const count = team.count ?? 1;
+        const outOpts = def.earningsTypes
+          .map(
+            type =>
+              `<option value="${type}" ${team.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
+          )
+          .join("");
         return `<tr>
-          <td>${escapeHtml(tm.customName?.trim() || teamName(def.id, def.name))}</td>
-          <td>${def.sizePeople * scale * (tm.count ?? 1)} (${def.sizePeople}×${scale}${tm.count ? `×${tm.count}` : ""})</td>
-          <td>${escapeHtml(capitalLabel(tm.targetCapital))}</td>
-          <td>+${bld ? def.earningsBonus : Math.floor(def.earningsBonus / 2)}</td>
-          <td><button type="button" class="icon-trash pfRemoveTeamBtn" data-node="${nodeKey}" data-team-id="${escapeHtml(tm.id)}"></button></td>
+          <td><select class="pfTeamTypeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${pfTeamsList
+            .map(
+              tm =>
+                `<option value="${tm.id}" ${tm.id === team.teamId ? "selected" : ""}>${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople * scale})</option>`
+            )
+            .join("")}</select></td>
+          <td>${escapeHtml(label)}</td>
+          <td><input type="number" class="pfTeamCountInput" data-node="${key}" data-team-id="${escapeHtml(team.id)}" min="1" step="1" value="${count}" style="width: 4em; text-align: right;" /></td>
+          <td>${def.sizePeople * scale * count}</td>
+          <td><select class="pfTeamCapitalSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${outOpts}</select></td>
+          <td>+${bldBonus(def.earningsBonus, Boolean(node.building))}</td>
+          <td><button type="button" class="icon-trash pfRemoveTeamBtn" data-node="${key}" data-team-id="${escapeHtml(team.id)}"></button></td>
         </tr>`;
       })
-      .join("");
-    const roomRows = (bld?.rooms ?? [])
-      .map(rm => {
-        const def = getPfRoom(rm.roomId);
-        if (!def) return "";
-        const c = bldBreak?.contributions.find(x => x.source === "room" && x.sourceId === rm.id);
-        return `<tr>
-          <td>${escapeHtml(rm.customName?.trim() || roomName(def.id, def.name))}</td>
-          <td>${def.earningsTypes.length ? escapeHtml(capitalLabel(rm.targetCapital)) : "—"}</td>
-          <td>
-            <button type="button" class="boTogglePill pfRoomAugBtn ${rm.furnished ? "active" : ""}" data-node="${nodeKey}" data-room-id="${escapeHtml(rm.id)}" data-aug="furnished" title="${t("Furnished (+5)")}">F</button>
-            <button type="button" class="boTogglePill pfRoomAugBtn ${rm.fortified ? "active" : ""}" data-node="${nodeKey}" data-room-id="${escapeHtml(rm.id)}" data-aug="fortified" title="${t("Fortified")}">D</button>
-            <button type="button" class="boTogglePill broken pfRoomAugBtn ${rm.broken ? "active" : ""}" data-node="${nodeKey}" data-room-id="${escapeHtml(rm.id)}" data-aug="broken" title="${t("Broken (halved)")}">B</button>
-          </td>
-          <td>${c ? `+${c.modifier}` : "—"}</td>
-          <td><button type="button" class="icon-trash pfRemoveRoomBtn" data-node="${nodeKey}" data-room-id="${escapeHtml(rm.id)}"></button></td>
-        </tr>`;
-      })
-      .join("");
-
-    const managersHtml = isHq
-      ? `<div class="boManagersCard">
-          <div class="boIncomeTitle">${t("HQ Managers")}</div>
-          <div class="boQuickInline">
-            ${(node.managers ?? [])
-              .map(m => {
-                const md = PF_MANAGERS_CATALOG[m.managerId];
-                const charName =
-                  typeof m.characterId === "number" ? pack.history?.figures?.[m.characterId]?.name : undefined;
-                return `<span class="boBadge good">${escapeHtml(md ? managerName(md.id, md.name) : m.managerId)}${charName ? ` · ${escapeHtml(charName)}` : ""} <button type="button" class="pfRemoveMgrBtn" data-mgr-id="${escapeHtml(m.id)}" style="border:0;background:none;color:inherit;cursor:pointer;padding:0 2px;">×</button></span>`;
-              })
-              .join("")}
-            <select class="pfAddMgrSelect">${pfManagersList.map(m => `<option value="${m.id}">${escapeHtml(managerName(m.id, m.name))}</option>`).join("")}</select>
-            <button type="button" class="pfAddMgrBtn">${t("+ Manager")}</button>
-          </div>
-        </div>`
-      : "";
-
-    return `<div class="boCard" data-pf-node="${nodeKey}">
-      <div class="boOrgHead">
-        <div class="boOrgIdentity">
-          <strong>${escapeHtml(label)}</strong>
-          <span class="boBadge ${isHq ? "good" : ""}">${isHq ? t("Root HQ") : t("↳ Parent-linked Branch")}</span>
-        </div>
-        <div class="boOrgMeta">
-          <span class="boBadge">${teams.reduce((s, x) => s + (getPfTeam(x.teamId)?.sizePeople ?? 0) * scale * (x.count ?? 1), 0)} ${t("staff")}</span>
-          ${bld ? `<span class="boBadge">${escapeHtml(bld.name)} · ${bld.rooms.length} ${escapeHtml(roomWord.toLowerCase())}s</span>` : `<span class="boBadge warn">${t("No Facility (halved)")}</span>`}
-        </div>
-        <div class="boOrgActions">
-          <select class="pfSwapBuildingSelect" data-node="${nodeKey}" style="max-width:13em;">
-            <option value="">${t("Switch {{item}}...", { item: buildingWord })}</option>
-            ${pfBuildingsList.map(b => `<option value="${b.id}" ${bld?.templateId === b.id ? "selected" : ""}>${escapeHtml(buildingName(b.id, b.name))}</option>`).join("")}
-          </select>
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
-        <div>
-          <table class="boTable">
-            <thead><tr><th>${t("Team")}</th><th>${t("Size")}</th><th>${t("Cap")}</th><th>${t("Mod")}</th><th></th></tr></thead>
-            <tbody>${teamRows || `<tr><td colspan="5" class="boMuted">${t("No teams")}</td></tr>`}</tbody>
-          </table>
-          <div class="boQuickInline">
-            <select class="pfAddTeamSelect" data-node="${nodeKey}">${pfTeamsList.map(tm => `<option value="${tm.id}">${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople * scale})</option>`).join("")}</select>
-            <button type="button" class="pfAddTeamBtn" data-node="${nodeKey}">${t("+ Team")}</button>
-          </div>
-        </div>
-        <div>
-          <table class="boTable">
-            <thead><tr><th>${escapeHtml(roomWord)}</th><th>${t("Cap")}</th><th>${t("Aug")}</th><th>${t("Mod")}</th><th></th></tr></thead>
-            <tbody>${roomRows || `<tr><td colspan="5" class="boMuted">${t("No modules")}</td></tr>`}</tbody>
-          </table>
-          <div class="boQuickInline">
-            <select class="pfAddRoomSelect" data-node="${nodeKey}">${pfRoomsList.map(r => `<option value="${r.id}">${escapeHtml(roomName(r.id, r.name))}</option>`).join("")}</select>
-            <button type="button" class="pfAddRoomBtn" data-node="${nodeKey}">${t("+ Module")}</button>
-            ${bld ? `<span class="boMuted" style="margin-left:auto;">${formatPrice(bldCost.gp)}</span>` : ""}
-          </div>
-        </div>
-      </div>
-      ${managersHtml}
-    </div>`;
-  };
-
-  const pfNodesCardsHtml = [
-    renderPfNodeCard(faction.hq, "hq", `⭐ ${hqName} (HQ)`),
-    ...faction.outposts.map((op, idx) =>
-      renderPfNodeCard(op, `outpost:${idx}`, pack.burgs?.[op.burgId]?.name ?? `Branch ${idx + 1}`)
     )
-  ].join("");
+    .join("");
+
+  const buildingRows = pfNodeEntries
+    .map(({ node, key, label }) => {
+      const bld = node.building;
+      const bldCost = bld ? buildingCreateCost(bld, scale) : zeroCapitalPool();
+      return `<tr>
+        <td>${
+          bld
+            ? `<button type="button" class="pfEditBuildingBtn" data-node="${key}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;font-weight:600;color:var(--ac-accent, #38bdf8);">${escapeHtml(bld.name)}</button>`
+            : `<span class="boMuted">${t("None")}</span>`
+        }</td>
+        <td>${escapeHtml(label)}</td>
+        <td><select class="pfSwapBuildingSelect" data-node="${key}">
+          <option value="">${bld ? t("Switch {{item}}...", { item: buildingWord }) : t("Choose {{item}}...", { item: buildingWord })}</option>
+          ${pfBuildingsList
+            .map(
+              b =>
+                `<option value="${b.id}" ${bld?.templateId === b.id ? "selected" : ""}>${escapeHtml(buildingName(b.id, b.name))}</option>`
+            )
+            .join("")}
+        </select></td>
+        <td>${bld ? formatPrice(bldCost.gp) : "—"}</td>
+        <td><button type="button" class="pfEditBuildingBtn" data-node="${key}" ${bld ? "" : "disabled"}>${t("Edit {{item}}", { item: roomWord.toLowerCase() })}</button></td>
+      </tr>`;
+    })
+    .join("");
+
+  const managersHtml = `<div class="boManagersCard">
+    <div class="boIncomeTitle">${t("HQ Managers")}</div>
+    <div class="boQuickInline">
+      ${(faction.hq.managers ?? [])
+        .map(m => {
+          const md = PF_MANAGERS_CATALOG[m.managerId];
+          const charName = typeof m.characterId === "number" ? pack.history?.figures?.[m.characterId]?.name : undefined;
+          return `<span class="boBadge good">${escapeHtml(md ? managerName(md.id, md.name) : m.managerId)}${charName ? ` · ${escapeHtml(charName)}` : ""} <button type="button" class="pfRemoveMgrBtn" data-mgr-id="${escapeHtml(m.id)}" style="border:0;background:none;color:inherit;cursor:pointer;padding:0 2px;">×</button></span>`;
+        })
+        .join("")}
+      <select class="pfAddMgrSelect">${pfManagersList.map(m => `<option value="${m.id}">${escapeHtml(managerName(m.id, m.name))}</option>`).join("")}</select>
+      <button type="button" class="pfAddMgrBtn">${t("+ Manager")}</button>
+    </div>
+  </div>`;
 
   const renderHeaderBadges = (b: FactionYieldBreakdown) => /* html */ `
     <select class="factionScaleSelect" data-tip="${t("Multiplier for staff, facilities and gold")}" style="font-size: 0.9em; margin-right: 4px; padding: 0 2px;">
@@ -1374,7 +1352,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
         </div>
       </div>
 
-      <!-- Tab 2: Crews and Buildings -->
+      <!-- Tab 2: Installations and Teams -->
       <div class="tabPanel" data-panel="crews" style="display: ${activeTab === "crews" ? "block" : "none"}; width: 0; min-width: 100%; margin-bottom: 12px;">
         <div class="boTreasuryRow" style="margin-bottom: 6px;">
           <strong>${t("Capitals Pool")} (${scale}×):</strong>
@@ -1384,7 +1362,29 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           ).join("")}
           <span class="boBadge good" style="margin-left:auto;">Take 10: ${formatPrice(pf.netTake10GpPerDay)}/d</span>
         </div>
-        ${pfNodesCardsHtml}
+
+        <div class="boCard">
+          <div class="boIncomeTitle">${t("Teams")}</div>
+          <table class="boTable">
+            <thead><tr><th>${t("Team")}</th><th>${t("Location")}</th><th>${t("Count")}</th><th>${t("Size")}</th><th>${t("Output")}</th><th>${t("Bonus")}</th><th></th></tr></thead>
+            <tbody>${teamRows || `<tr><td colspan="7" class="boMuted">${t("No teams")}</td></tr>`}</tbody>
+          </table>
+          <div class="boQuickInline">
+            <select id="pfAddTeamSelect">${pfTeamsList.map(tm => `<option value="${tm.id}">${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople * scale})</option>`).join("")}</select>
+            <select id="pfAddTeamNode">${pfNodeEntries.map(entry => `<option value="${entry.key}">${escapeHtml(entry.label)}</option>`).join("")}</select>
+            <button type="button" class="pfAddTeamBtn">${t("+ Team")}</button>
+          </div>
+        </div>
+
+        <div class="boCard">
+          <div class="boIncomeTitle">${escapeHtml(buildingsWord)}</div>
+          <table class="boTable">
+            <thead><tr><th>${escapeHtml(buildingWord)}</th><th>${t("Location")}</th><th>${t("Type")}</th><th>${t("Value")}</th><th>${t("Rooms")}</th></tr></thead>
+            <tbody>${buildingRows || `<tr><td colspan="5" class="boMuted">${t("No installations")}</td></tr>`}</tbody>
+          </table>
+        </div>
+
+        ${managersHtml}
       </div>
 
       <div style="width: 0; min-width: 100%; margin-top: 4px;">
@@ -1396,7 +1396,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   document.body.insertAdjacentHTML("beforeend", markup);
 
   Dialog.open(dialogDomId, {
-    title: `${t("Manage Outposts, Crews & Buildings")} - ${faction.name}`,
+    title: `${t("Manage Organization")} - ${faction.name}`,
     width: "auto",
     minWidth: 860,
     maxHeight: Math.round((window.innerHeight || 800) * 0.85),
@@ -1608,20 +1608,56 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
         node.building = bld;
         reopenPf();
       }
+      return;
+    }
+    if (target.classList.contains("pfTeamTypeSelect")) {
+      const select = target as HTMLSelectElement;
+      const node = resolvePfNode(select.dataset.node);
+      const team = node?.teams?.find(item => item.id === select.dataset.teamId);
+      const def = getPfTeam(select.value);
+      if (team && def) {
+        team.teamId = def.id;
+        team.targetCapital = def.earningsTypes.includes(team.targetCapital as never)
+          ? team.targetCapital
+          : ((def.earningsTypes[0] ?? "gp") as typeof team.targetCapital);
+        reopenPf();
+      }
+      return;
+    }
+    if (target.classList.contains("pfTeamCapitalSelect")) {
+      const select = target as HTMLSelectElement;
+      const node = resolvePfNode(select.dataset.node);
+      const team = node?.teams?.find(item => item.id === select.dataset.teamId);
+      if (team) {
+        team.targetCapital = select.value as typeof team.targetCapital;
+        reopenPf();
+      }
+      return;
+    }
+    if (target.classList.contains("pfTeamCountInput")) {
+      const input = target as HTMLInputElement;
+      const node = resolvePfNode(input.dataset.node);
+      const team = node?.teams?.find(item => item.id === input.dataset.teamId);
+      const count = Math.max(1, Math.round(input.valueAsNumber || 1));
+      if (team) {
+        team.count = count;
+        reopenPf();
+      }
+      return;
     }
   });
 
   ensureEl(dialogDomId)?.addEventListener("click", event => {
     const target = event.target as HTMLElement;
     const nodeBtn = target.closest<HTMLElement>(
-      ".pfAddTeamBtn, .pfRemoveTeamBtn, .pfAddRoomBtn, .pfRemoveRoomBtn, .pfRoomAugBtn, .pfAddMgrBtn, .pfRemoveMgrBtn"
+      ".pfAddTeamBtn, .pfRemoveTeamBtn, .pfEditBuildingBtn, .pfAddRoomBtn, .pfRemoveRoomBtn, .pfRoomAugBtn, .pfAddMgrBtn, .pfRemoveMgrBtn"
     );
     if (!nodeBtn) return;
 
     if (nodeBtn.classList.contains("pfAddTeamBtn")) {
-      const key = nodeBtn.dataset.node;
+      const key = ensureEl<HTMLSelectElement>("pfAddTeamNode")?.value;
       const node = resolvePfNode(key);
-      const sel = ensureEl(dialogDomId).querySelector<HTMLSelectElement>(`.pfAddTeamSelect[data-node="${key}"]`)?.value;
+      const sel = ensureEl<HTMLSelectElement>("pfAddTeamSelect")?.value;
       if (node && sel) {
         node.teams ??= [];
         node.teams.push(createTeamInstance(node.teams, sel));
@@ -1634,6 +1670,8 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
         node.teams = node.teams.filter(tm => tm.id !== tid);
         reopenPf();
       }
+    } else if (nodeBtn.classList.contains("pfEditBuildingBtn")) {
+      openFactionBuildingEditor(factionId, nodeBtn.dataset.node);
     } else if (nodeBtn.classList.contains("pfAddRoomBtn")) {
       const key = nodeBtn.dataset.node;
       const node = resolvePfNode(key);
@@ -1739,6 +1777,149 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       });
     });
 }
+
+const BUILDING_EDITOR_ID = "factionBuildingEditor";
+
+/** Edit one node's building rooms; the main organization dialog stays open behind it. */
+function openFactionBuildingEditor(factionId: number, nodeKey?: string): void {
+  const faction = pack.factions?.[factionId];
+  const node =
+    nodeKey === "hq"
+      ? faction?.hq
+      : nodeKey?.startsWith("outpost:")
+        ? faction?.outposts[Number(nodeKey.split(":")[1])]
+        : undefined;
+  const building = node?.building;
+  if (!faction || !node || !building) return;
+
+  const scale = normalizeFactionScale(faction.scale) ?? factionDowntimeMetrics(faction).scale;
+  const words = FACTION_SCALE_WORDS[scale];
+  const roomWord = scaleLabel(`room_${scale}`, t(words.room));
+  const roomsWord = scaleLabel(`rooms_${scale}`, t(words.rooms));
+  const buildingWord = scaleLabel(`building_${scale}`, t(words.building));
+  const location =
+    (node.burgId ? pack.burgs?.[node.burgId]?.name : undefined) ?? (nodeKey === "hq" ? t("HQ") : t("Branch"));
+  const rooms = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
+
+  const refresh = () => {
+    syncFactionState(faction);
+    Living.syncFactionEffects();
+    Layers.draw("factions");
+    render();
+    openOutpostsDialog(factionId, "crews");
+    factionsTable.refresh();
+  };
+
+  const render = () => {
+    const root = findEl(BUILDING_EDITOR_ID);
+    if (!root) return;
+    const breakdown = computeBuildingBreakdown([], [building], building.id, scale);
+    const rows = building.rooms
+      .map(room => {
+        const def = getPfRoom(room.roomId);
+        if (!def) return "";
+        const contribution = breakdown.contributions.find(item => item.source === "room" && item.sourceId === room.id);
+        const outputOptions = def.earningsTypes.length
+          ? def.earningsTypes
+              .map(
+                type =>
+                  `<option value="${type}" ${room.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
+              )
+              .join("")
+          : `<option value="">${t("None")}</option>`;
+        return `<tr>
+          <td><select class="pfBldRoomType" data-room-id="${escapeHtml(room.id)}">${rooms
+            .map(
+              option =>
+                `<option value="${option.id}" ${option.id === room.roomId ? "selected" : ""}>${escapeHtml(roomName(option.id, option.name))}</option>`
+            )
+            .join("")}</select></td>
+          <td><select class="pfBldRoomCapital" data-room-id="${escapeHtml(room.id)}">${outputOptions}</select></td>
+          <td>
+            <button type="button" class="boTogglePill pfBldRoomAug ${room.furnished ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="furnished" title="${t("Furnished (+5)")}">F</button>
+            <button type="button" class="boTogglePill pfBldRoomAug ${room.fortified ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="fortified" title="${t("Fortified")}">D</button>
+            <button type="button" class="boTogglePill broken pfBldRoomAug ${room.broken ? "active" : ""}" data-room-id="${escapeHtml(room.id)}" data-aug="broken" title="${t("Broken (halved)")}">B</button>
+          </td>
+          <td>${contribution ? `+${contribution.modifier}` : "—"}</td>
+          <td><button type="button" class="icon-trash pfBldRemoveRoom" data-room-id="${escapeHtml(room.id)}"></button></td>
+        </tr>`;
+      })
+      .join("");
+
+    root.innerHTML = `<div class="boCard">
+      <div class="boOrgHead">
+        <div class="boOrgIdentity"><strong>${escapeHtml(building.name)}</strong><span class="boBadge">${escapeHtml(buildingWord)}</span></div>
+        <div class="boOrgMeta"><span class="boBadge">${escapeHtml(location)}</span><span class="boBadge">${building.rooms.length} ${escapeHtml(roomsWord.toLowerCase())}</span></div>
+      </div>
+      <table class="boTable">
+        <thead><tr><th>${escapeHtml(roomsWord)}</th><th>${t("Output")}</th><th>${t("Augments")}</th><th>${t("Bonus")}</th><th></th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5" class="boMuted">${t("No rooms")}</td></tr>`}</tbody>
+      </table>
+      <div class="boQuickInline">
+        <select id="pfBldAddRoomSelect">${rooms.map(room => `<option value="${room.id}">${escapeHtml(roomName(room.id, room.name))}</option>`).join("")}</select>
+        <button type="button" class="pfBldAddRoom">${t("+ {{item}}", { item: roomWord })}</button>
+      </div>
+    </div>`;
+  };
+
+  Dialog.destroy(BUILDING_EDITOR_ID);
+  (findEl("dialogs") ?? document.body).insertAdjacentHTML(
+    "beforeend",
+    `<div id="${BUILDING_EDITOR_ID}" class="dialog editorDialog" style="min-width: 560px;"></div>`
+  );
+  const root = ensureEl(BUILDING_EDITOR_ID);
+  if (!root) return;
+
+  root.addEventListener("change", event => {
+    const target = event.target as HTMLElement;
+    const room = building.rooms.find(item => item.id === target.dataset.roomId);
+    if (!room) return;
+    if (target.classList.contains("pfBldRoomType")) {
+      const def = getPfRoom((target as HTMLSelectElement).value);
+      if (!def) return;
+      room.roomId = def.id;
+      room.targetCapital = (def.earningsTypes[0] ?? "gp") as typeof room.targetCapital;
+      refresh();
+    } else if (target.classList.contains("pfBldRoomCapital")) {
+      room.targetCapital = (target as HTMLSelectElement).value as typeof room.targetCapital;
+      refresh();
+    }
+  });
+
+  root.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    if (target.closest(".pfBldAddRoom")) {
+      const selected = root.querySelector<HTMLSelectElement>("#pfBldAddRoomSelect")?.value;
+      if (selected) {
+        building.rooms.push(createRoomInstance(building.rooms, selected));
+        refresh();
+      }
+      return;
+    }
+    const roomButton = target.closest<HTMLElement>(".pfBldRemoveRoom, .pfBldRoomAug");
+    if (!roomButton) return;
+    const room = building.rooms.find(item => item.id === roomButton.dataset.roomId);
+    if (!room) return;
+    if (roomButton.classList.contains("pfBldRemoveRoom")) {
+      building.rooms = building.rooms.filter(item => item.id !== room.id);
+    } else {
+      const aug = roomButton.dataset.aug as "furnished" | "fortified" | "broken" | undefined;
+      if (aug) room[aug] = !room[aug];
+    }
+    refresh();
+  });
+
+  render();
+  Dialog.open(BUILDING_EDITOR_ID, {
+    title: `${buildingWord} - ${building.name}`,
+    width: 620,
+    minWidth: 420,
+    height: "auto",
+    position: { my: "center", at: "center", of: window },
+    onClose: () => Dialog.destroy(BUILDING_EDITOR_ID)
+  });
+}
+
 export const FactionsEditor = {
   open,
   close: () => Dialog.close("factionsEditor"),

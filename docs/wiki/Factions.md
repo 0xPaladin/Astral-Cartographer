@@ -1,6 +1,6 @@
 ## Factions: Non-State Organizations, Outposts and Emergent Power
 
-The **Factions** system introduces major non-territorial organizations that operate across, within, and beneath the borders of sovereign states. While states claim Voronoi cells and draw colored borders, factions project power through **Headquarters (HQs)**, a network of **Outposts** in settlements, Pathfinder **crews** and **buildings**, and armies derived from their martial crews.
+The **Organizations** system introduces major non-territorial organizations that operate across, within, and beneath the borders of sovereign states. While states claim Voronoi cells and draw colored borders, organizations project power through **Headquarters (HQs)**, a network of **Outposts** in settlements, Pathfinder **crews** and **installations**, and armies derived from their martial crews.
 
 > **Current model:** each faction node has one Pathfinder building (with rooms) and a set of crews. Asset projects, the asset catalog and stored regiments are retired; `faction.military` is derived at runtime from martial teams. The older asset sections below describe the legacy model.
 
@@ -48,6 +48,7 @@ A faction expands into settlements within its reach by establishing **Burg Outpo
 * **Secrecy**: Clandestine outposts operate covertly to avoid detection and state crackdowns.
 * **Personnel**: Each node employs **staff** and **guards** — completed assets require their `crew` and `garrison`, and nodes keep `personnel` extras on top (seeded from influence, tier and category). Personnel headcount drives the faction's required expenses.
 * **Host adjustments**: A node can add a flat host impact over the influence-scaled presence — credits and stability (`hostAdjustments.gold`/`.stability`) for a market host, capacity and stability for a non-market one.
+* **Installations & Teams**: the Manage dialog lists every team and every installation as one flat table row with a **Location** column. Team type, count and output are edited inline; clicking an installation opens a **Building Editor** to add, change or remove its rooms.
 
 ---
 

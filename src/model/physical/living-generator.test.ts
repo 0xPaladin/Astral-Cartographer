@@ -3950,6 +3950,7 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
     });
 
     // Legacy instant muster is retired: Phase 4 regiments come from the production queue.
+    raiderFaction.hq.teams = [];
     Living.stepFactionMilitaryAndRaids(living);
     expect(FactionArmies.get(raiderFaction).length).toBe(0);
 
