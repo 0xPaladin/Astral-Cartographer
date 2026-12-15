@@ -1,6 +1,6 @@
 # Plan — Astral Faction Economy: A Micro-System with a Host Lease
 
-**Status:** Slices 1–3 delivered; slices 4–7 proposed
+**Status:** Slices 1–3 delivered; the ledger now reads crews and building rooms; slices 4–7 proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
 people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and
@@ -11,7 +11,8 @@ Burg Pathfinder organizations remain the separate downtime subsystem. Fantasy, S
 market polity are unchanged.
 
 **Companions:** [astral-system-economy.md](astral-system-economy.md),
-[astral-economy-modes.md](astral-economy-modes.md), [system-population.md](system-population.md)
+[astral-economy-modes.md](astral-economy-modes.md), [system-population.md](system-population.md),
+[astral-faction-simplification.md](astral-faction-simplification.md)
 
 ---
 
@@ -118,9 +119,10 @@ effectiveCrew = Σ staff × crewWeight
               + Σ guards × crewWeight × FACTION_GUARD_OUTPUT_WEIGHT
 ```
 
-`factionNodeCrew()` reads Pathfinder teams when present, else asset crews, plus the node's
-`personnel.extraStaff` and `personnel.extraGuards`. Faction `scale` (10 on world maps, 1000 on Astral)
-turns a five-person team into 50 or 5,000 people without a second population model.
+`factionNodeCrew()` reads Pathfinder teams. A legacy node with no teams falls back to its stored
+`personnel.extraStaff`/`extraGuards` until migration writes teams. Faction `scale` (10 on world maps,
+1000 on Astral) turns a five-person team into 50 or 5,000 people without a second population model.
+Assets no longer provide crew.
 
 Affinity matrix:
 
@@ -141,7 +143,7 @@ make real. Asset crews count at `0.8`, and extra personnel count at `1.0`.
 Every node also produces a normalized `FactionOutputMix`:
 
 ```
-mix = normalize(categoryBaseMix + Σ crewMix × effectiveCrew + Σ assetMix × tier × 2)
+mix = normalize(categoryBaseMix + Σ crewMix × effectiveCrew + Σ roomMix × roomWeight)
 ```
 
 The ledger exposes it as `FactionLedger.output` and `FactionNodeLedger.output`. Slice 2 computes and
@@ -152,7 +154,7 @@ tests it; slice 4 turns it into host lines.
 ```
 productivity = FACTION_PRODUCTIVITY[category]
 gross = effectiveCrew × FACTION_OUTPUT_PER_HEAD × productivity
-      + Σ completed asset capacity yields
+      + building room yield
 ```
 
 First-pass anchors:
@@ -203,8 +205,8 @@ First-pass values: base `0.05`, reach `0.25`, secrecy `0.15`, hostile `0.10`, ca
 ### 5.2 Upkeep
 
 ```
-buildings      = Σ asset tier upkeep (0.02 / 0.05 / 0.12)
-forces         = guards × 0.00005 + regiment upkeep / 10
+buildings      = 0.02 + 0.01 × building room count
+forces         = guards × 0.00005
 administration = (staff × 0.000002 + distributable × 0.04) × sizeFactor
 court          = distributable × courtRate[category]
 corruption     = gross × corruptionRate / 100
@@ -261,10 +263,10 @@ reports it.
 
 ## 7. Host impact: output mix → automatic lines
 
-Every faction has an output mix derived from its category, crews and assets:
+Every faction has an output mix derived from its category, crews and building rooms:
 
 ```
-mix = normalize(categoryBaseMix + Σ crewMix × effectiveCrew + Σ assetMix × tier × 2)
+mix = normalize(categoryBaseMix + Σ crewMix × effectiveCrew + Σ roomMix × roomWeight)
 ```
 
 The ledger carries the normalized mix as `FactionLedger.output`; each node carries its own
@@ -281,15 +283,15 @@ First-pass mixes:
 | political | influence, admin |
 | adventuring | service, knowledge |
 
-Crew and asset contributions:
+Crew and room contributions:
 
 - Soldiers, guards, mercenaries → `security`
-- Priests, mages, shrines → `influence`, `knowledge`
-- Craftspeople, workshops → `goods`
-- Bureaucrats, counting houses → `admin`
-- Cutpurses, robbers, safe houses → `extraction`
-- Rangers, adventurers, chapter lodges → `service`
-- Depots, ports, exchanges → `trade`
+- Priests, mages, altars → `influence`, `knowledge`
+- Craftspeople, workstations → `goods`
+- Bureaucrats, offices → `admin`
+- Cutpurses, robbers, secret rooms → `extraction`
+- Rangers, adventurers, common rooms → `service`
+- Trade rooms, storefronts → `trade`
 
 Host lines then follow the mix:
 
@@ -445,8 +447,8 @@ Target bands:
 - `capacityReserve?: number` on `Faction`.
 - `computeFactionLedger()` and `factionNodePersonnel()` in `living-faction-economy.ts`.
 - `FactionYieldBreakdown.ledger` population in `getFactionYieldBreakdown()`.
-- Unit tests for market passthrough, embedded cap, external posture, shortage, asset upkeep, reserve and
-  breakdown exposure.
+- Unit tests for market passthrough, embedded cap, external posture, shortage, building upkeep, reserve
+  and breakdown exposure.
 
 Slice 1 does not write reserves, apply host effects, or change the faction UI. It gives the rest of the
 work a single, tested ledger.
@@ -457,23 +459,18 @@ work a single, tested ledger.
   `earningsTypes`.
 - `factionNodeCrew()` returns raw staff/guards, weighted staff/guard output, effective crew and a
   normalized output mix.
-- Guards count at `0.8`; asset crews at `0.8`; extra personnel at `1.0`.
+- Guards count at `0.8`; extra personnel at `1.0`; building rooms add yield and output weight.
 - `FactionOutputKind` and `FactionOutputMix` are in `src/types/factions.ts`; the ledger and every node
   ledger carry the mix.
-- Tests cover category affinity, guard weighting, crew/asset mix shifts and the existing embedded cap,
+- Tests cover category affinity, guard weighting, crew/room mix shifts and the existing embedded cap,
   external posture, shortage and reserve behaviour.
 
-### Slice 3 — Assets and projects (delivered)
+### Slice 3 — Assets and projects (delivered, then retired from the ledger)
 
-- `FactionAssetDef` has `capacityCost`, `capacityUpkeep`, `yields.capacity` and capacity host-impact
-  fields. Every catalog asset authors them; custom civ buildings derive tier defaults.
-- Completed assets add their capacity yield to gross, and their authored upkeep replaces the tier
-  fallback.
-- Non-market works are priced in capacity, funded from `capacityReserve`, and commit half of daily net.
-  A command faction's season now banks net into `capacityReserve` instead of `treasury`.
-- Market projects still use credits and infrastructure revenue.
-- Regiment upkeep now reads the roster's per-block `capacityCost`; the credit bridge is retired for
-  non-market factions.
+- Asset capacity pricing and capacity-funded works shipped.
+- The capacity ledger no longer reads asset yields/upkeep or regiment costs; crews and building rooms
+  are the live economy. See [astral-faction-simplification.md](astral-faction-simplification.md).
+- Legacy asset projects and regiment storage remain for market factions until simplification phase 3/4.
 
 ### Slice 4 — Host effects
 
@@ -485,7 +482,7 @@ work a single, tested ledger.
 ### Slice 5 — UI and CSV
 
 - Non-market faction sheet with claim/upkeep/net/reserve/unrest.
-- Mode-aware asset benefits and host impact.
+- Mode-aware building room benefits and host impact.
 - Mode, Net and Reserve columns in the faction table.
 - Remove hardcoded currency symbols.
 

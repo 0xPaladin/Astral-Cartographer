@@ -2,9 +2,8 @@
 // retainers and tithes read off the last economy run rather than abstract cell yields.
 
 import type { Expense } from "@/data/expenses";
-import { factionAssetCapacityUpkeep, factionAssetCapacityYield, getFactionAsset } from "@/data/faction-assets";
-import { getPfTeam } from "@/data/pathfinder-downtime";
-import { MEN_PER_BLOCK } from "@/data/roster-content";
+import { getFactionAsset } from "@/data/faction-assets";
+import { getPfRoom, getPfTeam } from "@/data/pathfinder-downtime";
 import { Corruption } from "@/model/economy/corruption";
 import { Deals } from "@/model/economy/deals";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
@@ -13,13 +12,11 @@ import { SystemEconomy } from "@/model/economy/system-economy";
 import { Taxes } from "@/model/economy/taxes";
 import { figureBias } from "@/model/physical/figure-bias";
 import { defaultFactionScale } from "@/model/political/faction-scale";
-import { Military } from "@/model/political/military-generator";
 import type { State } from "@/model/political/states-generator";
 import type { EconomyMode } from "@/types/economy";
 import type {
   Faction,
   FactionAllegiance,
-  FactionAssetDef,
   FactionBudget,
   FactionCategory,
   FactionEconomyBreakdown,
@@ -74,8 +71,11 @@ const FACTION_COURT_RATE: Record<FactionCategory, number> = {
 };
 
 export const FACTION_GUARD_OUTPUT_WEIGHT = 0.8; // guards produce security, not full economic output
-export const FACTION_ASSET_CREW_WEIGHT = 0.8; // asset crews are staff with a modest output weight
-const FACTION_ASSET_MIX_WEIGHT = 2; // capital shifts the output mix more than a single crew
+
+const FACTION_BUILDING_BASE_UPKEEP = 0.02;
+const FACTION_ROOM_UPKEEP = 0.01;
+const FACTION_BUILDING_BASE_YIELD = 0.02;
+const FACTION_ROOM_YIELD = 0.03;
 
 const FACTION_OUTPUT_KINDS: readonly FactionOutputKind[] = [
   "trade",
@@ -154,17 +154,6 @@ const CREW_OUTPUT: Record<string, Partial<FactionOutputMix>> = {
   entourage: { influence: 1 },
   lackeys: { service: 1 },
   vagabonds: { service: 1 }
-};
-
-const ASSET_TRACK_OUTPUT: Record<FactionAssetDef["track"], Partial<FactionOutputMix>> = {
-  commercial: { trade: 1 },
-  underworld: { extraction: 1 },
-  martial: { security: 1 },
-  religious: { influence: 1 },
-  political: { admin: 1 },
-  adventuring: { service: 1 },
-  scholarly: { knowledge: 1 },
-  wilder: { service: 1 }
 };
 
 /** The economy mode of the polity a faction lives in: its HQ's host state, else its patron. */
@@ -727,17 +716,8 @@ function factionCrewEntries(
         output: CREW_OUTPUT[def.id] ?? earningsOutputMix(def)
       });
     }
-  } else {
-    for (const aid of node.assets ?? []) {
-      const def = getFactionAsset(aid);
-      entries.push({
-        staff: def?.crew ?? 1,
-        guards: def?.garrison ?? 0,
-        weight: FACTION_ASSET_CREW_WEIGHT,
-        output: {}
-      });
-    }
   }
+  // Legacy saves without teams still count their stored extras until migration.
   const extraStaff = node.personnel?.extraStaff ?? 0;
   const extraGuards = node.personnel?.extraGuards ?? 0;
   if (extraStaff || extraGuards) entries.push({ staff: extraStaff, guards: extraGuards, weight: 1, output: {} });
@@ -757,6 +737,35 @@ export function factionNodePersonnel(
     guards += entry.guards;
   }
   return { staff, guards };
+}
+
+function buildingRoomCount(node: FactionHq | FactionOutpost): number {
+  return node.building?.rooms?.length ?? 0;
+}
+
+function buildingUpkeep(node: FactionHq | FactionOutpost): number {
+  const rooms = buildingRoomCount(node);
+  return rooms > 0 ? FACTION_BUILDING_BASE_UPKEEP + rooms * FACTION_ROOM_UPKEEP : 0;
+}
+
+function buildingYield(node: FactionHq | FactionOutpost): number {
+  const rooms = buildingRoomCount(node);
+  return rooms > 0 ? FACTION_BUILDING_BASE_YIELD + rooms * FACTION_ROOM_YIELD : 0;
+}
+
+/** What a node's building rooms actually produce. */
+function buildingOutputMix(node: FactionHq | FactionOutpost): Partial<FactionOutputMix> {
+  const mix: Partial<FactionOutputMix> = {};
+  for (const room of node.building?.rooms ?? []) {
+    const def = getPfRoom(room.roomId);
+    if (!def) continue;
+    const weight = 0.6 + 0.1 * (Number(def.earningsBonus) || 0);
+    for (const type of def.earningsTypes ?? []) {
+      const kind = EARNINGS_OUTPUT[type];
+      if (kind) mix[kind] = (mix[kind] ?? 0) + weight;
+    }
+  }
+  return mix;
 }
 
 export interface FactionNodeCrew {
@@ -786,11 +795,7 @@ export function factionNodeCrew(faction: Faction, node: FactionHq | FactionOutpo
     guardOutput += guardWeight;
     addOutputMix(mix, entry.output, staffWeight + guardWeight);
   }
-  for (const aid of node.assets ?? []) {
-    const def = getFactionAsset(aid);
-    if (!def) continue;
-    addOutputMix(mix, ASSET_TRACK_OUTPUT[def.track] ?? {}, (def.tier ?? 1) * FACTION_ASSET_MIX_WEIGHT);
-  }
+  addOutputMix(mix, buildingOutputMix(node));
   return {
     staff,
     guards,
@@ -1178,41 +1183,6 @@ function nodeFrictionRate(faction: Faction, node: FactionHq | FactionOutpost): n
   );
 }
 
-function nodeAssetUpkeep(node: FactionHq | FactionOutpost): number {
-  return (node.assets ?? []).reduce((sum, assetId) => {
-    const def = getFactionAsset(assetId);
-    return sum + (def ? factionAssetCapacityUpkeep(def) : 0);
-  }, 0);
-}
-
-function nodeAssetYield(node: FactionHq | FactionOutpost): number {
-  return (node.assets ?? []).reduce((sum, assetId) => {
-    const def = getFactionAsset(assetId);
-    return sum + (def ? factionAssetCapacityYield(def) : 0);
-  }, 0);
-}
-
-function factionRegimentUpkeepCapacity(faction: Faction): number {
-  if (!faction.military?.length) return 0;
-  try {
-    const unitTypes = Military.getUnitTypes();
-    const seasonal = faction.military.reduce(
-      (total, regiment) =>
-        total +
-        (regiment.units ?? []).reduce((sum, block) => {
-          if (block.hp <= 0) return sum;
-          const load = unitTypes[block.type]?.capacityCost;
-          const capacity = load ? load.m + load.w + load.s + load.c : 0;
-          return sum + (block.hp / MEN_PER_BLOCK) * capacity;
-        }, 0),
-      0
-    );
-    return seasonal / SEASON_DAYS;
-  } catch {
-    return 0;
-  }
-}
-
 function factionCorruptionRate(faction: Faction): number {
   let rate = FACTION_CORRUPTION_BASE[faction.category] ?? 10;
   if (faction.alignment === "lawful") rate -= 3;
@@ -1244,7 +1214,7 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
     const crew = factionNodeCrew(faction, node);
     const people = crew.staff + crew.guards;
     const hostGross = nodeHostGross(node);
-    const rawGross = crew.effectiveCrew * FACTION_OUTPUT_PER_HEAD * productivity + nodeAssetYield(node);
+    const rawGross = crew.effectiveCrew * FACTION_OUTPUT_PER_HEAD * productivity + buildingYield(node);
     const hostNodes = perHost.get(node.burgId ?? -1) ?? 1;
     const cap =
       posture === "embedded" && hostGross > 0
@@ -1274,8 +1244,8 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
   const factionOutput = normalizeOutputMix(output, categoryOutputMix(faction.category));
   const distributable = Math.max(0, gross - friction);
   const { staff, guards } = factionPersonnel(faction);
-  const buildings = nodes.reduce((sum, { node }) => sum + nodeAssetUpkeep(node), 0);
-  const forces = guards * FACTION_GUARD_UPKEEP + factionRegimentUpkeepCapacity(faction);
+  const buildings = nodes.reduce((sum, { node }) => sum + buildingUpkeep(node), 0);
+  const forces = guards * FACTION_GUARD_UPKEEP;
   const sizeFactor = 1 + FACTION_SIZE_DRAG * Math.log10(Math.max(1, nodes.length));
   const administration = (staff * FACTION_ADMIN_UPKEEP + distributable * FACTION_ADMIN_RATE) * sizeFactor;
   const court = distributable * (FACTION_COURT_RATE[faction.category] ?? 0.01);

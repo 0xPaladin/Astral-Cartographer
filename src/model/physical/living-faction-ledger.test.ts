@@ -6,12 +6,20 @@ import { SystemEconomy, type SystemEconomyLedger } from "@/model/economy/system-
 import { Taxes } from "@/model/economy/taxes";
 import { noFinance } from "@/model/political/states-generator";
 import type { Faction } from "@/types/factions";
-import type { BurgTeamInstance } from "@/types/pathfinder-downtime";
+import type { BurgBuilding, BurgTeamInstance } from "@/types/pathfinder-downtime";
 import { computeFactionLedger, FACTION_MAX_EMBEDDED_SHARE, FACTION_OUTPUT_PER_HEAD } from "./living-faction-economy";
 import { Living } from "./living-generator";
 
 function team(teamId: string): BurgTeamInstance {
   return { id: teamId, teamId, targetCapital: "gp" };
+}
+
+function building(roomIds: string[]): BurgBuilding {
+  return {
+    id: "test-building",
+    name: "Test Building",
+    rooms: roomIds.map((roomId, index) => ({ id: `room-${index}`, roomId, targetCapital: "gp" }))
+  };
 }
 
 function host(gross: number): SystemEconomyLedger {
@@ -165,18 +173,20 @@ describe("Faction capacity ledger", () => {
     expect(ledger.unrest).toBeGreaterThan(0.1);
   });
 
-  it("adds building upkeep from completed assets", () => {
-    const hq = { ...faction().hq, assets: ["trade_depot", "counting_house"] };
+  it("adds building upkeep from rooms", () => {
+    const hq = { ...faction().hq, building: building(["office", "office"]) };
     const ledger = computeFactionLedger(faction({ hq }))!;
 
-    expect(ledger.upkeep.buildings).toBeCloseTo(0.07, 2);
+    expect(ledger.upkeep.buildings).toBeCloseTo(0.04, 2);
   });
 
-  it("adds completed asset yield to gross", () => {
+  it("adds building room yield to gross", () => {
     const plain = computeFactionLedger(faction())!;
-    const withDepot = computeFactionLedger(faction({ hq: { ...faction().hq, assets: ["trade_depot"] } }))!;
+    const withRooms = computeFactionLedger(
+      faction({ hq: { ...faction().hq, building: building(["workstation", "workstation"]) } })
+    )!;
 
-    expect(withDepot.gross - plain.gross).toBeCloseTo(0.04, 2);
+    expect(withRooms.gross - plain.gross).toBeCloseTo(0.08, 2);
   });
 
   it("weights crew output by category affinity", () => {
@@ -199,7 +209,7 @@ describe("Faction capacity ledger", () => {
     expect(guards.effectiveCrew).toBeCloseTo(800, 2);
   });
 
-  it("shifts the output mix by crew type and assets", () => {
+  it("shifts the output mix by crew type and building rooms", () => {
     const hq = { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 0 }, teams: [team("craftspeople")] };
     const traders = computeFactionLedger(faction({ category: "commercial", scale: 1000, hq }))!;
     expect(traders.output.goods).toBeGreaterThan(traders.output.trade);
@@ -209,13 +219,13 @@ describe("Faction capacity ledger", () => {
     )!;
     expect(temple.output.influence).toBeGreaterThan(0.7);
 
-    const den = computeFactionLedger(
+    const hall = computeFactionLedger(
       faction({
         category: "commercial",
-        hq: { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 0 }, assets: ["safe_house"] }
+        hq: { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 0 }, building: building(["common_room"]) }
       })
     )!;
-    expect(den.output.extraction).toBeGreaterThan(0.5);
+    expect(hall.output.influence).toBeGreaterThan(0);
   });
 
   it("carries the reserve forward by a season of net", () => {

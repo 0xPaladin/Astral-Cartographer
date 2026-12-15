@@ -1,0 +1,162 @@
+# Plan — Faction Simplification: Crews and Buildings Only
+
+**Status:** Phase 1 delivered; phases 2–5 proposed
+**Branch:** `astral-factions-characters`
+**Goal:** Remove the duplicated faction layers. A faction node has **crews** (Pathfinder teams) and one
+**building** (Pathfinder `BurgBuilding` with rooms). Those two layers are the only source of faction
+people, production, upkeep and host effects.
+
+**Scope:** Living World factions. The market credit economy keeps its existing shape until the legacy
+asset/regiment UI is removed; the non-market capacity ledger already reads only crews and building rooms.
+
+**Companions:** [astral-faction-economy.md](astral-faction-economy.md),
+[astral-system-economy.md](astral-system-economy.md), [faction-personnel.md](faction-personnel.md)
+
+---
+
+## 1. The duplication
+
+A faction node currently carries:
+
+| Layer | Data | Duplicate of |
+|---|---|---|
+| Assets | `node.assets: string[]` | building template/rooms |
+| Civ buildings | `node.sim.civBuildings: string[]` | assets |
+| Pathfinder building | `node.building: BurgBuilding` | assets |
+| Sim buildings | `node.sim.buildings: BurgBuilding[]` | building |
+| Teams | `node.teams: BurgTeamInstance[]` | personnel |
+| Personnel extras | `node.personnel.extraStaff/extraGuards` | teams |
+| Regiments | `faction.military: Regiment[]` | martial teams |
+
+Only two should survive:
+
+```
+node.teams      — the people: civil crews and martial crews
+node.building   — the facility: Pathfinder template + rooms
+```
+
+Everything else is derived, migrated once, or deleted.
+
+---
+
+## 2. Locked decisions
+
+1. **Pathfinder building wins.** `node.building` and its rooms are the only facility model. Asset
+   strings, `sim.civBuildings` on faction nodes, and `sim.buildings` are migrated or dropped.
+2. **Crews win.** `node.teams` is the only people model. `personnel.extraStaff/extraGuards` is a legacy
+   fallback until migration creates equivalent teams.
+3. **Regiments are derived.** `faction.military` stops being stored data. A faction army is generated from
+   its martial teams when a battle or muster needs one.
+4. **Projects become building work.** Asset projects are replaced by room/building construction. Until
+   that lands, legacy asset projects do not feed the capacity ledger.
+5. **Market is unchanged until cleanup.** The credit ledger still reads its legacy income streams while
+   the UI and battle layers are retired.
+
+---
+
+## 3. The canonical node economy
+
+### 3.1 Crews
+
+`factionNodeCrew()` reads `node.teams` and returns staff, guards, effective crew and output mix. Category
+affinity, `earningsBonus` and the team's `earningsTypes` set the weight. Guards count at `0.8`.
+
+Legacy nodes with no teams fall back to `personnel.extraStaff/extraGuards` at weight `1.0` until the
+migration writes teams.
+
+### 3.2 Building rooms
+
+`node.building.rooms` is the only facility input. Each room is a `PfRoomDef`:
+
+```
+buildingUpkeep = 0.02 + 0.01 × roomCount
+buildingYield  = 0.02 + 0.03 × roomCount
+roomWeight     = 0.6 + 0.1 × earningsBonus
+roomMix        = earningsTypes mapped to trade/goods/influence/admin/knowledge/service
+```
+
+A node with no building contributes no building upkeep or yield.
+
+### 3.3 Gross and upkeep
+
+```
+gross      = effectiveCrew × FACTION_OUTPUT_PER_HEAD × productivity + buildingYield
+friction   = gross × frictionRate
+upkeep     = buildings + forces + administration + court + corruption
+net        = max(0, distributable − upkeep)
+shortage   = max(0, upkeep − distributable)
+```
+
+`forces` is `guards × FACTION_GUARD_UPKEEP`. Regiments are not a separate upkeep line.
+
+---
+
+## 4. Migration map
+
+| Legacy | New |
+|---|---|
+| `node.assets` | building template from `ASSET_TO_PF_BUILDING`, plus its template rooms |
+| `node.sim.civBuildings` on faction nodes | dropped after the building exists |
+| `node.sim.buildings` | dropped after the canonical building exists |
+| `personnel.extraStaff` | `laborers` team at the same scale, or a generic `staff` crew |
+| `personnel.extraGuards` | `guards` team at the same scale |
+| `faction.military` | martial teams by unit category: infantry → `soldiers`, cavalry → `cavalry`, archers → `archers` |
+| `faction.project.assetId` | building/room construction entry |
+| `faction.projectQueue` | building/room queue |
+
+The migration is idempotent and runs in `auto-update.ts` plus `Factions.add()`.
+
+---
+
+## 5. Phases
+
+### Phase 1 — Economy reads crews and building rooms (delivered)
+
+- `factionNodeCrew()` no longer reads `node.assets`; it reads teams, with legacy extras as fallback.
+- Building upkeep and yield come from `node.building.rooms`.
+- Building room output contributes to the output mix.
+- `faction.military` and asset yields/upkeep are removed from the capacity ledger.
+- Tests are updated to use building rooms where they used assets.
+
+### Phase 2 — Generation and migration
+
+- Seed `node.building` and `node.teams` in `Factions.add()` and generation.
+- Convert old assets to building templates/rooms.
+- Convert extras to teams.
+- Stop writing faction `sim.civBuildings` / `sim.buildings`.
+- Make the conversion idempotent.
+
+### Phase 3 — UI and projects
+
+- Replace the Assets tab with the Pathfinder building/rooms editor.
+- Replace the Forces tab with martial crews.
+- Replace asset projects with room/building construction.
+- Remove `FactionAssetDef`, `faction-assets.ts`, and asset references from the editor.
+- Show only Crews, Building, and Ledger panels.
+
+### Phase 4 — Battle forces
+
+- Add `factionRegiments(faction)` derived from martial teams.
+- Replace `faction.military` reads in movement, battle, siege, raid and muster code.
+- Remove `military: Regiment[]` from `Faction`.
+- Keep a runtime cache only if battle code needs stable ids for a tick.
+
+### Phase 5 — Cleanup
+
+- Remove deprecated types and save fields.
+- Remove asset-only tests and fixtures.
+- Update the Economy and Factions wikis.
+- Full-suite and save/load coverage.
+
+---
+
+## 6. Risks
+
+1. **Battle ids.** Regiments are referenced by id across movement and battle state. Deriving them needs
+   stable ids per tick and a migration for armies in flight.
+2. **Small factions.** A node with no teams and no building would produce nothing. The phase 2 seeding
+   must run before the extras fallback is removed.
+3. **Rooms are not economic data.** Pathfinder rooms describe downtime capital, not capacity. The room
+   weights above are a first-pass bridge; they need calibration once building-era factions are generated.
+4. **Market behaviour.** The credit ledger still reads some asset income until phase 3. Do not mix the
+   capacity and credit paths while both exist.

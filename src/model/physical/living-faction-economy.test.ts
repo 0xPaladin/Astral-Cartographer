@@ -487,15 +487,15 @@ describe("Faction personnel requirements and node host adjustments (faction-pers
 
   it("derives each bucket's required cost from effective staff and guards", () => {
     const f = stock();
-    // 45 extra staff/guards + asset crew 4 (depot, lodge, shrine) + garrison 5 (lodge 3, safe house 2)
+    // Only crews count: 45 extra staff and 18 extra guards, no legacy asset crew.
     const economy = computeFactionEconomy(f, [], 0);
-    expect(economy.personnel).toEqual({ staff: 49, guards: 23 });
+    expect(economy.personnel).toEqual({ staff: 45, guards: 18 });
     const required = Object.fromEntries(economy.expenses.map(e => [e.bucket, e.requiredDaily]));
-    expect(required.administration).toBeCloseTo(0.06 * 49, 2); // 2.94
-    expect(required.court).toBeCloseTo(0.05 * 49, 2); // 2.45
-    expect(required.infrastructure).toBeCloseTo(0.03 * 49, 2); // 1.47
-    expect(required.military).toBeCloseTo(0.05 * 23, 2); // 1.15, the guards floor
-    expect(economy.requiredTotalDaily).toBeCloseTo(8.01, 2);
+    expect(required.administration).toBeCloseTo(0.06 * 45, 2); // 2.7
+    expect(required.court).toBeCloseTo(0.05 * 45, 2); // 2.25
+    expect(required.infrastructure).toBeCloseTo(0.03 * 45, 2); // 1.35
+    expect(required.military).toBeCloseTo(0.05 * 18, 2); // 0.9, the guards floor
+    expect(economy.requiredTotalDaily).toBeCloseTo(7.2, 2);
   });
 
   it("raises court need for religious and political factions", () => {
@@ -507,20 +507,16 @@ describe("Faction personnel requirements and node host adjustments (faction-pers
 
   it("lets regiment upkeep set the military need over the guards floor", () => {
     const guardsOnly = computeFactionEconomy(stock(), [], 0);
-    expect(guardsOnly.expenses.find(e => e.bucket === "military")?.requiredDaily).toBeCloseTo(1.15, 2);
+    expect(guardsOnly.expenses.find(e => e.bucket === "military")?.requiredDaily).toBeCloseTo(0.9, 2);
     const regimented = computeFactionEconomy(stock(), [], 180); // 2 🪙/day of block upkeep
     expect(regimented.expenses.find(e => e.bucket === "military")?.requiredDaily).toBe(2);
   });
 
-  it("drops pillaged nodes and grows requirements with assets", () => {
+  it("drops pillaged nodes", () => {
     const f = stock();
     f.outposts[0].pillaged = true;
     const razed = computeFactionEconomy(f, [], 0);
-    expect(razed.personnel).toEqual({ staff: 41, guards: 18 }); // loses the safe house node: -8 staff, -5 guards
-
-    f.outposts[2].assets = ["muster_camp"]; // crew 1, garrison 4
-    const mustered = computeFactionEconomy(f, [], 0);
-    expect(mustered.personnel).toEqual({ staff: 42, guards: 22 });
+    expect(razed.personnel).toEqual({ staff: 38, guards: 15 }); // loses the safe house node: -7 staff, -3 guards
   });
 
   it("adds node host adjustments flat, unscaled by influence, and skips razed or stateless nodes", () => {
