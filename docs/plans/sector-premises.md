@@ -15,7 +15,7 @@ A **premise** is a set of generic generation rules that shape how a sector's pow
 and the existing count options. The rules are orthogonal and optional:
 
 - **One culture per empire** — an empire's land is one people; its borders follow the culture map.
-- **One empire type** — every empire shares one government form.
+- **One empire per culture** — a people seats one empire, never two: one Federation, one Imperium, one Tau.
 - **At war** — a chosen share of the empires is at war; the largest pair draws first blood.
 - **Dominant power** — one empire holds a chosen share of the land.
 - **Neutral zone** — an unclaimed band between the largest power and its neighbours, or along every border.
@@ -36,7 +36,7 @@ applied while the sector generates.
 |---|---|---|
 | 1 | **Rules are generic; nothing is setting-specific.** | The setting supplies the fiction; a rule such as "one culture per empire" means the same in Trek, Grimdark and Verse. |
 | 2 | **Rules are orthogonal and optional.** | Each reads the world the earlier steps produced and changes only its own concern; any subset composes. |
-| 3 | **Rules never change the counts.** | Empires, cultures, free systems and star systems stay the author's numbers. A rule may leave some empires small; it never adds or removes one. |
+| 3 | **Rules never add a people, an empire, a free system or a star system.** | The counts stay the author's; a rule may seat fewer empires than the count asks when it forbids a repeat (one empire per culture). |
 | 4 | **Presets are data over rules.** | "Neutral Zone" and "Besieged Sector" fill the toggles; the saved state is the ruleset, so an author can tweak a preset. |
 | 5 | **Rules apply inside generation**, before development, state forms, provinces, fleets, zones and history. | Everything downstream must see the shaped map, or it goes stale. |
 | 6 | **Deterministic.** | All choices seed from the map seed and the rule; no draw-time randomness. |
@@ -54,9 +54,10 @@ applied while the sector generates.
 - **Development** clamps each culture to the setting band and rolls unclaimed cells from the feral band
   (`src/model/society/development-generator.ts:131`, feral branch at `152`).
 - **Empires** are one state per capital (`src/model/political/states-generator.ts:472`), sized by an expansionism
-  roll of 1 to 1 + Size Variety (`449`, `483`) and a multi-source expansion (`588`). Expansion already prefers the
-  state's own culture (`cultureCost`, `644`) but may enter another culture's land. Free burgs leave neutral land
-  through the same expansion, with a quota (`618`-`630`).
+  roll of 1 to 1 + Size Variety (`449`, `483`) and a multi-source expansion (`588`). Several capitals may share a
+  culture today, which is how one people ends up with several empires. Expansion already prefers the state's own
+  culture (`cultureCost`, `644`) but may enter another culture's land. Free burgs leave neutral land through the
+  same expansion, with a quota (`618`-`630`).
 - **Relations** roll by distance (`857`), wars start from random rivals (`934`), and state forms, titles and taxes
   are defined later in the same pass (`defineStateForms`, `1100`; alerts at `1255`).
 - **Model primitives already exist**: `States.setForm` (`1425`), `setCulture` (`1448`), `setExpansionism` (`1467`),
@@ -77,7 +78,7 @@ applied while the sector generates.
 ```text
 options.generation.premise (rules) ──► Cultures / States / Development / Zones
       oneCulturePerEmpire                   expansion follows culture
-      uniformForm                           one government form
+      oneEmpirePerCulture                   one capital kept per culture
       dominantPower                         a land-share quota for one empire
       atWar                                 wars built to a participant share
       neutralZone                           a released, blocked band + a zone
@@ -91,7 +92,7 @@ options.generation.premise (rules) ──► Cultures / States / Development / Z
 ```ts
 interface PremiseRules {
   oneCulturePerEmpire?: boolean;
-  uniformForm?: boolean;
+  oneEmpirePerCulture?: boolean;
   dominantPower?: { share: number };          // share of claimed land, 0.2–0.5
   atWar?: { share: number };                  // share of living empires at war, 0–1
   neutralZone?: {
@@ -122,7 +123,7 @@ The rules are the state; the presets are only chips in the UI.
   carried in the state envelope (`src/bridge/world-persistence.ts:903`).
 - **Create → Sector Civilizations**: a **Premise** fold under the counts:
   - preset chips: None, Neutral Zone, Besieged Sector (the list comes from the registry);
-  - toggles and sliders: One culture per empire; One empire type; At war (0–100%); Dominant power (share);
+  - toggles and sliders: One culture per empire; One empire per culture; At war (0–100%); Dominant power (share);
     Neutral zone (width, between);
   - a caption saying the rules combine with the counts above, and that editing a toggle makes it custom.
 - Recipes already snapshot `options.generation`, so a rebuilt world keeps its ruleset.
@@ -131,12 +132,15 @@ The rules are the state; the presets are only chips in the UI.
 
 1. **One culture per empire** — in `expandStates`, a state may claim only cells of its own culture
    (`next.c ?? culture` compared with `cells.culture[e]`, the comparison the culture cost already makes). Free
-   burgs and the neutral lands keep their own culture rule. A culture with several capitals still seats several
-   empires; they split that culture's land. Burgs on a claimed cell join its empire even if a rare burg carries
-   another culture; a strict burg pass is a later option.
-2. **One empire type** — after `defineStateForms`, take the government form the largest empire rolled (tie seeded)
-   and give it to every empire with `States.setForm`; titles still follow each empire's tier, so a Monarchy reads
-   as a Duchy, Kingdom or Empire by size. This is one government form, not one title.
+   burgs and the neutral lands keep their own culture rule. Without the next rule, a culture with several capitals
+   still seats several empires; they split that culture's land. Burgs on a claimed cell join its empire even if a
+   rare burg carries another culture; a strict burg pass is a later option.
+2. **One empire per culture** — before `createStates` seats its empires, keep one capital per culture (the most
+   populous, ties seeded) and demote the rest to ordinary burgs (`capital = 0`, then `Burgs.changeGroup`). The kept
+   capital founds the culture's one empire; the demoted capitals remain ordinary burgs in that culture's land, and
+   with one culture per empire they sit inside its borders. The empire count becomes the smaller of the Empires
+   setting and the cultures that hold a capital, so no people ever seats two Federations, two Imperiums or two Tau.
+   The rule founds no extra empire; it only refuses the repeat.
 3. **At war** — when `atWar` is set, `generateDiplomacy` skips its random war declarations (relations still roll),
    and the rule then declares wars deterministically: the two largest empires first, then the largest unengaged
    empires paired with their largest neighbour, until the participant share reaches the target. A new
@@ -159,21 +163,22 @@ provinces, routes, development, religions, markets, fleets, zones, history, worl
 
 | Existing option | With the rules |
 |---|---|
-| **Empires** | Still the number of capitals. One culture per empire can leave an empire smaller than the roll would give; dominant power caps one of them. |
-| **Species / Cultures** | Still the number of peoples. One culture per empire makes the borders follow the culture map; several empires of one culture split its land. |
+| **Empires** | Still the maximum number of capitals. One empire per culture caps the result at the cultures that hold a capital; one culture per empire can leave an empire smaller than the roll would give; dominant power caps one of them. |
+| **Species / Cultures** | Still the number of peoples. One culture per empire makes the borders follow the culture map; one empire per culture makes each people seat a single empire. |
 | **Independent Systems** | Free burgs keep their neutral land; they cannot claim a neutral zone. |
 | **Size Variety** | Still spreads the empires that are not the dominant one. |
 | **Galactic Sectors %, Star Systems** | Unchanged. |
 | **Setting** | Unchanged: cultures, name bases, vocabulary, technology band and era ladder still come from the pack. |
 
-No rule adds or removes an empire, a culture, a free system or a star system.
+No rule adds an empire, a culture, a free system or a star system; forbidding a repeat may seat fewer empires than
+the slider asks.
 
 ## 6. The first two presets
 
 | Preset | Rules | Reads as |
 |---|---|---|
-| **Neutral Zone** | `oneCulturePerEmpire`, `atWar: 0`, `neutralZone: { between: "largest-borders", width: 2, systems: "independent", development: "border" }` | Each empire one people, no wars, and an unclaimed corridor between the largest power and its neighbours. In Trek that is the human power and its wary neighbours; in any setting it is the same rule with that setting's peoples. |
-| **Besieged Sector** | `dominantPower: 0.35`, `atWar: 0.67` | One large block, two thirds of the empires at war, the largest pair first, and the smaller powers caught around them. The Imperial flavour comes from the setting, not the rules. |
+| **Neutral Zone** | `oneCulturePerEmpire`, `oneEmpirePerCulture`, `atWar: 0`, `neutralZone: { between: "largest-borders", width: 2, systems: "independent", development: "border" }` | Each people seats one empire, no wars, and an unclaimed corridor between the largest power and its neighbours. In Trek that is the human power and its wary neighbours; in any setting it is the same rule with that setting's peoples. |
+| **Besieged Sector** | `oneCulturePerEmpire`, `oneEmpirePerCulture`, `dominantPower: 0.35`, `atWar: 0.67` | One large block, two thirds of the empires at war, the largest pair first, and the smaller powers caught around them. The Imperial flavour comes from the setting, not the rules. |
 
 The presets apply in any setting; the setting decides which cultures fill them and how the words read.
 
@@ -182,12 +187,12 @@ The presets apply in any setting; the setting decides which cultures fill them a
 | Phase | Scope | Key files | Acceptance | Size |
 |---|---|---|---|---|
 | **0 — Rules scaffolding** | `PremiseRules` schema and registry, `options.generation.premise`, shell state, the Premise fold with toggles and preset chips, envelope persistence. No generation change. | `src/data/premises/*`, `options-schema.ts`, `shell-state.ts`, `create-tab.ts`, `world-persistence.ts` | A ruleset is saved with the map; an empty ruleset changes nothing. | M |
-| **1 — Culture and form** | `oneCulturePerEmpire` in `expandStates`; `uniformForm` after `defineStateForms`. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; every empire shares one government form; counts are unchanged. | M |
+| **1 — Culture and uniqueness** | `oneCulturePerEmpire` in `expandStates`; `oneEmpirePerCulture` before `createStates`. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; no two living empires share a culture; the empire count is the smaller of the slider and the cultures with a capital. | M |
 | **2 — Sizes and war** | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0 and 1. | M |
 | **3 — Neutral zone** | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
 | **4 — Presets and docs** | The two presets, Create blurbs, wiki page `Premises.md`, updates to `Setting-Packs.md` and `Astral-Cartographer.md`. | `src/data/premises/*`, `docs/wiki/*` | Both preset combinations generate and read as described in section 6; any rule can be toggled independently. | S |
 | **5 — Scripting surface** | `sector.setPremise(rules)`, `world.state.setForm`, `world.state.declareWar`, `world.state.carveZone between width`, `sector.generate`; a `sector:generated` event delivered to pinned scripts' `@on`. | `src/bridge/scripting/*`, `src/shell/scripting/*`, `src/shell/shell-state.ts` | A ruleset can be applied from a script, run dry, exported and replayed. | M |
-| **6 — Parked** | One empire per culture (merge extra capitals), uniform culture type, uninhabited buffers, relations rules, Play Mode capability host. | — | — | — |
+| **6 — Parked** | Uniform government form (all monarchies, all republics), uniform culture type, uninhabited buffers, relations rules, Play Mode capability host. | — | — | — |
 
 Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do not.
 
@@ -197,7 +202,9 @@ Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do
   equals the current output.
 - **One culture per empire** (scenario, fixed seed): every living state's land cells all carry the state's culture;
   the same count of empires and cultures as without the rule.
-- **One empire type**: all living states share one `form`; titles vary by tier; the state count is unchanged.
+- **One empire per culture** (scenario, fixed seed): no two living empires share a culture; the empire count is
+  the smaller of the Empires setting and the cultures that hold a capital; the kept capital is the most populous of
+  its culture; the demoted capitals are ordinary burgs inside the one empire.
 - **At war**: participant share equals the target for 0, 1/3, 2/3 and 1; `Enemy` relations both ways; a campaign is
   open for every war; no random wars are added when the rule is on.
 - **Dominant power**: the dominant empire's land share sits in band ±5 points; every other empire starts from the
@@ -218,7 +225,7 @@ Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do
 | Risk | Mitigation |
 |---|---|
 | Rules fight each other | Each rule degrades gracefully: a culture with no room leaves a small empire, a dominant share that cannot be reached is accepted, a zone narrower than a cell is skipped. Tests cover the five together. |
-| Counts move | No rule creates or removes capitals, cultures, free systems or star systems; tests assert the counts per seed. |
+| Counts move | No rule adds a capital, culture, free system or star system; one empire per culture may seat fewer empires than the slider asks, and the tests assert that cap per seed. |
 | Downstream state goes stale | All rules run inside generation before development, state forms, provinces, fleets and zones; nothing runs after `AstralMode.enter`. |
 | Non-determinism across saves | RNG seeded from `${seed}/premise/${rule}`; results are ordinary state, so a load never re-runs the rules. |
 | Neutral band re-claimed by editors | The band is a zone; `expandStates` skips zone cells while a premise is set. |
@@ -230,15 +237,15 @@ Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do
 - A visual premise editor or node graph.
 - Premises at system scale (culture regimes already cover systems).
 - Setting-specific premise content or lore: presets are generic combinations.
-- One empire per culture, uniform culture type and relations rules (parked in Phase 6).
+- Uniform government form, uniform culture type and relations rules (parked in Phase 6).
 - Deleting systems inside a neutral zone (the plan keeps them as independents).
 - The Play Mode capability host and app-event delivery beyond `sector:generated`.
 
 ## 11. Open choices
 
-- **"One type of empire"**: the plan reads it as one government form (Monarchy, Republic, Union, Theocracy,
-  Anarchy), with titles still scaling by tier. If it meant one culture type (Generic, Highland, Naval…), that is a
-  different rule and moves to Phase 6.
+- **"One type of empire"** is **one empire per culture**: no repeated people, so there is one Federation, one
+  Imperium, one Tau. A uniform government form (all monarchies, all republics) and a uniform culture type are
+  different rules and stay parked.
 - **Buffer systems**: kept independent by default, so the corridor is unclaimed rather than uninhabited; an
   `"uninhabited"` option can remove or hide them later.
 - **Relations**: no rule sets `Suspicion` or `Rival`; the existing diplomacy already weights neighbours toward
