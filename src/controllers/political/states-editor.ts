@@ -6,10 +6,11 @@ import { EXPENSES } from "@/data/expenses";
 import { EXPENSE_LABELS } from "@/data/id-labels";
 import { getRosterOptions } from "@/data/roster-store";
 import { cultureTypeLabel } from "@/data/settings/terms";
-import { Accounts } from "@/model/economy/accounts";
+import { Accounts, type StateAccounts } from "@/model/economy/accounts";
 import { commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
 import { ECONOMY_MODES, effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { Pack } from "@/model/graph/pack-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -87,6 +88,13 @@ const renderDevelopmentCell = (level: number | undefined): string =>
 const taxBurden = (s: State): number | null => {
   const accounts = s.i ? Accounts.ofState(s.i) : null;
   return accounts?.product ? (accounts.taxes / accounts.product) * 100 : null;
+};
+
+/** Average system access (Prosperity) across a non-market state's systems. */
+const nonMarketProsperity = (stateId: number, accounts: StateAccounts | null): number | null => {
+  const systems = SystemEconomy.all().filter(system => system.stateId === stateId);
+  if (systems.length) return systems.reduce((sum, system) => sum + system.access, 0) / systems.length;
+  return accounts?.prosperity ?? null;
 };
 
 const columns: EditorColumn<State>[] = [
@@ -184,7 +192,7 @@ const columns: EditorColumn<State>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(EconomyTerms.stateTreasury(), EconomyTerms.openValue()),
-    sortBy: s => s.economy.treasury || 0
+    sortBy: s => (effectiveEconomyMode(s) === "market" ? s.economy.treasury || 0 : (commandLedgerOf(s).surplus ?? 0))
   },
   {
     key: "stash",
@@ -202,7 +210,7 @@ const columns: EditorColumn<State>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(t("Tax burden: the taxes' share of the product"), EconomyTerms.openValue()),
-    sortBy: s => taxBurden(s) ?? -1
+    sortBy: s => (effectiveEconomyMode(s) === "market" ? (taxBurden(s) ?? -1) : -1)
   },
   {
     key: "corruption",
@@ -211,7 +219,12 @@ const columns: EditorColumn<State>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(EconomyTerms.corruption(), EconomyTerms.openValue()),
-    sortBy: s => (s.i ? Corruption.ofState(s, s.economy.collected) : 0)
+    sortBy: s => {
+      if (!s.i) return 0;
+      if (effectiveEconomyMode(s) === "market") return Corruption.ofState(s, s.economy.collected);
+      const command = commandLedgerOf(s);
+      return command.capacity > 0 ? (command.leaked / command.capacity) * 100 : 0;
+    }
   },
   ...EXPENSES.map(
     (expense): EditorColumn<State> => ({
@@ -230,7 +243,10 @@ const columns: EditorColumn<State>[] = [
     width: "6em",
     mobileHidden: true,
     tip: sentences(EconomyTerms.prosperity(), EconomyTerms.openValue()),
-    sortBy: s => forState(s.i)?.profile.prosperity ?? Accounts.ofState(s.i)?.prosperity ?? -1
+    sortBy: s =>
+      effectiveEconomyMode(s) === "market"
+        ? (forState(s.i)?.profile.prosperity ?? Accounts.ofState(s.i)?.prosperity ?? -1)
+        : (nonMarketProsperity(s.i, Accounts.ofState(s.i)) ?? -1)
   },
   {
     key: "stability",
@@ -247,7 +263,10 @@ const columns: EditorColumn<State>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(EconomyTerms.stateProduct(), EconomyTerms.openValue()),
-    sortBy: s => forState(s.i)?.profile.product ?? Accounts.ofState(s.i)?.product ?? 0
+    sortBy: s =>
+      effectiveEconomyMode(s) === "market"
+        ? (forState(s.i)?.profile.product ?? Accounts.ofState(s.i)?.product ?? 0)
+        : (commandLedgerOf(s).extraction ?? 0)
   },
   {
     key: "wealth",
@@ -344,6 +363,7 @@ function getFilteredStates(): State[] {
 const statesTable = initEditorTable<State>({
   dialogId,
   getData: () => {
+    SystemEconomy.refresh();
     development = Development.getAverages(pack.cells.state);
     return sortDataByColumns(dialogId, getFilteredStates(), columns);
   },
@@ -561,11 +581,7 @@ function renderStatesPage(view: TableView<State>): void {
             t("Corruption: {{rate}}%", { rate: rn(Corruption.ofState(s, s.economy.collected)) }),
             EconomyTerms.open()
           )
-        : sentences(
-            EconomyTerms.stockpile(),
-            t("Extraction: {{rate}}% of capacity", { rate: rn((command?.extractionRate ?? 0) * 100, 1) }),
-            EconomyTerms.open()
-          );
+        : sentences(t("Reserve: unspent pool after starbase upkeep and budget priorities"), EconomyTerms.open());
     const rulerId = pack.history?.living?.states?.[s.i]?.rulerId;
     const ruler =
       rulerId === undefined
@@ -588,7 +604,8 @@ function renderStatesPage(view: TableView<State>): void {
     const stability = Stability.get(s.i);
     const stat = s.i ? forState(s.i) : undefined;
     const profile = stat?.profile;
-    const prosperity = profile?.prosperity ?? accounts?.prosperity ?? null;
+    const prosperity =
+      mode === "market" ? (profile?.prosperity ?? accounts?.prosperity ?? null) : nonMarketProsperity(s.i, accounts);
     const stabilityValue = profile?.stability ?? stability?.stability ?? null;
     const product = profile?.product ?? accounts?.product ?? 0;
     const wealth = profile?.productPerPerson ?? accounts?.wealth ?? 0;
@@ -597,20 +614,15 @@ function renderStatesPage(view: TableView<State>): void {
     const burden = taxBurden(s);
     const expenses = s.economy.budget;
     const neutrals = s.i ? null : Accounts.ofState(0);
-    const treasuryValue = mode === "market" ? s.economy.treasury : (command?.stockpile ?? 0);
-    const productValue = mode === "market" ? product : (command?.capacity ?? 0);
-    const wealthValue = mode === "market" ? wealth : population > 0 ? (command?.capacity ?? 0) / population : 0;
-    const burdenValue =
-      mode === "market"
-        ? burden
-        : command && command.capacity > 0
-          ? (command.extraction / command.capacity) * 100
-          : null;
+    const treasuryValue = mode === "market" ? s.economy.treasury : (command?.surplus ?? 0);
+    const productValue = mode === "market" ? product : (command?.extraction ?? 0);
+    const wealthValue = mode === "market" ? wealth : population > 0 ? productValue / population : 0;
+    const burdenValue = mode === "market" ? burden : null;
     const leakage =
       mode === "market"
         ? Corruption.ofState(s, s.economy.collected)
-        : command && command.extraction > 0
-          ? (command.leaked / command.extraction) * 100
+        : command && command.capacity > 0
+          ? (command.leaked / command.capacity) * 100
           : 0;
     const treasuryDisplay =
       mode === "market" ? `${getMoneySymbol()} ${si(treasuryValue)}` : formatCapacity(treasuryValue);
@@ -765,12 +777,12 @@ function renderStatesPage(view: TableView<State>): void {
       <select data-tip="${EconomyTerms.economyMode()}" class="stateEconomyMode" data-col="economy">${getEconomyModeOptions(s)}</select>
       <div data-tip="${treasuryTip}" class="stateTreasury stateEconomy pointer" data-col="treasury">${treasuryDisplay}</div>
       <div data-tip="${escapeHtml(stashTip)}" class="stateEconomy stateStash pointer" data-col="stash">${stashDisplay}</div>
-      <div data-tip="${mode === "market" ? sentences(t("Tax burden: the taxes' share of the product"), EconomyTerms.open()) : sentences(EconomyTerms.extraction(), EconomyTerms.open())}" class="stateEconomy pointer" data-col="burden">${burdenValue === null ? "—" : `${rn(burdenValue, 1)}%`}</div>
+      <div data-tip="${mode === "market" ? sentences(t("Tax burden: the taxes' share of the product"), EconomyTerms.open()) : sentences(t("Tax burden is not tracked in non-market mode"), EconomyTerms.open())}" class="stateEconomy pointer" data-col="burden">${burdenValue === null ? "—" : `${rn(burdenValue, 1)}%`}</div>
       <div data-tip="${mode === "market" ? sentences(EconomyTerms.corruption(), t("Before administration: {{rate}}%", { rate: rn(Corruption.getStateTendency(s)) }), EconomyTerms.open()) : sentences(EconomyTerms.leakage(), EconomyTerms.open())}" class="stateEconomy pointer" data-col="corruption">${rn(leakage)}%</div>
       ${EXPENSES.map(expense => `<div data-tip="${sentences(EconomyTerms.expenseTip(expense), EconomyTerms.open())}" class="stateEconomy pointer" data-col="${expense}">${expenses[expense]}%</div>`).join("")}
       <div data-tip="${prosperity == null ? EconomyTerms.noData() : sentences(prosperityTip(prosperity), EconomyTerms.open()) + source}" class="stateEconomy stateProsperity pointer" data-col="prosperity">${prosperity == null ? "—" : renderProsperityPercent(prosperity)}</div>
       <div data-tip="${stabilityValue == null ? EconomyTerms.noData() : sentences(EconomyTerms.stability(), t("Click to open the stability overview")) + source}" class="stateStability pointer" data-col="stability">${stabilityValue == null ? "—" : `${rn(stabilityValue * 100)}%`}</div>
-      <div data-tip="${mode === "market" ? sentences(EconomyTerms.stateProduct(), EconomyTerms.open()) : sentences(EconomyTerms.capacity(), EconomyTerms.open())}${source}" class="stateEconomy stateProduct pointer" data-col="product">${productDisplay}</div>
+      <div data-tip="${mode === "market" ? sentences(EconomyTerms.stateProduct(), EconomyTerms.open()) : sentences(t("Net pool: production available to the state"), EconomyTerms.open())}${source}" class="stateEconomy stateProduct pointer" data-col="product">${productDisplay}</div>
       <div data-tip="${mode === "market" ? sentences(EconomyTerms.wealth(), EconomyTerms.open()) : sentences(EconomyTerms.capacity(), EconomyTerms.open())}${source}" class="stateEconomy stateWealth pointer" data-col="wealth">${wealthDisplay}</div>
       ${renderDevelopmentCell(developmentValue)}
       <select data-tip="${sentences(t("State type"), t("Defines growth model"), t("Click to change"))}" class="cultureType" data-col="type">${getTypeOptions(
@@ -828,9 +840,11 @@ function renderStatesPage(view: TableView<State>): void {
     : "—";
   // by people, as a state's own prosperity is
   const lived = shown.flatMap(s => {
+    const mode = effectiveEconomyMode(s);
     const profile = forState(s.i)?.profile;
     const accounts = Accounts.ofState(s.i);
-    const prosperity = profile?.prosperity ?? accounts?.prosperity;
+    const prosperity =
+      mode === "market" ? (profile?.prosperity ?? accounts?.prosperity) : nonMarketProsperity(s.i, accounts);
     return prosperity == null ? [] : [{ people: profile?.people ?? accounts?.people ?? 0, prosperity }];
   });
   const people = lived.reduce((sum, row) => sum + row.people, 0);

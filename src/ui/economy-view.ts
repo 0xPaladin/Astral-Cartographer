@@ -626,7 +626,7 @@ export function getStateFigures(stateId: number): Cell[] {
   const mode = stateId ? effectiveEconomyMode(state) : "market";
   const ledger = mode === "market" ? null : commandLedgerOf(state);
   const polity = mode === "market" ? null : PolityEconomy.ofState(state);
-  const leakage = ledger && ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
+  const leakage = ledger && ledger.capacity > 0 ? (ledger.leaked / ledger.capacity) * 100 : 0;
   return [
     mode,
     economyType(accounts, world),

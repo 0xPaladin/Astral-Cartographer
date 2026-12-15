@@ -241,6 +241,7 @@ const PROFILE_SOURCE: Record<string, string> = {
 function renderCommandState(stateId: number, mode: EconomyMode): string {
   const state = pack.states[stateId];
   if (!state?.i) return "";
+  SystemEconomy.refresh();
   const accounts = Accounts.ofState(stateId);
   const ledger = commandLedgerOf(state);
   const polity = PolityEconomy.ofState(state);
@@ -664,7 +665,7 @@ function renderPolityBudget(
   const accessPercent = Math.max(0, Math.min(100, access * 100));
   const row = (name: string, share: number, bar: string, value: number, tip: string) =>
     `<div data-tip="${tip}" class="row budget"><span class="name">${name}</span><span class="right">${share}%</span>${bar}<span class="right negative">${formatCapacity(-value)}</span></div>`;
-  const corruption = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
+  const corruption = ledger.capacity > 0 ? (ledger.leaked / ledger.capacity) * 100 : 0;
   return `<div><h4 data-tip="${t("Budget priorities: shares of the state pool")}"><span>${t("Budget priorities")}</span>${budgetButton()}</h4>
     ${EXPENSES.map(expense =>
       row(
@@ -899,7 +900,7 @@ function renderCommandProvinceCards(
   mode: EconomyMode
 ): string {
   const population = people(accounts);
-  const corruption = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
+  const corruption = ledger.capacity > 0 ? (ledger.leaked / ledger.capacity) * 100 : 0;
   const stability = Stability.getProvince(provinceId)?.stability;
   return `<div class="cards">
     ${card(t("Economy"), EconomyTerms.modeLabel(mode), [t("No credits are tracked")], EconomyTerms.economyMode())}

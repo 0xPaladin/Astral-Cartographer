@@ -273,7 +273,7 @@ function renderCommandForm(state: State, modeRow: string): string {
     `<tr><td colspan="3" data-tip="${tipText}">${label}</td><td class="amount" data-tip="${tipText}">${value}</td></tr>`;
   const share = (value: number) => `${rn(value * 100)}%`;
   const allocated = (expense: Expense) => (ledger.extraction * budget[expense]) / 100;
-  const leakage = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : budget.corruption;
+  const leakage = ledger.capacity > 0 ? (ledger.leaked / ledger.capacity) * 100 : budget.corruption;
 
   return /* html */ `<table>${columns}${modeRow}
       <tbody>
@@ -328,8 +328,8 @@ function drawBudget(): void {
   const corruption =
     edit.mode === "market"
       ? Corruption.ofState(state, economy.collected)
-      : command && command.extraction > 0
-        ? (command.leaked / command.extraction) * 100
+      : command && command.capacity > 0
+        ? (command.leaked / command.capacity) * 100
         : set;
   const taken = set ? corruption / set : 1; // the last run's take per point set
   for (const input of ensureEl("stateBudget").querySelectorAll<HTMLInputElement>("input.share")) {

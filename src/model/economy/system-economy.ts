@@ -24,6 +24,10 @@ export const CORRUPTION_RATE = 0.8;
 export const MAX_FRICTION = 0.65;
 export const UNREST_SCALE = 1;
 export const SIZE_UNREST = 0.05;
+export const ADMIN_FRICTION_REDUCTION = 0.5;
+export const INFRA_REACH_REDUCTION = 0.5;
+export const INFRA_VARIETY_BONUS = 0.5;
+export const FULL_BUDGET_SHARE = 25;
 
 export interface SystemUpkeep {
   population: number;
@@ -112,7 +116,8 @@ class SystemEconomyModule {
       options.map?.astralEconomy ? JSON.stringify(options.map.astralEconomy.profiles) : "",
       options.generation?.setting,
       FactionEffects.revision,
-      burgAdjustmentsKey()
+      burgAdjustmentsKey(),
+      stateBudgetsKey()
     ];
     if (source.every((value, index) => value === this.source[index])) return;
     this.source = source;
@@ -176,10 +181,13 @@ class SystemEconomyModule {
     const gross = peopleMillions * CAPACITY_PER_MILLION * productivity;
 
     const province = safeProvince(burg.cell);
+    const budget = state.economy?.budget;
+    const adminFactor = minmax((budget?.administration ?? 0) / FULL_BUDGET_SHARE, 0, 1);
+    const infraFactor = minmax((budget?.infrastructure ?? 0) / FULL_BUDGET_SHARE, 0, 1);
     const corruption = safeCorruption(state, province) / 100;
-    const reachRateRaw = REACH_RATE * (province?.remoteness ?? 0);
+    const reachRateRaw = REACH_RATE * (province?.remoteness ?? 0) * (1 - INFRA_REACH_REDUCTION * infraFactor);
     const corruptionRateRaw = CORRUPTION_RATE * corruption;
-    const adminRateRaw = profile.adminFriction;
+    const adminRateRaw = profile.adminFriction * (1 - ADMIN_FRICTION_REDUCTION * adminFactor);
     const rawFrictionRate = reachRateRaw + corruptionRateRaw + adminRateRaw;
     const capped = rawFrictionRate > MAX_FRICTION;
     const scale = capped && rawFrictionRate > 0 ? MAX_FRICTION / rawFrictionRate : 1;
@@ -227,7 +235,7 @@ class SystemEconomyModule {
     const needsMet = upkeep.total > 0 ? Math.min(1, upkeepPaid / upkeep.total) : 1;
     const shortageRatio = 1 - needsMet;
     const comfort = needsCost > 0 ? net / (peopleMillions * needsCost) : 0;
-    const variety = 1 + Math.log1p(net);
+    const variety = (1 + Math.log1p(net)) * (1 + INFRA_VARIETY_BONUS * infraFactor);
     const served = infrastructureProvision(state, burg, infrastructureByState);
     const access = minmax(
       Math.max(profile.accessFloor, accessFromParts(needsMet, comfort, variety, served, profile.needsFloor)) +
@@ -347,6 +355,16 @@ function burgAdjustmentsKey(): string {
     const adj = burg.adjustments?.length ? burg.adjustments.map(l => `${l.name}:${l.value}`).join(",") : "";
     const sim = burg.simAdjustments?.length ? burg.simAdjustments.map(l => `${l.name}:${l.value}`).join(",") : "";
     if (adj || sim) parts.push(`${burg.i}=${adj}|${sim}`);
+  }
+  return parts.join(";");
+}
+
+function stateBudgetsKey(): string {
+  const parts: string[] = [];
+  for (const state of pack.states ?? []) {
+    if (!state?.i || state.removed || !state.economy?.budget) continue;
+    const { administration = 0, infrastructure = 0, corruption = 0 } = state.economy.budget;
+    parts.push(`${state.i}:${administration},${infrastructure},${corruption}`);
   }
   return parts.join(";");
 }

@@ -23,6 +23,7 @@ vi.mock("@/renderers/emblems/renderer", () => ({ EmblemRenderer: { trigger: vi.f
 vi.mock("@/renderers/overlays/fogging", () => ({ fog: vi.fn(), unfog: vi.fn() }));
 vi.mock("@/ui/map/highlight", () => ({ highlightElement: vi.fn(), highlightOutline: vi.fn() }));
 
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { noFinance, States } from "@/model/political/states-generator";
 import { dialogState } from "@/ui/dialog/state";
 import { StatesEditor } from "./states-editor";
@@ -255,5 +256,44 @@ describe("StatesEditor", () => {
     select.dispatchEvent(new Event("change", { bubbles: true }));
 
     expect(pack.states[1].economy.mode).toBe("command");
+  });
+
+  it("shows net pool, reserve balance, dash tax burden, gross leakage and system prosperity for non-market states", () => {
+    options.generation = { setting: "astralImperium" } as typeof options.generation;
+    pack.states[1].economy.mode = "command";
+    vi.spyOn(SystemEconomy, "refresh").mockImplementation(() => {});
+    vi.spyOn(SystemEconomy, "all").mockReturnValue([
+      {
+        burgId: 1,
+        stateId: 1,
+        mode: "command",
+        profileId: "imperium",
+        people: 2_000_000,
+        peopleMillions: 2,
+        productivity: 2,
+        gross: 10,
+        frictionRate: 0.2,
+        friction: 2,
+        distributable: 8,
+        upkeep: { population: 5, infrastructure: 1, garrison: 0, station: 0, total: 6 },
+        upkeepPaid: 6,
+        shortage: 0,
+        net: 2,
+        stockpile: 99,
+        access: 0.72,
+        unrest: 0.05
+      } as never
+    ]);
+
+    StatesEditor.open();
+    const row = document.querySelector<HTMLElement>('#statesBodySection .states[data-id="1"]')!;
+    expect(row.querySelector('[data-col="burden"]')?.textContent?.trim()).toBe("—");
+    // gross=10, friction=2 -> 20% (not 2 / 2 = 100%)
+    expect(row.querySelector('[data-col="corruption"]')?.textContent?.trim()).toBe("20%");
+    expect(row.querySelector('[data-col="prosperity"]')?.textContent?.trim()).toBe("72%");
+    // net pool = 2, balance = reserve leftover after spending (<= 2, not stockpile 99)
+    expect(row.dataset.product).toBe("2");
+    expect(Number(row.dataset.treasury)).toBeLessThanOrEqual(2);
+    expect(Number(row.dataset.treasury)).not.toBe(99);
   });
 });
