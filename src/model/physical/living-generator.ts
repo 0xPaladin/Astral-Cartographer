@@ -34,11 +34,13 @@ import { defaultExtractionRate } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
 import { CrossModeTrade } from "@/model/economy/cross-mode-trade";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { Markets } from "@/model/economy/markets-generator";
 import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Production } from "@/model/economy/production-generator";
 import { Routes } from "@/model/economy/routes-generator";
 import { StateOrders } from "@/model/economy/state-orders";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { type FigureBias, figureBias } from "@/model/physical/figure-bias";
 import {
   armyHp,
@@ -68,6 +70,7 @@ import {
   computeFactionLedger,
   effectiveFactionMode,
   type FactionUpstreamIncome,
+  factionHostEffects,
   factionNodeHostPresence,
   factionUpstreamIncome,
   SEASON_DAYS,
@@ -3872,9 +3875,15 @@ class LivingModel {
 
     const byBurg = new Map<number, Map<number, { name: string; value: number }>>();
     const byProvince = new Map<number, Map<number, { name: string; value: number }>>();
+    FactionEffects.clear();
 
     for (const faction of Factions.active()) {
-      const prosperity = this.getFactionYieldBreakdown(faction).prosperity;
+      const breakdown = this.getFactionYieldBreakdown(faction);
+      if (breakdown.ledger) {
+        for (const effect of factionHostEffects(faction, breakdown.ledger)) FactionEffects.set(effect);
+        continue;
+      }
+      const prosperity = breakdown.prosperity;
       for (const { node, isHq } of this.factionNodes(faction)) {
         const impact = factionNodeHostPresence(faction, node, isHq, prosperity);
         if (node.burgId && Math.abs(impact.goldDaily) >= 0.01) {
@@ -3929,6 +3938,7 @@ class LivingModel {
       province.simStabilityAdjustments = nextStab;
       if (living) living.economyDirty = true;
     }
+    SystemEconomy.refresh();
   }
 
   /** A faction's live nodes, HQ first. */

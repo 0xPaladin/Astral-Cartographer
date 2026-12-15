@@ -5,6 +5,7 @@ import { Accounts, type GroupLiving, type ProvinceAccounts, type StateAccounts }
 import { capacityOfProvince, commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { Goods } from "@/model/economy/goods-generator";
 import { PolityEconomy, type PolityEconomyLedger } from "@/model/economy/polity-economy";
 import { PROSPERITY_LEVELS } from "@/model/economy/prosperity";
@@ -251,6 +252,23 @@ function renderCommandState(stateId: number, mode: EconomyMode): string {
   ].join("");
 }
 
+function renderFactionEffects(burgId: number): string {
+  const effects = FactionEffects.forBurg(burgId);
+  if (!effects.length) return "";
+  const rows = effects
+    .flatMap(effect =>
+      effect.lines.map(line => {
+        const value =
+          line.kind === "capacity"
+            ? formatCapacity(line.value)
+            : `${line.value > 0 ? "+" : ""}${rn(line.value * (line.kind === "stability" ? 1 : 100), 1)}%`;
+        return `<div class="row plain"><span class="name">${escapeHtml(effect.factionName)} · ${escapeHtml(line.label)}</span><span class="right ${tone(line.value)}">${value}</span></div>`;
+      })
+    )
+    .join("");
+  return `<div style="margin-top: 8px;"><h4>${t("Factions")}</h4>${rows}</div>`;
+}
+
 const systemCapacityId = (burgId: number) => `systemCapacity${burgId}`;
 
 /** A command or post-scarcity system: its own contribution and its polity's allocation ledger. */
@@ -287,6 +305,7 @@ function renderSystemCapacity(burgId: number): string {
         EconomyTerms.hardCurrency()
       )}
     </div>`,
+    renderFactionEffects(burgId),
     `<div class="muted" style="margin: 4px 0">${t("Polity ledger: the system cards above show its own share")}</div>`,
     `<div class="columns">${renderPolityPool(ledger, polity)}${renderPolityBudget(state, ledger, mode, polity)}</div>`,
     `<div class="columns">${renderPolityForces(polity)}${renderPolityEmpire(polity)}</div>`
@@ -357,6 +376,16 @@ function downloadSystemCapacityCsv(burgId: number): void {
     ["System", "Shortage", rn(local?.shortage ?? 0, 2)],
     ["System", "Access %", rn((local?.access ?? 0) * 100, 1)],
     ["System", "Unrest %", rn((local?.unrest ?? 0) * 100, 1)],
+    ...FactionEffects.forBurg(burgId).flatMap(effect =>
+      effect.lines.map(
+        line =>
+          [
+            "Faction",
+            `${effect.factionName} · ${line.label}`,
+            line.kind === "capacity" ? rn(line.value, 2) : rn(line.value * (line.kind === "stability" ? 1 : 100), 1)
+          ] as [string, string, number]
+      )
+    ),
     ["Polity", "Gross", rn(polity?.gross ?? ledger.capacity, 2)],
     ["Polity", "Friction", rn(polity?.friction ?? ledger.leaked, 2)],
     ["Polity", "Local Upkeep", rn(polity?.upkeep ?? 0, 2)],

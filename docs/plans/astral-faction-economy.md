@@ -1,6 +1,6 @@
 # Plan — Astral Faction Economy: A Micro-System with a Host Lease
 
-**Status:** Slices 1–3 delivered; simplification phases 1–5 retired assets and regiments from the ledger; host effects and ledger UI remain proposed
+**Status:** Slices 1–5 delivered; faction simplification phases 1–5 delivered
 **Branch:** `astral-factions-characters`
 **Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
 people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and
@@ -472,19 +472,22 @@ work a single, tested ledger.
   are the live economy. See [astral-faction-simplification.md](astral-faction-simplification.md).
 - Legacy asset projects and regiment storage remain for market factions until simplification phase 3/4.
 
-### Slice 4 — Host effects
+### Slice 4 — Host effects (delivered)
 
-- Add `FactionEffects` registry keyed by burg.
-- Apply capacity, upkeep, unrest, stability and access in `SystemEconomy` and `Stability`.
-- Render automatic faction lines in the System Capacity dialog and CSV.
-- Stop writing `burg.adjustments` for non-market systems.
+- `FactionEffects` stores one local effect per active faction node: capacity, unrest, stability and access.
+- `SystemEconomy` applies faction capacity, unrest and access; `Stability` applies province faction
+  stability.
+- Non-market factions no longer write legacy `burg.simAdjustments` lines; market factions keep them.
+- The System Capacity dialog and CSV show the automatic faction lines.
 
-### Slice 5 — UI and CSV
+### Slice 5 — UI and CSV (delivered)
 
-- Non-market faction sheet with claim/upkeep/net/reserve/unrest.
-- Mode-aware building room benefits and host impact.
-- Mode, Net and Reserve columns in the faction table.
-- Remove hardcoded currency symbols.
+- Non-market faction sheet shows gross, friction, upkeep components, net, shortage, reserve, unrest,
+  influence, output mix and host impact.
+- Market factions keep the Revenue/Expenses sheet.
+- The faction table shows Net, Reserve and Unrest; CSV exports gross, friction, upkeep, net, reserve,
+  shortage and unrest.
+- The overview footer averages capacity net for non-market factions.
 
 ### Slice 6 — Charters and mixed mode
 

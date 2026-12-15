@@ -7,7 +7,12 @@ import { Taxes } from "@/model/economy/taxes";
 import { noFinance } from "@/model/political/states-generator";
 import type { Faction } from "@/types/factions";
 import type { BurgBuilding, BurgTeamInstance } from "@/types/pathfinder-downtime";
-import { computeFactionLedger, FACTION_MAX_EMBEDDED_SHARE, FACTION_OUTPUT_PER_HEAD } from "./living-faction-economy";
+import {
+  computeFactionLedger,
+  FACTION_MAX_EMBEDDED_SHARE,
+  FACTION_OUTPUT_PER_HEAD,
+  factionHostEffects
+} from "./living-faction-economy";
 import { Living } from "./living-generator";
 
 function team(teamId: string): BurgTeamInstance {
@@ -233,6 +238,22 @@ describe("Faction capacity ledger", () => {
 
     expect(ledger.reserve).toBe(2);
     expect(ledger.reserveAfterSeason).toBeCloseTo(2 + ledger.net * 90, 1);
+  });
+
+  it("derives host effects from the ledger output mix", () => {
+    const hq = {
+      ...faction().hq,
+      personnel: { extraStaff: 0, extraGuards: 0 },
+      teams: [team("craftspeople")],
+      building: building(["workstation"])
+    };
+    const f = faction({ scale: 1000, hq });
+    const ledger = computeFactionLedger(f)!;
+    const effects = factionHostEffects(f, ledger);
+
+    expect(effects).toHaveLength(1);
+    expect(effects[0].burgId).toBe(1);
+    expect(effects[0].lines.some(line => line.kind === "capacity")).toBe(true);
   });
 
   it("exposes the ledger on the faction yield breakdown", () => {

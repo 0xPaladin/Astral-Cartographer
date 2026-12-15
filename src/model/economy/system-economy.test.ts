@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Corruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Burg } from "@/model/political/burgs-generator";
@@ -127,5 +128,32 @@ describe("system economy shadow ledger", () => {
     SystemEconomy.refresh();
     expect(effectiveEconomyMode(pack.states[1])).toBe("market");
     expect(SystemEconomy.get(1)).toBeUndefined();
+  });
+
+  it("applies faction host effects to capacity, unrest and access", () => {
+    FactionEffects.clear();
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+
+    FactionEffects.set({
+      factionId: 1,
+      factionName: "Test Faction",
+      nodeKey: "hq",
+      burgId: 1,
+      provinceId: 1,
+      cell: 1,
+      capacity: 0.5,
+      unrest: 0.1,
+      stability: 3,
+      access: 0.05,
+      lines: []
+    });
+    SystemEconomy.refresh();
+    const affected = SystemEconomy.get(1)!;
+
+    expect(affected.distributable).toBeCloseTo(base.distributable + 0.5, 3);
+    expect(affected.unrest).toBeCloseTo(base.unrest + 0.1, 3);
+    expect(affected.access).toBeCloseTo(base.access + 0.05, 3);
+    FactionEffects.clear();
   });
 });

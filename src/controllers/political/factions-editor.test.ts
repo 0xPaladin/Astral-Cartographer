@@ -83,7 +83,7 @@ describe("FactionsEditor", () => {
     expect(bodySection.querySelector('#factionsRows [data-col="stash"]')?.textContent).toContain("5");
   });
 
-  it("shows influence instead of credits for factions in a command polity", () => {
+  it("shows capacity instead of credits for factions in a command polity", () => {
     pack.states[1].economy = { ...noFinance(), mode: "command" };
     pack.burgs[1].state = 1;
     const faction = Factions.add({
@@ -97,14 +97,15 @@ describe("FactionsEditor", () => {
 
     FactionsEditor.open();
     const income = document.querySelector('#factionsRows [data-col="income"]');
-    expect(income?.textContent).toContain("✦");
+    expect(income?.textContent).toContain("⚙");
     expect(income?.textContent).not.toContain("🟡");
-    expect(document.querySelector("#factionsFooterIncome")?.textContent).toContain("✦");
+    expect(document.querySelector("#factionsFooterIncome")?.textContent).toContain("⚙");
 
     openOutpostsDialog(faction.i);
     const dialog = document.querySelector("#factionOutpostsDialog")!;
-    expect(dialog.textContent).toContain("Daily influence");
-    expect(dialog.querySelector(".factionLedger")?.textContent).toContain("✦");
+    expect(dialog.textContent).toContain("Capacity");
+    expect(dialog.textContent).toContain("Reserve");
+    expect(dialog.textContent).toContain("Net");
   });
 
   it("filters factions by category and search", () => {

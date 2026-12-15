@@ -18,7 +18,7 @@ import {
   scaleLabel,
   teamName
 } from "@/data/settings/terms";
-import { factionNodeCrew, factionNodeHostPresence } from "@/model/physical/living-faction-economy";
+import { factionHostEffects, factionNodeCrew, factionNodeHostPresence } from "@/model/physical/living-faction-economy";
 import { Living } from "@/model/physical/living-generator";
 import { factionStashSummary } from "@/model/physical/living-stash";
 import {
@@ -32,7 +32,7 @@ import {
 } from "@/model/political/downtime-engine";
 import { FACTION_SCALE_WORDS, FACTION_SCALES, normalizeFactionScale } from "@/model/political/faction-scale";
 import { Factions, factionDowntimeMetrics, syncFactionState } from "@/model/political/factions-generator";
-import { formatFactionValue, formatInfluence, formatPrice } from "@/model/units";
+import { formatCapacity, formatFactionValue, formatPrice } from "@/model/units";
 import { Layers } from "@/renderers/layers";
 import { isAstralView } from "@/renderers/view-mode";
 import { Csv } from "@/services/io/csv";
@@ -88,6 +88,13 @@ const CSV_COLUMNS = [
   "Outposts Count",
   "Income",
   "Influence / Day",
+  "Gross",
+  "Friction",
+  "Upkeep",
+  "Net",
+  "Reserve",
+  "Shortage",
+  "Unrest (%)",
   "Prosperity (%)",
   "Stability (%)",
   "Expansionism",
@@ -225,7 +232,61 @@ function renderRevenueStreamsHtml(breakdown: FactionYieldBreakdown): string {
     .join("");
 }
 
+function renderFactionCapacityLedger(faction: Faction, breakdown: FactionYieldBreakdown): string {
+  const ledger = breakdown.ledger!;
+  const row = (label: string, value: number, formatter = formatCapacity, tipText = "") =>
+    `<div ${tipText ? `data-tip="${escapeHtml(tipText)}"` : ""} class="row plain"><span class="name">${escapeHtml(label)}</span><span class="right ${tone(value)}">${formatter(value)}</span></div>`;
+  const outputRows = Object.entries(ledger.output)
+    .filter(([, value]) => value >= 0.005)
+    .map(([kind, value]) => row(capitalize(kind), value, v => `${rn(v * 100)}%`))
+    .join("");
+  const hostRows = factionHostEffects(faction, ledger)
+    .flatMap(effect =>
+      effect.lines.map(line => {
+        const formatted =
+          line.kind === "capacity"
+            ? formatCapacity(line.value)
+            : line.kind === "stability"
+              ? `${line.value > 0 ? "+" : ""}${rn(line.value, 1)}%`
+              : `${line.value > 0 ? "+" : ""}${rn(line.value * 100, 1)}%`;
+        return row(`${effect.nodeKey === "hq" ? t("HQ") : t("Outpost")} · ${line.label}`, line.value, () => formatted);
+      })
+    )
+    .join("");
+
+  return /* html */ `
+    <div class="factionLedger columns" id="factionCapacityLedger">
+      <div>
+        <h4>${t("Capacity")}</h4>
+        ${row(t("Gross"), ledger.gross, formatCapacity, t("Crew and building production before friction"))}
+        ${row(t("Friction"), -ledger.friction, formatCapacity, t("Reach, secrecy and hostile friction"))}
+        ${row(t("Distributable"), ledger.distributable, formatCapacity)}
+        <h4 style="margin-top: 6px;">${t("Upkeep")}</h4>
+        ${row(t("Buildings"), ledger.upkeep.buildings)}
+        ${row(t("Forces"), ledger.upkeep.forces)}
+        ${row(t("Administration"), ledger.upkeep.administration)}
+        ${row(t("Court"), ledger.upkeep.court)}
+        ${row(t("Corruption"), ledger.upkeep.corruption)}
+        <div class="total">${row(t("Net"), ledger.net, formatCapacity, t("Capacity left after upkeep"))}</div>
+        ${ledger.shortage > 0 ? row(t("Shortage"), ledger.shortage, formatCapacity, t("Local unmet need")) : ""}
+      </div>
+      <div>
+        <h4>${t("Reserve & Cohesion")}</h4>
+        ${row(t("Reserve"), ledger.reserve, formatCapacity)}
+        ${row(t("Reserve after season"), ledger.reserveAfterSeason, formatCapacity)}
+        ${row(t("Unrest"), ledger.unrest, v => `${rn(v * 100)}%`, t("Shortage, size and secrecy pressure"))}
+        ${row(t("Influence"), faction.influence ?? 0, v => `${rn(v)}%`)}
+        <h4 style="margin-top: 6px;">${t("Output")}</h4>
+        ${outputRows || `<div class="muted">${t("No output yet")}</div>`}
+        <h4 style="margin-top: 6px;">${t("Host impact")}</h4>
+        ${hostRows || `<div class="muted">${t("No host effect")}</div>`}
+      </div>
+    </div>
+  `;
+}
+
 function renderFactionEconomyLedger(faction: Faction, breakdown: FactionYieldBreakdown): string {
+  if (breakdown.ledger) return renderFactionCapacityLedger(faction, breakdown);
   const econ = breakdown.economy;
   const money = (value: number) => formatFactionValue(value, breakdown.mode);
   const revRow = (label: string, value: number, tipText = "", rowTone = "positive", id = "") =>
@@ -336,10 +397,24 @@ const columns: EditorColumn<Faction>[] = [
   },
   {
     key: "income",
-    label: t("Income"),
+    label: t("Net"),
     width: "5.5em",
     tip: EconomyTerms.influence(),
-    sortBy: f => Living.getFactionYieldBreakdown(f).dailyIncome,
+    sortBy: f => Living.getFactionYieldBreakdown(f).ledger?.net ?? Living.getFactionYieldBreakdown(f).dailyIncome,
+    sortType: "number"
+  },
+  {
+    key: "reserve",
+    label: t("Reserve"),
+    width: "5em",
+    sortBy: f => Living.getFactionYieldBreakdown(f).ledger?.reserve ?? 0,
+    sortType: "number"
+  },
+  {
+    key: "unrest",
+    label: t("Unrest"),
+    width: "4.5em",
+    sortBy: f => Living.getFactionYieldBreakdown(f).ledger?.unrest ?? 0,
     sortType: "number"
   },
   {
@@ -583,16 +658,18 @@ function renderFactionsPage(view: TableView<Faction>): void {
   const validCount = pack.factions?.filter(f => f && f.i > 0 && !f.removed).length ?? view.all.length;
   const breakdowns = view.all.map(faction => ({ faction, breakdown: Living.getFactionYieldBreakdown(faction) }));
   const marketIncome = breakdowns.filter(entry => entry.breakdown.mode === "market");
-  const influenceIncome = breakdowns.filter(entry => entry.breakdown.mode !== "market");
+  const capacityIncome = breakdowns.filter(entry => entry.breakdown.mode !== "market");
   const average = (entries: typeof breakdowns) =>
     entries.length ? entries.reduce((sum, entry) => sum + entry.breakdown.dailyIncome, 0) / entries.length : 0;
+  const averageCapacity = (entries: typeof breakdowns) =>
+    entries.length ? entries.reduce((sum, entry) => sum + (entry.breakdown.ledger?.net ?? 0), 0) / entries.length : 0;
   ensureEl("factionsFooterCount").innerHTML = t("{{shown}} of {{total}}", {
     shown: view.all.length,
     total: validCount
   });
   ensureEl("factionsFooterIncome").textContent = [
     marketIncome.length ? formatPrice(average(marketIncome)) : "",
-    influenceIncome.length ? formatInfluence(average(influenceIncome)) : ""
+    capacityIncome.length ? formatCapacity(averageCapacity(capacityIncome)) : ""
   ]
     .filter(Boolean)
     .join(" · ");
@@ -654,7 +731,9 @@ function renderFactionsPage(view: TableView<Faction>): void {
         <span data-col="outposts" class="badge pointer" data-action="outposts" data-tip="${t("Click to manage branches and Pathfinder facilities")}">${f.outposts?.length || 0}</span>
         <select data-col="scale" data-action="scale" data-tip="${t("Multiplier for staff, facilities and gold")}">${FACTION_SCALES.map(step => `<option value="${step}" ${step === pf.scale ? "selected" : ""}>${step}×</option>`).join("")}</select>
         <span data-col="headcount" style="text-align: center;" data-tip="${t("Pathfinder staff ({{scale}}× scale) across {{n}} facilities", { scale: pf.scale, n: pf.buildingCount })}">${pf.headcount}</span>
-        <span data-col="income" style="text-align: center;">${formatDailyIncome(breakdown.dailyIncome, breakdown.mode)}</span>
+        <span data-col="income" style="text-align: center;">${breakdown.ledger ? formatCapacity(breakdown.ledger.net) : formatDailyIncome(breakdown.dailyIncome, breakdown.mode)}</span>
+        <span data-col="reserve" style="text-align: center;">${breakdown.ledger ? formatCapacity(breakdown.ledger.reserve) : "—"}</span>
+        <span data-col="unrest" style="text-align: center;">${breakdown.ledger ? `${rn(breakdown.ledger.unrest * 100)}%` : "—"}</span>
         <span data-col="stash" style="text-align: center;" data-tip="${escapeHtml(
           stash.hasStash
             ? `${t("{{nature}}: about {{months}} months of surplus", {
@@ -829,6 +908,13 @@ function exportCsv(): void {
       f.outposts?.length ?? 0,
       rn(b.dailyIncome, 2),
       b.mode === "market" ? "" : rn(b.influenceDaily, 2),
+      b.ledger ? rn(b.ledger.gross, 2) : "",
+      b.ledger ? rn(b.ledger.friction, 2) : "",
+      b.ledger ? rn(b.ledger.upkeep.total, 2) : "",
+      b.ledger ? rn(b.ledger.net, 2) : "",
+      b.ledger ? rn(b.ledger.reserve, 2) : "",
+      b.ledger ? rn(b.ledger.shortage, 2) : "",
+      b.ledger ? rn(b.ledger.unrest * 100) : "",
       rn(b.prosperity * 100),
       rn(b.stability * 100),
       f.expansionism,
@@ -1326,6 +1412,8 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           ? `${n} ${n === 1 ? t("active node") : t("active nodes")} · ${t("{{share}}% of host product", { share: econ.hostProductShare })}`
           : `${n} ${n === 1 ? t("active node") : t("active nodes")}`;
     }
+    const capacityEl = findEl("factionCapacityLedger");
+    if (capacityEl && next.ledger) capacityEl.outerHTML = renderFactionCapacityLedger(faction, next);
     const expEl = findEl("factionLedgerExpenses");
     if (expEl) expEl.innerHTML = renderExpensesPanel(faction, next);
     if (preserveFocusSelector && dlg) {

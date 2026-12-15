@@ -6,6 +6,7 @@ import { getPfRoom, getPfTeam } from "@/data/pathfinder-downtime";
 import { Corruption } from "@/model/economy/corruption";
 import { Deals } from "@/model/economy/deals";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import type { FactionEffect } from "@/model/economy/faction-effects";
 import { Prosperity } from "@/model/economy/prosperity";
 import { SystemEconomy } from "@/model/economy/system-economy";
 import { Taxes } from "@/model/economy/taxes";
@@ -67,6 +68,35 @@ const FACTION_COURT_RATE: Record<FactionCategory, number> = {
   religious: 0.05,
   political: 0.05,
   adventuring: 0.01
+};
+
+const FACTION_CLAIM_RATE: Record<FactionCategory, number> = {
+  commercial: 0.35,
+  underworld: 0.65,
+  martial: 0.4,
+  religious: 0.25,
+  political: 0.4,
+  adventuring: 0.3
+};
+
+const FACTION_LOCAL_SPEND_SHARE: Record<FactionCategory, number> = {
+  commercial: 0.6,
+  underworld: 0.3,
+  martial: 0.5,
+  religious: 0.55,
+  political: 0.5,
+  adventuring: 0.5
+};
+
+const HOST_EFFECT = {
+  tradeCapacity: 0.12,
+  goodsCapacity: 0.08,
+  extractionCapacity: 0.2,
+  extractionUnrest: 0.08,
+  securityUnrest: 0.05,
+  influenceStability: 0.04,
+  serviceStability: 0.03,
+  influenceAccess: 0.03
 };
 
 export const FACTION_GUARD_OUTPUT_WEIGHT = 0.8; // guards produce security, not full economic output
@@ -1261,4 +1291,60 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
     unrest: rn(unrest, 3),
     nodes: nodeLedgers
   };
+}
+
+/** The local host lines a faction's active nodes write onto systems and provinces. */
+export function factionHostEffects(faction: Faction, ledger: FactionLedger): FactionEffect[] {
+  const nodes = new Map(activeFactionNodes(faction).map(entry => [entry.nodeKey, entry.node]));
+  const totalGross = ledger.nodes.reduce((sum, node) => sum + node.gross, 0);
+  const claimRate = FACTION_CLAIM_RATE[faction.category] ?? 0.4;
+  const localSpendShare = FACTION_LOCAL_SPEND_SHARE[faction.category] ?? 0.5;
+
+  return ledger.nodes.flatMap(nodeLedger => {
+    const node = nodes.get(nodeLedger.nodeKey);
+    if (!node || nodeLedger.gross <= 0) return [];
+    const mix = nodeLedger.output;
+    const gross = nodeLedger.gross;
+    const upkeepShare =
+      totalGross > 0
+        ? ledger.upkeep.total * (gross / totalGross)
+        : ledger.upkeep.total / Math.max(1, ledger.nodes.length);
+    const claim = gross * claimRate;
+    const localSpend = upkeepShare * localSpendShare;
+    const capacity =
+      localSpend -
+      claim +
+      gross *
+        (mix.trade * HOST_EFFECT.tradeCapacity +
+          mix.goods * HOST_EFFECT.goodsCapacity -
+          mix.extraction * HOST_EFFECT.extractionCapacity);
+    const unrest = gross * (mix.extraction * HOST_EFFECT.extractionUnrest - mix.security * HOST_EFFECT.securityUnrest);
+    const stability =
+      gross * (mix.influence * HOST_EFFECT.influenceStability + mix.service * HOST_EFFECT.serviceStability);
+    const access = gross * mix.influence * HOST_EFFECT.influenceAccess;
+    const cell = node.burgId ? (pack.burgs?.[node.burgId]?.cell ?? node.cell) : node.cell;
+    const provinceId = pack.cells?.province?.[cell] ?? 0;
+    const lines = [
+      { kind: "capacity" as const, label: "Capacity", value: rn(capacity, 2) },
+      { kind: "unrest" as const, label: "Unrest", value: rn(unrest, 3) },
+      { kind: "stability" as const, label: "Stability", value: rn(stability, 2) },
+      { kind: "access" as const, label: "Access", value: rn(access, 3) }
+    ].filter(line => Math.abs(line.value) >= 0.005);
+
+    return [
+      {
+        factionId: faction.i,
+        factionName: faction.name,
+        nodeKey: nodeLedger.nodeKey,
+        burgId: node.burgId,
+        provinceId,
+        cell,
+        capacity: rn(capacity, 2),
+        unrest: rn(unrest, 3),
+        stability: rn(stability, 2),
+        access: rn(access, 3),
+        lines
+      }
+    ];
+  });
 }

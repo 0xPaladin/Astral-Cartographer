@@ -1,6 +1,7 @@
 import { Corruption, type ProvinceCorruption } from "@/model/economy/corruption";
 import { getNeedsCost } from "@/model/economy/demand";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { Goods } from "@/model/economy/goods-generator";
 import { accessFromParts } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
@@ -75,7 +76,8 @@ class SystemEconomyModule {
       options.map?.goods,
       options.map?.astralEconomy,
       options.map?.astralEconomy ? JSON.stringify(options.map.astralEconomy.profiles) : "",
-      options.generation?.setting
+      options.generation?.setting,
+      FactionEffects.revision
     ];
     if (source.every((value, index) => value === this.source[index])) return;
     this.source = source;
@@ -146,7 +148,10 @@ class SystemEconomyModule {
       MAX_FRICTION
     );
     const friction = gross * frictionRate;
-    const distributable = Math.max(0, gross - friction);
+    const factionCapacity = FactionEffects.capacityForBurg(burg.i!);
+    const factionUnrest = FactionEffects.unrestForBurg(burg.i!);
+    const factionAccess = FactionEffects.accessForBurg(burg.i!);
+    const distributable = Math.max(0, gross - friction + factionCapacity);
 
     const needsCost = safeNeedsCost();
     const sizeFactor = 1 + SIZE_UPKEEP_DRAG * Math.log10(Math.max(1, peopleMillions));
@@ -170,13 +175,16 @@ class SystemEconomyModule {
     const comfort = needsCost > 0 ? net / (peopleMillions * needsCost) : 0;
     const variety = 1 + Math.log1p(net);
     const served = infrastructureProvision(state, burg, infrastructureByState);
-    const access = Math.max(
-      profile.accessFloor,
-      accessFromParts(needsMet, comfort, variety, served, profile.needsFloor)
+    const access = minmax(
+      Math.max(profile.accessFloor, accessFromParts(needsMet, comfort, variety, served, profile.needsFloor)) +
+        factionAccess,
+      0,
+      1
     );
     const unrest = minmax(
       ((1 - needsMet) * UNREST_SCALE + Math.max(0, Math.log10(Math.max(1, peopleMillions))) * SIZE_UNREST) *
-        profile.unrestMultiplier,
+        profile.unrestMultiplier +
+        factionUnrest,
       0,
       1
     );

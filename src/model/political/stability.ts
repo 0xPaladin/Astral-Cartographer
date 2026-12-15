@@ -1,6 +1,7 @@
 import { Accounts } from "@/model/economy/accounts";
 import { Corruption, type ProvinceCorruption } from "@/model/economy/corruption";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Prosperity } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
@@ -122,13 +123,14 @@ class StabilityModule {
         ...(prov?.simStabilityAdjustments ?? []),
         ...markerAdjustments
       ].reduce((sum, line) => sum + line.value / 100, 0);
+      const factionAdjustments = province.id ? FactionEffects.stabilityForProvince(province.id) / 100 : 0;
       const parts: Record<StabilityPart, number> = {
         ...shared,
         prosperity: PROSPERITY * Math.min(1, prosperity / PROSPERITY_TOP),
         remoteness: -REMOTENESS * province.remoteness,
         diversity: -DIVERSITY * province.diversity,
         corruption: -CORRUPTION * Math.min(1, corruption / CORRUPTION_TOP),
-        adjustments: stateAdjustments + provAdjustments
+        adjustments: stateAdjustments + provAdjustments + factionAdjustments
       };
       const stability = minmax(
         STABILITY_PARTS.reduce((sum, part) => sum + parts[part], 0),

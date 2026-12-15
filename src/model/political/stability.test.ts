@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Accounts } from "@/model/economy/accounts";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { Goods } from "@/model/economy/goods-generator";
 import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Prosperity } from "@/model/economy/prosperity";
@@ -115,6 +116,25 @@ describe("Stability.get", () => {
     const prov = Stability.getProvince(1)!;
     expect(prov.parts.adjustments).toBeCloseTo(-0.01);
     expect(Stability.get(1)!.parts.adjustments).toBeCloseTo(-0.01);
+  });
+
+  it("sums faction host stability effects per province", () => {
+    FactionEffects.clear();
+    FactionEffects.set({
+      factionId: 1,
+      factionName: "Test Faction",
+      nodeKey: "hq",
+      burgId: 1,
+      provinceId: 1,
+      cell: 1,
+      capacity: 0,
+      unrest: 0,
+      stability: 5,
+      access: 0,
+      lines: []
+    });
+    expect(FactionEffects.stabilityForProvince(1)).toBe(5);
+    FactionEffects.clear();
   });
 });
 
