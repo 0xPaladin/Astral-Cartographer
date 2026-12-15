@@ -79,6 +79,9 @@ function getCenteredMarket(burgId: number) {
   return pack.markets?.find(market => market.centerBurgId === burgId);
 }
 
+const isNonMarket = (system: StarSystem): boolean =>
+  Boolean(system.state && effectiveEconomyMode(pack.states[system.state]) !== "market");
+
 const SOURCE_LABELS: Record<string, string> = {
   sector: "sector policy",
   system: "system",
@@ -180,7 +183,10 @@ const columns: EditorColumn<StarSystem>[] = [
     width: "6.5em",
     hidden: true,
     mobileHidden: true,
-    sortBy: system => forSystemBurg(system.id)?.profile.product ?? rn(pack.burgs[system.id]?.product || 0, 2)
+    sortBy: system =>
+      isNonMarket(system)
+        ? rn(SystemEconomy.get(system.id)?.gross ?? 0, 2)
+        : (forSystemBurg(system.id)?.profile.product ?? rn(pack.burgs[system.id]?.product || 0, 2))
   },
   {
     key: "prosperity",
@@ -189,7 +195,11 @@ const columns: EditorColumn<StarSystem>[] = [
     hidden: true,
     mobileHidden: true,
     tip: sentences(EconomyTerms.prosperity(), EconomyTerms.openValue()),
-    sortBy: system => forSystemBurg(system.id)?.profile.prosperity ?? Prosperity.getBurg(system.id)?.prosperity ?? -1
+    sortBy: system =>
+      (isNonMarket(system) ? SystemEconomy.get(system.id)?.access : undefined) ??
+      forSystemBurg(system.id)?.profile.prosperity ??
+      Prosperity.getBurg(system.id)?.prosperity ??
+      -1
   },
   {
     key: "development",
@@ -213,6 +223,7 @@ const columns: EditorColumn<StarSystem>[] = [
     mobileHidden: true,
     tip: sentences(EconomyTerms.wealth(), EconomyTerms.openValue()),
     sortBy: system => {
+      if (isNonMarket(system)) return SystemEconomy.get(system.id)?.prosperityBreakdown?.comfort ?? -1;
       const profile = forSystemBurg(system.id)?.profile;
       if (profile) return profile.productPerPerson;
       const b = pack.burgs[system.id];
@@ -225,7 +236,10 @@ const columns: EditorColumn<StarSystem>[] = [
     width: "6.5em",
     hidden: true,
     mobileHidden: true,
-    sortBy: system => rn(pack.burgs[system.id]?.treasury || 0, 2)
+    sortBy: system =>
+      isNonMarket(system)
+        ? rn(SystemEconomy.get(system.id)?.stockpile ?? 0, 2)
+        : rn(pack.burgs[system.id]?.treasury || 0, 2)
   },
   {
     key: "net",
@@ -300,7 +314,10 @@ const columns: EditorColumn<StarSystem>[] = [
 
 const systemsTable = initEditorTable<StarSystem>({
   dialogId,
-  getData: () => sortDataByColumns(dialogId, getFilteredSystems(), columns),
+  getData: () => {
+    SystemEconomy.refresh();
+    return sortDataByColumns(dialogId, getFilteredSystems(), columns);
+  },
   onUpdate: renderSystemRows
 });
 
@@ -466,19 +483,26 @@ function renderSystemRows(view: TableView<StarSystem>): void {
     const stat = forSystemBurg(system.id);
     const profile = stat?.profile;
     const source = sourceNote(profile?.authority);
-    const grossProduct = profile ? rn(profile.product, 2) : rn(b?.product || 0, 2);
+    const nonMarket = isNonMarket(system);
+    const local = nonMarket ? SystemEconomy.get(system.id) : undefined;
+    const grossProduct = nonMarket
+      ? rn(local?.gross ?? 0, 2)
+      : profile
+        ? rn(profile.product, 2)
+        : rn(b?.product || 0, 2);
     const productPerCapita = profile
       ? rn(profile.productPerPerson, 2)
       : b && b.population! > 0
         ? rn((b.product || 0) / b.population!, 2)
         : 0;
-    const treasury = rn(b?.treasury || 0, 2);
+    const comfort = local?.prosperityBreakdown?.comfort ?? null;
+    const treasury = nonMarket ? rn(local?.stockpile ?? 0, 2) : rn(b?.treasury || 0, 2);
     const living = profile ? null : Prosperity.getBurg(system.id);
-    const prosperity = profile?.prosperity ?? living?.prosperity ?? null;
+    const prosperity = nonMarket
+      ? (local?.access ?? profile?.prosperity ?? living?.prosperity ?? null)
+      : (profile?.prosperity ?? living?.prosperity ?? null);
     const development = profile?.development ?? (b ? pack.cells.development?.[b.cell] : undefined);
     const market = getCenteredMarket(system.id);
-    const nonMarket = Boolean(system.state && effectiveEconomyMode(pack.states[system.state]) !== "market");
-    const local = SystemEconomy.get(system.id);
     const rowOpenTip = nonMarket ? capacityTip : openTip;
 
     lines += /* html */ `<div
@@ -495,7 +519,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         data-population="${system.population}"
         data-grossproduct="${grossProduct}"
         data-prosperity="${prosperity == null ? "" : rn(prosperity * 100)}"
-        data-productpercapita="${nonMarket ? "" : productPerCapita}"
+        data-productpercapita="${nonMarket ? (comfort == null ? "" : rn(comfort, 2)) : productPerCapita}"
         data-treasury="${treasury}"
         data-net="${nonMarket ? rn(local?.net ?? 0, 2) : ""}"
         data-upkeep="${nonMarket ? rn(local?.upkeep.total ?? 0, 2) : ""}"
@@ -516,11 +540,15 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         ).join("")}</select>
         <input data-tip="${t("Culture Set")}" value="${escapeHtml(system.cultureSet)}" data-col="cultureSet" disabled />
         <input data-tip="${t("Population")}" value="${population}" data-col="population" disabled />
-        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(EconomyTerms.product(), rowOpenTip)}${escapeHtml(source)}">
-          <span>${getMoneySymbol()}</span>
-          <input class="pointer" value="${grossProduct}" readonly />
+        <div data-col="grossproduct" class="burgEconomy pointer" data-tip="${sentences(nonMarket ? t("Gross system capacity") : EconomyTerms.product(), rowOpenTip)}${escapeHtml(nonMarket ? "" : source)}">
+          ${
+            nonMarket
+              ? formatCapacity(local?.gross ?? 0)
+              : `<span>${getMoneySymbol()}</span>
+          <input class="pointer" value="${grossProduct}" readonly />`
+          }
         </div>
-        <div data-col="prosperity" class="burgEconomy pointer" data-tip="${prosperity == null ? EconomyTerms.noData() : `${sentences(prosperityTip(prosperity), rowOpenTip)}${escapeHtml(source)}`}">
+        <div data-col="prosperity" class="burgEconomy pointer" data-tip="${prosperity == null ? EconomyTerms.noData() : `${sentences(prosperityTip(prosperity), rowOpenTip)}${escapeHtml(nonMarket ? "" : source)}`}">
           ${prosperity == null ? "—" : renderProsperityPercent(prosperity)}
         </div>
         ${
@@ -530,19 +558,25 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         }
         <div data-col="productpercapita" class="burgEconomy pointer" data-tip="${
           nonMarket
-            ? t("Wealth is not tracked in a non-market state. Click for system capacity.")
+            ? sentences(t("Comfort: surplus capacity per bare need"), rowOpenTip)
             : `${sentences(EconomyTerms.wealth(), rowOpenTip)}${escapeHtml(source)}`
         }">
           ${
             nonMarket
-              ? "—"
+              ? comfort == null
+                ? "—"
+                : `${rn(comfort, 2)}×`
               : `<span>${getMoneySymbol()}</span>
           <input class="pointer" value="${productPerCapita}" readonly />`
           }
         </div>
-        <div data-col="treasury" class="burgEconomy pointer" data-tip="${sentences(treasuryTip, rowOpenTip)}">
-          <span>${getMoneySymbol()}</span>
-          <input class="pointer" value="${treasury}" readonly />
+        <div data-col="treasury" class="burgEconomy pointer" data-tip="${sentences(nonMarket ? t("Local capacity stockpile") : treasuryTip, rowOpenTip)}">
+          ${
+            nonMarket
+              ? formatCapacity(local?.stockpile ?? 0)
+              : `<span>${getMoneySymbol()}</span>
+          <input class="pointer" value="${treasury}" readonly />`
+          }
         </div>
         <div data-col="net" class="pointer" data-tip="${nonMarket ? t("System net production after local upkeep") : t("Market systems use credits")}">
           ${nonMarket ? formatCapacity(local?.net ?? 0) : "—"}
@@ -684,6 +718,7 @@ function openSystemEditor(this: HTMLElement): void {
 }
 
 function downloadSystemsData(): void {
+  SystemEconomy.refresh();
   const rows = getSystems().map(system => {
     const b = pack.burgs[system.id];
     const provId = b ? pack.cells.province[b.cell] : 0;
@@ -692,10 +727,13 @@ function downloadSystemsData(): void {
     const culture = pack.cultures[system.culture]?.name || "";
     const living = Prosperity.getBurg(system.id);
     const profile = forSystemBurg(system.id)?.profile;
-    const prosperity = profile?.prosperity ?? living?.prosperity;
     const market = getCenteredMarket(system.id);
-    const nonMarket = Boolean(system.state && effectiveEconomyMode(pack.states[system.state]) !== "market");
-    const local = SystemEconomy.get(system.id);
+    const nonMarket = isNonMarket(system);
+    const local = nonMarket ? SystemEconomy.get(system.id) : undefined;
+    const prosperity = nonMarket
+      ? (local?.access ?? profile?.prosperity ?? living?.prosperity)
+      : (profile?.prosperity ?? living?.prosperity);
+    const comfort = local?.prosperityBreakdown?.comfort;
     return [
       system.id,
       system.name,
@@ -707,11 +745,19 @@ function downloadSystemsData(): void {
       regimeLabel(system.cultureRegime),
       system.cultureSet,
       system.population,
-      profile ? rn(profile.product, 2) : rn(b?.product || 0, 2),
+      nonMarket ? rn(local?.gross ?? 0, 2) : profile ? rn(profile.product, 2) : rn(b?.product || 0, 2),
       prosperity == null ? "" : rn(prosperity * 100),
       profile?.development ?? (b && pack.cells.development ? pack.cells.development[b.cell] : ""),
-      profile ? rn(profile.productPerPerson, 2) : b && b.population! > 0 ? rn((b.product || 0) / b.population!, 2) : 0,
-      rn(b?.treasury || 0, 2),
+      nonMarket
+        ? comfort != null
+          ? rn(comfort, 2)
+          : ""
+        : profile
+          ? rn(profile.productPerPerson, 2)
+          : b && b.population! > 0
+            ? rn((b.product || 0) / b.population!, 2)
+            : 0,
+      nonMarket ? rn(local?.stockpile ?? 0, 2) : rn(b?.treasury || 0, 2),
       nonMarket ? rn(local?.net ?? 0, 2) : "",
       nonMarket ? rn(local?.upkeep.total ?? 0, 2) : "",
       nonMarket ? rn((local?.unrest ?? 0) * 100) : "",

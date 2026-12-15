@@ -120,7 +120,7 @@ beforeEach(() => {
     exportedUnits: [],
     importedUnits: []
   });
-  vi.spyOn(SystemEconomy, "get").mockReturnValue({
+  const systemLedger = {
     burgId: 1,
     stateId: 1,
     mode: "command",
@@ -163,21 +163,38 @@ beforeEach(() => {
       factionAccess: 0,
       factionUnrest: 0
     }
-  } as never);
+  } as never;
+  vi.spyOn(SystemEconomy, "get").mockReturnValue(systemLedger);
+  vi.spyOn(SystemEconomy, "all").mockReturnValue([systemLedger]);
 });
 
 describe("EconomyOverview command state", () => {
-  it("shows the polity pool, budget priorities and forces without credits", () => {
+  it("shows the reordered cards and polity pool without friction, living prosperity or system contributions", () => {
     EconomyOverview.open("state", 1);
     const body = document.querySelector("#stateEconomy1Body")!;
+    const labels = [...body.querySelectorAll(".cards .label")].map(el => el.textContent?.trim());
 
-    expect(body.textContent).toContain("Gross");
-    expect(body.textContent).toContain("Net pool");
+    expect(labels).toEqual([
+      "Economy",
+      "State size",
+      "Population",
+      "Net pool",
+      "Upkeep",
+      "Supply security",
+      "Access",
+      "Prosperity",
+      "Unrest",
+      "Hard currency"
+    ]);
     expect(body.textContent).toContain("Budget priorities");
-    expect(body.textContent).toContain("Friction");
-    expect(body.textContent).toContain("Supply security");
-    expect(body.textContent).toContain("Stockpile");
-    expect(body.textContent).toContain("Hard currency");
+    expect(body.textContent).toContain("Pool");
+    expect(body.textContent).toContain("80%");
+    expect(body.textContent).not.toContain("Gross");
+    expect(body.textContent).not.toContain("Friction");
+    expect(body.textContent).not.toContain("Local upkeep");
+    expect(body.textContent).not.toContain("System contributions");
+    expect(body.textContent).not.toContain("Total population");
+    expect(body.textContent).not.toContain("Stockpile");
     expect(body.textContent).not.toContain("Sales tax");
   });
 
