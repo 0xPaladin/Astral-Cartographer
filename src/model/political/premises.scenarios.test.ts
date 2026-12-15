@@ -59,4 +59,57 @@ describe("premise culture rules", () => {
       expect(cells.every(cell => pack.cells.culture[cell] === state.culture)).toBe(true);
     }
   });
+
+  it("gives one empire a dominant share of the land", { timeout: 120_000 }, async () => {
+    configureSector();
+    options.generation.cultures.set = "astralTrek";
+    options.generation.states.limit = 18;
+    options.generation.premise = { dominantPower: { share: 0.35 } };
+    await generateMap({ seed: "premise-dominant", points: 1000 });
+
+    const land = pack.cells.i.filter(cell => pack.cells.h[cell] >= 20).length;
+    const shares = living(pack.states).map(state => {
+      const area = pack.cells.i.filter(cell => pack.cells.h[cell] >= 20 && pack.cells.state[cell] === state.i).length;
+      return area / land;
+    });
+    const largest = Math.max(...shares);
+    expect(largest).toBeGreaterThanOrEqual(0.3);
+    expect(largest).toBeLessThanOrEqual(0.4);
+  });
+
+  it("puts exactly the asked share of empires at war", { timeout: 120_000 }, async () => {
+    configureSector();
+    options.generation.cultures.set = "astralTrek";
+    options.generation.states.limit = 18;
+    options.generation.premise = { atWar: { share: 2 / 3 } };
+    await generateMap({ seed: "premise-war", points: 1000 });
+
+    const states = living(pack.states);
+    const openWars = (state: (typeof states)[number]) => state.campaigns?.filter(campaign => !campaign.end) ?? [];
+    const belligerents = states.filter(state => openWars(state).length > 0);
+    expect(belligerents).toHaveLength(Math.round((2 / 3) * states.length));
+
+    for (const state of belligerents) {
+      expect(state.diplomacy?.filter(relation => relation === "Enemy").length ?? 0).toBeGreaterThan(0);
+      for (const campaign of openWars(state)) {
+        expect(pack.states[campaign.attacker].diplomacy?.[campaign.defender]).toBe("Enemy");
+        expect(pack.states[campaign.defender].diplomacy?.[campaign.attacker]).toBe("Enemy");
+      }
+    }
+    for (const state of states.filter(state => !belligerents.includes(state))) {
+      expect(state.diplomacy?.includes("Enemy") ?? false).toBe(false);
+    }
+  });
+
+  it("starts no wars when the share is zero", { timeout: 120_000 }, async () => {
+    configureSector();
+    options.generation.cultures.set = "astralTrek";
+    options.generation.states.limit = 12;
+    options.generation.premise = { atWar: { share: 0 } };
+    await generateMap({ seed: "premise-peace", points: 1000 });
+
+    const states = living(pack.states);
+    expect(states.some(state => state.campaigns?.some(campaign => !campaign.end))).toBe(false);
+    expect(states.some(state => state.diplomacy?.includes("Enemy"))).toBe(false);
+  });
 });

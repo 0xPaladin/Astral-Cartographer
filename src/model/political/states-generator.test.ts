@@ -632,3 +632,37 @@ describe("StatesModule.setEconomyMode", () => {
     expect(() => States.setEconomyMode(1, "nope" as never)).toThrow();
   });
 });
+
+describe("StatesModule.declareWar", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("adds an open campaign, enemy relations and a chronicle line", () => {
+    vi.stubGlobal("options", { map: { lore: { calendar: { year: 500 } } } });
+    vi.stubGlobal("pack", {
+      states: [
+        { i: 0, name: "Neutrals", diplomacy: [] },
+        { i: 1, name: "Aurora", diplomacy: ["x", "x"] },
+        { i: 2, name: "Kessel", diplomacy: ["x", "x"] }
+      ],
+      cells: { i: [0, 1], h: [30, 30], state: [1, 2] }
+    });
+
+    States.declareWar(1, 2);
+
+    const states = pack.states as any[];
+    expect(states[1].diplomacy[2]).toBe("Enemy");
+    expect(states[2].diplomacy[1]).toBe("Enemy");
+    expect(states[1].campaigns).toHaveLength(1);
+    expect(states[1].campaigns[0]).toMatchObject({
+      attacker: 1,
+      defender: 2,
+      start: 500,
+      name: "Aurora-Kesselian War"
+    });
+    expect(states[2].campaigns).toEqual(states[1].campaigns);
+    expect(states[0].diplomacy).toEqual([["Aurora-Kesselian War", "Aurora declared a war on Kessel"]]);
+    expect(() => States.declareWar(1, 1)).toThrow("cannot go to war with itself");
+  });
+});

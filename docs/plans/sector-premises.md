@@ -1,6 +1,6 @@
 # Plan — Sector Premises
 
-**Created:** 2026-12-14. **Status:** Phases 0–1 shipped; phases 2–5 proposed.
+**Created:** 2026-12-14. **Status:** Phases 0–2 shipped; phases 3–5 proposed.
 
 **Companions:** [setting-content.md](setting-content.md), [automation-scripts.md](automation-scripts.md),
 [system-society-roadmap.md](system-society-roadmap.md), [sector-persistence.md](sector-persistence.md).
@@ -146,12 +146,15 @@ The rules are the state; the presets are only chips in the UI.
    realms; the rule seats surface empires, which is what the sector shell generates.
 3. **At war** — when `atWar` is set, `generateDiplomacy` skips its random war declarations (relations still roll),
    and the rule then declares wars deterministically: the two largest empires first, then the largest unengaged
-   empires paired with their largest neighbour, until the participant share reaches the target. A new
-   `States.declareWar(attacker, defender)` primitive opens a campaign, sets `Enemy` both ways and writes the
-   chronicle line. A share of `0` means no wars.
-4. **Dominant power** — the empire whose capital holds the most people (tie seeded) gets a land quota of `share` of
-   the claimed land; the expansion queue stops it at the quota and the rest grow naturally. The result is a large
-   block with a spread of smaller powers, without changing the number of empires.
+   empire paired with its largest free neighbour. When one more belligerent is needed to reach an odd target, that
+   empire joins the largest belligerent instead. The target is the share of living empires at war (round to the
+   nearest empire; any positive share is at least one war). A new `States.declareWar(attacker, defender)` primitive
+   opens a campaign, sets `Enemy` both ways and writes the chronicle line. A share of `0` means no wars.
+4. **Dominant power** — the empire seated on the largest land (then the most people; ties by id) gets a land quota
+   of `share` of the land: its frontier is cheaper than the others' (a step of 1 against the base 10, growth ×10) and
+   the normal growth limit does not stop it, while the quota does. The rest grow naturally, so the sector reads as
+   one large block among a spread of smaller powers without changing the number of empires. If the dominant's
+   accessible land is smaller than the quota, it takes what it can.
 5. **Neutral zone** — after expansion and before naming and neighbours: take the shared borders of the chosen sides
    (`largest-borders` is the largest empire against each neighbour; `largest-pair` the two largest;
    `every-border` all state borders), cut a band of `width` cells into both sides, release it to state 0 with
@@ -166,7 +169,7 @@ provinces, routes, development, religions, markets, fleets, zones, history, worl
 
 | Existing option | With the rules |
 |---|---|
-| **Empires** | Still the maximum number of capitals, except one empire per culture, which seats exactly one empire for every living culture and so may seat more than the slider asks. One culture per empire can leave an empire smaller than the roll would give; dominant power caps one of them. |
+| **Empires** | Still the maximum number of capitals, except one empire per culture, which seats exactly one empire for every living culture and so may seat more than the slider asks. One culture per empire can leave an empire smaller than the roll would give; dominant power lifts one empire to its share. |
 | **Species / Cultures** | Still the number of peoples. One culture per empire makes the borders follow the culture map; one empire per culture makes each people seat a single empire, with none left out. |
 | **Independent Systems** | Free burgs keep their neutral land; they cannot claim a neutral zone. |
 | **Size Variety** | Still spreads the empires that are not the dominant one. |
@@ -191,7 +194,7 @@ The presets apply in any setting; the setting decides which cultures fill them a
 |---|---|---|---|---|
 | **0 — Rules scaffolding** ✅ | `PremiseRules` schema and registry, `options.generation.premise`, shell state, the Premise fold with toggles and preset chips, envelope persistence. No generation change. | `src/data/premises/*`, `options-schema.ts`, `shell-state.ts`, `create-tab.ts`, `world-persistence.ts` | A ruleset is kept in the generation requests (options, recipes, envelopes); an empty ruleset changes nothing. | M |
 | **1 — Culture and uniqueness** ✅ | `oneCulturePerEmpire` in `expandStates` and `normalize`; `oneEmpirePerCulture` before `createStates`, including capital promotion for a culture that has none. | `states-generator.ts`, `premises.ts` | Every empire's cells share its culture; every living culture seats exactly one surface empire; a culture with no capital gets one promoted; a culture with no burg is skipped with a warning. | M |
-| **2 — Sizes and war** | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0 and 1. | M |
+| **2 — Sizes and war** ✅ | `dominantPower` quota; `atWar` share with the war-skipping diplomacy flag and `States.declareWar`. | `states-generator.ts`, `premises.ts` | The dominant empire's share sits in band; the war participant share matches the setting including 0, 1/3, 2/3 and 1. | M |
 | **3 — Neutral zone** | Border band selection, release, zone storage, block on all claimers, buffer development. | `premises.ts`, `states-generator.ts`, `development-generator.ts`, `zones-generator.ts` | The band is unclaimed, the zone exists, border development stays in band, and `States.recalculate()` does not re-claim it. | M |
 | **4 — Presets and docs** | The two presets, Create blurbs, wiki page `Premises.md`, updates to `Setting-Packs.md` and `Astral-Cartographer.md`. | `src/data/premises/*`, `docs/wiki/*` | Both preset combinations generate and read as described in section 6; any rule can be toggled independently. | S |
 | **5 — Scripting surface** | `sector.setPremise(rules)`, `world.state.setForm`, `world.state.declareWar`, `world.state.carveZone between width`, `sector.generate`; a `sector:generated` event delivered to pinned scripts' `@on`. | `src/bridge/scripting/*`, `src/shell/scripting/*`, `src/shell/shell-state.ts` | A ruleset can be applied from a script, run dry, exported and replayed. | M |
@@ -210,8 +213,8 @@ Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do
   a burg is skipped with a warning; the count follows the cultures, not the slider.
 - **At war**: participant share equals the target for 0, 1/3, 2/3 and 1; `Enemy` relations both ways; a campaign is
   open for every war; no random wars are added when the rule is on.
-- **Dominant power**: the dominant empire's land share sits in band ±5 points; every other empire starts from the
-  capital size it would have had.
+- **Dominant power**: the dominant empire's land share sits in band ±5 points; the other empires keep their natural
+  size variety rather than a fixed share.
 - **Neutral zone**: the band is state 0, the zone is saved and named, systems inside are independent, and
   `States.recalculate()` leaves the band unclaimed; `freeBurgs` does not grow into it.
 - **Blends** (scenario): each rule alone and all five together, on a Trek and a Grimdark sector; counts and culture
@@ -298,3 +301,26 @@ so an empty and a filled ruleset both generate the same map.
 
 **Verification:** `tsc` clean; political suites **36 files / 468 tests**; scenario suites **7 files / 72 tests**;
 full unit suite **459 files / 5,463 tests** green; lint clean.
+
+---
+
+## 14. Phase 2 completion record (done)
+
+**Shipped (2026-12-14):**
+
+- `Premises.atWarShare()` and `Premises.declareWars(declareWar)`: with the rule set, `generateDiplomacy` skips its
+  random war declarations and the rule declares wars until the asked share of living empires is at war. The two
+  largest empires fight first, then the largest unengaged empire against its largest free neighbour; an odd last
+  belligerent joins the largest belligerent. A share of 0 starts none; any positive share starts at least one war.
+- `States.declareWar(attacker, defender, name?)`: an open campaign on both states, `Enemy` both ways, a chronicle
+  line, named after the traditional `<attacker>-<defender>ian War` (the defender's leading vowels trimmed) unless a
+  name is given.
+- `Premises.dominantQuota(states, land)` and the expansion quota: the empire on the largest land (then the most
+  people, then the lower id) is given a share of the land. Its frontier is cheaper (a step of 1 against the base 10,
+  growth ×10) and the normal growth limit does not stop it, so the quota caps it; the other empires expand normally.
+- Tests: unit coverage of the war selection (largest pair, neighbour, odd target, 0, 1/3, 2/3 and 1, rule off), the
+  `declareWar` primitive and the dominant quota; scenario coverage of a 35% dominant block, an exact 2/3 war share
+  with enemy symmetry on both sides, and a zero-share peace.
+
+**Verification:** `tsc` clean; political suites **36 files / 473 tests**; scenario suites **7 files / 75 tests**;
+full unit suite **459 files / 5,468 tests** green; lint clean.
