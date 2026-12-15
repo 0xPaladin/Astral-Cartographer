@@ -285,19 +285,6 @@ const DEFAULT_TAX_BY_FORM: Record<string, TaxBases> = {
 };
 const DEFAULT_TAX: TaxBases = DEFAULT_TAX_BY_FORM.Monarchy;
 
-/** FNV-1a of the map seed, folded into the free-burgs ranking */
-const seedHash = (seed: string): number =>
-  [...seed].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 0x01000193), 0x811c9dc5);
-
-/** a stable pseudo-random score in [0, 1): the same map keeps the same burgs free wherever states are redrawn */
-const stableScore = (burgId: number, hash: number): number => {
-  let score = Math.imul(burgId ^ hash, 0x9e3779b1);
-  score ^= score >>> 15;
-  score = Math.imul(score, 0x85ebca6b);
-  score ^= score >>> 13;
-  return (score >>> 0) / 2 ** 32;
-};
-
 const CORRUPTION_BY_FORM: Record<string, number> = {
   Monarchy: 15,
   Theocracy: 12,
@@ -384,9 +371,8 @@ class StatesModule {
       }
     }
 
-    const freeBurgs = new Set(this.getFreeBurgs().map(burg => burg.i));
     const sortedBurgs = validBurgs
-      .filter(burg => isSurfaceBurg(burg) && !lockedStateIds.includes(burg.state ?? 0) && !freeBurgs.has(burg.i)) // realm burgs stay in their realm: new states are founded from surface burgs
+      .filter(burg => isSurfaceBurg(burg) && !lockedStateIds.includes(burg.state ?? 0)) // realm burgs stay in their realm: new states are founded from surface burgs
       .map((burg): [typeof burg, number] => [burg, (burg.population ?? 0) * Math.random()])
       .sort((a, b) => b[1] - a[1])
       .map(([burg]) => burg);
@@ -577,24 +563,6 @@ class StatesModule {
     this.generateDiplomacy();
   }
 
-  /** Burgs the Free Burgs option keeps outside every state: a percent of the candidates, ranked by a stable score */
-  private getFreeBurgs() {
-    const percent = options.generation.states.freeBurgs;
-    if (!percent) return [];
-
-    const locked = new Set(pack.states.filter(state => state.lock && !state.removed).map(state => state.i));
-    const candidates = pack.burgs.filter(
-      burg =>
-        burg.i && !burg.removed && !burg.capital && isSurfaceBurg(burg) && !locked.has(pack.cells.state[burg.cell])
-    );
-    const hash = seedHash(options.map.seed);
-    return candidates
-      .map(burg => ({ burg, score: stableScore(burg.i, hash) }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, Math.round((candidates.length * percent) / 100))
-      .map(({ burg }) => burg);
-  }
-
   expandStates() {
     log.time("expandStates");
     const { cells, states, cultures, burgs } = pack;
@@ -607,7 +575,6 @@ class StatesModule {
       p: number;
       s: number;
       b: number;
-      c?: number;
       growth?: number;
       step?: number;
     }>();
@@ -618,6 +585,10 @@ class StatesModule {
     const dominant = Premises.dominantQuota(states, landTotal);
     const claimed = new Uint32Array(states.length);
     const blocked = neutralZoneCells();
+    // the free share is land the states never claim: cultures and systems fill it, the states stop short
+    const freeShare = Math.min(100, Math.max(0, options.generation.states.freeBurgs));
+    const stateQuota = Math.round((landTotal * (100 - freeShare)) / 100);
+    let stateClaimed = 0;
     // the dominant power outgrows its neighbours until its quota stops it
     const DOMINANT_GROWTH = 10;
     const DOMINANT_STEP = 1; // the base 10 every other state pays per step
@@ -636,6 +607,7 @@ class StatesModule {
 
       cells.state[capital.cell] = state.i;
       claimed[state.i] = 1;
+      if (cells.h[capital.cell] >= 20) stateClaimed += 1;
       const cultureCenter = cultures[state.culture].center!;
       const b = cells.biome[cultureCenter]; // state native biome
       queue.push(
@@ -651,19 +623,6 @@ class StatesModule {
       cost[state.center] = 1;
     }
 
-    // free burgs grow neutral land of their own, competing with the states for territory
-    const freeBurgs = this.getFreeBurgs();
-    const freeCells = new Set(freeBurgs.map(burg => burg.cell));
-    // the free lands hold about the free burgs' share, so the option sets both its burgs and its land
-    const neutralQuota = Math.round((landTotal * options.generation.states.freeBurgs) / 100);
-    let neutralClaimed = 0;
-    for (const burg of freeBurgs) {
-      const c = burg.culture ?? 0;
-      const b = cells.biome[cultures[c].center!];
-      queue.push({ e: burg.cell, p: 0, s: 0, b, c, growth: 1 }, 0);
-      cost[burg.cell] = 1;
-    }
-
     while (queue.length) {
       const next = queue.pop();
 
@@ -671,15 +630,14 @@ class StatesModule {
       const { type, culture } = states[s];
 
       cells.c[e].forEach(e => {
-        if (freeCells.has(e)) return; // do not overwrite free burgs' cells
         const state = states[cells.state[e]];
         if (state.lock) return; // do not overwrite cell of locked states
         if (cells.state[e] && e === state.center) return; // do not overwrite capital cells
         if (blocked?.has(e)) return; // a neutral zone stays unclaimed
-        // premise: an empire's land is one culture; the free lands keep their own culture rule
+        // premise: an empire's land is one culture; the unclaimed land keeps its own culture rule
         if (homogeneous && s !== 0 && cells.culture[e] !== culture) return;
 
-        const cultureCost = (next.c ?? culture) === cells.culture[e] ? -9 : 100;
+        const cultureCost = culture === cells.culture[e] ? -9 : 100;
         const populationCost = cells.h[e] < 20 ? 0 : cells.s[e] ? Math.max(20 - cells.s[e], 0) : 5000;
         const biomeCost = this.getBiomeCost(b, cells.biome[e], type);
         const heightCost = this.getHeightCost(pack.features[cells.f[e]], cells.h[e], type);
@@ -692,22 +650,24 @@ class StatesModule {
 
         if (!cost[e] || totalCost < cost[e]) {
           if (cells.h[e] >= 20) {
-            if (s === 0 && neutralClaimed >= neutralQuota) return; // the free share is in, the states fill the rest
+            if (stateClaimed >= stateQuota) return; // the free share stays unclaimed
             // premise: the dominant empire stops at its land quota
             if (dominant && s === dominant.state && claimed[s] >= dominant.cells) return;
-            if (s === 0) neutralClaimed++;
             const previous = cells.state[e];
             cells.state[e] = s; // assign state to cell
             if (previous !== s) {
               if (previous) claimed[previous] = Math.max(0, claimed[previous] - 1);
+              else stateClaimed += 1;
               if (s) claimed[s] += 1;
             }
           }
           cost[e] = totalCost;
-          queue.push({ e, p: totalCost, s, b, c: next.c, growth: next.growth, step: next.step }, totalCost);
+          queue.push({ e, p: totalCost, s, b, growth: next.growth, step: next.step }, totalCost);
         }
       });
     }
+
+    this.fillHoles();
 
     // a neutral zone is cut once the states have grown, before their burgs take their sides
     const zone = Premises.cutNeutralZone();
@@ -763,6 +723,45 @@ class StatesModule {
       if (nearest) burg.state = nearest.i;
     }
     log.timeEnd("expandStates");
+  }
+
+  /** Give one state the unclaimed land it completely surrounds: the free share is a frontier, not holes */
+  private fillHoles(): void {
+    const { cells } = pack;
+    const blocked = neutralZoneCells();
+    const homogeneous = Premises.oneCulturePerEmpire();
+    const seen = new Set<number>();
+
+    for (const start of cells.i) {
+      if (cells.h[start] < 20 || cells.state[start] !== 0 || blocked?.has(start) || seen.has(start)) continue;
+      const component: number[] = [];
+      const queue = [start];
+      seen.add(start);
+      let touchesBorder = false;
+      const borderStates = new Set<number>();
+
+      while (queue.length) {
+        const cell = queue.pop()!;
+        component.push(cell);
+        if (cells.b?.[cell]) touchesBorder = true;
+        for (const next of cells.c[cell]) {
+          if (cells.h[next] < 20 || blocked?.has(next)) continue;
+          const state = cells.state[next];
+          if (state) {
+            if (!pack.states[state]?.lock) borderStates.add(state);
+          } else if (!seen.has(next)) {
+            seen.add(next);
+            queue.push(next);
+          }
+        }
+      }
+
+      if (touchesBorder || borderStates.size !== 1) continue;
+      const state = [...borderStates][0]!;
+      const culture = pack.states[state].culture;
+      if (homogeneous && component.some(cell => cells.culture[cell] !== culture)) continue;
+      for (const cell of component) cells.state[cell] = state;
+    }
   }
 
   normalize() {

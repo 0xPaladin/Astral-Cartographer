@@ -1149,10 +1149,17 @@ class MarkersModule {
     const { cell } = draft;
     if (cell === undefined) return;
     const i = last(pack.markers)?.i + 1 || 0;
-    const [x, y] = this.getMarkerCoordinates(cell);
+    const point = this.getMarkerCoordinates(cell);
+    if (!point) return undefined;
+    let [x, y] = point;
     // a marker off the map is invisible and gets dropped on restore: never place one.
     // a stubbed options object without map.graph cannot be checked: keep the marker
     const graph = options.map?.graph as { width: number; height: number } | undefined;
+    if (graph && (x < 0 || y < 0 || x > graph.width || y > graph.height)) {
+      const fallback = pack.cells.p[cell];
+      if (!fallback) return undefined;
+      [x, y] = fallback;
+    }
     if (graph && (x < 0 || y < 0 || x > graph.width || y > graph.height)) return undefined;
     const type = draft.type ?? base.type;
     const marker: Marker = {
@@ -1170,14 +1177,12 @@ class MarkersModule {
     return marker;
   }
 
-  private getMarkerCoordinates(cell: number) {
+  private getMarkerCoordinates(cell: number): [number, number] | undefined {
     const { cells, burgs } = pack;
     const burgId = cells.burg[cell];
+    const burg = burgId ? burgs?.[burgId] : undefined;
 
-    if (burgId) {
-      const { x, y } = burgs[burgId];
-      return [x, y];
-    }
+    if (burg) return [burg.x, burg.y];
 
     return cells.p[cell];
   }

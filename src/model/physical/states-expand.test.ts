@@ -20,6 +20,23 @@ const neighbors = (index: number): number[] => {
   return result;
 };
 
+/** Whether every cell of a state can be reached from its first cell without leaving the state */
+const connectedCells = (stateId: number): boolean => {
+  const cells = pack.cells.i.filter(cell => pack.cells.state[cell] === stateId);
+  if (cells.length < 2) return true;
+  const seen = new Set([cells[0]!]);
+  const queue = [cells[0]!];
+  while (queue.length) {
+    const cell = queue.pop()!;
+    for (const next of pack.cells.c[cell] ?? []) {
+      if (pack.cells.state[next] !== stateId || seen.has(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  return seen.size === cells.length;
+};
+
 const capitals = [{ burg: 1, cell: 0 }];
 const candidates = [
   { burg: 2, cell: 60 },
@@ -58,6 +75,10 @@ beforeEach(() => {
       state: new Uint16Array(CELLS),
       c: Array.from({ length: CELLS }, (_, index) => neighbors(index)),
       p: Array.from({ length: CELLS }, (_, index) => position(index)),
+      b: Array.from({ length: CELLS }, (_, index) => {
+        const [x, y] = cellAt(index);
+        return x === 0 || y === 0 || x === WIDTH - 1 || y === HEIGHT - 1;
+      }),
       culture: Array.from({ length: CELLS }, () => 1),
       h: Array.from({ length: CELLS }, () => 30),
       s: Array.from({ length: CELLS }, () => 50),
@@ -105,24 +126,32 @@ describe("States.expandStates with free burgs", () => {
     expect(pack.burgs.slice(1).every(burg => burg.state === 1)).toBe(true);
   });
 
-  it("keeps the requested share of burgs neutral, each with neutral land around it", () => {
-    options.generation.states.freeBurgs = 50; // 4 candidates -> 2 are guaranteed free
+  it("leaves the free share unclaimed without punching holes in a state", () => {
+    options.generation.states.freeBurgs = 50;
     States.expandStates();
 
-    const neutral = pack.burgs.filter(burg => burg.i && !burg.capital && burg.state === 0);
-    expect(neutral.length).toBeGreaterThanOrEqual(2);
-    for (const burg of neutral) expect(pack.cells.state[burg.cell]).toBe(0);
+    const unclaimed = [...pack.cells.state].filter(state => state === 0).length;
+    expect(unclaimed).toBeGreaterThanOrEqual(40); // about half of the 96 land cells
+    expect(connectedCells(1)).toBe(true);
 
-    const neutralCells = [...pack.cells.state].filter(state => state === 0).length;
-    expect(neutralCells).toBeGreaterThan(4); // more than the burgs' own cells: they grew territory
+    const freeBurgs = pack.burgs.filter(burg => burg.i && !burg.capital && pack.cells.state[burg.cell] === 0);
+    expect(freeBurgs.length).toBeGreaterThan(0);
+    expect(freeBurgs.every(burg => burg.state === 0)).toBe(true);
   });
 
-  it("honors a smaller share", () => {
-    options.generation.states.freeBurgs = 25; // 4 candidates -> 1 is guaranteed free
-    States.expandStates();
+  it("claims less land as the free share grows", () => {
+    const claimedAt = (percent: number): number => {
+      options.generation.states.freeBurgs = percent;
+      States.expandStates();
+      return [...pack.cells.state].filter(state => state === 1).length;
+    };
 
-    const neutral = pack.burgs.filter(burg => burg.i && !burg.capital && burg.state === 0);
-    expect(neutral.length).toBeGreaterThanOrEqual(1);
+    const quarter = claimedAt(25);
+    const half = claimedAt(50);
+    const all = claimedAt(100);
+    expect(quarter).toBeGreaterThan(half);
+    expect(half).toBeGreaterThan(all);
+    expect(all).toBe(1); // only the capital cell
   });
 
   it("keeps every candidate burg free at 100", () => {
@@ -130,18 +159,18 @@ describe("States.expandStates with free burgs", () => {
     States.expandStates();
 
     expect(pack.burgs.filter(burg => burg.i && !burg.capital && burg.state === 0)).toHaveLength(4);
+    expect([...pack.cells.state].filter(state => state === 1)).toHaveLength(1);
   });
 
-  it("keeps the same burgs free when states are redrawn", () => {
+  it("redraws the same unclaimed map", () => {
     options.generation.states.freeBurgs = 50;
     States.expandStates();
-    const first = pack.burgs.filter(burg => burg.i && burg.state === 0).map(burg => burg.i);
+    const first = [...pack.cells.state];
 
     pack.cells.state.fill(0);
     for (const burg of pack.burgs) if (burg.i) burg.state = 0;
     States.expandStates();
-    const second = pack.burgs.filter(burg => burg.i && burg.state === 0).map(burg => burg.i);
 
-    expect(second).toEqual(first);
+    expect([...pack.cells.state]).toEqual(first);
   });
 });

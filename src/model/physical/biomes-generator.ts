@@ -3,6 +3,7 @@ import { PLANETARY_BIOMES } from "@/data/planetary-biomes";
 import type { ReliefPool } from "@/model/physical/relief-generator";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { requireColor } from "@/utils/color-utils";
+import { log } from "@/utils/logger";
 import { rn } from "@/utils/number-utils";
 import { requireName } from "@/utils/validation-utils";
 
@@ -176,6 +177,20 @@ class BiomesGenerator {
   generate(): void {
     pack.biomes = this.buildBiomes();
     this.define();
+  }
+
+  /** Paint every land cell with the requested biome; no request leaves the generated biomes */
+  applyOverride(): void {
+    const name = typeof options === "undefined" ? undefined : options.generation?.biome;
+    if (!name) return;
+    const biome = pack.biomes.find(entry => entry.name === name && !entry.removed);
+    if (!biome) {
+      log.warn(`Biome override '${name}' does not exist`);
+      return;
+    }
+    for (const cell of pack.cells.i) {
+      if (pack.cells.h[cell] >= this.MIN_LAND_HEIGHT) pack.cells.biome[cell] = biome.i;
+    }
   }
 
   define(): void {

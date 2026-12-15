@@ -172,6 +172,10 @@ const fractiousWorld = `Hill 12-15 50-80 5-95 5-95
   Mask 2 0 0 0
   Smooth 3 0 0 0`;
 
+// sector-only: a broad raised plain with scattered hills, paired with a forced biome by the shell
+const verdant = `Add 21 all 0 0
+  Hill 15-20 5-10 5-95 5-95`;
+
 // planetary globe templates for colonized-solar-system bodies; probability 0 keeps them out of
 // standard fantasy rolls, they are picked explicitly by the planetary generator or the user
 const lunarWorld = `Add 32 all 0 0
@@ -242,6 +246,7 @@ export const heightmapTemplates: Record<string, HeightmapTemplate> = {
   fractious: { id: 13, name: t("Fractious"), template: fractious, probability: 3 },
   globeWorld: { id: 14, name: t("Globe World"), template: globeWorld, probability: 5 },
   fractiousWorld: { id: 20, name: t("Fractious World"), template: fractiousWorld, probability: 5 },
+  verdant: { id: 21, name: t("Verdant Expanse"), template: verdant, probability: 0 },
   lunarWorld: { id: 15, name: t("Lunar World"), template: lunarWorld, probability: 0 },
   martianWorld: { id: 16, name: t("Martian World"), template: martianWorld, probability: 0 },
   icyMoon: { id: 17, name: t("Icy Moon"), template: icyMoon, probability: 0 },

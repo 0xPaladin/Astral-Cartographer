@@ -159,7 +159,7 @@ The rules are the state; the presets are only chips in the UI.
    sides (`largest-borders` the largest empire and its neighbours; `largest-pair` the two largest when they meet;
    `every-border` every pair of neighbours) are scanned for their shared border cells. A band of `width` cells is
    taken into each side (a capital keeps its seat), released to state 0, and stored as a zone. Every later claimer,
-   states and free burgs alike, skips its cells, so a recalculation cannot eat the band; `Zones.generate` keeps the
+   states included, skips its cells, so a recalculation cannot eat the band; `Zones.generate` keeps the
    zone and lets troubles flow around it. Systems inside become independent; `development: "border"` gives the band
    the average development of the bordering empires, a number sets it, and `"feral"` keeps the feral roll.
 
@@ -172,7 +172,7 @@ provinces, routes, development, religions, markets, fleets, zones, history, worl
 |---|---|
 | **Empires** | Still the maximum number of capitals, except one empire per culture, which seats exactly one empire for every living culture and so may seat more than the slider asks. One culture per empire can leave an empire smaller than the roll would give; dominant power lifts one empire to its share. |
 | **Species / Cultures** | Still the number of peoples. One culture per empire makes the borders follow the culture map; one empire per culture makes each people seat a single empire, with none left out. |
-| **Independent Systems** | Free burgs keep their neutral land; they cannot claim a neutral zone. |
+| **Independent Systems** | Sets the share of land left unclaimed: cultures and systems still fill the map, but states stop short, so the systems in the unclaimed land stay independent. A neutral zone is never claimed. |
 | **Size Variety** | Still spreads the empires that are not the dominant one. |
 | **Galactic Sectors %, Star Systems** | Unchanged. |
 | **Setting** | Unchanged: cultures, name bases, vocabulary, technology band and era ladder still come from the pack. |
@@ -222,7 +222,7 @@ Phase 5 depends on the script fixes already landed (`d01fea65`); phases 0–4 do
 - **Dominant power**: the dominant empire's land share sits in band ±5 points; the other empires keep their natural
   size variety rather than a fixed share.
 - **Neutral zone**: the band is state 0, the zone is saved and named, systems inside are independent, and
-  `States.recalculate()` leaves the band unclaimed; `freeBurgs` does not grow into it.
+  `States.recalculate()` leaves the band unclaimed; the free share leaves it unclaimed.
 - **Blends** (scenario): each rule alone and all five together, on a Trek and a Grimdark sector; counts and culture
   set are identical to the same seed without rules.
 - **Persistence**: `.map` and `.sector.gz` round-trip the ruleset and its results; an old map without the field
@@ -340,7 +340,7 @@ full unit suite **459 files / 5,468 tests** green; lint clean.
 - `Premises.cutNeutralZone()`: the chosen sides' shared border cells are found from the cell graph, since
   `findNeighbors` has not run yet; a band of `width` cells is grown into each side (a capital keeps its seat) and
   released to state 0. The zone carries the type `Neutral Zone` and the rule's name (default "Neutral Zone").
-- `expandStates` refuses every claimer, states and free burgs alike, a cell of an existing zone, and `normalize` skips
+- `expandStates` refuses every claimer, states included, a cell of an existing zone, and `normalize` skips
   them, so `States.recalculate()` cannot re-claim the band. The band is cut once; an existing zone is reused.
 - `Zones.generate` keeps the premise zone and marks its cells used, so disease, famine and the other trouble zones
   flow around it.

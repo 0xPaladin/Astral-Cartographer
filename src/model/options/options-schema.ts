@@ -440,6 +440,8 @@ export const optionsSchema = z.strictObject({
     setting: z.string().default("fantasy"),
     /** the generic sector premise rules; see docs/plans/sector-premises.md */
     premise: premiseRulesSchema.default({}),
+    /** paint every land cell with this named biome after climate; absent keeps the generated biomes */
+    biome: z.string().optional(),
     resolveDepressionsSteps: count,
     lakeElevationLimit: nonNegative,
     cultures: z.strictObject({
