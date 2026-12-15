@@ -33,7 +33,7 @@ The Besieged Sector leaves **One culture per empire** off: a power that may clai
 | :--- | :--- |
 | **Empires** | Still the maximum number of capitals, except **One empire per culture**, which seats exactly one empire for every living culture and may seat more than the slider asks. **One culture per empire** can leave an empire smaller; **Dominant power** gives one a larger quota, up to its culture's room. |
 | **Species / Cultures** | Still the number of peoples. **One culture per empire** makes borders follow the culture map; **One empire per culture** gives each people exactly one empire, with none left out. |
-| **Independent Systems** | Free systems keep their neutral land; they cannot claim a neutral zone. |
+| **Independent Systems** | Sets the share of land left unclaimed: cultures and systems still fill the map, but states stop short, so the systems in the unclaimed land stay independent. A neutral zone is never claimed. |
 | **Size Variety** | Still spreads the empires that are not the dominant one. |
 | **Galactic Sectors %, Star Systems** | Unchanged. |
 | **Setting** | Unchanged: cultures, name bases, vocabulary, technology band and era ladder still come from the pack. |

@@ -338,7 +338,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <input type="number" class="astral-number" data-number="religions" min="0" max="25" step="1" />
         </div>
         <div class="astral-field">
-          <label class="astral-field__label" data-label="freeBurgs">Independent Systems</label>
+          <label class="astral-field__label" data-label="freeBurgs" title="Share of land left unclaimed; cultures and systems fill it, states stop short">Independent Systems</label>
           <input type="range" class="astral-range" data-bind="freeBurgs" min="0" max="100" step="1" />
           <input type="number" class="astral-number" data-number="freeBurgs" min="0" max="100" step="1" />
         </div>

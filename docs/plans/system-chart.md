@@ -150,7 +150,7 @@ The rule shipped across Phases 1–2 with these ranges as starting points.
 
 Nothing downstream changes shape: `targetStates` is still the number of polities on a world, and
 `buildSeededCulture` already turns a culture's share into `expansionism`, so the percents lean the
-generated map the same way. FMG also reserves land for neutral free burgs by a percent
+generated map the same way. FMG also leaves a share of land unclaimed by a percent
 (`states.freeBurgs`); a later slice can hand it a core world's remainder.
 
 ### 5.2 Engine: a culture's second parent
