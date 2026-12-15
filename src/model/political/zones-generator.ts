@@ -1,4 +1,5 @@
 import { mean } from "d3";
+import { NEUTRAL_ZONE_TYPE } from "@/data/premises";
 import { Corruption } from "@/model/economy/corruption";
 import { DEAL_KINDS } from "@/model/economy/deals";
 import { Goods } from "@/model/economy/goods-generator";
@@ -143,8 +144,13 @@ class ZonesModule {
   }
 
   generate(globalModifier = 1) {
+    // a neutral zone cut with the states stays; the trouble zones flow around it
+    const premiseZones = (pack.zones ?? []).filter(zone => zone?.type === NEUTRAL_ZONE_TYPE);
     const usedCells = new Uint8Array(pack.cells.i.length);
-    pack.zones = [];
+    pack.zones = [...premiseZones];
+    for (const zone of premiseZones) {
+      for (const cell of zone.cells) usedCells[cell] = 1;
+    }
 
     Object.values(this.config).forEach(type => {
       const expectedNumber = type.quantity * globalModifier;

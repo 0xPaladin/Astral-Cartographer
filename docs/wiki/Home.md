@@ -71,6 +71,7 @@ To report a problem or propose a feature, see [Reporting bugs and suggesting ide
 [Astral Cartographer](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Astral-Cartographer) ·
 [Regional Map](Regional-Map.md) ·
 [Setting packs](Setting-Packs.md) ·
+[Premises](Premises.md) ·
 [Non-land burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Non-land-burgs) ·
 [Mobile burgs](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Mobile-burgs) ·
 [History](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/History) ·

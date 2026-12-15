@@ -64,4 +64,10 @@ In System view (**Create → System Culture & Society**), the **Culture Regime**
 | `sectorColony` | Sector system (default) | Parent sector pack (or `astralTrek`) | Metropole-aligned core + synthesized colonial branches & allied charters |
 | `shattered` | `grimdark` non-capital without port | Parent sector pack (or `grimdark`) | Low-tech survivor enclaves (`belowFloor`), syndicates, and uninhabited ruins |
 
-See also: [Astral Cartographer](Astral-Cartographer.md) · [Development](Development.md) · [Culture sets](Culture-sets.md) · [Save format](Save-Format.md).
+---
+
+## Sector Premises
+
+[Premises](Premises.md) are the other half of the political layer and stay independent of the pack: the setting decides which peoples exist and how they are named, while a premise decides how their empires relate — one culture per empire, one empire per culture, at war, a dominant land share, or a neutral zone. The two presets, **Neutral Zone** and **Besieged Sector**, read the same way in every pack because they are combinations of those rules, not setting content. See [Premises](Premises.md) for the rules, presets and persistence.
+
+See also: [Astral Cartographer](Astral-Cartographer.md) · [Premises](Premises.md) · [Development](Development.md) · [Culture sets](Culture-sets.md) · [Save format](Save-Format.md).

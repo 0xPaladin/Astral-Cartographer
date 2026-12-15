@@ -4,6 +4,7 @@ import { ALIGNMENTS, type Alignment, rollAlignment, traitsRng } from "@/data/cul
 import { CULTURE_TYPES } from "@/data/culture-types";
 import { getInverseRelation, RELATIONS } from "@/data/diplomacy";
 import { EXPENSES, type Expense, noExpenses } from "@/data/expenses";
+import { NEUTRAL_ZONE_TYPE } from "@/data/premises";
 import { assignStateRoster } from "@/data/roster-content";
 import type { Label } from "@/model/annotations/labels-generator";
 import { isEconomyMode } from "@/model/economy/economy-mode";
@@ -35,6 +36,8 @@ import { requireAdjustments, requireName, requireOneOf } from "@/utils/validatio
 import type { Formation, Theater } from "./astral-forces";
 import { type BurgRealm, Burgs, getBurgRealm, isSurfaceBurg } from "./burgs-generator";
 import type { Regiment } from "./military-generator";
+import { neutralZoneCells } from "./premise-zones";
+import { Premises } from "./premises";
 import type { Province } from "./provinces-generator";
 import { Provinces } from "./provinces-generator";
 
@@ -556,6 +559,7 @@ class StatesModule {
   }
 
   generate() {
+    Premises.seatEmpires();
     pack.states = this.createStates();
     this.expandStates();
     this.normalize();
@@ -588,13 +592,29 @@ class StatesModule {
   expandStates() {
     log.time("expandStates");
     const { cells, states, cultures, burgs } = pack;
+    const homogeneous = Premises.oneCulturePerEmpire();
 
     cells.state = cells.state || new Uint16Array(cells.i.length);
 
-    const queue = new FlatQueue<{ e: number; p: number; s: number; b: number; c?: number; growth?: number }>();
+    const queue = new FlatQueue<{
+      e: number;
+      p: number;
+      s: number;
+      b: number;
+      c?: number;
+      growth?: number;
+      step?: number;
+    }>();
     const cost: number[] = [];
 
     const growthRate = (cells.i.length / 2) * options.generation.states.growthRate; // limit cost for state growth
+    const landTotal = cells.i.filter(cellId => cells.h[cellId] >= 20).length;
+    const dominant = Premises.dominantQuota(states, landTotal);
+    const claimed = new Uint32Array(states.length);
+    const blocked = neutralZoneCells();
+    // the dominant power outgrows its neighbours until its quota stops it
+    const DOMINANT_GROWTH = 10;
+    const DOMINANT_STEP = 1; // the base 10 every other state pays per step
 
     // remove state from all cells except of locked
     for (const cellId of cells.i) {
@@ -609,16 +629,25 @@ class StatesModule {
       if (!capital || !isSurfaceBurg(capital)) continue; // realm states hold no surface territory
 
       cells.state[capital.cell] = state.i;
+      claimed[state.i] = 1;
       const cultureCenter = cultures[state.culture].center!;
       const b = cells.biome[cultureCenter]; // state native biome
-      queue.push({ e: state.center, p: 0, s: state.i, b }, 0);
+      queue.push(
+        {
+          e: state.center,
+          p: 0,
+          s: state.i,
+          b,
+          ...(dominant?.state === state.i ? { growth: DOMINANT_GROWTH, step: DOMINANT_STEP } : {})
+        },
+        0
+      );
       cost[state.center] = 1;
     }
 
     // free burgs grow neutral land of their own, competing with the states for territory
     const freeBurgs = this.getFreeBurgs();
     const freeCells = new Set(freeBurgs.map(burg => burg.cell));
-    const landTotal = cells.i.filter(cellId => cells.h[cellId] >= 20).length;
     // the free lands hold about the free burgs' share, so the option sets both its burgs and its land
     const neutralQuota = Math.round((landTotal * options.generation.states.freeBurgs) / 100);
     let neutralClaimed = 0;
@@ -640,6 +669,9 @@ class StatesModule {
         const state = states[cells.state[e]];
         if (state.lock) return; // do not overwrite cell of locked states
         if (cells.state[e] && e === state.center) return; // do not overwrite capital cells
+        if (blocked?.has(e)) return; // a neutral zone stays unclaimed
+        // premise: an empire's land is one culture; the free lands keep their own culture rule
+        if (homogeneous && s !== 0 && cells.culture[e] !== culture) return;
 
         const cultureCost = (next.c ?? culture) === cells.culture[e] ? -9 : 100;
         const populationCost = cells.h[e] < 20 ? 0 : cells.s[e] ? Math.max(20 - cells.s[e], 0) : 5000;
@@ -648,19 +680,42 @@ class StatesModule {
         const riverCost = this.getRiverCost(cells.r[e], e, type);
         const typeCost = this.getTypeCost(cells.t[e], type);
         const cellCost = Math.max(cultureCost + populationCost + biomeCost + heightCost + riverCost + typeCost, 0);
-        const totalCost = p + 10 + cellCost / (next.growth ?? states[s].expansionism ?? 1);
+        const totalCost = p + (next.step ?? 10) + cellCost / (next.growth ?? states[s].expansionism ?? 1);
 
-        if (totalCost > growthRate) return;
+        if (totalCost > (dominant && s === dominant.state ? Infinity : growthRate)) return; // the dominant stops at its quota
 
         if (!cost[e] || totalCost < cost[e]) {
           if (cells.h[e] >= 20) {
             if (s === 0 && neutralClaimed >= neutralQuota) return; // the free share is in, the states fill the rest
+            // premise: the dominant empire stops at its land quota
+            if (dominant && s === dominant.state && claimed[s] >= dominant.cells) return;
             if (s === 0) neutralClaimed++;
+            const previous = cells.state[e];
             cells.state[e] = s; // assign state to cell
+            if (previous !== s) {
+              if (previous) claimed[previous] = Math.max(0, claimed[previous] - 1);
+              if (s) claimed[s] += 1;
+            }
           }
           cost[e] = totalCost;
-          queue.push({ e, p: totalCost, s, b, c: next.c, growth: next.growth }, totalCost);
+          queue.push({ e, p: totalCost, s, b, c: next.c, growth: next.growth, step: next.step }, totalCost);
         }
+      });
+    }
+
+    // a neutral zone is cut once the states have grown, before their burgs take their sides
+    const zone = Premises.cutNeutralZone();
+    if (zone) {
+      pack.zones ??= [];
+      const zones = pack.zones;
+      const i = zones.length ? Math.max(...zones.map(entry => entry.i)) + 1 : 0;
+      zones.push({
+        i,
+        name: zone.name,
+        type: NEUTRAL_ZONE_TYPE,
+        cells: zone.cells,
+        color: `url(#hatch${i % 42})`,
+        tags: []
       });
     }
 
@@ -671,7 +726,6 @@ class StatesModule {
         if (!isSurfaceBurg(b)) return;
         b.state = cells.state[b.cell]; // assign state to burgs
       });
-
     // realm burgs join the realm state whose capital is nearest, else the nearest surface state
     const realmStatesByRealm = new Map<BurgRealm, State[]>();
     const surfaceStates: State[] = [];
@@ -708,13 +762,22 @@ class StatesModule {
   normalize() {
     log.time("normalizeStates");
     const { cells, burgs } = pack;
+    const homogeneous = Premises.oneCulturePerEmpire();
+    const neutral = neutralZoneCells();
 
     for (const i of cells.i) {
       if (cells.h[i] < 20 || cells.burg[i]) continue; // do not overwrite burgs
+      if (neutral?.has(i)) continue; // a neutral zone stays unclaimed
       if (pack.states[cells.state[i]]?.lock) continue; // do not overwrite cells of locks states
       if (cells.c[i].some(c => burgs[cells.burg[c]].capital)) continue; // do not overwrite near capital
       const neibs = cells.c[i].filter(c => cells.h[c] >= 20);
-      const adversaries = neibs.filter(c => !pack.states[cells.state[c]]?.lock && cells.state[c] !== cells.state[i]);
+      const adversaries = neibs.filter(
+        c =>
+          !pack.states[cells.state[c]]?.lock &&
+          cells.state[c] !== cells.state[i] &&
+          // premise: a cell smooths only into an empire of its own culture
+          (!homogeneous || pack.states[cells.state[c]]?.culture === cells.culture[i])
+      );
       if (adversaries.length < 2) continue;
       const buddies = neibs.filter(c => !pack.states[cells.state[c]]?.lock && cells.state[c] === cells.state[i]);
       if (buddies.length > 2) continue;
@@ -861,6 +924,8 @@ class StatesModule {
     // FIRST STATE IS ALWAYS NEUTRAL and contains the history of diplomacy
     const chronicle = this.getChronicle();
     const valid = states.filter(s => s.i && !s.removed); // will filter out neutral as i is 0 => false
+    // a premise sets its wars itself; the random declarations step aside then
+    const premiseWars = Premises.atWarShare() !== undefined;
 
     // state population approximates its power; burgs get theirs later, in Burgs.specify()
     const statePops = new Float32Array(states.length);
@@ -932,7 +997,7 @@ class StatesModule {
     }
 
     // declare wars
-    for (let attacker = 1; attacker < states.length; attacker++) {
+    for (let attacker = 1; !premiseWars && attacker < states.length; attacker++) {
       const ad = states[attacker].diplomacy as string[]; // attacker relations;
       if (states[attacker].removed) continue;
       if (!ad.includes("Rival")) continue; // no rivals to attack
@@ -1041,6 +1106,7 @@ class StatesModule {
       });
       chronicle.push(war); // add a record to diplomatical history
     }
+    Premises.declareWars((attacker, defender) => this.declareWar(attacker, defender));
     valid.forEach(s => {
       if (!s.lock) s.economy.tariffs = this.defineTariffs(s);
     });
@@ -1498,6 +1564,29 @@ class StatesModule {
       `${subject} and ${object} agreed to cease fire and signed a peace treaty`,
       text(subject, object)
     ];
+  }
+
+  /** Declare an open war: a campaign on both states, Enemy both ways, and a line in the chronicle */
+  declareWar(attackerId: number, defenderId: number, name?: string): void {
+    const attacker = this.living(attackerId);
+    const defender = this.living(defenderId);
+    if (attackerId === defenderId) throw new Error("A state cannot go to war with itself");
+    const war = name ?? `${attacker.name}-${trimVowels(defender.name)}ian War`;
+    const campaign: Campaign = {
+      name: war,
+      start: options.map.lore.calendar.year,
+      attacker: attackerId,
+      defender: defenderId
+    };
+    attacker.campaigns ??= [];
+    defender.campaigns ??= [];
+    attacker.campaigns.push(campaign);
+    defender.campaigns.push(campaign);
+    attacker.diplomacy ??= [];
+    defender.diplomacy ??= [];
+    attacker.diplomacy[defenderId] = "Enemy";
+    defender.diplomacy[attackerId] = "Enemy";
+    this.getChronicle().push([war, `${attacker.name} declared a war on ${defender.name}`]);
   }
 
   /** Redraw state borders from their capitals, types and expansionism; provinces are regenerated */

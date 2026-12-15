@@ -6,7 +6,7 @@ import {
   syncStoryWorldDeltas,
   worldScopeKey
 } from "@/bridge/story-world-bridge";
-import { parseChapter } from "@/model/story/if-parser";
+import { LEGACY_WORLD_EFFECTS, parseChapter } from "@/model/story/if-parser";
 import { StoryRuntime } from "@/model/story/if-runtime";
 import { Layers } from "@/renderers/layers";
 import type { StoryBundle } from "@/types/story";
@@ -104,6 +104,46 @@ describe("story-world-bridge", () => {
     expect(lookup.hasEntity({ kind: "faction", id: 1 })).toBe(true);
     expect(lookup.hasLayer?.("borders")).toBe(true);
     expect(lookup.hasLayer?.("missing")).toBe(false);
+    expect(lookup.hasCapability?.("world.burg.rename")).toBe(true);
+    expect(lookup.hasCapability?.("world.zone.add")).toBe(false);
+  });
+
+  it("keeps every story-era world effect replayable", () => {
+    const effects = [
+      `! world.burg.owner burg:1 state:2`,
+      `! world.burg.rename burg:1 "New Haven"`,
+      `! world.burg.pop burg:1 20`,
+      `! world.burg.building burg:1 "walls" true`,
+      `! world.state.diplomacy state:1 state:2 "Enemy"`,
+      `! world.faction.influence faction:1 85`,
+      `! world.regiment.move regiment:1-0 burg:2`
+    ];
+    expect(effects).toHaveLength(LEGACY_WORLD_EFFECTS.size);
+    const source = `=== start ===\n@pov char:14\n${effects.join("\n").replace(/^/gm, "  ")}\n-> @roam\n`;
+    const bundle: StoryBundle = {
+      schemaVersion: 1,
+      meta: {
+        id: "bridge-legacy",
+        title: "Bridge Legacy",
+        version: "1.0.0",
+        entryScene: "ch1.start",
+        playOnly: false,
+        compiledOnly: false,
+        contentHash: "deadbeef"
+      },
+      clock: { unitSingular: "tick", unitPlural: "ticks", startTick: 0 },
+      declarations: {
+        vars: {},
+        clocks: {},
+        cast: { playablePovIds: [14], allowPlayerPovSwitch: false, perPovKnowledge: false },
+        spoilerPolicy: { hideRawEntityNotes: true, hiddenMarkers: [] }
+      },
+      chapters: [{ id: "ch1", source, ast: parseChapter("ch1", source) }]
+    };
+
+    const rt = new StoryRuntime(bundle, createStoryWorldHost({ mapId: "m1", getScopeKey: () => "sector" }));
+    rt.start();
+    expect(rt.getWorldDeltas("sector")).toHaveLength(LEGACY_WORLD_EFFECTS.size);
   });
 
   it("reads live pack state, mutates world via runtime without polluting author editJournal, and replays per scope", () => {

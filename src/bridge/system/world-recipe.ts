@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { premiseRulesSchema } from "@/model/options/premise-schema";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import { fnv1aHex } from "../hash";
@@ -19,6 +20,7 @@ export const CivOptionsSchema = z.object({
   religions: z.number().int().min(0),
   cultureSet: z.string(),
   setting: z.string().default("fantasy"),
+  premise: premiseRulesSchema.default({}),
   density: z.number(),
   freeBurgs: z.number(),
   provincesRatio: z.number(),

@@ -75,6 +75,10 @@ export function isTruthy(val: unknown): boolean {
   return Boolean(val);
 }
 
+function isEntityRef(value: unknown): value is StoryEntityRef {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value && "id" in value;
+}
+
 function readValuePath(value: unknown, segments: readonly string[]): unknown {
   let current = value;
   for (const segment of segments) {
@@ -84,13 +88,39 @@ function readValuePath(value: unknown, segments: readonly string[]): unknown {
   return current;
 }
 
+/** A query record's own field, else the aliases an entity reference reads: `pop`, `revealed`, `diplomacy.state:N` */
+function readRecordField(record: unknown, segments: readonly string[]): unknown {
+  const own = readValuePath(record, segments);
+  if (own !== undefined) return own;
+  const [first, second] = segments;
+  if (first === "pop") return readValuePath(record, ["population"]);
+  if (first === "revealed") {
+    const hidden = readValuePath(record, ["hidden"]);
+    return typeof hidden === "boolean" ? !hidden : undefined;
+  }
+  return first === "diplomacy" && second?.startsWith("state:")
+    ? readValuePath(record, ["diplomacy", second.slice(6)])
+    : undefined;
+}
+
+/** A query record as an argument to a verb or a called script: the id a verb addresses it by */
+export function entityArg(value: unknown): unknown {
+  if (isEntityRef(value) || !value || typeof value !== "object" || Array.isArray(value)) return value;
+  const { i, id } = value as { i?: unknown; id?: unknown };
+  if (typeof i === "number") return i;
+  return typeof id === "number" || typeof id === "string" ? id : value;
+}
+
+/** A field of what a name holds: the live record of an entity reference, else the record's own field or alias */
+function readFields(value: unknown, segments: readonly string[], ctx: StoryEvalContext): unknown {
+  const live = isEntityRef(value) ? ctx.readEntityField(value, segments) : undefined;
+  return live !== undefined ? live : readRecordField(value, segments);
+}
+
 function resolveLocal(name: string, segments: readonly string[], ctx: StoryEvalContext): unknown {
   const value = ctx.locals?.[name];
   if (!segments.length) return value;
-  if (value && typeof value === "object" && "kind" in value && "id" in value) {
-    return ctx.readEntityField(value as StoryEntityRef, segments);
-  }
-  return readValuePath(value, segments);
+  return readFields(value, segments, ctx);
 }
 
 function asList(value: unknown): unknown[] {
@@ -159,6 +189,12 @@ function evaluateQuery(expr: Extract<ConditionExpr, { kind: "query" }>, ctx: Sto
 }
 
 function compareValues(op: string, left: unknown, right: unknown): boolean {
+  if (isEntityRef(left) || isEntityRef(right)) {
+    // two references name the same entity by kind and id, whatever object carries them
+    const same =
+      isEntityRef(left) && isEntityRef(right) && left.kind === right.kind && String(left.id) === String(right.id);
+    return op === "==" ? same : op === "!=" ? !same : false;
+  }
   if (op === "has") {
     if (Array.isArray(left)) return left.includes(right);
     if (typeof left === "string" && typeof right === "string") return left.includes(right);
@@ -223,9 +259,10 @@ function resolvePath(segments: readonly string[], ctx: StoryEvalContext): unknow
   if (root === "flag") return sub ? Boolean(ctx.vars[sub]) : false;
   if (root === "store") return sub ? ctx.stores?.[sub] : undefined;
   if (root === "it")
-    return readValuePath(
+    return readFields(
       ctx.it,
-      [sub, ...rest].filter((segment): segment is string => Boolean(segment))
+      [sub, ...rest].filter((segment): segment is string => Boolean(segment)),
+      ctx
     );
   if (ctx.locals && Object.hasOwn(ctx.locals, root)) {
     return readValuePath(
@@ -254,7 +291,7 @@ function resolvePath(segments: readonly string[], ctx: StoryEvalContext): unknow
       const povVal = ctx.readPovField(Number(ref.id), [sub, ...rest]);
       if (povVal !== undefined) return povVal;
     }
-    return ctx.readEntityField(ref, segments.slice(1));
+    return sub ? ctx.readEntityField(ref, segments.slice(1)) : ref;
   }
 
   return undefined;
@@ -338,7 +375,12 @@ export function renderInlineNodes(inlines: readonly InlineNode[], ctx: StoryEval
       return { kind: "entity", text, ref: node.ref };
     }
     const val = resolvePath(node.path, ctx);
-    return { kind: "text", text: val === undefined ? "" : String(val) };
+    const text = isEntityRef(val)
+      ? (ctx.readEntityName(val) ?? `${val.kind}:${val.id}`)
+      : val === undefined
+        ? ""
+        : String(val);
+    return { kind: "text", text };
   });
 }
 

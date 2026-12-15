@@ -48,6 +48,10 @@ Fantasy, alongside the system-level **Near-Future Colonies** and **Sword & Plane
 goods renames, kingdom commodity overrides, population scaling, and development bands
 with custom era ladders. See [Setting packs](Setting-Packs.md) for the complete specification.
 
+### Sector Premises
+
+The **Premise** fold under **Create → Sector Civilizations** layers a political situation on top of the counts: one culture per empire, one empire per culture, a share of empires at war, a dominant land share, or an unclaimed neutral zone between the largest powers. Presets (**Neutral Zone**, **Besieged Sector**) fill the controls and can be edited into a custom mix. Premises are setting-agnostic — the pack still supplies the peoples and vocabulary — and the ruleset travels in recipes and `.map` envelopes. See [Premises](Premises.md) for every rule and how it blends with the counts.
+
 ## The mapping — polities, sectors and star systems
 
 The content is only half the mapping. The other half is what FMG's own words become on a star map, and it is applied **on demand**, not during generation: a world stays a fantasy world until the author asks for it.

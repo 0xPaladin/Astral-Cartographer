@@ -14,6 +14,34 @@ const fakePack = (population: number[], state: number[]) =>
     markers: []
   }) as never;
 
+const baseRecipe = {
+  bodyId: "planet-2",
+  surface: { kind: "orogen" as const, spec: createDefaultOrogenSpec("Recipe-3") },
+  civSeed: "civ-3",
+  civ: {
+    cultures: 12,
+    states: 20,
+    religions: 7,
+    cultureSet: "world",
+    setting: "fantasy",
+    premise: {},
+    density: 5,
+    freeBurgs: 0,
+    provincesRatio: 20,
+    sizeVariety: 4,
+    burgs: 1000,
+    realmSkyBurgs: false,
+    realmUnderdarkBurgs: false,
+    realmUnderwaterBurgs: false,
+    realmTitanBurgs: false,
+    realmHordeBurgs: false,
+    wanderers: 2,
+    livingWorld: false
+  },
+  engine: engineVersions(),
+  hash: worldFingerprint({ world: fakeWorld("Recipe-3"), civSeed: "civ-3" })
+};
+
 describe("world recipes", () => {
   it("names an engine version for every generator the rebuild depends on", () => {
     const engine = engineVersions();
@@ -40,32 +68,7 @@ describe("world recipes", () => {
   });
 
   it("round-trips a recipe through the record schema", () => {
-    const recipe = {
-      bodyId: "planet-2",
-      surface: { kind: "orogen" as const, spec: createDefaultOrogenSpec("Recipe-3") },
-      civSeed: "civ-3",
-      civ: {
-        cultures: 12,
-        states: 20,
-        religions: 7,
-        cultureSet: "world",
-        setting: "fantasy",
-        density: 5,
-        freeBurgs: 0,
-        provincesRatio: 20,
-        sizeVariety: 4,
-        burgs: 1000,
-        realmSkyBurgs: false,
-        realmUnderdarkBurgs: false,
-        realmUnderwaterBurgs: false,
-        realmTitanBurgs: false,
-        realmHordeBurgs: false,
-        wanderers: 2,
-        livingWorld: false
-      },
-      engine: engineVersions(),
-      hash: worldFingerprint({ world: fakeWorld("Recipe-3"), civSeed: "civ-3" })
-    };
+    const recipe = baseRecipe;
     expect(WorldRecipeSchema.parse(recipe)).toEqual(recipe);
     const withJournal = {
       ...recipe,
@@ -79,5 +82,15 @@ describe("world recipes", () => {
       settings: { units: { population: { scale: 1000 } } }
     };
     expect(WorldRecipeSchema.parse(withSettings)).toEqual(withSettings);
+  });
+
+  it("carries the premise rules and defaults them for old recipes", () => {
+    const rules = { oneCulturePerEmpire: true, atWar: { share: 0 } };
+    const withPremise = { ...baseRecipe, civ: { ...baseRecipe.civ, premise: rules } };
+    expect(WorldRecipeSchema.parse(withPremise).civ.premise).toEqual(rules);
+
+    const legacyCiv: Record<string, unknown> = { ...baseRecipe.civ };
+    delete legacyCiv.premise;
+    expect(WorldRecipeSchema.parse({ ...baseRecipe, civ: legacyCiv }).civ.premise).toEqual({});
   });
 });

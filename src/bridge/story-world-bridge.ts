@@ -179,6 +179,7 @@ export function createPackWorldLookup(hooks?: SystemLookupHooks): StoryWorldLook
     hasLayer(layerId) {
       return typeof Layers !== "undefined" ? Layers.has(layerId) : true;
     },
+    hasCapability: verb => scripting.verb(verb) !== undefined,
     isWorldStable: hooks?.isWorldStable
   };
 }

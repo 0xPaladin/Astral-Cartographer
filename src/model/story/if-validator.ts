@@ -15,7 +15,7 @@ import type {
   TriggerAst
 } from "@/types/story";
 import { formatEntityRef, parseEntityRef } from "./if-expr";
-import { parseChapter } from "./if-parser";
+import { LEGACY_WORLD_EFFECTS, parseChapter } from "./if-parser";
 
 const ACTION_SET = new Set<string>(ACTIONS);
 const ATTRIBUTE_SET = new Set<string>(["might", "agility", "wits", "presence"]);
@@ -197,8 +197,12 @@ function validateScriptDsl(
         report(line, "LOOP_CONTROL_OUTSIDE_LOOP", `'! ${effect.action}' is only valid inside a for loop`);
       }
       if (effect.kind === "callScript" && effect.output) scope.add(effect.output);
-      if (effect.kind === "capability" && lookup?.hasCapability && !lookup.hasCapability(effect.verb)) {
-        report(line, "UNKNOWN_CAPABILITY", `Unknown capability '${effect.verb}'`);
+      // a literal `world.*` call outside the story-era set is a capability the registry must know
+      const literal = effect.kind === "world" && !LEGACY_WORLD_EFFECTS.has(`${effect.domain}.${effect.method}`);
+      const verb =
+        effect.kind === "capability" ? effect.verb : literal ? `world.${effect.domain}.${effect.method}` : null;
+      if (verb && lookup?.hasCapability && !lookup.hasCapability(verb)) {
+        report(line, "UNKNOWN_CAPABILITY", `Unknown capability '${verb}'`);
       }
       if (effect.kind === "callScript" && lookup?.hasScript && !lookup.hasScript(effect.scriptId)) {
         report(line, "UNKNOWN_CALL_TARGET", `Unknown script '${effect.scriptId}'`);

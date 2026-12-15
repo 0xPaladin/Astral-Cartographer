@@ -7,6 +7,7 @@ import { MAX_DENSITY, MIN_DENSITY } from "@/data/graph-density";
 import { LANGUAGE_CODES } from "@/data/languages";
 import { MAX_JITTER, SAMPLINGS } from "@/model/graph/lattice";
 import { Icons } from "@/model/icons";
+import { premiseRulesSchema } from "@/model/options/premise-schema";
 import type { LayerId } from "@/renderers/layers";
 import type { Good } from "@/types/economy";
 import type { HeraldicEmblem } from "@/types/emblems";
@@ -425,6 +426,8 @@ export const optionsSchema = z.strictObject({
     template: z.string(), // ids include the user's own precreated heightmaps, so no enum
     /** which setting pack names the map's rules and goods; see src/data/settings/ */
     setting: z.string().default("fantasy"),
+    /** the generic sector premise rules; see docs/plans/sector-premises.md */
+    premise: premiseRulesSchema.default({}),
     resolveDepressionsSteps: count,
     lakeElevationLimit: nonNegative,
     cultures: z.strictObject({

@@ -24,6 +24,7 @@ import type {
 } from "@/types/story";
 import { createRng, type Rng } from "@/utils/rng";
 import {
+  entityArg,
   evaluateConditionExpr,
   type FormattedClock,
   formatStoryClock,
@@ -894,7 +895,7 @@ export class StoryRuntime {
       case "callScript": {
         const args: Record<string, StoryScalar> = {};
         for (const [name, expr] of Object.entries(effect.args)) {
-          args[name] = evaluateConditionExpr(expr, ctx) as StoryScalar;
+          args[name] = entityArg(evaluateConditionExpr(expr, ctx)) as StoryScalar;
         }
         const result = this.host.runScript?.(effect.scriptId, args);
         if (result && !result.ok)
@@ -909,7 +910,7 @@ export class StoryRuntime {
         return { tickChanged: false, clockChanged: false };
       }
       case "capability": {
-        const args = effect.args.map(expr => evaluateConditionExpr(expr, ctx));
+        const args = effect.args.map(expr => entityArg(evaluateConditionExpr(expr, ctx)));
         this.host.runCapability?.(effect.verb, args);
         return { tickChanged: false, clockChanged: false };
       }
@@ -1073,7 +1074,11 @@ export class StoryRuntime {
 
   private recordAndApplyDelta(effect: EffectOp): void {
     const op = toWorldDeltaOp(effect);
-    if (!op) return;
+    if (!op) {
+      // a world effect outside the story-era set is a capability call written with literal arguments
+      if (effect.kind === "world") this.host.runCapability?.(`world.${effect.domain}.${effect.method}`, effect.args);
+      return;
+    }
     const scope = this.host.worldScopeKey();
     this.worldDeltas[scope] ??= [];
     this.worldDeltas[scope]!.push(op);

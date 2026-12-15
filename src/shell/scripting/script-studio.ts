@@ -8,7 +8,7 @@ import { type StoryProposal, StoryRuntime, type StoryRuntimeHost } from "@/model
 import { exportScriptPackFile, importScriptPack } from "@/services/io/script-files";
 import type { AstralShellController } from "@/shell/shell-state";
 import type { CapabilityOp, ScriptKind, ScriptPackage, ScriptScalar } from "@/types/scripting";
-import type { StoryScalar } from "@/types/story";
+import type { StoryDiagnostic, StoryScalar } from "@/types/story";
 import { uploadFile } from "@/utils/file-utils";
 import { escapeHtml } from "@/utils/string-utils";
 import {
@@ -52,6 +52,16 @@ interface RunOutcome {
 }
 
 type RunMode = "sandbox" | "commit" | "plan" | "resolve";
+
+/** Outputs as the result panel prints them: anything structured, such as a query record, as JSON */
+function printableOutputs(outputs: Record<string, unknown>): Record<string, ScriptScalar> {
+  return Object.fromEntries(
+    Object.entries(outputs).map(([key, value]) => [
+      key,
+      value !== null && typeof value === "object" ? JSON.stringify(value) : (value as ScriptScalar)
+    ])
+  );
+}
 
 export function mountScriptStudio(
   host: HTMLElement,
@@ -170,6 +180,9 @@ export function mountScriptStudio(
     };
   };
 
+  const diagnose = (pkg: ScriptPackage): StoryDiagnostic[] =>
+    scriptDiagnostics(pkg, id => allPackages().some(entry => entry.meta.id === id));
+
   const runProgram = (pkg: ScriptPackage, mode: RunMode): RunOutcome => {
     const runner = new ScriptRunner(createScriptingRegistry(), id => allPackages().find(entry => entry.meta.id === id));
     const runOptions = { inputs: currentInputs(pkg), scope: packageScope(), host: createShellScriptHost(shell) };
@@ -177,12 +190,7 @@ export function mountScriptStudio(
       mode === "commit" || mode === "resolve" ? runner.run(pkg, runOptions) : runner.preview(pkg, runOptions);
     return {
       ok: result.ok,
-      outputs: Object.fromEntries(
-        Object.entries(result.outputs).map(([key, value]) => [
-          key,
-          typeof value === "object" ? JSON.stringify(value) : value
-        ])
-      ),
+      outputs: printableOutputs(result.outputs),
       labels: [...result.labels],
       ops: [...result.ops],
       proposals: [],
@@ -258,7 +266,7 @@ export function mountScriptStudio(
     });
     return {
       ok: result.ok,
-      outputs: result.outputs,
+      outputs: printableOutputs(result.outputs),
       labels: [...labels, ...result.emitted.map(event => `emit ${event.event}`)],
       ops,
       proposals: result.proposals.length ? result.proposals : proposals,
@@ -396,7 +404,7 @@ export function mountScriptStudio(
 
   const renderWrite = (pkg: ScriptPackage): string => {
     const chapter = packageChapter(pkg);
-    const diagnostics = scriptDiagnostics(pkg);
+    const diagnostics = diagnose(pkg);
     const portability = pkg.meta.portable ? `<span class="astral-chip">portable</span>` : "";
     const decls = chapter.inputs ?? pkg.inputs ?? {};
     const inputsHtml = Object.entries(decls)
@@ -714,7 +722,7 @@ export function mountScriptStudio(
       sourceDirty = true;
       const diagnosticsEl = root.querySelector<HTMLElement>(".astral-script-studio__diagnostics");
       if (diagnosticsEl) {
-        const diagnostics = scriptDiagnostics(activePackage()!);
+        const diagnostics = diagnose(activePackage()!);
         diagnosticsEl.innerHTML = diagnostics.length
           ? diagnostics
               .map(

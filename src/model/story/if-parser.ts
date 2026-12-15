@@ -35,6 +35,17 @@ const MODULE_HEADER_RE = /^@(?:run|on|plan|schedule|script|input|output|store|us
 const ACTION_SET = new Set<string>(ACTIONS);
 const TRANSITION_SET = new Set<string>(["none", "pan", "jump", "descent"]);
 
+/** The world effects stories have always had; every other `world.*` call is a capability */
+export const LEGACY_WORLD_EFFECTS: ReadonlySet<string> = new Set([
+  "burg.owner",
+  "burg.rename",
+  "burg.pop",
+  "burg.building",
+  "state.diplomacy",
+  "faction.influence",
+  "regiment.move"
+]);
+
 interface SourceLine {
   line: number;
   indent: number;

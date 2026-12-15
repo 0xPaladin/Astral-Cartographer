@@ -10,24 +10,33 @@ describe("world capabilities", () => {
     installEditJournal();
 
     vi.stubGlobal("options", {
-      map: { goods: [], units: { population: { rate: 1000 } }, population: { urbanization: 1 } }
+      map: {
+        goods: [],
+        units: { population: { rate: 1000 } },
+        population: { urbanization: 1 },
+        lore: { calendar: { year: 120 } }
+      }
     });
     vi.stubGlobal("pack", {
       cells: {
-        h: [25, 25, 25],
-        state: [0, 1, 2],
-        province: [0, 0, 0],
-        burg: [0, 1, 2],
+        i: [0, 1, 2, 3],
+        h: [25, 25, 25, 25],
+        state: [1, 1, 2, 2],
+        province: [0, 0, 0, 0],
+        culture: [1, 1, 2, 2],
+        burg: [0, 1, 2, 0],
+        c: [[1], [0, 2], [1, 3], [2]],
         p: [
           [0, 0],
           [10, 10],
-          [20, 20]
+          [20, 20],
+          [30, 30]
         ]
       },
       states: [
         { i: 0, name: "Neutrals", diplomacy: [] },
-        { i: 1, name: "Aurelia", center: 1, diplomacy: ["x", "x", "Neutral"], provinces: [] },
-        { i: 2, name: "Kessel", center: 2, diplomacy: ["x", "Neutral", "x"], provinces: [] }
+        { i: 1, name: "Aurelia", center: 0, diplomacy: ["x", "x", "Neutral"], provinces: [] },
+        { i: 2, name: "Kessel", center: 3, diplomacy: ["x", "Neutral", "x"], provinces: [] }
       ],
       provinces: [],
       burgs: [
@@ -35,6 +44,7 @@ describe("world capabilities", () => {
         { i: 1, name: "Old Haven", cell: 1, state: 1, x: 10, y: 10, population: 10 },
         { i: 2, name: "Outpost", cell: 2, state: 2, x: 20, y: 20, population: 5 }
       ],
+      zones: [],
       markers: [
         {
           i: 19,
@@ -93,6 +103,35 @@ describe("world capabilities", () => {
     expect(editJournal.snapshot("Sector-1")?.entries.length).toBeGreaterThan(0);
   });
 
+  it("sets a form, declares war and carves a neutral band between states", () => {
+    const run = new ScriptCapabilityRun(createScriptingRegistry(), {
+      mode: "commit",
+      scope: { scale: "world2d" }
+    });
+
+    run.run("world.state.setForm", { state: 1, form: "Kingdom" });
+    expect(pack.states[1].formName).toBe("Kingdom");
+    expect(pack.states[1].form).toBe("Monarchy");
+
+    run.run("world.state.declareWar", { state: 1, other: 2 });
+    const war = pack.states[1].campaigns?.[0];
+    expect(war).toMatchObject({ attacker: 1, defender: 2 });
+    expect(pack.states[2].campaigns?.[0]).toBe(war);
+    expect(pack.states[1].diplomacy?.[2]).toBe("Enemy");
+    expect(pack.states[2].diplomacy?.[1]).toBe("Enemy");
+    expect(pack.states[0].diplomacy as unknown as string[][]).toContainEqual([
+      war!.name,
+      "Aurelia declared a war on Kessel"
+    ]);
+
+    run.run("world.state.carveZone", { state: 1, other: 2, width: 1, name: "Buffer" });
+    expect(pack.cells.state[1]).toBe(0);
+    expect(pack.cells.state[2]).toBe(0);
+    expect(pack.zones).toHaveLength(1);
+    expect(pack.zones[0]).toMatchObject({ name: "Buffer", type: "Neutral Zone" });
+    expect([...pack.zones[0]!.cells].sort()).toEqual([1, 2]);
+  });
+
   it("does not touch the world in plan or sandbox mode", () => {
     const registry = createScriptingRegistry();
     const plan = new ScriptCapabilityRun(registry, { mode: "plan", scope: { scale: "world2d" } });
@@ -102,6 +141,11 @@ describe("world capabilities", () => {
     expect(result.label).toBe("Rename a burg or star system");
     expect(pack.burgs[1].name).toBe("Old Haven");
     expect(editJournal.revision("Sector-1")).toBe(0);
+
+    plan.run("world.state.setForm", { state: 1, form: "Kingdom" });
+    plan.run("world.state.carveZone", { state: 1, other: 2, width: 1 });
+    expect(pack.states[1].formName).toBeUndefined();
+    expect(pack.zones).toHaveLength(0);
 
     const sandbox = new ScriptCapabilityRun(registry, { mode: "sandbox", scope: { scale: "world2d" } });
     sandbox.run("world.faction.setInfluence", { faction: 1, influence: 1 });

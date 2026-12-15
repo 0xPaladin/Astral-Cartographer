@@ -289,3 +289,19 @@ The Living World tick now runs through the script preset described in [automatio
 **Verification:** `npx tsc --noEmit` clean; Biome clean on touched files; built-in/capability/Studio suites **10 files / 58 tests** green; full unit suite **439 files / 5,213 tests passed**.
 
 **Follow-up (not blocking):** the Sector/System Living presets are deliberately starter chains (transits/anomalies, structure commissioning), not full economies; the phase framework is ready for deeper sector/system primitives later.
+
+---
+
+## 15. Capability call fixes (2026-12-14)
+
+The DSL's `world.*` effects had drifted from the registry: a call whose arguments were all literals was parsed as a story-era effect and dropped unless it was one of the seven legacy names, and a record from a query or a `for` loop was not accepted where a verb expects an entity. Fixed in `d01fea65`:
+
+- A `world.*` call outside `LEGACY_WORLD_EFFECTS` now runs as a capability whether its arguments are literals or variables; an unregistered verb is an `UNKNOWN_CAPABILITY` diagnostic and fails the run.
+- Query records and loop items are passed to verbs and `! call` as the id the verb addresses, so `$b` works where `$b.i` was required. A bare entity token such as `marker:19` evaluates to its reference, and references compare by kind and id.
+- Records read the documented aliases (`pop`, `revealed`, `diplomacy.state:N`) as `it` or as a loop item, and a record that already reads as a reference, like a planet, falls back to its own fields.
+- Script Studio wires `hasCapability` and `hasScript`, so unknown capabilities and call targets are reported live; outputs show structured values as JSON.
+- Story-era effects keep their replay log; `LEGACY_WORLD_EFFECTS` is the one list the validator and the bridge test read.
+
+**Verification:** `tsc` clean; full unit suite **457 files / 5,455 tests** green; lint clean.
+
+**Still open:** Play Mode's host wires neither queries nor capabilities (`src/shell/story/play-session.ts:334`), so a story's automation calls are skipped there; `@schedule` still has no clock driver. Both are separate slices.
