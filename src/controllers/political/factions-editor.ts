@@ -92,7 +92,9 @@ const CSV_COLUMNS = [
   "Friction",
   "Upkeep",
   "Net",
+  "Tithe",
   "Reserve",
+  "Credit Reserve",
   "Shortage",
   "Unrest (%)",
   "Prosperity (%)",
@@ -249,7 +251,11 @@ function renderFactionCapacityLedger(faction: Faction, breakdown: FactionYieldBr
             : line.kind === "stability"
               ? `${line.value > 0 ? "+" : ""}${rn(line.value, 1)}%`
               : `${line.value > 0 ? "+" : ""}${rn(line.value * 100, 1)}%`;
-        return row(`${effect.nodeKey === "hq" ? t("HQ") : t("Outpost")} · ${line.label}`, line.value, () => formatted);
+        return row(
+          `${effect.nodeKey === "tithe" ? t("Patron") : effect.nodeKey === "hq" ? t("HQ") : t("Outpost")} · ${line.label}`,
+          line.value,
+          () => formatted
+        );
       })
     )
     .join("");
@@ -268,12 +274,15 @@ function renderFactionCapacityLedger(faction: Faction, breakdown: FactionYieldBr
         ${row(t("Court"), ledger.upkeep.court)}
         ${row(t("Corruption"), ledger.upkeep.corruption)}
         <div class="total">${row(t("Net"), ledger.net, formatCapacity, t("Capacity left after upkeep"))}</div>
+        ${ledger.tithe > 0 ? row(t("Charter tithe"), -ledger.tithe, formatCapacity, t("Capacity share paid to the patron")) : ""}
+        ${ledger.mixed ? row(t("Credit net"), breakdown.dailyIncome, formatPrice, t("Daily credits from market nodes")) : ""}
         ${ledger.shortage > 0 ? row(t("Shortage"), ledger.shortage, formatCapacity, t("Local unmet need")) : ""}
       </div>
       <div>
         <h4>${t("Reserve & Cohesion")}</h4>
         ${row(t("Reserve"), ledger.reserve, formatCapacity)}
         ${row(t("Reserve after season"), ledger.reserveAfterSeason, formatCapacity)}
+        ${ledger.mixed ? row(t("Credit reserve"), faction.treasury ?? 0, formatPrice) : ""}
         ${row(t("Unrest"), ledger.unrest, v => `${rn(v * 100)}%`, t("Shortage, size and secrecy pressure"))}
         ${row(t("Influence"), faction.influence ?? 0, v => `${rn(v)}%`)}
         <h4 style="margin-top: 6px;">${t("Output")}</h4>
@@ -731,8 +740,16 @@ function renderFactionsPage(view: TableView<Faction>): void {
         <span data-col="outposts" class="badge pointer" data-action="outposts" data-tip="${t("Click to manage branches and Pathfinder facilities")}">${f.outposts?.length || 0}</span>
         <select data-col="scale" data-action="scale" data-tip="${t("Multiplier for staff, facilities and gold")}">${FACTION_SCALES.map(step => `<option value="${step}" ${step === pf.scale ? "selected" : ""}>${step}×</option>`).join("")}</select>
         <span data-col="headcount" style="text-align: center;" data-tip="${t("Pathfinder staff ({{scale}}× scale) across {{n}} facilities", { scale: pf.scale, n: pf.buildingCount })}">${pf.headcount}</span>
-        <span data-col="income" style="text-align: center;">${breakdown.ledger ? formatCapacity(breakdown.ledger.net) : formatDailyIncome(breakdown.dailyIncome, breakdown.mode)}</span>
-        <span data-col="reserve" style="text-align: center;">${breakdown.ledger ? formatCapacity(breakdown.ledger.reserve) : "—"}</span>
+        <span data-col="income" style="text-align: center;">${
+          breakdown.ledger
+            ? `${formatCapacity(breakdown.ledger.net)}${breakdown.ledger.mixed ? ` · ${formatPrice(breakdown.dailyIncome)}` : ""}`
+            : formatDailyIncome(breakdown.dailyIncome, breakdown.mode)
+        }</span>
+        <span data-col="reserve" style="text-align: center;">${
+          breakdown.ledger
+            ? `${formatCapacity(breakdown.ledger.reserve)}${breakdown.ledger.mixed ? ` · ${formatPrice(f.treasury ?? 0)}` : ""}`
+            : "—"
+        }</span>
         <span data-col="unrest" style="text-align: center;">${breakdown.ledger ? `${rn(breakdown.ledger.unrest * 100)}%` : "—"}</span>
         <span data-col="stash" style="text-align: center;" data-tip="${escapeHtml(
           stash.hasStash
@@ -912,7 +929,9 @@ function exportCsv(): void {
       b.ledger ? rn(b.ledger.friction, 2) : "",
       b.ledger ? rn(b.ledger.upkeep.total, 2) : "",
       b.ledger ? rn(b.ledger.net, 2) : "",
+      b.ledger ? rn(b.ledger.tithe, 2) : "",
       b.ledger ? rn(b.ledger.reserve, 2) : "",
+      b.ledger?.mixed ? rn(f.treasury ?? 0, 2) : "",
       b.ledger ? rn(b.ledger.shortage, 2) : "",
       b.ledger ? rn(b.ledger.unrest * 100) : "",
       rn(b.prosperity * 100),
@@ -1165,10 +1184,10 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
     ${b.mode === "market" ? "" : `<span class="badge" style="margin-right: 4px;">${EconomyTerms.modeLabel(b.mode)}</span>`}
     <span class="badge" style="margin-right: 4px;">👥 ${pf.headcount} ${t("staff")}</span>
     <span class="badge" style="margin-right: 4px;">🏢 ${pf.buildingCount} ${escapeHtml(buildingsWord)}</span>
-    <span class="badge" style="margin-right: 4px;">📈 ${formatFactionValue(b.dailyIncome, b.mode)}/day</span>
+    <span class="badge" style="margin-right: 4px;">📈 ${b.ledger ? `${formatCapacity(b.ledger.net)}/day` : `${formatFactionValue(b.dailyIncome, b.mode)}/day`}</span>
     <span class="badge" style="margin-right: 4px;">🏙️ ${renderProsperityPercent(b.prosperity)} prosperity</span>
     <span class="badge" style="margin-right: 4px;">⚖️ ${rn(b.stability * 100)}% stability</span>
-    ${b.economy.charterTitheDaily > 0 ? `<span class="badge">🏛️ ${formatFactionValue(b.economy.charterTitheDaily, b.mode)}/day tithe</span>` : ""}
+    ${b.ledger && b.ledger.tithe > 0 ? `<span class="badge">🏛️ ${formatCapacity(b.ledger.tithe)}/day tithe</span>` : b.economy.charterTitheDaily > 0 ? `<span class="badge">🏛️ ${formatFactionValue(b.economy.charterTitheDaily, b.mode)}/day tithe</span>` : ""}
   `;
 
   const markup = /* html */ `

@@ -73,6 +73,7 @@ import {
   factionHostEffects,
   factionNodeHostPresence,
   factionUpstreamIncome,
+  nodeEconomyMode,
   SEASON_DAYS,
   seedNodeFactionPersonnel
 } from "@/model/physical/living-faction-economy";
@@ -3881,10 +3882,10 @@ class LivingModel {
       const breakdown = this.getFactionYieldBreakdown(faction);
       if (breakdown.ledger) {
         for (const effect of factionHostEffects(faction, breakdown.ledger)) FactionEffects.set(effect);
-        continue;
       }
       const prosperity = breakdown.prosperity;
       for (const { node, isHq } of this.factionNodes(faction)) {
+        if (nodeEconomyMode(node) !== "market") continue;
         const impact = factionNodeHostPresence(faction, node, isHq, prosperity);
         if (node.burgId && Math.abs(impact.goldDaily) >= 0.01) {
           let m = byBurg.get(node.burgId);
@@ -3977,7 +3978,8 @@ class LivingModel {
       else outpostsBreakdown.push(breakdown);
       totalUpstreamGold += upstream.gold;
       totalInfluence += upstream.influence;
-      if (upstream.charterTithe > 0) {
+      // capacity nodes tithe in capacity; only market nodes pay credit tithes
+      if (upstream.charterTithe > 0 && upstream.mode === "market") {
         totalCharterTithe += upstream.charterTithe;
         charterPatronId = upstream.patronStateId;
       }
@@ -3996,7 +3998,7 @@ class LivingModel {
     const economy = computeFactionEconomy(faction, nodeIncomes, blockUpkeep);
     const mode = effectiveFactionMode(faction);
     const dailyIncome = Math.round((economy.collectedDaily - economy.charterTitheDaily) * 100) / 100;
-    const ledger = mode === "market" ? null : computeFactionLedger(faction);
+    const ledger = computeFactionLedger(faction);
 
     return {
       mode,
@@ -4004,7 +4006,7 @@ class LivingModel {
       hq: hqBreakdown,
       outposts: outpostsBreakdown,
       dailyIncome,
-      influenceDaily: mode === "market" ? 0 : dailyIncome,
+      influenceDaily: mode === "market" && !ledger ? 0 : dailyIncome,
       upstreamGold: Math.round(totalUpstreamGold * 100) / 100,
       charterTithe: Math.round(totalCharterTithe * 100) / 100,
       charterPatronId,
@@ -4029,17 +4031,33 @@ class LivingModel {
     return Math.round(upstream.economy.dayBalance * SEASON_DAYS * 100) / 100;
   }
 
-  /** Bank the faction's season: credits on market, capacity otherwise; market debt disbands a block. */
+  /** Bank the faction's season: capacity on non-market nodes, credits on market nodes. */
   private applyFactionTreasury(faction: Faction, living: LivingWorldState): void {
     const breakdown = this.getFactionYieldBreakdown(faction);
+    const creditSeasonal = breakdown.ledger
+      ? breakdown.ledger.mixed
+        ? this.factionMarketSeasonalGold(breakdown)
+        : 0
+      : this.factionSeasonalGold(faction);
+
     if (breakdown.ledger) {
       const current = Math.max(0, Number(faction.capacityReserve ?? 0) || 0);
-      const next = current + breakdown.ledger.net * SEASON_DAYS;
-      faction.capacityReserve = Math.round(Math.max(0, next) * 100) / 100;
-      return;
+      const net = Math.max(0, breakdown.ledger.net - breakdown.ledger.tithe);
+      faction.capacityReserve = Math.round(Math.max(0, current + net * SEASON_DAYS) * 100) / 100;
     }
-    faction.treasury = Math.round((Number(faction.treasury ?? 0) + this.factionSeasonalGold(faction)) * 100) / 100;
+
+    if (!creditSeasonal) return;
+    faction.treasury = Math.round((Number(faction.treasury ?? 0) + creditSeasonal) * 100) / 100;
     if (faction.treasury < 0) this.settleFactionDebt(faction, living);
+  }
+
+  /** A mixed faction's market nodes earn their share of the day balance in credits. */
+  private factionMarketSeasonalGold(breakdown: FactionYieldBreakdown): number {
+    const ledger = breakdown.ledger!;
+    const totalGross = ledger.gross + ledger.marketGross;
+    if (!ledger.mixed || totalGross <= 0) return 0;
+    const credit = (breakdown.economy.dayBalance * SEASON_DAYS * ledger.marketGross) / totalGross;
+    return Math.round(credit * 100) / 100;
   }
 
   /** A faction's season adds to its patrimony from the same day balance. */
@@ -4101,7 +4119,7 @@ class LivingModel {
       const breakdown = this.getFactionYieldBreakdown(faction);
       // temples and chanceries grow their influence with the court's spending
       faction.influence = minmax((faction.influence ?? 0) + breakdown.influence, 0, 100);
-      if (breakdown.mode === "market" && breakdown.charterPatronId && breakdown.charterTithe > 0) {
+      if (breakdown.charterPatronId && breakdown.charterTithe > 0) {
         const patron = breakdown.charterPatronId;
         charters.set(patron, (charters.get(patron) ?? 0) + breakdown.charterTithe);
       }

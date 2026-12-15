@@ -4,6 +4,7 @@ import { SOVEREIGN_DEVELOPMENT } from "@/data/living-eras";
 import { getTroubleDef } from "@/data/living-troubles";
 import { currentContent } from "@/data/roster-store";
 import { Deals } from "@/model/economy/deals";
+import { FactionEffects } from "@/model/economy/faction-effects";
 import { Markets } from "@/model/economy/markets-generator";
 import { nextRosterUnitInCategory, requiredDevelopmentFor } from "@/model/physical/living-armies";
 import { factionStashTarget, stateStashTarget } from "@/model/physical/living-stash";
@@ -1633,6 +1634,67 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
 
       expect(state.economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
       expect(charter.treasury).toBeGreaterThanOrEqual(0);
+    });
+
+    it("banks a mixed faction's market and capacity seasons into both reserves", () => {
+      const living = Living.init();
+      runEconomy();
+      const state = pack.states[1];
+      state.economy.mode = "command";
+      state.economy.command = {
+        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
+        leaked: 0
+      } as never;
+      pack.states[2].economy.mode = "market";
+      pack.burgs[2].product = 10;
+
+      const mixed = Factions.add({
+        name: "Harbor Compact",
+        category: "commercial",
+        type: "merchant_consortium",
+        allegiance: "autonomous",
+        treasury: 0,
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 },
+        outposts: [{ burgId: 2, cell: 11, tier: 1, secrecy: 0, influence: 50, establishedYear: 0 }]
+      });
+      const before = Living.getFactionYieldBreakdown(mixed);
+      expect(before.ledger?.mixed).toBe(true);
+      expect(before.ledger?.nodes.map(node => node.mode)).toEqual(["command"]);
+
+      Living.stepFactionEmpire(living);
+
+      expect(mixed.capacityReserve).toBeGreaterThan(0);
+      expect(mixed.treasury).toBeGreaterThan(0);
+    });
+
+    it("books a capacity charter's tithe on the patron's capital, not in credits", () => {
+      const living = Living.init();
+      runEconomy();
+      const state = pack.states[1];
+      state.economy.mode = "command";
+      state.economy.command = {
+        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
+        leaked: 0
+      } as never;
+
+      const charter = Factions.add({
+        name: "Astral Compact",
+        category: "commercial",
+        type: "merchant_consortium",
+        allegiance: "chartered",
+        patronStateId: 1,
+        treasury: 0,
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
+      });
+      const before = Living.getFactionYieldBreakdown(charter);
+      expect(before.ledger?.tithe).toBeGreaterThan(0);
+
+      Living.stepFactionEmpire(living);
+
+      const tithe = FactionEffects.forBurg(1).find(effect => effect.nodeKey === "tithe");
+      expect(tithe?.capacity).toBeCloseTo(before.ledger!.tithe, 2);
+      expect(state.economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
+      expect(charter.treasury).toBe(0);
     });
 
     it("audits corruption: officials' cut lowered and graft recovered into the treasury", () => {

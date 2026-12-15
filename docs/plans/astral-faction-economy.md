@@ -1,6 +1,6 @@
 # Plan — Astral Faction Economy: A Micro-System with a Host Lease
 
-**Status:** Slices 1–5 delivered; faction simplification phases 1–5 delivered
+**Status:** Slices 1–6 delivered; faction simplification phases 1–5 delivered
 **Branch:** `astral-factions-characters`
 **Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
 people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and
@@ -365,9 +365,9 @@ back to tier defaults: cost `0.5 / 1.2 / 2.5`, upkeep `0.02 / 0.05 / 0.12`, yiel
 ### 8.3 Charters
 
 - Market charter: credits, unchanged.
-- Non-market charter: a share of net capacity to the patron, recorded as an external contribution in
-  `PolityEconomy` or as a line on the patron's capital system. No credit line.
-- Cross-mode charter: pay in hard currency at a documented rate.
+- Non-market charter: a share of net capacity to the patron, recorded as a positive capacity line on
+  the patron's capital system. No credit line.
+- Mixed factions pay each market node's charter in credits and each capacity node's charter in capacity.
 
 ---
 
@@ -380,6 +380,10 @@ Use per-node modes for claims and host effects. The faction keeps:
 
 `effectiveFactionMode()` remains the default/UI mode, but each node reads its host system's mode. A project
 uses its node's reserve. If both reserves are non-zero, the sheet shows both.
+
+`computeFactionLedger()` covers only the faction's non-market nodes; market nodes keep
+`factionUpstreamIncome()` and the legacy `burg.simAdjustments` lines. A season banks the capacity net
+(after the charter tithe) into `capacityReserve` and the market share of the day balance into `treasury`.
 
 ---
 
@@ -489,11 +493,14 @@ work a single, tested ledger.
   shortage and unrest.
 - The overview footer averages capacity net for non-market factions.
 
-### Slice 6 — Charters and mixed mode
+### Slice 6 — Charters and mixed mode (delivered)
 
-- Per-node mode for claims and effects.
-- Dual reserve.
-- Capacity tithe to the patron.
+- Each node reads its host system's mode; market nodes stay on credits and are excluded from the
+  capacity ledger.
+- A mixed faction keeps both reserves: `capacityReserve` for capacity nodes, `treasury` for market
+  nodes.
+- A non-market charter pays a share of net capacity; the tithe is a named capacity line on the
+  patron's capital system, never a credit line.
 
 ### Slice 7 — Calibration and migration
 

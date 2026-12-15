@@ -197,6 +197,14 @@ export function effectiveFactionMode(faction: Faction): EconomyMode {
   return state?.i ? effectiveEconomyMode(state) : "market";
 }
 
+/** The economy mode of the polity hosting a single node. */
+export function nodeEconomyMode(node: FactionHq | FactionOutpost): EconomyMode {
+  if (typeof pack === "undefined") return "market";
+  const hostStateId = node.burgId ? (pack.burgs?.[node.burgId]?.state ?? 0) : (pack.cells?.state?.[node.cell] ?? 0);
+  const state = pack.states?.[hostStateId || 0];
+  return state?.i ? effectiveEconomyMode(state) : "market";
+}
+
 /** A host state's daily allocation for a bucket: credits in market, capacity otherwise. */
 function hostAllocation(state: State, bucket: Expense): number {
   if (effectiveEconomyMode(state) === "market") return Number(state.economy?.spent?.[bucket] ?? 0);
@@ -211,6 +219,7 @@ function hostLeakage(state: State): number {
 
 /** What a faction node earns from the upstream economy in a season, before upkeep */
 export interface FactionUpstreamIncome {
+  mode: EconomyMode;
   gold: number;
   charterTithe: number; // the share paid to its patron state
   patronStateId: number; // 0 without a charter
@@ -222,6 +231,7 @@ export interface FactionUpstreamIncome {
 }
 
 const NONE: FactionUpstreamIncome = {
+  mode: "market",
   gold: 0,
   charterTithe: 0,
   patronStateId: 0,
@@ -581,6 +591,7 @@ export function factionUpstreamIncome(faction: Faction, node: FactionHq | Factio
   const hostProduct = burgId ? Number(pack.burgs?.[burgId]?.product ?? 0) : 0;
 
   return {
+    mode: nodeEconomyMode(node),
     gold: rn(gold - charterTithe, 2),
     charterTithe: rn(charterTithe, 2),
     patronStateId: charterTithe > 0 ? (faction.patronStateId ?? hostStateId) : 0,
@@ -968,7 +979,7 @@ export function computeFactionEconomy(
 
   for (const inc of nodeIncomes) {
     totalHostProduct += inc.hostProduct;
-    charterTitheSeasonal += inc.charterTithe;
+    if (inc.mode === "market") charterTitheSeasonal += inc.charterTithe; // capacity tithes are not credits
     for (const line of inc.lines) {
       const existing = byKey.get(line.key);
       if (existing) existing.daily += line.daily;
@@ -1180,14 +1191,20 @@ function factionCorruptionRate(faction: Faction): number {
   return minmax(rate, 4, 30);
 }
 
-/** A non-market faction's capacity ledger; market factions keep the credit ledger and return null. */
+/** A faction's capacity ledger over its non-market nodes; null when every node is market. */
 export function computeFactionLedger(faction: Faction): FactionLedger | null {
-  const mode = effectiveFactionMode(faction);
-  if (mode === "market") return null;
+  const active = activeFactionNodes(faction);
+  const nodes = active.filter(({ node }) => nodeEconomyMode(node) !== "market");
+  if (!nodes.length) return null;
 
+  const marketNodes = active.filter(({ node }) => nodeEconomyMode(node) === "market");
+  const marketGross = marketNodes.reduce(
+    (sum, { node }) => sum + factionUpstreamIncome(faction, node).gold / SEASON_DAYS,
+    0
+  );
+  const mode = nodeEconomyMode(nodes[0].node);
   const posture = factionPosture(faction);
   const productivity = FACTION_PRODUCTIVITY[faction.category] ?? 1;
-  const nodes = activeFactionNodes(faction);
 
   const perHost = new Map<number, number>();
   for (const { node } of nodes) {
@@ -1216,6 +1233,7 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
     const distributable = Math.max(0, nodeGross - nodeFriction);
     nodeLedgers.push({
       nodeKey,
+      mode: nodeEconomyMode(node),
       burgId: node.burgId,
       people,
       effectiveCrew: rn(crew.effectiveCrew, 2),
@@ -1253,6 +1271,13 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
   const upkeepPaid = Math.min(upkeep.total, distributable);
   const shortage = Math.max(0, upkeep.total - distributable);
   const net = Math.max(0, distributable - upkeep.total);
+  const chartered = faction.allegiance === "chartered" || faction.allegiance === "state_arm";
+  const titheRate = chartered ? factionRevenueRatesFor(faction).charterTithe : 0;
+  const tithe = net * (titheRate / 100);
+  const hqStateId = faction.hq?.burgId
+    ? (pack.burgs?.[faction.hq.burgId]?.state ?? 0)
+    : (pack.cells?.state?.[faction.hq?.cell ?? -1] ?? 0);
+  const patronStateId = tithe > 0 ? (faction.patronStateId ?? hqStateId) : 0;
   const reserve = Math.max(0, Number(faction.capacityReserve ?? 0) || 0);
   const shortageShare = upkeep.total > 0 ? shortage / upkeep.total : 0;
   const secrecy =
@@ -1273,6 +1298,8 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
   return {
     mode,
     posture,
+    mixed: marketNodes.length > 0,
+    marketGross: rn(marketGross, 4),
     people: staff + guards,
     effectiveCrew: rn(effectiveCrew, 2),
     staff,
@@ -1286,8 +1313,11 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
     upkeepPaid: rn(upkeepPaid, 4),
     shortage: rn(shortage, 4),
     net: rn(net, 4),
+    titheRate,
+    tithe: rn(tithe, 4),
+    patronStateId,
     reserve: rn(reserve, 2),
-    reserveAfterSeason: rn(reserve + net * SEASON_DAYS, 2),
+    reserveAfterSeason: rn(reserve + Math.max(0, net - tithe) * SEASON_DAYS, 2),
     unrest: rn(unrest, 3),
     nodes: nodeLedgers
   };
@@ -1300,7 +1330,7 @@ export function factionHostEffects(faction: Faction, ledger: FactionLedger): Fac
   const claimRate = FACTION_CLAIM_RATE[faction.category] ?? 0.4;
   const localSpendShare = FACTION_LOCAL_SPEND_SHARE[faction.category] ?? 0.5;
 
-  return ledger.nodes.flatMap(nodeLedger => {
+  const effects: FactionEffect[] = ledger.nodes.flatMap(nodeLedger => {
     const node = nodes.get(nodeLedger.nodeKey);
     if (!node || nodeLedger.gross <= 0) return [];
     const mix = nodeLedger.output;
@@ -1347,4 +1377,25 @@ export function factionHostEffects(faction: Faction, ledger: FactionLedger): Fac
       }
     ];
   });
+
+  const capitalId = ledger.patronStateId ? (pack.states?.[ledger.patronStateId]?.capital ?? 0) : 0;
+  const capital = capitalId ? pack.burgs?.[capitalId] : undefined;
+  if (ledger.tithe > 0 && capital?.i && !capital.removed) {
+    const cell = capital.cell;
+    effects.push({
+      factionId: faction.i,
+      factionName: faction.name,
+      nodeKey: "tithe",
+      burgId: capital.i,
+      provinceId: pack.cells?.province?.[cell] ?? 0,
+      cell,
+      capacity: rn(ledger.tithe, 2),
+      unrest: 0,
+      stability: 0,
+      access: 0,
+      lines: [{ kind: "capacity", label: "Charter tithe", value: rn(ledger.tithe, 2) }]
+    });
+  }
+
+  return effects;
 }

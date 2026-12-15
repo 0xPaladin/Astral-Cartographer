@@ -309,6 +309,7 @@ export interface FactionUpkeep {
 /** One active node's contribution to the faction capacity ledger. */
 export interface FactionNodeLedger {
   nodeKey: FactionNodeKey;
+  mode: EconomyMode;
   burgId?: number;
   people: number;
   effectiveCrew: number;
@@ -319,10 +320,14 @@ export interface FactionNodeLedger {
   output: FactionOutputMix;
 }
 
-/** A non-market faction's local-first accounting. Market factions keep the credit ledger. */
+/** A faction's capacity ledger over its non-market nodes. Market nodes keep credits. */
 export interface FactionLedger {
   mode: EconomyMode;
   posture: "embedded" | "external";
+  /** The faction also runs market nodes on the credit ledger. */
+  mixed: boolean;
+  /** Daily credit gross of the mixed faction's market nodes. */
+  marketGross: number;
   people: number;
   effectiveCrew: number;
   staff: number;
@@ -336,6 +341,11 @@ export interface FactionLedger {
   upkeepPaid: number;
   shortage: number;
   net: number;
+  /** Share of net capacity paid to the patron under a non-market charter, 0..100. */
+  titheRate: number;
+  /** Daily capacity paid to the patron. */
+  tithe: number;
+  patronStateId: number;
   reserve: number;
   reserveAfterSeason: number;
   unrest: number;

@@ -11,7 +11,8 @@ import {
   computeFactionLedger,
   FACTION_MAX_EMBEDDED_SHARE,
   FACTION_OUTPUT_PER_HEAD,
-  factionHostEffects
+  factionHostEffects,
+  nodeEconomyMode
 } from "./living-faction-economy";
 import { Living } from "./living-generator";
 
@@ -95,19 +96,26 @@ describe("Faction capacity ledger", () => {
     globalThis.pack = {
       cells: {
         i: [0, 1, 2, 3, 4, 5],
-        state: [0, 1, 1, 1, 1, 1],
-        province: [0, 1, 1, 1, 1, 1],
-        market: [0, 0, 0, 0, 0, 1]
+        state: [0, 1, 1, 2, 1, 1],
+        province: [0, 1, 1, 2, 1, 1],
+        market: [0, 0, 0, 2, 0, 1]
       },
-      burgs: [undefined, { i: 1, cell: 5, state: 1, product: 8 }],
+      burgs: [undefined, { i: 1, cell: 5, state: 1, product: 8 }, { i: 2, cell: 3, state: 2, product: 6 }],
       states: [
         undefined,
         {
           i: 1,
           culture: 1,
           capital: 1,
-          burgs: 3,
+          burgs: 2,
           economy: { ...noFinance(), mode: "command" }
+        },
+        {
+          i: 2,
+          culture: 1,
+          capital: 2,
+          burgs: 1,
+          economy: { ...noFinance(), mode: "market" }
         }
       ],
       cultures: [undefined, { i: 1, values: [] }],
@@ -268,5 +276,60 @@ describe("Faction capacity ledger", () => {
     pack.states[1].economy.mode = "market";
 
     expect(Living.getFactionYieldBreakdown(faction()).ledger).toBeNull();
+  });
+
+  it("reads each node's host mode", () => {
+    expect(nodeEconomyMode(faction().hq)).toBe("command");
+    expect(nodeEconomyMode({ burgId: 2, cell: 3, tier: 1, secrecy: 0, influence: 50 } as never)).toBe("market");
+  });
+
+  it("keeps a capacity ledger for a command outpost under a market HQ", () => {
+    pack.states[1].economy.mode = "market";
+    pack.states[2].economy.mode = "command";
+    const f = faction({
+      hq: { ...faction().hq, burgId: 2, cell: 3 },
+      outposts: [{ burgId: 1, cell: 5, tier: 1, secrecy: 0, influence: 50 } as never]
+    });
+    const ledger = computeFactionLedger(f)!;
+
+    expect(ledger.mode).toBe("command");
+    expect(ledger.mixed).toBe(true);
+    expect(ledger.nodes.map(node => node.nodeKey)).toEqual(["hq"]);
+    expect(ledger.nodes[0].mode).toBe("command");
+  });
+
+  it("excludes market nodes from the capacity ledger and their effects", () => {
+    const f = faction({
+      outposts: [{ burgId: 2, cell: 3, tier: 1, secrecy: 0, influence: 50 } as never]
+    });
+    const ledger = computeFactionLedger(f)!;
+    const effects = factionHostEffects(f, ledger);
+
+    expect(ledger.mixed).toBe(true);
+    expect(ledger.nodes.map(node => node.nodeKey)).toEqual(["hq"]);
+    expect(effects.every(effect => effect.burgId === 1)).toBe(true);
+  });
+
+  it("pays a non-market charter a share of net capacity to the patron", () => {
+    const f = faction({ allegiance: "chartered", patronStateId: 1 });
+    const ledger = computeFactionLedger(f)!;
+
+    expect(ledger.titheRate).toBe(15);
+    expect(ledger.tithe).toBeCloseTo(ledger.net * 0.15, 4);
+    expect(ledger.patronStateId).toBe(1);
+    expect(ledger.reserveAfterSeason).toBeCloseTo((ledger.net - ledger.tithe) * 90, 1);
+
+    const tithe = factionHostEffects(f, ledger).find(effect => effect.nodeKey === "tithe");
+    expect(tithe?.burgId).toBe(1);
+    expect(tithe?.capacity).toBeCloseTo(ledger.tithe, 2);
+    expect(tithe?.lines[0]).toMatchObject({ kind: "capacity", label: "Charter tithe" });
+  });
+
+  it("leaves autonomous capacity factions without a tithe", () => {
+    const ledger = computeFactionLedger(faction())!;
+
+    expect(ledger.titheRate).toBe(0);
+    expect(ledger.tithe).toBe(0);
+    expect(factionHostEffects(faction(), ledger).some(effect => effect.nodeKey === "tithe")).toBe(false);
   });
 });

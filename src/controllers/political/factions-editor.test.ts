@@ -108,6 +108,28 @@ describe("FactionsEditor", () => {
     expect(dialog.textContent).toContain("Net");
   });
 
+  it("shows a capacity charter tithe to the patron", () => {
+    pack.states[1].economy = { ...noFinance(), mode: "command" };
+    pack.states[1].capital = 1;
+    pack.burgs[1].state = 1;
+    const faction = Factions.add({
+      name: "Tithe Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      allegiance: "chartered",
+      patronStateId: 1,
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
+    });
+
+    const ledger = Living.getFactionYieldBreakdown(faction).ledger!;
+    expect(ledger.tithe).toBeGreaterThan(0);
+
+    openOutpostsDialog(faction.i);
+    const dialog = document.querySelector("#factionOutpostsDialog")!;
+    expect(dialog.textContent).toContain("Charter tithe");
+    expect(dialog.textContent).toContain("Patron");
+  });
+
   it("filters factions by category and search", () => {
     Factions.add({
       name: "Golden Merchants",
