@@ -18,6 +18,7 @@ import type { EconomyMode } from "@/types/economy";
 import type {
   Faction,
   FactionAllegiance,
+  FactionAssetDef,
   FactionBudget,
   FactionCategory,
   FactionEconomyBreakdown,
@@ -28,12 +29,14 @@ import type {
   FactionNodeKey,
   FactionNodeLedger,
   FactionOutpost,
+  FactionOutputKind,
+  FactionOutputMix,
   FactionPersonnel,
   FactionRevenueLine,
   FactionRevenueRates,
   FactionUpkeep
 } from "@/types/factions";
-import type { DowntimeScale } from "@/types/pathfinder-downtime";
+import type { DowntimeCapitalType, DowntimeScale, PfTeamDef } from "@/types/pathfinder-downtime";
 import { minmax, rn } from "@/utils/number-utils";
 
 export const SEASON_DAYS = 90; // a season of upstream daily flows, as the state and burg ledgers count it
@@ -71,6 +74,100 @@ const FACTION_COURT_RATE: Record<FactionCategory, number> = {
 };
 
 const FACTION_ASSET_UPKEEP: Record<1 | 2 | 3, number> = { 1: 0.02, 2: 0.05, 3: 0.12 };
+
+export const FACTION_GUARD_OUTPUT_WEIGHT = 0.8; // guards produce security, not full economic output
+export const FACTION_ASSET_CREW_WEIGHT = 0.8; // asset crews are staff with a modest output weight
+const FACTION_ASSET_MIX_WEIGHT = 2; // capital shifts the output mix more than a single crew
+
+const FACTION_OUTPUT_KINDS: readonly FactionOutputKind[] = [
+  "trade",
+  "goods",
+  "security",
+  "influence",
+  "admin",
+  "extraction",
+  "service",
+  "knowledge"
+];
+
+/** How well each faction category uses a crew's earnings types. */
+const FACTION_AFFINITY: Record<FactionCategory, Record<DowntimeCapitalType, number>> = {
+  commercial: { gp: 1, goods: 0.8, labor: 0.5, influence: 0.6, magic: 0.2 },
+  underworld: { gp: 1, goods: 0.7, labor: 0.4, influence: 0.8, magic: 0.2 },
+  martial: { gp: 0.4, goods: 0.3, labor: 1, influence: 0.6, magic: 0.2 },
+  religious: { gp: 0.4, goods: 0.3, labor: 0.4, influence: 1, magic: 1 },
+  political: { gp: 0.6, goods: 0.3, labor: 0.5, influence: 1, magic: 0.3 },
+  adventuring: { gp: 0.5, goods: 0.4, labor: 0.6, influence: 0.7, magic: 0.5 }
+};
+
+/** The output each category leans on before crews and assets shift it. */
+const FACTION_BASE_MIX: Record<FactionCategory, Partial<FactionOutputMix>> = {
+  commercial: { trade: 0.5, goods: 0.5 },
+  underworld: { extraction: 0.7, service: 0.3 },
+  martial: { security: 0.8, goods: 0.2 },
+  religious: { influence: 0.8, service: 0.2 },
+  political: { influence: 0.5, admin: 0.5 },
+  adventuring: { service: 0.6, knowledge: 0.4 }
+};
+
+const EARNINGS_OUTPUT: Record<DowntimeCapitalType, FactionOutputKind> = {
+  gp: "trade",
+  goods: "goods",
+  influence: "influence",
+  labor: "service",
+  magic: "knowledge"
+};
+
+/** Teams whose work is more specific than their generic earnings types suggest. */
+const CREW_OUTPUT: Record<string, Partial<FactionOutputMix>> = {
+  acolyte: { influence: 1 },
+  priest: { influence: 1 },
+  cult: { influence: 1, extraction: 0.3 },
+  cabal: { knowledge: 0.7, influence: 0.3 },
+  mage: { knowledge: 1 },
+  apprentice: { knowledge: 1 },
+  sage: { knowledge: 1 },
+  bureaucrats: { admin: 1 },
+  guards: { security: 1 },
+  soldiers: { security: 1 },
+  archers: { security: 1 },
+  cavalry: { security: 1 },
+  cavalry_archers: { security: 1 },
+  elite_archers: { security: 1 },
+  elite_guards: { security: 1 },
+  elite_soldiers: { security: 1 },
+  mercenary_company: { security: 1 },
+  brute_squad: { security: 1 },
+  fight_club: { security: 1 },
+  robbers: { extraction: 1 },
+  cutpurses: { extraction: 1 },
+  scofflaws: { extraction: 1 },
+  thieves_guild: { extraction: 1 },
+  craftspeople: { goods: 1 },
+  artisans_guild: { goods: 1 },
+  laborers: { goods: 1 },
+  sailors: { trade: 1 },
+  driver: { trade: 1 },
+  caravan_crew: { trade: 1 },
+  ship_crew: { trade: 1 },
+  bounty_hunters: { service: 1 },
+  hunting_party: { service: 1 },
+  theater_company: { influence: 1 },
+  entourage: { influence: 1 },
+  lackeys: { service: 1 },
+  vagabonds: { service: 1 }
+};
+
+const ASSET_TRACK_OUTPUT: Record<FactionAssetDef["track"], Partial<FactionOutputMix>> = {
+  commercial: { trade: 1 },
+  underworld: { extraction: 1 },
+  martial: { security: 1 },
+  religious: { influence: 1 },
+  political: { admin: 1 },
+  adventuring: { service: 1 },
+  scholarly: { knowledge: 1 },
+  wilder: { service: 1 }
+};
 
 /** The economy mode of the polity a faction lives in: its HQ's host state, else its patron. */
 export function effectiveFactionMode(faction: Faction): EconomyMode {
@@ -555,6 +652,100 @@ const MARTIAL_TEAMS = new Set([
   "soldiers"
 ]);
 
+function emptyOutputMix(): FactionOutputMix {
+  return {
+    trade: 0,
+    goods: 0,
+    security: 0,
+    influence: 0,
+    admin: 0,
+    extraction: 0,
+    service: 0,
+    knowledge: 0
+  };
+}
+
+function addOutputMix(target: FactionOutputMix, source: Partial<FactionOutputMix>, weight = 1): void {
+  for (const kind of FACTION_OUTPUT_KINDS) target[kind] += (source[kind] ?? 0) * weight;
+}
+
+function categoryOutputMix(category: FactionCategory): FactionOutputMix {
+  const mix = emptyOutputMix();
+  addOutputMix(mix, FACTION_BASE_MIX[category] ?? FACTION_BASE_MIX.commercial);
+  return mix;
+}
+
+function normalizeOutputMix(mix: FactionOutputMix, fallback: FactionOutputMix): FactionOutputMix {
+  const total = FACTION_OUTPUT_KINDS.reduce((sum, kind) => sum + mix[kind], 0);
+  if (total <= 0) return { ...fallback };
+  const normalized = emptyOutputMix();
+  for (const kind of FACTION_OUTPUT_KINDS) normalized[kind] = mix[kind] / total;
+  return normalized;
+}
+
+/** How much one crew member's output counts for a faction category. */
+function crewWeightFor(category: FactionCategory, def: PfTeamDef): number {
+  const types = def.earningsTypes ?? [];
+  const affinity = types.length
+    ? types.reduce((sum, type) => sum + (FACTION_AFFINITY[category]?.[type] ?? 0.5), 0) / types.length
+    : 0.5;
+  return (0.6 + 0.1 * (Number(def.earningsBonus) || 0)) * affinity;
+}
+
+/** A crew's output when its team has no specific override. */
+function earningsOutputMix(def: PfTeamDef): Partial<FactionOutputMix> {
+  const mix: Partial<FactionOutputMix> = {};
+  for (const type of def.earningsTypes ?? []) {
+    const kind = EARNINGS_OUTPUT[type];
+    if (kind) mix[kind] = (mix[kind] ?? 0) + 1;
+  }
+  return mix;
+}
+
+interface FactionCrewEntry {
+  staff: number;
+  guards: number;
+  weight: number;
+  output: Partial<FactionOutputMix>;
+}
+
+/** Raw crew entries for one node, before category weights and output mix. */
+function factionCrewEntries(
+  node: FactionHq | FactionOutpost,
+  scale: DowntimeScale,
+  category: FactionCategory
+): FactionCrewEntry[] {
+  const entries: FactionCrewEntry[] = [];
+  if (node.teams?.length) {
+    for (const team of node.teams) {
+      const def = getPfTeam(team.teamId);
+      if (!def) continue;
+      const headcount = def.sizePeople * scale;
+      const guard = MARTIAL_TEAMS.has(def.id);
+      entries.push({
+        staff: guard ? 0 : headcount,
+        guards: guard ? headcount : 0,
+        weight: crewWeightFor(category, def),
+        output: CREW_OUTPUT[def.id] ?? earningsOutputMix(def)
+      });
+    }
+  } else {
+    for (const aid of node.assets ?? []) {
+      const def = getFactionAsset(aid);
+      entries.push({
+        staff: def?.crew ?? 1,
+        guards: def?.garrison ?? 0,
+        weight: FACTION_ASSET_CREW_WEIGHT,
+        output: {}
+      });
+    }
+  }
+  const extraStaff = node.personnel?.extraStaff ?? 0;
+  const extraGuards = node.personnel?.extraGuards ?? 0;
+  if (extraStaff || extraGuards) entries.push({ staff: extraStaff, guards: extraGuards, weight: 1, output: {} });
+  return entries;
+}
+
 /** Effective staff and guards a single active node keeps. */
 export function factionNodePersonnel(
   node: FactionHq | FactionOutpost,
@@ -562,24 +753,54 @@ export function factionNodePersonnel(
 ): { staff: number; guards: number } {
   let staff = 0;
   let guards = 0;
-  if (node.teams?.length) {
-    for (const team of node.teams) {
-      const def = getPfTeam(team.teamId);
-      if (!def) continue;
-      const headcount = def.sizePeople * scale;
-      if (MARTIAL_TEAMS.has(def.id)) guards += headcount;
-      else staff += headcount;
-    }
-  } else {
-    for (const aid of node.assets ?? []) {
-      const def = getFactionAsset(aid);
-      staff += def?.crew ?? 1;
-      guards += def?.garrison ?? 0;
-    }
+  // Counts do not depend on category; the fallback only fills unused weight and mix fields.
+  for (const entry of factionCrewEntries(node, scale, "commercial")) {
+    staff += entry.staff;
+    guards += entry.guards;
   }
-  staff += node.personnel?.extraStaff ?? 0;
-  guards += node.personnel?.extraGuards ?? 0;
   return { staff, guards };
+}
+
+export interface FactionNodeCrew {
+  staff: number;
+  guards: number;
+  staffOutput: number;
+  guardOutput: number;
+  effectiveCrew: number;
+  output: FactionOutputMix;
+}
+
+/** Weighted crew output and output mix for one active node. */
+export function factionNodeCrew(faction: Faction, node: FactionHq | FactionOutpost): FactionNodeCrew {
+  const scale = faction.scale ?? defaultFactionScale();
+  const fallback = categoryOutputMix(faction.category);
+  const mix = categoryOutputMix(faction.category);
+  let staff = 0;
+  let guards = 0;
+  let staffOutput = 0;
+  let guardOutput = 0;
+  for (const entry of factionCrewEntries(node, scale, faction.category)) {
+    staff += entry.staff;
+    guards += entry.guards;
+    const staffWeight = entry.staff * entry.weight;
+    const guardWeight = entry.guards * entry.weight * FACTION_GUARD_OUTPUT_WEIGHT;
+    staffOutput += staffWeight;
+    guardOutput += guardWeight;
+    addOutputMix(mix, entry.output, staffWeight + guardWeight);
+  }
+  for (const aid of node.assets ?? []) {
+    const def = getFactionAsset(aid);
+    if (!def) continue;
+    addOutputMix(mix, ASSET_TRACK_OUTPUT[def.track] ?? {}, (def.tier ?? 1) * FACTION_ASSET_MIX_WEIGHT);
+  }
+  return {
+    staff,
+    guards,
+    staffOutput,
+    guardOutput,
+    effectiveCrew: staffOutput + guardOutput,
+    output: normalizeOutputMix(mix, fallback)
+  };
 }
 
 /** Effective personnel across active nodes: Pathfinder teams scaled by 10x/100x plus any node extras */
@@ -998,7 +1219,6 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
   if (mode === "market") return null;
 
   const posture = factionPosture(faction);
-  const scale = faction.scale ?? defaultFactionScale();
   const productivity = FACTION_PRODUCTIVITY[faction.category] ?? 1;
   const nodes = activeFactionNodes(faction);
 
@@ -1009,13 +1229,15 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
   }
 
   const nodeLedgers: FactionNodeLedger[] = [];
+  const output = emptyOutputMix();
+  let effectiveCrew = 0;
   let gross = 0;
   let friction = 0;
   for (const { node, nodeKey } of nodes) {
-    const personnel = factionNodePersonnel(node, scale);
-    const people = personnel.staff + personnel.guards;
+    const crew = factionNodeCrew(faction, node);
+    const people = crew.staff + crew.guards;
     const hostGross = nodeHostGross(node);
-    const rawGross = people * FACTION_OUTPUT_PER_HEAD * productivity;
+    const rawGross = crew.effectiveCrew * FACTION_OUTPUT_PER_HEAD * productivity;
     const hostNodes = perHost.get(node.burgId ?? -1) ?? 1;
     const cap =
       posture === "embedded" && hostGross > 0
@@ -1029,15 +1251,20 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
       nodeKey,
       burgId: node.burgId,
       people,
+      effectiveCrew: rn(crew.effectiveCrew, 2),
       hostGross,
       gross: rn(nodeGross, 4),
       friction: rn(nodeFriction, 4),
-      distributable: rn(distributable, 4)
+      distributable: rn(distributable, 4),
+      output: crew.output
     });
+    effectiveCrew += crew.effectiveCrew;
+    addOutputMix(output, crew.output, crew.effectiveCrew || 1);
     gross += nodeGross;
     friction += nodeFriction;
   }
 
+  const factionOutput = normalizeOutputMix(output, categoryOutputMix(faction.category));
   const distributable = Math.max(0, gross - friction);
   const { staff, guards } = factionPersonnel(faction);
   const buildings = nodes.reduce((sum, { node }) => sum + nodeAssetUpkeep(node), 0);
@@ -1080,8 +1307,10 @@ export function computeFactionLedger(faction: Faction): FactionLedger | null {
     mode,
     posture,
     people: staff + guards,
+    effectiveCrew: rn(effectiveCrew, 2),
     staff,
     guards,
+    output: factionOutput,
     gross: rn(gross, 4),
     frictionRate: gross > 0 ? rn(friction / gross, 3) : 0,
     friction: rn(friction, 4),

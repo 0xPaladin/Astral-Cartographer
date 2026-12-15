@@ -335,6 +335,19 @@ export interface FactionYieldBreakdown {
   ledger: FactionLedger | null;
 }
 
+/** What a faction's crews and assets actually produce. */
+export type FactionOutputKind =
+  | "trade"
+  | "goods"
+  | "security"
+  | "influence"
+  | "admin"
+  | "extraction"
+  | "service"
+  | "knowledge";
+
+export type FactionOutputMix = Record<FactionOutputKind, number>;
+
 /** Non-market faction upkeep in capacity a day. */
 export interface FactionUpkeep {
   buildings: number;
@@ -350,10 +363,12 @@ export interface FactionNodeLedger {
   nodeKey: FactionNodeKey;
   burgId?: number;
   people: number;
+  effectiveCrew: number;
   hostGross: number;
   gross: number;
   friction: number;
   distributable: number;
+  output: FactionOutputMix;
 }
 
 /** A non-market faction's local-first accounting. Market factions keep the credit ledger. */
@@ -361,8 +376,10 @@ export interface FactionLedger {
   mode: EconomyMode;
   posture: "embedded" | "external";
   people: number;
+  effectiveCrew: number;
   staff: number;
   guards: number;
+  output: FactionOutputMix;
   gross: number;
   frictionRate: number;
   friction: number;

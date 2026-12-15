@@ -6,8 +6,13 @@ import { SystemEconomy, type SystemEconomyLedger } from "@/model/economy/system-
 import { Taxes } from "@/model/economy/taxes";
 import { noFinance } from "@/model/political/states-generator";
 import type { Faction } from "@/types/factions";
+import type { BurgTeamInstance } from "@/types/pathfinder-downtime";
 import { computeFactionLedger, FACTION_MAX_EMBEDDED_SHARE, FACTION_OUTPUT_PER_HEAD } from "./living-faction-economy";
 import { Living } from "./living-generator";
+
+function team(teamId: string): BurgTeamInstance {
+  return { id: teamId, teamId, targetCapital: "gp" };
+}
 
 function host(gross: number): SystemEconomyLedger {
   return {
@@ -118,10 +123,11 @@ describe("Faction capacity ledger", () => {
     const ledger = computeFactionLedger(faction());
     expect(ledger).not.toBeNull();
     const value = ledger!;
-    const raw = 6000 * FACTION_OUTPUT_PER_HEAD * 1.2;
+    const raw = value.effectiveCrew * FACTION_OUTPUT_PER_HEAD * 1.2;
 
     expect(value.posture).toBe("embedded");
     expect(value.people).toBe(6000);
+    expect(value.effectiveCrew).toBeCloseTo(5800, 2);
     expect(value.gross).toBeCloseTo(raw, 4);
     expect(value.frictionRate).toBeCloseTo(0.1, 3);
     expect(value.friction).toBeCloseTo(raw * 0.1, 2);
@@ -164,6 +170,45 @@ describe("Faction capacity ledger", () => {
     const ledger = computeFactionLedger(faction({ hq }))!;
 
     expect(ledger.upkeep.buildings).toBeCloseTo(0.07, 2);
+  });
+
+  it("weights crew output by category affinity", () => {
+    const hq = { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 0 }, teams: [team("craftspeople")] };
+    const commercial = computeFactionLedger(faction({ category: "commercial", scale: 1000, hq }))!;
+    const martial = computeFactionLedger(faction({ category: "martial", scale: 1000, hq }))!;
+
+    expect(commercial.effectiveCrew).toBeGreaterThan(martial.effectiveCrew);
+  });
+
+  it("keeps guards below full economic output", () => {
+    const staff = computeFactionLedger(
+      faction({ hq: { ...faction().hq, personnel: { extraStaff: 1000, extraGuards: 0 } } })
+    )!;
+    const guards = computeFactionLedger(
+      faction({ hq: { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 1000 } } })
+    )!;
+
+    expect(staff.effectiveCrew).toBeCloseTo(1000, 2);
+    expect(guards.effectiveCrew).toBeCloseTo(800, 2);
+  });
+
+  it("shifts the output mix by crew type and assets", () => {
+    const hq = { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 0 }, teams: [team("craftspeople")] };
+    const traders = computeFactionLedger(faction({ category: "commercial", scale: 1000, hq }))!;
+    expect(traders.output.goods).toBeGreaterThan(traders.output.trade);
+
+    const temple = computeFactionLedger(
+      faction({ category: "religious", scale: 1000, hq: { ...hq, teams: [team("priest")] } })
+    )!;
+    expect(temple.output.influence).toBeGreaterThan(0.7);
+
+    const den = computeFactionLedger(
+      faction({
+        category: "commercial",
+        hq: { ...faction().hq, personnel: { extraStaff: 0, extraGuards: 0 }, assets: ["safe_house"] }
+      })
+    )!;
+    expect(den.output.extraction).toBeGreaterThan(0.5);
   });
 
   it("carries the reserve forward by a season of net", () => {

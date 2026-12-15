@@ -1,6 +1,6 @@
 # Plan — Astral Faction Economy: A Micro-System with a Host Lease
 
-**Status:** Slice 1 delivered; slices 2–7 proposed
+**Status:** Slices 1–2 delivered; slices 3–7 proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Give non-market factions and organizations the same local-first accounting as systems: their
 people produce capacity, their buildings and forces consume it, their net accumulates in a reserve, and
@@ -84,8 +84,10 @@ If distributable < upkeep:
 |---|---|
 | `mode` | `command` or `post-scarcity`; `null` ledger for market factions |
 | `posture` | `embedded` or `external` |
-| `people` | effective staff + guards |
+| `people` | raw staff + guards |
+| `effectiveCrew` | weighted economic crew |
 | `staff`, `guards` | headcount components |
+| `output` | normalized output mix |
 | `gross` | capacity produced a day |
 | `frictionRate`, `friction` | reach, secrecy and hostility before upkeep |
 | `distributable` | `gross − friction` |
@@ -109,15 +111,43 @@ factions return `null`.
 ### 4.1 Effective crew
 
 ```
-effectiveCrew = staff + guards
-staff, guards = factionNodePersonnel(node, scale) summed over active nodes
+crewWeight = (0.6 + 0.1 × earningsBonus) × categoryAffinity
+categoryAffinity = mean affinity over the team's earnings types
+
+effectiveCrew = Σ staff × crewWeight
+              + Σ guards × crewWeight × FACTION_GUARD_OUTPUT_WEIGHT
 ```
 
-`factionNodePersonnel()` reads Pathfinder teams when present, else asset crews, plus the node's
+`factionNodeCrew()` reads Pathfinder teams when present, else asset crews, plus the node's
 `personnel.extraStaff` and `personnel.extraGuards`. Faction `scale` (10 on world maps, 1000 on Astral)
 turns a five-person team into 50 or 5,000 people without a second population model.
 
-### 4.2 Gross
+Affinity matrix:
+
+| Category | gp | goods | labor | influence | magic |
+|---|---:|---:|---:|---:|---:|
+| commercial | 1.0 | 0.8 | 0.5 | 0.6 | 0.2 |
+| underworld | 1.0 | 0.7 | 0.4 | 0.8 | 0.2 |
+| martial | 0.4 | 0.3 | 1.0 | 0.6 | 0.2 |
+| religious | 0.4 | 0.3 | 0.4 | 1.0 | 1.0 |
+| political | 0.6 | 0.3 | 0.5 | 1.0 | 0.3 |
+| adventuring | 0.5 | 0.4 | 0.6 | 0.7 | 0.5 |
+
+Guards count at `0.8` of a staff member's output: their value is security, which the host effects in §7
+make real. Asset crews count at `0.8`, and extra personnel count at `1.0`.
+
+### 4.2 Output mix
+
+Every node also produces a normalized `FactionOutputMix`:
+
+```
+mix = normalize(categoryBaseMix + Σ crewMix × effectiveCrew + Σ assetMix × tier × 2)
+```
+
+The ledger exposes it as `FactionLedger.output` and `FactionNodeLedger.output`. Slice 2 computes and
+tests it; slice 4 turns it into host lines.
+
+### 4.3 Gross
 
 ```
 productivity = FACTION_PRODUCTIVITY[category]
@@ -138,7 +168,7 @@ First-pass anchors:
 `FACTION_OUTPUT_PER_HEAD = 0.00005` — one capacity a day per 20,000 effective crew. A 6,000-person
 faction produces about 0.36 capacity a day; a 50,000-person sector faction about 3.0.
 
-### 4.3 Embedded cap
+### 4.4 Embedded cap
 
 An embedded faction cannot claim more than half of its host system's gross:
 
@@ -233,8 +263,11 @@ reports it.
 Every faction has an output mix derived from its category, crews and assets:
 
 ```
-mix = normalize(categoryBaseMix + Σ crewMix + Σ assetMix)
+mix = normalize(categoryBaseMix + Σ crewMix × effectiveCrew + Σ assetMix × tier × 2)
 ```
+
+The ledger carries the normalized mix as `FactionLedger.output`; each node carries its own
+`FactionNodeLedger.output`.
 
 First-pass mixes:
 
@@ -375,6 +408,8 @@ The faction sheet should look like a miniature System Capacity dialog. The facti
 | Constant | First pass |
 |---|---:|
 | `FACTION_OUTPUT_PER_HEAD` | 0.00005 |
+| `FACTION_GUARD_OUTPUT_WEIGHT` | 0.8 |
+| `FACTION_ASSET_CREW_WEIGHT` | 0.8 |
 | `FACTION_MAX_EMBEDDED_SHARE` | 0.5 |
 | `FACTION_GUARD_UPKEEP` | 0.00005 |
 | `FACTION_ADMIN_UPKEEP` | 0.000002 |
@@ -411,12 +446,17 @@ Target bands:
 Slice 1 does not write reserves, apply host effects, or change the faction UI. It gives the rest of the
 work a single, tested ledger.
 
-### Slice 2 — Crew production
+### Slice 2 — Crew production (delivered)
 
-- Weight crews by `earningsTypes`, `earningsBonus` and category affinity.
-- Replace raw headcount with effective crew.
-- Add the output mix and category/crew/asset weights.
-- Keep the embedded cap and external posture.
+- `crewWeightFor()` weights each team by `earningsBonus` and the category affinity of its
+  `earningsTypes`.
+- `factionNodeCrew()` returns raw staff/guards, weighted staff/guard output, effective crew and a
+  normalized output mix.
+- Guards count at `0.8`; asset crews at `0.8`; extra personnel at `1.0`.
+- `FactionOutputKind` and `FactionOutputMix` are in `src/types/factions.ts`; the ledger and every node
+  ledger carry the mix.
+- Tests cover category affinity, guard weighting, crew/asset mix shifts and the existing embedded cap,
+  external posture, shortage and reserve behaviour.
 
 ### Slice 3 — Assets and projects
 
