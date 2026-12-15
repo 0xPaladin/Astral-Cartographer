@@ -49,12 +49,12 @@ describe("the Astral Names action", () => {
     expect(pack.states[1].name).toBe("Gant"); // named by the system that holds it
   });
 
-  it("redraws the labels layer, so the map shows the names it just gave the polities", () => {
+  it("redraws the labels layer, so the map shows the names it just gave the states", () => {
     AstralNames.apply();
     confirm();
     expect(mocks.draw).toHaveBeenCalledWith("labels");
     expect(mocks.refresh).toHaveBeenCalledOnce();
-    expect(mocks.tip).toHaveBeenCalledWith(expect.stringContaining("polities"), true, "success", expect.any(Number));
+    expect(mocks.tip).toHaveBeenCalledWith(expect.stringContaining("states"), true, "success", expect.any(Number));
   });
 
   it("refuses a map with no Astral peoples", () => {
@@ -73,7 +73,7 @@ describe("the Astral Names action", () => {
       expect(mocks.dialog).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "Apply RPG naming",
-          message: expect.stringContaining("RPG polities")
+          message: expect.stringContaining("RPG states")
         })
       );
 

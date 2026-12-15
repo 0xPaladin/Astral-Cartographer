@@ -233,7 +233,7 @@ const columns: EditorColumn<StarSystem>[] = [
     width: "6em",
     hidden: true,
     mobileHidden: true,
-    tip: t("System net production sent to the polity after local upkeep"),
+    tip: t("System net production sent to the state after local upkeep"),
     sortBy: system => SystemEconomy.get(system.id)?.net ?? -1
   },
   {
@@ -530,7 +530,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
         }
         <div data-col="productpercapita" class="burgEconomy pointer" data-tip="${
           nonMarket
-            ? t("Wealth is not tracked in a non-market polity. Click for system capacity.")
+            ? t("Wealth is not tracked in a non-market state. Click for system capacity.")
             : `${sentences(EconomyTerms.wealth(), rowOpenTip)}${escapeHtml(source)}`
         }">
           ${

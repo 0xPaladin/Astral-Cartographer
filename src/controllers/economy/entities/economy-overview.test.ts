@@ -138,7 +138,31 @@ beforeEach(() => {
     net: 1.5,
     stockpile: 0,
     access: 0.8,
-    unrest: 0.1
+    unrest: 0.1,
+    frictionBreakdown: {
+      reach: 0.05,
+      corruption: 0.05,
+      admin: 0.1,
+      reachRate: 0.025,
+      corruptionRate: 0.025,
+      adminRate: 0.05,
+      capped: false
+    },
+    adjustments: { faction: 0, user: 0, sim: 0 },
+    prosperityBreakdown: {
+      needsMet: 1,
+      comfort: 1.5,
+      variety: 1.9,
+      infrastructure: 0.5,
+      needsFloor: 0.8,
+      accessFloor: 0.65,
+      shortageRatio: 0,
+      shortageUnrest: 0,
+      sizeUnrest: 0,
+      unrestMultiplier: 1.1,
+      factionAccess: 0,
+      factionUnrest: 0
+    }
   } as never);
 });
 
@@ -157,20 +181,27 @@ describe("EconomyOverview command state", () => {
     expect(body.textContent).not.toContain("Sales tax");
   });
 
-  it("opens the system capacity dialog for a non-market system", () => {
+  it("opens the system capacity dialog with breakdowns, adjustments and prosperity without state panels", () => {
     EconomyOverview.openSystemCapacity(1);
     const body = document.querySelector("#systemCapacity1Body")!;
 
     expect(body.textContent).toContain("People");
     expect(body.textContent).toContain("Productivity");
     expect(body.textContent).toContain("Gross");
-    expect(body.textContent).toContain("Friction");
+    expect(body.textContent).toContain("Friction & Upkeep");
+    expect(body.textContent).toContain("Reach friction");
+    expect(body.textContent).toContain("Population upkeep");
+    expect(body.textContent).toContain("Adjustments");
     expect(body.textContent).toContain("Distributable");
     expect(body.textContent).toContain("Local upkeep");
     expect(body.textContent).toContain("Net");
     expect(body.textContent).toContain("Shortage");
-    expect(body.textContent).toContain("Access");
-    expect(body.textContent).toContain("Unrest");
+    expect(body.textContent).toContain("Prosperity");
+    expect(body.textContent).toContain("Access floor");
+    expect(body.textContent).toContain("Needs met");
+    expect(body.textContent).toContain("Shortage unrest");
+    expect(body.textContent).not.toContain("Budget priorities");
+    expect(body.textContent).not.toContain("Starbase capacity");
     expect(body.textContent).not.toContain("Revenue and expenses");
   });
 

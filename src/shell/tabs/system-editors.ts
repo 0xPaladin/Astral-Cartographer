@@ -754,7 +754,7 @@ const cultureClaimColumns: EditorColumn<CultureClaimRow>[] = [
   { key: "color", width: "1.2em", permanent: true },
   {
     key: "name",
-    label: "Polity",
+    label: "State",
     width: "10.5em",
     permanent: true,
     sortBy: r => r.polity.name,
@@ -1087,7 +1087,7 @@ const polityColumns: EditorColumn<PolityClaimRow>[] = [
   { key: "color", width: "1.2em", permanent: true },
   {
     key: "name",
-    label: "Polity",
+    label: "State",
     width: "10.5em",
     permanent: true,
     sortBy: r => r.polity.name,
@@ -1161,7 +1161,7 @@ export function openSystemPolitiesEditor(controller: AstralShellController): voi
   const mountEl = ensureEl(politiesDialogId).querySelector<HTMLElement>(".editorMount")!;
   const panel = mountSystemPolitiesEditorPanel(controller, mountEl);
   Dialog.open(politiesDialogId, {
-    title: "System Polities & Claims Editor",
+    title: "System States & Claims Editor",
     width: "fit-content",
     resizable: true,
     position: DIALOG_POSITION,
@@ -3819,7 +3819,7 @@ const beltColumns: EditorColumn<BeltRow>[] = [
   { key: "outerAU", label: "Outer (AU)", width: "5.5em", sortBy: r => r.belt.outerAU },
   { key: "composition", label: "Composition", width: "6.5em", sortBy: r => r.composition, sortType: "alpha" },
   { key: "density", label: "Density", width: "6em", sortBy: r => r.density, sortType: "alpha" },
-  { key: "polity", label: "Polity", width: "10em", sortBy: r => r.polity?.name ?? "", sortType: "alpha" },
+  { key: "polity", label: "State", width: "10em", sortBy: r => r.polity?.name ?? "", sortType: "alpha" },
   { key: "culture", label: "Culture", width: "8em", sortBy: r => r.cultureId ?? "", sortType: "alpha" },
   { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "populationShare", label: "% Pop", width: "5em", sortBy: r => r.populationShare },
@@ -4123,7 +4123,7 @@ const structureColumns: EditorColumn<StructureRow>[] = [
     sortBy: r => r.structure.status,
     sortType: "alpha"
   },
-  { key: "polity", label: "Polity", width: "10em", sortBy: r => r.polity?.name ?? "", sortType: "alpha" },
+  { key: "polity", label: "State", width: "10em", sortBy: r => r.polity?.name ?? "", sortType: "alpha" },
   { key: "culture", label: "Culture", width: "8em", sortBy: r => r.cultureId ?? "", sortType: "alpha" },
   { key: "population", label: "Population", width: "7em", sortBy: r => r.population },
   { key: "populationShare", label: "% Pop", width: "5em", sortBy: r => r.populationShare },

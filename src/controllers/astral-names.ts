@@ -20,9 +20,9 @@ function apply(): void {
 
   const title = isRpg ? "Apply RPG naming" : "Apply Astral naming";
   const message = isRpg
-    ? `The ${qualifying} RPG polities of this map will take their own words, and their provinces take regional titles.` +
+    ? `The ${qualifying} RPG states of this map will take their own words, and their provinces take regional titles.` +
       "<br><br>Stock peoples keep their own names. The change can be undone by renaming the states and provinces."
-    : `The ${qualifying} Astral polities of this map will take their own words, and their provinces become sectors.` +
+    : `The ${qualifying} Astral states of this map will take their own words, and their provinces become sectors.` +
       "<br><br>Stock peoples keep their own names. The change can be undone by renaming the states and provinces.";
 
   Dialog.confirm({
@@ -34,8 +34,8 @@ function apply(): void {
       Layers.draw("labels"); // the map keeps the old words on screen until it draws them again
       refreshEditors();
       const successMsg = isRpg
-        ? `Applied RPG naming: ${polities} polities${renamed ? ` (${renamed} renamed after their capitals)` : ""}, ${sectors} provinces`
-        : `Applied Astral naming: ${polities} polities${renamed ? ` (${renamed} renamed after their capitals)` : ""}, ${sectors} sectors`;
+        ? `Applied RPG naming: ${polities} states${renamed ? ` (${renamed} renamed after their capitals)` : ""}, ${sectors} provinces`
+        : `Applied Astral naming: ${polities} states${renamed ? ` (${renamed} renamed after their capitals)` : ""}, ${sectors} sectors`;
       tip(successMsg, true, "success", 6000);
     }
   });

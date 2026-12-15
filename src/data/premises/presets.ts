@@ -6,7 +6,7 @@ export const PREMISE_PRESETS: readonly PremisePreset[] = [
     id: "neutral-zone",
     label: "Neutral Zone",
     blurb:
-      "Every people seats one empire, no wars, and an unclaimed corridor between the largest power and its neighbours.",
+      "Every people seats one state, no wars, and an unclaimed corridor between the largest power and its neighbours.",
     rules: {
       oneCulturePerEmpire: true,
       oneEmpirePerCulture: true,
@@ -23,7 +23,7 @@ export const PREMISE_PRESETS: readonly PremisePreset[] = [
   {
     id: "besieged",
     label: "Besieged Sector",
-    blurb: "One large block, two thirds of the empires at war, the largest pair first.",
+    blurb: "One large block, two thirds of the states at war, the largest pair first.",
     // no oneCulturePerEmpire: the besieger has to cross peoples to reach its share
     rules: {
       oneEmpirePerCulture: true,

@@ -156,4 +156,18 @@ describe("system economy shadow ledger", () => {
     expect(affected.access).toBeCloseTo(base.access + 0.05, 3);
     FactionEffects.clear();
   });
+
+  it("exposes friction breakdown and applies custom burg adjustments to distributable and net", () => {
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+    const fb = base.frictionBreakdown!;
+    expect(fb.reach + fb.corruption + fb.admin).toBeCloseTo(base.friction, 6);
+
+    pack.burgs[1].adjustments = [{ name: "Orbital grant", value: 1.5 }];
+    SystemEconomy.refresh();
+    const boosted = SystemEconomy.get(1)!;
+    expect(boosted.adjustments!.user).toBeCloseTo(1.5, 5);
+    expect(boosted.distributable).toBeCloseTo(base.distributable + 1.5, 5);
+    expect(boosted.net).toBeCloseTo(base.net + 1.5, 5);
+  });
 });

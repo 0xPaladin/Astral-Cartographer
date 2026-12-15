@@ -135,7 +135,7 @@ const ANOMALY_LEGENDS: Record<string, { leads: string[]; codas: string[] }> = {
       "Ice, water and fuel, enough for a fleet."
     ],
     codas: [
-      "Every empire in reach has a claim and a garrison.",
+      "Every state in reach has a claim and a garrison.",
       "The miners sell to whoever holds the lane.",
       "Its contracts are worth more than its ore."
     ]
@@ -148,7 +148,7 @@ const ANOMALY_LEGENDS: Record<string, { leads: string[]; codas: string[] }> = {
     ],
     codas: [
       "Cut it and a sector goes dark.",
-      "The keepers answer to no single empire.",
+      "The keepers answer to no single state.",
       "Its tolls pay for the fleet that holds it."
     ]
   },
@@ -195,8 +195,8 @@ const ANOMALY_LEGENDS: Record<string, { leads: string[]; codas: string[] }> = {
       "The last green for a long way in any direction."
     ],
     codas: [
-      "Harm it and the empires answer together.",
-      "Its keepers speak for the biosphere, not the polity.",
+      "Harm it and the states answer together.",
+      "Its keepers speak for the biosphere, not the state.",
       "Its chart entry is a promise, not a claim."
     ]
   },
@@ -207,7 +207,7 @@ const ANOMALY_LEGENDS: Record<string, { leads: string[]; codas: string[] }> = {
       "Ships vanish here with their cargo."
     ],
     codas: [
-      "No empire claims it and every empire suffers it.",
+      "No state claims it and every state suffers it.",
       "The bounty is high and the hunters wary.",
       "Trade reroutes until someone clears it."
     ]
@@ -216,11 +216,11 @@ const ANOMALY_LEGENDS: Record<string, { leads: string[]; codas: string[] }> = {
     leads: [
       "The precursors left something here.",
       "A dead civilisation's works lie open to the void.",
-      "An archive older than any empire sits here."
+      "An archive older than any state sits here."
     ],
     codas: [
       "Its keepers decide who may read it.",
-      "Every polity wants the claim and none will share it.",
+      "Every state wants the claim and none will share it.",
       "The past is the only thing on the chart worth more than the future."
     ]
   },
@@ -232,14 +232,14 @@ const ANOMALY_LEGENDS: Record<string, { leads: string[]; codas: string[] }> = {
     ],
     codas: [
       "It is studied, avoided, and worth a war.",
-      "Both ends are held by different empires.",
+      "Both ends are held by different states.",
       "Fleets that enter are not always the fleets that leave."
     ]
   },
   wrecks: {
     leads: [
       "The debris of a fleet battle drifts here.",
-      "Wrecks lie thick where two empires met.",
+      "Wrecks lie thick where two states met.",
       "A battlefield's bones still turn in the dark."
     ],
     codas: [

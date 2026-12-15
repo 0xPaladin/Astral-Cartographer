@@ -1359,7 +1359,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           <div class="header">
             <div>${isAstralView() ? t("System") : t("Burg")}</div>
             <div style="justify-content: center; text-align: center;">${t("Influence")}</div>
-            <div style="justify-content: center; text-align: center;" data-tip="${t("Daily credits in market polities, influence in command and post-scarcity ones")}">${t("Income")}</div>
+            <div style="justify-content: center; text-align: center;" data-tip="${t("Daily credits in market states, influence in command and post-scarcity ones")}">${t("Income")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Staff paid by administration, court and infrastructure")}">${t("Staff")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Guards paid by military")}">${t("Guards")}</div>
             <div style="justify-content: center; text-align: center;" data-tip="${t("Net daily economy and provincial stability impact on the host")}">${t("Host Impact")}</div>

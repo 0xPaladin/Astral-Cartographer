@@ -336,10 +336,14 @@ describe("system-editors (Belts & Structures)", () => {
     expect(controller.getState().system!.developments).toHaveLength(2);
   });
 
-  it("wires the legacy adoption action in the Developments Editor", async () => {
+  it("wires the legacy adoption action in the Developments Editor and renders add bar as full-width flex row", async () => {
     const controller = await createSystemController("DevelopmentsLegacySys");
     const adopt = vi.spyOn(controller, "adoptLegacySystemDevelopments").mockImplementation(() => {});
     openSystemDevelopmentsEditor(controller, { burgId: 7 });
+    const addBar = document.getElementById("sysDevAddBar")!;
+    expect(addBar.style.display).toBe("flex");
+    expect(addBar.style.flexDirection).toBe("row");
+    expect(addBar.style.minWidth).toBe("100%");
     document.getElementById("sysDevAdoptLegacy")!.click();
     expect(adopt).toHaveBeenCalledWith(7);
   });

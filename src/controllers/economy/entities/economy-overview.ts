@@ -10,9 +10,10 @@ import { Goods } from "@/model/economy/goods-generator";
 import { PolityEconomy, type PolityEconomyLedger } from "@/model/economy/polity-economy";
 import { PROSPERITY_LEVELS } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
-import { SystemEconomy } from "@/model/economy/system-economy";
+import { SystemEconomy, type SystemEconomyLedger } from "@/model/economy/system-economy";
 import { Living as LivingWorld } from "@/model/physical/living-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
+import { Burgs } from "@/model/political/burgs-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
 import type { State, StateCommandLedger } from "@/model/political/states-generator";
@@ -43,6 +44,7 @@ import {
   people,
   prosperityColor,
   prosperityLevel,
+  prosperityTip,
   renderProsperity,
   renderProsperityParts,
   renderProsperityPercent,
@@ -271,7 +273,12 @@ function renderFactionEffects(burgId: number): string {
 
 const systemCapacityId = (burgId: number) => `systemCapacity${burgId}`;
 
-/** A command or post-scarcity system: its own contribution and its polity's allocation ledger. */
+function signedCapacity(value: number): string {
+  const rounded = rn(value, 2);
+  return rounded > 0 ? `+${formatCapacity(rounded)}` : rounded < 0 ? `−${formatCapacity(-rounded)}` : formatCapacity(0);
+}
+
+/** A command or post-scarcity system: local capacity waterfall, friction/upkeep breakdown, adjustments, and prosperity. */
 function renderSystemCapacity(burgId: number): string {
   const burg = pack.burgs[burgId];
   const state = pack.states[burg?.state ?? 0];
@@ -280,8 +287,6 @@ function renderSystemCapacity(burgId: number): string {
   if (mode === "market") return "";
 
   const local = SystemEconomy.get(burgId);
-  const polity = PolityEconomy.ofState(state);
-  const ledger = commandLedgerOf(state);
   if (!local) return `<div class="muted">${t("No system ledger yet. Regenerate production first")}</div>`;
 
   return [
@@ -290,26 +295,200 @@ function renderSystemCapacity(burgId: number): string {
       ${card(t("People"), si(local.people), [t("{{points}} population points", { points: rn(burg.population ?? 0, 2) })], t("System people and the population points behind them"))}
       ${card(t("Productivity"), `×${rn(local.productivity, 2)}`, [t("Development and specialization")], t("Productivity: development and specialization multiplier"))}
       ${card(t("Gross"), formatCapacity(local.gross), [t("Before local friction and upkeep")], t("Gross system production"))}
-      ${card(t("Friction"), formatCapacity(-local.friction), [`${rn(local.frictionRate * 100)}%`], EconomyTerms.leakage())}
-      ${card(t("Distributable"), formatCapacity(local.distributable), [t("After local friction")], t("Capacity available to the system and its polity"))}
-      ${card(t("Local upkeep"), formatCapacity(local.upkeep.total), [t("Population {{population}} · infrastructure {{infrastructure}}", { population: formatCapacity(local.upkeep.population), infrastructure: formatCapacity(local.upkeep.infrastructure) })], t("Local upkeep paid before net reaches the polity"))}
-      ${card(t("Net"), formatCapacity(local.net), [t("Sent to the polity pool")], t("Net system contribution"))}
-      ${card(t("Shortage"), formatCapacity(local.shortage), [t("Local unmet need")], t("A local shortage; it lowers prosperity and stability"))}
+      ${card(t("Friction"), formatCapacity(-local.friction), [`${rn(local.frictionRate * 100, 1)}%`], EconomyTerms.leakage())}
+      <div class="card" data-tip="${t("Capacity available to the system and its state")}"><div class="label">${t("Distributable")}</div><div class="value" id="systemCapacityDistributableCard${burgId}">${formatCapacity(local.distributable)}</div><div class="note">${t("After local friction and adjustments")}</div></div>
+      ${card(t("Local upkeep"), formatCapacity(local.upkeep.total), [t("Population {{population}} · infrastructure {{infrastructure}}", { population: formatCapacity(local.upkeep.population), infrastructure: formatCapacity(local.upkeep.infrastructure) })], t("Local upkeep paid before net reaches the state"))}
+      <div class="card" data-tip="${t("Net system contribution")}"><div class="label">${t("Net")}</div><div class="value" id="systemCapacityNetCard${burgId}">${formatCapacity(local.net)}</div><div class="note">${t("Sent to the state pool")}</div></div>
+      <div class="card" data-tip="${t("A local shortage; it lowers prosperity and stability")}"><div class="label">${t("Shortage")}</div><div class="value" id="systemCapacityShortageCard${burgId}">${formatCapacity(local.shortage)}</div><div class="note">${t("Local unmet need")}</div></div>
       ${card(t("Stockpile"), formatCapacity(local.stockpile), [t("Local output buffer")], EconomyTerms.stockpile())}
-      ${card(t("Access"), prosperityPercent(local.access), [t("From local goods")], EconomyTerms.access())}
-      ${card(t("Unrest"), `${rn(local.unrest * 100)}%`, [t("Shortage and size pressure")], t("Local unrest"))}
-      ${card(
-        t("Hard currency"),
-        formatPrice(state.economy.hardCurrency ?? 0),
-        [t("{{flow}}/day external trade", { flow: formatPrice(ledger.hardCurrencyFlow) })],
-        EconomyTerms.hardCurrency()
-      )}
+      <div class="card" data-tip="${EconomyTerms.access()}"><div class="label">${t("Access")}</div><div class="value" id="systemCapacityAccessCard${burgId}">${prosperityPercent(local.access)}</div><div class="note">${t("From local goods")}</div></div>
+      <div class="card" data-tip="${t("Local unrest")}"><div class="label">${t("Unrest")}</div><div class="value" id="systemCapacityUnrestCard${burgId}">${rn(local.unrest * 100, 1)}%</div><div class="note">${t("Shortage and size pressure")}</div></div>
     </div>`,
     renderFactionEffects(burgId),
-    `<div class="muted" style="margin: 4px 0">${t("Polity ledger: the system cards above show its own share")}</div>`,
-    `<div class="columns">${renderPolityPool(ledger, polity)}${renderPolityBudget(state, ledger, mode, polity)}</div>`,
-    `<div class="columns">${renderPolityForces(polity)}${renderPolityEmpire(polity)}</div>`
+    `<div class="columns">
+      ${renderSystemFrictionAndUpkeep(burgId, local)}
+      <div id="systemCapacityProsperity${burgId}">${renderSystemProsperity(local)}</div>
+    </div>`
   ].join("");
+}
+
+function renderSystemFrictionAndUpkeep(burgId: number, local: SystemEconomyLedger): string {
+  const fb = local.frictionBreakdown;
+  const adj = local.adjustments;
+  const netBalance = local.net > 0 ? local.net : -local.shortage;
+  return `<div>
+    <h4 data-tip="${t("Gross capacity less local friction, local upkeep and adjustments")}"><span>${t("Friction & Upkeep")}</span></h4>
+    ${capacityLine(t("Gross production"), formatCapacity(local.gross), "positive", t("Gross system production"))}
+    ${
+      fb
+        ? [
+            capacityLine(
+              t("Reach friction ({{rate}}%)", { rate: rn(fb.reachRate * 100, 1) }),
+              formatCapacity(-fb.reach),
+              fb.reach > 0 ? "negative" : "",
+              t("Distance and remoteness friction")
+            ),
+            capacityLine(
+              t("Corruption ({{rate}}%)", { rate: rn(fb.corruptionRate * 100, 1) }),
+              formatCapacity(-fb.corruption),
+              fb.corruption > 0 ? "negative" : "",
+              t("Local corruption tendency")
+            ),
+            capacityLine(
+              t("Admin friction ({{rate}}%){{cap}}", {
+                rate: rn(fb.adminRate * 100, 1),
+                cap: fb.capped ? ` · ${t("capped")}` : ""
+              }),
+              formatCapacity(-fb.admin),
+              fb.admin > 0 ? "negative" : "",
+              t("State governance administrative friction")
+            )
+          ].join("")
+        : capacityLine(
+            t("Friction ({{rate}}%)", { rate: rn(local.frictionRate * 100, 1) }),
+            formatCapacity(-local.friction),
+            local.friction > 0 ? "negative" : "",
+            EconomyTerms.leakage()
+          )
+    }
+    ${capacityLine(t("Population upkeep"), formatCapacity(-local.upkeep.population), local.upkeep.population > 0 ? "negative" : "", t("Local population needs cost"))}
+    ${capacityLine(t("Infrastructure upkeep"), formatCapacity(-local.upkeep.infrastructure), local.upkeep.infrastructure > 0 ? "negative" : "", t("Local infrastructure maintenance"))}
+    ${local.upkeep.garrison > 0 ? capacityLine(t("Garrison upkeep"), formatCapacity(-local.upkeep.garrison), "negative", t("Local garrison upkeep")) : ""}
+    ${local.upkeep.station > 0 ? capacityLine(t("Station upkeep"), formatCapacity(-local.upkeep.station), "negative", t("Local station upkeep")) : ""}
+    ${adj?.faction ? capacityLine(t("Faction effects"), signedCapacity(adj.faction), tone(adj.faction), t("Capacity modifiers from local factions")) : ""}
+    <div id="systemCapacityAdjustments${burgId}"></div>
+    <div id="systemCapacitySimAdjustments${burgId}"></div>
+    <div class="total" id="systemCapacityNet${burgId}">
+      ${capacityLine(local.shortage > 0 ? t("Shortage") : t("Net capacity"), signedCapacity(netBalance), tone(netBalance), t("Net sent to the state pool (negative is local shortage)"))}
+    </div>
+  </div>`;
+}
+
+function renderSystemProsperity(local: SystemEconomyLedger): string {
+  const pb = local.prosperityBreakdown;
+  const pct = (value: number) => `${rn(value * 100, 1)}%`;
+  const floorActive = pb ? local.access <= pb.accessFloor + 0.0001 : false;
+  return `<div>
+    <h4 data-tip="${prosperityTip(local.access)}"><span>${t("Prosperity")}</span></h4>
+    <div class="row plain" data-tip="${prosperityTip(local.access)}">
+      <span class="name">${t("Prosperity")}</span>
+      <span class="right">${renderProsperity(local.access)}</span>
+    </div>
+    ${capacityLine(t("Access"), pct(local.access), "", EconomyTerms.access())}
+    ${
+      pb
+        ? [
+            capacityLine(
+              t("Access floor"),
+              `${pct(pb.accessFloor)}${floorActive ? ` (${t("active")})` : ""}`,
+              "",
+              t("Minimum access guaranteed by the state profile")
+            ),
+            capacityLine(
+              t("Needs met"),
+              `${pct(pb.needsMet)} (${t("floor")} ${pct(pb.needsFloor)})`,
+              pb.needsMet < 1 ? "negative" : "positive",
+              t("Share of local upkeep covered")
+            ),
+            capacityLine(t("Comfort"), `${rn(pb.comfort, 2)}×`, "", t("Surplus capacity per bare need")),
+            capacityLine(t("Variety"), rn(pb.variety, 2).toString(), "", t("Breadth of goods and surplus variety")),
+            capacityLine(t("Infrastructure"), pct(pb.infrastructure), "", t("Provincial infrastructure service")),
+            pb.factionAccess
+              ? capacityLine(
+                  t("Faction access"),
+                  `${pb.factionAccess > 0 ? "+" : "−"}${rn(Math.abs(pb.factionAccess) * 100, 1)}%`,
+                  tone(pb.factionAccess),
+                  t("Access modifier from local factions")
+                )
+              : ""
+          ].join("")
+        : ""
+    }
+    ${capacityLine(t("Unrest"), pct(local.unrest), local.unrest > 0 ? "negative" : "", t("Total local unrest"))}
+    ${
+      pb
+        ? [
+            capacityLine(
+              t("Shortage unrest"),
+              `+${pct(pb.shortageUnrest)}`,
+              pb.shortageUnrest > 0 ? "negative" : "",
+              t("Unrest from unmet local upkeep")
+            ),
+            capacityLine(
+              t("Size unrest"),
+              `+${pct(pb.sizeUnrest)}`,
+              pb.sizeUnrest > 0 ? "negative" : "",
+              t("Unrest pressure from population size")
+            ),
+            capacityLine(
+              t("Profile multiplier"),
+              `×${rn(pb.unrestMultiplier, 2)}`,
+              "",
+              t("State profile multiplier on local unrest")
+            ),
+            pb.factionUnrest
+              ? capacityLine(
+                  t("Faction unrest"),
+                  `${pb.factionUnrest > 0 ? "+" : "−"}${rn(Math.abs(pb.factionUnrest) * 100, 1)}%`,
+                  tone(-pb.factionUnrest),
+                  t("Unrest modifier from local factions")
+                )
+              : ""
+          ].join("")
+        : ""
+    }
+  </div>`;
+}
+
+function mountSystemCapacityAdjustments(burgId: number): void {
+  const burg = pack.burgs[burgId];
+  const container = findEl(`systemCapacityAdjustments${burgId}`);
+  if (!burg?.i || !container) return;
+
+  mountAdjustments(
+    container,
+    burg.adjustments ?? [],
+    sentences(EconomyTerms.burgAdjustments(), t("Adjustments to local distributable capacity")),
+    lines => {
+      Burgs.setAdjustments(burgId, lines);
+      SystemEconomy.refresh();
+      const updated = SystemEconomy.get(burgId);
+      if (!updated) return;
+      const netBalance = updated.net > 0 ? updated.net : -updated.shortage;
+      const netEl = findEl(`systemCapacityNet${burgId}`);
+      if (netEl) {
+        netEl.innerHTML = capacityLine(
+          updated.shortage > 0 ? t("Shortage") : t("Net capacity"),
+          signedCapacity(netBalance),
+          tone(netBalance),
+          t("Net sent to the state pool (negative is local shortage)")
+        );
+      }
+      const distCard = findEl(`systemCapacityDistributableCard${burgId}`);
+      if (distCard) distCard.textContent = formatCapacity(updated.distributable);
+      const netCard = findEl(`systemCapacityNetCard${burgId}`);
+      if (netCard) netCard.textContent = formatCapacity(updated.net);
+      const shortCard = findEl(`systemCapacityShortageCard${burgId}`);
+      if (shortCard) shortCard.textContent = formatCapacity(updated.shortage);
+      const accessCard = findEl(`systemCapacityAccessCard${burgId}`);
+      if (accessCard) accessCard.innerHTML = prosperityPercent(updated.access);
+      const unrestCard = findEl(`systemCapacityUnrestCard${burgId}`);
+      if (unrestCard) unrestCard.textContent = `${rn(updated.unrest * 100, 1)}%`;
+      const prosEl = findEl(`systemCapacityProsperity${burgId}`);
+      if (prosEl) prosEl.innerHTML = renderSystemProsperity(updated);
+    },
+    signedCapacity
+  );
+
+  const simContainer = findEl(`systemCapacitySimAdjustments${burgId}`);
+  if (simContainer) {
+    renderSimAdjustments(
+      simContainer,
+      burg.simAdjustments ?? [],
+      t("Lines written by the Living World and downtime"),
+      signedCapacity
+    );
+  }
 }
 
 function openSystemCapacity(burgId: number): void {
@@ -336,8 +515,11 @@ function openSystemCapacity(burgId: number): void {
 }
 
 function refreshSystemCapacity(burgId: number): void {
+  SystemEconomy.refresh();
   const body = findEl(`${systemCapacityId(burgId)}Body`);
-  if (body) body.innerHTML = renderSystemCapacity(burgId);
+  if (!body) return;
+  body.innerHTML = renderSystemCapacity(burgId);
+  mountSystemCapacityAdjustments(burgId);
 }
 
 function onClickSystemCapacity(burgId: number, target: HTMLElement): void {
@@ -356,26 +538,40 @@ function downloadSystemCapacityCsv(burgId: number): void {
   const state = pack.states[burg?.state ?? 0];
   if (!burg?.i || !state?.i) return;
   const local = SystemEconomy.get(burgId);
-  const polity = PolityEconomy.ofState(state);
-  const ledger = commandLedgerOf(state);
   const mode = effectiveEconomyMode(state);
+  const fb = local?.frictionBreakdown;
+  const pb = local?.prosperityBreakdown;
   const rows: [string, string, string | number][] = [
     ["Summary", "System", burg.name || burgId],
-    ["Summary", "Polity", state.name || state.i],
+    ["Summary", "State", state.name || state.i],
     ["Summary", "Economy Mode", mode],
     ["System", "People", rn(local?.people ?? 0, 2)],
     ["System", "Productivity", rn(local?.productivity ?? 0, 2)],
     ["System", "Gross", rn(local?.gross ?? 0, 2)],
-    ["System", "Friction", rn(local?.friction ?? 0, 2)],
-    ["System", "Friction %", rn((local?.frictionRate ?? 0) * 100, 1)],
+    ["Friction", "Reach", rn(fb?.reach ?? 0, 2)],
+    ["Friction", "Corruption", rn(fb?.corruption ?? 0, 2)],
+    ["Friction", "Admin", rn(fb?.admin ?? 0, 2)],
+    ["Friction", "Total", rn(local?.friction ?? 0, 2)],
+    ["Friction", "Rate %", rn((local?.frictionRate ?? 0) * 100, 1)],
     ["System", "Distributable", rn(local?.distributable ?? 0, 2)],
-    ["System", "Upkeep Population", rn(local?.upkeep.population ?? 0, 2)],
-    ["System", "Upkeep Infrastructure", rn(local?.upkeep.infrastructure ?? 0, 2)],
-    ["System", "Upkeep", rn(local?.upkeep.total ?? 0, 2)],
+    ["Upkeep", "Population", rn(local?.upkeep.population ?? 0, 2)],
+    ["Upkeep", "Infrastructure", rn(local?.upkeep.infrastructure ?? 0, 2)],
+    ["Upkeep", "Garrison", rn(local?.upkeep.garrison ?? 0, 2)],
+    ["Upkeep", "Station", rn(local?.upkeep.station ?? 0, 2)],
+    ["Upkeep", "Total", rn(local?.upkeep.total ?? 0, 2)],
     ["System", "Net", rn(local?.net ?? 0, 2)],
     ["System", "Shortage", rn(local?.shortage ?? 0, 2)],
-    ["System", "Access %", rn((local?.access ?? 0) * 100, 1)],
-    ["System", "Unrest %", rn((local?.unrest ?? 0) * 100, 1)],
+    ["Prosperity", "Access %", rn((local?.access ?? 0) * 100, 1)],
+    ["Prosperity", "Access Floor %", rn((pb?.accessFloor ?? 0) * 100, 1)],
+    ["Prosperity", "Needs Met %", rn((pb?.needsMet ?? 0) * 100, 1)],
+    ["Prosperity", "Comfort", rn(pb?.comfort ?? 0, 2)],
+    ["Prosperity", "Variety", rn(pb?.variety ?? 0, 2)],
+    ["Prosperity", "Infrastructure %", rn((pb?.infrastructure ?? 0) * 100, 1)],
+    ["Prosperity", "Unrest %", rn((local?.unrest ?? 0) * 100, 1)],
+    ...(burg.adjustments ?? []).map(line => ["Adjustment", line.name, rn(line.value, 2)] as [string, string, number]),
+    ...(burg.simAdjustments ?? []).map(
+      line => ["Living World", line.name, rn(line.value, 2)] as [string, string, number]
+    ),
     ...FactionEffects.forBurg(burgId).flatMap(effect =>
       effect.lines.map(
         line =>
@@ -385,27 +581,7 @@ function downloadSystemCapacityCsv(burgId: number): void {
             line.kind === "capacity" ? rn(line.value, 2) : rn(line.value * (line.kind === "stability" ? 1 : 100), 1)
           ] as [string, string, number]
       )
-    ),
-    ["Polity", "Gross", rn(polity?.gross ?? ledger.capacity, 2)],
-    ["Polity", "Friction", rn(polity?.friction ?? ledger.leaked, 2)],
-    ["Polity", "Local Upkeep", rn(polity?.upkeep ?? 0, 2)],
-    ["Polity", "Net", rn(polity?.net ?? ledger.extraction, 2)],
-    ["Polity", "Pool", rn(polity?.pool ?? ledger.extraction, 2)],
-    ["Polity", "Available", rn(polity?.available ?? ledger.extraction, 2)],
-    ["Polity", "Spent", rn(polity?.spent ?? 0, 2)],
-    ["Polity", "Reserve", rn(polity?.reserve ?? ledger.surplus, 2)],
-    ["Empire", "Size", rn(polity?.empire.size ?? 0, 2)],
-    ["Empire", "Threshold", rn(polity?.empire.threshold ?? 0, 2)],
-    ["Empire", "Overhead %", rn((polity?.empire.overhead ?? 0) * 100, 1)],
-    ["Empire", "Cost Multiplier", rn(polity?.empire.costMultiplier ?? 1, 3)],
-    ["Forces", "Naval Cap", rn(polity?.forces.navalCap ?? 0, 2)],
-    ["Forces", "Naval Used", rn(polity?.forces.navalUsed ?? 0, 2)],
-    ["Forces", "Fleet Upkeep Multiplier", rn(polity?.forces.fleetUpkeepMultiplier ?? 1, 3)],
-    ["Forces", "Starbase Cap", rn(polity?.forces.starbaseCap ?? 0, 2)],
-    ["Forces", "Starbase Used", rn(polity?.forces.starbaseUsed ?? 0, 2)],
-    ["Forces", "Starbase Upkeep", rn(polity?.forces.starbaseUpkeep ?? 0, 2)],
-    ["Summary", "Hard Currency", rn(state.economy.hardCurrency ?? 0, 2)],
-    ["Summary", "Hard Currency Flow", rn(ledger.hardCurrencyFlow, 2)]
+    )
   ];
   Csv.download(`System_Capacity_${burg.name || burgId}`, ["Section", "Item", "Value"], rows);
 }
@@ -431,16 +607,16 @@ function renderCommandCards(
     ${card(t("Economy"), EconomyTerms.modeLabel(mode), [t("No credits are tracked")], EconomyTerms.economyMode())}
     ${card(t("Gross"), formatCapacity(gross), [t("All system production")], EconomyTerms.capacity())}
     ${card(t("Friction"), formatCapacity(-friction), [t("Reach, corruption and administration")], EconomyTerms.leakage())}
-    ${card(t("Net pool"), formatCapacity(net), [t("After local upkeep and friction")], t("Net production available to the polity"))}
+    ${card(t("Net pool"), formatCapacity(net), [t("After local upkeep and friction")], t("Net production available to the state"))}
     ${card(t("Spent"), formatCapacity(spent), [t("Allocated across budget priorities")], EconomyTerms.allocation())}
     ${card(t("Reserve"), formatCapacity(reserve), [t("Unspent pool")], EconomyTerms.surplus())}
     ${card(t("Access"), prosperityPercent(access), [t("People-weighted system access")], EconomyTerms.access())}
-    ${card(t("Unrest"), `${rn(unrest * 100)}%`, [t("People-weighted local unrest")], t("Unrest from shortage and empire size"))}
+    ${card(t("Unrest"), `${rn(unrest * 100)}%`, [t("People-weighted local unrest")], t("Unrest from shortage and state size"))}
     ${card(
-      t("Empire size"),
+      t("State size"),
       polity ? rn(polity.empire.size, 1).toString() : "—",
       polity ? [t("{{overhead}}% overhead", { overhead: rn(polity.empire.overhead * 100, 1) })] : [],
-      t("Empire size and its administrative overhead")
+      t("State size and its administrative overhead")
     )}
     ${card(t("Supply security"), `${rn(ledger.supplySecurity * 100)}%`, [t("Own production and imports")], EconomyTerms.supply())}
     ${card(t("Stockpile"), formatCapacity(ledger.stockpile), [t("Stored output, not spare capacity")], EconomyTerms.stockpile())}
@@ -467,10 +643,10 @@ function renderPolityPool(ledger: StateCommandLedger, polity: PolityEconomyLedge
   const available = polity?.available ?? net;
   const spent = polity?.spent ?? 0;
   const reserve = polity?.reserve ?? ledger.surplus;
-  return `<div><h4 data-tip="${t("Polity pool: system net less starbase upkeep and budget priorities")}"><span>${t("Pool")}</span>${budgetButton()}</h4>
+  return `<div><h4 data-tip="${t("State pool: system net less starbase upkeep and budget priorities")}"><span>${t("Pool")}</span>${budgetButton()}</h4>
     ${capacityLine(t("Gross"), formatCapacity(gross), "", EconomyTerms.capacity())}
     ${capacityLine(t("Friction"), formatCapacity(-friction), "negative", EconomyTerms.leakage())}
-    ${capacityLine(t("Local upkeep"), formatCapacity(-upkeep), "negative", t("Paid by each system before net reaches the polity"))}
+    ${capacityLine(t("Local upkeep"), formatCapacity(-upkeep), "negative", t("Paid by each system before net reaches the state"))}
     ${capacityLine(t("Net"), formatCapacity(net), "positive", t("System production after local upkeep and friction"))}
     ${polity && polity.forces.starbaseUpkeep > 0.001 ? capacityLine(t("Starbase upkeep"), formatCapacity(-polity.forces.starbaseUpkeep), "negative", t("Starbase maintenance and over-cap penalty")) : ""}
     ${capacityLine(t("Available"), formatCapacity(available), "positive", t("Pool left for budget priorities"))}
@@ -492,7 +668,7 @@ function renderPolityBudget(
   const row = (name: string, share: number, bar: string, value: number, tip: string) =>
     `<div data-tip="${tip}" class="row budget"><span class="name">${name}</span><span class="right">${share}%</span>${bar}<span class="right negative">${formatCapacity(-value)}</span></div>`;
   const corruption = ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
-  return `<div><h4 data-tip="${t("Budget priorities: shares of the polity pool")}"><span>${t("Budget priorities")}</span>${budgetButton()}</h4>
+  return `<div><h4 data-tip="${t("Budget priorities: shares of the state pool")}"><span>${t("Budget priorities")}</span>${budgetButton()}</h4>
     ${EXPENSES.map(expense =>
       row(
         EXPENSE_LABELS[expense],
@@ -520,14 +696,14 @@ function renderPolityForces(polity: PolityEconomyLedger | null): string {
 }
 
 function renderPolityEmpire(polity: PolityEconomyLedger | null): string {
-  if (!polity) return `<div><h4>${t("Empire")}</h4><div class="muted">${t("No system ledger yet")}</div></div>`;
+  if (!polity) return `<div><h4>${t("State size")}</h4><div class="muted">${t("No system ledger yet")}</div></div>`;
   const empire = polity.empire;
-  return `<div><h4 data-tip="${t("Empire size raises project and policy costs and lowers cohesion")}"><span>${t("Empire")}</span></h4>
+  return `<div><h4 data-tip="${t("State size raises project and policy costs and lowers cohesion")}"><span>${t("State size")}</span></h4>
     ${capacityLine(t("Size"), rn(empire.size, 1).toString(), "", t("Systems, colonies, districts and population"))}
-    ${capacityLine(t("Threshold"), rn(empire.threshold, 1).toString(), "", t("Empire size at which overhead starts"))}
+    ${capacityLine(t("Threshold"), rn(empire.threshold, 1).toString(), "", t("State size at which overhead starts"))}
     ${capacityLine(t("Overhead"), `${rn(empire.overhead * 100, 1)}%`, empire.overhead > 0 ? "negative" : "", t("Administrative overhead above the threshold"))}
     ${capacityLine(t("Cost multiplier"), `×${rn(empire.costMultiplier, 3)}`, "", t("Applied to projects and policy costs"))}
-    ${capacityLine(t("Stability pressure"), `${rn(empire.stabilityPenalty * 100, 1)}%`, empire.stabilityPenalty > 0 ? "negative" : "", t("Cohesion cost of a large empire"))}
+    ${capacityLine(t("Stability pressure"), `${rn(empire.stabilityPenalty * 100, 1)}%`, empire.stabilityPenalty > 0 ? "negative" : "", t("Cohesion cost of a large state"))}
   </div>`;
 }
 
@@ -746,10 +922,10 @@ function renderCommandProvinceCards(
   const stability = Stability.getProvince(provinceId)?.stability;
   return `<div class="cards">
     ${card(t("Economy"), EconomyTerms.modeLabel(mode), [t("No credits are tracked")], EconomyTerms.economyMode())}
-    ${card(t("Capacity"), formatCapacity(capacity), [t("{{share}}% of the polity", { share: rn(share, 1) })], EconomyTerms.capacity())}
+    ${card(t("Capacity"), formatCapacity(capacity), [t("{{share}}% of the state", { share: rn(share, 1) })], EconomyTerms.capacity())}
     ${card(t("Access"), prosperityPercent(accounts.prosperity), [t("From allocated goods")], EconomyTerms.access())}
     ${card(t("Population"), si(population.total), [t("Rural: {{rural}}, urban: {{urban}}", { rural: si(population.rural), urban: si(population.urban) })], t("Population: rural and urban people"))}
-    ${card(t("Leakage"), `${rn(corruption)}%`, [t("Province share of the polity's allocation")], EconomyTerms.leakage())}
+    ${card(t("Leakage"), `${rn(corruption)}%`, [t("Province share of the state's allocation")], EconomyTerms.leakage())}
     ${card(t("Stability"), stability == null ? "—" : `${rn(stability * 100)}%`, [t("From access, supply and legitimacy")], EconomyTerms.stability())}
   </div>`;
 }
@@ -757,9 +933,9 @@ function renderCommandProvinceCards(
 function renderCommandProvinceShare(ledger: StateCommandLedger, capacity: number, share: number): string {
   return `<div><h4 data-tip="${EconomyTerms.capacity()}"><span>${t("Province share")}</span></h4>
     ${capacityLine(t("Capacity"), formatCapacity(capacity), "", EconomyTerms.capacity())}
-    ${capacityLine(t("Share of the polity"), `${rn(share, 1)}%`, "positive", EconomyTerms.capacity())}
+    ${capacityLine(t("Share of the state"), `${rn(share, 1)}%`, "positive", EconomyTerms.capacity())}
     ${capacityLine(t("Extraction rate"), `${rn(ledger.extractionRate * 100, 1)}%`, "", EconomyTerms.extraction())}
-    <div class="muted">${t("No taxes: the polity allocates capacity, it does not spend credits")}</div>
+    <div class="muted">${t("No taxes: the state allocates capacity, it does not spend credits")}</div>
   </div>`;
 }
 

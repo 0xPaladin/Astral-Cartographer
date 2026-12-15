@@ -315,6 +315,9 @@ export function openSystemDevelopmentsEditor(
   controller: AstralShellController,
   focus?: { anchorType?: DevelopmentAnchorType; hostId?: string; regionId?: string; tag?: string; burgId?: number }
 ): void {
+  if (focus?.burgId !== undefined && controller.getState().activeSystemBurgId !== focus.burgId) {
+    controller.ensureSystemModel(focus.burgId);
+  }
   if (!controller.getState().system) return;
   const filterState = dialogState.get<DevelopmentFilters>(developmentsDialogId, "filters", () => ({
     search: "",
@@ -488,16 +491,16 @@ export function mountSystemDevelopmentsEditorPanel(
       </select></label>
       ${activeFilters}
     </div>
-    <div id="sysDevAddBar" class="editorFilters">
-      <label for="sysDevHost">Add to: <select id="sysDevHost"></select></label>
-      <select id="sysDevZone" title="Orbit">
+    <div id="sysDevAddBar" style="display: flex; flex-direction: row; align-items: center; gap: 0.4em; width: 0; min-width: 100%; padding-block: 0.1em;">
+      <label for="sysDevHost" style="display: flex; align-items: center; gap: 0.3em; flex: 1 1 0; min-width: 0; white-space: nowrap;">Add to: <select id="sysDevHost" style="flex: 1 1 0; min-width: 0;"></select></label>
+      <select id="sysDevZone" title="Orbit" style="flex: 0 0 auto;">
         <option value="low">low orbit</option>
         <option value="high">high orbit</option>
         <option value="lagrange">Lagrange</option>
       </select>
-      <input id="sysDevOrbit" type="number" min="0.01" step="0.05" value="1" title="Orbit AU" />
-      <select id="sysDevTemplate"></select>
-      <button type="button" id="sysDevAdd">Add development</button>
+      <input id="sysDevOrbit" type="number" min="0.01" step="0.05" value="1" title="Orbit AU" style="width: 5em; flex: 0 0 auto;" />
+      <select id="sysDevTemplate" style="flex: 1 1 0; min-width: 0;"></select>
+      <button type="button" id="sysDevAdd" style="flex: 0 0 auto; white-space: nowrap;">Add development</button>
     </div>
     <div id="sysDevFooter" class="totalLine">
       <div style="margin-left: 5px">Developments:&nbsp;<span id="sysDevCount">0</span></div>
@@ -513,9 +516,16 @@ export function mountSystemDevelopmentsEditorPanel(
   ensureEl<HTMLInputElement>("sysDevSearch").value = filterState.search;
   ensureEl<HTMLSelectElement>("sysDevAnchorType").value = filterState.anchorType;
 
-  const syncAddForm = () => {
+  const resolveAddAnchorType = (): DevelopmentAnchorType => {
     const type = ensureEl<HTMLSelectElement>("sysDevAnchorType").value as DevelopmentAnchorType | "all";
-    const anchorType = type === "all" ? "region" : type;
+    if (type !== "all") return type;
+    const system = controller.getState().system!;
+    const candidates: DevelopmentAnchorType[] = ["region", "belt", "structure", "body", "star"];
+    return candidates.find(candidate => candidate === "star" || locationOptions(system, candidate) !== "") ?? "star";
+  };
+
+  const syncAddForm = () => {
+    const anchorType = resolveAddAnchorType();
     const host = ensureEl<HTMLSelectElement>("sysDevHost");
     const template = ensureEl<HTMLSelectElement>("sysDevTemplate");
     const zone = ensureEl<HTMLSelectElement>("sysDevZone");
@@ -548,10 +558,10 @@ export function mountSystemDevelopmentsEditorPanel(
     if (!id || !col || !["name", "owner", "notes"].includes(col)) return;
     const patch =
       col === "name"
-        ? { name: target.value }
+        ? { name: target.value, lock: true }
         : col === "owner"
-          ? { ownerPolityId: target.value }
-          : { notes: target.value };
+          ? { ownerPolityId: target.value, lock: true }
+          : { notes: target.value, lock: true };
     withSuppressed(suppressRef, () => controller.updateSystemDevelopment(id, patch));
   });
   ensureEl("sysDevBody").addEventListener("change", event => {
@@ -561,12 +571,13 @@ export function mountSystemDevelopmentsEditorPanel(
     if (!id || !col) return;
     if (col === "status") {
       withSuppressed(suppressRef, () =>
-        controller.updateSystemDevelopment(id, { status: target.value as SystemDevelopment["status"] })
+        controller.updateSystemDevelopment(id, { status: target.value as SystemDevelopment["status"], lock: true })
       );
     } else if (col === "tier") {
       withSuppressed(suppressRef, () =>
         controller.updateSystemDevelopment(id, {
-          tier: target.value ? (target.value as DevelopmentTier) : undefined
+          tier: target.value ? (target.value as DevelopmentTier) : undefined,
+          lock: true
         })
       );
     }
@@ -602,8 +613,7 @@ export function mountSystemDevelopmentsEditorPanel(
   });
   ensureEl("sysDevAdd").addEventListener("click", () => {
     if (!controller.getState().system) return;
-    const type = ensureEl<HTMLSelectElement>("sysDevAnchorType").value as DevelopmentAnchorType | "all";
-    const anchorType = type === "all" ? "region" : type;
+    const anchorType = resolveAddAnchorType();
     const anchor = anchorFromForm(anchorType);
     const defId = ensureEl<HTMLSelectElement>("sysDevTemplate").value;
     if (!anchor || !defId) return;

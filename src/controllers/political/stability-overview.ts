@@ -263,7 +263,7 @@ function renderParts(stability: NonNullable<ReturnType<typeof Stability.get>>): 
     diversity: t("Minorities"),
     corruption: t("Corruption"),
     burden: t("Tax burden"),
-    overhead: t("Empire size"),
+    overhead: t("State size"),
     unrest: t("Unrest"),
     adjustments: t("Adjustments")
   };

@@ -151,6 +151,7 @@ import {
   adoptLegacyInstallations,
   developmentDef,
   removeDevelopment,
+  seedSystemDevelopments,
   updateDevelopment
 } from "@/model/system/system-developments";
 import { usesSystemEconomy } from "@/model/system/system-economy";
@@ -2175,7 +2176,7 @@ export class AstralShellController {
       saved?.options.habitabilityBoost ??
       (this.state.systemHabitabilityBoost !== null ? this.state.systemHabitabilityBoost : undefined);
     const localCultures = saved?.options.localCultures ?? this.state.systemLocalCultures;
-    const model = adoptSystem(homeworldSurface, {
+    const rawModel = adoptSystem(homeworldSurface, {
       systemSeed,
       systemPoints: burg.population,
       starClass,
@@ -2212,6 +2213,7 @@ export class AstralShellController {
         : {}),
       ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
+    const model = saved?.options.developments ? rawModel : seedSystemDevelopments(rawModel, burg);
     const activeBodyId = anchorBody?.id ?? model.homeworldId;
     return { model, anchorBody, activeBodyId, homeworldSurface, originContext, saved };
   }

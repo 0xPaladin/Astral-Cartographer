@@ -219,7 +219,11 @@ export function resolveInstallationSummary(
 }
 
 /** Adopt the current legacy FMG flags as explicit development records; safe to run repeatedly. */
-export function adoptLegacyInstallations(model: SystemModel, burg: LegacyInstallationBurg): SystemModel {
+export function adoptLegacyInstallations(
+  model: SystemModel,
+  burg: LegacyInstallationBurg,
+  opts?: { lock?: boolean; source?: SystemDevelopment["source"] }
+): SystemModel {
   const bodyId = model.homeworldId || model.bodies[0]?.id;
   if (!bodyId) return model;
   const regionId = model.society?.bodies[bodyId]?.regionMap?.regions[0]?.id;
@@ -235,6 +239,8 @@ export function adoptLegacyInstallations(model: SystemModel, burg: LegacyInstall
     ["temple", "shrine"],
     ["shanty", "drift"]
   ];
+  const lock = opts?.lock ?? true;
+  const source = opts?.source ?? "legacy";
   let next = model;
   for (const [feature, defId] of links) {
     if (!burg[feature]) continue;
@@ -247,8 +253,52 @@ export function adoptLegacyInstallations(model: SystemModel, burg: LegacyInstall
       defId,
       anchor,
       status: "active",
-      source: "legacy",
-      lock: true
+      source,
+      lock
+    });
+  }
+  return next;
+}
+
+/** Seed initial developments when anything besides the star is present and none exist yet. */
+export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstallationBurg): SystemModel {
+  if (model.developments.length > 0) return model;
+  if (!model.bodies.length && !model.belts.length && !model.structures.length) return model;
+
+  const next = burg ? adoptLegacyInstallations(model, burg, { lock: false, source: "generated" }) : model;
+  if (next.developments.length > 0) return next;
+
+  const primaryBody = next.bodies.find(body => body.id === next.homeworldId) ?? next.bodies[0];
+  if (primaryBody) {
+    const regionId = next.society?.bodies[primaryBody.id]?.regionMap?.regions[0]?.id;
+    const anchor: DevelopmentAnchor = regionId
+      ? { type: "region", bodyId: primaryBody.id, regionId }
+      : { type: "body", bodyId: primaryBody.id, zone: "high" };
+    return addDevelopment(next, {
+      defId: primaryBody.id === next.homeworldId ? "habitatCluster" : "researchOutpost",
+      anchor,
+      status: "active",
+      source: "generated",
+      lock: false
+    });
+  }
+  if (next.belts[0]) {
+    return addDevelopment(next, {
+      defId: "mine",
+      anchor: { type: "belt", beltId: next.belts[0].id },
+      status: "active",
+      source: "generated",
+      lock: false
+    });
+  }
+  if (next.structures[0]) {
+    const first = next.structures[0];
+    return addDevelopment(next, {
+      defId: first.kind === "station" && first.role === "shipyard" ? "shipyard" : "habitatCluster",
+      anchor: { type: "structure", structureId: first.id },
+      status: "active",
+      source: "generated",
+      lock: false
     });
   }
   return next;

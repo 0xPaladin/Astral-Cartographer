@@ -88,7 +88,7 @@ const TEMPLATE = /* html */ `
     <button id="openLegendsBrowser" data-tip="${t("Click to open the Legends browser: the map's chronicle")}">
       ${t("Legends")}
     </button>
-    <button id="applyAstralNaming" class="astral-only" data-tip="${t("Click to give the polities their own words and the provinces their sectors")}">
+    <button id="applyAstralNaming" class="astral-only" data-tip="${t("Click to give the states their own words and the provinces their sectors")}">
       ${t("Astral Names")}
     </button>
     <button id="convertAstralAnomalies" class="astral-only" data-tip="${t("Click to rewrite the markers' legends and icons in the astral register")}">
