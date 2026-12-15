@@ -48,7 +48,7 @@ A faction expands into settlements within its reach by establishing **Burg Outpo
 * **Secrecy**: Clandestine outposts operate covertly to avoid detection and state crackdowns.
 * **Personnel**: Each node employs **staff** and **guards** — completed assets require their `crew` and `garrison`, and nodes keep `personnel` extras on top (seeded from influence, tier and category). Personnel headcount drives the faction's required expenses.
 * **Host adjustments**: A node can add a flat host impact over the influence-scaled presence — credits and stability (`hostAdjustments.gold`/`.stability`) for a market host, capacity and stability for a non-market one.
-* **Installations & Teams**: the Manage dialog lists every team and every installation as one flat table row with a **Location** column. Team type, count and output are edited inline; clicking an installation opens a **Building Editor** to add, change or remove its rooms.
+* **Installations & Teams**: the Manage dialog lists every team and every installation as one flat table row with an editable **Location** column. Team type, count and output are edited inline; **Internal** output keeps a crew or room on the payroll but out of the credit/production count. The installation table shows the room count as a number; clicking it opens a resizable **Building Editor** with editable columns and column show/hide, where rooms can be added, changed or removed.
 
 ---
 

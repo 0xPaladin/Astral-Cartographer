@@ -427,6 +427,62 @@ describe("FactionsEditor", () => {
     expect(faction.hq.teams?.some(team => team.teamId === "soldiers")).toBe(true);
   });
 
+  it("marks a team Internal and moves it between locations", () => {
+    const faction = Factions.add({
+      name: "Harbor Compact",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
+      outposts: [{ burgId: 2, cell: 2, tier: 1, influence: 50, secrecy: 0, establishedYear: 0 }]
+    });
+    openOutpostsDialog(faction.i, "crews");
+
+    const team = faction.hq.teams![0];
+    const output = document.querySelector<HTMLSelectElement>(
+      `.pfTeamCapitalSelect[data-node="hq"][data-team-id="${team.id}"]`
+    )!;
+    output.value = "internal";
+    output.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(faction.hq.teams!.find(item => item.id === team.id)?.private).toBe(true);
+
+    const location = document.querySelector<HTMLSelectElement>(
+      `.pfTeamNodeSelect[data-node="hq"][data-team-id="${team.id}"]`
+    )!;
+    location.value = "outpost:0";
+    location.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(faction.hq.teams!.some(item => item.id === team.id)).toBe(false);
+    expect(faction.outposts[0].teams?.some(item => item.teamId === team.teamId)).toBe(true);
+  });
+
+  it("shows the room count and opens the standard building table", () => {
+    const faction = Factions.add({
+      name: "Silver Vault",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    openOutpostsDialog(faction.i, "crews");
+
+    const roomsButton = document.querySelector<HTMLButtonElement>('.pfEditBuildingBtn[data-node="hq"][data-tip]')!;
+    expect(roomsButton.textContent).toBe(String(faction.hq.building?.rooms.length ?? 0));
+    roomsButton.click();
+
+    const editor = document.querySelector("#factionBuildingEditor")!;
+    expect(editor.querySelector(".table > .header")).toBeTruthy();
+    expect(editor.querySelector('[data-col="output"]')).toBeTruthy();
+
+    const columnsButton = editor.querySelector<HTMLButtonElement>("#factionBuildingEditorColumnsButton")!;
+    columnsButton.click();
+    expect(document.querySelector("#factionBuildingEditorColumnsPicker")).toBeTruthy();
+
+    const room = faction.hq.building!.rooms[0];
+    const output = editor.querySelector<HTMLSelectElement>(`.pfBldRoomCapital[data-room-id="${room.id}"]`)!;
+    output.value = "internal";
+    output.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(faction.hq.building!.rooms.find(item => item.id === room.id)?.private).toBe(true);
+  });
+
   it("adapts HQ links and header labels in Astral view", () => {
     setAstralView(true);
     try {

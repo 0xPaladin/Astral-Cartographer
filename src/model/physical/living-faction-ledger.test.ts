@@ -193,6 +193,20 @@ describe("Faction capacity ledger", () => {
     expect(ledger.upkeep.buildings).toBeCloseTo(0.04, 2);
   });
 
+  it("keeps internal crews on the payroll but out of production", () => {
+    const hq = {
+      ...faction().hq,
+      personnel: { extraStaff: 0, extraGuards: 0 },
+      teams: [{ ...team("craftspeople"), private: true, count: 5 }]
+    };
+    const ledger = computeFactionLedger(faction({ scale: 1000, hq }))!;
+
+    expect(ledger.people).toBeGreaterThan(0);
+    expect(ledger.effectiveCrew).toBe(0);
+    expect(ledger.gross).toBe(0);
+    expect(ledger.shortage).toBeGreaterThan(0);
+  });
+
   it("adds building room yield to gross", () => {
     const plain = computeFactionLedger(faction())!;
     const withRooms = computeFactionLedger(
