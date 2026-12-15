@@ -1,6 +1,6 @@
 # Plan — Faction Simplification: Crews and Buildings Only
 
-**Status:** Phases 1–2 delivered; phases 3–5 proposed
+**Status:** Phases 1–3 delivered; phases 4–5 proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Remove the duplicated faction layers. A faction node has **crews** (Pathfinder teams) and one
 **building** (Pathfinder `BurgBuilding` with rooms). Those two layers are the only source of faction
@@ -131,13 +131,19 @@ The migration is idempotent and runs in `auto-update.ts` plus `Factions.add()`.
 
 **Remaining:** exact extra removal and asset-field deletion happen with the UI cleanup.
 
-### Phase 3 — UI and projects
+### Phase 3 — UI and projects (delivered)
 
-- Replace the Assets tab with the Pathfinder building/rooms editor.
-- Replace the Forces tab with martial crews.
-- Replace asset projects with room/building construction.
-- Remove `FactionAssetDef`, `faction-assets.ts`, and asset references from the editor.
-- Show only Crews, Building, and Ledger panels.
+- The manage dialog now has **HQ & Branches** and **Crews & Buildings** only; the Assets and Forces tabs
+  are gone.
+- The Crews & Buildings tab is the Pathfinder building/room editor: switch the building, add/remove
+  teams, add/remove rooms, and manage HQ managers.
+- Asset queue controls, asset rows, `formatAssetBenefits`, and all editor imports of the asset catalog
+  are removed.
+- The overview now shows **Rooms** instead of **Forces**, and both staff and guard columns are read-only
+  crew totals.
+- Asset construction is replaced by direct building/room construction in the Crews tab.
+- `faction-assets.ts`, `FactionAssetDef` and stored asset projects remain only for legacy market/project
+  code; phase 5 deletes them.
 
 ### Phase 4 — Battle forces
 
