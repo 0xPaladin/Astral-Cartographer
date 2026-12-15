@@ -445,7 +445,7 @@ Target bands (measured on generated-style factions at sector scale):
 - A routine commercial faction keeps a positive net margin near a third of gross and adds trade capacity.
 - A multi-node political or commercial network approaches break-even and pays a visible admin/size drag.
 - An underworld faction is profitable but drains host capacity and raises host unrest.
-- A temple runs at a small shortage, costs a little host capacity and adds stability/access.
+- A temple runs at a small surplus or break-even, costs a little host capacity and adds stability/access.
 - A hostile warband runs a large deficit and a large capacity drain with host unrest, without a credit debt.
 
 ---
@@ -511,7 +511,7 @@ work a single, tested ledger.
 
 ### Slice 7 — Calibration and migration (delivered)
 
-- Calibration against generated faction shapes: hidden legacy crews carry their faction's category mix,
+- Calibration against generated faction shapes: staff convert to the real crew that fits the organization,
   host effects spend only `upkeepPaid`, claim rates keep commercial trade positive while temples,
   political networks and hostile warbands cost capacity, and hostile coercion adds host unrest.
 - A loaded non-market faction seeds `capacityReserve` from its legacy influence treasury (one capacity

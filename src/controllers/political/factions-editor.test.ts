@@ -169,7 +169,7 @@ describe("FactionsEditor", () => {
     expect(bodySection.innerHTML).not.toContain("Night Syndicate");
   });
 
-  it("opens outposts, crews & buildings management dialog and supports adding outposts", () => {
+  it("opens outposts, installations & teams management dialog and supports adding outposts", () => {
     const faction = Factions.add({
       name: "Wayfarers",
       category: "adventuring",
@@ -183,11 +183,14 @@ describe("FactionsEditor", () => {
     expect(dialog).not.toBeNull();
     expect(dialog?.innerHTML).toContain("Wayfarers");
     expect(dialog?.innerHTML).toContain("HQ &amp; Branches");
-    expect(dialog?.querySelector('[data-pf-node="hq"]')).toBeTruthy();
+    expect(dialog?.querySelector("#pfAddTeamSelect")).toBeTruthy();
+    expect(dialog?.innerHTML).toContain("Location");
 
-    // Add a PF team and verify 10x scaling updates HQ personnel
+    // Add a real crew and verify the table updates
     const beforeTeams = faction.hq.teams?.length ?? 0;
-    dialog!.querySelector<HTMLButtonElement>('.pfAddTeamBtn[data-node="hq"]')!.click();
+    document.querySelector<HTMLSelectElement>("#pfAddTeamSelect")!.value = "soldiers";
+    document.querySelector<HTMLSelectElement>("#pfAddTeamNode")!.value = "hq";
+    document.querySelector<HTMLButtonElement>(".pfAddTeamBtn")!.click();
     expect(faction.hq.teams?.length).toBe(beforeTeams + 1);
 
     // Staff and guards have a column each, with the host adjustments after the host impact
@@ -373,7 +376,7 @@ describe("FactionsEditor", () => {
     expect(crewsPanel.style.display).toBe("block");
   });
 
-  it("adds and removes building rooms in the Crews tab", () => {
+  it("edits building rooms from the building editor", () => {
     const faction = Factions.add({
       name: "Silver Vault",
       category: "commercial",
@@ -382,25 +385,30 @@ describe("FactionsEditor", () => {
     });
 
     openOutpostsDialog(faction.i, "crews");
+    document.querySelector<HTMLButtonElement>('.pfEditBuildingBtn[data-node="hq"]')!.click();
 
     const before = faction.hq.building?.rooms.length ?? 0;
-    const select = document.querySelector<HTMLSelectElement>('.pfAddRoomSelect[data-node="hq"]')!;
+    const editor = document.querySelector("#factionBuildingEditor")!;
+    expect(editor).not.toBeNull();
+    expect(editor.querySelector("#pfBldAddRoomSelect")).toBeTruthy();
+
+    const select = editor.querySelector<HTMLSelectElement>("#pfBldAddRoomSelect")!;
     select.value = "workstation";
-    document.querySelector<HTMLButtonElement>('.pfAddRoomBtn[data-node="hq"]')!.click();
+    editor.querySelector<HTMLButtonElement>(".pfBldAddRoom")!.click();
 
     expect(faction.hq.building?.rooms.length).toBe(before + 1);
     const added = faction.hq.building!.rooms[before];
     expect(added.roomId).toBe("workstation");
 
     const removeBtn = document.querySelector<HTMLButtonElement>(
-      `.pfRemoveRoomBtn[data-node="hq"][data-room-id="${added.id}"]`
+      `#factionBuildingEditor .pfBldRemoveRoom[data-room-id="${added.id}"]`
     )!;
     removeBtn.click();
 
     expect(faction.hq.building?.rooms.length).toBe(before);
   });
 
-  it("adds martial crews from the Crews tab", () => {
+  it("adds martial crews from the installations and teams tab", () => {
     const faction = Factions.add({
       name: "Crimson Legion",
       category: "martial",
@@ -411,9 +419,9 @@ describe("FactionsEditor", () => {
     openOutpostsDialog(faction.i, "crews");
 
     const before = faction.hq.teams?.length ?? 0;
-    const select = document.querySelector<HTMLSelectElement>('.pfAddTeamSelect[data-node="hq"]')!;
-    select.value = "soldiers";
-    document.querySelector<HTMLButtonElement>('.pfAddTeamBtn[data-node="hq"]')!.click();
+    document.querySelector<HTMLSelectElement>("#pfAddTeamSelect")!.value = "soldiers";
+    document.querySelector<HTMLSelectElement>("#pfAddTeamNode")!.value = "hq";
+    document.querySelector<HTMLButtonElement>(".pfAddTeamBtn")!.click();
 
     expect(faction.hq.teams?.length).toBe(before + 1);
     expect(faction.hq.teams?.some(team => team.teamId === "soldiers")).toBe(true);

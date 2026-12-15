@@ -166,21 +166,20 @@ describe("FactionsGenerator", () => {
     expect(Factions.active().length).toBe(initialCount);
   });
 
-  it("seeds personnel extras and empty host adjustments on every generated node", () => {
+  it("converts personnel extras into real crews on every generated node", () => {
     Factions.generate();
     for (const faction of Factions.active()) {
       for (const [node, _isHq] of [[faction.hq, true], ...faction.outposts.map(op => [op, false] as const)] as const) {
-        expect(node.personnel).toBeDefined();
-        expect(node.personnel!.extraStaff).toBeGreaterThan(0);
-        expect(Number.isInteger(node.personnel!.extraStaff)).toBe(true);
-        expect(node.personnel!.extraGuards).toBeGreaterThan(0);
-        expect(Number.isInteger(node.personnel!.extraGuards)).toBe(true);
+        expect(node.personnel).toEqual({ extraStaff: 0, extraGuards: 0 });
+        expect(node.teams?.length).toBeGreaterThan(0);
+        expect(node.teams?.some(team => team.teamId === "guards")).toBe(true);
+        expect(node.teams?.some(team => team.teamId === "legacy_staff" || team.teamId === "legacy_guards")).toBe(false);
         expect(node.hostAdjustments).toEqual({});
       }
     }
   });
 
-  it("migrates legacy personnel extras into hidden crew teams", () => {
+  it("migrates legacy personnel extras into real crews", () => {
     const faction = Factions.add({
       name: "Legacy Crew Test",
       category: "commercial",
@@ -194,8 +193,34 @@ describe("FactionsGenerator", () => {
 
     const teams = faction.hq.teams as unknown as BurgTeamInstance[];
     expect(teams).toHaveLength(2);
-    expect(teams.find(team => team.teamId === "legacy_staff")?.count).toBe(12);
-    expect(teams.find(team => team.teamId === "legacy_guards")?.count).toBe(4);
+    expect(teams.some(team => team.teamId === "driver")).toBe(true);
+    expect(teams.some(team => team.teamId === "guards")).toBe(true);
+    expect(teams.some(team => team.teamId === "legacy_staff" || team.teamId === "legacy_guards")).toBe(false);
+    expect(faction.hq.personnel).toEqual({ extraStaff: 0, extraGuards: 0 });
+  });
+
+  it("replaces legacy staff and guard crews already stored on a save", () => {
+    const faction = Factions.add({
+      name: "Stored Legacy Crews",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    faction.hq.teams = [
+      { id: "t1", teamId: "legacy_staff", targetCapital: "gp", count: 20 },
+      { id: "t2", teamId: "legacy_guards", targetCapital: "gp", count: 10 }
+    ];
+    faction.hq.personnel = { extraStaff: 20, extraGuards: 10 };
+
+    syncFactionState(faction);
+
+    const teams = faction.hq.teams as unknown as BurgTeamInstance[];
+    expect(teams.some(team => team.teamId === "legacy_staff" || team.teamId === "legacy_guards")).toBe(false);
+    expect(teams.filter(team => team.teamId === "driver")).toHaveLength(1);
+    expect(teams.find(team => team.teamId === "driver")?.count).toBe(20);
+    expect(teams.filter(team => team.teamId === "guards")).toHaveLength(1);
+    expect(teams.find(team => team.teamId === "guards")?.count).toBe(2);
+    expect(faction.hq.personnel).toEqual({ extraStaff: 0, extraGuards: 0 });
   });
 
   it("derives faction armies from martial crews without persisting them", () => {

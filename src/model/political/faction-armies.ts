@@ -71,6 +71,9 @@ function unitForTeam(teamId: string, faction: Faction, units: Record<string, Uni
   return (pool.find(([, unit]) => unit.category === category) ?? pool[0])?.[0];
 }
 
+/** Security crews hold a site; they do not march as a field host. */
+const GARRISON_TEAMS = new Set(["guards"]);
+
 function buildArmies(faction: Faction): Regiment[] {
   const units = rosterUnits(faction);
   if (!Object.keys(units).length) return [];
@@ -87,7 +90,7 @@ function buildArmies(faction: Faction): Regiment[] {
   for (const { node, isHq } of activeNodes(faction)) {
     const composition: Record<string, number> = {};
     for (const team of node.teams ?? []) {
-      if (!isMartialCrew(team.teamId)) continue;
+      if (!isMartialCrew(team.teamId) || GARRISON_TEAMS.has(team.teamId)) continue;
       const def = getPfTeam(team.teamId);
       const unitId = def ? unitForTeam(team.teamId, faction, units) : undefined;
       if (!def || !unitId) continue;
