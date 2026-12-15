@@ -80,6 +80,8 @@ export interface BurgTeamInstance {
   teamId: string;
   customName?: string;
   targetCapital: DowntimeCapitalType;
+  /** Headcount multiplier for legacy crews migrated from personnel extras. */
+  count?: number;
   private?: boolean;
 }
 
@@ -151,6 +153,8 @@ export interface PfTeamDef {
   upgradesFrom: readonly string[];
   upgradesTo: readonly string[];
   description: string;
+  /** Internal migration crews; hidden from the team pickers. */
+  hidden?: boolean;
 }
 
 export interface PfManagerDef {

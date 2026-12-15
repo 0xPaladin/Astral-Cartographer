@@ -3,7 +3,13 @@ import { rollAlignment, rollValues, traitsRng } from "@/data/culture-traits";
 import { getLairArchetypeForMarker, isDangerMarker } from "@/data/danger-markers";
 import { getFactionAsset } from "@/data/faction-assets";
 import { EPIC_FACTION_IDS, FACTIONS_CATALOG, getFactionArchetype } from "@/data/factions-catalog";
-import { getPfBuilding, getPfOrganization, getPfTeam, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
+import {
+  getPfBuilding,
+  getPfOrganization,
+  getPfRoom,
+  getPfTeam,
+  PF_BUILDINGS_CATALOG
+} from "@/data/pathfinder-downtime";
 import { assignStateRoster } from "@/data/roster-content";
 import { getSettingPack } from "@/data/settings";
 import { buildingName } from "@/data/settings/terms";
@@ -49,12 +55,10 @@ import { minmax } from "@/utils/number-utils";
 import { createRng, type Rng } from "@/utils/rng";
 import { requireAdjustments } from "@/utils/validation-utils";
 
-/** Initialize or reconcile the OpenCiv BurgSimState for a Faction HQ or Outpost */
+/** Initialize or reconcile the OpenCiv BurgSimState for a Faction HQ or Outpost. */
 export function ensureFactionNodeSim(node: FactionHq | FactionOutpost, isHq: boolean): BurgSimState {
   const burgId = node.burgId ?? 0;
   const tier = "tier" in node ? node.tier : 2;
-  const civBuildings = Array.from(new Set([...(node.assets ?? []), ...(node.sim?.civBuildings ?? [])]));
-  node.assets = [...civBuildings];
   const baseHp = isHq ? 200 : 100;
   if (isHq && node.influence === undefined) node.influence = 70;
 
@@ -63,7 +67,6 @@ export function ensureFactionNodeSim(node: FactionHq | FactionOutpost, isHq: boo
       burgId,
       baseTier: tier,
       buildings: [],
-      civBuildings,
       construction: null,
       isMajor: true,
       hp: baseHp,
@@ -72,8 +75,9 @@ export function ensureFactionNodeSim(node: FactionHq | FactionOutpost, isHq: boo
   } else {
     node.sim.burgId = burgId;
     node.sim.baseTier = tier;
-    node.sim.buildings ??= [];
-    node.sim.civBuildings = civBuildings;
+    // Faction facilities live on node.building; these lists are legacy city-sim duplicates.
+    node.sim.buildings = [];
+    delete node.sim.civBuildings;
     node.sim.construction ??= null;
     node.sim.isMajor = true;
     node.sim.maxHp ??= baseHp;
@@ -142,8 +146,21 @@ const ASSET_TO_PF_BUILDING: Record<string, string> = {
   subterranean_delve: "fort"
 };
 
-function seedPfNode(faction: Faction, node: FactionHq | FactionOutpost, isHq: boolean): void {
+/** Convert legacy personnel extras into hidden crew teams, once. Extras stay for the old UI. */
+function seedLegacyTeamsFromExtras(node: FactionHq | FactionOutpost): void {
+  const personnel = node.personnel;
+  if (!personnel || node.teams?.length) return;
+  const teams: BurgTeamInstance[] = [];
+  const staff = Math.max(0, Math.round(personnel.extraStaff ?? 0));
+  const guards = Math.max(0, Math.round(personnel.extraGuards ?? 0));
+  if (staff > 0) teams.push({ ...createTeamInstance(teams, "legacy_staff"), count: staff });
+  if (guards > 0) teams.push({ ...createTeamInstance(teams, "legacy_guards"), count: guards });
+  if (teams.length) node.teams = teams;
+}
+
+export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpost, isHq: boolean): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
+  seedLegacyTeamsFromExtras(node);
   if (!node.teams) {
     const orgTpl = getPfOrganization(preset.orgId);
     const teams: BurgTeamInstance[] = [];
@@ -180,6 +197,27 @@ function seedPfNode(faction: Faction, node: FactionHq | FactionOutpost, isHq: bo
       for (let k = 0; k < r.count; k++) building.rooms.push(createRoomInstance(building.rooms, r.roomId, r));
     }
     node.building = building;
+  }
+  if (node.building) {
+    const template = getPfBuilding(node.building.templateId ?? "");
+    if (node.building.rooms.length === 0) {
+      for (const r of template?.rooms ?? []) {
+        for (let k = 0; k < r.count; k++)
+          node.building.rooms.push(createRoomInstance(node.building.rooms, r.roomId, r));
+      }
+    }
+    // Legacy assets become one signature room each, once.
+    const roomIds = new Set(node.building.rooms.map(room => room.roomId));
+    for (const asset of node.assets ?? []) {
+      const mapped = ASSET_TO_PF_BUILDING[asset];
+      const assetTemplate = mapped ? getPfBuilding(mapped) : undefined;
+      const room = assetTemplate?.rooms.find(
+        entry => !roomIds.has(entry.roomId) && !getPfRoom(entry.roomId)?.augmentation
+      );
+      if (!room) continue;
+      node.building.rooms.push(createRoomInstance(node.building.rooms, room.roomId, room));
+      roomIds.add(room.roomId);
+    }
   }
   if (isHq && !node.managers?.length) {
     node.managers = [
@@ -266,11 +304,11 @@ export function syncFactionState(faction: Faction): void {
   }
   if (faction.hq) {
     ensureFactionNodeSim(faction.hq, true);
-    seedPfNode(faction, faction.hq, true);
+    seedFactionNode(faction, faction.hq, true);
   }
   for (const outpost of faction.outposts ?? []) {
     ensureFactionNodeSim(outpost, false);
-    seedPfNode(faction, outpost, false);
+    seedFactionNode(faction, outpost, false);
   }
 
   const unitTypes = Military.getUnitTypes();

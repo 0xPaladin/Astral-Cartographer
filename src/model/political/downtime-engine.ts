@@ -183,7 +183,7 @@ export function computeTeamContributions(
   for (const team of organization.teams) {
     const definition = getPfTeam(team.teamId);
     if (!definition) continue;
-    headcount += definition.sizePeople * scale;
+    headcount += definition.sizePeople * scale * (team.count ?? 1);
     if (organization.private || team.private) continue;
 
     const baseBonus = definition.earningsBonus;

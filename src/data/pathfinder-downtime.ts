@@ -308,6 +308,34 @@ export const PF_TEAMS_CATALOG: Record<string, PfTeamDef> = {
     upgradesFrom: ["guards"],
     upgradesTo: ["archers", "bureaucrats", "cavalry", "elite_soldiers"],
     description: "Trained infantry who fight in formation and guard settlements."
+  },
+  legacy_staff: {
+    id: "legacy_staff",
+    name: "Legacy Staff",
+    earningsTypes: ["gp", "labor"],
+    earningsBonus: 2,
+    createCost: cost(0, 0, 0, 0, 0),
+    timeDays: 0,
+    sizePeople: 1,
+    minLevel: 1,
+    upgradesFrom: [],
+    upgradesTo: [],
+    description: "Migrated faction staff.",
+    hidden: true
+  },
+  legacy_guards: {
+    id: "legacy_guards",
+    name: "Legacy Guards",
+    earningsTypes: ["gp", "influence", "labor"],
+    earningsBonus: 2,
+    createCost: cost(0, 0, 0, 0, 0),
+    timeDays: 0,
+    sizePeople: 1,
+    minLevel: 1,
+    upgradesFrom: [],
+    upgradesTo: [],
+    description: "Migrated faction guards.",
+    hidden: true
   }
 };
 

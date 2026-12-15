@@ -53,7 +53,7 @@ import { errorText } from "@/utils/string-utils";
 const DIALOG_ID = "burgOrganizationsDialog";
 const CAPITAL_TYPES: readonly DowntimeCapitalType[] = ["gp", "goods", "influence", "labor", "magic"];
 const capitalShort = (type: DowntimeCapitalType): string => capitalLabel(type);
-const TEAMS = Object.values(PF_TEAMS_CATALOG);
+const TEAMS = Object.values(PF_TEAMS_CATALOG).filter(team => !team.hidden);
 const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
 const ROOMS = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);

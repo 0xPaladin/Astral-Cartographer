@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { factionPersonnelSeed } from "@/model/physical/living-faction-economy";
 import type { Burg } from "@/model/political/burgs-generator";
-import { ensureFactionNodeSim, Factions } from "@/model/political/factions-generator";
+import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
 import type { State } from "@/model/political/states-generator";
 import type { Marker } from "@/model/story/markers-generator";
 import type { FactionOutpost } from "@/types/factions";
 import type { PackedGraph } from "@/types/packed-graph";
+import type { BurgTeamInstance } from "@/types/pathfinder-downtime";
 
 describe("FactionsGenerator", () => {
   beforeEach(() => {
@@ -172,6 +173,24 @@ describe("FactionsGenerator", () => {
     }
   });
 
+  it("migrates legacy personnel extras into hidden crew teams", () => {
+    const faction = Factions.add({
+      name: "Legacy Crew Test",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0, assets: [] }
+    });
+    faction.hq.teams = undefined;
+    faction.hq.personnel = { extraStaff: 12, extraGuards: 4 };
+
+    syncFactionState(faction);
+
+    const teams = faction.hq.teams as unknown as BurgTeamInstance[];
+    expect(teams).toHaveLength(2);
+    expect(teams.find(team => team.teamId === "legacy_staff")?.count).toBe(12);
+    expect(teams.find(team => team.teamId === "legacy_guards")?.count).toBe(4);
+  });
+
   it("sizes personnel from influence, tier, category and node kind", () => {
     // urban HQ at 60 influence: 16 + 0.6 × 14 staff, 4 + 0.6 × 8 guards
     expect(factionPersonnelSeed({ influence: 60, burgId: 1 }, true, "commercial")).toEqual({
@@ -190,7 +209,7 @@ describe("FactionsGenerator", () => {
     });
   });
 
-  it("ensureFactionNodeSim creates a node sim with civBuildings and hp", () => {
+  it("creates a node sim without legacy civ building duplicates", () => {
     const outpost: FactionOutpost = {
       burgId: 2,
       cell: 20,
@@ -204,7 +223,8 @@ describe("FactionsGenerator", () => {
     const sim = ensureFactionNodeSim(outpost, false);
     expect(sim.burgId).toBe(2);
     expect(sim.baseTier).toBe(1);
-    expect(sim.civBuildings).toEqual(["trade_depot"]);
+    expect(sim.civBuildings).toBeUndefined();
+    expect(sim.buildings).toEqual([]);
     expect(sim.hp).toBe(100);
     expect(sim.maxHp).toBe(100);
     expect(sim.isMajor).toBe(true);
@@ -212,7 +232,9 @@ describe("FactionsGenerator", () => {
     outpost.assets.push("vault");
     const reconciled = ensureFactionNodeSim(outpost, false);
     expect(reconciled).toBe(sim);
-    expect(reconciled.civBuildings).toEqual(["trade_depot", "vault"]);
+    expect(reconciled.civBuildings).toBeUndefined();
+    expect(reconciled.buildings).toEqual([]);
+    expect(outpost.assets).toEqual(["trade_depot", "vault"]);
   });
 
   it("initializes BurgSimState on HQs/Outposts and ArmyBlock[] on military regiments", () => {
@@ -220,19 +242,25 @@ describe("FactionsGenerator", () => {
     for (const faction of Factions.active()) {
       expect(faction.rosterId).toBeDefined();
 
-      // HQ BurgSimState
+      // HQ BurgSimState and canonical building/crews
       expect(faction.hq.sim).toBeDefined();
-      expect(faction.hq.sim?.civBuildings).toEqual(faction.hq.assets);
+      expect(faction.hq.sim?.civBuildings).toBeUndefined();
+      expect(faction.hq.sim?.buildings).toEqual([]);
       expect(faction.hq.sim?.hp).toBeGreaterThan(0);
       expect(faction.hq.sim?.maxHp).toBeGreaterThanOrEqual(faction.hq.sim?.hp ?? 0);
       expect(faction.hq.sim?.isMajor).toBe(true);
+      expect(faction.hq.building).toBeDefined();
+      expect(faction.hq.teams?.length).toBeGreaterThan(0);
 
-      // Outpost BurgSimState
+      // Outpost BurgSimState and canonical building/crews
       for (const outpost of faction.outposts) {
         expect(outpost.sim).toBeDefined();
-        expect(outpost.sim?.civBuildings).toEqual(outpost.assets);
+        expect(outpost.sim?.civBuildings).toBeUndefined();
+        expect(outpost.sim?.buildings).toEqual([]);
         expect(outpost.sim?.hp).toBeGreaterThan(0);
         expect(outpost.sim?.maxHp).toBeGreaterThanOrEqual(outpost.sim?.hp ?? 0);
+        expect(outpost.building).toBeDefined();
+        expect(outpost.teams?.length).toBeGreaterThan(0);
       }
 
       // Military regiments have ArmyBlock[] populated

@@ -1,6 +1,6 @@
 # Plan — Faction Simplification: Crews and Buildings Only
 
-**Status:** Phase 1 delivered; phases 2–5 proposed
+**Status:** Phases 1–2 delivered; phases 3–5 proposed
 **Branch:** `astral-factions-characters`
 **Goal:** Remove the duplicated faction layers. A faction node has **crews** (Pathfinder teams) and one
 **building** (Pathfinder `BurgBuilding` with rooms). Those two layers are the only source of faction
@@ -118,13 +118,18 @@ The migration is idempotent and runs in `auto-update.ts` plus `Factions.add()`.
 - `faction.military` and asset yields/upkeep are removed from the capacity ledger.
 - Tests are updated to use building rooms where they used assets.
 
-### Phase 2 — Generation and migration
+### Phase 2 — Generation and migration (delivered)
 
-- Seed `node.building` and `node.teams` in `Factions.add()` and generation.
-- Convert old assets to building templates/rooms.
-- Convert extras to teams.
-- Stop writing faction `sim.civBuildings` / `sim.buildings`.
-- Make the conversion idempotent.
+- `syncFactionState()` seeds `node.building` and `node.teams`; it runs from `Factions.add()`, generation
+  and `auto-update.ts`.
+- `ensureFactionNodeSim()` no longer copies assets into `sim.civBuildings` and clears the legacy
+  `sim.buildings` / `sim.civBuildings` duplicates on every reconcile.
+- Legacy assets add one signature room each to `node.building`, idempotently.
+- Legacy personnel extras become hidden `legacy_staff` / `legacy_guards` teams with a `count`, so
+  headcount is preserved. The extras stay for the old editor until phase 3.
+- Hidden migration crews are filtered out of the team pickers.
+
+**Remaining:** exact extra removal and asset-field deletion happen with the UI cleanup.
 
 ### Phase 3 — UI and projects
 

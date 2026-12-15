@@ -153,7 +153,9 @@ const CREW_OUTPUT: Record<string, Partial<FactionOutputMix>> = {
   theater_company: { influence: 1 },
   entourage: { influence: 1 },
   lackeys: { service: 1 },
-  vagabonds: { service: 1 }
+  vagabonds: { service: 1 },
+  legacy_staff: { admin: 0.5, service: 0.5 },
+  legacy_guards: { security: 1 }
 };
 
 /** The economy mode of the polity a faction lives in: its HQ's host state, else its patron. */
@@ -635,6 +637,7 @@ const MARTIAL_TEAMS = new Set([
   "elite_guards",
   "elite_soldiers",
   "guards",
+  "legacy_guards",
   "robbers",
   "soldiers"
 ]);
@@ -707,7 +710,7 @@ function factionCrewEntries(
     for (const team of node.teams) {
       const def = getPfTeam(team.teamId);
       if (!def) continue;
-      const headcount = def.sizePeople * scale;
+      const headcount = def.sizePeople * scale * (team.count ?? 1);
       const guard = MARTIAL_TEAMS.has(def.id);
       entries.push({
         staff: guard ? 0 : headcount,

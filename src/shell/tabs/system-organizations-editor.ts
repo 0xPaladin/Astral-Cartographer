@@ -83,7 +83,7 @@ const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } a
 const ALLEGIANCES: readonly FactionAllegiance[] = ["state_arm", "chartered", "autonomous", "clandestine", "hostile"];
 const RELATIONS: readonly FactionRelation[] = ["Ally", "Friendly", "Neutral", "Suspicion", "Rival", "Enemy"];
 const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
-const TEAMS = Object.values(PF_TEAMS_CATALOG);
+const TEAMS = Object.values(PF_TEAMS_CATALOG).filter(team => !team.hidden);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
 const ROOMS = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
 const MANAGERS = Object.values(PF_MANAGERS_CATALOG);

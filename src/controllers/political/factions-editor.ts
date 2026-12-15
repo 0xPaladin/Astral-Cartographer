@@ -1226,7 +1226,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
   const buildingsWord = scaleLabel(`buildings_${scale}`, t(scaleWords.buildings));
   const roomWord = scaleLabel(`room_${scale}`, t(scaleWords.room));
 
-  const pfTeamsList = Object.values(PF_TEAMS_CATALOG);
+  const pfTeamsList = Object.values(PF_TEAMS_CATALOG).filter(team => !team.hidden);
   const pfBuildingsList = Object.values(PF_BUILDINGS_CATALOG);
   const pfRoomsList = Object.values(PF_ROOMS_CATALOG).filter(r => !r.augmentation);
   const pfManagersList = Object.values(PF_MANAGERS_CATALOG);
@@ -1294,7 +1294,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "a
           <span class="boBadge ${isHq ? "good" : ""}">${isHq ? t("Root HQ") : t("↳ Parent-linked Branch")}</span>
         </div>
         <div class="boOrgMeta">
-          <span class="boBadge">${teams.reduce((s, x) => s + (getPfTeam(x.teamId)?.sizePeople ?? 0) * scale, 0)} ${t("staff")}</span>
+          <span class="boBadge">${teams.reduce((s, x) => s + (getPfTeam(x.teamId)?.sizePeople ?? 0) * scale * (x.count ?? 1), 0)} ${t("staff")}</span>
           ${bld ? `<span class="boBadge">${escapeHtml(bld.name)} · ${bld.rooms.length} ${escapeHtml(roomWord.toLowerCase())}s</span>` : `<span class="boBadge warn">${t("No Facility (halved)")}</span>`}
         </div>
         <div class="boOrgActions">
