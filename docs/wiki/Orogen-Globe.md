@@ -25,7 +25,7 @@ The studio opens with a collapsible left drawer (`▲` to collapse, `▸` to reo
 
 ### Tab 1: Create
 * **Sector Scale (Default):**
-  * **Sector Seed** + **🎲**, **Sector Shape** (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`, `Shattered Drift`), canvas **Size (px)**, **Scale (ly / px)**, Sector Civilizations (`AstralTrek` default), **Generate Sector**, and **Focus on 1 World** (jumps straight to a standalone Earth-like Orogen V2 planet).
+  * **Sector Seed** + **🎲**, **Sector Shape** (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`, `Shattered Drift`, `Verdant Expanse`), canvas **Size (px)**, **Scale (ly / px)**, Sector Civilizations (`AstralTrek` default), **Generate Sector**, and **Focus on 1 World** (jumps straight to a standalone Earth-like Orogen V2 planet). `Verdant Expanse` paints every land cell **Temperate deciduous forest** before cultures, population and states.
 * **System Scale:**
   * **System Name**, **System Seed** + **🎲**, **Star Class** (`Auto`, `M`, `K`, `G`, `F`, `A`, `B`), **Force Habitable (HI 1)**, **Auto Planets** / **Planet Count (`0–12`)**, **Orbit Spacing**, live per-planet **Orbit (AU)**, **Reroll System**, and **Open World**.
 * **World Scale:**

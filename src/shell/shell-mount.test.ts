@@ -1037,6 +1037,21 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(setMode).toHaveBeenCalledWith("map2d");
   });
 
+  it("pins the Verdant Expanse shape to its template and forced biome", async () => {
+    const controller = new AstralShellController({ generateSectorMap: vi.fn(async () => {}) });
+    controller.updateSectorOptions({ shape: "verdant" });
+
+    await controller.generateSector("Sector-Verdant");
+
+    expect(options.generation.template).toBe("verdant");
+    expect(options.generation.biome).toBe("Temperate deciduous forest");
+
+    controller.updateSectorOptions({ shape: "pangea" });
+    await controller.generateSector("Sector-Verdant-2");
+    expect(options.generation.template).toBe("pangea");
+    expect(options.generation.biome).toBeUndefined();
+  });
+
   it("renders scale bar, opens the system editor on a system click, 3-tier breadcrumb, and context-sensitive menus", async () => {
     const generateSectorMap = vi.fn(async req => {
       globalThis.grid = { points: [[100, 100]], cells: { i: [0] } } as never;
@@ -1272,6 +1287,7 @@ describe("AstralShell 3-tab UI & controller", () => {
     await controller.generateSector();
 
     expect(options.generation.template).toBe("pangea");
+    expect(options.generation.biome).toBeUndefined();
     expect(options.generation.graph.width).toBe(1024);
     expect(options.generation.graph.height).toBe(640);
     expect(options.generation.graph.density).toBe(7);

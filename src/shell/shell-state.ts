@@ -210,15 +210,16 @@ const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", 
 export type ShellTabId = "create" | "layers" | "editors";
 export type ViewScaleLevel = "sector" | "system" | "planet";
 export type StoryShellMode = "off" | "cover" | "play" | "playtest";
-export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious";
+export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious" | "verdant";
 export type SectorStylePresetId = "astral" | "astralSchematic";
 
-export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: string }> = {
+export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: string; biome?: string }> = {
   lowIsland: { label: "Core Cluster", template: "lowIsland" },
   pangea: { label: "Supercluster Sheet", template: "pangea" },
   isthmus: { label: "Stellar Filament", template: "isthmus" },
   oldWorld: { label: "Twin Arms", template: "oldWorld" },
-  fractious: { label: "Shattered Drift", template: "fractious" }
+  fractious: { label: "Shattered Drift", template: "fractious" },
+  verdant: { label: "Verdant Expanse", template: "verdant", biome: "Temperate deciduous forest" }
 };
 
 /** The point or sibling the inspector is showing. */
@@ -4381,7 +4382,10 @@ export class AstralShellController {
     const height = req?.height ?? this.state.sectorMapHeight;
     const pixelDistance = req?.pixelDistance ?? this.state.sectorPixelDistance;
     const stellarDensity = req?.stellarDensity ?? this.state.sectorStellarDensity;
-    options.generation.template = SECTOR_SHAPES[shape].template;
+    const sectorShape = SECTOR_SHAPES[shape];
+    options.generation.template = sectorShape.template;
+    if (sectorShape.biome) options.generation.biome = sectorShape.biome;
+    else delete options.generation.biome;
     options.generation.graph.width = width;
     options.generation.graph.height = height;
     // Pin sector placement to Tropical latitudes (~29.7°N..29.7°S) so climate/biomes favor habitable worlds.
@@ -4410,6 +4414,7 @@ export class AstralShellController {
   private applyCivOptionsToFmg(): void {
     if (typeof options === "undefined") return;
     const generation = options.generation;
+    delete generation.biome; // a sector shape sets its own after this; planets keep the climate
     generation.cultures.limit = this.state.civCultures;
     generation.cultures.set = this.state.civCultureSet;
     generation.setting = this.state.civSetting;

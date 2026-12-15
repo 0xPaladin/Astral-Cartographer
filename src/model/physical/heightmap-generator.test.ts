@@ -124,6 +124,17 @@ describe("fractiousWorld template", () => {
   });
 });
 
+describe("verdant template", () => {
+  it("is registered with id 21 and carries the supplied steps", async () => {
+    const { heightmapTemplates } = await import("@/data/heightmap-templates");
+    expect(heightmapTemplates.verdant).toBeDefined();
+    expect(heightmapTemplates.verdant.id).toBe(21);
+    expect(heightmapTemplates.verdant.probability).toBe(0);
+    expect(heightmapTemplates.verdant.template).toContain("Add 21 all 0 0");
+    expect(heightmapTemplates.verdant.template).toContain("Hill 15-20 5-10 5-95 5-95");
+  });
+});
+
 /** a full-globe options setup with a real 2000-point lattice, shared by the Phase 1 suites */
 const setupGlobe = (seed: string) => {
   globalThis.options = Options.getDefaultOptions();

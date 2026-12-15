@@ -232,3 +232,31 @@ describe("Biomes planetary archetypes", () => {
     expect(pack.biomes[13].name).toBe("Basalt Mare");
   });
 });
+
+describe("Biomes.applyOverride", () => {
+  beforeEach(() => {
+    buildWorld(() => 40);
+  });
+
+  it("paints every land cell with the named biome and leaves water marine", () => {
+    pack.cells.h[0] = 10;
+    Biomes.generate();
+    Object.assign(options, { generation: { biome: "Temperate deciduous forest" } });
+
+    Biomes.applyOverride();
+
+    const temperate = pack.biomes.find(biome => biome.name === "Temperate deciduous forest")!.i;
+    for (const cell of pack.cells.i) {
+      expect(pack.cells.biome[cell]).toBe(pack.cells.h[cell] >= 20 ? temperate : 0);
+    }
+  });
+
+  it("leaves the generated biomes when no override is set", () => {
+    Biomes.generate();
+    const before = [...pack.cells.biome];
+
+    Biomes.applyOverride();
+
+    expect([...pack.cells.biome]).toEqual(before);
+  });
+});

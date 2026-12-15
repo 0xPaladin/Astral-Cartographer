@@ -318,7 +318,7 @@ world.
 
 The studio boots directly into a three-level scale hierarchy navigated from the top-of-drawer **`Sector ▸ System ▸ World`** scale bar and the floating bottom breadcrumb:
 
-1. **Sector View (Default)** — the 2D Astral star chart styled with `Astral` (`astral.json`) and `AstralTrek` default cultures. Configure `Sector Seed`, one of five Sector Topologies (`Core Cluster` / `lowIsland`, `Supercluster Sheet` / `pangea`, `Stellar Filament` / `isthmus`, `Twin Arms` / `oldWorld`, `Shattered Drift` / `fractious`), map pixel size, and `ly / px` scale, or click **Focus on 1 World** to jump directly to a standalone Orogen V2 planet.
+1. **Sector View (Default)** — the 2D Astral star chart styled with `Astral` (`astral.json`) and `AstralTrek` default cultures. Configure `Sector Seed`, one of six Sector Topologies (`Core Cluster` / `lowIsland`, `Supercluster Sheet` / `pangea`, `Stellar Filament` / `isthmus`, `Twin Arms` / `oldWorld`, `Shattered Drift` / `fractious`, `Verdant Expanse` / `verdant`), map pixel size, and `ly / px` scale, or click **Focus on 1 World** to jump directly to a standalone Orogen V2 planet. `Verdant Expanse` also forces every land cell onto the **Temperate deciduous forest** biome before cultures, population and states are generated; `options.generation.biome` can name any other biome for a custom generation.
 2. **System View** — entry lands in the **2D System Chart**, with a **`3D Orrery | 2D Chart`** toggle. The chart is the system's political map: claim and culture rings split around every world, moons on leader lines, orbits, the habitable zone and the snow line on the same log scale as the orrery, and a hover tooltip of who holds what. Single-click a star on the chart to open its **Star System Inspector Card** (50/50 **Enter System** + **System Editor** row above a collapsible **Tags** accordion with a roll icon), or double-click a star to enter. In System view, adjust **Force Habitable (HI 1)**, **Planet Count (`Auto` or `0–12`)**, **Orbit Spacing**, and per-planet **Orbit (`AU`)**, then reroll or open any rocky world.
 3. **World View (`Planet / Moon`)** — switch **Planet Type** between `Earth-like (Orogen V2)` and five procedural skins (`Martian`, `Lunar`, `Icy Moon`, `Titan`, `Volcanic`), toggle `3D Globe | 2D Map`, and edit civilizations bound from the host star system's `SystemOriginContext`.
 
@@ -525,8 +525,9 @@ As detailed in [`docs/plans/mod-merge-plan.md`](../plans/mod-merge-plan.md):
   and Armed Forces overview shipped, and Living World rotates formations with readiness and supply.
 - **Shipped (sector-first studio redesign)**: Astral Cartographer boots onto the 2D Star Sector
   Chart (`astral` preset, `AstralTrek` default cultures) with a top-of-drawer `Sector ▸ System ▸ World`
-  scale bar, 5 Sector Shapes (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`,
-  `Shattered Drift`), single-click Star System Inspector Card, double-click 3D System entry,
+  scale bar, 6 Sector Shapes (`Core Cluster`, `Supercluster Sheet`, `Stellar Filament`, `Twin Arms`,
+  `Shattered Drift`, `Verdant Expanse` with its forced temperate-forest biome), single-click Star System Inspector Card,
+  double-click 3D System entry,
   `Force Habitable` / `Planet Count` / `Orbit Spacing` / per-planet `Orbit (AU)` controls,
   **Planet Type** switcher (`terran` Orogen V2 + 5 procedural skins), **Focus on 1 World**, and
   context-sensitive `Create`, `Display`, and `Editors` drawer panels. The design is in
