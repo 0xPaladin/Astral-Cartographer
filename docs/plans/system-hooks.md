@@ -1,6 +1,6 @@
 # Plan — System Hooks: every system gets a reason
 
-**Created:** 2026-12-16. **Status:** Phase 1 shipped (the 79-hook catalog in `src/data/system-hooks.json`, typed module in `src/data/system-hooks.ts`, and content tests in `src/data/system-hooks.test.ts`).
+**Created:** 2026-12-16. **Status:** Phases 1–2 shipped (the 79-hook catalog in `src/data/system-hooks.*`; shared extended `ChartFacts` in `src/model/astral/chart-facts.ts`).
 
 **Companions:** [world-tags.md](world-tags.md) (the storage and roll precedent this follows), [astral-anomalies.md](astral-anomalies.md) (the anomaly families the rolls read), [sector-premises.md](sector-premises.md).
 
@@ -115,13 +115,13 @@ nine-fact vocabulary, hooks add:
 
 | Fact | Reads |
 |---|---|
-| `stateCapital` / `provinceCapital` | the split of today's `capital` fact |
-| `core` | at or above the setting's core threshold (the inverse of `outpost`) |
-| `war` | the empire has an open campaign or an enemy relation |
-| `independent` | the system holds no state |
-| `temple`, `bastion`, `market` | the installation flags / developments summary; `market` a market center burg |
-| `minority` | the burg's culture differs from its state's |
-| `founder` | the burg is its culture's most populous system |
+| `stateCapital` / `provinceCapital` | state capital (`burg.capital` or `state.capital`) vs non-state-capital province seat (`province.burg`) |
+| `core` | at or above the setting's core threshold or a capital (the inverse of `outpost`) |
+| `war` | the empire has an open campaign (`end === undefined`) or an active `Enemy` diplomacy relation |
+| `independent` | the system holds no state (or its state is removed) |
+| `temple`, `bastion`, `market` | the installation flags (`burg.temple`, `burg.citadel`); `market` a market center burg (`pack.markets`) |
+| `minority` | the burg's culture differs from its active state's culture |
+| `founder` | the burg is its culture's most populous non-removed system (tie-broken by lowest id) |
 
 ### 4.4 Surfaces
 
@@ -278,7 +278,7 @@ catalog's descriptive role.
 |---|---|---|---|---|
 | **0 — this plan** ✅ | The design and catalog above. | this file | — | S |
 | **1 — Catalog** ✅ | `system-hooks.json` (79) + `system-hooks.ts` + `system-hooks.test.ts`: ids kebab-case, names unique, readings non-empty, glyph icons valid, groups valid, requires from the 18-fact vocabulary (`stateCapital`/`provinceCapital` for `bureau-world`/`vassal-court`), caps valid, boosts known families (`boost: string[]`), 29 uncapped fallback hooks (≥10), the flavor guard. | `src/data/system-hooks.*` | The content tests pass. | L |
-| **2 — Shared chart facts** | `ChartFacts` extracted to `src/model/astral/chart-facts.ts`, vocabulary extended (§4.3); world tags read the shared module unchanged. | `chart-facts.ts`, `world-tags.ts` | The tag suites pass unchanged; new facts tested. | S–M |
+| **2 — Shared chart facts** ✅ | `ChartFacts` extracted to `src/model/astral/chart-facts.ts`, vocabulary extended to 19 facts (§4.3); `world-tags.ts` reads the shared module unchanged. | `chart-facts.ts`, `chart-facts.test.ts`, `world-tags.ts` | The tag suites pass unchanged; new facts tested. | S–M |
 | **3 — Model** | The roll pass (order, quotas, boosts, fallback), `systemHookFor` / `nextHook` / `eligibleHooks`, `Burgs.setSystemHook` / `rollSystemHook` on the journal. | `src/model/astral/system-hooks.ts`, `burgs-generator.ts` | Determinism; quotas; stored wins; unknown falls back; the journal round-trip. | M |
 | **4 — Surfaces** | Overview Reason column (search + CSV), editor Reason block (Roll + grouped select), tooltip line. | `astral-systems.ts`, `astral-system-editor.ts`, `astral-naming.ts` | The column, the search and the block write the field. | M |
 | **5 — Chart icon (optional)** | The hook emoji on the system marker, zoom-gated, behind a Display chip. | `src/renderers/astral/system-markers.ts` | Toggling the chip redraws. | S |
