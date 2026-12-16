@@ -3273,7 +3273,7 @@ export class AstralShellController {
       if (!models.has(burgId) && isAlive(burgId)) models.set(burgId, session.model);
     }
     for (const saved of this.importedSystems.values()) {
-      if (!saved.options.structures?.length) continue;
+      if (!saved.options.structures?.some(structure => !structure.removed)) continue;
       const burgId = saved.burgId ?? parseBurgIdFromSeed(saved.key);
       if (burgId === null || models.has(burgId) || !isAlive(burgId)) continue;
       const hydrated = this.ensureParkedSystemModel(burgId, sectorPack);

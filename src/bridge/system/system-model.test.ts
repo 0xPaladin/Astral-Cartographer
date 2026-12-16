@@ -687,4 +687,61 @@ describe("system-model", () => {
     const persisted = persistedSystemOverrides(updatedSociety);
     expect(persisted.structures).toBeUndefined();
   });
+
+  it("seeds hook+tag structures, preserves locked edits and removed tombstones on reopen, and skips Sol", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysHookStruct-1") };
+    const seeded = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "fleet-anchorage",
+      worldTags: ["abandoned-colony"]
+    });
+    expect(seeded.structures.map(s => s.id)).toEqual([
+      "hook-struct-1",
+      "hook-struct-2",
+      "tag-struct-abandoned-colony-1"
+    ]);
+    expect(seeded.structures.every(s => s.lock === false)).toBe(true);
+
+    // Society updates keep unlocked generated stations intact
+    const resocietied = updateModelSociety(seeded, { cultureRegime: "swordAndPlanet" });
+    expect(resocietied.structures.map(s => s.id)).toEqual([
+      "hook-struct-1",
+      "hook-struct-2",
+      "tag-struct-abandoned-colony-1"
+    ]);
+
+    // Lock one generated station and delete another -> persisted overrides hold locked + tombstone
+    const customized = updateModelStructure(resocietied, "hook-struct-1", { name: "Highgate Bastion", lock: true });
+    const tombstoned = removeModelStructure(customized, "hook-struct-2");
+    expect(tombstoned.structures.map(s => s.id)).toEqual(["hook-struct-1", "tag-struct-abandoned-colony-1"]);
+
+    const persisted = persistedSystemOverrides(tombstoned);
+    expect(persisted.structures?.map(s => ({ id: s.id, lock: s.lock, removed: s.removed }))).toEqual([
+      { id: "hook-struct-1", lock: true, removed: undefined },
+      { id: "hook-struct-2", lock: true, removed: true }
+    ]);
+
+    // Reopen from persisted overrides: locked rename persists, deleted station stays dead, unlocked tag regenerates
+    const reopened = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "fleet-anchorage",
+      worldTags: ["abandoned-colony"],
+      structures: persisted.structures
+    });
+    expect(reopened.structures.map(s => s.id)).toEqual(["hook-struct-1", "tag-struct-abandoned-colony-1"]);
+    expect(reopened.structures.find(s => s.id === "hook-struct-1")?.name).toBe("Highgate Bastion");
+    expect(persistedSystemOverrides(reopened).structures?.some(s => s.id === "hook-struct-2" && s.removed)).toBe(true);
+
+    // Sol presets never receive hook/tag structures
+    const sol = adoptSystem(homeworld, {
+      isSolPreset: true,
+      systemHook: "fleet-anchorage",
+      worldTags: ["abandoned-colony"]
+    });
+    expect(sol.structures).toEqual([]);
+  });
 });

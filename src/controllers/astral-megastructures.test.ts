@@ -146,16 +146,17 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     });
 
     const listed = controller.listSectorStructures();
-    expect(listed.map(e => e.structure.name).sort()).toEqual([
-      "Altair Highport",
-      "Altair Plate",
-      "Rigel Shell",
-      "Vega Halo"
-    ]);
+    expect(
+      listed
+        .filter(e => e.structure.lock)
+        .map(e => e.structure.name)
+        .sort()
+    ).toEqual(["Altair Highport", "Altair Plate", "Rigel Shell", "Vega Halo"]);
+    expect(listed.some(e => e.structure.id.startsWith("hook-struct-"))).toBe(true);
 
     AstralMegastructures.open(controller);
-    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(4);
-    expect(document.getElementById("sectorMegastructCount")?.textContent).toBe("4");
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(listed.length);
+    expect(document.getElementById("sectorMegastructCount")?.textContent).toBe(String(listed.length));
     expect(document.getElementById("sectorMegastructSystemsCount")?.textContent).toBe("3");
 
     // Verify all structure info controls exist in rows (station specs, orbital specs+env, ringworld shadowSquares, dyson variant)
@@ -194,8 +195,10 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     controller.addSectorStructure(1, { kind: "orbital", name: "Chiark", lock: true });
     controller.addSectorStructure(2, { kind: "dyson", name: "Vega Dyson", lock: true });
 
+    const initialCount = controller.listSectorStructures().length;
+    expect(initialCount).toBeGreaterThanOrEqual(2);
     AstralMegastructures.open(controller);
-    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(initialCount);
 
     // Filter by kind
     const kindFilter = document.getElementById("sectorMegastructKind") as HTMLSelectElement;
@@ -207,7 +210,7 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     // Reset filter
     kindFilter.value = "all";
     kindFilter.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(initialCount);
 
     // Edit system 2's struct-1 without affecting system 1's struct-1
     const vegaRow = document.querySelector<HTMLElement>(
@@ -228,22 +231,24 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     notesInput.dispatchEvent(new Event("input", { bubbles: true }));
 
     const entries = controller.listSectorStructures();
-    const s1 = entries.find(e => e.burgId === 1)!.structure;
-    const s2 = entries.find(e => e.burgId === 2)!.structure;
+    const s1 = entries.find(e => e.burgId === 1 && e.structure.id === "struct-1")!.structure;
+    const s2 = entries.find(e => e.burgId === 2 && e.structure.id === "struct-1")!.structure;
     expect(s1.name).toBe("Chiark");
     expect(s2.name).toBe("Vega Matrioshka");
     expect(s2.kind === "dyson" && s2.variant).toBe("matrioshka");
     expect(s2.notes).toBe("Ancient AI core");
 
     // Add a ringworld to system 3 from toolbar
+    const beforeAdd = controller.listSectorStructures().length;
     const addSystem = document.getElementById("sectorMegastructAddSystem") as HTMLSelectElement;
     addSystem.value = "3";
     const addKind = document.getElementById("sectorMegastructAddKind") as HTMLSelectElement;
     addKind.value = "ringworld";
     document.getElementById("sectorMegastructAdd")!.click();
 
-    expect(controller.listSectorStructures()).toHaveLength(3);
-    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(3);
+    const afterAdd = controller.listSectorStructures().length;
+    expect(afterAdd).toBeGreaterThanOrEqual(beforeAdd + 1);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(afterAdd);
 
     // Remove system 1's struct-1
     document
@@ -251,8 +256,8 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
         '#sectorMegastructBody .states[data-burg="1"][data-id="struct-1"] [data-col="remove"]'
       )!
       .click();
-    expect(controller.listSectorStructures()).toHaveLength(2);
-    expect(controller.listSectorStructures().some(e => e.burgId === 1)).toBe(false);
+    expect(controller.listSectorStructures()).toHaveLength(afterAdd - 1);
+    expect(controller.listSectorStructures().some(e => e.burgId === 1 && e.structure.id === "struct-1")).toBe(false);
   });
 
   it("loads structures from imported .sector.gz systems without visiting them first", async () => {
@@ -300,9 +305,11 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     await controller.importSector(new Blob([JSON.stringify(sector)]));
     AstralMegastructures.open(controller);
 
-    const rows = document.querySelectorAll("#sectorMegastructBody .states");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.querySelector<HTMLInputElement>('input[data-col="name"]')?.value).toBe("Imported Halo");
+    const importedRow = document.querySelector<HTMLElement>(
+      '#sectorMegastructBody .states[data-burg="2"][data-id="struct-1"]'
+    );
+    expect(importedRow).toBeTruthy();
+    expect(importedRow!.querySelector<HTMLInputElement>('input[data-col="name"]')?.value).toBe("Imported Halo");
   });
 
   it("displays, filters, creates, relocates, edits, and removes mobile megaships alongside structures", async () => {
@@ -318,7 +325,8 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     });
 
     AstralMegastructures.open(controller);
-    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+    const initialRows = document.querySelectorAll("#sectorMegastructBody .states").length;
+    expect(initialRows).toBeGreaterThanOrEqual(2);
 
     // Filter to megaships only
     const kindFilter = document.getElementById("sectorMegastructKind") as HTMLSelectElement;
@@ -340,7 +348,7 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
     document.getElementById("sectorMegastructAdd")!.click();
 
     expect(controller.listSectorVessels()).toHaveLength(2);
-    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(3);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(initialRows + 1);
 
     // Switching add kind back to stationary structure disables Deep Space option
     addKind.value = "station";
@@ -383,7 +391,7 @@ describe("AstralMegastructures (Sector Megastructures Editor)", () => {
       )!
       .click();
     expect(controller.listSectorVessels()).toHaveLength(1);
-    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(2);
+    expect(document.querySelectorAll("#sectorMegastructBody .states")).toHaveLength(initialRows);
   });
 
   it("supports interactive map-click relocation and Shift+click transit plotting", async () => {

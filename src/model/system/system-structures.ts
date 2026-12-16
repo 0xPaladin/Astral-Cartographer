@@ -1,3 +1,8 @@
+import type { Belt } from "@/model/physical/astral-system/system";
+import type { CelestialBody } from "@/model/system/solar-system";
+import { composeSystemSeed } from "@/model/system/system-seed";
+import { createRng, type Rng } from "@/utils/rng";
+
 export const BELT_COMPOSITIONS = ["silicate", "metallic", "icy", "debris"] as const;
 export type BeltComposition = (typeof BELT_COMPOSITIONS)[number];
 
@@ -56,6 +61,7 @@ export interface BaseStructure {
   status: StructureStatus;
   notes?: string;
   lock?: boolean;
+  removed?: boolean;
 }
 
 export interface StationStructure extends BaseStructure {
@@ -218,4 +224,179 @@ export function normalizeStructure(structure: SystemStructure): SystemStructure 
         completionPct: clamp(Math.round(structure.completionPct), 0, 100)
       };
   }
+}
+
+export interface SeedSystemStructuresOptions {
+  systemSeed: string;
+  systemHook?: string;
+  worldTags?: readonly string[];
+  bodies: readonly CelestialBody[];
+  belts: readonly Belt[];
+  homeworldId: string;
+  isSolPreset?: boolean;
+  isCore?: boolean;
+  population?: number;
+}
+
+const ROLE_DEFAULT_ZONES: Record<StationRole, StructureAnchorZone> = {
+  shipyard: "low",
+  trade_hub: "low",
+  habitat: "low",
+  citadel: "lagrange",
+  waystation: "lagrange",
+  research: "high",
+  mining: "high"
+};
+
+const ROLE_TITLES: Record<StationRole, string> = {
+  shipyard: "Shipyard",
+  citadel: "Bastion",
+  trade_hub: "Exchange",
+  habitat: "Habitat",
+  mining: "Extractor",
+  research: "Observatory",
+  waystation: "Waystation"
+};
+
+const STATUS_PREFIX: Partial<Record<StructureStatus, string>> = {
+  construction: "Unfinished",
+  derelict: "Derelict",
+  ruin: "Ruined"
+};
+
+const TIER_ORDER: readonly StationTier[] = ["outpost", "station", "citadel", "arcology"];
+
+export function isGeneratedStructureId(id: string): boolean {
+  return id.startsWith("hook-struct-") || id.startsWith("tag-struct-");
+}
+
+function nextGeneratedStructureId(
+  sources: readonly string[],
+  counters: { hookCount: number; tagCounts: Map<string, number> }
+): string {
+  const lead = sources[0] ?? "hook:seed";
+  if (lead.startsWith("hook:")) {
+    counters.hookCount += 1;
+    return `hook-struct-${counters.hookCount}`;
+  }
+  const tagId = lead.startsWith("tag:") ? lead.slice(4) : lead;
+  const count = (counters.tagCounts.get(tagId) ?? 0) + 1;
+  counters.tagCounts.set(tagId, count);
+  return `tag-struct-${tagId}-${count}`;
+}
+
+function pickGasBody(bodies: readonly CelestialBody[]): CelestialBody | undefined {
+  return bodies.find(body => body.archetype === "gas_giant" || body.astro?.type === "gas giant");
+}
+
+function pickStarAnchor(rng: Rng, minAU: number, maxAU: number): StarAnchor {
+  const au = minAU + rng.next() * (maxAU - minAU);
+  return { type: "star", orbitAU: Math.round(au * 100) / 100 };
+}
+
+function resolveSeedAnchor(
+  hint: "homeworld" | "primary" | "gas" | "outer" | "belt" | undefined,
+  role: StationRole,
+  bodies: readonly CelestialBody[],
+  belts: readonly Belt[],
+  homeworldId: string,
+  usedBodyZones: Set<string>,
+  rng: Rng
+): { anchor: StructureAnchor; label: string } {
+  if (hint === "belt" && belts.length > 0) {
+    const belt = belts[0]!;
+    return { anchor: { type: "belt", beltId: belt.id }, label: belt.name };
+  }
+
+  let targetBody: CelestialBody | undefined;
+  if (hint === "gas") {
+    targetBody = pickGasBody(bodies) ?? bodies.at(-1);
+  } else if (hint === "outer" || hint === "belt") {
+    targetBody = bodies.at(-1) ?? bodies[0];
+  } else {
+    targetBody = bodies.find(body => body.id === homeworldId) ?? bodies[0];
+  }
+
+  if (targetBody) {
+    const preferredZone: StructureAnchorZone =
+      hint === "gas" || hint === "outer" || hint === "belt" ? "high" : ROLE_DEFAULT_ZONES[role];
+    const zoneOrder: StructureAnchorZone[] = [
+      preferredZone,
+      ...STRUCTURE_ANCHOR_ZONES.filter(zone => zone !== preferredZone)
+    ];
+    const chosenZone = zoneOrder.find(zone => !usedBodyZones.has(`${targetBody.id}:${zone}`)) ?? preferredZone;
+    usedBodyZones.add(`${targetBody.id}:${chosenZone}`);
+    return { anchor: { type: "body", parentId: targetBody.id, zone: chosenZone }, label: targetBody.name };
+  }
+
+  const starAnchor = pickStarAnchor(rng, hint === "outer" || hint === "belt" ? 2.2 : 0.9, 4.2);
+  return { anchor: starAnchor, label: hint === "outer" ? "Outer" : "Primary" };
+}
+
+function resolveSeedTier(minTier: StationTier | undefined, isCore?: boolean, population = 0): StationTier {
+  const minIndex = minTier ? TIER_ORDER.indexOf(minTier) : -1;
+  let computedIndex = isCore || population >= 20 ? 1 : 0;
+  if ((isCore && population >= 80) || population >= 150) {
+    computedIndex = Math.max(computedIndex, 2);
+  }
+  const finalIndex = Math.max(minIndex, computedIndex);
+  return TIER_ORDER[Math.min(finalIndex, TIER_ORDER.length - 1)]!;
+}
+
+function resolveSeedGravity(role: StationRole, tier: StationTier, status: StructureStatus): StationGravity {
+  if (role === "mining" || status === "derelict" || status === "ruin") return "zero_g";
+  if (role === "waystation" || tier === "outpost") return "spin";
+  return "artificial";
+}
+
+function buildSeedName(label: string, role: StationRole, status: StructureStatus, nameHint?: string): string {
+  if (nameHint) return `${label} ${nameHint}`;
+  const statusPrefix = STATUS_PREFIX[status];
+  const noun = ROLE_TITLES[role];
+  return statusPrefix ? `${label} ${statusPrefix} ${noun}` : `${label} ${noun}`;
+}
+
+/** Generate unlocked station structures driven by a sector system's hook and world tags. */
+export function seedSystemStructures(options: SeedSystemStructuresOptions): StationStructure[] {
+  if (options.isSolPreset) return [];
+  if (!options.systemHook && !options.worldTags?.length) return [];
+
+  const plan = composeSystemSeed(options.systemHook, options.worldTags);
+  if (!plan.structures.length) return [];
+
+  const counters = { hookCount: 0, tagCounts: new Map<string, number>() };
+  const usedBodyZones = new Set<string>();
+  const out: StationStructure[] = [];
+
+  for (const spec of plan.structures) {
+    const id = nextGeneratedStructureId(spec.sources, counters);
+    const rng = createRng(`${options.systemSeed}/struct/${id}`);
+    const status: StructureStatus = spec.status ?? "active";
+    const { anchor, label } = resolveSeedAnchor(
+      spec.anchorHint,
+      spec.role,
+      options.bodies,
+      options.belts,
+      options.homeworldId,
+      usedBodyZones,
+      rng
+    );
+    const tier = resolveSeedTier(spec.minTier, options.isCore, options.population);
+    const gravity = resolveSeedGravity(spec.role, tier, status);
+    const name = buildSeedName(label, spec.role, status, spec.nameHint);
+    const station = normalizeStructure({
+      id,
+      name,
+      kind: "station",
+      anchor,
+      status,
+      role: spec.role,
+      tier,
+      gravity,
+      lock: false
+    }) as StationStructure;
+    out.push(station);
+  }
+
+  return out;
 }

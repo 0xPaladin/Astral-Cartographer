@@ -44,11 +44,13 @@ import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import {
   type BeltOverride,
   createDefaultStructure,
+  isGeneratedStructureId,
   normalizeStructure,
   type StructureAnchor,
   type StructureKind,
   type StructureStatus,
-  type SystemStructure
+  type SystemStructure,
+  seedSystemStructures
 } from "@/model/system/system-structures";
 import { reconcileSystemOffworldEconomy, type SystemOffworldEconomy } from "@/model/system/wildland-economy";
 import type { OrogenRegionRaster, RegionDetail, WorldRegionMap } from "@/model/system/world-regions";
@@ -133,6 +135,8 @@ export interface SystemModel {
   originContext?: SystemOriginContext;
   /** the burg economy snapshot copied down at adoption; never re-read from the sector */
   originEconomy?: OriginBurgEconomy;
+  systemHook?: string;
+  worldTags?: string[];
   isSolPreset?: boolean;
   society?: SystemSociety;
   /** non-empty only when the user manually edited cultures or polities */
@@ -153,8 +157,10 @@ export interface SystemModel {
   belts: System["belts"];
   beltOverrides?: Record<string, BeltOverride>;
   customBelts?: Belt[];
-  /** user-authored stations, Orbitals, Ringworlds, and Dyson structures */
+  /** user-authored or hook/tag-seeded stations, Orbitals, Ringworlds, and Dyson structures */
   structures: SystemStructure[];
+  /** tombstones suppressing deleted generated structures across reloads */
+  structureTombstones?: SystemStructure[];
   /** location-anchored installations: regions, belts, structures, body/stellar orbits */
   developments: SystemDevelopment[];
   /** transient projection of docked sector megaships; persisted in SectorFile.vessels, never SystemOverrides */
@@ -757,6 +763,8 @@ function resolveStructures(
 /** Build the catalog around the active planet, pinning it as the homeworld. */
 export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptions = {}): SystemModel {
   const systemSeed = options.systemSeed?.trim() || homeworldSurface.spec.seed;
+  const systemHook = options.systemHook ?? options.originContext?.systemHook;
+  const worldTags = options.worldTags ?? options.originContext?.worldTags;
   const sectorProfile = options.sectorProfile ?? options.originContext?.profile;
   const sectorPolicy = options.sectorPolicy ?? options.originContext?.policy;
   const originEconomy = options.originEconomy ?? options.originContext?.economy;
@@ -798,7 +806,33 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     bodies.find(body => isLandable(body))?.id ??
     bodies[0]?.id ??
     "";
-  const structures = resolveStructures(options.structures, bodies, belts);
+  const generatedStructures = seedSystemStructures({
+    systemSeed,
+    systemHook,
+    worldTags,
+    bodies,
+    belts,
+    homeworldId,
+    isSolPreset: options.isSolPreset,
+    isCore: options.originContext?.isCapital,
+    population: options.systemPoints ?? options.originContext?.population
+  });
+  const inputStructures = options.structures;
+  let mergedStructuresRaw: SystemStructure[];
+  if (!inputStructures) {
+    mergedStructuresRaw = generatedStructures;
+  } else {
+    const lockedOnly = inputStructures.length > 0 && inputStructures.every(entry => entry.lock || entry.removed);
+    mergedStructuresRaw = lockedOnly ? mergeById(generatedStructures, inputStructures) : [...inputStructures];
+  }
+  const structureTombstoneMap = new Map<string, SystemStructure>();
+  const liveStructureCandidates: SystemStructure[] = [];
+  for (const entry of mergedStructuresRaw) {
+    if (entry.removed) structureTombstoneMap.set(entry.id, { ...entry, removed: true, lock: true });
+    else liveStructureCandidates.push(entry);
+  }
+  const structures = resolveStructures(liveStructureCandidates, bodies, belts);
+  const structureTombstones = structureTombstoneMap.size ? [...structureTombstoneMap.values()] : undefined;
   const developments = resolveDevelopments(options.developments);
   // node ids are stable across rerolls, so surviving portals keep their endpoints; orphans drop
   const known = knownNodeIds({ bodies, belts, structures });
@@ -864,6 +898,8 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.sectorSetting !== undefined ? { sectorSetting: options.sectorSetting } : {}),
     ...(options.originContext !== undefined ? { originContext: options.originContext } : {}),
     ...(originEconomy ? { originEconomy } : {}),
+    ...(systemHook ? { systemHook } : {}),
+    ...(worldTags?.length ? { worldTags: [...worldTags] } : {}),
     ...(options.isSolPreset !== undefined ? { isSolPreset: options.isSolPreset } : {}),
     ...(options.societyOverride ? { societyOverride: options.societyOverride } : {}),
     ...(options.routesOverride ? { routesOverride: routes } : {}),
@@ -876,6 +912,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     characters,
     belts,
     structures,
+    ...(structureTombstones ? { structureTombstones } : {}),
     developments,
     ...(options.dockedVessels?.length ? { dockedVessels: options.dockedVessels } : {}),
     bodies: effectiveBodies,
@@ -917,7 +954,7 @@ export function persistedSystemOverrides(model: SystemModel): {
     if (ov.lock) beltOverrides[id] = ov;
   }
   const customBelts = (model.customBelts ?? []).filter(belt => belt.lock);
-  const structures = model.structures.filter(structure => structure.lock);
+  const structures = [...model.structures.filter(structure => structure.lock), ...(model.structureTombstones ?? [])];
   const developments = (model.developments ?? []).filter(development => development.lock && !development.removed);
   let societyOverride: SystemSocietyOverride | undefined;
   if (model.societyOverride) {
@@ -994,6 +1031,9 @@ export function updateModelSociety(
   }
 ): SystemModel {
   const locked = persistedSystemOverrides(model);
+  const preservedStructures = [...model.structures, ...(model.structureTombstones ?? [])];
+  const nextHook = "originContext" in patch ? patch.originContext?.systemHook : model.systemHook;
+  const nextTags = "originContext" in patch ? patch.originContext?.worldTags : model.worldTags;
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
     ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
@@ -1012,7 +1052,9 @@ export function updateModelSociety(
     ...(model.customBodies?.length ? { customBodies: model.customBodies } : {}),
     ...(model.beltOverrides ? { beltOverrides: model.beltOverrides } : {}),
     ...(model.customBelts?.length ? { customBelts: model.customBelts } : {}),
-    ...(model.structures.length ? { structures: model.structures } : {}),
+    ...(preservedStructures.length ? { structures: preservedStructures } : {}),
+    ...(nextHook ? { systemHook: nextHook } : {}),
+    ...(nextTags?.length ? { worldTags: nextTags } : {}),
     ...(model.developments?.length ? { developments: model.developments } : {}),
     ...(model.dockedVessels?.length ? { dockedVessels: model.dockedVessels } : {}),
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
@@ -1679,7 +1721,8 @@ function rebuildBeltsAndStructures(
   belts: Belt[],
   structures: SystemStructure[],
   beltOverrides: Record<string, BeltOverride> | undefined,
-  customBelts: Belt[] | undefined
+  customBelts: Belt[] | undefined,
+  structureTombstones: SystemStructure[] | undefined = model.structureTombstones
 ): SystemModel {
   const validStructures = resolveStructures(structures, model.bodies, belts);
   const { portals, routesOverride } = pruneOrphanLinks(model, belts, validStructures);
@@ -1710,6 +1753,8 @@ function rebuildBeltsAndStructures(
   else delete next.beltOverrides;
   if (customBelts?.length) next.customBelts = customBelts;
   else delete next.customBelts;
+  if (structureTombstones?.length) next.structureTombstones = structureTombstones;
+  else delete next.structureTombstones;
   if (routesOverride) next.routesOverride = routesOverride;
   return next;
 }
@@ -1846,7 +1891,15 @@ export function addModelStructure(model: SystemModel, input: AddStructureInput):
         });
   if (!isAnchorValid(candidate.anchor, model.bodies, model.belts)) return model;
   const structures = [...model.structures, normalizeStructure(candidate)];
-  return rebuildBeltsAndStructures(model, model.belts, structures, model.beltOverrides, model.customBelts);
+  const structureTombstones = model.structureTombstones?.filter(entry => entry.id !== candidate.id);
+  return rebuildBeltsAndStructures(
+    model,
+    model.belts,
+    structures,
+    model.beltOverrides,
+    model.customBelts,
+    structureTombstones
+  );
 }
 
 /** Update an existing artificial structure (accepts partial fields or a full replacement). */
@@ -1868,9 +1921,20 @@ export function updateModelStructure(
 
 /** Remove an artificial structure and prune any portals or manual routes referencing it. */
 export function removeModelStructure(model: SystemModel, structureId: string): SystemModel {
-  if (!model.structures.some(s => s.id === structureId)) return model;
+  const target = model.structures.find(s => s.id === structureId);
+  if (!target) return model;
   const structures = model.structures.filter(s => s.id !== structureId);
-  return rebuildBeltsAndStructures(model, model.belts, structures, model.beltOverrides, model.customBelts);
+  const structureTombstones = isGeneratedStructureId(target.id)
+    ? mergeById(model.structureTombstones ?? [], [{ ...target, removed: true, lock: true }])
+    : model.structureTombstones;
+  return rebuildBeltsAndStructures(
+    model,
+    model.belts,
+    structures,
+    model.beltOverrides,
+    model.customBelts,
+    structureTombstones
+  );
 }
 
 const MAX_SYSTEM_PLANETS = 12;
