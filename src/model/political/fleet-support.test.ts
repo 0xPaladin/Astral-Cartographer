@@ -21,10 +21,10 @@ describe("fleet support", () => {
     expect(hullsOfClass("destroyer") / hullsOfClass("fighter")).toBeCloseTo(36 / 10, 1);
   });
 
-  it("bases a hundred standard hulls per root-billion of people", () => {
-    expect(establishmentOf(rootBillions([1e9]))).toBe(100);
-    expect(establishmentOf(rootBillions([10e9]))).toBeCloseTo(316, 0);
-    expect(establishmentOf(rootBillions([0.1e9, 1e9, 10e9]))).toBeCloseTo(100 + 32 + 316, 0);
+  it("bases 115 standard hulls per root-billion of people", () => {
+    expect(establishmentOf(rootBillions([1e9]))).toBe(115);
+    expect(establishmentOf(rootBillions([10e9]))).toBeCloseTo(364, 0);
+    expect(establishmentOf(rootBillions([0.1e9, 1e9, 10e9]))).toBeCloseTo(115 + 36 + 364, 0);
   });
 
   it("sets the footing by the war alert, clamped to half and double", () => {

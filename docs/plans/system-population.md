@@ -53,14 +53,39 @@ setting's people scale changes. The star marker ladder now runs from 10,000 to 1
 a log scale, which gives the setting scales useful variation instead of pinning every capital at
 maximum size.
 
+### Non-habitable systems
+
+24–29% of systems roll no habitable world. They keep the same population points, but hold only
+`VOID_POPULATION_SHARE` (5%) of the people those points give a habitable system: stations, belts
+and outposts instead of settled worlds. This keeps `peopleOf`'s points→people purity: the share is
+applied at the settings' system boundary, not by changing the settled-system formula.
+
+- **Derived, not stored.** `systemHabitable(burg)` re-runs the same pure `generateSystem` roll the
+  System Editor opens (seed `${map.seed}/astral/system/${i}/astral/system`, star class from
+  `starClassFor`), with core worlds and capitals forced habitable. The result is memoized per burg
+  object, so bulk population reads don't regenerate systems each time.
+- **Hooks-style override.** `burg.habitable` (optional boolean) overrides the roll when set, and
+  `Burgs.setHabitable(burgId, value)` writes or clears it (journaled as `setHabitable`). Old saves
+  without it derive the same answer. Rerolling a system or using **Force Habitable** stores the
+  resulting flag on the sector burg.
+- **Share-aware conversion.** `peopleOf(burg)` multiplies by `populationShare(burg)` when the
+  setting has a system scale (fantasy units ignore habitability); `pointsForPeople(burg, people)`
+  inverts it. Economy, prosperity, system stats, population summaries and the shell's population
+  setters all go through these.
+- **System society.** `SystemSocietyInput.habitable` and `SystemModel.habitable` thread the flag
+  into `adoptSystem` / `generateSystemSociety`, where a void system's `systemPoints` budget keeps
+  only the void share.
+- **Chart facts.** `chartFacts` exposes `habitable` for the `system-hooks` requirement list.
+
 ## Where it lives
 
 - `SettingPack.systemPopulation` (`src/data/settings/types.ts`) carries `peopleAtOne`, `exponent`
   and `corePoints`; each sci-fi pack supplies its own values. The fantasy pack omits it.
 - `src/model/physical/astral-naming.ts` owns the conversion:
   - `systemPeopleFor(points)` — points → system people
-  - `peopleOf(burg)` — the setting-aware readout
-  - `systemPointsForPeople(people)` — the inverse for editing
+  - `peopleOf(burg)` — the setting-aware readout, void share included
+  - `systemPointsForPeople(people)` / `pointsForPeople(burg, people)` — the inverse for editing
+  - `systemHabitable(burg)` / `populationShare(burg)` — seeded habitability and its population factor
 - `isCoreOrCapital` compares the setting's `corePoints` for sci-fi maps and keeps the fantasy
   `10,000`-people threshold when no system scale is present.
 - `src/model/political/population-summary.ts` aggregates a state's or province's systems:
@@ -75,6 +100,8 @@ maximum size.
 
 ## Tests
 
-`astral-naming.test.ts` covers the per-setting conversion and its inverse, and the core threshold in
-points; `system-markers.test.ts` covers the widened star-size ladder; `settings.test.ts` pins each
-pack's scale. The full unit suite stays green.
+`astral-naming.test.ts` covers the per-setting conversion and its inverse, the core threshold in
+points, seeded habitability, the stored override and the void share; `system-markers.test.ts`
+covers the widened star-size ladder; `settings.test.ts` pins each pack's scale;
+`system-economy.test.ts` and `population-summary.test.ts` cover void systems through the economy
+and scaling helpers. The full unit suite stays green.

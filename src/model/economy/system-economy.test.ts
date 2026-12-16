@@ -35,7 +35,7 @@ function makeState(mode = "command"): State {
 }
 
 function makeBurg(population: number): Burg {
-  return { i: 1, name: "Test System", cell: 1, state: 1, population } as Burg;
+  return { i: 1, name: "Test System", cell: 1, state: 1, population, habitable: true } as Burg;
 }
 
 beforeEach(() => {
@@ -89,6 +89,15 @@ describe("system economy shadow ledger", () => {
     const large = SystemEconomy.get(1)!;
     expect(large.people).toBe(2_000_000_000);
     expect(large.gross / small.gross).toBeCloseTo(100, 5); // 10× points = 100× people
+  });
+
+  it("keeps the void share for a system with no habitable world", () => {
+    pack.burgs[1].habitable = false;
+    Pack.markChanged();
+    SystemEconomy.refresh();
+    const ledger = SystemEconomy.get(1)!;
+    expect(ledger.people).toBe(1_000_000); // 20M × 0.05
+    expect(ledger.gross).toBeCloseTo(2, 5);
   });
 
   it("pays local friction and upkeep before net", () => {

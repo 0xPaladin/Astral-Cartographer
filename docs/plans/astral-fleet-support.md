@@ -171,7 +171,7 @@ power, not cost.
 ### 4.3 Establishment
 
 ```
-establishment = HULLS_PER_ROOT_BILLION × Σ systems √(people ÷ 1 billion)      // 100
+establishment = HULLS_PER_ROOT_BILLION × Σ systems √(people ÷ 1 billion)      // 115
 ```
 
 Support grows with the square root of people. Linear would let a few core worlds host most of the
@@ -180,10 +180,17 @@ worlds while a capital still bases three times an average system.
 
 | System, Astral Trek | People | Standard hulls |
 |---|---:|---:|
-| Outpost | 20M | 14 |
-| Colony | 200M | 45 |
-| Average habitable | 1B | 100 |
-| Capital | 10B | 316 |
+| Outpost | 20M | 16 |
+| Colony | 200M | 51 |
+| Average habitable | 1B | 115 |
+| Capital | 10B | 364 |
+
+**Non-habitable systems.** 24–29% of systems roll no habitable world. They keep the same population
+points but hold only `VOID_POPULATION_SHARE` (5%) of the people those points give a habitable
+system: stations, belts and outposts instead of worlds. The share is applied in `peopleOf` and
+inverted in `pointsForPeople`; habitability comes from the seeded `generateSystem` roll (core worlds
+and capitals forced), with an optional stored `burg.habitable` override. Settling it dropped
+establishments 13–17%, so `HULLS_PER_ROOT_BILLION` moved from 100 to 115 to stay on the §5.1 target.
 
 ### 4.4 Footing
 
@@ -242,6 +249,10 @@ Astral Trek under the new scale, states of 85–100 systems, at the standard war
 establishment costs two thirds of the military priority; the poor 32-billion state is clamped to
 3,400. Four of the five were generated at alert 1–2.3, where they field 2,400–3,450.
 
+With the void share applied and `HULLS_PER_ROOT_BILLION` at 115, the calibration suite's three
+85–100-system states read 4,204, 4,813 and 5,454 standard hulls at 50–66 billion people, all funded
+at their standard wartime footing.
+
 The same systems in Verse, with five times the people, base 10,400–12,700 standard hulls for
 42–88% of a priority that is also larger.
 
@@ -266,7 +277,7 @@ A polity favouring escorts over capital ships moves its hull count by more than 
 |---|---:|---|
 | `peopleAtOne` | 20M | Astral Trek people per population point² |
 | `STANDARD_HULL_POWER` | 42 | fleet power in a standard hull |
-| `HULLS_PER_ROOT_BILLION` | 100 | standard hulls a one-billion system bases |
+| `HULLS_PER_ROOT_BILLION` | 115 | standard hulls a one-billion system bases |
 | `UPKEEP_PER_HULL` | 4 | capacity a day that keeps a standard hull |
 | `STANDARD_WARTIME_ALERT` | 4 | the alert where the footing is 1 |
 | `FOOTING_MIN` / `FOOTING_MAX` | 0.5 / 2 | peacetime reserve and total-war surge |
@@ -374,7 +385,6 @@ Tune the constants, never the formula.
   mustered in Living World today.
 - Market-mode Astral polities (Near Future, Sword & Planet, frontier states) get the same hull model
   at one credit per capacity, uncalibrated against their credit income.
-- Systems with no habitable world carry the same points as fringe colonies and scale with them.
 - Army refits and musters still price in credits.
 
 ---
@@ -384,7 +394,7 @@ Tune the constants, never the formula.
 - Population: 20M per point² in Astral Trek and the ratios in the other packs; a 7.1-point system
   reads a billion.
 - Hull weight from class power; the stock doctrine averages 0.77 standard hulls a ship.
-- Establishment: `100 × Σ √(people ÷ 1 billion)`; the states of §5.1 land in 4,000–6,000 at footing 1.
+- Establishment: `115 × Σ √(people ÷ 1 billion)`; the states of §5.1 land in 4,000–6,000 at footing 1.
 - Footing: alert 1 → 0.5, 4 → 1, 16 → 2, clamped.
 - Capacity: the §5.1 states are funded at ratio 1; the 32-billion state is clamped to what its
   priority keeps; Verse rests on its ceiling.
@@ -406,8 +416,8 @@ Tune the constants, never the formula.
 - **Capital points vary from 2.5 to 73.** The rescale gives a mean capital of 11.6 billion, but the
   median is 5.6 billion because a state's capital is not always its largest system. Raising the
   median means larger capital points in the burgs generator, not a different scale.
-- **Non-habitable systems scale too.** A system with no habitable world averages 200 million under
-  the new scale, the same as a fringe colony.
+- **Non-habitable systems** keep only the 5% void share of their points' people; they average about
+  10 million instead of 200 million under the new scale.
 - **Fleet and army power are not on one cost scale.** Capacity buys about 200× more battle power in
   ships than in troops at the new hull price. Armies stay on `UPKEEP_COST`; a matching army
   establishment is the natural follow-up.

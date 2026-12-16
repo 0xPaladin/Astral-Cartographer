@@ -8,7 +8,7 @@ import { SPACE_CLASSES } from "@/data/space-classes";
 import { minmax } from "@/utils/number-utils";
 
 export const STANDARD_HULL_POWER = 42;
-export const HULLS_PER_ROOT_BILLION = 100; // standard hulls a system of one billion bases
+export const HULLS_PER_ROOT_BILLION = 115; // standard hulls a system of one billion bases
 export const UPKEEP_PER_HULL = 4; // capacity a day that keeps a standard hull
 export const STANDARD_WARTIME_ALERT = 4; // the alert where the footing is 1
 export const FOOTING_MIN = 0.5; // peacetime keeps half the establishment

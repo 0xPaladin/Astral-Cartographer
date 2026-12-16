@@ -97,7 +97,8 @@ FMG's burg population is a **population point**, not a head count. In Astral, ea
 | Grimdark | 60,000,000 | 1.16B | 7.09B | 158B |
 
 An average system with a habitable world holds about a billion people in Astral Trek, and a state
-capital about ten billion.
+capital about ten billion. Systems with no habitable world — 24–29% of systems — keep only **5%** of
+their points' people (`VOID_POPULATION_SHARE`), as stations, belts and outposts. Habitability is derived from the same seeded system roll the System Editor opens (core worlds and capitals forced), cached per burg; an optional `burg.habitable` flag overrides it and is journaled as `setHabitable`. Population summaries, economy and the shell's population edits all apply the share and invert it.
 
 Fantasy keeps the map's population units. States and provinces sum the system people of their burgs; with a system scale the rural cells add no separate count, and the change-population dialog scales the systems themselves. The System Editor shows the setting's system people; a fully **Auto** system (Auto regime and Auto core worlds) writes back to the underlying points, while every explicit regime or explicit **One/Several** core choice is calculated from the system's regions, belts and structures. The economy, armies and kingdom sheets keep the fantasy point scale. The Units Editor hides the fantasy **1 population point** row when a setting supplies a system scale. The design is in [system-population.md](../plans/system-population.md).
 
@@ -246,7 +247,7 @@ Every star system also gets **one hook** — shown in the UI as its **Reason** �
 
 **The catalog** (`src/data/system-hooks.json`) holds 79 generic hooks across ten groups (`production`, `trade`, `military`, `governance`, `faith`, `knowledge`, `heritage`, `society`, `environment`, `shadow`), with no proper nouns or source jargon.
 
-**Chart facts, anomaly boosts, and quotas.** Rolls read the shared chart facts in `src/model/astral/chart-facts.ts` (including `stateCapital` / `provinceCapital`, `core`, `war`, `independent`, `temple`, `bastion`, `market`, `minority`, and `founder`), multiply roll weight `4×` when a matching anomaly family sits within reach, and enforce institutional caps (`state`, `religion`, `culture`, or `sector` scopes). At least 29 uncapped requirement-free hooks ensure every system resolves a reason.
+**Chart facts, anomaly boosts, and quotas.** Rolls read the shared chart facts in `src/model/astral/chart-facts.ts` (including `stateCapital` / `provinceCapital`, `core`, `war`, `independent`, `temple`, `bastion`, `market`, `minority`, `founder`, and `habitable`), multiply roll weight `4×` when a matching anomaly family sits within reach, and enforce institutional caps (`state`, `religion`, `culture`, or `sector` scopes). At least 29 uncapped requirement-free hooks ensure every system resolves a reason.
 
 **Single-pass determinism.** Unset systems roll in a fixed pass (`population` descending, `id` ascending) after all stored GM picks are pre-claimed against quotas. **Stored hooks never shift**; when a GM rolls or picks a capped hook on one system, neighboring derived hooks recompute deterministically around the claimed slot. Rolling or picking writes `burg.systemHook` through `Burgs` and rides the edit journal; GM picks are never gated by requirements or caps.
 

@@ -9,7 +9,7 @@ import { Routes } from "@/model/economy/routes-generator";
 import { Pack } from "@/model/graph/pack-generator";
 import type { Point } from "@/model/graph/voronoi";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
-import { resolveSystemSocietyMeta, systemPointsForPeople } from "@/model/physical/astral-naming";
+import { pointsForPeople, resolveSystemSocietyMeta } from "@/model/physical/astral-naming";
 import { NON_NAVIGABLE_LAKE_SUBTYPES } from "@/model/physical/features-generator";
 import type { River } from "@/model/physical/river-generator";
 import { Rivers } from "@/model/physical/river-generator";
@@ -100,6 +100,8 @@ export interface Burg {
   worldTags?: string[];
   /** the system's hook id; absent until rolled or picked, else derived from the pass */
   systemHook?: string;
+  /** whether the system has a habitable world; absent until forced, else derived from the seeded roll */
+  habitable?: boolean;
   /** Pathfinder 1e organizations and buildings; see docs/architecture/pathfinder-downtime.md */
   downtime?: BurgDowntimeState;
   /** FATE character-sheet organizations; see docs/plans/fate-sheets.md */
@@ -1586,7 +1588,7 @@ class BurgModule {
     const burg = this.living(burgId);
     if (!Number.isFinite(people) || people < 0) throw new Error("The population must be a non-negative number");
     const meta = resolveSystemSocietyMeta(burgId);
-    burg.population = rn(systemPointsForPeople(people, meta?.settingId, meta?.regime), 4);
+    burg.population = rn(pointsForPeople(burg, people, meta?.settingId, meta?.regime), 4);
     Pack.markChanged();
   }
 
@@ -1755,6 +1757,13 @@ class BurgModule {
     const next = nextHook(burgId);
     if (!next) throw new Error(`Burg ${burgId} does not exist`);
     this.setSystemHook(burgId, next);
+  }
+
+  /** Force whether a system has a habitable world; undefined returns it to the seeded roll */
+  setHabitable(burgId: number, habitable: boolean | undefined): void {
+    const burg = this.living(burgId);
+    if (habitable === undefined) delete burg.habitable;
+    else burg.habitable = Boolean(habitable);
   }
 
   private living(burgId: number): Burg {

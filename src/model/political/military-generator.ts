@@ -7,7 +7,7 @@ import { currentContent } from "@/data/roster-store";
 import { Accounts } from "@/model/economy/accounts";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Goods } from "@/model/economy/goods-generator";
-import { PolityEconomy, type PolityEconomyLedger } from "@/model/economy/polity-economy";
+import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import { peopleOf } from "@/model/physical/astral-naming";
@@ -1885,9 +1885,8 @@ class MilitaryModule {
     const state = pack.states[stateId];
     if (!state) return 1;
     if (effectiveEconomyMode(state) !== "market") {
-      const ledger = PolityEconomy.ofState(state);
-      const military = ledger?.effective.military ?? state.economy.command?.effective?.military;
-      return military !== undefined ? Math.min(1, military / this.getUpkeepNeed(stateId, ledger)) : 1;
+      const military = PolityEconomy.ofState(state)?.effective.military ?? state.economy.command?.effective?.military;
+      return military !== undefined ? Math.min(1, military / this.getUpkeepNeed(stateId)) : 1;
     }
     if (!levies(state) || !pack.deals?.length) return 1;
     if (!options.map.units?.population || !options.map.military?.units) return 1; // a stripped table cannot measure upkeep
@@ -1897,15 +1896,14 @@ class MilitaryModule {
 
   /**
    * The military spending a day that keeps a state's forces in full: the army by its power, an
-   * Astral fleet by the standard hulls its worlds base and its priority pays for. `polity` may pass
-   * a ledger already in hand.
+   * Astral fleet by the standard hulls its worlds base and its priority pays for.
    */
-  getUpkeepNeed(stateId: number, polity?: PolityEconomyLedger | null): number {
+  getUpkeepNeed(stateId: number): number {
     const state = pack.states?.[stateId];
     const fleet = fleetHulls(state?.military ?? [], this.getUnitTypes());
     const base = (fleet.hulls > 0 ? this.getArmyPower(stateId) : this.getNominalPower(stateId)) * UPKEEP_COST;
     if (!state || fleet.hulls === 0) return base;
-    const ledger = polity ?? PolityEconomy.ofState(state, { armyNeed: base });
+    const ledger = PolityEconomy.ofState(state, { armyNeed: base });
     if (!ledger) {
       // market-mode Astral fleets: no priority to pay them, so the worlds alone bound them
       const establishment = establishmentOf(this.rootBillionsOfState(stateId));

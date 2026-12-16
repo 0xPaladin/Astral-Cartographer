@@ -48,7 +48,7 @@ beforeEach(() => {
   } as unknown as typeof options;
   globalThis.pack = {
     deals: [],
-    burgs: [null as never, { i: 1, name: "Test System", cell: 1, state: 1, population: 1 } as Burg],
+    burgs: [null as never, { i: 1, name: "Test System", cell: 1, state: 1, population: 1, habitable: true } as Burg],
     states: [null as never, state()],
     cultures: [null as never, { i: 1, name: "Terran", base: "TRKCORE" }],
     provinces: [null as never, { i: 1, state: 1 }],

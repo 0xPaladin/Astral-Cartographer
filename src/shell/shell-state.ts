@@ -127,14 +127,17 @@ import type { OptionsData } from "@/model/options/options-schema";
 import { AUTO_BURG_LIMIT } from "@/model/options/options-schema";
 import {
   isCoreOrCapital,
+  modelHabitable,
+  peopleOf,
+  pointsForPeople,
   type SystemSocietyScaleMeta,
   setSystemSocietyResolver,
   starClassFor,
-  systemPeopleFor,
-  systemPointsForPeople
+  systemHabitable
 } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
+import { Burgs } from "@/model/political/burgs-generator";
 import { Kingdom } from "@/model/political/kingdom";
 import { settlementHasWaterBorder } from "@/model/political/kingdom-settlements";
 import { Styles } from "@/model/styles/styles";
@@ -1577,6 +1580,9 @@ export class AstralShellController {
     if (!current) return;
     const planetCount = patch.planetCount === null ? undefined : (patch.planetCount ?? model?.planetCount);
     const forceHabitable = patch.forceHabitable ?? model?.forceHabitable ?? this.state.systemForceHabitable;
+    const systemSeed = patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed;
+    const starClass = patch.starClass ?? model?.starClass;
+    const habitable = modelHabitable(`${systemSeed}/astral/system`, starClass, forceHabitable);
     const orbitScale = patch.orbitScale ?? model?.orbitScale ?? this.state.systemOrbitScale;
     const cultureRegime = patch.cultureRegime ?? model?.cultureRegime ?? this.state.systemCultureRegime;
     const cultureSet = patch.cultureSet ?? model?.cultureSet ?? this.state.systemCultureSet;
@@ -1588,13 +1594,14 @@ export class AstralShellController {
         : (patch.habitabilityBoost ?? model?.habitabilityBoost ?? this.state.systemHabitabilityBoost ?? undefined);
     const localCultures = patch.localCultures ?? model?.localCultures ?? this.state.systemLocalCultures;
     const next = adoptSystem(model?.homeworldSurface ?? current, {
-      systemSeed: patch.systemSeed?.trim() || model?.systemSeed || current.spec.seed,
+      systemSeed,
       ...(model?.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
       ...(model?.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
       ...(model?.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
-      starClass: patch.starClass ?? model?.starClass,
+      starClass,
       name: patch.name ?? model?.name,
       forceHabitable,
+      habitable,
       planetCount,
       orbitScale,
       cultureRegime,
@@ -1611,6 +1618,8 @@ export class AstralShellController {
     this.sectorChunks.clear();
     this.sectorRecipes.clear();
     this.pinnedIntent = this.state.pinned.filter(bodyId => bodyId === next.homeworldId);
+    const rerolledBurg = this.state.activeSystemBurgId;
+    if (rerolledBurg && pack?.burgs?.[rerolledBurg]) Burgs.setHabitable(rerolledBurg, habitable);
     if (model && next.homeworldId) this.parkCurrent(next.homeworldId);
     this.update({
       system: next,
@@ -2188,6 +2197,7 @@ export class AstralShellController {
       starClass,
       name: systemName,
       forceHabitable,
+      habitable: systemHabitable(burg),
       cultureRegime,
       ...(cultureSet !== undefined ? { cultureSet } : {}),
       coreWorlds,
@@ -2352,9 +2362,9 @@ export class AstralShellController {
     const autoSystem = (system?.coreWorlds ?? "auto") === "auto";
     if (!autoSystem && system?.societyOverride && system.society && returningBurgId !== null) {
       const totals = societyTotals(system.society);
-      const points = systemPointsForPeople(totals.people, system.society.settingId, system.society.regime);
       const burg = globalThis.pack.burgs?.[returningBurgId];
       if (burg) {
+        const points = pointsForPeople(burg, totals.people, system.society.settingId, system.society.regime);
         burg.population = Math.round(points * 1e4) / 1e4;
         system.systemPoints = burg.population;
         Pack.markChanged();
@@ -2949,14 +2959,14 @@ export class AstralShellController {
     const meta = this.getSystemSocietyMeta(burgId);
     const settingId = active ? current?.society?.settingId : meta?.settingId;
     const regime = active ? current?.society?.regime : meta?.regime;
-    const points = systemPointsForPeople(people, settingId, regime);
     const burg = pack.burgs[burgId]!;
+    const points = pointsForPeople(burg, people, settingId, regime);
     burg.population = Math.round(points * 1e4) / 1e4;
     Pack.markChanged();
     this.ensureSystemModel(burgId);
     const model = this.state.system;
     if (!model?.society) return;
-    const total = systemPeopleFor(burg.population, model.society.settingId, model.society.regime);
+    const total = peopleOf(burg, model.society.settingId, model.society.regime);
     this.update({
       system: updateModelSystemPopulationTotal({ ...model, systemPoints: burg.population }, total)
     });

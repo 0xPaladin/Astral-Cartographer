@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Pack } from "@/model/graph/pack-generator";
+import { peopleOf } from "@/model/physical/astral-naming";
 import type { Burg } from "@/model/political/burgs-generator";
 import {
   provincePopulationSummary,
@@ -13,9 +14,9 @@ function makePack() {
   return {
     burgs: [
       { i: 0 },
-      { i: 1, state: 1, cell: 0, population: 4 },
-      { i: 2, state: 1, cell: 1, population: 5 },
-      { i: 3, state: 2, cell: 2, population: 2 }
+      { i: 1, state: 1, cell: 0, population: 4, habitable: true },
+      { i: 2, state: 1, cell: 1, population: 5, habitable: true },
+      { i: 3, state: 2, cell: 2, population: 2, habitable: true }
     ],
     cells: { province: [1, 1, 2], state: [1, 1, 2] },
     states: [
@@ -77,6 +78,20 @@ describe("state and province population summaries", () => {
 
     const total = burgs.reduce((sum, burg) => sum + Math.round(20_000_000 * (burg.population ?? 0) ** 2), 0);
     expect(total).toBeCloseTo(100_000_000, -6);
+  });
+
+  it("keeps the void share for a system with no habitable world, and its inverse", () => {
+    vi.spyOn(Pack, "markChanged").mockImplementation(() => {});
+    const { pack: world } = globalThis as unknown as { pack: ReturnType<typeof makePack> };
+    const burgs = (world.burgs as Burg[]).filter(burg => burg.state === 1);
+    burgs[1]!.habitable = false;
+
+    const state = world.states[1] as State;
+    expect(statePopulationSummary(state)).toMatchObject({ total: 345_000_000, systems: 2, bySystems: true }); // 320M + 25M
+
+    scaleBurgsToPeople(burgs, 100_000_000);
+    const people = burgs.reduce((sum, burg) => sum + peopleOf(burg, "astralTrek"), 0);
+    expect(people).toBeCloseTo(100_000_000, -5);
   });
 
   it("keeps the fantasy rural/urban units when the setting has no system scale", () => {

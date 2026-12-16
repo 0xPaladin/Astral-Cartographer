@@ -24,6 +24,7 @@ export const SYSTEM_HOOK_REQUIREMENTS = [
   "border",
   "core",
   "founder",
+  "habitable",
   "highTech",
   "independent",
   "junction",

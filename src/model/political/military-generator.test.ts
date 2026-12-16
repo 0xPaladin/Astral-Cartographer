@@ -67,8 +67,32 @@ function setupAstralPack(development: number, rosterId = "verseCelestialBase") {
     ],
     burgs: [
       0,
-      { i: 1, cell: 1, x: 20, y: 20, name: "Aurelia", culture: 1, state: 1, capital: 1, port: 1, population: 25 },
-      { i: 2, cell: 2, x: 30, y: 30, name: "Vesper", culture: 1, state: 1, capital: 0, port: 0, population: 15 }
+      {
+        i: 1,
+        cell: 1,
+        x: 20,
+        y: 20,
+        name: "Aurelia",
+        culture: 1,
+        state: 1,
+        capital: 1,
+        port: 1,
+        population: 25,
+        habitable: true
+      },
+      {
+        i: 2,
+        cell: 2,
+        x: 30,
+        y: 30,
+        name: "Vesper",
+        culture: 1,
+        state: 1,
+        capital: 0,
+        port: 0,
+        population: 15,
+        habitable: true
+      }
     ],
     states: [
       { i: 0, name: "Neutrals" },
@@ -545,6 +569,7 @@ describe("Astral military units and generator", () => {
         capital: i === 1 ? 1 : 0,
         port: i === 1 || i % 4 === 0 ? 1 : 0,
         population: points(i),
+        habitable: true,
         production: []
       });
     }

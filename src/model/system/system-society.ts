@@ -3,7 +3,7 @@ import { rollAlignment, rollValues } from "@/data/culture-traits";
 import type { CultureType } from "@/data/culture-types";
 import { clampDevelopment } from "@/data/development";
 import { getSettingDevelopment, getSettingPack } from "@/data/settings";
-import { systemPeopleFor } from "@/model/physical/astral-naming";
+import { systemPeopleFor, VOID_POPULATION_SHARE } from "@/model/physical/astral-naming";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { resolveArchetype } from "@/model/physical/planetary-profile";
 import { Cultures } from "@/model/society/cultures-generator";
@@ -199,6 +199,8 @@ export interface SystemSocietyInput {
   isSolPreset?: boolean;
   /** the sector system's population points; the budget is derived through the setting scale */
   systemPoints?: number;
+  /** whether the sector system has a habitable world; false keeps only the void share */
+  habitable?: boolean;
   /** an explicit system population budget in people, overriding systemPoints */
   systemPeople?: number;
   /** the sector state's stat snapshot, when the caller already extracted one */
@@ -1434,7 +1436,12 @@ export function generateSystemSociety(input: SystemSocietyInput): SystemSociety 
   const weightTotal = populationItems.reduce((sum, item) => sum + item.weight, 0);
   const systemPopulation =
     input.systemPeople ??
-    (input.systemPoints !== undefined ? systemPeopleFor(input.systemPoints, settingId, regime) : undefined) ??
+    (input.systemPoints !== undefined
+      ? Math.round(
+          systemPeopleFor(input.systemPoints, settingId, regime) *
+            (input.habitable === false ? VOID_POPULATION_SHARE : 1)
+        )
+      : undefined) ??
     Math.round(weightTotal);
   const shares = normalizedShares(populationItems.map(item => item.weight));
   const allocations = allocateShares(systemPopulation, shares);

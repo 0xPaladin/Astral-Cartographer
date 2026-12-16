@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NameBase } from "@/data/name-bases";
+import { Burgs } from "@/model/political/burgs-generator";
 import { Names } from "@/model/society/names-generator";
 import {
   applyNaming,
@@ -9,9 +10,11 @@ import {
   isCoreOrCapital,
   peopleOf,
   pickFor,
+  pointsForPeople,
   polityWordFor,
   sectorWordFor,
   starClassFor,
+  systemHabitable,
   systemPointsForPeople,
   systemTip,
   systemTraits,
@@ -223,6 +226,37 @@ describe("system population", () => {
     setSetting("grimdark");
     expect(isCoreOrCapital({ i: 3, population: 6 })).toBe(true);
     expect(isCoreOrCapital({ i: 3, population: 5.9 })).toBe(false);
+  });
+
+  it("rolls system habitability from the seed and lets a stored flag override it", () => {
+    setSetting("astralTrek");
+    expect(systemHabitable({ i: 3, population: 12 })).toBe(true); // a core world is forced habitable
+    expect(systemHabitable({ i: 3, population: 2, capital: 1 })).toBe(true); // as is a capital
+    const fringe = { i: 4, population: 3 };
+    const rolled = systemHabitable(fringe);
+    expect(systemHabitable({ ...fringe })).toBe(rolled); // same seed, same answer
+    expect(systemHabitable({ ...fringe, habitable: true })).toBe(true);
+    expect(systemHabitable({ ...fringe, habitable: false })).toBe(false);
+  });
+
+  it("keeps a twentieth of the people on a system with no habitable world", () => {
+    setSetting("astralTrek");
+    const voidWorld = { i: 4, population: 4, habitable: false };
+    expect(peopleOf(voidWorld)).toBe(16_000_000); // 20M × 4² × 0.05
+    expect(peopleOf({ ...voidWorld, habitable: true })).toBe(320_000_000);
+    expect(pointsForPeople(voidWorld, 16_000_000)).toBeCloseTo(4, 6);
+
+    setSetting("fantasy");
+    expect(peopleOf(voidWorld)).toBe(400); // fantasy units ignore habitability
+  });
+
+  it("stores the habitability flag on the burg and clears it back to the roll", () => {
+    setSetting("astralTrek");
+    Burgs.setHabitable(1, false);
+    expect(pack.burgs[1].habitable).toBe(false);
+    expect(peopleOf(pack.burgs[1])).toBe(25_000_000); // 20M × 5² × 0.05
+    Burgs.setHabitable(1, undefined);
+    expect("habitable" in pack.burgs[1]).toBe(false);
   });
 });
 
