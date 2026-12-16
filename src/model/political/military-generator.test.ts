@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ASTRAL_GOODS_DATA } from "@/data/astral-goods";
+import { Accounts } from "@/model/economy/accounts";
+import { Goods } from "@/model/economy/goods-generator";
 import { PolityEconomy } from "@/model/economy/polity-economy";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
@@ -329,6 +332,25 @@ describe("Astral military units and generator", () => {
     const equipped = Military.getEquipped(1, { militia: 100, void_fleets: 50 });
     expect(equipped.militia).toBe(1);
     expect(equipped.void_fleets).toBe(1);
+  });
+
+  it("equips a capacity polity in full and keeps the goods gate for a market polity", () => {
+    setupAstralPack(85);
+    options.map.goods = structuredClone(ASTRAL_GOODS_DATA);
+    Goods.sync();
+    pack.deals = [[1]] as never; // the economy has run
+    vi.spyOn(Accounts, "getConsumption").mockReturnValue({ 11: 5 } as never); // 5 Conventional Munitions
+    const state = pack.states[1]!;
+    (options as { generation?: unknown }).generation = { setting: "astralImperium" };
+    state.economy = { mode: "command" } as never;
+    const command = Military.getEquipped(1, { void_fleets: 10, corvette_squadrons: 10 });
+    expect(command.void_fleets).toBe(1);
+    expect(command.corvette_squadrons).toBe(1);
+
+    state.economy = { mode: "market" } as never;
+    const market = Military.getEquipped(1, { void_fleets: 10, corvette_squadrons: 10 });
+    expect(market.void_fleets).toBe(0); // nothing it needs was consumed: the ships take the field as levies
+    expect(market.corvette_squadrons).toBeCloseTo((5 * 0.365 * 2) / 10); // EQUIPMENT: munitions cover corvettes partly
   });
 
   it("merges long platoon chains in linear time without duplicating composition counts", () => {

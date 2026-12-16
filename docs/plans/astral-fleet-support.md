@@ -1,6 +1,6 @@
 # Plan — Astral Fleet Support: Standard Hulls from Population, Paid in Capacity
 
-Updated: 2026-12-16. **Status: Phase 0 delivered; Phases 1–4 proposed.** Branch `astral_military`,
+Updated: 2026-12-16. **Status: Phases 0–1 delivered; Phases 2–4 proposed.** Branch `astral_military`,
 fast-forwarded to `origin/dev-001`. Inputs: `src/data/settings/*.ts`,
 `src/model/physical/astral-naming.ts`, `src/model/political/military-generator.ts`,
 `src/model/economy/polity-economy.ts`, `src/data/space-classes.ts`.
@@ -288,10 +288,15 @@ Tune the constants, never the formula.
   updated.
 - **Exit:** an average habitable system reads about a billion in Astral Trek; the suite passes.
 
-### Phase 1 — Capacity polities equip from capacity
+### Phase 1 — Capacity polities equip from capacity (delivered)
 
 - `Military.getEquipped` returns full equipment for every unit of a non-market polity. The gate
   stays for market polities.
+- On generated sectors the gate had been cutting the drafted fleet to corvettes and destroyers
+  (6,608 ships drafted, 3,976 kept) and turning a median 81% of ground strength into militia
+  levies; a command polity now drafts everything.
+- Tests: a command polity equips in full while a market polity keeps the gate (partial equipment
+  from munitions, none for ships needing parts).
 - **Exit:** a command polity drafts its ships and troops; no platoon becomes militia.
 
 ### Phase 2 — Standard hulls and fleet support

@@ -1744,9 +1744,15 @@ class MilitaryModule {
     return Math.ceil(rn(troops, 3));
   }
 
-  /** Share of each unit's conscripts what the state consumes of its goods equips; 1 with no goods or before the run */
+  /**
+   * Share of each unit's conscripts what the state consumes of its goods equips; 1 with no goods or
+   * before the run. A non-market polity always equips in full: its systems buy only the cheapest
+   * good per need, so consumption says nothing about readiness.
+   */
   getEquipped(stateId: number, demand: Record<string, number>): Record<string, number> {
     const units = options.map.military.units;
+    if (effectiveEconomyMode(pack.states[stateId]) !== "market")
+      return Object.fromEntries(units.map(unit => [unit.name, 1]));
     const consumed = Accounts.getConsumption(stateId);
     const goodsOf = (unit: MilitaryUnit) => (unit.goods ?? []).flatMap(goodId => Goods.get(goodId) ?? []);
     const needing = (goodId: number) => sum(units, unit => (unit.goods?.includes(goodId) ? demand[unit.name] || 0 : 0));
