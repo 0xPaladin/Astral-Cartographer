@@ -29,36 +29,70 @@ export interface ChartFactBurg {
   habitable?: boolean;
 }
 
+export interface ChartFactPack {
+  cells?: {
+    c?: number[][];
+    state?: ArrayLike<number>;
+    development?: ArrayLike<number>;
+    routes?: Record<number, Record<number, unknown>>;
+    religion?: ArrayLike<number>;
+    good?: ArrayLike<number>;
+  };
+  cultures?: Array<{ development?: number; removed?: boolean } | undefined>;
+  states?: Array<
+    | {
+        i?: number;
+        removed?: boolean;
+        culture?: number;
+        capital?: number;
+        alert?: number;
+        kingdom?: { unrest?: number };
+        campaigns?: Array<{ end?: number }>;
+        diplomacy?: string[];
+      }
+    | undefined
+  >;
+  provinces?: Array<{ i?: number; removed?: boolean; burg?: number } | undefined>;
+  religions?: Array<{ removed?: boolean } | undefined>;
+  markets?: Array<{ centerBurgId?: number } | undefined>;
+  burgs?: Array<ChartFactBurg | number | undefined>;
+  markers?: Array<{ hidden?: boolean; type: string; cell?: number; x: number; y: number }>;
+}
+
+function defaultGraph(): ChartFactPack | undefined {
+  return typeof pack === "undefined" ? undefined : pack;
+}
+
 /** Derive every chart fact for a system from its burg and the surrounding sector state. */
-export function chartFacts(burg: ChartFactBurg): ChartFacts {
+export function chartFacts(burg: ChartFactBurg, graph: ChartFactPack | undefined = defaultGraph()): ChartFacts {
   const stateId = burg.state ?? 0;
   const cultureId = burg.culture ?? 0;
-  const neighbors = burg.cell !== undefined ? (pack.cells?.c?.[burg.cell] ?? []) : [];
-  const stateAt = (cellId: number) => pack.cells?.state?.[cellId] ?? 0;
+  const neighbors = burg.cell !== undefined ? (graph?.cells?.c?.[burg.cell] ?? []) : [];
+  const stateAt = (cellId: number) => graph?.cells?.state?.[cellId] ?? 0;
   const development =
-    (burg.cell !== undefined ? pack.cells?.development?.[burg.cell] : undefined) ??
-    pack.cultures?.[cultureId]?.development ??
+    (burg.cell !== undefined ? graph?.cells?.development?.[burg.cell] : undefined) ??
+    graph?.cultures?.[cultureId]?.development ??
     0;
-  const state = pack.states?.[stateId];
+  const state = graph?.states?.[stateId];
   const stateCultureId = state && !state.removed ? (state.culture ?? 0) : 0;
 
-  const stateCapital = isStateCapital(burg, stateId);
-  const provinceCapital = !stateCapital && isProvinceCapital(burg.i);
+  const stateCapital = isStateCapital(burg, stateId, graph);
+  const provinceCapital = !stateCapital && isProvinceCapital(burg.i, graph);
   const core = isCoreOrCapital(burg);
 
   return {
-    anomaly: nearbyAnomalyFamilies(burg.cell, burg.x, burg.y).size > 0,
+    anomaly: nearbyAnomalyFamilies(burg.cell, burg.x, burg.y, graph).size > 0,
     bastion: Boolean(burg.citadel),
     border: neighbors.some(neighbor => stateAt(neighbor) !== stateId),
     capital: stateCapital || provinceCapital,
     core,
-    founder: isCultureFounder(burg.i, cultureId),
+    founder: isCultureFounder(burg.i, cultureId, graph),
     habitable: systemHabitable(burg),
     highTech: development >= ADVANCED_DEVELOPMENT,
     independent: !stateId || Boolean(state?.removed),
-    junction: laneCount(burg.cell) >= 3,
-    lowTech: isLowTech(burg.cell, development, stateAt, neighbors),
-    market: Boolean(pack.markets?.some(market => market?.centerBurgId === burg.i)),
+    junction: laneCount(burg.cell, graph) >= 3,
+    lowTech: isLowTech(burg.cell, development, stateAt, neighbors, graph),
+    market: Boolean(graph?.markets?.some(market => market?.centerBurgId === burg.i)),
     minority: Boolean(
       stateId && state && !state.removed && cultureId > 0 && stateCultureId > 0 && cultureId !== stateCultureId
     ),
@@ -68,37 +102,41 @@ export function chartFacts(burg: ChartFactBurg): ChartFacts {
     stateCapital,
     temple: Boolean(burg.temple),
     unstable: (state?.kingdom?.unrest ?? 0) >= 2 || (state?.alert ?? 0) >= 3,
-    war: Boolean(stateId && state && !state.removed && hasOpenWar(state, stateId))
+    war: Boolean(stateId && state && !state.removed && hasOpenWar(state, stateId, graph))
   };
 }
 
-function isStateCapital(burg: ChartFactBurg, stateId: number): boolean {
+function isStateCapital(burg: ChartFactBurg, stateId: number, graph: ChartFactPack | undefined): boolean {
   if (burg.capital) return true;
-  if (typeof pack === "undefined" || !pack) return false;
-  if (stateId && pack.states?.[stateId]?.capital === burg.i) return true;
-  return Boolean(pack.states?.some(s => s?.i && !s.removed && s.capital === burg.i));
+  if (!graph) return false;
+  if (stateId && graph.states?.[stateId]?.capital === burg.i) return true;
+  return Boolean(graph.states?.some(s => s?.i && !s.removed && s.capital === burg.i));
 }
 
-function isProvinceCapital(burgId: number): boolean {
-  if (typeof pack === "undefined" || !pack) return false;
-  return Boolean(pack.provinces?.some(p => p?.i && !p.removed && p.burg === burgId && p.i > 0));
+function isProvinceCapital(burgId: number, graph: ChartFactPack | undefined): boolean {
+  if (!graph) return false;
+  return Boolean(graph.provinces?.some(p => p?.i && !p.removed && p.burg === burgId && p.i > 0));
 }
 
-function hasOpenWar(state: { campaigns?: Array<{ end?: number }>; diplomacy?: string[] }, stateId: number): boolean {
+function hasOpenWar(
+  state: { campaigns?: Array<{ end?: number }>; diplomacy?: string[] },
+  stateId: number,
+  graph: ChartFactPack | undefined
+): boolean {
   if (state.campaigns?.some(campaign => campaign.end === undefined)) return true;
   return Boolean(
     state.diplomacy?.some(
       (relation, otherId) =>
-        otherId > 0 && otherId !== stateId && !pack.states?.[otherId]?.removed && relation === "Enemy"
+        otherId > 0 && otherId !== stateId && !graph?.states?.[otherId]?.removed && relation === "Enemy"
     )
   );
 }
 
-function isCultureFounder(burgId: number, cultureId: number): boolean {
-  if (cultureId <= 0 || typeof pack === "undefined" || !pack?.burgs) return false;
+function isCultureFounder(burgId: number, cultureId: number, graph: ChartFactPack | undefined): boolean {
+  if (cultureId <= 0 || !graph?.burgs) return false;
   let bestId = 0;
   let bestPop = -1;
-  for (const other of pack.burgs) {
+  for (const other of graph.burgs) {
     if (!other || typeof other !== "object" || !other.i || other.removed) continue;
     if ((other.culture ?? 0) !== cultureId) continue;
     const pop = other.population ?? 0;
@@ -114,20 +152,21 @@ function isLowTech(
   cell: number | undefined,
   development: number,
   stateAt: (cellId: number) => number,
-  neighbors: number[]
+  neighbors: number[],
+  graph: ChartFactPack | undefined
 ): boolean {
   if (cell === undefined || development <= 0 || development >= 54) return false;
   const neighborStates = new Set(neighbors.map(stateAt).filter(state => state > 0 && state !== stateAt(cell)));
   const neighborDevelopment = Math.max(
     0,
-    ...[...neighborStates].map(stateId => pack.cultures?.[pack.states?.[stateId]?.culture ?? 0]?.development ?? 0)
+    ...[...neighborStates].map(stateId => graph?.cultures?.[graph.states?.[stateId]?.culture ?? 0]?.development ?? 0)
   );
   return neighborDevelopment - development >= 25;
 }
 
-function laneCount(cell: number | undefined): number {
+function laneCount(cell: number | undefined, graph: ChartFactPack | undefined): number {
   if (cell === undefined) return 0;
-  const links = pack.cells?.routes?.[cell];
+  const links = graph?.cells?.routes?.[cell];
   return links ? Object.keys(links).length : 0;
 }
 
@@ -135,13 +174,14 @@ function laneCount(cell: number | undefined): number {
 export function nearbyAnomalyFamilies(
   cell: number | undefined,
   x: number | undefined,
-  y: number | undefined
+  y: number | undefined,
+  graph: ChartFactPack | undefined = defaultGraph()
 ): Set<string> {
   const families = new Set<string>();
-  if (typeof pack === "undefined" || !pack?.markers?.length) return families;
+  if (!graph?.markers?.length) return families;
   const reach = (typeof options === "undefined" ? 1000 : (options?.map?.graph?.width ?? 1000)) * 0.06;
   const reachSq = reach * reach;
-  for (const marker of pack.markers) {
+  for (const marker of graph.markers) {
     if (marker.hidden) continue;
     const family = ANOMALY_FAMILIES[marker.type];
     if (!family) continue;

@@ -215,6 +215,10 @@ export interface AdoptSystemOptions {
   sectorBurgId?: number;
   /** sector organizations snapshot used to mirror active HQ/outpost entries on the Main World */
   sectorFactions?: readonly Faction[];
+  /** resolved system hook id (reason) */
+  systemHook?: string;
+  /** resolved world tag ids */
+  worldTags?: string[];
   isSolPreset?: boolean;
 }
 

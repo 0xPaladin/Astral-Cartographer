@@ -1,10 +1,12 @@
 import { getSettingEras, getSettingPack } from "@/data/settings";
+import { systemHookFor } from "@/model/astral/system-hooks";
 import { DEAL_KINDS } from "@/model/economy/deals";
 import type { OptionsData } from "@/model/options/options-schema";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import { Emblems } from "@/model/political/emblems-generator";
 import { Provinces } from "@/model/political/provinces-generator";
 import type { Culture } from "@/model/society/cultures-generator";
+import { worldTagsFor } from "@/model/story/world-tags";
 import { policyFromState, profileFromState } from "@/model/system/system-stats";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { OriginBurgEconomy, OriginGoodFlow, OriginGoodRecord, SystemOriginContext } from "@/types/planetary";
@@ -74,6 +76,9 @@ export function extractSystemOriginContext(pack: PackedGraph, burgId: number): S
     }
   }
 
+  const hookId = systemHookFor(burgId, pack)?.id;
+  const tagIds = worldTagsFor(burgId, pack)?.ids;
+
   return {
     burgId,
     burgName: burg.name || "System",
@@ -87,6 +92,8 @@ export function extractSystemOriginContext(pack: PackedGraph, burgId: number): S
     religion,
     ...(burg.product !== undefined ? { product: burg.product } : {}),
     ...(burg.treasury !== undefined ? { treasury: burg.treasury } : {}),
+    ...(hookId ? { systemHook: hookId } : {}),
+    ...(tagIds?.length ? { worldTags: [...tagIds] } : {}),
     ...snapshotStats(pack, state?.i ?? 0),
     ...snapshotBurgEconomy(pack, burgId)
   };

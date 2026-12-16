@@ -176,6 +176,72 @@ export const DEVELOPMENTS: readonly DevelopmentDef[] = [
     kingdomStructureId: "watchtower",
     order: 160,
     allowMultiple: true
+  },
+  {
+    id: "agricomplex",
+    name: "Agricomplex",
+    icon: "icon-leaf",
+    category: "industry",
+    allowedAnchors: ["body", "region", "structure"],
+    tags: ["food", "habitation"],
+    kingdomStructureId: "granary",
+    order: 170,
+    allowMultiple: true
+  },
+  {
+    id: "academy",
+    name: "Academy",
+    icon: "icon-book",
+    category: "science",
+    allowedAnchors: ["body", "region", "structure"],
+    tags: ["education", "research"],
+    kingdomStructureId: "academy",
+    order: 180,
+    allowMultiple: true
+  },
+  {
+    id: "observatory",
+    name: "Observatory",
+    icon: "icon-compass",
+    category: "science",
+    allowedAnchors: ["body", "region", "structure"],
+    tags: ["science", "sensors"],
+    kingdomStructureId: "library",
+    order: 190,
+    allowMultiple: true
+  },
+  {
+    id: "archive",
+    name: "Archive",
+    icon: "icon-docs",
+    category: "science",
+    allowedAnchors: ["body", "region", "structure"],
+    tags: ["lore", "records"],
+    kingdomStructureId: "library",
+    order: 200,
+    allowMultiple: true
+  },
+  {
+    id: "detentionComplex",
+    name: "Detention Complex",
+    icon: "icon-lock",
+    category: "military",
+    allowedAnchors: ["body", "region", "structure"],
+    tags: ["security", "prison"],
+    kingdomStructureId: "jail",
+    order: 210,
+    allowMultiple: true
+  },
+  {
+    id: "ruinSite",
+    name: "Ruin Site",
+    icon: "icon-monument",
+    category: "civic",
+    allowedAnchors: ["body", "region", "belt"],
+    tags: ["heritage", "ruin"],
+    kingdomStructureId: "monument",
+    order: 220,
+    allowMultiple: true
   }
 ];
 
