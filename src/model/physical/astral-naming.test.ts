@@ -234,12 +234,21 @@ describe("the star systems", () => {
     expect(system.y).toBe(10);
   });
 
-  it("writes the tooltip line from the class and the traits", () => {
+  it("writes the tooltip line from the class, the hook and the traits", () => {
     const system = toSystem(pack.burgs[1]);
     expect(system.class).toBe(starClassFor(pack.burgs[1]).class); // the system reads the burg's roll
-    const homeworld = { ...system, class: "G", className: "yellow dwarf", traits: ["shipyard", "bastion"] };
-    expect(systemTip(homeworld)).toBe("G-class yellow dwarf. Shipyard, bastion. Click to edit");
-    expect(systemTip({ ...homeworld, traits: [] })).toBe("G-class yellow dwarf. Click to edit");
+    expect(system.hook?.name).toBeTruthy();
+    const homeworld = {
+      ...system,
+      class: "G",
+      className: "yellow dwarf",
+      hook: { id: "fleet-anchorage", name: "Fleet Anchorage", icon: "⚓" },
+      traits: ["shipyard", "bastion"]
+    };
+    expect(systemTip(homeworld)).toBe("G-class yellow dwarf. Fleet Anchorage. Shipyard, bastion. Click to edit");
+    expect(systemTip({ ...homeworld, traits: [] })).toBe("G-class yellow dwarf. Fleet Anchorage. Click to edit");
+    expect(systemTip({ ...homeworld, hook: undefined })).toBe("G-class yellow dwarf. Shipyard, bastion. Click to edit");
+    expect(systemTip({ ...homeworld, hook: undefined, traits: [] })).toBe("G-class yellow dwarf. Click to edit");
   });
 });
 

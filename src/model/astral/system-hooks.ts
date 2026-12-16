@@ -38,6 +38,16 @@ const ROLL_SALTS = 50;
 /** weight multiplier when an anomaly of a matching family sits within reach */
 const BOOST_WEIGHT = 4;
 
+/** Resolve every living system's hook in one deterministic pass. */
+export function systemHooksMap(): Map<number, SystemHookRead> {
+  const out = new Map<number, SystemHookRead>();
+  for (const [burgId, id] of runHookPass().assigned) {
+    const hook = systemHook(id);
+    if (hook) out.set(burgId, { burgId, id, hook });
+  }
+  return out;
+}
+
 /** The system's hook: its stored id when valid, else the chart's deterministic roll pass. */
 export function systemHookFor(burgId: number): SystemHookRead | null {
   if (!livingBurg(burgId)) return null;
@@ -67,12 +77,17 @@ export function eligibleHooks(burgId: number): string[] {
   return runHookPass(burgId).eligibleAtTarget ?? [];
 }
 
+/** The body of a system's hook (its reading without the name). */
+export function hookBodyHtml(hook: SystemHook): string {
+  return `<p class="astral-hook__reading">${escapeHtml(hook.reading)}</p>`;
+}
+
 /** The formatted readout for a system's hook: icon, name and one-line reading. */
 export function hookReadingHtml(hook: SystemHook): string {
   return (
     `<div class="astral-hook">` +
     `<div class="astral-hook__name"><span class="astral-hook__icon">${escapeHtml(hook.icon)}</span> ${escapeHtml(hook.name)}</div>` +
-    `<p class="astral-hook__reading">${escapeHtml(hook.reading)}</p>` +
+    hookBodyHtml(hook) +
     `</div>`
   );
 }

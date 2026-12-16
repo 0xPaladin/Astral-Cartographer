@@ -1,0 +1,172 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const tipMock = vi.fn();
+vi.mock("@/ui/tooltips", () => ({ tip: (...args: unknown[]) => tipMock(...args), clearMainTip: vi.fn() }));
+vi.mock("@/renderers/layers", () => ({ Layers: { show: vi.fn(), hide: vi.fn(), draw: vi.fn(), isOn: () => false } }));
+vi.mock("@/ui/map/viewbox-events", () => ({ applyDefaultViewboxEvents: vi.fn() }));
+vi.mock("@/ui/map/zoom", () => ({ zoomTo: vi.fn() }));
+vi.mock("@/renderers/draw-emblems", () => ({ removeEmblem: vi.fn() }));
+vi.mock("@/renderers/view-mode", () => ({ isAstralView: () => true, enterAstralSystemView: vi.fn() }));
+vi.mock("@/renderers/astral/system-markers", () => ({
+  starShape: () => ({ radius: 4, shape: "circle", fill: "#ff0" }),
+  writeAttrs: () => ""
+}));
+vi.mock("@/ui/dialog/dialog-helpers", () => ({
+  noteButton: (id: string) => `<button id="${id}"></button>`
+}));
+vi.mock("@/controllers", () => ({
+  Controllers: {
+    StyleEditor: { open: vi.fn() },
+    NotesEditor: { open: vi.fn() },
+    BurgEconomyOverview: { open: vi.fn() },
+    NameBaseEditor: { open: vi.fn() },
+    EmblemsEditor: { open: vi.fn() },
+    View3d: { open: vi.fn() },
+    AstralMode: { exit: vi.fn() }
+  }
+}));
+vi.mock("@/shell/shell-state", () => ({
+  astralShell: {
+    getState: () => ({ system: null, activeSystemBurgId: null }),
+    subscribe: () => () => {},
+    isSystemPopulationTopDown: () => true,
+    ensureSystemModel: vi.fn(),
+    enterSystemFromSector: vi.fn()
+  }
+}));
+vi.mock("@/shell/tabs/system-developments-editor", () => ({
+  openSystemDevelopmentsEditor: vi.fn()
+}));
+vi.mock("@/shell/tabs/system-editors", () => ({
+  openSystemBeltsEditor: vi.fn(),
+  openSystemCharactersEditor: vi.fn(),
+  openSystemCulturesEditor: vi.fn(),
+  openSystemFactionsEditor: vi.fn(),
+  openSystemGoodsEditor: vi.fn(),
+  openSystemMoonsEditor: vi.fn(),
+  openSystemPlanetsEditor: vi.fn(),
+  openSystemPolitiesEditor: vi.fn(),
+  openSystemPortalsEditor: vi.fn(),
+  openSystemRegionsEditor: vi.fn(),
+  openSystemRoutesEditor: vi.fn(),
+  openSystemStructuresEditor: vi.fn()
+}));
+vi.mock("@/model/economy/prosperity", () => ({ Prosperity: { getBurg: () => undefined } }));
+vi.mock("@/model/system/system-stats", () => ({ forSystemBurg: () => undefined }));
+vi.mock("@/model/system/system-developments", () => ({
+  resolveInstallationSummary: () => ({
+    capital: { active: false, legacy: false, count: 0, names: [] },
+    port: { active: false, legacy: false, count: 0, names: [] },
+    citadel: { active: false, legacy: false, count: 0, names: [] },
+    walls: { active: false, legacy: false, count: 0, names: [] },
+    plaza: { active: false, legacy: false, count: 0, names: [] },
+    temple: { active: false, legacy: false, count: 0, names: [] },
+    shanty: { active: false, legacy: false, count: 0, names: [] }
+  })
+}));
+vi.mock("@/model/physical/astral-system", () => ({
+  systemDetailsFor: () => ({ stars: [], planets: [] })
+}));
+
+import { SYSTEM_HOOK_GROUPS, SYSTEM_HOOK_IDS, systemHook } from "@/data/system-hooks";
+import { AstralSystemEditor } from "./astral-system-editor";
+
+describe("AstralSystemEditor Reason block", () => {
+  beforeEach(() => {
+    tipMock.mockReset();
+    document.body.innerHTML = `<div id="dialogs"></div>`;
+    vi.stubGlobal("options", {
+      app: { mode: null },
+      map: {
+        seed: "Editor-Seed",
+        graph: { width: 1000, height: 1000 },
+        units: { population: { scale: 1000, urbanization: { rate: 1 } }, money: { unit: "Cr" } }
+      },
+      generation: { setting: "astralTrek" }
+    });
+    const starStyle = { fill: "#ffd27d", stroke: "#000", radius: 4, options: { glow: false }, attrs: {} };
+    vi.stubGlobal("styles", {
+      systems: {
+        options: { glow: false },
+        groups: { O: starStyle, B: starStyle, A: starStyle, F: starStyle, G: starStyle, K: starStyle, M: starStyle }
+      }
+    });
+    vi.stubGlobal("pack", {
+      cells: {
+        c: [[1], [0]],
+        state: [1, 1],
+        province: [0, 0],
+        religion: [1, 1],
+        development: [80, 50],
+        routes: [{}, {}]
+      },
+      cultures: [
+        { i: 0, name: "Wild" },
+        { i: 1, name: "Terran", development: 80 }
+      ],
+      states: [
+        { i: 0, name: "Independent" },
+        { i: 1, name: "Solis", capital: 1, culture: 1 }
+      ],
+      religions: [{ i: 0 }, { i: 1 }],
+      provinces: [{ i: 0 }],
+      markets: [],
+      markers: [],
+      burgs: [
+        0,
+        {
+          i: 1,
+          name: "Sol",
+          cell: 0,
+          x: 10,
+          y: 10,
+          population: 20,
+          state: 1,
+          culture: 1,
+          capital: 1,
+          port: 1,
+          coa: { shield: "heater" }
+        }
+      ]
+    });
+  });
+
+  it("renders Reason above Tags with grouped options, picks, rolls, and reverts refused writes", () => {
+    AstralSystemEditor.open(1);
+
+    const hookBlock = document.getElementById("astralSystemHook")!;
+    const tagsBlock = document.getElementById("astralSystemTags")!;
+    expect(hookBlock.compareDocumentPosition(tagsBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const select = document.getElementById("systemHookSelect") as HTMLSelectElement;
+    expect(select.querySelectorAll("optgroup")).toHaveLength(SYSTEM_HOOK_GROUPS.length);
+    expect(select.options).toHaveLength(SYSTEM_HOOK_IDS.length);
+
+    const initialId = select.value;
+    const body = document.getElementById("systemHookBody")!;
+    expect(body.textContent).toContain(systemHook(initialId)!.reading);
+
+    // Pick writes burg.systemHook and updates reading
+    select.value = "dark-reserve";
+    select.dispatchEvent(new Event("change"));
+    expect((pack.burgs[1] as { systemHook?: string }).systemHook).toBe("dark-reserve");
+    expect(body.textContent).toContain(systemHook("dark-reserve")!.reading);
+
+    // Roll button picks a different hook and writes it
+    document.getElementById("systemHookRoll")!.click();
+    const rolledId = (pack.burgs[1] as { systemHook?: string }).systemHook!;
+    expect(rolledId).not.toBe("dark-reserve");
+    expect(select.value).toBe(rolledId);
+    expect(body.textContent).toContain(systemHook(rolledId)!.reading);
+
+    // Refused pick reverts and surfaces tryEdit error tip
+    const bogus = new Option("Invalid", "no-such-hook");
+    select.add(bogus);
+    select.value = "no-such-hook";
+    select.dispatchEvent(new Event("change"));
+    expect(tipMock).toHaveBeenCalledWith(expect.stringContaining("no-such-hook"), false, "error");
+    expect((pack.burgs[1] as { systemHook?: string }).systemHook).toBe(rolledId);
+    expect(select.value).toBe(rolledId);
+  });
+});

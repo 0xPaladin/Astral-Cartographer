@@ -1,6 +1,6 @@
 # Plan — System Hooks: every system gets a reason
 
-**Created:** 2026-12-16. **Status:** Phases 1–3 shipped (the 79-hook catalog; shared extended `ChartFacts`; deterministic quota-aware roll pass, `burg.systemHook` storage, `Burgs.setSystemHook` / `rollSystemHook` on the edit journal, and `hookReadingHtml`).
+**Created:** 2026-12-16. **Status:** Phases 1–4 shipped (the 79-hook catalog; shared extended `ChartFacts`; deterministic quota-aware roll pass, `burg.systemHook` storage and journal; Reason column/search/CSV in Star Systems overview, Reason block in System Editor, and `systemTip`).
 
 **Companions:** [world-tags.md](world-tags.md) (the storage and roll precedent this follows), [astral-anomalies.md](astral-anomalies.md) (the anomaly families the rolls read), [sector-premises.md](sector-premises.md).
 
@@ -280,7 +280,7 @@ catalog's descriptive role.
 | **1 — Catalog** ✅ | `system-hooks.json` (79) + `system-hooks.ts` + `system-hooks.test.ts`: ids kebab-case, names unique, readings non-empty, glyph icons valid, groups valid, requires from the 18-fact vocabulary (`stateCapital`/`provinceCapital` for `bureau-world`/`vassal-court`), caps valid, boosts known families (`boost: string[]`), 29 uncapped fallback hooks (≥10), the flavor guard. | `src/data/system-hooks.*` | The content tests pass. | L |
 | **2 — Shared chart facts** ✅ | `ChartFacts` extracted to `src/model/astral/chart-facts.ts`, vocabulary extended to 19 facts (§4.3); `world-tags.ts` reads the shared module unchanged. | `chart-facts.ts`, `chart-facts.test.ts`, `world-tags.ts` | The tag suites pass unchanged; new facts tested. | S–M |
 | **3 — Model** ✅ | The roll pass (order, quotas, 4× anomaly boosts, fallback), `systemHookFor` / `nextHook` / `eligibleHooks` / `hookReadingHtml`, `Burg.systemHook`, `Burgs.setSystemHook` / `rollSystemHook` on the edit journal. | `src/model/astral/system-hooks.ts`, `burgs-generator.ts`, `edit-journal.ts` | Determinism; quotas; stored wins; unknown falls back; the journal round-trip. | M |
-| **4 — Surfaces** | Overview Reason column (search + CSV), editor Reason block (Roll + grouped select), tooltip line. | `astral-systems.ts`, `astral-system-editor.ts`, `astral-naming.ts` | The column, the search and the block write the field. | M |
+| **4 — Surfaces** ✅ | Overview Reason column (icon + name, search + CSV), editor Reason block (Roll + grouped select + `.astral-hook` card), `systemTip` line (`StarSystem.hook`), and `systemHooksMap` batch pass. | `astral-systems.ts`, `astral-system-editor.ts`, `astral-naming.ts`, `tag.css` | Overview, editor, and tooltip tests pass. | M |
 | **5 — Chart icon (optional)** | The hook emoji on the system marker, zoom-gated, behind a Display chip. | `src/renderers/astral/system-markers.ts` | Toggling the chip redraws. | S |
 | **6 — Dynamic readings (optional)** | The `{good}` token interpolates the leading produced good. | `system-hooks.ts` | `major-exporter` names each system's own good. | S |
 | **7 — Implications (optional)** | 2–4 play bullets per hook (`implications: string[]`), rendered under the reading. | data + formatter | The block reads substantially. | L |
