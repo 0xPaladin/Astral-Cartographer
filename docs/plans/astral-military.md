@@ -43,7 +43,8 @@ existing `Regiment` components. The fantasy military model outside Astral is unt
    no real-world proper nouns. Regime epithets stay Astral-specific.
 8. **Reuse the existing draft in Phase 2.** The current per-cell/platoon draft already handles
    population, goods, levies, tech gates and rosters. Phase 2 aggregates it into formations; a
-   national manpower/hull pool can replace it later without changing the containers.
+   national manpower/hull pool can replace it later without changing the containers. The hull pool
+   is planned in [astral-fleet-support.md](astral-fleet-support.md).
 
 ## 3. Why the current model feels feudal
 
