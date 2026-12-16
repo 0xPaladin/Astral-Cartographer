@@ -120,7 +120,15 @@ class CorruptionModule {
 
   private index(): void {
     const isAstral = Boolean(typeof options !== "undefined" && options.map?.astral);
-    const sources = [pack.deals, pack.states, pack.provinces, pack.cells?.i, pack.cells?.development, isAstral, Pack.revision];
+    const sources = [
+      pack.deals,
+      pack.states,
+      pack.provinces,
+      pack.cells?.i,
+      pack.cells?.development,
+      isAstral,
+      Pack.revision
+    ];
     if (sources.every((source, k) => source === this.sources[k])) return;
     this.sources = sources;
     this.byState = [];

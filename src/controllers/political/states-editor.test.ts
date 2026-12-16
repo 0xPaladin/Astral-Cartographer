@@ -42,6 +42,7 @@ describe("StatesEditor", () => {
     vi.stubGlobal("options", {
       app: { mode: null },
       map: {
+        graph: { width: 1000, height: 1000 },
         units: {
           distance: { scale: 1, unit: "mi" },
           population: { scale: 1000, urbanization: { rate: 0.2 } },
