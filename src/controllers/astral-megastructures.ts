@@ -91,7 +91,7 @@ const CSV_COLUMNS = [
   "Status",
   "System",
   "Star Class",
-  "Empire",
+  "State",
   "Sector",
   "Anchor / Location",
   "Orbit (AU)",
@@ -184,7 +184,7 @@ const columns: EditorColumn<MegastructureRow>[] = [
   },
   {
     key: "state",
-    label: t("Empire"),
+    label: t("State"),
     width: "6.5em",
     mobileHidden: true,
     sortBy: r => r.entry.stateName,
@@ -551,7 +551,7 @@ function renderVesselRow(row: MegastructureRow): string {
       <option value="sector"${vessel.location.kind === "sector" ? " selected" : ""}>Deep Space</option>
       <option value="transit"${vessel.location.kind === "transit" ? " selected" : ""}>Transit</option>
     </select>
-    <select data-col="vesselStateId" title="Owning empire">${stateOpts || `<option value="0">Independent</option>`}</select>
+    <select data-col="vesselStateId" title="Owning state">${stateOpts || `<option value="0">Independent</option>`}</select>
     <div data-col="province" title="${escapeHtml(entry.provinceName)}">${escapeHtml(entry.provinceName || "—")}</div>
     <select data-col="vesselClass" title="Vessel class">${VESSEL_CLASSES.map(
       c => `<option value="${c}"${c === vessel.vesselClass ? " selected" : ""}>${VESSEL_CLASS_LABELS[c]}</option>`
@@ -647,7 +647,7 @@ function renderDialog(): void {
         ${STRUCTURE_STATUSES.map(s => `<option value="${s}">${s}</option>`).join("")}
       </select></label>
       <label for="sectorMegastructSystem">${t("System")}: <select id="sectorMegastructSystem"></select></label>
-      <label for="sectorMegastructState">${t("Empire")}: <select id="sectorMegastructState"></select></label>
+      <label for="sectorMegastructState">${t("State")}: <select id="sectorMegastructState"></select></label>
     </div>
     <div id="sectorMegastructFooter" class="totalLine">
       <div style="margin-left: 5px">${t("Megastructures")}:&nbsp;<span id="sectorMegastructCount">0</span></div>

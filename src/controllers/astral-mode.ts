@@ -18,7 +18,7 @@ import type { OptionsData } from "@/model/options/options-schema";
 import { pickFor, sectorWordFor } from "@/model/physical/astral-naming";
 import { Burgs } from "@/model/political/burgs-generator";
 import { FACTION_SECTOR_SCALE, FACTION_WORLD_SCALE } from "@/model/political/faction-scale";
-import { generateFactionName, syncFactionState } from "@/model/political/factions-generator";
+import { generateFactionName, nodeBuildings, syncFactionState } from "@/model/political/factions-generator";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   getAstralMilitaryUnits,
@@ -505,11 +505,13 @@ function reverseAstralState(previous: Profile | null): void {
       if (!faction) continue;
       faction.name = snap.name;
       faction.scale = snap.scale ?? FACTION_WORLD_SCALE;
-      if (snap.hqBuildingName && faction.hq?.building) faction.hq.building.name = snap.hqBuildingName;
+      const hqBld = faction.hq ? nodeBuildings(faction.hq)[0] : undefined;
+      if (snap.hqBuildingName && hqBld) hqBld.name = snap.hqBuildingName;
       if (snap.outpostBuildingNames) {
         (faction.outposts ?? []).forEach((op, idx) => {
           const prevName = snap.outpostBuildingNames?.[idx];
-          if (prevName && op.building) op.building.name = prevName;
+          const opBld = nodeBuildings(op)[0];
+          if (prevName && opBld) opBld.name = prevName;
         });
       }
     }

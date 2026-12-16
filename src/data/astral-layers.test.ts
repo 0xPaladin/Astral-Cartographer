@@ -23,9 +23,13 @@ describe("the Astral layer profiles", () => {
     for (const preset of Object.values(ASTRAL_PRESETS)) expect(preset.layers).not.toContain("coreRim");
     for (const preset of Object.values(ASTRAL_PRESETS)) expect(preset.layers).not.toContain("composition");
     for (const preset of Object.values(ASTRAL_PRESETS)) expect(preset.layers).not.toContain("nebulae");
+    expect(ASTRAL_LAYER_TOGGLES.has("goods")).toBe(false);
+    expect(ASTRAL_LAYER_TOGGLES.has("markets")).toBe(false);
+    expect(ASTRAL_LAYER_TOGGLES.get("states")?.label).toBe("States");
+    expect(ASTRAL_PRESETS.empires.name).toBe("States");
   });
 
-  it("shows only empires, hyperlanes, networks, systems, labels and the scale bar by default", () => {
+  it("shows only states, hyperlanes, networks, systems, labels and the scale bar by default", () => {
     const ids = ASTRAL_PRESETS[ASTRAL_DEFAULT_PRESET].layers;
     expect([...ids].sort()).toEqual(["labels", "networks", "routes", "scaleBar", "states", "systems"]);
   });

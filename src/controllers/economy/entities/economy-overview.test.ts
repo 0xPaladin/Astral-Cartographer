@@ -120,7 +120,7 @@ beforeEach(() => {
     exportedUnits: [],
     importedUnits: []
   });
-  vi.spyOn(SystemEconomy, "get").mockReturnValue({
+  const systemLedger = {
     burgId: 1,
     stateId: 1,
     mode: "command",
@@ -138,39 +138,103 @@ beforeEach(() => {
     net: 1.5,
     stockpile: 0,
     access: 0.8,
-    unrest: 0.1
-  } as never);
+    unrest: 0.1,
+    frictionBreakdown: {
+      reach: 0.05,
+      corruption: 0.05,
+      admin: 0.1,
+      reachRate: 0.025,
+      corruptionRate: 0.025,
+      adminRate: 0.05,
+      capped: false
+    },
+    adjustments: { faction: 0, user: 0, sim: 0 },
+    prosperityBreakdown: {
+      needsMet: 1,
+      comfort: 1.5,
+      variety: 1.9,
+      infrastructure: 0.5,
+      needsFloor: 0.8,
+      accessFloor: 0.65,
+      shortageRatio: 0,
+      shortageUnrest: 0,
+      sizeUnrest: 0,
+      unrestMultiplier: 1.1,
+      factionAccess: 0,
+      factionUnrest: 0
+    }
+  } as never;
+  vi.spyOn(SystemEconomy, "get").mockReturnValue(systemLedger);
+  vi.spyOn(SystemEconomy, "all").mockReturnValue([systemLedger]);
 });
 
 describe("EconomyOverview command state", () => {
-  it("shows the polity pool, budget priorities and forces without credits", () => {
+  it("shows the reordered cards, system population total and Access bar in Budget priorities", () => {
     EconomyOverview.open("state", 1);
     const body = document.querySelector("#stateEconomy1Body")!;
+    const labels = [...body.querySelectorAll(".cards .label")].map(el => el.textContent?.trim());
 
-    expect(body.textContent).toContain("Gross");
-    expect(body.textContent).toContain("Net pool");
+    expect(labels).toEqual([
+      "Economy",
+      "State size",
+      "Population",
+      "Net pool",
+      "Upkeep",
+      "Supply security",
+      "Prosperity",
+      "Unrest",
+      "Hard currency"
+    ]);
+    const popCard = [...body.querySelectorAll(".cards .card")].find(
+      el => el.querySelector(".label")?.textContent?.trim() === "Population"
+    );
+    expect(popCard?.querySelector(".value")?.textContent).toBe("1M");
     expect(body.textContent).toContain("Budget priorities");
-    expect(body.textContent).toContain("Friction");
-    expect(body.textContent).toContain("Supply security");
-    expect(body.textContent).toContain("Stockpile");
-    expect(body.textContent).toContain("Hard currency");
+    expect(body.textContent).toContain("Pool");
+    expect(body.textContent).toContain("80%");
+    const accessRow = [...body.querySelectorAll(".row.budget")].find(
+      el => el.querySelector(".name")?.textContent?.trim() === "Access"
+    );
+    expect(accessRow).toBeTruthy();
+    expect(accessRow?.textContent).toContain("80%");
+    expect(accessRow?.lastElementChild?.textContent?.trim()).toBe("");
+    expect(body.textContent).not.toContain("Gross");
+    expect(body.textContent).not.toContain("Friction");
+    expect(body.textContent).not.toContain("Local upkeep");
+    expect(body.textContent).not.toContain("System contributions");
+    expect(body.textContent).not.toContain("Total population");
+    expect(body.textContent).not.toContain("Stockpile");
     expect(body.textContent).not.toContain("Sales tax");
   });
 
-  it("opens the system capacity dialog for a non-market system", () => {
+  it("opens the system capacity dialog with breakdowns, adjustments and prosperity without state panels", () => {
     EconomyOverview.openSystemCapacity(1);
     const body = document.querySelector("#systemCapacity1Body")!;
 
     expect(body.textContent).toContain("People");
     expect(body.textContent).toContain("Productivity");
     expect(body.textContent).toContain("Gross");
-    expect(body.textContent).toContain("Friction");
+    expect(body.textContent).toContain("Friction & Upkeep");
+    expect(body.textContent).toContain("Reach friction");
+    expect(body.textContent).toContain("Population upkeep");
+    expect(body.textContent).toContain("Adjustments");
     expect(body.textContent).toContain("Distributable");
     expect(body.textContent).toContain("Local upkeep");
     expect(body.textContent).toContain("Net");
     expect(body.textContent).toContain("Shortage");
-    expect(body.textContent).toContain("Access");
-    expect(body.textContent).toContain("Unrest");
+    expect(body.textContent).toContain("Prosperity");
+    const pros = body.querySelector("#systemCapacityProsperity1")!;
+    expect(pros.textContent).toContain("Comfort");
+    expect(pros.textContent).toContain("Variety");
+    expect(pros.textContent).toContain("• Shortage");
+    expect(pros.textContent).toContain("• Size");
+    expect(pros.textContent).toContain("• Profile");
+    expect(pros.textContent).not.toContain("Access");
+    expect(pros.textContent).not.toContain("Access floor");
+    expect(pros.textContent).not.toContain("Needs met");
+    expect(pros.textContent).not.toContain("Infrastructure");
+    expect(body.textContent).not.toContain("Budget priorities");
+    expect(body.textContent).not.toContain("Starbase capacity");
     expect(body.textContent).not.toContain("Revenue and expenses");
   });
 

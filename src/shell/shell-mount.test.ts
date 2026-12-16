@@ -1089,17 +1089,47 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(createSector.hidden).toBe(false);
     expect(createPlanet.hidden).toBe(true);
 
-    // Display tab: the sector layer chips carry Cargo and Military toggles, no editor shortcuts
+    // Display tab: the sector layer chips use State terminology and omit Cargo/Markets, no editor shortcuts
     mounted.root.querySelector<HTMLButtonElement>('[data-tab="layers"]')!.click();
     const displayPanel = mounted.root.querySelector<HTMLElement>('[data-panel="layers"]')!;
     const layerLabels = [...displayPanel.querySelectorAll<HTMLButtonElement>("[data-sector-layer]")].map(
       btn => btn.textContent
     );
-    expect(layerLabels).toContain("Cargo");
+    expect(layerLabels).toContain("States");
     expect(layerLabels).toContain("Military");
+    expect(layerLabels).not.toContain("Cargo");
+    expect(layerLabels).not.toContain("Markets");
     expect(layerLabels).not.toContain("Trade");
     expect(displayPanel.querySelector('[data-action="open-goods"]')).toBeNull();
     expect(displayPanel.querySelector('[data-action="open-military"]')).toBeNull();
+
+    // Editors tab: Sector groups and buttons match refactored structure and State terminology
+    mounted.root.querySelector<HTMLButtonElement>('[data-tab="editors"]')!.click();
+    const editorsSector = mounted.root.querySelector<HTMLElement>(
+      '[data-panel="editors"] [data-scale-panel="sector"]'
+    )!;
+    const editorSections = [...editorsSector.querySelectorAll<HTMLElement>(".astral-section")].map(section => ({
+      title: section.querySelector(".astral-caption")?.textContent,
+      buttons: [...section.querySelectorAll<HTMLButtonElement>("[data-sector-editor]")].map(b => b.textContent)
+    }));
+    expect(editorSections).toEqual([
+      {
+        title: "States",
+        buttons: ["Star Systems", "States", "State Size Profiles", "Galactic Sectors", "Diplomacy", "Fleets & Armies"]
+      },
+      {
+        title: "Infrastructure & Anomalies",
+        buttons: ["Hyperlanes", "FTL Networks", "Megastructures", "Production Chains", "Anomalies", "Zones"]
+      },
+      {
+        title: "Peoples",
+        buttons: ["Species & Cultures", "Namebase Editor", "Creeds", "Organizations", "Characters", "Emblems"]
+      },
+      {
+        title: "Presentation",
+        buttons: ["Units & Scale", "Labels", "Rulers", "Data Charts"]
+      }
+    ]);
 
     // Selecting a star system enables System scale and opens the System Editor instead of an inspector card
     document.dispatchEvent(new CustomEvent("astral:system-select", { detail: { burgId: 1 } }));

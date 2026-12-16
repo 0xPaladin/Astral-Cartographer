@@ -3,6 +3,7 @@ import { stateCorruption } from "@/model/physical/living-rulers";
 import { stashCorruptionTemptation, stateStashSplendor } from "@/model/physical/living-stash";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { State } from "@/model/political/states-generator";
+import { Development } from "@/model/society/development-generator";
 import { getDecima } from "@/model/units";
 
 /** What sets a province's corruption apart from its state's: its distance from the capital and its minorities */
@@ -21,6 +22,21 @@ const REMOTE_CORRUPTION = 0.5; // how much more corrupt a fully remote province 
 const DIVERSITY_CORRUPTION = 1; // likewise a province of strangers only
 export const ADMINISTRATION_NEED = 0.1; // administration's money a person a day that curbs corruption fully
 const ADMINISTRATION_CURB = 0.5; // the share of corruption a fully paid administration curbs
+
+/** Scale maximum reach by state development: 1× at dev 50, ~2.53× at 90, 3× at 100. */
+export function reachDevelopmentFactor(development: number | undefined): number {
+  if (development === undefined || !Number.isFinite(development)) return 1;
+  const clamped = Math.max(0, Math.min(100, development));
+  return 0.5 + clamped / 100 + Math.max(0, (clamped - 60) / 40) * 1.5;
+}
+
+function safeDevelopmentAverages(ids: ArrayLike<number>): (number | undefined)[] {
+  try {
+    return Development.getAverages(ids);
+  } catch {
+    return [];
+  }
+}
 
 /** Percent of a state's spending officials pocket: its budget's, varied by province and curbed by administration */
 class CorruptionModule {
@@ -103,7 +119,8 @@ class CorruptionModule {
   }
 
   private index(): void {
-    const sources = [pack.deals, pack.states, pack.provinces, pack.cells?.i, Pack.revision];
+    const isAstral = Boolean(typeof options !== "undefined" && options.map?.astral);
+    const sources = [pack.deals, pack.states, pack.provinces, pack.cells?.i, pack.cells?.development, isAstral, Pack.revision];
     if (sources.every((source, k) => source === this.sources[k])) return;
     this.sources = sources;
     this.byState = [];
@@ -144,17 +161,18 @@ class CorruptionModule {
       if ((cells.religion?.[cellId] || 0) !== faiths[state.i]) strangers[state.i][index] += people / 2;
     }
 
-    let reach = 0; // read when first needed
+    const developmentByState = cells.development ? safeDevelopmentAverages(cells.state) : [];
+    const baseReach = REMOTE_DECIMAS * getDecima();
     this.byState.forEach((list, stateId) => {
       const capital = burgs[states[stateId].capital];
+      const reach = baseReach * reachDevelopmentFactor(developmentByState[stateId]);
       const total = list.reduce((sum, d) => sum + d.people, 0);
       list.forEach((province, k) => {
         province.share = total ? province.people / total : 0;
         province.diversity = province.people ? strangers[stateId][k] / province.people : 0;
         const burg = province.burg;
         if (!burg || !capital || burg === capital) return;
-        const overseas = cells.f?.[burg.cell] !== cells.f?.[capital.cell];
-        reach ||= REMOTE_DECIMAS * getDecima();
+        const overseas = !isAstral && cells.f?.[burg.cell] !== cells.f?.[capital.cell];
         province.remoteness = overseas ? 1 : Math.min(1, Math.hypot(burg.x - capital.x, burg.y - capital.y) / reach);
       });
       const mean = (key: "remoteness" | "diversity") => list.reduce((sum, d) => sum + d.share * d[key], 0);

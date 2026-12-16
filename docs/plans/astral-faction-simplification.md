@@ -125,23 +125,27 @@ The migration is idempotent and runs in `auto-update.ts` plus `Factions.add()`.
 - `ensureFactionNodeSim()` no longer copies assets into `sim.civBuildings` and clears the legacy
   `sim.buildings` / `sim.civBuildings` duplicates on every reconcile.
 - Legacy assets add one signature room each to `node.building`, idempotently.
-- Legacy personnel extras become hidden `legacy_staff` / `legacy_guards` teams with a `count`, so
-  headcount is preserved. The extras stay for the old editor until phase 3.
+- Legacy personnel extras become real crews with a `count`, so headcount is preserved: staff becomes
+  the team that fits the organization (driver, cutpurse, soldier, acolyte, bureaucrat, lackey or
+  apprentice) and guards become **Security** (`guards`) teams. Extras are cleared after conversion.
 - Hidden migration crews are filtered out of the team pickers.
 
 **Remaining:** exact extra removal and asset-field deletion happen with the UI cleanup.
 
 ### Phase 3 — UI and projects (delivered)
 
-- The manage dialog now has **HQ & Branches** and **Crews & Buildings** only; the Assets and Forces tabs
-  are gone.
-- The Crews & Buildings tab is the Pathfinder building/room editor: switch the building, add/remove
-  teams, add/remove rooms, and manage HQ managers.
+- The manage dialog now has **HQ & Branches** and the scale-named **Installations & Teams** tab only; the
+  Assets and Forces tabs are gone.
+- The Installations & Teams tab is two flat tables: one row per team and one row per installation, each
+  with an editable **Location** column. Team type, count and output (including **Internal**, which keeps
+  the crew out of credit/production) are edited inline; the installation select switches the building and
+  the room count opens a resizable **Building Editor** with column show/hide for adding, changing or
+  removing rooms. The HQ managers stay below the tables.
 - Asset queue controls, asset rows, `formatAssetBenefits`, and all editor imports of the asset catalog
   are removed.
 - The overview now shows **Rooms** instead of **Forces**, and both staff and guard columns are read-only
   crew totals.
-- Asset construction is replaced by direct building/room construction in the Crews tab.
+- Asset construction is replaced by direct building/room construction in the Installations & Teams tab.
 - `faction-assets.ts`, `FactionAssetDef` and stored asset projects remain only for legacy market/project
   code; phase 5 deletes them.
 

@@ -449,7 +449,7 @@ export function openSystemCharacterDetails(controller: AstralShellController, ch
   const roleRowHtml = (role: SystemCharacterRole): string => /* html */ `
     <tr data-sys-role-row>
       <td><select data-role="type">${ROLE_TYPES.map(type => `<option value="${type}"${role.type === type ? " selected" : ""}>${escapeHtml(roleName(type, capitalize(type), settingId))}</option>`).join("")}</select></td>
-      <td><select data-role="targetKind">${TARGET_KINDS.map(kind => `<option value="${kind}"${role.targetKind === kind ? " selected" : ""}>${capitalize(kind)}</option>`).join("")}</select></td>
+      <td><select data-role="targetKind">${TARGET_KINDS.map(kind => `<option value="${kind}"${role.targetKind === kind ? " selected" : ""}>${kind === "polity" ? "State" : capitalize(kind)}</option>`).join("")}</select></td>
       <td><input data-role="targetId" value="${escapeHtml(role.targetId)}" /></td>
       <td><input data-role="from" type="number" value="${role.from}" style="width: 4.5em;" /></td>
       <td><input data-role="to" type="number" value="${role.to ?? ""}" style="width: 4.5em;" /></td>

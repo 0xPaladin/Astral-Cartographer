@@ -12,6 +12,7 @@ import {
   removeDevelopment,
   resolveDevelopments,
   resolveInstallationSummary,
+  seedSystemDevelopments,
   updateDevelopment,
   validateDevelopmentAnchor
 } from "./system-developments";
@@ -208,5 +209,22 @@ describe("system development operations", () => {
     const resolved = resolveDevelopments(input);
     expect(resolved).toHaveLength(1);
     expect(resolved[0]!.name).toBe("Port");
+  });
+
+  it("seeds initial developments when anything besides the star is present", () => {
+    const bareStar = { ...host(), bodies: [], belts: [], structures: [] };
+    expect(seedSystemDevelopments(bareStar, { port: 1 }).developments).toHaveLength(0);
+
+    const withBodyNoFlags = seedSystemDevelopments(host(), {});
+    expect(withBodyNoFlags.developments).toHaveLength(1);
+    expect(withBodyNoFlags.developments[0]!.source).toBe("generated");
+    expect(withBodyNoFlags.developments[0]!.lock).toBe(false);
+
+    const withBeltOnly = { ...host(), bodies: [], structures: [] };
+    expect(seedSystemDevelopments(withBeltOnly, {}).developments.map(d => d.defId)).toEqual(["mine"]);
+
+    const withFlags = seedSystemDevelopments(host(), { port: 1, temple: 1 });
+    expect(withFlags.developments.map(d => d.defId)).toEqual(["spaceport", "shrine"]);
+    expect(withFlags.developments.every(d => d.source === "generated" && !d.lock)).toBe(true);
   });
 });

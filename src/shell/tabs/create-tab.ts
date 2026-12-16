@@ -328,7 +328,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           <input type="number" class="astral-number" data-number="cultures" min="1" max="40" step="1" />
         </div>
         <div class="astral-field">
-          <label class="astral-field__label" data-label="states">Empires</label>
+          <label class="astral-field__label" data-label="states">States</label>
           <input type="range" class="astral-range" data-bind="states" min="0" max="60" step="1" />
           <input type="number" class="astral-number" data-number="states" min="0" max="60" step="1" />
         </div>
@@ -372,16 +372,16 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
             </div>
             <div class="astral-caption" data-role="premise-blurb"></div>
             <div class="astral-row">
-              <label class="astral-chip" title="An empire's land is one culture"><input type="checkbox" class="native" data-premise-rule="oneCulturePerEmpire"/><span>One culture per empire</span></label>
-              <label class="astral-chip" title="Every culture seats one empire, never two"><input type="checkbox" class="native" data-premise-rule="oneEmpirePerCulture"/><span>One empire per culture</span></label>
+              <label class="astral-chip" title="A state's land is one culture"><input type="checkbox" class="native" data-premise-rule="oneCulturePerEmpire"/><span>One culture per state</span></label>
+              <label class="astral-chip" title="Every culture seats one state, never two"><input type="checkbox" class="native" data-premise-rule="oneEmpirePerCulture"/><span>One state per culture</span></label>
             </div>
             <div class="astral-field">
-              <label class="astral-chip" title="Share of the empires at war"><input type="checkbox" class="native" data-premise-on="atWar"/><span>At war</span></label>
+              <label class="astral-chip" title="Share of the states at war"><input type="checkbox" class="native" data-premise-on="atWar"/><span>At war</span></label>
               <input type="range" class="astral-range" data-premise-range="atWar" min="0" max="100" step="1" />
               <span class="astral-caption" data-role="premise-atWar">67%</span>
             </div>
             <div class="astral-field">
-              <label class="astral-chip" title="One empire holds this share of the land"><input type="checkbox" class="native" data-premise-on="dominantPower"/><span>Dominant power</span></label>
+              <label class="astral-chip" title="One state holds this share of the land"><input type="checkbox" class="native" data-premise-on="dominantPower"/><span>Dominant power</span></label>
               <input type="range" class="astral-range" data-premise-range="dominantPower" min="20" max="50" step="1" />
               <span class="astral-caption" data-role="premise-dominantPower">35%</span>
             </div>
@@ -918,7 +918,7 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
     const isSector = scale === "sector";
     civTitle.textContent = isSector ? "Sector Civilizations" : "Civilization (FMG)";
     labelBindings.cultures.textContent = isSector ? "Species / Cultures" : "Cultures";
-    labelBindings.states.textContent = isSector ? "Empires" : "States";
+    labelBindings.states.textContent = "States";
     labelBindings.religions.textContent = isSector ? "Creeds" : "Religions";
     labelBindings.freeBurgs.textContent = isSector ? "Independent Systems" : "Free Burgs";
     labelBindings.provincesRatio.textContent = isSector ? "Galactic Sectors %" : "Provinces Ratio";

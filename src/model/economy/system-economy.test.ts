@@ -156,4 +156,41 @@ describe("system economy shadow ledger", () => {
     expect(affected.access).toBeCloseTo(base.access + 0.05, 3);
     FactionEffects.clear();
   });
+
+  it("exposes friction breakdown and applies custom burg adjustments to distributable and net", () => {
+    SystemEconomy.refresh();
+    const base = SystemEconomy.get(1)!;
+    const fb = base.frictionBreakdown!;
+    expect(fb.reach + fb.corruption + fb.admin).toBeCloseTo(base.friction, 6);
+
+    pack.burgs[1].adjustments = [{ name: "Orbital grant", value: 1.5 }];
+    SystemEconomy.refresh();
+    const boosted = SystemEconomy.get(1)!;
+    expect(boosted.adjustments!.user).toBeCloseTo(1.5, 5);
+    expect(boosted.distributable).toBeCloseTo(base.distributable + 1.5, 5);
+    expect(boosted.net).toBeCloseTo(base.net + 1.5, 5);
+  });
+
+  it("reduces corruption and reach friction and boosts variety when budget funds them", () => {
+    vi.spyOn(Corruption, "ofCell").mockReturnValue({
+      id: 1,
+      remoteness: 1,
+      diversity: 0,
+      share: 1,
+      people: 1,
+      factor: 1
+    } as never);
+    pack.states[1].economy.budget = { court: 10, administration: 0, infrastructure: 0, military: 20, corruption: 10 };
+    SystemEconomy.refresh();
+    const zero = SystemEconomy.get(1)!;
+
+    pack.states[1].economy.budget = { court: 10, administration: 25, infrastructure: 25, military: 20, corruption: 10 };
+    SystemEconomy.refresh();
+    const funded = SystemEconomy.get(1)!;
+
+    expect(funded.frictionBreakdown!.corruptionRate).toBeCloseTo(zero.frictionBreakdown!.corruptionRate * 0.5, 5);
+    expect(funded.frictionBreakdown!.adminRate).toBeCloseTo(zero.frictionBreakdown!.adminRate, 5);
+    expect(funded.frictionBreakdown!.reachRate).toBeCloseTo(zero.frictionBreakdown!.reachRate * 0.5, 5);
+    expect(funded.prosperityBreakdown!.variety).toBeGreaterThan(zero.prosperityBreakdown!.variety);
+  });
 });

@@ -380,7 +380,7 @@ export const MAP_COMMANDS: MapCommand[] = [
   {
     id: "applyAstralNaming",
     name: "Apply Astral Naming",
-    aliases: "astral polities sectors star systems names sci-fi",
+    aliases: "astral states polities sectors star systems names sci-fi",
     run: () => Controllers.AstralNames.apply()
   },
   {

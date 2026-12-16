@@ -6,6 +6,7 @@ import type {
   BurgBuilding,
   BurgManagerAssignment,
   BurgTeamInstance,
+  DowntimeBurgBreakdown,
   DowntimeCapitalPool,
   DowntimeScale
 } from "@/types/pathfinder-downtime";
@@ -59,6 +60,7 @@ export interface FactionHq {
   sim?: BurgSimState;
   teams?: BurgTeamInstance[];
   building?: BurgBuilding;
+  buildings?: BurgBuilding[];
   managers?: BurgManagerAssignment[];
 }
 
@@ -77,6 +79,7 @@ export interface FactionOutpost {
   sim?: BurgSimState;
   teams?: BurgTeamInstance[];
   building?: BurgBuilding;
+  buildings?: BurgBuilding[];
   managers?: BurgManagerAssignment[];
 }
 
@@ -87,10 +90,6 @@ export interface Faction {
   type: string;
   allegiance: FactionAllegiance;
   patronStateId?: number;
-  /** User-configurable 0..100 allocation shares per expense bucket (defaults to category profile) */
-  budget?: FactionBudget;
-  /** User-configurable 0..100 revenue extraction rates (defaults to category profile) */
-  revenue?: FactionRevenueRates;
   /** User-configured daily revenue/cost adjustments */
   adjustments?: { name: string; value: number }[];
   /** Sim-owned daily revenue/cost lines (scheme pushes, hazards); merged with the user's where the economy reads them */
@@ -150,6 +149,10 @@ export interface Faction {
   scale?: DowntimeScale;
   pfTemplateId?: string;
   capital?: DowntimeCapitalPool;
+  /** User-configurable corruption percentage (0..100). */
+  corruption?: number;
+  /** User-configurable stability percentage (0..100). */
+  stability?: number;
   parentFactionId?: number;
 }
 
@@ -170,184 +173,18 @@ export interface FactionArchetypeDef {
   defaultValues: readonly string[];
 }
 
-export type FactionExpenseBucket = "court" | "administration" | "infrastructure" | "military";
-
-export type FactionBudget = Record<FactionExpenseBucket, number>;
-
-export type FactionRevenueKey = "primary" | "secondary";
-
-export interface FactionRevenueRates {
-  primary: number;
-  secondary: number;
-  charterTithe?: number;
-}
-
-export interface FactionRevenueLine {
-  key: string;
-  label: string;
-  /** Daily gold earned by this stream (before corruption and charter tithe) */
-  daily: number;
-  /** Configurable lever backing this stream, if any */
-  rateKey?: FactionRevenueKey;
-  /** Active rate percentage (0..100) for this stream */
-  rate?: number;
-}
-
-export interface FactionExpenseLine {
-  bucket: FactionExpenseBucket;
-  label: string;
-  /** Percentage share of collected daily revenue (0..100) */
-  share: number;
-  /** Configured target share percentage (0..100) */
-  targetShare: number;
-  /** Daily gold allocated to this bucket */
-  daily: number;
-  /** Daily gold required to fully fund this bucket based on faction footprint */
-  requiredDaily: number;
-  /** Daily gold delivered after corruption (admin is not skimmed) */
-  effectiveDaily: number;
-  /** Share of requiredDaily actually met (0..1) */
-  provision: number;
-}
-
-export interface FactionEconomyBreakdown {
-  /** Daily revenue lines across all active nodes, grouped by stream */
-  revenueLines: FactionRevenueLine[];
-  /** Total daily revenue collected across active nodes and adjustments */
-  collectedDaily: number;
-  /** Sum of daily revenue/cost adjustments, user and sim-owned */
-  adjustmentsDaily: number;
-  /** Share of host burgs' product (%) */
-  hostProductShare: number;
-  /** Four state-style expense buckets */
-  expenses: FactionExpenseLine[];
-  /** Total percentage of collected revenue spent across the 4 buckets */
-  spentShare: number;
-  /** Effective headcount across active nodes: asset requirements plus stored extras */
-  personnel: { staff: number; guards: number };
-  /** Sum of required daily costs across all 4 buckets */
-  requiredTotalDaily: number;
-  /** Corruption / skimming percentage (0..100) and daily gold lost */
-  corruptionRate: number;
-  corruptionDaily: number;
-  /** Charter tithe percentage (0..100) and daily gold paid to patron state */
-  charterTitheRate: number;
-  charterTitheDaily: number;
-  /** Stability penalty from pushing extraction rates above category defaults (0..0.25) */
-  burdenPenalty: number;
-  /** Net daily balance: collectedDaily - expenses - corruptionDaily - charterTitheDaily */
-  dayBalance: number;
-  /** Net balance as % of collectedDaily */
-  dayBalanceShare: number;
-  /** Overall faction prosperity (0..1) */
-  prosperity: number;
-  /** Overall faction cohesion & stability (0..1) */
-  stability: number;
-}
-
-export interface FactionNodeYieldBreakdown {
-  node: FactionHq | FactionOutpost;
-  isHq: boolean;
-  /** daily upstream income net of charter tithe */
-  dailyIncome: number;
-  /** upstream economy gold of the node's season, already net of the charter tithe */
-  upstreamGold: number;
-  /** what the node pays its patron state of its upstream gold */
-  charterTithe: number;
-}
-
 export interface FactionYieldBreakdown {
   /** The host polity's economy mode: market credits, command capacity or post-scarcity access */
   mode: EconomyMode;
-  nodes: FactionNodeYieldBreakdown[];
-  hq: FactionNodeYieldBreakdown | null;
-  outposts: FactionNodeYieldBreakdown[];
-  /** total daily income (upstream nodes + adjustments, net of charter tithe) */
+  scale: DowntimeScale;
+  /** Unified Pathfinder 1e Downtime rollup across HQ and active branches */
+  downtime: DowntimeBurgBreakdown;
+  /** Daily Take-10 net gp across all active sites after manager wages */
   dailyIncome: number;
-  /** daily influence/logistics for non-market factions; 0 for market factions */
-  influenceDaily: number;
-  /** upstream gold the empire's nodes earned this season, net of charters */
-  upstreamGold: number;
-  /** what the empire's charters pay its patron states this season, and which state they pay */
-  charterTithe: number;
-  charterPatronId: number;
-  /** influence the court's spending lends its temples and its chancery */
-  influence: number;
-  /** overall faction prosperity (0..1) */
-  prosperity: number;
-  /** overall faction stability (0..1) */
-  stability: number;
-  /** daily state-style Revenue & Expenses breakdown */
-  economy: FactionEconomyBreakdown;
-  /** non-market capacity ledger; null on market factions */
-  ledger: FactionLedger | null;
-}
-
-/** What a faction's crews and assets actually produce. */
-export type FactionOutputKind =
-  | "trade"
-  | "goods"
-  | "security"
-  | "influence"
-  | "admin"
-  | "extraction"
-  | "service"
-  | "knowledge";
-
-export type FactionOutputMix = Record<FactionOutputKind, number>;
-
-/** Non-market faction upkeep in capacity a day. */
-export interface FactionUpkeep {
-  buildings: number;
-  forces: number;
-  administration: number;
-  court: number;
+  headcount: number;
+  buildingCount: number;
+  roomCount: number;
+  /** User-editable corruption (0..100) and stability (0..1) */
   corruption: number;
-  total: number;
-}
-
-/** One active node's contribution to the faction capacity ledger. */
-export interface FactionNodeLedger {
-  nodeKey: FactionNodeKey;
-  mode: EconomyMode;
-  burgId?: number;
-  people: number;
-  effectiveCrew: number;
-  hostGross: number;
-  gross: number;
-  friction: number;
-  distributable: number;
-  output: FactionOutputMix;
-}
-
-/** A faction's capacity ledger over its non-market nodes. Market nodes keep credits. */
-export interface FactionLedger {
-  mode: EconomyMode;
-  posture: "embedded" | "external";
-  /** The faction also runs market nodes on the credit ledger. */
-  mixed: boolean;
-  /** Daily credit gross of the mixed faction's market nodes. */
-  marketGross: number;
-  people: number;
-  effectiveCrew: number;
-  staff: number;
-  guards: number;
-  output: FactionOutputMix;
-  gross: number;
-  frictionRate: number;
-  friction: number;
-  distributable: number;
-  upkeep: FactionUpkeep;
-  upkeepPaid: number;
-  shortage: number;
-  net: number;
-  /** Share of net capacity paid to the patron under a non-market charter, 0..100. */
-  titheRate: number;
-  /** Daily capacity paid to the patron. */
-  tithe: number;
-  patronStateId: number;
-  reserve: number;
-  reserveAfterSeason: number;
-  unrest: number;
-  nodes: FactionNodeLedger[];
+  stability: number;
 }

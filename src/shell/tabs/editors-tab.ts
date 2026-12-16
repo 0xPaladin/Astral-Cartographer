@@ -27,15 +27,14 @@ interface EditorAction {
 
 const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
   {
-    title: "Sector & Polities",
+    title: "States",
     items: [
       { id: "sector-systems", label: "Star Systems", open: () => Controllers.AstralSystems.open() },
-      { id: "sector-states", label: "Empires", open: () => Controllers.StatesEditor.open() },
-      { id: "sector-economy-profiles", label: "Empire Size Profiles", open: () => openEmpireSizeProfilesEditor() },
+      { id: "sector-states", label: "States", open: () => Controllers.StatesEditor.open() },
+      { id: "sector-economy-profiles", label: "State Size Profiles", open: () => openEmpireSizeProfilesEditor() },
       { id: "sector-provinces", label: "Galactic Sectors", open: () => Controllers.ProvincesEditor.open() },
       { id: "sector-diplomacy", label: "Diplomacy", open: () => Controllers.DiplomacyOverview.open() },
-      { id: "sector-military", label: "Fleets & Armies", open: () => Controllers.AstralForcesOverview.open() },
-      { id: "sector-units", label: "Units & Scale (ly)", open: () => Controllers.UnitsEditor.open() }
+      { id: "sector-military", label: "Fleets & Armies", open: () => Controllers.AstralForcesOverview.open() }
     ]
   },
   {
@@ -44,24 +43,28 @@ const SECTOR_EDITOR_GROUPS: Array<{ title: string; items: EditorAction[] }> = [
       { id: "sector-routes", label: "Hyperlanes", open: () => Controllers.RoutesOverview.open() },
       { id: "sector-networks", label: "FTL Networks", open: () => Controllers.AstralNetworks.open() },
       { id: "sector-megastructures", label: "Megastructures", open: () => Controllers.AstralMegastructures.open() },
-      { id: "sector-markets", label: "Markets", open: () => Controllers.MarketsOverview.open() },
-      { id: "sector-goods", label: "Cargo & Goods", open: () => Controllers.GoodsEditor.open() },
       { id: "sector-production", label: "Production Chains", open: () => Controllers.ProductionChains.open() },
-      { id: "sector-markers", label: "Anomalies", open: () => Controllers.MarkersOverview.open() }
+      { id: "sector-markers", label: "Anomalies", open: () => Controllers.MarkersOverview.open() },
+      { id: "sector-zones", label: "Zones", open: () => Controllers.ZonesEditor.open() }
     ]
   },
   {
-    title: "Peoples & Presentation",
+    title: "Peoples",
     items: [
       { id: "sector-cultures", label: "Species & Cultures", open: () => Controllers.CulturesEditor.open() },
       { id: "sector-namesbase", label: "Namebase Editor", open: () => Controllers.NamesbasesOverview.open() },
       { id: "sector-religions", label: "Creeds", open: () => Controllers.ReligionsEditor.open() },
       { id: "sector-factions", label: "Organizations", open: () => Controllers.FactionsEditor.open() },
       { id: "sector-characters", label: "Characters", open: () => Controllers.CharactersEditor.open() },
+      { id: "sector-emblems", label: "Emblems", open: () => Controllers.EmblemsEditor.openDefault() }
+    ]
+  },
+  {
+    title: "Presentation",
+    items: [
+      { id: "sector-units", label: "Units & Scale", open: () => Controllers.UnitsEditor.open() },
       { id: "sector-labels", label: "Labels", open: () => Controllers.LabelsOverview.open() },
-      { id: "sector-emblems", label: "Emblems", open: () => Controllers.EmblemsEditor.openDefault() },
       { id: "sector-measurers", label: "Rulers", open: () => Controllers.MeasurersEditor.open() },
-      { id: "sector-zones", label: "Zones", open: () => Controllers.ZonesEditor.open() },
       { id: "sector-charts", label: "Data Charts", open: () => Controllers.ChartsOverview.open() }
     ]
   }
@@ -158,7 +161,7 @@ export function createEditorsTab(controller: AstralShellController): TabPanelHan
           <button type="button" class="astral-btn astral-chip" data-system-editor="structures">Structures</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="developments">Developments</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="cultures">Cultures</button>
-          <button type="button" class="astral-btn astral-chip" data-system-editor="polities">Polities &amp; Claims</button>
+          <button type="button" class="astral-btn astral-chip" data-system-editor="polities">States &amp; Claims</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="factions">Organizations</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="characters">Characters</button>
           <button type="button" class="astral-btn astral-chip" data-system-editor="goods">Goods</button>

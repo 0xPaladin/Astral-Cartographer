@@ -372,7 +372,7 @@ export function mountSystemOrganizationsEditorPanel(
     if (target.closest("[data-sys-org-reset]")) {
       Dialog.confirm({
         title: t("Reset Organizations"),
-        message: t("Regenerate all unlocked 10× system organizations from current system polities and anchors?"),
+        message: t("Regenerate all unlocked 10× system organizations from current system states and anchors?"),
         onConfirm: () => {
           commitState(null);
           table.refresh();

@@ -888,7 +888,7 @@ export function mountRegionEconomyPanel(
     <div id="regionEconomyBody" class="table">${renderEditorHeader({ dialogId: ECONOMY_ID, columns })}</div>
     <div class="editorFilters">
       <label for="regionEconomySearch">${t("Search")}: <input id="regionEconomySearch" type="search" autocomplete="off" /></label>
-      <label for="regionEconomyPolity">${t("Polity")}: <select id="regionEconomyPolity">${polityOptions}</select></label>
+      <label for="regionEconomyPolity">${t("State")}: <select id="regionEconomyPolity">${polityOptions}</select></label>
     </div>
     <div id="regionEconomyFooter" class="totalLine">
       <div style="margin-left:5px">${t("Regions")}: <span id="regionEconomyCount">0</span></div>

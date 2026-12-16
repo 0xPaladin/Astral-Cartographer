@@ -5,7 +5,9 @@
 import { select } from "d3";
 import { Controllers } from "@/controllers";
 import { conflictsOf, WORLD_TAG_IDS, type WorldTag, type WorldTagGroup, worldTag } from "@/data/world-tags";
+import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Prosperity } from "@/model/economy/prosperity";
+import { SystemEconomy } from "@/model/economy/system-economy";
 import { isCoreOrCapital, peopleOf, starClassFor } from "@/model/physical/astral-naming";
 import { type SystemDetails, systemDetailsFor } from "@/model/physical/astral-system";
 import { starTypeData } from "@/model/physical/astral-system/astrophysics";
@@ -16,7 +18,7 @@ import { extractSystemOriginContext } from "@/model/system/planetary-polity";
 import { SolarSystem } from "@/model/system/solar-system";
 import { resolveInstallationSummary } from "@/model/system/system-developments";
 import { forSystemBurg } from "@/model/system/system-stats";
-import { getMoneySymbol } from "@/model/units";
+import { formatCapacity, getMoneySymbol } from "@/model/units";
 import { type StarClassId, starShape, writeAttrs } from "@/renderers/astral/system-markers";
 import { removeEmblem } from "@/renderers/draw-emblems";
 import { Layers } from "@/renderers/layers";
@@ -51,7 +53,7 @@ type ClassStyle = StylesData["systems"]["groups"][StarClassId];
 type Feature = "capital" | "port" | "citadel" | "walls" | "plaza" | "temple" | "shanty";
 const FEATURES: Feature[] = ["capital", "port", "citadel", "walls", "plaza", "temple", "shanty"];
 const FEATURE_LABELS: Record<Feature, string> = {
-  capital: "Empire capital",
+  capital: "State capital",
   port: "Shipyard",
   citadel: "Bastion",
   walls: "Shielding",
@@ -205,7 +207,7 @@ function renderDialog(): void {
             <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.8em">
               <span data-tip="The installations that make the system what it is. Click one to toggle" style="display: inline-flex; align-items: center; gap: 0.25em">
                 <span class="label">Installations:</span>
-                <span id="systemCapital" data-tip="Empire capital. Click to toggle" data-feature="capital" class="burgFeature icon-star"></span>
+                <span id="systemCapital" data-tip="State capital. Click to toggle" data-feature="capital" class="burgFeature icon-star"></span>
                 <span id="systemPort" data-tip="Shipyard. Click to toggle" data-feature="port" class="burgFeature icon-anchor"></span>
                 <span id="systemCitadel" data-tip="Bastion. Click to toggle" data-feature="citadel" class="burgFeature icon-chess-rook" style="font-size: 1.1em"></span>
                 <span id="systemWalls" data-tip="Shielding. Click to toggle" data-feature="walls" class="burgFeature icon-fort-awesome"></span>
@@ -265,7 +267,7 @@ function renderDialog(): void {
             <button type="button" data-sys-editor="structures">Structures</button>
             <button type="button" data-sys-editor="developments">Developments</button>
             <button type="button" data-sys-editor="cultures">Cultures</button>
-            <button type="button" data-sys-editor="polities">Polities</button>
+            <button type="button" data-sys-editor="polities">States</button>
             <button type="button" data-sys-editor="factions">Organizations</button>
             <button type="button" data-sys-editor="characters">Characters</button>
             <button type="button" data-sys-editor="goods">Goods</button>
@@ -417,11 +419,24 @@ function updateSystemValues(): void {
   ensureEl("systemPrecursorLine").style.display = isGate || isWsActive || isWsDerelict ? "inline-flex" : "none";
 
   const profile = forSystemBurg(burg.i)?.profile;
-  const prosperity = profile?.prosperity ?? (profile ? null : Prosperity.getBurg(burg.i)?.prosperity) ?? null;
-  const product = profile ? rn(profile.product, 2) : rn(burg.product || 0, 2);
+  const nonMarket = Boolean(state?.i && effectiveEconomyMode(state) !== "market");
+  const local = nonMarket ? SystemEconomy.get(burg.i) : undefined;
+  const prosperity = nonMarket
+    ? (local?.access ?? profile?.prosperity ?? Prosperity.getBurg(burg.i)?.prosperity ?? null)
+    : (profile?.prosperity ?? (profile ? null : Prosperity.getBurg(burg.i)?.prosperity) ?? null);
   const prosperityText = prosperity == null ? "—" : renderProsperityPercent(prosperity);
-  ensureEl("systemEconomyLine").innerHTML =
-    `<span class="label">Prosperity:</span> <span>${prosperityText}</span> • <span>${getMoneySymbol()}${product}/day</span>`;
+  const economyEl = ensureEl("systemEconomyLine");
+  if (nonMarket) {
+    economyEl.dataset.tip = "Open System Capacity";
+    const capacityText = local
+      ? `Gross ${formatCapacity(local.gross)} / Net ${formatCapacity(local.net)}`
+      : "Gross — / Net —";
+    economyEl.innerHTML = `<span class="label">Prosperity:</span> <span>${prosperityText}</span> • <span>${capacityText}</span>`;
+  } else {
+    economyEl.dataset.tip = "Open Burg Economy";
+    const product = profile ? rn(profile.product, 2) : rn(burg.product || 0, 2);
+    economyEl.innerHTML = `<span class="label">Prosperity:</span> <span>${prosperityText}</span> • <span>${getMoneySymbol()}${product}/day</span>`;
+  }
 
   updateStar();
   updateLockIcon();
@@ -606,7 +621,9 @@ function openPrecursorNote(): void {
 
 function openInstallationDevelopments(this: HTMLElement): void {
   if (!this.dataset.feature) return;
-  openSystemDevelopmentsEditor(astralShell, { burgId: getSelectedId() });
+  const burgId = getSelectedId();
+  astralShell.ensureSystemModel(burgId);
+  openSystemDevelopmentsEditor(astralShell, { burgId });
 }
 
 /** Run a model edit, showing its validation error as a tip; returns whether it succeeded */
@@ -750,7 +767,7 @@ function removeSelectedSystem(): void {
   if (burg.capital) {
     Dialog.message({
       title: "Remove system",
-      message: "You cannot remove the capital. You must change the empire capital first"
+      message: "You cannot remove the capital. You must change the state capital first"
     });
   } else if (pack.markets?.some(m => m.centerBurgId === burgId)) {
     Dialog.message({

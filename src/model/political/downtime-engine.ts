@@ -437,6 +437,47 @@ export function resolveScaledCheck(
   };
 }
 
+/** Resolve a full Pathfinder 1e Downtime day (Take 10 or d20 roll), pay wages/earned costs, and update `capital`. */
+export function resolveDowntimeDay(
+  breakdown: { earnings: readonly DowntimeCapitalEarnings[]; dailyManagerWageGp: number; scale?: DowntimeScale },
+  capital: DowntimeCapitalPool,
+  mode: "take10" | "roll",
+  defaultScale: DowntimeScale = 1,
+  rng: () => number = Math.random
+): { results: DowntimeCheckResult[]; managerWageGp: number; netGpDelta: number } {
+  const scale = breakdown.scale ?? defaultScale;
+  const results: DowntimeCheckResult[] = [];
+  let gpEarned = 0;
+
+  for (const earning of breakdown.earnings) {
+    if (earning.modifier <= 0) continue;
+    const roll = mode === "take10" ? 10 : Math.floor(rng() * 20) + 1;
+    const result = resolveScaledCheck(earning.capitalType, earning.modifier, roll, scale);
+    results.push(result);
+    if (result.capitalType === "gp") gpEarned += result.earned;
+  }
+
+  const wage = breakdown.dailyManagerWageGp;
+  const gpBeforeCaps = Math.max(0, (capital.gp ?? 0) + gpEarned - wage);
+  let gpPool = gpBeforeCaps;
+
+  for (const result of results) {
+    if (result.capitalType === "gp" || result.earned <= 0) continue;
+    const perPoint = PF_CAPITAL_COSTS[result.capitalType].earned * scale;
+    const points = perPoint > 0 ? Math.min(result.earned, Math.floor(gpPool / perPoint)) : result.earned;
+    if (points > 0) {
+      capital[result.capitalType] = (capital[result.capitalType] ?? 0) + points;
+      gpPool = Math.max(0, gpPool - points * perPoint);
+    }
+    result.earned = points;
+    result.earnedCost = points * perPoint;
+  }
+
+  const prevGp = capital.gp ?? 0;
+  capital.gp = Math.round(gpPool * 100) / 100;
+  return { results, managerWageGp: wage, netGpDelta: Math.round((capital.gp - prevGp) * 100) / 100 };
+}
+
 /** Aggregate personnel, buildings, vehicles, and daily net income across an HQ + child org subtree. */
 export function computeSubtreeRollup<T extends BurgOrganization>(
   root: T,

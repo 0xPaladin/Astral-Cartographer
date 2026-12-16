@@ -41,7 +41,7 @@ const columns: EditorColumn<PolityEconomyProfile>[] = [
     key: "empireSizeThreshold",
     label: t("Size threshold"),
     width: "7.5em",
-    tip: t("Empire size at which overhead starts"),
+    tip: t("State size at which overhead starts"),
     sortBy: profile => profile.empireSizeThreshold,
     sortType: "number"
   },
@@ -49,7 +49,7 @@ const columns: EditorColumn<PolityEconomyProfile>[] = [
     key: "empireSizeRate",
     label: t("Size overhead"),
     width: "7em",
-    tip: t("Overhead added per point of empire size above the threshold"),
+    tip: t("Overhead added per point of state size above the threshold"),
     sortBy: profile => profile.empireSizeRate,
     sortType: "number"
   },
@@ -118,7 +118,7 @@ export function openEmpireSizeProfilesEditor(): void {
 
   table.reset();
   Dialog.open(dialogId, {
-    title: t("Empire Size Profiles"),
+    title: t("State Size Profiles"),
     width: "fit-content",
     onClose: () => Dialog.destroy(dialogId)
   });
@@ -176,7 +176,7 @@ function exportCsv(): void {
     profile.accessFloor
   ]);
   Csv.download(
-    "Empire_Size_Profiles",
+    "State_Size_Profiles",
     columns.map(column => column.label ?? column.key),
     rows
   );

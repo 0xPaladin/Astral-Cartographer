@@ -46,7 +46,7 @@ function expectUniqueIds(items: readonly { id: string }[], label: string): void 
 
 describe("Pathfinder downtime catalogs", () => {
   it("ports the full reference catalog", () => {
-    expect(TEAMS).toHaveLength(24); // 22 Pathfinder teams + 2 hidden migration crews
+    expect(TEAMS).toHaveLength(22); // 22 Pathfinder teams
     expect(ORGANIZATIONS).toHaveLength(14);
     expect(ROOMS).toHaveLength(80);
     expect(ROOMS.filter(room => room.augmentation)).toHaveLength(2);

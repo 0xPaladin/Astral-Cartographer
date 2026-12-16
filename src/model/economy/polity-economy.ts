@@ -1,6 +1,7 @@
 import { EXPENSES, type Expense } from "@/data/expenses";
 import { Accounts } from "@/model/economy/accounts";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
+import { systemPopulationScale } from "@/model/physical/astral-naming";
 import type { State } from "@/model/political/states-generator";
 import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
@@ -17,8 +18,10 @@ export const STARBASE_OVERCAP_PENALTY = 1.5;
 export const STARBASE_UPKEEP = 5;
 export const COLONY_WEIGHT = 2;
 export const DISTRICT_WEIGHT = 1;
-export const POP_WEIGHT = 2;
+export const POP_WEIGHT = 10;
 export const STABILITY_OVERHEAD = 0.5;
+export const ADMIN_THRESHOLD_BONUS = 0.5;
+export const FULL_BUDGET_SHARE = 25;
 
 export interface PolityEmpire {
   size: number;
@@ -85,21 +88,6 @@ class PolityEconomyModule {
     const pool = Math.max(0, net);
     const forces = forcesOf(state, systems.length, people / 1_000_000);
     const available = Math.max(0, pool - forces.starbaseUpkeep);
-    const districts = (state.provinces ?? []).filter(id => !pack.provinces?.[id]?.removed).length;
-    const empireSize =
-      systems.length +
-      Math.max(0, systems.length - 1) * COLONY_WEIGHT +
-      districts * DISTRICT_WEIGHT +
-      (people / 1_000_000) * POP_WEIGHT;
-    const overhead = Math.max(0, empireSize - profile.empireSizeThreshold) * profile.empireSizeRate;
-    const empire: PolityEmpire = {
-      size: empireSize,
-      threshold: profile.empireSizeThreshold,
-      rate: profile.empireSizeRate,
-      overhead,
-      costMultiplier: 1 + overhead,
-      stabilityPenalty: overhead * STABILITY_OVERHEAD
-    };
 
     const budget = state.economy.budget;
     const raw = {} as Record<Expense, number>;
@@ -116,6 +104,25 @@ class PolityEconomyModule {
       effective[expense] = raw[expense] * scale;
     }
     const spent = sum(EXPENSES, expense => effective[expense]);
+
+    const popUnit = systemPopulationScale()?.peopleAtOne ?? 1_000_000;
+    const districts = (state.provinces ?? []).filter(id => !pack.provinces?.[id]?.removed).length;
+    const empireSize =
+      systems.length +
+      Math.max(0, systems.length - 1) * COLONY_WEIGHT +
+      districts * DISTRICT_WEIGHT +
+      POP_WEIGHT * Math.log10(1 + people / popUnit);
+    const adminFactor = available > 0 ? minmax((budget.administration ?? 0) / FULL_BUDGET_SHARE, 0, 1) * scale : 0;
+    const threshold = profile.empireSizeThreshold * (1 + ADMIN_THRESHOLD_BONUS * adminFactor);
+    const overhead = Math.max(0, empireSize - threshold) * profile.empireSizeRate;
+    const empire: PolityEmpire = {
+      size: empireSize,
+      threshold,
+      rate: profile.empireSizeRate,
+      overhead,
+      costMultiplier: 1 + overhead,
+      stabilityPenalty: overhead * STABILITY_OVERHEAD
+    };
 
     return {
       stateId: state.i,

@@ -6,6 +6,8 @@ import { FactionArmies } from "@/model/political/faction-armies";
 import {
   ensureFactionNodeSim,
   Factions,
+  factionDowntimeMetrics,
+  nodeBuildings,
   seedFactionCapacityReserve,
   syncFactionState
 } from "@/model/political/factions-generator";
@@ -117,7 +119,7 @@ describe("FactionsGenerator", () => {
       expect(faction).toBeDefined();
       expect(faction.scale).toBe(10);
       expect(faction.hq.teams?.length).toBeGreaterThan(0);
-      expect(faction.hq.building?.rooms.length).toBeGreaterThan(0);
+      expect(nodeBuildings(faction.hq)[0]?.rooms.length).toBeGreaterThan(0);
       expect((faction as unknown as { tier?: unknown }).tier).toBeUndefined();
     }
   });
@@ -166,21 +168,20 @@ describe("FactionsGenerator", () => {
     expect(Factions.active().length).toBe(initialCount);
   });
 
-  it("seeds personnel extras and empty host adjustments on every generated node", () => {
+  it("converts personnel extras into real crews on every generated node", () => {
     Factions.generate();
     for (const faction of Factions.active()) {
       for (const [node, _isHq] of [[faction.hq, true], ...faction.outposts.map(op => [op, false] as const)] as const) {
-        expect(node.personnel).toBeDefined();
-        expect(node.personnel!.extraStaff).toBeGreaterThan(0);
-        expect(Number.isInteger(node.personnel!.extraStaff)).toBe(true);
-        expect(node.personnel!.extraGuards).toBeGreaterThan(0);
-        expect(Number.isInteger(node.personnel!.extraGuards)).toBe(true);
+        expect(node.personnel).toEqual({ extraStaff: 0, extraGuards: 0 });
+        expect(node.teams?.length).toBeGreaterThan(0);
+        expect(node.teams?.some(team => team.teamId === "guards")).toBe(true);
+        expect(node.teams?.some(team => team.teamId === "legacy_staff" || team.teamId === "legacy_guards")).toBe(false);
         expect(node.hostAdjustments).toEqual({});
       }
     }
   });
 
-  it("migrates legacy personnel extras into hidden crew teams", () => {
+  it("migrates legacy personnel extras into real crews", () => {
     const faction = Factions.add({
       name: "Legacy Crew Test",
       category: "commercial",
@@ -194,8 +195,34 @@ describe("FactionsGenerator", () => {
 
     const teams = faction.hq.teams as unknown as BurgTeamInstance[];
     expect(teams).toHaveLength(2);
-    expect(teams.find(team => team.teamId === "legacy_staff")?.count).toBe(12);
-    expect(teams.find(team => team.teamId === "legacy_guards")?.count).toBe(4);
+    expect(teams.some(team => team.teamId === "driver")).toBe(true);
+    expect(teams.some(team => team.teamId === "guards")).toBe(true);
+    expect(teams.some(team => team.teamId === "legacy_staff" || team.teamId === "legacy_guards")).toBe(false);
+    expect(faction.hq.personnel).toEqual({ extraStaff: 0, extraGuards: 0 });
+  });
+
+  it("replaces legacy staff and guard crews already stored on a save", () => {
+    const faction = Factions.add({
+      name: "Stored Legacy Crews",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    faction.hq.teams = [
+      { id: "t1", teamId: "legacy_staff", targetCapital: "gp", count: 20 },
+      { id: "t2", teamId: "legacy_guards", targetCapital: "gp", count: 10 }
+    ];
+    faction.hq.personnel = { extraStaff: 20, extraGuards: 10 };
+
+    syncFactionState(faction);
+
+    const teams = faction.hq.teams as unknown as BurgTeamInstance[];
+    expect(teams.some(team => team.teamId === "legacy_staff" || team.teamId === "legacy_guards")).toBe(false);
+    expect(teams.filter(team => team.teamId === "driver")).toHaveLength(1);
+    expect(teams.find(team => team.teamId === "driver")?.count).toBe(20);
+    expect(teams.filter(team => team.teamId === "guards")).toHaveLength(1);
+    expect(teams.find(team => team.teamId === "guards")?.count).toBe(2);
+    expect(faction.hq.personnel).toEqual({ extraStaff: 0, extraGuards: 0 });
   });
 
   it("derives faction armies from martial crews without persisting them", () => {
@@ -270,7 +297,7 @@ describe("FactionsGenerator", () => {
       expect(faction.hq.sim?.hp).toBeGreaterThan(0);
       expect(faction.hq.sim?.maxHp).toBeGreaterThanOrEqual(faction.hq.sim?.hp ?? 0);
       expect(faction.hq.sim?.isMajor).toBe(true);
-      expect(faction.hq.building).toBeDefined();
+      expect(nodeBuildings(faction.hq).length).toBeGreaterThan(0);
       expect(faction.hq.teams?.length).toBeGreaterThan(0);
 
       // Outpost BurgSimState and canonical building/crews
@@ -280,7 +307,7 @@ describe("FactionsGenerator", () => {
         expect(outpost.sim?.buildings).toEqual([]);
         expect(outpost.sim?.hp).toBeGreaterThan(0);
         expect(outpost.sim?.maxHp).toBeGreaterThanOrEqual(outpost.sim?.hp ?? 0);
-        expect(outpost.building).toBeDefined();
+        expect(nodeBuildings(outpost).length).toBeGreaterThan(0);
         expect(outpost.teams?.length).toBeGreaterThan(0);
       }
 
@@ -312,7 +339,7 @@ describe("FactionsGenerator", () => {
       for (const op of faction.outposts) {
         expect(op.influence).toBeGreaterThanOrEqual(20);
         expect(op.influence).toBeLessThanOrEqual(60);
-        expect(op.building).toBeDefined();
+        expect(nodeBuildings(op).length).toBeGreaterThan(0);
       }
     }
     expect(hqInfluences.size).toBeGreaterThan(1);
@@ -323,37 +350,55 @@ describe("FactionsGenerator", () => {
     }
   });
 
-  it("seeds a loaded non-market faction's capacity reserve from its legacy treasury", () => {
+  it("migrates legacy treasury into capital.gp across economy modes", () => {
     (pack.states[1] as State).economy = { mode: "command" } as never;
-    const faction = Factions.add({
+    const cmdFaction = Factions.add({
       name: "Legacy Guild",
       category: "commercial",
       type: "merchant_consortium",
       hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 120
     });
-    delete faction.capacityReserve; // an old save has no capacity ledger yet
+    cmdFaction.capital = undefined;
+    seedFactionCapacityReserve(cmdFaction);
+    expect(Factions.get(cmdFaction.i)?.capital?.gp).toBe(120);
 
-    seedFactionCapacityReserve(faction);
-
-    expect(faction.capacityReserve).toBe(120);
-    expect(faction.treasury).toBe(0);
-  });
-
-  it("leaves a market faction's credit treasury alone when seeding", () => {
     (pack.states[1] as State).economy = { mode: "market" } as never;
-    const faction = Factions.add({
+    const mktFaction = Factions.add({
       name: "Market Guild",
       category: "commercial",
       type: "merchant_consortium",
       hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
-      treasury: 120
+      treasury: 150
     });
-    delete faction.capacityReserve;
+    mktFaction.capital = undefined;
+    seedFactionCapacityReserve(mktFaction);
+    expect(Factions.get(mktFaction.i)?.capital?.gp).toBe(150);
+  });
 
-    seedFactionCapacityReserve(faction);
+  it("supports unlimited buildings per site and user-editable corruption and stability", () => {
+    const faction = Factions.add({
+      name: "Multi-Holding Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    const list = nodeBuildings(faction.hq);
+    expect(list.length).toBe(1);
+    list.push({
+      id: "hq-bld-2",
+      name: "Bonded Warehouse",
+      rooms: [{ id: "r-extra", roomId: "storage", targetCapital: "goods" }]
+    });
+    faction.hq.buildings = list;
+    syncFactionState(faction);
 
-    expect(faction.capacityReserve).toBeUndefined();
-    expect(faction.treasury).toBe(120);
+    expect(nodeBuildings(faction.hq).length).toBe(2);
+    expect(factionDowntimeMetrics(faction).buildingCount).toBeGreaterThanOrEqual(2);
+
+    Factions.setCorruption(faction.i, 22);
+    Factions.setStability(faction.i, 88);
+    expect(faction.corruption).toBe(22);
+    expect(faction.stability).toBe(88);
   });
 });

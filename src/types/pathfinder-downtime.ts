@@ -60,6 +60,7 @@ export interface BurgBuilding {
   name: string;
   templateId?: string;
   rooms: BurgRoomInstance[];
+  roomsSeeded?: boolean;
   private?: boolean;
   broken?: boolean;
   managers?: BurgManagerAssignment[];

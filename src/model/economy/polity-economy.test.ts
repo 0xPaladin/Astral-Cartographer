@@ -4,6 +4,7 @@ import { commandLedgerOf } from "@/model/economy/command-ledger";
 import { Corruption } from "@/model/economy/corruption";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Trade } from "@/model/economy/trade";
+import { Pack } from "@/model/graph/pack-generator";
 import type { Burg } from "@/model/political/burgs-generator";
 import { noFinance, type State } from "@/model/political/states-generator";
 import { PolityEconomy } from "./polity-economy";
@@ -131,6 +132,26 @@ describe("polity economy pool", () => {
     expect(empire.overhead).toBeGreaterThan(0);
     expect(empire.costMultiplier).toBeGreaterThan(1);
     expect(empire.stabilityPenalty).toBeGreaterThan(0);
+  });
+
+  it("scales empire size logarithmically by setting pop factor and raises threshold with administration", () => {
+    pack.states[1].economy.budget = { court: 10, administration: 0, infrastructure: 20, military: 30, corruption: 0 };
+    SystemEconomy.refresh();
+    const unfunded = PolityEconomy.ofState(pack.states[1])!;
+
+    pack.states[1].economy.budget = { court: 10, administration: 25, infrastructure: 20, military: 30, corruption: 0 };
+    SystemEconomy.refresh();
+    const funded = PolityEconomy.ofState(pack.states[1])!;
+
+    expect(funded.empire.threshold).toBeCloseTo(unfunded.empire.threshold * 1.5, 5);
+
+    pack.burgs[1].population = 10; // 100× people under exponent 2
+    Pack.markChanged();
+    SystemEconomy.refresh();
+    const giant = PolityEconomy.ofState(pack.states[1])!;
+    // logarithmic scaling stays comparable to profile thresholds (~90-140) instead of multiplying linearly by 100
+    expect(giant.empire.size).toBeGreaterThan(funded.empire.size);
+    expect(giant.empire.size).toBeLessThan(30);
   });
 
   it("does not pool a market polity", () => {

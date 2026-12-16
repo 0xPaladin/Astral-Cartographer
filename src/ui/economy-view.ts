@@ -101,7 +101,7 @@ export const EconomyTerms = {
   noData: () => t("No economy data yet. Regenerate the economy first"),
   table: () => t("Show all as a table"),
   corruption: () => t("Corruption: the share of state spending officials pocket"),
-  capacity: () => t("Capacity: the output a polity can mobilize"),
+  capacity: () => t("Capacity: the output a state can mobilize"),
   extraction: () => t("Extraction: the share of capacity the center claims"),
   allocation: () => t("Allocation: how extraction is divided across the four expense buckets"),
   leakage: () => t("Leakage: the share of allocation diverted by officials and distance"),
@@ -111,8 +111,8 @@ export const EconomyTerms = {
   reserve: () => t("Reserve: unallocated capacity; a shortfall is a supply crisis"),
   surplus: () => t("Surplus: output left after this run's allocation; spare capacity is not stored"),
   stockpile: () => t("Stockpile: stored output that can cover a later shortage"),
-  hardCurrency: () => t("Hard currency: credits held for trade with market polities, outside the command ledger"),
-  influence: () => t("Influence: what a faction banks and spends in a command or post-scarcity polity"),
+  hardCurrency: () => t("Hard currency: credits held for trade with market states, outside the command ledger"),
+  influence: () => t("Influence: what a faction banks and spends in a command or post-scarcity state"),
   economyMode: () => t("Economy mode: market credits, command capacity, or post-scarcity access"),
   strategicReserves: () =>
     t("Strategic reserves: rare materials, relic tech and cultural archives, not spending money"),
@@ -601,11 +601,11 @@ export const STATE_FIGURES = [
   "Shortfall",
   "Hard Currency",
   "Hard Currency Flow",
-  "Polity Pool",
-  "Polity Net",
-  "Polity Reserve",
-  "Empire Size",
-  "Empire Overhead %",
+  "State Pool",
+  "State Net",
+  "State Reserve",
+  "State Size",
+  "State Overhead %",
   "Cost Multiplier",
   "Naval Cap",
   "Naval Used",
@@ -626,7 +626,7 @@ export function getStateFigures(stateId: number): Cell[] {
   const mode = stateId ? effectiveEconomyMode(state) : "market";
   const ledger = mode === "market" ? null : commandLedgerOf(state);
   const polity = mode === "market" ? null : PolityEconomy.ofState(state);
-  const leakage = ledger && ledger.extraction > 0 ? (ledger.leaked / ledger.extraction) * 100 : 0;
+  const leakage = ledger && ledger.capacity > 0 ? (ledger.leaked / ledger.capacity) * 100 : 0;
   return [
     mode,
     economyType(accounts, world),
@@ -688,7 +688,7 @@ export const PROVINCE_FIGURES = [
   "Infrastructure %",
   "Stability %",
   "Capacity",
-  "Share of Polity %",
+  "Share of State %",
   "Access %",
   "Supply Security %"
 ];
