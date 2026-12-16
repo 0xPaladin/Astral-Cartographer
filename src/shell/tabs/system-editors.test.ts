@@ -738,6 +738,39 @@ describe("system-editors (Belts & Structures)", () => {
     expect(controller.getState().system!.characters!.some(c => c.name === "New Character" && c.manual)).toBe(true);
   });
 
+  it("creates System organizations from the shared archetype catalog and starting package", async () => {
+    if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
+    const controller = await createSystemController("OrgArchetypeSys");
+    openSystemFactionsEditor(controller);
+    const before = new Set(controller.getState().system!.organizations!.organizations.map(org => org.id));
+    const archetypeSelect = document.querySelector<HTMLSelectElement>("[data-sys-org-new-archetype]")!;
+    const packageSelect = document.querySelector<HTMLSelectElement>("[data-sys-org-new-package]")!;
+
+    archetypeSelect.value = "megacorp";
+    archetypeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(packageSelect.value).toBe("megacorp");
+
+    document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "";
+    document.querySelector<HTMLButtonElement>("[data-sys-org-add]")!.click();
+    await vi.waitFor(() => expect(document.querySelector("#factionOutpostsDialog")).toBeTruthy());
+
+    const state = controller.getState().system!.organizations!;
+    const created = state.organizations.find(org => !before.has(org.id))!;
+    expect(created).toBeDefined();
+    expect(created.archetypeId).toBe("megacorp");
+    expect(created.templateId).toBe("megacorp");
+    expect(created.scale).toBe(1000);
+    expect(created.name).not.toBe("New Organization");
+    expect(created.teams.some(team => team.teamId === "bureaucrats")).toBe(true);
+    expect(created.buildingIds.length).toBeGreaterThan(0);
+    const building = state.buildings.find(entry => entry.id === created.buildingIds[0])!;
+    expect(building.templateId).toBe("guildhall");
+    expect(building.rooms.length).toBeGreaterThan(0);
+    expect(created.sectorFactionId).toBeDefined();
+    const faction = (globalThis.pack?.factions ?? []).find(entry => entry.i === created.sectorFactionId);
+    expect(faction?.type).toBe("megacorp");
+  });
+
   it("auto-populates Sector Orgs in System Orgs UI, validates manpower/building splits with computed Split %, and merges back on slice delete", async () => {
     if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
     const controller = await createSystemController("SectorSplitUI");

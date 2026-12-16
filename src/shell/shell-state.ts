@@ -135,6 +135,7 @@ import {
 } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
+import { Factions } from "@/model/political/factions-generator";
 import { Kingdom } from "@/model/political/kingdom";
 import { settlementHasWaterBorder } from "@/model/political/kingdom-settlements";
 import { Styles } from "@/model/styles/styles";
@@ -2898,6 +2899,12 @@ export class AstralShellController {
   /** Return Sector Organizations from the active Sector pack (`[]` outside sector/world contexts). */
   getSectorFactions(): readonly Faction[] {
     return this.getSectorPack()?.factions ?? [];
+  }
+
+  /** Add a Sector Organization to the parked Sector pack while a system view is active. */
+  createSectorFaction(params: Partial<Faction>): Faction | undefined {
+    if (!this.getSectorPack()) return undefined;
+    return this.withSectorPack(() => Factions.add(params));
   }
 
   /** Replace or reset system-level characters; `null` regenerates unlocked entries. */

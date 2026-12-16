@@ -1299,6 +1299,7 @@ class FactionsModule {
       capacityReserve: params.capacityReserve ?? 0,
       influence: params.influence ?? 30,
       ...(params.scale !== undefined ? { scale: params.scale } : {}),
+      ...(params.pfTemplateId !== undefined ? { pfTemplateId: params.pfTemplateId } : {}),
       ...(params.capital !== undefined ? { capital: params.capital } : {}),
       ...(params.corruption !== undefined ? { corruption: params.corruption } : {}),
       ...(params.stability !== undefined ? { stability: params.stability } : {}),

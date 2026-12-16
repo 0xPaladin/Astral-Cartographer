@@ -1,6 +1,5 @@
 import { Controllers } from "@/controllers";
 import type { Alignment } from "@/data/culture-traits";
-import { getAllFactionArchetypes, getFactionArchetype } from "@/data/factions-catalog";
 import {
   getPfBuilding,
   getPfRoom,
@@ -10,6 +9,11 @@ import {
   PF_ROOMS_CATALOG,
   PF_TEAMS_CATALOG
 } from "@/data/pathfinder-downtime";
+import {
+  resolveOrganizationArchetype,
+  resolveOrganizationArchetypes,
+  resolveOrganizationPackage
+} from "@/data/settings";
 import {
   buildingName,
   capitalLabel,
@@ -37,6 +41,12 @@ import {
   nodeBuildings,
   syncFactionState
 } from "@/model/political/factions-generator";
+import {
+  createPackageBuildings,
+  createPackageTeams,
+  generateOrganizationName,
+  packageCapital
+} from "@/model/political/organization-packages";
 import { Characters } from "@/model/society/characters";
 import { formatPrice } from "@/model/units";
 import { Layers } from "@/renderers/layers";
@@ -214,7 +224,8 @@ function getFactionsData(): Faction[] {
 
 function renderDialog(): void {
   Dialog.destroy("factionsEditor");
-  const archetypes = getAllFactionArchetypes();
+  const settingId = typeof options !== "undefined" ? options.generation?.setting : undefined;
+  const archetypes = resolveOrganizationArchetypes(settingId);
   const categories: FactionCategory[] = [
     "commercial",
     "underworld",
@@ -227,7 +238,7 @@ function renderDialog(): void {
     .map(category => {
       const options = archetypes
         .filter(archetype => archetype.category === category)
-        .map(archetype => `<option value="${archetype.type}">${escapeHtml(archetype.name)}</option>`)
+        .map(archetype => `<option value="${archetype.id}">${escapeHtml(archetype.name)}</option>`)
         .join("");
       return options ? `<optgroup label="${escapeHtml(factionCategoryLabel(category))}">${options}</optgroup>` : "";
     })
@@ -499,28 +510,42 @@ function createFactionFromForm(): void {
   const nameInput = findEl<HTMLInputElement>("newFactionName");
   const typeSelect = findEl<HTMLSelectElement>("newFactionType");
   const hqSelect = findEl<HTMLSelectElement>("newFactionHq");
-  const archetype = getFactionArchetype(typeSelect?.value ?? "") ?? getAllFactionArchetypes()[0];
+  const settingId = typeof options !== "undefined" ? options.generation?.setting : undefined;
+  const archetype = resolveOrganizationArchetype(typeSelect?.value ?? "", settingId);
+  const seed = archetype ? resolveOrganizationPackage(archetype.startingPackageId, settingId) : undefined;
   const burgId = Number(hqSelect?.value) || undefined;
   const burg = burgId ? pack.burgs?.[burgId] : undefined;
   const fallbackCell = pack.states?.find(state => state?.i && !state.removed)?.center ?? 0;
   const cell = burg?.cell ?? fallbackCell;
+  const teams = createPackageTeams(seed);
+  const buildings = createPackageBuildings(seed);
+  const capital = packageCapital(seed);
+  const name =
+    nameInput?.value.trim() ||
+    (archetype ? generateOrganizationName(archetype, settingId, burg?.name) : t("New Organization"));
 
   const newFaction = Factions.add({
-    name: nameInput?.value.trim() || t("New Organization"),
+    name,
     category: archetype?.category ?? "commercial",
-    type: archetype?.type ?? "merchant_consortium",
+    type: archetype?.id ?? "merchant_consortium",
+    pfTemplateId: seed?.id ?? archetype?.id,
     allegiance: archetype?.defaultAllegiance ?? "autonomous",
     alignment: archetype?.defaultAlignment ?? "neutral",
-    values: archetype ? [...archetype.defaultValues] : ["honor"],
+    values: archetype?.defaultValues ? [...archetype.defaultValues] : ["honor"],
     expansionScope: archetype?.defaultExpansionScope ?? "state",
     sovereignAmbition: archetype?.sovereignAmbition ?? false,
     stateForm: archetype?.stateForm,
     stateRosterId: archetype?.stateRosterId,
+    icon: archetype?.icon,
+    scale: archetype?.defaultScale,
+    ...(capital ? { capital } : {}),
     hq: {
       cell,
       ...(burgId !== undefined ? { burgId } : {}),
       fortified: false,
-      secrecy: 0
+      secrecy: 0,
+      teams,
+      buildings
     },
     treasury: 150,
     influence: 30

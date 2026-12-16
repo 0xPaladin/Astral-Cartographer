@@ -1,6 +1,6 @@
 # Plan — Setting-Driven Organization Archetypes
 
-**Status:** Phases 1–2 delivered; phases 3–5 proposed
+**Status:** Phases 1–3 delivered; phases 4–5 proposed
 **Goal:** One scale-independent organization archetype catalog, driven by setting packs, shared by
 Sector and System creation. Settings change labels, defaults, icons, name patterns and starting
 packages — not organization rules.
@@ -271,13 +271,20 @@ default (`10×`) unless the archetype overrides it.
 - Tests validate resolved archetype ids, package reference integrity and hidden entries for every
   shipped setting, plus pack labels, additions and defaults.
 
-### Phase 3 — Creation and seeding
+### Phase 3 — Creation and seeding — **delivered**
 
-- Route Sector creation through resolved archetypes and seed the selected package.
-- Route System creation through the same archetype catalog plus a starting-package selector.
-- Keep custom organizations working.
-- Add name-pattern fallback when the name field is blank.
-- Tests for Sector/System creation, package seeding and legacy type aliases.
+- Sector creation resolves archetypes through the active setting, seeds the archetype's starting
+  package (teams, building and rooms, capital) and falls back to pack name patterns when the name
+  is blank.
+- System creation uses the same resolved archetype catalog plus a starting-package selector; the
+  selected archetype updates the default package, and package personnel/facilities are seeded into
+  the system slice.
+- System organizations record their `archetypeId`; conversion to the linked Sector `Faction`
+  carries the same archetype/defaults.
+- Custom organizations remain available (blank archetype/package).
+- Creation routes Sector Factions through the active/parked Sector pack while in system view.
+- Tests cover Sector package seeding/name fallback and System archetype/package seeding, including
+  linked Sector faction creation and legacy aliases.
 
 ### Phase 4 — UI vocabulary and polish
 

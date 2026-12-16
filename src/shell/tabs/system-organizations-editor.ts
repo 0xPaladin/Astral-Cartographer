@@ -1,23 +1,26 @@
 import { Controllers } from "@/controllers";
-import { getFactionArchetype } from "@/data/factions-catalog";
 import {
   getPfBuilding,
   getPfManager,
-  getPfOrganization,
   getPfRoom,
   getPfTeam,
   PF_BUILDINGS_CATALOG,
   PF_MANAGERS_CATALOG,
-  PF_ORGANIZATIONS_CATALOG,
   PF_ROOMS_CATALOG,
   PF_TEAMS_CATALOG
 } from "@/data/pathfinder-downtime";
 import {
+  resolveOrganizationArchetype,
+  resolveOrganizationArchetypes,
+  resolveOrganizationPackage,
+  resolveOrganizationPackages
+} from "@/data/settings";
+import {
   buildingName,
   capitalLabel,
   capitalShortLabel,
+  factionCategoryLabel,
   managerName,
-  organizationName,
   roomName,
   scaleLabel,
   teamName,
@@ -37,6 +40,12 @@ import {
 } from "@/model/political/downtime-engine";
 import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
 import { Factions, nodeBuildings } from "@/model/political/factions-generator";
+import {
+  createPackageBuildings,
+  createPackageTeams,
+  generateOrganizationName,
+  packageCapital
+} from "@/model/political/organization-packages";
 import {
   applySectorOrgSplit,
   collectSystemAnchorOptions,
@@ -59,7 +68,7 @@ import {
 import { getMoneySymbol } from "@/model/units";
 import { Csv } from "@/services/io/csv";
 import type { AstralShellController } from "@/shell/shell-state";
-import type { Faction, FactionAllegiance, FactionRelation } from "@/types/factions";
+import type { Faction, FactionAllegiance, FactionCategory, FactionRelation } from "@/types/factions";
 import type {
   BurgManagerAssignment,
   BurgVehicleStatus,
@@ -99,7 +108,6 @@ const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } a
 
 const ALLEGIANCES: readonly FactionAllegiance[] = ["state_arm", "chartered", "autonomous", "clandestine", "hostile"];
 const RELATIONS: readonly FactionRelation[] = ["Ally", "Friendly", "Neutral", "Suspicion", "Rival", "Enemy"];
-const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
 const TEAMS = Object.values(PF_TEAMS_CATALOG).filter(team => !team.hidden);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
 const ROOMS = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
@@ -216,11 +224,28 @@ export function mountSystemOrganizationsEditorPanel(
     controller.setSystemOrganizations(next);
   };
 
-  const templateOptions = () =>
-    ORGANIZATIONS.map(
-      o =>
-        `<option value="${o.id}">${escapeHtml(organizationName(o.id, o.name, settingId()))} · ${moneyStr(o.createCost.gp * SCALE)}</option>`
-    ).join("");
+  const archetypeOptions = () => {
+    const archetypes = resolveOrganizationArchetypes(settingId());
+    const groups = new Map<FactionCategory, typeof archetypes>();
+    for (const archetype of archetypes) {
+      const list = groups.get(archetype.category) ?? [];
+      list.push(archetype);
+      groups.set(archetype.category, list);
+    }
+    return [...groups.entries()]
+      .map(
+        ([category, list]) =>
+          `<optgroup label="${escapeHtml(factionCategoryLabel(category))}">${list
+            .map(archetype => `<option value="${escapeHtml(archetype.id)}">${escapeHtml(archetype.name)}</option>`)
+            .join("")}</optgroup>`
+      )
+      .join("");
+  };
+
+  const packageOptions = () =>
+    resolveOrganizationPackages(settingId())
+      .map(seed => `<option value="${escapeHtml(seed.id)}">${escapeHtml(seed.name)}</option>`)
+      .join("");
 
   container.innerHTML = /* html */ `
     <style>
@@ -232,9 +257,13 @@ export function mountSystemOrganizationsEditorPanel(
     </style>
     <div id="systemFactionsAddRow" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%; max-width:none; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid var(--ac-border, #334155);">
       <input type="text" data-sys-org-new-name placeholder="${t("Organization name")}" style="flex: 1 1 11em; min-width:0;" />
-      <select data-sys-org-new-template style="flex: 1.5 1 13em; min-width:0;">
+      <select data-sys-org-new-archetype style="flex: 1.5 1 13em; min-width:0;">
         <option value="">${t("Custom organization")}</option>
-        ${templateOptions()}
+        ${archetypeOptions()}
+      </select>
+      <select data-sys-org-new-package style="flex: 1.5 1 13em; min-width:0;">
+        <option value="">${t("No starting package")}</option>
+        ${packageOptions()}
       </select>
       <select data-sys-org-new-anchor style="flex: 1.5 1 14em; min-width:0;"></select>
       <button type="button" class="astral-btn astral-btn--primary" data-sys-org-add>${t("+ Create")}</button>
@@ -341,35 +370,43 @@ export function mountSystemOrganizationsEditorPanel(
       const model = controller.getState().system;
       if (!model) return;
       const nameInput = container.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!;
-      const templateSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-template]")!;
+      const archetypeSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-archetype]")!;
+      const packageSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-package]")!;
       const anchor = parseSystemAnchor(anchorSelect.value) ?? { kind: "node" as const, nodeId: model.homeworldId };
-      const template = templateSelect.value ? getPfOrganization(templateSelect.value) : undefined;
-      const state = currentSystemState();
       const sId = settingId();
-      const defaultName = template ? organizationName(template.id, template.name, sId) : t("New Organization");
-      const teams = (template?.teams ?? []).flatMap(r => {
-        const list = [];
-        for (let k = 0; k < r.count; k++) list.push(createTeamInstance([], r.teamId));
-        return list;
-      });
-      // Give each team unique ids in the org
-      teams.forEach((team, idx) => {
-        team.id = `t${idx + 1}`;
-      });
+      const archetype = archetypeSelect.value ? resolveOrganizationArchetype(archetypeSelect.value, sId) : undefined;
+      const packageId = packageSelect.value || archetype?.startingPackageId || "";
+      const seed = packageId ? resolveOrganizationPackage(packageId, sId) : undefined;
+      const state = currentSystemState();
+      const anchorLabel = describeSystemAnchor(anchor, model);
+      const defaultName = archetype ? generateOrganizationName(archetype, sId, anchorLabel) : t("New Organization");
+      const teams = createPackageTeams(seed);
+      const buildings: SystemBuilding[] = createPackageBuildings(seed, state.buildings).map(building => ({
+        ...building,
+        anchor
+      }));
+      const capital = packageCapital(seed);
       const created: SystemOrganization = {
         id: nextDowntimeId("sys-org-", state.organizations),
         name: nameInput.value.trim() || defaultName,
-        ...(template ? { templateId: template.id } : {}),
-        scale: SCALE,
+        ...(packageId ? { templateId: packageId } : archetype ? { templateId: archetype.id } : {}),
+        ...(archetype ? { archetypeId: archetype.id } : {}),
+        scale: archetype?.defaultScale ?? SCALE,
         anchor,
         color: "#38bdf8",
-        icon: "★",
-        allegiance: "autonomous",
+        icon: archetype?.icon ?? "★",
+        allegiance: archetype?.defaultAllegiance ?? "autonomous",
+        ...(archetype?.defaultAlignment ? { alignment: archetype.defaultAlignment } : {}),
+        ...(capital ? { treasury: capital } : {}),
         teams,
-        buildingIds: [],
+        buildingIds: buildings.map(building => building.id),
         lock: true
       };
-      commitState({ ...state, organizations: [...state.organizations, created] });
+      commitState({
+        ...state,
+        organizations: [...state.organizations, created],
+        buildings: [...state.buildings, ...buildings]
+      });
       nameInput.value = "";
       table.refresh();
       openSystemOrganizationEditor(controller, created.id);
@@ -523,6 +560,12 @@ export function mountSystemOrganizationsEditorPanel(
 
   const onChange = (event: Event) => {
     const target = event.target as HTMLInputElement;
+    if (target.matches("[data-sys-org-new-archetype]")) {
+      const archetype = target.value ? resolveOrganizationArchetype(target.value, settingId()) : undefined;
+      const packageSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-package]");
+      if (packageSelect) packageSelect.value = archetype?.startingPackageId ?? "";
+      return;
+    }
     const actionEl = target.closest<HTMLElement>("[data-action]");
     if (actionEl) {
       const row = actionEl.closest<HTMLElement>("[data-org-id]");
@@ -615,7 +658,19 @@ const FACTION_TYPE_BY_TEMPLATE: Record<string, string> = {
   mercenary_company: "mercenary_company",
   bounty_hunters: "adventurer_guild",
   hunting_party: "ranger_wardens",
-  brute_squad: "monster_nest"
+  brute_squad: "monster_nest",
+  megacorp: "megacorp",
+  trade_league: "trade_league",
+  research_institute: "research_institute",
+  intelligence_agency: "intelligence_agency",
+  labor_combine: "labor_combine",
+  media_network: "media_network",
+  colonial_company: "colonial_company",
+  ai_collective: "ai_collective",
+  xeno_order: "xeno_order",
+  ai_order: "ai_order",
+  rogue_trader: "rogue_trader",
+  forge_cult: "forge_cult"
 };
 
 /** Every system organization edits the same Sector organization; create one when an old local record has no link. */
@@ -624,23 +679,31 @@ function ensureSectorOrganization(controller: AstralShellController, org: System
   if (existing) return existing;
   const state = controller.getState().system?.organizations;
   if (!state) return undefined;
+  const sId = controller.getState().system?.society?.settingId;
   const burgId = activeBurgIdOf(controller);
   const burg = burgId ? pack.burgs?.[burgId] : undefined;
-  const type = FACTION_TYPE_BY_TEMPLATE[org.templateId ?? ""] ?? "merchant_consortium";
-  const archetype = getFactionArchetype(type);
+  const type = org.archetypeId ?? FACTION_TYPE_BY_TEMPLATE[org.templateId ?? ""] ?? "merchant_consortium";
+  const archetype = resolveOrganizationArchetype(type, sId);
   const buildings = structuredClone(state.buildings.filter(item => org.buildingIds.includes(item.id)));
-  const faction = Factions.add({
+  const params: Partial<Faction> = {
     name: org.name,
     category: archetype?.category ?? "commercial",
     type,
+    pfTemplateId: org.templateId,
     allegiance: org.allegiance ?? archetype?.defaultAllegiance ?? "autonomous",
     alignment: org.alignment ?? archetype?.defaultAlignment ?? "neutral",
+    values: archetype?.defaultValues ? [...archetype.defaultValues] : ["honor"],
+    expansionScope: archetype?.defaultExpansionScope ?? "state",
+    sovereignAmbition: archetype?.sovereignAmbition ?? false,
+    stateForm: archetype?.stateForm,
+    stateRosterId: archetype?.stateRosterId,
     color: org.color,
-    icon: org.icon,
+    icon: org.icon ?? archetype?.icon,
     note: org.note,
     treasury: org.treasury?.gp ?? 0,
     influence: 30,
-    scale: org.scale ?? 10,
+    scale: org.scale ?? archetype?.defaultScale ?? 10,
+    ...(org.treasury ? { capital: structuredClone(org.treasury) } : {}),
     hq: {
       cell: burg?.cell ?? 0,
       ...(burgId !== undefined ? { burgId } : {}),
@@ -648,11 +711,10 @@ function ensureSectorOrganization(controller: AstralShellController, org: System
       secrecy: 0,
       teams: structuredClone(org.teams),
       buildings,
-      building: buildings[0],
       managers: structuredClone(org.managers ?? [])
     }
-  });
-  if (org.treasury) faction.capital = structuredClone(org.treasury);
+  };
+  const faction = controller.createSectorFaction(params) ?? Factions.add(params);
   const next = {
     ...state,
     organizations: state.organizations.map(item =>

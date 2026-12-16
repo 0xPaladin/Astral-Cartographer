@@ -202,6 +202,26 @@ describe("FactionsEditor", () => {
     expect(Controllers.CharactersEditor.openDetails).toHaveBeenCalledWith(faction.leaderId);
   });
 
+  it("seeds the selected archetype package and falls back to a name pattern", () => {
+    (options as unknown as { generation?: { setting?: string } }).generation = { setting: "astralTrek" };
+    FactionsEditor.open();
+
+    document.querySelector<HTMLInputElement>("#newFactionName")!.value = "";
+    const typeSelect = document.querySelector<HTMLSelectElement>("#newFactionType")!;
+    typeSelect.value = "megacorp";
+    document.querySelector<HTMLSelectElement>("#newFactionHq")!.value = "1";
+    document.querySelector<HTMLButtonElement>("#createFactionButton")!.click();
+
+    const created = Factions.active().find(faction => faction.type === "megacorp")!;
+    expect(created).toBeDefined();
+    expect(created.category).toBe("commercial");
+    expect(created.name).toMatch(/Aelor Combine|United Aelor/);
+    expect(created.pfTemplateId).toBe("megacorp");
+    expect(created.hq.teams?.some(team => team.teamId === "bureaucrats")).toBe(true);
+    expect(created.hq.buildings?.some(building => building.templateId === "guildhall")).toBe(true);
+    expect(created.hq.buildings?.[0]?.rooms.length).toBeGreaterThan(0);
+  });
+
   it("filters factions by category and search", () => {
     Factions.add({
       name: "Golden Merchants",
