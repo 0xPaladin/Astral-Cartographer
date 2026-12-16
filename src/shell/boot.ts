@@ -13,7 +13,7 @@ import { adoptLegacyIconSlots } from "@/services/io/styles-legacy";
 import { registerServiceWorker } from "@/services/platform";
 import { applyDefaultViewboxEvents } from "@/ui/map/viewbox-events";
 import { mountAstralShell } from "./shell-mount";
-import { astralShell } from "./shell-state";
+import { astralShell, preloadSectorGenerationModules } from "./shell-state";
 
 /** Boot the Sector-first Astral Cartographer studio shell (`Sector ▸ System ▸ World`). */
 export async function bootAstral(): Promise<void> {
@@ -23,9 +23,12 @@ export async function bootAstral(): Promise<void> {
   declareDefaultFonts();
 
   Options.restore();
-  await NameBases.loadAll(); // the Sector shell generates its own map: every base must be readable before it does
-  await Options.restoreIcons();
-  await Controllers.AstralMode.hydrate();
+  preloadSectorGenerationModules();
+  await Promise.all([
+    NameBases.loadAll(), // the Sector shell generates its own map: every base must be readable before it does
+    Options.restoreIcons(),
+    Controllers.AstralMode.hydrate()
+  ]);
   adoptLegacyIconSlots(options.map.military.units);
   syncOptionInputs();
   setViewportSize(options.map.graph.width, options.map.graph.height);
@@ -37,7 +40,7 @@ export async function bootAstral(): Promise<void> {
   mountAstralShell(astralShell);
   initiateAutosave();
 
-  // Let the browser paint at least one shader star frame before synchronous generation runs.
+  // Let the browser paint at least one star frame before synchronous generation runs.
   await new Promise<void>(resolve =>
     typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => resolve()) : resolve()
   );

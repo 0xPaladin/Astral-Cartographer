@@ -260,6 +260,31 @@ export function sectorShapeDefaults(shape: SectorShapeId): {
   return { sectorMapWidth: width, sectorMapHeight: height, sectorPixelDistance: OTHER_SECTOR_PIXEL_DISTANCE };
 }
 
+type SectorGenerationModules = [
+  typeof import("@/app/lifecycle"),
+  typeof import("@/controllers"),
+  typeof import("@/services/style-presets"),
+  typeof import("@/ui/map/canvas"),
+  typeof import("@/renderers/view-mode")
+];
+let sectorGenerationModules: Promise<SectorGenerationModules> | undefined;
+
+function loadSectorGenerationModules(): Promise<SectorGenerationModules> {
+  sectorGenerationModules ??= Promise.all([
+    import("@/app/lifecycle"),
+    import("@/controllers"),
+    import("@/services/style-presets"),
+    import("@/ui/map/canvas"),
+    import("@/renderers/view-mode")
+  ]);
+  return sectorGenerationModules;
+}
+
+/** Start loading the modules sector generation needs while the boot prerequisites load in parallel. */
+export function preloadSectorGenerationModules(): void {
+  void loadSectorGenerationModules().catch(() => undefined);
+}
+
 /** The point or sibling the inspector is showing. */
 export type InspectedPick = GlobePickResult | SystemPick;
 
@@ -790,13 +815,13 @@ export class AstralShellController {
         deps.generateSectorMap ??
         (async req => {
           if (typeof document === "undefined" || !document.getElementById("map")) return;
-          const [{ generate }, { Controllers }, { StylePresetsService }, { fitMapToScreen }] = await Promise.all([
-            import("@/app/lifecycle"),
-            import("@/controllers"),
-            import("@/services/style-presets"),
-            import("@/ui/map/canvas")
-          ]);
-          const { isAstralView, setAstralView: setAstralFlag } = await import("@/renderers/view-mode");
+          const [
+            { generate },
+            { Controllers },
+            { StylePresetsService },
+            { fitMapToScreen },
+            { isAstralView, setAstralView: setAstralFlag }
+          ] = await loadSectorGenerationModules();
           if (isAstralView()) {
             if (typeof grid !== "undefined" && grid?.cells) await Controllers.AstralMode.exit();
             else {
