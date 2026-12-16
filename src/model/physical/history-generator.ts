@@ -26,6 +26,7 @@ import {
 import { NECROPOLIS_TYPES } from "@/data/markers";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Emblems } from "@/model/political/emblems-generator";
+import { ensureFactionLeader } from "@/model/political/factions-generator";
 import { States } from "@/model/political/states-generator";
 import { Characters } from "@/model/society/characters";
 import { Names } from "@/model/society/names-generator";
@@ -452,23 +453,11 @@ class ChronicleModel {
     }
   }
 
-  /** one leader per non-monster faction, so factions show up in the characters registry */
+  /** one leader per faction, so factions show up in the characters registry */
   private emitFactionLeaders(): void {
     for (const faction of pack.factions ?? []) {
       if (!faction?.i || faction.removed) continue;
-      if (faction.type === "monster_nest") continue;
-      const id = Characters.nextId();
-      const seedKey = `figure:${id}`;
-      const culture = faction.culture ?? 0;
-      const figure = Characters.add({
-        name: Names.getCulture(culture),
-        culture,
-        birth: (faction.foundedYear ?? this.year) - rand(18, 40),
-        roles: [{ type: "ruler", target: { kind: "faction", id: faction.i }, from: faction.foundedYear ?? this.year }],
-        seedKey,
-        ...figureTraits(seedKey, culture)
-      });
-      faction.leaderId = figure.i;
+      ensureFactionLeader(faction);
     }
   }
 

@@ -7,6 +7,7 @@ vi.mock("@/controllers", () => ({
   Controllers: {
     AstralSystemEditor: { open: vi.fn() },
     BurgEditor: { open: vi.fn() },
+    CharactersEditor: { openDetails: vi.fn() },
     ColorPicker: { open: vi.fn(), close: vi.fn() },
     IconPicker: { open: vi.fn() }
   }
@@ -178,6 +179,27 @@ describe("FactionsEditor", () => {
     expect(created.type).toBe("mercenary_company");
     expect(created.category).toBe("martial");
     expect(created.hq.burgId).toBe(2);
+  });
+
+  it("shows the leader line under header badges and opens the character sheet", () => {
+    pack.cultures = [
+      { i: 0, name: "Wildlands" },
+      { i: 1, name: "Aeloran" }
+    ] as never;
+    const faction = Factions.add({
+      name: "Led Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      culture: 1,
+      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    openOutpostsDialog(faction.i);
+
+    const line = document.querySelector<HTMLElement>("#factionOutpostsDialog .factionLeaderLine")!;
+    expect(line).toBeTruthy();
+    expect(line.textContent).toContain("•");
+    line.click();
+    expect(Controllers.CharactersEditor.openDetails).toHaveBeenCalledWith(faction.leaderId);
   });
 
   it("filters factions by category and search", () => {

@@ -37,6 +37,7 @@ import {
   nodeBuildings,
   syncFactionState
 } from "@/model/political/factions-generator";
+import { Characters } from "@/model/society/characters";
 import { formatPrice } from "@/model/units";
 import { Layers } from "@/renderers/layers";
 import { isAstralView } from "@/renderers/view-mode";
@@ -850,6 +851,12 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
     `;
   };
 
+  const leader = faction.leaderId !== undefined ? Characters.get(faction.leaderId) : undefined;
+  const leaderTraits = leader ? [...(leader.virtues ?? []), ...(leader.vices ?? [])].join(", ") : "";
+  const leaderLineHtml = leader
+    ? `<div class="factionLeaderLine pointer" data-tip="${t("Open character sheet")}" style="font-size: 0.9em; margin: -4px 0 8px; color: var(--ac-muted, #94a3b8); cursor: pointer;">${escapeHtml(leader.name)} • ${escapeHtml(capitalize(leader.alignment ?? "neutral"))}${leaderTraits ? ` • ${escapeHtml(leaderTraits)}` : ""}</div>`
+    : "";
+
   const markup = /* html */ `
     <div id="${dialogDomId}" class="dialog stable editorDialog" style="width: 100%; min-width: 960px; max-width: 95vw; max-height: 82vh; overflow-y: auto; overflow-x: hidden;">
       <style>
@@ -909,6 +916,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       <div id="factionHeaderBadges" style="font-size: 0.9em; opacity: 0.95; margin-bottom: 8px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;">
         ${renderHeaderBadges(breakdown)}
       </div>
+      ${leaderLineHtml}
 
       ${renderDowntimeSummaryPanel(faction, breakdown)}
 
@@ -1025,6 +1033,10 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   };
 
   const dlg = ensureEl(dialogDomId);
+
+  dlg?.querySelector<HTMLElement>(".factionLeaderLine")?.addEventListener("click", () => {
+    if (faction.leaderId !== undefined) void Controllers.CharactersEditor.openDetails(faction.leaderId);
+  });
 
   dlg?.querySelectorAll<HTMLElement>(".openBurgBtn").forEach(element => {
     element.addEventListener("click", () => {
