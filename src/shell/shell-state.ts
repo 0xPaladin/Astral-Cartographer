@@ -72,6 +72,7 @@ import {
   surfaceForBody,
   surfacePreviewKey,
   syncModelDockedVessels,
+  syncModelSectorOrgs,
   updateModelBelt,
   updateModelBodyArchetype,
   updateModelBodyParams,
@@ -187,6 +188,7 @@ import { type LayerId, Layers, type LayersState } from "@/renderers/layers";
 import { undraw } from "@/renderers/undraw";
 import { setAstralView, setLivingWorld } from "@/renderers/view-mode";
 import type { SystemDevelopment } from "@/types/development";
+import type { Faction } from "@/types/factions";
 import type { GridGraph } from "@/types/grid-graph";
 import type { PackedGraph } from "@/types/packed-graph";
 import type { SystemDowntimeState } from "@/types/pathfinder-downtime";
@@ -1957,7 +1959,11 @@ export class AstralShellController {
 
     const parkedSession = this.systemParks.get(burgId);
     if (parkedSession) {
-      const syncedModel = syncModelDockedVessels(parkedSession.model, this.dockedVesselsForBurg(burgId));
+      const syncedModel = syncModelSectorOrgs(
+        syncModelDockedVessels(parkedSession.model, this.dockedVesselsForBurg(burgId)),
+        burgId,
+        pack.factions ?? []
+      );
       parkedSession.model = syncedModel;
       this.parked.clear();
       for (const [key, value] of parkedSession.parked) this.parked.set(key, value);
@@ -2011,7 +2017,7 @@ export class AstralShellController {
     const homeworldSurface: Surface = reuseExisting
       ? { kind: "orogen", spec: this.state.spec }
       : built!.homeworldSurface;
-    const model = reuseExisting ? this.state.system! : built!.model;
+    const model = reuseExisting ? syncModelSectorOrgs(this.state.system!, burgId, pack.factions ?? []) : built!.model;
     const forceHabitable = model.forceHabitable ?? isCoreOrCapital(burg);
     const cultureRegime = model.cultureRegime ?? this.state.systemCultureRegime;
     const cultureSet = model.cultureSet;
@@ -2211,6 +2217,8 @@ export class AstralShellController {
       ...(saved?.options.charactersOverride !== undefined
         ? { charactersOverride: saved.options.charactersOverride }
         : {}),
+      sectorBurgId: burgId,
+      sectorFactions: sectorPack.factions ?? [],
       ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
     const model = saved?.options.developments ? rawModel : seedSystemDevelopments(rawModel, burg);
@@ -2252,7 +2260,11 @@ export class AstralShellController {
     // a parked session owns a model for this system already: the next entry restores it fully
     const parkedSession = this.systemParks.get(burgId);
     if (parkedSession) {
-      const syncedModel = syncModelDockedVessels(parkedSession.model, this.dockedVesselsForBurg(burgId));
+      const syncedModel = syncModelSectorOrgs(
+        syncModelDockedVessels(parkedSession.model, this.dockedVesselsForBurg(burgId)),
+        burgId,
+        pack.factions ?? []
+      );
       parkedSession.model = syncedModel;
       this.systemModelBurgId = burgId;
       this.update({
@@ -2859,10 +2871,33 @@ export class AstralShellController {
   setSystemOrganizations(organizations: SystemDowntimeState | null): void {
     const model = this.state.system;
     if (!model || this.state.generating) return;
-    const next = updateModelOrganizations(model, organizations);
+    let next = updateModelOrganizations(model, organizations);
+    if (organizations === null) {
+      const burgId = this.state.activeSystemBurgId ?? next.originContext?.burgId ?? null;
+      const sectorPack = this.getSectorPack();
+      if (burgId && sectorPack) {
+        next = syncModelSectorOrgs(next, burgId, sectorPack.factions ?? []);
+      }
+    }
     this.update({ system: next });
     const activeBodyId = this.state.activeBodyId ?? next.homeworldId;
     this.viewportBridge?.getGlobeStage().setSystem(next, activeBodyId);
+  }
+
+  /** Reconcile active Sector Organizations onto the current system model's unlocked Main World entries. */
+  syncSystemSectorOrgs(): void {
+    const model = this.state.system;
+    const burgId = this.state.activeSystemBurgId ?? model?.originContext?.burgId ?? null;
+    const sectorPack = this.getSectorPack();
+    if (!model || !burgId || !sectorPack || this.state.generating) return;
+    const next = syncModelSectorOrgs(model, burgId, sectorPack.factions ?? []);
+    if (next === model) return;
+    this.update({ system: next });
+  }
+
+  /** Return Sector Organizations from the active Sector pack (`[]` outside sector/world contexts). */
+  getSectorFactions(): readonly Faction[] {
+    return this.getSectorPack()?.factions ?? [];
   }
 
   /** Replace or reset system-level characters; `null` regenerates unlocked entries. */

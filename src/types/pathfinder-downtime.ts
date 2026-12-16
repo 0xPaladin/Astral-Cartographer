@@ -120,6 +120,10 @@ export interface BurgOrganization {
 export interface SystemOrganization extends BurgOrganization {
   anchor: SystemOrgAnchor;
   parentOrgId?: string;
+  /** ID of the Sector Organization (`pack.factions[sectorFactionId]`) this entry belongs to. */
+  sectorFactionId?: number;
+  /** Computed share (0..100%) of the tied Sector Org site based on manpower and buildings. */
+  sectorShare?: number;
 }
 
 export interface SystemBuilding extends BurgBuilding {

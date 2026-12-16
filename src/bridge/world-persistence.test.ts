@@ -592,6 +592,46 @@ describe("world-persistence", () => {
     expect(parsed.system?.developments).toEqual(envelope.system!.developments);
   });
 
+  it("preserves sectorFactionId, sectorShare, and fractional team counts in system organizations schema", () => {
+    const envelope = buildEnvelopeFromSpec(makeStubWorld("SplitOrgPersist").spec, {
+      system: {
+        systemSeed: "SplitOrgPersist/astral",
+        activeBodyId: "planet-0",
+        organizationsOverride: {
+          organizations: [
+            {
+              id: "sec-org-9",
+              name: "Orbital Guild",
+              scale: 100,
+              anchor: { kind: "node", nodeId: "planet-0" },
+              sectorFactionId: 9,
+              sectorShare: 55,
+              color: "#38bdf8",
+              icon: "★",
+              allegiance: "chartered",
+              teams: [{ id: "t1", teamId: "soldiers", targetCapital: "gp", count: 0.6 }],
+              buildingIds: ["sec-bld-9-1"],
+              lock: true
+            }
+          ],
+          buildings: [
+            {
+              id: "sec-bld-9-1",
+              name: "Foundry",
+              anchor: { kind: "node", nodeId: "planet-0" },
+              rooms: []
+            }
+          ]
+        }
+      }
+    });
+    const parsed = parseAstralRecord(serializeAstralEnvelope(envelope))!;
+    const savedOrg = parsed.system?.organizationsOverride?.organizations[0];
+    expect(savedOrg?.sectorFactionId).toBe(9);
+    expect(savedOrg?.sectorShare).toBe(55);
+    expect(savedOrg?.teams[0]?.count).toBe(0.6);
+  });
+
   it("supports custom provider registration cleanup", () => {
     const unregister = registerAstralPersistenceProvider({
       getEnvelope: () => null,
