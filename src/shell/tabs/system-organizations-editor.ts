@@ -1,4 +1,5 @@
 import { Controllers } from "@/controllers";
+import { getFactionArchetype } from "@/data/factions-catalog";
 import {
   getPfBuilding,
   getPfManager,
@@ -22,6 +23,7 @@ import {
   teamName,
   vehicleKindLabel
 } from "@/data/settings/terms";
+import { Living } from "@/model/physical/living-generator";
 import {
   buildingCreateCost,
   CAPITAL_TYPES,
@@ -34,7 +36,7 @@ import {
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
 import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
-import { nodeBuildings } from "@/model/political/factions-generator";
+import { Factions, nodeBuildings } from "@/model/political/factions-generator";
 import {
   applySectorOrgSplit,
   collectSystemAnchorOptions,
@@ -105,10 +107,10 @@ const SCALE = 10 as const;
 
 type AnchorFilter = "all" | "region" | "node";
 
-const COL_WIDTH = "6.5em";
+const COL_WIDTH = "4.5em";
 const columns: EditorColumn<SystemOrganization>[] = [
-  { key: "name", label: "Organization", width: "12em", permanent: true, sortBy: o => o.name, sortType: "alpha" },
-  { key: "icon", width: "1.8em" },
+  { key: "name", label: "Organization", width: "10em", permanent: true, sortBy: o => o.name, sortType: "alpha" },
+  { key: "icon", width: "1.5em" },
   {
     key: "category",
     label: "Category",
@@ -196,12 +198,12 @@ const columns: EditorColumn<SystemOrganization>[] = [
   {
     key: "parent",
     label: "Parent",
-    width: "10em",
+    width: "8em",
     sortBy: o => o.sectorFactionId ?? -1,
     sortType: "number"
   },
-  { key: "lock", label: "Lock", width: "3em" },
-  { key: "actions", label: "", width: "7em", permanent: true }
+  { key: "lock", label: "Lock", width: "2.8em" },
+  { key: "actions", label: "", width: "6em", permanent: true }
 ];
 
 function activeBurgIdOf(controller: AstralShellController): number | undefined {
@@ -255,7 +257,7 @@ function renderAnchorSelectOptions(controller: AstralShellController, selectedVa
 export function openSystemOrganizationsEditor(controller: AstralShellController, focusId?: string): void {
   const existing = findEl(dialogId);
   if (existing && Dialog.isOpen(dialogId)) {
-    if (focusId) openSystemOrganizationDetails(controller, focusId);
+    if (focusId) openSystemOrganizationEditor(controller, focusId);
     return;
   }
   Dialog.destroy(dialogId);
@@ -279,7 +281,7 @@ export function openSystemOrganizationsEditor(controller: AstralShellController,
       Dialog.destroy(dialogId);
     }
   });
-  if (focusId) openSystemOrganizationDetails(controller, focusId);
+  if (focusId) openSystemOrganizationEditor(controller, focusId);
 }
 
 /** Mount the 10x System Organizations editor panel cleanly inside any host container. */
@@ -334,7 +336,7 @@ export function mountSystemOrganizationsEditorPanel(
           <button type="button" data-sys-org-export class="icon-download" title="${t("Export CSV")}"></button>
         </div>
       </div>
-      <div class="table" data-sys-org-table style="max-width:none; width:100%;">
+      <div class="table" data-sys-org-table style="max-width:none; width:100%; overflow-x:auto;">
         <div class="editorColumnsHost" data-sys-org-columns></div>
         <div data-sys-org-header></div>
         <div data-sys-org-rows></div>
@@ -376,6 +378,7 @@ export function mountSystemOrganizationsEditorPanel(
         const orgScale = org.scale ?? SCALE;
         const anchorText = describeSystemAnchor(org.anchor, model);
         const linkedFaction = factionLookup(sectorFactions, org.sectorFactionId);
+        const factionBreakdown = linkedFaction ? Living.getFactionYieldBreakdown(linkedFaction) : undefined;
         const linkedSite = linkedFaction && burgId ? sectorSiteForBurg(linkedFaction, burgId) : undefined;
         const allocStatus =
           linkedFaction && linkedSite ? sectorOrgAllocationStatus(state, linkedFaction, linkedSite.node) : undefined;
@@ -389,11 +392,18 @@ export function mountSystemOrganizationsEditorPanel(
                   : ""
               }</span>`
             : `<span class="boMuted">—</span>`;
-        const buildings = org.buildingIds.length;
-        const rooms = org.buildingIds.reduce(
-          (sum, id) => sum + (state.buildings.find(building => building.id === id)?.rooms.length ?? 0),
-          0
-        );
+        const buildings = factionBreakdown?.buildingCount ?? org.buildingIds.length;
+        const rooms =
+          factionBreakdown?.roomCount ??
+          org.buildingIds.reduce(
+            (sum, id) => sum + (state.buildings.find(building => building.id === id)?.rooms.length ?? 0),
+            0
+          );
+        const staff = factionBreakdown?.headcount ?? (rollup.headcount || breakdown.headcount);
+        const treasuryGp = linkedFaction?.capital?.gp ?? linkedFaction?.treasury ?? org.treasury?.gp ?? 0;
+        const income = factionBreakdown?.dailyIncome ?? breakdown.netTake10GpPerDay;
+        const corruption = linkedFaction?.corruption ?? factionBreakdown?.corruption;
+        const stability = linkedFaction?.stability ?? factionBreakdown?.stability;
         const swatch = org.color ?? "#38bdf8";
         return /* html */ `<div class="states boOrgRow" data-org-id="${escapeHtml(org.id)}">
           <span class="stateName" data-col="name" style="display:flex;align-items:center;gap:6px;">
@@ -406,13 +416,13 @@ export function mountSystemOrganizationsEditorPanel(
           <span data-col="alignment">${escapeHtml(org.alignment ?? linkedFaction?.alignment ?? "—")}</span>
           <span data-col="anchor" title="${escapeHtml(anchorText)}">${escapeHtml(anchorText)}</span>
           <span data-col="scale" style="justify-content:center;">${orgScale}×</span>
-          <span data-col="headcount" title="${rollup.branchCount ? t("Includes {{n}} branch orgs", { n: rollup.branchCount }) : ""}" style="justify-content:center;">${rollup.headcount || breakdown.headcount}</span>
+          <span data-col="headcount" title="${rollup.branchCount ? t("Includes {{n}} branch orgs", { n: rollup.branchCount }) : ""}" style="justify-content:center;">${staff}</span>
           <span data-col="buildings" style="justify-content:center;">${buildings}</span>
           <span data-col="rooms" style="justify-content:center;">${rooms}</span>
-          <span data-col="treasury">${moneyStr(org.treasury?.gp ?? 0)}</span>
-          <span data-col="income">${moneyStr(breakdown.netTake10GpPerDay)}</span>
-          <span data-col="corruption" style="justify-content:center;">${linkedFaction?.corruption !== undefined ? `${rn(linkedFaction.corruption)}%` : "—"}</span>
-          <span data-col="stability" style="justify-content:center;">${linkedFaction?.stability !== undefined ? `${rn(linkedFaction.stability * 100)}%` : "—"}</span>
+          <span data-col="treasury">${moneyStr(treasuryGp)}</span>
+          <span data-col="income">${moneyStr(income)}</span>
+          <span data-col="corruption" style="justify-content:center;">${corruption !== undefined ? `${rn(corruption)}%` : "—"}</span>
+          <span data-col="stability" style="justify-content:center;">${stability !== undefined ? `${rn(stability * 100)}%` : "—"}</span>
           <span data-col="parent">${parentHtml}</span>
           <span data-col="lock"><input type="checkbox" class="native" data-sys-org-lock="${escapeHtml(org.id)}" ${org.lock ? "checked" : ""} /></span>
           <span data-col="actions" style="display:flex;gap:4px;align-items:center;">
@@ -490,7 +500,7 @@ export function mountSystemOrganizationsEditorPanel(
       commitState({ ...state, organizations: [...state.organizations, created] });
       nameInput.value = "";
       table.refresh();
-      openSystemOrganizationDetails(controller, created.id);
+      openSystemOrganizationEditor(controller, created.id);
       return;
     }
 
@@ -610,6 +620,63 @@ export function mountSystemOrganizationsEditorPanel(
   };
 }
 
+const FACTION_TYPE_BY_TEMPLATE: Record<string, string> = {
+  artisans_guild: "merchant_consortium",
+  thieves_guild: "shadow_syndicate",
+  cult: "heretical_cult",
+  cabal: "arcane_college",
+  entourage: "noble_league",
+  mercenary_company: "mercenary_company",
+  bounty_hunters: "adventurer_guild",
+  hunting_party: "ranger_wardens",
+  brute_squad: "monster_nest"
+};
+
+/** Every system organization edits the same Sector organization; create one when an old local record has no link. */
+function ensureSectorOrganization(controller: AstralShellController, org: SystemOrganization): Faction | undefined {
+  const existing = factionLookup(sectorFactionsOf(controller), org.sectorFactionId);
+  if (existing) return existing;
+  const state = controller.getState().system?.organizations;
+  if (!state) return undefined;
+  const burgId = activeBurgIdOf(controller);
+  const burg = burgId ? pack.burgs?.[burgId] : undefined;
+  const type = FACTION_TYPE_BY_TEMPLATE[org.templateId ?? ""] ?? "merchant_consortium";
+  const archetype = getFactionArchetype(type);
+  const buildings = structuredClone(state.buildings.filter(item => org.buildingIds.includes(item.id)));
+  const faction = Factions.add({
+    name: org.name,
+    category: archetype?.category ?? "commercial",
+    type,
+    allegiance: org.allegiance ?? archetype?.defaultAllegiance ?? "autonomous",
+    alignment: org.alignment ?? archetype?.defaultAlignment ?? "neutral",
+    color: org.color,
+    icon: org.icon,
+    note: org.note,
+    treasury: org.treasury?.gp ?? 0,
+    influence: 30,
+    scale: org.scale ?? 10,
+    hq: {
+      cell: burg?.cell ?? 0,
+      ...(burgId !== undefined ? { burgId } : {}),
+      fortified: false,
+      secrecy: 0,
+      teams: structuredClone(org.teams),
+      buildings,
+      building: buildings[0],
+      managers: structuredClone(org.managers ?? [])
+    }
+  });
+  if (org.treasury) faction.capital = structuredClone(org.treasury);
+  const next = {
+    ...state,
+    organizations: state.organizations.map(item =>
+      item.id === org.id ? { ...item, sectorFactionId: faction.i, sectorShare: 100, lock: true } : item
+    )
+  };
+  controller.setSystemOrganizations(next);
+  return faction;
+}
+
 /** Open the organization editor: linked orgs use the same Sector editor; local orgs use the slice editor. */
 export function openSystemOrganizationEditor(
   controller: AstralShellController,
@@ -619,14 +686,22 @@ export function openSystemOrganizationEditor(
   const org = controller
     .getState()
     .system?.organizations?.organizations.find(item => item.id === orgId && !item.removed);
-  if (factionLookup(sectorFactionsOf(controller), org?.sectorFactionId)) {
-    void Controllers.FactionsEditor.openOutpostsDialog(
-      org!.sectorFactionId!,
-      initialTab === "facilities" ? "crews" : "outposts"
+  if (!org) return;
+  const faction = ensureSectorOrganization(controller, org);
+  if (!faction) return;
+  void Controllers.FactionsEditor.openOutpostsDialog(
+    faction.i,
+    initialTab === "facilities" ? "crews" : "outposts"
+  ).then(() => {
+    findEl("factionOutpostsDialog")?.addEventListener(
+      "dialog:close",
+      () => {
+        controller.syncSystemSectorOrgs?.();
+        findEl(dialogId)?.dispatchEvent(new CustomEvent("system:orgs-refresh"));
+      },
+      { once: true }
     );
-    return;
-  }
-  openSystemOrganizationDetails(controller, orgId, initialTab);
+  });
 }
 
 /** Open the detailed 10x Pathfinder card dialog for one System Organization. */

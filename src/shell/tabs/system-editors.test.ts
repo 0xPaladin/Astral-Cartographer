@@ -722,11 +722,11 @@ describe("system-editors (Belts & Structures)", () => {
 
     document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "Belt Brewers";
     document.querySelector<HTMLButtonElement>("[data-sys-org-add]")!.click();
-    expect(document.querySelector("#systemFactionDetailsDialog")).toBeTruthy();
+    await vi.waitFor(() => expect(document.querySelector("#factionOutpostsDialog")).toBeTruthy());
     expect(
       controller.getState().system!.organizations!.organizations.some(o => o.name === "Belt Brewers" && o.lock)
     ).toBe(true);
-    Dialog.close("systemFactionDetailsDialog");
+    Dialog.close("factionOutpostsDialog");
     Dialog.close("systemFactionsEditor");
 
     openSystemCharactersEditor(controller);
