@@ -14,6 +14,7 @@ import { SystemEconomy, type SystemEconomyLedger } from "@/model/economy/system-
 import { Living as LivingWorld } from "@/model/physical/living-generator";
 import { stateStashSummary } from "@/model/physical/living-stash";
 import { Burgs } from "@/model/political/burgs-generator";
+import { Military } from "@/model/political/military-generator";
 import { statePopulationSummary } from "@/model/political/population-summary";
 import { Provinces } from "@/model/political/provinces-generator";
 import { Stability } from "@/model/political/stability";
@@ -685,8 +686,10 @@ function renderPolityBudget(
 function renderPolityForces(polity: PolityEconomyLedger | null): string {
   if (!polity) return `<div><h4>${t("Forces")}</h4><div class="muted">${t("No system ledger yet")}</div></div>`;
   const forces = polity.forces;
+  const ships = Math.round(Military.getFleetShips(polity.stateId));
   return `<div><h4 data-tip="${t("Standard hulls the polity's systems base and its military priority keeps")}"><span>${t("Forces")}</span></h4>
     ${capacityLine(t("Fleet"), `${rn(forces.fielded, 1)} / ${rn(forces.establishment, 1)}`, "", t("Standard hulls fielded against what the systems base"))}
+    ${capacityLine(t("Ships"), `${ships}`, "", t("Ships across the polity's fleets"))}
     ${capacityLine(t("Footing"), `×${rn(forces.footing, 2)}`, "", t("War alert footing of the establishment"))}
     ${capacityLine(t("Affordable"), `${rn(forces.affordable, 1)}`, "", t("Standard hulls the military priority pays for"))}
     ${forces.fleetUpkeepMultiplier > 1 ? capacityLine(t("Fleet surge"), `×${rn(forces.fleetUpkeepMultiplier, 2)}`, "negative", t("Fielded above the establishment: the surge premium multiplies fleet upkeep")) : ""}

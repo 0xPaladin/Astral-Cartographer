@@ -664,4 +664,12 @@ describe("Military.getTotal", () => {
     expect(total(1000.2)).toBe(1001);
     expect(total(100000.2)).toBe("100K");
   });
+
+  it("counts ships for an Astral fleet and men for its armies", () => {
+    setupAstralPack(85);
+    expect(Military.getTotal({ a: 300, n: 1 } as Regiment)).toBe(30); // ten troop points a ship
+    expect(Military.getTotal({ a: 300, n: 0 } as Regiment)).toBe(300);
+    options.map.military.units = getDefaultMilitaryUnits();
+    expect(Military.getTotal({ a: 300, n: 1 } as Regiment)).toBe(300); // fantasy fleets keep men
+  });
 });

@@ -2041,10 +2041,19 @@ class MilitaryModule {
     return total * techMult * (regiment.formationReadiness ?? 1);
   }
 
+  /** Ships across the named regiments of a state, or across all its fleets when none are named */
+  getFleetShips(stateId: number, regimentIds?: readonly number[]): number {
+    const military = pack.states?.[stateId]?.military ?? [];
+    const regiments = regimentIds ? military.filter(regiment => regimentIds.includes(regiment.i)) : military;
+    return fleetHulls(regiments, this.getUnitTypes()).ships;
+  }
+
   // utilize si function to make regiment total text fit regiment box
   getTotal(reg: { a: number; n?: number }) {
-    const troops = this.getTroops(reg.a); // whole men: the map label never shows a fraction
-    return troops > (reg.n ? 999 : 99999) ? si(troops) : troops;
+    // an Astral fleet counts ships, ten troop points to a ship
+    const fleet = reg.n && isAstralMilitaryUnits(options.map.military?.units);
+    const count = fleet ? Math.round(reg.a / SPACE_POPULATION_SCALE) : this.getTroops(reg.a); // whole men or ships
+    return count > (reg.n ? 999 : 99999) ? si(count) : count;
   }
 
   generateNote(r: Regiment, s: State) {

@@ -96,7 +96,7 @@ test("keeps regiment counter compact and places regiment name as label below uni
 test("draws one formation token per fleet/army in Astral mode", () => {
   const units = getAstralMilitaryUnits();
   globalThis.options = { map: { military: { units } } } as never;
-  const regiment = { i: 1, state: 1, icon: "glyph-a", x: 50, y: 50, n: 1, a: 100 } as Regiment;
+  const regiment = { i: 1, state: 1, icon: "glyph-a", x: 50, y: 50, n: 1, a: 3000 } as Regiment;
   const formations = [
     {
       i: 0,
@@ -141,5 +141,5 @@ test("draws one formation token per fleet/army in Astral mode", () => {
   expect(tokens[0]!.getAttribute("data-state")).toBe("1");
   expect(tokens[0]!.getAttribute("data-id")).toBe("0");
   expect(document.querySelectorAll("#armies g[id^='regiment']")).toHaveLength(0);
-  expect(tokens[0]!.textContent).toContain("100");
+  expect(tokens[0]!.textContent).toContain("300"); // the token counts ships: ten troop points a ship
 });

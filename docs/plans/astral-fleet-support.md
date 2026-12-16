@@ -1,6 +1,6 @@
 # Plan — Astral Fleet Support: Standard Hulls from Population, Paid in Capacity
 
-Updated: 2026-12-16. **Status: Phases 0–3 delivered; Phase 4 proposed.** Branch `astral_military`,
+Updated: 2026-12-16. **Status: Phases 0–4 delivered**; only the deferred items remain. Branch `astral_military`,
 fast-forwarded to `origin/dev-001`. Inputs: `src/data/settings/*.ts`,
 `src/model/physical/astral-naming.ts`, `src/model/political/military-generator.ts`,
 `src/model/economy/polity-economy.ts`, `src/data/space-classes.ts`.
@@ -351,16 +351,21 @@ Tune the constants, never the formula.
 - **Exit:** a 100-system state fields 4,000–6,000 standard hulls at alert 4 in Astral Trek, fully
   funded, with no regiment over 20 blocks.
 
-### Phase 4 — UI, docs and calibration suite
+### Phase 4 — UI, docs and calibration suite (delivered)
 
-- State dialog Forces card: fleet `fielded / establishment` in standard hulls, the footing, ships,
-  and the over-cap premium only during a surge.
-- Armed Forces overview, Formation Inspector, the map token and the globe pin show ships for
-  fleets. The state CSV adds establishment and fielded hulls.
-- `docs/domain/economy.md`, the wiki and [astral-military.md](astral-military.md) decision 8 (the
-  hull pool it deferred).
-- `fleet-support.test.ts` pins the model; a `*.scenarios.test.ts` pins §2 and §5 on a generated
-  sector.
+- State dialog Forces card: `fielded / establishment` in standard hulls, ships, footing, affordable
+  and the surge premium only when fielding above the establishment.
+- Map tokens, the globe pins and the regiment labels count ships for Astral fleets
+  (`Military.getTotal`); the Armed Forces overview adds a Ships column (screen and CSV), and the
+  Formation Inspector shows ships for fleets and troops for armies in the summary, the tree and
+  the engage list.
+- Docs: the economy domain page, the wiki (Astral Cartographer military section, Military Forces
+  equipment note, Economy CSVs), [astral-military.md](astral-military.md) (fleet support shipped,
+  decision 8 resolved).
+- `fleet-support.test.ts` pins the model and `fleet-support.scenarios.test.ts` generates a sector
+  and pins §2 and §5: average habitable system and capital people, the alert range, and the
+  hundred-system states drafting 4,000–6,000 standard hulls at alert 4, funded, within the block
+  cap.
 - **Exit:** docs match; both suites pass.
 
 ### Deferred

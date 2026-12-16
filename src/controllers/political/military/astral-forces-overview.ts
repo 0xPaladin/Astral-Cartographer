@@ -18,6 +18,7 @@ interface ForceRow {
   theater?: Theater;
   formation: Formation;
   troops: number;
+  ships: number;
   power: number;
   components: number;
   readiness: number;
@@ -59,7 +60,8 @@ function getRows(): ForceRow[] {
             state,
             theater: theaters.find(candidate => candidate.i === formation.theater),
             formation,
-            troops: formationTroops(formation, formations, military),
+            troops: formation.echelon === "fleet" ? 0 : formationTroops(formation, formations, military),
+            ships: formation.echelon === "fleet" ? Military.getFleetShips(state.i, components) : 0,
             power,
             components: components.length,
             readiness: formation.readiness ?? 1,
@@ -80,6 +82,7 @@ function getRows(): ForceRow[] {
 function renderDialog(): void {
   const rows = getRows();
   const totalTroops = rows.reduce((total, row) => total + row.troops, 0);
+  const totalShips = rows.reduce((total, row) => total + row.ships, 0);
   const totalPower = rows.reduce((total, row) => total + row.power, 0);
 
   const html = /* html */ `<div id="${dialogId}" class="dialog stable editorDialog">
@@ -97,6 +100,7 @@ function renderDialog(): void {
             <th>${t("Readiness")}</th>
             <th>${t("Homeport")}</th>
             <th>${t("Station")}</th>
+            <th>${t("Ships")}</th>
             <th>${t("Troops")}</th>
             <th>${t("Power")}</th>
             <th>${t("Components")}</th>
@@ -106,13 +110,14 @@ function renderDialog(): void {
           ${
             rows.length
               ? rows.map(renderRow).join("")
-              : `<tr><td colspan="13" style="padding:8px; opacity:0.7">${t("No Astral formations. Enter Astral view to raise them.")}</td></tr>`
+              : `<tr><td colspan="14" style="padding:8px; opacity:0.7">${t("No Astral formations. Enter Astral view to raise them.")}</td></tr>`
           }
         </tbody>
       </table>
     </div>
     <div id="astralForcesFooter" class="totalLine" style="display:flex; gap:14px; padding:2px 4px">
       <span>${t("Formations")}: ${rows.length}</span>
+      <span>${t("Ships")}: ${si(Math.round(totalShips))}</span>
       <span>${t("Troops")}: ${si(Math.round(totalTroops))}</span>
       <span>${t("Power")}: ${si(Math.round(totalPower))}</span>
     </div>
@@ -138,7 +143,8 @@ function renderRow(row: ForceRow): string {
     <td>${Math.round(row.readiness * 100)}%</td>
     <td>${escapeHtml(systemName(row.formation.homeSystem))}</td>
     <td>${escapeHtml(systemName(row.formation.stationSystem))}</td>
-    <td>${si(Math.round(row.troops))}</td>
+    <td>${row.ships ? si(Math.round(row.ships)) : "—"}</td>
+    <td>${row.troops ? si(Math.round(row.troops)) : "—"}</td>
     <td>${si(Math.round(row.power))}</td>
     <td>${row.components}</td>
   </tr>`;
@@ -170,6 +176,7 @@ function exportCsv(): void {
       "Readiness",
       "Homeport",
       "Station",
+      "Ships",
       "Troops",
       "Power",
       "Components"
@@ -185,7 +192,8 @@ function exportCsv(): void {
       `${Math.round(row.readiness * 100)}%`,
       systemName(row.formation.homeSystem),
       systemName(row.formation.stationSystem),
-      String(Math.round(row.troops)),
+      row.ships ? String(Math.round(row.ships)) : "",
+      row.troops ? String(Math.round(row.troops)) : "",
       String(Math.round(row.power)),
       String(row.components)
     ])
