@@ -556,6 +556,8 @@ function rebuildModelSociety(
     | "dockedVessels"
     | "sectorSetting"
     | "originContext"
+    | "systemHook"
+    | "worldTags"
     | "isSolPreset"
     | "bodyArchetypes"
     | "societyOverride"
@@ -632,7 +634,10 @@ function rebuildModelSociety(
     societySeed: opts.societySeed,
     society,
     belts: opts.belts,
-    structures: opts.structures
+    structures: opts.structures,
+    systemHook: opts.systemHook,
+    worldTags: opts.worldTags,
+    isSolPreset: opts.isSolPreset
   });
   const sanitizeAnchor = (anchor: SystemOrgAnchor): SystemOrgAnchor => {
     const nodeId = resolveAnchorNodeId(anchor);
@@ -650,7 +655,7 @@ function rebuildModelSociety(
   if (rawOverride) {
     const validOrgs = rawOverride.organizations.map(o => ({ ...o, anchor: sanitizeAnchor(o.anchor) }));
     const validBuildings = rawOverride.buildings.map(b => ({ ...b, anchor: sanitizeAnchor(b.anchor) }));
-    const lockedOnly = validOrgs.length > 0 && validOrgs.every(o => o.lock);
+    const lockedOnly = validOrgs.length > 0 && validOrgs.every(o => o.lock || o.removed);
     organizations = lockedOnly
       ? {
           organizations: mergeById(generatedOrgs.organizations, validOrgs),
@@ -873,6 +878,8 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     dockedVessels: options.dockedVessels,
     sectorSetting: options.sectorSetting,
     originContext: options.originContext,
+    systemHook,
+    worldTags,
     isSolPreset: options.isSolPreset,
     bodyArchetypes,
     societyOverride: options.societyOverride,
@@ -1655,7 +1662,10 @@ export function updateModelOrganizations(model: SystemModel, nextState: SystemDo
           societySeed: model.societySeed,
           society: model.society,
           belts: model.belts,
-          structures: model.structures
+          structures: model.structures,
+          systemHook: model.systemHook,
+          worldTags: model.worldTags,
+          isSolPreset: model.isSolPreset
         })
       : { organizations: [], buildings: [] };
     const organizations: SystemDowntimeState = lockedOrgs.length
