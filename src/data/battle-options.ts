@@ -53,7 +53,7 @@ export const getBattleEra = (): BattleEra => {
 };
 
 export const DEFAULT_SPACE_DOCTRINE: SpaceDoctrine = "line";
-export const SPACE_POPULATION_SCALE = 10; // ships in a population point: keeps a space battalion at 1-30 ships
+export const SPACE_POPULATION_SCALE = 10; // ships in a population point: a squadron of ten, the space block
 
 export const SPACE_DOCTRINES: { id: SpaceDoctrine; label: string; blurb: string; type: BattleType }[] = [
   {

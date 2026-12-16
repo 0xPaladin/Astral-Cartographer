@@ -43,7 +43,8 @@ existing `Regiment` components. The fantasy military model outside Astral is unt
    no real-world proper nouns. Regime epithets stay Astral-specific.
 8. **Reuse the existing draft in Phase 2.** The current per-cell/platoon draft already handles
    population, goods, levies, tech gates and rosters. Phase 2 aggregates it into formations; a
-   national manpower/hull pool can replace it later without changing the containers.
+   national manpower/hull pool can replace it later without changing the containers. The hull pool
+   shipped later: see [astral-fleet-support.md](astral-fleet-support.md).
 
 ## 3. Why the current model feels feudal
 
@@ -348,6 +349,16 @@ class supplies attack, defence, speed, range, shields, point defence, salvo and 
 decides the matchup. `scifiFederationBase` is mapped across the full ladder through the roster's
 `spaceClasses`, and nine fleet branches raise it. Auto-resolve reads the class stats, and the battle
 roster and battalion tooltip show the class.
+
+**Fleet support (shipped).** Fleet counts now come from the capacity-side economy rather than the
+port population draft: a standard hull is 42 fleet power, a polity's systems base 100 standard hulls
+per root-billion of people, war alert sets the footing (√(alert ÷ 4), clamped to half and double),
+and the military priority caps the fleet at 4 capacity a standard hull a day, surge premium
+included. Doctrine swings ship counts over twofold. The system population scale was raised
+twenty-fold first (an average habitable system holds about a billion in Astral Trek), the goods
+equipment gate no longer demotes capacity polities' ships to militia, and squadrons carry at most
+20 blocks. The full model, calibration and phases are in
+[astral-fleet-support.md](astral-fleet-support.md).
 
 **Theatre and domain hardening.** Units now carry `domain` (`ground`, `space`, `dual`); fleets make a
 space battle, armies fight on the ground, and only compatible blocks enter the fight. The Formation

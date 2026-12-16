@@ -6,6 +6,7 @@ import {
   formationTroops,
   topLevelFormations
 } from "@/model/political/astral-forces";
+import { fleetHulls } from "@/model/political/fleet-support";
 import { Military } from "@/model/political/military-generator";
 import type { State } from "@/model/political/states-generator";
 import { Layers } from "@/renderers/layers";
@@ -41,6 +42,7 @@ function renderDialog(state: State, formation: Formation): void {
   const military = state.military ?? [];
   const theater = state.theaters?.find(candidate => candidate.i === formation.theater);
   const troops = formationTroops(formation, formations, military);
+  const ships = shipsOf(formation, formations, military);
   const power = formationComponentIds(formation, formations).reduce((total, id) => {
     const regiment = military.find(candidate => candidate.i === id);
     return total + (regiment ? Military.getRegimentPower(regiment) : 0);
@@ -62,7 +64,11 @@ function renderDialog(state: State, formation: Formation): void {
           <span>${t("Homeport")}</span><span>${escapeHtml(systemName(formation.homeSystem))}</span>
           <span>${t("Station")}</span><span>${escapeHtml(systemName(formation.stationSystem))}</span>
           <span>${t("Readiness")}</span><span>${Math.round((formation.readiness ?? 1) * 100)}%</span>
-          <span>${t("Troops")}</span><span>${si(Math.round(troops))}</span>
+          ${
+            ships > 0
+              ? `<span>${t("Ships")}</span><span>${si(Math.round(ships))}</span>`
+              : `<span>${t("Troops")}</span><span>${si(Math.round(troops))}</span>`
+          }
           <span>${t("Power")}</span><span>${si(Math.round(power))}</span>
         </div>
       </div>
@@ -88,10 +94,12 @@ function renderFormation(
 ): string {
   const children = formations.filter(candidate => candidate.parent === formation.i).sort((a, b) => a.i - b.i);
   const troops = formationTroops(formation, formations, military ?? []);
+  const ships = shipsOf(formation, formations, military);
+  const strength = ships > 0 ? `${si(Math.round(ships))} ships` : si(Math.round(troops));
   const row = /* html */ `<div data-formation-id="${formation.i}" style="padding:2px 4px 2px ${4 + depth * 14}px; cursor:pointer">
     <span translate="no" style="margin-right:4px">${Icons.html(formation.icon, undefined, 'width="14px" height="14px"')}</span>
     <strong>${escapeHtml(formation.name)}</strong>
-    <span style="opacity:0.7"> — ${escapeHtml(formation.role)}, ${si(Math.round(troops))}</span>
+    <span style="opacity:0.7"> — ${escapeHtml(formation.role)}, ${strength}</span>
   </div>`;
 
   if (!children.length) {
@@ -100,12 +108,20 @@ function renderFormation(
       .filter((regiment): regiment is NonNullable<typeof regiment> => Boolean(regiment))
       .map(
         regiment =>
-          /* html */ `<div style="padding:1px 4px 1px ${18 + depth * 14}px; opacity:0.8">• ${escapeHtml(regiment.name)} — ${si(Math.round(regiment.a))}</div>`
+          /* html */ `<div style="padding:1px 4px 1px ${18 + depth * 14}px; opacity:0.8">• ${escapeHtml(regiment.name)} — ${Military.getTotal(regiment)}</div>`
       )
       .join("");
     return row + components;
   }
   return row + children.map(child => renderFormation(child, formations, military, depth + 1)).join("");
+}
+
+/** Ships across a formation's components; 0 for an army */
+function shipsOf(formation: Formation, formations: Formation[], military: State["military"]): number {
+  const list = formationComponentIds(formation, formations)
+    .map(id => military?.find(regiment => regiment.i === id))
+    .filter((regiment): regiment is NonNullable<typeof regiment> => Boolean(regiment));
+  return fleetHulls(list, Military.getUnitTypes()).ships;
 }
 
 function componentRegiments(state: State, formation: Formation) {
@@ -128,7 +144,7 @@ function openTargets(stateId: number, formationId: number): void {
   }
   const origin = own.reduce((best, regiment) => (regiment.a > best.a ? regiment : best), own[0]!);
 
-  const targets: { state: State; formation: Formation; troops: number; distance: number }[] = [];
+  const targets: { state: State; formation: Formation; troops: number; ships: number; distance: number }[] = [];
   for (const other of pack.states) {
     if (!other?.i || other.removed || other.i === stateId) continue;
     for (const candidate of topLevelFormations(other)) {
@@ -140,6 +156,7 @@ function openTargets(stateId: number, formationId: number): void {
         state: other,
         formation: candidate,
         troops: components.reduce((total, regiment) => total + regiment.a, 0),
+        ships: fleetHulls(components, Military.getUnitTypes()).ships,
         distance: Math.hypot(lead.x - origin.x, lead.y - origin.y)
       });
     }
@@ -155,7 +172,7 @@ function openTargets(stateId: number, formationId: number): void {
     .map(
       target => /* html */ `<div class="states" data-target-state="${target.state.i}" data-target-formation="${target.formation.i}" style="cursor:pointer; padding:3px 6px">
         <strong>${escapeHtml(target.state.name)}</strong> — ${escapeHtml(target.formation.name)}
-        <span style="opacity:0.7"> · ${escapeHtml(systemName(target.formation.stationSystem))} · ${si(Math.round(target.troops))} troops · ${Math.round(target.distance)} map units</span>
+        <span style="opacity:0.7"> · ${escapeHtml(systemName(target.formation.stationSystem))} · ${target.ships > 0 ? `${si(Math.round(target.ships))} ships` : `${si(Math.round(target.troops))} troops`} · ${Math.round(target.distance)} map units</span>
       </div>`
     )
     .join("");

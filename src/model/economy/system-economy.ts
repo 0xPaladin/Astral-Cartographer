@@ -6,7 +6,7 @@ import { Goods } from "@/model/economy/goods-generator";
 import { accessFromParts } from "@/model/economy/prosperity";
 import { StateOrders } from "@/model/economy/state-orders";
 import { Pack } from "@/model/graph/pack-generator";
-import { resolveSystemSocietyMeta, systemPeopleFor } from "@/model/physical/astral-naming";
+import { peopleOf, resolveSystemSocietyMeta } from "@/model/physical/astral-naming";
 import type { Burg } from "@/model/political/burgs-generator";
 import type { State } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
@@ -173,7 +173,7 @@ class SystemEconomyModule {
   ): SystemEconomyLedger {
     const profile = polityProfileForState(state);
     const setting = resolveSystemSocietyMeta(burg.i);
-    const people = systemPeopleFor(burg.population ?? 0, setting?.settingId, setting?.regime);
+    const people = peopleOf(burg, setting?.settingId, setting?.regime);
     const peopleMillions = people / 1_000_000;
     const development = safeDevelopment(burg.cell);
     const developmentFactor = 0.5 + development / 100;

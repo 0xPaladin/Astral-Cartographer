@@ -108,6 +108,8 @@ export interface SystemModel {
   societySeed?: string;
   /** the sector burg's population points: the budget the system's worlds split */
   systemPoints?: number;
+  /** whether the sector system has a habitable world: a void system's points keep only the void share */
+  habitable?: boolean;
   /** the sector state's stat snapshot, used as the system's initial profile */
   sectorProfile?: StatProfile;
   /** the sector state's fiscal policy, used by top-down regimes */
@@ -170,6 +172,7 @@ export interface AdoptSystemOptions {
   systemSeed?: string;
   societySeed?: string;
   systemPoints?: number;
+  habitable?: boolean;
   sectorProfile?: StatProfile;
   sectorPolicy?: PolityPolicy;
   starClass?: string;
@@ -522,6 +525,7 @@ function rebuildModelSociety(
     | "systemSeed"
     | "societySeed"
     | "systemPoints"
+    | "habitable"
     | "sectorProfile"
     | "sectorPolicy"
     | "cultureRegime"
@@ -556,6 +560,7 @@ function rebuildModelSociety(
     systemSeed: opts.systemSeed,
     societySeed: opts.societySeed,
     systemPoints: opts.systemPoints,
+    habitable: opts.habitable,
     sectorProfile: opts.sectorProfile,
     sectorPolicy: opts.sectorPolicy,
     bodies,
@@ -806,6 +811,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     systemSeed,
     societySeed: options.societySeed,
     systemPoints: options.systemPoints,
+    habitable: options.habitable,
     sectorProfile,
     sectorPolicy,
     cultureRegime: options.cultureRegime,
@@ -832,6 +838,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     systemSeed,
     ...(options.societySeed !== undefined ? { societySeed: options.societySeed } : {}),
     ...(options.systemPoints !== undefined ? { systemPoints: options.systemPoints } : {}),
+    ...(options.habitable !== undefined ? { habitable: options.habitable } : {}),
     ...(sectorProfile ? { sectorProfile } : {}),
     ...(sectorPolicy ? { sectorPolicy } : {}),
     starClass: options.starClass,
@@ -986,6 +993,7 @@ export function updateModelSociety(
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
     ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+    ...(model.habitable !== undefined ? { habitable: model.habitable } : {}),
     ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
     ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
     societySeed: "societySeed" in patch ? patch.societySeed : model.societySeed,
@@ -1774,6 +1782,7 @@ export function restoreProceduralBelts(model: SystemModel): SystemModel {
   return adoptSystem(model.homeworldSurface, {
     systemSeed: model.systemSeed,
     ...(model.systemPoints !== undefined ? { systemPoints: model.systemPoints } : {}),
+    ...(model.habitable !== undefined ? { habitable: model.habitable } : {}),
     ...(model.sectorProfile ? { sectorProfile: model.sectorProfile } : {}),
     ...(model.sectorPolicy ? { sectorPolicy: model.sectorPolicy } : {}),
     societySeed: model.societySeed,

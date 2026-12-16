@@ -5,7 +5,7 @@
 import { ANOMALY_FAMILIES } from "@/data/astral-markers";
 import type { SystemHookRequirement } from "@/data/system-hooks";
 import type { WorldTagRequirement } from "@/data/world-tags";
-import { isCoreOrCapital } from "@/model/physical/astral-naming";
+import { isCoreOrCapital, systemHabitable } from "@/model/physical/astral-naming";
 
 /** the development a chart needs before its high-tech tags/hooks roll */
 const ADVANCED_DEVELOPMENT = 78;
@@ -26,6 +26,7 @@ export interface ChartFactBurg {
   temple?: number;
   state?: number;
   culture?: number;
+  habitable?: boolean;
 }
 
 /** Derive every chart fact for a system from its burg and the surrounding sector state. */
@@ -52,6 +53,7 @@ export function chartFacts(burg: ChartFactBurg): ChartFacts {
     capital: stateCapital || provinceCapital,
     core,
     founder: isCultureFounder(burg.i, cultureId),
+    habitable: systemHabitable(burg),
     highTech: development >= ADVANCED_DEVELOPMENT,
     independent: !stateId || Boolean(state?.removed),
     junction: laneCount(burg.cell) >= 3,

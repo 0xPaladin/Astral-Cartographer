@@ -148,6 +148,8 @@ A unit's equipped share is its goods' stock against its troops, at most 1:
 
 `Equipped = min(1, Σ goods stock / troops)`
 
+A **non-market polity** (command or post-scarcity economy) always equips in full and raises no levies this way: its systems buy only the cheapest good per need, so consumption cannot measure readiness, and its funding shows in the upkeep ratio instead.
+
 For example, a state consuming 4 horses a day has 4 × 365 × 0.9 = 1 314 horses' worth of mounts, so 2 000 conscripted cavalry are 66% equipped: 1 314 serve as cavalry and the other 686 as levies.
 
 Equipment is worked out when troops are raised: on a new map, when the military is recalculated (Update or Regenerate in the recalculation dialog, or Recalculate in the Regiments Overview) and after regenerating states. Regenerating the economy alone leaves the regiments as they are, so recalculate the military to equip them from the new economy.

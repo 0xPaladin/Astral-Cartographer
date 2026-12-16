@@ -327,6 +327,9 @@ Start with penalties around `1.5–2.0` at 100% over cap, so going over is painf
 `Military.getUpkeep` for non-market states reads the polity pool and these multipliers, not a budget
 share.
 
+The caps above are provisional. Fleet size in standard hulls, priced from worlds and capacity, is
+planned in [astral-fleet-support.md](astral-fleet-support.md).
+
 ### 9.3 Equipment
 
 `Military.getEquipped` currently reads goods consumption. Keep that bridge where possible:

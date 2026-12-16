@@ -2,18 +2,22 @@ import { EXPENSES, type Expense } from "@/data/expenses";
 import { Accounts } from "@/model/economy/accounts";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { systemPopulationScale } from "@/model/physical/astral-naming";
+import {
+  establishmentOf,
+  fleetFielded,
+  fleetPremium,
+  footingOf,
+  rootBillions,
+  UPKEEP_PER_HULL
+} from "@/model/political/fleet-support";
 import type { State } from "@/model/political/states-generator";
 import type { EconomyMode } from "@/types/economy";
 import { minmax } from "@/utils/number-utils";
 import { polityProfileForState } from "./polity-profiles";
 import { SystemEconomy } from "./system-economy";
 
-export const NAVAL_CAP_BASE = 100;
-export const NAVAL_CAP_PER_SYSTEM = 40;
-export const NAVAL_CAP_PER_MILLION = 5;
 export const STARBASE_CAP_BASE = 1;
 export const STARBASE_CAP_PER_SYSTEM = 0.5;
-export const NAVAL_OVERCAP_PENALTY = 1.5;
 export const STARBASE_OVERCAP_PENALTY = 1.5;
 export const STARBASE_UPKEEP = 5;
 export const COLONY_WEIGHT = 2;
@@ -33,9 +37,13 @@ export interface PolityEmpire {
 }
 
 export interface PolityForces {
-  navalCap: number;
-  navalUsed: number;
-  navalOver: number;
+  /** standard hulls the polity's systems base, at the standard wartime footing */
+  establishment: number;
+  /** standard hulls it keeps: the establishment at its footing, or what the priority pays for */
+  fielded: number;
+  /** standard hulls the military priority pays for */
+  affordable: number;
+  footing: number;
   fleetUpkeepMultiplier: number;
   starbaseCap: number;
   starbaseUsed: number;
@@ -70,7 +78,8 @@ export interface PolityEconomyLedger {
 }
 
 class PolityEconomyModule {
-  ofState(state: State): PolityEconomyLedger | null {
+  /** `context.armyNeed` is met from the military priority before the fleet: pass it where the caller knows it */
+  ofState(state: State, context?: { armyNeed?: number }): PolityEconomyLedger | null {
     if (!state?.i || state.removed) return null;
     const mode = effectiveEconomyMode(state);
     if (mode === "market") return null;
@@ -86,8 +95,15 @@ class PolityEconomyModule {
     const access = people > 0 ? systems.reduce((sum, system) => sum + system.access * system.people, 0) / people : 0;
     const unrest = people > 0 ? systems.reduce((sum, system) => sum + system.unrest * system.people, 0) / people : 0;
     const pool = Math.max(0, net);
-    const forces = forcesOf(state, systems.length, people / 1_000_000);
-    const available = Math.max(0, pool - forces.starbaseUpkeep);
+
+    const starbaseUsed = (pack.burgs ?? []).filter(
+      burg => burg?.i && !burg.removed && burg.state === state.i && burg.port
+    ).length;
+    const starbaseCap = STARBASE_CAP_BASE + systems.length * STARBASE_CAP_PER_SYSTEM;
+    const starbaseOver = Math.max(0, starbaseUsed / Math.max(1, starbaseCap) - 1);
+    const starbaseUpkeepMultiplier = 1 + STARBASE_OVERCAP_PENALTY * starbaseOver ** 2;
+    const starbaseUpkeep = starbaseUsed * STARBASE_UPKEEP * starbaseUpkeepMultiplier;
+    const available = Math.max(0, pool - starbaseUpkeep);
 
     const budget = state.economy.budget;
     const raw = {} as Record<Expense, number>;
@@ -124,6 +140,28 @@ class PolityEconomyModule {
       stabilityPenalty: overhead * STABILITY_OVERHEAD
     };
 
+    const armyNeed = context?.armyNeed ?? 0;
+    const establishment = establishmentOf(rootBillions(systems.map(system => system.people)));
+    const footing = footingOf(state.alert);
+    const fielded = fleetFielded({
+      establishment,
+      footing,
+      militaryCapacity: effective.military,
+      armyNeed
+    });
+    const forces: PolityForces = {
+      establishment,
+      footing,
+      fielded,
+      affordable: Math.max(0, effective.military - armyNeed) / UPKEEP_PER_HULL,
+      fleetUpkeepMultiplier: fleetPremium(fielded, establishment),
+      starbaseCap,
+      starbaseUsed,
+      starbaseOver,
+      starbaseUpkeepMultiplier,
+      starbaseUpkeep
+    };
+
     return {
       stateId: state.i,
       mode,
@@ -147,31 +185,6 @@ class PolityEconomyModule {
       empire
     };
   }
-}
-
-function forcesOf(state: State, systems: number, peopleMillions: number): PolityForces {
-  const navalUsed = sum(state.military ?? [], regiment => Number(regiment.a) || 0);
-  const starbaseUsed = (pack.burgs ?? []).filter(
-    burg => burg?.i && !burg.removed && burg.state === state.i && burg.port
-  ).length;
-  const navalCap = NAVAL_CAP_BASE + systems * NAVAL_CAP_PER_SYSTEM + peopleMillions * NAVAL_CAP_PER_MILLION;
-  const starbaseCap = STARBASE_CAP_BASE + systems * STARBASE_CAP_PER_SYSTEM;
-  const navalOver = Math.max(0, navalUsed / Math.max(1, navalCap) - 1);
-  const starbaseOver = Math.max(0, starbaseUsed / Math.max(1, starbaseCap) - 1);
-  const fleetUpkeepMultiplier = 1 + NAVAL_OVERCAP_PENALTY * navalOver ** 2;
-  const starbaseUpkeepMultiplier = 1 + STARBASE_OVERCAP_PENALTY * starbaseOver ** 2;
-
-  return {
-    navalCap,
-    navalUsed,
-    navalOver,
-    fleetUpkeepMultiplier,
-    starbaseCap,
-    starbaseUsed,
-    starbaseOver,
-    starbaseUpkeepMultiplier,
-    starbaseUpkeep: starbaseUsed * STARBASE_UPKEEP * starbaseUpkeepMultiplier
-  };
 }
 
 function supplySecurityOf(state: State, gross: number): number {

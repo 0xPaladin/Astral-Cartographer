@@ -35,7 +35,7 @@ function makeState(mode = "command"): State {
 }
 
 function makeBurg(population: number): Burg {
-  return { i: 1, name: "Test System", cell: 1, state: 1, population } as Burg;
+  return { i: 1, name: "Test System", cell: 1, state: 1, population, habitable: true } as Burg;
 }
 
 beforeEach(() => {
@@ -80,15 +80,24 @@ describe("system economy shadow ledger", () => {
   it("scales gross production with actual system people", () => {
     SystemEconomy.refresh();
     const small = SystemEconomy.get(1)!;
-    expect(small.people).toBe(1_000_000);
-    expect(small.gross).toBeCloseTo(2, 5); // 1M people × 2 productivity × development 1
+    expect(small.people).toBe(20_000_000);
+    expect(small.gross).toBeCloseTo(40, 5); // 20M people × 2 productivity × development 1
 
     pack.burgs[1].population = 10;
     Pack.markChanged();
     SystemEconomy.refresh();
     const large = SystemEconomy.get(1)!;
-    expect(large.people).toBe(100_000_000);
+    expect(large.people).toBe(2_000_000_000);
     expect(large.gross / small.gross).toBeCloseTo(100, 5); // 10× points = 100× people
+  });
+
+  it("keeps the void share for a system with no habitable world", () => {
+    pack.burgs[1].habitable = false;
+    Pack.markChanged();
+    SystemEconomy.refresh();
+    const ledger = SystemEconomy.get(1)!;
+    expect(ledger.people).toBe(1_000_000); // 20M × 0.05
+    expect(ledger.gross).toBeCloseTo(2, 5);
   });
 
   it("pays local friction and upkeep before net", () => {
@@ -153,7 +162,7 @@ describe("system economy shadow ledger", () => {
 
     expect(affected.distributable).toBeCloseTo(base.distributable + 0.5, 3);
     expect(affected.unrest).toBeCloseTo(base.unrest + 0.1, 3);
-    expect(affected.access).toBeCloseTo(base.access + 0.05, 3);
+    expect(affected.access).toBeCloseTo(base.access + 0.05, 2); // comfort shifts a little with the people scale
     FactionEffects.clear();
   });
 

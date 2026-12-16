@@ -232,7 +232,7 @@ Non-state [Organizations (Factions)](Factions.md) operate identically under **Pa
 
 ## Reading the exports
 
-State, province and faction CSV exports include the economy mode. States add their system ledger — gross, friction, net pool, reserve, empire size/overhead and force caps — and leave it blank for market polities. The System Capacity dialog exports the full local waterfall and polity totals. A mixed spreadsheet therefore keeps every state's numbers side by side; the mode column says which ledger each one uses.
+State, province and faction CSV exports include the economy mode. States add their system ledger — gross, friction, net pool, reserve, empire size/overhead and the fleet's establishment and fielded hulls — and leave it blank for market polities. The System Capacity dialog exports the full local waterfall and polity totals. A mixed spreadsheet therefore keeps every state's numbers side by side; the mode column says which ledger each one uses.
 
 # The Living World economy
 

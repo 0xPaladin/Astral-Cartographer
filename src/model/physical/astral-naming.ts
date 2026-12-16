@@ -6,6 +6,7 @@ import { type SystemHookRead, systemHookFor, systemHooksMap } from "@/model/astr
 import { worldTagsFor } from "@/model/story/world-tags";
 import { createRng } from "./astral-system/rng";
 import { SPECTRAL_TABLE } from "./astral-system/stars";
+import { generateSystem } from "./astral-system/system";
 import { pickWeighted } from "./astral-system/util";
 
 export {
@@ -125,6 +126,54 @@ export function systemPointsForPeople(people: number, settingId?: string, regime
   return count / scale / rate;
 }
 
+/** The burg fields a system's habitability reads: its identity, points and the stored override */
+export type HabitableBurg = {
+  i?: number;
+  population?: number;
+  capital?: number;
+  state?: number;
+  /** whether the system has a habitable world; absent until forced, else derived from the seeded roll */
+  habitable?: boolean;
+};
+
+/** Share of its points a system with no habitable world keeps: stations, belts and outposts */
+export const VOID_POPULATION_SHARE = 0.05;
+
+const habitableCache = new WeakMap<object, { seed: string; forced: boolean; habitable: boolean }>();
+
+/** Whether a system model built from these options has at least one habitable world */
+export function modelHabitable(seed: string, starClass: string | undefined, forceHabitable: boolean): boolean {
+  const system = generateSystem(seed, {
+    primaryType: forceHabitable ? undefined : starClass,
+    forceHabitable
+  });
+  return system.HI[0].length > 0 || system.HI[1].length > 0;
+}
+
+/**
+ * Whether the system has at least one habitable world: the stored flag when set, else the seeded
+ * roll of the same system model the System Editor opens (core worlds and capitals are forced).
+ */
+export function systemHabitable(burg: HabitableBurg): boolean {
+  if (typeof burg.habitable === "boolean") return burg.habitable;
+  const id = burg.i;
+  if (!id) return true; // no system identity: a plain points object
+  const known = { ...burg, i: id };
+  const seed = `${options?.map?.seed ?? ""}/astral/system/${id}/astral/system`;
+  const forced = isCoreOrCapital(known);
+  const cached = habitableCache.get(burg);
+  if (cached && cached.seed === seed && cached.forced === forced) return cached.habitable;
+  const habitable = modelHabitable(seed, forced ? undefined : starClassFor(known).class, forced);
+  habitableCache.set(burg, { seed, forced, habitable });
+  return habitable;
+}
+
+/** Share of the setting's people a system holds: a void system keeps only a twentieth */
+export function populationShare(burg: HabitableBurg, settingId?: string): number {
+  if (!systemPopulationScale(settingId)) return 1; // fantasy units, no star systems
+  return systemHabitable(burg) ? 1 : VOID_POPULATION_SHARE;
+}
+
 /** System people living in a state's burgs. */
 export function stateSystemPeople(stateId: number): number {
   if (typeof pack === "undefined" || !pack?.burgs) return 0;
@@ -192,9 +241,20 @@ export function starClassFor(burg: { i: number; population?: number; capital?: n
 }
 
 /** How many people live in a system, in people */
-export function peopleOf(burg: { i?: number; population?: number }, settingId?: string, regime?: string): number {
+export function peopleOf(burg: HabitableBurg, settingId?: string, regime?: string): number {
   const meta = settingId === undefined && regime === undefined ? resolveSystemSocietyMeta(burg.i) : undefined;
-  return systemPeopleFor(burg.population ?? 0, settingId ?? meta?.settingId, regime ?? meta?.regime);
+  const setting = settingId ?? meta?.settingId;
+  const base = systemPeopleFor(burg.population ?? 0, setting, regime ?? meta?.regime);
+  const share = populationShare(burg, setting);
+  return share === 1 ? base : Math.round(base * share);
+}
+
+/** Population points that read as `people` for a system: the inverse of peopleOf, share included */
+export function pointsForPeople(burg: HabitableBurg, people: number, settingId?: string, regime?: string): number {
+  const meta = settingId === undefined && regime === undefined ? resolveSystemSocietyMeta(burg.i) : undefined;
+  const setting = settingId ?? meta?.settingId;
+  const share = populationShare(burg, setting);
+  return systemPointsForPeople(share === 1 ? people : people / share, setting, regime ?? meta?.regime);
 }
 
 /** The installations, in FMG's words and in ours */
@@ -255,7 +315,7 @@ export interface StarSystem {
 /** One system, read from one burg */
 export function toSystem(burg: (typeof pack.burgs)[number], resolvedHook?: SystemHookRead | null): StarSystem {
   const meta = resolveSystemSocietyMeta(burg.i);
-  const population = systemPeopleFor(burg.population ?? 0, meta?.settingId, meta?.regime);
+  const population = peopleOf(burg, meta?.settingId, meta?.regime);
   const { class: starType, name: className } = starClassFor(burg);
   const fallbackSetting = typeof options === "undefined" ? undefined : options.generation?.setting;
   const hookRead = resolvedHook === undefined ? systemHookFor(burg.i) : resolvedHook;

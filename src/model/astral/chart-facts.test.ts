@@ -113,6 +113,13 @@ describe("chartFacts", () => {
     expect(smallCapital.outpost).toBe(false);
   });
 
+  it("reads habitable from the stored flag or the seeded roll", () => {
+    stubChart();
+    expect(chartFacts(burg({ i: 2, habitable: false })).habitable).toBe(false);
+    expect(chartFacts(burg({ i: 2, habitable: true })).habitable).toBe(true);
+    expect(chartFacts(burg({ i: 2, population: 10 })).habitable).toBe(true); // a core world is forced
+  });
+
   it("reads war from open campaigns and active Enemy diplomacy", () => {
     const p = stubChart();
     expect(chartFacts(burg({ i: 2 })).war).toBe(false);

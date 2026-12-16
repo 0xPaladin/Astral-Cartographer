@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ASTRAL_GOODS_DATA } from "@/data/astral-goods";
+import { Accounts } from "@/model/economy/accounts";
+import { Corruption } from "@/model/economy/corruption";
+import { Goods } from "@/model/economy/goods-generator";
 import { PolityEconomy } from "@/model/economy/polity-economy";
+import { StateOrders } from "@/model/economy/state-orders";
+import { SystemEconomy } from "@/model/economy/system-economy";
+import { SystemUpkeep } from "@/model/economy/system-upkeep";
+import { Trade } from "@/model/economy/trade";
+import { fleetHulls, fleetUpkeep } from "@/model/political/fleet-support";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   astralDoctrineModifier,
@@ -12,6 +21,7 @@ function setupAstralPack(development: number, rosterId = "verseCelestialBase") {
   globalThis.TIME = false;
   globalThis.options = {
     app: { mode: "" },
+    generation: { setting: "astralTrek" },
     map: {
       astral: true,
       seed: "mil-test",
@@ -57,8 +67,32 @@ function setupAstralPack(development: number, rosterId = "verseCelestialBase") {
     ],
     burgs: [
       0,
-      { i: 1, cell: 1, x: 20, y: 20, name: "Aurelia", culture: 1, state: 1, capital: 1, port: 1, population: 25 },
-      { i: 2, cell: 2, x: 30, y: 30, name: "Vesper", culture: 1, state: 1, capital: 0, port: 0, population: 15 }
+      {
+        i: 1,
+        cell: 1,
+        x: 20,
+        y: 20,
+        name: "Aurelia",
+        culture: 1,
+        state: 1,
+        capital: 1,
+        port: 1,
+        population: 25,
+        habitable: true
+      },
+      {
+        i: 2,
+        cell: 2,
+        x: 30,
+        y: 30,
+        name: "Vesper",
+        culture: 1,
+        state: 1,
+        capital: 0,
+        port: 0,
+        population: 15,
+        habitable: true
+      }
     ],
     states: [
       { i: 0, name: "Neutrals" },
@@ -331,6 +365,25 @@ describe("Astral military units and generator", () => {
     expect(equipped.void_fleets).toBe(1);
   });
 
+  it("equips a capacity polity in full and keeps the goods gate for a market polity", () => {
+    setupAstralPack(85);
+    options.map.goods = structuredClone(ASTRAL_GOODS_DATA);
+    Goods.sync();
+    pack.deals = [[1]] as never; // the economy has run
+    vi.spyOn(Accounts, "getConsumption").mockReturnValue({ 11: 5 } as never); // 5 Conventional Munitions
+    const state = pack.states[1]!;
+    (options as { generation?: unknown }).generation = { setting: "astralImperium" };
+    state.economy = { mode: "command" } as never;
+    const command = Military.getEquipped(1, { void_fleets: 10, corvette_squadrons: 10 });
+    expect(command.void_fleets).toBe(1);
+    expect(command.corvette_squadrons).toBe(1);
+
+    state.economy = { mode: "market" } as never;
+    const market = Military.getEquipped(1, { void_fleets: 10, corvette_squadrons: 10 });
+    expect(market.void_fleets).toBe(0); // nothing it needs was consumed: the ships take the field as levies
+    expect(market.corvette_squadrons).toBeCloseTo((5 * 0.365 * 2) / 10); // EQUIPMENT: munitions cover corvettes partly
+  });
+
   it("merges long platoon chains in linear time without duplicating composition counts", () => {
     setupAstralPack(70);
     const state = pack.states[1]!;
@@ -461,12 +514,158 @@ describe("Astral military units and generator", () => {
     expect(new Set(leaves)).toEqual(new Set(state.military!.map(regiment => regiment.i)));
   });
 
+  it("moves fleets by the footing and armies by the alert when the alert is set", () => {
+    setupAstralPack(85);
+    Military.generate();
+    const state = pack.states[1]!;
+    const fleet = state.military!.find(regiment => regiment.n === 1)!;
+    const army = state.military!.find(regiment => !regiment.n)!;
+    const fleetBefore = fleet.a;
+    const armyBefore = army.a;
+
+    Military.setAlert(1, 16); // footing 0.5 → 2: fleets ×4; alert 1 → 16: armies ×16
+    expect(fleet.a).toBeCloseTo(fleetBefore * 4, 1);
+    expect(army.a).toBeCloseTo(armyBefore * 16, 1);
+    expect((fleet.units ?? []).length).toBeGreaterThan(0); // the rebuilt blocks keep the scaled strength
+  });
+
   it("keeps pre-space Astral worlds ground-only", () => {
     setupAstralPack(30);
     Military.generate();
     const formations = pack.states[1]!.formations ?? [];
     expect(formations.some(formation => formation.echelon === "fleet")).toBe(false);
     expect(formations.some(formation => formation.echelon === "army" || formation.echelon === "garrison")).toBe(true);
+  });
+
+  it("drafts a hundred-system polity its footing worth of hulls, funded and within the block cap", () => {
+    // a hundred systems of rank-size population with shipyards, a command polity at the standard wartime footing
+    const count = 100;
+    const points = (i: number) => (i === 1 ? 25 : Math.max(1, Math.round(25 / i ** 0.6)));
+    const development = (p: number) => Math.min(95, Math.round(40 + 45 * Math.sqrt(p / 25)));
+    globalThis.options = {
+      app: { mode: "" },
+      generation: { setting: "astralTrek" },
+      map: {
+        astral: true,
+        seed: "fleet-draft",
+        military: { units: getAstralMilitaryUnits() },
+        units: { population: { scale: 1000, urbanization: { rate: 1 } } },
+        goods: structuredClone(ASTRAL_GOODS_DATA),
+        graph: { width: 1000, height: 1000 },
+        astralEconomy: { profiles: {} }
+      }
+    } as unknown as typeof options;
+    globalThis.grid = { cells: { temp: new Int8Array(count + 1) } } as unknown as typeof grid;
+    const burgs: unknown[] = [0];
+    for (let i = 1; i <= count; i++) {
+      burgs.push({
+        i,
+        cell: i,
+        x: i % 10,
+        y: Math.floor(i / 10),
+        name: `S${i}`,
+        culture: 1,
+        state: 1,
+        capital: i === 1 ? 1 : 0,
+        port: i === 1 || i % 4 === 0 ? 1 : 0,
+        population: points(i),
+        habitable: true,
+        production: []
+      });
+    }
+    globalThis.pack = {
+      cells: {
+        i: Array.from({ length: count + 1 }, (_, k) => k),
+        p: Array.from({ length: count + 1 }, (_, k) => [k % 10, Math.floor(k / 10)] as [number, number]),
+        state: new Uint16Array(count + 1).map((_, k) => (k ? 1 : 0)),
+        biome: new Uint8Array(count + 1).fill(1),
+        culture: new Uint16Array(count + 1).map((_, k) => (k ? 1 : 0)),
+        religion: new Uint16Array(count + 1),
+        f: new Uint16Array(count + 1).fill(1),
+        t: new Int8Array(count + 1).fill(1),
+        province: new Uint16Array(count + 1),
+        burg: new Uint16Array(count + 1).map((_, k) => (k ? k : 0)),
+        pop: new Float32Array(count + 1).map((_, k) => (k ? points(k) : 0)),
+        s: new Uint16Array(count + 1).fill(50),
+        haven: new Uint16Array(count + 1),
+        h: new Uint8Array(count + 1).fill(30),
+        development: new Uint8Array(count + 1).map((_, k) => (k ? development(points(k)) : 0)),
+        good: new Uint16Array(count + 1),
+        c: Array.from({ length: count + 1 }, () => [])
+      },
+      cultures: [
+        { i: 0, name: "Wild", base: "VRCEL" },
+        { i: 1, name: "Core", base: "VRCEL", type: "Generic", expansionism: 1, development: 60 }
+      ],
+      burgs,
+      states: [
+        { i: 0, name: "Neutrals" },
+        {
+          i: 1,
+          name: "Test Empire",
+          form: "Monarchy",
+          type: "Generic",
+          capital: 1,
+          center: 1,
+          culture: 1,
+          area: 100,
+          burgs: count,
+          provinces: [],
+          diplomacy: ["x", "x"],
+          neighbors: [],
+          expansionism: 1,
+          alert: 4,
+          military: [],
+          rosterId: "verseCelestialBase",
+          economy: {
+            mode: "command",
+            budget: { court: 15, administration: 20, infrastructure: 15, military: 65, corruption: 0 }
+          }
+        }
+      ],
+      provinces: [],
+      markets: [],
+      biomes: [{ habitability: 100 }],
+      deals: []
+    } as unknown as typeof pack;
+    vi.spyOn(Corruption, "ofCell").mockReturnValue({
+      id: 1,
+      remoteness: 0.3,
+      diversity: 0,
+      share: 1,
+      people: 1,
+      factor: 1
+    } as never);
+    vi.spyOn(Corruption, "getTendency").mockReturnValue(10);
+    vi.spyOn(StateOrders, "getInfrastructure").mockReturnValue(new Map([[1, 0.5]]));
+    vi.spyOn(Accounts, "getTrade").mockReturnValue({ imports: 0 } as never);
+    vi.spyOn(Accounts, "getConsumption").mockReturnValue({} as never);
+    vi.spyOn(Trade, "recordDeal").mockImplementation((burgId, marketId, goodId, kind, trade) => {
+      pack.deals.push([burgId, marketId, goodId, kind, trade.units, trade.price, trade.tax, 0, 0]);
+    });
+    Goods.sync();
+    SystemEconomy.refresh();
+    SystemUpkeep.allocateAll();
+
+    Military.regenerate([1]);
+    const state = pack.states[1]!;
+    const types = Military.getUnitTypes();
+    const base = PolityEconomy.ofState(state)!.forces;
+    const { ships, hulls } = fleetHulls(state.military ?? [], types);
+    const armyNeed = Military.getUpkeepNeed(1) - fleetUpkeep(hulls, base.establishment); // the ground forces' share
+    const forces = PolityEconomy.ofState(state, { armyNeed })!.forces;
+
+    expect(forces.establishment).toBeGreaterThanOrEqual(4000);
+    expect(forces.establishment).toBeLessThanOrEqual(6000);
+    expect(forces.fielded).toBeLessThanOrEqual(forces.establishment);
+    expect(hulls).toBeCloseTo(forces.fielded, 3); // the draft carries the whole fielded hulls
+    expect(ships).toBeGreaterThan(3000);
+    for (const regiment of state.military ?? []) {
+      if (!regiment.n) continue;
+      expect((regiment.units ?? []).length).toBeLessThanOrEqual(20);
+      expect((regiment.units ?? []).length).toBeGreaterThan(0);
+    }
+    expect(Military.getUpkeep(1)).toBe(1); // fully funded
   });
 
   it("leaves fantasy military without Astral commands", () => {
@@ -489,5 +688,13 @@ describe("Military.getTotal", () => {
     expect(total(63.785)).toBe(64);
     expect(total(1000.2)).toBe(1001);
     expect(total(100000.2)).toBe("100K");
+  });
+
+  it("counts ships for an Astral fleet and men for its armies", () => {
+    setupAstralPack(85);
+    expect(Military.getTotal({ a: 300, n: 1 } as Regiment)).toBe(30); // ten troop points a ship
+    expect(Military.getTotal({ a: 300, n: 0 } as Regiment)).toBe(300);
+    options.map.military.units = getDefaultMilitaryUnits();
+    expect(Military.getTotal({ a: 300, n: 1 } as Regiment)).toBe(300); // fantasy fleets keep men
   });
 });

@@ -4,7 +4,7 @@
 
 import { Accounts, type GroupLiving } from "@/model/economy/accounts";
 import type { Living } from "@/model/economy/prosperity";
-import { systemPeopleFor, systemPopulationScale } from "@/model/physical/astral-naming";
+import { peopleOf, systemPopulationScale } from "@/model/physical/astral-naming";
 import { Stability, type StabilityPart } from "@/model/political/stability";
 import type { StateBudget, StateFinance } from "@/model/political/states-generator";
 import { Development } from "@/model/society/development-generator";
@@ -140,8 +140,7 @@ function populationOf(stateId: number, accountsPeople: number | undefined): numb
 function statePeople(stateId: number): number {
   const settingId = typeof options === "undefined" ? undefined : options?.generation?.setting;
   return (pack.burgs ?? []).reduce(
-    (sum, burg) =>
-      burg?.i && !burg.removed && burg.state === stateId ? sum + systemPeopleFor(burg.population ?? 0, settingId) : sum,
+    (sum, burg) => (burg?.i && !burg.removed && burg.state === stateId ? sum + peopleOf(burg, settingId) : sum),
     0
   );
 }

@@ -77,18 +77,18 @@ describe("setting packs", () => {
 
   it("gives every sci-fi setting its own system-population scale", () => {
     expect(getSettingPack("astralTrek").systemPopulation).toEqual({
-      peopleAtOne: 1_000_000,
+      peopleAtOne: 20_000_000,
       exponent: 2,
       corePoints: 10
     });
     expect(getSettingPack("astralImperium").systemPopulation).toEqual({
-      peopleAtOne: 2_000_000,
+      peopleAtOne: 40_000_000,
       exponent: 2,
       corePoints: 8
     });
-    expect(getSettingPack("verse").systemPopulation).toEqual({ peopleAtOne: 5_000_000, exponent: 2, corePoints: 8 });
+    expect(getSettingPack("verse").systemPopulation).toEqual({ peopleAtOne: 100_000_000, exponent: 2, corePoints: 8 });
     expect(getSettingPack("grimdark").systemPopulation).toEqual({
-      peopleAtOne: 3_000_000,
+      peopleAtOne: 60_000_000,
       exponent: 2,
       corePoints: 6
     });

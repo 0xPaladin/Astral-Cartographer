@@ -1,6 +1,6 @@
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Pack } from "@/model/graph/pack-generator";
-import { resolveSystemSocietyMeta, systemPeopleFor } from "@/model/physical/astral-naming";
+import { peopleOf, resolveSystemSocietyMeta } from "@/model/physical/astral-naming";
 import type { EconomyMode, Good } from "@/types/economy";
 import { Corruption, type ProvinceCorruption } from "./corruption";
 import { DEAL_KINDS } from "./deals";
@@ -93,7 +93,7 @@ export function demandPopulationForBurg(burgId: number): number {
   if (!burg?.i) return 0;
   if (stateModeForBurg(burgId) === "market") return burg.population ?? 0;
   const meta = resolveSystemSocietyMeta(burgId);
-  return systemPeopleFor(burg.population ?? 0, meta?.settingId, meta?.regime) / 1_000_000;
+  return peopleOf(burg, meta?.settingId, meta?.regime) / 1_000_000;
 }
 
 function stateModeForCell(cellId: number): EconomyMode {

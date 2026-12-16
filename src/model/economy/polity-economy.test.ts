@@ -48,7 +48,7 @@ beforeEach(() => {
   } as unknown as typeof options;
   globalThis.pack = {
     deals: [],
-    burgs: [null as never, { i: 1, name: "Test System", cell: 1, state: 1, population: 1 } as Burg],
+    burgs: [null as never, { i: 1, name: "Test System", cell: 1, state: 1, population: 1, habitable: true } as Burg],
     states: [null as never, state()],
     cultures: [null as never, { i: 1, name: "Terran", base: "TRKCORE" }],
     provinces: [null as never, { i: 1, state: 1 }],
@@ -105,14 +105,18 @@ describe("polity economy pool", () => {
     expect(ledger.access).toBeCloseTo(polity.access, 5);
   });
 
-  it("raises fleet upkeep need when over naval capacity", () => {
-    pack.states[1].military = [{ a: 10_000 }] as never;
+  it("surges over the establishment at high alert and raises fleet upkeep", () => {
+    pack.burgs[1].population = 30; // 18 billion people: an establishment worth surging
+    pack.states[1].alert = 9;
+    pack.states[1].military = [{ i: 0, a: 1, n: 1, u: {} }] as never;
     SystemEconomy.refresh();
     SystemUpkeep.allocateAll();
-    const forces = PolityEconomy.ofState(pack.states[1])!.forces;
+    const polity = PolityEconomy.ofState(pack.states[1])!.forces;
 
-    expect(forces.navalOver).toBeGreaterThan(0);
-    expect(forces.fleetUpkeepMultiplier).toBeGreaterThan(1);
+    expect(polity.establishment).toBeGreaterThan(0);
+    expect(polity.fielded).toBeGreaterThan(polity.establishment);
+    expect(polity.fielded).toBeLessThanOrEqual(polity.establishment * 1.5);
+    expect(polity.fleetUpkeepMultiplier).toBeGreaterThan(1);
   });
 
   it("adds empire size overhead from the polity profile", () => {

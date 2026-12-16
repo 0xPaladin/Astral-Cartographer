@@ -3,11 +3,11 @@
 import { Pack } from "@/model/graph/pack-generator";
 import {
   cultureSystemPeople,
+  peopleOf,
+  pointsForPeople,
   provinceSystemPeople,
   religionSystemPeople,
   stateSystemPeople,
-  systemPeopleFor,
-  systemPointsForPeople,
   systemPopulationScale
 } from "@/model/physical/astral-naming";
 import type { Culture } from "@/model/society/cultures-generator";
@@ -94,12 +94,11 @@ export function scaleBurgsToPeople(burgs: Burg[], target: number, settingId?: st
   if (!living.length) return;
 
   const system = systemPopulationScale(settingId);
-  const current = living.reduce((total, burg) => total + systemPeopleFor(burg.population ?? 0, settingId), 0);
+  const current = living.reduce((total, burg) => total + peopleOf(burg, settingId), 0);
   if (target <= 0) {
     for (const burg of living) burg.population = 0;
   } else if (current <= 0) {
-    const each = systemPointsForPeople(target / living.length, settingId);
-    for (const burg of living) burg.population = each;
+    for (const burg of living) burg.population = pointsForPeople(burg, target / living.length, settingId);
   } else {
     const factor = (target / current) ** (1 / (system?.exponent ?? 1));
     for (const burg of living) burg.population = (burg.population ?? 0) * factor;

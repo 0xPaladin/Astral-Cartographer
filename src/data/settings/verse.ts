@@ -152,6 +152,6 @@ export const VERSE_PACK: SettingPack = {
     "immortality treatment": "luxuries"
   },
   economy: "mixed",
-  systemPopulation: { peopleAtOne: 5_000_000, exponent: 2, corePoints: 8 },
+  systemPopulation: { peopleAtOne: 100_000_000, exponent: 2, corePoints: 8 },
   development: { min: 54, max: 100, baseline: 86, spread: 10, feral: { min: 3, max: 34 } }
 };
