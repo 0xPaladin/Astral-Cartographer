@@ -1,5 +1,6 @@
 import { ASTRAL_GOODS_DATA } from "@/data/astral-goods";
 import { GOODS_DATA } from "@/data/goods";
+import type { SpaceClass } from "@/data/roster-content";
 import { Icons } from "@/model/icons";
 import type { MilitaryUnit } from "@/types/military";
 
@@ -410,4 +411,51 @@ export function astralDoctrineModifier(regime: string | null | undefined, unitNa
 export function isAstralMilitaryUnits(units?: readonly MilitaryUnit[]): boolean {
   if (!units?.length) return false;
   return units.some(u => u.name === "void_fleets" || u.name === "cruiser_squadrons" || u.name === "capital_ships");
+}
+
+/** Whether a branch in an Astral unit table raises ships rather than ground troops. */
+export function isFleetBranch(unit: { name: string; spaceClass?: string; type?: string }): boolean {
+  return Boolean(unit.spaceClass) || ASTRAL_FLEET_UNIT_NAMES.has(unit.name) || unit.type === "naval";
+}
+
+let astralClasses: Map<string, SpaceClass> | null = null;
+
+/** Space class for an Astral fleet branch name, for older unit tables without class metadata. */
+export function astralFleetClass(name: string): SpaceClass | undefined {
+  if (!astralClasses) {
+    astralClasses = new Map(
+      getAstralMilitaryUnits().flatMap(unit => (unit.spaceClass ? [[unit.name, unit.spaceClass] as const] : []))
+    );
+  }
+  return astralClasses.get(name);
+}
+
+/** Fill missing class metadata on an older Astral unit table from the shipped branches, keeping custom stats. */
+export function upgradeAstralUnits(
+  units: MilitaryUnit[],
+  defaults: readonly MilitaryUnit[] = getAstralMilitaryUnits()
+): boolean {
+  let changed = false;
+  const byName = new Map(defaults.map(unit => [unit.name, unit]));
+  for (const unit of units) {
+    const fallback = byName.get(unit.name);
+    if (!fallback) continue;
+    if (!unit.spaceClass && fallback.spaceClass) {
+      unit.spaceClass = fallback.spaceClass;
+      changed = true;
+    }
+    if (!unit.groundClass && fallback.groundClass) {
+      unit.groundClass = fallback.groundClass;
+      changed = true;
+    }
+    if (!unit.groundRole && fallback.groundRole) {
+      unit.groundRole = fallback.groundRole;
+      changed = true;
+    }
+    if (!unit.groundVariants && fallback.groundVariants) {
+      unit.groundVariants = structuredClone(fallback.groundVariants);
+      changed = true;
+    }
+  }
+  return changed;
 }

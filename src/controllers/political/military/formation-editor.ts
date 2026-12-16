@@ -1,23 +1,44 @@
 import { Controllers } from "@/controllers";
+import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
+import { Pack } from "@/model/graph/pack-generator";
 import { Icons } from "@/model/icons";
 import {
   type Formation,
   formationComponentIds,
   formationTroops,
+  isFormationGroup,
   topLevelFormations
 } from "@/model/political/astral-forces";
 import { fleetHulls } from "@/model/political/fleet-support";
 import { Military } from "@/model/political/military-generator";
+import { isFleetBranch } from "@/model/political/military-units";
 import type { State } from "@/model/political/states-generator";
 import { Layers } from "@/renderers/layers";
 import { Dialog } from "@/ui/dialog/dialog";
 import { tip } from "@/ui/tooltips";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
-import { si } from "@/utils/number-utils";
+import { rn, si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
+import { type FormationLocationRole, setFormationLocation, systemSelectHtml } from "./formation-location";
 
 const dialogId = "formationEditor";
+
+type GroupDraft = { mode: "add"; kind: "strikeGroup" | "combinedArmsGroup" } | { mode: "edit"; groupId: number };
+
+let currentView: { stateId: number; formationId: number } | null = null;
+let draft: GroupDraft | null = null;
+
+function topFormation(state: State, formation: Formation): Formation {
+  const formations = state.formations ?? [];
+  let top = formation;
+  for (let guard = 0; top.parent !== undefined && guard < 16; guard++) {
+    const parent = formations.find(candidate => candidate.i === top.parent);
+    if (!parent) break;
+    top = parent;
+  }
+  return top;
+}
 
 function open(stateId: number, formationId: number): void {
   if (options.app.mode) return;
@@ -26,6 +47,18 @@ function open(stateId: number, formationId: number): void {
   const formation = state.formations?.find(candidate => candidate.i === formationId);
   if (!formation) return;
 
+  currentView = { stateId, formationId: topFormation(state, formation).i };
+  draft = null;
+  show(currentView.stateId, currentView.formationId);
+}
+
+function show(stateId: number, formationId: number): void {
+  const state = pack.states?.[stateId];
+  const formation = state?.formations?.find(candidate => candidate.i === formationId);
+  if (!state?.i || state.removed || !formation) {
+    Dialog.close(dialogId);
+    return;
+  }
   Layers.show("military");
   Dialog.destroy(dialogId);
   renderDialog(state, formation);
@@ -35,6 +68,16 @@ function open(stateId: number, formationId: number): void {
     position: { my: "left top", at: "left+10 top+10", of: "#map" }
   });
   bindDialog(stateId, formationId);
+}
+
+function refresh(): void {
+  if (!currentView) return;
+  const state = pack.states?.[currentView.stateId];
+  if (!state?.formations?.some(formation => formation.i === currentView!.formationId)) {
+    Dialog.close(dialogId);
+    return;
+  }
+  show(currentView.stateId, currentView.formationId);
 }
 
 function renderDialog(state: State, formation: Formation): void {
@@ -47,6 +90,13 @@ function renderDialog(state: State, formation: Formation): void {
     const regiment = military.find(candidate => candidate.i === id);
     return total + (regiment ? Military.getRegimentPower(regiment) : 0);
   }, 0);
+  const fleet = formation.echelon === "fleet";
+  const branches = branchesFor(fleet);
+  const totals = Military.getFormationForces(state.i, formation.i);
+  const groups = formations
+    .filter(candidate => candidate.parent === formation.i && isFormationGroup(candidate))
+    .sort((a, b) => a.i - b.i);
+  const unassigned = unassignedForces(state, formation);
 
   const html = /* html */ `<div id="${dialogId}" class="dialog editorDialog">
     <div id="formationBody" class="table">
@@ -61,8 +111,8 @@ function renderDialog(state: State, formation: Formation): void {
           <span>${t("Posture")}</span><span>${escapeHtml(formation.posture ?? "—")}</span>
           <span>${t("Supply")}</span><span>${Math.round((formation.supply ?? 1) * 100)}%</span>
           <span>${t("Theater")}</span><span>${escapeHtml(theater?.name ?? "—")}</span>
-          <span>${t("Homeport")}</span><span>${escapeHtml(systemName(formation.homeSystem))}</span>
-          <span>${t("Station")}</span><span>${escapeHtml(systemName(formation.stationSystem))}</span>
+          <span>${t("Homeport")}</span><span>${systemSelectHtml(state.i, formation.i, "home", formation.homeSystem)}</span>
+          <span>${t("Station")}</span><span>${systemSelectHtml(state.i, formation.i, "station", formation.stationSystem)}</span>
           <span>${t("Readiness")}</span><span>${Math.round((formation.readiness ?? 1) * 100)}%</span>
           ${
             ships > 0
@@ -72,9 +122,32 @@ function renderDialog(state: State, formation: Formation): void {
           <span>${t("Power")}</span><span>${si(Math.round(power))}</span>
         </div>
       </div>
-      <div class="formationTree" style="padding:4px">
-        ${renderFormation(formation, formations, military, 0)}
+      <div class="formationForces" style="padding:6px; border-top:1px solid #8884; display:grid; gap:4px">
+        <strong>${fleet ? t("Ships by type") : t("Forces by type")}</strong>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:2px 10px">
+          ${branches
+            .map(
+              unitName => /* html */ `<label style="display:flex; align-items:center; justify-content:space-between; gap:8px">
+                <span>${escapeHtml(unitLabel(unitName))}</span>
+                <input data-force-unit="${escapeHtml(unitName)}" type="number" min="0" step="${fleet ? "any" : "1"}" value="${formatCount(totals[unitName] ?? 0)}" style="width:7em" />
+              </label>`
+            )
+            .join("")}
+        </div>
       </div>
+      <div class="formationGroups" style="padding:6px; border-top:1px solid #8884; display:grid; gap:4px">
+        <div style="display:flex; align-items:center; gap:6px">
+          <strong>${fleet ? t("Strike groups") : t("Combined arms groups")}</strong>
+          <button id="formationAddGroup" data-tip="${fleet ? t("Add strike group") : t("Add combined arms group")}" class="icon-user-plus" style="padding:0 2px; margin-left:auto"></button>
+        </div>
+        ${
+          groups.length
+            ? groups.map(group => renderGroupRow(state, formation, group)).join("")
+            : `<span style="opacity:0.65">${t("No groups yet. The formation fights as a single force.")}</span>`
+        }
+        <span style="opacity:0.65">${t("Unassigned")}: ${escapeHtml(summaryOf(unassigned))}</span>
+      </div>
+      ${renderGroupDraft(state, formation)}
     </div>
     <div id="formationBottom" class="editorToolbar">
       <button id="formationEngage" data-tip="${t("Engage an enemy formation")}" class="icon-button-melee"></button>
@@ -86,34 +159,168 @@ function renderDialog(state: State, formation: Formation): void {
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
 }
 
-function renderFormation(
-  formation: Formation,
-  formations: Formation[],
-  military: State["military"],
-  depth: number
-): string {
-  const children = formations.filter(candidate => candidate.parent === formation.i).sort((a, b) => a.i - b.i);
-  const troops = formationTroops(formation, formations, military ?? []);
-  const ships = shipsOf(formation, formations, military);
-  const strength = ships > 0 ? `${si(Math.round(ships))} ships` : si(Math.round(troops));
-  const row = /* html */ `<div data-formation-id="${formation.i}" style="padding:2px 4px 2px ${4 + depth * 14}px; cursor:pointer">
-    <span translate="no" style="margin-right:4px">${Icons.html(formation.icon, undefined, 'width="14px" height="14px"')}</span>
-    <strong>${escapeHtml(formation.name)}</strong>
-    <span style="opacity:0.7"> — ${escapeHtml(formation.role)}, ${strength}</span>
+function renderGroupRow(state: State, formation: Formation, group: Formation): string {
+  const forces = Military.getFormationForces(state.i, group.i);
+  const summary = summaryOf(forces);
+  return /* html */ `<div data-group-row="${group.i}" style="display:flex; align-items:center; gap:4px; padding:1px 2px">
+    <span translate="no">${Icons.html(group.icon, undefined, 'width="14px" height="14px"')}</span>
+    <span style="flex:1"><strong>${escapeHtml(group.name)}</strong><span style="opacity:0.7"> — ${escapeHtml(groupKindLabel(formation, group))}, ${escapeHtml(summary)}</span></span>
+    <button class="icon-pencil" data-edit-group="${group.i}" data-tip="${t("Edit")}" style="padding:0 2px"></button>
+    <button class="icon-trash" data-remove-group="${group.i}" data-tip="${t("Remove")}" style="padding:0 2px"></button>
   </div>`;
+}
 
-  if (!children.length) {
-    const components = (formation.regimentIds ?? [])
-      .map(id => military?.find(regiment => regiment.i === id))
-      .filter((regiment): regiment is NonNullable<typeof regiment> => Boolean(regiment))
-      .map(
-        regiment =>
-          /* html */ `<div style="padding:1px 4px 1px ${18 + depth * 14}px; opacity:0.8">• ${escapeHtml(regiment.name)} — ${Military.getTotal(regiment)}</div>`
-      )
-      .join("");
-    return row + components;
+function unitLabel(name: string): string {
+  return name
+    .split("_")
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function groupKindLabel(formation: Formation, group: Formation): string {
+  if (group.echelon === "combinedArmsGroup") return t("Combined Arms Group");
+  if (group.echelon === "strikeGroup") return t("Strike Group");
+  return formation.echelon === "fleet" ? t("Strike Group") : t("Combined Arms Group");
+}
+
+function formatCount(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(rn(value, 2));
+}
+
+function summaryOf(forces: Record<string, number>): string {
+  const parts = Object.entries(forces)
+    .filter(([, count]) => count > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([unit, count]) => `${unitLabel(unit)} ×${formatCount(count)}`);
+  return parts.length ? parts.join(", ") : "—";
+}
+
+function branchesFor(fleet: boolean): string[] {
+  return (options.map.military?.units ?? []).filter(unit => isFleetBranch(unit) === fleet).map(unit => unit.name);
+}
+
+/** The formation's direct (unassigned) forces, in display units. */
+function unassignedForces(state: State, formation: Formation): Record<string, number> {
+  const types = new Map((options.map.military?.units ?? []).map(unit => [unit.name, unit]));
+  const forces: Record<string, number> = {};
+  for (const id of formation.regimentIds ?? []) {
+    const regiment = (state.military ?? []).find(candidate => candidate.i === id);
+    if (!regiment) continue;
+    for (const [unitName, raw] of Object.entries(regiment.u ?? {})) {
+      if (!(raw > 0)) continue;
+      const unit = types.get(unitName);
+      const fleet = unit ? isFleetBranch(unit) : regiment.n === 1;
+      forces[unitName] = (forces[unitName] ?? 0) + (fleet ? raw / SPACE_POPULATION_SCALE : raw);
+    }
   }
-  return row + children.map(child => renderFormation(child, formations, military, depth + 1)).join("");
+  return forces;
+}
+
+function renderGroupDraft(state: State, formation: Formation): string {
+  const activeDraft = draft;
+  if (!activeDraft) return "";
+  const formations = state.formations ?? [];
+  const groups = formations.filter(candidate => candidate.parent === formation.i && isFormationGroup(candidate));
+  const fleet = formation.echelon === "fleet";
+  const group = activeDraft.mode === "edit" ? groups.find(candidate => candidate.i === activeDraft.groupId) : undefined;
+  if (activeDraft.mode === "edit" && !group) return "";
+  const groupFleet = fleet;
+  const values = group ? Military.getFormationForces(state.i, group.i) : {};
+  const branches = branchesFor(groupFleet);
+  const label = t(groupFleet ? "Strike Group" : "Combined Arms Group");
+  const title =
+    activeDraft.mode === "add"
+      ? t("Add {{kind}} to {{name}}", { kind: label, name: formation.name })
+      : t("Edit {{kind}}", { kind: label });
+  const rows = branches
+    .map(
+      unitName => /* html */ `<label style="display:flex; align-items:center; justify-content:space-between; gap:8px">
+        <span>${escapeHtml(unitLabel(unitName))}</span>
+        <input data-group-unit="${escapeHtml(unitName)}" type="number" min="0" step="${groupFleet ? "any" : "1"}" value="${formatCount(values[unitName] ?? 0)}" style="width:7em" />
+      </label>`
+    )
+    .join("");
+  return /* html */ `<div id="formationGroupDraft" style="padding:6px; border-top:1px solid #8884; display:grid; gap:4px">
+    <strong>${escapeHtml(title)}</strong>
+    <label>${t("Name")} <input id="formationDraftName" value="${escapeHtml(group?.name ?? "")}" placeholder="${escapeHtml(t("Automatic"))}" autocorrect="off" spellcheck="false" /></label>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:2px 10px">${rows}</div>
+    <div style="display:flex; gap:6px">
+      <button id="formationDraftSave">${t(activeDraft.mode === "add" ? "Add" : "Save")}</button>
+      <button id="formationDraftCancel">${t("Cancel")}</button>
+    </div>
+  </div>`;
+}
+
+function saveDraft(stateId: number, formationId: number): void {
+  const activeDraft = draft;
+  if (!activeDraft) return;
+  const name = findEl<HTMLInputElement>("formationDraftName")?.value.trim() ?? "";
+  const forces: Record<string, number> = {};
+  findEl("formationGroupDraft")
+    ?.querySelectorAll<HTMLInputElement>("input[data-group-unit]")
+    .forEach(input => {
+      if (Number.isFinite(input.valueAsNumber) && input.valueAsNumber > 0) {
+        forces[input.dataset.groupUnit!] = input.valueAsNumber;
+      }
+    });
+  if (!Object.keys(forces).length) {
+    tip(t("A group needs at least one unit"), false, "warn");
+    return;
+  }
+  try {
+    if (activeDraft.mode === "add") {
+      Military.addFormationGroup(stateId, formationId, activeDraft.kind, name, forces);
+    } else {
+      Military.setFormationGroup(stateId, formationId, activeDraft.groupId, forces, name);
+    }
+    draft = null;
+    Pack.markChanged();
+    Layers.draw("military");
+    refresh();
+  } catch (error) {
+    tip(error instanceof Error ? error.message : t("Could not save the group"), false, "warn");
+  }
+}
+
+function saveForces(stateId: number, formationId: number): void {
+  const forces: Record<string, number> = {};
+  findEl("formationBody")
+    ?.querySelectorAll<HTMLInputElement>("input[data-force-unit]")
+    .forEach(input => {
+      if (Number.isFinite(input.valueAsNumber) && input.valueAsNumber > 0) {
+        forces[input.dataset.forceUnit!] = input.valueAsNumber;
+      }
+    });
+  try {
+    Military.setFormationForces(stateId, formationId, forces);
+    Pack.markChanged();
+    Layers.draw("military");
+    refresh();
+  } catch (error) {
+    tip(error instanceof Error ? error.message : t("Could not save the forces"), false, "warn");
+    refresh();
+  }
+}
+
+function removeGroup(stateId: number, formationId: number, groupId: number): void {
+  const group = pack.states[stateId]?.formations?.find(candidate => candidate.i === groupId);
+  if (!group) return;
+  Dialog.confirm({
+    title: t("Remove"),
+    message: t("Are you sure you want to remove the group?"),
+    confirm: t("Remove"),
+    onConfirm: () => {
+      try {
+        Military.removeFormationGroup(stateId, formationId, groupId);
+        if (draft?.mode === "edit" && draft.groupId === groupId) draft = null;
+        Pack.markChanged();
+        Layers.draw("military");
+        refresh();
+      } catch (error) {
+        tip(error instanceof Error ? error.message : t("Could not remove the group"), false, "warn");
+      }
+    }
+  });
 }
 
 /** Ships across a formation's components; 0 for an army */
@@ -139,7 +346,7 @@ function openTargets(stateId: number, formationId: number): void {
 
   const own = componentRegiments(state, formation);
   if (!own.length) {
-    tip(t("This formation has no living regiments"), false, "warn");
+    tip(t("This formation has no living forces"), false, "warn");
     return;
   }
   const origin = own.reduce((best, regiment) => (regiment.a > best.a ? regiment : best), own[0]!);
@@ -162,7 +369,7 @@ function openTargets(stateId: number, formationId: number): void {
     }
   }
   if (!targets.length) {
-    tip(`No enemy ${formation.echelon === "fleet" ? "fleets" : "armies"} with living regiments`, false, "warn");
+    tip(`No enemy ${formation.echelon === "fleet" ? "fleets" : "armies"} with living forces`, false, "warn");
     return;
   }
   targets.sort((a, b) => a.distance - b.distance || a.state.i - b.state.i || a.formation.i - b.formation.i);
@@ -210,10 +417,50 @@ function bindDialog(stateId: number, formationId: number): void {
   findEl("formationClose")?.addEventListener("click", () => Dialog.close(dialogId));
   findEl("formationEngage")?.addEventListener("click", () => openTargets(stateId, formationId));
   findEl("formationOpenTheater")?.addEventListener("click", () => Controllers.AstralForcesOverview.open(stateId));
-  findEl("formationBody")?.addEventListener("click", event => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-formation-id]");
-    const id = Number(row?.dataset.formationId);
-    if (row && Number.isInteger(id)) open(stateId, id);
+  findEl("formationDraftSave")?.addEventListener("click", () => saveDraft(stateId, formationId));
+  findEl("formationDraftCancel")?.addEventListener("click", () => {
+    draft = null;
+    refresh();
+  });
+  findEl("formationAddGroup")?.addEventListener("click", () => {
+    const formation = pack.states[stateId]?.formations?.find(candidate => candidate.i === formationId);
+    if (!formation) return;
+    draft = { mode: "add", kind: formation.echelon === "fleet" ? "strikeGroup" : "combinedArmsGroup" };
+    refresh();
+  });
+
+  const body = findEl("formationBody");
+  body?.addEventListener("change", event => {
+    const target = event.target as HTMLInputElement;
+    const select = target.closest<HTMLSelectElement>("select.formationLocation");
+    if (select) {
+      try {
+        setFormationLocation(
+          Number(select.dataset.state),
+          Number(select.dataset.formation),
+          select.dataset.location as FormationLocationRole,
+          Number(select.value)
+        );
+        refresh();
+      } catch (error) {
+        tip(error instanceof Error ? error.message : t("Could not move the formation"), false, "warn");
+      }
+      return;
+    }
+    if (target.matches("input[data-force-unit]")) saveForces(stateId, formationId);
+  });
+  body?.addEventListener("click", event => {
+    const target = event.target as HTMLElement;
+    const editButton = target.closest<HTMLElement>("[data-edit-group]");
+    if (editButton) {
+      draft = { mode: "edit", groupId: Number(editButton.dataset.editGroup) };
+      refresh();
+      return;
+    }
+    const removeButton = target.closest<HTMLElement>("[data-remove-group]");
+    if (removeButton) {
+      removeGroup(stateId, formationId, Number(removeButton.dataset.removeGroup));
+    }
   });
 }
 

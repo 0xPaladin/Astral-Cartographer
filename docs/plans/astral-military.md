@@ -296,20 +296,20 @@ with a province tie-break, Euclidean fallback for disconnected charts). `writeSt
 available but not called by generation yet, so the current military is unchanged. Tests cover
 scoring, full and unique assignment, determinism, the disconnected fallback, and an empty state.
 
-**Phase 2 shipped.** `Military.generate()`/`regenerate()` now form an Astral order of battle from the
-existing `draft()` platoons: one numbered fleet and army per theater, task forces by unit branch,
-divisions by ground branch, a garrison command with per-system garrisons, and a capital reserve
-(15–30% by alert, taken from the nearest platoons). Components stay in `state.military` with a
-`formationId`; formations hold only ids and are placed at their homeport/station. `raiseUnits()` and
-`setRoster()` prune stale formation references and adopt new regiments; fantasy generation deletes
-the Astral fields. Tests cover the full hierarchy, component ownership, reserve placement, the
-ground-only low-tech case and the fantasy fallback. The map still draws every component, so the
-one-token-per-fleet/army rendering is Phase 3.
+**Phase 2 shipped (simplified 2026-12-16).** `Military.generate()`/`regenerate()` now form an Astral
+order of battle from the existing `draft()` platoons: one numbered fleet and one army per theater,
+plus a capital reserve (15–30% by alert, taken from the nearest platoons). Generated task forces,
+divisions, garrisons and branch squadrons are gone; each top-level formation holds its forces by
+type directly in one base component (ships for fleets, troops for ground). Components stay in
+`state.military` with a `formationId`; formations hold only ids and are placed at their
+homeport/station. `raiseUnits()` and `setRoster()` prune stale formation references and adopt new
+regiments; fantasy generation deletes the Astral fields. Tests cover the top-level hierarchy,
+component ownership, reserve placement, the ground-only low-tech case and the fantasy fallback.
 
 **Phase 3 shipped.** `drawMilitary()` and the 3D globe pins now draw one token per top-level
-fleet/army at its station, with garrisons and component regiments hidden. Clicking a token opens the
+fleet/army at its station, with component battle units hidden. Clicking a token opens the
 **Formation Inspector** (`FormationEditor`): echelon, role, theater, homeport, station, readiness,
-troops, power and the descendant task forces/divisions/regiments. The **Armed Forces** overview
+troops, power, editable forces/ships by type and user-created groups. The **Armed Forces** overview
 (`AstralForcesOverview`, Editors ▸ Fleets & Armies and the `astralForces` command) lists every
 top-level formation with its theater, station, troops and power, opens the inspector on click, and
 exports CSV. The Regiments overview routes an Astral row to its formation. Tests cover formation
@@ -336,12 +336,14 @@ rules live in `src/model/physical/formation-posture.ts` with tests; the seasonal
 movement live in `living-generator.ts`.
 
 **Battle integration (post-phase hardening).** The Formation Inspector's **Engage** action lists
-enemy fleets/armies and opens the battle screen with every living component of both formations;
-the screen can still add individual regiments. Both resolvers now use the space-role matchup when
-the session theatre is space, and formation readiness × battle upkeep is a troop-weighted side
-power multiplier in the preview, the auto-resolver and the watched tactical regiments. Living World
-Astral battles set the space theatre; battle casualties prune empty formations and redraw the
-military layer.
+enemy fleets/armies and opens the battle screen with the formation's living battle units; both
+resolvers use the space-role matchup when the session theatre is space, and formation readiness ×
+battle upkeep is a troop-weighted side power multiplier in the preview, the auto-resolver and the
+watched tactical battle. Living World Astral battles set the space theatre; battle casualties prune
+empty groups/formations and redraw the military layer. **CAG/AG groups** are the battle units in
+place of the old per-branch regiments: `strikeGroup` (ships) and `combinedArmsGroup` (ground) child
+formations each back one combat component, while generated fleets/armies fight as one base force
+until the player splits forces into groups.
 
 **Ship classes (first pass).** Space now has a hull-class ladder on top of the six tactical roles:
 fighter, corvette, frigate, destroyer, cruiser, carrier, battleship, dreadnought and support. The
@@ -351,14 +353,27 @@ decides the matchup. `scifiFederationBase` is mapped across the full ladder thro
 roster and battalion tooltip show the class.
 
 **Fleet support (shipped).** Fleet counts now come from the capacity-side economy rather than the
-port population draft: a standard hull is 42 fleet power, a polity's systems base 100 standard hulls
-per root-billion of people, war alert sets the footing (√(alert ÷ 4), clamped to half and double),
+port population draft: a standard hull is 42 fleet power, a polity's systems base 115 standard hulls
+per root-billion of people (after non-habitable systems keep a 5% void share), war alert sets the
+footing (√(alert ÷ 4), clamped to half and double),
 and the military priority caps the fleet at 4 capacity a standard hull a day, surge premium
 included. Doctrine swings ship counts over twofold. The system population scale was raised
-twenty-fold first (an average habitable system holds about a billion in Astral Trek), the goods
-equipment gate no longer demotes capacity polities' ships to militia, and squadrons carry at most
-20 blocks. The full model, calibration and phases are in
+twenty-fold first (an average habitable system holds about a billion in Astral Trek), and the goods
+equipment gate no longer demotes capacity polities' ships to militia. Generation no longer splits
+squadrons; a fleet's blocks carry its whole strength. The full model, calibration and phases are in
 [astral-fleet-support.md](astral-fleet-support.md).
+
+**Formation editing and compatibility (post-phase hardening).** The Armed Forces overview turns
+Homeport and Station into state-system selectors; `stationFormation` moves a formation, its
+descendants and its regiments to a system and updates the top-level posture/deploy system, while
+`setFormationHomeport` changes the homeport and moves a formation that was at home. The Formation
+Inspector shows editable totals by type (`Military.setFormationForces`) and user-created groups
+(`Military.addFormationGroup`, `setFormationGroup`, `removeFormationGroup`): a **strike group**
+holds ships, a **combined arms group** holds ground forces, and each group takes its selected type
+and number from the formation's unassigned pool; editing/removing returns the difference to the
+pool. Totals cannot drop below what groups already hold. `upgradeAstralUnits` backfills missing
+`spaceClass`/`groundClass` metadata on older Astral unit tables, and `fleetHulls` falls back to the
+branch's Astral class, so the overview's Ships column counts older saves instead of showing dashes.
 
 **Theatre and domain hardening.** Units now carry `domain` (`ground`, `space`, `dual`); fleets make a
 space battle, armies fight on the ground, and only compatible blocks enter the fight. The Formation
@@ -386,13 +401,18 @@ Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc 
 - Survey scoring: capital, shipyard, junction, border and threat outweigh a quiet interior system.
 - Theater partition: every state system lands in exactly one theater; HQ is the best command
   system; deterministic across runs.
-- Generation: one numbered fleet/army per theater; reserve at capital; frontier at the highest
-  threat border; picket at a junction; fleet homeport at a shipyard.
+- Generation: one numbered fleet/army per theater with no generated sub-formations; reserve at
+  capital; frontier at the highest threat border; picket at a junction; fleet homeport at a shipyard.
 - Flattening: every component appears once in `state.military`; formation strength equals the sum;
   `Military.getPower` is unchanged.
 - Renderer: Astral draws one token per fleet/army and no duplicate component tokens.
 - Enter/exit: formations are restored with the previous fantasy military.
 - Regime variants: post-scarcity and alien despotism produce different compositions under the same chart.
+- Formation editing: homeport/station moves update descendants and component coordinates; totals edit
+  per type; CAG/AG groups take from the unassigned pool, stay within formation totals, convert
+  ships↔troop points and reject wrong-domain branches.
+- Battle units: groups and direct forces are the battle units; Losses return to their components.
+- Ship-class fallback: older Astral unit tables without `spaceClass` still count ships and are upgraded.
 
 ## 13. Risks and edge cases
 

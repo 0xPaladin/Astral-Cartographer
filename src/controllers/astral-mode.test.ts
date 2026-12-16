@@ -47,6 +47,7 @@ vi.mock("@/ui/dialog/dialog-helpers", () => ({ refreshEditors: mocks.refresh }))
 vi.mock("@/ui/map/zoom", () => ({ invokeActiveZooming: vi.fn() }));
 
 import { Goods } from "@/model/economy/goods-generator";
+import { Military } from "@/model/political/military-generator";
 import {
   getAstralMilitaryUnits,
   getDefaultMilitaryUnits,
@@ -267,6 +268,17 @@ describe("AstralMode automatic transition and reversal", () => {
     expect(options.map.military.units.some(unit => unit.name === "armor")).toBe(true);
     expect(options.map.military.units.some(unit => unit.name === "survey")).toBe(true);
     expect(options.map.military.units.some(unit => unit.name === "marines")).toBe(true);
+  });
+
+  it("backfills ship classes on an older Astral unit table", async () => {
+    const legacy = getAstralMilitaryUnits()
+      .filter(unit => ["strike_wings", "cruiser_squadrons", "capital_ships", "void_fleets"].includes(unit.name))
+      .map(({ spaceClass: _spaceClass, ...unit }) => unit);
+    options.map.military.units = legacy;
+    await AstralMode.enter();
+    expect(options.map.military.units.find(unit => unit.name === "strike_wings")?.spaceClass).toBe("fighter");
+    expect(options.map.military.units.find(unit => unit.name === "void_fleets")?.spaceClass).toBe("dreadnought");
+    expect(Military.getUnitTypes().strike_wings?.space?.class).toBe("fighter");
   });
 
   it("reverses names, goods, and markers back to standard FMG on exiting Astral view", async () => {

@@ -78,4 +78,9 @@ describe("fleet support", () => {
     expect(ships).toBe(50);
     expect(hulls).toBeCloseTo(30 * SPACE_CLASSES.destroyer.hulls + 20 * SPACE_CLASSES.cruiser.hulls, 5);
   });
+
+  it("falls back to an Astral branch's ship class when an old unit table lacks it", () => {
+    const types = { destroyer_squadrons: { quantity: 10 } } as unknown as Record<string, UnitType>;
+    expect(fleetHulls([{ n: 1, u: { destroyer_squadrons: 100 } }], types).ships).toBe(10);
+  });
 });

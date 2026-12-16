@@ -43,13 +43,15 @@ test("styles each class group from its record", () => {
   expect(group.getAttribute("font-size")).toBe(`${styles.systems.groups.G.options.size}%`);
 });
 
-test("a capital wears a ring and a port an orbit tick", () => {
+test("a capital wears a ring and every inhabited system a spaceport tick", () => {
   draw();
   const capital = document.querySelector("#system1 circle.capital")!;
   expect(capital.getAttribute("fill")).toBe("none");
   expect(document.querySelector("#system1 circle.port")).not.toBeNull();
   expect(document.querySelector("#system3 circle.capital")).toBeNull();
-  expect(document.querySelector("#system3 circle.port")).toBeNull();
+  const port = document.querySelector("#system3 circle.port");
+  expect(port).not.toBeNull();
+  expect(port!.getAttribute("data-tier")).toBe("outpost");
 });
 
 test("the glow draws a halo, and the flag turns it off", () => {

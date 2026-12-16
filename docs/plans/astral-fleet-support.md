@@ -344,9 +344,9 @@ Tune the constants, never the formula.
   and up) take shares by population, the capital ×1.5; each spends on the branches its development
   allows by today's branch shares, state type and regime doctrine, at class weight. Survey
   flotillas now draft too; they had no state-modifier entry before. No random numbers.
-- `formAstral` splits every task force and garrison into squadrons of at most 20 blocks, splitting
-  a single platoon's troops first when it alone would exceed the cap, so blocks carry the whole
-  strength.
+- `formAstral` aggregates each fleet/army's forces by type directly on the top-level formation (no
+  task forces, divisions, garrisons or squadrons); its component's blocks carry the whole strength
+  without the old 20-block split. Player-created CAG/AG groups become the battle units.
 - `Military.setAlert` scales fleets by the footing ratio and armies by the alert ratio; the rebuilt
   blocks keep the scaled strength (their cap grows with the ratio instead of truncating).
 - Regime doctrines widened: for 5,000 standard hulls, post-scarcity fields 3,700 ships, stratified
@@ -357,10 +357,10 @@ Tune the constants, never the formula.
   both sides. No engine change: at fleet scale a battalion is a squadron of the line, and
   task-force fights (200–1,000 ships) stay near the old range. The `SPACE_POPULATION_SCALE` comment
   now reads ten ships to a point, the space block.
-- Tests: the hundred-system draft (4,000–6,000 hulls at alert 4, funded, no fleet regiment over 20
-  blocks) and alert footing scaling; existing suites pass.
+- Tests: the hundred-system draft (4,000–6,000 hulls at alert 4, funded, no generated
+  sub-formations) and alert footing scaling; existing suites pass.
 - **Exit:** a 100-system state fields 4,000–6,000 standard hulls at alert 4 in Astral Trek, fully
-  funded, with no regiment over 20 blocks.
+  funded, without generated breakouts.
 
 ### Phase 4 — UI, docs and calibration suite (delivered)
 
@@ -402,7 +402,7 @@ Tune the constants, never the formula.
   surge past its priority.
 - Doctrine: an escort-heavy table yields more ships than a battleline table at equal standard hulls.
 - Tech gating: a TL3 shipyard fields only strike wings and corvettes.
-- Squadrons: no regiment above 20 blocks; blocks sum to `u`.
+- Fleets/armies: generated formations have no sub-formations; blocks sum to `u`.
 - `setAlert` scales fleets by the footing ratio and armies by the alert ratio.
 - Equipment: a command polity drafts no militia from fleet platoons; a market polity keeps the gate.
 - Fantasy navies, `UPKEEP_COST` for armies and market ledgers are unchanged.

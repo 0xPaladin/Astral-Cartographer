@@ -227,4 +227,45 @@ describe("system development operations", () => {
     expect(withFlags.developments.map(d => d.defId)).toEqual(["spaceport", "shrine"]);
     expect(withFlags.developments.every(d => d.source === "generated" && !d.lock)).toBe(true);
   });
+
+  it("seeds a tiered spaceport in every inhabited system", () => {
+    const station = seedSystemDevelopments(host(), { population: 5, spaceportTier: "station" });
+    expect(station.developments).toHaveLength(1);
+    expect(station.developments[0]).toMatchObject({
+      defId: "spaceport",
+      tier: "station",
+      source: "generated",
+      lock: false,
+      anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" }
+    });
+
+    const city = seedSystemDevelopments(host(), { population: 6, group: "city" });
+    expect(city.developments[0]).toMatchObject({ defId: "spaceport", tier: "major" });
+
+    const town = seedSystemDevelopments(host(), { population: 3, group: "town" });
+    expect(town.developments[0]).toMatchObject({ defId: "spaceport", tier: "station" });
+
+    const uninhabited = seedSystemDevelopments(host(), { population: 0 });
+    expect(uninhabited.developments).toHaveLength(1);
+    expect(uninhabited.developments[0]!.defId).not.toBe("spaceport");
+
+    const flagged = seedSystemDevelopments(host(), {
+      port: 1,
+      population: 5,
+      spaceportTier: "major",
+      temple: 1
+    });
+    expect(flagged.developments.map(d => d.defId)).toEqual(["spaceport", "shrine"]);
+    expect(flagged.developments[0]!.tier).toBe("major");
+
+    const beltOnly = { ...host(), bodies: [], structures: [] };
+    expect(seedSystemDevelopments(beltOnly, { population: 2, spaceportTier: "outpost" }).developments).toEqual([
+      expect.objectContaining({ defId: "spaceport", tier: "outpost", anchor: { type: "belt", beltId: "belt-1" } })
+    ]);
+  });
+
+  it("shows an inhabited system's spaceport before its model is seeded", () => {
+    const summary = resolveInstallationSummary(host(), { spaceport: true });
+    expect(summary.port).toMatchObject({ active: true, legacy: true, count: 0 });
+  });
 });

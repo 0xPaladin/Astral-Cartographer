@@ -5,10 +5,12 @@ import type { State } from "@/model/political/states-generator";
 import { Layers } from "@/renderers/layers";
 import { Csv } from "@/services/io/csv";
 import { Dialog } from "@/ui/dialog/dialog";
+import { tip } from "@/ui/tooltips";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { si } from "@/utils/number-utils";
 import { escapeHtml } from "@/utils/string-utils";
+import { type FormationLocationRole, setFormationLocation, systemSelectHtml } from "./formation-location";
 
 const dialogId = "astralForcesOverview";
 let selectedState: number | null = null;
@@ -141,8 +143,8 @@ function renderRow(row: ForceRow): string {
     <td>${escapeHtml(row.posture)}</td>
     <td>${Math.round(row.supply * 100)}%</td>
     <td>${Math.round(row.readiness * 100)}%</td>
-    <td>${escapeHtml(systemName(row.formation.homeSystem))}</td>
-    <td>${escapeHtml(systemName(row.formation.stationSystem))}</td>
+    <td>${systemSelectHtml(row.state.i, row.formation.i, "home", row.formation.homeSystem)}</td>
+    <td>${systemSelectHtml(row.state.i, row.formation.i, "station", row.formation.stationSystem)}</td>
     <td>${row.ships ? si(Math.round(row.ships)) : "—"}</td>
     <td>${row.troops ? si(Math.round(row.troops)) : "—"}</td>
     <td>${si(Math.round(row.power))}</td>
@@ -154,10 +156,27 @@ function bindDialog(): void {
   findEl("astralForcesClose")?.addEventListener("click", () => Dialog.close(dialogId));
   findEl("astralForcesRefresh")?.addEventListener("click", () => open(selectedState ?? undefined));
   findEl("astralForcesExport")?.addEventListener("click", exportCsv);
-  findEl("astralForcesBody")?.addEventListener("click", event => {
+  const body = findEl("astralForcesBody");
+  body?.addEventListener("click", event => {
+    if ((event.target as HTMLElement).closest("select")) return;
     const row = (event.target as HTMLElement).closest<HTMLElement>("tr[data-formation]");
     if (!row) return;
     Controllers.FormationEditor.open(Number(row.dataset.state), Number(row.dataset.formation));
+  });
+  body?.addEventListener("change", event => {
+    const select = (event.target as HTMLElement).closest<HTMLSelectElement>("select.formationLocation");
+    if (!select) return;
+    try {
+      setFormationLocation(
+        Number(select.dataset.state),
+        Number(select.dataset.formation),
+        select.dataset.location as FormationLocationRole,
+        Number(select.value)
+      );
+      open(selectedState ?? undefined);
+    } catch (error) {
+      tip(error instanceof Error ? error.message : t("Could not move the formation"), false, "warn");
+    }
   });
 }
 

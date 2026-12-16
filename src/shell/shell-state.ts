@@ -135,6 +135,7 @@ import {
   starClassFor,
   systemHabitable
 } from "@/model/physical/astral-naming";
+import { spaceportTierFor } from "@/model/physical/astral-spaceports";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
 import { Burgs } from "@/model/political/burgs-generator";
@@ -2291,7 +2292,9 @@ export class AstralShellController {
       sectorFactions: sectorPack.factions ?? [],
       ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
-    const model = saved?.options.developments ? rawModel : seedSystemDevelopments(rawModel, burg);
+    const model = saved?.options.developments
+      ? rawModel
+      : seedSystemDevelopments(rawModel, { ...burg, spaceportTier: spaceportTierFor(burg) });
     const activeBodyId = anchorBody?.id ?? model.homeworldId;
     return { model, anchorBody, activeBodyId, homeworldSurface, originContext, saved };
   }
@@ -3215,7 +3218,7 @@ export class AstralShellController {
     const model = this.state.system;
     const burg = this.getSectorPack()?.burgs[burgId];
     if (!model || !burg || this.state.generating) return;
-    const next = adoptLegacyInstallations(model, burg);
+    const next = adoptLegacyInstallations(model, { ...burg, spaceportTier: spaceportTierFor(burg) });
     if (next !== model) this.applySystemNodeChange(next);
   }
 

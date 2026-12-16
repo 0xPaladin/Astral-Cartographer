@@ -44,11 +44,11 @@ function writeGroup(cls: StarClassId, style: StarGroupStyle, systems: StarSystem
   const glow = Boolean(styles.systems.options.glow && style.options.glow);
 
   const markup = [`<g id="${cls}" data-group="${cls}"${writeAttrs(style.attrs)} font-size="${size}%">`];
-  for (const { id, x, y, population, capital, port } of systems) {
+  for (const { id, x, y, population, capital, port, spaceportTier } of systems) {
     if (x + padding < bounds.x0 || x - padding > bounds.x1 || y + padding < bounds.y0 || y - padding > bounds.y1)
       continue;
     markup.push(
-      `<g id="system${id}" data-id="${id}" transform="translate(${rn(x, 2)} ${rn(y, 2)})">${starShape(population, capital, port, glow)}</g>`
+      `<g id="system${id}" data-id="${id}" transform="translate(${rn(x, 2)} ${rn(y, 2)})">${starShape(population, capital, port, glow, spaceportTier)}</g>`
     );
   }
 

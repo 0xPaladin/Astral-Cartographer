@@ -78,7 +78,7 @@ A single-column form (no emblem column — the star preview takes that place):
   along with the star preview.
 - **Installations** — the six toggles with astral names and tooltips, all through
   `Burgs.setBuilding` (and the port/capital specials):
-  - Shipyard (port, `Burgs.setPort`), Bastion (citadel), Civic core (plaza), Drift (shanty),
+  - Spaceport (every inhabited system has a tiered spaceport; the legacy `burg.port` shipyard flag remains via `Burgs.setPort`), Bastion (citadel), Civic core (plaza), Drift (shanty),
     Shrine (temple), Shielding (walls).
   - The plaza-off confirm for a market center carries over unchanged.
   - **Capital** — same guarded toggle as the Burg Editor: only assignable by making this system the

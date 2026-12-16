@@ -17,6 +17,8 @@
 
 **Icon/UI polish (2026-12-13):** the system dialog now shows only active installations and opens the system's Developments Editor on click; Hospital uses the `✚` glyph; the catalog no longer points at missing `icon-*` classes.
 
+**Spaceports (2026-12-16):** every inhabited system seeds a generated `spaceport` development on its homeworld region (belt/structure fallback) with a `tier` derived from FMG's settlement class and population band: villages/hamlets `outpost`, towns `station`, cities/capitals `major`. Legacy `burg.port` remains the shipyard flag and its adoption sets the spaceport tier. See [astral-spaceports.md](astral-spaceports.md).
+
 ---
 
 ## 1. Executive Summary

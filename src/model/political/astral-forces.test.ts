@@ -5,6 +5,8 @@ import {
   formationTokens,
   formationTroops,
   planStateTheaters,
+  setFormationHomeport,
+  stationFormation,
   surveyState,
   surveyStateSystems,
   topLevelFormations,
@@ -208,5 +210,68 @@ describe("Astral force survey and theaters", () => {
     expect(tokens[0].n).toBe(1);
     expect(tokens[1].n).toBe(0);
     expect(tokens.every(token => token.formation)).toBe(true);
+  });
+
+  it("moves a formation and its descendants to a new station, and its homeport follows when at home", () => {
+    const state = pack.states[1] as unknown as {
+      formations: Formation[];
+      military: { i: number; a: number; n: number; cell: number; x: number; y: number; bx: number; by: number }[];
+    };
+    state.formations = [
+      {
+        i: 0,
+        state: 1,
+        theater: 0,
+        echelon: "fleet",
+        role: "frontier",
+        name: "1st Fleet",
+        icon: "x",
+        homeSystem: 14,
+        stationSystem: 14,
+        regimentIds: [],
+        childIds: [1],
+        readiness: 1,
+        posture: "home"
+      },
+      {
+        i: 1,
+        state: 1,
+        theater: 0,
+        parent: 0,
+        echelon: "taskForce",
+        role: "strike",
+        name: "Strike Task Force",
+        icon: "x",
+        homeSystem: 14,
+        stationSystem: 14,
+        regimentIds: [1],
+        childIds: [],
+        readiness: 1
+      }
+    ];
+    state.military = [{ i: 1, a: 100, n: 1, cell: 14, x: 140, y: 10, bx: 140, by: 10 }];
+
+    stationFormation(1, 0, 7);
+    expect(state.formations[0]!.stationSystem).toBe(7);
+    expect(state.formations[1]!.stationSystem).toBe(7);
+    expect(state.military[0]).toMatchObject({ cell: 7, x: 70, y: 10, bx: 70, by: 10 });
+    expect(state.formations[0]!.posture).toBe("deployed");
+    expect(state.formations[0]!.deploySystem).toBe(7);
+
+    stationFormation(1, 0, 14);
+    expect(state.formations[0]!.posture).toBe("home");
+    expect(state.formations[0]!.deploySystem).toBeUndefined();
+
+    setFormationHomeport(1, 0, 3);
+    expect(state.formations[0]!.homeSystem).toBe(3);
+    expect(state.formations[1]!.homeSystem).toBe(3);
+    expect(state.formations[0]!.stationSystem).toBe(3);
+    expect(state.military[0]!.cell).toBe(3);
+
+    stationFormation(1, 0, 7);
+    setFormationHomeport(1, 0, 5);
+    expect(state.formations[0]!.homeSystem).toBe(5);
+    expect(state.formations[1]!.homeSystem).toBe(5);
+    expect(state.formations[0]!.stationSystem).toBe(7);
   });
 });

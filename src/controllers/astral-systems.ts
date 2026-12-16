@@ -8,6 +8,7 @@ import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
 import { SystemEconomy } from "@/model/economy/system-economy";
 import { type StarSystem, systemsOf, toSystem } from "@/model/physical/astral-naming";
+import { spaceportTierLabel } from "@/model/physical/astral-spaceports";
 import { Burgs } from "@/model/political/burgs-generator";
 import type { SystemCultureRegime } from "@/model/system/system-society";
 import { forSystemBurg } from "@/model/system/system-stats";
@@ -60,7 +61,7 @@ const CSV_COLUMNS = [
   "Upkeep",
   "Unrest",
   "Capital",
-  "Port",
+  "Spaceport",
   "Market",
   "Traits",
   "Reason",
@@ -279,11 +280,14 @@ const columns: EditorColumn<StarSystem>[] = [
   },
   {
     key: "port",
-    label: t("Port"),
+    label: t("Spaceport"),
     icon: "icon-anchor",
     width: "2.2em",
     mobileHidden: true,
-    sortBy: system => (system.port ? 1 : 0)
+    sortBy: system => {
+      const rank = system.spaceportTier;
+      return system.port ? (rank === "major" ? 3 : rank === "station" ? 2 : 1) : 0;
+    }
   },
   {
     key: "market",
@@ -601,7 +605,7 @@ function renderSystemRows(view: TableView<StarSystem>): void {
           data-tip="${system.capital ? t("Capital") : t("Not a capital")}"
           class="icon-star-empty${system.capital ? "" : " inactive"}"></span>
         <span data-col="port"
-          data-tip="${system.port ? t("Port") : t("Not a port")}"
+          data-tip="${system.spaceportTier ? `${spaceportTierLabel(system.spaceportTier)} ${t("spaceport")}` : t("No spaceport")}"
           class="icon-anchor${system.port ? "" : " inactive"}"></span>
         <span data-col="market"
           data-tip="${market ? t("Center of the {{market}} market. Click to open", { market: Markets.getName(market) }) : t("This system is NOT a market center")}"
@@ -773,7 +777,7 @@ function downloadSystemsData(): void {
       nonMarket ? rn(local?.upkeep.total ?? 0, 2) : "",
       nonMarket ? rn((local?.unrest ?? 0) * 100) : "",
       system.capital ? "capital" : "",
-      system.port ? "port" : "",
+      system.spaceportTier ?? "",
       market ? Markets.getName(market) : "",
       system.traits.join("; "),
       system.hook?.name ?? "",
