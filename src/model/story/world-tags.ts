@@ -2,16 +2,8 @@
 // inspector. A system without a stored pair reads a seeded roll — drawn from the tags its chart can
 // support — and rolling or picking writes the ids onto the burg. See docs/plans/world-tags.md.
 
-import { readingOf } from "@/data/astral-markers";
-import {
-  conflictsOf,
-  WORLD_TAG_IDS,
-  WORLD_TAGS,
-  type WorldTag,
-  type WorldTagRequirement,
-  worldTag
-} from "@/data/world-tags";
-import { isCapital, isCoreOrCapital } from "@/model/physical/astral-naming";
+import { conflictsOf, WORLD_TAG_IDS, WORLD_TAGS, type WorldTag, worldTag } from "@/data/world-tags";
+import { type ChartFactBurg, type ChartFacts, chartFacts } from "@/model/astral/chart-facts";
 import { escapeHtml } from "@/utils/string-utils";
 
 export interface SystemWorldTags {
@@ -25,23 +17,8 @@ export interface SystemWorldTags {
 /** how many salts a roll may pass over before it settles for the first alternative */
 const ROLL_SALTS = 50;
 
-/** the development a chart needs before its high-tech tags roll */
-const ADVANCED_DEVELOPMENT = 78;
-
-/** The chart facts a tag's requirements read, from the burg and its cell */
-type ChartFacts = Record<WorldTagRequirement, boolean>;
-
 /** the burg shape the tag facts read; a system is a burg */
-interface TaggedBurg {
-  i: number;
-  removed?: boolean;
-  cell: number;
-  x: number;
-  y: number;
-  capital?: number;
-  port?: number;
-  state?: number;
-  culture?: number;
+interface TaggedBurg extends ChartFactBurg {
   worldTags?: string[];
 }
 
@@ -112,26 +89,6 @@ function eligibleByFacts(id: string, facts: ChartFacts): boolean {
   return !requires || requires.every(key => facts[key]);
 }
 
-/** The chart facts a tag's requirements read, from the burg and its cell */
-function chartFacts(burg: TaggedBurg): ChartFacts {
-  const stateId = burg.state ?? 0;
-  const neighbors = pack.cells?.c?.[burg.cell] ?? [];
-  const stateAt = (cellId: number) => pack.cells?.state?.[cellId] ?? 0;
-  const development = pack.cells?.development?.[burg.cell] ?? pack.cultures?.[burg.culture ?? 0]?.development ?? 0;
-  const state = pack.states?.[stateId];
-  return {
-    anomaly: hasAnomalyNear(burg.cell, burg.x, burg.y),
-    border: neighbors.some(neighbor => stateAt(neighbor) !== stateId),
-    capital: Boolean(burg.capital) || isCapital(burg),
-    highTech: development >= ADVANCED_DEVELOPMENT,
-    junction: laneCount(burg.cell) >= 3,
-    lowTech: isLowTech(burg.cell, development, stateAt, neighbors),
-    outpost: !isCoreOrCapital(burg),
-    shipyard: Boolean(burg.port),
-    unstable: (state?.kingdom?.unrest ?? 0) >= 2 || (state?.alert ?? 0) >= 3
-  };
-}
-
 const TAG_LISTS = [
   ["enemies", "Enemies"],
   ["friends", "Friends"],
@@ -170,40 +127,4 @@ function pick(words: string[], seed: string): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   return words[hash % words.length];
-}
-
-// Chart facts: the reading helpers the tag eligibility draws on.
-
-function isLowTech(
-  cell: number,
-  development: number,
-  stateAt: (cellId: number) => number,
-  neighbors: number[]
-): boolean {
-  if (development <= 0 || development >= 54) return false;
-  const neighborStates = new Set(neighbors.map(stateAt).filter(state => state > 0 && state !== stateAt(cell)));
-  const neighborDevelopment = Math.max(
-    0,
-    ...[...neighborStates].map(stateId => pack.cultures?.[pack.states?.[stateId]?.culture ?? 0]?.development ?? 0)
-  );
-  return neighborDevelopment - development >= 25;
-}
-
-function laneCount(cell: number): number {
-  const links = pack.cells?.routes?.[cell];
-  return links ? Object.keys(links).length : 0;
-}
-
-/** Whether an anomaly marker sits on the system's own cell or within a short hop of it. */
-function hasAnomalyNear(cell: number, x: number, y: number): boolean {
-  const reach = (typeof options === "undefined" ? 1000 : (options?.map?.graph?.width ?? 1000)) * 0.06;
-  const reachSq = reach * reach;
-  for (const marker of pack.markers ?? []) {
-    if (marker.hidden || !readingOf(marker.type)) continue;
-    if (marker.cell === cell) return true;
-    const dx = marker.x - x;
-    const dy = marker.y - y;
-    if (dx * dx + dy * dy <= reachSq) return true;
-  }
-  return false;
 }

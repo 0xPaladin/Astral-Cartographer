@@ -11,14 +11,23 @@ import {
   createTeamInstance,
   nextDowntimeId
 } from "@/model/political/downtime-engine";
-import { generateFactionName, getFactionColor } from "@/model/political/factions-generator";
+import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
+import {
+  generateFactionName,
+  getFactionColor,
+  nodeBuildings,
+  syncFactionState
+} from "@/model/political/factions-generator";
 import type { CelestialBody } from "@/model/system/solar-system";
 import type { SystemSociety } from "@/model/system/system-society";
 import type { SystemStructure } from "@/model/system/system-structures";
-import type { FactionAllegiance, FactionCategory } from "@/types/factions";
+import type { Faction, FactionAllegiance, FactionCategory, FactionHq, FactionOutpost } from "@/types/factions";
 import type {
+  BurgBuilding,
+  BurgManagerAssignment,
   BurgTeamInstance,
   DowntimeOrganizationBreakdown,
+  DowntimeScale,
   OrgSubtreeRollup,
   SystemBuilding,
   SystemDowntimeState,
@@ -450,6 +459,608 @@ export function generateSystemOrganizations(input: {
   }
 
   return { organizations, buildings };
+}
+
+export interface SectorSiteTeamTarget {
+  key: string;
+  teamId: string;
+  name: string;
+  targetCapital: BurgTeamInstance["targetCapital"];
+  private?: boolean;
+  customName?: string;
+  sizePeople: number;
+  unitSize: number;
+  totalStaff: number;
+}
+
+export interface SectorOrgSplitRow {
+  anchor: SystemOrgAnchor;
+  teamStaff: Record<string, number>;
+  buildingIds: string[];
+}
+
+export interface SectorOrgSplitValidation {
+  valid: boolean;
+  errors: string[];
+  teamSummary: { key: string; name: string; allocated: number; required: number; delta: number }[];
+  buildingSummary: { assignedCount: number; requiredCount: number; duplicates: string[]; missing: string[] };
+  computedShares: number[];
+}
+
+/** Resolve the primary region (or node fallback) on the system's Main World. */
+export function resolveMainWorldAnchor(input: {
+  homeworldId: string;
+  society?: {
+    cradleBodyId?: string;
+    bodies: Record<string, { regionMap?: { regions: readonly { id: string; terrain: string; population: number }[] } }>;
+  };
+}): SystemOrgAnchor {
+  const mainWorldId = input.society?.cradleBodyId ?? input.homeworldId;
+  const regions = input.society?.bodies[mainWorldId]?.regionMap?.regions ?? [];
+  const populated = regions
+    .filter(r => r.terrain !== "sea" || r.population > 0)
+    .sort((a, b) => b.population - a.population);
+  if (populated.length) return { kind: "region", bodyId: mainWorldId, regionId: populated[0].id };
+  return { kind: "node", nodeId: mainWorldId };
+}
+
+/** Return the active HQ or outpost node of a Sector Organization in `burgId`, preferring HQ. */
+export function sectorSiteForBurg(
+  faction: Faction,
+  burgId: number
+): { node: FactionHq | FactionOutpost; isHq: boolean } | undefined {
+  if (!faction?.i || faction.removed || !burgId) return undefined;
+  if (faction.hq && !faction.hq.pillaged && faction.hq.burgId === burgId) {
+    return { node: faction.hq, isHq: true };
+  }
+  const op = (faction.outposts ?? []).find(entry => !entry.pillaged && entry.burgId === burgId);
+  return op ? { node: op, isHq: false } : undefined;
+}
+
+/** Extract exact per-team manpower targets from a Sector Organization site at `scale`. */
+export function sectorSiteTeamTargets(node: FactionHq | FactionOutpost, scale: DowntimeScale): SectorSiteTeamTarget[] {
+  const targets: SectorSiteTeamTarget[] = [];
+  for (let i = 0; i < (node.teams ?? []).length; i++) {
+    const team = node.teams![i]!;
+    const def = getPfTeam(team.teamId);
+    if (!def) continue;
+    const unitSize = def.sizePeople * scale;
+    const totalStaff = Math.round(unitSize * (team.count ?? 1));
+    targets.push({
+      key: team.id || `t${i + 1}`,
+      teamId: team.teamId,
+      name: team.customName?.trim() || def.name,
+      targetCapital: team.targetCapital,
+      ...(team.private ? { private: true } : {}),
+      ...(team.customName ? { customName: team.customName } : {}),
+      sizePeople: def.sizePeople,
+      unitSize,
+      totalStaff
+    });
+  }
+  return targets;
+}
+
+function cloneSectorBuildings(
+  factionId: number,
+  sourceBuildings: readonly BurgBuilding[],
+  anchor: SystemOrgAnchor
+): SystemBuilding[] {
+  return sourceBuildings.map((b, idx) => ({
+    ...structuredClone(b),
+    id: `sec-bld-${factionId}-${idx + 1}`,
+    anchor
+  }));
+}
+
+function collectNodeManagers(node: FactionHq | FactionOutpost): BurgManagerAssignment[] {
+  const list: BurgManagerAssignment[] = [...(node.managers ?? [])];
+  for (const b of nodeBuildings(node)) {
+    for (const m of b.managers ?? []) {
+      if (!list.some(existing => existing.id === m.id)) list.push(m);
+    }
+  }
+  return structuredClone(list);
+}
+
+/** Purely compute each location's percentage share from manpower and buildings, summing to 100. */
+export function computeSplitShares(rows: readonly { staff: number; buildingCount: number }[]): number[] {
+  if (!rows.length) return [];
+  const totalStaff = rows.reduce((sum, r) => sum + Math.max(0, r.staff), 0);
+  const totalBuildings = rows.reduce((sum, r) => sum + Math.max(0, r.buildingCount), 0);
+  const rawShares = rows.map(row => {
+    const s = Math.max(0, row.staff);
+    const b = Math.max(0, row.buildingCount);
+    if (totalStaff > 0 && totalBuildings > 0) return 0.5 * (s / totalStaff) + 0.5 * (b / totalBuildings);
+    if (totalStaff > 0) return s / totalStaff;
+    if (totalBuildings > 0) return b / totalBuildings;
+    return 1 / rows.length;
+  });
+  const rounded = rawShares.map(w => Math.round(w * 1000) / 10);
+  const sum = rounded.reduce((a, b) => a + b, 0);
+  const diff = Math.round((100 - sum) * 10) / 10;
+  if (diff !== 0) {
+    let maxIdx = 0;
+    for (let i = 1; i < rounded.length; i++) {
+      if (rounded[i] > rounded[maxIdx]) maxIdx = i;
+    }
+    rounded[maxIdx] = Math.max(0, Math.round((rounded[maxIdx] + diff) * 10) / 10);
+  }
+  return rounded;
+}
+
+/** Validate a proposed split across system locations against exact manpower and building totals. */
+export function validateSectorOrgSplit(
+  targets: readonly SectorSiteTeamTarget[],
+  sectorBuildings: readonly { id: string; name: string }[],
+  rows: readonly SectorOrgSplitRow[]
+): SectorOrgSplitValidation {
+  const errors: string[] = [];
+  if (!rows.length) errors.push("At least one location is required.");
+
+  const allocatedByTeam = new Map<string, number>();
+  for (const t of targets) allocatedByTeam.set(t.key, 0);
+
+  const seenBuildings = new Map<string, number>();
+  const rowStats: { staff: number; buildingCount: number }[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    let rowStaff = 0;
+    for (const target of targets) {
+      const val = row.teamStaff[target.key] ?? 0;
+      if (!Number.isFinite(val) || val < 0) {
+        errors.push(`Row ${i + 1} (${target.name}): manpower cannot be negative.`);
+      } else {
+        rowStaff += val;
+        allocatedByTeam.set(target.key, (allocatedByTeam.get(target.key) ?? 0) + val);
+      }
+    }
+    for (const bid of row.buildingIds) {
+      seenBuildings.set(bid, (seenBuildings.get(bid) ?? 0) + 1);
+    }
+    if (rows.length > 1 && rowStaff === 0 && row.buildingIds.length === 0) {
+      errors.push(`Location ${i + 1} has no manpower and no assigned buildings.`);
+    }
+    rowStats.push({ staff: rowStaff, buildingCount: row.buildingIds.length });
+  }
+
+  const teamSummary = targets.map(target => {
+    const allocated = Math.round(allocatedByTeam.get(target.key) ?? 0);
+    const required = target.totalStaff;
+    const delta = allocated - required;
+    if (delta !== 0) {
+      errors.push(
+        delta > 0
+          ? `${target.name}: ${delta} staff over allocated (${allocated} / ${required}).`
+          : `${target.name}: ${-delta} staff unallocated (${allocated} / ${required}).`
+      );
+    }
+    return { key: target.key, name: target.name, allocated, required, delta };
+  });
+
+  const duplicates = [...seenBuildings.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([id]) => sectorBuildings.find(b => b.id === id)?.name ?? id);
+  if (duplicates.length) errors.push(`Duplicate building assignment: ${duplicates.join(", ")}.`);
+
+  const missing = sectorBuildings.filter(b => !seenBuildings.has(b.id)).map(b => b.name || b.id);
+  if (missing.length) errors.push(`Unassigned buildings: ${missing.join(", ")}.`);
+
+  const computedShares = computeSplitShares(rowStats);
+  return {
+    valid: errors.length === 0,
+    errors,
+    teamSummary,
+    buildingSummary: {
+      assignedCount: seenBuildings.size,
+      requiredCount: sectorBuildings.length,
+      duplicates,
+      missing
+    },
+    computedShares
+  };
+}
+
+/** Populate one full-scale Main World entry per Sector Org HQ/outpost at `burgId` and sync unlocked mirrors. */
+export function reconcileSectorOrgsForSystem(
+  state: SystemDowntimeState,
+  input: {
+    burgId: number;
+    sectorFactions: readonly Faction[];
+    mainWorldAnchor: SystemOrgAnchor;
+    patronPolityId?: string;
+    settingId?: string;
+  }
+): SystemDowntimeState {
+  const { burgId, sectorFactions, mainWorldAnchor, patronPolityId } = input;
+  const activeSites = new Map<number, { faction: Faction; node: FactionHq | FactionOutpost }>();
+  for (const faction of sectorFactions) {
+    const site = sectorSiteForBurg(faction, burgId);
+    if (site) {
+      if (typeof pack !== "undefined" && (!site.node.teams || !site.node.buildings)) {
+        syncFactionState(faction);
+      }
+      activeSites.set(faction.i, { faction, node: site.node });
+    }
+  }
+
+  const nextOrgs = [...state.organizations];
+  let nextBuildings = [...state.buildings];
+  const dropUnusedBuildings = (ids: readonly string[], keepOrgs: readonly SystemOrganization[]) => {
+    const referenced = new Set(keepOrgs.flatMap(o => o.buildingIds));
+    const dropSet = new Set(ids.filter(id => !referenced.has(id)));
+    if (dropSet.size) nextBuildings = nextBuildings.filter(b => !dropSet.has(b.id));
+  };
+
+  // Remove unlocked unsplit mirrors whose Sector Org left or was pillaged at this burgId
+  for (let i = nextOrgs.length - 1; i >= 0; i--) {
+    const org = nextOrgs[i]!;
+    if (org.sectorFactionId === undefined || org.lock || org.removed) continue;
+    const groupSize = nextOrgs.filter(o => o.sectorFactionId === org.sectorFactionId && !o.removed).length;
+    if (groupSize === 1 && !activeSites.has(org.sectorFactionId)) {
+      const removedIds = org.buildingIds;
+      nextOrgs.splice(i, 1);
+      dropUnusedBuildings(removedIds, nextOrgs);
+    }
+  }
+
+  for (const [factionId, { faction, node }] of activeSites) {
+    const matches = nextOrgs.filter(o => o.sectorFactionId === factionId);
+    const activeMatches = matches.filter(o => !o.removed);
+    if (matches.length > 0 && activeMatches.length === 0) continue; // respect explicit removal tombstone
+
+    const scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
+    const clonedBlds = cloneSectorBuildings(factionId, nodeBuildings(node), mainWorldAnchor);
+    const clonedTeams: BurgTeamInstance[] = structuredClone(node.teams ?? []);
+    const clonedManagers = collectNodeManagers(node);
+
+    if (activeMatches.length === 0) {
+      const id = nextOrgs.some(o => o.id === `sec-org-${factionId}`)
+        ? nextDowntimeId("sec-org-", nextOrgs)
+        : `sec-org-${factionId}`;
+      nextBuildings.push(...clonedBlds);
+      nextOrgs.push({
+        id,
+        name: faction.name,
+        scale,
+        anchor: mainWorldAnchor,
+        sectorFactionId: factionId,
+        sectorShare: 100,
+        color: faction.color,
+        icon: faction.icon || "⚔️",
+        allegiance: faction.allegiance,
+        patronPolityId,
+        alignment: faction.alignment,
+        teams: clonedTeams,
+        buildingIds: clonedBlds.map(b => b.id),
+        managers: clonedManagers,
+        ...(faction.note ? { note: faction.note } : {}),
+        lock: false
+      });
+    } else if (activeMatches.length === 1 && !activeMatches[0]!.lock) {
+      const target = activeMatches[0]!;
+      const idx = nextOrgs.indexOf(target);
+      const oldBuildingIds = target.buildingIds;
+      const anchor = target.anchor;
+      const reAnchored = clonedBlds.map(b => ({ ...b, anchor }));
+      nextBuildings = nextBuildings.filter(b => !oldBuildingIds.includes(b.id));
+      nextBuildings.push(...reAnchored);
+      nextOrgs[idx] = {
+        ...target,
+        name: faction.name,
+        scale,
+        sectorShare: 100,
+        color: faction.color,
+        icon: faction.icon || "⚔️",
+        allegiance: faction.allegiance,
+        alignment: faction.alignment,
+        teams: clonedTeams,
+        buildingIds: reAnchored.map(b => b.id),
+        managers: clonedManagers,
+        ...(faction.note ? { note: faction.note } : {})
+      };
+    }
+  }
+
+  return {
+    ...state,
+    organizations: nextOrgs,
+    buildings: nextBuildings
+  };
+}
+
+/** Apply a validated multi-location split for a Sector Organization in `state`. */
+export function applySectorOrgSplit(
+  state: SystemDowntimeState,
+  input: {
+    faction: Faction;
+    node: FactionHq | FactionOutpost;
+    scale: DowntimeScale;
+    rows: readonly SectorOrgSplitRow[];
+    patronPolityId?: string;
+    settingId?: string;
+  }
+): SystemDowntimeState {
+  const { faction, node, scale, rows, patronPolityId } = input;
+  const targets = sectorSiteTeamTargets(node, scale);
+  const srcBuildings = nodeBuildings(node);
+  const secBuildingRefs = srcBuildings.map((b, idx) => ({
+    src: b,
+    sysId: `sec-bld-${faction.i}-${idx + 1}`,
+    name: b.name
+  }));
+  const validation = validateSectorOrgSplit(
+    targets,
+    secBuildingRefs.map(r => ({ id: r.sysId, name: r.name })),
+    rows
+  );
+  if (!validation.valid) {
+    throw new Error(validation.errors[0] ?? "Invalid sector organization split.");
+  }
+
+  const remainingOrgs = state.organizations.filter(o => o.sectorFactionId !== faction.i);
+  const oldOwnedIds = new Set(
+    state.organizations.filter(o => o.sectorFactionId === faction.i).flatMap(o => o.buildingIds)
+  );
+  const nextBuildings = state.buildings.filter(b => !oldOwnedIds.has(b.id));
+
+  const rootId = remainingOrgs.some(o => o.id === `sec-org-${faction.i}`)
+    ? nextDowntimeId("sec-org-", remainingOrgs)
+    : `sec-org-${faction.i}`;
+  const managers = collectNodeManagers(node);
+  const newOrgs: SystemOrganization[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    const sliceId = i === 0 ? rootId : nextDowntimeId(`sec-org-${faction.i}-`, [...remainingOrgs, ...newOrgs]);
+    const teams: BurgTeamInstance[] = [];
+    for (const target of targets) {
+      const staff = row.teamStaff[target.key] ?? 0;
+      if (staff <= 0) continue;
+      const count = Math.round((staff / Math.max(1, target.unitSize)) * 10000) / 10000;
+      teams.push({
+        id: nextDowntimeId("t", teams),
+        teamId: target.teamId,
+        targetCapital: target.targetCapital,
+        count,
+        ...(target.private ? { private: true } : {}),
+        ...(target.customName ? { customName: target.customName } : {})
+      });
+    }
+
+    const sliceBuildingIds: string[] = [];
+    for (const bid of row.buildingIds) {
+      const ref = secBuildingRefs.find(r => r.sysId === bid || r.src.id === bid);
+      if (!ref) continue;
+      nextBuildings.push({
+        ...structuredClone(ref.src),
+        id: ref.sysId,
+        anchor: row.anchor
+      });
+      sliceBuildingIds.push(ref.sysId);
+    }
+
+    newOrgs.push({
+      id: sliceId,
+      name: faction.name,
+      scale,
+      anchor: row.anchor,
+      ...(i > 0 ? { parentOrgId: rootId } : {}),
+      sectorFactionId: faction.i,
+      sectorShare: validation.computedShares[i] ?? 0,
+      color: faction.color,
+      icon: faction.icon || "⚔️",
+      allegiance: faction.allegiance,
+      patronPolityId,
+      alignment: faction.alignment,
+      teams,
+      buildingIds: sliceBuildingIds,
+      ...(i === 0 ? { managers } : {}),
+      ...(faction.note ? { note: faction.note } : {}),
+      lock: rows.length > 1
+    });
+  }
+
+  return {
+    ...state,
+    organizations: [...remainingOrgs, ...newOrgs],
+    buildings: nextBuildings
+  };
+}
+
+/** Collapse all split slices for `faction.i` back into one unlocked Main World entry. */
+export function remergeSectorOrgSplit(
+  state: SystemDowntimeState,
+  input: {
+    faction: Faction;
+    node: FactionHq | FactionOutpost;
+    mainWorldAnchor: SystemOrgAnchor;
+    patronPolityId?: string;
+    settingId?: string;
+  }
+): SystemDowntimeState {
+  const { faction, node, mainWorldAnchor, patronPolityId } = input;
+  const oldOwnedIds = new Set(
+    state.organizations.filter(o => o.sectorFactionId === faction.i).flatMap(o => o.buildingIds)
+  );
+  const nextBuildings = state.buildings.filter(b => !oldOwnedIds.has(b.id));
+  const remainingOrgs = state.organizations.filter(o => o.sectorFactionId !== faction.i);
+  const scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
+  const clonedBlds = cloneSectorBuildings(faction.i, nodeBuildings(node), mainWorldAnchor);
+  nextBuildings.push(...clonedBlds);
+
+  const rootId = remainingOrgs.some(o => o.id === `sec-org-${faction.i}`)
+    ? nextDowntimeId("sec-org-", remainingOrgs)
+    : `sec-org-${faction.i}`;
+
+  const merged: SystemOrganization = {
+    id: rootId,
+    name: faction.name,
+    scale,
+    anchor: mainWorldAnchor,
+    sectorFactionId: faction.i,
+    sectorShare: 100,
+    color: faction.color,
+    icon: faction.icon || "⚔️",
+    allegiance: faction.allegiance,
+    patronPolityId,
+    alignment: faction.alignment,
+    teams: structuredClone(node.teams ?? []),
+    buildingIds: clonedBlds.map(b => b.id),
+    managers: collectNodeManagers(node),
+    ...(faction.note ? { note: faction.note } : {}),
+    lock: false
+  };
+
+  return {
+    ...state,
+    organizations: [...remainingOrgs, merged],
+    buildings: nextBuildings
+  };
+}
+
+/** Remove an org; if it is one of multiple split slices for a Sector Org, merge its manpower & buildings back onto Main World. */
+export function removeSystemOrgSlice(
+  state: SystemDowntimeState,
+  orgId: string,
+  mainWorldAnchor: SystemOrgAnchor
+): SystemDowntimeState {
+  const target = state.organizations.find(o => o.id === orgId && !o.removed);
+  if (!target) return state;
+
+  const siblings =
+    target.sectorFactionId !== undefined
+      ? state.organizations.filter(
+          o => !o.removed && o.sectorFactionId === target.sectorFactionId && o.id !== target.id
+        )
+      : [];
+
+  if (target.sectorFactionId !== undefined && siblings.length > 0) {
+    const mainBodyId = resolveAnchorNodeId(mainWorldAnchor);
+    const recipient =
+      siblings.find(s => sameSystemAnchor(s.anchor, mainWorldAnchor)) ??
+      siblings.find(s => resolveAnchorNodeId(s.anchor) === mainBodyId) ??
+      siblings.find(s => !s.parentOrgId) ??
+      siblings[0]!;
+
+    const mergedTeams = structuredClone(recipient.teams);
+    for (const tm of target.teams) {
+      const existing = mergedTeams.find(
+        entry =>
+          entry.teamId === tm.teamId &&
+          entry.targetCapital === tm.targetCapital &&
+          Boolean(entry.private) === Boolean(tm.private)
+      );
+      if (existing) {
+        existing.count = Math.round(((existing.count ?? 1) + (tm.count ?? 1)) * 10000) / 10000;
+      } else {
+        mergedTeams.push({ ...structuredClone(tm), id: nextDowntimeId("t", mergedTeams) });
+      }
+    }
+
+    const mergedBuildingIds = [...recipient.buildingIds];
+    const targetBuildingSet = new Set(target.buildingIds);
+    for (const bid of target.buildingIds) {
+      if (!mergedBuildingIds.includes(bid)) mergedBuildingIds.push(bid);
+    }
+
+    const mergedManagers = [...(recipient.managers ?? [])];
+    for (const mgr of target.managers ?? []) {
+      if (!mergedManagers.some(m => m.id === mgr.id)) mergedManagers.push(structuredClone(mgr));
+    }
+
+    const nextBuildings = state.buildings.map(b =>
+      targetBuildingSet.has(b.id) ? { ...b, anchor: recipient.anchor } : b
+    );
+
+    const remainingOrgs = state.organizations
+      .filter(o => o.id !== target.id)
+      .map(o => {
+        if (o.id === recipient.id) {
+          return {
+            ...o,
+            ...(siblings.length === 1 || !o.parentOrgId || o.parentOrgId === target.id
+              ? { parentOrgId: undefined }
+              : {}),
+            ...(siblings.length === 1 && sameSystemAnchor(o.anchor, mainWorldAnchor) ? { lock: false } : {}),
+            teams: mergedTeams,
+            buildingIds: mergedBuildingIds,
+            managers: mergedManagers
+          };
+        }
+        return o.parentOrgId === target.id ? { ...o, parentOrgId: recipient.id } : o;
+      });
+
+    // Recompute shares strictly from manpower & buildings across all remaining active siblings
+    const activeGroup = remainingOrgs.filter(o => !o.removed && o.sectorFactionId === target.sectorFactionId);
+    const groupScale = recipient.scale ?? 10;
+    const shareStats = activeGroup.map(org => {
+      const staff = org.teams.reduce((sum, tm) => {
+        const def = getPfTeam(tm.teamId);
+        return sum + (def ? def.sizePeople * (org.scale ?? groupScale) * (tm.count ?? 1) : 0);
+      }, 0);
+      return { staff, buildingCount: org.buildingIds.length };
+    });
+    const shares = computeSplitShares(shareStats);
+    const shareById = new Map(activeGroup.map((org, idx) => [org.id, shares[idx] ?? 100]));
+
+    return {
+      ...state,
+      buildings: nextBuildings,
+      organizations: remainingOrgs.map(o => (shareById.has(o.id) ? { ...o, sectorShare: shareById.get(o.id)! } : o))
+    };
+  }
+
+  return {
+    ...state,
+    organizations: state.organizations.map(o =>
+      o.id === orgId
+        ? { ...o, removed: true, lock: true }
+        : o.parentOrgId === orgId
+          ? { ...o, parentOrgId: undefined }
+          : o
+    )
+  };
+}
+
+/** Check whether the total manpower & buildings of split entries in `state` match the Sector site. */
+export function sectorOrgAllocationStatus(
+  state: SystemDowntimeState,
+  faction: Faction,
+  node: FactionHq | FactionOutpost
+): {
+  valid: boolean;
+  allocatedStaff: number;
+  requiredStaff: number;
+  allocatedBuildings: number;
+  requiredBuildings: number;
+} {
+  const scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
+  const group = state.organizations.filter(o => !o.removed && o.sectorFactionId === faction.i);
+  const targets = sectorSiteTeamTargets(node, scale);
+  const requiredStaff = targets.reduce((sum, t) => sum + t.totalStaff, 0);
+  const requiredBuildings = nodeBuildings(node).length;
+
+  let allocatedStaff = 0;
+  const seenBlds = new Set<string>();
+  for (const org of group) {
+    const orgScale = org.scale ?? scale;
+    for (const tm of org.teams) {
+      const def = getPfTeam(tm.teamId);
+      if (def) allocatedStaff += def.sizePeople * orgScale * (tm.count ?? 1);
+    }
+    for (const bid of org.buildingIds) seenBlds.add(bid);
+  }
+  allocatedStaff = Math.round(allocatedStaff);
+  const allocatedBuildings = seenBlds.size;
+  return {
+    valid: allocatedStaff === requiredStaff && allocatedBuildings === requiredBuildings,
+    allocatedStaff,
+    requiredStaff,
+    allocatedBuildings,
+    requiredBuildings
+  };
 }
 
 /** Upgrade legacy pre-unification SystemFactionRecord[] saves into 10x SystemDowntimeState. */

@@ -684,12 +684,15 @@ const SystemOrganizationSchema = z.object({
   scale: z.union([z.literal(1), z.literal(10), z.literal(100), z.literal(1000), z.literal(10000)]).optional(),
   anchor: SystemOrgAnchorSchema,
   parentOrgId: z.string().optional(),
+  sectorFactionId: z.number().int().positive().optional(),
+  sectorShare: z.number().min(0).max(100).optional(),
   teams: z.array(
     z.object({
       id: z.string().min(1),
       teamId: z.string().min(1),
       customName: z.string().optional(),
       targetCapital: DowntimeCapitalTypeSchema,
+      count: z.number().positive().optional(),
       private: z.boolean().optional()
     })
   ),

@@ -4,6 +4,7 @@ import "@/model/globals";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
 import { mountAstralShell } from "@/shell/shell-mount";
 import { AstralShellController } from "@/shell/shell-state";
+import type { Faction } from "@/types/factions";
 import type { OriginGoodRecord } from "@/types/planetary";
 import { Dialog } from "@/ui/dialog/dialog";
 import { createEditorsTab } from "./editors-tab";
@@ -21,6 +22,7 @@ import {
   openSystemRegionsEditor,
   openSystemStructuresEditor
 } from "./system-editors";
+import { openSystemOrganizationDetails } from "./system-organizations-editor";
 import { openSystemNodeView } from "./world-regions";
 
 function makeFakeWorld(seed = "EditorsTest"): OrogenWorldData {
@@ -733,5 +735,143 @@ describe("system-editors (Belts & Structures)", () => {
     document.getElementById("sysCharactersAdd")!.click();
     expect(document.querySelector("#systemCharacterDetailsDialog")).toBeTruthy();
     expect(controller.getState().system!.characters!.some(c => c.name === "New Character" && c.manual)).toBe(true);
+  });
+
+  it("auto-populates Sector Orgs in System Orgs UI, validates manpower/building splits with computed Split %, and merges back on slice delete", async () => {
+    if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
+    const controller = await createSystemController("SectorSplitUI");
+    const sectorFaction: Faction = {
+      i: 12,
+      name: "Vanguard Cartel",
+      type: "trade_consortium",
+      category: "commercial",
+      allegiance: "chartered",
+      alignment: "neutral",
+      color: "#f59e0b",
+      icon: "◆",
+      culture: 1,
+      foundedYear: 100,
+      memberIds: [],
+      values: [],
+      expansionism: 1,
+      expansionScope: "state",
+      sovereignAmbition: false,
+      scale: 10,
+      hq: {
+        cell: 5,
+        burgId: 77,
+        fortified: false,
+        secrecy: 20,
+        teams: [{ id: "st1", teamId: "soldiers", targetCapital: "gp", count: 1 }],
+        buildings: [
+          { id: "sb1", name: "Central Vault", rooms: [{ id: "sr1", roomId: "vault", targetCapital: "gp" }] },
+          { id: "sb2", name: "Belt Relay", rooms: [{ id: "sr2", roomId: "office", targetCapital: "gp" }] }
+        ],
+        managers: [{ id: "sm1", managerId: "steward", active: true }]
+      },
+      outposts: [],
+      influence: 40,
+      stability: 70,
+      corruption: 5,
+      treasury: 1000,
+      stateRelations: {},
+      factionRelations: {},
+      agenda: null,
+      seasonsActive: 0
+    };
+
+    const sys = controller.getState().system!;
+    controller.setSystemOrganizations({
+      organizations: sys.organizations?.organizations ?? [],
+      buildings: sys.organizations?.buildings ?? []
+    });
+    vi.spyOn(controller, "getSectorFactions").mockReturnValue([sectorFaction]);
+    vi.spyOn(controller, "getState").mockImplementation(() => ({
+      ...AstralShellController.prototype.getState.call(controller),
+      activeSystemBurgId: 77
+    }));
+    vi.spyOn(controller, "syncSystemSectorOrgs").mockImplementation(() => {
+      const cur = AstralShellController.prototype.getState.call(controller).system!;
+      if (cur.organizations?.organizations.some(o => o.sectorFactionId === 12)) return;
+      controller.setSystemOrganizations({
+        organizations: [
+          ...(cur.organizations?.organizations ?? []),
+          {
+            id: "sec-org-12",
+            name: "Vanguard Cartel",
+            scale: 10,
+            anchor: { kind: "node", nodeId: cur.homeworldId },
+            sectorFactionId: 12,
+            sectorShare: 100,
+            color: "#f59e0b",
+            icon: "◆",
+            allegiance: "chartered",
+            teams: [{ id: "st1", teamId: "soldiers", targetCapital: "gp", count: 1 }],
+            buildingIds: ["sec-bld-12-1", "sec-bld-12-2"],
+            lock: false
+          }
+        ],
+        buildings: [
+          ...(cur.organizations?.buildings ?? []),
+          {
+            id: "sec-bld-12-1",
+            name: "Central Vault",
+            anchor: { kind: "node", nodeId: cur.homeworldId },
+            rooms: [{ id: "sr1", roomId: "vault", targetCapital: "gp" }]
+          },
+          {
+            id: "sec-bld-12-2",
+            name: "Belt Relay",
+            anchor: { kind: "node", nodeId: cur.homeworldId },
+            rooms: [{ id: "sr2", roomId: "office", targetCapital: "gp" }]
+          }
+        ]
+      });
+    });
+
+    openSystemFactionsEditor(controller);
+    expect(document.querySelector('[data-org-id="sec-org-12"] [data-col="sectorOrg"]')?.textContent).toContain(
+      "Vanguard Cartel"
+    );
+    expect(document.querySelector('[data-sys-org-split="12"]')).toBeTruthy();
+
+    openSystemOrganizationDetails(controller, "sec-org-12");
+    const tieSelect = document.querySelector<HTMLSelectElement>('[data-org-field="sectorFactionId"]');
+    expect(tieSelect?.value).toBe("12");
+    expect(document.querySelector("[data-sys-org-share-badge]")?.textContent).toContain("100%");
+    expect(document.querySelector('input[data-org-field="sectorShare"]')).toBeNull();
+
+    document.querySelector<HTMLButtonElement>('[data-detail-action="open-split"]')!.click();
+    expect(document.querySelector("#systemFactionSplitDialog")).toBeTruthy();
+    document.querySelector<HTMLButtonElement>('[data-split-action="add-row"]')!.click();
+
+    const row2Staff = document.querySelector<HTMLInputElement>('[data-split-row="1"][data-split-team="st1"]')!;
+    row2Staff.value = "20";
+    row2Staff.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(document.querySelector<HTMLButtonElement>('[data-split-action="apply"]')!.disabled).toBe(true);
+
+    const row2Bld = document.querySelector<HTMLInputElement>('[data-split-row="1"][data-split-bld="sec-bld-12-2"]')!;
+    row2Bld.checked = true;
+    row2Bld.dispatchEvent(new Event("change", { bubbles: true }));
+
+    document.querySelector<HTMLButtonElement>('[data-split-action="balance-main"]')!.click();
+    expect(document.querySelector<HTMLButtonElement>('[data-split-action="apply"]')!.disabled).toBe(false);
+    document.querySelector<HTMLButtonElement>('[data-split-action="apply"]')!.click();
+
+    const afterSplit = controller
+      .getState()
+      .system!.organizations!.organizations.filter(o => !o.removed && o.sectorFactionId === 12);
+    expect(afterSplit).toHaveLength(2);
+    expect(afterSplit.map(o => o.sectorShare)).toEqual([55, 45]);
+
+    const secondId = afterSplit[1]!.id;
+    document.querySelector<HTMLButtonElement>(`[data-sys-org-remove="${secondId}"]`)!.click();
+    const afterDelete = controller
+      .getState()
+      .system!.organizations!.organizations.filter(o => !o.removed && o.sectorFactionId === 12);
+    expect(afterDelete).toHaveLength(1);
+    expect(afterDelete[0]!.sectorShare).toBe(100);
+    expect(afterDelete[0]!.buildingIds).toHaveLength(2);
+    Dialog.close("systemFactionsEditor");
   });
 });

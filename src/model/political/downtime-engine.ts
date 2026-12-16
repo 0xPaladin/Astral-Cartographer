@@ -310,9 +310,20 @@ export function computeOrganizationBreakdown(
     for (const building of linkedBuildings) contributions.push(...computeRoomContributions(building));
   }
   const summary = summarizeContributions(contributions, scale);
+  const rawShare = (organization as { sectorShare?: number }).sectorShare;
+  const shareFactor =
+    rawShare !== undefined && Number.isFinite(rawShare) ? Math.max(0, Math.min(1, rawShare / 100)) : 1;
+  const earnings =
+    shareFactor < 1
+      ? summary.earnings.map(entry =>
+          entry.capitalType === "gp" ? { ...entry, take10: entry.take10 * shareFactor } : entry
+        )
+      : summary.earnings;
+  const take10GpPerDay = summary.take10GpPerDay * shareFactor;
   const dailyManagerWageGp =
-    managerWageGp(organization.managers, scale) +
-    linkedBuildings.reduce((sum, building) => sum + managerWageGp(building.managers, scale), 0);
+    (managerWageGp(organization.managers, scale) +
+      linkedBuildings.reduce((sum, building) => sum + managerWageGp(building.managers, scale), 0)) *
+    shareFactor;
   const protectedByManager =
     hasActiveManager(organization.managers) || linkedBuildings.some(building => hasActiveManager(building.managers));
 
@@ -321,13 +332,15 @@ export function computeOrganizationBreakdown(
     name: organization.name,
     scale,
     teamCount: teams.teamCount,
-    headcount: teams.headcount,
+    headcount: Math.round(teams.headcount),
     hasBuilding,
     buildingIds: linkedBuildings.map(building => building.id),
     contributions,
-    ...summary,
+    modifiers: summary.modifiers,
+    earnings,
+    take10GpPerDay,
     dailyManagerWageGp,
-    netTake10GpPerDay: summary.take10GpPerDay - dailyManagerWageGp,
+    netTake10GpPerDay: take10GpPerDay - dailyManagerWageGp,
     attritionStatus: protectedByManager ? "protected" : "unmanaged"
   };
 }

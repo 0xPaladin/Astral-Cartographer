@@ -2,6 +2,7 @@
 // The content (the name bases and their groups) lives in src/data/name-bases.ts; this module
 // only reads it and applies it. See docs/wiki/Astral-Cartographer.md
 import { getSettingPack } from "@/data/settings";
+import { type SystemHookRead, systemHookFor, systemHooksMap } from "@/model/astral/system-hooks";
 import { worldTagsFor } from "@/model/story/world-tags";
 import { createRng } from "./astral-system/rng";
 import { SPECTRAL_TABLE } from "./astral-system/stars";
@@ -239,6 +240,8 @@ export interface StarSystem {
   population: number;
   /** the installations that make the system what it is */
   traits: string[];
+  /** why this system is on the chart */
+  hook?: { id: string; name: string; icon: string };
   /** the two world tags that set the system apart */
   tags: string[];
   state: number;
@@ -250,11 +253,12 @@ export interface StarSystem {
 }
 
 /** One system, read from one burg */
-export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
+export function toSystem(burg: (typeof pack.burgs)[number], resolvedHook?: SystemHookRead | null): StarSystem {
   const meta = resolveSystemSocietyMeta(burg.i);
   const population = systemPeopleFor(burg.population ?? 0, meta?.settingId, meta?.regime);
   const { class: starType, name: className } = starClassFor(burg);
   const fallbackSetting = typeof options === "undefined" ? undefined : options.generation?.setting;
+  const hookRead = resolvedHook === undefined ? systemHookFor(burg.i) : resolvedHook;
   return {
     id: burg.i,
     name: burg.name ?? "",
@@ -264,6 +268,7 @@ export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
     className,
     population,
     traits: systemTraits(burg),
+    hook: hookRead ? { id: hookRead.id, name: hookRead.hook.name, icon: hookRead.hook.icon } : undefined,
     tags: worldTagsFor(burg.i)?.tags.map(tag => tag.name) ?? [],
     state: burg.state ?? 0,
     culture: burg.culture ?? 0,
@@ -276,14 +281,16 @@ export function toSystem(burg: (typeof pack.burgs)[number]): StarSystem {
 
 /** Every system on the map, in burg order */
 export function systemsOf(): StarSystem[] {
-  return pack.burgs.filter(burg => burg?.i && !burg.removed).map(toSystem);
+  const hooks = systemHooksMap();
+  return pack.burgs.filter(burg => burg?.i && !burg.removed).map(burg => toSystem(burg, hooks.get(burg.i) ?? null));
 }
 
-/** The map tooltip line for a system: its class, its traits, and the invitation */
+/** The map tooltip line for a system: its class, its reason, its traits, and the invitation */
 export function systemTip(system: StarSystem): string {
   const traits = system.traits.join(", ");
   const installations = traits && traits.charAt(0).toUpperCase() + traits.slice(1);
-  return `${system.class}-class ${system.className}${installations ? `. ${installations}` : ""}. Click to edit`;
+  const parts = [`${system.class}-class ${system.className}`, system.hook?.name, installations].filter(Boolean);
+  return `${parts.join(". ")}. Click to edit`;
 }
 
 declare global {

@@ -4,7 +4,9 @@
 // see docs/plans/astral-system-dialog.md and docs/plans/astral-system-details.md
 import { select } from "d3";
 import { Controllers } from "@/controllers";
+import { SYSTEM_HOOK_IDS, type SystemHook, type SystemHookGroup, systemHook } from "@/data/system-hooks";
 import { conflictsOf, WORLD_TAG_IDS, type WorldTag, type WorldTagGroup, worldTag } from "@/data/world-tags";
+import { hookBodyHtml, systemHookFor } from "@/model/astral/system-hooks";
 import { effectiveEconomyMode } from "@/model/economy/economy-mode";
 import { Prosperity } from "@/model/economy/prosperity";
 import { SystemEconomy } from "@/model/economy/system-economy";
@@ -236,6 +238,19 @@ function renderDialog(): void {
             <div class="systemOverviewHeading">Planets</div>
             <div id="systemPlanetsList" style="max-height: 11em; overflow-y: auto"></div>
           </div>
+          <div id="astralSystemHook">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin-bottom: 0.35em">
+              <span class="systemOverviewHeading" style="margin-bottom: 0">Reason</span>
+              <span style="display: inline-flex; gap: 0.35em">
+                <button id="systemHookRoll" data-tip="Roll a new reason for this system">Roll</button>
+              </span>
+            </div>
+            <div id="systemHookEmpty" style="opacity: 0.7" hidden>No reason: this system is removed or the chart is empty.</div>
+            <div id="systemHookCard" class="astral-hook-card">
+              <select id="systemHookSelect" class="astral-hook-card__select" data-tip="Why this system is on the chart. Pick one or roll"></select>
+              <div id="systemHookBody" class="astral-hook astral-hook-card__body"></div>
+            </div>
+          </div>
           <div id="astralSystemTags">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin-bottom: 0.35em">
               <span class="systemOverviewHeading" style="margin-bottom: 0">Tags</span>
@@ -335,6 +350,8 @@ function renderDialog(): void {
   ensureEl("astralSystemBody")
     .querySelectorAll<HTMLElement>(".burgFeature")
     .forEach(el => void el.addEventListener("click", openInstallationDevelopments));
+  ensureEl("systemHookRoll").addEventListener("click", rollHook);
+  ensureEl("systemHookSelect").addEventListener("change", onHookChange);
   ensureEl("systemTagsRoll").addEventListener("click", rollTags);
   for (const id of ["systemTagFirst", "systemTagSecond"] as const) {
     const select = ensureEl(id);
@@ -441,6 +458,7 @@ function updateSystemValues(): void {
   updateStar();
   updateLockIcon();
   renderSystemDetails(systemDetailsFor(burg));
+  renderHook();
   renderTags();
 }
 
@@ -513,6 +531,60 @@ function renderSystemDetails(details: SystemDetails): void {
   ensureEl("systemPlanetsList").innerHTML = planets || `<div style="opacity: 0.7">No planets detected</div>`;
 }
 
+const HOOK_GROUPS: Record<SystemHookGroup, string> = {
+  production: "Production",
+  trade: "Trade",
+  military: "Military",
+  governance: "Governance",
+  faith: "Faith",
+  knowledge: "Knowledge",
+  heritage: "Heritage",
+  society: "Society",
+  environment: "Environment",
+  shadow: "Shadow"
+};
+
+function renderHook(): void {
+  const read = systemHookFor(getSelectedId());
+  const emptyEl = ensureEl("systemHookEmpty");
+  const card = ensureEl("systemHookCard");
+  emptyEl.hidden = Boolean(read);
+  card.hidden = !read;
+  if (!read) return;
+  ensureEl("systemHookBody").innerHTML = hookBodyHtml(read.hook);
+  fillHookSelect(ensureEl("systemHookSelect"), read.id);
+}
+
+function fillHookSelect(select: HTMLSelectElement, selectedHookId: string): void {
+  const byGroup = new Map<SystemHookGroup, Array<[string, SystemHook]>>();
+  for (const id of SYSTEM_HOOK_IDS) {
+    const hook = systemHook(id)!;
+    const list = byGroup.get(hook.group);
+    if (list) list.push([id, hook]);
+    else byGroup.set(hook.group, [[id, hook]]);
+  }
+  select.replaceChildren();
+  for (const group of [...byGroup.keys()].sort((a, b) => HOOK_GROUPS[a].localeCompare(HOOK_GROUPS[b]))) {
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = HOOK_GROUPS[group];
+    const hooks = byGroup.get(group)!.sort((a, b) => a[1].name.localeCompare(b[1].name));
+    for (const [id, hook] of hooks)
+      optgroup.appendChild(new Option(`${hook.icon} ${hook.name}`, id, false, id === selectedHookId));
+    select.appendChild(optgroup);
+  }
+}
+
+function onHookChange(): void {
+  const id = ensureEl<HTMLSelectElement>("systemHookSelect").value;
+  tryEdit(() => Burgs.setSystemHook(getSelectedId(), id));
+  renderHook();
+}
+
+function rollHook(): void {
+  if (!tryEdit(() => Burgs.rollSystemHook(getSelectedId()))) return;
+  renderHook();
+}
+
 const TAG_GROUPS: Record<WorldTagGroup, string> = {
   danger: "Danger",
   economy: "Economy",
@@ -550,7 +622,7 @@ function fillTagSelect(select: HTMLSelectElement, otherId: string, selectedId: s
     if (list) list.push([id, tag]);
     else byGroup.set(tag.group, [[id, tag]]);
   }
-  select.options.length = 0;
+  select.replaceChildren();
   for (const group of [...byGroup.keys()].sort()) {
     const optgroup = document.createElement("optgroup");
     optgroup.label = TAG_GROUPS[group];
@@ -564,11 +636,13 @@ function onTagChange(): void {
   const first = ensureEl<HTMLSelectElement>("systemTagFirst").value;
   const second = ensureEl<HTMLSelectElement>("systemTagSecond").value;
   tryEdit(() => Burgs.setWorldTags(getSelectedId(), first, second));
+  renderHook();
   renderTags(); // a refused pick reverts; an accepted one refreshes the other picker's options
 }
 
 function rollTags(): void {
   if (!tryEdit(() => Burgs.rollWorldTags(getSelectedId()))) return;
+  renderHook();
   renderTags();
 }
 
