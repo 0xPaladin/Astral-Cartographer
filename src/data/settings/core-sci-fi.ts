@@ -321,7 +321,17 @@ export const CORE_VOCABULARY: Vocabulary = {
     shadow_syndicate: "Shadow Syndicate",
     noble_league: "Senatorial Bloc",
     mercenary_company: "Free Fleet Company",
-    dread_host: "Corsair Armada"
+    dread_host: "Corsair Armada",
+    megacorp: "Megacorporation",
+    trade_league: "Trade League",
+    research_institute: "Research Institute",
+    intelligence_agency: "Intelligence Agency",
+    labor_combine: "Labor Combine",
+    media_network: "Media Network",
+    colonial_company: "Colonial Company",
+    ai_collective: "AI Collective",
+    xeno_order: "Xeno Order",
+    ai_order: "Machine Order"
   },
   factionAssets: {
     trade_depot: "Orbital Depot",

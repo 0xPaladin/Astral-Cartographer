@@ -88,6 +88,23 @@ export const SWORD_AND_PLANET_PACK: SettingPack = {
       coach: "Baronial Barge"
     },
     vehicleKinds: { ship: "Air-Vessel", ships: "Air-Vessels", caravan: "Dune Caravan", caravans: "Dune Caravans" },
+    factionArchetypes: {
+      merchant_consortium: "Merchant-Prince House",
+      noble_league: "Dynastic League",
+      holy_order: "Sun Knightly Order",
+      shadow_syndicate: "Slave Ring",
+      mercenary_company: "Sky-Corsair Company",
+      megacorp: "Merchant-Prince House",
+      trade_league: "Canal Trade Guild",
+      research_institute: "Savant Academy",
+      intelligence_agency: "Sky-Marshal Bureau",
+      labor_combine: "Canal Workers' Guild",
+      media_network: "Herald Network",
+      colonial_company: "Canal Colony Company",
+      ai_collective: "Ancient Automaton",
+      xeno_order: "Sun Order",
+      ai_order: "Radium Machine Cult"
+    },
     cultureTypes: {
       Generic: "Highborn",
       Hunting: "Dune-Stalker",
@@ -109,5 +126,27 @@ export const SWORD_AND_PLANET_PACK: SettingPack = {
     spread: 8,
     feral: { min: 3, max: 12 },
     eras: [...SWORD_AND_PLANET_ERAS]
+  },
+  organizations: {
+    packages: {
+      megacorp: { name: "Merchant-Prince House" },
+      trade_league: { name: "Canal Trade Guild" },
+      research_institute: { name: "Savant Academy" },
+      intelligence_agency: { name: "Sky-Marshal Bureau" },
+      labor_combine: { name: "Canal Workers' Guild" },
+      media_network: { name: "Herald Network" },
+      colonial_company: { name: "Canal Colony Company" },
+      ai_collective: { name: "Ancient Automaton" },
+      xeno_order: { name: "Sun Order" },
+      ai_order: { name: "Radium Machine Cult" }
+    },
+    defaults: {
+      megacorp: { icon: "👑" },
+      trade_league: { defaultScale: 100 }
+    },
+    namePatterns: {
+      megacorp: ["House {name}", "Princes of {name}"],
+      xeno_order: ["Sun Order of {name}"]
+    }
   }
 };

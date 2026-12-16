@@ -92,6 +92,24 @@ export const NEAR_FUTURE_PACK: SettingPack = {
       coach: "Orbital Shuttle"
     },
     vehicleKinds: { ship: "Spacecraft", ships: "Spacecraft", caravan: "Rover Convoy", caravans: "Rover Convoys" },
+    factionArchetypes: {
+      merchant_consortium: "Corporate Conglomerate",
+      arcane_college: "Research Directorate",
+      holy_order: "Security Command",
+      shadow_syndicate: "Criminal Syndicate",
+      noble_league: "Political Directorate",
+      mercenary_company: "Private Military Company",
+      megacorp: "Megacorporation",
+      trade_league: "Trade Bloc",
+      research_institute: "Research Institute",
+      intelligence_agency: "Intelligence Agency",
+      labor_combine: "Labor Union",
+      media_network: "Media Network",
+      colonial_company: "Colonial Corporation",
+      ai_collective: "AI Collective",
+      xeno_order: "Xeno Rights Movement",
+      ai_order: "Machine Cult"
+    },
     cultureTypes: {
       Generic: "Terrestrial",
       Hunting: "Prospecting",
@@ -113,5 +131,27 @@ export const NEAR_FUTURE_PACK: SettingPack = {
     spread: 10,
     feral: { min: 15, max: 35 },
     eras: [...NEAR_FUTURE_ERAS]
+  },
+  organizations: {
+    packages: {
+      megacorp: { name: "Megacorporation" },
+      trade_league: { name: "Trade Bloc" },
+      research_institute: { name: "Research Institute" },
+      intelligence_agency: { name: "Intelligence Agency" },
+      labor_combine: { name: "Labor Union" },
+      media_network: { name: "Media Network" },
+      colonial_company: { name: "Colonial Corporation" },
+      ai_collective: { name: "AI Collective" },
+      xeno_order: { name: "Xeno Rights Movement" },
+      ai_order: { name: "Machine Cult" }
+    },
+    defaults: {
+      megacorp: { defaultScale: 1000 }
+    },
+    namePatterns: {
+      megacorp: ["{name} Incorporated", "{name} Group"],
+      intelligence_agency: ["{name} Intelligence Agency"],
+      colonial_company: ["{name} Colonial Corporation"]
+    }
   }
 };

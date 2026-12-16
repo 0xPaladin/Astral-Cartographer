@@ -1,6 +1,6 @@
 # Plan — Setting-Driven Organization Archetypes
 
-**Status:** Phase 1 delivered; phases 2–5 proposed
+**Status:** Phases 1–2 delivered; phases 3–5 proposed
 **Goal:** One scale-independent organization archetype catalog, driven by setting packs, shared by
 Sector and System creation. Settings change labels, defaults, icons, name patterns and starting
 packages — not organization rules.
@@ -259,15 +259,17 @@ default (`10×`) unless the archetype overrides it.
 - Tests cover catalog membership, package reference integrity, vocabulary labels, overrides,
   hidden entries and legacy aliases.
 
-### Phase 2 — Core archetypes and setting packs
+### Phase 2 — Core archetypes and setting packs — **delivered**
 
-- Add the new sci-fi archetypes and MegaCorp.
-- Define starting packages from existing team/room catalogs.
-- Add pack overrides/additions for Trek, Imperium, Grimdark, Verse, Near Future, Sword & Planet and
-  Fantasy.
-- Add icons, default scale, default scope and name patterns.
-- Tests for every shipped pack: resolved ids are valid, hidden ids stay hidden, packages reference
-  real teams/buildings/rooms.
+- New sci-fi archetypes and MegaCorp carry icons, scopes, default scales and name patterns.
+- Starting packages are defined from the existing team/building/room catalogs.
+- Every shipped setting now supplies `SettingPack.organizations` overrides:
+  - labels and package names for Trek, Imperium, Grimdark, Verse, Near Future and Sword & Planet;
+  - pack-native additions (`rogue_trader` in Astral Imperium, `forge_cult` in Grimdark);
+  - pack defaults and name-pattern overrides;
+  - the new sci-fi archetypes hidden in Fantasy.
+- Tests validate resolved archetype ids, package reference integrity and hidden entries for every
+  shipped setting, plus pack labels, additions and defaults.
 
 ### Phase 3 — Creation and seeding
 

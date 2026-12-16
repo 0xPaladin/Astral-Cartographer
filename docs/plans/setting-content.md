@@ -120,7 +120,8 @@ sci-fi setting; Grimdark already overrides the magic skill and capital to Warp.
 
 Setting packs also carry `organizations?: SettingOrganizationConfig` for organization archetype
 visibility, defaults, name patterns and starting-package overrides. The shared catalog lives in
-`src/data/organizations.ts` and resolution helpers live in `src/data/settings/index.ts`; see
+`src/data/organizations.ts` and resolution helpers live in `src/data/settings/index.ts`; all shipped
+packs now provide their labels, additions, defaults and Fantasy hides the sci-fi-only archetypes. See
 [organization-settings.md](organization-settings.md).
 
 ---
