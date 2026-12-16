@@ -5,7 +5,9 @@ import {
   computeOrganizationBreakdown,
   computeSubtreeRollup,
   organizationCreateCost,
-  resolveScaledCheck
+  resolveDowntimeDay,
+  resolveScaledCheck,
+  zeroCapitalPool
 } from "./downtime-engine";
 
 describe("downtime-engine scaling", () => {
@@ -66,5 +68,31 @@ describe("downtime-engine scaling", () => {
     expect(rollup.buildingCount).toBe(1);
     expect(rollup.vehicleCount).toBe(1);
     expect(rollup.headcount).toBe(1000);
+  });
+
+  it("resolves a full PF1e Downtime day via Take 10 or Roll into the capital pool", () => {
+    const goodsGuild: BurgOrganization = {
+      id: "org-mix",
+      name: "Merchants",
+      teams: [
+        { id: "t1", teamId: "bureaucrats", targetCapital: "gp" },
+        { id: "t2", teamId: "cavalry_archers", targetCapital: "labor" },
+        { id: "t3", teamId: "laborers", targetCapital: "labor" }
+      ],
+      buildingIds: ["b1"],
+      managers: [{ id: "m1", managerId: "bailiff", active: true }]
+    };
+    const laborHall: BurgBuilding = { id: "b1", name: "Workhouse", rooms: [] };
+    const breakdown = computeOrganizationBreakdown([goodsGuild], [laborHall], "org-mix", 10);
+    const pool = { ...zeroCapitalPool(), gp: 500 };
+
+    const take10 = resolveDowntimeDay(breakdown, pool, "take10", 10);
+    expect(take10.results.length).toBeGreaterThanOrEqual(2);
+    expect(take10.managerWageGp).toBe(breakdown.dailyManagerWageGp);
+    expect(pool.labor).toBeGreaterThanOrEqual(1);
+
+    const rollOutcome = resolveDowntimeDay(breakdown, pool, "roll", 10, () => 0.99);
+    const gpCheck = rollOutcome.results.find(r => r.capitalType === "gp");
+    expect(gpCheck?.roll).toBe(20);
   });
 });

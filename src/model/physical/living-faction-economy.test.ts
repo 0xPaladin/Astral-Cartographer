@@ -1,529 +1,93 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Corruption } from "@/model/economy/corruption";
-import { Deals } from "@/model/economy/deals";
-import { Prosperity } from "@/model/economy/prosperity";
-import { Taxes } from "@/model/economy/taxes";
+import { beforeEach, describe, expect, it } from "vitest";
 import { noFinance } from "@/model/political/states-generator";
-import type { Faction, FactionOutpost } from "@/types/factions";
+import type { Faction } from "@/types/factions";
 import {
-  canReadUpstreamEconomy,
-  computeFactionEconomy,
+  defaultFactionCorruption,
+  defaultFactionStability,
   effectiveFactionMode,
-  factionNodeHostPresence,
-  factionUpstreamIncome,
-  SEASON_DAYS
+  factionCorruptionOf,
+  factionPersonnelSeed,
+  factionStabilityOf,
+  isMartialCrew,
+  nodeEconomyMode,
+  seedNodeFactionPersonnel
 } from "./living-faction-economy";
 
 function faction(overrides: Partial<Faction> = {}): Faction {
   return {
     i: 1,
-    name: "Test Faction",
+    name: "Test Org",
     category: "commercial",
     type: "merchant_consortium",
     allegiance: "autonomous",
     culture: 1,
+    alignment: "neutral",
+    values: [],
+    expansionism: 1,
+    expansionScope: "state",
+    sovereignAmbition: false,
+    foundedYear: 0,
+    memberIds: [],
     treasury: 0,
     influence: 50,
-    hq: {
-      cell: 5,
-      burgId: 1,
-      fortified: false,
-      secrecy: 0,
-      personnel: { extraStaff: 24, extraGuards: 9 }
-    },
+    hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 },
     outposts: [],
     stateRelations: {},
+    factionRelations: {},
+    agenda: null,
+    seasonsActive: 0,
+    color: "#000",
+    removed: false,
     ...overrides
   } as Faction;
 }
 
-describe("Faction upstream income (economy alignment Phase 5 §5.1)", () => {
-  let turnover: number;
-  let graft: number;
-  let tariffs: number;
-
+describe("living-faction-economy (PF1e Downtime defaults & host helpers)", () => {
   beforeEach(() => {
-    turnover = 10;
-    graft = 0;
-    tariffs = 0;
-
-    globalThis.options = {
-      map: { goods: [{ i: 0, name: "None" }], units: { population: { scale: 1, urbanization: { rate: 1 } } } }
-    } as unknown as typeof options;
     globalThis.pack = {
-      cells: {
-        i: [0, 1, 2, 3, 4, 5],
-        state: [0, 1, 1, 1, 1, 1],
-        province: [0, 1, 1, 1, 1, 1],
-        market: [0, 0, 0, 0, 0, 1]
-      },
-      burgs: [undefined, { i: 1, cell: 5, state: 1, product: 8 }],
-      states: [
-        undefined,
-        {
-          i: 1,
-          culture: 1,
-          economy: {
-            ...noFinance(),
-            collected: 40,
-            pocketed: graft,
-            spent: { court: 20, administration: 10, infrastructure: 5, military: 30 },
-            tariffs: []
-          }
-        }
-      ],
-      cultures: [undefined, { i: 1, values: [] }],
-      deals: [[1, 1, 0, 2, 1, 1, 0, 0, 0]],
-      markets: [{ i: 1 }],
-      history: { figures: [], living: { states: {} } }
-    } as unknown as typeof pack;
-
-    vi.spyOn(Deals, "getGoodsValue").mockImplementation(() => turnover);
-    vi.spyOn(Corruption, "ofCell").mockReturnValue({ share: 0.5 } as never);
-    vi.spyOn(Corruption, "ofCapital").mockReturnValue({ share: 1 } as never);
-    vi.spyOn(Taxes, "getTaxesByState").mockImplementation(() => ({ salesTax: [], tariffs: [0, tariffs] }));
-    vi.spyOn(Prosperity, "getBurg").mockReturnValue({ prosperity: 0.7 } as never);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("is unreadable before the economy has run", () => {
-    pack.deals = undefined as unknown as typeof pack.deals;
-    expect(canReadUpstreamEconomy()).toBe(false);
-    expect(factionUpstreamIncome(faction(), faction().hq).gold).toBe(0);
-  });
-
-  it("pays a commercial faction the host burg's product and a cut of its market's turnover", () => {
-    const income = factionUpstreamIncome(faction(), faction().hq);
-    // 8 × 0.2 product + 10 × 0.05 commission, a season of it
-    expect(income.gold).toBeCloseTo((8 * 0.2 + turnover * 0.05) * SEASON_DAYS, 2);
-    expect(income.charterTithe).toBe(0);
-  });
-
-  it("uses the secondary revenue rate for market commissions", () => {
-    const plain = faction();
-    const doubled = faction({
-      revenue: { primary: 20, secondary: 10, charterTithe: 0 },
-      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
-    });
-
-    expect(factionUpstreamIncome(doubled, doubled.hq).gold).toBeGreaterThan(
-      factionUpstreamIncome(plain, plain.hq).gold
-    );
-  });
-
-  it("takes a cut of the province's graft for an underworld faction", () => {
-    const guild = faction({ category: "underworld", type: "thieves_guild" });
-    expect(factionUpstreamIncome(guild, guild.hq).gold).toBe(0); // an honest state
-
-    pack.states[1].economy.pocketed = 20;
-    const income = factionUpstreamIncome(guild, guild.hq).gold;
-    // a half of the pocketed graft, siphoned at 0.1 + 0.3 × 0.5 influence
-    expect(income).toBeCloseTo(20 * 0.5 * 0.25 * SEASON_DAYS, 2);
-  });
-
-  it("pays smugglers better in an embargoed, tariffed state", () => {
-    const ring = faction({ category: "underworld", type: "smugglers_ring" });
-    tariffs = 4;
-    const taxed = factionUpstreamIncome(ring, ring.hq).gold;
-
-    pack.states[1].economy.tariffs = [{ states: "all", goods: "all", rate: "embargo" }];
-    const embargoed = factionUpstreamIncome(ring, ring.hq).gold;
-    expect(embargoed).toBeGreaterThan(taxed);
-    expect(embargoed - taxed).toBeCloseTo(4 * 0.5 * 0.5 * SEASON_DAYS, 2);
-  });
-
-  it("keeps a mercenary company on a friendly patron's military budget", () => {
-    const company = faction({ category: "martial", type: "mercenary_company", stateRelations: { 1: "Neutral" } });
-    expect(factionUpstreamIncome(company, company.hq).gold).toBe(0);
-
-    company.stateRelations = { 1: "Friendly" };
-    expect(factionUpstreamIncome(company, company.hq).gold).toBeCloseTo(30 * 0.05 * SEASON_DAYS, 2);
-  });
-
-  it("draws a temple's tithes and a chancery's fees from court spending and local prosperity", () => {
-    const temple = faction({ category: "religious" });
-    const templeIncome = factionUpstreamIncome(temple, temple.hq);
-    expect(templeIncome.gold).toBeCloseTo(20 * 0.05 * (0.5 + 0.7) * SEASON_DAYS, 2);
-    expect(templeIncome.influence).toBeGreaterThan(0);
-
-    const chancery = faction({ category: "political" });
-    expect(factionUpstreamIncome(chancery, chancery.hq).gold).toBeGreaterThan(templeIncome.gold);
-  });
-
-  it("reads a command host's allocations instead of its credit spending", () => {
-    const state = pack.states[1];
-    state.economy.mode = "command";
-    state.economy.spent = { court: 0, administration: 0, infrastructure: 0, military: 0 };
-    state.economy.pocketed = 0;
-    state.economy.command = {
-      effective: { court: 20, administration: 10, infrastructure: 5, military: 30 },
-      leaked: 20
-    } as never;
-
-    expect(effectiveFactionMode(faction())).toBe("command");
-
-    const temple = faction({ category: "religious" });
-    expect(factionUpstreamIncome(temple, temple.hq).gold).toBeCloseTo(20 * 0.05 * (0.5 + 0.7) * SEASON_DAYS, 2);
-
-    const company = faction({ category: "martial", type: "mercenary_company", stateRelations: { 1: "Friendly" } });
-    expect(factionUpstreamIncome(company, company.hq).gold).toBeCloseTo(30 * 0.05 * SEASON_DAYS, 2);
-
-    const guild = faction({ category: "underworld", type: "thieves_guild" });
-    expect(factionUpstreamIncome(guild, guild.hq).gold).toBeCloseTo(20 * 0.5 * 0.25 * SEASON_DAYS, 2);
-  });
-
-  it("pays a charter's tithe to its patron state", () => {
-    const charter = faction({ allegiance: "chartered", patronStateId: 1 });
-    const income = factionUpstreamIncome(charter, charter.hq);
-    const gross = (8 * 0.2 + turnover * 0.05) * SEASON_DAYS;
-
-    expect(income.charterTithe).toBeCloseTo(gross * 0.15, 2);
-    expect(income.gold).toBeCloseTo(gross * 0.85, 2);
-    expect(income.patronStateId).toBe(1);
-  });
-
-  it("earns nothing in the wildlands, where no state runs an economy", () => {
-    const wild = faction({ hq: { cell: 0, fortified: true, secrecy: 0 } });
-    const outpost: FactionOutpost = {
-      burgId: 0,
-      cell: 0,
-      tier: 1,
-      influence: 20,
-      secrecy: 0,
-      establishedYear: 1000
-    };
-    expect(factionUpstreamIncome(wild, wild.hq).gold).toBe(0);
-    expect(factionUpstreamIncome(wild, outpost).gold).toBe(0);
-  });
-
-  it("computes category revenue lines, 4 expense buckets, corruption, and day balance", () => {
-    const charter = faction({ allegiance: "chartered", patronStateId: 1, alignment: "lawful" });
-    const nodeInc = factionUpstreamIncome(charter, charter.hq);
-    expect(nodeInc.lines.length).toBe(2);
-
-    const economy = computeFactionEconomy(charter, [nodeInc], 0);
-    expect(economy.collectedDaily).toBeCloseTo(8 * 0.2 + turnover * 0.05, 2);
-    expect(economy.expenses.map(e => e.bucket)).toEqual(["court", "administration", "infrastructure", "military"]);
-    // Lawful commercial base corruption is 7%; partial admin provision curbs it below 7%
-    expect(economy.corruptionRate).toBeLessThan(7);
-    expect(economy.corruptionRate).toBeGreaterThan(3.5);
-    expect(economy.charterTitheDaily).toBeCloseTo(economy.collectedDaily * 0.15, 1);
-    const spent = economy.expenses.reduce((s, e) => s + e.daily, 0);
-    expect(economy.dayBalance).toBeCloseTo(
-      economy.collectedDaily - spent - economy.corruptionDaily - economy.charterTitheDaily,
-      2
-    );
-    for (const exp of economy.expenses) {
-      expect(exp.requiredDaily).toBeGreaterThan(0);
-      expect(exp.provision).toBeGreaterThanOrEqual(0);
-      expect(exp.provision).toBeLessThanOrEqual(1);
-    }
-    expect(economy.prosperity).toBeGreaterThan(0);
-    expect(economy.stability).toBeGreaterThan(0);
-  });
-
-  it("folds faction adjustments, custom budget shares, required upkeep, and host presence into economy", () => {
-    const guild = faction({
-      allegiance: "chartered",
-      patronStateId: 1,
-      adjustments: [
-        { name: "Patron Grant", value: 3 },
-        { name: "Dock Dues", value: -1 }
-      ]
-    });
-    const nodeInc = factionUpstreamIncome(guild, guild.hq);
-    const economy = computeFactionEconomy(guild, [nodeInc], 0);
-
-    expect(economy.adjustmentsDaily).toBe(2);
-    expect(economy.collectedDaily).toBeCloseTo(2.1 + 2, 2);
-    // User-adjustable budget overrides category profile and shifts provision + prosperity/stability
-    const starvingAdmin = faction({
-      adjustments: [{ name: "Grant", value: 2 }],
-      budget: { court: 10, administration: 0, infrastructure: 10, military: 10 }
-    });
-    const customEcon = computeFactionEconomy(starvingAdmin, [nodeInc], 0);
-    expect(customEcon.expenses.find(e => e.bucket === "administration")?.provision).toBe(0);
-    expect(customEcon.corruptionRate).toBe(10); // zero admin -> uncurbed base corruption
-    expect(customEcon.prosperity).toBeLessThan(economy.prosperity);
-
-    // Host presence scales with influence & faction prosperity and sums with local assets
-    const lowInf = factionNodeHostPresence(guild, { ...guild.hq, influence: 20 }, true, economy.prosperity);
-    const highInf = factionNodeHostPresence(guild, { ...guild.hq, influence: 80 }, true, economy.prosperity);
-    expect(highInf.goldDaily).toBeGreaterThan(lowInf.goldDaily);
-    expect(highInf.stabilityDelta).toBeGreaterThan(0);
-
-    const underworld = faction({ category: "underworld", allegiance: "clandestine" });
-    const uwImpact = factionNodeHostPresence(underworld, { ...underworld.hq, influence: 80 }, true, 0.6);
-    expect(uwImpact.goldDaily).toBeLessThan(0);
-    expect(uwImpact.stabilityDelta).toBeLessThan(0);
-  });
-
-  it("scales node income by influence across all categories and applies extraction rate & burden tradeoffs", () => {
-    const guild50 = faction({ hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 50 } });
-    const guild100 = faction({ hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 100 } });
-    const g50 = factionUpstreamIncome(guild50, guild50.hq).gold;
-    const g100 = factionUpstreamIncome(guild100, guild100.hq).gold;
-    expect(g100).toBeCloseTo(g50 * 1.5, 2);
-
-    const temple50 = faction({
-      category: "religious",
-      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 50 }
-    });
-    const temple100 = faction({
-      category: "religious",
-      hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0, influence: 100 }
-    });
-    expect(factionUpstreamIncome(temple100, temple100.hq).gold).toBeCloseTo(
-      factionUpstreamIncome(temple50, temple50.hq).gold * 1.5,
-      2
-    );
-
-    // Raising revenue rates increases income & triggers burden + harsher host drain
-    const squeezed = faction({
-      allegiance: "chartered",
-      patronStateId: 1,
-      revenue: { primary: 35, secondary: 15, charterTithe: 5 }
-    });
-    const squeezedInc = factionUpstreamIncome(squeezed, squeezed.hq);
-    const squeezedEcon = computeFactionEconomy(squeezed, [squeezedInc], 0);
-    expect(squeezedInc.lines[0].rate).toBe(35);
-    expect(squeezedEcon.charterTitheRate).toBe(5);
-    expect(squeezedEcon.burdenPenalty).toBeGreaterThan(0);
-
-    const normalImpact = factionNodeHostPresence(guild50, guild50.hq, true, 0.6);
-    const squeezedImpact = factionNodeHostPresence(squeezed, squeezed.hq, true, 0.6);
-    expect(squeezedImpact.goldDaily).toBeLessThan(normalImpact.goldDaily);
-    expect(squeezedImpact.stabilityDelta).toBeLessThan(normalImpact.stabilityDelta);
-  });
-});
-
-describe("Faction hinterland dues for burg-less nodes (faction-hinterland-dues.md)", () => {
-  const EARNED: Record<number, number> = { 2: 2, 3: 4, 4: 6 };
-
-  beforeEach(() => {
-    globalThis.options = {
-      map: { goods: [{ i: 0, name: "None" }], units: { population: { scale: 1, urbanization: { rate: 1 } } } }
-    } as unknown as typeof options;
-    // a line of cells: a wild HQ at 1, rural cells 2-4, a rival wild HQ at 5, a burg cell at 6
-    globalThis.pack = {
-      cells: {
-        i: [0, 1, 2, 3, 4, 5, 6],
-        c: [[1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5]],
-        pop: [0, 10, 10, 10, 10, 10, 10],
-        burg: [0, 0, 0, 0, 0, 0, 7],
-        state: [0, 0, 0, 0, 0, 0, 0],
-        province: [0, 0, 0, 0, 0, 0, 0],
-        market: [0, 1, 1, 1, 1, 1, 1]
-      },
-      burgs: [undefined, undefined, undefined, undefined, undefined, undefined, { i: 7, cell: 6 }],
-      states: [undefined],
-      factions: [],
-      deals: [[1, 1, 0, 2, 1, 1, 0, 0, 0]],
-      markets: [{ i: 1 }],
-      history: { figures: [], living: { states: {} } }
-    } as unknown as typeof pack;
-
-    vi.spyOn(Prosperity, "getRuralCell").mockImplementation(
-      (cellId: number) => ({ earned: EARNED[cellId] ?? 0 }) as never
-    );
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  function wildFaction(id: number, cell: number, influence = 80): Faction {
-    const wild = faction({
-      i: id,
-      name: `Wild ${id}`,
-      category: "religious",
-      hq: { cell, fortified: true, secrecy: 0, influence }
-    });
-    wild.hq.personnel = { extraStaff: 8, extraGuards: 4 };
-    pack.factions.push(wild);
-    return wild;
-  }
-
-  it("pays a burg-less HQ a share of the rural earnings in its reach, under its category label", () => {
-    const wild = wildFaction(1, 1);
-    // cells 2-4 within five hops: 2 + 4 + 6 earned; 5% tithes × 1.3 influence factor (80)
-    const income = factionUpstreamIncome(wild, wild.hq);
-    const line = income.lines.find(entry => entry.key === "hinterland_dues");
-    expect(line).toBeDefined();
-    expect(line!.label).toBe("Rural tithes");
-    expect(line!.daily).toBeCloseTo((2 + 4 + 6) * 0.05 * 1.3, 2);
-    expect(income.gold).toBeCloseTo((2 + 4 + 6) * 0.05 * 1.3 * SEASON_DAYS, 2);
-  });
-
-  it("earns dues in the wildlands, where no host state runs an economy", () => {
-    const wild = wildFaction(1, 1);
-    const income = factionUpstreamIncome(wild, wild.hq);
-    expect(income.lines.length).toBe(1); // dues alone
-    expect(income.gold).toBeGreaterThan(0);
-  });
-
-  it("claims each cell only for the nearest burg-less node, ties by influence", () => {
-    const west = wildFaction(1, 1, 80);
-    const east = wildFaction(2, 5, 40);
-
-    // west: cells 2 (1 hop) and 3 (2 hops, tie with east) → 2 + 4; east: cell 4
-    const westLine = factionUpstreamIncome(west, west.hq).lines.find(entry => entry.key === "hinterland_dues");
-    const eastLine = factionUpstreamIncome(east, east.hq).lines.find(entry => entry.key === "hinterland_dues");
-    expect(westLine!.daily).toBeCloseTo(6 * 0.05 * 1.3, 2);
-    expect(eastLine!.daily).toBeCloseTo(6 * 0.05 * 0.9, 2);
-  });
-
-  it("scales with influence, skips burg and unpeopled cells, and stops when pillaged", () => {
-    const quiet = wildFaction(1, 1, 12);
-    const quietDues = factionUpstreamIncome(quiet, quiet.hq).lines.find(
-      entry => entry.key === "hinterland_dues"
-    )!.daily;
-
-    pack.factions.length = 0;
-    const loud = wildFaction(1, 1, 100);
-    const loudDues = factionUpstreamIncome(loud, loud.hq).lines.find(entry => entry.key === "hinterland_dues")!;
-    expect(loudDues.daily).toBeGreaterThan(quietDues);
-    // cell 6 hosts a burg and pays nothing: 12 × 0.05 × 1.5 is the ceiling with cells 2-4 only
-    expect(loudDues.daily).toBeCloseTo(12 * 0.05 * 1.5, 2);
-
-    loud.hq.pillaged = true;
-    expect(factionUpstreamIncome(loud, loud.hq).lines.length).toBe(0);
-  });
-
-  it("leaves burg-hosted nodes on their host lines only", () => {
-    const burgFaction = faction({ hq: { cell: 6, burgId: 7, fortified: false, secrecy: 0 } });
-    const income = factionUpstreamIncome(burgFaction, burgFaction.hq);
-    expect(income.lines.some(entry => entry.key === "hinterland_dues")).toBe(false);
-  });
-});
-
-describe("Faction personnel requirements and node host adjustments (faction-personnel.md Phase 2)", () => {
-  beforeEach(() => {
-    globalThis.options = {
-      map: { goods: [{ i: 0, name: "None" }], units: { population: { scale: 1, urbanization: { rate: 1 } } } }
-    } as unknown as typeof options;
-    globalThis.pack = {
-      cells: { i: [0, 5], state: [0, 1], province: [0, 1], market: [0, 0] },
-      burgs: [undefined, { i: 1, cell: 5, state: 1, product: 8 }],
-      states: [undefined, { i: 1, culture: 1, economy: { ...noFinance() } }],
-      deals: [],
-      markets: [],
-      history: { figures: [], living: { states: {} } }
+      cells: { state: [0, 1, 1, 1, 1, 1] },
+      burgs: [undefined, { i: 1, cell: 5, state: 1 }],
+      states: [undefined, { i: 1, economy: { ...noFinance(), mode: "market" } }]
     } as unknown as typeof pack;
   });
 
-  /** The plan's stock faction: HQ at 60 influence + 3 outposts at 35, four starter assets */
-  function stock(): Faction {
-    return faction({
-      hq: {
-        cell: 5,
-        burgId: 1,
-        fortified: false,
-        secrecy: 0,
-        influence: 60,
-        personnel: { extraStaff: 24, extraGuards: 9 }
-      },
-      outposts: [
-        {
-          burgId: 1,
-          cell: 5,
-          tier: 1,
-          influence: 35,
-          secrecy: 0,
-          establishedYear: 1000,
-          personnel: { extraStaff: 7, extraGuards: 3 }
-        },
-        {
-          burgId: 1,
-          cell: 5,
-          tier: 1,
-          influence: 35,
-          secrecy: 0,
-          establishedYear: 1000,
-          personnel: { extraStaff: 7, extraGuards: 3 }
-        },
-        {
-          burgId: 1,
-          cell: 5,
-          tier: 1,
-          influence: 35,
-          secrecy: 0,
-          establishedYear: 1000,
-          personnel: { extraStaff: 7, extraGuards: 3 }
-        }
-      ]
-    });
-  }
+  it("derives default corruption and stability and respects clamped user overrides", () => {
+    const f = faction({ category: "underworld", alignment: "chaotic", allegiance: "clandestine" });
+    expect(defaultFactionCorruption("underworld", "chaotic")).toBe(20);
+    expect(defaultFactionStability("clandestine")).toBe(60);
+    expect(factionCorruptionOf(f)).toBe(20);
+    expect(factionStabilityOf(f)).toBe(60);
 
-  it("derives each bucket's required cost from effective staff and guards", () => {
-    const f = stock();
-    // Only crews count: 45 extra staff and 18 extra guards, no legacy asset crew.
-    const economy = computeFactionEconomy(f, [], 0);
-    expect(economy.personnel).toEqual({ staff: 45, guards: 18 });
-    const required = Object.fromEntries(economy.expenses.map(e => [e.bucket, e.requiredDaily]));
-    expect(required.administration).toBeCloseTo(0.06 * 45, 2); // 2.7
-    expect(required.court).toBeCloseTo(0.05 * 45, 2); // 2.25
-    expect(required.infrastructure).toBeCloseTo(0.03 * 45, 2); // 1.35
-    expect(required.military).toBeCloseTo(0.05 * 18, 2); // 0.9, the guards floor
-    expect(economy.requiredTotalDaily).toBeCloseTo(7.2, 2);
+    f.corruption = 140;
+    f.stability = -10;
+    expect(factionCorruptionOf(f)).toBe(100);
+    expect(factionStabilityOf(f)).toBe(0);
+
+    f.corruption = 12;
+    f.stability = 85;
+    expect(factionCorruptionOf(f)).toBe(12);
+    expect(factionStabilityOf(f)).toBe(85);
   });
 
-  it("raises court need for religious and political factions", () => {
-    const temple = computeFactionEconomy(faction({ category: "religious" }), [], 0);
-    expect(temple.expenses.find(e => e.bucket === "court")?.requiredDaily).toBeCloseTo(0.05 * 24 * 1.2, 2);
-    const chancery = computeFactionEconomy(faction({ category: "political" }), [], 0);
-    expect(chancery.expenses.find(e => e.bucket === "court")?.requiredDaily).toBeCloseTo(0.05 * 24 * 1.2, 2);
+  it("identifies martial crews and host economy mode", () => {
+    expect(isMartialCrew("soldiers")).toBe(true);
+    expect(isMartialCrew("guards")).toBe(true);
+    expect(isMartialCrew("clerks")).toBe(false);
+
+    const f = faction();
+    expect(effectiveFactionMode(f)).toBe("market");
+    expect(nodeEconomyMode(f.hq)).toBe("market");
+
+    pack.states[1].economy = { ...noFinance(), mode: "command" };
+    expect(effectiveFactionMode(f)).toBe("command");
+    expect(nodeEconomyMode(f.hq)).toBe("command");
   });
 
-  it("lets regiment upkeep set the military need over the guards floor", () => {
-    const guardsOnly = computeFactionEconomy(stock(), [], 0);
-    expect(guardsOnly.expenses.find(e => e.bucket === "military")?.requiredDaily).toBeCloseTo(0.9, 2);
-    const regimented = computeFactionEconomy(stock(), [], 180); // 2 🪙/day of block upkeep
-    expect(regimented.expenses.find(e => e.bucket === "military")?.requiredDaily).toBe(2);
-  });
-
-  it("drops pillaged nodes", () => {
-    const f = stock();
-    f.outposts[0].pillaged = true;
-    const razed = computeFactionEconomy(f, [], 0);
-    expect(razed.personnel).toEqual({ staff: 38, guards: 15 }); // loses the safe house node: -7 staff, -3 guards
-  });
-
-  it("adds node host adjustments flat, unscaled by influence, and skips razed or stateless nodes", () => {
-    const f = faction({ allegiance: "chartered", patronStateId: 1 });
-    const plain = factionNodeHostPresence(f, { ...f.hq, influence: 60 }, true, 0.6);
-    const boosted = factionNodeHostPresence(
-      f,
-      { ...f.hq, influence: 60, hostAdjustments: { gold: 5, stability: 2 } },
-      true,
-      0.6
-    );
-    expect(boosted.goldDaily - plain.goldDaily).toBeCloseTo(5, 2);
-    expect(boosted.stabilityDelta - plain.stabilityDelta).toBeCloseTo(2, 1);
-
-    const wild = faction({ hq: { cell: 0, fortified: true, secrecy: 0 } });
-    const wildImpact = factionNodeHostPresence(
-      wild,
-      { ...wild.hq, hostAdjustments: { gold: 5, stability: 2 } },
-      true,
-      0.6
-    );
-    expect(wildImpact.goldDaily).toBe(0); // no host burg to adjust
-    expect(wildImpact.stabilityDelta).toBe(0); // no host state to adjust
-  });
-
-  it("counts sim-owned daily lines in adjustments and the day balance", () => {
-    const base = computeFactionEconomy(faction(), [], 0);
-    const charged = computeFactionEconomy(
-      faction({ simAdjustments: [{ name: "Scheme 1: Divine Ascension", value: -3 }] }),
-      [],
-      0
-    );
-    expect(charged.adjustmentsDaily).toBeCloseTo(base.adjustmentsDaily - 3, 2);
-    expect(charged.collectedDaily).toBeCloseTo(base.collectedDaily - 3, 2);
-    expect(charged.dayBalance).toBeCloseTo(base.dayBalance - 3, 2);
+  it("retains deterministic personnel seeding helpers for saves", () => {
+    const seed = factionPersonnelSeed({ influence: 60 }, true, "martial", "dread_host");
+    expect(seed).toEqual({ extraStaff: 18, extraGuards: 18 });
+    const hq = faction().hq;
+    seedNodeFactionPersonnel(hq, true, "commercial");
+    expect(hq.personnel?.extraStaff).toBeGreaterThan(0);
   });
 });

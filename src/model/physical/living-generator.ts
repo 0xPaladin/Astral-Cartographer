@@ -65,15 +65,9 @@ import {
   toBattleUnitsMen
 } from "@/model/physical/living-armies";
 import {
-  canReadUpstreamEconomy,
-  computeFactionEconomy,
-  computeFactionLedger,
   effectiveFactionMode,
-  type FactionUpstreamIncome,
-  factionHostEffects,
-  factionNodeHostPresence,
-  factionUpstreamIncome,
-  nodeEconomyMode,
+  factionCorruptionOf,
+  factionStabilityOf,
   SEASON_DAYS,
   seedNodeFactionPersonnel
 } from "@/model/physical/living-faction-economy";
@@ -104,8 +98,6 @@ import {
   advanceStash,
   dominantStashPart,
   factionStashMix,
-  factionStashSplendor,
-  factionStashTarget,
   STASH_LOOT_SHARE,
   STASH_NEWS_TIERS,
   STASH_SALE_SHARE,
@@ -113,7 +105,6 @@ import {
   sellStash,
   stashMonthsHeld,
   stashPartLabel,
-  stashPrestigeInfluence,
   stashStabilityBonus,
   stateDailySurplus,
   stateStashMix,
@@ -122,8 +113,16 @@ import {
 } from "@/model/physical/living-stash";
 import { type Formation, formationComponentIds, topLevelFormations } from "@/model/political/astral-forces";
 import { type Burg, Burgs } from "@/model/political/burgs-generator";
+import { computeDowntimeBreakdown, resolveDowntimeDay, zeroCapitalPool } from "@/model/political/downtime-engine";
 import { FactionArmies } from "@/model/political/faction-armies";
-import { ensureFactionNodeSim, Factions, syncFactionState } from "@/model/political/factions-generator";
+import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
+import {
+  ensureFactionNodeSim,
+  Factions,
+  factionDowntimeState,
+  nodeBuildings,
+  syncFactionState
+} from "@/model/political/factions-generator";
 import {
   Military,
   type Regiment,
@@ -146,7 +145,6 @@ import type {
   FactionAgendaKind,
   FactionHq,
   FactionNodeKey,
-  FactionNodeYieldBreakdown,
   FactionOutpost,
   FactionYieldBreakdown
 } from "@/types/factions";
@@ -206,7 +204,7 @@ const MAX_RECENT_NEWS = 50;
 const WHEEL_YEAR_LEAP = 150;
 const GIANT_PROVINCE_LIMIT = 3;
 const DEVELOPMENT_DECAY_SLACK = 3; // rural cells keep a little more than their land allows
-const CHARTER_TITHE = "Chartered Faction Tithes"; // the state budget line charters pay
+const CHARTER_TITHE = "Chartered Faction Tithes"; // legacy adjustment line stripped by syncFactionLines
 const PROJECT_RESERVE = 25; // seasons of net kept in hand before a public work starts
 const PROJECT_CAMP_REPLENISH = 0.05; // extra capability a season an army camp gives resting forces
 
@@ -1191,7 +1189,7 @@ class LivingModel {
       pushNews: (state, item) => this.pushNews(state, item),
       pushHistory: (type, actors, cell, text) => this.pushHistory(type, actors, cell, text),
       rng: (tag, id) => this.rng(tag, id),
-      factionDayBalance: faction => this.getFactionYieldBreakdown(faction).economy.dayBalance,
+      factionDayBalance: faction => this.getFactionYieldBreakdown(faction).dailyIncome,
       absorbState: (stateId, conquerorId) => this.absorbState(stateId, conquerorId),
       usurpThrone: (stateId, villainFigure) => this.usurpThrone(stateId, villainFigure),
       breachDoom: (cell, schemeId) => this.breachDoom(cell, schemeId),
@@ -2833,7 +2831,7 @@ class LivingModel {
 
   /** A season's surplus becomes a lasting patrimony, separate from the treasury. */
   private stepStateStash(living: LivingWorldState): void {
-    if (!canReadUpstreamEconomy()) return;
+    if (!pack.states?.length || !pack.burgs?.length) return;
     for (const state of pack.states) {
       if (!state?.i || state.removed) continue;
       if (state.form === "Anarchy") {
@@ -3869,328 +3867,112 @@ class LivingModel {
     this.syncFactionLines(living);
   }
 
-  /** Rebuild consolidated faction presence & asset lines on host burgs and provinces. */
+  /** Clear legacy host-injected faction lines and stale charter tithes so PF1e orgs stand alone. */
   private syncFactionLines(living?: LivingWorldState): void {
     const prefix = "Faction: ";
     const legacyStabPrefix = "Faction Work: ";
-
-    const byBurg = new Map<number, Map<number, { name: string; value: number }>>();
-    const byProvince = new Map<number, Map<number, { name: string; value: number }>>();
     FactionEffects.clear();
 
-    for (const faction of Factions.active()) {
-      const breakdown = this.getFactionYieldBreakdown(faction);
-      if (breakdown.ledger) {
-        for (const effect of factionHostEffects(faction, breakdown.ledger)) FactionEffects.set(effect);
-      }
-      const prosperity = breakdown.prosperity;
-      for (const { node, isHq } of this.factionNodes(faction)) {
-        if (nodeEconomyMode(node) !== "market") continue;
-        const impact = factionNodeHostPresence(faction, node, isHq, prosperity);
-        if (node.burgId && Math.abs(impact.goldDaily) >= 0.01) {
-          let m = byBurg.get(node.burgId);
-          if (!m) {
-            m = new Map();
-            byBurg.set(node.burgId, m);
-          }
-          const prev = m.get(faction.i)?.value ?? 0;
-          m.set(faction.i, {
-            name: `${prefix}${faction.name}`,
-            value: Math.round((prev + impact.goldDaily) * 100) / 100
-          });
-        }
-        const cell = node.burgId ? (pack.burgs?.[node.burgId]?.cell ?? node.cell) : node.cell;
-        const provId = pack.cells?.province?.[cell] ?? 0;
-        if (provId && Math.abs(impact.stabilityDelta) >= 0.05) {
-          let m = byProvince.get(provId);
-          if (!m) {
-            m = new Map();
-            byProvince.set(provId, m);
-          }
-          const prev = m.get(faction.i)?.value ?? 0;
-          m.set(faction.i, {
-            name: `${prefix}${faction.name}`,
-            value: Math.round((prev + impact.stabilityDelta) * 10) / 10
-          });
-        }
-      }
-    }
-
-    for (const burg of pack.burgs) {
-      if (!burg?.i || burg.removed) continue;
-      const current = burg.simAdjustments ?? [];
-      const kept = current.filter(line => !line.name.startsWith(prefix));
-      const lines = [...(byBurg.get(burg.i)?.values() ?? [])].filter(line => Math.abs(line.value) >= 0.01);
-      const next = [...kept, ...lines];
-      if (JSON.stringify(next) === JSON.stringify(current)) continue;
-      burg.simAdjustments = next;
+    for (const burg of pack.burgs ?? []) {
+      if (!burg?.i || burg.removed || !burg.simAdjustments?.length) continue;
+      const kept = burg.simAdjustments.filter(line => !line.name.startsWith(prefix));
+      if (kept.length === burg.simAdjustments.length) continue;
+      burg.simAdjustments = kept;
       if (living) living.economyDirty = true;
     }
 
     for (const province of pack.provinces ?? []) {
-      if (!province?.i || province.removed) continue;
-      const currentStab = province.simStabilityAdjustments ?? [];
-      const keptStab = currentStab.filter(
+      if (!province?.i || province.removed || !province.simStabilityAdjustments?.length) continue;
+      const kept = province.simStabilityAdjustments.filter(
         line => !line.name.startsWith(prefix) && !line.name.startsWith(legacyStabPrefix)
       );
-      const stabLines = [...(byProvince.get(province.i)?.values() ?? [])].filter(line => Math.abs(line.value) >= 0.05);
-      const nextStab = [...keptStab, ...stabLines];
-      if (JSON.stringify(nextStab) === JSON.stringify(currentStab)) continue;
-      province.simStabilityAdjustments = nextStab;
+      if (kept.length === province.simStabilityAdjustments.length) continue;
+      province.simStabilityAdjustments = kept;
       if (living) living.economyDirty = true;
     }
+
+    for (const state of pack.states ?? []) {
+      if (!state?.i || state.removed || !state.economy?.adjustments?.length) continue;
+      if (!state.economy.adjustments.some(line => line.name === CHARTER_TITHE)) continue;
+      state.economy.adjustments = state.economy.adjustments.filter(line => line.name !== CHARTER_TITHE);
+      if (living) living.economyDirty = true;
+    }
+
     SystemEconomy.refresh();
   }
 
   /** A faction's live nodes, HQ first. */
   private factionNodes(faction: Faction): { node: FactionHq | FactionOutpost; isHq: boolean }[] {
-    const nodes: { node: FactionHq | FactionOutpost; isHq: boolean }[] = [];
-    if (faction.hq && !faction.hq.pillaged) nodes.push({ node: faction.hq, isHq: true });
-    for (const outpost of faction.outposts ?? []) {
-      if (!outpost.pillaged) nodes.push({ node: outpost, isHq: false });
-    }
-    return nodes;
+    return this.factionEmpireNodes(faction);
   }
 
-  /** §5.1 upstream-only faction income & state-style expense breakdown per node and empire. */
+  /** Pathfinder 1e Downtime breakdown + user-editable scale/corruption/stability for a faction. */
   getFactionYieldBreakdown(faction: Faction): FactionYieldBreakdown {
-    const nodes: FactionNodeYieldBreakdown[] = [];
-    const nodeIncomes: FactionUpstreamIncome[] = [];
-    let totalUpstreamGold = 0;
-    let totalCharterTithe = 0;
-    let charterPatronId = 0;
-    let totalInfluence = 0;
-    let hqBreakdown: FactionNodeYieldBreakdown | null = null;
-    const outpostsBreakdown: FactionNodeYieldBreakdown[] = [];
-
-    for (const { node, isHq } of this.factionEmpireNodes(faction)) {
-      const upstream = factionUpstreamIncome(faction, node);
-      nodeIncomes.push(upstream);
-      const breakdown: FactionNodeYieldBreakdown = {
-        node,
-        isHq,
-        dailyIncome: Math.round((upstream.gold / SEASON_DAYS) * 100) / 100,
-        upstreamGold: upstream.gold,
-        charterTithe: upstream.charterTithe
-      };
-      nodes.push(breakdown);
-      if (isHq) hqBreakdown = breakdown;
-      else outpostsBreakdown.push(breakdown);
-      totalUpstreamGold += upstream.gold;
-      totalInfluence += upstream.influence;
-      // capacity nodes tithe in capacity; only market nodes pay credit tithes
-      if (upstream.charterTithe > 0 && upstream.mode === "market") {
-        totalCharterTithe += upstream.charterTithe;
-        charterPatronId = upstream.patronStateId;
+    const scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
+    const state = factionDowntimeState(faction);
+    const downtime = computeDowntimeBreakdown(state, scale);
+    let buildingCount = 0;
+    let roomCount = 0;
+    for (const { node } of this.factionEmpireNodes(faction)) {
+      const buildings = nodeBuildings(node);
+      buildingCount += buildings.length;
+      for (const building of buildings) {
+        roomCount += (building.rooms ?? []).filter(room => !room.broken).length;
       }
     }
-
-    const unitTypes = Military.getUnitTypes();
-    const blockUpkeep = FactionArmies.get(faction).reduce(
-      (total, regiment) =>
-        total +
-        (regiment.units ?? []).reduce(
-          (sum, block) => sum + (block.hp > 0 ? (unitTypes[block.type]?.upkeep ?? 0) * block.hp : 0),
-          0
-        ),
-      0
-    );
-    const economy = computeFactionEconomy(faction, nodeIncomes, blockUpkeep);
-    const mode = effectiveFactionMode(faction);
-    const dailyIncome = Math.round((economy.collectedDaily - economy.charterTitheDaily) * 100) / 100;
-    const ledger = computeFactionLedger(faction);
-
     return {
-      mode,
-      nodes,
-      hq: hqBreakdown,
-      outposts: outpostsBreakdown,
-      dailyIncome,
-      influenceDaily: mode === "market" && !ledger ? 0 : dailyIncome,
-      upstreamGold: Math.round(totalUpstreamGold * 100) / 100,
-      charterTithe: Math.round(totalCharterTithe * 100) / 100,
-      charterPatronId,
-      influence: Math.round(totalInfluence * 100) / 100,
-      prosperity: economy.prosperity,
-      stability: economy.stability,
-      economy,
-      ledger
+      mode: effectiveFactionMode(faction),
+      scale,
+      downtime,
+      dailyIncome: Math.round(downtime.netTake10GpPerDay * 100) / 100,
+      headcount: downtime.headcount,
+      buildingCount,
+      roomCount,
+      corruption: factionCorruptionOf(faction),
+      stability: Math.round(factionStabilityOf(faction) * 10) / 1000
     };
   }
 
-  /** Combat multiplier from how fully the faction funded its required military expenses (0.5..1.0) */
-  private factionCombatMult(faction: Faction | undefined): number {
-    if (!faction?.i || faction.removed || !canReadUpstreamEconomy()) return 1;
-    const mil = this.getFactionYieldBreakdown(faction).economy.expenses.find(e => e.bucket === "military");
-    return mil ? 0.5 + 0.5 * minmax(mil.provision, 0, 1) : 1;
+  private factionCombatMult(_faction: Faction | undefined): number {
+    return 1;
   }
 
-  /** The faction's season on the upstream economy: Day Balance × SEASON_DAYS. */
-  private factionSeasonalGold(faction: Faction): number {
-    const upstream = this.getFactionYieldBreakdown(faction);
-    return Math.round(upstream.economy.dayBalance * SEASON_DAYS * 100) / 100;
-  }
-
-  /** Bank the faction's season: capacity on non-market nodes, credits on market nodes. */
-  private applyFactionTreasury(faction: Faction, living: LivingWorldState): void {
-    const breakdown = this.getFactionYieldBreakdown(faction);
-    const creditSeasonal = breakdown.ledger
-      ? breakdown.ledger.mixed
-        ? this.factionMarketSeasonalGold(breakdown)
-        : 0
-      : this.factionSeasonalGold(faction);
-
-    if (breakdown.ledger) {
-      const current = Math.max(0, Number(faction.capacityReserve ?? 0) || 0);
-      const net = Math.max(0, breakdown.ledger.net - breakdown.ledger.tithe);
-      faction.capacityReserve = Math.round(Math.max(0, current + net * SEASON_DAYS) * 100) / 100;
-    }
-
-    if (!creditSeasonal) return;
-    faction.treasury = Math.round((Number(faction.treasury ?? 0) + creditSeasonal) * 100) / 100;
-    if (faction.treasury < 0) this.settleFactionDebt(faction, living);
-  }
-
-  /** A mixed faction's market nodes earn their share of the day balance in credits. */
-  private factionMarketSeasonalGold(breakdown: FactionYieldBreakdown): number {
-    const ledger = breakdown.ledger!;
-    const totalGross = ledger.gross + ledger.marketGross;
-    if (!ledger.mixed || totalGross <= 0) return 0;
-    const credit = (breakdown.economy.dayBalance * SEASON_DAYS * ledger.marketGross) / totalGross;
-    return Math.round(credit * 100) / 100;
-  }
-
-  /** A faction's season adds to its patrimony from the same day balance. */
-  private applyFactionStash(faction: Faction, breakdown: FactionYieldBreakdown, living: LivingWorldState): void {
-    if (!canReadUpstreamEconomy()) return;
-    const leader =
-      faction.leaderId === undefined
-        ? undefined
-        : pack.history?.figures?.find(
-            figure => figure.i === faction.leaderId && !figure.removed && figure.death === undefined
-          );
-    const previous = faction.stash;
-    const dailySurplus = Math.max(0, breakdown.economy.dayBalance);
-    const next = advanceStash(previous, factionStashTarget(faction, dailySurplus, leader));
-    faction.stash = next;
-    this.pushStashNews(faction.name, previous, next, dailySurplus, living, {
-      kind: "faction",
-      cell: faction.hq.cell,
-      ...(faction.hq.burgId !== undefined ? { burgId: faction.hq.burgId } : {})
-    });
-  }
-
-  /** Bankruptcy: disband the newest block, not the whole regiment. */
-  private settleFactionDebt(faction: Faction, living: LivingWorldState): void {
-    faction.treasury = 0;
-    const military = FactionArmies.get(faction);
-    const newest = military[military.length - 1];
-    if (!newest) return;
-
-    const blocks = newest.units ?? [];
-    if (blocks.length > 0) {
-      blocks.pop();
-      newest.units = blocks;
-      syncRegimentTotals(newest, Military.getUnitTypes());
-    }
-    if (blocks.length === 0) {
-      military.pop();
-      const key = this.factionUnitKey(faction.i, newest.i);
-      if (living.armies) delete living.armies[key];
-    }
-
-    this.pushNews(living, {
-      kind: "muster",
-      text:
-        effectiveFactionMode(faction) === "market"
-          ? `${faction.name} could not pay its forces; its newest block was disbanded.`
-          : `${faction.name} ran out of influence; its newest block was disbanded.`,
-      cell: newest.cell,
-      ...(newest.cell !== undefined ? { burgId: Number(pack.cells.burg?.[newest.cell] ?? 0) || undefined } : {})
-    });
-  }
-
-  /** One seasonal faction tick: upstream income, influence, charters, research, treasury and a guard. */
+  /** Minimal seasonal PF1e Downtime tick: Take-10 seasonal earnings + unmanaged room attrition. */
   stepFactionEmpire(living: LivingWorldState): void {
-    const charters = new Map<number, number>();
     for (const faction of Factions.active()) {
       faction.seasonsActive = (faction.seasonsActive || 0) + 1;
       syncFactionState(faction);
       const breakdown = this.getFactionYieldBreakdown(faction);
-      // temples and chanceries grow their influence with the court's spending
-      faction.influence = minmax((faction.influence ?? 0) + breakdown.influence, 0, 100);
-      if (breakdown.charterPatronId && breakdown.charterTithe > 0) {
-        const patron = breakdown.charterPatronId;
-        charters.set(patron, (charters.get(patron) ?? 0) + breakdown.charterTithe);
+      faction.capital ??= zeroCapitalPool();
+      const capital = faction.capital;
+      for (let day = 0; day < SEASON_DAYS; day++) {
+        resolveDowntimeDay(breakdown.downtime, capital, "take10", breakdown.scale);
       }
-      this.applyFactionTreasury(faction, living);
-      this.applyFactionStash(faction, breakdown, living);
-      const prestige = stashPrestigeInfluence(factionStashSplendor(faction, breakdown.economy.dayBalance));
-      faction.influence = minmax((faction.influence ?? 0) + prestige, 0, 100);
-      this.applyFactionStabilityDrift(faction, breakdown, living);
+      faction.treasury = capital.gp;
+      this.applyFactionUnmanagedAttrition(faction, breakdown, living);
     }
     this.syncFactionLines(living);
-    this.applyCharterTithes(living, charters);
   }
 
-  /** Stability & court provision move node influence seasonally and can collapse hollow outposts. */
-  private applyFactionStabilityDrift(
+  private applyFactionUnmanagedAttrition(
     faction: Faction,
     breakdown: FactionYieldBreakdown,
     living: LivingWorldState
   ): void {
-    if (!canReadUpstreamEconomy()) return;
-    const courtProv = breakdown.economy.expenses.find(e => e.bucket === "court")?.provision ?? 1;
-    let delta = 0;
-    if (breakdown.stability >= 0.7 || courtProv >= 0.8) delta = 1;
-    else if (breakdown.stability < 0.4) delta = -2;
-    else if (courtProv < 0.5) delta = -1;
-
-    if (delta !== 0) {
-      if (faction.hq && !faction.hq.pillaged) {
-        faction.hq.influence = minmax((faction.hq.influence ?? 70) + delta, 0, 100);
-      }
-      for (const op of faction.outposts ?? []) {
-        if (op.pillaged) continue;
-        op.influence = minmax((op.influence ?? 35) + delta, 0, 100);
-      }
-    }
-
-    if (breakdown.stability < 0.25 && (faction.outposts ?? []).length > 0) {
-      const weakestIdx = faction.outposts
-        .map((op, i) => ({ op, i }))
-        .filter(e => !e.op.pillaged && e.op.influence <= 15)
-        .sort((a, b) => a.op.influence - b.op.influence)[0]?.i;
-      if (weakestIdx !== undefined) {
-        const [removed] = faction.outposts.splice(weakestIdx, 1);
-        const burgName = removed.burgId ? (pack.burgs?.[removed.burgId]?.name ?? "a burg") : "the frontier";
+    if (breakdown.downtime.attritionStatus !== "unmanaged" || factionStabilityOf(faction) >= 40) return;
+    for (const { node } of this.factionEmpireNodes(faction)) {
+      for (const building of nodeBuildings(node)) {
+        const room = (building.rooms ?? []).find(entry => !entry.broken);
+        if (!room) continue;
+        room.broken = true;
         this.pushNews(living, {
           kind: "faction",
-          text: `${faction.name}'s outpost in ${burgName} collapsed from internal instability.`,
-          cell: removed.cell,
-          ...(removed.burgId ? { burgId: removed.burgId } : {})
+          text: `${faction.name} suffered unmanaged attrition; a room in ${building.name || "its holdings"} fell into disrepair.`,
+          cell: node.cell,
+          ...(node.burgId ? { burgId: node.burgId } : {})
         });
+        return;
       }
-    }
-  }
-
-  /** §5.1: charters pay their patron states, as a named line of the state's budget */
-  private applyCharterTithes(living: LivingWorldState, charters: Map<number, number>): void {
-    for (const state of pack.states) {
-      if (!state?.i || state.removed) continue;
-      if (effectiveEconomyMode(state) !== "market") {
-        if (state.economy.adjustments?.some(line => line.name === CHARTER_TITHE)) {
-          state.economy.adjustments = state.economy.adjustments.filter(line => line.name !== CHARTER_TITHE);
-          living.economyDirty = true;
-        }
-        continue;
-      }
-      const others = (state.economy.adjustments ?? []).filter(line => line.name !== CHARTER_TITHE);
-      const value = Math.round(((charters.get(state.i) ?? 0) / SEASON_DAYS) * 100) / 100; // a day's, as adjustments are
-      const current = (state.economy.adjustments ?? []).find(line => line.name === CHARTER_TITHE)?.value ?? 0;
-      if (value === current) continue; // unchanged; a charter-less state must not re-dirty the economy every season
-      state.economy.adjustments = value > 0 ? [...others, { name: CHARTER_TITHE, value }] : others;
-      living.economyDirty = true;
     }
   }
 
@@ -4273,27 +4055,6 @@ class LivingModel {
       )}.`,
       cell: state.center,
       stateId
-    });
-    return sale.proceeds;
-  }
-
-  /** Sell part of a faction's stash at a loss, moving the proceeds into its treasury. */
-  sellFactionTreasure(factionId: number, share = STASH_SALE_SHARE): number {
-    const living = this.getState();
-    const faction = pack.factions?.[factionId];
-    if (!faction?.i || faction.removed) return 0;
-    const sale = sellStash(faction.stash, share);
-    if (sale.sold <= 0) return 0;
-
-    faction.stash = sale.remaining;
-    faction.treasury = Math.round(((faction.treasury ?? 0) + sale.proceeds) * 100) / 100;
-    this.pushNews(living, {
-      kind: "faction",
-      text: `${faction.name} sold part of its hoard for ${Math.round(sale.proceeds)} ${getMoneyUnit(
-        sale.proceeds !== 1
-      )}.`,
-      cell: faction.hq.cell,
-      ...(faction.hq.burgId !== undefined ? { burgId: faction.hq.burgId } : {})
     });
     return sale.proceeds;
   }
@@ -9890,14 +9651,14 @@ class LivingModel {
     burg: Burg;
     outpost?: import("@/types/factions").FactionOutpost;
   } | null {
-    if (canReadUpstreamEconomy() && this.getFactionYieldBreakdown(faction).prosperity < 0.4) return null;
-    const treasury = Number(faction.treasury ?? 0);
+    if (factionStabilityOf(faction) < 40) return null;
+    const gpPool = Number(faction.capital?.gp ?? faction.treasury ?? 0);
     const existingUpgrade = (faction.outposts ?? []).find(o => !o.pillaged && o.tier < 3);
-    if (existingUpgrade && treasury >= 80 && (faction.outposts?.length ?? 0) >= 2) {
+    if (existingUpgrade && gpPool >= 80 && (faction.outposts?.length ?? 0) >= 2) {
       const burg = pack.burgs?.[existingUpgrade.burgId];
       if (burg?.i && !burg.removed) return { mode: "upgrade", burg, outpost: existingUpgrade };
     }
-    if ((faction.outposts?.length ?? 0) >= 4 || treasury < 60) return null;
+    if ((faction.outposts?.length ?? 0) >= 4 || gpPool < 60) return null;
 
     const hqProv = faction.hq.provinceId ?? pack.cells?.province?.[faction.hq.cell] ?? 0;
     const hqState = faction.patronStateId ?? (faction.hq.burgId ? pack.burgs?.[faction.hq.burgId]?.state : 0) ?? 0;
@@ -9921,7 +9682,7 @@ class LivingModel {
     const best = candidates[0];
     if (best) return { mode: "establish", burg: best };
 
-    if (existingUpgrade && treasury >= 80) {
+    if (existingUpgrade && gpPool >= 80) {
       const burg = pack.burgs?.[existingUpgrade.burgId];
       if (burg?.i && !burg.removed) return { mode: "upgrade", burg, outpost: existingUpgrade };
     }
@@ -10125,9 +9886,12 @@ class LivingModel {
 
         const existing = (faction.outposts ?? []).find(o => o.burgId === burg.i && !o.pillaged);
         const year = options?.map?.lore?.calendar?.year ?? 1000;
+        const gpPool = Number(faction.capital?.gp ?? faction.treasury ?? 0);
         if (existing) {
-          if (Number(faction.treasury ?? 0) >= 80 && existing.tier < 3) {
-            faction.treasury = Math.round((Number(faction.treasury) - 80) * 100) / 100;
+          if (gpPool >= 80 && existing.tier < 3) {
+            const nextGp = Math.round((gpPool - 80) * 100) / 100;
+            if (faction.capital) faction.capital.gp = nextGp;
+            faction.treasury = nextGp;
             existing.tier = Math.min(3, existing.tier + 1) as 1 | 2 | 3;
             existing.influence = Math.min(100, existing.influence + 15);
             ensureFactionNodeSim(existing, false);
@@ -10138,8 +9902,10 @@ class LivingModel {
               burgId: burg.i
             });
           }
-        } else if (Number(faction.treasury ?? 0) >= 60) {
-          faction.treasury = Math.round((Number(faction.treasury) - 60) * 100) / 100;
+        } else if (gpPool >= 60) {
+          const nextGp = Math.round((gpPool - 60) * 100) / 100;
+          if (faction.capital) faction.capital.gp = nextGp;
+          faction.treasury = nextGp;
           const outpost: import("@/types/factions").FactionOutpost = {
             burgId: burg.i,
             cell: burg.cell,

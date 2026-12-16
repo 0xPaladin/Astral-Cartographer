@@ -6,6 +6,8 @@ import { FactionArmies } from "@/model/political/faction-armies";
 import {
   ensureFactionNodeSim,
   Factions,
+  factionDowntimeMetrics,
+  nodeBuildings,
   seedFactionCapacityReserve,
   syncFactionState
 } from "@/model/political/factions-generator";
@@ -117,7 +119,7 @@ describe("FactionsGenerator", () => {
       expect(faction).toBeDefined();
       expect(faction.scale).toBe(10);
       expect(faction.hq.teams?.length).toBeGreaterThan(0);
-      expect(faction.hq.building?.rooms.length).toBeGreaterThan(0);
+      expect(nodeBuildings(faction.hq)[0]?.rooms.length).toBeGreaterThan(0);
       expect((faction as unknown as { tier?: unknown }).tier).toBeUndefined();
     }
   });
@@ -295,7 +297,7 @@ describe("FactionsGenerator", () => {
       expect(faction.hq.sim?.hp).toBeGreaterThan(0);
       expect(faction.hq.sim?.maxHp).toBeGreaterThanOrEqual(faction.hq.sim?.hp ?? 0);
       expect(faction.hq.sim?.isMajor).toBe(true);
-      expect(faction.hq.building).toBeDefined();
+      expect(nodeBuildings(faction.hq).length).toBeGreaterThan(0);
       expect(faction.hq.teams?.length).toBeGreaterThan(0);
 
       // Outpost BurgSimState and canonical building/crews
@@ -305,7 +307,7 @@ describe("FactionsGenerator", () => {
         expect(outpost.sim?.buildings).toEqual([]);
         expect(outpost.sim?.hp).toBeGreaterThan(0);
         expect(outpost.sim?.maxHp).toBeGreaterThanOrEqual(outpost.sim?.hp ?? 0);
-        expect(outpost.building).toBeDefined();
+        expect(nodeBuildings(outpost).length).toBeGreaterThan(0);
         expect(outpost.teams?.length).toBeGreaterThan(0);
       }
 
@@ -337,7 +339,7 @@ describe("FactionsGenerator", () => {
       for (const op of faction.outposts) {
         expect(op.influence).toBeGreaterThanOrEqual(20);
         expect(op.influence).toBeLessThanOrEqual(60);
-        expect(op.building).toBeDefined();
+        expect(nodeBuildings(op).length).toBeGreaterThan(0);
       }
     }
     expect(hqInfluences.size).toBeGreaterThan(1);
@@ -348,37 +350,55 @@ describe("FactionsGenerator", () => {
     }
   });
 
-  it("seeds a loaded non-market faction's capacity reserve from its legacy treasury", () => {
+  it("migrates legacy treasury into capital.gp across economy modes", () => {
     (pack.states[1] as State).economy = { mode: "command" } as never;
-    const faction = Factions.add({
+    const cmdFaction = Factions.add({
       name: "Legacy Guild",
       category: "commercial",
       type: "merchant_consortium",
       hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
       treasury: 120
     });
-    delete faction.capacityReserve; // an old save has no capacity ledger yet
+    cmdFaction.capital = undefined;
+    seedFactionCapacityReserve(cmdFaction);
+    expect(Factions.get(cmdFaction.i)?.capital?.gp).toBe(120);
 
-    seedFactionCapacityReserve(faction);
-
-    expect(faction.capacityReserve).toBe(120);
-    expect(faction.treasury).toBe(0);
-  });
-
-  it("leaves a market faction's credit treasury alone when seeding", () => {
     (pack.states[1] as State).economy = { mode: "market" } as never;
-    const faction = Factions.add({
+    const mktFaction = Factions.add({
       name: "Market Guild",
       category: "commercial",
       type: "merchant_consortium",
       hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 },
-      treasury: 120
+      treasury: 150
     });
-    delete faction.capacityReserve;
+    mktFaction.capital = undefined;
+    seedFactionCapacityReserve(mktFaction);
+    expect(Factions.get(mktFaction.i)?.capital?.gp).toBe(150);
+  });
 
-    seedFactionCapacityReserve(faction);
+  it("supports unlimited buildings per site and user-editable corruption and stability", () => {
+    const faction = Factions.add({
+      name: "Multi-Holding Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
+    });
+    const list = nodeBuildings(faction.hq);
+    expect(list.length).toBe(1);
+    list.push({
+      id: "hq-bld-2",
+      name: "Bonded Warehouse",
+      rooms: [{ id: "r-extra", roomId: "storage", targetCapital: "goods" }]
+    });
+    faction.hq.buildings = list;
+    syncFactionState(faction);
 
-    expect(faction.capacityReserve).toBeUndefined();
-    expect(faction.treasury).toBe(120);
+    expect(nodeBuildings(faction.hq).length).toBe(2);
+    expect(factionDowntimeMetrics(faction).buildingCount).toBeGreaterThanOrEqual(2);
+
+    Factions.setCorruption(faction.i, 22);
+    Factions.setStability(faction.i, 88);
+    expect(faction.corruption).toBe(22);
+    expect(faction.stability).toBe(88);
   });
 });

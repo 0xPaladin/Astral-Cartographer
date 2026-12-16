@@ -3,11 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SOVEREIGN_DEVELOPMENT } from "@/data/living-eras";
 import { getTroubleDef } from "@/data/living-troubles";
 import { currentContent } from "@/data/roster-store";
-import { Deals } from "@/model/economy/deals";
 import { FactionEffects } from "@/model/economy/faction-effects";
 import { Markets } from "@/model/economy/markets-generator";
 import { nextRosterUnitInCategory, requiredDevelopmentFor } from "@/model/physical/living-armies";
-import { factionStashTarget, stateStashTarget } from "@/model/physical/living-stash";
+import { stateStashTarget } from "@/model/physical/living-stash";
 import type { Formation } from "@/model/political/astral-forces";
 import type { Burg } from "@/model/political/burgs-generator";
 import { FactionArmies } from "@/model/political/faction-armies";
@@ -39,6 +38,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       map: {
         seed: "test-living-seed",
         goods: [],
+        graph: { width: 100, height: 100, points: 100 },
         population: { ruralFactor: 1, urbanization: 1 },
         lore: {
           name: "Test World",
@@ -1500,7 +1500,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
     });
   });
 
-  describe("Factions & characters on the upstream foundation (economy alignment Phase 5)", () => {
+  describe("Organizations (PF1e Downtime seasonal tick)", () => {
     beforeEach(() => {
       setupCityWorld();
       pack.factions = [{ i: 0 } as Faction];
@@ -1510,191 +1510,77 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
       vi.restoreAllMocks();
     });
 
-    /** An economy run to read: a dealt market at the capital, and a product to tax */
-    function runEconomy(): void {
-      pack.cells.market[5] = 1;
-      pack.markets = [{ i: 1 } as never];
-      pack.deals = [[1, 1, 1, 2, 1, 1, 0, 0, 0]] as unknown as typeof pack.deals;
-      pack.burgs[1].product = 10;
-      vi.spyOn(Deals, "getGoodsValue").mockReturnValue(20);
-    }
-
-    it("pays a chartered faction's tithe into its patron's budget as a named line", () => {
+    it("banks 90 Take-10 days into capital.gp identically across market and command states", () => {
       const living = Living.init();
-      runEconomy();
-
-      const charter = Factions.add({
-        name: "Golden Scales Charter",
-        category: "commercial",
-        type: "merchant_consortium",
-        allegiance: "chartered",
-        patronStateId: 1,
-        stateRelations: { 1: "Friendly" },
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
-      });
-      const treasuryBefore = charter.treasury ?? 0;
-      const before = Living.getFactionYieldBreakdown(charter);
-      Living.stepFactionEmpire(living);
-
-      expect(before.charterTithe).toBeGreaterThan(0);
-      expect(before.upstreamGold).toBeGreaterThan(0);
-      expect(charter.treasury).toBeGreaterThan(treasuryBefore);
-
-      const line = pack.states[1].economy.adjustments.find(entry => entry.name === "Chartered Faction Tithes");
-      expect(line).toBeDefined();
-      expect(line!.value).toBeCloseTo(before.charterTithe / 90, 2); // a day's tithe, as adjustments are
-    });
-
-    it("enriches an underworld faction from the host province's official graft", () => {
-      const guild = Factions.add({
-        name: "Nightblade Syndicate",
-        category: "underworld",
-        type: "thieves_guild",
-        allegiance: "clandestine",
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 70 }
-      });
-      Living.init();
-      runEconomy();
-      pack.states[1].economy.pocketed = 0;
-      expect(Living.getFactionYieldBreakdown(guild).upstreamGold).toBe(0);
-
-      pack.states[1].economy.pocketed = 30;
-      expect(Living.getFactionYieldBreakdown(guild).upstreamGold).toBeGreaterThan(0);
-    });
-
-    it("draws a temple's tithe from the court's spending", () => {
-      const temple = Factions.add({
-        name: "Order of the Dawn",
-        category: "religious",
-        type: "religious_order",
-        allegiance: "autonomous",
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
-      });
-      const living = Living.init();
-      runEconomy();
-      pack.states[1].economy.spent.court = 0;
-      expect(Living.getFactionYieldBreakdown(temple).upstreamGold).toBe(0);
-
-      pack.states[1].economy.spent.court = 40;
-      Living.stepFactionEmpire(living);
-      expect(Living.getFactionYieldBreakdown(temple).upstreamGold).toBeGreaterThan(0);
-      expect(temple.influence).toBeGreaterThan(0);
-    });
-
-    it("banks a command faction's season as capacity and reads command allocations", () => {
-      const temple = Factions.add({
-        name: "Order of the Astral Dawn",
-        category: "religious",
-        type: "religious_order",
-        allegiance: "autonomous",
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
-      });
-      const living = Living.init();
-      runEconomy();
-      const state = pack.states[1];
-      state.economy.mode = "command";
-      state.economy.command = {
-        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
-        leaked: 15
-      } as never;
-
-      const before = Living.getFactionYieldBreakdown(temple);
-      expect(before.mode).toBe("command");
-      expect(before.dailyIncome).toBeGreaterThan(0);
-      expect(before.influenceDaily).toBe(before.dailyIncome);
-      expect(before.ledger?.net).toBeGreaterThan(0);
-      const reserveBefore = temple.capacityReserve ?? 0;
-
-      Living.stepFactionEmpire(living);
-
-      expect(temple.capacityReserve).toBeGreaterThan(reserveBefore);
-      expect(state.economy.treasury).toBe(0); // no credits leak into the command ledger
-    });
-
-    it("does not book a command patron's charter tithe as credits", () => {
-      const charter = Factions.add({
-        name: "Astral Charter",
-        category: "commercial",
-        type: "merchant_consortium",
-        allegiance: "chartered",
-        patronStateId: 1,
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
-      });
-      const living = Living.init();
-      runEconomy();
-      const state = pack.states[1];
-      state.economy.mode = "command";
-      state.economy.adjustments = [{ name: "Chartered Faction Tithes", value: 5 }];
-      state.economy.command = {
-        effective: { court: 10, administration: 10, infrastructure: 10, military: 10 },
-        leaked: 0
-      } as never;
-
-      Living.stepFactionEmpire(living);
-
-      expect(state.economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
-      expect(charter.treasury).toBeGreaterThanOrEqual(0);
-    });
-
-    it("banks a mixed faction's market and capacity seasons into both reserves", () => {
-      const living = Living.init();
-      runEconomy();
-      const state = pack.states[1];
-      state.economy.mode = "command";
-      state.economy.command = {
-        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
-        leaked: 0
-      } as never;
-      pack.states[2].economy.mode = "market";
-      pack.burgs[2].product = 10;
-
-      const mixed = Factions.add({
-        name: "Harbor Compact",
+      const mktOrg = Factions.add({
+        name: "Market Traders",
         category: "commercial",
         type: "merchant_consortium",
         allegiance: "autonomous",
-        treasury: 0,
-        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 },
-        outposts: [{ burgId: 2, cell: 11, tier: 1, secrecy: 0, influence: 50, establishedYear: 0 }]
-      });
-      const before = Living.getFactionYieldBreakdown(mixed);
-      expect(before.ledger?.mixed).toBe(true);
-      expect(before.ledger?.nodes.map(node => node.mode)).toEqual(["command"]);
-
-      Living.stepFactionEmpire(living);
-
-      expect(mixed.capacityReserve).toBeGreaterThan(0);
-      expect(mixed.treasury).toBeGreaterThan(0);
-    });
-
-    it("books a capacity charter's tithe on the patron's capital, not in credits", () => {
-      const living = Living.init();
-      runEconomy();
-      const state = pack.states[1];
-      state.economy.mode = "command";
-      state.economy.command = {
-        effective: { court: 40, administration: 20, infrastructure: 10, military: 30 },
-        leaked: 0
-      } as never;
-
-      const charter = Factions.add({
-        name: "Astral Compact",
-        category: "commercial",
-        type: "merchant_consortium",
-        allegiance: "chartered",
-        patronStateId: 1,
-        treasury: 0,
+        treasury: 50,
         hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
       });
-      const before = Living.getFactionYieldBreakdown(charter);
-      expect(before.ledger?.tithe).toBeGreaterThan(0);
+      pack.states[1].economy.mode = "command";
+      const cmdOrg = Factions.add({
+        name: "Command Traders",
+        category: "commercial",
+        type: "merchant_consortium",
+        allegiance: "autonomous",
+        treasury: 50,
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
+      });
+
+      const mktBreakdown = Living.getFactionYieldBreakdown(mktOrg);
+      const cmdBreakdown = Living.getFactionYieldBreakdown(cmdOrg);
+      expect(mktBreakdown.dailyIncome).toBeCloseTo(cmdBreakdown.dailyIncome, 4);
 
       Living.stepFactionEmpire(living);
 
-      const tithe = FactionEffects.forBurg(1).find(effect => effect.nodeKey === "tithe");
-      expect(tithe?.capacity).toBeCloseTo(before.ledger!.tithe, 2);
-      expect(state.economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
-      expect(charter.treasury).toBe(0);
+      expect(mktOrg.seasonsActive).toBe(1);
+      expect(cmdOrg.seasonsActive).toBe(1);
+      expect(mktOrg.capital!.gp).toBeGreaterThanOrEqual(50);
+      expect(cmdOrg.capital!.gp).toBeGreaterThanOrEqual(50);
+    });
+
+    it("clears legacy FactionEffects and stale charter tithe / host adjustment lines on tick", () => {
+      const living = Living.init();
+      FactionEffects.set({
+        factionId: 1,
+        factionName: "Old Guild",
+        nodeKey: "hq",
+        burgId: 1,
+        cell: 5,
+        capacity: 5,
+        unrest: 0,
+        stability: 0,
+        access: 0,
+        lines: []
+      });
+      pack.states[1].economy.adjustments = [{ name: "Chartered Faction Tithes", value: 5 }];
+      pack.burgs[1].simAdjustments = [{ name: "Faction: Old Guild", value: 2 }];
+
+      Living.stepFactionEmpire(living);
+
+      expect(FactionEffects.forBurg(1)).toEqual([]);
+      expect(pack.states[1].economy.adjustments.some(line => line.name === "Chartered Faction Tithes")).toBe(false);
+      expect(pack.burgs[1].simAdjustments.some(line => line.name.startsWith("Faction: "))).toBe(false);
+    });
+
+    it("applies unmanaged room attrition when an org has no active manager and low stability", () => {
+      const living = Living.init();
+      const org = Factions.add({
+        name: "Neglected Guild",
+        category: "commercial",
+        type: "merchant_consortium",
+        allegiance: "autonomous",
+        stability: 20,
+        hq: { cell: 5, burgId: 1, fortified: false, secrecy: 0 }
+      });
+      org.hq.managers = [];
+      Living.stepFactionEmpire(living);
+
+      const hasBrokenRoom = (org.hq.buildings ?? []).some(b => b.rooms.some(r => r.broken));
+      expect(hasBrokenRoom).toBe(true);
     });
 
     it("audits corruption: officials' cut lowered and graft recovered into the treasury", () => {
@@ -2352,7 +2238,7 @@ describe("Living (Slices 1-4: Data Model, Seasonal Tick, Capacity, Projects, War
         expect(living.states[1].agenda).toBeNull();
         expect(living.recentNews.some(item => item.kind === "faction" && item.text.includes("razed"))).toBe(true);
         // Pillaged nodes are skipped from empire rollups.
-        expect(Living.getFactionYieldBreakdown(faction).outposts).toHaveLength(0);
+        expect(Living.getFactionYieldBreakdown(faction).buildingCount).toBe((faction.hq.buildings ?? []).length);
       });
 
       it("pauses pressure while a faction guard defends the node", () => {
@@ -3017,6 +2903,7 @@ describe("Unified Figures slice 1: specialist commanders", () => {
       map: {
         seed: "test-living-seed",
         goods: [],
+        graph: { width: 100, height: 100, points: 100 },
         population: { ruralFactor: 1, urbanization: 1 },
         lore: {
           name: "Test World",
@@ -3140,6 +3027,7 @@ const buildStubPack = () => {
     map: {
       seed: "test-emergent-state-seed",
       goods: [],
+      graph: { width: 100, height: 100, points: 100 },
       population: { ruralFactor: 1, urbanization: 1 },
       lore: {
         name: "Test World",
@@ -3671,9 +3559,11 @@ describe("Epic faction agendas (simplification Phase 3)", () => {
     expect(consortium.agenda?.kind).toBe("expand_network");
     expect(consortium.outposts).toHaveLength(0);
 
+    const beforeSecondTick = consortium.capital?.gp ?? consortium.treasury ?? 0;
+    const expectedWithoutSpend = beforeSecondTick + Living.getFactionYieldBreakdown(consortium).dailyIncome * 90;
     Living.tick(1);
     expect(consortium.outposts.length).toBe(1);
-    expect(consortium.treasury).toBeLessThan(95);
+    expect(consortium.treasury).toBeLessThan(expectedWithoutSpend);
     expect(consortium.agenda).toBeNull();
   });
 
@@ -3762,32 +3652,10 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
     buildStubPack();
   });
 
-  it("sells part of a faction's stash into its treasury at a loss", () => {
-    const living = Living.init();
-    pack.factions = [{ i: 0 } as Faction];
-    const faction = Factions.add({
-      name: "Gilded Compass",
-      category: "commercial",
-      type: "merchant_consortium",
-      hq: { cell: 1, burgId: 1, fortified: false, secrecy: 0 },
-      treasury: 100
-    });
-    faction.stash = 1000;
-
-    const proceeds = Living.sellFactionTreasure(faction.i);
-
-    expect(proceeds).toBe(125);
-    expect(faction.stash).toBe(750);
-    expect(faction.treasury).toBe(225);
-    expect(living.recentNews.some(item => item.text.includes("sold part of its hoard"))).toBe(true);
-  });
-
-  it("banks upstream income less its forces' upkeep", () => {
+  it("banks seasonal PF1e Take-10 net earnings into capital.gp", () => {
     buildStubPack();
     const living = Living.init();
     pack.factions = [{ i: 0 } as Faction];
-    (pack.cells as unknown as { h: Uint8Array }).h = new Uint8Array((pack.cells.i as number[]).length).fill(25);
-    (pack.cells as unknown as { biome: Uint8Array }).biome = new Uint8Array((pack.cells.i as number[]).length).fill(4);
 
     const faction = Factions.add({
       name: "Golden Crest Trading",
@@ -3809,53 +3677,12 @@ describe("Living World Factions (Phase 3: Economy, Agendas, Military, Raids & As
       influence: 20
     });
 
-    // A live upstream economy: the capital's product and market turnover feed the faction
-    options.map.goods = [
-      {
-        i: 1,
-        name: "Wheat",
-        tags: [],
-        demandCoverage: {},
-        value: 1,
-        carriage: 1,
-        unit: "unit",
-        icon: "",
-        color: "#000"
-      }
-    ] as never;
-    pack.cells.market = new Uint16Array((pack.cells.i as number[]).length);
-    pack.cells.market[1] = 1;
-    pack.markets = [{ i: 1 } as never];
-    pack.deals = [[1, 1, 1, 0, 1, 1, 0, 0, 0]] as unknown as typeof pack.deals;
-    pack.burgs[1].product = 10;
-
-    // Keep the seasonal muster out of the ledger assertion: one block already guards the HQ
-    const combatType = Object.keys(Military.getUnitTypes())[0]!;
-    FactionArmies.set(faction, [
-      {
-        i: 1,
-        name: "Golden Crest Guard",
-        a: 150,
-        cell: 1,
-        x: 10,
-        y: 10,
-        bx: 10,
-        by: 10,
-        state: 0,
-        n: 0,
-        u: { [combatType]: 150 },
-        units: [{ type: combatType, hp: 1, exp: 0 }]
-      } as never
-    ]);
-
-    const initTreasury = faction.treasury;
+    const initGp = faction.capital?.gp ?? faction.treasury ?? 0;
     const breakdown = Living.getFactionYieldBreakdown(faction);
-    const expectedNet = Math.round(breakdown.economy.dayBalance * 90 * 100) / 100;
     Living.stepFactionEmpire(living);
 
-    expect(breakdown.upstreamGold).toBeGreaterThan(0);
-    expect(faction.treasury).toBeCloseTo(initTreasury + expectedNet, 2);
-    expect(faction.stash).toBeCloseTo(factionStashTarget(faction, breakdown.economy.dayBalance) * 0.5, 2);
+    expect(breakdown.buildingCount).toBeGreaterThanOrEqual(2);
+    expect(faction.capital?.gp).toBeCloseTo(initGp + breakdown.dailyIncome * 90, 2);
   });
 
   it("handles autonomous agendas: expands outposts and Clashes in contested burgs", () => {

@@ -7,15 +7,15 @@ import { assignStateRoster } from "@/data/roster-content";
 import { getSettingPack } from "@/data/settings";
 import { buildingName } from "@/data/settings/terms";
 import {
-  defaultFactionBudget,
-  defaultFactionRevenueRates,
-  effectiveFactionMode,
+  defaultFactionCorruption,
+  defaultFactionStability,
   seedNodeFactionPersonnel
 } from "@/model/physical/living-faction-economy";
 import {
   computeSubtreeRollup,
   createRoomInstance,
   createTeamInstance,
+  nextDowntimeId,
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
 import { FactionArmies } from "@/model/political/faction-armies";
@@ -24,12 +24,10 @@ import { isAstralView } from "@/renderers/view-mode";
 import type {
   Faction,
   FactionAllegiance,
-  FactionBudget,
   FactionCategory,
   FactionHq,
   FactionOutpost,
-  FactionRelation,
-  FactionRevenueRates
+  FactionRelation
 } from "@/types/factions";
 import type { BurgSimState } from "@/types/living";
 import type {
@@ -197,6 +195,17 @@ export function normalizeFactionCrews(faction: Faction): void {
   }
 }
 
+/** Return and normalize all Pathfinder buildings at a site (`node.buildings`, migrating legacy `node.building`). */
+export function nodeBuildings(node: FactionHq | FactionOutpost): BurgBuilding[] {
+  if (!node.buildings) {
+    node.buildings = node.building ? [node.building] : [];
+  } else if (node.building && !node.buildings.some(b => b.id === node.building!.id)) {
+    node.buildings.push(node.building);
+  }
+  delete node.building;
+  return node.buildings;
+}
+
 export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpost, isHq: boolean): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
   const migrated = migrateLegacyTeams(faction, node);
@@ -216,11 +225,12 @@ export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpo
     }
     node.teams = teams;
   }
-  if (!node.building && !node.pillaged) {
+  const buildings = nodeBuildings(node);
+  if (!buildings.length && !node.pillaged) {
     const bldId = isHq ? preset.hqBuilding : preset.opBuilding;
     const tpl = getPfBuilding(bldId) ?? PF_BUILDINGS_CATALOG.guildhall!;
     const building: BurgBuilding = {
-      id: isHq ? "hq-bld" : `op-bld-${node.burgId ?? node.cell}`,
+      id: nextDowntimeId("b", buildings),
       name: buildingName(tpl.id, tpl.name),
       templateId: tpl.id,
       rooms: []
@@ -235,19 +245,20 @@ export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpo
     for (const r of tpl.rooms) {
       for (let k = 0; k < r.count; k++) building.rooms.push(createRoomInstance(building.rooms, r.roomId, r));
     }
-    node.building = building;
+    buildings.push(building);
   }
-  if (node.building && !node.building.roomsSeeded) {
-    if (node.building.rooms.length === 0) {
-      const template = getPfBuilding(node.building.templateId ?? "");
-      for (const r of template?.rooms ?? []) {
-        for (let k = 0; k < r.count; k++)
-          node.building.rooms.push(createRoomInstance(node.building.rooms, r.roomId, r));
+  for (const building of buildings) {
+    if (!building.roomsSeeded) {
+      if (building.rooms.length === 0) {
+        const template = getPfBuilding(building.templateId ?? "");
+        for (const r of template?.rooms ?? []) {
+          for (let k = 0; k < r.count; k++) building.rooms.push(createRoomInstance(building.rooms, r.roomId, r));
+        }
       }
+      building.roomsSeeded = true;
     }
-    node.building.roomsSeeded = true;
   }
-  if (isHq && !node.managers?.length) {
+  if (isHq && !node.managers) {
     node.managers = [
       {
         id: "m1",
@@ -263,7 +274,20 @@ export function seedFactionNode(faction: Faction, node: FactionHq | FactionOutpo
 export function factionDowntimeState(faction: Faction): BurgDowntimeState {
   const scale: DowntimeScale = faction.scale ?? defaultFactionScale();
   const buildings: BurgBuilding[] = [];
-  if (faction.hq?.building) buildings.push(faction.hq.building);
+  const seenIds = new Set<string>();
+  const collectSiteBuildings = (node: FactionHq | FactionOutpost | undefined, siteId: string): string[] => {
+    if (!node || node.pillaged) return [];
+    const ids: string[] = [];
+    for (const b of nodeBuildings(node)) {
+      const id = seenIds.has(b.id) ? `${siteId}:${b.id}` : b.id;
+      seenIds.add(id);
+      buildings.push(id === b.id ? b : { ...b, id });
+      ids.push(id);
+    }
+    return ids;
+  };
+
+  const hqBuildingIds = collectSiteBuildings(faction.hq, "hq");
   const organizations: BurgOrganization[] = [
     {
       id: "hq",
@@ -271,7 +295,7 @@ export function factionDowntimeState(faction: Faction): BurgDowntimeState {
       templateId: faction.pfTemplateId,
       scale,
       teams: faction.hq?.teams ?? [],
-      buildingIds: faction.hq?.building ? [faction.hq.building.id] : [],
+      buildingIds: hqBuildingIds,
       managers: faction.hq?.managers,
       color: faction.color,
       icon: faction.icon,
@@ -280,7 +304,7 @@ export function factionDowntimeState(faction: Faction): BurgDowntimeState {
   ];
   for (const [idx, op] of (faction.outposts ?? []).entries()) {
     if (op.pillaged) continue;
-    if (op.building) buildings.push(op.building);
+    const buildingIds = collectSiteBuildings(op, `op-${idx}`);
     const opName =
       op.burgId && pack?.burgs?.[op.burgId]?.name
         ? `${faction.name} — ${pack.burgs[op.burgId].name}`
@@ -291,7 +315,7 @@ export function factionDowntimeState(faction: Faction): BurgDowntimeState {
       templateId: faction.pfTemplateId,
       scale,
       teams: op.teams ?? [],
-      buildingIds: op.building ? [op.building.id] : [],
+      buildingIds,
       parent: { burgId: faction.hq?.burgId ?? 0, organizationId: "hq" },
       managers: op.managers,
       color: faction.color,
@@ -319,22 +343,24 @@ export function factionDowntimeMetrics(faction: Faction): OrgSubtreeRollup & { s
   return { scale, ...rollup };
 }
 
-/** Seed a loaded non-market faction's capacity reserve from its legacy influence treasury. */
+/** Migrate any legacy `treasury` into PF1e `capital.gp` for loaded saves. */
 export function seedFactionCapacityReserve(faction: Faction): void {
-  if (faction.capacityReserve !== undefined) return;
-  if (effectiveFactionMode(faction) === "market") return;
-  const legacy = Math.max(0, Number(faction.treasury ?? 0) || 0);
-  faction.capacityReserve = Math.round(legacy * 100) / 100;
-  faction.treasury = 0; // a capacity faction keeps no credit reserve
+  if (!faction.capital) {
+    faction.capital = zeroCapitalPool();
+    const legacy = Math.max(0, Number(faction.treasury ?? 0) || 0);
+    if (legacy > 0) faction.capital.gp = Math.round(legacy * 100) / 100;
+  }
 }
 
-/** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and ArmyBlock[] regiments */
+/** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and defaults. */
 export function syncFactionState(faction: Faction): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
   seedFactionCapacityReserve(faction);
   faction.scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
   faction.pfTemplateId ??= preset.orgId;
   faction.capital ??= zeroCapitalPool();
+  faction.corruption ??= defaultFactionCorruption(faction.category, faction.alignment);
+  faction.stability ??= defaultFactionStability(faction.allegiance);
 
   if (!faction.rosterId) {
     faction.rosterId =
@@ -1232,6 +1258,10 @@ class FactionsModule {
       treasury: params.treasury ?? 150,
       capacityReserve: params.capacityReserve ?? 0,
       influence: params.influence ?? 30,
+      ...(params.scale !== undefined ? { scale: params.scale } : {}),
+      ...(params.capital !== undefined ? { capital: params.capital } : {}),
+      ...(params.corruption !== undefined ? { corruption: params.corruption } : {}),
+      ...(params.stability !== undefined ? { stability: params.stability } : {}),
       rosterId: params.rosterId,
       threatLevel: params.threatLevel,
       raidThreshold: params.raidThreshold,
@@ -1241,8 +1271,6 @@ class FactionsModule {
       doctrine: params.doctrine,
       agenda: params.agenda ?? null,
       seasonsActive: params.seasonsActive || 0,
-      budget: params.budget,
-      revenue: params.revenue,
       adjustments: params.adjustments,
       tags: params.tags,
       lock: params.lock,
@@ -1281,59 +1309,18 @@ class FactionsModule {
     f.scale = normalizeFactionScale(scale) ?? defaultFactionScale();
   }
 
-  /** Set 0..100 allocation shares per expense bucket (omitted buckets keep current or default profile share) */
-  setBudget(id: number, budget: Partial<FactionBudget>): void {
+  /** Set user-configurable corruption percentage (0..100). */
+  setCorruption(id: number, value: number): void {
     const f = pack.factions?.[id];
     if (!f || f.removed) return;
-    const base = { ...defaultFactionBudget(f.category), ...(f.budget ?? {}) };
-    f.budget = {
-      court:
-        budget.court !== undefined && Number.isFinite(budget.court)
-          ? minmax(Math.round(budget.court), 0, 100)
-          : base.court,
-      administration:
-        budget.administration !== undefined && Number.isFinite(budget.administration)
-          ? minmax(Math.round(budget.administration), 0, 100)
-          : base.administration,
-      infrastructure:
-        budget.infrastructure !== undefined && Number.isFinite(budget.infrastructure)
-          ? minmax(Math.round(budget.infrastructure), 0, 100)
-          : base.infrastructure,
-      military:
-        budget.military !== undefined && Number.isFinite(budget.military)
-          ? minmax(Math.round(budget.military), 0, 100)
-          : base.military
-    };
+    f.corruption = Number.isFinite(value) ? minmax(Math.round(value), 0, 100) : 0;
   }
 
-  /** Reset custom budget shares back to the faction category's default profile */
-  resetBudget(id: number): void {
+  /** Set user-configurable stability percentage (0..100). */
+  setStability(id: number, value: number): void {
     const f = pack.factions?.[id];
     if (!f || f.removed) return;
-    delete f.budget;
-  }
-
-  /** Set 0..100 configurable revenue rates (omitted keys keep current or default category rate) */
-  setRevenue(id: number, revenue: Partial<FactionRevenueRates>): void {
-    const f = pack.factions?.[id];
-    if (!f || f.removed) return;
-    const base = { ...defaultFactionRevenueRates(f.category, f.allegiance), ...(f.revenue ?? {}) };
-    const clampRate = (v: number | undefined, fallback: number) =>
-      v !== undefined && Number.isFinite(v) ? minmax(Math.round(v), 0, 100) : fallback;
-    f.revenue = {
-      primary: clampRate(revenue.primary, base.primary),
-      secondary: clampRate(revenue.secondary, base.secondary),
-      ...(revenue.charterTithe !== undefined || base.charterTithe !== undefined
-        ? { charterTithe: clampRate(revenue.charterTithe, base.charterTithe ?? 15) }
-        : {})
-    };
-  }
-
-  /** Reset custom revenue rates back to category/allegiance defaults */
-  resetRevenue(id: number): void {
-    const f = pack.factions?.[id];
-    if (!f || f.removed) return;
-    delete f.revenue;
+    f.stability = Number.isFinite(value) ? minmax(Math.round(value), 0, 100) : 0;
   }
 }
 
