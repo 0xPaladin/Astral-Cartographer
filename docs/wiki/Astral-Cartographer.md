@@ -91,10 +91,13 @@ FMG's burg population is a **population point**, not a head count. In Astral, ea
 
 | Setting | People at 1 point | Median system | 90th percentile | Largest |
 | :--- | ---: | ---: | ---: | ---: |
-| Astral Trek | 1,000,000 | 19.4M | 118M | 2.63B |
-| Astral Imperium | 2,000,000 | 38.7M | 236M | 5.25B |
-| Verse | 5,000,000 | 96.8M | 591M | 13.1B |
-| Grimdark | 3,000,000 | 58.1M | 354M | 7.88B |
+| Astral Trek | 20,000,000 | 387M | 2.36B | 52.5B |
+| Astral Imperium | 40,000,000 | 775M | 4.73B | 105B |
+| Verse | 100,000,000 | 1.94B | 11.8B | 263B |
+| Grimdark | 60,000,000 | 1.16B | 7.09B | 158B |
+
+An average system with a habitable world holds about a billion people in Astral Trek, and a state
+capital about ten billion.
 
 Fantasy keeps the map's population units. States and provinces sum the system people of their burgs; with a system scale the rural cells add no separate count, and the change-population dialog scales the systems themselves. The System Editor shows the setting's system people; a fully **Auto** system (Auto regime and Auto core worlds) writes back to the underlying points, while every explicit regime or explicit **One/Several** core choice is calculated from the system's regions, belts and structures. The economy, armies and kingdom sheets keep the fantasy point scale. The Units Editor hides the fantasy **1 population point** row when a setting supplies a system scale. The design is in [system-population.md](../plans/system-population.md).
 

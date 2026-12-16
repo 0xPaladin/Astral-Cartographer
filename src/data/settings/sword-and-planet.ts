@@ -101,7 +101,7 @@ export const SWORD_AND_PLANET_PACK: SettingPack = {
   goods: {},
   commodityFor: {},
   economy: "market",
-  systemPopulation: { peopleAtOne: 400_000, exponent: 2, corePoints: 5 },
+  systemPopulation: { peopleAtOne: 8_000_000, exponent: 2, corePoints: 5 },
   development: {
     min: 14,
     max: 38,

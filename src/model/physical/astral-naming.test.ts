@@ -204,12 +204,12 @@ describe("system population", () => {
 
   it("scales population points by the setting and inverts the scale", () => {
     setSetting("astralTrek");
-    expect(peopleOf({ population: 4 })).toBe(16_000_000);
-    expect(systemPointsForPeople(16_000_000)).toBeCloseTo(4, 6);
+    expect(peopleOf({ population: 4 })).toBe(320_000_000);
+    expect(systemPointsForPeople(320_000_000)).toBeCloseTo(4, 6);
 
     setSetting("verse");
-    expect(peopleOf({ population: 4 })).toBe(80_000_000);
-    expect(systemPointsForPeople(80_000_000)).toBeCloseTo(4, 6);
+    expect(peopleOf({ population: 4 })).toBe(1_600_000_000);
+    expect(systemPointsForPeople(1_600_000_000)).toBeCloseTo(4, 6);
 
     setSetting("fantasy");
     expect(peopleOf({ population: 4 })).toBe(400); // the fixture's 1000 scale × 0.1 rate

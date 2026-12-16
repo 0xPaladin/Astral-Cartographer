@@ -50,9 +50,9 @@ describe("state and province population summaries", () => {
     const state = (globalThis.pack as unknown as ReturnType<typeof makePack>).states[1] as State;
 
     expect(statePopulationSummary(state)).toMatchObject({
-      total: 41_000_000,
+      total: 820_000_000,
       rural: 0,
-      urban: 41_000_000,
+      urban: 820_000_000,
       systems: 2,
       bySystems: true
     });
@@ -61,9 +61,9 @@ describe("state and province population summaries", () => {
   it("counts a province's systems by cell", () => {
     const province = (globalThis.pack as unknown as ReturnType<typeof makePack>).provinces[1] as Province;
     expect(provincePopulationSummary(province)).toMatchObject({
-      total: 41_000_000,
+      total: 820_000_000,
       rural: 0,
-      urban: 41_000_000,
+      urban: 820_000_000,
       systems: 2,
       bySystems: true
     });
@@ -75,7 +75,7 @@ describe("state and province population summaries", () => {
 
     scaleBurgsToPeople(burgs, 100_000_000);
 
-    const total = burgs.reduce((sum, burg) => sum + Math.round(1_000_000 * (burg.population ?? 0) ** 2), 0);
+    const total = burgs.reduce((sum, burg) => sum + Math.round(20_000_000 * (burg.population ?? 0) ** 2), 0);
     expect(total).toBeCloseTo(100_000_000, -6);
   });
 

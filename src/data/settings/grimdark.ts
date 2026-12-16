@@ -79,6 +79,6 @@ export const GRIMDARK_PACK: SettingPack = {
   goods: {},
   commodityFor: {},
   economy: "command",
-  systemPopulation: { peopleAtOne: 3_000_000, exponent: 2, corePoints: 6 },
+  systemPopulation: { peopleAtOne: 60_000_000, exponent: 2, corePoints: 6 },
   development: { min: 24, max: 90, baseline: 48, spread: 14, feral: { min: 3, max: 20 } }
 };

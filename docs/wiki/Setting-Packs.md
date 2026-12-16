@@ -23,10 +23,10 @@ These packs appear in the **Setting** selector at Sector and Planet scales:
 | Pack | `id` | `sciFi` | Culture Set | Name Bases | Pop (`peopleAtOne`, `corePoints`) | Dev Band (`min–max`, `base ± spread`) | Feral Band |
 | :--- | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
 | **Fantasy** | `fantasy` | No | Stock default | — | Fantasy points | 1–100 (stock medieval) | — |
-| **Astral Trek** | `astralTrek` | Yes | `astralTrek` | 10 `TRK*` bases (`TRKCO`, `TRKTE`, `TRKSY`…) | 1,000,000 · `core 10` | 44–100 (`72 ± 12`) | 3–30 |
-| **Astral Imperium** | `astralImperium` | Yes | `astralImperium` | `IMPCO`, `IMPMR`, `IMPNB` | 2,000,000 · `core 8` | 34–96 (`72 ± 12`) | 3–24 |
-| **Grimdark** | `grimdark` | Yes | `grimdark` | 10 `GRM*` bases (`GRMCO`, `GRMGO`, `GRMIR`…) | 3,000,000 · `core 6` | 24–90 (`48 ± 14`) | 3–20 |
-| **Verse** | `verse` | Yes | `verse` | 14 `VR*` bases (`VRARC`…`VRONE`) | 5,000,000 · `core 8` | 54–100 (`86 ± 10`) | 3–34 |
+| **Astral Trek** | `astralTrek` | Yes | `astralTrek` | 10 `TRK*` bases (`TRKCO`, `TRKTE`, `TRKSY`…) | 20,000,000 · `core 10` | 44–100 (`72 ± 12`) | 3–30 |
+| **Astral Imperium** | `astralImperium` | Yes | `astralImperium` | `IMPCO`, `IMPMR`, `IMPNB` | 40,000,000 · `core 8` | 34–96 (`72 ± 12`) | 3–24 |
+| **Grimdark** | `grimdark` | Yes | `grimdark` | 10 `GRM*` bases (`GRMCO`, `GRMGO`, `GRMIR`…) | 60,000,000 · `core 6` | 24–90 (`48 ± 14`) | 3–20 |
+| **Verse** | `verse` | Yes | `verse` | 14 `VR*` bases (`VRARC`…`VRONE`) | 100,000,000 · `core 8` | 54–100 (`86 ± 10`) | 3–34 |
 
 ---
 
@@ -36,8 +36,8 @@ Two additional packs are scoped to **System-Level Culture & Polity Generation** 
 
 | Pack | `id` | Culture Set | Pop (`peopleAtOne`, `corePoints`) | Dev Band (`min–max`, `base ± spread`) | Feral Band | Era Ladder |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Near-Future Colonies** | `nearFuture` | `world` | 1,000,000 · `core 8` | 38–78 (`56 ± 10`) | 15–35 | `NEAR_FUTURE_ERAS` (1 *Pre-Industrial* → 82 *Transhuman Core*) |
-| **Sword & Planet** | `swordAndPlanet` | `antique` | 400,000 · `core 5` | 14–38 (`24 ± 8`) | 3–12 | `SWORD_AND_PLANET_ERAS` (1 *Wasteland Tribes* → 65 *Starfarer Relics*) |
+| **Near-Future Colonies** | `nearFuture` | `world` | 20,000,000 · `core 8` | 38–78 (`56 ± 10`) | 15–35 | `NEAR_FUTURE_ERAS` (1 *Pre-Industrial* → 82 *Transhuman Core*) |
+| **Sword & Planet** | `swordAndPlanet` | `antique` | 8,000,000 · `core 5` | 14–38 (`24 ± 8`) | 3–12 | `SWORD_AND_PLANET_ERAS` (1 *Wasteland Tribes* → 65 *Starfarer Relics*) |
 
 ### Near-Future Colonies (`NEAR_FUTURE_PACK`)
 Models realistic solar colonization: a cradle world with multiple terrestrial blocs (e.g. *North Atlantic*, *Pan-European*, *East Asian Union*), chartered corporate/national concessions on habitable and semi-habitable frontiers (`colony_multi`, `charter`), and synthesized orbital/belt/outer-moon cultures on harsh worlds (`outpost`).

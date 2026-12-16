@@ -35,15 +35,21 @@ points:
 
 | Setting | `peopleAtOne` | median system | 90th percentile | largest | core from |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Astral Trek | 1,000,000 | 19.4M | 118M | 2.63B | 10 points |
-| Astral Imperium | 2,000,000 | 38.7M | 236M | 5.25B | 8 points |
-| Astral Relay | 500,000 | 9.7M | 59M | 1.31B | 8 points |
-| Verse | 5,000,000 | 96.8M | 591M | 13.1B | 8 points |
-| Grimdark | 3,000,000 | 58.1M | 354M | 7.88B | 6 points |
+| Astral Trek | 20,000,000 | 387M | 2.36B | 52.5B | 10 points |
+| Astral Imperium | 40,000,000 | 775M | 4.73B | 105B | 8 points |
+| Verse | 100,000,000 | 1.94B | 11.8B | 263B | 8 points |
+| Grimdark | 60,000,000 | 1.16B | 7.09B | 158B | 6 points |
+| Near Future | 20,000,000 | 387M | 2.36B | 52.5B | 8 points |
+| Sword & Planet | 8,000,000 | 155M | 945M | 21B | 5 points |
 | Fantasy | — | map units | map units | map units | 10,000 people |
 
+**Rescale (2026-12-16).** Every pack was raised twenty-fold, measured on generated sectors, to the
+Astral target: an average habitable system about a billion people and a capital about ten billion
+in Astral Trek (mean capital 11.6B, median 5.6B). Keeping every pack on the same factor keeps
+per-system regimes comparable inside one sector. The old Astral Relay pack is gone.
+
 The core threshold stays in **population points**, so the habitable-star roll does not move when a
-setting's people scale changes. The star marker ladder now runs from 10,000 to 10 billion people on
+setting's people scale changes. The star marker ladder now runs from 10,000 to 100 billion people on
 a log scale, which gives the setting scales useful variation instead of pinning every capital at
 maximum size.
 

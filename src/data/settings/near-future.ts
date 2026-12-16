@@ -105,7 +105,7 @@ export const NEAR_FUTURE_PACK: SettingPack = {
   goods: {},
   commodityFor: {},
   economy: "market",
-  systemPopulation: { peopleAtOne: 1_000_000, exponent: 2, corePoints: 8 },
+  systemPopulation: { peopleAtOne: 20_000_000, exponent: 2, corePoints: 8 },
   development: {
     min: 38,
     max: 78,

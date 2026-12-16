@@ -1,9 +1,9 @@
 # Plan — Astral Fleet Support: Standard Hulls from Population, Paid in Capacity
 
-Updated: 2026-12-16. **Status: proposed, not implemented.** Branch `astral_military`, fast-forwarded
-to `origin/dev-001`. Inputs: `src/data/settings/*.ts`, `src/model/physical/astral-naming.ts`,
-`src/model/political/military-generator.ts`, `src/model/economy/polity-economy.ts`,
-`src/data/space-classes.ts`.
+Updated: 2026-12-16. **Status: Phase 0 delivered; Phases 1–4 proposed.** Branch `astral_military`,
+fast-forwarded to `origin/dev-001`. Inputs: `src/data/settings/*.ts`,
+`src/model/physical/astral-naming.ts`, `src/model/political/military-generator.ts`,
+`src/model/economy/polity-economy.ts`, `src/data/space-classes.ts`.
 
 Companions: [astral-military.md](astral-military.md), [astral-system-economy.md](astral-system-economy.md),
 [system-population.md](system-population.md), [economy.md](../domain/economy.md),
@@ -100,12 +100,13 @@ Settled with the user:
 2. **Fleet support scales with population.**
 3. **Capacity polities are fully equipped.** Non-market polities no longer pass through the goods
    equipment gate.
+4. **Rescale system population first.** Delivered: every setting with a system scale was raised
+   twenty-fold, so an average habitable system holds about a billion people and a capital about ten
+   billion in Astral Trek.
+5. **War alert is the footing**, with 4 the standard wartime alert — confirmed against §2.3.
 
 Proposed:
 
-4. **Rescale system population first.** Astral Trek: 20 million people per population point², so an
-   average habitable system has about a billion and a capital about ten billion.
-5. **War alert is the footing**, with 4 the standard wartime alert (§2.3).
 6. **Capacity sets the floor** at 4 capacity a standard hull a day.
 7. **Doctrine decides composition.** Ship counts follow from spending standard hulls on the classes
    the polity favours and its shipyards can build.
@@ -128,8 +129,11 @@ system people = peopleAtOne × population points²      // exponent and corePoin
 | Astral Imperium | 2M → 40M | ×2 | ×2 |
 | Grimdark | 3M → 60M | ×3 | ×3 |
 | Verse | 5M → 100M | ×5 | ×5 |
+| Near Future | 1M → 20M | ×1 | ×1 |
+| Sword & Planet | 0.4M → 8M | ×0.4 | ×0.4 |
 
-Near Future and Sword & Planet keep their scales. Under the new Astral Trek scale:
+Every pack moved twenty-fold, so per-system regimes stay comparable inside one sector. Under the
+new Astral Trek scale:
 
 | | Median | Mean | Largest |
 |---|---:|---:|---:|
@@ -148,7 +152,7 @@ What it changes:
 - **Unrest from size** gains 0.05 per decade of people before the profile multiplier.
 - **Star classes and habitability rolls do not move:** `corePoints` stays in points.
 - **Star markers:** the size ladder tops out at 10 billion, which under 1% of Trek systems and
-  5–7% of Verse systems now pass. Raise `BRIGHT_POP` to 100 billion.
+  5–7% of Verse systems now pass. `BRIGHT_POP` raised to 100 billion.
 - Nothing new is persisted: people are derived from points.
 
 ### 4.2 Standard hulls
@@ -272,12 +276,16 @@ Tune the constants, never the formula.
 
 ## 6. Phases
 
-### Phase 0 — Rescale system population
+### Phase 0 — Rescale system population (delivered)
 
-- `peopleAtOne` ×20 in the Astral Trek, Astral Imperium, Grimdark and Verse packs.
-- Raise the star marker ladder's `BRIGHT_POP` to 100 billion.
-- Update the tests that pin the scale and the people-scaled economy figures.
-- Update [system-population.md](system-population.md) and the wiki table.
+- `peopleAtOne` ×20 in every pack with a system scale: Astral Trek 20M, Astral Imperium 40M,
+  Grimdark 60M, Verse 100M, Near Future 20M, Sword & Planet 8M. Exponent and `corePoints`
+  unchanged.
+- The star marker ladder's `BRIGHT_POP` raised to 100 billion.
+- Tests that pin the scale and the people-scaled economy figures updated; the faction-access delta
+  test relaxed to two decimals, where comfort moves with the scale.
+- [system-population.md](system-population.md), the wiki (Astral Cartographer, Setting Packs)
+  updated.
 - **Exit:** an average habitable system reads about a billion in Astral Trek; the suite passes.
 
 ### Phase 1 — Capacity polities equip from capacity
