@@ -130,8 +130,24 @@ describe("verdant template", () => {
     expect(heightmapTemplates.verdant).toBeDefined();
     expect(heightmapTemplates.verdant.id).toBe(21);
     expect(heightmapTemplates.verdant.probability).toBe(0);
+    expect(heightmapTemplates.verdant.name).toBe("Its Full of Stars");
     expect(heightmapTemplates.verdant.template).toContain("Add 21 all 0 0");
     expect(heightmapTemplates.verdant.template).toContain("Hill 15-20 5-10 5-95 5-95");
+  });
+});
+
+describe("galaxy template", () => {
+  it("is registered with id 22 and carries the supplied steps", async () => {
+    const { heightmapTemplates } = await import("@/data/heightmap-templates");
+    expect(heightmapTemplates.galaxy).toBeDefined();
+    expect(heightmapTemplates.galaxy.id).toBe(22);
+    expect(heightmapTemplates.galaxy.probability).toBe(0);
+    expect(heightmapTemplates.galaxy.name).toBe("Galaxy Silhouette");
+    expect(heightmapTemplates.galaxy.template).toContain("Add 21 all 0 0");
+    expect(heightmapTemplates.galaxy.template).toContain("Mask 15 0 0 0");
+    expect(heightmapTemplates.galaxy.template).toContain("Hill 20 5-10 10-90 10-90");
+    expect(heightmapTemplates.galaxy.template).toContain("Add 3 0-19 0 0");
+    expect(heightmapTemplates.galaxy.template).toContain("Mask 12 0 0 0");
   });
 });
 

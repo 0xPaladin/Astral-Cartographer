@@ -1037,8 +1037,14 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(setMode).toHaveBeenCalledWith("map2d");
   });
 
-  it("pins the Verdant Expanse shape to its template and forced biome", async () => {
+  it("pins Its Full of Stars and Galaxy Silhouette to their templates and forced biome", async () => {
     const controller = new AstralShellController({ generateSectorMap: vi.fn(async () => {}) });
+    expect(controller.getState()).toMatchObject({
+      sectorMapWidth: 1200,
+      sectorMapHeight: 1200,
+      sectorPixelDistance: 83
+    });
+
     controller.updateSectorOptions({ shape: "verdant" });
 
     await controller.generateSector("Sector-Verdant");
@@ -1046,10 +1052,36 @@ describe("AstralShell 3-tab UI & controller", () => {
     expect(options.generation.template).toBe("verdant");
     expect(options.generation.biome).toBe("Temperate deciduous forest");
 
+    controller.updateSectorOptions({ shape: "galaxy" });
+    await controller.generateSector("Sector-Galaxy");
+
+    expect(options.generation.template).toBe("galaxy");
+    expect(options.generation.biome).toBe("Temperate deciduous forest");
+
     controller.updateSectorOptions({ shape: "pangea" });
     await controller.generateSector("Sector-Verdant-2");
     expect(options.generation.template).toBe("pangea");
     expect(options.generation.biome).toBeUndefined();
+  });
+
+  it("keeps the 1200x1200 galaxy defaults editable, including 83 ly/px and larger scales", () => {
+    const controller = new AstralShellController({ generateSectorMap: vi.fn(async () => {}) });
+    expect(controller.getState()).toMatchObject({
+      sectorMapWidth: 1200,
+      sectorMapHeight: 1200,
+      sectorPixelDistance: 83
+    });
+
+    controller.updateSectorOptions({ mapWidth: 960, mapHeight: 720, pixelDistance: 120 });
+    expect(controller.getState()).toMatchObject({
+      sectorMapWidth: 960,
+      sectorMapHeight: 720,
+      sectorPixelDistance: 120
+    });
+    expect(options.map.units.distance.scale).toBe(120);
+
+    controller.updateSectorOptions({ pixelDistance: 999 });
+    expect(controller.getState().sectorPixelDistance).toBe(200);
   });
 
   it("renders scale bar, opens the system editor on a system click, 3-tier breadcrumb, and context-sensitive menus", async () => {

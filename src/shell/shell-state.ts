@@ -217,7 +217,7 @@ const QUALITY_TIERS: readonly OrogenQuality[] = ["preview", "fast", "balanced", 
 export type ShellTabId = "create" | "layers" | "editors";
 export type ViewScaleLevel = "sector" | "system" | "planet";
 export type StoryShellMode = "off" | "cover" | "play" | "playtest";
-export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious" | "verdant";
+export type SectorShapeId = "lowIsland" | "pangea" | "isthmus" | "oldWorld" | "fractious" | "verdant" | "galaxy";
 export type SectorStylePresetId = "astral" | "astralSchematic";
 
 export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: string; biome?: string }> = {
@@ -226,7 +226,8 @@ export const SECTOR_SHAPES: Record<SectorShapeId, { label: string; template: str
   isthmus: { label: "Stellar Filament", template: "isthmus" },
   oldWorld: { label: "Twin Arms", template: "oldWorld" },
   fractious: { label: "Shattered Drift", template: "fractious" },
-  verdant: { label: "Verdant Expanse", template: "verdant", biome: "Temperate deciduous forest" }
+  verdant: { label: "Its Full of Stars", template: "verdant", biome: "Temperate deciduous forest" },
+  galaxy: { label: "Galaxy Silhouette", template: "galaxy", biome: "Temperate deciduous forest" }
 };
 
 /** The point or sibling the inspector is showing. */
@@ -853,9 +854,9 @@ export class AstralShellController {
       systemLocalCultures: false,
       sectorSeed: "Sector-1",
       sectorShape: "oldWorld",
-      sectorMapWidth: 1280,
-      sectorMapHeight: 800,
-      sectorPixelDistance: 3,
+      sectorMapWidth: 1200,
+      sectorMapHeight: 1200,
+      sectorPixelDistance: 83,
       sectorStellarDensity: 100,
       sectorPreset: ASTRAL_DEFAULT_PRESET,
       sectorStylePreset: "astral",
@@ -1835,14 +1836,14 @@ export class AstralShellController {
       ...(patch.mapWidth !== undefined ? { sectorMapWidth: Math.max(240, Math.round(patch.mapWidth)) } : {}),
       ...(patch.mapHeight !== undefined ? { sectorMapHeight: Math.max(135, Math.round(patch.mapHeight)) } : {}),
       ...(patch.pixelDistance !== undefined
-        ? { sectorPixelDistance: Math.max(0.01, Math.min(20, patch.pixelDistance)) }
+        ? { sectorPixelDistance: Math.max(0.01, Math.min(200, patch.pixelDistance)) }
         : {}),
       ...(patch.stellarDensity !== undefined
         ? { sectorStellarDensity: Math.max(0, Math.min(500, Math.round(patch.stellarDensity))) }
         : {})
     });
     if (patch.pixelDistance !== undefined && typeof options !== "undefined" && options?.map?.units?.distance) {
-      options.map.units.distance.scale = Math.max(0.01, Math.min(20, patch.pixelDistance));
+      options.map.units.distance.scale = Math.max(0.01, Math.min(200, patch.pixelDistance));
       if (this.state.viewLevel === "sector" && typeof Layers !== "undefined") Layers.draw("scaleBar");
     }
     if (patch.stellarDensity !== undefined && typeof options !== "undefined" && options?.map?.climate) {

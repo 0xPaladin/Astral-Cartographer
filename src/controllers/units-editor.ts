@@ -37,7 +37,7 @@ const TEMPLATE = /* html */ `
       </div>
       <div data-tip="${t("Select how many distance units are in one pixel")}">
         <i data-locked="0" id="lock_distanceScale" class="icon-lock-open"></i>
-        <slider-input id="distanceScaleInput" min=".01" max="20" step=".1" value="3">
+        <slider-input id="distanceScaleInput" min=".01" max="200" step=".1" value="3">
           <label>${t("1 map pixel")}:</label>
         </slider-input>
       </div>

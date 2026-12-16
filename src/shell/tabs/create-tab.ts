@@ -85,8 +85,8 @@ export function createCreateTab(controller: AstralShellController): TabPanelHand
           </div>
           <div class="astral-field">
             <label class="astral-field__label">Scale (ly / px)</label>
-            <input type="range" class="astral-range" data-bind="sectorPixelDistance" min="0.01" max="20" step="0.01" />
-            <input type="number" class="astral-number" data-number="sectorPixelDistance" min="0.01" max="20" step="0.01" />
+            <input type="range" class="astral-range" data-bind="sectorPixelDistance" min="0.01" max="200" step="0.01" />
+            <input type="number" class="astral-number" data-number="sectorPixelDistance" min="0.01" max="200" step="0.01" />
           </div>
           <div class="astral-field">
             <label class="astral-field__label" title="Controls precipitation / habitability density across sector biomes">Stellar Density</label>

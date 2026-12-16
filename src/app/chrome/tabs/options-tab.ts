@@ -325,7 +325,7 @@ const TEMPLATE = /* html */ `
       </td>
       <td>${t("Pixel distance")}</td>
       <td colspan="2">
-        <slider-input id="pixelDistance" data-option="pixelDistance" min=".01" max="20" step=".1" value="3"></slider-input>
+        <slider-input id="pixelDistance" data-option="pixelDistance" min=".01" max="200" step=".1" value="3"></slider-input>
       </td>
     </tr>
     <tr data-tip="${t("Select template or precreated heightmap to be used on generation")}">
