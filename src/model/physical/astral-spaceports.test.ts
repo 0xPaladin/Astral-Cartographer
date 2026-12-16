@@ -1,40 +1,33 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  SPACEPORT_MAJOR_DEVELOPMENT,
-  SPACEPORT_STATION_DEVELOPMENT,
+  SPACEPORT_MAJOR_POPULATION,
+  SPACEPORT_STATION_POPULATION,
   spaceportTierFor,
-  spaceportTierForDevelopment,
+  spaceportTierForBurgClass,
   spaceportTierLabel
 } from "./astral-spaceports";
 
 describe("Astral spaceport tiers", () => {
-  it("upgrades a spaceport by the system's development", () => {
-    expect(spaceportTierForDevelopment(0)).toBe("outpost");
-    expect(spaceportTierForDevelopment(SPACEPORT_STATION_DEVELOPMENT - 1)).toBe("outpost");
-    expect(spaceportTierForDevelopment(SPACEPORT_STATION_DEVELOPMENT)).toBe("station");
-    expect(spaceportTierForDevelopment(SPACEPORT_MAJOR_DEVELOPMENT - 1)).toBe("station");
-    expect(spaceportTierForDevelopment(SPACEPORT_MAJOR_DEVELOPMENT)).toBe("major");
-    expect(spaceportTierForDevelopment(100)).toBe("major");
+  it("reads the tier from FMG's settlement class", () => {
+    expect(spaceportTierForBurgClass("capital", 1)).toBe("major");
+    expect(spaceportTierForBurgClass("city", 6)).toBe("major");
+    expect(spaceportTierForBurgClass("town", 3)).toBe("station");
+    expect(spaceportTierForBurgClass("village", 1)).toBe("outpost");
+    expect(spaceportTierForBurgClass("hamlet", 0.05)).toBe("outpost");
+  });
+
+  it("falls back to FMG's population bands for custom or missing classes", () => {
+    expect(spaceportTierForBurgClass("custom", SPACEPORT_MAJOR_POPULATION)).toBe("major");
+    expect(spaceportTierForBurgClass(undefined, SPACEPORT_STATION_POPULATION)).toBe("outpost");
+    expect(spaceportTierForBurgClass(undefined, SPACEPORT_STATION_POPULATION + 0.1)).toBe("station");
+    expect(spaceportTierForBurgClass("fort", 1)).toBe("outpost");
   });
 
   it("gives every inhabited system a spaceport and leaves the uninhabited without one", () => {
-    expect(spaceportTierFor({ population: 0 }, 80)).toBeUndefined();
-    expect(spaceportTierFor({ i: 1, population: 4 }, 45)).toBe("station");
-    expect(spaceportTierFor({ i: 1, population: 4, removed: true }, 90)).toBeUndefined();
-  });
-
-  it("reads the system's development from the map cell, then its culture", () => {
-    vi.stubGlobal("pack", {
-      cells: { development: [10, 90] },
-      cultures: [{ i: 0 }, { i: 1, development: 60 }]
-    });
-    try {
-      expect(spaceportTierFor({ i: 1, population: 2, cell: 0 })).toBe("outpost");
-      expect(spaceportTierFor({ i: 2, population: 2, cell: 1 })).toBe("major");
-      expect(spaceportTierFor({ i: 3, population: 2, cell: 99, culture: 1 })).toBe("station");
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(spaceportTierFor({ population: 0, group: "town" })).toBeUndefined();
+    expect(spaceportTierFor({ i: 1, population: 4, group: "town" })).toBe("station");
+    expect(spaceportTierFor({ i: 1, population: 4, group: "city", removed: true })).toBeUndefined();
+    expect(spaceportTierFor({ i: 1, population: 2, capital: 1 })).toBe("major");
   });
 
   it("labels tiers for the UI", () => {

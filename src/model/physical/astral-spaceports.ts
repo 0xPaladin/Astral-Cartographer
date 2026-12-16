@@ -1,18 +1,29 @@
-// Every inhabited Astral star system has a spaceport; its tier follows the system's development.
-// See docs/plans/astral-spaceports.md.
+// Every inhabited Astral star system has a spaceport; its tier follows FMG's burg class and
+// population band. See docs/plans/astral-spaceports.md.
 
 import type { DevelopmentTier } from "@/types/development";
 
 export type SpaceportTier = DevelopmentTier;
 
-/** Development levels where a spaceport upgrades: orbital station, then major starport. */
-export const SPACEPORT_STATION_DEVELOPMENT = 34; // Fission & Orbital (TL3)
-export const SPACEPORT_MAJOR_DEVELOPMENT = 78; // Galactic (TL5)
+/** FMG's default city class starts at 5 population points; towns sit above villages (2). */
+export const SPACEPORT_MAJOR_POPULATION = 5;
+export const SPACEPORT_STATION_POPULATION = 2;
 
-/** The spaceport tier a development level supports. */
-export function spaceportTierForDevelopment(development: number): SpaceportTier {
-  if (development >= SPACEPORT_MAJOR_DEVELOPMENT) return "major";
-  if (development >= SPACEPORT_STATION_DEVELOPMENT) return "station";
+const MAJOR_CLASSES = new Set(["capital", "city"]);
+const STATION_CLASSES = new Set(["town"]);
+const OUTPOST_CLASSES = new Set(["village", "hamlet"]);
+
+/** The spaceport tier for a settlement class, falling back to FMG's population bands for custom classes. */
+export function spaceportTierForBurgClass(
+  group: string | undefined,
+  population: number,
+  capital = false
+): SpaceportTier {
+  if (capital || (group && MAJOR_CLASSES.has(group))) return "major";
+  if (group && STATION_CLASSES.has(group)) return "station";
+  if (group && OUTPOST_CLASSES.has(group)) return "outpost";
+  if (population >= SPACEPORT_MAJOR_POPULATION) return "major";
+  if (population > SPACEPORT_STATION_POPULATION) return "station";
   return "outpost";
 }
 
@@ -20,21 +31,14 @@ export interface SpaceportBurg {
   i?: number;
   removed?: boolean;
   population?: number;
-  cell?: number;
-  culture?: number;
+  group?: string;
+  capital?: number;
 }
 
 /** The spaceport tier of a sector system, or undefined when it has no inhabitants. */
-export function spaceportTierFor(burg: SpaceportBurg, development?: number): SpaceportTier | undefined {
+export function spaceportTierFor(burg: SpaceportBurg): SpaceportTier | undefined {
   if (!burg?.i || burg.removed || (burg.population ?? 0) <= 0) return undefined;
-  const cells = typeof pack === "undefined" ? undefined : pack?.cells;
-  const cultures = typeof pack === "undefined" ? undefined : pack?.cultures;
-  const level =
-    development ??
-    (burg.cell !== undefined ? cells?.development?.[burg.cell] : undefined) ??
-    cultures?.[burg.culture ?? 0]?.development ??
-    0;
-  return spaceportTierForDevelopment(level);
+  return spaceportTierForBurgClass(burg.group, burg.population ?? 0, Boolean(burg.capital));
 }
 
 /** Display label for a spaceport tier. */

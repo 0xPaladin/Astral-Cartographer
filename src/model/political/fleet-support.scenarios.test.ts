@@ -106,7 +106,7 @@ describe("fleet support on a generated sector", () => {
     expect(median).toBeLessThanOrEqual(8);
   });
 
-  it("drafts a hundred-system polity 4,000–6,000 standard hulls at alert 4, funded and within the block cap", () => {
+  it("drafts a hundred-system polity 4,000–6,000 standard hulls at alert 4, funded and without sub-formations", () => {
     const states = living(pack.states).filter(state => {
       const burgs = living(pack.burgs).filter(burg => burg.state === state.i);
       return burgs.length >= 85 && burgs.length <= 110;
@@ -125,10 +125,13 @@ describe("fleet support on a generated sector", () => {
       expect(ledger.forces.fielded).toBeLessThanOrEqual(ledger.forces.establishment);
       expect(hulls).toBeCloseTo(ledger.forces.fielded, 0); // the draft carries the whole fielded hulls
       expect(Military.getUpkeep(state.i)).toBe(1); // fully funded
+      for (const formation of state.formations ?? []) {
+        expect(formation.childIds).toEqual([]);
+        expect(["fleet", "army"]).toContain(formation.echelon);
+      }
       for (const regiment of state.military ?? []) {
         if (!regiment.n) continue;
         expect((regiment.units ?? []).length).toBeGreaterThan(0);
-        expect((regiment.units ?? []).length).toBeLessThanOrEqual(20);
       }
     }
   });

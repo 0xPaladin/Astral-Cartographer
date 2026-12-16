@@ -91,7 +91,7 @@ function openFormations(
   const attackers = formationRegiments(attackerStateId, attackerFormationId);
   const defenders = formationRegiments(defenderStateId, defenderFormationId);
   if (!attackers.length || !defenders.length) {
-    tip("Both formations need living regiments to fight", false, "warn");
+    tip("Both formations need living forces to fight", false, "warn");
     return;
   }
   openBattle(attackers, defenders);

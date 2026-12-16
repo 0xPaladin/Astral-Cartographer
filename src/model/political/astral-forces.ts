@@ -4,7 +4,20 @@
 
 import { patrolPosture } from "@/model/physical/formation-posture";
 
-export type FormationEchelon = "fleet" | "army" | "corps" | "taskForce" | "division" | "garrison";
+export type FormationEchelon =
+  | "fleet"
+  | "army"
+  | "corps"
+  | "combinedArmsGroup"
+  | "strikeGroup"
+  | "taskForce"
+  | "division"
+  | "garrison";
+
+/** A user-created battle group under a fleet or army. */
+export function isFormationGroup(formation: Formation): boolean {
+  return formation.echelon === "combinedArmsGroup" || formation.echelon === "strikeGroup";
+}
 
 export type FormationRole =
   | "command"

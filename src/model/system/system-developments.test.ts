@@ -239,8 +239,11 @@ describe("system development operations", () => {
       anchor: { type: "region", bodyId: "planet-1", regionId: "region-1" }
     });
 
-    const major = seedSystemDevelopments(host(), { population: 5, development: 90 });
-    expect(major.developments[0]).toMatchObject({ defId: "spaceport", tier: "major" });
+    const city = seedSystemDevelopments(host(), { population: 6, group: "city" });
+    expect(city.developments[0]).toMatchObject({ defId: "spaceport", tier: "major" });
+
+    const town = seedSystemDevelopments(host(), { population: 3, group: "town" });
+    expect(town.developments[0]).toMatchObject({ defId: "spaceport", tier: "station" });
 
     const uninhabited = seedSystemDevelopments(host(), { population: 0 });
     expect(uninhabited.developments).toHaveLength(1);

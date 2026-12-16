@@ -14,6 +14,7 @@ import type { ResolvedRoster, UnitCategory, UnitType } from "@/data/roster-conte
 import { spaceStatsOf } from "@/data/space-classes";
 import { type BattleTacticalOrder, categoryShares } from "@/model/battle/battle";
 import type { Regiment } from "@/model/political/military-generator";
+import { isAstralMilitaryUnits } from "@/model/political/military-units";
 import type { ArmyBlock, ArmyUnit } from "@/types/battle";
 import type { ArmyStance } from "@/types/living";
 
@@ -143,12 +144,18 @@ export function isCivilianUnit(id: string): boolean {
  * (it is a marker, never handed to `battle.ts`).
  */
 export function normalizeArmy(regiment: Regiment, maxSlots: number, knownTypes?: Record<string, UnitType>): void {
+  // Astral formations and groups carry their whole force in one battle unit, not a 20-block squadron.
+  const astralFormation =
+    regiment.formationId !== undefined &&
+    typeof options !== "undefined" &&
+    isAstralMilitaryUnits(options?.map?.military?.units);
+  const limit = astralFormation ? Number.POSITIVE_INFINITY : maxSlots;
   const units = regiment.units ?? [];
   const pruned: ArmyBlock[] = [];
   for (const block of units) {
     if (block.hp <= 0) continue;
     if (block.type !== "fleet" && knownTypes && !knownTypes[block.type]) continue;
-    if (pruned.length >= maxSlots) break;
+    if (pruned.length >= limit) break;
     pruned.push({ ...block, hp: Math.min(1, block.hp), exp: Math.min(9, Math.max(0, block.exp ?? 0)) });
   }
   pruned.sort((a, b) => b.hp - a.hp || a.type.localeCompare(b.type));

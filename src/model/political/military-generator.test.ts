@@ -8,6 +8,7 @@ import { StateOrders } from "@/model/economy/state-orders";
 import { SystemEconomy } from "@/model/economy/system-economy";
 import { SystemUpkeep } from "@/model/economy/system-upkeep";
 import { Trade } from "@/model/economy/trade";
+import { formationComponentIds } from "@/model/political/astral-forces";
 import { fleetHulls, fleetUpkeep } from "@/model/political/fleet-support";
 import { Military, type Regiment } from "@/model/political/military-generator";
 import {
@@ -459,7 +460,7 @@ describe("Astral military units and generator", () => {
     expect(land[0]!.a).toBe(300);
   });
 
-  it("generates theaters, fleets, armies, garrisons and a capital reserve", () => {
+  it("generates simple top-level fleets and armies with a capital reserve, without sub-formations", () => {
     setupAstralPack(85);
     Military.generate();
     const state = pack.states[1]!;
@@ -471,13 +472,15 @@ describe("Astral military units and generator", () => {
     expect(formations.length).toBeGreaterThan(0);
     expect(formations.every(formation => formation.posture)).toBe(true);
     expect(formations.every(formation => formation.readiness === 1)).toBe(true);
+    expect(formations.every(formation => formation.childIds.length === 0)).toBe(true);
+    expect(formations.every(formation => formation.echelon === "fleet" || formation.echelon === "army")).toBe(true);
 
     for (const formation of formations) {
       expect(formation.state).toBe(1);
       expect(formation.theater).toBeGreaterThanOrEqual(0);
       expect(formation.theater).toBeLessThan(theaters.length);
+      expect(formation.regimentIds).toHaveLength(1);
       expect(formation.regimentIds.every(id => state.military!.some(regiment => regiment.i === id))).toBe(true);
-      expect(formation.childIds.every(id => formations.some(child => child.i === id))).toBe(true);
     }
 
     for (const regiment of state.military ?? []) {
@@ -486,21 +489,12 @@ describe("Astral military units and generator", () => {
       expect(formations.some(formation => formation.i === regiment.formationId)).toBe(true);
     }
 
-    const componentIds = (formation: (typeof formations)[number]): Set<number> => {
-      const ids = new Set(formation.regimentIds);
-      for (const childId of formation.childIds) {
-        const child = formations.find(candidate => candidate.i === childId);
-        if (child) for (const id of componentIds(child)) ids.add(id);
-      }
-      return ids;
-    };
-
     const fleets = formations.filter(formation => formation.echelon === "fleet");
     const armies = formations.filter(formation => formation.echelon === "army");
     expect(fleets.length).toBeGreaterThan(0);
     expect(armies.length).toBeGreaterThan(0);
-    for (const fleet of fleets) expect(componentIds(fleet).size).toBeGreaterThan(0);
-    for (const army of armies) expect(componentIds(army).size).toBeGreaterThan(0);
+    for (const fleet of fleets) expect(Military.getFormationForces(1, fleet.i)).not.toEqual({});
+    for (const army of armies) expect(Military.getFormationForces(1, army.i)).not.toEqual({});
 
     const reserve = formations.filter(formation => formation.role === "reserve");
     expect(reserve.length).toBeGreaterThan(0);
@@ -660,48 +654,94 @@ describe("Astral military units and generator", () => {
     expect(forces.fielded).toBeLessThanOrEqual(forces.establishment);
     expect(hulls).toBeCloseTo(forces.fielded, 3); // the draft carries the whole fielded hulls
     expect(ships).toBeGreaterThan(3000);
+    expect((state.formations ?? []).every(formation => formation.childIds.length === 0)).toBe(true);
     for (const regiment of state.military ?? []) {
       if (!regiment.n) continue;
-      expect((regiment.units ?? []).length).toBeLessThanOrEqual(20);
       expect((regiment.units ?? []).length).toBeGreaterThan(0);
     }
     expect(Military.getUpkeep(1)).toBe(1); // fully funded
   });
 
-  it("adds, edits and removes formation squadrons and regiments", () => {
+  it("edits formation totals by type and creates, edits and removes groups", () => {
     setupAstralPack(85);
     Military.generate();
     const state = pack.states[1]!;
     const fleet = state.formations!.find(formation => formation.echelon === "fleet")!;
-    const before = Military.getFleetShips(1);
-
-    const id = Military.addFormationRegiment(1, fleet.i, "destroyer_squadrons", 12, "Test Destroyers");
-    expect(fleet.regimentIds).toContain(id);
-    const added = state.military!.find(regiment => regiment.i === id)!;
-    expect(added.n).toBe(1);
-    expect(added.formationId).toBe(fleet.i);
-    expect(added.name).toBe("Test Destroyers");
-    expect(added.u.destroyer_squadrons).toBe(120); // ten troop points a ship
-    expect(Military.getFleetShips(1, [id])).toBeCloseTo(12, 5);
-    expect(Military.getFleetShips(1)).toBeCloseTo(before + 12, 5);
-
-    Military.setFormationRegiment(1, fleet.i, id, { destroyer_squadrons: 5, frigate_squadrons: 4 }, "Escort Group");
-    expect(added.name).toBe("Escort Group");
-    expect(added.u).toEqual({ destroyer_squadrons: 50, frigate_squadrons: 40 });
-    expect(added.a).toBe(90);
-    expect(Military.getFleetShips(1, [id])).toBeCloseTo(9, 5);
-    expect(() => Military.setFormationRegiment(1, fleet.i, id, { marines: 100 })).toThrow(/fleet branch/);
-    expect(() => Military.addFormationRegiment(1, fleet.i, "destroyer_squadrons", 0)).toThrow(/positive/);
-
-    Military.removeFormationRegiment(1, fleet.i, id);
-    expect(state.military!.some(regiment => regiment.i === id)).toBe(false);
-    expect(fleet.regimentIds).not.toContain(id);
-
     const army = state.formations!.find(formation => formation.echelon === "army")!;
-    const groundId = Military.addFormationRegiment(1, army.i, "marines", 200, "Marine Detachment");
-    const ground = state.military!.find(regiment => regiment.i === groundId)!;
-    expect(ground.n).toBe(0);
-    expect(ground.u.marines).toBe(200);
+
+    Military.setFormationForces(1, fleet.i, { destroyer_squadrons: 12, cruiser_squadrons: 4 });
+    expect(Military.getFormationForces(1, fleet.i)).toEqual({
+      destroyer_squadrons: 12,
+      cruiser_squadrons: 4
+    });
+    expect(Military.getFleetShips(1, formationComponentIds(fleet, state.formations!))).toBeCloseTo(16, 5);
+    expect(() => Military.setFormationForces(1, fleet.i, { marines: 5 })).toThrow(/fleet branch/);
+
+    const groupId = Military.addFormationGroup(1, fleet.i, "strikeGroup", "1st Strike Group", {
+      destroyer_squadrons: 5,
+      cruiser_squadrons: 1
+    });
+    const group = state.formations!.find(formation => formation.i === groupId)!;
+    expect(group.parent).toBe(fleet.i);
+    expect(group.echelon).toBe("strikeGroup");
+    expect(fleet.childIds).toContain(groupId);
+    expect(Military.getFormationForces(1, groupId)).toEqual({
+      destroyer_squadrons: 5,
+      cruiser_squadrons: 1
+    });
+    expect(Military.getFormationForces(1, fleet.i)).toEqual({
+      destroyer_squadrons: 12,
+      cruiser_squadrons: 4
+    });
+    const groupReg = state.military!.find(regiment => group.regimentIds.includes(regiment.i))!;
+    expect(groupReg.name).toBe("1st Strike Group");
+    expect(groupReg.u.destroyer_squadrons).toBe(50);
+    expect(() => Military.addFormationGroup(1, fleet.i, "strikeGroup", "Too Big", { destroyer_squadrons: 99 })).toThrow(
+      /Not enough/
+    );
+    expect(() => Military.addFormationGroup(1, fleet.i, "strikeGroup", "Wrong", { marines: 1 })).toThrow(
+      /fleet branch/
+    );
+
+    Military.setFormationGroup(
+      1,
+      fleet.i,
+      groupId,
+      { destroyer_squadrons: 4, cruiser_squadrons: 2 },
+      "Strike Group Alpha"
+    );
+    expect(group.name).toBe("Strike Group Alpha");
+    expect(groupReg.name).toBe("Strike Group Alpha");
+    expect(Military.getFormationForces(1, fleet.i)).toEqual({
+      destroyer_squadrons: 12,
+      cruiser_squadrons: 4
+    });
+    const baseReg = state.military!.find(regiment => fleet.regimentIds.includes(regiment.i))!;
+    expect(baseReg.u).toMatchObject({ destroyer_squadrons: 80, cruiser_squadrons: 20 });
+    expect(formationComponentIds(fleet, state.formations!).sort()).toEqual([baseReg.i, groupReg.i].sort());
+    expect(() => Military.setFormationForces(1, fleet.i, { destroyer_squadrons: 3, cruiser_squadrons: 4 })).toThrow(
+      /groups exceed/
+    );
+
+    Military.removeFormationGroup(1, fleet.i, groupId);
+    expect(state.formations!.some(formation => formation.i === groupId)).toBe(false);
+    expect(state.military!.some(regiment => regiment.i === groupReg.i)).toBe(false);
+    expect(fleet.childIds).not.toContain(groupId);
+    expect(Military.getFormationForces(1, fleet.i)).toEqual({
+      destroyer_squadrons: 12,
+      cruiser_squadrons: 4
+    });
+
+    Military.setFormationForces(1, army.i, { marines: 300, armor: 100 });
+    const cagId = Military.addFormationGroup(1, army.i, "combinedArmsGroup", "1st CAG", {
+      marines: 200,
+      armor: 50
+    });
+    expect(Military.getFormationForces(1, cagId)).toEqual({ marines: 200, armor: 50 });
+    expect(Military.getFormationForces(1, army.i)).toEqual({ marines: 300, armor: 100 });
+    const cagReg = state.military!.find(regiment => regiment.formationId === cagId)!;
+    expect(cagReg.n).toBe(0);
+    expect(cagReg.u).toMatchObject({ marines: 200, armor: 50 });
   });
 
   it("leaves fantasy military without Astral commands", () => {

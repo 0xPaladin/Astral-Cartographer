@@ -2,21 +2,23 @@
 
 Updated: 2026-12-16. **Status: shipped.**
 
-Every inhabited star system has a spaceport. Its tier follows the system's development instead of
-being tied to a coastal or river port (`burg.port`, which remains the legacy shipyard flag).
+Every inhabited star system has a spaceport. Its tier follows FMG's settlement class (`burg.group`:
+capital, city, town, village, hamlet) and the population band that class implies, instead of being
+tied to development or to a coastal/river port (`burg.port`, which remains the legacy shipyard flag).
 
 ## Rule
 
 `spaceportTierFor(burg)` in `src/model/physical/astral-spaceports.ts` returns `undefined` for a
 removed or uninhabited system (no population points), else a `DevelopmentTier`:
 
-| Tier | Development | Meaning |
-| :--- | ---: | :--- |
-| `outpost` | below 34 | frontier landing field / outpost |
-| `station` | 34–77 | orbital station (Fission & Orbital through Advanced Interstellar) |
-| `major` | 78+ | major galactic starport |
+| Tier | FMG settlement class | Population fallback |
+| :--- | :--- | :--- |
+| `major` | `capital`, `city` | 5+ points |
+| `station` | `town` | over 2 points |
+| `outpost` | `village`, `hamlet` | 2 points or fewer |
 
-Development is read from the system's map cell, falling back to its culture, then `0`.
+Capitals count as `major`; custom or missing group names fall back to FMG's default population
+bands (city min 5, village max 2, town default).
 
 ## Where it shows
 
@@ -38,6 +40,6 @@ Households and worlds keep reading `SystemOriginContext.port` from the legacy fl
 
 ## Tests
 
-`astral-spaceports.test.ts` covers thresholds, inhabited/uninhabited handling, cell/culture
-fallback and labels; `system-developments.test.ts` covers seeded tiers and anchors;
+`astral-spaceports.test.ts` covers the settlement classes, population fallback, inhabited/uninhabited
+handling and labels; `system-developments.test.ts` covers seeded tiers and anchors;
 `astral-naming.test.ts` covers the tiered trait; `draw-systems.dom.test.ts` covers the tiered tick.

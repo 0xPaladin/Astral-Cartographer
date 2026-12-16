@@ -1,7 +1,7 @@
 // Pure helpers for location-anchored system developments. See docs/plans/system-developments.md.
 import type { SystemModel } from "@/bridge/system/system-model";
 import { DEVELOPMENTS_BY_ID } from "@/data/developments";
-import { type SpaceportTier, spaceportTierForDevelopment } from "@/model/physical/astral-spaceports";
+import { type SpaceportTier, spaceportTierForBurgClass } from "@/model/physical/astral-spaceports";
 import type { DevelopmentAnchor, DevelopmentStatus, DevelopmentTier, SystemDevelopment } from "@/types/development";
 
 export interface AddDevelopmentInput {
@@ -53,10 +53,10 @@ export interface LegacyInstallationBurg {
   shanty?: number;
   /** sector system population points; > 0 marks an inhabited system */
   population?: number;
-  /** the spaceport tier derived from the system's development */
+  /** FMG settlement class: capital, city, town, village, hamlet, or a custom group */
+  group?: string;
+  /** the spaceport tier derived from the system's burg class */
   spaceportTier?: SpaceportTier;
-  /** explicit development level, when no tier is supplied */
-  development?: number;
   /** whether the system has a spaceport regardless of the legacy port flag */
   spaceport?: boolean;
 }
@@ -230,12 +230,11 @@ export function resolveInstallationSummary(
   };
 }
 
-function resolveSpaceportTier(model: SystemModel, burg?: LegacyInstallationBurg): SpaceportTier | undefined {
+function resolveSpaceportTier(burg?: LegacyInstallationBurg): SpaceportTier | undefined {
   if (!burg) return undefined;
   if (burg.spaceportTier) return burg.spaceportTier;
   if (!((burg.population ?? 0) > 0 || burg.port)) return undefined;
-  const level = burg.development ?? model.society?.profile?.development;
-  return level === undefined ? "outpost" : spaceportTierForDevelopment(level);
+  return spaceportTierForBurgClass(burg.group, burg.population ?? 0, Boolean(burg.capital));
 }
 
 /** The homeworld's first region, or its high orbit when it has no region map. */
@@ -264,7 +263,7 @@ export function adoptLegacyInstallations(
   const anchor = bodyInstallationAnchor(model);
   if (!anchor) return model;
   const key = developmentAnchorKey(anchor);
-  const tier = resolveSpaceportTier(model, burg);
+  const tier = resolveSpaceportTier(burg);
   const links: Array<[Exclude<InstallationFeature, "capital">, string]> = [
     ["port", "spaceport"],
     ["citadel", "bastion"],
@@ -300,7 +299,7 @@ export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstalla
   if (model.developments.length > 0) return model;
   if (!model.bodies.length && !model.belts.length && !model.structures.length) return model;
 
-  const tier = resolveSpaceportTier(model, burg);
+  const tier = resolveSpaceportTier(burg);
   let next = burg ? adoptLegacyInstallations(model, burg, { lock: false, source: "generated" }) : model;
   if (tier && !next.developments.some(development => !development.removed && development.defId === "spaceport")) {
     const anchor = spaceportAnchor(next);
