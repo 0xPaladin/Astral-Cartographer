@@ -68,11 +68,18 @@ describe("CharactersEditor", () => {
     } as unknown as PackedGraph;
   });
 
+  function showAllStatuses(): void {
+    const select = document.querySelector<HTMLSelectElement>("#charactersStatusFilter")!;
+    select.value = "all";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
   it("renders background characters and heroes", () => {
     Characters.add({ name: "Bran", culture: 1, birth: 950, manual: true });
     Characters.add({ name: "Mara", culture: 1, birth: 940, hero: true, archetype: "warden", manual: true });
 
     CharactersEditor.open();
+    showAllStatuses();
 
     const body = document.querySelector("#charactersBodySection")!;
     expect(body.innerHTML).toContain("Bran");
@@ -100,6 +107,7 @@ describe("CharactersEditor", () => {
     ] as never;
 
     CharactersEditor.open();
+    showAllStatuses();
 
     const header = document.querySelector('#charactersEditorHeader [data-col="villain"]');
     expect(header?.textContent).toContain("Villain");
@@ -143,12 +151,14 @@ describe("CharactersEditor", () => {
   it("removes a character from the table and restores it", () => {
     const character = Characters.add({ name: "Bran", culture: 1, birth: 950 });
     CharactersEditor.open();
+    showAllStatuses();
 
     document.querySelector<HTMLElement>(`#characterRow-${character.i} [data-action="remove"]`)?.click();
     document.querySelector<HTMLButtonElement>(".dialog-buttonset > button")?.click();
     expect(Characters.get(character.i)?.removed).toBe(true);
 
     CharactersEditor.open();
+    showAllStatuses();
     const row = document.querySelector<HTMLElement>(`#characterRow-${character.i}`)!;
     expect(row.classList.contains("removed")).toBe(true);
     row.querySelector<HTMLElement>('[data-action="restore"]')?.click();
@@ -322,6 +332,7 @@ describe("CharactersEditor", () => {
       manual: true
     });
     CharactersEditor.open();
+    showAllStatuses();
 
     const row = document.querySelector(`#characterRow-${character.i}`)!;
     const select = row.querySelector<HTMLSelectElement>('[data-action="alignment"]')!;

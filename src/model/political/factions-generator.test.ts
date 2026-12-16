@@ -12,6 +12,7 @@ import {
   syncFactionState
 } from "@/model/political/factions-generator";
 import type { State } from "@/model/political/states-generator";
+import { Characters } from "@/model/society/characters";
 import type { Marker } from "@/model/story/markers-generator";
 import type { FactionOutpost } from "@/types/factions";
 import type { PackedGraph } from "@/types/packed-graph";
@@ -318,6 +319,27 @@ describe("FactionsGenerator", () => {
         expect(reg.units?.[0].hp).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("creates a leader character with alignment and traits for every organization", () => {
+    pack.cultures = [
+      { i: 0, name: "Wildlands" },
+      { i: 1, name: "Aeloran" }
+    ] as never;
+    const faction = Factions.add({
+      name: "Led Guild",
+      category: "commercial",
+      type: "merchant_consortium",
+      culture: 1,
+      hq: { cell: 10, burgId: 1, fortified: false, secrecy: 0 }
+    });
+
+    expect(faction.leaderId).toBeDefined();
+    const leader = Characters.get(faction.leaderId!);
+    expect(leader).toBeDefined();
+    expect(leader?.roles.some(role => role.target.kind === "faction" && role.target.id === faction.i)).toBe(true);
+    expect(leader?.alignment).toBeDefined();
+    expect((leader?.virtues?.length ?? 0) + (leader?.vices?.length ?? 0)).toBeGreaterThan(0);
   });
 
   it("seeds scope-respecting outposts and tiered influence so no initial faction is HQ-only", () => {

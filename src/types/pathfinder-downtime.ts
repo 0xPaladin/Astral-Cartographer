@@ -120,6 +120,8 @@ export interface BurgOrganization {
 export interface SystemOrganization extends BurgOrganization {
   anchor: SystemOrgAnchor;
   parentOrgId?: string;
+  /** Organization archetype id (shared catalog) when created from the setting catalog. */
+  archetypeId?: string;
   /** ID of the Sector Organization (`pack.factions[sectorFactionId]`) this entry belongs to. */
   sectorFactionId?: number;
   /** Computed share (0..100%) of the tied Sector Org site based on manpower and buildings. */

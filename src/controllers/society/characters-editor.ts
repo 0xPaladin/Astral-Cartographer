@@ -214,9 +214,9 @@ function open(focusId?: number): void {
   Dialog.closeAll(`#${dialogId}, .stable`);
   if (Layers.has("characters")) Layers.show("characters");
 
-  filterState = dialogState.get(dialogId, "filters", () => ({ search: "", status: "all", kind: "all" }));
+  filterState = dialogState.get(dialogId, "filters", () => ({ search: "", status: "active", kind: "all" }));
   filterState.search ??= "";
-  filterState.status ??= "all";
+  filterState.status ??= "active";
   filterState.kind ??= "all";
 
   renderDialog();

@@ -1,5 +1,5 @@
 import { Controllers } from "@/controllers";
-import { ALIGNMENTS, type Alignment } from "@/data/culture-traits";
+import type { Alignment } from "@/data/culture-traits";
 import {
   getPfBuilding,
   getPfRoom,
@@ -10,8 +10,17 @@ import {
   PF_TEAMS_CATALOG
 } from "@/data/pathfinder-downtime";
 import {
+  getSettingPack,
+  resolveOrganizationArchetype,
+  resolveOrganizationArchetypeDisplay,
+  resolveOrganizationArchetypes,
+  resolveOrganizationCategories,
+  resolveOrganizationPackage
+} from "@/data/settings";
+import {
   buildingName,
   capitalLabel,
+  factionArchetypeLabel,
   factionCategoryLabel,
   managerName,
   roomName,
@@ -36,6 +45,13 @@ import {
   nodeBuildings,
   syncFactionState
 } from "@/model/political/factions-generator";
+import {
+  createPackageBuildings,
+  createPackageTeams,
+  generateOrganizationName,
+  packageCapital
+} from "@/model/political/organization-packages";
+import { Characters } from "@/model/society/characters";
 import { formatPrice } from "@/model/units";
 import { Layers } from "@/renderers/layers";
 import { isAstralView } from "@/renderers/view-mode";
@@ -62,6 +78,7 @@ import {
 } from "@/ui/dialog/table";
 import type { FillBoxElement } from "@/ui/elements/fill-box";
 import { zoomTo } from "@/ui/map/zoom";
+import { organizationOverviewColumns, renderOrganizationOverviewRow } from "@/ui/organization-overview";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
@@ -112,23 +129,18 @@ function siteHeadcount(node: FactionHq | FactionOutpost, scale: DowntimeScale): 
   return headcount;
 }
 
-function stabilityTone(stabilityPct: number): string {
-  if (stabilityPct >= 70) return "positive";
-  if (stabilityPct < 40) return "negative";
-  return "";
-}
-
 function formatCheckResults(
   mode: "take10" | "roll",
   outcome: ReturnType<typeof resolveDowntimeDay>,
-  scale: DowntimeScale
+  scale: DowntimeScale,
+  settingId?: string
 ): string {
   const parts = outcome.results.map(res => {
     const earned =
       res.capitalType === "gp"
         ? formatPrice(res.earned)
-        : `${res.earned} ${capitalLabel(res.capitalType)}${res.earnedCost > 0 ? ` (${formatPrice(res.earnedCost)})` : ""}`;
-    return `${capitalLabel(res.capitalType)}: ${res.roll}+${res.modifier}=${res.total} → ${earned}`;
+        : `${res.earned} ${capitalLabel(res.capitalType, settingId)}${res.earnedCost > 0 ? ` (${formatPrice(res.earnedCost)})` : ""}`;
+    return `${capitalLabel(res.capitalType, settingId)}: ${res.roll}+${res.modifier}=${res.total} → ${earned}`;
   });
   const label = mode === "take10" ? t("Take 10 Day") : t("Roll Day");
   const summary = parts.length ? parts.join(" · ") : t("No earnings checks");
@@ -136,118 +148,7 @@ function formatCheckResults(
   return `${label} (${scale}×): ${summary} · Wages ${formatPrice(outcome.managerWageGp)} · Net ${deltaSign}${formatPrice(outcome.netGpDelta)}`;
 }
 
-const OVERVIEW_COL_WIDTH = "6.5em";
-
-const columns: EditorColumn<Faction>[] = [
-  { key: "locate", width: "1.4em", permanent: true },
-  { key: "color", width: "1.4em", permanent: true },
-  {
-    key: "name",
-    label: t("Organization"),
-    width: OVERVIEW_COL_WIDTH,
-    permanent: true,
-    sortBy: f => f.name || "",
-    sortType: "alpha"
-  },
-  { key: "icon", width: "1.8em" },
-  {
-    key: "category",
-    label: t("Category"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.category || "",
-    sortType: "alpha"
-  },
-  {
-    key: "allegiance",
-    label: t("Allegiance"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.allegiance || "",
-    sortType: "alpha"
-  },
-  {
-    key: "alignment",
-    label: t("Alignment"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.alignment || "",
-    sortType: "alpha"
-  },
-  {
-    key: "hq",
-    label: t("HQ"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => (f.hq.burgId ? pack.burgs?.[f.hq.burgId]?.name || "" : `Cell ${f.hq.cell}`),
-    sortType: "alpha"
-  },
-  {
-    key: "outposts",
-    label: t("Branches"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.outposts?.length || 0,
-    sortType: "number"
-  },
-  {
-    key: "scale",
-    label: t("Scale"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("Multiplier for staff, buildings and gp"),
-    sortBy: f => factionDowntimeMetrics(f).scale,
-    sortType: "number"
-  },
-  {
-    key: "headcount",
-    label: t("Staff"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => factionDowntimeMetrics(f).headcount,
-    sortType: "number"
-  },
-  {
-    key: "buildings",
-    label: t("Buildings"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => Living.getFactionYieldBreakdown(f).buildingCount,
-    sortType: "number"
-  },
-  {
-    key: "rooms",
-    label: t("Rooms"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => Living.getFactionYieldBreakdown(f).roomCount,
-    sortType: "number"
-  },
-  {
-    key: "capitalGp",
-    label: t("Treasury"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.capital?.gp ?? f.treasury ?? 0,
-    sortType: "number"
-  },
-  {
-    key: "income",
-    label: t("Take 10 / d"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("Pathfinder 1e Downtime net daily gp taking 10 (after manager wages)"),
-    sortBy: f => Living.getFactionYieldBreakdown(f).dailyIncome,
-    sortType: "number"
-  },
-  {
-    key: "corruption",
-    label: t("Corruption"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("User-tracked internal corruption (%)"),
-    sortBy: f => Living.getFactionYieldBreakdown(f).corruption,
-    sortType: "number"
-  },
-  {
-    key: "stability",
-    label: t("Stability"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("User-tracked organizational stability (%)"),
-    sortBy: f => Living.getFactionYieldBreakdown(f).stability,
-    sortType: "number"
-  },
-  { key: "details", width: "1.4em" },
-  { key: "remove", width: "1.4em", permanent: true }
-];
+const columns = organizationOverviewColumns();
 
 const factionsTable = initEditorTable<Faction>({ dialogId, getData: getFactionsData, onUpdate: renderFactionsPage });
 
@@ -328,6 +229,34 @@ function getFactionsData(): Faction[] {
 
 function renderDialog(): void {
   Dialog.destroy("factionsEditor");
+  const settingId = typeof options !== "undefined" ? options.generation?.setting : undefined;
+  const setting = getSettingPack(settingId);
+  const archetypes = resolveOrganizationArchetypes(settingId);
+  const categories = resolveOrganizationCategories(settingId);
+  const archetypeOptions = categories
+    .map(category => {
+      const options = archetypes
+        .filter(archetype => archetype.category === category)
+        .map(
+          archetype =>
+            `<option value="${archetype.id}">${escapeHtml(archetype.icon)} ${escapeHtml(archetype.name)}</option>`
+        )
+        .join("");
+      return options
+        ? `<optgroup label="${escapeHtml(factionCategoryLabel(category, settingId))}">${options}</optgroup>`
+        : "";
+    })
+    .join("");
+  const categoryFilterOptions = categories
+    .map(category => `<option value="${category}">${escapeHtml(factionCategoryLabel(category, settingId))}</option>`)
+    .join("");
+  const catalogNote = archetypes.length
+    ? `${setting.label} · ${archetypes.length} ${t("archetypes")}`
+    : t("No archetypes in this setting — create a custom organization");
+  const hqOptions = (pack.burgs ?? [])
+    .filter(burg => burg?.i && !burg.removed)
+    .map(burg => `<option value="${burg.i}">${escapeHtml(burg.name ?? `Burg ${burg.i}`)}</option>`)
+    .join("");
   const editorHtml = /* html */ `
     <div id="factionsEditor" class="dialog stable editorDialog">
       <style>
@@ -337,6 +266,18 @@ function renderDialog(): void {
           padding: 0.15em 0.35em;
         }
       </style>
+      <div id="factionsAddRow" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%; max-width:none; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid var(--ac-border, #334155);">
+        <input id="newFactionName" type="text" placeholder="${t("Organization name")}" style="flex:1 1 11em; min-width:0;" />
+        <select id="newFactionType" style="flex:1.5 1 13em; min-width:0;" data-tip="${escapeHtml(t("Organization archetypes from the active setting"))}">
+          <option value="">${t("Custom organization")}</option>
+          ${archetypeOptions}
+        </select>
+        <select id="newFactionHq" style="flex:1.5 1 14em; min-width:0;">
+          ${hqOptions || `<option value="">${t("No settlement")}</option>`}
+        </select>
+        <button id="createFactionButton" type="button" class="astral-btn astral-btn--primary">${t("+ Create")}</button>
+        <span class="boMuted" id="factionCatalogNote" style="font-size:0.8em;">${escapeHtml(catalogNote)}</span>
+      </div>
       <div id="factionsBodySection" class="table">
         ${renderEditorHeader({ dialogId, columns })}
         <div id="factionsRows"></div>
@@ -349,12 +290,7 @@ function renderDialog(): void {
           >${t("Category")}:
           <select id="factionsCategoryFilter">
             <option value="all">${t("All")}</option>
-            <option value="commercial">${escapeHtml(factionCategoryLabel("commercial"))}</option>
-            <option value="adventuring">${escapeHtml(factionCategoryLabel("adventuring"))}</option>
-            <option value="underworld">${escapeHtml(factionCategoryLabel("underworld"))}</option>
-            <option value="religious">${escapeHtml(factionCategoryLabel("religious"))}</option>
-            <option value="political">${escapeHtml(factionCategoryLabel("political"))}</option>
-            <option value="martial">${escapeHtml(factionCategoryLabel("martial"))}</option>
+            ${categoryFilterOptions}
           </select>
         </label>
         <label for="factionsAllegianceFilter"
@@ -393,7 +329,6 @@ function renderDialog(): void {
       </div>
       <div id="factionsBottom" class="editorToolbar">
         <button id="factionsRefresh" data-tip="${t("Refresh")}" class="icon-cw"></button>
-        <button id="addFactionButton" data-tip="${t("Add a new custom organization")}" class="icon-plus"></button>
         <button id="regenerateFactionsButton" data-tip="${t("Regenerate all procedural organizations")}" class="icon-retweet"></button>
         <button id="exportFactionsCsv" data-tip="${t("Save data as a CSV file")}" class="icon-download"></button>
       </div>
@@ -432,7 +367,15 @@ function renderDialog(): void {
     updateFilters();
     factionsTable.reset();
   });
-  ensureEl("addFactionButton").addEventListener("click", addNewFaction);
+  const typeSelect = ensureEl<HTMLSelectElement>("newFactionType");
+  typeSelect.addEventListener("change", () => {
+    const note = findEl("factionCatalogNote");
+    if (!note) return;
+    const selected = typeSelect.value ? resolveOrganizationArchetype(typeSelect.value, settingId) : undefined;
+    note.textContent = selected?.description || catalogNote;
+    note.title = selected?.name ?? setting.label;
+  });
+  ensureEl("createFactionButton").addEventListener("click", createFactionFromForm);
   ensureEl("regenerateFactionsButton").addEventListener("click", regenerateAllFactions);
   ensureEl("exportFactionsCsv").addEventListener("click", exportCsv);
 
@@ -466,71 +409,12 @@ function renderFactionsPage(view: TableView<Faction>): void {
   ensureEl("factionsFooterIncome").textContent = formatPrice(avgIncome);
   ensureEl("factionsFooterOutposts").textContent = String(totalOutposts);
 
-  const categories: FactionCategory[] = [
-    "commercial",
-    "adventuring",
-    "underworld",
-    "religious",
-    "political",
-    "martial"
-  ];
-  const allegiances: FactionAllegiance[] = ["state_arm", "chartered", "autonomous", "clandestine", "hostile"];
-  const alignments = ALIGNMENTS;
-
+  const settingId = typeof options !== "undefined" ? options.generation?.setting : undefined;
   const rows = view.rows
     .map(f => {
       syncFactionState(f);
-      const hqName = f.hq.burgId
-        ? (pack.burgs?.[f.hq.burgId]?.name ?? `Burg ${f.hq.burgId}`)
-        : f.hq.markerId !== undefined
-          ? ((pack.markers?.[f.hq.markerId] as { legend?: string; name?: string } | undefined)?.legend ??
-            pack.markers?.[f.hq.markerId]?.name ??
-            `Marker ${f.hq.markerId}`)
-          : `Cell ${f.hq.cell}`;
-
-      const catOptions = categories
-        .map(
-          c =>
-            `<option value="${c}" ${f.category === c ? "selected" : ""}>${escapeHtml(factionCategoryLabel(c))}</option>`
-        )
-        .join("");
-      const allgOptions = allegiances
-        .map(a => `<option value="${a}" ${f.allegiance === a ? "selected" : ""}>${capitalize(a)}</option>`)
-        .join("");
-      const alignmentOptions = alignments
-        .map(a => `<option value="${a}" ${f.alignment === a ? "selected" : ""}>${capitalize(a)}</option>`)
-        .join("");
-
       const breakdown = Living.getFactionYieldBreakdown(f);
-      const gp = f.capital?.gp ?? f.treasury ?? 0;
-      const corruptionPct = Math.round(breakdown.corruption);
-      const stabilityPct = Math.round(breakdown.stability * 100);
-      const note = f.note?.replace(/\s+/g, " ").trim();
-      const noteExcerpt = note ? ` — ${note.slice(0, 60)}${note.length > 60 ? "…" : ""}` : "";
-
-      return /* html */ `
-      <div id="factionRow-${f.i}" class="states" data-id="${f.i}">
-        <div data-col="locate" class="pointer icon-dot-circled" data-action="locate" data-tip="${t("Locate HQ on map")}"></div>
-        <fill-box fill="${f.color}" data-col="color" data-action="color" data-tip="${t("Change color")}"></fill-box>
-        <input class="name" value="${escapeHtml(f.name)}" data-col="name" data-action="rename" data-tip="${t("Click to rename")}" />
-        <span data-col="icon" class="pointer" data-action="icon" data-tip="${t("Change icon")}" style="text-align: center; font-size: 1.1em;">${f.icon || "⚔️"}</span>
-        <select data-col="category" data-action="category">${catOptions}</select>
-        <select data-col="allegiance" data-action="allegiance">${allgOptions}</select>
-        <select data-col="alignment" data-action="alignment">${alignmentOptions}</select>
-        <span data-col="hq" class="pointer" data-action="locate" data-tip="${t("Click to zoom to HQ")}${escapeHtml(noteExcerpt)}" style="text-decoration: underline;">${escapeHtml(hqName)}</span>
-        <span data-col="outposts" class="badge pointer" data-action="outposts" data-tip="${t("Click to manage branches, teams and buildings")}">${f.outposts?.length || 0}</span>
-        <select data-col="scale" data-action="scale" data-tip="${t("Multiplier for staff, buildings and gp")}">${FACTION_SCALES.map(step => `<option value="${step}" ${step === breakdown.scale ? "selected" : ""}>${step}×</option>`).join("")}</select>
-        <span data-col="headcount" style="text-align: center;" data-tip="${t("Scaled personnel ({{scale}}×) across {{n}} buildings", { scale: breakdown.scale, n: breakdown.buildingCount })}">${breakdown.headcount}</span>
-        <span data-col="buildings" style="text-align: center;">${breakdown.buildingCount}</span>
-        <span data-col="rooms" style="text-align: center;">${breakdown.roomCount}</span>
-        <span data-col="capitalGp" style="text-align: center;">${formatPrice(gp)}</span>
-        <span data-col="income" class="${breakdown.dailyIncome >= 0 ? "positive" : "negative"}" style="text-align: center;">${formatPrice(breakdown.dailyIncome)}</span>
-        <span data-col="corruption" style="text-align: center;"><input type="number" class="factionCorruptionInput" data-action="corruption" min="0" max="100" step="1" value="${corruptionPct}" style="width: 3.4em; text-align: right;" />%</span>
-        <span data-col="stability" class="${stabilityTone(stabilityPct)}" style="text-align: center;"><input type="number" class="factionStabilityInput" data-action="stability" min="0" max="100" step="1" value="${stabilityPct}" style="width: 3.4em; text-align: right;" />%</span>
-        <div data-col="details" class="pointer icon-pencil" data-action="details" data-tip="${t("Manage branches, teams and buildings")}"></div>
-        <div data-col="remove" class="pointer icon-trash" data-action="remove" data-tip="${t("Remove faction")}"></div>
-      </div>
-    `;
+      return renderOrganizationOverviewRow(f, breakdown, { settingId });
     })
     .join("");
 
@@ -640,22 +524,46 @@ function zoomToFaction(faction: Faction): void {
   }
 }
 
-function addNewFaction(): void {
-  const firstBurg = pack.burgs?.find(b => b?.i && !b.removed);
-  const firstState = pack.states?.find(s => s?.i && !s.removed);
-  const defaultCell = firstBurg?.cell ?? firstState?.center ?? 0;
-  const defaultBurg = firstBurg?.i;
+function createFactionFromForm(): void {
+  const nameInput = findEl<HTMLInputElement>("newFactionName");
+  const typeSelect = findEl<HTMLSelectElement>("newFactionType");
+  const hqSelect = findEl<HTMLSelectElement>("newFactionHq");
+  const settingId = typeof options !== "undefined" ? options.generation?.setting : undefined;
+  const archetype = resolveOrganizationArchetype(typeSelect?.value ?? "", settingId);
+  const seed = archetype ? resolveOrganizationPackage(archetype.startingPackageId, settingId) : undefined;
+  const burgId = Number(hqSelect?.value) || undefined;
+  const burg = burgId ? pack.burgs?.[burgId] : undefined;
+  const fallbackCell = pack.states?.find(state => state?.i && !state.removed)?.center ?? 0;
+  const cell = burg?.cell ?? fallbackCell;
+  const teams = createPackageTeams(seed);
+  const buildings = createPackageBuildings(seed);
+  const capital = packageCapital(seed);
+  const name =
+    nameInput?.value.trim() ||
+    (archetype ? generateOrganizationName(archetype, settingId, burg?.name) : t("New Organization"));
 
   const newFaction = Factions.add({
-    name: "New Organization",
-    category: "commercial",
-    type: "merchant_consortium",
-    allegiance: "autonomous",
+    name,
+    category: archetype?.category ?? "commercial",
+    type: archetype?.id ?? "merchant_consortium",
+    pfTemplateId: seed?.id ?? archetype?.id,
+    allegiance: archetype?.defaultAllegiance ?? "autonomous",
+    alignment: archetype?.defaultAlignment ?? "neutral",
+    values: archetype?.defaultValues ? [...archetype.defaultValues] : ["honor"],
+    expansionScope: archetype?.defaultExpansionScope ?? "state",
+    sovereignAmbition: archetype?.sovereignAmbition ?? false,
+    stateForm: archetype?.stateForm,
+    stateRosterId: archetype?.stateRosterId,
+    icon: archetype?.icon,
+    scale: archetype?.defaultScale,
+    ...(capital ? { capital } : {}),
     hq: {
-      cell: defaultCell,
-      ...(defaultBurg !== undefined ? { burgId: defaultBurg } : {}),
+      cell,
+      ...(burgId !== undefined ? { burgId } : {}),
       fortified: false,
-      secrecy: 0
+      secrecy: 0,
+      teams,
+      buildings
     },
     treasury: 150,
     influence: 30
@@ -711,7 +619,7 @@ function exportCsv(): void {
   Csv.download("Factions", CSV_COLUMNS, rows);
 }
 
-function renderDowntimeSummaryPanel(faction: Faction, breakdown: FactionYieldBreakdown): string {
+function renderDowntimeSummaryPanel(faction: Faction, breakdown: FactionYieldBreakdown, settingId?: string): string {
   const cap = faction.capital ?? zeroCapitalPool();
   const dt = breakdown.downtime;
   const scale = breakdown.scale;
@@ -727,7 +635,7 @@ function renderDowntimeSummaryPanel(faction: Faction, breakdown: FactionYieldBre
             ? `${entry.take10} (${formatPrice(entry.earnedCost)})`
             : "0";
       return `<div class="boBadge ${hasCheck ? "good" : ""}" style="display:inline-flex; gap:4px; align-items:center;">
-        <strong>${escapeHtml(capitalLabel(entry.capitalType))}</strong>
+        <strong>${escapeHtml(capitalLabel(entry.capitalType, settingId))}</strong>
         <span>+${entry.modifier}</span>
         <span class="muted">· T10: ${take10}</span>
       </div>`;
@@ -745,7 +653,7 @@ function renderDowntimeSummaryPanel(faction: Faction, breakdown: FactionYieldBre
     <div class="boTreasuryRow" style="margin-bottom: 6px; flex-wrap: wrap;">
       ${CAPITAL_TYPES.map(
         tp =>
-          `<label>${escapeHtml(capitalLabel(tp))} <input type="number" class="pfCapInput" data-cap="${tp}" value="${rn(cap[tp] ?? 0, 2)}" step="${tp === "gp" ? "1" : "1"}" style="width: 5.5em; text-align: right;" /></label>`
+          `<label>${escapeHtml(capitalLabel(tp, settingId))} <input type="number" class="pfCapInput" data-cap="${tp}" value="${rn(cap[tp] ?? 0, 2)}" step="${tp === "gp" ? "1" : "1"}" style="width: 5.5em; text-align: right;" /></label>`
       ).join("")}
     </div>
     <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:4px;">
@@ -758,7 +666,11 @@ function renderDowntimeSummaryPanel(faction: Faction, breakdown: FactionYieldBre
 }
 
 /** Open the outposts, teams, and buildings dialog for a single organization. */
-export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "crews" = "outposts"): void {
+export function openOutpostsDialog(
+  factionId: number,
+  activeTab: "outposts" | "crews" = "outposts",
+  settingOverride?: string
+): void {
   const faction = pack.factions?.[factionId];
   if (!faction) return;
 
@@ -771,9 +683,13 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   let currentTab = activeTab;
 
   const scale = breakdown.scale;
+  const settingId = settingOverride ?? (typeof options !== "undefined" ? options.generation?.setting : undefined);
+  const archetype = resolveOrganizationArchetypeDisplay(faction.type, settingId);
+  const archetypeBadge =
+    archetype?.name ?? (faction.type ? factionArchetypeLabel(faction.type, faction.type, settingId) : "");
   const scaleWords = FACTION_SCALE_WORDS[scale];
-  const buildingWord = scaleLabel(`building_${scale}`, t(scaleWords.building));
-  const buildingsWord = scaleLabel(`buildings_${scale}`, t(scaleWords.buildings));
+  const buildingWord = scaleLabel(`building_${scale}`, t(scaleWords.building), settingId);
+  const buildingsWord = scaleLabel(`buildings_${scale}`, t(scaleWords.buildings), settingId);
 
   const hqBurg = faction.hq.burgId ? pack.burgs?.[faction.hq.burgId] : null;
   const hqName = hqBurg?.name ?? (faction.hq.markerId ? `Marker ${faction.hq.markerId}` : `Cell ${faction.hq.cell}`);
@@ -850,7 +766,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
         const outOpts = [
           ...def.earningsTypes.map(
             type =>
-              `<option value="${type}" ${!team.private && team.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
+              `<option value="${type}" ${!team.private && team.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type, settingId))}</option>`
           ),
           `<option value="internal" ${team.private ? "selected" : ""}>${t("Internal")}</option>`
         ].join("");
@@ -859,7 +775,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           <div data-col="team"><select class="pfTeamTypeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${pfTeamsList
             .map(
               tm =>
-                `<option value="${tm.id}" ${tm.id === team.teamId ? "selected" : ""}>${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople})</option>`
+                `<option value="${tm.id}" ${tm.id === team.teamId ? "selected" : ""}>${escapeHtml(teamName(tm.id, tm.name, settingId))} (${tm.sizePeople})</option>`
             )
             .join("")}</select></div>
           <div data-col="location"><select class="pfTeamNodeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${nodeOptions(key)}</select></div>
@@ -887,7 +803,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
             ${pfBuildingsList
               .map(
                 b =>
-                  `<option value="${b.id}" ${bld.templateId === b.id ? "selected" : ""}>${escapeHtml(buildingName(b.id, b.name))}</option>`
+                  `<option value="${b.id}" ${bld.templateId === b.id ? "selected" : ""}>${escapeHtml(buildingName(b.id, b.name, settingId))}</option>`
               )
               .join("")}
           </select></div>
@@ -947,7 +863,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
                 const charName =
                   typeof mgr.characterId === "number" ? pack.history?.figures?.[mgr.characterId]?.name : undefined;
                 const wage = (mgr.wageGp ?? md?.wageGp ?? 0) * scale;
-                const mgrTitle = md ? managerName(md.id, md.name) : mgr.managerId;
+                const mgrTitle = md ? managerName(md.id, md.name, settingId) : mgr.managerId;
                 return `<span class="boBadge ${mgr.active ? "good" : ""}">
                   <button type="button" class="pfToggleMgrBtn" data-mgr-kind="${kind}" data-node="${nodeKey}" ${buildingId ? `data-building-id="${escapeHtml(buildingId)}"` : ""} data-mgr-id="${escapeHtml(mgr.id)}" style="border:0;background:none;color:inherit;cursor:pointer;padding:0 2px;" data-tip="${t("Toggle active")}">${mgr.active ? "🛡️" : "⏸"}</button>
                   ${escapeHtml(mgrTitle)} (${escapeHtml(targetLabel)} · ${formatPrice(wage)}/d)${charName ? ` · ${escapeHtml(charName)}` : ""}
@@ -960,7 +876,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
     </div>
     <div class="boQuickInline">
       <select class="pfAddMgrTarget">${managerTargetOptions}</select>
-      <select class="pfAddMgrSelect">${pfManagersList.map(m => `<option value="${m.id}">${escapeHtml(managerName(m.id, m.name))} (${formatPrice(m.wageGp * scale)}/d)</option>`).join("")}</select>
+      <select class="pfAddMgrSelect">${pfManagersList.map(m => `<option value="${m.id}">${escapeHtml(managerName(m.id, m.name, settingId))} (${formatPrice(m.wageGp * scale)}/d)</option>`).join("")}</select>
       <button type="button" class="pfAddMgrBtn">${t("+ Manager")}</button>
     </div>
   </div>`;
@@ -972,7 +888,12 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       <select class="factionScaleSelect" data-tip="${t("Multiplier for staff, buildings and gp")}" style="font-size: 0.9em; margin-right: 4px; padding: 0 2px;">
         ${FACTION_SCALES.map(step => `<option value="${step}" ${step === scale ? "selected" : ""}>${step}×</option>`).join("")}
       </select>
-      <span class="badge" style="margin-right: 4px;">${escapeHtml(factionCategoryLabel(faction.category))}</span>
+      <span class="badge" style="margin-right: 4px;">${escapeHtml(factionCategoryLabel(faction.category, settingId))}</span>
+      ${
+        archetypeBadge
+          ? `<span class="badge" style="margin-right: 4px;"${archetype?.description ? ` data-tip="${escapeHtml(archetype.description)}"` : ""}>${archetype ? `${escapeHtml(archetype.icon)} ` : ""}${escapeHtml(archetypeBadge)}</span>`
+          : ""
+      }
       <span class="badge" style="margin-right: 4px;">${capitalize(faction.allegiance)}</span>
       <span class="badge" style="margin-right: 4px;">👥 ${b.headcount} ${t("staff")}</span>
       <span class="badge" style="margin-right: 4px;">🏢 ${b.buildingCount} ${escapeHtml(buildingsWord)} · ${b.roomCount} ${t("rooms")}</span>
@@ -985,6 +906,12 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       </span>
     `;
   };
+
+  const leader = faction.leaderId !== undefined ? Characters.get(faction.leaderId) : undefined;
+  const leaderTraits = leader ? [...(leader.virtues ?? []), ...(leader.vices ?? [])].join(", ") : "";
+  const leaderLineHtml = leader
+    ? `<div class="factionLeaderLine pointer" data-tip="${t("Open character sheet")}" style="font-size: 0.9em; margin: -4px 0 8px; color: var(--ac-muted, #94a3b8); cursor: pointer;">${escapeHtml(leader.name)} • ${escapeHtml(capitalize(leader.alignment ?? "neutral"))}${leaderTraits ? ` • ${escapeHtml(leaderTraits)}` : ""}</div>`
+    : "";
 
   const markup = /* html */ `
     <div id="${dialogDomId}" class="dialog stable editorDialog" style="width: 100%; min-width: 960px; max-width: 95vw; max-height: 82vh; overflow-y: auto; overflow-x: hidden;">
@@ -1040,13 +967,14 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       </style>
 
       <div style="font-size: 1.1em; font-weight: bold; margin-bottom: 4px;">
-        <span style="color: ${faction.color};">${faction.icon || "⚔️"}</span> ${escapeHtml(faction.name)}
+        <span style="color: ${faction.color};">${faction.icon || archetype?.icon || "⚔️"}</span> ${escapeHtml(faction.name)}
       </div>
       <div id="factionHeaderBadges" style="font-size: 0.9em; opacity: 0.95; margin-bottom: 8px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;">
         ${renderHeaderBadges(breakdown)}
       </div>
+      ${leaderLineHtml}
 
-      ${renderDowntimeSummaryPanel(faction, breakdown)}
+      ${renderDowntimeSummaryPanel(faction, breakdown, settingId)}
 
       <div class="dialogTabs">
         <button type="button" class="tabBtn ${activeTab === "outposts" ? "active" : ""}" data-tab="outposts">
@@ -1091,7 +1019,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
             ${teamRows || `<div class="boEmpty">${t("No teams")}</div>`}
           </div>
           <div class="boQuickInline">
-            <select id="pfAddTeamSelect">${pfTeamsList.map(tm => `<option value="${tm.id}">${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople})</option>`).join("")}</select>
+            <select id="pfAddTeamSelect">${pfTeamsList.map(tm => `<option value="${tm.id}">${escapeHtml(teamName(tm.id, tm.name, settingId))} (${tm.sizePeople})</option>`).join("")}</select>
             <select id="pfAddTeamNode">${pfNodeEntries.map(entry => `<option value="${entry.key}">${escapeHtml(entry.label)}</option>`).join("")}</select>
             <button type="button" class="pfAddTeamBtn">${t("+ Team")}</button>
           </div>
@@ -1113,7 +1041,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           <div class="boQuickInline">
             <select id="pfAddBuildingTemplateSelect">
               <option value="">${t("Empty {{item}}", { item: buildingWord })}</option>
-              ${pfBuildingsList.map(b => `<option value="${b.id}">${escapeHtml(buildingName(b.id, b.name))}</option>`).join("")}
+              ${pfBuildingsList.map(b => `<option value="${b.id}">${escapeHtml(buildingName(b.id, b.name, settingId))}</option>`).join("")}
             </select>
             <select id="pfAddBuildingNode">${pfNodeEntries.map(entry => `<option value="${entry.key}">${escapeHtml(entry.label)}</option>`).join("")}</select>
             <button type="button" class="pfAddBuildingBtn">${t("+ {{item}}", { item: buildingWord })}</button>
@@ -1135,7 +1063,9 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
     title: `${t("Manage Organization")} - ${faction.name}`,
     width: "auto",
     minWidth: 960,
+    maxWidth: Math.round((window.innerWidth || 1200) * 0.95),
     maxHeight: Math.round((window.innerHeight || 800) * 0.85),
+    resizable: true,
     position: { my: "center", at: "center", of: window },
     onClose: () => Dialog.destroy(dialogDomId)
   });
@@ -1154,11 +1084,15 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   const reopenPf = () => {
     syncFactionState(faction);
     Layers.draw("factions");
-    openOutpostsDialog(factionId, currentTab);
+    openOutpostsDialog(factionId, currentTab, settingOverride);
     factionsTable.refresh();
   };
 
   const dlg = ensureEl(dialogDomId);
+
+  dlg?.querySelector<HTMLElement>(".factionLeaderLine")?.addEventListener("click", () => {
+    if (faction.leaderId !== undefined) void Controllers.CharactersEditor.openDetails(faction.leaderId);
+  });
 
   dlg?.querySelectorAll<HTMLElement>(".openBurgBtn").forEach(element => {
     element.addEventListener("click", () => {
@@ -1210,7 +1144,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       const bld = findBuildingAt(node, select.dataset.buildingId);
       const tpl = select.value ? getPfBuilding(select.value) : undefined;
       if (node && bld && tpl) {
-        bld.name = buildingName(tpl.id, tpl.name);
+        bld.name = buildingName(tpl.id, tpl.name, settingId);
         bld.templateId = tpl.id;
         bld.rooms = [];
         bld.roomsSeeded = true;
@@ -1312,7 +1246,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       faction.capital ??= zeroCapitalPool();
       const outcome = resolveDowntimeDay(nextBreakdown.downtime, faction.capital, mode, nextBreakdown.scale);
       faction.treasury = faction.capital.gp;
-      lastCheckLogs.set(faction.i, formatCheckResults(mode, outcome, nextBreakdown.scale));
+      lastCheckLogs.set(faction.i, formatCheckResults(mode, outcome, nextBreakdown.scale, settingId));
       reopenPf();
       return;
     }
@@ -1358,7 +1292,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       const prefix = key === "hq" ? "hq-bld" : `op-bld-${node.burgId ?? node.cell}`;
       const newBld: BurgBuilding = {
         id: nextDowntimeId(prefix, list),
-        name: tpl ? buildingName(tpl.id, tpl.name) : buildingWord,
+        name: tpl ? buildingName(tpl.id, tpl.name, settingId) : buildingWord,
         ...(tpl ? { templateId: tpl.id } : {}),
         rooms: [],
         roomsSeeded: true
@@ -1387,7 +1321,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
     }
 
     if (actionBtn.classList.contains("pfEditBuildingBtn")) {
-      openFactionBuildingEditor(factionId, actionBtn.dataset.node, actionBtn.dataset.buildingId);
+      openFactionBuildingEditor(factionId, actionBtn.dataset.node, actionBtn.dataset.buildingId, settingId);
       return;
     }
 
@@ -1490,7 +1424,12 @@ const BUILDING_ROOM_COLUMNS: EditorColumn[] = [
 ];
 
 /** Edit one building's rooms; the main organization dialog stays open behind it. */
-function openFactionBuildingEditor(factionId: number, nodeKey?: string, buildingId?: string): void {
+function openFactionBuildingEditor(
+  factionId: number,
+  nodeKey?: string,
+  buildingId?: string,
+  settingOverride?: string
+): void {
   const faction = pack.factions?.[factionId];
   const node =
     nodeKey === "hq"
@@ -1502,11 +1441,12 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
   const building = (buildingId ? buildings.find(b => b.id === buildingId) : buildings[0]) ?? node?.building;
   if (!faction || !node || !building) return;
 
+  const settingId = settingOverride ?? (typeof options !== "undefined" ? options.generation?.setting : undefined);
   const scale = normalizeFactionScale(faction.scale) ?? factionDowntimeMetrics(faction).scale;
   const words = FACTION_SCALE_WORDS[scale];
-  const roomWord = scaleLabel(`room_${scale}`, t(words.room));
-  const roomsWord = scaleLabel(`rooms_${scale}`, t(words.rooms));
-  const buildingWord = scaleLabel(`building_${scale}`, t(words.building));
+  const roomWord = scaleLabel(`room_${scale}`, t(words.room), settingId);
+  const roomsWord = scaleLabel(`rooms_${scale}`, t(words.rooms), settingId);
+  const buildingWord = scaleLabel(`building_${scale}`, t(words.building), settingId);
   const location =
     (node.burgId ? pack.burgs?.[node.burgId]?.name : undefined) ?? (nodeKey === "hq" ? t("HQ") : t("Branch"));
   const rooms = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
@@ -1527,7 +1467,7 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
           ...(def.earningsTypes.length
             ? def.earningsTypes.map(
                 type =>
-                  `<option value="${type}" ${!room.private && room.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type))}</option>`
+                  `<option value="${type}" ${!room.private && room.targetCapital === type ? "selected" : ""}>${escapeHtml(capitalLabel(type, settingId))}</option>`
               )
             : [`<option value="">${t("None")}</option>`]),
           `<option value="internal" ${room.private ? "selected" : ""}>${t("Internal")}</option>`
@@ -1536,7 +1476,7 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
           <div data-col="room"><select class="pfBldRoomType" data-room-id="${escapeHtml(room.id)}">${rooms
             .map(
               option =>
-                `<option value="${option.id}" ${option.id === room.roomId ? "selected" : ""}>${escapeHtml(roomName(option.id, option.name))}</option>`
+                `<option value="${option.id}" ${option.id === room.roomId ? "selected" : ""}>${escapeHtml(roomName(option.id, option.name, settingId))}</option>`
             )
             .join("")}</select></div>
           <div data-col="output"><select class="pfBldRoomCapital" data-room-id="${escapeHtml(room.id)}">${outputOptions}</select></div>
@@ -1558,7 +1498,7 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
   const refresh = () => {
     Layers.draw("factions");
     renderRows();
-    openOutpostsDialog(factionId, "crews");
+    openOutpostsDialog(factionId, "crews", settingId);
     factionsTable.refresh();
   };
 
@@ -1582,7 +1522,7 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
       </div>
       <div class="table" id="pfBldTable">${renderEditorHeader({ dialogId: BUILDING_EDITOR_ID, columns: BUILDING_ROOM_COLUMNS })}</div>
       <div class="boQuickInline">
-        <select id="pfBldAddRoomSelect">${rooms.map(room => `<option value="${room.id}">${escapeHtml(roomName(room.id, room.name))}</option>`).join("")}</select>
+        <select id="pfBldAddRoomSelect">${rooms.map(room => `<option value="${room.id}">${escapeHtml(roomName(room.id, room.name, settingId))}</option>`).join("")}</select>
         <button type="button" class="pfBldAddRoom">${t("+ {{item}}", { item: roomWord })}</button>
       </div>
     </div>`;
@@ -1604,7 +1544,7 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
       const nextName = (target as HTMLInputElement).value.trim();
       if (nextName) {
         building.name = nextName;
-        openOutpostsDialog(factionId, "crews");
+        openOutpostsDialog(factionId, "crews", settingId);
         factionsTable.refresh();
       }
       return;

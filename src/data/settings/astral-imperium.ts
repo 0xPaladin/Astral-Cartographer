@@ -118,7 +118,17 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
       merchant_consortium: "Guild Cartel",
       noble_league: "Great House League",
       holy_order: "Imperial Knightly Order",
-      arcane_college: "Psionic Schola"
+      arcane_college: "Psionic Schola",
+      megacorp: "Chartist Mega-Combine",
+      trade_league: "Chartered Trade Cartel",
+      research_institute: "Psionic Schola",
+      intelligence_agency: "Inquisition Cadre",
+      labor_combine: "Workers' Guild",
+      media_network: "Imperial Propaganda Ministry",
+      colonial_company: "Colonial Charter Company",
+      ai_collective: "Machine Intelligence",
+      xeno_order: "Xenos Covenant",
+      ai_order: "Cogitator Cult"
     },
     heroArchetypes: {
       warden: "Knight-Warden",
@@ -140,5 +150,41 @@ export const ASTRAL_IMPERIUM_PACK: SettingPack = {
   },
   economy: "command",
   systemPopulation: { peopleAtOne: 40_000_000, exponent: 2, corePoints: 8 },
-  development: { min: 34, max: 96, baseline: 72, spread: 12, feral: { min: 3, max: 24 } }
+  development: { min: 34, max: 96, baseline: 72, spread: 12, feral: { min: 3, max: 24 } },
+  organizations: {
+    packages: {
+      megacorp: { name: "Chartist Combine" },
+      trade_league: { name: "Chartered Trade Cartel" },
+      research_institute: { name: "Psionic Schola" },
+      intelligence_agency: { name: "Inquisition Cadre" },
+      labor_combine: { name: "Workers' Guild" },
+      media_network: { name: "Propaganda Ministry" },
+      colonial_company: { name: "Colonial Charter Company" },
+      ai_collective: { name: "Machine Intelligence" },
+      xeno_order: { name: "Xenos Covenant" },
+      ai_order: { name: "Cogitator Cult" }
+    },
+    archetypes: {
+      rogue_trader: {
+        id: "rogue_trader",
+        name: "Rogue Trader Dynasty",
+        category: "commercial",
+        defaultAllegiance: "chartered",
+        defaultExpansionScope: "global",
+        defaultScale: 1000,
+        defaultAlignment: "neutral",
+        icon: "🚀",
+        description: "Warrant-bearing trader-noble with a private starship, household retinue and charter.",
+        startingPackageId: "trade_league",
+        namePatterns: ["House {name}", "{name} Dynasty"]
+      }
+    },
+    defaults: {
+      megacorp: { icon: "🏛️" }
+    },
+    namePatterns: {
+      megacorp: ["House {name} Combine", "{name} Charter"],
+      rogue_trader: ["House {name}", "{name} Dynasty"]
+    }
+  }
 };

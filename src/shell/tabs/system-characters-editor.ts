@@ -149,7 +149,7 @@ export function mountSystemCharactersEditorPanel(
   container: HTMLElement
 ): EditorPanelMount {
   if (!controller.getState().system?.society) return { refresh() {}, destroy() {} };
-  const filterState = dialogState.get(dialogId, "filters", () => ({ search: "", status: "all", kind: "all" }));
+  const filterState = dialogState.get(dialogId, "filters", () => ({ search: "", status: "active", kind: "all" }));
   const suppressRef = { active: false };
 
   const columns: EditorColumn<SystemCharacterRecord>[] = [

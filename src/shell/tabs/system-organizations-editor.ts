@@ -1,26 +1,34 @@
+import { Controllers } from "@/controllers";
 import {
   getPfBuilding,
   getPfManager,
-  getPfOrganization,
   getPfRoom,
   getPfTeam,
   PF_BUILDINGS_CATALOG,
   PF_MANAGERS_CATALOG,
-  PF_ORGANIZATIONS_CATALOG,
   PF_ROOMS_CATALOG,
   PF_TEAMS_CATALOG
 } from "@/data/pathfinder-downtime";
 import {
+  getSettingPack,
+  resolveOrganizationArchetype,
+  resolveOrganizationArchetypes,
+  resolveOrganizationCategories,
+  resolveOrganizationPackage,
+  resolveOrganizationPackages
+} from "@/data/settings";
+import {
   buildingName,
   capitalLabel,
   capitalShortLabel,
+  factionCategoryLabel,
   managerName,
-  organizationName,
   roomName,
   scaleLabel,
   teamName,
   vehicleKindLabel
 } from "@/data/settings/terms";
+import { Living } from "@/model/physical/living-generator";
 import {
   buildingCreateCost,
   CAPITAL_TYPES,
@@ -33,7 +41,13 @@ import {
   zeroCapitalPool
 } from "@/model/political/downtime-engine";
 import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
-import { nodeBuildings } from "@/model/political/factions-generator";
+import { Factions, nodeBuildings } from "@/model/political/factions-generator";
+import {
+  createPackageBuildings,
+  createPackageTeams,
+  generateOrganizationName,
+  packageCapital
+} from "@/model/political/organization-packages";
 import {
   applySectorOrgSplit,
   collectSystemAnchorOptions,
@@ -76,6 +90,7 @@ import {
   renderEditorPagination,
   type TableView
 } from "@/ui/dialog/table";
+import { organizationOverviewColumns, renderOrganizationOverviewRow } from "@/ui/organization-overview";
 import { escapeHtml } from "@/utils";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
@@ -95,7 +110,6 @@ const DIALOG_POSITION = { my: "right top", at: "right-10 top+10", of: window } a
 
 const ALLEGIANCES: readonly FactionAllegiance[] = ["state_arm", "chartered", "autonomous", "clandestine", "hostile"];
 const RELATIONS: readonly FactionRelation[] = ["Ally", "Friendly", "Neutral", "Suspicion", "Rival", "Enemy"];
-const ORGANIZATIONS = Object.values(PF_ORGANIZATIONS_CATALOG);
 const TEAMS = Object.values(PF_TEAMS_CATALOG).filter(team => !team.hidden);
 const BUILDINGS = Object.values(PF_BUILDINGS_CATALOG);
 const ROOMS = Object.values(PF_ROOMS_CATALOG).filter(room => !room.augmentation);
@@ -104,42 +118,7 @@ const SCALE = 10 as const;
 
 type AnchorFilter = "all" | "region" | "node";
 
-const columns: EditorColumn<SystemOrganization>[] = [
-  { key: "name", label: "Organization", width: "12em", permanent: true, sortBy: o => o.name, sortType: "alpha" },
-  {
-    key: "template",
-    label: "Type",
-    width: "9em",
-    sortBy: o => o.templateId ?? "custom",
-    sortType: "alpha"
-  },
-  {
-    key: "anchor",
-    label: "Anchor",
-    width: "11em",
-    sortBy: o => serializeSystemAnchor(o.anchor),
-    sortType: "alpha"
-  },
-  {
-    key: "hierarchy",
-    label: "Tier",
-    width: "6.5em",
-    sortBy: o => (o.parentOrgId ? "Branch" : "HQ"),
-    sortType: "alpha"
-  },
-  {
-    key: "sectorOrg",
-    label: "Sector Org",
-    width: "10em",
-    sortBy: o => o.sectorFactionId ?? -1,
-    sortType: "number"
-  },
-  { key: "headcount", label: "Staff", width: "6em" },
-  { key: "facilities", label: "Facilities", width: "5em" },
-  { key: "income", label: "Net / d", width: "6em" },
-  { key: "lock", label: "Lock", width: "3em" },
-  { key: "actions", label: "", width: "5.5em", permanent: true }
-];
+const columns = organizationOverviewColumns(true) as unknown as EditorColumn<SystemOrganization>[];
 
 function activeBurgIdOf(controller: AstralShellController): number | undefined {
   const st = controller.getState();
@@ -147,7 +126,9 @@ function activeBurgIdOf(controller: AstralShellController): number | undefined {
 }
 
 function sectorFactionsOf(controller: AstralShellController): readonly Faction[] {
-  return controller.getSectorFactions?.() ?? [];
+  const sectorFactions = controller.getSectorFactions?.();
+  if (sectorFactions?.length) return sectorFactions;
+  return pack.factions ?? sectorFactions ?? [];
 }
 
 function factionLookup(factions: readonly Faction[], id: number | undefined): Faction | undefined {
@@ -192,7 +173,7 @@ function renderAnchorSelectOptions(controller: AstralShellController, selectedVa
 export function openSystemOrganizationsEditor(controller: AstralShellController, focusId?: string): void {
   const existing = findEl(dialogId);
   if (existing && Dialog.isOpen(dialogId)) {
-    if (focusId) openSystemOrganizationDetails(controller, focusId);
+    if (focusId) openSystemOrganizationEditor(controller, focusId);
     return;
   }
   Dialog.destroy(dialogId);
@@ -204,16 +185,19 @@ export function openSystemOrganizationsEditor(controller: AstralShellController,
   const panel = mountSystemOrganizationsEditorPanel(controller, mountEl);
   Dialog.open(dialogId, {
     title: t("System Organizations (10×)"),
-    width: 780,
-    minWidth: 520,
+    width: "90vw",
+    minWidth: 640,
+    maxWidth: Math.round((window.innerWidth || 1200) * 0.95),
     height: "auto",
+    maxHeight: Math.round((window.innerHeight || 800) * 0.9),
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => {
       panel.destroy();
       Dialog.destroy(dialogId);
     }
   });
-  if (focusId) openSystemOrganizationDetails(controller, focusId);
+  if (focusId) openSystemOrganizationEditor(controller, focusId);
 }
 
 /** Mount the 10x System Organizations editor panel cleanly inside any host container. */
@@ -244,37 +228,74 @@ export function mountSystemOrganizationsEditorPanel(
     controller.setSystemOrganizations(next);
   };
 
-  const templateOptions = () =>
-    ORGANIZATIONS.map(
-      o =>
-        `<option value="${o.id}">${escapeHtml(organizationName(o.id, o.name, settingId()))} · ${moneyStr(o.createCost.gp * SCALE)}</option>`
-    ).join("");
+  const archetypeOptions = () => {
+    const sId = settingId();
+    const archetypes = resolveOrganizationArchetypes(sId);
+    return resolveOrganizationCategories(sId)
+      .map(category => {
+        const options = archetypes
+          .filter(archetype => archetype.category === category)
+          .map(
+            archetype =>
+              `<option value="${escapeHtml(archetype.id)}">${escapeHtml(archetype.icon)} ${escapeHtml(archetype.name)}</option>`
+          )
+          .join("");
+        return options
+          ? `<optgroup label="${escapeHtml(factionCategoryLabel(category, sId))}">${options}</optgroup>`
+          : "";
+      })
+      .join("");
+  };
+
+  const packageOptions = () =>
+    resolveOrganizationPackages(settingId())
+      .map(seed => `<option value="${escapeHtml(seed.id)}">${escapeHtml(seed.name)}</option>`)
+      .join("");
+
+  const catalogNote = () => {
+    const sId = settingId();
+    const archetypes = resolveOrganizationArchetypes(sId);
+    const label = getSettingPack(sId).label;
+    return archetypes.length
+      ? `${label} · ${archetypes.length} ${t("archetypes")}`
+      : t("No archetypes in this setting — create a custom organization");
+  };
+  const defaultCatalogNote = catalogNote();
 
   container.innerHTML = /* html */ `
-    <div class="astral-editor-panel">
-      <div class="editorToolbar boQuick" style="gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--ac-border, #334155);">
-        <input type="text" data-sys-org-new-name placeholder="${t("Organization name")}" style="flex: 1 1 11em;" />
-        <select data-sys-org-new-template style="flex: 1.5 1 13em;">
-          <option value="">${t("Custom organization")}</option>
-          ${templateOptions()}
-        </select>
-        <select data-sys-org-new-anchor style="flex: 1.5 1 14em;"></select>
-        <button type="button" class="astral-btn astral-btn--primary" data-sys-org-add>${t("+ Create (10×)")}</button>
-        <div style="margin-left: auto; display: flex; gap: 4px; align-items: center;">
-          <button type="button" class="boTogglePill active" data-sys-org-filter="all">${t("All")}</button>
-          <button type="button" class="boTogglePill" data-sys-org-filter="region">${t("Regions")}</button>
-          <button type="button" class="boTogglePill" data-sys-org-filter="node">${t("Non-Planetoids / Nodes")}</button>
-          <button type="button" data-sys-org-reset title="${t("Regenerate unlocked organizations")}">${t("Reset")}</button>
-          <button type="button" data-sys-org-export class="icon-download" title="${t("Export CSV")}"></button>
-        </div>
+    <style>
+      #systemFactionsEditor .header,
+      #systemFactionsEditor .states {
+        column-gap: 0.45em;
+        padding: 0.15em 0.35em;
+      }
+    </style>
+    <div id="systemFactionsAddRow" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%; max-width:none; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid var(--ac-border, #334155);">
+      <input type="text" data-sys-org-new-name placeholder="${t("Organization name")}" style="flex: 1 1 11em; min-width:0;" />
+      <select data-sys-org-new-archetype style="flex: 1.5 1 13em; min-width:0;">
+        <option value="">${t("Custom organization")}</option>
+        ${archetypeOptions()}
+      </select>
+      <select data-sys-org-new-package style="flex: 1.5 1 13em; min-width:0;">
+        <option value="">${t("No starting package")}</option>
+        ${packageOptions()}
+      </select>
+      <select data-sys-org-new-anchor style="flex: 1.5 1 14em; min-width:0;"></select>
+      <button type="button" class="astral-btn astral-btn--primary" data-sys-org-add>${t("+ Create")}</button>
+      <span class="boMuted" data-sys-org-catalog-note style="font-size:0.8em;">${escapeHtml(defaultCatalogNote)}</span>
+      <div style="margin-left: auto; display: flex; gap: 4px; align-items: center;">
+        <button type="button" class="boTogglePill active" data-sys-org-filter="all">${t("All")}</button>
+        <button type="button" class="boTogglePill" data-sys-org-filter="region">${t("Regions")}</button>
+        <button type="button" class="boTogglePill" data-sys-org-filter="node">${t("Non-Planetoids / Nodes")}</button>
+        <button type="button" data-sys-org-reset title="${t("Regenerate unlocked organizations")}">${t("Reset")}</button>
+        <button type="button" data-sys-org-export class="icon-download" title="${t("Export CSV")}"></button>
       </div>
-      <div class="table" data-sys-org-table>
-        <div class="editorColumnsHost" data-sys-org-columns></div>
-        <div data-sys-org-header></div>
-        <div data-sys-org-rows></div>
-      </div>
-      <div class="editorPagination" data-sys-org-pagination></div>
     </div>
+    <div class="table" data-sys-org-table style="max-width:none; width:100%; overflow-x:auto;">
+      <div data-sys-org-header></div>
+      <div data-sys-org-rows></div>
+    </div>
+    <div class="totalLine" data-sys-org-pagination></div>
   `;
 
   const anchorSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-anchor]")!;
@@ -290,7 +311,6 @@ export function mountSystemOrganizationsEditorPanel(
   const renderRows = (view: TableView<SystemOrganization>) => {
     const model = controller.getState().system;
     const state = currentSystemState();
-    const sId = model?.society?.settingId;
     if (!model) {
       rowsHost.innerHTML = `<div class="boEmpty">${t("No active star system")}</div>`;
       return;
@@ -307,51 +327,30 @@ export function mountSystemOrganizationsEditorPanel(
 
     rowsHost.innerHTML = items
       .map(org => {
-        const { breakdown, rollup } = systemOrganizationMetrics(state, org.id);
-        const orgScale = org.scale ?? SCALE;
-        const template = org.templateId ? getPfOrganization(org.templateId) : undefined;
-        const typeLabel = template ? organizationName(template.id, template.name, sId) : t("Custom");
-        const anchorText = describeSystemAnchor(org.anchor, model);
-        const parentOrg = org.parentOrgId
-          ? state.organizations.find(item => item.id === org.parentOrgId && !item.removed)
-          : undefined;
-        const tierHtml = parentOrg
-          ? `<span class="boBadge" title="${escapeHtml(t("Branch of {{name}}", { name: parentOrg.name }))}">↳ ${escapeHtml(t("Branch"))}</span>`
-          : `<span class="boBadge good">HQ${rollup.branchCount ? ` (+${rollup.branchCount})` : ""}</span>`;
-        const linkedFaction = factionLookup(sectorFactions, org.sectorFactionId);
-        const linkedSite = linkedFaction && burgId ? sectorSiteForBurg(linkedFaction, burgId) : undefined;
-        const allocStatus =
-          linkedFaction && linkedSite ? sectorOrgAllocationStatus(state, linkedFaction, linkedSite.node) : undefined;
-        const sectorColHtml =
+        const linkedFaction =
+          factionLookup(sectorFactions, org.sectorFactionId) ?? ensureSectorOrganization(controller, org);
+        if (!linkedFaction) return "";
+        const linkedSite = burgId ? sectorSiteForBurg(linkedFaction, burgId) : undefined;
+        const allocStatus = linkedSite ? sectorOrgAllocationStatus(state, linkedFaction, linkedSite.node) : undefined;
+        const parentHtml =
           org.sectorFactionId !== undefined
-            ? `<span title="${escapeHtml(linkedFaction?.name ?? `Sector #${org.sectorFactionId}`)}">${escapeHtml(linkedFaction?.name ?? `#${org.sectorFactionId}`)} <strong>${rn(org.sectorShare ?? 100, 1)}%</strong>${
-                allocStatus
-                  ? allocStatus.valid
-                    ? ` <span class="boBadge good" title="${escapeHtml(t("Allocation balanced"))}">✓</span>`
-                    : ` <span class="boBadge warn" title="${escapeHtml(t("Split mismatch: {{a}}/{{r}} staff · {{ba}}/{{br}} facilities", { a: allocStatus.allocatedStaff, r: allocStatus.requiredStaff, ba: allocStatus.allocatedBuildings, br: allocStatus.requiredBuildings }))}">⚠</span>`
-                  : ""
-              }</span>`
-            : `<span class="boMuted">—</span>`;
-        const swatch = org.color ?? "#38bdf8";
-        return /* html */ `<div class="states boOrgRow" data-org-id="${escapeHtml(org.id)}">
-          <span class="stateName" data-col="name" style="display:flex;align-items:center;gap:6px;">
-            <span style="display:inline-block;width:9px;height:9px;border-radius:999px;background:${escapeHtml(swatch)};flex:0 0 auto;"></span>
-            <button type="button" class="characterSchemeBtn" data-sys-org-open="${escapeHtml(org.id)}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;font-weight:600;color:var(--ac-accent, #38bdf8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(org.name)}</button>
-          </span>
-          <span data-col="template">${escapeHtml(typeLabel)}</span>
-          <span data-col="anchor" title="${escapeHtml(anchorText)}">${escapeHtml(anchorText)}</span>
-          <span data-col="hierarchy">${tierHtml}</span>
-          <span data-col="sectorOrg">${sectorColHtml}</span>
-          <span data-col="headcount" title="${rollup.branchCount ? t("Includes {{n}} branch orgs", { n: rollup.branchCount }) : ""}">${rollup.headcount || breakdown.headcount}${orgScale !== SCALE ? ` <span class="boMuted">(${orgScale}×)</span>` : ""}</span>
-          <span data-col="facilities">${org.buildingIds.length}</span>
-          <span data-col="income">${moneyStr(breakdown.netTake10GpPerDay)}</span>
-          <span data-col="lock"><input type="checkbox" class="native" data-sys-org-lock="${escapeHtml(org.id)}" ${org.lock ? "checked" : ""} /></span>
-          <span data-col="actions" style="display:flex;gap:4px;align-items:center;">
-            ${linkedSite ? `<button type="button" class="boTogglePill" data-sys-org-split="${linkedFaction!.i}" title="${t("Split across locations")}">${t("Split")}</button>` : ""}
-            <button type="button" class="icon-pencil" data-sys-org-open="${escapeHtml(org.id)}" title="${t("Edit organization & facilities")}"></button>
-            <button type="button" class="icon-trash" data-sys-org-remove="${escapeHtml(org.id)}" title="${t("Remove")}"></button>
-          </span>
-        </div>`;
+            ? `<span title="${escapeHtml(linkedFaction.name)}">${escapeHtml(linkedFaction.name)} <strong>${rn(org.sectorShare ?? 100, 1)}%</strong>${allocStatus ? (allocStatus.valid ? ` <span class="boBadge good" title="${escapeHtml(t("Allocation balanced"))}">&#10003;</span>` : ` <span class="boBadge warn" title="${escapeHtml(t("Split mismatch: {{a}}/{{r}} staff - {{ba}}/{{br}} facilities", { a: allocStatus.allocatedStaff, r: allocStatus.requiredStaff, ba: allocStatus.allocatedBuildings, br: allocStatus.requiredBuildings }))}">&#9888;</span>`) : ""}</span>`
+            : `<span class="boMuted">-</span>`;
+        const extraActionsHtml = `
+          <button type="button" class="icon-sliders" data-sys-org-slice="${escapeHtml(org.id)}" title="${t("Slice settings")}"></button>
+          ${linkedSite ? `<button type="button" class="boTogglePill" data-sys-org-split="${linkedFaction.i}" title="${t("Split across locations")}">${t("Split")}</button>` : ""}
+          <button type="button" class="boTogglePill ${org.lock ? "active" : ""}" data-sys-org-lock-toggle="${escapeHtml(org.id)}" title="${t("Lock")}">${org.lock ? "Locked" : "Unlocked"}</button>
+        `;
+        return renderOrganizationOverviewRow(linkedFaction, Living.getFactionYieldBreakdown(linkedFaction), {
+          rowId: `systemOrgRow-${org.id}`,
+          dataAttrs: `data-org-id="${escapeHtml(org.id)}"`,
+          parentHtml,
+          extraActionsHtml,
+          detailsTip: t("Edit organization & facilities"),
+          removeTip: t("Remove from system"),
+          settingId: settingId(),
+          categoryOptions: resolveOrganizationCategories(settingId())
+        });
       })
       .join("");
     renderEditorPagination(pagerHost, view, page => table.goto(page));
@@ -389,38 +388,46 @@ export function mountSystemOrganizationsEditorPanel(
       const model = controller.getState().system;
       if (!model) return;
       const nameInput = container.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!;
-      const templateSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-template]")!;
+      const archetypeSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-archetype]")!;
+      const packageSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-package]")!;
       const anchor = parseSystemAnchor(anchorSelect.value) ?? { kind: "node" as const, nodeId: model.homeworldId };
-      const template = templateSelect.value ? getPfOrganization(templateSelect.value) : undefined;
-      const state = currentSystemState();
       const sId = settingId();
-      const defaultName = template ? organizationName(template.id, template.name, sId) : t("New Organization");
-      const teams = (template?.teams ?? []).flatMap(r => {
-        const list = [];
-        for (let k = 0; k < r.count; k++) list.push(createTeamInstance([], r.teamId));
-        return list;
-      });
-      // Give each team unique ids in the org
-      teams.forEach((team, idx) => {
-        team.id = `t${idx + 1}`;
-      });
+      const archetype = archetypeSelect.value ? resolveOrganizationArchetype(archetypeSelect.value, sId) : undefined;
+      const packageId = packageSelect.value || archetype?.startingPackageId || "";
+      const seed = packageId ? resolveOrganizationPackage(packageId, sId) : undefined;
+      const state = currentSystemState();
+      const anchorLabel = describeSystemAnchor(anchor, model);
+      const defaultName = archetype ? generateOrganizationName(archetype, sId, anchorLabel) : t("New Organization");
+      const teams = createPackageTeams(seed);
+      const buildings: SystemBuilding[] = createPackageBuildings(seed, state.buildings).map(building => ({
+        ...building,
+        anchor
+      }));
+      const capital = packageCapital(seed);
       const created: SystemOrganization = {
         id: nextDowntimeId("sys-org-", state.organizations),
         name: nameInput.value.trim() || defaultName,
-        ...(template ? { templateId: template.id } : {}),
-        scale: SCALE,
+        ...(packageId ? { templateId: packageId } : archetype ? { templateId: archetype.id } : {}),
+        ...(archetype ? { archetypeId: archetype.id } : {}),
+        scale: archetype?.defaultScale ?? SCALE,
         anchor,
         color: "#38bdf8",
-        icon: "★",
-        allegiance: "autonomous",
+        icon: archetype?.icon ?? "★",
+        allegiance: archetype?.defaultAllegiance ?? "autonomous",
+        ...(archetype?.defaultAlignment ? { alignment: archetype.defaultAlignment } : {}),
+        ...(capital ? { treasury: capital } : {}),
         teams,
-        buildingIds: [],
+        buildingIds: buildings.map(building => building.id),
         lock: true
       };
-      commitState({ ...state, organizations: [...state.organizations, created] });
+      commitState({
+        ...state,
+        organizations: [...state.organizations, created],
+        buildings: [...state.buildings, ...buildings]
+      });
       nameInput.value = "";
       table.refresh();
-      openSystemOrganizationDetails(controller, created.id);
+      openSystemOrganizationEditor(controller, created.id);
       return;
     }
 
@@ -480,9 +487,77 @@ export function mountSystemOrganizationsEditorPanel(
       return;
     }
 
+    const sliceBtn = target.closest<HTMLElement>("[data-sys-org-slice]");
+    if (sliceBtn?.dataset.sysOrgSlice) {
+      openSystemOrganizationDetails(controller, sliceBtn.dataset.sysOrgSlice);
+      return;
+    }
+
+    const lockBtn = target.closest<HTMLElement>("[data-sys-org-lock-toggle]");
+    if (lockBtn?.dataset.sysOrgLockToggle) {
+      const orgId = lockBtn.dataset.sysOrgLockToggle;
+      const state = currentSystemState();
+      commitState({
+        ...state,
+        organizations: state.organizations.map(o => (o.id === orgId ? { ...o, lock: !o.lock } : o))
+      });
+      table.refresh();
+      return;
+    }
+
+    const actionEl = target.closest<HTMLElement>("[data-action]");
+    if (actionEl) {
+      const row = actionEl.closest<HTMLElement>("[data-org-id]");
+      const orgId = row?.dataset.orgId;
+      const org = orgId ? currentSystemState().organizations.find(item => item.id === orgId) : undefined;
+      const linkedFaction = org
+        ? (factionLookup(sectorFactionsOf(controller), org.sectorFactionId) ??
+          ensureSectorOrganization(controller, org))
+        : undefined;
+      const action = actionEl.dataset.action;
+      if (action === "details" || action === "outposts") {
+        if (orgId) openSystemOrganizationEditor(controller, orgId);
+        return;
+      }
+      if (action === "remove") {
+        if (!orgId) return;
+        const model = controller.getState().system;
+        const state = currentSystemState();
+        const targetOrg = state.organizations.find(o => o.id === orgId);
+        const mainWorldAnchor = model
+          ? resolveMainWorldAnchor({ homeworldId: model.homeworldId, society: model.society })
+          : (targetOrg?.anchor ?? { kind: "node" as const, nodeId: "" });
+        commitState(removeSystemOrgSlice(state, orgId, mainWorldAnchor));
+        if (Dialog.isOpen(detailsId)) Dialog.close(detailsId);
+        table.refresh();
+        return;
+      }
+      if (action === "color" && linkedFaction) {
+        void Controllers.ColorPicker.open(linkedFaction.color ?? "#38bdf8", newColor => {
+          linkedFaction.color = newColor;
+          table.refresh();
+        });
+        return;
+      }
+      if (action === "icon" && linkedFaction) {
+        void Controllers.IconPicker.open({
+          current: linkedFaction.icon ?? "",
+          onPick: icon => {
+            if (icon) linkedFaction.icon = icon;
+            table.refresh();
+          }
+        });
+        return;
+      }
+      if (action === "locate" && orgId) {
+        openSystemOrganizationEditor(controller, orgId);
+        return;
+      }
+    }
+
     const openBtn = target.closest<HTMLElement>("[data-sys-org-open]");
     if (openBtn?.dataset.sysOrgOpen) {
-      openSystemOrganizationDetails(controller, openBtn.dataset.sysOrgOpen);
+      openSystemOrganizationEditor(controller, openBtn.dataset.sysOrgOpen);
       return;
     }
 
@@ -503,6 +578,69 @@ export function mountSystemOrganizationsEditorPanel(
 
   const onChange = (event: Event) => {
     const target = event.target as HTMLInputElement;
+    if (target.matches("[data-sys-org-new-archetype]")) {
+      const archetype = target.value ? resolveOrganizationArchetype(target.value, settingId()) : undefined;
+      const packageSelect = container.querySelector<HTMLSelectElement>("[data-sys-org-new-package]");
+      if (packageSelect) packageSelect.value = archetype?.startingPackageId ?? "";
+      const note = container.querySelector<HTMLElement>("[data-sys-org-catalog-note]");
+      if (note) {
+        note.textContent = archetype?.description || defaultCatalogNote;
+        note.title = archetype?.name ?? "";
+      }
+      return;
+    }
+    const actionEl = target.closest<HTMLElement>("[data-action]");
+    if (actionEl) {
+      const row = actionEl.closest<HTMLElement>("[data-org-id]");
+      const orgId = row?.dataset.orgId;
+      const org = orgId ? currentSystemState().organizations.find(item => item.id === orgId) : undefined;
+      const linkedFaction = org
+        ? (factionLookup(sectorFactionsOf(controller), org.sectorFactionId) ??
+          ensureSectorOrganization(controller, org))
+        : undefined;
+      if (!org || !linkedFaction) return;
+      const action = actionEl.dataset.action;
+      const patchOrg = (patch: Partial<SystemOrganization>) => {
+        const state = currentSystemState();
+        commitState({
+          ...state,
+          organizations: state.organizations.map(item => (item.id === org.id ? { ...item, ...patch } : item))
+        });
+      };
+      if (action === "rename") {
+        const value = target.value.trim();
+        if (!value) return;
+        linkedFaction.name = value;
+        patchOrg({ name: value });
+        table.refresh();
+      } else if (action === "category") {
+        linkedFaction.category = target.value as Faction["category"];
+        table.refresh();
+      } else if (action === "allegiance") {
+        linkedFaction.allegiance = target.value as Faction["allegiance"];
+        patchOrg({ allegiance: linkedFaction.allegiance });
+        table.refresh();
+      } else if (action === "alignment") {
+        linkedFaction.alignment = target.value as Faction["alignment"];
+        patchOrg({ alignment: linkedFaction.alignment });
+        table.refresh();
+      } else if (action === "scale") {
+        const scale = normalizeFactionScale(target.value);
+        if (scale) {
+          Factions.setScale(linkedFaction.i, scale);
+          patchOrg({ scale });
+          table.refresh();
+        }
+      } else if (action === "corruption") {
+        Factions.setCorruption(linkedFaction.i, Number(target.value));
+        table.refresh();
+      } else if (action === "stability") {
+        Factions.setStability(linkedFaction.i, Number(target.value));
+        table.refresh();
+      }
+      return;
+    }
+
     if (target.dataset.sysOrgLock) {
       const orgId = target.dataset.sysOrgLock;
       const state = currentSystemState();
@@ -532,6 +670,110 @@ export function mountSystemOrganizationsEditorPanel(
       container.removeEventListener("system:orgs-refresh", onRefresh);
     }
   };
+}
+
+const FACTION_TYPE_BY_TEMPLATE: Record<string, string> = {
+  artisans_guild: "merchant_consortium",
+  thieves_guild: "shadow_syndicate",
+  cult: "heretical_cult",
+  cabal: "arcane_college",
+  entourage: "noble_league",
+  mercenary_company: "mercenary_company",
+  bounty_hunters: "adventurer_guild",
+  hunting_party: "ranger_wardens",
+  brute_squad: "monster_nest",
+  megacorp: "megacorp",
+  trade_league: "trade_league",
+  research_institute: "research_institute",
+  intelligence_agency: "intelligence_agency",
+  labor_combine: "labor_combine",
+  media_network: "media_network",
+  colonial_company: "colonial_company",
+  ai_collective: "ai_collective",
+  xeno_order: "xeno_order",
+  ai_order: "ai_order",
+  rogue_trader: "rogue_trader",
+  forge_cult: "forge_cult"
+};
+
+/** Every system organization edits the same Sector organization; create one when an old local record has no link. */
+function ensureSectorOrganization(controller: AstralShellController, org: SystemOrganization): Faction | undefined {
+  const existing = factionLookup(sectorFactionsOf(controller), org.sectorFactionId);
+  if (existing) return existing;
+  const state = controller.getState().system?.organizations;
+  if (!state) return undefined;
+  const sId = controller.getState().system?.society?.settingId;
+  const burgId = activeBurgIdOf(controller);
+  const burg = burgId ? pack.burgs?.[burgId] : undefined;
+  const type = org.archetypeId ?? FACTION_TYPE_BY_TEMPLATE[org.templateId ?? ""] ?? "merchant_consortium";
+  const archetype = resolveOrganizationArchetype(type, sId);
+  const buildings = structuredClone(state.buildings.filter(item => org.buildingIds.includes(item.id)));
+  const params: Partial<Faction> = {
+    name: org.name,
+    category: archetype?.category ?? "commercial",
+    type,
+    pfTemplateId: org.templateId,
+    allegiance: org.allegiance ?? archetype?.defaultAllegiance ?? "autonomous",
+    alignment: org.alignment ?? archetype?.defaultAlignment ?? "neutral",
+    values: archetype?.defaultValues ? [...archetype.defaultValues] : ["honor"],
+    expansionScope: archetype?.defaultExpansionScope ?? "state",
+    sovereignAmbition: archetype?.sovereignAmbition ?? false,
+    stateForm: archetype?.stateForm,
+    stateRosterId: archetype?.stateRosterId,
+    color: org.color,
+    icon: org.icon ?? archetype?.icon,
+    note: org.note,
+    treasury: org.treasury?.gp ?? 0,
+    influence: 30,
+    scale: org.scale ?? archetype?.defaultScale ?? 10,
+    ...(org.treasury ? { capital: structuredClone(org.treasury) } : {}),
+    hq: {
+      cell: burg?.cell ?? 0,
+      ...(burgId !== undefined ? { burgId } : {}),
+      fortified: false,
+      secrecy: 0,
+      teams: structuredClone(org.teams),
+      buildings,
+      managers: structuredClone(org.managers ?? [])
+    }
+  };
+  const faction = controller.createSectorFaction(params) ?? Factions.add(params);
+  const next = {
+    ...state,
+    organizations: state.organizations.map(item =>
+      item.id === org.id ? { ...item, sectorFactionId: faction.i, sectorShare: 100, lock: true } : item
+    )
+  };
+  controller.setSystemOrganizations(next);
+  return faction;
+}
+
+/** Open the organization editor: linked orgs use the same Sector editor; local orgs use the slice editor. */
+export function openSystemOrganizationEditor(
+  controller: AstralShellController,
+  orgId: string,
+  initialTab: "overview" | "facilities" | "diplomacy" = "overview"
+): void {
+  const org = controller
+    .getState()
+    .system?.organizations?.organizations.find(item => item.id === orgId && !item.removed);
+  if (!org) return;
+  const faction = ensureSectorOrganization(controller, org);
+  if (!faction) return;
+  void Controllers.FactionsEditor.openOutpostsDialog(
+    faction.i,
+    initialTab === "facilities" ? "crews" : "outposts",
+    controller.getState().system?.society?.settingId
+  ).then(() => {
+    findEl("factionOutpostsDialog")?.addEventListener(
+      "dialog:close",
+      () => {
+        controller.syncSystemSectorOrgs?.();
+        findEl(dialogId)?.dispatchEvent(new CustomEvent("system:orgs-refresh"));
+      },
+      { once: true }
+    );
+  });
 }
 
 /** Open the detailed 10x Pathfinder card dialog for one System Organization. */
@@ -827,7 +1069,7 @@ export function openSystemOrganizationDetails(
               <button type="button" class="boTogglePill private ${curOrg.private ? "active" : ""}" data-detail-action="toggle-org-private">${t("Private")}</button>
             </div>
             <div class="boRow" style="align-items:center;">
-              <label style="flex:1 1 16em;">${t("Sector Org")} <select data-org-field="sectorFactionId">${sectorOptionsHtml}</select></label>
+              <label style="flex:1 1 16em;">${t("Parent")} <select data-org-field="sectorFactionId">${sectorOptionsHtml}</select></label>
               ${
                 curOrg.sectorFactionId !== undefined
                   ? `<span class="boBadge" data-sys-org-share-badge title="${escapeHtml(t("Computed from allocated manpower & buildings"))}">${t("Split")}: ${rn(curOrg.sectorShare ?? 100, 1)}%</span>${
@@ -1180,9 +1422,12 @@ export function openSystemOrganizationDetails(
   render();
   Dialog.open(detailsId, {
     title: org.name,
-    width: 720,
-    minWidth: 460,
+    width: "90vw",
+    minWidth: 640,
+    maxWidth: Math.round((window.innerWidth || 1200) * 0.95),
     height: "auto",
+    maxHeight: Math.round((window.innerHeight || 800) * 0.9),
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => Dialog.destroy(detailsId)
   });

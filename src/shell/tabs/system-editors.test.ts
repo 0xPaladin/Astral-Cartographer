@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/model/globals";
 import { createDefaultOrogenSpec, type OrogenWorldData } from "@/bridge/orogen-spec";
+import { resolveOrganizationArchetype } from "@/data/settings";
 import { mountAstralShell } from "@/shell/shell-mount";
 import { AstralShellController } from "@/shell/shell-state";
 import type { Faction } from "@/types/factions";
@@ -717,15 +718,16 @@ describe("system-editors (Belts & Structures)", () => {
 
     openSystemFactionsEditor(controller);
     expect(document.querySelector("#systemFactionsEditor")).toBeTruthy();
-    expect(document.querySelectorAll("[data-sys-org-rows] .boOrgRow").length).toBeGreaterThan(0);
+    expect(document.querySelectorAll("[data-sys-org-rows] .states").length).toBeGreaterThan(0);
+    expect(document.querySelector('#systemFactionsEditor [data-col="parent"]')?.textContent).toContain("Parent");
 
     document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "Belt Brewers";
     document.querySelector<HTMLButtonElement>("[data-sys-org-add]")!.click();
-    expect(document.querySelector("#systemFactionDetailsDialog")).toBeTruthy();
+    await vi.waitFor(() => expect(document.querySelector("#factionOutpostsDialog")).toBeTruthy());
     expect(
       controller.getState().system!.organizations!.organizations.some(o => o.name === "Belt Brewers" && o.lock)
     ).toBe(true);
-    Dialog.close("systemFactionDetailsDialog");
+    Dialog.close("factionOutpostsDialog");
     Dialog.close("systemFactionsEditor");
 
     openSystemCharactersEditor(controller);
@@ -735,6 +737,79 @@ describe("system-editors (Belts & Structures)", () => {
     document.getElementById("sysCharactersAdd")!.click();
     expect(document.querySelector("#systemCharacterDetailsDialog")).toBeTruthy();
     expect(controller.getState().system!.characters!.some(c => c.name === "New Character" && c.manual)).toBe(true);
+  });
+
+  it("creates System organizations from the shared archetype catalog and starting package", async () => {
+    if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
+    const controller = await createSystemController("OrgArchetypeSys");
+    openSystemFactionsEditor(controller);
+    const before = new Set(controller.getState().system!.organizations!.organizations.map(org => org.id));
+    const archetypeSelect = document.querySelector<HTMLSelectElement>("[data-sys-org-new-archetype]")!;
+    const packageSelect = document.querySelector<HTMLSelectElement>("[data-sys-org-new-package]")!;
+
+    archetypeSelect.value = "megacorp";
+    archetypeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(packageSelect.value).toBe("megacorp");
+    expect(document.querySelector("[data-sys-org-catalog-note]")?.textContent).toContain("corporate combine");
+
+    document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "";
+    document.querySelector<HTMLButtonElement>("[data-sys-org-add]")!.click();
+    await vi.waitFor(() => expect(document.querySelector("#factionOutpostsDialog")).toBeTruthy());
+
+    const state = controller.getState().system!.organizations!;
+    const created = state.organizations.find(org => !before.has(org.id))!;
+    expect(created).toBeDefined();
+    expect(created.archetypeId).toBe("megacorp");
+    expect(created.templateId).toBe("megacorp");
+    expect(created.scale).toBe(1000);
+    expect(created.name).not.toBe("New Organization");
+    expect(created.teams.some(team => team.teamId === "bureaucrats")).toBe(true);
+    expect(created.buildingIds.length).toBeGreaterThan(0);
+    const building = state.buildings.find(entry => entry.id === created.buildingIds[0])!;
+    expect(building.templateId).toBe("guildhall");
+    expect(building.rooms.length).toBeGreaterThan(0);
+    expect(created.sectorFactionId).toBeDefined();
+    const faction = (globalThis.pack?.factions ?? []).find(entry => entry.i === created.sectorFactionId);
+    expect(faction?.type).toBe("megacorp");
+    const expectedName = resolveOrganizationArchetype(
+      "megacorp",
+      controller.getState().system?.society?.settingId
+    )!.name;
+    expect(document.querySelector("#factionHeaderBadges")?.textContent).toContain(expectedName);
+  });
+
+  it("inline-edits the shared organization row fields at System level", async () => {
+    if (!document.getElementById("dialogs")) document.body.insertAdjacentHTML("beforeend", '<div id="dialogs"></div>');
+    const controller = await createSystemController("OrgInlineEdit");
+    openSystemFactionsEditor(controller);
+
+    const row = document.querySelector<HTMLElement>("[data-sys-org-rows] [data-org-id]")!;
+    expect(row).toBeTruthy();
+    const orgId = row.dataset.orgId!;
+    const factionId = Number(row.dataset.id);
+    const getFaction = () => (globalThis.pack?.factions ?? []).find(entry => entry.i === factionId)!;
+    const rowFor = () => document.querySelector<HTMLElement>(`#systemOrgRow-${orgId}`)!;
+
+    const nameInput = row.querySelector<HTMLInputElement>('[data-action="rename"]')!;
+    nameInput.value = "Renamed System Org";
+    nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(getFaction().name).toBe("Renamed System Org");
+
+    const category = rowFor().querySelector<HTMLSelectElement>('[data-action="category"]')!;
+    category.value = "underworld";
+    category.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(getFaction().category).toBe("underworld");
+
+    const scale = rowFor().querySelector<HTMLSelectElement>('[data-action="scale"]')!;
+    scale.value = "100";
+    scale.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(getFaction().scale).toBe(100);
+    expect(controller.getState().system!.organizations!.organizations.find(org => org.id === orgId)?.scale).toBe(100);
+
+    const corruption = rowFor().querySelector<HTMLInputElement>('[data-action="corruption"]')!;
+    corruption.value = "25";
+    corruption.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(getFaction().corruption).toBe(25);
   });
 
   it("auto-populates Sector Orgs in System Orgs UI, validates manpower/building splits with computed Split %, and merges back on slice delete", async () => {
@@ -830,7 +905,7 @@ describe("system-editors (Belts & Structures)", () => {
     });
 
     openSystemFactionsEditor(controller);
-    expect(document.querySelector('[data-org-id="sec-org-12"] [data-col="sectorOrg"]')?.textContent).toContain(
+    expect(document.querySelector('[data-org-id="sec-org-12"] [data-col="parent"]')?.textContent).toContain(
       "Vanguard Cartel"
     );
     expect(document.querySelector('[data-sys-org-split="12"]')).toBeTruthy();
@@ -865,7 +940,7 @@ describe("system-editors (Belts & Structures)", () => {
     expect(afterSplit.map(o => o.sectorShare)).toEqual([55, 45]);
 
     const secondId = afterSplit[1]!.id;
-    document.querySelector<HTMLButtonElement>(`[data-sys-org-remove="${secondId}"]`)!.click();
+    document.querySelector<HTMLButtonElement>(`#systemOrgRow-${secondId} [data-action="remove"]`)!.click();
     const afterDelete = controller
       .getState()
       .system!.organizations!.organizations.filter(o => !o.removed && o.sectorFactionId === 12);

@@ -1,5 +1,5 @@
 import { hcl } from "d3";
-import { rollAlignment, rollValues, traitsRng } from "@/data/culture-traits";
+import { rollAlignment, rollFigureTraits, rollValues, traitsRng } from "@/data/culture-traits";
 import { getLairArchetypeForMarker, isDangerMarker } from "@/data/danger-markers";
 import { EPIC_FACTION_IDS, FACTIONS_CATALOG, getFactionArchetype } from "@/data/factions-catalog";
 import { getPfBuilding, getPfOrganization, getPfTeam, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
@@ -20,6 +20,8 @@ import {
 } from "@/model/political/downtime-engine";
 import { FactionArmies } from "@/model/political/faction-armies";
 import { defaultFactionScale, normalizeFactionScale } from "@/model/political/faction-scale";
+import { Characters } from "@/model/society/characters";
+import { Names } from "@/model/society/names-generator";
 import { isAstralView } from "@/renderers/view-mode";
 import type {
   Faction,
@@ -38,6 +40,7 @@ import type {
   DowntimeScale,
   OrgSubtreeRollup
 } from "@/types/pathfinder-downtime";
+import { rand } from "@/utils";
 import { minmax } from "@/utils/number-utils";
 import { createRng, type Rng } from "@/utils/rng";
 import { requireAdjustments } from "@/utils/validation-utils";
@@ -353,8 +356,45 @@ export function seedFactionCapacityReserve(faction: Faction): void {
 }
 
 /** Reconcile a Faction's HQ/Outpost BurgSimState, Pathfinder downtime nodes, and defaults. */
+/** Every organization has a leader character with alignment, virtues and vices. */
+export function ensureFactionLeader(faction: Faction): void {
+  if (!faction?.i || faction.removed) return;
+  const existing = faction.leaderId !== undefined ? Characters.get(faction.leaderId) : undefined;
+  if (existing && !existing.removed) return;
+  if (typeof pack === "undefined" || !pack.cultures) return;
+  const requested = faction.culture ?? 0;
+  const culture = pack.cultures[requested] ? requested : pack.cultures[0] ? 0 : undefined;
+  if (culture === undefined) return;
+
+  const id = Characters.nextId();
+  const seedKey = `figure:${id}`;
+  const rng = traitsRng((typeof options !== "undefined" ? options.map?.seed : undefined) ?? "", "figure", seedKey);
+  const alignment = rollAlignment(rng, pack.cultures[culture]?.alignment);
+  const { virtues, vices } = rollFigureTraits(rng, alignment);
+  const founded =
+    faction.foundedYear ?? (typeof options !== "undefined" ? (options.map?.lore?.calendar?.year ?? 1000) : 1000);
+  let name = "Leader";
+  try {
+    name = Names.getCulture(culture);
+  } catch {
+    name = "Leader";
+  }
+  const figure = Characters.add({
+    name,
+    culture,
+    birth: founded - rand(18, 40),
+    roles: [{ type: "ruler", target: { kind: "faction", id: faction.i }, from: founded }],
+    seedKey,
+    alignment,
+    virtues,
+    vices
+  });
+  faction.leaderId = figure.i;
+}
+
 export function syncFactionState(faction: Faction): void {
   const preset = PF_PRESET_BY_ARCHETYPE[faction.type] ?? PF_PRESET_BY_ARCHETYPE.merchant_consortium!;
+  ensureFactionLeader(faction);
   seedFactionCapacityReserve(faction);
   faction.scale = normalizeFactionScale(faction.scale) ?? defaultFactionScale();
   faction.pfTemplateId ??= preset.orgId;
@@ -1259,6 +1299,7 @@ class FactionsModule {
       capacityReserve: params.capacityReserve ?? 0,
       influence: params.influence ?? 30,
       ...(params.scale !== undefined ? { scale: params.scale } : {}),
+      ...(params.pfTemplateId !== undefined ? { pfTemplateId: params.pfTemplateId } : {}),
       ...(params.capital !== undefined ? { capital: params.capital } : {}),
       ...(params.corruption !== undefined ? { corruption: params.corruption } : {}),
       ...(params.stability !== undefined ? { stability: params.stability } : {}),

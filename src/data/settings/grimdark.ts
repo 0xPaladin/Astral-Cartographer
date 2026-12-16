@@ -68,7 +68,17 @@ export const GRIMDARK_PACK: SettingPack = {
       merchant_consortium: "Free Charter Dynasty",
       holy_order: "Crusade Chapter",
       heretical_cult: "Ruinous Cult",
-      arcane_college: "Forge-Cult Conclave"
+      arcane_college: "Forge-Cult Conclave",
+      megacorp: "Forge Combine",
+      trade_league: "Chartist Syndicate",
+      research_institute: "Schola Institute",
+      intelligence_agency: "Inquisition Directorate",
+      labor_combine: "Hive Labor Combine",
+      media_network: "Ministry of Truth",
+      colonial_company: "Colonization Charter",
+      ai_collective: "Abominable Intelligence",
+      xeno_order: "Xenos Cult",
+      ai_order: "Cogitator Cult"
     },
     heroArchetypes: {
       priest: "Confessor",
@@ -80,5 +90,41 @@ export const GRIMDARK_PACK: SettingPack = {
   commodityFor: {},
   economy: "command",
   systemPopulation: { peopleAtOne: 60_000_000, exponent: 2, corePoints: 6 },
-  development: { min: 24, max: 90, baseline: 48, spread: 14, feral: { min: 3, max: 20 } }
+  development: { min: 24, max: 90, baseline: 48, spread: 14, feral: { min: 3, max: 20 } },
+  organizations: {
+    packages: {
+      megacorp: { name: "Forge Combine" },
+      trade_league: { name: "Chartist Syndicate" },
+      research_institute: { name: "Schola Institute" },
+      intelligence_agency: { name: "Inquisition Directorate" },
+      labor_combine: { name: "Hive Labor Combine" },
+      media_network: { name: "Ministry of Truth" },
+      colonial_company: { name: "Colonization Charter" },
+      ai_collective: { name: "Abominable Intelligence" },
+      xeno_order: { name: "Xenos Cult" },
+      ai_order: { name: "Cogitator Cult" }
+    },
+    archetypes: {
+      forge_cult: {
+        id: "forge_cult",
+        name: "Forge-Cult",
+        category: "religious",
+        defaultAllegiance: "autonomous",
+        defaultExpansionScope: "culture",
+        defaultScale: 100,
+        defaultAlignment: "lawful",
+        icon: "⚙️",
+        description: "Machine-worshipping manufactorum cult guarding ancient fabrication secrets.",
+        startingPackageId: "ai_order",
+        namePatterns: ["Forge of {name}", "{name} Cogitator Cult"]
+      }
+    },
+    defaults: {
+      ai_collective: { icon: "💀" }
+    },
+    namePatterns: {
+      megacorp: ["{name} Forge-Combine", "{name} Manufactorum"],
+      forge_cult: ["Forge of {name}", "{name} Cogitator Cult"]
+    }
+  }
 };

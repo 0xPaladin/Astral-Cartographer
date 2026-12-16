@@ -133,7 +133,17 @@ export const VERSE_PACK: SettingPack = {
     factionArchetypes: {
       arcane_college: "Esoteric Conclave",
       heretical_cult: "Xothian Cult",
-      noble_league: "Celestial Directorate"
+      noble_league: "Celestial Directorate",
+      megacorp: "Alliance Conglomerate",
+      trade_league: "Independents Guild",
+      research_institute: "Xenology Institute",
+      intelligence_agency: "Consular Intelligence",
+      labor_combine: "Worker Syndicate",
+      media_network: "Broadcast Communion",
+      colonial_company: "Haven Charter Company",
+      ai_collective: "Celestial Machina",
+      xeno_order: "Seekers of the Ancients",
+      ai_order: "Machine Reliquary"
     },
     heroArchetypes: {
       warlock: "Esoteric",
@@ -153,5 +163,27 @@ export const VERSE_PACK: SettingPack = {
   },
   economy: "mixed",
   systemPopulation: { peopleAtOne: 100_000_000, exponent: 2, corePoints: 8 },
-  development: { min: 54, max: 100, baseline: 86, spread: 10, feral: { min: 3, max: 34 } }
+  development: { min: 54, max: 100, baseline: 86, spread: 10, feral: { min: 3, max: 34 } },
+  organizations: {
+    packages: {
+      megacorp: { name: "Alliance Conglomerate" },
+      trade_league: { name: "Independents Guild" },
+      research_institute: { name: "Xenology Institute" },
+      intelligence_agency: { name: "Consular Intelligence" },
+      labor_combine: { name: "Worker Syndicate" },
+      media_network: { name: "Broadcast Communion" },
+      colonial_company: { name: "Haven Charter Company" },
+      ai_collective: { name: "Celestial Machina" },
+      xeno_order: { name: "Seekers of the Ancients" },
+      ai_order: { name: "Machine Reliquary" }
+    },
+    defaults: {
+      megacorp: { icon: "🜏" },
+      ai_collective: { defaultScale: 1000 }
+    },
+    namePatterns: {
+      megacorp: ["{name} Conglomerate", "Alliance {name}"],
+      xeno_order: ["Seekers of {name}", "{name} Communion"]
+    }
+  }
 };
