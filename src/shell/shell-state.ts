@@ -137,7 +137,7 @@ import {
 } from "@/model/physical/astral-naming";
 import type { Moon, Planet } from "@/model/physical/astral-system/planet";
 import type { Belt } from "@/model/physical/astral-system/system";
-import { Burgs } from "@/model/political/burgs-generator";
+import { Burgs, setBurgSeedRefreshHandler } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
 import { Kingdom } from "@/model/political/kingdom";
 import { settlementHasWaterBorder } from "@/model/political/kingdom-settlements";
@@ -735,6 +735,7 @@ export class AstralShellController {
     installEditJournal();
     setSystemSocietyResolver(burgId => this.getSystemSocietyMeta(burgId));
     setSystemStatResolver(burgId => this.getSystemStatView(burgId));
+    setBurgSeedRefreshHandler(burgId => this.refreshSectorSystemSeeds(burgId));
     setSectorVesselsProvider(() =>
       this.sectorVessels.map(vessel => ({ vessel, pos: this.resolveVesselSectorPosition(vessel) }))
     );
@@ -2123,6 +2124,126 @@ export class AstralShellController {
           structureId: instance.structureId
         }))
       }));
+  }
+
+  /** Regenerate unlocked structures, developments, and organizations for a burg after its Reason or Tags change. */
+  refreshSectorSystemSeeds(burgId: number): void {
+    if (this.state.generating) return;
+    const sectorPack = this.getSectorPack();
+    const burg = sectorPack?.burgs?.[burgId];
+    if (!sectorPack || !burg || burg.removed) return;
+
+    const originContext = extractSystemOriginContext(sectorPack, burgId);
+    const rebuildPreservingLocked = (current: SystemModel): SystemModel => {
+      const locked = persistedSystemOverrides(current);
+      const nextOriginContext = originContext ?? current.originContext;
+      const nextHook = nextOriginContext?.systemHook;
+      const nextTags = nextOriginContext?.worldTags;
+      return adoptSystem(current.homeworldSurface, {
+        systemSeed: current.systemSeed,
+        ...(current.societySeed !== undefined ? { societySeed: current.societySeed } : {}),
+        ...(current.systemPoints !== undefined ? { systemPoints: current.systemPoints } : {}),
+        ...(current.habitable !== undefined ? { habitable: current.habitable } : {}),
+        ...(current.sectorProfile ? { sectorProfile: current.sectorProfile } : {}),
+        ...(current.sectorPolicy ? { sectorPolicy: current.sectorPolicy } : {}),
+        starClass: current.starClass,
+        name: current.name,
+        forceHabitable: current.forceHabitable,
+        planetCount: current.planetCount,
+        orbitScale: current.orbitScale,
+        ...(locked.orbitOverrides ? { orbitOverrides: locked.orbitOverrides } : {}),
+        ...(locked.bodyArchetypes ? { bodyArchetypes: locked.bodyArchetypes } : {}),
+        ...(locked.bodyOverrides ? { bodyOverrides: locked.bodyOverrides } : {}),
+        ...(locked.customBodies ? { customBodies: locked.customBodies } : {}),
+        ...(locked.beltOverrides ? { beltOverrides: locked.beltOverrides } : {}),
+        ...(locked.customBelts ? { customBelts: locked.customBelts } : {}),
+        ...(locked.structures ? { structures: locked.structures } : {}),
+        ...(locked.developments ? { developments: locked.developments } : {}),
+        ...(locked.societyOverride ? { societyOverride: locked.societyOverride } : {}),
+        ...(locked.routesOverride ? { routesOverride: locked.routesOverride } : {}),
+        ...(locked.organizationsOverride ? { organizationsOverride: locked.organizationsOverride } : {}),
+        ...(locked.charactersOverride ? { charactersOverride: locked.charactersOverride } : {}),
+        ...(locked.portals.length ? { portals: locked.portals } : {}),
+        ...(current.dockedVessels?.length ? { dockedVessels: current.dockedVessels } : {}),
+        cultureRegime: current.cultureRegime,
+        cultureSet: current.cultureSet,
+        coreWorlds: current.coreWorlds,
+        habitabilityBoost: current.habitabilityBoost,
+        localCultures: current.localCultures,
+        sectorSetting: current.sectorSetting,
+        ...(nextOriginContext ? { originContext: nextOriginContext } : {}),
+        ...(current.originEconomy ? { originEconomy: current.originEconomy } : {}),
+        ...(nextHook ? { systemHook: nextHook } : {}),
+        ...(nextTags?.length ? { worldTags: nextTags } : {}),
+        legacyBurg: burg,
+        sectorBurgId: burgId,
+        sectorFactions: sectorPack.factions ?? [],
+        ...(current.isSolPreset !== undefined ? { isSolPreset: current.isSolPreset } : {})
+      });
+    };
+
+    const isActiveMatch =
+      Boolean(this.state.system) && (this.state.activeSystemBurgId === burgId || this.systemModelBurgId === burgId);
+    if (isActiveMatch && this.state.system) {
+      const nextModel = rebuildPreservingLocked(this.state.system);
+      if (originContext && this.activeOriginContext) this.activeOriginContext = originContext;
+      const activeBodyId =
+        this.state.activeBodyId && nextModel.bodies.some(body => body.id === this.state.activeBodyId)
+          ? this.state.activeBodyId
+          : nextModel.homeworldId;
+      this.update({
+        system: nextModel,
+        ...(originContext ? { systemBanner: sectorBannerLine(originContext) } : {})
+      });
+      this.viewportBridge?.getGlobeStage().setSystem(nextModel, activeBodyId);
+    }
+
+    const parkedSession = this.systemParks.get(burgId);
+    if (parkedSession) {
+      const nextModel = rebuildPreservingLocked(parkedSession.model);
+      this.systemParks.set(burgId, {
+        ...parkedSession,
+        model: nextModel,
+        ...(originContext ? { originContext } : {})
+      });
+    }
+
+    const sectorSeed =
+      this.sectorPark?.seed ||
+      (typeof options !== "undefined" ? options?.map?.seed : undefined) ||
+      this.state.sectorSeed;
+    const systemSeed = `${sectorSeed}/astral/system/${burgId}`;
+    const saved = this.importedSystems.get(systemSeed);
+    if (saved) {
+      const filterLocked = <T extends { lock?: boolean; removed?: boolean }>(items?: readonly T[]): T[] | undefined => {
+        const kept = items?.filter(item => item.lock || item.removed);
+        return kept?.length ? [...kept] : undefined;
+      };
+      const structures = filterLocked(saved.options.structures);
+      const developments = filterLocked(saved.options.developments);
+      const lockedOrgs =
+        saved.options.organizationsOverride?.organizations.filter(org => org.lock || org.removed) ?? [];
+      const lockedBldIds = new Set(lockedOrgs.flatMap(org => org.buildingIds));
+      const organizationsOverride = lockedOrgs.length
+        ? {
+            organizations: lockedOrgs,
+            buildings: (saved.options.organizationsOverride?.buildings ?? []).filter(b => lockedBldIds.has(b.id)),
+            ...(saved.options.organizationsOverride?.capital
+              ? { capital: saved.options.organizationsOverride.capital }
+              : {})
+          }
+        : undefined;
+      const { structures: _s, developments: _d, organizationsOverride: _o, ...restOptions } = saved.options;
+      this.importedSystems.set(systemSeed, {
+        ...saved,
+        options: {
+          ...restOptions,
+          ...(structures ? { structures } : {}),
+          ...(developments ? { developments } : {}),
+          ...(organizationsOverride ? { organizationsOverride } : {})
+        }
+      });
+    }
   }
 
   private buildSystemModelForBurg(

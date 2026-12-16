@@ -417,10 +417,11 @@ function duplicatesExistingOrLegacy(
 export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstallationBurg): SystemModel {
   if (!model.bodies.length && !model.belts.length && !model.structures.length) return model;
 
-  const tombstoneIds = new Set<string>([
-    ...model.developments.filter(d => d.removed).map(d => d.id),
-    ...(model.developmentTombstones ?? []).map(d => d.id)
-  ]);
+  const tombstonesById = new Map<string, SystemDevelopment>();
+  for (const entry of [...model.developments.filter(d => d.removed), ...(model.developmentTombstones ?? [])]) {
+    tombstonesById.set(entry.id, entry);
+  }
+  const tombstoneIds = new Set<string>(tombstonesById.keys());
 
   let next = burg
     ? adoptLegacyInstallations(model, burg, { lock: false, source: "generated", idPrefix: "legacy-dev", tombstoneIds })
@@ -440,10 +441,24 @@ export function seedSystemDevelopments(model: SystemModel, burg?: LegacyInstalla
       const leadSource = spec.sources[0] ?? "hook:seed";
       const id = nextSeededDevId(leadSource, counters);
       if (placedCount >= MAX_SEEDED_DEVELOPMENTS) continue;
-      if (tombstoneIds.has(id) || next.developments.some(d => d.id === id)) continue;
+      const tombstone = tombstonesById.get(id);
+      if (tombstone && tombstone.defId === spec.defId) continue;
+      if (next.developments.some(d => !d.removed && d.id === id)) continue;
 
       const anchor = resolveSeedDevAnchor(spec.anchor, spec.defId, leadSource, next, slots, tagRegionCursor);
       if (!anchor || duplicatesExistingOrLegacy(next.developments, spec.defId, anchor)) continue;
+
+      if (tombstone) {
+        const cleanedDevs = next.developments.filter(d => !(d.id === id && d.removed));
+        const cleanedTombstones = next.developmentTombstones?.filter(d => d.id !== id);
+        next = {
+          ...next,
+          developments: cleanedDevs,
+          ...(cleanedTombstones?.length
+            ? { developmentTombstones: cleanedTombstones }
+            : { developmentTombstones: undefined })
+        };
+      }
 
       const beforeCount = next.developments.length;
       next = addDevelopment(next, {
