@@ -362,33 +362,46 @@ export function getAstralMilitaryUnits(): MilitaryUnit[] {
 /** Regime doctrine: who fields more of what under the same chart. */
 export function astralDoctrineModifier(regime: string | null | undefined, unitName: string): number {
   if (regime === "postScarcity") {
-    if (unitName === "capital_ships") return 1.35;
-    if (unitName === "void_fleets") return 1.2;
-    if (unitName === "cruiser_squadrons") return 1.1;
+    // few, heavy, automated hulls
+    if (unitName === "capital_ships") return 4;
+    if (unitName === "void_fleets") return 3;
+    if (unitName === "carrier_groups") return 2.5;
+    if (unitName === "cruiser_squadrons") return 1.3;
+    if (unitName === "strike_wings" || unitName === "corvette_squadrons") return 0.5;
+    if (unitName === "frigate_squadrons" || unitName === "destroyer_squadrons") return 0.5;
+    if (unitName === "survey") return 0.7;
     if (unitName === "militia" || unitName === "marines" || unitName === "garrison") return 0.75;
     if (unitName === "armor" || unitName === "artillery") return 0.8;
     if (unitName === "logistics") return 0.9;
-    if (unitName === "survey") return 0.8;
     return 1;
   }
   if (regime === "stratified") {
+    // legacy capitals over a mass of subject legions
+    if (unitName === "capital_ships") return 2;
     if (unitName === "militia") return 1.4;
     if (unitName === "garrison") return 1.2;
     if (unitName === "armor") return 1.2;
     if (unitName === "artillery") return 1.1;
-    if (unitName === "capital_ships") return 1.2;
     if (unitName === "special_operations") return 0.5;
     if (unitName === "aviation") return 0.6;
     if (unitName === "survey") return 0.8;
     return 1;
   }
   if (regime === "alienDespotism") {
+    // swarm escorts and boarding wings, few hulls of the line
+    if (unitName === "strike_wings") return 1.5;
+    if (unitName === "corvette_squadrons") return 1.6;
+    if (unitName === "frigate_squadrons") return 1.3;
+    if (unitName === "destroyer_squadrons") return 1.1;
+    if (unitName === "cruiser_squadrons") return 0.7;
+    if (unitName === "carrier_groups") return 0.4;
+    if (unitName === "capital_ships") return 0.3;
+    if (unitName === "void_fleets") return 0.25;
+    if (unitName === "survey") return 0.25;
     if (unitName === "marines") return 1.3;
     if (unitName === "aviation") return 1.3;
     if (unitName === "armor") return 1.1;
-    if (unitName === "cruiser_squadrons" || unitName === "void_fleets") return 1.1;
-    if (unitName === "capital_ships") return 0.7;
-    if (unitName === "logistics" || unitName === "survey") return 0.3;
+    if (unitName === "logistics") return 0.3;
     return 1;
   }
   return 1;

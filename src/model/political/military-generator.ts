@@ -1,4 +1,5 @@
 ﻿import { least, quadtree, sum } from "d3";
+import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
 import { POST_SCARCITY_DEVELOPMENT } from "@/data/development";
 import { genericUnitTypes } from "@/data/generic-units";
 import type { ResolvedRoster, UnitType } from "@/data/roster-content";
@@ -20,7 +21,7 @@ import { gauss, ra, rand } from "@/utils/probability-utils";
 import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
 import { type Formation, planStateTheaters, type SurveyedSystem, surveyState, type Theater } from "./astral-forces";
-import { establishmentOf, fleetHulls, fleetUpkeep, footingOf, rootBillions } from "./fleet-support";
+import { establishmentOf, fleetHulls, fleetUpkeep, footingOf, hullsOfClass, rootBillions } from "./fleet-support";
 import { ASTRAL_FLEET_UNIT_NAMES, astralDoctrineModifier, isAstralMilitaryUnits } from "./military-units";
 import { levies, type State } from "./states-generator";
 
@@ -632,8 +633,9 @@ class MilitaryModule {
       return formation;
     };
 
-    const createRegiment = (group: Platoon[], formation: Formation): void => {
-      if (!group.length) return;
+    const MAX_BLOCKS = 20; // the blocks reconcileRegimentBlocks keeps per regiment
+
+    const buildRegiment = (group: Platoon[], formation: Formation): void => {
       const station = systemById.get(formation.stationSystem) ?? this.nearestSystem(group[0], systems);
       const main = group.reduce(
         (best, platoon) => (platoon.a > best.a || (platoon.a === best.a && platoon.cell < best.cell) ? platoon : best),
@@ -682,6 +684,34 @@ class MilitaryModule {
       this.generateNote(regiment, state);
       formation.regimentIds.push(regiment.i);
       regiments.push(regiment);
+    };
+
+    /** A task force's platoons as squadrons of at most MAX_BLOCKS blocks, so blocks carry the whole strength */
+    const createRegiment = (group: Platoon[], formation: Formation): void => {
+      if (!group.length) return;
+      const unitTypes = this.getUnitTypes();
+      const pieces: Platoon[] = [];
+      for (const platoon of group) {
+        const quantity = Math.max(1, unitTypes[platoon.u]?.quantity || 100);
+        for (let left = platoon.a; left > 1e-9; ) {
+          const take = Math.min(left, MAX_BLOCKS * quantity);
+          pieces.push(take >= platoon.a ? platoon : { ...platoon, a: take, t: take });
+          left -= take;
+        }
+      }
+      let slice: Platoon[] = [];
+      let blocks = 0;
+      for (const piece of pieces) {
+        const size = Math.ceil(piece.a / Math.max(1, unitTypes[piece.u]?.quantity || 100));
+        if (slice.length && blocks + size > MAX_BLOCKS) {
+          buildRegiment(slice, formation);
+          slice = [];
+          blocks = 0;
+        }
+        slice.push(piece);
+        blocks += size;
+      }
+      if (slice.length) buildRegiment(slice, formation);
     };
 
     const addTaskForces = (parent: Formation, group: Platoon[], theater: number): void => {
@@ -1120,6 +1150,7 @@ class MilitaryModule {
       number,
       {
         modifiers: Record<string, number>;
+        fleetModifiers: Record<string, number>;
         platoons: Platoon[];
         regime: string | null;
       }
@@ -1127,6 +1158,7 @@ class MilitaryModule {
     valid.forEach(s => {
       const draft = {
         modifiers: {} as Record<string, number>,
+        fleetModifiers: {} as Record<string, number>,
         platoons: [] as Platoon[],
         regime: astralMode ? classifyAstralRegime(pack.cultures?.[s.culture ?? 0]) : null
       };
@@ -1142,6 +1174,16 @@ class MilitaryModule {
         if (unit.type === "mounted" && s.formName?.includes("Horde")) modifier *= 2;
         else if (unit.type === "naval" && s.form === "Republic") modifier *= 1.2;
         draft.modifiers[unit.name] = modifier * (s.alert ?? 1) * astralDoctrineModifier(draft.regime, unit.name);
+      }
+      if (astralMode) {
+        // the fleet's shares carry no alert: the footing is applied when the standard hulls are set
+        for (const unit of options.map.military.units) {
+          if (unit.type !== "naval" && !ASTRAL_FLEET_UNIT_NAMES.has(unit.name)) continue;
+          const table = stateModifier[unit.type as keyof typeof stateModifier] as Record<string, number> | undefined;
+          let modifier = table?.[s.type ?? ""] ?? 1;
+          if (unit.type === "naval" && s.form === "Republic") modifier *= 1.2;
+          draft.fleetModifiers[unit.name] = modifier * astralDoctrineModifier(draft.regime, unit.name);
+        }
       }
     });
 
@@ -1265,8 +1307,7 @@ class MilitaryModule {
         if (!passUnitLimits(unit, biome, state, culture!, religion)) continue;
         const isFleet = unit.type === "naval" || (astralMode && ASTRAL_FLEET_UNIT_NAMES.has(unit.name));
         if (astralMode) {
-          if (!isAstralUnitAllowed(unit, cellDev, true, Boolean(b.capital || b.port))) continue;
-          if (isFleet && !(b.capital || b.port)) continue; // Astral fleets form at capitals and ports
+          if (isFleet) continue; // Astral fleets are drafted per state from the polity's standard hulls
         } else if (unit.type === "naval" && (!b.port || !cells.haven[b.cell])) {
           continue; // only ports create naval units in standard mode
         }
@@ -1303,6 +1344,69 @@ class MilitaryModule {
           type: unit.type,
           unitName: unit.name
         });
+      }
+    }
+
+    // Astral fleets: the polity's standard hulls, spent at its capital and shipyards (fleet-support plan §4.6)
+    if (astralMode) {
+      const populationScale = options.map.units.population.scale || 1;
+      for (const s of valid) {
+        const draft = drafts.get(s.i);
+        if (!draft) continue;
+        const fleetUnits = options.map.military.units.filter(
+          unit => (unit.type === "naval" || ASTRAL_FLEET_UNIT_NAMES.has(unit.name)) && +unit.urban > 0
+        );
+        const homeports = (pack.burgs ?? []).filter(
+          b =>
+            b?.i && !b.removed && b.state === s.i && (b.capital || b.port) && (cells.development?.[b.cell] ?? 0) >= 34
+        );
+        if (!fleetUnits.length || !homeports.length) continue;
+
+        const armyPower = sum(
+          draft.platoons,
+          platoon =>
+            (platoon.a / populationScale) *
+            this.branchPower(platoon.unitName) *
+            astralTechPowerMultiplier(cells.development?.[platoon.cell] ?? 54)
+        );
+        const ledger = PolityEconomy.ofState(s, { armyNeed: armyPower * UPKEEP_COST });
+        const fielded = ledger
+          ? ledger.forces.fielded
+          : establishmentOf(this.rootBillionsOfState(s.i)) * footingOf(s.alert);
+        if (!(fielded > 0)) continue;
+
+        const weights = homeports.map(b => Math.max(1, b.population ?? 0) * (b.capital ? 1.5 : 1));
+        const weight = sum(weights);
+        for (let index = 0; index < homeports.length; index++) {
+          const b = homeports[index]!;
+          const eligible = fleetUnits.filter(unit =>
+            isAstralUnitAllowed(unit, cells.development?.[b.cell] ?? 0, true, true)
+          );
+          const shares = eligible.map(unit => (draft.fleetModifiers[unit.name] ?? 1) * (+unit.urban || 0));
+          const share = sum(shares);
+          if (!eligible.length || !(share > 0)) continue;
+          const hulls = (fielded * weights[index]!) / weight;
+          for (let j = 0; j < eligible.length; j++) {
+            const unit = eligible[j]!;
+            const ships = (hulls * shares[j]!) / share / hullsOfClass(unit.spaceClass!);
+            if (ships < 0.005) continue;
+            const haven = cells.haven[b.cell];
+            const [x, y] = unit.type === "naval" && haven ? p[haven] : p[b.cell];
+            const troops = rn(ships * SPACE_POPULATION_SCALE, 3);
+            draft.platoons.push({
+              cell: b.cell,
+              a: troops,
+              t: troops,
+              x,
+              y,
+              u: unit.name,
+              n: 1,
+              s: unit.separate,
+              type: unit.type,
+              unitName: unit.name
+            });
+          }
+        }
       }
     }
 
@@ -1815,6 +1919,11 @@ class MilitaryModule {
     return sum(pack.states[stateId]?.military ?? [], regiment => (regiment.n ? 0 : this.getTroopsPower(regiment)));
   }
 
+  /** The battle power one population point of a branch stands for */
+  private branchPower(name: string): number {
+    return +(options.map.military.units.find(unit => unit.name === name)?.power ?? 1) || 0;
+  }
+
   /** Σ √(system people ÷ 1 billion) over a state's systems, for fleets a ledger does not cover */
   private rootBillionsOfState(stateId: number): number {
     const burgs = (pack.burgs ?? []).filter(burg => burg?.i && !burg.removed && burg.state === stateId);
@@ -2054,11 +2163,14 @@ class MilitaryModule {
     const previous = state.alert ?? 1;
     state.alert = rn(alert, 2);
     const change = previous ? state.alert / previous : 0; // the stored value, so the next change divides by it
+    const footingChange = footingOf(previous) ? footingOf(state.alert) / footingOf(previous) : 1;
     for (const regiment of state.military ?? []) {
-      for (const unit of Object.keys(regiment.u)) regiment.u[unit] = rn(regiment.u[unit] * change);
+      const ratio = regiment.n ? footingChange : change; // fleets follow the footing, armies the alert
+      const cap = Math.max(20, Math.ceil((regiment.units?.length ?? 0) * Math.max(1, ratio)) + 1);
+      for (const unit of Object.keys(regiment.u)) regiment.u[unit] = rn(regiment.u[unit] * ratio);
       for (const group of Object.values(regiment.composition ?? {}))
-        for (const unit of Object.keys(group)) group[unit] = rn(group[unit] * change);
-      reconcileRegimentBlocks(regiment, this.getUnitTypes());
+        for (const unit of Object.keys(group)) group[unit] = rn(group[unit] * ratio);
+      reconcileRegimentBlocks(regiment, this.getUnitTypes(), cap);
     }
   }
 

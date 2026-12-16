@@ -1,6 +1,6 @@
 # Plan — Astral Fleet Support: Standard Hulls from Population, Paid in Capacity
 
-Updated: 2026-12-16. **Status: Phases 0–2 delivered; Phases 3–4 proposed.** Branch `astral_military`,
+Updated: 2026-12-16. **Status: Phases 0–3 delivered; Phase 4 proposed.** Branch `astral_military`,
 fast-forwarded to `origin/dev-001`. Inputs: `src/data/settings/*.ts`,
 `src/model/physical/astral-naming.ts`, `src/model/political/military-generator.ts`,
 `src/model/economy/polity-economy.ts`, `src/data/space-classes.ts`.
@@ -249,14 +249,16 @@ Fleets today: 16–262 ships for the same states.
 
 ### 5.2 Doctrine at 5,000 standard hulls
 
+Regime doctrines, widened in Phase 3:
+
 | Doctrine | Standard hulls a ship | Ships |
 |---|---:|---:|
-| Escort-heavy (escorts ×2, capitals ×0.5) | 0.64 | 7,800 |
-| Stock | 0.77 | 6,500 |
-| Battleline (capitals ×3, escorts ×0.5) | 1.29 | 3,900 |
+| Post-scarcity (few heavy, automated hulls) | 1.34 | 3,700 |
+| Stratified (legacy capitals, subject legions) | 0.83 | 6,000 |
+| Standard | 0.77 | 6,500 |
+| Alien despotism (escort swarm) | 0.55 | 9,100 |
 
-The shipped regime multipliers (×0.7–×1.35) move hull counts by under 10%. For doctrine to show,
-Phase 3 widens them.
+A polity favouring escorts over capital ships moves its hull count by more than twofold.
 
 ### 5.3 Constants
 
@@ -323,18 +325,29 @@ Tune the constants, never the formula.
   2,410 at its peacetime alert, Wickia (135) is clamped to the 3,388 its priority keeps.
 - **Exit:** the Forces card shows standard hulls; the 100-system states of §5.1 are funded.
 
-### Phase 3 — Draft, squadrons and alert
+### Phase 3 — Draft, squadrons and alert (delivered)
 
-- Fleet platoons come from `fleetFielded` and the homeport rule in §4.6, replacing the port
-  population draft for Astral fleets.
-- `createRegiment` splits a task force into numbered squadrons of at most 20 blocks. Today a
-  regiment keeps 20 blocks of 10 ships while `u` and `a` report the whole strength, and several
-  real-sector regiments already sit at the cap.
-- `Military.setAlert` scales fleets by the footing ratio and armies by the alert ratio, as now.
-- Widen the regime doctrine multipliers so doctrines span roughly 3,900–7,800 ships.
-- Battle scale check: run headless space battles at 200, 1,000 and 7,000 ships a side. The tactical
-  field was tuned for 1–30 ships a battalion; raise the space battalion count or mark size if
-  battalions run past that.
+- Astral fleets are drafted per state from the hulls the polity fields: the ledger's fielded hulls
+  at the army need its ground platoons already raise (development multiplier included), or
+  establishment × footing for a market polity with no ledger. The capital and the shipyards (TL3
+  and up) take shares by population, the capital ×1.5; each spends on the branches its development
+  allows by today's branch shares, state type and regime doctrine, at class weight. Survey
+  flotillas now draft too; they had no state-modifier entry before. No random numbers.
+- `formAstral` splits every task force and garrison into squadrons of at most 20 blocks, splitting
+  a single platoon's troops first when it alone would exceed the cap, so blocks carry the whole
+  strength.
+- `Military.setAlert` scales fleets by the footing ratio and armies by the alert ratio; the rebuilt
+  blocks keep the scaled strength (their cap grows with the ratio instead of truncating).
+- Regime doctrines widened: for 5,000 standard hulls, post-scarcity fields 3,700 ships, stratified
+  6,000, standard 6,500, alien despotism 9,100.
+- Battle scale check, headless corvette battles at equal strength: 30 ships a side gave 2 ships a
+  battalion over 43 rounds; 200 → 10 over 40; 1,000 → 50 over 96; 7,000 → 350 over 137. The 40
+  battalion cap holds (20 a side) and every battle resolved under a second with live battalions on
+  both sides. No engine change: at fleet scale a battalion is a squadron of the line, and
+  task-force fights (200–1,000 ships) stay near the old range. The `SPACE_POPULATION_SCALE` comment
+  now reads ten ships to a point, the space block.
+- Tests: the hundred-system draft (4,000–6,000 hulls at alert 4, funded, no fleet regiment over 20
+  blocks) and alert footing scaling; existing suites pass.
 - **Exit:** a 100-system state fields 4,000–6,000 standard hulls at alert 4 in Astral Trek, fully
   funded, with no regiment over 20 blocks.
 
