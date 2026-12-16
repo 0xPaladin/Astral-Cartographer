@@ -136,57 +136,59 @@ function formatCheckResults(
   return `${label} (${scale}×): ${summary} · Wages ${formatPrice(outcome.managerWageGp)} · Net ${deltaSign}${formatPrice(outcome.netGpDelta)}`;
 }
 
+const OVERVIEW_COL_WIDTH = "6.5em";
+
 const columns: EditorColumn<Faction>[] = [
-  { key: "locate", width: "1.2em", permanent: true },
-  { key: "color", width: "1.2em", permanent: true },
+  { key: "locate", width: "1.4em", permanent: true },
+  { key: "color", width: "1.4em", permanent: true },
   {
     key: "name",
     label: t("Organization"),
-    width: "10em",
+    width: OVERVIEW_COL_WIDTH,
     permanent: true,
     sortBy: f => f.name || "",
     sortType: "alpha"
   },
-  { key: "icon", width: "1.6em" },
+  { key: "icon", width: "1.8em" },
   {
     key: "category",
     label: t("Category"),
-    width: "7.5em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => f.category || "",
     sortType: "alpha"
   },
   {
     key: "allegiance",
     label: t("Allegiance"),
-    width: "7em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => f.allegiance || "",
     sortType: "alpha"
   },
   {
     key: "alignment",
     label: t("Alignment"),
-    width: "7em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => f.alignment || "",
     sortType: "alpha"
   },
   {
     key: "hq",
     label: t("HQ"),
-    width: "7.5em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => (f.hq.burgId ? pack.burgs?.[f.hq.burgId]?.name || "" : `Cell ${f.hq.cell}`),
     sortType: "alpha"
   },
   {
     key: "outposts",
     label: t("Branches"),
-    width: "5em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => f.outposts?.length || 0,
     sortType: "number"
   },
   {
     key: "scale",
     label: t("Scale"),
-    width: "5.2em",
+    width: OVERVIEW_COL_WIDTH,
     tip: t("Multiplier for staff, buildings and gp"),
     sortBy: f => factionDowntimeMetrics(f).scale,
     sortType: "number"
@@ -194,35 +196,35 @@ const columns: EditorColumn<Faction>[] = [
   {
     key: "headcount",
     label: t("Staff"),
-    width: "5em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => factionDowntimeMetrics(f).headcount,
     sortType: "number"
   },
   {
     key: "buildings",
     label: t("Buildings"),
-    width: "5.2em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => Living.getFactionYieldBreakdown(f).buildingCount,
     sortType: "number"
   },
   {
     key: "rooms",
     label: t("Rooms"),
-    width: "4.5em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => Living.getFactionYieldBreakdown(f).roomCount,
     sortType: "number"
   },
   {
     key: "capitalGp",
     label: t("Treasury"),
-    width: "5.8em",
+    width: OVERVIEW_COL_WIDTH,
     sortBy: f => f.capital?.gp ?? f.treasury ?? 0,
     sortType: "number"
   },
   {
     key: "income",
     label: t("Take 10 / d"),
-    width: "6em",
+    width: OVERVIEW_COL_WIDTH,
     tip: t("Pathfinder 1e Downtime net daily gp taking 10 (after manager wages)"),
     sortBy: f => Living.getFactionYieldBreakdown(f).dailyIncome,
     sortType: "number"
@@ -230,7 +232,7 @@ const columns: EditorColumn<Faction>[] = [
   {
     key: "corruption",
     label: t("Corruption"),
-    width: "5.5em",
+    width: OVERVIEW_COL_WIDTH,
     tip: t("User-tracked internal corruption (%)"),
     sortBy: f => Living.getFactionYieldBreakdown(f).corruption,
     sortType: "number"
@@ -238,13 +240,13 @@ const columns: EditorColumn<Faction>[] = [
   {
     key: "stability",
     label: t("Stability"),
-    width: "5.5em",
+    width: OVERVIEW_COL_WIDTH,
     tip: t("User-tracked organizational stability (%)"),
     sortBy: f => Living.getFactionYieldBreakdown(f).stability,
     sortType: "number"
   },
-  { key: "details", width: "1.2em" },
-  { key: "remove", width: "1.2em", permanent: true }
+  { key: "details", width: "1.4em" },
+  { key: "remove", width: "1.4em", permanent: true }
 ];
 
 const factionsTable = initEditorTable<Faction>({ dialogId, getData: getFactionsData, onUpdate: renderFactionsPage });
@@ -328,6 +330,13 @@ function renderDialog(): void {
   Dialog.destroy("factionsEditor");
   const editorHtml = /* html */ `
     <div id="factionsEditor" class="dialog stable editorDialog">
+      <style>
+        #factionsEditor .header,
+        #factionsEditor .states {
+          column-gap: 0.45em;
+          padding: 0.15em 0.35em;
+        }
+      </style>
       <div id="factionsBodySection" class="table">
         ${renderEditorHeader({ dialogId, columns })}
         <div id="factionsRows"></div>
@@ -850,15 +859,15 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           <div data-col="team"><select class="pfTeamTypeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${pfTeamsList
             .map(
               tm =>
-                `<option value="${tm.id}" ${tm.id === team.teamId ? "selected" : ""}>${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople * scale})</option>`
+                `<option value="${tm.id}" ${tm.id === team.teamId ? "selected" : ""}>${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople})</option>`
             )
             .join("")}</select></div>
           <div data-col="location"><select class="pfTeamNodeSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${nodeOptions(key)}</select></div>
-          <div data-col="count"><input type="number" class="pfTeamCountInput" data-node="${key}" data-team-id="${escapeHtml(team.id)}" min="1" step="1" value="${count}" style="width: 4em; text-align: right;" /></div>
-          <div data-col="size">${def.sizePeople * scale * count}</div>
+          <div data-col="count"><input type="number" class="pfTeamCountInput" data-node="${key}" data-team-id="${escapeHtml(team.id)}" min="1" step="1" value="${count}" style="text-align: center;" /></div>
+          <div data-col="size" style="justify-content: center; text-align: center;">${def.sizePeople * scale * count}</div>
           <div data-col="output"><select class="pfTeamCapitalSelect" data-node="${key}" data-team-id="${escapeHtml(team.id)}">${outOpts}</select></div>
-          <div data-col="bonus">+${bldBonus(def.earningsBonus, hasBuilding)}</div>
-          <div data-col="actions"><button type="button" class="icon-trash pfRemoveTeamBtn" data-node="${key}" data-team-id="${escapeHtml(team.id)}"></button></div>
+          <div data-col="bonus" style="justify-content: center; text-align: center;">+${bldBonus(def.earningsBonus, hasBuilding)}</div>
+          <div data-col="actions" style="justify-content: flex-end;"><button type="button" class="icon-trash pfRemoveTeamBtn" data-node="${key}" data-team-id="${escapeHtml(team.id)}"></button></div>
         </div>`;
       })
     )
@@ -978,7 +987,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   };
 
   const markup = /* html */ `
-    <div id="${dialogDomId}" class="dialog stable editorDialog" style="width: 100%; min-width: 860px; max-width: 95vw; max-height: 82vh; overflow-y: auto; overflow-x: hidden;">
+    <div id="${dialogDomId}" class="dialog stable editorDialog" style="width: 100%; min-width: 960px; max-width: 95vw; max-height: 82vh; overflow-y: auto; overflow-x: hidden;">
       <style>
         #${dialogDomId} .dialogTabs {
           display: flex;
@@ -1004,6 +1013,21 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
           border-color: var(--ac-border, rgba(94, 79, 162, 0.4));
           border-bottom: 2px solid var(--ac-accent, #5e4fa2);
           color: var(--ac-accent, #5e4fa2);
+        }
+        #${dialogDomId} .table .header,
+        #${dialogDomId} .table .states {
+          column-gap: 0.6em;
+          padding: 0.25em 0.45em;
+        }
+        #${dialogDomId} .table .header > div,
+        #${dialogDomId} .table .states > div {
+          min-width: 0;
+        }
+        #${dialogDomId} .table .states select,
+        #${dialogDomId} .table .states input {
+          width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
         }
         #${dialogDomId} .table > .states:nth-child(even) {
           background-image: none;
@@ -1034,7 +1058,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       </div>
 
       <div class="tabPanel" data-panel="outposts" style="display: ${activeTab === "outposts" ? "block" : "none"}; width: 0; min-width: 100%; margin-bottom: 12px;">
-        <div id="outpostsTable" class="table" style="--table-columns: minmax(9em, 1.3fr) minmax(12em, 2fr) 6em 5.5em 6em 2.5em; width: 0; min-width: 100%;">
+        <div id="outpostsTable" class="table" style="--table-columns: repeat(5, minmax(8em, 1fr)) 2.5em; width: 0; min-width: 100%;">
           <div class="header">
             <div>${isAstralView() ? t("System") : t("Burg")}</div>
             <div>${escapeHtml(buildingsWord)}</div>
@@ -1054,20 +1078,20 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
       <div class="tabPanel" data-panel="crews" style="display: ${activeTab === "crews" ? "block" : "none"}; width: 0; min-width: 100%; margin-bottom: 12px;">
         <div class="boCard">
           <div class="boIncomeTitle">${t("Teams")}</div>
-          <div class="table" style="--table-columns: minmax(9em, 1.4fr) minmax(7em, 1.1fr) 4.5em 5em 6em 3.5em 2.3em;">
+          <div id="pfTeamsTable" class="table" style="--table-columns: repeat(6, minmax(7.5em, 1fr)) 2.5em;">
             <div class="header">
               <div data-col="team"><span>${t("Team")}</span></div>
               <div data-col="location"><span>${t("Site")}</span></div>
-              <div data-col="count"><span>${t("Count")}</span></div>
-              <div data-col="size"><span>${t("Staff")}</span></div>
+              <div data-col="count" style="justify-content: center;"><span>${t("Count")}</span></div>
+              <div data-col="size" style="justify-content: center;"><span>${t("Staff")}</span></div>
               <div data-col="output"><span>${t("Output")}</span></div>
-              <div data-col="bonus"><span>${t("Bonus")}</span></div>
+              <div data-col="bonus" style="justify-content: center;"><span>${t("Bonus")}</span></div>
               <div data-col="actions"></div>
             </div>
             ${teamRows || `<div class="boEmpty">${t("No teams")}</div>`}
           </div>
           <div class="boQuickInline">
-            <select id="pfAddTeamSelect">${pfTeamsList.map(tm => `<option value="${tm.id}">${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople * scale})</option>`).join("")}</select>
+            <select id="pfAddTeamSelect">${pfTeamsList.map(tm => `<option value="${tm.id}">${escapeHtml(teamName(tm.id, tm.name))} (${tm.sizePeople})</option>`).join("")}</select>
             <select id="pfAddTeamNode">${pfNodeEntries.map(entry => `<option value="${entry.key}">${escapeHtml(entry.label)}</option>`).join("")}</select>
             <button type="button" class="pfAddTeamBtn">${t("+ Team")}</button>
           </div>
@@ -1075,7 +1099,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
 
         <div class="boCard">
           <div class="boIncomeTitle">${escapeHtml(buildingsWord)}</div>
-          <div class="table" style="--table-columns: minmax(9em, 1.3fr) minmax(7em, 1fr) minmax(8em, 1.2fr) 6em 4em 2.3em;">
+          <div id="pfBuildingsTable" class="table" style="--table-columns: repeat(5, minmax(8em, 1fr)) 2.5em;">
             <div class="header">
               <div data-col="building"><span>${escapeHtml(buildingWord)}</span></div>
               <div data-col="location"><span>${t("Site")}</span></div>
@@ -1110,7 +1134,7 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
   Dialog.open(dialogDomId, {
     title: `${t("Manage Organization")} - ${faction.name}`,
     width: "auto",
-    minWidth: 860,
+    minWidth: 960,
     maxHeight: Math.round((window.innerHeight || 800) * 0.85),
     position: { my: "center", at: "center", of: window },
     onClose: () => Dialog.destroy(dialogDomId)
@@ -1456,12 +1480,13 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
 }
 
 const BUILDING_EDITOR_ID = "factionBuildingEditor";
+const BUILDING_ROOM_COL_WIDTH = "9em";
 const BUILDING_ROOM_COLUMNS: EditorColumn[] = [
-  { key: "room", label: t("Rooms"), width: "9em" },
-  { key: "output", label: t("Output"), width: "6em" },
-  { key: "augments", label: t("Augments"), width: "7em" },
-  { key: "bonus", label: t("Bonus"), width: "4em" },
-  { key: "actions", width: "2.3em", permanent: true }
+  { key: "room", label: t("Rooms"), width: BUILDING_ROOM_COL_WIDTH },
+  { key: "output", label: t("Output"), width: BUILDING_ROOM_COL_WIDTH },
+  { key: "augments", label: t("Augments"), width: BUILDING_ROOM_COL_WIDTH },
+  { key: "bonus", label: t("Bonus"), width: BUILDING_ROOM_COL_WIDTH },
+  { key: "actions", width: "2.5em", permanent: true }
 ];
 
 /** Edit one building's rooms; the main organization dialog stays open behind it. */
@@ -1541,6 +1566,13 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
     const root = findEl(BUILDING_EDITOR_ID);
     if (!root) return;
     root.innerHTML = `<div class="boCard">
+      <style>
+        #${BUILDING_EDITOR_ID} .header,
+        #${BUILDING_EDITOR_ID} .states {
+          column-gap: 0.6em;
+          padding: 0.25em 0.45em;
+        }
+      </style>
       <div class="boOrgHead">
         <div class="boOrgIdentity">
           <input id="pfBldNameInput" value="${escapeHtml(building.name)}" style="font-weight:bold; min-width:12em;" />
@@ -1624,7 +1656,7 @@ function openFactionBuildingEditor(factionId: number, nodeKey?: string, building
   Dialog.open(BUILDING_EDITOR_ID, {
     title: `${buildingWord} - ${building.name}`,
     width: "fit-content",
-    minWidth: 420,
+    minWidth: 560,
     height: "auto",
     position: { my: "center", at: "center", of: window },
     onClose: () => Dialog.destroy(BUILDING_EDITOR_ID)
