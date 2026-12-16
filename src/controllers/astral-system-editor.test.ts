@@ -26,10 +26,23 @@ vi.mock("@/controllers", () => ({
     AstralMode: { exit: vi.fn() }
   }
 }));
+const shellListeners = new Set<(state: { system: unknown; activeSystemBurgId: number | null }) => void>();
+let mockShellState: { system: unknown; activeSystemBurgId: number | null } = {
+  system: null,
+  activeSystemBurgId: null
+};
+function emitShellSystem(activeSystemBurgId: number | null, system: unknown): void {
+  mockShellState = { activeSystemBurgId, system };
+  for (const listener of shellListeners) listener(mockShellState);
+}
+
 vi.mock("@/shell/shell-state", () => ({
   astralShell: {
-    getState: () => ({ system: null, activeSystemBurgId: null }),
-    subscribe: () => () => {},
+    getState: () => mockShellState,
+    subscribe: (listener: (state: { system: unknown; activeSystemBurgId: number | null }) => void) => {
+      shellListeners.add(listener);
+      return () => shellListeners.delete(listener);
+    },
     isSystemPopulationTopDown: () => true,
     ensureSystemModel: vi.fn(),
     enterSystemFromSector: vi.fn()
@@ -54,17 +67,6 @@ vi.mock("@/shell/tabs/system-editors", () => ({
 }));
 vi.mock("@/model/economy/prosperity", () => ({ Prosperity: { getBurg: () => undefined } }));
 vi.mock("@/model/system/system-stats", () => ({ forSystemBurg: () => undefined }));
-vi.mock("@/model/system/system-developments", () => ({
-  resolveInstallationSummary: () => ({
-    capital: { active: false, legacy: false, count: 0, names: [] },
-    port: { active: false, legacy: false, count: 0, names: [] },
-    citadel: { active: false, legacy: false, count: 0, names: [] },
-    walls: { active: false, legacy: false, count: 0, names: [] },
-    plaza: { active: false, legacy: false, count: 0, names: [] },
-    temple: { active: false, legacy: false, count: 0, names: [] },
-    shanty: { active: false, legacy: false, count: 0, names: [] }
-  })
-}));
 vi.mock("@/model/physical/astral-system", () => ({
   systemDetailsFor: () => ({ stars: [], planets: [] })
 }));
@@ -75,6 +77,8 @@ import { AstralSystemEditor } from "./astral-system-editor";
 describe("AstralSystemEditor Reason block", () => {
   beforeEach(() => {
     tipMock.mockReset();
+    shellListeners.clear();
+    mockShellState = { system: null, activeSystemBurgId: null };
     document.body.innerHTML = `<div id="dialogs"></div>`;
     vi.stubGlobal("options", {
       app: { mode: null },
@@ -175,5 +179,64 @@ describe("AstralSystemEditor Reason block", () => {
     expect(tipMock).toHaveBeenCalledWith(expect.stringContaining("no-such-hook"), false, "error");
     expect((pack.burgs[1] as { systemHook?: string }).systemHook).toBe(rolledId);
     expect(select.value).toBe(rolledId);
+  });
+
+  it("refreshes installation icons when developments change in the hydrated system", () => {
+    AstralSystemEditor.open(1);
+
+    const templeEl = document.getElementById("systemTemple")!;
+    const citadelEl = document.getElementById("systemCitadel")!;
+    expect(templeEl.hidden).toBe(true);
+    expect(citadelEl.hidden).toBe(true);
+
+    // Adding active developments surfaces icons, counts and tooltips
+    emitShellSystem(1, {
+      bodies: [],
+      developments: [
+        {
+          id: "dev-1",
+          defId: "shrine",
+          name: "Void Shrine",
+          anchor: { type: "body", bodyId: "b1", zone: "high" },
+          status: "active"
+        },
+        {
+          id: "dev-2",
+          defId: "temple",
+          name: "High Temple",
+          anchor: { type: "body", bodyId: "b1", zone: "low" },
+          status: "active"
+        },
+        {
+          id: "dev-3",
+          defId: "bastion",
+          anchor: { type: "body", bodyId: "b1", zone: "high" },
+          status: "active"
+        }
+      ]
+    });
+
+    expect(templeEl.hidden).toBe(false);
+    expect(templeEl.dataset.count).toBe("2");
+    expect(templeEl.dataset.tip).toContain("Void Shrine, High Temple");
+    expect(citadelEl.hidden).toBe(false);
+
+    // Marking developments damaged or removing them hides/updates the icons again
+    emitShellSystem(1, {
+      bodies: [],
+      developments: [
+        {
+          id: "dev-1",
+          defId: "shrine",
+          name: "Void Shrine",
+          anchor: { type: "body", bodyId: "b1", zone: "high" },
+          status: "damaged"
+        }
+      ]
+    });
+
+    expect(templeEl.hidden).toBe(true);
+    expect(templeEl.dataset.count).toBeUndefined();
+    expect(citadelEl.hidden).toBe(true);
   });
 });

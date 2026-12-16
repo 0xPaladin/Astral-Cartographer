@@ -90,13 +90,17 @@ function open(id: number | string): void {
     position: { my: "left top", at: "left+10 top+10", of: "svg" }
   });
 
-  // once the shell hydrates the system model, show its planets instead of the generated preview
-  lastReadoutModel = astralShell.getState().system;
+  // once the shell hydrates or mutates the system model, refresh installations and planet readouts
+  const initialShell = astralShell.getState();
+  lastReadoutModel = initialShell.activeSystemBurgId === selectedId ? initialShell.system : null;
   unsubscribeModel = astralShell.subscribe(state => {
     if (selectedId === null || state.activeSystemBurgId !== selectedId || !findEl("astralSystemEditor")) return;
     if (state.system === lastReadoutModel) return;
     lastReadoutModel = state.system;
-    renderSystemDetails(systemDetailsFor(pack.burgs[selectedId]));
+    const activeBurg = pack.burgs[selectedId];
+    if (!activeBurg) return;
+    renderInstallations(activeBurg, state);
+    renderSystemDetails(systemDetailsFor(activeBurg));
   });
 }
 
@@ -412,20 +416,7 @@ function updateSystemValues(): void {
     ? "Set system population. The star's class follows it"
     : "Calculated from region, belt and structure populations";
 
-  const shellState = astralShell.getState();
-  const installationSummary = resolveInstallationSummary(
-    shellState.activeSystemBurgId === burg.i ? shellState.system : null,
-    burg
-  );
-  for (const feature of FEATURES) {
-    const el = ensureEl(featureId(feature));
-    const entry = installationSummary[feature];
-    el.hidden = !entry.active;
-    if (entry.count > 1) el.dataset.count = String(entry.count);
-    else delete el.dataset.count;
-    const detail = entry.names.length ? entry.names.join(", ") : entry.legacy ? "legacy flag" : "";
-    el.dataset.tip = `${FEATURE_LABELS[feature]}${detail ? ` · ${detail}` : ""}. Click to open developments`;
-  }
+  renderInstallations(burg, astralShell.getState());
 
   const isGate = Boolean(burg.spaceGate);
   const isWsActive = burg.waystation === 1;
@@ -510,6 +501,25 @@ function livePlanets(): ReadoutPlanet[] | null {
 }
 
 /** The star/planet readout: generated details, with the planets switching to the live model when present. */
+function renderInstallations(
+  burg: (typeof pack.burgs)[number],
+  shellState: ReturnType<typeof astralShell.getState>
+): void {
+  const installationSummary = resolveInstallationSummary(
+    shellState.activeSystemBurgId === burg.i ? shellState.system : null,
+    burg
+  );
+  for (const feature of FEATURES) {
+    const el = ensureEl(featureId(feature));
+    const entry = installationSummary[feature];
+    el.hidden = !entry.active;
+    if (entry.count > 1) el.dataset.count = String(entry.count);
+    else delete el.dataset.count;
+    const detail = entry.names.length ? entry.names.join(", ") : entry.legacy ? "legacy flag" : "";
+    el.dataset.tip = `${FEATURE_LABELS[feature]}${detail ? ` · ${detail}` : ""}. Click to open developments`;
+  }
+}
+
 function renderSystemDetails(details: SystemDetails): void {
   const stars = details.stars
     .map(star => {
