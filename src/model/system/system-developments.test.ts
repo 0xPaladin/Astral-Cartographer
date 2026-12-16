@@ -227,4 +227,90 @@ describe("system development operations", () => {
     expect(withFlags.developments.map(d => d.defId)).toEqual(["spaceport", "shrine"]);
     expect(withFlags.developments.every(d => d.source === "generated" && !d.lock)).toBe(true);
   });
+
+  it("seeds hook and tag developments, spreads tag regions to secondary regions, and merges with legacy flags", () => {
+    const model = {
+      ...host(),
+      homeworldId: "planet-1",
+      systemHook: "holy-world",
+      worldTags: ["alien-ruins"],
+      society: {
+        bodies: {
+          "planet-1": {
+            regionMap: {
+              regions: [
+                { id: "region-1", population: 100 },
+                { id: "region-2", population: 40 }
+              ]
+            }
+          },
+          "planet-2": { regionMap: { regions: [{ id: "region-3", population: 20 }] } }
+        }
+      }
+    } as unknown as SystemModel;
+
+    const seeded = seedSystemDevelopments(model, { port: 1 });
+    expect(seeded.developments.map(d => d.id)).toEqual([
+      "legacy-dev-port",
+      "hook-dev-1",
+      "hook-dev-2",
+      "tag-dev-alien-ruins-1",
+      "tag-dev-alien-ruins-2"
+    ]);
+    expect(seeded.developments.map(d => d.defId)).toEqual([
+      "spaceport",
+      "temple",
+      "shrine",
+      "ruinSite",
+      "researchOutpost"
+    ]);
+    expect(seeded.developments.every(d => d.source === "generated" && d.lock === false)).toBe(true);
+    // Tag region developments spread to secondary regions rather than clustering onto region-1
+    const ruin = seeded.developments.find(d => d.id === "tag-dev-alien-ruins-1")!;
+    expect(ruin.anchor).toEqual({ type: "region", bodyId: "planet-2", regionId: "region-3" });
+  });
+
+  it("falls back to stations, body orbits, and belts on uninhabitable void systems and skips tombstones", () => {
+    const voidModel = {
+      ...host(),
+      homeworldId: "planet-1",
+      habitable: false,
+      systemHook: "holy-world",
+      worldTags: ["alien-ruins"],
+      society: { bodies: {} },
+      developmentTombstones: [
+        {
+          id: "hook-dev-2",
+          defId: "shrine",
+          anchor: { type: "structure", structureId: "struct-1" },
+          status: "active",
+          removed: true
+        }
+      ]
+    } as unknown as SystemModel;
+
+    const seeded = seedSystemDevelopments(voidModel);
+    expect(seeded.developments.some(d => d.id === "hook-dev-2")).toBe(false);
+    // temple falls back from region to structure on void system; ruinSite falls back from region to body high orbit
+    expect(seeded.developments.find(d => d.id === "hook-dev-1")?.anchor).toEqual({
+      type: "structure",
+      structureId: "struct-1"
+    });
+    expect(seeded.developments.find(d => d.id === "tag-dev-alien-ruins-1")?.anchor).toEqual({
+      type: "body",
+      bodyId: "planet-1",
+      zone: "high"
+    });
+  });
+
+  it("skips hook/tag seeding on Sol presets while preserving existing developments", () => {
+    const sol = {
+      ...host(),
+      isSolPreset: true,
+      systemHook: "holy-world",
+      worldTags: ["alien-ruins"]
+    } as unknown as SystemModel;
+    const seeded = seedSystemDevelopments(sol);
+    expect(seeded.developments.map(d => d.id)).toEqual(["seed-dev-fallback"]);
+  });
 });

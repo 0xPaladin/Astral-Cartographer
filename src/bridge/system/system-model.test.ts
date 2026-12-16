@@ -3,7 +3,7 @@ import "@/model/globals";
 import { createDefaultVessel } from "@/model/astral/sector-vessels";
 import type { Planet } from "@/model/physical/astral-system/planet";
 import type { CelestialBody } from "@/model/system/solar-system";
-import { addDevelopment } from "@/model/system/system-developments";
+import { addDevelopment, removeDevelopment, updateDevelopment } from "@/model/system/system-developments";
 import type { PolityPolicy, StatProfile } from "@/model/system/system-stats";
 import type { PlanetaryArchetype } from "@/types/planetary";
 import { createDefaultOrogenSpec } from "../orogen-spec";
@@ -743,5 +743,51 @@ describe("system-model", () => {
       worldTags: ["abandoned-colony"]
     });
     expect(sol.structures).toEqual([]);
+  });
+
+  it("seeds hook+tag developments, merges legacy flags, and persists locks & tombstones on reopen", () => {
+    const homeworld = { kind: "orogen" as const, spec: createDefaultOrogenSpec("SysHookDevs-1") };
+    const seeded = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "holy-world",
+      worldTags: ["alien-ruins"],
+      legacyBurg: { port: 1 }
+    });
+    expect(seeded.developments.map(d => d.defId)).toContain("spaceport");
+    expect(seeded.developments.map(d => d.defId)).toContain("temple");
+    expect(seeded.developments.map(d => d.defId)).toContain("ruinSite");
+    expect(seeded.developments.every(d => d.source === "generated" && d.lock === false)).toBe(true);
+
+    // Lock one generated development and tombstone another
+    const lockedOne = updateDevelopment(seeded, "hook-dev-1", { name: "Grand Cathedral", lock: true });
+    const tombstoned = removeDevelopment(lockedOne, "tag-dev-alien-ruins-1");
+
+    const persisted = persistedSystemOverrides(tombstoned);
+    expect(persisted.developments?.find(d => d.id === "hook-dev-1")).toMatchObject({
+      name: "Grand Cathedral",
+      lock: true
+    });
+    expect(persisted.developments?.find(d => d.id === "tag-dev-alien-ruins-1")).toMatchObject({
+      removed: true
+    });
+
+    // Reopen merges persisted locks + tombstones with freshly generated hook/tag/legacy seeds
+    const reopened = adoptSystem(homeworld, {
+      forceHabitable: true,
+      planetCount: 4,
+      cultureRegime: "nearFuture",
+      systemHook: "holy-world",
+      worldTags: ["alien-ruins"],
+      legacyBurg: { port: 1 },
+      developments: persisted.developments
+    });
+    expect(reopened.developments.find(d => d.id === "hook-dev-1")?.name).toBe("Grand Cathedral");
+    expect(reopened.developments.some(d => d.id === "tag-dev-alien-ruins-1")).toBe(false);
+    expect(reopened.developments.some(d => d.id === "legacy-dev-port")).toBe(true);
+    expect(
+      persistedSystemOverrides(reopened).developments?.some(d => d.id === "tag-dev-alien-ruins-1" && d.removed)
+    ).toBe(true);
   });
 });

@@ -2217,6 +2217,7 @@ export class AstralShellController {
       ...(saved?.options.customBelts ? { customBelts: saved.options.customBelts } : {}),
       ...(saved?.options.structures ? { structures: saved.options.structures } : {}),
       ...(saved?.options.developments ? { developments: saved.options.developments } : {}),
+      legacyBurg: burg,
       dockedVessels: this.dockedVesselsForBurg(burgId),
       ...(saved?.options.societySeed !== undefined ? { societySeed: saved.options.societySeed } : {}),
       ...(saved?.options.societyOverride !== undefined ? { societyOverride: saved.options.societyOverride } : {}),
@@ -2232,7 +2233,10 @@ export class AstralShellController {
       sectorFactions: sectorPack.factions ?? [],
       ...(saved?.options.portals?.length ? { portals: saved.options.portals } : {})
     });
-    const model = saved?.options.developments ? rawModel : seedSystemDevelopments(rawModel, burg);
+    const model =
+      rawModel.developments.length > 0 || rawModel.developmentTombstones?.length || saved?.options.developments
+        ? rawModel
+        : seedSystemDevelopments(rawModel, burg);
     const activeBodyId = anchorBody?.id ?? model.homeworldId;
     return { model, anchorBody, activeBodyId, homeworldSurface, originContext, saved };
   }

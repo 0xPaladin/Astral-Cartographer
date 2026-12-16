@@ -7,7 +7,11 @@ import { resolveArchetype } from "@/model/physical/planetary-profile";
 import type { CelestialBody } from "@/model/system/solar-system";
 import { SolarSystem } from "@/model/system/solar-system";
 import { generateSystemCharacters, type SystemCharacterRecord } from "@/model/system/system-characters";
-import { resolveDevelopments } from "@/model/system/system-developments";
+import {
+  type LegacyInstallationBurg,
+  resolveDevelopments,
+  seedSystemDevelopments
+} from "@/model/system/system-developments";
 import { distributeSystemEconomy, usesSystemEconomy } from "@/model/system/system-economy";
 import {
   generateSystemOrganizations,
@@ -163,6 +167,8 @@ export interface SystemModel {
   structureTombstones?: SystemStructure[];
   /** location-anchored installations: regions, belts, structures, body/stellar orbits */
   developments: SystemDevelopment[];
+  /** tombstones suppressing deleted generated developments across reloads */
+  developmentTombstones?: SystemDevelopment[];
   /** transient projection of docked sector megaships; persisted in SectorFile.vessels, never SystemOverrides */
   dockedVessels?: SectorVessel[];
   /** the user's hand-placed portals; saved with the system */
@@ -212,6 +218,8 @@ export interface AdoptSystemOptions {
   customBelts?: Belt[];
   structures?: SystemStructure[];
   developments?: SystemDevelopment[];
+  /** legacy sector burg installation flags passed at initial adopt/refresh */
+  legacyBurg?: LegacyInstallationBurg;
   dockedVessels?: SectorVessel[];
   sectorSetting?: string;
   originContext?: SystemOriginContext;
@@ -833,7 +841,10 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
   }
   const structures = resolveStructures(liveStructureCandidates, bodies, belts);
   const structureTombstones = structureTombstoneMap.size ? [...structureTombstoneMap.values()] : undefined;
-  const developments = resolveDevelopments(options.developments);
+  const inputDevelopments = options.developments;
+  const developments = resolveDevelopments(inputDevelopments);
+  const rawDevTombstones = (inputDevelopments ?? []).filter(entry => entry.removed);
+  const developmentTombstones = rawDevTombstones.length ? rawDevTombstones : undefined;
   // node ids are stable across rerolls, so surviving portals keep their endpoints; orphans drop
   const known = knownNodeIds({ bodies, belts, structures });
   const portals = (options.portals ?? []).filter(
@@ -872,7 +883,7 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     ...(options.sectorBurgId !== undefined ? { sectorBurgId: options.sectorBurgId } : {}),
     ...(options.sectorFactions !== undefined ? { sectorFactions: options.sectorFactions } : {})
   });
-  return {
+  const assembled: SystemModel = {
     systemSeed,
     ...(options.societySeed !== undefined ? { societySeed: options.societySeed } : {}),
     ...(options.systemPoints !== undefined ? { systemPoints: options.systemPoints } : {}),
@@ -914,12 +925,19 @@ export function adoptSystem(homeworldSurface: Surface, options: AdoptSystemOptio
     structures,
     ...(structureTombstones ? { structureTombstones } : {}),
     developments,
+    ...(developmentTombstones ? { developmentTombstones } : {}),
     ...(options.dockedVessels?.length ? { dockedVessels: options.dockedVessels } : {}),
     bodies: effectiveBodies,
     star,
     homeworldId,
     homeworldSurface
   };
+  const shouldSeedDevelopments =
+    !options.isSolPreset &&
+    Boolean(systemHook || worldTags?.length) &&
+    (inputDevelopments === undefined ||
+      (inputDevelopments.length > 0 && inputDevelopments.every(entry => entry.lock || entry.removed)));
+  return shouldSeedDevelopments ? seedSystemDevelopments(assembled, options.legacyBurg) : assembled;
 }
 
 export function persistedSystemOverrides(model: SystemModel): {
@@ -931,6 +949,8 @@ export function persistedSystemOverrides(model: SystemModel): {
   customBelts?: Belt[];
   structures?: SystemStructure[];
   developments?: SystemDevelopment[];
+  /** legacy sector burg installation flags passed at initial adopt/refresh */
+  legacyBurg?: LegacyInstallationBurg;
   societyOverride?: SystemSocietyOverride;
   routesOverride?: SystemRoute[];
   organizationsOverride?: SystemDowntimeState;
@@ -955,7 +975,8 @@ export function persistedSystemOverrides(model: SystemModel): {
   }
   const customBelts = (model.customBelts ?? []).filter(belt => belt.lock);
   const structures = [...model.structures.filter(structure => structure.lock), ...(model.structureTombstones ?? [])];
-  const developments = (model.developments ?? []).filter(development => development.lock && !development.removed);
+  const liveOrDeletedDevs = (model.developments ?? []).filter(development => development.lock || development.removed);
+  const developments = mergeById(liveOrDeletedDevs, model.developmentTombstones ?? []);
   let societyOverride: SystemSocietyOverride | undefined;
   if (model.societyOverride) {
     const cultures = model.societyOverride.cultures.filter(c => c.lock);
@@ -1032,6 +1053,7 @@ export function updateModelSociety(
 ): SystemModel {
   const locked = persistedSystemOverrides(model);
   const preservedStructures = [...model.structures, ...(model.structureTombstones ?? [])];
+  const preservedDevelopments = [...(model.developments ?? []), ...(model.developmentTombstones ?? [])];
   const nextHook = "originContext" in patch ? patch.originContext?.systemHook : model.systemHook;
   const nextTags = "originContext" in patch ? patch.originContext?.worldTags : model.worldTags;
   return adoptSystem(model.homeworldSurface, {
@@ -1055,7 +1077,7 @@ export function updateModelSociety(
     ...(preservedStructures.length ? { structures: preservedStructures } : {}),
     ...(nextHook ? { systemHook: nextHook } : {}),
     ...(nextTags?.length ? { worldTags: nextTags } : {}),
-    ...(model.developments?.length ? { developments: model.developments } : {}),
+    ...(preservedDevelopments.length ? { developments: preservedDevelopments } : {}),
     ...(model.dockedVessels?.length ? { dockedVessels: model.dockedVessels } : {}),
     cultureRegime: "cultureRegime" in patch ? patch.cultureRegime : model.cultureRegime,
     cultureSet: "cultureSet" in patch ? patch.cultureSet : model.cultureSet,
