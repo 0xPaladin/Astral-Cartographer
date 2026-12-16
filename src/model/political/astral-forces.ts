@@ -2,6 +2,8 @@
 // and armies. The containers are optional on the state; state.military stays the tactical list.
 // See docs/plans/astral-military.md.
 
+import { patrolPosture } from "@/model/physical/formation-posture";
+
 export type FormationEchelon = "fleet" | "army" | "corps" | "taskForce" | "division" | "garrison";
 
 export type FormationRole =
@@ -249,6 +251,69 @@ export function topLevelFormations(state: { formations?: Formation[] }): Formati
   return (state.formations ?? []).filter(
     formation => formation.parent === undefined && (formation.echelon === "fleet" || formation.echelon === "army")
   );
+}
+
+/** Move a formation and its descendants to a system, grounding its components there. */
+export function stationFormation(stateId: number, formationId: number, systemId: number): void {
+  const state = pack.states?.[stateId];
+  const formation = state?.formations?.find(candidate => candidate.i === formationId);
+  if (!stateId || !state?.i || state.removed || !formation)
+    throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+  const system = pack.burgs?.[systemId];
+  if (!system?.i || system.removed) throw new Error(`System ${systemId} does not exist`);
+  const formations = state.formations ?? [];
+
+  const station = (target: Formation) => {
+    target.stationSystem = systemId;
+    for (const childId of target.childIds) {
+      const child = formations.find(candidate => candidate.i === childId);
+      if (child) station(child);
+    }
+  };
+  station(formation);
+
+  for (const id of formationComponentIds(formation, formations)) {
+    const regiment = state.military?.find(candidate => candidate.i === id);
+    if (!regiment) continue;
+    regiment.cell = system.cell;
+    regiment.x = system.x;
+    regiment.y = system.y;
+    regiment.bx = system.x;
+    regiment.by = system.y;
+  }
+
+  let top = formation;
+  for (let guard = 0; top.parent !== undefined && guard < 16; guard++) {
+    const parent = formations.find(candidate => candidate.i === top.parent);
+    if (!parent) break;
+    top = parent;
+  }
+  const atHome = top.stationSystem === top.homeSystem;
+  top.posture = atHome ? (top.role === "reserve" ? "reserve" : "home") : patrolPosture(top.role);
+  top.deploySystem = atHome ? undefined : top.stationSystem;
+  top.since = 0;
+}
+
+/** Change a formation's homeport; a formation stationed at home moves with it. */
+export function setFormationHomeport(stateId: number, formationId: number, systemId: number): void {
+  const state = pack.states?.[stateId];
+  const formation = state?.formations?.find(candidate => candidate.i === formationId);
+  if (!stateId || !state?.i || state.removed || !formation)
+    throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+  const system = pack.burgs?.[systemId];
+  if (!system?.i || system.removed) throw new Error(`System ${systemId} does not exist`);
+  const formations = state.formations ?? [];
+  const atHome = formation.stationSystem === formation.homeSystem;
+
+  const apply = (target: Formation) => {
+    target.homeSystem = systemId;
+    for (const childId of target.childIds) {
+      const child = formations.find(candidate => candidate.i === childId);
+      if (child) apply(child);
+    }
+  };
+  apply(formation);
+  if (atHome) stationFormation(stateId, formationId, systemId);
 }
 
 export interface FormationToken {

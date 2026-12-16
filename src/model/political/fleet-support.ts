@@ -6,6 +6,7 @@ import { SPACE_POPULATION_SCALE } from "@/data/battle-options";
 import type { SpaceClass, UnitType } from "@/data/roster-content";
 import { SPACE_CLASSES } from "@/data/space-classes";
 import { minmax } from "@/utils/number-utils";
+import { astralFleetClass } from "./military-units";
 
 export const STANDARD_HULL_POWER = 42;
 export const HULLS_PER_ROOT_BILLION = 115; // standard hulls a system of one billion bases
@@ -86,9 +87,9 @@ export function fleetHulls(
     if (!regiment || (regiment.n ?? 0) !== 1 || !regiment.u) continue;
     for (const [key, men] of Object.entries(regiment.u)) {
       const type = types[key];
-      const cls = type?.space?.class;
+      const cls = type?.space?.class ?? astralFleetClass(key);
       if (!cls) continue;
-      const count = men / (type.quantity || SPACE_POPULATION_SCALE);
+      const count = men / (type?.quantity || SPACE_POPULATION_SCALE);
       ships += count;
       hulls += count * hullsOfClass(cls);
     }

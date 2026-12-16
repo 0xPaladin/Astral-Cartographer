@@ -668,6 +668,42 @@ describe("Astral military units and generator", () => {
     expect(Military.getUpkeep(1)).toBe(1); // fully funded
   });
 
+  it("adds, edits and removes formation squadrons and regiments", () => {
+    setupAstralPack(85);
+    Military.generate();
+    const state = pack.states[1]!;
+    const fleet = state.formations!.find(formation => formation.echelon === "fleet")!;
+    const before = Military.getFleetShips(1);
+
+    const id = Military.addFormationRegiment(1, fleet.i, "destroyer_squadrons", 12, "Test Destroyers");
+    expect(fleet.regimentIds).toContain(id);
+    const added = state.military!.find(regiment => regiment.i === id)!;
+    expect(added.n).toBe(1);
+    expect(added.formationId).toBe(fleet.i);
+    expect(added.name).toBe("Test Destroyers");
+    expect(added.u.destroyer_squadrons).toBe(120); // ten troop points a ship
+    expect(Military.getFleetShips(1, [id])).toBeCloseTo(12, 5);
+    expect(Military.getFleetShips(1)).toBeCloseTo(before + 12, 5);
+
+    Military.setFormationRegiment(1, fleet.i, id, { destroyer_squadrons: 5, frigate_squadrons: 4 }, "Escort Group");
+    expect(added.name).toBe("Escort Group");
+    expect(added.u).toEqual({ destroyer_squadrons: 50, frigate_squadrons: 40 });
+    expect(added.a).toBe(90);
+    expect(Military.getFleetShips(1, [id])).toBeCloseTo(9, 5);
+    expect(() => Military.setFormationRegiment(1, fleet.i, id, { marines: 100 })).toThrow(/fleet branch/);
+    expect(() => Military.addFormationRegiment(1, fleet.i, "destroyer_squadrons", 0)).toThrow(/positive/);
+
+    Military.removeFormationRegiment(1, fleet.i, id);
+    expect(state.military!.some(regiment => regiment.i === id)).toBe(false);
+    expect(fleet.regimentIds).not.toContain(id);
+
+    const army = state.formations!.find(formation => formation.echelon === "army")!;
+    const groundId = Military.addFormationRegiment(1, army.i, "marines", 200, "Marine Detachment");
+    const ground = state.military!.find(regiment => regiment.i === groundId)!;
+    expect(ground.n).toBe(0);
+    expect(ground.u.marines).toBe(200);
+  });
+
   it("leaves fantasy military without Astral commands", () => {
     setupAstralPack(85);
     options.map.military.units = getDefaultMilitaryUnits();

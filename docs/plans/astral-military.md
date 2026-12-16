@@ -351,14 +351,27 @@ decides the matchup. `scifiFederationBase` is mapped across the full ladder thro
 roster and battalion tooltip show the class.
 
 **Fleet support (shipped).** Fleet counts now come from the capacity-side economy rather than the
-port population draft: a standard hull is 42 fleet power, a polity's systems base 100 standard hulls
-per root-billion of people, war alert sets the footing (√(alert ÷ 4), clamped to half and double),
+port population draft: a standard hull is 42 fleet power, a polity's systems base 115 standard hulls
+per root-billion of people (after non-habitable systems keep a 5% void share), war alert sets the
+footing (√(alert ÷ 4), clamped to half and double),
 and the military priority caps the fleet at 4 capacity a standard hull a day, surge premium
 included. Doctrine swings ship counts over twofold. The system population scale was raised
 twenty-fold first (an average habitable system holds about a billion in Astral Trek), the goods
 equipment gate no longer demotes capacity polities' ships to militia, and squadrons carry at most
 20 blocks. The full model, calibration and phases are in
 [astral-fleet-support.md](astral-fleet-support.md).
+
+**Formation editing and compatibility (post-phase hardening).** The Armed Forces overview turns
+Homeport and Station into state-system selectors; `stationFormation` moves a formation, its
+descendants and its regiments to a system and updates the top-level posture/deploy system, while
+`setFormationHomeport` changes the homeport and moves a formation that was at home. The Formation
+Inspector renders components under every echelon and adds/edit/remove controls over
+`state.military` through `Military.addFormationRegiment`, `setFormationRegiment` and
+`removeFormationRegiment`: add a branch squadron/regiment (ships for fleets, troops for ground),
+edit its name and per-branch counts, or remove it (empty task forces/divisions are pruned).
+`upgradeAstralUnits` backfills missing `spaceClass`/`groundClass` metadata on older Astral unit
+tables, and `fleetHulls` falls back to the branch's Astral class, so the overview's Ships column
+counts older saves instead of showing dashes.
 
 **Theatre and domain hardening.** Units now carry `domain` (`ground`, `space`, `dual`); fleets make a
 space battle, armies fight on the ground, and only compatible blocks enter the fight. The Formation
@@ -393,6 +406,9 @@ Each phase: update this doc and the Astral wiki, run `npx vitest run`, `npx tsc 
 - Renderer: Astral draws one token per fleet/army and no duplicate component tokens.
 - Enter/exit: formations are restored with the previous fantasy military.
 - Regime variants: post-scarcity and alien despotism produce different compositions under the same chart.
+- Formation editing: homeport/station moves update descendants and component coordinates; add/edit/remove
+  squadron and regiment counts convert ships↔troop points and reject wrong-domain branches.
+- Ship-class fallback: older Astral unit tables without `spaceClass` still count ships and are upgraded.
 
 ## 13. Risks and edge cases
 

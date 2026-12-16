@@ -22,7 +22,13 @@ import { findFirstInQuadtree } from "@/utils/quadtree";
 import { requireName } from "@/utils/validation-utils";
 import { type Formation, planStateTheaters, type SurveyedSystem, surveyState, type Theater } from "./astral-forces";
 import { establishmentOf, fleetHulls, fleetUpkeep, footingOf, hullsOfClass, rootBillions } from "./fleet-support";
-import { ASTRAL_FLEET_UNIT_NAMES, astralDoctrineModifier, isAstralMilitaryUnits } from "./military-units";
+import {
+  ASTRAL_FLEET_UNIT_NAMES,
+  astralDoctrineModifier,
+  isAstralMilitaryUnits,
+  isFleetBranch,
+  upgradeAstralUnits
+} from "./military-units";
 import { levies, type State } from "./states-generator";
 
 export const UPKEEP_COST = 20; // military spending a day that keeps troops of power 1, a population point's worth
@@ -1783,7 +1789,9 @@ class MilitaryModule {
   }
 
   getUnitTypes(): Record<string, UnitType> {
-    const generic = genericUnitTypes(options.map.military?.units ?? [], this.getMapDevelopment());
+    const units = options.map.military?.units ?? [];
+    if (isAstralMilitaryUnits(units)) upgradeAstralUnits(units);
+    const generic = genericUnitTypes(units, this.getMapDevelopment());
     try {
       const content = currentContent()?.content;
       // roster content wins where the id exists, so old maps keep their stats; generic branches fill the rest
@@ -2150,6 +2158,105 @@ class MilitaryModule {
     reconcileRegimentBlocks(regiment, this.getUnitTypes());
     regiment.u = exactU;
     regiment.a = exactA;
+  }
+
+  /** Add a squadron (ships) or regiment (troops) of one branch to a formation; returns its id */
+  addFormationRegiment(stateId: number, formationId: number, unitName: string, count: number, name?: string): number {
+    const state = pack.states[stateId];
+    const formation = state?.formations?.find(candidate => candidate.i === formationId);
+    if (!stateId || !state || state.removed || !formation)
+      throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+    const unit = (options.map.military?.units ?? []).find(candidate => candidate.name === unitName);
+    if (!unit) throw new Error(`Unit ${unitName} does not exist`);
+    if (typeof count !== "number" || !Number.isFinite(count) || count <= 0)
+      throw new Error("The count must be a positive number");
+    const system = pack.burgs?.[formation.stationSystem];
+    if (!system?.i || system.removed) throw new Error(`System ${formation.stationSystem} does not exist`);
+
+    const fleet = isFleetBranch(unit);
+    state.military ??= [];
+    const military = state.military;
+    const i = military.length ? Math.max(...military.map(regiment => regiment.i)) + 1 : 0;
+    const a = rn(fleet ? count * SPACE_POPULATION_SCALE : count, 3);
+    const offset = formation.regimentIds.length * 4;
+    const regiment: Regiment = {
+      i,
+      a,
+      cell: system.cell,
+      x: rn(system.x + offset, 2),
+      y: rn(system.y + offset, 2),
+      bx: system.x,
+      by: system.y,
+      province: pack.cells?.province?.[system.cell] || undefined,
+      u: { [unitName]: a },
+      rosterId: state.rosterId,
+      n: fleet ? 1 : 0,
+      name: "",
+      icon: "",
+      state: state.i,
+      formationId: formation.i,
+      formationReadiness: formation.readiness ?? 1,
+      tags: []
+    };
+    const exactU = { ...regiment.u };
+    const exactA = sum(Object.values(exactU));
+    reconcileRegimentBlocks(regiment, this.getUnitTypes());
+    regiment.u = exactU;
+    regiment.a = exactA;
+    regiment.name = requireName(
+      name?.trim() || `${formation.name} ${nth(formation.regimentIds.length + 1)} ${fleet ? "Squadron" : "Regiment"}`
+    );
+    regiment.icon = this.getEmblem(regiment, options.map.military.units);
+    this.generateNote(regiment, state);
+    military.push(regiment);
+    formation.regimentIds.push(i);
+    return i;
+  }
+
+  /** Replace a formation component's counts (ships for fleets, men for ground) and optionally its name */
+  setFormationRegiment(
+    stateId: number,
+    formationId: number,
+    regimentId: number,
+    units: Record<string, number>,
+    name?: string
+  ): void {
+    const state = pack.states[stateId];
+    const formation = state?.formations?.find(candidate => candidate.i === formationId);
+    if (!stateId || !state || state.removed || !formation)
+      throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+    const regiment = this.living(stateId, regimentId);
+    if (!formation.regimentIds.includes(regimentId))
+      throw new Error(`Regiment ${stateId}-${regimentId} is not in formation ${formationId}`);
+    const fleet = regiment.n === 1;
+    const branches = new Map((options.map.military?.units ?? []).map(unit => [unit.name, unit]));
+    const next: Record<string, number> = {};
+    for (const [unitName, count] of Object.entries(units)) {
+      if (!(count > 0)) continue;
+      if (!Number.isFinite(count)) throw new Error(`The number of ${unitName} must be finite`);
+      const unit = branches.get(unitName);
+      if (!unit) throw new Error(`Unit ${unitName} does not exist`);
+      if (isFleetBranch(unit) !== fleet) throw new Error(`${unitName} is not a ${fleet ? "fleet" : "ground"} branch`);
+      next[unitName] = rn(fleet ? count * SPACE_POPULATION_SCALE : count, 3);
+    }
+    if (!Object.keys(next).length) throw new Error("A regiment needs at least one unit");
+    this.setUnits(stateId, regimentId, next);
+    if (name?.trim()) regiment.name = requireName(name);
+  }
+
+  /** Remove a component from its formation and disband it */
+  removeFormationRegiment(stateId: number, formationId: number, regimentId: number): void {
+    const state = pack.states[stateId];
+    const formation = state?.formations?.find(candidate => candidate.i === formationId);
+    if (!stateId || !state || state.removed || !formation)
+      throw new Error(`Formation ${stateId}-${formationId} does not exist`);
+    const military = state.military ?? [];
+    const index = military.findIndex(regiment => regiment.i === regimentId);
+    if (index < 0 || !formation.regimentIds.includes(regimentId))
+      throw new Error(`Regiment ${stateId}-${regimentId} is not in formation ${formationId}`);
+    formation.regimentIds = formation.regimentIds.filter(id => id !== regimentId);
+    military.splice(index, 1);
+    this.refreshAstralFormations([state]);
   }
 
   /** Set a regiment's explicit unit slots directly */

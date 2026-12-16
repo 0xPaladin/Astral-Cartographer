@@ -23,7 +23,8 @@ import { Military, type Regiment } from "@/model/political/military-generator";
 import {
   getAstralMilitaryUnits,
   getDefaultMilitaryUnits,
-  isAstralMilitaryUnits
+  isAstralMilitaryUnits,
+  upgradeAstralUnits
 } from "@/model/political/military-units";
 import { Provinces } from "@/model/political/provinces-generator";
 import { States, type TariffRule } from "@/model/political/states-generator";
@@ -322,9 +323,10 @@ function applyAstralMilitary(): void {
   if (!isAstralMilitaryUnits(units)) {
     options.map.military.units = defaults;
   } else {
-    // Older Astral maps keep their custom units but gain any new doctrine branches.
+    // Older Astral maps keep their custom units but gain any new doctrine branches and ship classes.
     const present = new Set(units.map(unit => unit.name));
     for (const unit of defaults) if (!present.has(unit.name)) units.push(unit);
+    upgradeAstralUnits(units, defaults);
   }
   for (const state of pack.states) {
     if (!state.i || state.removed) continue;
