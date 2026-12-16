@@ -1,5 +1,5 @@
 import { Controllers } from "@/controllers";
-import { ALIGNMENTS, type Alignment } from "@/data/culture-traits";
+import type { Alignment } from "@/data/culture-traits";
 import { getAllFactionArchetypes, getFactionArchetype } from "@/data/factions-catalog";
 import {
   getPfBuilding,
@@ -63,6 +63,7 @@ import {
 } from "@/ui/dialog/table";
 import type { FillBoxElement } from "@/ui/elements/fill-box";
 import { zoomTo } from "@/ui/map/zoom";
+import { organizationOverviewColumns, renderOrganizationOverviewRow } from "@/ui/organization-overview";
 import { t } from "@/utils/i18n";
 import { ensureEl, findEl } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
@@ -113,12 +114,6 @@ function siteHeadcount(node: FactionHq | FactionOutpost, scale: DowntimeScale): 
   return headcount;
 }
 
-function stabilityTone(stabilityPct: number): string {
-  if (stabilityPct >= 70) return "positive";
-  if (stabilityPct < 40) return "negative";
-  return "";
-}
-
 function formatCheckResults(
   mode: "take10" | "roll",
   outcome: ReturnType<typeof resolveDowntimeDay>,
@@ -137,118 +132,7 @@ function formatCheckResults(
   return `${label} (${scale}×): ${summary} · Wages ${formatPrice(outcome.managerWageGp)} · Net ${deltaSign}${formatPrice(outcome.netGpDelta)}`;
 }
 
-const OVERVIEW_COL_WIDTH = "6.5em";
-
-const columns: EditorColumn<Faction>[] = [
-  { key: "locate", width: "1.4em", permanent: true },
-  { key: "color", width: "1.4em", permanent: true },
-  {
-    key: "name",
-    label: t("Organization"),
-    width: OVERVIEW_COL_WIDTH,
-    permanent: true,
-    sortBy: f => f.name || "",
-    sortType: "alpha"
-  },
-  { key: "icon", width: "1.8em" },
-  {
-    key: "category",
-    label: t("Category"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.category || "",
-    sortType: "alpha"
-  },
-  {
-    key: "allegiance",
-    label: t("Allegiance"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.allegiance || "",
-    sortType: "alpha"
-  },
-  {
-    key: "alignment",
-    label: t("Alignment"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.alignment || "",
-    sortType: "alpha"
-  },
-  {
-    key: "hq",
-    label: t("HQ"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => (f.hq.burgId ? pack.burgs?.[f.hq.burgId]?.name || "" : `Cell ${f.hq.cell}`),
-    sortType: "alpha"
-  },
-  {
-    key: "outposts",
-    label: t("Branches"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.outposts?.length || 0,
-    sortType: "number"
-  },
-  {
-    key: "scale",
-    label: t("Scale"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("Multiplier for staff, buildings and gp"),
-    sortBy: f => factionDowntimeMetrics(f).scale,
-    sortType: "number"
-  },
-  {
-    key: "headcount",
-    label: t("Staff"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => factionDowntimeMetrics(f).headcount,
-    sortType: "number"
-  },
-  {
-    key: "buildings",
-    label: t("Buildings"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => Living.getFactionYieldBreakdown(f).buildingCount,
-    sortType: "number"
-  },
-  {
-    key: "rooms",
-    label: t("Rooms"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => Living.getFactionYieldBreakdown(f).roomCount,
-    sortType: "number"
-  },
-  {
-    key: "capitalGp",
-    label: t("Treasury"),
-    width: OVERVIEW_COL_WIDTH,
-    sortBy: f => f.capital?.gp ?? f.treasury ?? 0,
-    sortType: "number"
-  },
-  {
-    key: "income",
-    label: t("Take 10 / d"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("Pathfinder 1e Downtime net daily gp taking 10 (after manager wages)"),
-    sortBy: f => Living.getFactionYieldBreakdown(f).dailyIncome,
-    sortType: "number"
-  },
-  {
-    key: "corruption",
-    label: t("Corruption"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("User-tracked internal corruption (%)"),
-    sortBy: f => Living.getFactionYieldBreakdown(f).corruption,
-    sortType: "number"
-  },
-  {
-    key: "stability",
-    label: t("Stability"),
-    width: OVERVIEW_COL_WIDTH,
-    tip: t("User-tracked organizational stability (%)"),
-    sortBy: f => Living.getFactionYieldBreakdown(f).stability,
-    sortType: "number"
-  },
-  { key: "details", width: "1.4em" },
-  { key: "remove", width: "1.4em", permanent: true }
-];
+const columns = organizationOverviewColumns();
 
 const factionsTable = initEditorTable<Faction>({ dialogId, getData: getFactionsData, onUpdate: renderFactionsPage });
 
@@ -496,71 +380,11 @@ function renderFactionsPage(view: TableView<Faction>): void {
   ensureEl("factionsFooterIncome").textContent = formatPrice(avgIncome);
   ensureEl("factionsFooterOutposts").textContent = String(totalOutposts);
 
-  const categories: FactionCategory[] = [
-    "commercial",
-    "adventuring",
-    "underworld",
-    "religious",
-    "political",
-    "martial"
-  ];
-  const allegiances: FactionAllegiance[] = ["state_arm", "chartered", "autonomous", "clandestine", "hostile"];
-  const alignments = ALIGNMENTS;
-
   const rows = view.rows
     .map(f => {
       syncFactionState(f);
-      const hqName = f.hq.burgId
-        ? (pack.burgs?.[f.hq.burgId]?.name ?? `Burg ${f.hq.burgId}`)
-        : f.hq.markerId !== undefined
-          ? ((pack.markers?.[f.hq.markerId] as { legend?: string; name?: string } | undefined)?.legend ??
-            pack.markers?.[f.hq.markerId]?.name ??
-            `Marker ${f.hq.markerId}`)
-          : `Cell ${f.hq.cell}`;
-
-      const catOptions = categories
-        .map(
-          c =>
-            `<option value="${c}" ${f.category === c ? "selected" : ""}>${escapeHtml(factionCategoryLabel(c))}</option>`
-        )
-        .join("");
-      const allgOptions = allegiances
-        .map(a => `<option value="${a}" ${f.allegiance === a ? "selected" : ""}>${capitalize(a)}</option>`)
-        .join("");
-      const alignmentOptions = alignments
-        .map(a => `<option value="${a}" ${f.alignment === a ? "selected" : ""}>${capitalize(a)}</option>`)
-        .join("");
-
       const breakdown = Living.getFactionYieldBreakdown(f);
-      const gp = f.capital?.gp ?? f.treasury ?? 0;
-      const corruptionPct = Math.round(breakdown.corruption);
-      const stabilityPct = Math.round(breakdown.stability * 100);
-      const note = f.note?.replace(/\s+/g, " ").trim();
-      const noteExcerpt = note ? ` — ${note.slice(0, 60)}${note.length > 60 ? "…" : ""}` : "";
-
-      return /* html */ `
-      <div id="factionRow-${f.i}" class="states" data-id="${f.i}">
-        <div data-col="locate" class="pointer icon-dot-circled" data-action="locate" data-tip="${t("Locate HQ on map")}"></div>
-        <fill-box fill="${f.color}" data-col="color" data-action="color" data-tip="${t("Change color")}"></fill-box>
-        <input class="name" value="${escapeHtml(f.name)}" data-col="name" data-action="rename" data-tip="${t("Click to rename")}" />
-        <span data-col="icon" class="pointer" data-action="icon" data-tip="${t("Change icon")}" style="text-align: center; font-size: 1.1em;">${f.icon || "⚔️"}</span>
-        <select data-col="category" data-action="category">${catOptions}</select>
-        <select data-col="allegiance" data-action="allegiance">${allgOptions}</select>
-        <select data-col="alignment" data-action="alignment">${alignmentOptions}</select>
-        <span data-col="hq" class="pointer" data-action="locate" data-tip="${t("Click to zoom to HQ")}${escapeHtml(noteExcerpt)}" style="text-decoration: underline;">${escapeHtml(hqName)}</span>
-        <span data-col="outposts" class="badge pointer" data-action="outposts" data-tip="${t("Click to manage branches, teams and buildings")}">${f.outposts?.length || 0}</span>
-        <select data-col="scale" data-action="scale" data-tip="${t("Multiplier for staff, buildings and gp")}">${FACTION_SCALES.map(step => `<option value="${step}" ${step === breakdown.scale ? "selected" : ""}>${step}×</option>`).join("")}</select>
-        <span data-col="headcount" style="text-align: center;" data-tip="${t("Scaled personnel ({{scale}}×) across {{n}} buildings", { scale: breakdown.scale, n: breakdown.buildingCount })}">${breakdown.headcount}</span>
-        <span data-col="buildings" style="text-align: center;">${breakdown.buildingCount}</span>
-        <span data-col="rooms" style="text-align: center;">${breakdown.roomCount}</span>
-        <span data-col="capitalGp" style="text-align: center;">${formatPrice(gp)}</span>
-        <span data-col="income" class="${breakdown.dailyIncome >= 0 ? "positive" : "negative"}" style="text-align: center;">${formatPrice(breakdown.dailyIncome)}</span>
-        <span data-col="corruption" style="text-align: center;"><input type="number" class="factionCorruptionInput" data-action="corruption" min="0" max="100" step="1" value="${corruptionPct}" style="width: 3.4em; text-align: right;" />%</span>
-        <span data-col="stability" class="${stabilityTone(stabilityPct)}" style="text-align: center;"><input type="number" class="factionStabilityInput" data-action="stability" min="0" max="100" step="1" value="${stabilityPct}" style="width: 3.4em; text-align: right;" />%</span>
-        <div data-col="details" class="pointer icon-pencil" data-action="details" data-tip="${t("Manage branches, teams and buildings")}"></div>
-        <div data-col="remove" class="pointer icon-trash" data-action="remove" data-tip="${t("Remove faction")}"></div>
-      </div>
-    `;
+      return renderOrganizationOverviewRow(f, breakdown);
     })
     .join("");
 

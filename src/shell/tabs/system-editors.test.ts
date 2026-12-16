@@ -717,7 +717,7 @@ describe("system-editors (Belts & Structures)", () => {
 
     openSystemFactionsEditor(controller);
     expect(document.querySelector("#systemFactionsEditor")).toBeTruthy();
-    expect(document.querySelectorAll("[data-sys-org-rows] .boOrgRow").length).toBeGreaterThan(0);
+    expect(document.querySelectorAll("[data-sys-org-rows] .states").length).toBeGreaterThan(0);
     expect(document.querySelector('#systemFactionsEditor [data-col="parent"]')?.textContent).toContain("Parent");
 
     document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "Belt Brewers";
@@ -866,7 +866,7 @@ describe("system-editors (Belts & Structures)", () => {
     expect(afterSplit.map(o => o.sectorShare)).toEqual([55, 45]);
 
     const secondId = afterSplit[1]!.id;
-    document.querySelector<HTMLButtonElement>(`[data-sys-org-remove="${secondId}"]`)!.click();
+    document.querySelector<HTMLButtonElement>(`#systemOrgRow-${secondId} [data-action="remove"]`)!.click();
     const afterDelete = controller
       .getState()
       .system!.organizations!.organizations.filter(o => !o.removed && o.sectorFactionId === 12);
