@@ -1,194 +1,267 @@
-# Plan — Astral Fleet Support: Standard Hulls from Worlds, Paid in Capacity
+# Plan — Astral Fleet Support: Standard Hulls from Population, Paid in Capacity
 
 Updated: 2026-12-16. **Status: proposed, not implemented.** Branch `astral_military`, fast-forwarded
-to `origin/dev-001`. Inputs: `src/model/political/military-generator.ts`,
-`src/model/economy/polity-economy.ts`, `src/data/space-classes.ts`.
+to `origin/dev-001`. Inputs: `src/data/settings/*.ts`, `src/model/physical/astral-naming.ts`,
+`src/model/political/military-generator.ts`, `src/model/economy/polity-economy.ts`,
+`src/data/space-classes.ts`.
 
 Companions: [astral-military.md](astral-military.md), [astral-system-economy.md](astral-system-economy.md),
-[economy.md](../domain/economy.md), [Astral-Cartographer.md](../wiki/Astral-Cartographer.md).
+[system-population.md](system-population.md), [economy.md](../domain/economy.md),
+[Astral-Cartographer.md](../wiki/Astral-Cartographer.md).
 
 ---
 
 ## 1. Goal
 
-Size Astral fleets by what a polity's **worlds** can base and its **capacity** can keep, so that a
-standard empire of 100 worlds at a standard wartime footing supports **4,000–6,000 standard hulls**
-(a destroyer or cruiser). A polity that favours small ships gets more hulls, one that favours big
-ships fewer, from the same support.
+Size Astral fleets by what a polity's **population** can base and its **capacity** can keep, so that
+an empire of 100 worlds at a standard wartime footing supports **4,000–6,000 standard hulls**. A
+standard hull is a unit of fleet force: a destroyer is 0.86, a cruiser 1.14. A polity that favours
+small ships gets more hulls, one that favours big ships fewer, from the same support.
 
-Today fleet counts come from the pre-capacity model and are not tied to either worlds or capacity.
+Population comes first. System population is far below where it should be, and capacity is
+people-scaled, so every fleet figure depends on it.
 
 ---
 
-## 2. What the capacity shift did to fleets
+## 2. What generated sectors show
 
-Measured on a synthetic reference empire through the real economy and military code: 100 systems,
-population points `25 / rank^0.6` (capital 25, sum 353), development 50–85, a shipyard every fourth
-system, a command polity with a Monarchy budget.
+Four sectors generated headlessly with the app's default sector options (1280×800, Twin Arms, 20
+states, 12 cultures), Astral Trek and Verse with two seeds each: 80 states, 938–1,071 systems each.
+The temporary probe becomes a calibration suite in Phase 4.
 
-**Fleets are still drafted from port population points.** Ships scale with the war alert and nothing
-else, identically in every setting:
+### 2.1 Population
 
-| War alert | 1 | 2 | 4 | 9 | 16 |
-|---|---:|---:|---:|---:|---:|
-| Ships drafted | 36 | 74 | 146 | 332 | 589 |
+Population points do not depend on the setting. 71–76% of systems roll a habitable world.
 
-**The naval cap never binds.** It is `100 + 40 per system + 5 per million people` in regiment
-headcount, it counts the army as well as the fleet, and the reference empire uses 4–48% of it in
-Astral Trek at alerts 1–10 and 12% or less in Verse.
+| Systems | Share | Points, median | Points, mean | People today, Astral Trek |
+|---|---:|---:|---:|---|
+| All | 100% | 2.9 | 4.0 | median 8M, mean 36M |
+| With a habitable world | 71–76% | 3.1–3.6 | 4.5–4.7 | mean 47M |
+| Core (10+ points, forced habitable) | 7% | 12.6–13.7 | 15.3–16.3 | median 160–190M |
+| State capital | 2% | 11.6–19.2 | 17–20.5 | median ≈ 0.3B, mean 0.45–0.73B |
 
-**Fleet upkeep is priced as army power.** A fleet of 4,530 standard hulls would need about 45,000
-capacity a day, against a military priority of 1,097 (Astral Trek) to 5,533 (Verse) at alert 4.
+An average habitable system has 47 million people; a capital about half a billion.
 
-**The goods equipment gate demotes ships to militia.** `Military.getEquipped` divides what the state
-consumed of a unit's goods by the demand for them. Command systems buy only the cheapest good per
-need, so starship parts and advanced arms are never consumed and every ship class that needs them is
-raised as `militia` levies instead:
+### 2.2 Fleets
 
-| 100-world empire | Ships drafted | Ships after the gate | What survives | Militia levies |
-|---|---:|---:|---|---:|
-| Reference | 146 | 54 | 51 corvettes, 3 destroyers | 1,154 |
-| Capital-heavy | 104 | 41 | 39 corvettes, 2 destroyers | 660 |
-| Every world 7 points | 264 | 22–94 | corvettes and destroyers | 2,401–4,980 |
+- **Fleets are tiny.** A state of 85–160 systems fields 56 ships (median), 275 at most, drafted
+  from port population points and the war alert.
+- **The goods equipment gate demotes ships and troops to militia.** `Military.getEquipped` divides
+  what the state consumed of a unit's goods by the demand for them. Command systems buy only the
+  cheapest good per need, so starship parts and advanced arms are never consumed. Of 6,608 drafted
+  ships, 3,976 survive (60%); militia levies are 81% of ground strength (median), 100% in some
+  states.
+- **The naval cap never binds.** It is `100 + 40 per system + 5 per million people` in regiment
+  headcount and counts the army as well as the fleet.
+- **Fleet upkeep is priced as army power.** At `power × 20` with the development multiplier a
+  standard hull costs 10.5–16.8 capacity a day.
 
-Cruisers, carriers, battleships, dreadnoughts, strike wings and survey ships vanish from every
-command polity that has an economy run. Ground units needing advanced goods demote the same way.
-This is the likeliest reason fleet counts broke with the shift to capacity; confirm it on a real
-sector before Phase 1.
+### 2.3 War alert
+
+Alert is `expansionism realized × diplomacy × neighbours`, clamped to 1–20. Nearly every state has
+an enemy somewhere, so diplomacy multiplies by 3 and the spread comes from expansionism and
+neighbours.
+
+| | Min | p25 | Median | p75 | p90 | Max |
+|---|---:|---:|---:|---:|---:|---:|
+| Alert, 80 states | 1 | 2.0 | 4.3 | 7.5 | 16.5 | 20 |
+
+- 55% of states sit at or above 4, 42% at or above 6, 20% at or above 9.
+- 12.5% sit on the floor of 1 and 10% on the cap of 20.
+- **Big empires are calm.** States of 100+ systems have a median alert of 2.0 (9 states, one at or
+  above 4); 60–99 systems 3.9; under 60 systems 6. Expansionism is divided by area, so a large
+  state reads as less aggressive.
+- The military share of the pool is drawn earlier, when state forms are set, from a different alert
+  scale: 31–70% of the pool, median about 48%.
+
+What the standard wartime alert does to the footing `√(alert ÷ standard)`, clamped to 0.5–2:
+
+| Standard | 100+ systems | 60–99 systems | Under 60 | All states, median | At the 2× cap | At the 0.5 floor |
+|---|---:|---:|---:|---:|---:|---:|
+| 2 | 1.00 | 1.40 | 1.73 | 1.46 | 20 | 0 |
+| 3 | 0.82 | 1.14 | 1.41 | 1.19 | 12 | 0 |
+| **4** | 0.71 | 0.99 | 1.22 | 1.03 | 9 | 10 |
+| 6 | 0.58 | 0.81 | 1.00 | 0.84 | 0 | 16 |
+
+**Recommendation: keep 4.** It is the median state, so half the sector is at or above the standard
+wartime footing. Great powers sit at about 70% of their establishment unless threatened, which
+reads as a peacetime establishment for an established empire. At 2, three quarters of states would
+be at or above standard and a quarter at twice their establishment; at 6, nearly three in five
+would sit below standard and no state would reach double.
 
 ---
 
 ## 3. Decisions
 
-Proposed; confirm or strike before Phase 1.
+Settled with the user:
 
-1. **Fleets are sized in standard hulls.** A destroyer is 1, a cruiser 1.25; every ship class has a
-   hull weight.
-2. **Worlds set the ceiling.** Every system bases 10 standard hulls and 10 more per population
-   point. 100 reference worlds come to 4,530.
-3. **War alert is the footing.** The square root of alert over 4, clamped to 0.5–2. Alert 4 is the
-   standard wartime footing, where the military takes 65% of the pool after starbase upkeep.
-4. **Capacity sets the floor.** A standard hull costs 0.2 capacity a day. The fleet is never larger
-   than the military priority can keep: a rich empire rests on its ceiling, a poor one fields what it
-   can pay.
-5. **Doctrine decides composition.** Ship counts follow from spending the standard-hull budget on
-   the classes the polity favours and its shipyards can build.
-6. **Capacity polities equip from capacity.** Non-market polities no longer pass through the goods
-   equipment gate; their readiness is the upkeep ratio, as it already is for funding.
-7. **Everything else stays.** Ground armies, the fantasy military, the order of battle, placement,
+1. **Ships are compared by force power.** A standard hull is 42 power, between a destroyer (36) and
+   a cruiser (48).
+2. **Fleet support scales with population.**
+3. **Capacity polities are fully equipped.** Non-market polities no longer pass through the goods
+   equipment gate.
+
+Proposed:
+
+4. **Rescale system population first.** Astral Trek: 20 million people per population point², so an
+   average habitable system has about a billion and a capital about ten billion.
+5. **War alert is the footing**, with 4 the standard wartime alert (§2.3).
+6. **Capacity sets the floor** at 4 capacity a standard hull a day.
+7. **Doctrine decides composition.** Ship counts follow from spending standard hulls on the classes
+   the polity favours and its shipyards can build.
+8. **Everything else stays.** Ground armies, the fantasy military, the order of battle, placement,
    Living World posture and market accounting are unchanged.
-
-Why population points and not people: capacity grows with people, and people grow with the square
-of a world's points, so a fleet proportional to people would let a few core worlds host most of it.
-Linear in points spreads hulls across worlds and leaves capacity to decide what is affordable.
-
-Why the ceiling is the same in every setting: the anchor is worlds, so the same 100 worlds field
-about the same fleet in Astral Trek and Verse. Richer settings have capacity to spare, poorer
-empires are clamped by it.
 
 ---
 
 ## 4. The model
 
+### 4.1 Population rescale
+
 ```
-establishment = HULLS_PER_SYSTEM × systems + HULLS_PER_POINT × Σ population points
-footing       = clamp(√(alert / STANDARD_WARTIME_ALERT), FOOTING_MIN, FOOTING_MAX)
-affordable    = (military priority − army need) / UPKEEP_PER_HULL      // unbounded before an economy run
-fielded       = affordable < establishment
-                 ? affordable
-                 : the largest fleet up to establishment × footing that the priority can pay
-fleet upkeep  = fielded × UPKEEP_PER_HULL × (1 + NAVAL_OVERCAP_PENALTY × over²)
-                 over = max(0, fielded / establishment − 1)
+system people = peopleAtOne × population points²      // exponent and corePoints unchanged
 ```
 
-- `establishment` is what the worlds can base at the standard wartime footing.
-- `fielded` above the establishment is a surge; it pays the existing progressive over-cap premium.
-- A drafted fleet always fits its priority. Underfunding appears only when the pool shrinks later or
-  ships are added by hand or capture.
+| Setting | People per point² | Average habitable system | Capital |
+|---|---:|---:|---:|
+| Astral Trek | 1M → 20M | 47M → 0.94B | 0.6B → 11.6B |
+| Astral Imperium | 2M → 40M | ×2 | ×2 |
+| Grimdark | 3M → 60M | ×3 | ×3 |
+| Verse | 5M → 100M | ×5 | ×5 |
 
-### 4.1 Hull weight
+Near Future and Sword & Planet keep their scales. Under the new Astral Trek scale:
 
-`hulls` joins `SpaceClassStats`: the class already supplies the cost identity.
+| | Median | Mean | Largest |
+|---|---:|---:|---:|
+| Habitable system | 0.23B | 0.94B | |
+| Core world | 3.3–3.8B | 5.7–6.7B | 48–107B |
+| State capital | 5.6B | 11.6B | |
+| A whole sector | | | 680–830B in total |
 
-| Class | Fighter | Corvette | Frigate | Destroyer | Cruiser | Carrier | Battleship | Dreadnought | Support |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Hulls | 0.2 | 0.33 | 0.67 | 1 | 1.25 | 2 | 3 | 4 | 0.5 |
+What it changes:
 
-### 4.2 Footing
+- **Capacity rises about eighteen-fold.** A 100-system state's pool goes from 4,094 to 78,128.
+  Local needs rise with people, so net over gross barely moves; big worlds pay a little more upkeep
+  a head.
+- **Fixed capacity prices become lighter:** starbase upkeep at 5 a starbase and army power at
+  `UPKEEP_COST` 20 do not scale with people.
+- **Unrest from size** gains 0.05 per decade of people before the profile multiplier.
+- **Star classes and habitability rolls do not move:** `corePoints` stays in points.
+- **Star markers:** the size ladder tops out at 10 billion, which under 1% of Trek systems and
+  5–7% of Verse systems now pass. Raise `BRIGHT_POP` to 100 billion.
+- Nothing new is persisted: people are derived from points.
 
-| War alert | 1 | 2 | 4 | 6 | 9 | 16+ |
-|---|---:|---:|---:|---:|---:|---:|
-| Footing | 0.50 | 0.71 | 1.00 | 1.22 | 1.50 | 2.00 |
-| Military share of the pool | 45% | 53% | 65% | 74% | 85% | 100% |
+### 4.2 Standard hulls
+
+```
+hulls(class) = class power ÷ STANDARD_HULL_POWER          // 42
+```
+
+| Fighter | Corvette | Frigate | Destroyer | Cruiser | Carrier | Battleship | Dreadnought | Support |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.24 | 0.38 | 0.62 | 0.86 | 1.14 | 1.67 | 2.26 | 2.86 | 0.24 |
+
+The stock doctrine averages 0.77 standard hulls a ship. Development keeps multiplying battle
+power, not cost.
+
+### 4.3 Establishment
+
+```
+establishment = HULLS_PER_ROOT_BILLION × Σ systems √(people ÷ 1 billion)      // 100
+```
+
+Support grows with the square root of people. Linear would let a few core worlds host most of the
+fleet, since people grow with the square of a system's points; the root keeps hulls spread across
+worlds while a capital still bases three times an average system.
+
+| System, Astral Trek | People | Standard hulls |
+|---|---:|---:|
+| Outpost | 20M | 14 |
+| Colony | 200M | 45 |
+| Average habitable | 1B | 100 |
+| Capital | 10B | 316 |
+
+### 4.4 Footing
+
+```
+footing = clamp(√(alert ÷ STANDARD_WARTIME_ALERT), 0.5, 2)      // standard 4
+```
 
 Peacetime keeps half the establishment, the standard wartime footing all of it, total war up to
-twice.
+twice. Fielding above the establishment is a surge and pays the existing progressive over-cap
+premium.
 
-### 4.3 Composition and homeports
+### 4.5 Capacity
 
-- Each homeport (the capital and the shipyards) receives fielded hulls in proportion to its
-  population, the capital counting 1.5.
+```
+affordable = (military priority − army need) ÷ UPKEEP_PER_HULL      // 4; unbounded without a polity ledger
+fielded    = affordable < establishment
+              ? affordable
+              : the largest fleet up to establishment × footing that the priority can pay
+fleet upkeep = fielded × UPKEEP_PER_HULL × (1 + NAVAL_OVERCAP_PENALTY × over²)
+               over = max(0, fielded ÷ establishment − 1)
+```
+
+- The fleet is never larger than the polity can keep. Underfunding appears only when the pool
+  shrinks later or ships are added by hand or capture. Market polities and maps without an economy
+  run have no ledger, so the establishment alone bounds them.
+- One hull costs the same capacity in every setting, so richer settings have slack and poorer
+  empires are clamped.
+
+### 4.6 Composition and homeports
+
+- Each homeport (the capital and the shipyards) receives fielded standard hulls in proportion to
+  its population, the capital counting 1.5.
 - A homeport spends them on the fleet branches its development allows, using today's branch shares,
-  state type and regime doctrine, but no longer the alert. Ships of a branch = hulls spent ÷ hull
-  weight.
-- The platoons then flow into the existing order of battle unchanged: reserve, theaters, numbered
-  fleets, task forces. No shipyard above TL2 means no fleet, as today.
-- The allocation uses no randomness, so the same seed raises the same fleet.
-
-### 4.4 Upkeep
-
-`Military.getUpkeepNeed` becomes `army power × UPKEEP_COST + fielded hulls × UPKEEP_PER_HULL ×
-premium` for Astral fleets. Fantasy navies and ground armies keep `UPKEEP_COST`.
+  state type and regime doctrine, but no longer the alert. Ships of a branch = standard hulls spent
+  ÷ hull weight.
+- The platoons flow into the existing order of battle unchanged. No shipyard above TL2 means no
+  fleet, as today. The allocation uses no randomness.
 
 ---
 
-## 5. Calibration
+## 5. Calibration on generated sectors
 
-Reference empire as in §2, at the standard wartime footing: **4,530 standard hulls, 5,120 ships**
-in the stock doctrine (1,280 strike wings, 960 corvettes, 800 frigates, 640 destroyers, 560
-cruisers, 320 carriers, 240 battleships, 160 dreadnoughts, 160 survey ships).
+### 5.1 The 100-world empire
 
-Fielded standard hulls by setting and alert. Every fleet is fully funded:
+Astral Trek under the new scale, states of 85–100 systems, at the standard wartime footing:
 
-| Setting | People | Pool | Priority at alert 4 | Affordable | Alert 1 | 4 | 9 | 16 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Astral Trek | 2.3B | 2,070 | 1,097 | 4,844 | 2,265 | 4,530 | 4,721 | 4,002 |
-| Astral Imperium | 4.6B | 4,066 | 2,225 | 10,484 | 2,265 | 4,530 | 6,795 | ≈7,100 |
-| Verse | 11.4B | 9,919 | 5,533 | 27,025 | 2,265 | 4,530 | 6,795 | 9,060 |
+| Systems | People | Establishment | Fielded | Ships | Cost at 4 a hull | Military priority | Share |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 85 | 68B | 5,542 | 5,542 | 7,200 | 22,168 | 39,952 | 55% |
+| 85 | 54B | 4,419 | 4,419 | 5,700 | 17,676 | 26,062 | 68% |
+| 89 | 67B | 4,804 | 4,804 | 6,200 | 19,216 | 28,822 | 67% |
+| 93 | 32B | 4,425 | 3,446 | 4,500 | 13,784 | 14,114 | 98% |
+| 100 | 69B | 4,819 | 4,819 | 6,300 | 19,276 | 24,966 | 77% |
 
-Astral Trek is the leanest setting, so it is the one that cannot surge: capacity binds it from
-alert 9. Every richer setting rests on the ceiling until total war.
+100 worlds come to 4,400–5,500 standard hulls, about 5,700–7,200 ships in the stock doctrine. The
+establishment costs two thirds of the military priority; the poor 32-billion state is clamped to
+3,400. Four of the five were generated at alert 1–2.3, where they field 2,400–3,450.
 
-100 worlds at alert 4 by population shape:
+The same systems in Verse, with five times the people, base 10,400–12,700 standard hulls for
+42–88% of a priority that is also larger.
 
-| Shape | Σ points | Establishment | Astral Trek | Astral Imperium | Verse |
-|---|---:|---:|---:|---:|---:|
-| Capital 30, others 2 | 228 | 3,280 | 3,280 | 3,280 | 3,280 |
-| Reference | 353 | 4,530 | 4,530 | 4,530 | 4,530 |
-| Every world 7 | 700 | 8,000 | 8,000 | 8,000 | 8,000 |
-| Every world 2 | 200 | 3,000 | 240 | 921 | 2,882 |
+Fleets today: 16–262 ships for the same states.
 
-An empire of a hundred two-point outposts has the ceiling but not the capacity, so it fields what
-its pool keeps.
+### 5.2 Doctrine at 5,000 standard hulls
 
-Doctrine at 4,530 standard hulls:
-
-| Doctrine | Hulls per ship | Ships |
+| Doctrine | Standard hulls a ship | Ships |
 |---|---:|---:|
-| Escort-heavy (escorts ×2, capitals ×0.5) | 0.70 | 6,460 |
-| Stock | 0.88 | 5,120 |
-| Battleline (capitals ×3, escorts ×0.5) | 1.60 | 2,830 |
+| Escort-heavy (escorts ×2, capitals ×0.5) | 0.64 | 7,800 |
+| Stock | 0.77 | 6,500 |
+| Battleline (capitals ×3, escorts ×0.5) | 1.29 | 3,900 |
 
-The shipped regime multipliers (×0.7–×1.35) move hull counts by under 10%. For "favouring smaller
-or bigger ships" to show, Phase 3 widens them.
+The shipped regime multipliers (×0.7–×1.35) move hull counts by under 10%. For doctrine to show,
+Phase 3 widens them.
 
-### 5.1 Constants
+### 5.3 Constants
 
 | Constant | Value | Meaning |
 |---|---:|---|
-| `HULLS_PER_SYSTEM` | 10 | standard hulls every system bases |
-| `HULLS_PER_POINT` | 10 | and per population point |
-| `UPKEEP_PER_HULL` | 0.2 | capacity a day that keeps a standard hull |
+| `peopleAtOne` | 20M | Astral Trek people per population point² |
+| `STANDARD_HULL_POWER` | 42 | fleet power in a standard hull |
+| `HULLS_PER_ROOT_BILLION` | 100 | standard hulls a one-billion system bases |
+| `UPKEEP_PER_HULL` | 4 | capacity a day that keeps a standard hull |
 | `STANDARD_WARTIME_ALERT` | 4 | the alert where the footing is 1 |
 | `FOOTING_MIN` / `FOOTING_MAX` | 0.5 / 2 | peacetime reserve and total-war surge |
 | `NAVAL_OVERCAP_PENALTY` | 1.5 | unchanged |
@@ -199,47 +272,47 @@ Tune the constants, never the formula.
 
 ## 6. Phases
 
-### Phase 0 — Measure real sectors
+### Phase 0 — Rescale system population
 
-- Run the reference probe on generated Astral Trek, Imperium, Grimdark and Verse sectors.
-- Record per state: systems, Σ population points, shipyards, alert, pool, and the fleet before and
-  after the equipment gate.
-- **Exit:** Σ points for a 100-system state lands near 300–500 and the median alert near 2–4, or the
-  constants in §5.1 are moved to match.
+- `peopleAtOne` ×20 in the Astral Trek, Astral Imperium, Grimdark and Verse packs.
+- Raise the star marker ladder's `BRIGHT_POP` to 100 billion.
+- Update the tests that pin the scale and the people-scaled economy figures.
+- Update [system-population.md](system-population.md) and the wiki table.
+- **Exit:** an average habitable system reads about a billion in Astral Trek; the suite passes.
 
 ### Phase 1 — Capacity polities equip from capacity
 
 - `Military.getEquipped` returns full equipment for every unit of a non-market polity. The gate
   stays for market polities.
-- **Exit:** a command polity drafts its ships and troops; no fleet platoon becomes militia.
+- **Exit:** a command polity drafts its ships and troops; no platoon becomes militia.
 
 ### Phase 2 — Standard hulls and fleet support
 
-- `hulls` on `SpaceClassStats`.
+- `hulls` on `SpaceClassStats`, from class power.
 - New `src/model/political/fleet-support.ts`: the constants, `footingOf`, `fleetHulls` (ships and
   standard hulls of a regiment list) and `fleetFielded`. Pure, taking unit types as a parameter so
   the economy can import it.
 - `PolityEconomy.forcesOf` reports the establishment, fielded and affordable hulls and the footing,
   counting only fleet regiments. `NAVAL_CAP_BASE`, `NAVAL_CAP_PER_SYSTEM` and
   `NAVAL_CAP_PER_MILLION` go.
-- `Military.getUpkeepNeed` prices Astral fleets by the hull as in §4.4.
-- **Exit:** the Forces card shows standard hulls; the reference empire's fleet need fits its
-  priority.
+- `Military.getUpkeepNeed` prices Astral fleets by the hull: `army power × UPKEEP_COST +
+  standard hulls × UPKEEP_PER_HULL × premium`.
+- **Exit:** the Forces card shows standard hulls; the 100-system states of §5.1 are funded.
 
 ### Phase 3 — Draft, squadrons and alert
 
-- Fleet platoons come from `fleetFielded` and the homeport rule in §4.3, replacing the port
+- Fleet platoons come from `fleetFielded` and the homeport rule in §4.6, replacing the port
   population draft for Astral fleets.
 - `createRegiment` splits a task force into numbered squadrons of at most 20 blocks. Today a
-  regiment keeps 20 blocks of 10 ships while `u` and `a` report the whole strength, so a large task
-  force would fight at a fraction of its listed ships.
+  regiment keeps 20 blocks of 10 ships while `u` and `a` report the whole strength, and several
+  real-sector regiments already sit at the cap.
 - `Military.setAlert` scales fleets by the footing ratio and armies by the alert ratio, as now.
-- Widen the regime doctrine multipliers so doctrines span roughly 3,000–6,500 hulls.
-- Battle scale check: run headless space battles at 200, 1,000 and 4,600 ships a side. The tactical
+- Widen the regime doctrine multipliers so doctrines span roughly 3,900–7,800 ships.
+- Battle scale check: run headless space battles at 200, 1,000 and 7,000 ships a side. The tactical
   field was tuned for 1–30 ships a battalion; raise the space battalion count or mark size if
   battalions run past that.
-- **Exit:** the reference empire fields 4,000–6,000 standard hulls at alert 4 in every setting,
-  fully funded, with no regiment over 20 blocks.
+- **Exit:** a 100-system state fields 4,000–6,000 standard hulls at alert 4 in Astral Trek, fully
+  funded, with no regiment over 20 blocks.
 
 ### Phase 4 — UI, docs and calibration suite
 
@@ -249,8 +322,9 @@ Tune the constants, never the formula.
   fleets. The state CSV adds establishment and fielded hulls.
 - `docs/domain/economy.md`, the wiki and [astral-military.md](astral-military.md) decision 8 (the
   hull pool it deferred).
-- `fleet-support.test.ts` pins §5 on the reference fixture.
-- **Exit:** docs match; the calibration suite passes.
+- `fleet-support.test.ts` pins the model; a `*.scenarios.test.ts` pins §2 and §5 on a generated
+  sector.
+- **Exit:** docs match; both suites pass.
 
 ### Deferred
 
@@ -258,21 +332,23 @@ Tune the constants, never the formula.
   mustered in Living World today.
 - Market-mode Astral polities (Near Future, Sword & Planet, frontier states) get the same hull model
   at one credit per capacity, uncalibrated against their credit income.
+- Systems with no habitable world carry the same points as fringe colonies and scale with them.
 - Army refits and musters still price in credits.
 
 ---
 
 ## 7. Tests
 
-- Hull weight per class; the stock doctrine averages under one standard hull per ship.
-- Establishment: the reference empire lands in 4,000–6,000 at footing 1; a world of P points bases
-  `10 + 10P`.
+- Population: 20M per point² in Astral Trek and the ratios in the other packs; a 7.1-point system
+  reads a billion.
+- Hull weight from class power; the stock doctrine averages 0.77 standard hulls a ship.
+- Establishment: `100 × Σ √(people ÷ 1 billion)`; the states of §5.1 land in 4,000–6,000 at footing 1.
 - Footing: alert 1 → 0.5, 4 → 1, 16 → 2, clamped.
-- Capacity: Astral Trek reference at alert 4 is funded at ratio 1; the sparse empire is clamped to
-  what its priority keeps and still funded; a richer setting rests on the ceiling.
-- Surge: alert 9 in Verse fields 1.5× the establishment with the premium paid; Astral Trek cannot
+- Capacity: the §5.1 states are funded at ratio 1; the 32-billion state is clamped to what its
+  priority keeps; Verse rests on its ceiling.
+- Surge: alert 9 in Verse fields 1.5× the establishment with the premium paid; a poor empire cannot
   surge past its priority.
-- Doctrine: an escort-heavy table yields more hulls than a battleline table at equal standard hulls.
+- Doctrine: an escort-heavy table yields more ships than a battleline table at equal standard hulls.
 - Tech gating: a TL3 shipyard fields only strike wings and corvettes.
 - Squadrons: no regiment above 20 blocks; blocks sum to `u`.
 - `setAlert` scales fleets by the footing ratio and armies by the alert ratio.
@@ -284,32 +360,18 @@ Tune the constants, never the formula.
 
 ## 8. Risks and open questions
 
-- **Synthetic reference.** §2 and §5 use a fixture, not a generated sector. Phase 0 measures before
-  any constant is locked.
-- **Is alert 4 the standard wartime footing?** It assumes a typical embattled state sits at alert
-  2–4. If the median is lower, lower `STANDARD_WARTIME_ALERT`.
-- **Hull ladder.** Proposed weights follow tonnage. Power-derived weights (`power ÷ 42`) flatten
-  capitals to 2.5 destroyers and make doctrine matter less.
-- **Setting-invariant hulls.** Alternatively size hulls by √people so one hull costs the same capacity
-  in every setting: Astral Trek would then field 0.45× the Verse fleet for the same worlds.
-- **Fleet and army scale.** Capacity buys about 40× more battle power in ships than in troops (100
-  destroyers: 36 power for 20 capacity; 1,000 infantry: 1 power for 20). The reference fleet's
-  nominal power is about 2,000 against single digits for its army. Armies keep the population draft
-  and `UPKEEP_COST`; a matching army establishment is the natural follow-up.
-- **Equipment in capacity polities.** Full (proposed), or scaled down where the raising system is
-  in shortage.
-- **Battle scale.** Fleet-level engagements reach 4,600 ships a side.
-- **Old saves** keep their small fleets until Astral is re-entered or the military is regenerated.
-  Nothing new is persisted.
-- **Performance.** A 100-world empire carries about 50 fleet regiments instead of about 45; the map
-  still draws one token a fleet.
-
-To measure a live sector from the browser console:
-
-```js
-FMG.pack.states.filter(s => s.i && !s.removed).map(s => {
-  const systems = FMG.pack.burgs.filter(b => b.i && !b.removed && b.state === s.i);
-  const points = systems.reduce((total, b) => total + (b.population || 0), 0);
-  return [s.name, s.alert, systems.length, points, 10 * systems.length + 10 * points];
-});
-```
+- **The standard wartime alert is yours to call.** §2.3 has the evidence; 4 is recommended.
+- **Capital points vary from 2.5 to 73.** The rescale gives a mean capital of 11.6 billion, but the
+  median is 5.6 billion because a state's capital is not always its largest system. Raising the
+  median means larger capital points in the burgs generator, not a different scale.
+- **Non-habitable systems scale too.** A system with no habitable world averages 200 million under
+  the new scale, the same as a fringe colony.
+- **Fleet and army power are not on one cost scale.** Capacity buys about 200× more battle power in
+  ships than in troops at the new hull price. Armies stay on `UPKEEP_COST`; a matching army
+  establishment is the natural follow-up.
+- **Battle scale.** Fleet-level engagements reach 7,000 ships a side in Astral Trek and 20,000 in
+  Verse.
+- **Old saves** keep their small fleets and old people until Astral is re-entered or the military is
+  regenerated.
+- **Performance.** A 100-world empire carries about 50–70 fleet regiments instead of about 45; the
+  map still draws one token a fleet.
