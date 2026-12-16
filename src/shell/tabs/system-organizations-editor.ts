@@ -105,41 +105,103 @@ const SCALE = 10 as const;
 
 type AnchorFilter = "all" | "region" | "node";
 
+const COL_WIDTH = "6.5em";
 const columns: EditorColumn<SystemOrganization>[] = [
   { key: "name", label: "Organization", width: "12em", permanent: true, sortBy: o => o.name, sortType: "alpha" },
+  { key: "icon", width: "1.8em" },
   {
-    key: "template",
-    label: "Type",
-    width: "9em",
+    key: "category",
+    label: "Category",
+    width: COL_WIDTH,
     sortBy: o => o.templateId ?? "custom",
     sortType: "alpha"
   },
   {
+    key: "allegiance",
+    label: "Allegiance",
+    width: COL_WIDTH,
+    sortBy: o => o.allegiance ?? "",
+    sortType: "alpha"
+  },
+  {
+    key: "alignment",
+    label: "Alignment",
+    width: COL_WIDTH,
+    sortBy: o => o.alignment ?? "",
+    sortType: "alpha"
+  },
+  {
     key: "anchor",
-    label: "Anchor",
-    width: "11em",
+    label: "HQ",
+    width: COL_WIDTH,
     sortBy: o => serializeSystemAnchor(o.anchor),
     sortType: "alpha"
   },
   {
-    key: "hierarchy",
-    label: "Tier",
-    width: "6.5em",
-    sortBy: o => (o.parentOrgId ? "Branch" : "HQ"),
-    sortType: "alpha"
+    key: "scale",
+    label: "Scale",
+    width: COL_WIDTH,
+    sortBy: o => o.scale ?? SCALE,
+    sortType: "number"
   },
   {
-    key: "sectorOrg",
+    key: "headcount",
+    label: "Staff",
+    width: COL_WIDTH,
+    sortBy: o => o.teams.length,
+    sortType: "number"
+  },
+  {
+    key: "buildings",
+    label: "Buildings",
+    width: COL_WIDTH,
+    sortBy: o => o.buildingIds.length,
+    sortType: "number"
+  },
+  {
+    key: "rooms",
+    label: "Rooms",
+    width: COL_WIDTH,
+    sortBy: o => o.buildingIds.length,
+    sortType: "number"
+  },
+  {
+    key: "treasury",
+    label: "Treasury",
+    width: COL_WIDTH,
+    sortBy: o => o.treasury?.gp ?? 0,
+    sortType: "number"
+  },
+  {
+    key: "income",
+    label: "Take 10 / d",
+    width: COL_WIDTH,
+    sortBy: o => o.teams.length,
+    sortType: "number"
+  },
+  {
+    key: "corruption",
+    label: "Corruption",
+    width: COL_WIDTH,
+    sortBy: o => o.sectorFactionId ?? -1,
+    sortType: "number"
+  },
+  {
+    key: "stability",
+    label: "Stability",
+    width: COL_WIDTH,
+    sortBy: o => o.sectorFactionId ?? -1,
+    sortType: "number"
+  },
+  {
+    key: "parent",
     label: "Parent",
     width: "10em",
     sortBy: o => o.sectorFactionId ?? -1,
     sortType: "number"
   },
-  { key: "headcount", label: "Staff", width: "6em" },
-  { key: "facilities", label: "Facilities", width: "5em" },
-  { key: "income", label: "Net / d", width: "6em" },
   { key: "lock", label: "Lock", width: "3em" },
-  { key: "actions", label: "", width: "5.5em", permanent: true }
+  { key: "actions", label: "", width: "7em", permanent: true }
 ];
 
 function activeBurgIdOf(controller: AstralShellController): number | undefined {
@@ -205,9 +267,12 @@ export function openSystemOrganizationsEditor(controller: AstralShellController,
   const panel = mountSystemOrganizationsEditorPanel(controller, mountEl);
   Dialog.open(dialogId, {
     title: t("System Organizations (10×)"),
-    width: 780,
-    minWidth: 520,
+    width: "90vw",
+    minWidth: 640,
+    maxWidth: Math.round((window.innerWidth || 1200) * 0.95),
     height: "auto",
+    maxHeight: Math.round((window.innerHeight || 800) * 0.9),
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => {
       panel.destroy();
@@ -269,7 +334,7 @@ export function mountSystemOrganizationsEditorPanel(
           <button type="button" data-sys-org-export class="icon-download" title="${t("Export CSV")}"></button>
         </div>
       </div>
-      <div class="table" data-sys-org-table>
+      <div class="table" data-sys-org-table style="max-width:none; width:100%;">
         <div class="editorColumnsHost" data-sys-org-columns></div>
         <div data-sys-org-header></div>
         <div data-sys-org-rows></div>
@@ -291,7 +356,6 @@ export function mountSystemOrganizationsEditorPanel(
   const renderRows = (view: TableView<SystemOrganization>) => {
     const model = controller.getState().system;
     const state = currentSystemState();
-    const sId = model?.society?.settingId;
     if (!model) {
       rowsHost.innerHTML = `<div class="boEmpty">${t("No active star system")}</div>`;
       return;
@@ -310,20 +374,12 @@ export function mountSystemOrganizationsEditorPanel(
       .map(org => {
         const { breakdown, rollup } = systemOrganizationMetrics(state, org.id);
         const orgScale = org.scale ?? SCALE;
-        const template = org.templateId ? getPfOrganization(org.templateId) : undefined;
-        const typeLabel = template ? organizationName(template.id, template.name, sId) : t("Custom");
         const anchorText = describeSystemAnchor(org.anchor, model);
-        const parentOrg = org.parentOrgId
-          ? state.organizations.find(item => item.id === org.parentOrgId && !item.removed)
-          : undefined;
-        const tierHtml = parentOrg
-          ? `<span class="boBadge" title="${escapeHtml(t("Branch of {{name}}", { name: parentOrg.name }))}">↳ ${escapeHtml(t("Branch"))}</span>`
-          : `<span class="boBadge good">HQ${rollup.branchCount ? ` (+${rollup.branchCount})` : ""}</span>`;
         const linkedFaction = factionLookup(sectorFactions, org.sectorFactionId);
         const linkedSite = linkedFaction && burgId ? sectorSiteForBurg(linkedFaction, burgId) : undefined;
         const allocStatus =
           linkedFaction && linkedSite ? sectorOrgAllocationStatus(state, linkedFaction, linkedSite.node) : undefined;
-        const sectorColHtml =
+        const parentHtml =
           org.sectorFactionId !== undefined
             ? `<span title="${escapeHtml(linkedFaction?.name ?? `Sector #${org.sectorFactionId}`)}">${escapeHtml(linkedFaction?.name ?? `#${org.sectorFactionId}`)} <strong>${rn(org.sectorShare ?? 100, 1)}%</strong>${
                 allocStatus
@@ -333,19 +389,31 @@ export function mountSystemOrganizationsEditorPanel(
                   : ""
               }</span>`
             : `<span class="boMuted">—</span>`;
+        const buildings = org.buildingIds.length;
+        const rooms = org.buildingIds.reduce(
+          (sum, id) => sum + (state.buildings.find(building => building.id === id)?.rooms.length ?? 0),
+          0
+        );
         const swatch = org.color ?? "#38bdf8";
         return /* html */ `<div class="states boOrgRow" data-org-id="${escapeHtml(org.id)}">
           <span class="stateName" data-col="name" style="display:flex;align-items:center;gap:6px;">
             <span style="display:inline-block;width:9px;height:9px;border-radius:999px;background:${escapeHtml(swatch)};flex:0 0 auto;"></span>
             <button type="button" class="characterSchemeBtn" data-sys-org-open="${escapeHtml(org.id)}" style="background:none;border:0;padding:0;text-align:left;cursor:pointer;font-weight:600;color:var(--ac-accent, #38bdf8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(org.name)}</button>
           </span>
-          <span data-col="template">${escapeHtml(typeLabel)}</span>
+          <span data-col="icon" style="justify-content:center;">${escapeHtml(org.icon ?? "")}</span>
+          <span data-col="category">${escapeHtml(linkedFaction?.category ?? "—")}</span>
+          <span data-col="allegiance">${escapeHtml(org.allegiance ?? linkedFaction?.allegiance ?? "—")}</span>
+          <span data-col="alignment">${escapeHtml(org.alignment ?? linkedFaction?.alignment ?? "—")}</span>
           <span data-col="anchor" title="${escapeHtml(anchorText)}">${escapeHtml(anchorText)}</span>
-          <span data-col="hierarchy">${tierHtml}</span>
-          <span data-col="sectorOrg">${sectorColHtml}</span>
-          <span data-col="headcount" title="${rollup.branchCount ? t("Includes {{n}} branch orgs", { n: rollup.branchCount }) : ""}">${rollup.headcount || breakdown.headcount}${orgScale !== SCALE ? ` <span class="boMuted">(${orgScale}×)</span>` : ""}</span>
-          <span data-col="facilities">${org.buildingIds.length}</span>
+          <span data-col="scale" style="justify-content:center;">${orgScale}×</span>
+          <span data-col="headcount" title="${rollup.branchCount ? t("Includes {{n}} branch orgs", { n: rollup.branchCount }) : ""}" style="justify-content:center;">${rollup.headcount || breakdown.headcount}</span>
+          <span data-col="buildings" style="justify-content:center;">${buildings}</span>
+          <span data-col="rooms" style="justify-content:center;">${rooms}</span>
+          <span data-col="treasury">${moneyStr(org.treasury?.gp ?? 0)}</span>
           <span data-col="income">${moneyStr(breakdown.netTake10GpPerDay)}</span>
+          <span data-col="corruption" style="justify-content:center;">${linkedFaction?.corruption !== undefined ? `${rn(linkedFaction.corruption)}%` : "—"}</span>
+          <span data-col="stability" style="justify-content:center;">${linkedFaction?.stability !== undefined ? `${rn(linkedFaction.stability * 100)}%` : "—"}</span>
+          <span data-col="parent">${parentHtml}</span>
           <span data-col="lock"><input type="checkbox" class="native" data-sys-org-lock="${escapeHtml(org.id)}" ${org.lock ? "checked" : ""} /></span>
           <span data-col="actions" style="display:flex;gap:4px;align-items:center;">
             ${org.sectorFactionId !== undefined ? `<button type="button" class="icon-sliders" data-sys-org-slice="${escapeHtml(org.id)}" title="${t("Slice settings")}"></button>` : ""}
@@ -1207,9 +1275,12 @@ export function openSystemOrganizationDetails(
   render();
   Dialog.open(detailsId, {
     title: org.name,
-    width: 720,
-    minWidth: 460,
+    width: "90vw",
+    minWidth: 640,
+    maxWidth: Math.round((window.innerWidth || 1200) * 0.95),
     height: "auto",
+    maxHeight: Math.round((window.innerHeight || 800) * 0.9),
+    resizable: true,
     position: DIALOG_POSITION,
     onClose: () => Dialog.destroy(detailsId)
   });

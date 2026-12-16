@@ -1175,7 +1175,9 @@ export function openOutpostsDialog(factionId: number, activeTab: "outposts" | "c
     title: `${t("Manage Organization")} - ${faction.name}`,
     width: "auto",
     minWidth: 960,
+    maxWidth: Math.round((window.innerWidth || 1200) * 0.95),
     maxHeight: Math.round((window.innerHeight || 800) * 0.85),
+    resizable: true,
     position: { my: "center", at: "center", of: window },
     onClose: () => Dialog.destroy(dialogDomId)
   });

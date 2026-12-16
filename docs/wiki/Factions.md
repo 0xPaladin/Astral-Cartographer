@@ -86,7 +86,7 @@ Schedules and background context live in [`docs/plans/factions.md`](../plans/fac
 ### User Interface and Tools
 
 * **Organizations Overview** (_Tools → Factions / Organizations_ or _Sector → Editors → Peoples → Organizations_): a full-width flex **add organization** row (name, archetype, HQ, `+ Create`); filter by search text, category, allegiance, or alignment; sort columns; edit **Scale**, **Corruption (%)**, and **Stability (%)** inline; inspect **Staff**, **Buildings**, **Rooms**, **Treasury (gp)**, and **Take 10 / d**; and export CSV.
-* **System Organizations (10×)**: uses the same organization editor and add row. Its slice table adds a **Parent** column (the linked Sector Organization). Editing a linked organization opens the same **Manage Organization** dialog; **Slice settings** edits the local anchor, parent link and split.
+* **System Organizations (10×)**: a resizable full-width dialog with one row per organization (no branch rows) and the same columns as the Sector overview plus a **Parent** column for the linked Sector Organization. Editing a linked organization opens the same **Manage Organization** dialog; **Slice settings** edits the local anchor, parent link and split.
 * **Manage Organization (`openOutpostsDialog`)**:
   * Header with **Scale**, inline **Corruption (%)**, inline **Stability (%)**, active staff/building/room/protection badges.
   * **Pathfinder 1e Downtime** card: editable `gp`, `Goods`, `Influence`, `Labor`, `Magic` inputs, daily check modifiers, manager wages, `Net Take 10/d`, **`▶ Take 10 Day`** and **`🎲 Roll Day`** action buttons, and result log.

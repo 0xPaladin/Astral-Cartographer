@@ -718,7 +718,7 @@ describe("system-editors (Belts & Structures)", () => {
     openSystemFactionsEditor(controller);
     expect(document.querySelector("#systemFactionsEditor")).toBeTruthy();
     expect(document.querySelectorAll("[data-sys-org-rows] .boOrgRow").length).toBeGreaterThan(0);
-    expect(document.querySelector('#systemFactionsEditor [data-col="sectorOrg"]')?.textContent).toContain("Parent");
+    expect(document.querySelector('#systemFactionsEditor [data-col="parent"]')?.textContent).toContain("Parent");
 
     document.querySelector<HTMLInputElement>("[data-sys-org-new-name]")!.value = "Belt Brewers";
     document.querySelector<HTMLButtonElement>("[data-sys-org-add]")!.click();
@@ -831,7 +831,7 @@ describe("system-editors (Belts & Structures)", () => {
     });
 
     openSystemFactionsEditor(controller);
-    expect(document.querySelector('[data-org-id="sec-org-12"] [data-col="sectorOrg"]')?.textContent).toContain(
+    expect(document.querySelector('[data-org-id="sec-org-12"] [data-col="parent"]')?.textContent).toContain(
       "Vanguard Cartel"
     );
     expect(document.querySelector('[data-sys-org-split="12"]')).toBeTruthy();
