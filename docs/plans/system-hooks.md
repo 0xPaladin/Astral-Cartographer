@@ -1,6 +1,6 @@
 # Plan — System Hooks: every system gets a reason
 
-**Created:** 2026-12-16. **Status:** Draft — the brainstormed catalog and design; nothing implemented.
+**Created:** 2026-12-16. **Status:** Phase 1 shipped (the 79-hook catalog in `src/data/system-hooks.json`, typed module in `src/data/system-hooks.ts`, and content tests in `src/data/system-hooks.test.ts`).
 
 **Companions:** [world-tags.md](world-tags.md) (the storage and roll precedent this follows), [astral-anomalies.md](astral-anomalies.md) (the anomaly families the rolls read), [sector-premises.md](sector-premises.md).
 
@@ -83,12 +83,12 @@ Imported with `with { type: "json" }` like the tags; the `.ts` file gives types,
 - **`requires`** reads the extended chart facts (§4.3).
 - **`cap`** distributes an institutional hook: `scope` is `state`, `religion`, `culture` or `sector`, with a
   `count`. Absent means unlimited.
-- **`boost`** is an anomaly family (or `"any"`) that multiplies the hook's roll weight when an anomaly of that
-  family sits within the tags' anomaly reach. A preference, never a gate.
+- **`boost`** is an array of anomaly families (or `["any"]`) that multiplies the hook's roll weight when a matching
+  anomaly sits within the tags' anomaly reach. A preference, never a gate.
 - **`reading`** is the one-line legend, written in the anomaly legends' voice. The **key is the pointer**;
   stable kebab-case, never renamed.
 - The **`{good}`** token in `major-exporter`'s reading interpolates the system's leading produced good at read
-  time (Phase 6; until then the hook ships with a static reading).
+  time (Phase 6; until then it ships with `"Everything else here is logistics; one export is the point."`).
 
 Where a concept exists in both layers the hook names the *function* and the tag the *trope*: tag `trade-hub` ↔
 hook `toll-gate`, tag `major-spaceyard` ↔ hook `fleet-anchorage`. A system may carry either without the other.
@@ -277,7 +277,7 @@ catalog's descriptive role.
 | Phase | Scope | Key files | Acceptance | Size |
 |---|---|---|---|---|
 | **0 — this plan** ✅ | The design and catalog above. | this file | — | S |
-| **1 — Catalog** | `system-hooks.json` (79) + `system-hooks.ts` + tests: ids kebab-case, names unique, readings non-empty, groups valid, requires from the vocabulary, caps valid, boosts known families, ≥10 uncapped fallback hooks, the flavor guard. | `src/data/system-hooks.*` | The content tests above. | L |
+| **1 — Catalog** ✅ | `system-hooks.json` (79) + `system-hooks.ts` + `system-hooks.test.ts`: ids kebab-case, names unique, readings non-empty, glyph icons valid, groups valid, requires from the 18-fact vocabulary (`stateCapital`/`provinceCapital` for `bureau-world`/`vassal-court`), caps valid, boosts known families (`boost: string[]`), 29 uncapped fallback hooks (≥10), the flavor guard. | `src/data/system-hooks.*` | The content tests pass. | L |
 | **2 — Shared chart facts** | `ChartFacts` extracted to `src/model/astral/chart-facts.ts`, vocabulary extended (§4.3); world tags read the shared module unchanged. | `chart-facts.ts`, `world-tags.ts` | The tag suites pass unchanged; new facts tested. | S–M |
 | **3 — Model** | The roll pass (order, quotas, boosts, fallback), `systemHookFor` / `nextHook` / `eligibleHooks`, `Burgs.setSystemHook` / `rollSystemHook` on the journal. | `src/model/astral/system-hooks.ts`, `burgs-generator.ts` | Determinism; quotas; stored wins; unknown falls back; the journal round-trip. | M |
 | **4 — Surfaces** | Overview Reason column (search + CSV), editor Reason block (Roll + grouped select), tooltip line. | `astral-systems.ts`, `astral-system-editor.ts`, `astral-naming.ts` | The column, the search and the block write the field. | M |
